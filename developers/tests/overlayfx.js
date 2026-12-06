@@ -2968,10 +2968,10 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     const Fr = rendererFactory(src);
     const Dr = new Function('return ' + Fr.defaults)();
     /* (ringsLive: compareCells judged that the player plays this frame, RINGS-STATE) */
-    const LMr = { play: true, ringsLive: true, playerCells: [], playerCellsMulti: [], selectBiggestCell: false, isLegendWorld: false,
+    const LMr = { play: true, ringsLive: true, playerMass: 2000, playerCells: [], playerCellsMulti: [], selectBiggestCell: false, isLegendWorld: false,
         biggerSTECellsCache: [], biggerSTEDCellsCache: [], biggerTSTECellsCache: [] };
     /* a living unit of ours (lmMbAlive, lmMbUnitValid: in window.spects) */
-    const ringUnits = [null, { player: true, active: true, playerCellIDs: [5, 6], getOwnPlayerCells: () => ownUnit }];
+    const ringUnits = [null, { player: true, active: true, playerMass: 2000, playerCellIDs: [5, 6], getOwnPlayerCells: () => ownUnit }];
     const envR = { window: { navigator: {}, devicePixelRatio: 1, legendmod: LMr, spects: ringUnits }, LM: LMr, application: {}, defaultSettings: Dr.defaultSettings,
         defaultmapsettings: Dr.defaultmapsettings, ogarcopythelb: {}, ogario: {} };
     const Rr = new Function('return (' + Fr.factory + ')')()(envR);
@@ -3901,8 +3901,8 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     Date.now = () => t0 + 30;
     const own = (o) => makeCell(Object.assign({ x: 5, y: 8, size: 60, isPlayerCell: true, _eatPulseTime: t0, _webglZ: 0.5, _lmDrawNoText: true }, o));
     const kOf = (c) => R._lmEatPulseK(c, t0 + 30);
-    const batch = src.slice(src.indexOf('_lmCellPack(cellsArray, data, max, noSkins) {'));
-    check('eat pulse: the cell packer of the PixiJS scene (_lmCellPack) pulses its bodies by _lmEatPulseK (the rule the rings use)', /r \*=\s*this\._lmEatPulseK\(\s*cell,\s*_eatPulseRenderNow\s*\)/.test(batch));
+    const batch = srcAst.symbol('_lmCellPack');
+    check('eat pulse: the cell packer of the PixiJS scene (_lmCellPack) pulses its bodies by _lmEatPulseK (the rule the rings use)', /r \*=\s*this\._lmEatPulseK\s*\(\s*cell,\s*_eatPulseRenderNow\s*\)/.test(batch));
     const d9 = new Float32Array(9), glR = {};
     for (const jelly of [false, true]) {
         ms.jellyPhisycs = jelly;

@@ -20,18 +20,22 @@
         $('#export-settings').before('<label><input type="checkbox" id="export-LegendSettings" class="js-switch" data-switchery="true" checked style="display: none;"> <span data-i18n="lmx.ex.legendModSettings">' + xE('lmx.ex.legendModSettings') + '</span></label>');
         var elemLegendSwitch = document.querySelector('#export-LegendSettings');
         var ogarioswitchbackcolor = $('input#export-ogarioThemeSettings.js-switch').next().css('background-color');
-        window.switcheryLegendSwitch = new Switchery(elemLegendSwitch, {
-            size: 'small',
-            color: ogarioswitchbackcolor,
-            jackColor: 'rgb(250, 250, 250)'
-        });
+        if (elemLegendSwitch) {
+            window.switcheryLegendSwitch = new Switchery(elemLegendSwitch, {
+                size: 'small',
+                color: ogarioswitchbackcolor,
+                jackColor: 'rgb(250, 250, 250)'
+            });
+        }
         $('#import-settings').before('<label><input type="checkbox" id="import-LegendSettings" class="js-switch" data-switchery="true" checked style="display: none;"> <span data-i18n="lmx.ex.legendModSettings">' + xE('lmx.ex.legendModSettings') + '</span></label>');
         var elemLegendSwitch2 = document.querySelector('#import-LegendSettings');
-        window.switcheryLegendSwitch2 = new Switchery(elemLegendSwitch2, {
-            size: 'small',
-            color: ogarioswitchbackcolor,
-            jackColor: 'rgb(250, 250, 250)'
-        });
+        if (elemLegendSwitch2) {
+            window.switcheryLegendSwitch2 = new Switchery(elemLegendSwitch2, {
+                size: 'small',
+                color: ogarioswitchbackcolor,
+                jackColor: 'rgb(250, 250, 250)'
+            });
+        }
         try {
             window.LegendJSON = JSON.parse((document.getElementById('export-settings')).value);
         }
@@ -140,23 +144,25 @@
         return app && typeof app._lmExportGen === 'number' ? app._lmExportGen : null;
     }
     /* the settings JSON (JSON.parse result) a Switchery instance */
-    function LegendSettingsfirstAPI(LegendJSON, switcheryLegendSwitch) {
+    function LegendSettingsfirstAPI(_LegendJSON, switcheryLegendSwitch) {
         var field = document.getElementById('export-settings');
         if (!field || !field.value)
             return;
+        var parsed;
         try {
-            LegendJSON = JSON.parse(field.value);
-            if (!LegendJSON || typeof LegendJSON !== 'object' || Array.isArray(LegendJSON))
+            var raw = JSON.parse(field.value);
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw))
                 throw new TypeError('Invalid export root');
-            if (switcheryLegendSwitch && switcheryLegendSwitch.isChecked()) {
+            parsed = raw;
+            if (switcheryLegendSwitch && typeof switcheryLegendSwitch.isChecked === 'function' && switcheryLegendSwitch.isChecked()) {
                 if (typeof window.parseLegendJSONAPI !== 'function')
                     throw new Error('Legend export unavailable');
-                window.parseLegendJSONAPI(LegendJSON);
+                window.parseLegendJSONAPI(parsed);
             }
             else
-                delete LegendJSON.legendSettings;
-            field.value = JSON.stringify(LegendJSON, null, 4);
-            window.LegendJSON = LegendJSON;
+                delete parsed.legendSettings;
+            field.value = JSON.stringify(parsed, null, 4);
+            window.LegendJSON = parsed;
         }
         catch (e) {
             field.value = '';
@@ -165,7 +171,7 @@
                 toastr.warning(xT('game1.export.failed'), '', { timeOut: 15000, extendedTimeOut: 5000 });
             return;
         }
-        return LegendJSON;
+        return parsed;
     }
     /* an import waiting for its 100 ms timer: a second click (a double click on Import) wrote the
      * Legend Mod part again over the first one's transaction (no language switch, no Reload offer,
@@ -182,7 +188,7 @@
          * importPending is false) */
         if (LM.settings && typeof LM.settings.importTx === 'function')
             LM.settings.importTx();
-        if (switcheryLegendSwitch2 && switcheryLegendSwitch2.isChecked()) {
+        if (switcheryLegendSwitch2 && typeof switcheryLegendSwitch2.isChecked === 'function' && switcheryLegendSwitch2.isChecked()) {
             var field = (document.getElementById('import-settings'));
             var snapshot = field.value;
             var parsed;

@@ -70,10 +70,10 @@
     var DAY = 86400000;
     /* ------------------------------------------------------------------ small helpers */
     /* any stored value (Number() converts it) */
-    function num(v: any, min: number, max: number, def: number): number {
-        v = Number(v);
-        if (!isFinite(v)) return def;
-        return v < min ? min : v > max ? max : v;
+    function num(v: unknown, min: number, max: number, def: number): number {
+        var n = Number(v);
+        if (!isFinite(n)) return def;
+        return n < min ? min : n > max ? max : n;
     }
     function clamp01(v: number) { return v < 0 ? 0 : v > 1 ? 1 : v; }
     function str(v: unknown, n: number) { return typeof v === 'string' ? v.slice(0, n) : ''; }
@@ -120,7 +120,7 @@
         }
         return out;
     }
-    function validCells(s: unknown, maxChars: number) { return typeof s === 'string' && s.length % 2 === 0 && s.length <= maxChars && /^[A-Za-z0-9_-]*$/.test(s); }
+    function validCells(s: unknown, maxChars: number): s is string { return typeof s === 'string' && s.length % 2 === 0 && s.length <= maxChars && /^[A-Za-z0-9_-]*$/.test(s); }
     /* near the border: a band along the sides of a square map, the outer ring of a round one
      * (Expanding Land). Cells are tested at their centres. */
     function isEdgeCell(ix: number, iy: number, shape: string) {
@@ -174,36 +174,36 @@
      * best mass (no positions, splits, leaderboard or final mass are measured for a unit), so its
      * other numbers are 0 and it is no traced life (traced()). */
     /* a stored record (untrusted JSON, checked field by field) */
-    function sanitizeGame(r: any): AnGame | null {
+    function sanitizeGame(r: unknown): AnGame | null {
         if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
-        var t = num(r.t, 0, 4102444800000, 0);
+        var rec: Record<string, unknown> = Object(r), t = num(rec.t, 0, 4102444800000, 0);
         if (!t) return null;
         /* the src 'lm' fields are set below */
         var g =  (({
-            v: SCHEMA, src: r.src === 'mh' ? 'mh' : 'lm', t: t,
-            ms: Math.round(num(r.ms, 0, 6 * 3600000, 0)),
-            peak: Math.round(num(r.peak, 0, 1e9, 0)),
-            srv: str(r.srv, 80), mode: str(r.mode, 30), st: str(r.st, 20)
+            v: SCHEMA, src: rec.src === 'mh' ? 'mh' : 'lm', t: t,
+            ms: Math.round(num(rec.ms, 0, 6 * 3600000, 0)),
+            peak: Math.round(num(rec.peak, 0, 1e9, 0)),
+            srv: str(rec.srv, 80), mode: str(rec.mode, 30), st: str(rec.st, 20)
         }) as AnGame);
         if (g.src === 'lm') {
-            g.end = Math.min(g.peak, Math.round(num(r.end, 0, 1e9, 0)));
-            g.map = Math.round(num(r.map, 0, 1e7, 0));
-            g.bestPos = Math.round(num(r.bestPos, 0, 1000, 0));
-            g.lastPos = Math.round(num(r.lastPos, 0, 1000, 0));
-            g.first = Math.round(num(r.first, 0, g.ms, 0));
-            g.spl = Math.round(num(r.spl, 0, 100000, 0));
-            g.splBad = Math.min(g.spl, Math.round(num(r.splBad, 0, 100000, 0)));
-            g.splLoss = g.spl ? num(r.splLoss, 0, 1, 0) : 0;
-            g.cov = Math.round(num(r.cov, 0, 64, 0));
-            g.edge = num(r.edge, 0, 1, 0);
-            g.n = Math.round(num(r.n, 0, MAX_SAMPLES, 0));
-            g.loss20 = num(r.loss20, 0, 1, 0);
+            g.end = Math.min(g.peak, Math.round(num(rec.end, 0, 1e9, 0)));
+            g.map = Math.round(num(rec.map, 0, 1e7, 0));
+            g.bestPos = Math.round(num(rec.bestPos, 0, 1000, 0));
+            g.lastPos = Math.round(num(rec.lastPos, 0, 1000, 0));
+            g.first = Math.round(num(rec.first, 0, g.ms, 0));
+            g.spl = Math.round(num(rec.spl, 0, 100000, 0));
+            g.splBad = Math.min(g.spl, Math.round(num(rec.splBad, 0, 100000, 0)));
+            g.splLoss = g.spl ? num(rec.splLoss, 0, 1, 0) : 0;
+            g.cov = Math.round(num(rec.cov, 0, 64, 0));
+            g.edge = num(rec.edge, 0, 1, 0);
+            g.n = Math.round(num(rec.n, 0, MAX_SAMPLES, 0));
+            g.loss20 = num(rec.loss20, 0, 1, 0);
         }
-        var sl = Math.floor(num(r.slot, 0, 99, 0));
+        var sl = Math.floor(num(rec.slot, 0, 99, 0));
         if (sl >= 2 && sl <= 6) g.slot = sl;
         /* mk: the game mode kind (MODE_KEYS), recorded since the Coach keeps baselines per mode;
          * older records have none and are read from st and mode (modeKind) */
-        if (MODE_KEYS.indexOf(r.mk) !== -1) g.mk = r.mk;
+        if (typeof rec.mk === 'string' && MODE_KEYS.indexOf(rec.mk) !== -1) g.mk = rec.mk;
         return g;
     }
     /* a life recorded here with its whole trace (positions, splits, leaderboard, final mass): the
@@ -261,13 +261,14 @@
         return k;
     }
     /* a stored track (untrusted JSON, checked field by field) */
-    function sanitizeTrack(r: any): AnTrack | null {
+    function sanitizeTrack(r: unknown): AnTrack | null {
         if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
-        var t = num(r.t, 0, 4102444800000, 0);
-        if (!t || !validCells(r.p, MAX_SAMPLES * 2)) return null;
+        var rec: Record<string, unknown> = Object(r);
+        var t = num(rec.t, 0, 4102444800000, 0);
+        if (!t || !validCells(rec.p, MAX_SAMPLES * 2)) return null;
         return {
-            v: SCHEMA, t: t, map: Math.round(num(r.map, 0, 1e7, 0)), shape: r.shape === 'c' ? 'c' : 's', p: r.p,
-            s: validCells(r.s, 2) ? r.s : '', d: validCells(r.d, 2) ? r.d : ''
+            v: SCHEMA, t: t, map: Math.round(num(rec.map, 0, 1e7, 0)), shape: rec.shape === 'c' ? 'c' : 's', p: rec.p,
+            s: validCells(rec.s, 2) ? rec.s : '', d: validCells(rec.d, 2) ? rec.d : ''
         };
     }
     /* { v: 1, games: [...] }; anything else (other version, broken JSON) reads as empty.
@@ -344,11 +345,11 @@
     /* Mass per minute = sum of peak masses / sum of minutes alive, over lives of 10 s or more
      * (a ratio of sums, so a few very short lives cannot inflate it). */
     /* the all-time bests (lmPersonalBests): not a number counts as 0 */
-    function aggregate(games: AnGame[], now: number, extraBest?: any, extraMs?: any) {
+    function aggregate(games: AnGame[], now: number, extraBest?: unknown, extraMs?: unknown) {
         var res =  ((summary(games)) as AnAggregate); /* the rest is set below */
-        res.highest = Math.max(maxOf(games.map(function (g) { return g.peak; })), +extraBest || 0);
+        res.highest = Math.max(maxOf(games.map(function (g) { return g.peak; })), Number(extraBest) || 0);
         /* the longest life: of the stored games or the all-time personal best */
-        res.longest = Math.max(maxOf(games.map(function (g) { return g.ms; })), +extraMs || 0);
+        res.longest = Math.max(maxOf(games.map(function (g) { return g.ms; })), Number(extraMs) || 0);
         var sumPeak = 0, sumMin = 0, first = 0;
         games.forEach(function (g) {
             if (g.ms >= 10000) { sumPeak += g.peak; sumMin += g.ms / 60000; }
@@ -423,13 +424,12 @@
         return out;
     }
     /* any value: what is not a number counts as 0 (+ms || 0) */
-    function fmtTime(ms: any) {
-        var s = Math.max(0, Math.round((+ms || 0) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    function fmtTime(ms: unknown) {
+        var s = Math.max(0, Math.round((Number(ms) || 0) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
         s = s % 60;
         return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s);
     }
-    /* any value: what is not a number counts as 0 (+n || 0) */
-    function fmtNum(n: any) { n = Math.round(+n || 0); return n.toLocaleString ? n.toLocaleString('en-US') : String(n); }
+    function fmtNum(n: unknown) { var v = Math.round(Number(n) || 0); return v.toLocaleString ? v.toLocaleString('en-US') : String(v); }
     function pct(f: number) { return Math.round(f * 100); }
     /* ------------------------------------------------------------------ player profile
      * From the player's own stored games only (lives of the main player; a multibox unit's life is
@@ -595,19 +595,20 @@
     var GOAL_TYPES = ['mass', 'survive', 'top', 'games', 'beatAvg', 'big', 'playtime'];
     var GOAL_MAX: Record<string, number> = { mass: 1e7, survive: 360, top: 100, games: 100, beatAvg: 1e9, big: 100, playtime: 1440 };
     /* a stored objective (untrusted JSON, checked field by field) */
-    function sanitizeGoal(r: any, custom: boolean): AnGoal | null {
-        if (!r || typeof r !== 'object' || GOAL_TYPES.indexOf(r.type) === -1) return null;
-        var target = Number(r.target);
+    function sanitizeGoal(r: unknown, custom: boolean): AnGoal | null {
+        if (!r || typeof r !== 'object') return null;
+        var rec: Record<string, unknown> = Object(r);
+        if (typeof rec.type !== 'string' || GOAL_TYPES.indexOf(rec.type) === -1) return null;
+        var target = Number(rec.target);
         if (!(target >= 1)) return null;
-        target = Math.round(Math.min(target, GOAL_MAX[r.type]));
-        var g: AnGoal = { id: str(r.id, 40) || (r.type + ':' + target), type: r.type, target: target };
-        if (r.type === 'big') {
-            g.mass = Math.round(num(r.mass, 0, 1e9, 0));
+        target = Math.round(Math.min(target, GOAL_MAX[rec.type]));
+        var g: AnGoal = { id: str(rec.id, 40) || (rec.type + ':' + target), type: rec.type, target: target };
+        if (rec.type === 'big') {
+            g.mass = Math.round(num(rec.mass, 0, 1e9, 0));
             if (!(g.mass >= 1)) return null;
         }
-        if (custom) g.since = num(r.since, 0, 4102444800000, 0);
-        /* a daily objective of one game mode counts only that mode's games */
-        if (MODE_KEYS.indexOf(r.mk) !== -1) g.mk = r.mk;
+        if (custom) g.since = num(rec.since, 0, 4102444800000, 0);
+        if (typeof rec.mk === 'string' && MODE_KEYS.indexOf(rec.mk) !== -1) g.mk = rec.mk;
         return g;
     }
     /* Daily objectives fitted to the player (playerProfile), from their own last 50 lives of one game
@@ -1181,10 +1182,9 @@
         svg.setAttribute('aria-label', T('weekChart'));
         svg.style.cssText = 'display:block;max-height:180px;';
         svg.id = 'lm-analytics-weeks';
-        /* SVG attributes: numbers too (setAttribute makes them text) */
-        var mk = function (tag: string, attrs: Record<string, any>, text?: string) {
+        var mk = function (tag: string, attrs: Record<string, string | number>, text?: string) {
             var n = document.createElementNS(NS, tag);
-            for (var k in attrs) if (attrs.hasOwnProperty(k)) n.setAttribute(k, attrs[k]);
+            for (var k in attrs) if (attrs.hasOwnProperty(k)) n.setAttribute(k, String(attrs[k]));
             if (text !== undefined) n.textContent = text;
             svg.appendChild(n);
             return n;

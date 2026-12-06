@@ -152,6 +152,12 @@
     const checkAuth = monitorGate.checkAuth;
     monitorGate.bind();
     function _lmMonT(k: string,en: string): string {return LMMonitorCommon.translate(k,en);}
+    function fmtMon(tpl: string, vars: Record<string, string | number>): string {
+        let out = tpl;
+        for (const k of Object.keys(vars))
+            out = out.split('{' + k + '}').join(String(vars[k]));
+        return out;
+    }
     function esc(s: unknown): string {return LMMonitorCommon.escape(s);}
     function ccOf(v: unknown): string {return LMMonitorCommon.countryCode(v);}
     function parseServer(raw: string): LmMonitorServerParts {return LMMonitorCommon.parseServer(raw);}
@@ -314,13 +320,13 @@
                     if (response.status === 429) {
                         if (valid()) {
                             worldMapNameNext = Math.max(worldMapNameNext, Date.now() + 60000);
-                            worldMapNameIssue = 'GeoIP lookup temporarily rate-limited';
+                            worldMapNameIssue = _lmMonT('site.monitor.worldMap.geoRateLimited', 'GeoIP lookup temporarily rate-limited');
                         }
                         ttl = 60000;
                     }
                     else if (!response.ok) {
                         if (valid())
-                            worldMapNameIssue = 'Some GeoIP lookups failed';
+                            worldMapNameIssue = _lmMonT('site.monitor.worldMap.geoFailed', 'Some GeoIP lookups failed');
                         ttl = 60000;
                     }
                     else {
@@ -329,7 +335,7 @@
                 }
                 catch (_) {
                     if (valid())
-                        worldMapNameIssue = 'Some GeoIP lookups failed';
+                        worldMapNameIssue = _lmMonT('site.monitor.worldMap.geoFailed', 'Some GeoIP lookups failed');
                     ttl = 60000;
                 }
                 if (valid() && worldMapVisibleRows().some(current => worldMapNameKey(current) === key))
@@ -339,7 +345,7 @@
         catch (_) {
             if (valid()) {
                 worldMapNameNext = Date.now() + 60000;
-                worldMapNameIssue = 'City reference data unavailable; retrying';
+                worldMapNameIssue = _lmMonT('site.monitor.worldMap.refUnavailable', 'City reference data unavailable; retrying');
             }
         }
         finally {
@@ -532,11 +538,14 @@
             worldMapCityKey = '';
         const visible = [...groups.values()].reduce((sum, rows) => sum + rows.length, 0);
         const status = required('lm-world-map-status');
-        const statusText = !worldMapReady ? (worldMapStale ? 'Refresh failed' : 'Waiting for live data')
-            : (worldMapStale ? 'Refresh failed · ' : '') + visible + '/' + snapshot.length + ' online · ' +
-                countries.length + ' countries · ' + cities.length + ' mapped city areas · ' + fallbacks.reduce((sum, row) => sum + row.count, 0) + ' country-only' +
-                (cityView.pending ? ' · Resolving ' + cityView.pending + ' locations' : '') +
-                (cityView.unmatched.length ? ' · ' + cityView.unmatched.length + ' cities without map reference' : '') +
+        const statusText = !worldMapReady ? (worldMapStale ? _lmMonT('site.monitor.worldMap.refreshFailed', 'Refresh failed') : _lmMonT('site.monitor.worldMap.waitingForLive', 'Waiting for live data'))
+            : (worldMapStale ? _lmMonT('site.monitor.worldMap.refreshFailed', 'Refresh failed') + ' · ' : '') +
+                fmtMon(_lmMonT('site.monitor.worldMap.statusCounts', '{visible}/{total} online · {countries} countries · {cities} mapped city areas · {countryOnly} country-only'), {
+                    visible, total: snapshot.length, countries: countries.length, cities: cities.length,
+                    countryOnly: fallbacks.reduce((sum, row) => sum + row.count, 0)
+                }) +
+                (cityView.pending ? ' · ' + fmtMon(_lmMonT('site.monitor.worldMap.resolvingLocations', 'Resolving {count} locations'), { count: cityView.pending }) : '') +
+                (cityView.unmatched.length ? ' · ' + fmtMon(_lmMonT('site.monitor.worldMap.citiesWithoutRef', '{count} cities without map reference'), { count: cityView.unmatched.length }) : '') +
                 (worldMapNameIssue ? ' · ' + worldMapNameIssue : '');
         if (status.textContent !== statusText)
             status.textContent = statusText;
@@ -549,10 +558,14 @@
         const cityMarkers = clusters.map(cluster => {
             const first = cluster.rows[0];
             const index = cities.indexOf(first);
-            const label = cluster.rows.length === 1 ? cityName(first) + ': ' + first.count + ' online (' + (first.reference ? 'city reference point' : 'approximate GeoIP area') + ')'
-                : cluster.rows.length + ' nearby city areas; zoom in to separate';
+            const label = cluster.rows.length === 1
+                ? fmtMon(_lmMonT('site.monitor.worldMap.cityMarker', '{city}: {count} online ({kind})'), {
+                    city: cityName(first), count: first.count,
+                    kind: first.reference ? _lmMonT('site.monitor.worldMap.cityRefPoint', 'city reference point') : _lmMonT('site.monitor.worldMap.approxGeoArea', 'approximate GeoIP area')
+                })
+                : fmtMon(_lmMonT('site.monitor.worldMap.nearbyCitiesZoom', '{count} nearby city areas; zoom in to separate'), { count: cluster.rows.length });
             return worldMapMarker(cluster.x, cluster.y, label,
-                String(cluster.rows.length === 1 ? first.count : cluster.rows.length) + (cluster.rows.length > 1 ? ' cities' : ''),
+                cluster.rows.length > 1 ? fmtMon(_lmMonT('site.monitor.worldMap.clusterCities', '{count} cities'), { count: cluster.rows.length }) : String(first.count),
                 'data-world-city="' + index + '" data-world-cluster="' + cluster.rows.length + '"',
                 cluster.rows.some(row => cityKey(row) === worldMapCityKey), true);
         }).join('');
@@ -562,29 +575,32 @@
             if (!center)
                 return '';
             const [x, y] = center;
-            return worldMapMarker(x / 720, y / 290, row.name + ': ' + row.count + ' online (country only; generic reference point)',
+            return worldMapMarker(x / 720, y / 290, fmtMon(_lmMonT('site.monitor.worldMap.countryMarker', '{country}: {count} online (country only; generic reference point)'), { country: row.name, count: row.count }),
                 String(row.count), 'data-world-country="' + row.code + '"', row.code === worldMapCountryKey, false);
         }).join('');
         worldMapMarkup(markers, fallbackMarkers + cityMarkers);
         required('lm-world-map-detail').textContent = selectedCity
-            ? cityName(selectedCity) + ' · ' + selectedCity.count + ' online · ' + (selectedCity.reference ? 'Public city reference point' : 'Approximate GeoIP area')
-            : selectedCountry ? selectedCountry.name + ' · ' + selectedCountry.count + ' online · Country only (generic reference point)'
-                : !worldMapReady ? 'Waiting for live data'
-                : cities.length || fallbacks.length ? 'Select a city or country-only marker.'
-                    : cityView.pending ? 'Resolving city names from the existing authenticated GeoIP service.'
-                        : 'No matching city references available; shading indicates country presence.';
+            ? fmtMon(_lmMonT('site.monitor.worldMap.selectedCityDetail', '{city} · {count} online · {kind}'), {
+                city: cityName(selectedCity), count: selectedCity.count,
+                kind: selectedCity.reference ? _lmMonT('site.monitor.worldMap.publicCityRef', 'Public city reference point') : _lmMonT('site.monitor.worldMap.approxGeoAreaTitle', 'Approximate GeoIP area')
+            })
+            : selectedCountry ? fmtMon(_lmMonT('site.monitor.worldMap.selectedCountryDetail', '{country} · {count} online · Country only (generic reference point)'), { country: selectedCountry.name, count: selectedCountry.count })
+                : !worldMapReady ? _lmMonT('site.monitor.worldMap.waitingForLive', 'Waiting for live data')
+                : cities.length || fallbacks.length ? _lmMonT('site.monitor.worldMap.selectMarker', 'Select a city or country-only marker.')
+                    : cityView.pending ? _lmMonT('site.monitor.worldMap.resolvingService', 'Resolving city names from the existing authenticated GeoIP service.')
+                        : _lmMonT('site.monitor.worldMap.noMatchingCityRefs', 'No matching city references available; shading indicates country presence.');
         const cityList = cities.map((row, i) => '<li><button type="button" class="lm-world-location-row" data-world-city="' + i +
             '" aria-pressed="' + (cityKey(row) === worldMapCityKey) + '"><span>' + esc(cityName(row)) +
             '</span><strong>' + row.count + '</strong></button></li>').join('');
         const unmatchedList = cityView.unmatched.map(row => '<li class="lm-world-location-row"><span>' +
             esc([row.city, row.region, ipPopCountry(row.country)].filter(Boolean).join(', ')) +
-            ' (no map reference)</span><strong>' + row.count + '</strong></li>').join('');
+            ' ' + esc(_lmMonT('site.monitor.worldMap.noMapRefParen', '(no map reference)')) + '</span><strong>' + row.count + '</strong></li>').join('');
         const countryList = fallbacks.map(row => '<li><button type="button" class="lm-world-location-row" data-world-country="' +
             row.code + '" aria-pressed="' + (row.code === worldMapCountryKey) + '"><span>' + esc(row.name) +
-            ' (country only)</span><strong>' + row.count + '</strong></button></li>').join('');
+            ' ' + esc(_lmMonT('site.monitor.worldMap.countryOnlyParen', '(country only)')) + '</span><strong>' + row.count + '</strong></button></li>').join('');
         worldMapMarkup(required('lm-world-map-players'),
-            (cityList ? '<li class="lm-world-list-heading">Approximate city areas</li>' + cityList : '') +
-            unmatchedList + (countryList ? '<li class="lm-world-list-heading">Country-only locations</li>' + countryList : ''));
+            (cityList ? '<li class="lm-world-list-heading">' + esc(_lmMonT('site.monitor.worldMap.approxCityAreas', 'Approximate city areas')) + '</li>' + cityList : '') +
+            unmatchedList + (countryList ? '<li class="lm-world-list-heading">' + esc(_lmMonT('site.monitor.worldMap.countryOnlyLocations', 'Country-only locations')) + '</li>' + countryList : ''));
     }
     function selectWorldMapLocation(value: string): void {
         if (value.startsWith('country:')) {
@@ -903,7 +919,7 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
             regions: [...regions].sort(), countries: [...countries].sort() };
     }
     function liveModeLabel(mode: string): string {
-        const labels: Record<string, string> = { ffa: 'FFA', experimental: 'Experimental', teams: 'Teams', party: 'Party', battleroyale: 'Battle Royale', unknown: 'Unknown mode' };
+        const labels: Record<string, string> = { ffa: 'FFA', experimental: 'Experimental', teams: 'Teams', party: 'Party', battleroyale: 'Battle Royale', unknown: _lmMonT('site.monitor.unknownMode', 'Unknown mode') };
         return Object.prototype.hasOwnProperty.call(labels, mode) ? labels[mode] : mode;
     }
     function liveFilterControl(id: string): HTMLInputElement | HTMLSelectElement {
@@ -918,17 +934,17 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         control.value = active;
     }
     function renderLiveDashboard(rows: LiveEnrichedRow[], filteredCount: number, analytics: LiveAnalytics): void {
-        liveSelectOptions('lm-live-region', analytics.regions, liveFilters.region, 'All regions', v => v);
-        liveSelectOptions('lm-live-mode', analytics.modes.map(row => row.mode), liveFilters.mode, 'All modes', liveModeLabel);
-        liveSelectOptions('lm-live-country', analytics.countries, liveFilters.country, 'All countries', ipPopCountry);
+        liveSelectOptions('lm-live-region', analytics.regions, liveFilters.region, _lmMonT('site.monitor.allRegions', 'All regions'), v => v);
+        liveSelectOptions('lm-live-mode', analytics.modes.map(row => row.mode), liveFilters.mode, _lmMonT('site.monitor.allModes', 'All modes'), liveModeLabel);
+        liveSelectOptions('lm-live-country', analytics.countries, liveFilters.country, _lmMonT('site.monitor.allCountries', 'All countries'), ipPopCountry);
         const fmCount = rows.filter(r => (r.features & 1) !== 0).length;
         const botCount = rows.filter(r => (r.features & 2) !== 0).length;
         const mbCount = rows.filter(r => (r.features & 4) !== 0).length;
         const fmLabel = _lmMonT('site.monitor.fullMap', 'Full Map');
         const botLabel = _lmMonT('site.monitor.bots', 'Bots');
         const mbLabel = _lmMonT('site.monitor.multibox', 'Multibox');
-        const actEl = document.getElementById('lm-live-activity') as HTMLSelectElement | null;
-        if (actEl && actEl.options) {
+        const actEl = document.getElementById('lm-live-activity');
+        if (actEl instanceof HTMLSelectElement && actEl.options) {
             const counts: Record<string, string> = {
                 fullmap: fmLabel + ' (' + fmCount + ')',
                 bots: botLabel + ' (' + botCount + ')',
@@ -946,9 +962,9 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 '<span><span class="lm-mon-feat lm-mon-feat-bot" aria-hidden="true">BOT</span> ' + esc(botLabel) + ': <strong>' + botCount + '</strong></span>' +
                 '<span><span class="lm-mon-feat lm-mon-feat-mb" aria-hidden="true">MB</span> ' + esc(mbLabel) + ': <strong>' + mbCount + '</strong></span>';
         }
-        required('lm-live-results').textContent = filteredCount + ' / ' + rows.length + ' online';
+        required('lm-live-results').textContent = fmtMon(_lmMonT('site.monitor.resultsCount', '{filtered} / {total} online'), { filtered: filteredCount, total: rows.length });
         const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';
-        required('lm-live-server-filter').textContent = serverLabel ? 'Server filter: ' + serverLabel : '';
+        required('lm-live-server-filter').textContent = serverLabel ? fmtMon(_lmMonT('site.monitor.serverFilter', 'Server filter: {server}'), { server: serverLabel }) : '';
         const modeMarkup = analytics.modes.map(row => {
             const percent = analytics.assigned ? Math.round(row.online * 100 / analytics.assigned) : 0;
             return '<button type="button" class="lm-live-mode-row" data-live-mode="' + esc(row.mode) +
@@ -956,21 +972,21 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 '</span><span class="lm-live-meter" aria-hidden="true"><i style="width:' + percent + '%"></i></span><strong>' +
                 row.online + ' · ' + percent + '%</strong></button>';
         }).join('');
-        worldMapMarkup(required('lm-live-mode-list'), modeMarkup || '<p class="lm-live-empty">No active server modes.</p>');
-        required('lm-live-mode-summary').textContent = analytics.assigned + ' online with a server';
+        worldMapMarkup(required('lm-live-mode-list'), modeMarkup || '<p class="lm-live-empty">' + esc(_lmMonT('site.monitor.noActiveServerModes', 'No active server modes.')) + '</p>');
+        required('lm-live-mode-summary').textContent = fmtMon(_lmMonT('site.monitor.onlineWithServer', '{count} online with a server'), { count: analytics.assigned });
         if (!liveServerOpen)
             return;
-        required('lm-live-server-summary').textContent = analytics.servers.length + ' active servers · ' + analytics.assigned + ' online';
+        required('lm-live-server-summary').textContent = fmtMon(_lmMonT('site.monitor.activeServersSummary', '{servers} active servers · {online} online'), { servers: analytics.servers.length, online: analytics.assigned });
         const serverMarkup = analytics.servers.map(row => {
             const percent = Math.round(row.playing * 100 / row.online);
             return '<button type="button" class="lm-live-server-row" data-live-server="' + esc(row.key) +
                 '" aria-pressed="' + (liveFilters.server === row.key) + '"><span class="lm-live-server-label"><strong>' +
-                esc(row.id || 'Unknown server') + '</strong><small>' + esc(row.region) + ' · ' + esc(liveModeLabel(row.mode)) +
+                esc(row.id || _lmMonT('site.monitor.unknownServer', 'Unknown server')) + '</strong><small>' + esc(row.region) + ' · ' + esc(liveModeLabel(row.mode)) +
                 '</small></span><span class="lm-live-server-count"><strong>' + row.online + '</strong><small>' +
-                row.playing + ' playing · ' + (row.online - row.playing) + ' idle</small><span class="lm-live-meter" aria-hidden="true"><i style="width:' +
+                esc(fmtMon(_lmMonT('site.monitor.serverPlayingIdle', '{playing} playing · {idle} idle'), { playing: row.playing, idle: row.online - row.playing })) + '</small><span class="lm-live-meter" aria-hidden="true"><i style="width:' +
                 percent + '%"></i></span></span></button>';
         }).join('');
-        worldMapMarkup(required('lm-live-server-list'), serverMarkup || '<p class="lm-live-empty">No active servers.</p>');
+        worldMapMarkup(required('lm-live-server-list'), serverMarkup || '<p class="lm-live-empty">' + esc(_lmMonT('site.monitor.noActiveServers', 'No active servers.')) + '</p>');
     }
     function clearLiveFilters(): void {
         Object.assign(liveFilters, { search: '', region: '', mode: '', country: '', activity: '', server: '' });
@@ -993,7 +1009,7 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         for (const id of ['lm-live-mode-list', 'lm-live-mode-summary', 'lm-live-results', 'lm-live-server-filter'])
             required(id).textContent = '';
         for (const id of ['lm-live-region', 'lm-live-mode', 'lm-live-country'])
-            liveFilterControl(id).innerHTML = '<option value="">All</option>';
+            liveFilterControl(id).innerHTML = '<option value="">' + esc(_lmMonT('site.monitor.all', 'All')) + '</option>';
     }
     function bindLiveDashboard(): void {
         const search = liveFilterControl('lm-live-search');
@@ -1077,7 +1093,7 @@ function updateUI() {
     const tbody = required('players-body');
     if (sorted.length === 0) {
         tbody.innerHTML = '<tr><td colspan="20" class="no-players">' +
-                esc(enriched.length ? 'No players match the current filters.' : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
+                esc(enriched.length ? _lmMonT('site.monitor.noMatchingPlayers', 'No players match the current filters.') : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
         required('pagination').innerHTML = '';
     } else {
         const totalPages = Math.ceil(sorted.length / PAGE_SIZE);
@@ -1300,7 +1316,7 @@ function openSkinLightbox(img: HTMLImageElement): void {
     overlay.setAttribute('role', 'dialog');
     const bigImg = document.createElement('img');
     bigImg.src = url;
-    bigImg.alt = img.dataset.skinNick || 'Skin';
+    bigImg.alt = img.dataset.skinNick || _lmMonT('site.monitor.skin', 'Skin');
     bigImg.referrerPolicy = 'no-referrer';
     bigImg.onerror = function() { closeSkinLightbox(); };
     overlay.appendChild(bigImg);

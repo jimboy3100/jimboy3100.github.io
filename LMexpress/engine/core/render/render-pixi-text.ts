@@ -1,6 +1,6 @@
 /* PixiJS label renderer: shared text atlas, standalone textures, ordered runs and frame-owned resources. The text pass (_lmTextPassCells) supplies glyph instances; missing labels retain the Canvas2D fallback. */
 (function () {
-    var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
+    var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {
         /* the label layer, made once with the renderer (_lmPixiBuild), and the text state the pass

@@ -50,11 +50,6 @@ const check = (n: string, c: unknown, info?: unknown): void => {
 /* checks that wait for promises (the Garix fingerprint, a Senpa module load): the result waits for them */
 const pending: Array<Promise<void>> = [];
 const tick = (): Promise<void> => new Promise((r) => setImmediate(r));
-const cut = (s: string, from: string, to: string): string => {
-    const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length);
-    if (a < 0 || b < 0) throw new Error('code not found: ' + from.trim());
-    return s.slice(a, b).replace(/,\s*$/, '');
-};
 
 /* ---- LM connection methods in a stubbed scope ---- */
 const methods = [
@@ -686,10 +681,10 @@ pending.push((async () => {
         onConnect(): void;
         setNick(): void;
     }
-    const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '$', 'fancyCount2',
+    const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '$', 'fancyCount2',
         'return ({' + od + ',\n' + oc + ',\n' + sn + '});') as (...a: unknown[]) => MasterMock)(
         self, win, { now: () => now }, (f: () => void, t: number) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } },
-        { error() { }, warning() { } }, () => '', (_k: string, d: string) => d, () => ({ val: () => 'me' }), (s: string) => s.length
+        { error() { }, warning() { } }, () => '', (_k: string, d: string) => d, (s: unknown) => String(s == null ? '' : s), () => ({ val: () => 'me' }), (s: string) => s.length
     );
     master.reconnect = () => { reconnects++; master._lastConnectAt = now; }; master.login = () => { }; master.connectionGeneration = 1; master.serverIP = 'x'; master._lastConnectAt = now;
     for (let i = 0; i < 9; i++) { master.onDisconnect(); timers.sort((a, b) => a.at - b.at); while (timers.length) { const t = timers.shift()!; now = t.at; t.f(); } }
@@ -751,10 +746,10 @@ pending.push((async () => {
         pendingConnection?: { ws: string; generation: number };
         onDisconnect(info: { ws: string; connectSeq: number; socket: Record<string, unknown>; clientOutdated: boolean }): void;
     }
-    const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT',
+    const master = (new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e',
         'return ({' + od + '});') as (...a: unknown[]) => OutdatedMaster)(
         self, win, { now: () => now }, (f: () => void, t: number) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } },
-        { error: (t: string) => toasts.push(t), warning: (t: string) => toasts.push(t) }, () => '', (_k: string, d: string) => d
+        { error: (t: string) => toasts.push(t), warning: (t: string) => toasts.push(t) }, () => '', (_k: string, d: string) => d, (s: unknown) => String(s == null ? '' : s)
     );
     master.reconnect = () => { reconnects++; master._lastConnectAt = now; }; master.connectionGeneration = 1; master.serverIP = 'x'; master._lastConnectAt = now;
     const flush = (): void => { timers.sort((a, b) => a.at - b.at); while (timers.length) { const t = timers.shift()!; now = t.at; t.f(); } };
@@ -1005,6 +1000,7 @@ pending.push((async () => {
             consoleMsgLMMaster: '[Master]',
             _lmMT: (k, en) => k + ':' + en,
             _lmMTag: (w2) => '[' + (w2 || 'master') + '] ',
+            _lmG1e: (s: unknown) => String(s == null ? '' : s),
             _lmRememberMonitorProfile() { }, _lmRefreshMonitorProfile() { }, _lmSetProfileName() { },
             setLevelProgressBar() { }, potionsLogout() { }, fancyCount2: (s) => s.length,
             regionobj: {}, profiles: [],
@@ -1752,8 +1748,8 @@ pending.push((async () => {
             wsObj._reconnStabilityTimer === null && cleared.includes(987));
 
         /* EL -> direct agar.io switch preserves _lmDirectGen & _lmDirectWs across window.logout() */
-        const stopMark = (/\n[ \t]*if \(_nextDomain\)\s+this\._lmLastAccountDomain = _nextDomain;/.exec(wsSrc) || [])[0];
-        const connectPrefix = cut(wsSrc, '        connect(t) {', stopMark || 'if (_nextDomain)') +
+        const wsAst = sourceAst.symbols(wsSrc, 'ws-client.js');
+        const connectPrefix = wsAst.text.slice(wsAst.find('connect').getStart(wsAst.sf), wsAst.find('connect/if(_nextDomain)').getStart(wsAst.sf)) +
             '\n            this.ws = t; this.serverType = _earlyType; }\n';
         const h = createMasterHarness();
         h.m.region = 'EU-London';
@@ -1796,7 +1792,8 @@ pending.push((async () => {
     /* 18. AUTH-R01: 5s open socket without world update (guest) or loginConfirmed (account) must NOT reset realm recovery */
     {
         const wsSrc = wsClientSrc().replace(/\r\n/g, '\n');
-        const onOpenPrefix = cut(wsSrc, '        onOpen() {', '            this.time = Date.now();') + '\n        }\n';
+        const wsAst = sourceAst.symbols(wsSrc, 'ws-client.js');
+        const onOpenPrefix = wsAst.text.slice(wsAst.find('onOpen').getStart(wsAst.sf), wsAst.find('onOpen/this.time').getStart(wsAst.sf)) + '\n        }\n';
         const h = createMasterHarness();
         h.m.region = 'EU-London';
         h.m.gameMode = ':ffa';
@@ -1873,7 +1870,7 @@ pending.push((async () => {
     {
         const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'proto-account.js'), 'utf8').replace(/\r\n/g, '\n');
         /* case 20 calls _lmProtoDisconnect (#80 C4): the real case and the real method */
-        const case20Body = cut(pdSrc, '                case 20:\n                    this._lmProtoDisconnect(', '                case 22:\n');
+        const case20Body = sourceAst.symbols(pdSrc, 'proto-account.js').symbol('case 20');
         const disconnectSrc = sourceAst.symbols(pdSrc, 'proto-account.js').members('_lmProtoDisconnect');
         const discMsgSrc = sourceAst.symbols(pdSrc, 'proto-account.js').members('disconnectMessage');
         function makePd(h: ReturnType<typeof createMasterHarness>): { handle20(r: { uncompressedData: { disconnectField: { reason: number } } }): void } {

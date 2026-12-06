@@ -8,6 +8,7 @@ import i18n = require('./lib/i18n-env');
 import hostHelpersMod = require('./lib/host-helpers');
 import mbplayers = require('./lib/mbplayers');
 import fakedom = require('./lib/fakedom');
+import sourceAst = require('./lib/source-ast');
 
 interface RsTimeResult {
     idx: number[];
@@ -2227,12 +2228,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
 /* Library UI and import ownership: manually resolve old async operations. */
 {
     const lmRsSrc = _lmReadSource('LMexpress/modules/replaystudio.js').replace(/\r\n/g, '\n');
-    const cut = (a: string, b: string): string => {
-        const i = lmRsSrc.indexOf(a);
-        const j = lmRsSrc.indexOf(b, i + a.length);
-        if (i < 0 || j < i) throw new Error('replay lifecycle fixture: ' + a);
-        return withNeed(lmRsSrc, lmRsSrc.slice(i, j));
-    };
+    const lmRsAst = sourceAst.symbols(lmRsSrc, 'replaystudio.js');
     interface UiNode {
         textContent: string;
         children: UiNode[];
@@ -2374,12 +2370,12 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const evictionSrc = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js').replace(/\r\n/g, '\n');
     vm.runInContext(evictionSrc.slice(evictionSrc.indexOf('function lmRecCanEvict('), evictionSrc.indexOf('/* called every MiB of recorded packets')), c);
     vm.runInContext([
-        cut('    function addMemory(', '    function download('),
-        cut('    function keepLm(', '    function importText('),
-        cut('    var selectionGeneration = 0;', '    var urlJob ='),
-        cut('    function clearDeleteArm(', '    function el('),
-        cut('    function close()', '    function ui()'),
-        cut('    var libraryGeneration = 0;', '    function editField(')
+        withNeed(lmRsSrc, lmRsAst.span('addMemory', 'download')),
+        withNeed(lmRsSrc, lmRsAst.span('keepLm', 'importText')),
+        withNeed(lmRsSrc, lmRsAst.span('selectionGeneration', 'urlJob')),
+        withNeed(lmRsSrc, lmRsAst.span('clearDeleteArm', 'el')),
+        withNeed(lmRsSrc, lmRsAst.span('close', 'ui')),
+        withNeed(lmRsSrc, lmRsAst.span('libraryGeneration', 'editField'))
     ].join('\n'), c);
     const tick = (): Promise<void> => new Promise((r) => setImmediate(r));
     const metaRec = (id: string): RsValidatedRecord => ({ id, name: id, key: id, tags: [], date: 1, server: 'fixture', nick: '', duration: 1, bytes: 1, packets: 1, marks: 0, peakMass: 0 });

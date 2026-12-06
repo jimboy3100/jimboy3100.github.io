@@ -20,6 +20,7 @@ import fs = require('fs');
 import path = require('path');
 import os = require('os');
 import cp = require('child_process');
+import sourceAst = require('./lib/source-ast');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const root = path.join(__dirname, '..', '..');
@@ -289,13 +290,6 @@ function parseArgs(argv: string[]): BenchOpts {
 }
 
 /* ---------------------------------------------------------------- source */
-function between(src: string, a: string, b: string, inclB?: boolean): string | null {
-    const i = src.indexOf(a);
-    if (i < 0) return null;
-    const j = src.indexOf(b, i + a.length);
-    if (j < 0) return null;
-    return src.slice(i, inclB ? j + b.length : j);
-}
 /* the closing brace of the block opened at src[open] (strings, comments, regex literals skipped) */
 function matchBrace(src: string, open: number): number {
     let depth = 0, i = open, prev = '';
@@ -361,15 +355,18 @@ const EPILOGUE = '\nreturn { drawRender: drawRender,' +
 function loadSource(file: string, spectFile: string): LoadedSource {
     const read = (p: string): string => _lmReadSource(p).replace(/\r\n/g, '\n');
     const core = read(file), spect = read(spectFile);
+    const coreAst = sourceAst.symbols(core, 'ogario.v4.js');
     const missing: string[] = [], parts: string[] = [];
-    let b = between(core, 'var LM_UNIT_ID_STEP', '\n(function installOfficialAgarIdentityCapture');
-    if (!b) { missing.push('the multibox block (var LM_UNIT_ID_STEP .. installOfficialAgarIdentityCapture)'); b = ''; }
+    let b = '';
+    try { b = coreAst.through('LM_UNIT_ID_STEP', 'window._lmCore_mb_camera_hud'); }
+    catch (_) { missing.push('the multibox block (var LM_UNIT_ID_STEP .. window._lmCore_mb_camera_hud)'); }
     if (b.indexOf('function _lmGhostMatch(') < 0) missing.push('_lmGhostMatch');
     if (!/\b_lmGhostHit\b/.test(b)) missing.push('_lmGhostHit');
     parts.push(b);
-    const c = between(core, '    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true);
-    if (!c) missing.push('the cell class (quickSwapDelete .. }).call(ogarbasicassembly.prototype))');
-    parts.push(c || '');
+    let c = '';
+    try { c = coreAst.span('quickSwapDelete', 'window.legendmod1'); }
+    catch (_) { missing.push('the cell class (quickSwapDelete .. }).call(ogarbasicassembly.prototype))'); }
+    parts.push(c);
     parts.push('window.legendmod1 = ogarbasicassembly;');
     const m = method(core, 'drawGhostCells', missing);
     parts.push('var drawRender = window.drawRender = { canvasWidth: 1920, canvasHeight: 1080, scale: 0.5, camX: 0, camY: 0, pi2: Math.PI * 2, ctx: __ctx, _elMapPointA: { x: 0, y: 0 },\n' +

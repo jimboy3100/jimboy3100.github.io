@@ -246,19 +246,26 @@ function _lmSessionStats(update) {
     var mins = Math.round(s.t / 60000);
     var played = mins >= 60 ? lmT('game1.unit.h', Math.floor(mins / 60)) + ' ' + lmT('game1.unit.m', mins % 60) : lmT('game1.unit.m', mins);
     var line = String(lmT('sessionLine'));
-    el.textContent = line.replace('{0}', /* () makes the count a string */ (s.g)).replace('{1}', Math.round(s.b).toLocaleString()).replace('{2}', played);
+    el.textContent = line.replace('{0}', String(s.g)).replace('{1}', Math.round(s.b).toLocaleString()).replace('{2}', played);
 }
 window._lmSessionStats = _lmSessionStats;
-/* Expanding Land scheduled events (opcode 102 type 196, sent only after our opcode 240 caps bit 0x04):
- * a small countdown banner near the top of the screen ("Double XP in 12:34" / "Double XP: 05:10 left").
- * Shown while the server has sent events for this connection.
- * Event names come from the server and are only ever set as textContent. */
-/* the type 196 message (server JSON; undefined: only redraw) */
 function _lmEventBanner(data) {
     if (data !== undefined) {
-        var list = data && Array.isArray(data.events) ? data.events.slice(0, 8) : [];
-        var srvNow = +(data && data.serverTime) || 0;
-        window._lmEventState = list.length ? { off: srvNow ? Date.now() / 1000 - srvNow : 0, events: list, socket: data.socket || null } : null;
+        var list = [];
+        if (data && Array.isArray(data.events)) {
+            data.events.slice(0, 8).forEach(function (ev) {
+                if (ev && typeof ev === 'object') {
+                    var r = Object(ev);
+                    list.push({
+                        start: typeof r.start === 'number' || typeof r.start === 'string' ? r.start : 0,
+                        end: typeof r.end === 'number' || typeof r.end === 'string' ? r.end : 0,
+                        name: typeof r.name === 'string' ? r.name : (r.name != null ? String(r.name) : '')
+                    });
+                }
+            });
+        }
+        var srvNow = Number(data && data.serverTime) || 0;
+        window._lmEventState = list.length ? { off: srvNow ? Date.now() / 1000 - srvNow : 0, events: list, socket: (data && data.socket) || null } : null;
         if (window._lmEventState && !window._lmEventTimer)
             window._lmEventTimer = setInterval(function () { _lmEventBanner(); }, 1000);
     }
@@ -748,10 +755,13 @@ function _lmBdgT(key, en) { var s = window.lmT && window.lmT(key); return !s || 
 function _lmBdgNum(v) {
     if (v === undefined || v === null || v === '')
         return null;
-    if (typeof v === 'object' && typeof v.toNumber === 'function')
-        v = v.toNumber();
-    v = Number(v);
-    return isFinite(v) && v >= 0 ? v : null;
+    if (typeof v === 'object') {
+        var obj = Object(v);
+        if (typeof obj.toNumber === 'function')
+            v = obj.toNumber();
+    }
+    var n = Number(v);
+    return isFinite(n) && n >= 0 ? n : null;
 }
 function _lmBdgName(d) { return _lmBdgT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
 function _lmBdgTip(d) {
@@ -761,10 +771,10 @@ function _lmBdgTip(d) {
 /* FNV-1a of the account id: the store never holds the id itself */
 /* the account object of the login reply (server JSON) */
 function _lmBdgAcct(user, el) {
-    var id = user && (user.userId || (user.info && user.info.userId));
-    if (!id)
+    var rawId = user && (user.userId || (user.info && user.info.userId));
+    if (!rawId)
         return '';
-    id = String(id);
+    var id = String(rawId);
     var h = 0x811c9dc5;
     for (var i = 0; i < id.length; i++) {
         h ^= id.charCodeAt(i);
@@ -813,7 +823,10 @@ window._lmBadgesSchedule = _lmBadgesSchedule;
 /* the account object (server JSON) */
 function _lmBadgesMetrics(user) {
     var el = !!(window.legendmod && window.legendmod.isLegendWorld);
-    var s = (user && user.stats) || (_lmBadgeStatsUser === user ? _lmBadgeStats : null) || {};
+    var rawStats = (user && user.stats && typeof user.stats === 'object')
+        ? user.stats
+        : (_lmBadgeStatsUser === user ? _lmBadgeStats : null);
+    var s = (rawStats && typeof rawStats === 'object') ? Object(rawStats) : {};
     var t = _lmBdgNum(s.longestTimeAlive), lv = user ? _lmBdgNum(user.level) : null;
     var m = { games: _lmBdgNum(s.gamesPlayed), mass: _lmBdgNum(s.highestMass), eat: _lmBdgNum(s.massConsumed),
         life: el ? null : t, alive: el ? t : null, level: /* > 0 is false */ (lv) > 0 ? lv : null, top: null, hunt: null };

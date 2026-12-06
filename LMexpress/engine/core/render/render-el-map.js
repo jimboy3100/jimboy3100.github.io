@@ -5,7 +5,7 @@
  */
 (function () {
     var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
-    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
+    var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         resetDeathScreen() {
             _elDeathVisual = null;

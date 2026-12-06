@@ -106,12 +106,16 @@ var _lmRoomKeyTtl = 6 * 3600 * 1000;
 function _lmRoomKeyOk(k: unknown): k is string { return typeof k === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(k); }
 function _lmRoomKeys(): Record<string, LmRoomKey> {
     /* o: the stored JSON (localStorage, checked entry by entry below) */
-    var o =  ((null) as any), out =  (({}) as Record<string, LmRoomKey>), now = Date.now(), dropped = false;
+    var o: unknown = null, out: Record<string, LmRoomKey> = {}, now = Date.now(), dropped = false;
     try { o = JSON.parse(localStorage.getItem('lmRoomOwnerKeys') || 'null'); } catch (e) { }
-    if (!o || typeof o !== 'object') return out;
-    Object.keys(o).forEach(function (c) {
-        var e = o[c], t = e && +e.t;
-        if (_lmRoomCode(c) === c && e && _lmRoomKeyOk(e.k) && t > 0 && now - t < _lmRoomKeyTtl && t - now < 60000) out[c] = { k: e.k, t: t };
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+    var obj: Record<string, unknown> = Object(o);
+    Object.keys(obj).forEach(function (c) {
+        var rawEntry = obj[c];
+        if (!rawEntry || typeof rawEntry !== 'object') { dropped = true; return; }
+        var e: Record<string, unknown> = Object(rawEntry);
+        var t = Number(e.t);
+        if (_lmRoomCode(c) === c && _lmRoomKeyOk(e.k) && t > 0 && now - t < _lmRoomKeyTtl && t - now < 60000) out[c] = { k: e.k, t: t };
         else dropped = true;
     });
     if (dropped) _lmRoomKeysSave(out);
@@ -544,11 +548,17 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
             if (!ownsModal()) return;
             setBusy(false);
             while (list.firstChild) list.removeChild(list.firstChild);
-            var rooms = res.status === 200 && res.data && Array.isArray(res.data.rooms) ? res.data.rooms : null;
-            if (!rooms) { list.appendChild(el('div', 'padding:12px;text-align:center;color:#ff8080;', _lmRoomErr(res.status === 200 ? 500 : res.status, false))); return; }
-            rooms = rooms.filter(/* a listed room (server JSON) */ function (r: any) { return r && typeof r === 'object' && (typeof r.id === 'string' || typeof r.id === 'number'); }).slice(0, 100);
+            var rawRooms = res.status === 200 && res.data && Array.isArray(res.data.rooms) ? res.data.rooms : null;
+            if (!rawRooms) { list.appendChild(el('div', 'padding:12px;text-align:center;color:#ff8080;', _lmRoomErr(res.status === 200 ? 500 : res.status, false))); return; }
+            type LmRoomListItem = { id: string | number; name?: unknown; hasPassword?: unknown; mode?: unknown; players?: unknown; maxPlayers?: unknown };
+            var isRoomListItem = function (r: unknown): r is LmRoomListItem {
+                if (!r || typeof r !== 'object') return false;
+                var rec: Record<string, unknown> = Object(r);
+                return typeof rec.id === 'string' || typeof rec.id === 'number';
+            };
+            var rooms: LmRoomListItem[] = rawRooms.filter(isRoomListItem).slice(0, 100);
             if (!rooms.length) { list.appendChild(el('div', 'padding:12px;text-align:center;color:' + tc2 + ';', _lmMhT('roomNone', 'No public rooms right now.'))); return; }
-            rooms.forEach(/* a listed room (server JSON, checked by the filter) */ function (r: any) {
+            rooms.forEach(/* a listed room (server JSON, checked by the filter) */ function (r) {
                 var id = String(r.id).slice(0, 32);
                 var item = el('div', 'padding:6px 4px;border-bottom:1px solid rgba(255,255,255,0.06);');
                 item.className = 'lm-room-item';
@@ -556,7 +566,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
                 var nm = el('div', 'flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;', (r.hasPassword ? '🔒 ' : '') + (String(r.name || '').slice(0, 24) || '—'));
                 nm.className = 'lm-room-iname';
                 if (r.hasPassword) nm.title = _lmMhT('roomProtected', 'Password protected');
-                var meta = el('div', 'flex:none;font-size:11px;color:' + tc2 + ';', (r.mode === 'teams' ? _lmMhT('roomTeams', 'Teams') : 'FFA') + ' · ' + Math.max(0, +r.players | 0) + '/' + Math.max(0, +r.maxPlayers | 0));
+                var meta = el('div', 'flex:none;font-size:11px;color:' + tc2 + ';', (r.mode === 'teams' ? _lmMhT('roomTeams', 'Teams') : 'FFA') + ' · ' + Math.max(0, Number(r.players) | 0) + '/' + Math.max(0, Number(r.maxPlayers) | 0));
                 var bj = el('button', btn2Css, _lmMhT('roomJoin', 'Join'));
                 bj.className = 'lm-room-ljoin';
                 bj.type = 'button';
@@ -606,18 +616,19 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
         var ownsRequest = beginConnectionRequest();
         _lmRoomFetch('create', body).then(function (res) {
             var d = res.data, c = d && _lmRoomCode(d.code);
-            var created = res.status === 200 && !!c && _lmRoomUrlOk(d.url);
+            var url = d && _lmRoomUrlOk(d.url) ? d.url : '';
+            var created = res.status === 200 && !!c && !!url;
             /* creation can succeed on the broker after the window is gone: keep its owner key (the
              * room can be closed from the next room window), but never connect with an abandoned ticket */
             if (!ownsRequest()) {
-                if (created && c) _lmRoomKeepKey(c, d.ownerKey);
+                if (d && created && c) _lmRoomKeepKey(c, d.ownerKey);
                 return;
             }
             connectionRequest = null;
             setBusy(false);
-            if (created && c) {
-                _lmRoomGo(d.url, c, pass, { mode: d.mode, name: name });
-                _lmRoomState.idleMin = Math.max(0, +d.expiresIdleMin | 0);
+            if (d && created && c && url) {
+                _lmRoomGo(url, c, pass, { mode: d.mode, name: name });
+                _lmRoomState.idleMin = Math.max(0, Number(d.expiresIdleMin) | 0);
                 _lmRoomKeepKey(c, d.ownerKey);
                 connected('create');
             } else say(_lmRoomErr(res.status === 200 ? 500 : res.status, true), true);

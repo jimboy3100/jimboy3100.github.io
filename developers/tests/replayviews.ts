@@ -14,6 +14,7 @@ import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
 import i18n = require('./lib/i18n-env');
 import fakedom = require('./lib/fakedom');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { makeEnv, makeEl } = fakedom;
 
@@ -114,12 +115,12 @@ RS.run('close');
  * (the old "Turn on" button and the "Match history is off" notice are gone too) */
 {
   const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
-  const cut = (a: string, b: string): string => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found: ' + a); return main.slice(i, j); };
+  const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
   const m = makeEnv({ recordReplays: false }, { toastr: { info() {} } });
   i18n(m.ctx as unknown as Parameters<typeof i18n>[0]);
   m.ctx._lmMhServerAvailable = () => false;
   m.ctx.lmT = m.ctx.lmT || (m.ctx.window as { lmT?: unknown }).lmT;
-  m.run(cut('function _lmMatchHistory(add) {', 'window._lmMatchHistory = ') + cut('function _lmMhT(', '\n') + '\n' + cut('function _lmMatchHistoryPaint(host) {', 'window._lmMatchHistoryPaint = '));
+  m.run(mainAst.symbol('_lmMatchHistory') + '\n' + mainAst.symbol('_lmMhT') + '\n' + mainAst.symbol('_lmMatchHistoryPaint'));
   (m.ctx.localStorage as { setItem(k: string, v: string): void }).setItem('lmMatchHistory', JSON.stringify([{ t: 1, mass: 500, ms: 60000 }]));
   const host = m.doc.createElement('div') as unknown as RvEl;
   const texts: string[] = [], btns: RvEl[] = [];

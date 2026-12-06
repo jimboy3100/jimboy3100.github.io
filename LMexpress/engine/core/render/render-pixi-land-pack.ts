@@ -3,7 +3,7 @@
  */
 (function () {
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
-    var drawRender = window.drawRender = window.legendmod2 =  ((window.drawRender || {}) as DrawRender);
+    var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
          * render-2d-pixi-ctx.js) */

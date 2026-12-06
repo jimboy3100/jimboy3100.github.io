@@ -2,7 +2,7 @@
 /* render-pixi-glsl.js — the GLSL of the PixiJS meshes and filters (_lmGlsl*), as vs / fs pairs.
  */
 (function () {
-    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ ((window.drawRender || {}) as DrawRender);
+    var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {
 

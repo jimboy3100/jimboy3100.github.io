@@ -960,7 +960,11 @@ interface LmRoomState {
 /* localStorage lmRoomOwnerKeys: room code -> { k: owner key, t: Date.now() when kept } */
 interface LmRoomKey { k: string; t: number }
 /* a room broker reply: the HTTP status (0: no answer) and its JSON (server JSON, null when not JSON) */
-interface LmRoomReply { status: number; data: any }
+interface LmRoomReplyData {
+    url?: unknown; code?: string | null; ownerKey?: unknown;
+    mode?: unknown; name?: unknown; expiresIdleMin?: number | string; rooms?: unknown[];
+}
+interface LmRoomReply { status: number; data: LmRoomReplyData | null }
 /* the body of POST join and of POST create */
 interface LmRoomJoinBody { code?: string; id?: string; password?: string }
 interface LmRoomCreateBody { mode: string; bots: number; tier: number; maxPlayers: number; public: boolean; password?: string; name?: string }

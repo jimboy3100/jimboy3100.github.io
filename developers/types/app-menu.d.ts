@@ -208,7 +208,7 @@ interface LmJqEvent {
     stopPropagation(): void;
     stopImmediatePropagation(): void;
 }
-/* an instance of the vendor rangeslider.js plugin (untyped; setUI patches its prototype): compatibility boundary */
+/* an instance of the vendor rangeslider.js plugin (untyped; setUI patches its prototype): app-ui-bindings.ts narrows via callback */
 type LmRangeSlider = any;
 /* application under a name the code has as a string (a setting switch's id) */
 type LmAppByName = LmApplication & { [key: string]: unknown };

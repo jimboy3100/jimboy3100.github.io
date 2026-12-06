@@ -178,7 +178,7 @@ function _lmSessionStats(update?: { best: number, ms: number }) {
     var mins = Math.round(s.t / 60000);
     var played = mins >= 60 ? lmT('game1.unit.h', Math.floor(mins / 60)) + ' ' + lmT('game1.unit.m', mins % 60) : lmT('game1.unit.m', mins);
     var line = String(lmT('sessionLine'));
-    el.textContent = line.replace('{0}', /* () makes the count a string */ ((s.g) as any)).replace('{1}', Math.round(s.b).toLocaleString()).replace('{2}', played);
+    el.textContent = line.replace('{0}', String(s.g)).replace('{1}', Math.round(s.b).toLocaleString()).replace('{2}', played);
 }
 window._lmSessionStats = _lmSessionStats;
 /* Expanding Land scheduled events (opcode 102 type 196, sent only after our opcode 240 caps bit 0x04):
@@ -186,11 +186,28 @@ window._lmSessionStats = _lmSessionStats;
  * Shown while the server has sent events for this connection.
  * Event names come from the server and are only ever set as textContent. */
 /* the type 196 message (server JSON; undefined: only redraw) */
-function _lmEventBanner(data?: any) {
+interface LmElEventBannerInput {
+    events?: ReadonlyArray<LmElEvent | LmProtoFields | null | undefined>;
+    serverTime?: unknown;
+    socket?: WebSocket | null;
+}
+function _lmEventBanner(data?: LmElEventBannerInput | null) {
     if (data !== undefined) {
-        var list = data && Array.isArray(data.events) ? data.events.slice(0, 8) : [];
-        var srvNow = +(data && data.serverTime) || 0;
-        window._lmEventState = list.length ? { off: srvNow ? Date.now() / 1000 - srvNow : 0, events: list, socket: data.socket || null } : null;
+        var list: LmElEvent[] = [];
+        if (data && Array.isArray(data.events)) {
+            data.events.slice(0, 8).forEach(function (ev) {
+                if (ev && typeof ev === 'object') {
+                    var r: Record<string, unknown> = Object(ev);
+                    list.push({
+                        start: typeof r.start === 'number' || typeof r.start === 'string' ? r.start : 0,
+                        end: typeof r.end === 'number' || typeof r.end === 'string' ? r.end : 0,
+                        name: typeof r.name === 'string' ? r.name : (r.name != null ? String(r.name) : '')
+                    });
+                }
+            });
+        }
+        var srvNow = Number(data && data.serverTime) || 0;
+        window._lmEventState = list.length ? { off: srvNow ? Date.now() / 1000 - srvNow : 0, events: list, socket: (data && data.socket) || null } : null;
         if (window._lmEventState && !window._lmEventTimer) window._lmEventTimer = setInterval(function () { _lmEventBanner(); }, 1000);
     }
     var st = window._lmEventState;
@@ -564,12 +581,27 @@ var _lmBadgeDefs = (function () {
 })();
 /* * */
 function _lmBdgT(key: string, en: string) { var s = window.lmT && window.lmT(key); return !s || s === key ? en : String(s); }
+interface LmBadgeStatsInput {
+    longestTimeAlive?: unknown;
+    gamesPlayed?: unknown;
+    highestMass?: unknown;
+    massConsumed?: unknown;
+}
+interface LmBadgeUserInput {
+    userId?: unknown;
+    level?: unknown;
+    stats?: unknown;
+    info?: { userId?: unknown } | null | undefined;
+}
 /* a number of the server's JSON or protobuf reply (a Long object has toNumber) */
-function _lmBdgNum(v: any): number | null {
+function _lmBdgNum(v: unknown): number | null {
     if (v === undefined || v === null || v === '') return null;
-    if (typeof v === 'object' && typeof v.toNumber === 'function') v = v.toNumber();
-    v = Number(v);
-    return isFinite(v) && v >= 0 ? v : null;
+    if (typeof v === 'object') {
+        var obj: { toNumber?: () => unknown } = Object(v);
+        if (typeof obj.toNumber === 'function') v = obj.toNumber();
+    }
+    var n = Number(v);
+    return isFinite(n) && n >= 0 ? n : null;
 }
 function _lmBdgName(d: LmBadgeDef) { return _lmBdgT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
 function _lmBdgTip(d: LmBadgeDef) {
@@ -578,10 +610,10 @@ function _lmBdgTip(d: LmBadgeDef) {
 }
 /* FNV-1a of the account id: the store never holds the id itself */
 /* the account object of the login reply (server JSON) */
-function _lmBdgAcct(user: any, el: boolean) {
-    var id = user && (user.userId || (user.info && user.info.userId));
-    if (!id) return '';
-    id = String(id);
+function _lmBdgAcct(user: LmBadgeUserInput | null | undefined, el: boolean) {
+    var rawId = user && (user.userId || (user.info && user.info.userId));
+    if (!rawId) return '';
+    var id = String(rawId);
     var h = 0x811c9dc5;
     for (var i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return (el ? 'el' : 'ag') + h.toString(36);
@@ -595,11 +627,11 @@ function _lmBdgSave(o: Record<string, LmBadgeRec>) {
     } catch (e) { }
 }
 /* the stats and the account object of the last displayStats (server JSON) */
-var _lmBadgeTimer = 0,  _lmBadgeStats: any = null,  _lmBadgeStatsUser: any = null;
+var _lmBadgeTimer = 0, _lmBadgeStats: LmBadgeStatsInput | null = null, _lmBadgeStatsUser: LmBadgeUserInput | null = null;
 /* displayStats(stats, user) and the 1081 reply call this; one evaluation per burst */
 /* userStats of the login / game over reply (server JSON)
  * the account object (server JSON) */
-function _lmBadgesSchedule(stats?: any, user?: any) {
+function _lmBadgesSchedule(stats?: LmBadgeStatsInput | null, user?: LmBadgeUserInput | null) {
     if (stats) { _lmBadgeStats = stats; _lmBadgeStatsUser = user || null; }
     if (_lmBadgeTimer) return;
     _lmBadgeTimer = setTimeout(function () {
@@ -609,9 +641,12 @@ function _lmBadgesSchedule(stats?: any, user?: any) {
 }
 window._lmBadgesSchedule = _lmBadgesSchedule;
 /* the account object (server JSON) */
-function _lmBadgesMetrics(user: any): { el: boolean, m: LmBadgeMetrics } {
+function _lmBadgesMetrics(user: LmBadgeUserInput | null | undefined): { el: boolean, m: LmBadgeMetrics } {
     var el = !!(window.legendmod && window.legendmod.isLegendWorld);
-    var s = (user && user.stats) || (_lmBadgeStatsUser === user ? _lmBadgeStats : null) || {};
+    var rawStats = (user && user.stats && typeof user.stats === 'object')
+        ? user.stats
+        : (_lmBadgeStatsUser === user ? _lmBadgeStats : null);
+    var s: LmBadgeStatsInput = (rawStats && typeof rawStats === 'object') ? Object(rawStats) : {};
     var t = _lmBdgNum(s.longestTimeAlive), lv = user ? _lmBdgNum(user.level) : null;
     var m: LmBadgeMetrics = { games: _lmBdgNum(s.gamesPlayed), mass: _lmBdgNum(s.highestMass), eat: _lmBdgNum(s.massConsumed),
         life: el ? null : t, alive: el ? t : null, level: /* > 0 is false */ ((lv) as number) > 0 ? lv : null, top: null, hunt: null };
@@ -628,7 +663,7 @@ function _lmBadgesMetrics(user: any): { el: boolean, m: LmBadgeMetrics } {
 }
 function _lmBadgesUpdate() {
     /* the login / game over handler and displayStats(s) live on legendmod (this.user) */
-    var user = (window.legendmod && window.legendmod.user) || _lmBadgeStatsUser;
+    var user: LmBadgeUserInput | null = (window.legendmod && window.legendmod.user) || _lmBadgeStatsUser;
     var r = _lmBadgesMetrics(user), m = r.m;
     var acct = _lmBdgAcct(user, r.el), store = _lmBdgLoad(), rec = acct ? store[acct] : null, first = !rec;
     if (!rec) rec = { e: [], f: [] };

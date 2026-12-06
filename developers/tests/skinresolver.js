@@ -26,10 +26,12 @@ const cp = require("child_process");
 const sourcePaths = require("./lib/source-paths");
 const skinResEnv = require("./lib/skinres-env");
 const differential = require("./lib/differential");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const ROOT = path.join(__dirname, '..', '..');
 const ENGINE = process.argv[2] || _lmResolvePath('ogario/ogario.v4.js');
 const src = _lmReadSource(ENGINE).replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 const check = (name, ok, info) => {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + String(info) + ']'));
@@ -53,10 +55,7 @@ function fn(name, indent) {
     return src.slice(i + 1, body(i));
 }
 function method(name) {
-    const i = src.indexOf('\n        ' + name + '(');
-    if (i < 0)
-        throw Error(name + ' not found');
-    return name + ': function ' + src.slice(src.indexOf('(', i + 9), body(i));
+    return srcAst.symbol(name);
 }
 const L = 'https://www.legendmod.ml/', J = 'https://jimboy3000.github.io/';
 const ctx = { console, URL, Map, Set };

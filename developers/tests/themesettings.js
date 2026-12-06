@@ -50,6 +50,7 @@ function el(sel) {
 }
 const ctx = {
     console, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { }, clearTimeout() { }, lmT: k => k,
+    _lmG1e: (s) => String(s == null ? '' : s),
     localStorage: makeStorage(),
     $: el, jQuery: el,
     textLanguage: {}

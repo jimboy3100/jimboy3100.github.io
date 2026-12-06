@@ -1,7 +1,7 @@
 {
  "about": "Text-anchor ratchet (developers/tests/anchorratchet.js, T6): per TypeScript test source, the number of calls that cut code out of a source between text anchors (cut, between, slice of src.indexOf; pattern). A file may not go above its count, a file not listed may have none; --update only lowers. New and changed tests take code by symbol name through developers/tests/lib/source-ast.ts symbols(). astTests: the tests moved onto symbols(); anchorratchet.js --reformat runs them on reformatted sources (LM_AST_REFORMAT=1).",
  "pattern": "\\bcut\\(|\\bbetween\\(|slice\\(src\\.indexOf",
- "total": 97,
+ "total": 0,
  "astTests": [
   "reconnect",
   "settings",
@@ -24,41 +24,5 @@
   "gameovershare",
   "dlthreat"
  ],
- "files": {
-  "developers/tests/clickfollow.ts": 1,
-  "developers/tests/debugviewports.ts": 4,
-  "developers/tests/director.ts": 4,
-  "developers/tests/fullmapfood.ts": 2,
-  "developers/tests/gameovershare.ts": 2,
-  "developers/tests/ghostbench.ts": 3,
-  "developers/tests/gltextstate.ts": 4,
-  "developers/tests/gridclear.ts": 1,
-  "developers/tests/i18n.ts": 1,
-  "developers/tests/lbbots.ts": 2,
-  "developers/tests/legacypremium.ts": 3,
-  "developers/tests/mapborder.ts": 4,
-  "developers/tests/massformat.ts": 2,
-  "developers/tests/mbdeath.ts": 2,
-  "developers/tests/mbtwin.ts": 1,
-  "developers/tests/mergetimer.ts": 4,
-  "developers/tests/overlayfx.ts": 1,
-  "developers/tests/playerkeys.ts": 1,
-  "developers/tests/playgate.ts": 2,
-  "developers/tests/practice.ts": 4,
-  "developers/tests/reconnect.ts": 3,
-  "developers/tests/replaystudio.ts": 6,
-  "developers/tests/replayviews.ts": 3,
-  "developers/tests/sendbounds.ts": 1,
-  "developers/tests/settings.ts": 1,
-  "developers/tests/skinqueue.ts": 2,
-  "developers/tests/skinresolver.ts": 1,
-  "developers/tests/skintoggles.ts": 1,
-  "developers/tests/soak.ts": 15,
-  "developers/tests/spectcoords.ts": 2,
-  "developers/tests/teamscale.ts": 1,
-  "developers/tests/themepreview.ts": 3,
-  "developers/tests/themeworkshop.ts": 3,
-  "developers/tests/winstack.ts": 4,
-  "developers/tests/x16sound.ts": 3
- }
+ "files": {}
 }

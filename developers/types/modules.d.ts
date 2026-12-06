@@ -194,7 +194,26 @@ declare var languagemod: string | number | null;
 declare var Premadeletter113: string;                /* a language pack text set on window (languages/lm-i18n.js) */
 /* LMexpress/utils/ProLicenceUsersTableJS.js: the premium licences by user id (server JSON) */
 declare var ProLicenceUsersTable: { ProLicenceUsers?: Record<string, { reason: string; [key: string]: unknown }> } | undefined;
-declare var Switchery: any;                          /* vendor/switchery.min.js: untyped library */
+/* vendor/switchery.min.js: switch toggle constructor and stand-in contract (lib-guard.ts) */
+interface LmSwitcheryInstance {
+    element: Element;
+    isChecked?(): boolean;
+}
+interface LmSwitcheryConstructor {
+    new(el: Element, opts: unknown): LmSwitcheryInstance;
+    prototype: {
+        bindClick?: ((this: LmSwitcheryInstance, ...args: unknown[]) => unknown) & {
+            _lmLabelFix?: boolean;
+            apply(receiver: LmSwitcheryInstance, args: IArguments): unknown;
+        };
+        setPosition?: () => void;
+        handleOnchange?: () => void;
+        disable?: () => void;
+        enable?: () => void;
+    };
+    _lmStandIn?: boolean;
+}
+declare var Switchery: LmSwitcheryConstructor;                          /* vendor/switchery.min.js */
 
 /* ------------------------------------------------------------------ shared module APIs */
 /* The LmModules namespaces below are seeded empty by utils/_namespace.js and filled by their owner
@@ -515,8 +534,8 @@ interface LmSettingsModule {
     IMPORT_LIVE_KEYS?: Record<string, number>;          /* the keys an import leaves as they are (value 1) */
     /* settings/settings-ui.js (switch: the Switchery of the Legend part) */
     initUI?: () => void;
-    firstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked(): boolean } | undefined) => object | undefined;
-    importSettings?: (switcheryLegendSwitch2: { isChecked(): boolean } | undefined) => void;
+    firstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked?(): boolean } | undefined) => object | undefined;
+    importSettings?: (switcheryLegendSwitch2: { isChecked?(): boolean } | undefined) => void;
 }
 /* modules/ui/effects.js preventcanvasimagecrash(): the original drawImage, kept on the prototype
  * before the zero-size guard replaces it (absent until the guard is installed) */
@@ -1184,10 +1203,10 @@ interface Window {
     _lmSettingsUILoaded?: boolean;
     LegendJSON?: LmLegendJSON;
     LegendSettingsfirst?: () => void;
-    LegendSettingsfirstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked(): boolean } | undefined) => object | undefined;
-    LegendSettingsImport?: (switcheryLegendSwitch2: { isChecked(): boolean; } | undefined) => void;
-    switcheryLegendSwitch?: { isChecked(): boolean } | undefined;
-    switcheryLegendSwitch2?: { isChecked(): boolean } | undefined;
+    LegendSettingsfirstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked?(): boolean } | undefined) => object | undefined;
+    LegendSettingsImport?: (switcheryLegendSwitch2: { isChecked?(): boolean; } | undefined) => void;
+    switcheryLegendSwitch?: { isChecked?(): boolean } | undefined;
+    switcheryLegendSwitch2?: { isChecked?(): boolean } | undefined;
     /* modules/skins/animated-skins.js */
     _lmAnimatedSkinsLoaded?: boolean;
     /* modules/skins/skin-utils.js */

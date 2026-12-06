@@ -1,6 +1,6 @@
 /* PixiJS initialization: renderer ownership, context loss, draw arenas, Canvas2D bridge and presentation. */
 (function () {
-    var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
+    var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {
         _lmPixiRefreshSpecialMaxTextureSize(P: LmPixiInitState): void {

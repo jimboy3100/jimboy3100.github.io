@@ -57,7 +57,11 @@ const ctx = {
     document: { getElementById: (id) => byId[id] || null },
     setTimeout(f) { timers.push(f); return timers.length; }, clearTimeout() { },
     rootR: el('lm-mc-r', [], rect(520, 300, 110, 96)), smallR: el('lm-mc-sm', [], rect(0, 0, 0, 0)), drawer: el('lm-mc-d', [], rect(4, 350, 300, 40)),
-    prefs: { btnScale: 1 }, hudTaps() { }, layoutRefresh() { }, fitLeaderboard() { }, positionSettingsPanel() { }
+    prefs: { btnScale: 1 }, hudTaps() { }, layoutRefresh() { }, fitLeaderboard() { }, positionSettingsPanel() { },
+    Element: Object,
+    mmNeed(v) { if (v == null)
+        throw new TypeError('need'); return v; },
+    mmAsType(node, type) { return typeof type === 'function' && node instanceof type ? node : null; }
 };
 ctx.window = ctx;
 vm.createContext(ctx);

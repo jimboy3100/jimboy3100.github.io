@@ -7,10 +7,11 @@
 'use strict';
 import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const main = _lmReadSource('ogario/ogario.v4.js');
-const cut = (a: string, b: string): string => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: boolean, info?: string): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (info ? '  (' + info + ')' : '')); if (!c) fail++; };
 
@@ -50,11 +51,11 @@ const ctx: {
 } = { console, Math, Number, Infinity, NaN, isFinite, performance: { now: () => 0 } };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(cut('var LM_MB_CAMERA_NEAR = ', '/* OgVer set above'), ctx);
+vm.runInContext(mainAst.through('LM_MB_CAMERA_NEAR', 'window.lmPieceSound'), ctx);
 vm.runInContext('var playersLength = 0, spects = [], defaultmapsettings = { x16Sound: false, non16Sound: false }; function getActiveSpect() { return null; }', ctx);
 ctx.LMEvents = { _has: () => false };
 ctx.application = { _lmOptSound: (k) => k, playSound: (k) => { played.push(k); } };
-const LM = vm.runInContext('({\n' + cut('        calculatePlayerMassAndPosition() {', '        recalculatePlayerMass() {') + '\n})', ctx) as PieceLm;
+const LM = vm.runInContext('({\n' + mainAst.symbol('calculatePlayerMassAndPosition') + '\n})', ctx) as PieceLm;
 Object.assign(LM, { recalculatePlayerMass() { }, updateMultiboxUnitPositions() { }, play: true, playerCells: [] as FakeCell[], serverType: 'agario' });
 const cells = (n: number): FakeCell[] => Array.from({ length: n }, (_, i) => ({ id: i + 1, x: i, y: 0, size: 40, targetSize: 40 }));
 const frame = (n: number): void => { LM.playerCells = cells(n); LM.calculatePlayerMassAndPosition(); };
@@ -69,7 +70,7 @@ played.length = 0;
 LM._lmPrevCells = 0; /* death: the core's frame with no own cells */
 [4].forEach(frame);
 check('a new life after 16 pieces is no merge below 16', played.join() === 'x16', played.join());
-const core = cut('LM.calculatePlayerMassAndPosition(); /* includes the units */', 'LM.updateMultiboxUnitPositions();');
+const core = mainAst.symbol('setView');
 check('the core frame with no own cells resets the count', /LM\._lmPrevCells = 0;/.test(core));
 
 /* a multibox unit: its own cells (getOwnPlayerCells), its own count, once per crossing */

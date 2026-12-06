@@ -365,7 +365,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmWorldReset`: defined here (also engine/spect.ts); callers 3: engine/core/app/app-life-events.ts, engine/core/app/app-play-entry.ts, engine/core/replay/replay-runtime.ts
   - `_lmMbStop`: defined here; callers 1: engine/core/app/app-multibox.ts
   - `flushSpecsData`: defined here; callers none outside its definers
-- tests: mbdeath.js, mainflush.js, mergetimer.js, reconnect.js, replaystudio.js, packets.js, gridclear.js, ingamespect.js
+- tests: mbdeath.js, mainflush.js, mergetimer.js, reconnect.js, replaystudio.js, packets.js, soak.js, gridclear.js
 
 ## Leaderboard
 
@@ -388,7 +388,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `showSessionStats`: defined here; callers 1: engine/core/world/proto-arena.ts
 - prose, not checked: `core/economy/potions.js`, `boosts.js`, `quests.js`
 - prose, not checked: `core/account/user-settings.js`, `user-info.js`
-- tests: nativeproto.js, claimremind.js, helperowners.js, potionquest.js, probes/lm-events.js, reconnect.js, mbdeath.js, probes/deathrecap.js
+- tests: nativeproto.js, claimremind.js, helperowners.js, potionquest.js, probes/lm-events.js, reconnect.js, gameovershare.js, mbdeath.js
 
 ## Keyboard bindings
 
@@ -599,7 +599,7 @@ known gap).
 | PNG8 encoder worker | `LMexpress/modules/shop/shop-uploader.ts` | 2 | 0 | helperowners.js |
 | Video skins | `core/app/video-skins.ts` | 2 | 3 | videoskins.js |
 | Skin cache | `core/app/app-skin-lookup.ts`, `core/app/app-helpers.ts` | 3 | 2 | skincache.js |
-| IndexedDB skin and audio stores | `core/agar-config/agar-identity.ts` | 3 | 2 | none yet |
+| IndexedDB skin and audio stores | `core/agar-config/agar-identity.ts` | 3 | 2 | indexeddb-stores.test.cjs |
 | Replay memory | `core/boot/runtime-globals.ts` | 4 | 3 | replaymemory.js |
 | PixiJS resources | `core/render/render-pixi-init.ts` | 4 | 0 | pixiscene.js |
 
@@ -670,7 +670,7 @@ known gap).
   - `LMSkinStorage`: defined here; callers 2: engine/core/app/app-audio.ts, engine/core/app/app-skins.ts
   - `evictIfNeeded`: defined here; callers none outside its definers
   - `clear`: defined here; callers not traced (defined in 13 files)
-- proving tests: none yet
+- proving tests: `indexeddb-stores.test.cjs` (developers/tests/indexeddb-stores.test.cts)
 
 ### Replay memory
 

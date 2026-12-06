@@ -19,10 +19,15 @@
 
     /* the text escaped by the one escaper, LM.utils.escapeHtml (utils/html-escape.js), looked up when
      * used: this file can run before it (LMexpress.sniff3.js), then the owner's output from the fallback */
+    /** @param {unknown} s */
+    function escHtml(s: unknown): string {
+        var e = LM.utils && LM.utils.escapeHtml;
+        return typeof e === 'function' ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); /* owner: utils/html-escape.js */
+    }
+
     /** @param {string} k @param {LmShopI18nVars} [v] */
     function _lmvoE(k: string, v?: LmShopI18nVars) {
-        var e = LM.utils && LM.utils.escapeHtml, s = _lmvoT(k, v);
-        return e ? e(s) : s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); /* owner: utils/html-escape.js */
+        return escHtml(_lmvoT(k, v));
     }
 
     function initializeVoiceChat() {
@@ -141,20 +146,19 @@
         }
 
         $('#og-options').append('<div id="voice-config" class="options-box voiceGroup"></div>');
-        $('#voice-config').append('<h5 class="menu-main-color" data-i18n="lmx.vo.title">' + _lmvoE('lmx.vo.title') + '</h5>');
-        $('#voice-config').append('<label><span data-i18n="lmx.vo.prefix">' + _lmvoE('lmx.vo.prefix') + '</span><input type="text" id="voice-prefix" style="width:4em; float:none;"/></label>');
+        $('#voice-config').append('<h5 class="menu-main-color" data-i18n="lmx.vo.title">' + escHtml(_lmvoT('lmx.vo.title')) + '</h5>');
+        $('#voice-config').append('<label><span data-i18n="lmx.vo.prefix">' + escHtml(_lmvoT('lmx.vo.prefix')) + '</span><input type="text" id="voice-prefix" style="width:4em; float:none;"/></label>');
         $('#voice-prefix').val(cfg.prefix);
         $('#voice-prefix').blur(function () { fnConfigSave(); });
 
-        $('#voice-config').append('<label><span data-i18n="lmx.vo.lang">' + _lmvoE('lmx.vo.lang') + '</span><select id="voice-lang"/></select></label>');
+        $('#voice-config').append('<label><span data-i18n="lmx.vo.lang">' + escHtml(_lmvoT('lmx.vo.lang')) + '</span><select id="voice-lang"/></select></label>');
         for (var code in langHash) {
             if (!Object.prototype.hasOwnProperty.call(langHash, code)) continue;
             var desc = langHash[code];
-            var selected = (code === cfg.lang) ? ' selected' : '';
             $('#voice-lang').append(
-                '<option value="' + code + '"' + selected +
+                '<option value="' + escHtml(code) + '"' + (code === cfg.lang ? ' selected' : '') +
                 (code === 'default' ? ' data-i18n="lmx.vo.allLanguages"' : '') + '>' +
-                desc + '</option>'
+                escHtml(desc) + '</option>'
             );
         }
         $('#voice-lang').change(function () { fnConfigSave(); });

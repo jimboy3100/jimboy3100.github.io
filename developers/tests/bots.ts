@@ -1100,7 +1100,7 @@ for (const file of ['server.js', 'server-fast.js']) {
             _lmBotsMax?: number;
             _lmBotsServerMax?: number;
         } = { userBots: { startedBots: false }, bots: { ai: false }, connectionBots: { send: (b) => { sent.push(Array.from(new Uint8Array(b))); } } };
-        const sb: Record<string, unknown> = { window: w, document: { getElementById: (id: string) => els[id] || (els[id] = el()) }, lmT: (k: string) => k, _lmTH: (_k: string, en: string) => en, Math, Number, Uint8Array, String };
+        const sb: Record<string, unknown> = { window: w, document: { getElementById: (id: string) => els[id] || (els[id] = el()) }, lmT: (k: string) => k, _lmTH: (_k: string, en: string) => en, _lmG1e: (s: unknown) => String(s == null ? '' : s), Math, Number, Uint8Array, String };
         vm.createContext(sb);
         vm.runInContext(followSrc.join('\n'), sb);
         check('Bots AI: no toggle while no bots run', w._lmBotsAiToggle!() === false && sent.length === 0 && w.bots.ai === false);
@@ -1112,7 +1112,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         check('amount: 0..20, older saved values (50, 190) become 20, junk becomes 20', w._lmBotsMax === 20 && w._lmBotsClampAmount!(0) === 0 && w._lmBotsClampAmount!('7') === 7 && w._lmBotsClampAmount!('50') === 20 && w._lmBotsClampAmount!(190) === 20 && w._lmBotsClampAmount!(-3) === 0 && w._lmBotsClampAmount!('x') === 20);
         check('server total: 180 (200 - 20)', w._lmBotsServerMax === 180);
     }
-    check('ogario: Start refuses when players + 1 (the player) leave no room under 180, before connecting', /var _lmBotsRoom = window\._lmBotsServerMax - _lmBotsTotal - 1;?\s+if \(_lmBotsRoom < 1\)\s+return refuse\(_lmTH\('pkg\.bots\.serverFull'[\s\S]{0,600}cb\.ensure\('start'\)/.test(ogSrc));
+    check('ogario: Start refuses when players + 1 (the player) leave no room under 180, before connecting', /var _lmBotsRoom = window\._lmBotsServerMax - _lmBotsTotal - 1;?\s+if \(_lmBotsRoom < 1\)\s+return refuse\(_lm(?:TH|RawT)\('pkg\.bots\.serverFull'[\s\S]{0,600}cb\.ensure\('start'\)/.test(ogSrc));
     check('ogario: the amount field is 0..20 and saved values are clamped', ogSrc.includes('id="botsAmount" ${_lmG1a(\'placeholder\', \'game1.bots.amountPh\')} min="0" max="20"') && ogSrc.includes('window.bots.amount = window._lmBotsClampAmount(storedbotsamount)') && ogSrc.includes('window.bots.amount = window._lmBotsClampAmount(this.value)'));
     check('ogario: the Bots AI line is a button (click, Enter / Space) and the hotkey uses the same toggle', ogSrc.includes('<span id="aiTextBots" role="button" tabindex="0"') && /aiLine\.addEventListener\('click', \(\) => \{ window\._lmBotsAiToggle\(\);? \}\)/.test(ogSrc) && /'hk-bots-ai': \{[\s\S]{0,300}window\._lmBotsAiToggle\(\)/.test(fs.readFileSync(resolvePath('ogario/hotkeysCommand.js', rootDir), 'utf8')));
     /* window with the real _lmBotsStop / follow helpers, fake timers and toasts */
@@ -1144,7 +1144,7 @@ for (const file of ['server.js', 'server-fast.js']) {
             _lmBotsStart() { starts++; }
         };
         const sb: Record<string, unknown> = {
-            window: w, WebSocket: { OPEN: 1 }, Uint8Array, Premadeletter123: 'LM', _lmTH: (k: string) => k,
+            window: w, WebSocket: { OPEN: 1 }, Uint8Array, Premadeletter123: 'LM', _lmTH: (k: string) => k, _lmG1e: (s: unknown) => String(s == null ? '' : s),
             toastr: { warning: (m: string) => toasts.push(m) },
             setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms, live: true }); return timers.length; },
             clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1].live = false; }
@@ -1275,8 +1275,8 @@ for (const file of ['server.js', 'server-fast.js']) {
             window: w, DataView, Uint8Array, WebSocket: { OPEN: 1, CONNECTING: 0 },
             document: { getElementById: getEl },
             toastr: { info: (m: string) => toasts.push(['info', m]), warning: (m: string, _t?: unknown, o?: unknown) => toasts.push(['warning', m, o]) },
-            $: (sel: string) => ({ html: (v: unknown) => { html[sel] = v; } }),
-            _lmG1set(e: FakeDomEl | null, k: string) { if (e) { e.i18n = k; } }, lmT: (k: string) => k, _lmTH: (k: string) => k,
+            $: (sel: string) => ({ html: (v: unknown) => { html[sel] = v; }, text: (v: unknown) => { html[sel] = v; } }),
+            _lmG1set(e: FakeDomEl | null, k: string) { if (e) { e.i18n = k; } }, lmT: (k: string) => k, _lmTH: (k: string) => k, _lmG1e: (s: unknown) => String(s == null ? '' : s),
             Premadeletter123: 'LM', setTimeout: (f: () => void) => timers.push(f)
         };
         run(cbSrc!, sb);
@@ -1390,12 +1390,12 @@ for (const file of ['server.js', 'server-fast.js']) {
             document: { getElementById: getEl },
             toastr: { info: (m: string) => toasts.push(m), warning: (m: string) => toasts.push(m), success: (m: string) => toasts.push(m) },
             $: () => ({ html() {}, is: () => true }),
-            _lmG1set(e: FakeDomEl | null, key: string) { if (e) e.i18n = key; }, lmT: (key: string) => key, _lmTH: (key: string) => key, Premadeletter123: 'LM',
+            _lmG1set(e: FakeDomEl | null, key: string) { if (e) e.i18n = key; }, lmT: (key: string) => key, _lmTH: (key: string) => key, _lmRawT: (key: string) => key, _lmG1e: (s: unknown) => String(s == null ? '' : s), Premadeletter123: 'LM',
             setTimeout: (f: () => void) => { timers.push(f); return timers.length; }, clearTimeout() {}, setInterval: () => 99, clearInterval() {},
             localStorage: { getItem: () => null, removeItem: (key: string) => removed.push(key) }
         };
         run(cbSrc! + '\n' + stopSrc! + '\n' + followSrc.join('\n') + '\nwindow._lmBotsResume = null\n' + resetSrc! + '\n' + stopFillSrc! + '\n' + startSrc! + '\n' + fillSrc! +
-            '\nfunction brUpdateSection() {}\nwindow._lmBotsStart = botsStart; window._lmBrFill = brFill; window._brResetFill = brResetFill; window._brStopFilling = brStopFilling', sb);
+            '\nfunction brUpdateSection() {}\nfunction _lmPublishBotsPresence() {}\nwindow._lmBotsStart = botsStart; window._lmBrFill = brFill; window._brResetFill = brResetFill; window._brStopFilling = brStopFilling', sb);
         const cb = w.connectionBots!;
         const flush = (): void => { while (timers.length) timers.shift()!(); };
         const ops = (s: FakeSock): number[] => s.sent.filter((p): p is Buffer => typeof p !== 'string').map((p) => p[0]);
@@ -1473,10 +1473,10 @@ for (const file of ['server.js', 'server-fast.js']) {
     {
         const f = flow({ lm: { integrity: false, ws: 'wss://eu.expanding.land' } });
         f.start();
-        check('Start on a server that is not agar.io: refused before connecting', f.socks.length === 0 && f.toasts[0].includes('game1.bots.agarOnly') && f.els.startBots.style.display === 'inline');
+        check('Start on a server that is not agar.io: refused before connecting', f.socks.length === 0 && (f.toasts[0].includes('game1.bots.agarOnly') || f.toasts[0].includes('agar.io servers only')) && f.els.startBots.style.display === 'inline');
         const g = flow({ lm: { ws: '' } });
         g.start();
-        check('Start without a game server: refused with a notice, no connection', g.socks.length === 0 && g.toasts[0].includes('game2.brNoGameServer'));
+        check('Start without a game server: refused with a notice, no connection', g.socks.length === 0 && (g.toasts[0].includes('game2.brNoGameServer') || g.toasts[0].includes('Not connected to game server')));
         const h = flow({ amount: 0 });
         h.start();
         check('Start without an amount: refused, no connection', h.socks.length === 0 && h.toasts[0].includes('game2.botsAmount'));
@@ -1639,7 +1639,7 @@ for (const file of ['server.js', 'server-fast.js']) {
             const w = Object.assign({ userBots: { spawned, startedBots: running, startSent: false } }, (extra && extra.w) || {});
             const lm = { gameMode: (extra && extra.mode) || ':battleroyale', battleRoyale: Object.assign({ players, started: false, countdown: false }, state || {}) };
             brLog.stops = 0; brLog.toasts = [];
-            run(updSrc! + '\nfunction brStopFilling() { brLog.stops++; window._brFilling = false }\nbrUpdateSection()', { window: w, legendmod: lm, document: { getElementById: (id: string) => els[id] || null }, _lmTH: (_k: string, d: string) => d, Math, Premadeletter123: 'LM',
+            run(updSrc! + '\nfunction brStopFilling() { brLog.stops++; window._brFilling = false }\nfunction _lmPublishBotsPresence() {}\nbrUpdateSection()', { window: w, legendmod: lm, document: { getElementById: (id: string) => els[id] || null }, _lmTH: (_k: string, d: string) => d, _lmG1e: (s: unknown) => String(s == null ? '' : s), Math, Premadeletter123: 'LM',
                 toastr: { success: (m: string) => brLog.toasts.push(m) }, brLog });
             return els.brLobbyStatus.textContent || '';
         };
@@ -1668,7 +1668,7 @@ for (const file of ['server.js', 'server-fast.js']) {
             const langListeners: Array<(n: string, o: string) => void> = [];
             const w = { userBots: { spawned: 0, startedBots: false, startSent: false }, LMi18n: { onChange: (fn: (n: string, o: string) => void) => langListeners.push(fn) } };
             const lm = { gameMode: ':battleroyale', battleRoyale: { players: 9, started: false, countdown: false } };
-            run(updSrc! + '\nfunction brStopFilling() {}\n' + reg + '\nbrUpdateSection()', { window: w, legendmod: lm, document: { getElementById: (id: string) => els[id] || null }, _lmTH: (k2: string, d: string) => dict[lang][k2] || d, Math, Premadeletter123: 'LM', toastr: {} });
+            run(updSrc! + '\nfunction brStopFilling() {}\nfunction _lmPublishBotsPresence() {}\n' + reg + '\nbrUpdateSection()', { window: w, legendmod: lm, document: { getElementById: (id: string) => els[id] || null }, _lmTH: (k2: string, d: string) => dict[lang][k2] || d, _lmG1e: (s: unknown) => String(s == null ? '' : s), Math, Premadeletter123: 'LM', toastr: {} });
             const packsApply = (): void => { for (const id in els) { const e = els[id], k2 = e.getAttribute && e.getAttribute('data-i18n'); if (k2 && dict[lang][k2]) e.textContent = dict[lang][k2]; } };
             const st = els.brLobbyStatus;
             lang = 'fr'; langListeners.forEach((f) => f('fr', 'en')); packsApply();
@@ -1820,7 +1820,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     }
 
     // Start / Fill: agar.io only, session amount local, one connection code
-    check('ogario: Start requires legendmod.integrity', /function botsStart\(\) \{[\s\S]{0,1500}if \(!legendmod\.integrity\)\s+return refuse\(_lmTH\('game1\.bots\.agarOnly'/.test(ogSrc));
+    check('ogario: Start requires legendmod.integrity', /function botsStart\(\) \{[\s\S]{0,1500}if \(!legendmod\.integrity\)\s+return refuse\(_lm(?:TH|RawT)\('game1\.bots\.agarOnly'/.test(ogSrc));
     check('ogario: Fill requires legendmod.integrity', /function brFill\(\) \{[\s\S]{0,600}if \(!legendmod\.integrity\) \{[\s\S]{0,200}game1\.bots\.agarOnly/.test(ogSrc));
     check('ogario: Start clamps a local amount and records the session amount', ogSrc.includes('var _lmBotsN = Math.max(1, Math.min(window._lmBotsClampAmount(window.bots.amount), _lmBotsRoom));') && ogSrc.includes('window.userBots.sessionAmount = _lmBotsN'));
     check('ogario: Start and Fill lobby connect through the same code (connectionBots.ensure)', ogSrc.includes("cb.ensure('start')") && ogSrc.includes("cb.ensure('fill')") && !ogSrc.includes('_brFillPending'));
@@ -2504,7 +2504,7 @@ async function browserBots(): Promise<void> {
     {
         const toasts: string[] = [];
         const w: { userBots: Record<string, unknown>; bots: Record<string, unknown>; connectionBots?: CbTestHandle } = { userBots: {}, bots: {} };
-        const ctx: Record<string, unknown> = { window: w, WebSocket: WS, DataView, Uint8Array, toastr: { warning: (m: string) => toasts.push(m), info: (m: string) => toasts.push(m) }, _lmTH: (k: string) => k, lmT: (k: string) => k,
+        const ctx: Record<string, unknown> = { window: w, WebSocket: WS, DataView, Uint8Array, toastr: { warning: (m: string) => toasts.push(m), info: (m: string) => toasts.push(m) }, _lmTH: (k: string) => k, _lmG1e: (s: unknown) => String(s == null ? '' : s), lmT: (k: string) => k,
             Premadeletter123: 'LM', setTimeout() {} };
         vm.createContext(ctx);
         vm.runInContext(cbSrc!, ctx);

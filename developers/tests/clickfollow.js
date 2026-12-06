@@ -31,8 +31,6 @@ const main = _lmReadSource('ogario/ogario.v4.js');
 /* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
 const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 const hkSrc = _lmReadSource(_lmResolvePath('ogario/' + 'hotkeysCommand.js'));
-const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0)
-    throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 /* a method of an object literal (8-space indent), the first one after `after` */
 const method = (name, after) => {
     const from = after ? main.indexOf(after) : 0;
@@ -520,7 +518,10 @@ const cursorOut = (lm) => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendP
     const mctx = { Math, Date, window: ctx, canvas, chatOn: false, joyZone: null, JR: 55, prefs: { fixedJoystick: false },
         tById(list, id) { for (let k = 0; k < list.length; k++)
             if (list[k].identifier === id)
-                return list[k]; return null; } };
+                return list[k]; return null; },
+        mmNeed(v) { if (v == null)
+            throw new TypeError('need'); return v; },
+        defaultmapsettings: {} };
     vm.createContext(mctx);
     vm.runInContext(i > 0 ? mob.slice(i, mob.lastIndexOf('/*', j)) : '', mctx);
     const realNow = Date.now;
@@ -616,9 +617,8 @@ const cursorOut = (lm) => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendP
     }
 }
 { // AM-3: World Spectate with an Expanding Land address typed while connected to agar.io
-    const head = '$(document).on("click", ".btn-full-map-spec", function () {';
-    const body = cut(head, "/* agar.io's own key handler is not installed").slice(head.length);
-    const click = new Function('legendmod', 'app', '$', 'core', 'WebSocket', 'window', 'lmSetFreeSpectate', body);
+    const body = mainAst.body("$(document).on('click','.btn-full-map-spec')");
+    const click = new Function('legendmod', 'app', '$', 'core', 'WebSocket', 'window', 'lmSetFreeSpectate', 'defaultmapsettings', body);
     /* lmSetFreeSpectate (lib-guard.js, run in ctx above): World Spectate ends free spectate through it */
     const setFree = vm.runInContext('lmSetFreeSpectate', ctx);
     const run = (conn, typedWs) => {
@@ -626,7 +626,7 @@ const cursorOut = (lm) => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendP
         const lm = { ws: conn.ws, serverType: conn.type, socket: { readyState: 1 }, isSocketOpen: () => true, _lmConnIs: () => true, sendAction(a) { sent.push(a); } };
         const app = { hideMenu() { } };
         const $ = (s) => ({ val: () => (s === '#server-ws' ? typedWs : '') });
-        click(lm, app, $, { connect(u) { joined.push(u); } }, { CLOSING: 2, CLOSED: 3 }, {}, setFree);
+        click(lm, app, $, { connect(u) { joined.push(u); } }, { CLOSING: 2, CLOSED: 3 }, {}, setFree, {});
         return { sent, joined, lm };
     };
     const EL = 'wss://ffa.legendmod.ml:8080';

@@ -16,6 +16,7 @@ import sourcePaths = require('./lib/source-paths');
 import v8 = require('v8');
 import vm = require('vm');
 import benchDense = require('./bench-dense');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource } = sourcePaths;
 const B = benchDense;
 
@@ -23,6 +24,7 @@ v8.setFlagsFromString('--expose-gc');
 const gc = vm.runInNewContext('gc') as () => void;
 
 const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 function check(name: string, ok: boolean, extra?: string): void {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  (' + extra + ')' : ''));
@@ -272,13 +274,13 @@ function attachFlush(J: JellyEnv): void {
         check('W4: not drawn there (the caller paints on #canvas as before) with ink already on #canvas, a context not proved ours, no stand-in layer or no PixiJS',
             noInk && noOwner && noLayer && noPixi && noSprite, [noInk, noOwner, noLayer, noPixi, noSprite].join());
         const names = /const layerNames: readonly LmFxLayerName\[\] = \['bg', 'map', 'help', 'under', 'over'\];|layerNames = \['bg', 'map', 'help', 'under', 'over'\];/.test(src);
-        const rf = src.slice(src.indexOf('\n        renderFrame('));
-        const food = rf.indexOf('this.drawFood();'), debris = rf.indexOf('!(this._lmPixi && this._lmPxRasterIn(3, (dc) => this.drawLegendWorldMapDebris(dc)))'), ghosts = rf.indexOf('this.drawGhostCells();');
+        const rf = srcAst.through('renderFrame', '_lmFrameDebug');
+        const food = rf.search(/this\.drawFood\s*\(/), debris = rf.search(/!\(this\._lmPixi\s*&&\s*this\._lmPxRasterIn\s*\(3,\s*\(dc\)\s*=>\s*this\.drawLegendWorldMapDebris\s*\(dc\)\)\)/), ghosts = rf.search(/this\.drawGhostCells\s*\(/);
         check('W4: the grid fallbacks go to layer 0 (bg), the border glow fallback to layer 1 (map), the debris fallback to layer 3 (under, after the food, before the ghosts)',
-            names && (rf.match(/this\._lmPixi && this\._lmPxRasterIn\(0, \(gc\) => this\.drawGrid\(gc\)\)/g) || []).length === 2 &&
-            /if \(_bBorderCtx\)\s+_bDraw\(_bBorderCtx\);\s+else if \(!\(this\._lmPixi && this\._lmPxRasterIn\(1, _bDraw\)\)\)\s+_bDraw\(this\.ctx\);/.test(rf) &&
+            names && (rf.match(/this\._lmPixi\s*&&\s*this\._lmPxRasterIn\s*\(0,\s*\(gc\)\s*=>\s*this\.drawGrid\s*\(gc\)\)/g) || []).length === 2 &&
+            /if\s*\(_bBorderCtx\)\s+_bDraw\s*\(_bBorderCtx\);\s+else if\s*\(!\(this\._lmPixi\s*&&\s*this\._lmPxRasterIn\s*\(1,\s*_bDraw\)\)\)\s+_bDraw\s*\(this\.ctx\);/.test(rf) &&
             food > 0 && debris > food && ghosts > debris, [names, food, debris, ghosts].join());
-        const vp = rf.indexOf("this._lmPixiWith(4, 'drawViewPorts', null)"), pings = rf.indexOf('this.drawLmPings(_lmFxCtx);');
+        const vp = rf.search(/this\._lmPixiWith\s*\(4,\s*'drawViewPorts',\s*null\)/), pings = rf.search(/this\.drawLmPings\s*\(_lmFxCtx\);/);
         check('W5 (D4): the debug viewports go over the cells, last in PixiJS\'s layer over them (4), as Canvas2D draws them after the pings',
             vp > 0 && pings > 0 && vp > pings && rf.indexOf("_lmPixiWith(3, 'drawViewPorts'") < 0, [vp, pings].join());
     }

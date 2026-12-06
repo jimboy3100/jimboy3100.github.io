@@ -126,8 +126,8 @@
             if (typeof window.lmThemeChanged === 'function' && /^(menu\w*CSS|lmWinCSS|hudCSS|hudFontVarCSS|hudScaleVarCSS)$/.test(name)) window.lmThemeChanged();
         },
         addPresetBox(id: string, name: string, options: Record<string, { readonly name: string }>, value: string, callback: LmThemeValueSetter) {
-            for (var option in $(id).append('<div class=\"preset-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"select-wrapper\"><select id=\"' + name + '\" class=\"form-control\"></select></div></div>'), options) {
-                options.hasOwnProperty(option) && $('#' + name).append('<option value=\"' + option + '\">' + options[option]['name'] + '</option>');
+            for (var option in $(id).append('<div class=\"preset-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><div class=\"select-wrapper\"><select id=\"' + _lmG1e(name) + '\" class=\"form-control\"></select></div></div>'), options) {
+                options.hasOwnProperty(option) && $('#' + name).append('<option value=\"' + _lmG1e(option) + '\">' + _lmG1e(options[option]['name']) + '</option>');
             }
             $('#' + name).val(defaultSettings[value]);
             var app = this;
@@ -138,7 +138,7 @@
             });
         },
         _lmAddThemeColorBox(id: string, name: string, callback: LmThemeSetter | undefined, format: 'hex' | 'rgba') {
-            $(id).append('<div class=\"color-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"input-group ' + name + '-picker\"><input type=\"text\" id=\"' + name + '\" class=\"form-control\" /><span class=\"input-group-addon\"><i></i></span></div></div>');
+            $(id).append('<div class=\"color-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><div class=\"input-group ' + _lmG1e(name) + '-picker\"><input type=\"text\" id=\"' + _lmG1e(name) + '\" class=\"form-control\" /><span class=\"input-group-addon\"><i></i></span></div></div>');
             /* Value set as a property before the colorpicker reads it: imported theme values must not be parsed as HTML. */
             $(id + ' .' + name + '-picker input').val(defaultSettings[name] == null ? '' : String(defaultSettings[name]));
             var app = this;
@@ -176,11 +176,11 @@
             $(id).append(`<div class="slider-box">
                               <div class="box-label">
                                   <span class="value-label">
-                                      ${textLanguage[name]}
+                                      ${_lmG1e(textLanguage[name])}
                                   </span>
-                                  <span id="${name}-value" class="value"></span>
+                                  <span id="${_lmG1e(name)}-value" class="value"></span>
                               </div>
-                              <input id="${name}-slider" type="range" min="${min}" max="${max}" step="${step}">
+                              <input id="${_lmG1e(name)}-slider" type="range" min="${Number(min)}" max="${Number(max)}" step="${step === 'any' ? 'any' : Number(step)}">
                           </div>
                           `);
             /* Values set as text/property: imported theme values must not be parsed as HTML. */
@@ -205,7 +205,7 @@
         /* A theme switch (a boolean theme setting), like the Settings switches; the Theme tab saves it
          * shortly after a change (its input / change handler) */
         addThemeCheckBox(id: string, name: string, callback?: LmThemeSetter) {
-            $(id).append('<label class="lm-theme-switch" style="float:left;padding:6px 0;"><span class="lm-theme-switch-name">' + this._lmThemeText(name) + '</span> <input type="checkbox" class="js-switch" id="' + name + '"></label>');
+            $(id).append('<label class="lm-theme-switch" style="float:left;padding:6px 0;"><span class="lm-theme-switch-name">' + _lmG1e(this._lmThemeText(name)) + '</span> <input type="checkbox" class="js-switch" id="' + _lmG1e(name) + '"></label>');
             $('#' + name).prop('checked', defaultSettings[name] === true);
             var app = this;
             $('#' + name).on('change',  function (this: HTMLInputElement) {
@@ -221,7 +221,7 @@
         },
         /* the placeholder's text key */
         addInputBox(id: string, name: string, holder: string, callback: LmThemeSetter) {
-            $(id).append('<div class=\"input-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><input id=\"' + name + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
+            $(id).append('<div class=\"input-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><input id=\"' + _lmG1e(name) + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
             /* Set the value as a property: imported settings must not be parsed as HTML. */
             $('#' + name).val(defaultSettings[name] == null ? '' : String(defaultSettings[name]));
             var app = this;
@@ -232,9 +232,9 @@
         },
         addCursorBox(id: string, url: string) {
             if (url === defaultSettings.customCursor) {
-                $(id).append('<div class=\"cursor-box\"><a href=\"#\" class=\"active\"><img src=\"' + url + '\"></a></div>');
+                $(id).append('<div class=\"cursor-box\"><a href=\"#\" class=\"active\"><img src=\"' + _lmG1e(url) + '\"></a></div>');
             } else {
-                $(id).append('<div class=\"cursor-box\"><a href=\"#\"><img src=\"' + url + '\"></a></div>');
+                $(id).append('<div class=\"cursor-box\"><a href=\"#\"><img src=\"' + _lmG1e(url) + '\"></a></div>');
             }
         },
         setFont(id: string, fontFamily: string) {
@@ -245,7 +245,7 @@
             if (ogario.hasOwnProperty(id + 'Weight')) ogario[id + 'Weight'] = defaultSettings[id + 'Weight'];
         },
         addFontBox(id: string, name: string, callback?: LmThemeSetter) {
-            $(id).append('<div class=\"font-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"select-wrapper\"><select id=\"' + name + '\" class=\"form-control\"></select></div></div>');
+            $(id).append('<div class=\"font-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><div class=\"select-wrapper\"><select id=\"' + _lmG1e(name) + '\" class=\"form-control\"></select></div></div>');
             $('#' + name).append('<option value=\"ubuntu\">Ubuntu</option><option value=\"ubuntu-bold\">Ubuntu Bold</option>'); /* i18n-ok: font names */
             $('#' + name).append('<option value=\"roboto\">Roboto</option><option value=\"roboto-bold\">Roboto Bold</option>'); /* i18n-ok: font names */
             $('#' + name).append('<option value=\"oswald\">Oswald</option><option value=\"oswald-bold\">Oswald Bold</option>'); /* i18n-ok: font names */
@@ -287,15 +287,15 @@
         },
         setThemeMenu() {
             //var t = this;
-            $('#theme').append('<ul class=\"submenu-tabs\"><li class=\"theme-main-tab active\"><a href=\"#theme-main\" class=\"active ogicon-paint-format\" data-toggle=\"tab-tooltip\" title=\"' + textLanguage.basicTheming +
-                '\"></a></li><li class=\"theme-menu-tab\"><a href=\"#theme-menu\" class=\"ogicon-menu\" data-toggle=\"tab-tooltip\" title=\"' + textLanguage.menuTheming +
+            $('#theme').append('<ul class=\"submenu-tabs\"><li class=\"theme-main-tab active\"><a href=\"#theme-main\" class=\"active ogicon-paint-format\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.basicTheming) +
+                '\"></a></li><li class=\"theme-menu-tab\"><a href=\"#theme-menu\" class=\"ogicon-menu\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.menuTheming) +
                 //
                 //'\"></a></li><li class=\"theme-menu-tab\"><a href=\"#theme-menu\" class=\"ogicon-trophy\" data-toggle=\"tab-tooltip\" title=\"' + textLanguage.menuTheming +
                 //
-                '\"></a></li><li class=\"theme-hud-tab\"><a href=\"#theme-hud\" class=\"ogicon-display\" data-toggle=\"tab-tooltip\" title=\"' + textLanguage.hudTheming +
-                '\"></a></li><li class=\"theme-chat-tab\"><a href=\"#theme-chat\" class=\"ogicon-bubbles\" data-toggle=\"tab-tooltip\" title=\"' + textLanguage.chatTheming +
-                '\"></a></li><li class=\"theme-minimap-tab\"><a href=\"#theme-minimap\" class=\"ogicon-location2\" data-toggle=\"tab-tooltip\" title=\"' + textLanguage.miniMapTheming +
-                '\"></a></li><li class=\"theme-images-tab\"><a href=\"#theme-images\" class=\"ogicon-compass\" data-toggle=\"tab-tooltip\" title=\"' + textLanguage.imagesTheming +
+                '\"></a></li><li class=\"theme-hud-tab\"><a href=\"#theme-hud\" class=\"ogicon-display\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.hudTheming) +
+                '\"></a></li><li class=\"theme-chat-tab\"><a href=\"#theme-chat\" class=\"ogicon-bubbles\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.chatTheming) +
+                '\"></a></li><li class=\"theme-minimap-tab\"><a href=\"#theme-minimap\" class=\"ogicon-location2\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.miniMapTheming) +
+                '\"></a></li><li class=\"theme-images-tab\"><a href=\"#theme-images\" class=\"ogicon-compass\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.imagesTheming) +
                 '\"></a></li></ul><div id=\"theme-main\" class=\"submenu-panel\"></div><div id=\"theme-menu\" class=\"submenu-panel\"></div><div id=\"theme-hud\" class=\"submenu-panel\"></div><div id=\"theme-chat\" class=\"submenu-panel\"></div><div id=\"theme-minimap\" class=\"submenu-panel\"></div><div id=\"theme-images\" class=\"submenu-panel\"></div>');
             /* the shipped game and menu presets are in the Theme workshop (ogario/modules/themeworkshop.js),
              * whose button goes at the top of this part */
@@ -469,7 +469,7 @@
                 _lmThemeSaveT = null;
                 _lmThemeAutoSave();
             };
-            $('#theme').append('<div class=\"restore-settings\"><a href=\"#\" id=\"lm-restore-theme\">' + textLanguage.restoreThemeSettings + '</a></div>'),
+            $('#theme').append('<div class=\"restore-settings\"><a href=\"#\" id=\"lm-restore-theme\">' + _lmG1e(textLanguage.restoreThemeSettings) + '</a></div>'),
                 $(document).on('click', '#theme .restore-settings a',  function (e: Event) {
                     e.preventDefault();
                     /* one click wiped the whole theme and reloaded: ask first */

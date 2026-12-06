@@ -1,5 +1,4 @@
 // @ts-check
-ProLicenceUsersTable = {};
 ProLicenceUsersTable = {
     "ProLicenceUsers": {
         "1ad344c0-40c4-4ffe-b1b0-142f6918d437": {
@@ -353,8 +352,7 @@ ProLicenceUsersTable = {
 	"1ce18927-67cd-4eda-ab4e-d7d32cbf0b0d": {
             "reason": "ahmetkalendar",
             "notes": "junkyxl"
-		},
-    /* not a licence: the table's version note (any: the licence entry type has no place for it; the
-     * table is data, read like server JSON by premium.js and shop.js) */
-    "versionsInfo":  ((["v-0.3", "LM-v2.5"]) as any)
-}};
+		}
+    }
+};
+if (ProLicenceUsersTable.ProLicenceUsers) Object.defineProperty(ProLicenceUsersTable.ProLicenceUsers, "versionsInfo", { value: ["v-0.3", "LM-v2.5"], enumerable: true });

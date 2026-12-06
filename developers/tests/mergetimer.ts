@@ -13,6 +13,7 @@ import vm = require('vm');
 import i18n = require('./lib/i18n-env');
 import differential = require('./lib/differential');
 import senpaWorld = require('./lib/senpa-world');
+import sourceAst = require('./lib/source-ast');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const src = process.argv[2] ? fs.readFileSync(process.argv[2], 'utf8') : _lmReadSource(_lmResolvePath('ogario/' + 'mergetimer.js'));
@@ -942,29 +943,25 @@ const ringBody = (() => {
         }
         const lf = (s: string): string => s.replace(/\r\n/g, '\n');
         const csrc = lf(core);
-        const cut = (from: string, to: string, plus?: boolean): string => {
-            const a = csrc.indexOf(from), b = csrc.indexOf(to, a + 1);
-            if (a < 0 || b < 0) throw new Error('not found in ogario.v4.js: ' + (a < 0 ? from : to));
-            return csrc.slice(a, b + (plus ? to.length : 0));
-        };
+        const csrcAst = sourceAst.symbols(csrc, 'ogario.v4.js');
         let hnow = 1000;
         const g = { console: { log() { }, warn() { }, error: console.error }, Date, Math, JSON, Buffer, performance: { now: () => hnow } } as unknown as UnitHarnessCtx;
         g.window = g;
         vm.createContext(g);
         vm.runInContext([
-            cut('var LM_UNIT_ID_STEP = ', 'var _lmMbGridTime = -1;'),
-            cut('var _lmSrcObs = new Map();', 'var LM_MB_RING_MIN_SCREEN_PX'),
+            csrcAst.span('LM_UNIT_ID_STEP', '_lmMbGridTime'),
+            csrcAst.span('_lmSrcObs', 'LM_MB_RING_MIN_SCREEN_PX'),
             'var _DEATH_SLOWMO_ANIM = 600;',
             'var defaultmapsettings = { virusesRange: true, animation: 120, shortMass: false, virMassShots: false };',
             'var defaultSettings = { foodColor: "#5000ff" };',
             'var application = { mbSlots: [], selectedOldProfile: 0 }, profiles = [];',
             'function lmMultiboxPositionTwin() { return null; }',
-            cut('    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true),
+            csrcAst.span('quickSwapDelete', 'window.legendmod1'),
             'window.legendmod1 = ogarbasicassembly;',
             'window.lmCellIdx = typeof lmIdxOf === "function" ? { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter } : undefined;',
             'this.C = ogarbasicassembly; this.pool = ogarCellPool; this.getPooledCell = getPooledCell;',
             'var LM = { cells: [], food: [], viruses: [], foodMulti: [], playerCells: [], playerCellIDs: [], playerCellsMulti: [], removedCells: [], indexedCells: {}, fbOnline: [], time: 0,',
-            cut('        sortCells() {', '        calculatePlayerMassAndPosition() {'),
+            csrcAst.span('sortCells', 'calculatePlayerMassAndPosition'),
             '};',
             'window.legendmod = LM; var legendmod = LM; this.LM = LM;'
         ].join('\n'), g);

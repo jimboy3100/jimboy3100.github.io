@@ -153,7 +153,7 @@
                 $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
                 clearInterval(window.timerId);
                 window.searching = false;
-                toastr.error(window.Premadeletter32 + '!').css('width', '210px');
+                toastr.error(esc(window.Premadeletter32) + '!').css('width', '210px');
             }
         });
 
@@ -196,7 +196,7 @@
                 }
             }
             if (window.clickedname === 'YES' && typeof window.fancyCount2 === 'function' && window.fancyCount2($('#nick').val()) >= 16) {
-                toastr.warning('<b>[' + window.Premadeletter123 + ']:</b> ' + window.Premadeletter2 + ':<br>' + esc($('#nick').val()));
+                toastr.warning('<b>[' + esc(window.Premadeletter123) + ']:</b> ' + esc(window.Premadeletter2) + ':<br>' + esc($('#nick').val()));
             }
             if ($('#nick').val() === 'EasterEgg1') {
                 toastr.info(window.Premadeletter3).css('width', '210px');
@@ -209,7 +209,7 @@
                 $('.btn.btn-play-guest.btn-success.btn-needs-server').click();
                 callUi('openRotatingMod');
             } else if ($('#nick').val() === 'EasterEgg3') {
-                toastr.info(window.Premadeletter5 + ',<br>' + window.Premadeletter6 + '<a target="_blank" href="https://github.com/jimboy3100">https://github.com/jimboy3100</a>');
+                toastr.info(esc(window.Premadeletter5) + ',<br>' + esc(window.Premadeletter6) + '<a target="_blank" href="https://github.com/jimboy3100">https://github.com/jimboy3100</a>');
                 $('#nick').val('Video');
                 if (typeof window.openvidmod === 'function') window.openvidmod();
             }
@@ -305,12 +305,12 @@
 /* setItem stores String(true) ('true', read back as text by boot-state.js) */
                 localStorage.setItem('SHOSHOBtn', /** @type {string} */ ((/** @type {unknown} */ (((true)) as unknown)) as string));
                 $('#shortcuts-hud').show();
-                $(this).html('<i class="fa fa-puzzle-piece"></i>' + window.Premadeletter43);
+                $(this).html('<i class="fa fa-puzzle-piece"></i>' + esc(window.Premadeletter43));
             } else {
 /* setItem stores String(false) ('false', read back as text by boot-state.js) */
                 localStorage.setItem('SHOSHOBtn', /** @type {string} */ ((/** @type {unknown} */ (((false)) as unknown)) as string));
                 $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
-                $(this).html('<i class="fa fa-puzzle-piece"></i>' + window.Premadeletter42);
+                $(this).html('<i class="fa fa-puzzle-piece"></i>' + esc(window.Premadeletter42));
                 /* its rows close through panel-toggles.js, which also resets their flags: one press reopens a row */
                 var ui = /** @type {{ hidePanel?: (name: string) => void, PANELS?: Record<string, unknown> }} */ ((LM.ui || {}) as { hidePanel?: (name: string) => void, PANELS?: Record<string, unknown> });
                 if (ui.hidePanel && ui.PANELS) Object.keys(ui.PANELS).forEach(ui.hidePanel);
@@ -324,14 +324,14 @@
             if (checked) {
                 window._lmHiddenHuds = $(hudSel).filter(/** @this {HTMLElement} */ function (this: HTMLElement) { return $(this).css('display') !== 'none'; });
                 $(hudSel).hide();
-                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + window.Premadeletter48);
+                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter48));
             } else if (window._lmHiddenHuds) {
                 window._lmHiddenHuds.show();
                 window._lmHiddenHuds = null;
-                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + window.Premadeletter49);
+                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
             } else {
                 $('#shortcuts-hud,#exp-bar,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-panel-hud,#target-hud').show();
-                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + window.Premadeletter49);
+                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
             }
         });
 

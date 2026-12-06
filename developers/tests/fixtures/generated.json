@@ -1533,7 +1533,8 @@
         "developers/tests/lib/docs-hub.js",
         "developers/tests/lib/docs-tools.js",
         "developers/tests/fblogin.js",
-        "developers/tests/opprings-state.js"
+        "developers/tests/opprings-state.js",
+        "developers/tests/indexeddb-stores.test.cjs"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1767,7 +1768,8 @@
         "developers/tests/lib/docs-hub.ts",
         "developers/tests/lib/docs-tools.ts",
         "developers/tests/fblogin.ts",
-        "developers/tests/opprings-state.ts"
+        "developers/tests/opprings-state.ts",
+        "developers/tests/indexeddb-stores.test.cts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

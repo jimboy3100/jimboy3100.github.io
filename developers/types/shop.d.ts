@@ -417,7 +417,7 @@ interface LmLeaguePrize {
 }
 /* _resolveOfficialLeaguePrizeData (leagues-core.js); api / user: agar.io's API and getUserInfo() (untyped game code) */
 interface LmLeaguePrizeData {
-    ok: boolean; reason: string; api: any; user: any; userTier: string; league: string; total: number;
+    ok: boolean; reason: string; api: LmMiniclipApi | null; user: LmAgarOfficialUser | null | undefined; userTier: string; league: string; total: number;
     entries: LmLeagueEntry[]; prizes: LmLeaguePrize[]; error?: unknown;
 }
 /* window._leagueCurrentUserIdentity (leagues-core.js _captureLeagueCurrentUserIdentity): the player's

@@ -9,6 +9,7 @@
  * node developers/tests/sendbounds.js [ogario.v4.js] [spect.js] */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
+import sourceAst = require('./lib/source-ast');
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
@@ -29,39 +30,35 @@ const check = (name: string, ok: unknown, info?: unknown): void => {
 };
 
 const need: string[] = [];
-const get = (text: string, start: string, from?: number): string => { const b = block(text, start, from); if (!b) need.push(start.trim()); return b || ''; };
-const between = (text: string, a: string, b: string): string => { const i = text.indexOf(a), j = text.indexOf(b, i + 1); if (i < 0 || j < 0) { need.push(a.trim()); return ''; } return text.slice(i + a.length, j); };
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
+const spectAst = sourceAst.symbols(spectSrc, 'spect.js');
+const standbyAst = sourceAst.symbols(standbySrc, 'standby-server.js');
+const sliceSpan = (text: string, a: string, b: string): string => { const i = text.indexOf(a), j = text.indexOf(b, i + 1); if (i < 0 || j < 0) { need.push(a.trim()); return ''; } return text.slice(i + a.length, j); };
 
 /* ---- the code under test ---- */
-const lmParts = ['        isSocketOpen() {', '        createView(t) {', '        sendBuffer(data) {', '        sendMessage(message) {', '        sendAction(action) {', '        _lmSplitSent() {',
-    '        sendPosition(cell, target2, specialcommand, periodic) {', '        _startGarixPing() {', '        _lmConnIs(kind) {', '        generateClientKey(ip, options) {']
-    .map((m) => get(src, m, m === '        isSocketOpen() {' ? src.indexOf('        _startGarixPing() {') - 400 : 0));
-lmParts.push(get(src, '        "shiftMessage": function (view, key, write) {'), get(src, '        "shiftKey": function (key) {'));
-const cipherSrc = [get(src, '\nfunction lmShiftKey('), get(src, '\nfunction lmGenerateClientKey('), get(src, '\nfunction lmShiftMessage('), get(src, '\nfunction lmSendViewBytes('), get(src, '\nfunction lmSendCipherSequence(')].join('\n');
+const lmParts = ['LM/isSocketOpen', 'LM/createView', 'LM/sendBuffer', 'LM/sendMessage', 'LM/sendAction', 'LM/_lmSplitSent',
+    'LM/sendPosition', 'LM/_startGarixPing', 'LM/_lmConnIs', 'LM/generateClientKey', 'LM/shiftMessage', 'LM/shiftKey']
+    .map((m) => srcAst.symbol(m));
+const cipherSrc = ['lmShiftKey', 'lmGenerateClientKey', 'lmShiftMessage', 'lmSendViewBytes', 'lmSendCipherSequence'].map((m) => srcAst.symbol(m)).join('\n');
 /* the handshakes: since #80 A6 the protocol adapters' onOpen (engine/core/protocols/, run in the
  * context below, chosen as LM.onOpen chooses them); a source from before keeps them in LM.onOpen */
 const adapterSrc = src.indexOf('window.lmProtocolAdapterFor = function') >= 0 ? _lmReadProtocolAdapters() : '';
 if (adapterSrc) {
     lmParts.push('_hsStandard() { window.lmProtocolAdapterFor(this).onOpen(this); }', '_hsGarix() { window.lmProtocolAdapterFor(this).onOpen(this); }');
 } else {
-    const hsStd = between(src, '                // ===== Standard Handshake: 0xFE + 0xFF =====', '            } // end of non-garix handshake');
+    const hsStd = sliceSpan(src, '                // ===== Standard Handshake: 0xFE + 0xFF =====', '            } // end of non-garix handshake');
     const hsGarixAt = src.indexOf("            else if (this.serverType === 'garix') {\n                this.garixProtocol = 1;");
     const hsGarix = hsGarixAt < 0 ? (need.push('garix handshake'), '{}') : block(src, '{', hsGarixAt)!;
     lmParts.push('_hsStandard() {' + hsStd + '}', '_hsGarix() ' + hsGarix);
 }
-const appParts = ['        isSocketOpen() {', '        writeUint32(data, value) {', '        createView(value) {', '        strToBuff(offset, str) {', '        sendBuffer(value) {', '        buildChat99View(text) {']
-    .map((m) => get(src, m));
-const coreParts = ['        proxyMobileData(arr = []) {', '        proxy(data) {'].map((m) => get(src, m));
-const handler = (() => {
-    const a = src.indexOf('        handleMessage(data) {\n'), b = src.indexOf('        countPps() {', a);
-    if (a < 0 || b < 0) { need.push('handleMessage'); return ''; }
-    return src.slice(a, b).replace(/,\s*$/, '');
-})();
-const recVars = ['\nvar LM_REC_PKT_OVERHEAD = ', '\nvar _lmTokGen = 0, '].map((a) => { const i = src.indexOf(a); if (i < 0) { need.push(a.trim()); return ''; } return src.slice(i, src.indexOf('\n', i + 1)); });
-const recHelpers = [...recVars, get(src, '\nfunction _lmTokChanged('), get(src, '\nfunction _lmRecTokenOk('), get(src, '\nfunction lmRecRoom('), get(src, '\nfunction lmRecPacketBytes('), get(src, '\nfunction _lmTokenBoxValue(')];
-const spectParts = ['    isSocketOpen() {', '    createView(value) {', '    sendBuffer(data) {', '    sendMessage(message) {', '    sendAction(action) {',
-    '    sendPosition(x, y, hold) {', '    sendAccessToken(shapes, options, oW) {', '    generateClientKey(ip, options) {', '    shiftKey(key) {', '    shiftMessage(view, key, write) {', '    onopen() {', '    _lmUnitSync(why) {', '    _lmTileSync(now) {'].map((m) => get(spectSrc, m));
-const standbySend = (() => { const i = standbySrc.indexOf('        this.send = function (data) {'); return i < 0 ? (need.push('standby send'), '') : block(standbySrc, 'function (data) {', i) || ''; })();
+const appParts = ['application/isSocketOpen', 'application/writeUint32', 'application/createView', 'application/strToBuff', 'application/sendBuffer', 'application/buildChat99View']
+    .map((m) => srcAst.symbol(m));
+const coreParts = ['window.core/proxyMobileData', 'window.core/proxy'].map((m) => srcAst.symbol(m));
+const handler = srcAst.span('LM/handleMessage', 'countPps').replace(/,\s*$/, '');
+const recHelpers = ['LM_REC_PKT_OVERHEAD', '_lmTokGen', '_lmTokChanged', '_lmRecTokenOk', 'lmRecRoom', 'lmRecPacketBytes', '_lmTokenBoxValue'].map((m) => srcAst.symbol(m));
+const spectParts = ['isSocketOpen', 'createView', 'sendBuffer', 'sendMessage', 'sendAction', 'sendPosition', 'sendAccessToken', 'generateClientKey', 'shiftKey', 'shiftMessage', 'onopen', '_lmUnitSync', '_lmTileSync']
+    .map((m) => spectAst.symbol(m));
+const standbySend = standbyAst.symbol('this.send').replace(/^this\.send\s*=\s*/, '').replace(/\.bind\s*\(\s*this\s*\)\s*;?\s*$/, '');
 if (need.length) { console.log('FAIL code not found: ' + need.join(', ')); process.exit(1); }
 
 interface FakeSocket {
@@ -436,7 +433,7 @@ function lmEnv() {
     const appHelper = vm.runInContext('({' + appParts[1] + '})', ctx) as { writeUint32(d: DataView, v: number): void };
     ctx.application = { writeUint32: appHelper.writeUint32 };
     (ctx.legendmod as { clientVersionString?: string }).clientVersionString = '3.12.0';
-    const resetFnSrc = get(spectSrc, '    resetConnectionState() {');
+    const resetFnSrc = spectAst.symbol('resetConnectionState');
     const tokSp = vm.runInContext('({' + spectParts.join(',\n') + ',\n' + resetFnSrc + '})', ctx) as SpectObj;
     for (const prov of [2, 4]) {
         const sent: ArrayBuffer[] = [];
@@ -473,7 +470,7 @@ function lmEnv() {
 
 /* ---- 9b. PFC ---- */
 {
-    const cursorParts = ['    sendCursor() {', '    _lmAimHeld() {', '    resetConnectionState() {'].map((m) => get(spectSrc, m));
+    const cursorParts = ['sendCursor', '_lmAimHeld', 'resetConnectionState'].map((m) => spectAst.symbol(m));
     const clock = { t: 5000 };
     const win = { master: { clientVersion: 31200, protocolVersion: 22 }, disableIntegrity: false, lockPosition: false, multiboxPlayerEnabled: 1, multiboxFollowMouse: false };
     let tick: (() => void) | null = null;
@@ -667,7 +664,7 @@ function lmEnv() {
 {
     interface DiffStep { name: string; sent: string[]; key: number; error: string }
     const fx = fixture<{ steps: DiffStep[] }>('diff-sendbuffer.json');
-    const parts = lmParts.filter((p) => /^        (sendBuffer\(|sendMessage\(|"shiftMessage"|"shiftKey")/.test(p));
+    const parts = lmParts.filter((p) => /^\s*(sendBuffer\s*\(|sendMessage\s*\(|"shiftMessage"|"shiftKey")/.test(p));
     const cur = runSendSteps(parts, sendSteps(), cipherSrc);
     const K1 = 0x5a5aa5a5 | 0;
     const corrected: Record<string, (r: DiffStep) => boolean> = {
@@ -699,8 +696,8 @@ function lmEnv() {
         shiftKey(k: number): number;
         shiftMessage(v: DataView | Buffer, k: number, w?: boolean): DataView | Buffer;
     }
-    const L = vm.runInContext('({' + lmParts.filter((p) => /^        "shift/.test(p)).join(',\n') + '})', ctx) as ShiftImpl;
-    const S = vm.runInContext('({' + spectParts.filter((p) => /^    shift/.test(p)).join(',\n') + '})', ctx) as ShiftImpl;
+    const L = vm.runInContext('({' + lmParts.filter((p) => /^\s*"shift/.test(p)).join(',\n') + '})', ctx) as ShiftImpl;
+    const S = vm.runInContext('({' + spectParts.filter((p) => /^\s*shift/.test(p)).join(',\n') + '})', ctx) as ShiftImpl;
     const other = vm.runInNewContext('({ DataView, ArrayBuffer })') as { DataView: DataViewConstructor; ArrayBuffer: ArrayBufferConstructor };
     let seed = 0x2545f491;
     const rnd = (): number => (seed = Math.imul(seed ^ seed >>> 15, 2246822507) + 0x9e3779b9 | 0) >>> 0;
@@ -743,10 +740,10 @@ function lmEnv() {
     win.disableIntegrity = false;
     check('DUP-03: lmShiftMessage / lmShiftKey, LM and Spect = the byte-wise reference (' + cases + ' cases: offsets 0-5, lengths 0-65537, other realm, Buffer; disableIntegrity on: LM plain with key 0, Spect enciphered)',
         bad.length === 0, bad.slice(0, 4).join('; ') + (bad.length > 4 ? ' (' + bad.length + ')' : ''));
-    const lmSh = lmParts.filter((p) => /^        "shift/.test(p)).join('\n'), spSh = spectParts.filter((p) => /^    shift/.test(p)).join('\n');
+    const lmSh = lmParts.filter((p) => /^\s*"shift/.test(p)).join('\n'), spSh = spectParts.filter((p) => /^\s*shift/.test(p)).join('\n');
     check('DUP-03: LM and Spect have no cipher of their own (they call lmShiftKey / lmShiftMessage: LM with window.disableIntegrity == true, Spect with false)',
-        !/1540483477|setUint8|writeUInt8/.test(lmSh + spSh) && /lmShiftKey\(key, window\.disableIntegrity == true\)/.test(lmSh) && /lmShiftMessage\(view, key, write, window\.disableIntegrity == true\)/.test(lmSh) &&
-        /lmShiftKey\(key, false\)/.test(spSh) && /lmShiftMessage\(view, key, write, false\)/.test(spSh));
+        !/1540483477|setUint8|writeUInt8/.test(lmSh + spSh) && /lmShiftKey\s*\(key,\s*window\.disableIntegrity == true\)/.test(lmSh) && /lmShiftMessage\s*\(view,\s*key,\s*write,\s*window\.disableIntegrity == true\)/.test(lmSh) &&
+        /lmShiftKey\s*\(key,\s*false\)/.test(spSh) && /lmShiftMessage\s*\(view,\s*key,\s*write,\s*false\)/.test(spSh));
 
     /* ---- C16 ---- */
     const refClientKey = (ip: string, options: Uint8Array): number => {
@@ -781,8 +778,8 @@ function lmEnv() {
     vm.createContext(ckCtx);
     vm.runInContext(cipherSrc, ckCtx);
     interface KeyGenObj { generateClientKey(ip: string | null, opts: Uint8Array): number | null }
-    const Lgk = vm.runInContext('({' + lmParts.filter((p) => /^        generateClientKey\(/.test(p)).join(',\n') + '})', ckCtx) as KeyGenObj;
-    const Sgk = vm.runInContext('({' + spectParts.filter((p) => /^    generateClientKey\(/.test(p)).join(',\n') + '})', ckCtx) as KeyGenObj;
+    const Lgk = vm.runInContext('({' + lmParts.filter((p) => /^\s*generateClientKey\s*\(/.test(p)).join(',\n') + '})', ckCtx) as KeyGenObj;
+    const Sgk = vm.runInContext('({' + spectParts.filter((p) => /^\s*generateClientKey\s*\(/.test(p)).join(',\n') + '})', ckCtx) as KeyGenObj;
     const urls = [
         'wss://live-arena-19y1u3v.agar.io:443',
         'wss://live-arena-a.agar.io:443/',

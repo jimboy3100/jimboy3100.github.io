@@ -146,7 +146,8 @@ console.log('generated: ' + Object.keys(files).length + ' files' + (stale.length
     const fixture = (row) => ({ boot: { 'boot.loading': row } });
     const served = (all) => {
         const src = build.bootLoadingSource(all);
-        return JSON.parse(src.slice(src.indexOf('= [') + 2, src.lastIndexOf('];') + 1));
+        const decl = sourceAst.symbols(src, 'boot-loading.ts').symbol('_lmBootLoadingTexts');
+        return JSON.parse(decl.slice(decl.indexOf('[', decl.indexOf('=')), decl.lastIndexOf(']') + 1));
     };
     const ordered = {};
     I.CODES.forEach((c) => { ordered[c] = c; });

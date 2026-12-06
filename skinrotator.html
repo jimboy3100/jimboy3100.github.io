@@ -392,13 +392,13 @@ cursor:pointer;
  <br><span data-i18n-html="site.skinrotator.forRagaMod" data-i18n-vars="{&quot;0&quot;:&quot;<img src=\&quot;https://www.legendmod.ml/LMexpress/skins/vanilla/iconMinions.png\&quot; alt=\&quot;\&quot; width=\&quot;25\&quot; height=\&quot;20\&quot;><a target=\&quot;_blank\&quot; href=\&quot;https://chrome.google.com/webstore/detail/raga-minions/dbcocnmfmbpgfgffogfckoljdjcefgko\&quot; rel=\&quot;noopener\&quot;><b style=\&quot;color:#FF0000\&quot;>Raga</b></a>&quot;}">** For <img src="https://www.legendmod.ml/LMexpress/skins/vanilla/iconMinions.png" alt="" width="25" height="20"><a target="_blank" href="https://chrome.google.com/webstore/detail/raga-minions/dbcocnmfmbpgfgffogfckoljdjcefgko" rel="noopener"><b style="color:#FF0000">Raga</b></a> mod (visible to all Raga users)</span>
  <br><span data-i18n-html="site.skinrotator.generateNickname">*** Generate <a target="_blank" href="https://jimboy3100.github.io/nicks" rel="noopener"><b style="color:#FF0000">nickname</b></a></span></div>
 <div id="tab" style="width:100%">
-<span data-i18n="site.skinrotator.version" style="display:inline; font-size: 25px;">Version:</span> <select id="ss-select-agarVersionDestinations" aria-label="Version" data-i18n-aria-label="site.skinrotator.version" onchange="changeFunction()" class="form-control" required="" style="display:inline; width: 160px; margin-top: -30px;font-size: 25px;"></select>
-<a data-i18n="site.skinrotator.webConsoleF12" class="tabActive" id="wc" href="javascript:void(0);">Web console [F12]</a>
-<a data-i18n="site.skinrotator.tampermonkeyGreasemonkey" class="tab" id="tm" href="javascript:void(0);">Tampermonkey | Greasemonkey</a>
+<span data-i18n="site.skinrotator.version" style="display:inline; font-size: 25px;">Version:</span> <select id="ss-select-agarVersionDestinations" aria-label="Version" data-i18n-aria-label="site.skinrotator.version" class="form-control" required="" style="display:inline; width: 160px; margin-top: -30px;font-size: 25px;"></select>
+<button type="button" data-i18n="site.skinrotator.webConsoleF12" class="tabActive" id="wc">Web console [F12]</button>
+<button type="button" data-i18n="site.skinrotator.tampermonkeyGreasemonkey" class="tab" id="tm">Tampermonkey | Greasemonkey</button>
 </div>
 <div id="btn">
 <button type="button" data-i18n="site.skinrotator.copy" id="copy">Copy</button><button type="button" data-i18n="site.skinrotator.clear" id="clear">Clear</button></div>
-<textarea id="textarea" aria-label="Generated script" data-i18n-aria-label="site.skinrotator.generatedScript" onclick="sA('textarea')" readonly></textarea></div></div>
+<textarea id="textarea" aria-label="Generated script" data-i18n-aria-label="site.skinrotator.generatedScript" readonly></textarea></div></div>
 <div class="page"></div>
 <div id="result"><a target="_blank" href="https://www.legendmod.ml/" rel="noopener"><font size="5" color="#FF0000"><b data-i18n="site.skinrotator.newVersionHere">[NEW VERSION HERE]</b></font></a></div>
 
@@ -656,6 +656,15 @@ cursor:pointer;
                 showCode();
             }
         });
+        select('ss-select-agarVersionDestinations').addEventListener("change", function () {
+            changeFunction();
+        });
+        const textarea = area('textarea');
+        if (!textarea.hasAttribute('onclick')) {
+            textarea.addEventListener("click", function () {
+                sA('textarea');
+            });
+        }
     }
     function sA(id) {
         area(id).focus();

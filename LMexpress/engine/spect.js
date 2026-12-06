@@ -1166,7 +1166,7 @@ class Spect {
                 });
             }
             if (typeof toastr !== 'undefined')
-                toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.spSlowStart'));
+                toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + lmT('game2.spSlowStart'));
         }, delay);
         this._lmElStartupTimer = id;
     }
@@ -2133,7 +2133,7 @@ class Spect {
         this.closeConnection();
         this._lmTileTo(state, 'stop', reason);
         if (first)
-            toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT(text));
+            toastr.warning("<b>[" + _lmG1e(Premadeletter123) + "]:</b> " + _lmG1e(lmT(text)));
     }
     /* opcode 114: refused unless this spectator is served anyway (a fresh view, _lmFresh) within
      * LM_TILE_STALE_MS; the mark goes with the socket (clearAsyncState) */
@@ -2956,7 +2956,7 @@ class Spect {
             this._lmSpectStop('captcha', 'captcha requested (opcode 85)', 'pkg.fmg4w.spCaptcha');
             return;
         }
-        toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game2.spCaptchaClosed'));
+        toastr.warning("<b>[" + _lmG1e(Premadeletter123) + "]:</b> " + lmT('game2.spCaptchaClosed'));
         /* removed like Remove Player (its slot is free again, the others keep theirs) */
         if (typeof lmMbRemoveUnit === 'function') {
             lmMbRemoveUnit(this, 'removed');
@@ -3076,7 +3076,7 @@ class Spect {
         //console.log(Date.now() - this.timeStarted, this.player, this.active, this.annoucementTold)
         if (this._lmServerType !== 'expandingland' && Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold) {
             this.annoucementTold = true;
-            toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game2.spSlowStart'));
+            toastr.warning("<b>[" + _lmG1e(Premadeletter123) + "]:</b> " + lmT('game2.spSlowStart'));
         }
     }
     /* opcode 242, the hello: the server time (ms, lmOpcodeReaders.clock242), then the login or spawn */

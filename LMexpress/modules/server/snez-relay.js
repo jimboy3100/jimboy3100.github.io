@@ -509,16 +509,19 @@
     function parseSnezPlayerRecord(player) {
         if (!player || typeof player !== 'object')
             return null;
-        var serverInfo = parseSnezServer(player.server);
+        var p = Object(player);
+        var serverInfo = parseSnezServer(typeof p.server === 'string' ? p.server : (p.server == null ? null : String(p.server)));
         if (!serverInfo)
             return null;
         var country = 'un';
-        if (player.hidecountry !== true && player.extra && player.extra.ip_info &&
-            typeof player.extra.ip_info.country === 'string' && /^[A-Za-z]{2}$/.test(player.extra.ip_info.country)) {
-            country = player.extra.ip_info.country.toLowerCase();
+        var extra = p.extra && typeof p.extra === 'object' ? Object(p.extra) : null;
+        var ipInfo = extra && extra.ip_info && typeof extra.ip_info === 'object' ? Object(extra.ip_info) : null;
+        if (p.hidecountry !== true && ipInfo &&
+            typeof ipInfo.country === 'string' && /^[A-Za-z]{2}$/.test(ipInfo.country)) {
+            country = ipInfo.country.toLowerCase();
         }
         return {
-            nickname: normalizeSnezText(player.nickname, 100),
+            nickname: normalizeSnezText(typeof p.nickname === 'string' ? p.nickname : (p.nickname == null ? null : String(p.nickname)), 100),
             token: serverInfo.token,
             region: serverInfo.region,
             mode: serverInfo.mode,

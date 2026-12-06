@@ -14,9 +14,11 @@ import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 import skinresEnv = require('./lib/skinres-env');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 const check = (name: string, ok: boolean, info?: unknown): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
 const NICKS = ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__', 'at', 'map', 'length', 'isPrototypeOf', 'join'];
@@ -36,11 +38,9 @@ function fn(name: string, optional?: boolean): string {
     if (i < 0) throw Error(name + ' not found');
     return src.slice(i + 1, body(i));
 }
-function method(name: string, prop?: boolean, optional?: boolean): string | null {
-    const i = src.indexOf('\n        ' + name + (prop ? ': function (' : '('));
-    if (i < 0 && optional) return null;
-    if (i < 0) throw Error(name + ' not found');
-    return name + ': function ' + src.slice(src.indexOf('(', i + 9), body(i));
+function method(name: string, _prop?: boolean, optional?: boolean): string | null {
+    try { return srcAst.symbol(name); }
+    catch (_) { if (optional) return null; throw Error(name + ' not found'); }
 }
 /* the expression a map starts with (or is reset to) in the source */
 function init(re: RegExp): string {
@@ -52,7 +52,7 @@ const INIT: Record<string, string> = {
     customSkinsMap: init(/\n {8}customSkinsMap: ([^\n]+),\n/),
     flushSkinsMap: init(/\n {8}flushSkinsMap\(\) \{[^]*?this\.customSkinsMap = ([^;\n]+);/),
     cellcolors: init(/\n {8}cellcolors: ([^\n]+),\n/),
-    cellcolorsReplay: init(/\n {4}legendmod\.cellcolors = ([^\n;]+);?\n/),
+    cellcolorsReset: init(/if \(scope !== 'connection-keep-spect' && !mainOnly\)\s+this\.cellcolors = ([^;\n]+);/),
     SpecialEffectPlayers: init(/\nSpecialEffectPlayers = ([^;\n]+);/)
 };
 if (src.indexOf('\n        vanillaSkinKeys: ') >= 0) {

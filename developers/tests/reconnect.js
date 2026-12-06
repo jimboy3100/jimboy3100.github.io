@@ -53,12 +53,6 @@ const check = (n, c, info) => {
 /* checks that wait for promises (the Garix fingerprint, a Senpa module load): the result waits for them */
 const pending = [];
 const tick = () => new Promise((r) => setImmediate(r));
-const cut = (s, from, to) => {
-    const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length);
-    if (a < 0 || b < 0)
-        throw new Error('code not found: ' + from.trim());
-    return s.slice(a, b).replace(/,\s*$/, '');
-};
 /* ---- LM connection methods in a stubbed scope ---- */
 const methods = [
     srcAst.members('LM/connect', 'onOpen'),
@@ -703,7 +697,7 @@ pending.push((async () => {
     let reconnects = 0;
     const self = { core: { sendNick() { } }, legendmod: { serverType: 'agario' } };
     const win = { LMPractice: null };
-    const master = new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '$', 'fancyCount2', 'return ({' + od + ',\n' + oc + ',\n' + sn + '});')(self, win, { now: () => now }, (f, t) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } }, { error() { }, warning() { } }, () => '', (_k, d) => d, () => ({ val: () => 'me' }), (s) => s.length);
+    const master = new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', '$', 'fancyCount2', 'return ({' + od + ',\n' + oc + ',\n' + sn + '});')(self, win, { now: () => now }, (f, t) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } }, { error() { }, warning() { } }, () => '', (_k, d) => d, (s) => String(s == null ? '' : s), () => ({ val: () => 'me' }), (s) => s.length);
     master.reconnect = () => { reconnects++; master._lastConnectAt = now; };
     master.login = () => { };
     master.connectionGeneration = 1;
@@ -801,7 +795,7 @@ pending.push((async () => {
     const toasts = [], connects = [];
     const self = { core: { connect: (u) => connects.push(u) }, legendmod: { serverType: 'agario' } };
     const win = {};
-    const master = new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', 'return ({' + od + '});')(self, win, { now: () => now }, (f, t) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } }, { error: (t) => toasts.push(t), warning: (t) => toasts.push(t) }, () => '', (_k, d) => d);
+    const master = new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT', '_lmG1e', 'return ({' + od + '});')(self, win, { now: () => now }, (f, t) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } }, { error: (t) => toasts.push(t), warning: (t) => toasts.push(t) }, () => '', (_k, d) => d, (s) => String(s == null ? '' : s));
     master.reconnect = () => { reconnects++; master._lastConnectAt = now; };
     master.connectionGeneration = 1;
     master.serverIP = 'x';
@@ -961,6 +955,7 @@ pending.push((async () => {
             consoleMsgLMMaster: '[Master]',
             _lmMT: (k, en) => k + ':' + en,
             _lmMTag: (w2) => '[' + (w2 || 'master') + '] ',
+            _lmG1e: (s) => String(s == null ? '' : s),
             _lmRememberMonitorProfile() { }, _lmRefreshMonitorProfile() { }, _lmSetProfileName() { },
             setLevelProgressBar() { }, potionsLogout() { }, fancyCount2: (s) => s.length,
             regionobj: {}, profiles: [],
@@ -1641,8 +1636,8 @@ pending.push((async () => {
         wsObj.closeConnection();
         check('ws-client closeConnection() clears pending _reconnStabilityTimer', wsObj._reconnStabilityTimer === null && cleared.includes(987));
         /* EL -> direct agar.io switch preserves _lmDirectGen & _lmDirectWs across window.logout() */
-        const stopMark = (/\n[ \t]*if \(_nextDomain\)\s+this\._lmLastAccountDomain = _nextDomain;/.exec(wsSrc) || [])[0];
-        const connectPrefix = cut(wsSrc, '        connect(t) {', stopMark || 'if (_nextDomain)') +
+        const wsAst = sourceAst.symbols(wsSrc, 'ws-client.js');
+        const connectPrefix = wsAst.text.slice(wsAst.find('connect').getStart(wsAst.sf), wsAst.find('connect/if(_nextDomain)').getStart(wsAst.sf)) +
             '\n            this.ws = t; this.serverType = _earlyType; }\n';
         const h = createMasterHarness();
         h.m.region = 'EU-London';
@@ -1678,7 +1673,8 @@ pending.push((async () => {
     /* 18. AUTH-R01: 5s open socket without world update (guest) or loginConfirmed (account) must NOT reset realm recovery */
     {
         const wsSrc = wsClientSrc().replace(/\r\n/g, '\n');
-        const onOpenPrefix = cut(wsSrc, '        onOpen() {', '            this.time = Date.now();') + '\n        }\n';
+        const wsAst = sourceAst.symbols(wsSrc, 'ws-client.js');
+        const onOpenPrefix = wsAst.text.slice(wsAst.find('onOpen').getStart(wsAst.sf), wsAst.find('onOpen/this.time').getStart(wsAst.sf)) + '\n        }\n';
         const h = createMasterHarness();
         h.m.region = 'EU-London';
         h.m.gameMode = ':ffa';
@@ -1745,7 +1741,7 @@ pending.push((async () => {
     {
         const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'proto-account.js'), 'utf8').replace(/\r\n/g, '\n');
         /* case 20 calls _lmProtoDisconnect (#80 C4): the real case and the real method */
-        const case20Body = cut(pdSrc, '                case 20:\n                    this._lmProtoDisconnect(', '                case 22:\n');
+        const case20Body = sourceAst.symbols(pdSrc, 'proto-account.js').symbol('case 20');
         const disconnectSrc = sourceAst.symbols(pdSrc, 'proto-account.js').members('_lmProtoDisconnect');
         const discMsgSrc = sourceAst.symbols(pdSrc, 'proto-account.js').members('disconnectMessage');
         function makePd(h) {

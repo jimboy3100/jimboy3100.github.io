@@ -10,6 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const differential = require("./lib/differential");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('spect.js'))).replace(/\r\n/g, '\n');
 /* the "Inactive players" rule of ogario.v4.js that sendCursor uses (lmMbInactiveMode, lmMbInactiveMoves) */
@@ -803,14 +804,7 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
 }
 /* 12. border check and camera */
 {
-    const core = _lmReadSource(_lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
-    const cut = (text, start) => { const i = text.indexOf(start); if (i < 0)
-        return null; let d = 0; for (let k = text.indexOf('{', i); k < text.length; k++) {
-        if (text[k] === '{')
-            d++;
-        else if (text[k] === '}' && !--d)
-            return text.slice(i, k + 1);
-    } return null; };
+    const coreAst = sourceAst.symbols(v4src, 'ogario.v4.js');
     const bare = (ctx, n, extra) => {
         const sp = Object.create(ctx.window.Spect.prototype);
         Object.assign(sp, { number: n, player: false, integrity: true, connectionGeneration: 1, staticX: null, staticY: null }, extra || {});
@@ -857,7 +851,7 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
         const food = LM.indexedCells[1 + STEP], body = LM.indexedCells[2 + STEP];
         Object.assign(LM, real);
         ctx.$ = () => ({ val: () => '', show() { return this; }, hide() { return this; } });
-        const m = vm.runInContext('({' + cut(core, '        addSpect() {') + ', ' + cut(core, '        _lmSpecEligible() {') + '})', ctx);
+        const m = vm.runInContext('({' + coreAst.symbol('addSpect') + ', ' + coreAst.symbol('_lmSpecEligible') + '})', ctx);
         LM._lmSpecEligible = m._lmSpecEligible;
         m.addSpect.call(LM);
         check('main border fixed: the pending unit border is applied', sp.mapOffsetFixed && !sp._lmPendingBorder);

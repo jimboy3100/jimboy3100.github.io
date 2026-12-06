@@ -376,9 +376,9 @@
         return true;
     }
     function showFoundServerToast() {
-        toastr.info(window.Premadeletter29 + '! </br> <button  class="btn btn-play btn-primary btn-needs-server" onclick=hideSearchHud();play(); style="margin-top: 10px;border-color: darkblue;">' +
-            window.Premadeletter13 + '</button><br><button class="btn btn-sm btn-warning btn-spectate btn-spectate-shortcut" onclick=hideSearchHud(); style="width: 100%;margin-top: 10px;">' +
-            window.Premadeletter14 + '</button>', '', { timeOut: 20000, extendedTimeOut: 20000 }).css('width', '210px');
+        toastr.info(esc(window.Premadeletter29) + '! </br> <button  class="btn btn-play btn-primary btn-needs-server" onclick=hideSearchHud();play(); style="margin-top: 10px;border-color: darkblue;">' +
+            esc(window.Premadeletter13) + '</button><br><button class="btn btn-sm btn-warning btn-spectate btn-spectate-shortcut" onclick=hideSearchHud(); style="width: 100%;margin-top: 10px;">' +
+            esc(window.Premadeletter14) + '</button>', '', { timeOut: 20000, extendedTimeOut: 20000 }).css('width', '210px');
     }
     /** @param {string} searchIP */
     function findIP(searchIP) {
@@ -389,7 +389,7 @@
             if ($.trim(searchIP) !== '') {
                 window.searching = true;
                 var interval = 1800, maxTries = 8, numTries = 0, numAttempts = 0, maxAttempts = 2;
-                toastr.success(window.Premadeletter21 + " 'wss://" + esc(searchIP) + "'...").css('width', '210px');
+                toastr.success(esc(window.Premadeletter21) + " 'wss://" + esc(searchIP) + "'...").css('width', '210px');
                 numTries++;
                 if (window.currentIP === searchIP) {
                     $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
@@ -404,7 +404,7 @@
                         if (numAttempts === maxAttempts) {
                             numAttempts = 0;
                             numTries++;
-                            toastr.success(window.Premadeletter30 + ': ' + numTries + '/' + maxTries).css('width', '210px');
+                            toastr.success(esc(window.Premadeletter30) + ': ' + Number(numTries) + '/' + Number(maxTries)).css('width', '210px');
                             if (window.currentIP === searchIP) {
                                 $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
                                 clearInterval(window.timerId);
@@ -432,7 +432,7 @@
             $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
             clearInterval(window.timerId);
             window.searching = false;
-            toastr.error(window.Premadeletter32 + '!').css('width', '210px');
+            toastr.error(esc(window.Premadeletter32) + '!').css('width', '210px');
         }
     }
     /** @param {string} leaderboard @param {string} name */
@@ -454,13 +454,13 @@
             if ($.trim(searchString) !== '') {
                 window.searching = true;
                 var interval = 1800, maxTries = 8, numTries = 0, minNamesFound = 3, numAttempts = 0, maxAttempts = 2;
-                toastr.success(window.Premadeletter30 + " '" + esc(searchString) + "'...").css('width', '210px');
+                toastr.success(esc(window.Premadeletter30) + " '" + esc(searchString) + "'...").css('width', '210px');
                 var leaderboard = $('#leaderboard-positions').text();
                 var names = searchString.split(/[1-9]\.\s|10\.\s/g).filter(function (el) { return el.length !== 0; });
                 var numNames = names.length;
                 var found = false;
                 numTries++;
-                toastr.success(window.Premadeletter30 + ': ' + numTries + '/' + maxTries).css('width', '210px');
+                toastr.success(esc(window.Premadeletter30) + ': ' + Number(numTries) + '/' + Number(maxTries)).css('width', '210px');
                 if (numNames === 1)
                     found = foundName(leaderboard, searchString);
                 else if (numNames > 1)
@@ -483,7 +483,7 @@
                             else if (numNames > 1)
                                 found = foundNames(leaderboard, names, minNamesFound);
                             numTries++;
-                            toastr.success(window.Premadeletter30 + ': ' + numTries + '/' + maxTries).css('width', '210px');
+                            toastr.success(esc(window.Premadeletter30) + ': ' + Number(numTries) + '/' + Number(maxTries)).css('width', '210px');
                             if (found) {
                                 $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
                                 clearInterval(window.timerId);

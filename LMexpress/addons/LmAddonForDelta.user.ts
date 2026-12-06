@@ -234,7 +234,7 @@ win.connectPrivateServer = function (rawUrl: string) {
             );
         if (btn) {
             btn.click();
-            if (win.toastr) win.toastr.info("[LM] Connecting to: " + url);
+            if (win.toastr) win.toastr.info("[LM] Connecting to: " + lmEsc(url));
         }
     }, 300);
 };
@@ -797,8 +797,8 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         if (document.getElementById('lm-over-root')) return;
         const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = win.FLAG_CSS_LIB; document.head.appendChild(link);
 
-        const css = `
-            <style>
+        const styleEl = document.createElement('style');
+        styleEl.textContent = `
                 #lm-over-root { font-family: 'Ubuntu', sans-serif; pointer-events: none; font-size: 13px; }
                 .lm-win { background: ${THEME.dark}; border: 1px solid ${THEME.border}; color: #fff; pointer-events: auto; border-radius: 8px; position: fixed; z-index: 10020; box-shadow: 0 0 40px #000; overflow: hidden; width: 600px; }
                 .lm-bar { background: rgba(1, 217, 204, 0.1); padding: 10px; cursor: move; text-align: center; font-weight: bold; border-bottom: 1px solid #222; position: relative; }
@@ -821,10 +821,10 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
 
                 .lm-x { position: absolute; right: 10px; top: 8px; cursor: pointer; color: ${THEME.red}; font-size: 20px; }
 .lm-h-panel { position: absolute; top: 40px; left: 10px; right: 10px; bottom: 10px; background: ${THEME.dark}; border: 1px solid ${THEME.gold}; padding: 15px; z-index: 10025; display: none; overflow-y: auto; text-shadow:none; font-size: 13px; }
-</style>
         `;
+        document.head.appendChild(styleEl);
 
-        const html = `
+        document.body.insertAdjacentHTML('beforeend', `
             <div id="lm-over-root">
                 <div id="lm-shade" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:10019;"></div>
                 <div id="lm-main-win" class="lm-win" style="display:none; top: 15%; left: 50%; transform: translateX(-50%);">
@@ -842,7 +842,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                             <div style="text-align:center; color:#333; padding-top:140px;">Network active. Start typing.</div>
                         </div>
                         <div id="lm-h-panel" class="lm-help-panel">
-                            <h4 style="color:${THEME.gold}; margin-top:0;">Discord Webhook Guide</h4>
+                            <h4 style="color:${lmEsc(THEME.gold)}; margin-top:0;">Discord Webhook Guide</h4>
                             <p><b>1.</b> Open Discord, go to <b>Server Settings</b>.</p>
                             <p><b>2.</b> Click <b>Integrations</b> then <b>Webhooks</b>.</p>
                             <p><b>3.</b> Click <b>New Webhook</b> and <b>Copy Webhook URL</b>.</p>
@@ -854,16 +854,14 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                     <div class="lm-footer">
                         <div class="lm-wh-row">
                             <span class="lm-help-btn" id="lm-help">?</span>
-                            <input id="lm-wh1" class="lm-wh-in" placeholder="Discord Webhook URL 1" value="${win.LM_MASTER.discord.webhook1}">
+                            <input id="lm-wh1" class="lm-wh-in" placeholder="Discord Webhook URL 1" value="${lmEsc(win.LM_MASTER.discord.webhook1)}">
                         </div>
-                        <input id="lm-wh2" class="lm-wh-in" style="margin-left: 30px; width: calc(100% - 30px);" placeholder="Discord Webhook URL 2" value="${win.LM_MASTER.discord.webhook2}">
+                        <input id="lm-wh2" class="lm-wh-in" style="margin-left: 30px; width: calc(100% - 30px);" placeholder="Discord Webhook URL 2" value="${lmEsc(win.LM_MASTER.discord.webhook2)}">
                         <label style="font-size:10px;color:#9aa0a6;margin-left:30px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;"><input type="checkbox" id="lm-auto-d" ${win.LM_MASTER.discord.autoSend ? 'checked' : ''} style="margin:0;width:13px;height:13px;accent-color:#5865F2;"> Auto-post to Discord on "Play"</label>
                     </div>
                 </div>
             </div>
-        `;
-
-        document.body.insertAdjacentHTML('beforeend', css + html);
+        `);
 
         // Bind events
         (document.getElementById('lm-search-in') as HTMLInputElement).oninput = () => {
@@ -936,11 +934,11 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 row.className = 'lm-row';
                 row.innerHTML = `
                     <div style="display:flex; align-items:center;">
-                        <span class="flag-icon flag-icon-${iso}" style="font-size:20px; margin-right:12px;"></span>
+                        <span class="flag-icon flag-icon-${lmEsc(iso)}" style="font-size:20px; margin-right:12px;"></span>
                         <div><b>${lmEsc(p.nickname)}</b><br><small style="color:#666;">${lmEsc(region)} • ${lmEsc(mode)}</small></div>
                     </div>
                     <div style="text-align:right; display:flex; align-items:center;">
-                        <div><b style="color:${THEME.gold}; font-family:monospace; font-size:15px;">${lmEsc(token)}</b><br><small style="color:#444;">Lvl ${lmEsc(p.agario_level || p.agarioLEVEL || '?')}</small></div>
+                        <div><b style="color:${lmEsc(THEME.gold)}; font-family:monospace; font-size:15px;">${lmEsc(token)}</b><br><small style="color:#444;">Lvl ${lmEsc(p.agario_level || p.agarioLEVEL || '?')}</small></div>
                         <i class="fa fa-discord lm-ds-icon"></i>
                     </div>
                 `;
@@ -1273,7 +1271,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             const res = await snezPost(uid, bundle);
 
             if (res && res.status === 200) {
-                if (win.toastr) win.toastr.success(`<b>[LM]:</b> Bundle saved to cloud!<br>ID: <span style="color:yellow">${uid}</span>`);
+                if (win.toastr) win.toastr.success(`<b>[LM]:</b> Bundle saved to cloud!<br>ID: <span style="color:yellow">${lmEsc(uid)}</span>`);
                 console.log((win.LOG_TAG || "[LM] ") + "Cloud upload OK", uid);
             } else {
                 if (win.toastr) win.toastr.error("<b>[LM]:</b> Cloud upload failed (server error).");
@@ -1281,7 +1279,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             }
         } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
-            if (win.toastr) win.toastr.error(`<b>[LM]:</b> Upload failed: ${msg}`);
+            if (win.toastr) win.toastr.error(`<b>[LM]:</b> Upload failed: ${lmEsc(msg)}`);
             console.error((win.LOG_TAG || "[LM] ") + "Upload failed", e);
         }
     };
@@ -1413,14 +1411,12 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 b.style.opacity = "0.95";
                 b.type = "button";
 
-                b.innerHTML = `
-                <div class="btn-layer">
-                    <div class="btn-logo">
-                        <div class="btn-icon fas ${iconClass}"></div>
-                    </div>
-                    <div class="btn-info">${text}</div>
-                </div>
-            `;
+                const layer = document.createElement("div"); layer.className = "btn-layer";
+                const logo = document.createElement("div"); logo.className = "btn-logo";
+                const iconEl = document.createElement("div"); iconEl.className = "btn-icon fas " + iconClass;
+                logo.appendChild(iconEl);
+                const info = document.createElement("div"); info.className = "btn-info"; info.textContent = text;
+                layer.append(logo, info); b.appendChild(layer);
 
                 b.addEventListener("click", (e) => {
                     e.preventDefault();

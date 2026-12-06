@@ -244,7 +244,7 @@ window._lmApplyDailyChallenges = function (msg) {
             if (claimSlot > 0) {
                 var res = Number(msg.claimResult) || 0, cc = findSlot(list, claimSlot);
                 if (res === 0 && cc)
-                    toastr.success('<b>[' + _lmG1e(lmT('game1.tag.server')) + ']:</b> ' + _lmTH('chClaimedToast', 'Challenge reward claimed: {0}').replace('{0}', _lmTH('chReward', '+{0} coins, +{1} DNA').replace('{0}', String(cc.rewardCoins)).replace('{1}', String(cc.rewardDna))));
+                    toastr.success('<b>[' + _lmG1e(lmT('game1.tag.server')) + ']:</b> ' + _lmG1e(_lmTH('chClaimedToast', 'Challenge reward claimed: {0}').replace('{0}', _lmTH('chReward', '+{0} coins, +{1} DNA').replace('{0}', String(cc.rewardCoins)).replace('{1}', String(cc.rewardDna)))));
                 else
                     toastr.warning('<b>[' + _lmG1e(lmT('game1.tag.server')) + ']:</b> ' + _lmTH('chClaimFailed', 'The challenge could not be claimed.'));
             }
@@ -252,8 +252,7 @@ window._lmApplyDailyChallenges = function (msg) {
                 list.forEach(function (c) {
                     var was = findSlot(prev.challenges, c.slot);
                     if (c.completed && !c.claimed && was && !was.completed) {
-                        var text = _lmG1e(String(window._lmDailyChallengeText(c))).replace(/&#39;/g, "'").replace(/&#96;/g, '`'); /* & < > " as before: ' and ` kept */
-                        toastr.success(/* i18n-ok: a medal emoji */ '<b>\uD83C\uDFC5</b> ' + _lmTH('chCompleted', 'Daily challenge complete: {0}. Claim it in Challenges.').replace('{0}', text), '', {
+                        toastr.success(/* i18n-ok: a medal emoji */ '<b>\uD83C\uDFC5</b> ' + _lmG1e(_lmTH('chCompleted', 'Daily challenge complete: {0}. Claim it in Challenges.').replace('{0}', String(window._lmDailyChallengeText(c)))), '', {
                             onclick: function () { if (typeof window.showChallengesModal === 'function')
                                 window.showChallengesModal(); }
                         });
@@ -1434,7 +1433,7 @@ window.connectionBots = {
                 break;
             case 4:
                 window.userBots.spawned = dataView.getUint8(2);
-                $('#botCount').html(`${dataView.getUint8(1)}/${dataView.getUint8(2)}/${window.userBots.sessionAmount || window.bots.amount}`);
+                $('#botCount').text(`${dataView.getUint8(1)}/${dataView.getUint8(2)}/${window.userBots.sessionAmount || window.bots.amount}`);
                 this.sessionStatus(dataView.byteLength > 3 ? dataView.getUint8(3) : 0, dataView.byteLength > 4 ? dataView.getUint8(4) : 0);
                 /* our bots in the Battle Royale lobby count */
                 if (typeof window._brUpdateSection === 'function')
@@ -1444,22 +1443,22 @@ window.connectionBots = {
                 // Bot positions from server (absolute world coords) — receive gracefully
                 break;
             case 10:
-                toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game1.bots.closing'));
+                toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + lmT('game1.bots.closing'));
                 break;
             case 12:
                 /* The game server asks the bots for a captcha: they take no tokens, they wait and
                    try again with '0' (after 5 minutes without a new captcha request). */
-                toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game1.bots.captchaNeeded', 'The game server asks the bots for a captcha.') + ' ' + _lmTH('game1.bots.captchaWait', 'The bots wait and try again in a few minutes.'));
+                toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game1.bots.captchaNeeded', 'The game server asks the bots for a captcha.') + ' ' + _lmTH('game1.bots.captchaWait', 'The bots wait and try again in a few minutes.'));
                 break;
             case 13:
                 /* The bot server cannot join this game server (not an agar.io arena). */
-                toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game1.bots.agarOnly', 'The bots work on agar.io servers only.'));
+                toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game1.bots.agarOnly', 'The bots work on agar.io servers only.'));
                 break;
             case 14: {
                 /* The game server refused every bot (each lost 6 connections in a row before it could
                    spawn): the session ends (1 and 2 follow). u16: the last close code. */
                 var code = message.data.byteLength >= 3 ? dataView.getUint16(1, true) : 0;
-                toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('pkg.bots.refused', 'The game server refused the bots’ connections. The bots stopped.') + (code ? ' (' + code + ')' : ''));
+                toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('pkg.bots.refused', 'The game server refused the bots’ connections. The bots stopped.') + (code ? ' (' + Number(code) + ')' : ''));
                 break;
             }
         }
@@ -1485,9 +1484,9 @@ window.connectionBots = {
             window._brUpdateSection();
         /* never opened: the browser bots' code did not load */
         if (failed)
-            toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('pkg.bots.workerFailed', 'The bots could not start in this browser. Reload the page and try again.'));
+            toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('pkg.bots.workerFailed', 'The bots could not start in this browser. Reload the page and try again.'));
         else
-            toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game1.bots.wsClosed'));
+            toastr.warning("<b>[" + _lmG1e(Premadeletter123) + "]:</b> " + lmT('game1.bots.wsClosed'));
     }
 };
 /* Stop the bot session, also while it is still starting (Start sent, no bot spawned yet)
@@ -1574,7 +1573,7 @@ window._lmBotsForget = function () {
 };
 window._lmBotsCannotFollow = function () {
     window._lmBotsForget();
-    toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('pkg.bots.serverChanged', 'The bots stopped because the game server changed.'));
+    toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('pkg.bots.serverChanged', 'The bots stopped because the game server changed.'));
 };
 /* Run by the new server's map border (its handshake is done, the game is ready) and by the end of
    the old session (message 2): Start again once both happened. true when it started. */

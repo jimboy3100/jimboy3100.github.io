@@ -331,7 +331,7 @@ function env(o?: { premium?: boolean; playing?: boolean; quiet?: boolean; nick?:
         /* spect.js: a plan of 3 tiles here, addFullSpectator(i) opens tile i */
         lmFullMapTilePlan: () => ({ tiles: [0, 1, 2].map((index) => ({ index })) }),
         addFullSpectator: (i: number) => { const sp = new SpectCtor({ tile: i }); win.spects.push(sp); return sp; },
-        toastr: { error() { win.toasts = (win.toasts || 0) + 1; }, warning() { win.warnings = (win.warnings || 0) + 1; } }, lmT: (k: string) => k,
+        toastr: { error() { win.toasts = (win.toasts || 0) + 1; }, warning() { win.warnings = (win.warnings || 0) + 1; } }, lmT: (k: string) => k, _lmG1e: (s: unknown) => String(s == null ? '' : s),
         ogario: { play: !!o.playing },
         /* the page-level setter of the controlled multibox unit (ogario.v4.js lmSetMbUnit) */
         lmSetMbUnit: (u: number | string) => { win.multiboxPlayerEnabled = +u || null; }
@@ -727,7 +727,7 @@ function realEnv(): {
         setInterval: (fn: () => void, ms: number) => { timers.set(++timerId, { fn, ms, repeat: true }); return timerId; },
         setTimeout: (fn: () => void, ms: number) => { timers.set(++timerId, { fn, ms }); return timerId; },
         clearInterval: (id: number) => { timers.delete(id); }, clearTimeout: (id: number) => { timers.delete(id); },
-        toastr: { error() { vmCtx.toasts = (vmCtx.toasts || 0) + 1; }, warning(t: string) { (vmCtx.warnings = vmCtx.warnings || []).push(t); } }, lmT: (k: string) => k, Premadeletter123: 'LM',
+        toastr: { error() { vmCtx.toasts = (vmCtx.toasts || 0) + 1; }, warning(t: string) { (vmCtx.warnings = vmCtx.warnings || []).push(t); } }, lmT: (k: string) => k, _lmG1e: (s: unknown) => String(s == null ? '' : s), Premadeletter123: 'LM',
         /* the nick and clan tag fields (ctx.nick / ctx.clantag) and the buttons' visibility (ctx.vis) */
         $: (sel: string) => ({ val: () => (sel === '#nick' ? vmCtx.nick : sel === '#clantag' ? vmCtx.clantag : ''),
             show() { vmCtx.vis[sel] = true; return this; }, hide() { vmCtx.vis[sel] = false; return this; } }),
@@ -4259,8 +4259,8 @@ async function sec26() {
     const gopt = { loginIntent: '0', context: 'facebook', userInfo: {} };
     const gmaster: { accessTokenGPlus?: string; doLoginWithGPlus(t: string): void } = { doLoginWithGPlus(t: string) { g.logins.push(t); } };
     const gq = () => ({ attr() { return this; }, css() { return this; } });
-    const setup = new Function('self', 'window', 'document', 'options', 'master', '$', 'toastr', '_lmMT', '_lmMTag', '_lmDecodeJwtPayload', '_lmApplyGoogleProfile', 'MultiTokenReady', '_LM_GIS_CLIENT_ID', 'console',
-        gisSrc + '\nreturn _lmSetupGis;')(gself, gwin, doc, gopt, gmaster, gq, { info() { }, warning() { } }, (_k: unknown, d: unknown) => d, () => '', () => ({}), () => { }, (u: unknown, fromLogin: unknown) => g.ready.push([u, fromLogin]), 'id', { log() { }, warn() { }, error() { } }) as () => void;
+    const setup = new Function('self', 'window', 'document', 'options', 'master', '$', 'toastr', '_lmMT', '_lmMTag', '_lmG1e', '_lmDecodeJwtPayload', '_lmApplyGoogleProfile', 'MultiTokenReady', '_LM_GIS_CLIENT_ID', 'console',
+        gisSrc + '\nreturn _lmSetupGis;')(gself, gwin, doc, gopt, gmaster, gq, { info() { }, warning() { } }, (_k: unknown, d: unknown) => d, () => '', (v: unknown) => String(v == null ? '' : v), () => ({}), () => { }, (u: unknown, fromLogin: unknown) => g.ready.push([u, fromLogin]), 'id', { log() { }, warn() { }, error() { } }) as () => void;
     setup();
     g.scripts[0].onload!();
     const unit = { name: 'P2' };
@@ -4293,8 +4293,8 @@ async function sec26() {
     const fself = { FB: { login(cb: (r: unknown) => void) { fq.cbs.push(cb); }, api() { } }, updateStorage() { } };
     const fopt = { loginIntent: '0', context: 'google', userInfo: {} };
     const fmaster: { accessTokenFB?: string; doLoginWithFB(t: string): void } = { doLoginWithFB(t: string) { fq.logins.push(t); } };
-    const fbClick = new Function('self', 'window', 'options', 'master', '$', 'toastr', '_lmMT', '_lmMTag', 'doFB', 'console', 'alert',
-        'var f = 0, fbClickSeq = 0;\n' + fbSrc.join('\n') + '\nreturn clear;')(fself, fwin, fopt, fmaster, gq, { info() { }, warning() { } }, (_k: unknown, d: unknown) => d, () => '', () => { }, { log() { }, warn() { }, error() { } }, () => { }) as (forUnit?: string) => void;
+    const fbClick = new Function('self', 'window', 'options', 'master', '$', 'toastr', '_lmMT', '_lmMTag', '_lmG1e', 'doFB', 'console', 'alert',
+        'var f = 0, fbClickSeq = 0;\n' + fbSrc.join('\n') + '\nreturn clear;')(fself, fwin, fopt, fmaster, gq, { info() { }, warning() { } }, (_k: unknown, d: unknown) => d, () => '', (v: unknown) => String(v == null ? '' : v), () => { }, { log() { }, warn() { }, error() { } }, () => { }) as (forUnit?: string) => void;
     const ans = (t: string) => ({ status: 'connected', authResponse: { accessToken: t } });
     const U1 = { name: 'U1' }, U2 = { name: 'U2' };
     fbClick(); /* the main player's own Facebook click */

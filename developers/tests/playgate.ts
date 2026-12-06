@@ -6,10 +6,11 @@
 'use strict';
 import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource } = sourcePaths;
 
 const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
-const cut = (a: string, b: string): string => { const i = main.indexOf(a), j = main.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return main.slice(i, j + b.length); };
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: boolean, extra?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || extra === undefined ? '' : '  -> ' + JSON.stringify(extra))); if (!c) fail++; };
 
@@ -59,8 +60,8 @@ const ctx: {
 } = { console, String, $, performance: { now: () => now }, lmT: (k) => 'T:' + k };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(cut('function lmPlayBlockReason(LM, now, master) {', '\n}') + '\n' +
-  cut('var _lmPlayOff = null;', 'window.lmPlayGate = lmPlayGate;'), ctx);
+vm.runInContext(mainAst.symbol('lmPlayBlockReason') + '\n' +
+  mainAst.through('/_lmPlayOff', 'window.lmPlayGate'), ctx);
 const R = (lm: ConnLike | null, t: number, master?: unknown): string => ctx.lmPlayBlockReason!(lm, t, master);
 const nd = (o?: Partial<{ live: boolean; t0: number; wMsgAt: number; hidden: boolean; visAt: number }>) => Object.assign({ live: true, t0: 0, wMsgAt: 0, hidden: false, visAt: -1e9 }, o);
 const conn = (rs: number, o?: Partial<ConnLike>): ConnLike => Object.assign({ socket: { readyState: rs }, ws: 'wss://live-arena-x.agar.io:443', serverType: 'agario', gameMode: ':ffa', _lmND: nd() }, o);

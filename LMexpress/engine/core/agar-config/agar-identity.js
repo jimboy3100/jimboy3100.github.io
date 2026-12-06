@@ -163,9 +163,8 @@
             typeof officialUser.userInfo ===
                 "object"
             ? officialUser.userInfo
-            : {};
-        var profileName = cleanIdentityValue(userInfo.displayName ||
-            userInfo.name ||
+            : null;
+        var profileName = cleanIdentityValue((userInfo && (userInfo.displayName || userInfo.name)) ||
             officialUser.displayName ||
             officialUser.name);
         var changed = false;
@@ -400,7 +399,6 @@
     }
     pollOfficialIdentitySources();
 })();
-/* parsed JSON (JSON boundary: the caller checks it) or fallbackValue */
 function readLocalStorageJSON(key, fallbackValue, throwReadError) {
     var rawValue;
     try {

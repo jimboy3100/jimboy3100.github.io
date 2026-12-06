@@ -497,7 +497,7 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
          * (+3000, +300); a crazy split's held position sends nothing and leaves the offset; a unit
          * never controlled (no offset yet) holds at its centre. Main player and unit alike. */
         {
-            const unitKeep = (o: EnvOpts, between?: (ctx: AimCtx, u: AimUnit, tick: () => void) => void): [string, string] => {
+            const unitKeep = (o: EnvOpts, betweenFn?: (ctx: AimCtx, u: AimUnit, tick: () => void) => void): [string, string] => {
                 const ctx = env(Object.assign({ server: 'garix', keep: true }, o));
                 let tickFn: (() => void) | null = null;
                 ctx.setInterval = (f) => { tickFn = f; return 1; };
@@ -505,7 +505,7 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
                 const u = new ctx.Unit!();
                 ctx.multiboxPlayerEnabled = 2;
                 u.sendCursor(); tickFn!();
-                if (between) between(ctx, u, tickFn!);
+                if (betweenFn) betweenFn(ctx, u, tickFn!);
                 const active = ctx.sent!.join(' ');
                 ctx.multiboxPlayerEnabled = null;
                 ctx.sent!.length = 0; tickFn!();
@@ -528,11 +528,11 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
             new ctx.Unit!().sendCursor(); tickFn!();
             check('inactive unit never controlled, Keep moving: holds at its centre (sent nothing: a NaN target)', ctx.sent!.join() === '1000,1000', ctx.sent!.join());
 
-            const mainKeep = (o: EnvOpts, between?: (ctx: AimCtx) => void): [string, string] => {
+            const mainKeep = (o: EnvOpts, betweenFn?: (ctx: AimCtx) => void): [string, string] => {
                 const ctx2 = env(Object.assign({ server: 'garix', keep: true }, o));
                 ctx2.multiboxPlayerEnabled = null;
                 ctx2.legendmod!.sendPosition();
-                if (between) between(ctx2);
+                if (betweenFn) betweenFn(ctx2);
                 const active = ctx2.sent!.join(' ');
                 ctx2.multiboxPlayerEnabled = 2;
                 ctx2.followStraight = false; ctx2.legendmod!.dance = false;

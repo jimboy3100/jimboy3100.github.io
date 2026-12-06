@@ -6,6 +6,7 @@
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
 import i18n = require('./lib/i18n-env');
+import sourceAst = require('./lib/source-ast');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const T = (k: string, v?: Array<string | number> | null, code?: string): string => i18n.t('modules.director.' + k, v ?? null, code);
@@ -1015,12 +1016,10 @@ const sizeOf = (m: number): number => Math.sqrt(m * 100);
 {
     const v4 = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
     const hh = _lmReadSource(_lmResolvePath('ogario/modules/' + 'hudhelpers.js')).replace(/\r\n/g, '\n');
-    const cut = (s: string, h: string): string | null => {
-        const i = s.indexOf(h); if (i < 0) return null;
-        let d = 0; for (let k = s.indexOf('{', i); k < s.length; k++) { if (s[k] === '{') d++; else if (s[k] === '}' && !--d) return s.slice(i, k + 1); }
-        return null;
-    };
-    const sm = cut(src.replace(/\r\n/g, '\n'), '    function shortMass(m) {'), smf = cut(v4, '        shortMassFormat(value) {'), fm = cut(hh, '    function formatMass(mass, mode, shortMass) {');
+    const dirAst = sourceAst.symbols(src.replace(/\r\n/g, '\n'), 'director.js');
+    const v4Ast = sourceAst.symbols(v4, 'ogario.v4.js');
+    const hhAst = sourceAst.symbols(hh, 'hudhelpers.js');
+    const sm = dirAst.symbol('shortMass'), smf = v4Ast.symbol('shortMassFormat'), fm = hhAst.symbol('/formatMass');
     if (!sm || !smf || !fm) check('mass format code found', false);
     else {
         const c = { Math, String, Map, Number, defaultmapsettings: { massFormat: 1 } } as unknown as {
@@ -1039,7 +1038,7 @@ const sizeOf = (m: number): number => Math.sqrt(m * 100);
 {
     const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
     const toasts: Array<[string, number | undefined]> = [];
-    const fn = src.slice(src.indexOf('    /** @param {unknown} msg */\n    function toast('), src.indexOf('    /* the HUD\'s own mass text'));
+    const fn = sourceAst.symbols(src.replace(/\r\n/g, '\n'), 'director.js').symbol('toast');
     const c = { Math, String, toastr: { info(m: string, _t: unknown, o?: { timeOut?: number }) { toasts.push([m, o && o.timeOut]); } } } as unknown as {
         W: { _runToast: (v: unknown) => void }; window: unknown; _runToast: (v: unknown) => void;
     };

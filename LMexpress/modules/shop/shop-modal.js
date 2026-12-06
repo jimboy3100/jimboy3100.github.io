@@ -22,21 +22,13 @@
         return typeof window._lmsdT === 'function' ? window._lmsdT(key, vars) : String(key);
     }
     /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
-    function _e(key, vars) {
-        return typeof window._lmsdE === 'function' ? window._lmsdE(key, vars) : _t(key, vars);
-    }
-    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
-    function _span(key, vars) {
-        return typeof window.lmShopSpan === 'function' ? window.lmShopSpan(key, vars) : _e(key, vars);
-    }
-    /** @param {string} attr @param {string} key @returns {string} */
-    function _attr(attr, key) {
-        return typeof window.lmShopAttr === 'function' ? window.lmShopAttr(attr, key) : ' ' + attr + '="' + _e(key) + '"';
+    function _sdEscHtml(key, vars) {
+        return typeof window._lmsdE === 'function' ? window._lmsdE(key, vars) : esc(_t(key, vars));
     }
     /* plain text for HTML (text or a quoted attribute value; html-escape.js loads before shop-modal.js) */
     if (!LM.utils || !LM.utils.escapeHtml)
         throw new Error('shop-modal.js: utils/html-escape.js loads first');
-    var _h = LM.utils.escapeHtml;
+    var esc = LM.utils.escapeHtml;
     /** @param {string} tag @param {string} key @param {LmShopI18nVars} [vars] @param {boolean} [html] @returns {string} */
     function _msg(tag, key, vars, html) {
         return typeof window.lmShopMsg === 'function' ? window.lmShopMsg(tag, key, vars, html) : _t(key, vars);
@@ -220,9 +212,8 @@
             window._pendingShopTab = null;
             return false;
         }
-        if (!defaultTab && window._pendingShopTab) {
+        if (!defaultTab && window._pendingShopTab)
             defaultTab = window._pendingShopTab;
-        }
         window._pendingShopTab = null;
         defaultTab = defaultTab || 'skins';
         var existingShopModal = document.getElementById('specialShopModal');
@@ -232,12 +223,10 @@
             var configSelect = existingShopModal.querySelector('#ss-select-agarVersionDestinations');
             if (configSelect && !configSelect.options.length)
                 populateShopConfigChoices();
-            if (typeof window.startShopLoginSync === 'function') {
+            if (typeof window.startShopLoginSync === 'function')
                 window.startShopLoginSync();
-            }
-            else if (typeof window.updateShopLoginState === 'function') {
+            else if (typeof window.updateShopLoginState === 'function')
                 window.updateShopLoginState();
-            }
             var requestedTab = $('#specialShopModal .shop-tab[data-tab="' + defaultTab + '"]');
             if (requestedTab.length)
                 requestedTab.trigger('click');
@@ -248,114 +237,109 @@
         stopShopViewWork();
         window._skinShopBuilt = false;
         window._dealsShopBuilt = false;
-        /* a new modal has an empty upload canvas: drop an image encoded in the old one (another account's,
-         * after a logout or server switch) and any encoding still running, so Upload & Buy stays off */
         window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
         if (typeof LM.shop.setProcessedSkinBuffer === 'function')
             LM.shop.setProcessedSkinBuffer(null);
-        /* Account credentials must come from the live login, never storage. */
         if (!window.agarioEncodedUID) {
-            if (window.toastr) {
+            if (window.toastr)
                 toastr.warning(_msg('shop', 'lmx.sd.uidNotReady'));
-            }
             return;
         }
-        var t = _theme();
+        var t = _theme(), isDeals = (defaultTab === 'deals'), isUpload = (defaultTab === 'upload'), isSkins = (!isDeals && !isUpload);
         injectShopStyles(t);
-        var isDeals = (defaultTab === 'deals');
-        var isUpload = (defaultTab === 'upload');
-        var isSkins = (!isDeals && !isUpload);
-        var initialTabTitle = isDeals
-            ? '<i class="fa fa-briefcase"></i> ' + _span('lmx.sd.titleDeals')
-            : (isUpload
-                ? '<i class="fa fa-upload"></i> ' + _span('lmx.sd.tabUpload')
-                : '<i class="fa fa-paint-brush"></i> ' + _span('lmx.sd.tabSkins'));
         $('#helloContainer').after('<div class="modal fade in" id="specialShopModal" aria-hidden="false" style="display: block;">' +
             '<div class="modal-backdrop fade in"></div>' +
             '<div class="modal-dialog" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 560px; max-width: 90vw; margin: 0;">' +
             '<div class="modal-content">' +
             '<div id="CloseSpecialDeals2" class="modal-header">' +
-            '<button id="CloseSpecialDeals" type="button" class="close"' + _attr('title', 'close') + ' onclick="window.closeSpecialShopModal(); return false;"><span aria-hidden="true">&times;</span><span class="sr-only" data-i18n="close">' + _e('close') + '</span></button>' +
-            '<button id="FAQSpecialDeals" type="button" class="close"' + _attr('title', 'lmx.sd.helpFaq') + '><span aria-hidden="true"><b>?</b></span><span class="sr-only" data-i18n="help">' + _e('help') + '</span></button>' +
-            '<h4 class="modal-title" style="font-weight: 700; color: ' + t.mc + '; font-size: 16px; letter-spacing: 1px; text-transform: uppercase;">' + initialTabTitle + '</h4>' +
+            '<button id="CloseSpecialDeals" type="button" class="close" title="' + _sdEscHtml('close') + '" data-i18n-title="close" onclick="window.closeSpecialShopModal(); return false;"><span aria-hidden="true">&times;</span><span class="sr-only" data-i18n="close">' + _sdEscHtml('close') + '</span></button>' +
+            '<button id="FAQSpecialDeals" type="button" class="close" title="' + _sdEscHtml('lmx.sd.helpFaq') + '" data-i18n-title="lmx.sd.helpFaq"><span aria-hidden="true"><b>?</b></span><span class="sr-only" data-i18n="help">' + _sdEscHtml('help') + '</span></button>' +
+            '<h4 class="modal-title" style="font-weight: 700; color: ' + esc(t.mc) + '; font-size: 16px; letter-spacing: 1px; text-transform: uppercase;">' +
+            (isDeals
+                ? '<i class="fa fa-briefcase"></i> <span data-i18n="lmx.sd.titleDeals">' + _sdEscHtml('lmx.sd.titleDeals') + '</span>'
+                : (isUpload
+                    ? '<i class="fa fa-upload"></i> <span data-i18n="lmx.sd.tabUpload">' + _sdEscHtml('lmx.sd.tabUpload') + '</span>'
+                    : '<i class="fa fa-paint-brush"></i> <span data-i18n="lmx.sd.tabSkins">' + _sdEscHtml('lmx.sd.tabSkins') + '</span>')) +
+            '</h4>' +
             '</div>' +
             '<div class="shop-tabs">' +
-            '<div class="' + (isSkins ? 'shop-tab active' : 'shop-tab') + '" data-tab="skins"><i class="fa fa-paint-brush"></i> ' + _span('lmx.sd.tabSkins') + '</div>' +
-            '<div class="' + (isUpload ? 'shop-tab active' : 'shop-tab') + '" data-tab="upload"><i class="fa fa-upload"></i> ' + _span('lmx.sd.tabUpload') + '</div>' +
-            '<div class="' + (isDeals ? 'shop-tab active' : 'shop-tab') + '" data-tab="deals"><i class="fa fa-briefcase"></i> ' + _span('lmx.sd.tabDeals') + '</div>' +
+            '<div class="' + (isSkins ? 'shop-tab active' : 'shop-tab') + '" data-tab="skins"><i class="fa fa-paint-brush"></i> <span data-i18n="lmx.sd.tabSkins">' + _sdEscHtml('lmx.sd.tabSkins') + '</span></div>' +
+            '<div class="' + (isUpload ? 'shop-tab active' : 'shop-tab') + '" data-tab="upload"><i class="fa fa-upload"></i> <span data-i18n="lmx.sd.tabUpload">' + _sdEscHtml('lmx.sd.tabUpload') + '</span></div>' +
+            '<div class="' + (isDeals ? 'shop-tab active' : 'shop-tab') + '" data-tab="deals"><i class="fa fa-briefcase"></i> <span data-i18n="lmx.sd.tabDeals">' + _sdEscHtml('lmx.sd.tabDeals') + '</span></div>' +
             '</div>' +
             '<div class="' + (isSkins ? 'tab-pane active' : 'tab-pane') + '" id="tab-skins">' +
             '<div class="modal-body">' +
             '<div class="active-skin-banner" id="activeSkinBanner">' +
-            '<img id="activeSkinImg" src=""' + _attr('alt', 'lmx.sd.activeSkin') + ' onerror="this.src=\'https://www.legendmod.ml/LMexpress/assets/icons/icondeal2.png\'">' +
+            '<img id="activeSkinImg" src="" alt="' + _sdEscHtml('lmx.sd.activeSkin') + '" data-i18n-alt="lmx.sd.activeSkin" onerror="this.src=\'https://www.legendmod.ml/LMexpress/assets/icons/icondeal2.png\'">' +
             '<div class="info">' +
-            '<div class="title">&#x2714; ' + _span('lmx.sd.equipped') + '</div>' +
-            '<div class="name" id="activeSkinName">' + _e('lmx.sd.noneDefault') + '</div>' +
+            '<div class="title">&#x2714; <span data-i18n="lmx.sd.equipped">' + _sdEscHtml('lmx.sd.equipped') + '</span></div>' +
+            '<div class="name" id="activeSkinName">' + _sdEscHtml('lmx.sd.noneDefault') + '</div>' +
             '</div>' +
-            '<button class="unequip-btn" id="unequipSkinBtn" onclick="unequipSkin();">' + _span('lmx.sd.unequip') + '</button>' +
+            '<button class="unequip-btn" id="unequipSkinBtn" onclick="unequipSkin();"><span data-i18n="lmx.sd.unequip">' + _sdEscHtml('lmx.sd.unequip') + '</span></button>' +
             '</div>' +
             '<div class="skin-filter-bar" style="display: flex; gap: 6px; margin-bottom: 10px;">' +
-            '<button class="btn btn-xs skin-filter-btn active" data-filter="all" style="flex: 1; background: ' + t.b1 + '; color: ' + t.btc + '; font-weight: 700; border: none; padding: 6px 0; border-radius:var(--lm-radius-s,4px);">' + _e('lmx.sd.allSkinsN', ['955+']) + '</button>' +
-            '<button class="btn btn-xs skin-filter-btn" data-filter="owned" style="flex: 1; background: rgba(255,255,255,0.1); color: ' + t.tc2 + '; font-weight: 700; border: 1px solid ' + t.pc2 + '; padding: 6px 0; border-radius:var(--lm-radius-s,4px);">&#x2B50; ' + _e('lmx.sd.ownedSkins') + '</button>' +
-            '<button class="btn btn-xs skin-filter-btn" data-filter="new"' + _attr('title', 'lmx.sd.newSkinsTip') + ' style="flex: 1; background: rgba(255,255,255,0.1); color: ' + t.tc2 + '; font-weight: 700; border: 1px solid ' + t.pc2 + '; padding: 6px 0; border-radius:var(--lm-radius-s,4px);">&#x1F195; ' + _e('lmx.sd.newSkins') + '</button>' +
-            '<button class="btn btn-xs" id="checkForOffersBtn" onclick="window._lmCheckForOffersManual()"' + _attr('title', 'lmx.sd.offersTip') + ' style="flex: 0 0 auto; background: #ff9800; color: #fff; font-weight: 700; border: none; padding: 6px 10px; border-radius:var(--lm-radius-s,4px); font-size: 11px; cursor: pointer;">&#x1F514; ' + _span('lmx.sd.offers') + '</button>' +
+            '<button class="btn btn-xs skin-filter-btn active" data-filter="all" style="flex: 1; background: ' + esc(t.b1) + '; color: ' + esc(t.btc) + '; font-weight: 700; border: none; padding: 6px 0; border-radius:var(--lm-radius-s,4px);">' + _sdEscHtml('lmx.sd.allSkinsN', ['955+']) + '</button>' +
+            '<button class="btn btn-xs skin-filter-btn" data-filter="owned" style="flex: 1; background: rgba(255,255,255,0.1); color: ' + esc(t.tc2) + '; font-weight: 700; border: 1px solid ' + esc(t.pc2) + '; padding: 6px 0; border-radius:var(--lm-radius-s,4px);">&#x2B50; ' + _sdEscHtml('lmx.sd.ownedSkins') + '</button>' +
+            '<button class="btn btn-xs skin-filter-btn" data-filter="new" title="' + _sdEscHtml('lmx.sd.newSkinsTip') + '" data-i18n-title="lmx.sd.newSkinsTip" style="flex: 1; background: rgba(255,255,255,0.1); color: ' + esc(t.tc2) + '; font-weight: 700; border: 1px solid ' + esc(t.pc2) + '; padding: 6px 0; border-radius:var(--lm-radius-s,4px);">&#x1F195; ' + _sdEscHtml('lmx.sd.newSkins') + '</button>' +
+            '<button class="btn btn-xs" id="checkForOffersBtn" onclick="window._lmCheckForOffersManual()" title="' + _sdEscHtml('lmx.sd.offersTip') + '" data-i18n-title="lmx.sd.offersTip" style="flex: 0 0 auto; background: #ff9800; color: #fff; font-weight: 700; border: none; padding: 6px 10px; border-radius:var(--lm-radius-s,4px); font-size: 11px; cursor: pointer;">&#x1F514; <span data-i18n="lmx.sd.offers">' + _sdEscHtml('lmx.sd.offers') + '</span></button>' +
             '</div>' +
-            '<input type="text" id="skinSearchBar" placeholder="&#x1F50D; ' + _e('lmx.sd.search') + '">' +
+            '<input type="text" id="skinSearchBar" placeholder="&#x1F50D; ' + _sdEscHtml('lmx.sd.search') + '">' +
             '<div class="skin-grid" id="skinGrid"></div>' +
-            '<div class="skin-stats">' + _e('lmx.sd.statsLine', ['\u0001', '\u0002']).replace('\u0001', '<span id="skinCount">0</span>').replace('\u0002', '<span id="skinTotal">0</span>') + '</div>' +
-            '<button type="button" class="skin-load-more" id="skinLoadMore" style="display:none;">' + _e('lmx.sd.more') + '</button>' +
+            '<div class="skin-stats"></div>' +
+            '<button type="button" class="skin-load-more" id="skinLoadMore" style="display:none;">' + _sdEscHtml('lmx.sd.more') + '</button>' +
             '</div>' +
             '</div>' +
             '<div class="' + (isUpload ? 'tab-pane active' : 'tab-pane') + '" id="tab-upload">' +
             '<div class="modal-body" style="text-align: center;">' +
-            '<h5 style="color: ' + t.mc + '; font-weight: 700; margin-top: 0;">' + _span('lmx.sd.uploadTitle') + '</h5>' +
-            '<div id="userDnaBalanceDisplay" style="font-size: 12px; color: ' + t.mc + '; font-weight: 700; margin-bottom: 8px; background: rgba(0,0,0,0.3); display: inline-block; padding: 3px 10px; border-radius:var(--lm-radius,6px); border: 1px solid ' + t.mc + '4d;">🧬 ' + _span('lmx.sd.dnaLabel') + ' <span id="dnaCountModal">0</span> &nbsp;|&nbsp; 💰 ' + _span('lmx.sd.coinsLabel') + ' <span id="coinsCountModal">0</span></div>' +
+            '<h5 style="color: ' + esc(t.mc) + '; font-weight: 700; margin-top: 0;"><span data-i18n="lmx.sd.uploadTitle">' + _sdEscHtml('lmx.sd.uploadTitle') + '</span></h5>' +
+            '<div id="userDnaBalanceDisplay" style="font-size: 12px; color: ' + esc(t.mc) + '; font-weight: 700; margin-bottom: 8px; background: rgba(0,0,0,0.3); display: inline-block; padding: 3px 10px; border-radius:var(--lm-radius,6px); border: 1px solid ' + esc(t.mc) + '4d;">🧬 <span data-i18n="lmx.sd.dnaLabel">' + _sdEscHtml('lmx.sd.dnaLabel') + '</span> <span id="dnaCountModal">0</span> &nbsp;|&nbsp; 💰 <span data-i18n="lmx.sd.coinsLabel">' + _sdEscHtml('lmx.sd.coinsLabel') + '</span> <span id="coinsCountModal">0</span></div>' +
             '<div class="upload-drop-zone" id="uploadDropZone">' +
-            '<p style="color: ' + t.tc2 + '; font-size: 11px; margin-bottom: 12px;">' + _span('lmx.sd.uploadInfo') + '</p>' +
+            '<p style="color: ' + esc(t.tc2) + '; font-size: 11px; margin-bottom: 12px;"><span data-i18n="lmx.sd.uploadInfo">' + _sdEscHtml('lmx.sd.uploadInfo') + '</span></p>' +
             '<div style="display: flex; gap: 8px; margin-bottom: 12px; max-width: 360px; margin-left: auto; margin-right: auto;">' +
-            '<input id="legendSkinNameModal" class="form-control"' + _attr('placeholder', 'lmx.sd.skinNamePh') + ' style="width: 70%;" maxlength="15" required aria-required="true" autocomplete="off">' +
+            '<input id="legendSkinNameModal" class="form-control" placeholder="' + _sdEscHtml('lmx.sd.skinNamePh') + '" data-i18n-placeholder="lmx.sd.skinNamePh" style="width: 70%;" maxlength="15" required aria-required="true" autocomplete="off">' +
             '<div class="input-group legendSkinColor-picker" style="width: 30%;">' +
             '<input id="legendSkinColorModal" type="hidden" value="#FFFF00">' +
-            '<span class="input-group-addon" style="cursor:pointer; background: ' + t.pc + '; border: 1px solid ' + t.pc2 + '; border-radius:var(--lm-radius-s,4px);"><i style="background-color: #FFFF00;"></i></span>' +
+            '<span class="input-group-addon" style="cursor:pointer; background: ' + esc(t.pc) + '; border: 1px solid ' + esc(t.pc2) + '; border-radius:var(--lm-radius-s,4px);"><i style="background-color: #FFFF00;"></i></span>' +
             '</div>' +
             '</div>' +
             '<div style="text-align: center; margin-bottom: 12px;">' +
-            '<canvas id="legendCanvasModal" width="512" height="512" style="width: 140px; height: 140px; border-radius: 50%; border: 3px solid ' + t.mc + '; background-color: #000; box-shadow: 0 0 12px ' + t.mc + '4d;"></canvas>' +
+            '<canvas id="legendCanvasModal" width="512" height="512" style="width: 140px; height: 140px; border-radius: 50%; border: 3px solid ' + esc(t.mc) + '; background-color: #000; box-shadow: 0 0 12px ' + esc(t.mc) + '4d;"></canvas>' +
             '</div>' +
-            '<label for="legendUploadInputModal" class="btn" id="legendChooseFileBtn" style="background: ' + t.b2 + '; color: ' + t.btc + '; margin-bottom: 8px; width: 220px; font-weight: 800; font-size: 12px; border: none; border-radius:var(--lm-radius,6px); padding: 8px 16px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s; display: inline-block;">&#x1F4C2; ' + _span('lmx.sd.chooseFile') + '</label>' +
+            '<label for="legendUploadInputModal" class="btn" id="legendChooseFileBtn" style="background: ' + esc(t.b2) + '; color: ' + esc(t.btc) + '; margin-bottom: 8px; width: 220px; font-weight: 800; font-size: 12px; border: none; border-radius:var(--lm-radius,6px); padding: 8px 16px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s; display: inline-block;">&#x1F4C2; <span data-i18n="lmx.sd.chooseFile">' + _sdEscHtml('lmx.sd.chooseFile') + '</span></label>' +
             '<input type="file" id="legendUploadInputModal" accept="image/*" style="display:none;" />' +
             '<div style="display: flex; gap: 4px; max-width: 320px; margin: 0 auto 8px; align-items: center;">' +
-            '<input type="text" id="legendSkinUrlInput" class="form-control"' + _attr('placeholder', 'lmx.sd.urlPh') + ' style="flex: 1; height: 32px; font-size: 11px; border: 1px solid ' + t.pc2 + '; background: rgba(0,0,0,0.3); color: ' + t.tc + ';">' +
-            '<button id="legendLoadUrlBtn" class="btn" style="background: ' + t.b2 + '; color: ' + t.btc + '; font-weight: 800; font-size: 11px; border: none; border-radius:var(--lm-radius,6px); padding: 6px 14px; white-space: nowrap; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s;">' + _span('lmx.sd.load') + '</button>' +
+            '<input type="text" id="legendSkinUrlInput" class="form-control" placeholder="' + _sdEscHtml('lmx.sd.urlPh') + '" data-i18n-placeholder="lmx.sd.urlPh" style="flex: 1; height: 32px; font-size: 11px; border: 1px solid ' + esc(t.pc2) + '; background: rgba(0,0,0,0.3); color: ' + esc(t.tc) + ';">' +
+            '<button id="legendLoadUrlBtn" class="btn" style="background: ' + esc(t.b2) + '; color: ' + esc(t.btc) + '; font-weight: 800; font-size: 11px; border: none; border-radius:var(--lm-radius,6px); padding: 6px 14px; white-space: nowrap; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s;"><span data-i18n="lmx.sd.load">' + _sdEscHtml('lmx.sd.load') + '</span></button>' +
             '</div>' +
-            '<button id="legendSaveBtnModal" class="btn" disabled style="background: ' + t.b2 + '; color: ' + t.btc + '; width: 220px; font-weight: 800; font-size: 12px; border: none; border-radius:var(--lm-radius,6px); padding: 8px 16px; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s;">' + (typeof window.getSkinUploadButtonLabel === 'function' ? _h(window.getSkinUploadButtonLabel()) : _e('lmx.sd.uploadBuy')) + '</button>' +
-            '<br><button id="legendClearBtn" class="upload-clear-btn" style="display:none;">&#x2716; ' + _span('lmx.sd.clearImage') + '</button>' +
-            '<div id="legendStatusModal" style="font-size: 11px; margin-top: 6px; color: ' + t.tc2 + ';">' + _e('lmx.sd.uploadHint') + '</div>' +
+            '<button id="legendSaveBtnModal" class="btn" disabled style="background: ' + esc(t.b2) + '; color: ' + esc(t.btc) + '; width: 220px; font-weight: 800; font-size: 12px; border: none; border-radius:var(--lm-radius,6px); padding: 8px 16px; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s;">' + (typeof window.getSkinUploadButtonLabel === 'function' ? esc(window.getSkinUploadButtonLabel()) : _sdEscHtml('lmx.sd.uploadBuy')) + '</button>' +
+            '<br><button id="legendClearBtn" class="upload-clear-btn" style="display:none;">&#x2716; <span data-i18n="lmx.sd.clearImage">' + _sdEscHtml('lmx.sd.clearImage') + '</span></button>' +
+            '<div id="legendStatusModal" style="font-size: 11px; margin-top: 6px; color: ' + esc(t.tc2) + ';">' + _sdEscHtml('lmx.sd.uploadHint') + '</div>' +
             '</div>' +
             '</div>' +
             '</div>' +
             '<div class="' + (isDeals ? 'tab-pane active' : 'tab-pane') + '" id="tab-deals">' +
             '<div class="modal-body">' +
-            '<div id="dealsBalanceBar" style="font-size: 12px; color: ' + t.mc + '; font-weight: 700; margin-bottom: 10px; background: rgba(0,0,0,0.3); text-align: center; padding: 5px 12px; border-radius:var(--lm-radius,6px); border: 1px solid ' + t.mc + '4d;">' +
-            '🧬 ' + _span('lmx.sd.dnaLabel') + ' <span id="dealsDnaCount">0</span> &nbsp;|&nbsp; 💰 ' + _span('lmx.sd.coinsLabel') + ' <span id="dealsCoinsCount">0</span></div>' +
+            '<div id="dealsBalanceBar" style="font-size: 12px; color: ' + esc(t.mc) + '; font-weight: 700; margin-bottom: 10px; background: rgba(0,0,0,0.3); text-align: center; padding: 5px 12px; border-radius:var(--lm-radius,6px); border: 1px solid ' + esc(t.mc) + '4d;">' +
+            '🧬 <span data-i18n="lmx.sd.dnaLabel">' + _sdEscHtml('lmx.sd.dnaLabel') + '</span> <span id="dealsDnaCount">0</span> &nbsp;|&nbsp; 💰 <span data-i18n="lmx.sd.coinsLabel">' + _sdEscHtml('lmx.sd.coinsLabel') + '</span> <span id="dealsCoinsCount">0</span></div>' +
             '<div id="dealsGrid" style="max-height: 260px; overflow-y: auto; margin-bottom: 10px;"></div>' +
-            '<details style="margin-top: 8px; border-top: 1px solid ' + t.pc2 + '; padding-top: 8px;">' +
-            '<summary style="cursor: pointer; color: ' + t.tc2 + '; font-size: 12px; font-weight: 700;">⚙️ ' + _span('lmx.sd.advanced') + '</summary>' +
+            '<details style="margin-top: 8px; border-top: 1px solid ' + esc(t.pc2) + '; padding-top: 8px;">' +
+            '<summary style="cursor: pointer; color: ' + esc(t.tc2) + '; font-size: 12px; font-weight: 700;">⚙️ <span data-i18n="lmx.sd.advanced">' + _sdEscHtml('lmx.sd.advanced') + '</span></summary>' +
             '<div style="margin-top: 8px;">' +
-            '<input type="text" class="form-control" id="agario_uid_input"' + _attr('placeholder', 'lmx.sd.encodedUid') + ' style="width: 85%; display: inline-block; margin-bottom: 6px;">' +
-            '<div class="custom-checkbox" style="display: inline-block; margin-left: 10px; vertical-align: sub;"> ' + _span('lmx.sd.friendUid') + ' <input id="checkBoxLockUID" type="checkbox" style="width: 20px; height: 20px"><label for="cb1"></label></div>' +
+            '<input type="text" class="form-control" id="agario_uid_input" placeholder="' + _sdEscHtml('lmx.sd.encodedUid') + '" data-i18n-placeholder="lmx.sd.encodedUid" style="width: 85%; display: inline-block; margin-bottom: 6px;">' +
+            '<div class="custom-checkbox" style="display: inline-block; margin-left: 10px; vertical-align: sub;"> <span data-i18n="lmx.sd.friendUid">' + _sdEscHtml('lmx.sd.friendUid') + '</span> <input id="checkBoxLockUID" type="checkbox" style="width: 20px; height: 20px"><label for="cb1"></label></div>' +
             '<div style="display: flex; gap: 6px; margin-bottom: 6px;">' +
             '<select id="BuyDealCurrency" class="form-control" style="width: 25%;"><option value="USD">USD</option><option value="EUR">EUR</option></select>' +
             '<select id="ss-select-agarVersionDestinations" class="form-control" style="width: 35%;"></select>' +
-            '<span style="color: ' + t.tc2 + '; font-size: 11px; line-height: 34px;">' + Premadeletter117 + '</span>' +
+            '<span style="color: ' + esc(t.tc2) + '; font-size: 11px; line-height: 34px;">' + esc(Premadeletter117) + '</span>' +
             '</div>' +
-            '<input type="text" class="form-control" id="GameConfigurationUrl" value="' + _h(window.MiniclipConfigDestination) + '" placeholder="GameConfiguration.json URL" style="width: 100%; margin-bottom: 6px;">' + // i18n-ok: JSON key
-            '<p class="alert-warning text-center" style="font-size: 11px; padding: 6px; border-radius:var(--lm-radius-s,4px);">' + Premadeletter116 + '<br>UID: <span class="alert-success" id="exp-uid" style="font-size: 2px;">' + _h(window.agarioEncodedUID) + '</span> <font color="red" onclick=copy(window.agarioEncodedUID);><b><u>' + Premadeletter114 + '</u></b></font></p>' + // i18n-ok: "UID" is the same technical term in every language
+            '<input type="text" class="form-control" id="GameConfigurationUrl" value="' + esc(window.MiniclipConfigDestination) + '" placeholder="GameConfiguration.json URL" style="width: 100%; margin-bottom: 6px;">' + // i18n-ok: JSON key
+            '<p class="alert-warning text-center" style="font-size: 11px; padding: 6px; border-radius:var(--lm-radius-s,4px);">' + esc(Premadeletter116) + '<br>UID: <span class="alert-success" id="exp-uid" style="font-size: 2px;">' + esc(window.agarioEncodedUID) + '</span> <font color="red" onclick=copy(window.agarioEncodedUID);><b><u>' + esc(Premadeletter114) + '</u></b></font></p>' + // i18n-ok: "UID" is the same technical term in every language
             '</div>' +
             '</details>' +
             '</div>' +
             '</div>' +
             '</div></div></div>');
+        $('#specialShopModal .skin-stats').html(_sdEscHtml('lmx.sd.statsLine', ['\u0001', '\u0002']).replace('\u0001', '<span id="skinCount">0</span>').replace('\u0002', '<span id="skinTotal">0</span>'));
         $('#agario_uid_input').val(window.agarioEncodedUID);
         $('.legendSkinColor-picker').colorpicker({ format: 'hex' }).on('changeColor.colorpicker', /** @param {{ color: { toHex(): string } }} e the colorpicker event */ function (e) {
             $('#legendSkinColorModal').val(e.color.toHex());
@@ -418,13 +402,13 @@
             $('#specialShopModal #tab-' + tab).addClass('active');
             var headerTitle = $('#specialShopModal .modal-title');
             if (tab === 'deals') {
-                headerTitle.html('<i class="fa fa-briefcase"></i> ' + _span('lmx.sd.titleDeals'));
+                headerTitle.html('<i class="fa fa-briefcase"></i> <span data-i18n="lmx.sd.titleDeals">' + _sdEscHtml('lmx.sd.titleDeals') + '</span>');
             }
             else if (tab === 'upload') {
-                headerTitle.html('<i class="fa fa-upload"></i> ' + _span('lmx.sd.tabUpload'));
+                headerTitle.html('<i class="fa fa-upload"></i> <span data-i18n="lmx.sd.tabUpload">' + _sdEscHtml('lmx.sd.tabUpload') + '</span>');
             }
             else {
-                headerTitle.html('<i class="fa fa-paint-brush"></i> ' + _span('lmx.sd.tabSkins'));
+                headerTitle.html('<i class="fa fa-paint-brush"></i> <span data-i18n="lmx.sd.tabSkins">' + _sdEscHtml('lmx.sd.tabSkins') + '</span>');
             }
             if (tab !== 'skins' && typeof LM.shop.stopSkinGridImages === 'function')
                 LM.shop.stopSkinGridImages();
@@ -491,7 +475,7 @@
             window.MiniclipConfigDestination = newUrl;
             var grid = document.getElementById('dealsGrid');
             if (grid) {
-                grid.innerHTML = '<div style="text-align: center; color: ' + _theme().tc2 + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + _e('lmx.sd.loadingVersion', [selectedVer]) + '</div>';
+                grid.innerHTML = '<div style="text-align: center; color: ' + esc(_theme().tc2) + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + _sdEscHtml('lmx.sd.loadingVersion', [selectedVer]) + '</div>';
             }
             if (typeof window.LoadGameConfiguration === 'function')
                 window.LoadGameConfiguration();
@@ -513,7 +497,7 @@
             window._skinShopBuilt = false;
             var grid = document.getElementById('dealsGrid');
             if (grid) {
-                grid.innerHTML = '<div style="text-align: center; color: ' + _theme().tc2 + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + _e('lmx.sd.loadingCustom') + '</div>';
+                grid.innerHTML = '<div style="text-align: center; color: ' + esc(_theme().tc2) + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + _sdEscHtml('lmx.sd.loadingCustom') + '</div>';
             }
             if (typeof window.LoadGameConfiguration === 'function')
                 window.LoadGameConfiguration();
@@ -553,9 +537,9 @@
         });
         $('#specialShopModal .xpmt-buy-content').off('click.lmShopBetaNotice').on('click.lmShopBetaNotice', function () {
             toastr['warning']('<div id="tutorial" style="background-image: url(https://www.legendmod.ml/LMexpress/assets/icons/v25toastricon.jpg); color:#018cf6; font-size:16px; text-align:center">' +
-                Premadeletter90 + ' v0.5<br>' + _e('lmx.sd.betaWarnShort') + '<br><font color="red">' + Premadeletter91a + '</font>' +
-                '</br> <button class="btn btn-sm btn-primary" style="width: 100%; margin-top: 10px;border-color: darkblue;">' + Premadeletter24 + '</button>' +
-                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + Premadeletter25 + '</button></div>', '', { timeOut: 20000, extendedTimeOut: 20000 }).css('width', '300px');
+                esc(Premadeletter90) + ' v0.5<br>' + _sdEscHtml('lmx.sd.betaWarnShort') + '<br><font color="red">' + esc(Premadeletter91a) + '</font>' +
+                '</br> <button class="btn btn-sm btn-primary" style="width: 100%; margin-top: 10px;border-color: darkblue;">' + esc(Premadeletter24) + '</button>' +
+                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + esc(Premadeletter25) + '</button></div>', '', { timeOut: 20000, extendedTimeOut: 20000 }).css('width', '300px');
             $('.btn.btn-sm.btn-primary').click(function () {
                 if (typeof window.buydeals === 'function')
                     window.buydeals();
@@ -578,16 +562,16 @@
                 var manualUID = String($('#agario_uid_input').val() || '').trim();
                 if (manualUID.length > 10) {
                     $('#exp-uid').text(manualUID);
-                    toastr['info'](_e('lmx.sd.usingFriendUid')).css('width', '250px');
+                    toastr['info'](_sdEscHtml('lmx.sd.usingFriendUid')).css('width', '250px');
                 }
                 else {
                     this.checked = false;
-                    toastr['warning'](_e('lmx.sd.enterValidUid')).css('width', '210px');
+                    toastr['warning'](_sdEscHtml('lmx.sd.enterValidUid')).css('width', '210px');
                 }
             }
             else {
                 $('#exp-uid').text(window.agarioEncodedUID);
-                toastr['info'](_e('lmx.sd.usingOwnUid')).css('width', '250px');
+                toastr['info'](_sdEscHtml('lmx.sd.usingOwnUid')).css('width', '250px');
             }
         });
         $('#ss-select-purchases').on('change', /** @this {HTMLSelectElement} */ function () {

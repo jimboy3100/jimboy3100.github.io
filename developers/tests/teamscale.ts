@@ -18,9 +18,11 @@ import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 const check = (name: string, ok: boolean, info?: unknown): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
 const safe = (name: string, fn: () => void): void => { try { fn(); } catch (e) { check(name, false, 'threw ' + (e && (e as Error).message)); } };
@@ -313,7 +315,7 @@ safe('Socket3 position', () => {
 
 /* ---------- 7. LMEvents.api.getPosition: the same position (map offset added as before) ---------- */
 safe('LMEvents getPosition', () => {
-    const evSrc = need(src.slice(src.indexOf('/* LMEvents: hooks for user scripts'), src.indexOf('window.spects = window.spects || [];')), 'LMEvents');
+    const evSrc = '(function () {' + srcAst.block('if(window.LMEvents&&window.LMEvents._lm===1)') + '})();';
     const ctx: {
         console: Console; Object: ObjectConstructor; Math: Math; Number: NumberConstructor;
         String: StringConstructor; Array: ArrayConstructor; Date: DateConstructor; WeakSet: WeakSetConstructor;

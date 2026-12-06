@@ -3,6 +3,7 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('winstack.js')));
@@ -553,12 +554,14 @@ const roomsDone = (async () => {
    * connection request and keeps the window; the automatic starts (origin 'lm-launch': auto-join.js
    * joinSIPonstart1, connectto(token, 'lm-launch')) keep it. The real Join / Connect handlers of
    * app-ui-bindings.js (setUI), connectto of server-search.js and joinSIPonstart1 of auto-join.js run on a small jQuery. ── */
-  const cut = (file: string, re: RegExp): string => { const m = re.exec(_lmReadSource(_lmResolvePath(file)).replace(/\r\n/g, '\n')); return m ? m[0] : ''; };
-  const menuSrc = ['supersedeRoomRequest', 'connect', 'join'].map((n) => n === 'supersedeRoomRequest'
-    ? cut('LMexpress/engine/core/app/app-ui-bindings.js', /\n( *)function supersedeRoomRequest\([\s\S]*?\n\1\}\n/)
-    : cut('LMexpress/engine/core/app/app-ui-bindings.js', new RegExp('\\n( *)\\$\\(document\\)\\.on\\("click", "#server-' + n + '"[\\s\\S]*?\\n\\1\\}\\);'))).join('\n');
-  const launchSrc = cut('LMexpress/modules/server/server-search.js', /\n( *)function connectto\(message2, origin\) \{[\s\S]*?\n\1\}\n/) +
-    cut('LMexpress/modules/server/auto-join.js', /\n( *)function joinSIPonstart1\(\) \{[\s\S]*?\n\1\}\n/);
+  const uiBindingsAst = sourceAst.symbols(_lmReadSource(_lmResolvePath('LMexpress/engine/core/app/app-ui-bindings.js')), 'app-ui-bindings.js');
+  const menuSrc = [
+    uiBindingsAst.symbol('supersedeRoomRequest'),
+    uiBindingsAst.symbol("$(document).on('click','#server-connect')"),
+    uiBindingsAst.symbol("$(document).on('click','#server-join')")
+  ].join('\n');
+  const launchSrc = sourceAst.symbols(_lmReadSource(_lmResolvePath('LMexpress/modules/server/server-search.js')), 'server-search.js').symbol('/connectto') + '\n' +
+    sourceAst.symbols(_lmReadSource(_lmResolvePath('LMexpress/modules/server/auto-join.js')), 'auto-join.js').symbol('/joinSIPonstart1');
   check('AT: the Join / Connect handlers, connectto and joinSIPonstart1 found', /supersedeRoomRequest/.test(menuSrc) && /#server-connect/.test(menuSrc) && /#server-join/.test(menuSrc) && /lm-launch/.test(launchSrc));
   /* the page's menu: the real handlers on a jQuery with .on / .val / .click / .trigger(type, extra args) */
   const menu = (e: RoomEnvT) => {

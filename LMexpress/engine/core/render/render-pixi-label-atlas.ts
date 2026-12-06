@@ -3,7 +3,7 @@
  */
 (function () {
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
-    var drawRender = window.drawRender = window.legendmod2 =  ((window.drawRender || {}) as DrawRender);
+    var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the label atlas program for banks texture arrays: the PixiJS label meshes
          * (render-pixi-text.js) */

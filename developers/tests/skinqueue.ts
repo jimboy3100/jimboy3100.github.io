@@ -385,7 +385,7 @@ function pageLib() {
         });
     }
     /* what cacheSkin makes: a 512 px canvas cut to a circle, with the image behind it */
-    function cut(im: SqImg): SqCanvas {
+    function crop(im: SqImg): SqCanvas {
         var c = document.createElement('canvas');
         c.width = c.height = 512;
         var x = c.getContext('2d');
@@ -475,7 +475,7 @@ function pageLib() {
          * compiles, the 128 MB skin array). Made at once right before the burst, the first
          * upload's framebuffer check waited 100-1900 ms for that work, in both versions, longer
          * the sooner it came. */
-        var nodes = list.map(cut);
+        var nodes = list.map(crop);
         for (var w = 0; w < 30; w++) await frame();
         var st = instrument(R);
         var up: number[] = [], ou = R._lmUploadSkinJob;
@@ -513,10 +513,10 @@ function pageLib() {
     async function stale(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }): Promise<SqStaleRes> {
         var list = await images(28);
         var o = await make(factorySrc, defaults), R = o.R, st = instrument(R);
-        var nodes = list.map(cut), urls = list.map(function (_, i) { return 'https://skins.test/s' + i + '.png'; });
+        var nodes = list.map(crop), urls = list.map(function (_, i) { return 'https://skins.test/s' + i + '.png'; });
         var plain: SqCanvas[] = [], purls: string[] = [];
         for (var p = 0; p < 6; p++) {
-            var pc = cut(list[p]);
+            var pc = crop(list[p]);
             delete pc._lmVariant; pc._lmSrc = null;
             plain.push(pc);
             purls.push('https://skins.test/p' + p + '.png');
@@ -603,7 +603,7 @@ function pageLib() {
     async function lost(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }): Promise<SqLostRes> {
         var list = await images(8);
         var o = await make(factorySrc, defaults), R = o.R, st = instrument(R);
-        var nodes = list.map(cut);
+        var nodes = list.map(crop);
         R._glSkinFrame = 1;
         for (var i = 0; i < 8; i++) R.uploadSkinTexture('https://skins.test/l' + i + '.png', nodes[i]);
         glOf(R).getExtension('WEBGL_lose_context').loseContext();

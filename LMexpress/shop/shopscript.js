@@ -24,7 +24,7 @@ function _lmShopWindowHandlers() {
  * that count in a closure (a global would already hold the next open's count) */
 (function (_lmShopThisOpen) {
     //$(document).ready(function() {
-    jQuery(/* the page's jQuery (untyped vendor library) */ function ($) {
+    jQuery(/* the page's jQuery */ function ($) {
         setTimeout(function () {
             /* closed, or opened again, during the wait: the elements below belong to no window or to a newer one */
             if (_lmShopThisOpen !== window._lmShopOpenId || !document.getElementById("LMShop"))

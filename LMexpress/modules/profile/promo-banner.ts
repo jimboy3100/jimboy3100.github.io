@@ -14,7 +14,8 @@
     /** @type {LmModules} */ var LM: LmModules = window.LM = window.LM || {};
     LM.profile = LM.profile || {};
 
-    var _ue = window._lmUE || String;
+    var _ur = window._lmUR || String;
+    var _lmUE = window._lmUE || String;
 
     /** @param {string} href */
     function parseRewardToken(href: string) {
@@ -64,22 +65,24 @@
         }
 
         bannerEl.dataset.token = token;
-        var displayToken = LM.utils && LM.utils.escapeHtml
-            ? /** @type {(v: unknown) => string} */ ((LM.utils.escapeHtml) as (v: unknown) => string)(token.length > 20 ? (token.substring(0, 18) + '...') : token)
-            : $('<div>').text(token.length > 20 ? (token.substring(0, 18) + '...') : token).html();
-
-        bannerEl.innerHTML =
-            '<a id="legendAdAnchor3" href="#" onclick="window.claimPromoBannerReward(); return false;" style="display:block;text-decoration:none;">' +
-                '<div id="lm-promo-banner-title" style="color:#00ff88;font-size:13px;font-weight:800;margin-top:6px;text-shadow:0 1px 3px #000;letter-spacing:0.5px;">' +
-                    '🎁 ' + _ue('lmx.ui.redeemPromo', ['\u0001']).replace('\u0001', displayToken) +
-                '</div>' +
-            '</a>';
+        var shortToken = token.length > 20 ? (token.substring(0, 18) + '...') : token;
+        var anchor = document.createElement('a');
+        anchor.id = 'legendAdAnchor3';
+        anchor.href = '#';
+        anchor.style.cssText = 'display:block;text-decoration:none;';
+        anchor.onclick = function () { claimPromoBannerReward(); return false; };
+        var titleDiv = document.createElement('div');
+        titleDiv.id = 'lm-promo-banner-title';
+        titleDiv.style.cssText = 'color:#00ff88;font-size:13px;font-weight:800;margin-top:6px;text-shadow:0 1px 3px #000;letter-spacing:0.5px;';
+        titleDiv.textContent = '🎁 ' + _ur('lmx.ui.redeemPromo', [shortToken]);
+        anchor.appendChild(titleDiv);
+        bannerEl.replaceChildren(anchor);
     }
 
     function claimPromoBannerReward() {
         var token = window.currentPromoToken || parseRewardToken(window.location.href);
         if (!token) {
-            if (window.toastr) toastr.warning('<b>[' + _ue('lmx.ui.tagPromo') + ']:</b> ' + _ue('lmx.ui.noPromoToken'));
+            if (window.toastr) toastr.warning('<b>[' + _lmUE('lmx.ui.tagPromo') + ']:</b> ' + _lmUE('lmx.ui.noPromoToken'));
             return;
         }
         if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('claim promo reward')) {
@@ -87,14 +90,14 @@
         }
 
         var titleEl = document.getElementById('lm-promo-banner-title');
-        if (titleEl) titleEl.innerHTML = '🎁 ' + _ue('lmx.ui.claimingPromo');
+        if (titleEl) titleEl.textContent = '🎁 ' + _ur('lmx.ui.claimingPromo');
 
         if (typeof window.activateRewardLink === 'function') {
             window.activateRewardLink(token);
         }
 
         setTimeout(function () {
-            if (titleEl) titleEl.innerHTML = '✨ ' + _ue('lmx.ui.promoSent');
+            if (titleEl) titleEl.textContent = '✨ ' + _ur('lmx.ui.promoSent');
         }, 1500);
     }
 

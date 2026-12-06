@@ -103,7 +103,7 @@ function makeDom() {
 /* ═══ Dying Light expansion and nick easter eggs (LMexpress) ═══ */
 {
     const d = makeDom();
-    const ctx = { $: d.$, jQuery: d.$, document: d.document, toastr: d.toastr, Premadeletter3: 'egg1', Premadeletter4: 'egg2', Premadeletter5: 'egg3', Premadeletter6: '' };
+    const ctx = { $: d.$, jQuery: d.$, document: d.document, toastr: d.toastr, esc: (s) => String(s == null ? '' : s), Premadeletter3: 'egg1', Premadeletter4: 'egg2', Premadeletter5: 'egg3', Premadeletter6: '' };
     ctx.window = ctx;
     vm.createContext(ctx);
     const eb = rd('LMexpress/modules/boot/event-bindings.js');
@@ -131,7 +131,7 @@ function makeDom() {
     /* the Mod Info window (extras/legendhelper.js) is loaded later: its functions must not replace
      * the egg loaders (a copy there loaded the missing extras/bleedmod.js, with no load-once guard) */
     const d2 = makeDom();
-    const ctx2 = { $: d2.$, jQuery: d2.$, document: d2.document, toastr: d2.toastr, Premadeletter3: 'egg1', Premadeletter4: 'egg2', Premadeletter5: 'egg3', Premadeletter6: '' };
+    const ctx2 = { $: d2.$, jQuery: d2.$, document: d2.document, toastr: d2.toastr, esc: (s) => String(s == null ? '' : s), Premadeletter3: 'egg1', Premadeletter4: 'egg2', Premadeletter5: 'egg3', Premadeletter6: '' };
     ctx2.window = ctx2;
     vm.createContext(ctx2);
     vm.runInContext(loaderText + rd('LMexpress/modules/ui/effects.js'), ctx2);

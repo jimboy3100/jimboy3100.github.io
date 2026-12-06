@@ -39,18 +39,19 @@ import vm = require('vm');
 import v8 = require('v8');
 import ledger = require('./lib/resource-ledger');
 import hostHelpers = require('./lib/host-helpers');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource } = sourcePaths;
 /* the fake clock, listener and socket ledgers shared with the other leak tests */
 const { clock, listeners, sockets: socketLedger } = ledger;
 type Clock = ledger.Clock;
 
 const src = _lmReadSource('ogario/ogario.v4.js'), spectSrc = _lmReadSource('ogario/spect.js'), drSrc = _lmReadSource('ogario/modules/deathrecap.js');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 /* DUP-03 / C16 / JS-C04: the shared helpers (runtime-globals.js lmShiftKey / lmShiftMessage / lmGenerateClientKey / lmSendViewBytes) */
 const _lmTopFn = (start: string): string => { const i = src.indexOf(start); if (i < 0) throw new Error(start + ' not found'); return src.slice(i, src.indexOf('\n}', i) + 2); };
 const shiftSrc = _lmTopFn('function lmShiftKey(') + '\n' + _lmTopFn('function lmShiftMessage(') + '\n' + _lmTopFn('function lmGenerateClientKey(') + '\n' + _lmTopFn('function lmSendViewBytes(') + '\n' + _lmTopFn('function lmSendCipherSequence(') + '\n' + _lmTopFn('function lmApplyMassThresholds(') + '\n' + _lmTopFn('function lmWorldDom(');
 let fail = 0;
 const check = (n: string, c: boolean, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
-const cut = (s: string, from: string, to: string): string => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0) throw new Error('code not found: ' + from.trim()); return s.slice(a, b); };
 const t0 = Date.now();
 /* PERF-09: the cursor and tile timers among a clock's intervals (40 ms: a cursor or the shared run,
  * 100 ms: a tile's own timer before the shared run) */
@@ -134,19 +135,19 @@ const S = (() => {
     ctx.window = ctx as typeof ctx & { spects: SoakSpect[] };
     vm.createContext(ctx);
     /* the per-connection observation index of the core (a spectator's flushCellsData empties it) */
-    vm.runInContext(cut(src, 'var _lmSrcObs = new Map();', '/* Speed of a cell'), ctx);
+    vm.runInContext(srcAst.through('_lmSrcObs', 'lmObsOfSource'), ctx);
     /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's and a unit's state steps */
     vm.runInContext(sourcePaths.readOpcodeReaders() + sourcePaths.readStateTable() + shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
     /* the core's "Inactive players" rule, which the cursor loop of spect.js reads */
-    vm.runInContext(cut(src, 'function lmMbInactiveMoves() {', '/* The HUD editor'), ctx);
+    vm.runInContext(srcAst.span('lmMbInactiveMoves', 'LM_HUD_ADOPT_KEY'), ctx);
     /* the core's "a player of ours alive" test, which spect.js calls on a death */
-    vm.runInContext(cut(src, 'function lmMbAlive(p) {', 'window.lmMbAlive = lmMbAlive;'), ctx);
-    /* one method of the LM object, up to its closing brace (the comment before the next one left out) */
-    const m = (name: string, next: string): string => { const b = cut(src, '        ' + name + '(', next); return b.slice(0, b.lastIndexOf('\n        }') + 10); };
+    vm.runInContext(srcAst.through('lmMbAlive', 'window.lmMbAlive'), ctx);
+    /* one method of the LM object */
+    const m = (name: string): string => srcAst.symbol(name);
     const methods = [
-        m('_lmSpecSetMode', '        _lmFullMapCrowdCheck('), m('_lmFullMapModeOff', '        _lmSpecLocal('), m('_lmSpecLocal', '        _lmSpecReconcile('),
-        m('_lmSpecReconcile', '        addSpect('), m('_lmMbStop', '        _lmSpecSetMode('), m('addSpect', '        _lmBorderValid(')
-    ];
+        '_lmSpecSetMode', '_lmFullMapModeOff', '_lmSpecLocal', '_lmSpecReconcile',
+        '_lmMbStop', 'flushSpecsData', 'addSpect', '_lmSpecEligible'
+    ].map(m);
     vm.runInContext('Object.assign(legendmod, {\n' + methods.join(',\n') + '\n});', ctx);
     /* a spectator's handshake as the server sends it: protocol key (241; the ping interval starts
      * on agar.io), server time (242: spectate, its tile's camera interval, free spectate), border */
@@ -276,21 +277,21 @@ const M = (() => {
     vm.createContext(ctx);
     /* the real core: LMEvents (its listener table where the test can count it) .. lmMbPlayers and
      * the multibox functions, lmTimeAlive, the indexed lists (window.lmCellIdx, as the core sets it) */
-    const evSrc = cut(src, '/* LMEvents: hooks for user scripts', 'window.OgVer');
-    if (evSrc.indexOf('var L = Object.create(null)') < 0) throw new Error('LMEvents listener table not found');
-    vm.runInContext(evSrc.replace('var L = Object.create(null)', 'var L = window._lmSoakL = Object.create(null)') + '\n' +
-        cut(src, 'function lmTimeAlive(p, n, now) {', '/* Session summary') + '\n' + cut(src, '    function quickSwapDelete(arr, index, idxProp) {', '    var ogarCellPool') +
+    const evSrc = '(function () {' + srcAst.block('if(window.LMEvents&&window.LMEvents._lm===1)') + '})();\n(function () {' +
+        srcAst.block('if(window._lmHooks&&window._lmHooks._lm===1)') + '})();\n' + srcAst.span('lmStateCell', 'window.OgVer');
+    const mL2 = /var L = Object\.create\s*\(\s*null\s*\)/.exec(evSrc);
+    if (!mL2) throw new Error('LMEvents listener table not found');
+    vm.runInContext(evSrc.replace(mL2[0], 'var L = window._lmSoakL = Object.create(null)') + '\n' +
+        srcAst.symbol('lmTimeAlive') + '\n' + srcAst.span('quickSwapDelete', 'ogarCellPool') +
         '\nwindow.lmCellIdx = { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter };', ctx);
     vm.runInContext(sourcePaths.readOpcodeReaders() + shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
-    vm.runInContext(cut(src, 'function lmMbInactiveMoves() {', '/* The HUD editor'), ctx);
-    const m = (name: string, next: string): string => { const b = cut(src, '        ' + name + '(', next); return b.slice(0, b.lastIndexOf('\n        }') + 10); };
+    vm.runInContext(srcAst.span('lmMbInactiveMoves', 'LM_HUD_ADOPT_KEY'), ctx);
+    const m = (name: string): string => srcAst.symbol(name);
     const lmMethods = [
-        m('_lmSpecSetMode', '        _lmFullMapCrowdCheck('), m('_lmFullMapModeOff', '        _lmSpecLocal('), m('_lmSpecLocal', '        _lmSpecReconcile('),
-        m('_lmSpecReconcile', '        addSpect('), m('_lmMbStop', '        flushSpecsData('), m('flushSpecsData', '        /* Spectator toggles'), m('addSpect', '        _lmBorderValid('),
-        m('flushCellsData', '        _lmMbStop(')
-    ];
-    const appMethods = [m('_lmMbStart', '        /* Multibox players, one implementation'), m('mbEnable', '        mbDisable('), m('mbDisable', '        mbAddPlayer('),
-        m('mbAddPlayer', '        mbRemovePlayer('), m('mbRemovePlayer', '        mbSelectPlayer(')];
+        '_lmSpecSetMode', '_lmFullMapModeOff', '_lmSpecLocal', '_lmSpecReconcile',
+        '_lmMbStop', 'flushSpecsData', 'addSpect', '_lmSpecEligible', 'flushCellsData', '_lmWorldReset'
+    ].map(m);
+    const appMethods = ['_lmMbStart', 'mbEnable', 'mbDisable', 'mbAddPlayer', '_lmMbAskFirst', 'mbRemovePlayer'].map(m);
     vm.runInContext('Object.assign(legendmod, {\n' + lmMethods.join(',\n') + '\n});\nObject.assign(application, {\n' + appMethods.join(',\n') + '\n});', ctx);
     const app = ctx.application, reg = ctx.lmMbPlayers!;
     function handshake(sp: SoakSpect): void {
@@ -458,11 +459,12 @@ const E = (() => {
     ctx.window = ctx;
     vm.createContext(ctx);
     /* the real LMEvents, with its (private) listener table kept where the test can count it */
-    const evSrc = cut(src, '/* LMEvents: hooks for user scripts', 'window.spects = window.spects || [];');
-    if (evSrc.indexOf('var L = Object.create(null)') < 0) throw new Error('LMEvents listener table not found');
-    vm.runInContext(evSrc.replace('var L = Object.create(null)', 'var L = window._lmSoakL = Object.create(null)'), ctx);
+    const evSrc = '(function () {' + srcAst.block('if(window.LMEvents&&window.LMEvents._lm===1)') + '})();';
+    const mL = /var L = Object\.create\s*\(\s*null\s*\)/.exec(evSrc);
+    if (!mL) throw new Error('LMEvents listener table not found');
+    vm.runInContext(evSrc.replace(mL[0], 'var L = window._lmSoakL = Object.create(null)'), ctx);
     /* the core's "a player of ours alive" test, which deathrecap.js asks (D-1) */
-    vm.runInContext(cut(src, 'function lmMbAlive(p) {', 'window.lmMbAlive = lmMbAlive;'), ctx);
+    vm.runInContext(srcAst.through('lmMbAlive', 'window.lmMbAlive'), ctx);
     vm.runInContext(drSrc, ctx);
     ctx.LMDeathRecap!.sync();
     const ev = ctx.LMEvents!, lm = ctx.legendmod;
@@ -499,7 +501,7 @@ interface MainLM {
 }
 interface MainCore { connect(url: string): void; disconnect(): void }
 const MC = (() => {
-    const L = ledger.ledger(), C = L.clock, made: ledger.LedgerSocket[] = [], lf = src.replace(/\r\n/g, '\n');
+    const L = ledger.ledger(), C = L.clock, made: ledger.LedgerSocket[] = [];
     /* the engine's address helpers (history-badges.js, loaded before ws-client.js) */
     const HOST = hostHelpers.hostHelpers();
     class BrowserWS extends L.sockets.WebSocket {
@@ -543,9 +545,9 @@ const MC = (() => {
     new Function('scope', 'with (scope) {' + sourcePaths.readProtocolAdapters() + '\n' + sourcePaths.readStateTable() + '}')(scope);
     const body = (parts: string[]): string => parts.map((p) => p.replace(/,\s*$/, '')).join(',\n');
     const LM: MainLM = Object.assign(new Function('scope', 'with (scope) { return ({' + body([
-        cut(lf, '        connect(t) {\n', '        replayfunctions() {'),
-        cut(lf, '        closeConnection() {\n            /* P1 fix', '        _senpaCanSend() {'),
-        cut(lf, '        _lmResetMapEvent() {\n', '        /* ms since the current map event began')
+        srcAst.members('LM/connect', 'replayfunctions'),
+        srcAst.members('LM/closeConnection', '_senpaCanSend'),
+        srcAst.members('_lmResetMapEvent', '_lmMapEventElapsed')
     ]) + '}); }')(scope), {
         flushCellsData() { }, replayfunctions() { }, createView: () => stub, sendMessage() { }, mapEvent: {}, decayInfo: {},
         /* the packet switch (not part of this): the 241 key, the time of a packet and of a world update */
@@ -556,7 +558,7 @@ const MC = (() => {
         }
     });
     base.LM = LM; winRaw.legendmod = LM;
-    const theCore: MainCore = new Function('scope', 'with (scope) { return ({' + body([cut(lf, '        connect(url) {\n', '        sendNick(nick) {')]) + '}); }')(scope);
+    const theCore: MainCore = new Function('scope', 'with (scope) { return ({' + body([srcAst.members('window.core/connect', 'sendNick')]) + '}); }')(scope);
     core = theCore; winRaw.core = theCore;
     const to = LM._lmConnTo;
     LM._lmConnTo = function (this: MainLM, n: string, why: string, from?: string): boolean { const r = to.call(this, n, why, from); if (r) seq.push(n); return r; };

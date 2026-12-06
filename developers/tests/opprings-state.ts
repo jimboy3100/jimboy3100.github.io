@@ -277,7 +277,8 @@ check('LM.ringsLive: false in every frame without rings, true in every frame wit
 
 /* the opponent split ranges follow your mass: none up to 200, the split range above 200, the
  * double split ranges (quick and slow) only above 1500; the opponent ring itself always */
-for (const [mass, want] of [[150, 1], [1000, 2], [1600, 4]] as Array<[number, number]>) {
+const massCases: ReadonlyArray<readonly [number, number]> = [[150, 1], [1000, 2], [1600, 4]];
+for (const [mass, want] of massCases) {
     const c = cell(0, 100, { isPlayerCell: true });
     const f = frame({ play: true, own: [c], mass }, false);
     check('opponent split ranges at mass ' + mass + ': ' + want + ' ring(s) at the opponent, the own split range kept',

@@ -10,6 +10,7 @@
  * node developers/tests/gltextstate.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
+import sourceAst = require('./lib/source-ast');
 import inspector = require('inspector');
 const { readSource: _lmReadSource } = sourcePaths;
 const glbatch = require('./glbatch.js') as {
@@ -17,6 +18,7 @@ const glbatch = require('./glbatch.js') as {
 };
 
 const src = _lmReadSource('ogario/ogario.v4.js');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 const F = glbatch.rendererFactory(src);
 let failed = 0;
 function check(ok: boolean, what: string): void { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) failed++; }
@@ -119,16 +121,8 @@ const memoOk = (() => {
 //        the family with the same fallbacks, so a webfont still loading or a glyph it lacks (emoji,
 //        CJK) falls back to the same font in both renderers
 function labelFontsCheck(): void {
-    const cut = (at: number): string => {
-        if (at < 0) return '';
-        for (let k = src.indexOf('{', at), d = 0; k < src.length; k++) {
-            if (src[k] === '{') d++;
-            else if (src[k] === '}' && !--d) return src.slice(at, k + 1);
-        }
-        return '';
-    };
-    const Txt = new Function('document', 'window', cut(src.indexOf('function irenderfromagario()')) + '\n' +
-        cut(src.indexOf('\nfunction lmLabelFamily(') + 1 || -1) + '\nreturn irenderfromagario;')({}, {}) as new () => {
+    const Txt = new Function('document', 'window', srcAst.symbol('irenderfromagario') + '\n' +
+        (src.includes('function lmLabelFamily(') ? srcAst.symbol('lmLabelFamily') : '') + '\nreturn irenderfromagario;')({}, {}) as new () => {
         font: string;
         setDrawing(c: string, f: string, w: string | number, s: boolean, b: number, sc: string): void;
         setFontSize(px: number): void;
@@ -350,14 +344,6 @@ stagedLabelsCheck();
 //        ratio change, a new custom value (merge timer, chat line), its baseline mode or a font
 //        revision (window._lmFontRev, #74 PX-70) repaints it
 function labelRasterCheck(): void {
-    const cut = (at: number): string => {
-        if (at < 0) return '';
-        for (let k = src.indexOf('{', at), d = 0; k < src.length; k++) {
-            if (src[k] === '{') d++;
-            else if (src[k] === '}' && !--d) return src.slice(at, k + 1);
-        }
-        return '';
-    };
     const win: { LM_DPR: number; _lmFontRev?: number } = { LM_DPR: 1 };
     const fills: Array<[string, number]> = [];
     let fault = '', measured = 0, glyph = 6;
@@ -370,8 +356,8 @@ function labelRasterCheck(): void {
     };
     const cv: { width: number; height: number; _lmDrawn?: number; getContext(): typeof ctx } = { width: 300, height: 150, getContext: () => ctx };
     interface Label { redraw: boolean; remeasure: boolean; stroke: boolean; setTxt(t: string | number): void; drawTxt(c?: string | number): typeof cv }
-    const Txt = new Function('document', 'window', cut(src.indexOf('function irenderfromagario()')) + '\n' +
-        cut(src.indexOf('\nfunction lmLabelFamily(') + 1 || -1) + '\nreturn irenderfromagario;')({ createElement: () => cv }, win) as new () => Label;
+    const Txt = new Function('document', 'window', srcAst.symbol('irenderfromagario') + '\n' +
+        (src.includes('function lmLabelFamily(') ? srcAst.symbol('lmLabelFamily') : '') + '\nreturn irenderfromagario;')({ createElement: () => cv }, win) as new () => Label;
     const last = (): [string, number] => fills[fills.length - 1] || ['', 0];
     const label = new Txt();
     label.stroke = true;

@@ -3,7 +3,7 @@
  */
 (function () {
     window.legendmod =  ((window.legendmod || {}) as LmConnection);
-    var drawRender = window.drawRender = window.legendmod2 =  ((window.drawRender || {}) as DrawRender);
+    var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the helper ring programs (one instanced quad per ring; solid and dashed): the
          * PixiJS ring meshes (render-pixi-world.js) */

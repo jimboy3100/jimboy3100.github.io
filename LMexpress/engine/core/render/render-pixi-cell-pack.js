@@ -6,7 +6,7 @@
 (function () {
     var LM = window.legendmod = (window.legendmod || {});
     var application = window.application;
-    var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
+    var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /*
          * The frame of skin url a cell draws now (#74 PX-SKIN-VARIANT-DEMAND 2): the one lookup of the

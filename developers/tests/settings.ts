@@ -15,11 +15,6 @@ import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const root = path.join(__dirname, '..', '..');
 const main = _lmReadSource('ogario/ogario.v4.js');
-const cut = (a: string, b: string): string => {
-    const i = main.indexOf(a), j = main.indexOf(b, i);
-    if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a);
-    return main.slice(i, j);
-};
 /* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
 const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 let fail = 0;
@@ -106,6 +101,7 @@ interface AppMenuObj extends AppSaveObj {
     _lmLoadOptSounds(): void;
     _lmChoiceSync(name: string): void;
     addSliderBox(sel: string, name: string, min: number, max: number, step: number, cb?: string): void;
+    escapeHTML?(s: unknown): string;
     setProfileCount(): void;
     _lmKnobSync?: boolean;
     _lmSliderKnob(name: string): void;
@@ -927,6 +923,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     A3._lmTestFeedCb = () => { feeds++; };
     A3.setProfileCount = () => { counts++; };
     A3._lmLoadOptSounds = function () { };
+    A3.escapeHTML = (s: unknown) => String(s == null ? '' : s);
     if (!ctx.textLanguage) ctx.textLanguage = {};
     const q0 = ctx.$, st0 = ctx.setTimeout;
     ctx.$ = fakeQ; ctx.setTimeout = (f: () => void) => { timer = f; return 1; };
@@ -1064,7 +1061,7 @@ app2.setSettings('mentionNotify', true);
 check('switched on by the player: asked once, a refusal is told, a failed request is handled', asked === 1 && rejectHandled && J(sToasts) === J([['warning', 'game1.notif.blocked']]));
 check('mention notification: off by default', D.mentionNotify === false);
 {
-    const src = cut('                        /* optional desktop notification while the tab is in the background */', "                        if (_lmMention && !document.getElementById('lm-mention-css'))");
+    const src = sourceAst.slice(mainAst.sf, mainAst.find('this._lmMentionNotifAt').parent.parent);
     const shown: Array<[string, string, string]> = [];
     interface NotifCtx extends vm.Context {
         document: { hidden: boolean };

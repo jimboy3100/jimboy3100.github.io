@@ -16,7 +16,7 @@
     LM.social = LM.social || {};
 
     var _ur = window._lmUR || String;
-    var _ue = window._lmUE || String;
+    var _lmUE = window._lmUE || String;
     /* the one HTML escaper (utils/html-escape.js loads before this file in every list that has it,
      * developers/tests/helperowners.js) */
     var escapeHtml = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) as (v: unknown) => string);
@@ -69,19 +69,38 @@
 
         if (summary) {
             if (friends.length === 0) {
-                summary.innerHTML = _ue('lmx.ui.noFriendsFoundShort') + ' • <span style="color:' + t.mc + ';">' + _ue('lmx.ui.loginFbForFriends') + '</span>';
+                var sumHint = document.createElement('span');
+                sumHint.style.color = t.mc;
+                sumHint.textContent = _ur('lmx.ui.loginFbForFriends');
+                summary.replaceChildren(document.createTextNode(_ur('lmx.ui.noFriendsFoundShort') + ' \u2022 '), sumHint);
             } else {
-                summary.innerHTML = '<span style="color:#4caf50;font-weight:800;">' + _ue('lmx.ui.friendsOnline', [totalOnline]) + '</span> • ' + _ue('lmx.ui.friendsTotal', [friends.length]);
+                var sumOnline = document.createElement('span');
+                sumOnline.style.cssText = 'color:#4caf50;font-weight:800;';
+                sumOnline.textContent = _ur('lmx.ui.friendsOnline', [totalOnline]);
+                summary.replaceChildren(sumOnline, document.createTextNode(' \u2022 ' + _ur('lmx.ui.friendsTotal', [friends.length])));
             }
         }
 
         if (friends.length === 0) {
-            content.innerHTML =
-                '<div style="text-align:center;padding:30px;color:' + t.tc2 + ';">' +
-                    '<div style="font-size:40px;margin-bottom:12px;opacity:0.5;">👥</div>' +
-                    '<div style="font-size:14px;font-weight:700;color:' + t.tc + ';margin-bottom:6px;">' + _ue('lmx.ui.noFriendsFound') + '</div>' +
-                    '<div style="font-size:12px;color:' + t.tc2 + ';line-height:1.6;">' + _ur('lmx.ui.friendsFromFb') + '</div>' +
-                '</div>';
+            var emptyWrap = document.createElement('div');
+            emptyWrap.style.cssText = 'text-align:center;padding:30px;color:' + t.tc2 + ';';
+            var emptyIcon = document.createElement('div');
+            emptyIcon.style.cssText = 'font-size:40px;margin-bottom:12px;opacity:0.5;';
+            emptyIcon.textContent = '👥';
+            var emptyTitle = document.createElement('div');
+            emptyTitle.style.cssText = 'font-size:14px;font-weight:700;color:' + t.tc + ';margin-bottom:6px;';
+            emptyTitle.textContent = _ur('lmx.ui.noFriendsFound');
+            var emptySub = document.createElement('div');
+            emptySub.style.cssText = 'font-size:12px;color:' + t.tc2 + ';line-height:1.6;';
+            var fbParts = _ur('lmx.ui.friendsFromFb').split(/<br\s*\/?>/i);
+            for (var pi = 0; pi < fbParts.length; pi++) {
+                if (pi > 0) emptySub.appendChild(document.createElement('br'));
+                emptySub.appendChild(document.createTextNode(fbParts[pi]));
+            }
+            emptyWrap.appendChild(emptyIcon);
+            emptyWrap.appendChild(emptyTitle);
+            emptyWrap.appendChild(emptySub);
+            content.replaceChildren(emptyWrap);
             return;
         }
 
@@ -103,7 +122,7 @@
             } catch (e) { avatarUrl = ''; }
 
             var statusColor = isOnline ? '#4caf50' : '#666';
-            var statusText = isOnline ? _ue('lmx.ui.online') : _ue('lmx.ui.offline');
+            var statusText = isOnline ? _lmUE('lmx.ui.online') : _lmUE('lmx.ui.offline');
 
             var realmText = '';
             if (realm) {
@@ -111,7 +130,7 @@
                 switch ((realm as Record<string, unknown>).realm || 0) {
                     case 2: realmName = 'Facebook'; break;
                     case 3: case 4: realmName = 'Google'; break;
-                    case 1: realmName = _ue('lmx.ui.guest'); break;
+                    case 1: realmName = _lmUE('lmx.ui.guest'); break;
                 }
                 if (realmName) {
                     realmText = '<div style="font-size:10px;color:#2196f3;font-weight:600;margin-top:2px;">' + realmName + '</div>';
@@ -154,11 +173,14 @@
         var content = document.getElementById('lm-friends-content');
         var t = /** @type {() => Record<string, string>} */ ((/** @type {Record<string, unknown>} */ ((LM.theme) as Record<string, unknown>).getModalTheme) as () => Record<string, string>)();
         if (content && (!window._friendListData || !window._friendListData.friends || !window._friendListData.friends.length)) {
-            content.innerHTML =
-                '<div style="text-align:center;padding:40px;color:' + t.tc2 + ';">' +
-                    '<div class="spinner" style="width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t.mc + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;"></div>' +
-                    _ue('lmx.ui.requestingFriends') +
-                '</div>';
+            var loadBox = document.createElement('div');
+            loadBox.style.cssText = 'text-align:center;padding:40px;color:' + t.tc2 + ';';
+            var loadSpin = document.createElement('div');
+            loadSpin.className = 'spinner';
+            loadSpin.style.cssText = 'width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t.mc + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;';
+            loadBox.appendChild(loadSpin);
+            loadBox.appendChild(document.createTextNode(_ur('lmx.ui.requestingFriends')));
+            content.replaceChildren(loadBox);
         }
 
         var result = false;
@@ -202,7 +224,7 @@
         }
 
         if (window.toastr) {
-            toastr.info('<b>[' + _ue('friends') + ']:</b> ' + _ue('lmx.ui.joiningFriendServer', [realmId.substring(0, 12)]));
+            toastr.info('<b>[' + _lmUE('friends') + ']:</b> ' + _lmUE('lmx.ui.joiningFriendServer', [realmId.substring(0, 12)]));
         }
     }
 
@@ -211,15 +233,15 @@
         var token = window.legendmod ? window.legendmod.accessToken : null;
 
         if ((!token && !loggedIn) || !loggedIn) {
-            if (window.toastr) toastr.error('<b>[' + _ue('lmx.ui.tagFriendsUpper') + ']:</b> ' + _ue('lmx.ui.friendsLogin'));
+            if (window.toastr) toastr.error('<b>[' + _lmUE('lmx.ui.tagFriendsUpper') + ']:</b> ' + _lmUE('lmx.ui.friendsLogin'));
             return;
         }
         if (!/** @type {LmAuthApi} */ ((LM.auth) as LmAuthApi).isFacebookAccount()) {
-            if (window.toastr) toastr.error('<b>[' + _ue('lmx.ui.tagFriendsUpper') + ']:</b> ' + _ue('lmx.ui.friendsNeedFb'));
+            if (window.toastr) toastr.error('<b>[' + _lmUE('lmx.ui.tagFriendsUpper') + ']:</b> ' + _lmUE('lmx.ui.friendsNeedFb'));
             return;
         }
         if (!/** @type {LmAuthApi} */ ((LM.auth) as LmAuthApi).hasServerConnection()) {
-            if (window.toastr) toastr.error('<b>[' + _ue('lmx.ui.tagFriendsUpper') + ']:</b> ' + _ue('lmx.ui.friendsNoServer'));
+            if (window.toastr) toastr.error('<b>[' + _lmUE('lmx.ui.tagFriendsUpper') + ']:</b> ' + _lmUE('lmx.ui.friendsNoServer'));
             return;
         }
 
@@ -227,26 +249,68 @@
         releaseModal(activeModal);
         var modal = /** @type {(id: string, zIndex?: number) => HTMLDivElement} */ ((/** @type {Record<string, unknown>} */ ((LM.ui) as Record<string, unknown>).createModalOverlay) as (id: string, zIndex?: number) => HTMLDivElement)('lm-friends-modal', 1000000);
 
-        modal.innerHTML =
-            '<div class="lm-modal-container" style="background:' + t.pc + ';width:420px;">' +
-                '<div class="lm-modal-header" style="background:' + t.pc2 + ';padding:14px 20px;border-bottom:1px solid rgba(255,255,255,0.1);">' +
-                    '<div style="width:100%;text-align:center;position:relative;">' +
-                        '<span style="font-size:17px;font-weight:900;color:' + t.tc + ';"><i class="fa fa-users"></i> ' + _ue('friends') + '</span>' +
-                        '<button type="button" aria-label="' + _ue('close') + '" class="lm-modal-close" style="position:absolute;right:0;top:-4px;color:' + t.tc + ';" onclick="document.getElementById(\'lm-friends-modal\').remove();">&times;</button>' +
-                    '</div>' +
-                '</div>' +
-                '<div id="lm-friends-summary" style="padding:8px 20px;text-align:center;font-size:12px;color:' + t.tc2 + ';font-weight:600;background:rgba(255,255,255,0.03);border-bottom:1px solid rgba(255,255,255,0.06);"></div>' +
-                '<div id="lm-friends-content" class="lm-modal-body" style="padding:12px 16px;min-height:200px;max-height:400px;overflow-y:auto;">' +
-                    '<div style="text-align:center;padding:40px;color:' + t.tc2 + ';">' +
-                        '<div class="spinner" style="width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t.mc + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;"></div>' +
-                        _ue('lmx.ui.requestingFriendsServer') +
-                    '</div>' +
-                '</div>' +
-                '<div style="padding:12px 20px;text-align:center;background:' + t.pc2 + ';border-top:1px solid rgba(255,255,255,0.1);display:flex;gap:8px;justify-content:center;">' +
-                    '<button id="lm-friends-refresh-btn" onclick="window._refreshFriendsList();" style="background:' + t.b1 + ';color:' + t.btc + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:none;cursor:pointer;font-size:12px;">🔄 ' + _ue('roomRefresh') + '</button>' +
-                    '<button onclick="document.getElementById(\'lm-friends-modal\').remove();" style="background:rgba(255,255,255,0.08);color:' + t.tc + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:1px solid rgba(255,255,255,0.15);cursor:pointer;font-size:12px;">' + _ue('close') + '</button>' +
-                '</div>' +
-            '</div>';
+        var container = document.createElement('div');
+        container.className = 'lm-modal-container';
+        container.style.cssText = 'background:' + t.pc + ';width:420px;';
+
+        var header = document.createElement('div');
+        header.className = 'lm-modal-header';
+        header.style.cssText = 'background:' + t.pc2 + ';padding:14px 20px;border-bottom:1px solid rgba(255,255,255,0.1);';
+        var headerInner = document.createElement('div');
+        headerInner.style.cssText = 'width:100%;text-align:center;position:relative;';
+        var titleSpan = document.createElement('span');
+        titleSpan.style.cssText = 'font-size:17px;font-weight:900;color:' + t.tc + ';';
+        var titleIcon = document.createElement('i');
+        titleIcon.className = 'fa fa-users';
+        titleSpan.appendChild(titleIcon);
+        titleSpan.appendChild(document.createTextNode(' ' + _ur('friends')));
+        var closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.setAttribute('aria-label', _ur('close'));
+        closeBtn.className = 'lm-modal-close';
+        closeBtn.style.cssText = 'position:absolute;right:0;top:-4px;color:' + t.tc + ';';
+        closeBtn.textContent = '\u00D7';
+        closeBtn.onclick = function () { modal.remove(); };
+        headerInner.appendChild(titleSpan);
+        headerInner.appendChild(closeBtn);
+        header.appendChild(headerInner);
+        container.appendChild(header);
+
+        var summaryDiv = document.createElement('div');
+        summaryDiv.id = 'lm-friends-summary';
+        summaryDiv.style.cssText = 'padding:8px 20px;text-align:center;font-size:12px;color:' + t.tc2 + ';font-weight:600;background:rgba(255,255,255,0.03);border-bottom:1px solid rgba(255,255,255,0.06);';
+        container.appendChild(summaryDiv);
+
+        var bodyDiv = document.createElement('div');
+        bodyDiv.id = 'lm-friends-content';
+        bodyDiv.className = 'lm-modal-body';
+        bodyDiv.style.cssText = 'padding:12px 16px;min-height:200px;max-height:400px;overflow-y:auto;';
+        var initLoad = document.createElement('div');
+        initLoad.style.cssText = 'text-align:center;padding:40px;color:' + t.tc2 + ';';
+        var initSpin = document.createElement('div');
+        initSpin.className = 'spinner';
+        initSpin.style.cssText = 'width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t.mc + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;';
+        initLoad.appendChild(initSpin);
+        initLoad.appendChild(document.createTextNode(_ur('lmx.ui.requestingFriendsServer')));
+        bodyDiv.appendChild(initLoad);
+        container.appendChild(bodyDiv);
+
+        var footer = document.createElement('div');
+        footer.style.cssText = 'padding:12px 20px;text-align:center;background:' + t.pc2 + ';border-top:1px solid rgba(255,255,255,0.1);display:flex;gap:8px;justify-content:center;';
+        var refreshBtn = document.createElement('button');
+        refreshBtn.id = 'lm-friends-refresh-btn';
+        refreshBtn.style.cssText = 'background:' + t.b1 + ';color:' + t.btc + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:none;cursor:pointer;font-size:12px;';
+        refreshBtn.textContent = '🔄 ' + _ur('roomRefresh');
+        refreshBtn.onclick = function () { refreshFriendsList(); };
+        var footerCloseBtn = document.createElement('button');
+        footerCloseBtn.style.cssText = 'background:rgba(255,255,255,0.08);color:' + t.tc + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:1px solid rgba(255,255,255,0.15);cursor:pointer;font-size:12px;';
+        footerCloseBtn.textContent = _ur('close');
+        footerCloseBtn.onclick = function () { modal.remove(); };
+        footer.appendChild(refreshBtn);
+        footer.appendChild(footerCloseBtn);
+        container.appendChild(footer);
+
+        modal.appendChild(container);
 
         document.body.appendChild(modal);
 

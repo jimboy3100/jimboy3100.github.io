@@ -5,11 +5,12 @@
 'use strict';
 import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 const hh = _lmReadSource(_lmResolvePath('ogario/modules/' + 'hudhelpers.js'));
-const cut = (a: string, b: string): string => { const i = main.indexOf(a), j = main.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return main.slice(i, j + b.length); };
 let fail = 0;
 const check = (n: string, c: boolean, extra?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || extra === undefined ? '' : '  -> ' + JSON.stringify(extra))); if (!c) fail++; };
 
@@ -31,7 +32,7 @@ ctx.legendmod5 = ms;
 vm.createContext(ctx);
 vm.runInContext(hh, ctx);
 /* the HUD formatter, as a method of the application object */
-vm.runInContext('var application = ({' + cut('        shortMassFormat(value) {', '\n        },') + '}); window.application = application;', ctx);
+vm.runInContext('var application = ({' + mainAst.symbol('shortMassFormat') + '}); window.application = application;', ctx);
 const F = (v: number): string => String(ctx.application!.shortMassFormat(v));
 const modes: Record<number, string[]> = { 1: ['999', '9999', '12345', '123456', '1234567'], 2: ['999', '10k', '12.3k', '123.5k', '1234.6k'], 3: ['999', '9999', '12.3k', '123k', '1.2M'] };
 for (const m of [1, 2, 3]) {
@@ -47,7 +48,7 @@ check('older value 0: as before', F(12345) === '12.3k');
 
 /* the Game Over card's mass texts (also the image and the share text) */
 {
-  const fn = cut('            function fmtMass(m) {', '\n            }');
+  const fn = mainAst.symbol('fmtMass');
   const fm = vm.runInContext('(function(){' + fn + '; return fmtMass; })()', ctx) as (m: number) => string;
   ms.massFormat = 2;
   check('card: Short as before (exact below 10000, then 24.5K)', fm(9000) === (9000).toLocaleString() && fm(24500) === '24.5K' && fm(2500000) === '2.5M');

@@ -875,7 +875,7 @@
     LM.leagues.showLeaguesInfoModal     = showLeaguesInfoModal;
     LM.leagues._switchLeaguesInfoTab    = _switchLeaguesInfoTab;
     /* ---- backward-compat window globals -------------------------------- */
-    var globals: Record<string, Function> = {
+    var globals: Record<string, (...args: never[]) => unknown> = {
         showMorePrizesModal:      showMorePrizesModal,
         showLastWeekResultsModal: showLastWeekResultsModal,
         _renderLastWeekNoResults: _renderLastWeekNoResults,

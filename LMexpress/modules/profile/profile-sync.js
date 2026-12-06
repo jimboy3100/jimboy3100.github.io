@@ -18,11 +18,11 @@
     /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.profile = LM.profile || {};
     var _ur = window._lmUR || String;
-    var _ue = window._lmUE || String;
+    var _lmUE = window._lmUE || String;
     /** @param {unknown} s */
-    var _esc = function (s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
+    var esc = function (s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
     function buildRibbonBadgeHtml() {
-        return '<div class="lm-ribbon-badge" style="position:absolute;top:0;right:0;background:linear-gradient(135deg,#ff0044 0%,#ff6600 100%);color:#ffffff;font-size:7px;font-weight:800;padding:2px 4px;border-bottom-left-radius:4px;letter-spacing:0.3px;text-transform:uppercase;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,0.5);text-shadow:0 1px 1px rgba(0,0,0,0.8);pointer-events:none;z-index:10;opacity:1 !important;filter:none !important;" data-i18n="needLogin">' + _ue('needLogin') + '</div>';
+        return '<div class="lm-ribbon-badge" style="position:absolute;top:0;right:0;background:linear-gradient(135deg,#ff0044 0%,#ff6600 100%);color:#ffffff;font-size:7px;font-weight:800;padding:2px 4px;border-bottom-left-radius:4px;letter-spacing:0.3px;text-transform:uppercase;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,0.5);text-shadow:0 1px 1px rgba(0,0,0,0.8);pointer-events:none;z-index:10;opacity:1 !important;filter:none !important;" data-i18n="needLogin">' + _lmUE('needLogin') + '</div>';
     }
     function initMenuButtons() {
         var profileTab = $('#profile');
@@ -37,32 +37,33 @@
             }
             return;
         }
-        var loginHintAttr = window._lmLoginHint ? _esc(String(window._lmLoginHint())) : _ue('lmx.ui.loginPlayFirst');
-        var ribbonBadge = buildRibbonBadgeHtml();
-        var bellIcon = '\uD83D\uDD15';
+        var bellOn = false;
         try {
             if (localStorage.getItem('lmClaimRemind') === '1')
-                bellIcon = '\uD83D\uDD14';
+                bellOn = true;
         }
         catch (e) { }
         var btnGroup = document.createElement('div');
         btnGroup.id = 'lm-extended-menu-btns';
         btnGroup.style.cssText = 'display:flex;gap:6px;margin:10px 0;justify-content:space-between;width:100%;box-sizing:border-box;clear:both;';
+        var loginHintTitle = window._lmLoginHint ? esc(String(window._lmLoginHint())) : _lmUE('lmx.ui.loginPlayFirst');
         // i18n-ok: emoji icons only; every label in this template comes from the packs (data-i18n keeps it current)
         btnGroup.innerHTML =
-            '<button id="lm-daily-deal-btn" class="btn btn-danger btn-shop" disabled="disabled" style="display:none;flex:1;font-weight:700;padding:6px 2px;font-size:11px;position:relative;overflow:hidden;opacity:0.5;filter:grayscale(35%);cursor:not-allowed;pointer-events:none;" title="' + loginHintAttr + '">' +
-                '🔥 <span data-i18n="offer">' + _ue('offer') + '</span>' + ribbonBadge +
+            '<button id="lm-daily-deal-btn" class="btn btn-danger btn-shop" disabled="disabled" style="display:none;flex:1;font-weight:700;padding:6px 2px;font-size:11px;position:relative;overflow:hidden;opacity:0.5;filter:grayscale(35%);cursor:not-allowed;pointer-events:none;" title="' + loginHintTitle + '">' +
+                '🔥 <span data-i18n="offer">' + _lmUE('offer') + '</span>' +
                 '</button>' +
-                '<button id="lm-leagues-btn" class="btn btn-warning btn-shop" disabled="disabled" style="flex:1;font-weight:700;padding:6px 2px;font-size:11px;position:relative;overflow:hidden;opacity:0.5;filter:grayscale(35%);cursor:not-allowed;pointer-events:none;" title="' + loginHintAttr + '">' +
-                '<i class="fa fa-trophy"></i> <span data-i18n="leagues">' + _ue('leagues') + '</span>' + ribbonBadge +
+                '<button id="lm-leagues-btn" class="btn btn-warning btn-shop" disabled="disabled" style="flex:1;font-weight:700;padding:6px 2px;font-size:11px;position:relative;overflow:hidden;opacity:0.5;filter:grayscale(35%);cursor:not-allowed;pointer-events:none;" title="' + loginHintTitle + '">' +
+                '<i class="fa fa-trophy"></i> <span data-i18n="leagues">' + _lmUE('leagues') + '</span>' +
                 '</button>' +
-                '<button id="lm-friends-btn" class="btn btn-info btn-shop" disabled="disabled" style="display:none;flex:1;font-weight:700;padding:6px 2px;font-size:11px;position:relative;overflow:hidden;opacity:0.5;filter:grayscale(35%);cursor:not-allowed;pointer-events:none;" title="' + _ue('lmx.ui.friendsBtnHint') + '">' +
-                '<i class="fa fa-users"></i> <span data-i18n="friends">' + _ue('friends') + '</span>' + ribbonBadge +
+                '<button id="lm-friends-btn" class="btn btn-info btn-shop" disabled="disabled" style="display:none;flex:1;font-weight:700;padding:6px 2px;font-size:11px;position:relative;overflow:hidden;opacity:0.5;filter:grayscale(35%);cursor:not-allowed;pointer-events:none;" title="' + _lmUE('lmx.ui.friendsBtnHint') + '">' +
+                '<i class="fa fa-users"></i> <span data-i18n="friends">' + _lmUE('friends') + '</span>' +
                 '</button>' +
-                '<button id="lm-claim-all-btn" class="btn btn-primary btn-shop" style="flex:1;font-weight:700;padding:6px 2px;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;" title="' + _ue('lmx.ui.claimAllTitle') + '" data-i18n-title="lmx.ui.claimAllTitle">' +
-                '\uD83C\uDF81 <span data-i18n="claimAll">' + _ue('claimAll') + '</span>' + // i18n-ok: emoji icon prefix; text comes from _ue("claimAll")
+                '<button id="lm-claim-all-btn" class="btn btn-primary btn-shop" style="flex:1;font-weight:700;padding:6px 2px;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;" title="' + _lmUE('lmx.ui.claimAllTitle') + '" data-i18n-title="lmx.ui.claimAllTitle">' +
+                '\uD83C\uDF81 <span data-i18n="claimAll">' + _lmUE('claimAll') + '</span>' + // i18n-ok: emoji icon prefix; text comes from _lmUE("claimAll")
                 '</button>' +
-                '<button id="lm-claim-remind" class="btn btn-default" style="flex:0 0 auto;padding:6px 7px;font-size:11px;cursor:pointer;" title="' + _ue('lmx.ui.remindTitle') + '" data-i18n-title="lmx.ui.remindTitle">' + bellIcon + '</button>';
+                '<button id="lm-claim-remind" class="btn btn-default" style="flex:0 0 auto;padding:6px 7px;font-size:11px;cursor:pointer;" title="' + _lmUE('lmx.ui.remindTitle') + '" data-i18n-title="lmx.ui.remindTitle">' + (bellOn ? '\uD83D\uDD14' : '\uD83D\uDD15') + '</button>';
+        var ribbonBadge = buildRibbonBadgeHtml();
+        $(btnGroup).find('#lm-daily-deal-btn, #lm-leagues-btn, #lm-friends-btn').append(ribbonBadge);
         if (targetContainer.find('#potions, .potions-container').length) {
             targetContainer.find('#potions, .potions-container').first().before(btnGroup);
         }
@@ -168,7 +169,7 @@
         if (potionsContainer.length) {
             potionsContainer.css({ position: 'relative', overflow: 'visible' });
             if (!document.getElementById('lm-potions-help-btn')) {
-                potionsContainer.append($('<button id="lm-potions-help-btn" style="position:absolute;right:-28px;top:4px;width:22px;height:22px;border-radius:50%;background:#00d3ff;color:#fff;border:2px solid #fff;font-weight:900;font-size:12px;cursor:pointer;box-shadow:0 2px 5px rgba(0,0,0,0.4);z-index:5;line-height:1;text-align:center;padding:0;pointer-events:auto;" title="' + _ue('lmx.ui.potionsHelp') + '" data-i18n-title="lmx.ui.potionsHelp">?</button>'));
+                potionsContainer.append($('<button id="lm-potions-help-btn" style="position:absolute;right:-28px;top:4px;width:22px;height:22px;border-radius:50%;background:#00d3ff;color:#fff;border:2px solid #fff;font-weight:900;font-size:12px;cursor:pointer;box-shadow:0 2px 5px rgba(0,0,0,0.4);z-index:5;line-height:1;text-align:center;padding:0;pointer-events:auto;" title="' + _lmUE('lmx.ui.potionsHelp') + '" data-i18n-title="lmx.ui.potionsHelp">?</button>'));
             }
         }
         // 5. Friends button availability
@@ -305,7 +306,7 @@
             event.stopPropagation();
             if (!(LM.auth).isLoggedIn()) {
                 if (window.toastr) {
-                    toastr.error('<b>[' + _ue('lmx.ui.tagFriendsLeague') + ']:</b> ' + _ue('lmx.ui.friendsLeagueLogin'));
+                    toastr.error('<b>[' + _lmUE('lmx.ui.tagFriendsLeague') + ']:</b> ' + _lmUE('lmx.ui.friendsLeagueLogin'));
                 }
                 return false;
             }
@@ -330,7 +331,7 @@
                 return false;
             if (typeof window.openDailyDealsModal !== 'function') {
                 if (window.toastr) {
-                    toastr.error('<b>[' + _ue('lmx.ui.tagOffer') + ']:</b> ' + _ue('lmx.ui.offerOpenerNotReady'));
+                    toastr.error('<b>[' + _lmUE('lmx.ui.tagOffer') + ']:</b> ' + _lmUE('lmx.ui.offerOpenerNotReady'));
                 }
                 return false;
             }
@@ -344,7 +345,7 @@
             else if (typeof window.SpecialDeals === 'function')
                 window.SpecialDeals('skins');
             else if (window.toastr)
-                toastr.error('<b>[' + _ue('lmx.ui.tagShop') + ']:</b> ' + _ue('lmx.ui.skinShopNotReady'));
+                toastr.error('<b>[' + _lmUE('lmx.ui.tagShop') + ']:</b> ' + _lmUE('lmx.ui.skinShopNotReady'));
             return false;
         });
         $(document).off('click', '#openShopBtn, .quick-shop').on('click', '#openShopBtn, .quick-shop', /** @param {{ preventDefault(): void, stopPropagation(): void }} e */ function (e) {

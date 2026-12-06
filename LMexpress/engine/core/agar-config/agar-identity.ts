@@ -162,7 +162,7 @@
     /* Core.user of the official client (the agar.io page's object, checked below)
  * * */
     function captureOfficialUser(
-        officialUser: any,
+        officialUser: LmAgarOfficialUser | null | undefined,
         source: string
     ): boolean {
         if (!officialUser) {
@@ -188,11 +188,10 @@
                 typeof officialUser.userInfo ===
                 "object"
                 ? officialUser.userInfo
-                : {};
+                : null;
         var profileName =
             cleanIdentityValue(
-                userInfo.displayName ||
-                userInfo.name ||
+                (userInfo && (userInfo.displayName || userInfo.name)) ||
                 officialUser.displayName ||
                 officialUser.name
             );
@@ -399,7 +398,7 @@
                 /* Core.user (the agar.io page's object) */
                 function (
                     _event: unknown,
-                    officialUser: any
+                    officialUser?: LmAgarOfficialUser | null
                 ) {
                     /*
                      * The official event passes Core.user as the
@@ -511,7 +510,8 @@
     pollOfficialIdentitySources();
 })();
 /* parsed JSON (JSON boundary: the caller checks it) or fallbackValue */
-function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadError?: boolean): any {
+function readLocalStorageJSON<T = Record<string, unknown> | null>(key: string, fallbackValue: unknown, throwReadError?: boolean): T;
+function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadError?: boolean): unknown {
     var rawValue;
     try {
         rawValue = window.localStorage.getItem(key);

@@ -3,9 +3,9 @@
  "fileLines": 1000,
  "functionLines": 200,
  "files": {
-  "LMexpress/addons/LmAddonForDelta.user.ts": 2154,
+  "LMexpress/addons/LmAddonForDelta.user.ts": 2150,
   "LMexpress/bots/botcore.ts": 1518,
-  "LMexpress/engine/core/agar-config/agar-actions.ts": 2031,
+  "LMexpress/engine/core/agar-config/agar-actions.ts": 2030,
   "LMexpress/engine/core/agar-config/agar-auth.ts": 1564,
   "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,
@@ -34,7 +34,7 @@
   "LMexpress/engine/core/world/cell-model.ts": 2183,
   "LMexpress/engine/core/world/packet-dispatcher.ts": 2474,
   "LMexpress/engine/core/world/ws-client.ts": 1143,
-  "LMexpress/engine/master/master-client.ts": 1575,
+  "LMexpress/engine/master/master-client.ts": 1571,
   "LMexpress/engine/spect.ts": 4798,
   "LMexpress/modules/analytics.ts": 1457,
   "LMexpress/modules/director.ts": 2135,
@@ -51,7 +51,7 @@
   "LMexpress/proto.decoder.ts": 1054,
   "LMexpress/utils/dyinglight.ts": 2381,
   "LMmobile/LMmobile-editor.ts": 1069,
-  "LMmobile/LMmobile.ts": 3788,
+  "LMmobile/LMmobile.ts": 3778,
   "developers/bench/pixi-mesh-page.ts": 1153,
   "developers/tests/lib/bench-scene.ts": 1713,
   "nicks/nick-generator.ts": 1857
@@ -223,7 +223,7 @@
    "Spect.updateCells": 451
   },
   "LMexpress/modules/analytics.ts": {
-   "(iife)": 274
+   "(iife)": 273
   },
   "LMexpress/modules/director.ts": {
    "(iife)": 626
@@ -262,9 +262,6 @@
   "LMexpress/modules/shop/shop-deals-grid.ts": {
    "(iife) > populateDealsGrid": 275
   },
-  "LMexpress/modules/shop/shop-modal.ts": {
-   "(iife) > SpecialDeals": 218
-  },
   "LMexpress/modules/shop/shop-payment.ts": {
    "(iife) > _showIAPBetaRiskModal": 242,
    "(iife) > openOfficialAgarIAP": 292
@@ -293,7 +290,7 @@
   },
   "LMmobile/LMmobile.ts": {
    "(iife)": 346,
-   "(iife) > boot": 672
+   "(iife) > boot": 631
   },
   "developers/i18n/runtime.ts": {
    "(iife)": 204

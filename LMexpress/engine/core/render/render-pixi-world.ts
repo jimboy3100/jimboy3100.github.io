@@ -7,7 +7,7 @@
  */
 (function () {
     var LM = window.legendmod = /** @type {LmConnection} */ ((window.legendmod || {}) as LmConnection);
-    var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
+    var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {
         /* The grid layers (grid, helper rings, food, Expanding Land land and debris; the retired

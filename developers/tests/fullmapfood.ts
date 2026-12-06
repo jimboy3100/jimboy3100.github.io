@@ -32,6 +32,7 @@
  * node developers/tests/fullmapfood.js [ogario.v4.js] */
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
+import sourceAst = require('./lib/source-ast');
 import path = require('path');
 import vmGlobal = require('./lib/vm-global'); /* a global without the sandbox interceptor (lib/vm-global.js) */
 import differential = require('./lib/differential');
@@ -41,6 +42,7 @@ const _lmResolvePath = sourcePaths.resolvePath;
 const globalContext = vmGlobal.globalContext;
 const read = (p: string): string => _lmReadSource(p).replace(/\r\n/g, '\n');
 const src = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 const spectSrc = read(_lmResolvePath('ogario/' + ('spect.js')));
 let fail = 0;
 const check = (n: string, c: boolean, info?: unknown): void => {
@@ -1149,7 +1151,7 @@ reset();
 reset();
 {
     const fr = vm.runInContext('({ canvasWidth: 1600, canvasHeight: 900, camX: 0, camY: 0, scale: 1, isLegendWorldMapDeformationVisible: function () { return false; },\n' +
-        src.slice(src.indexOf('        drawCachedFood(ctx, food, scale, reset) {'), src.indexOf('        drawCircle(ctx, x, y, radius, color) {')).trim().replace(/,$/, '') + '})', g) as {
+        srcAst.symbol('drawCachedFood') + '})', g) as {
         drawCachedFood(ctx: Record<string, unknown>, food: FmCell[], scale: number): void;
     };
     const sp = spect(1);
@@ -1912,7 +1914,7 @@ reset();
 reset();
 {
     const fr = vm.runInContext('({ canvasWidth: 1600, canvasHeight: 900, camX: 0, camY: 0, scale: 1, isLegendWorldMapDeformationVisible: function () { return false; },\n' +
-        src.slice(src.indexOf('        drawCachedFood(ctx, food, scale, reset) {'), src.indexOf('        drawCircle(ctx, x, y, radius, color) {')).trim().replace(/,$/, '') + '})', g) as {
+        srcAst.symbol('drawCachedFood') + '})', g) as {
         drawCachedFood(ctx: Record<string, unknown>, food: FmCell[], scale: number): void;
     };
     const fills = (): string => {

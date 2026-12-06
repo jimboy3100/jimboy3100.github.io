@@ -1,28 +1,13 @@
 {
  "about": "`any` in the types of each file the type check reads (developers/tests/unsafetypes.js). A file with more fails. Lower it when an `any` is typed: node developers/tests/unsafetypes.js --update (it never raises a count).",
  "any": {
-  "LMexpress/engine/core/agar-config/agar-identity.ts": 3,
-  "LMexpress/engine/core/rooms/private-rooms.ts": 3,
   "LMexpress/engine/core/settings/theme-presets.ts": 1,
-  "LMexpress/engine/core/stats/history-badges.ts": 9,
-  "LMexpress/i18n.ts": 1,
-  "LMexpress/modules/analytics.ts": 9,
-  "LMexpress/modules/economy/economy-panel.ts": 2,
-  "LMexpress/modules/leagues/leagues-modal.ts": 1,
-  "LMexpress/modules/leagues/leagues-views.ts": 1,
-  "LMexpress/modules/server/snez-relay.ts": 1,
-  "LMexpress/modules/settings/settings-ui.ts": 1,
-  "LMexpress/shop/shopscript.ts": 1,
-  "LMexpress/utils/ProLicenceUsersTableJS.ts": 1,
   "developers/types/app-menu.d.ts": 1,
-  "developers/types/app.d.ts": 2,
+  "developers/types/app.d.ts": 1,
   "developers/types/config.d.ts": 1,
   "developers/types/engine.d.ts": 1,
   "developers/types/lm-globals.d.ts": 2,
-  "developers/types/misc.d.ts": 1,
-  "developers/types/modules.d.ts": 1,
-  "developers/types/render.d.ts": 1,
   "developers/types/runtime-globals.d.ts": 1,
-  "developers/types/shop.d.ts": 7
+  "developers/types/shop.d.ts": 5
  }
 }

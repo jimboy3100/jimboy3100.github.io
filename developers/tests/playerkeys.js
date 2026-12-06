@@ -16,8 +16,10 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const skinresEnv = require("./lib/skinres-env");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok)
     failed++; };
@@ -41,13 +43,15 @@ function fn(name, optional) {
         throw Error(name + ' not found');
     return src.slice(i + 1, body(i));
 }
-function method(name, prop, optional) {
-    const i = src.indexOf('\n        ' + name + (prop ? ': function (' : '('));
-    if (i < 0 && optional)
-        return null;
-    if (i < 0)
+function method(name, _prop, optional) {
+    try {
+        return srcAst.symbol(name);
+    }
+    catch (_) {
+        if (optional)
+            return null;
         throw Error(name + ' not found');
-    return name + ': function ' + src.slice(src.indexOf('(', i + 9), body(i));
+    }
 }
 /* the expression a map starts with (or is reset to) in the source */
 function init(re) {
@@ -60,7 +64,7 @@ const INIT = {
     customSkinsMap: init(/\n {8}customSkinsMap: ([^\n]+),\n/),
     flushSkinsMap: init(/\n {8}flushSkinsMap\(\) \{[^]*?this\.customSkinsMap = ([^;\n]+);/),
     cellcolors: init(/\n {8}cellcolors: ([^\n]+),\n/),
-    cellcolorsReplay: init(/\n {4}legendmod\.cellcolors = ([^\n;]+);?\n/),
+    cellcolorsReset: init(/if \(scope !== 'connection-keep-spect' && !mainOnly\)\s+this\.cellcolors = ([^;\n]+);/),
     SpecialEffectPlayers: init(/\nSpecialEffectPlayers = ([^;\n]+);/)
 };
 if (src.indexOf('\n        vanillaSkinKeys: ') >= 0) {

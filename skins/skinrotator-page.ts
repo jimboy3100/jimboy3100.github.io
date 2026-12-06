@@ -270,6 +270,15 @@ sc="// ==UserScript==\n // @name AgarSkin\n // @namespace https://jimboy3100.git
 ec="`; elem.appendChild(script); } }, 100)";showCode();
 }
 });
+select('ss-select-agarVersionDestinations').addEventListener("change", function() {
+    changeFunction();
+});
+const textarea = area('textarea');
+if (!textarea.hasAttribute('onclick')) {
+    textarea.addEventListener("click", function() {
+        sA('textarea');
+    });
+}
 }
 
   function sA(id: string): void {

@@ -1025,7 +1025,7 @@
     LM.leagues.switchLeagueTab                  = switchLeagueTab;
     LM.leagues.showLeaguesModal                 = showLeaguesModal;
     /* ---- backward-compat window globals -------------------------------- */
-    var globals: Record<string, Function> = {
+    var globals: Record<string, (...args: never[]) => unknown> = {
         renderLeaguesContent:             renderLeaguesContent,
         _hasRenderableCurrentLeagueRows:  _hasRenderableCurrentLeagueRows,
         _hasUsableCurrentLeaguesCache:    _hasUsableCurrentLeaguesCache,

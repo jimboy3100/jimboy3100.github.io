@@ -367,7 +367,7 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
 
 /* ---- split range (drawHelpers) with multibox units ---- */
 {
-    const a = src.indexOf('                if (defaultmapsettings.splitRange) {\n                    if (LM.playerCells && LM.playerCells.length) {');
+    const a = src.indexOf('                if (defaultmapsettings.splitRange) {\n');
     const b = src.indexOf('/* Triple split range', a);
     const calls: Array<[string, unknown, Array<{ id: number; size: number }>]> = [];
     const R = {
@@ -375,10 +375,10 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
         drawSplitRange(_ctx: unknown, e: unknown, players: Array<{ id: number; size: number }>) { calls.push(['range', e, players]); },
         drawDoubleSplitRange(_ctx: unknown, e: unknown, players: Array<{ id: number; size: number }>) { calls.push(['double', e, players]); }
     };
-    const own = (n: number) => { const list = [{ id: n, size: 100 }]; return { number: n, player: true, active: true, playerCellIDs: [n], getOwnPlayerCells: () => list, list }; };
+    const own = (n: number) => { const list = [{ id: n, size: 100 }]; return { number: n, player: true, active: true, playerMass: 500, playerCellIDs: [n], getOwnPlayerCells: () => list, list }; };
     const u2 = own(2), u5 = own(5), dead = Object.assign(own(9), { playerCellIDs: [] as number[] });
     const fm = { number: 3, player: false, playerCellIDs: [7], getOwnPlayerCells: () => [{ id: 7, size: 50 }] };
-    const LMx = { playerCells: [{ id: 1, size: 80 }], selectBiggestCell: false, biggerSTECellsCache: ['E1'], biggerSTEDCellsCache: ['E2'], indexedCells: { 7: { id: 7, size: 50 } } };
+    const LMx = { playerMass: 500, playerCells: [{ id: 1, size: 80 }], selectBiggestCell: false, biggerSTECellsCache: ['E1'], biggerSTEDCellsCache: ['E2'], indexedCells: { 7: { id: 7, size: 50 } } };
     /* only a living unit of ours draws (lmMbAlive of the engine; lmMbUnitValid: every unit listed here is current) */
     const ai = src.indexOf('function lmMbAlive(');
     const alive = new Function('window', src.slice(ai, src.indexOf('\n}\n', ai) + 3) + 'return lmMbAlive;')({ legendmod: LMx });

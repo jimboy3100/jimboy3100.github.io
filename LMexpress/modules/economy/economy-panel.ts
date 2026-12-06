@@ -445,8 +445,8 @@
         html +=
             buildRow(
                 '\u2B50',
-                /* replace() turns the numbers into text (any: lib.d.ts types the replacement as a string) */
-                _lmUR('levelNext').replace('{0}', ((level) as any)).replace('{1}', ((level + 1) as any)),
+                /* String() turns the numbers into text */
+                _lmUR('levelNext').replace('{0}', String(level)).replace('{1}', String(level + 1)),
                 levelRewardText ||
                     (
                         levelRewardId

@@ -29,8 +29,8 @@ type LmCaptchaCallback = (token: string) => void;
 /* requestCaptchaV3's owner (spect.js opcode 87): alive() false once the socket that asked is gone;
  * quiet: a failure neither toasts nor reopens the menu */
 interface LmCaptchaOwner { alive(): boolean; quiet?: boolean; failed?(): void; }
-/* Google reCAPTCHA (www.google.com/recaptcha/api.js): untyped vendor API (compatibility boundary) */
-declare var grecaptcha: any;
+/* Google reCAPTCHA (www.google.com/recaptcha/api.js): v2/v3 global API (same surface as LmRecaptchaV3) */
+declare var grecaptcha: LmRecaptchaV3;
 /* window.grecaptchaV3: the reCAPTCHA v3 client (the page sets it): the calls requestCaptchaV3 makes */
 interface LmRecaptchaV3 {
     render(container: string, params: Record<string, unknown>): number;

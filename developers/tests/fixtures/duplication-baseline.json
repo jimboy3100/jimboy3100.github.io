@@ -47,8 +47,7 @@
   ],
   "_e": [
    "LMexpress/modules/auth/auth.js",
-   "LMexpress/modules/shop/shop-auth-state.js",
-   "LMexpress/modules/shop/shop-modal.js"
+   "LMexpress/modules/shop/shop-auth-state.js"
   ],
   "_msg": [
    "LMexpress/modules/shop/shop-auth-state.js",
@@ -879,7 +878,6 @@
   "clones": [
    {
     "members": [
-     "developers/tests/director.js#cut",
      "developers/tests/fullmaplifecycle.js#blk",
      "developers/tests/ingamespect.js#fnOf"
     ],
@@ -952,14 +950,6 @@
     ],
     "lines": 9,
     "exact": false
-   },
-   {
-    "members": [
-     "developers/tests/gltextstate.js#cut",
-     "developers/tests/gltextstate.js#cut"
-    ],
-    "lines": 9,
-    "exact": true
    },
    {
     "members": [

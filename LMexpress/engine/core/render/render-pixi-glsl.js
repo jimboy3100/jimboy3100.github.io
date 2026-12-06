@@ -3,7 +3,7 @@
 /* render-pixi-glsl.js — the GLSL of the PixiJS meshes and filters (_lmGlsl*), as vs / fs pairs.
  */
 (function () {
-    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
+    var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the soft disc (PixiJS only: no WebGL program draws these, Canvas2D
          * does): a disc with the canvas edge of the food program, a Canvas2D shadow of the same

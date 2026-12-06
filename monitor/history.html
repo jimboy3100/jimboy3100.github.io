@@ -405,7 +405,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:1f4fc38dbeaa"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:12b3b34c567f"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=e148b0db09f4">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -550,91 +550,91 @@
     </div>
 
     <section class="lm-pop-panel" id="lm-pop-panel" aria-labelledby="lm-pop-title">
-        <div class="lm-pop-head"><div><h2 id="lm-pop-title">Population analytics</h2><p>Recorded connection history · UTC</p></div>
-            <div class="lm-pop-controls"><label>Period <select id="lm-pop-window"><option value="1">24 hours</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></label><button type="button" class="btn btn-primary" id="lm-pop-load">Load / refresh</button></div></div>
-        <p id="lm-pop-status" role="status">Select a period and load history.</p>
+        <div class="lm-pop-head"><div><h2 id="lm-pop-title" data-i18n="site.monitor.history.pop.title">Population analytics</h2><p data-i18n="site.monitor.history.pop.subtitle">Recorded connection history · UTC</p></div>
+            <div class="lm-pop-controls"><label><span data-i18n="site.monitor.history.pop.period">Period</span> <select id="lm-pop-window"><option value="1" data-i18n="site.monitor.history.pop.period24h">24 hours</option><option value="7" selected data-i18n="site.monitor.history.pop.period7d">7 days</option><option value="30" data-i18n="site.monitor.history.pop.period30d">30 days</option></select></label><button type="button" class="btn btn-primary" id="lm-pop-load" data-i18n="site.monitor.history.pop.loadRefresh">Load / refresh</button></div></div>
+        <p id="lm-pop-status" role="status" data-i18n="site.monitor.history.pop.selectPeriod">Select a period and load history.</p>
         <div class="lm-pop-controls">
-            <button type="button" class="btn btn-primary" id="lm-pop-csv" disabled>Export CSV</button>
-            <button type="button" class="btn btn-primary" id="lm-pop-json" disabled>Export JSON</button>
+            <button type="button" class="btn btn-primary" id="lm-pop-csv" disabled data-i18n="site.monitor.history.pop.exportCsv">Export CSV</button>
+            <button type="button" class="btn btn-primary" id="lm-pop-json" disabled data-i18n="site.monitor.history.pop.exportJson">Export JSON</button>
             <span id="lm-pop-export-status" role="status"></span>
         </div>
         <div id="lm-pop-body" hidden>
-        <p class="lm-pop-note">Exports contain only decoded aggregate statistics for the loaded range. CSV uses UTC Unix seconds, explicit units and blank unavailable values; heatmap weekdays are numbered Monday 0 through Sunday 6. JSON retains nested datasets and nulls. No player names, IPs, individual session records or credentials are exported.</p>
+        <p class="lm-pop-note" data-i18n="site.monitor.history.pop.exportNote">Exports contain only decoded aggregate statistics for the loaded range. CSV uses UTC Unix seconds, explicit units and blank unavailable values; heatmap weekdays are numbered Monday 0 through Sunday 6. JSON retains nested datasets and nulls. No player names, IPs, individual session records or credentials are exported.</p>
         <div class="lm-pop-kpis">
-            <div><small>Unique recorded IDs</small><strong id="lm-pop-unique">–</strong></div>
-            <div><small>Peak connections</small><strong id="lm-pop-peak">–</strong></div>
-            <div><small>Overlapping sessions</small><strong id="lm-pop-sessions">–</strong></div>
-            <div><small>Connection hours</small><strong id="lm-pop-hours">–</strong></div>
+            <div><small data-i18n="site.monitor.history.pop.uniqueIds">Unique recorded IDs</small><strong id="lm-pop-unique">–</strong></div>
+            <div><small data-i18n="site.monitor.history.pop.peakConnections">Peak connections</small><strong id="lm-pop-peak">–</strong></div>
+            <div><small data-i18n="site.monitor.history.pop.overlappingSessions">Overlapping sessions</small><strong id="lm-pop-sessions">–</strong></div>
+            <div><small data-i18n="site.monitor.history.pop.connectionHours">Connection hours</small><strong id="lm-pop-hours">–</strong></div>
         </div>
         <div class="lm-ret-panel" aria-labelledby="lm-chart-title">
-            <h2 id="lm-chart-title">Interactive historical charts</h2>
+            <h2 id="lm-chart-title" data-i18n="site.monitor.history.chart.title">Interactive historical charts</h2>
             <div class="lm-pop-controls">
-                <label>Metric <select id="lm-chart-metric" disabled>
-                    <option value="peak">Hourly peak recorded connections</option>
-                    <option value="daily">Daily active recorded IDs</option>
-                    <option value="new">New recorded IDs</option>
-                    <option value="returning">Returning recorded IDs</option>
-                    <option value="build">Game build adoption</option>
-                    <option value="loader">Loader version adoption</option>
-                    <option value="latency">Mean successful stats processing</option>
-                    <option value="errors">Stats request failure rate</option>
-                    <option value="sockets">Mean sampled relay sockets</option>
-                    <option value="socketPeak">Peak sampled relay sockets</option>
-                    <option value="coverage">Infrastructure snapshot coverage</option>
-                    <option value="heartbeat">Heartbeat timeouts</option>
-                    <option value="database">Database write errors</option>
-                    <option value="pressure">Pressure rejects</option>
+                <label><span data-i18n="site.monitor.history.chart.metric">Metric</span> <select id="lm-chart-metric" disabled>
+                    <option value="peak" data-i18n="site.monitor.history.chart.metricPeak">Hourly peak recorded connections</option>
+                    <option value="daily" data-i18n="site.monitor.history.chart.metricDaily">Daily active recorded IDs</option>
+                    <option value="new" data-i18n="site.monitor.history.chart.metricNew">New recorded IDs</option>
+                    <option value="returning" data-i18n="site.monitor.history.chart.metricReturning">Returning recorded IDs</option>
+                    <option value="build" data-i18n="site.monitor.history.chart.metricBuild">Game build adoption</option>
+                    <option value="loader" data-i18n="site.monitor.history.chart.metricLoader">Loader version adoption</option>
+                    <option value="latency" data-i18n="site.monitor.history.chart.metricLatency">Mean successful stats processing</option>
+                    <option value="errors" data-i18n="site.monitor.history.chart.metricErrors">Stats request failure rate</option>
+                    <option value="sockets" data-i18n="site.monitor.history.chart.metricSockets">Mean sampled relay sockets</option>
+                    <option value="socketPeak" data-i18n="site.monitor.history.chart.metricSocketPeak">Peak sampled relay sockets</option>
+                    <option value="coverage" data-i18n="site.monitor.history.chart.metricCoverage">Infrastructure snapshot coverage</option>
+                    <option value="heartbeat" data-i18n="site.monitor.history.chart.metricHeartbeat">Heartbeat timeouts</option>
+                    <option value="database" data-i18n="site.monitor.history.chart.metricDatabase">Database write errors</option>
+                    <option value="pressure" data-i18n="site.monitor.history.chart.metricPressure">Pressure rejects</option>
                 </select></label>
-                <label id="lm-chart-version-wrap" hidden>Version (top 12 by observations) <select id="lm-chart-version" disabled></select></label>
+                <label id="lm-chart-version-wrap" hidden><span data-i18n="site.monitor.history.chart.versionLabel">Version (top 12 by observations)</span> <select id="lm-chart-version" disabled></select></label>
             </div>
-            <p id="lm-chart-status" role="status">Load aggregate history to explore charts.</p>
+            <p id="lm-chart-status" role="status" data-i18n="site.monitor.history.chart.loadPrompt">Load aggregate history to explore charts.</p>
             <div id="lm-chart-plot" class="lm-chart-plot"></div>
-            <label class="lm-chart-scrub">UTC observation <input id="lm-chart-index" type="range" min="0" max="0" step="1" value="0" disabled></label>
+            <label class="lm-chart-scrub"><span data-i18n="site.monitor.history.chart.utcObservation">UTC observation</span> <input id="lm-chart-index" type="range" min="0" max="0" step="1" value="0" disabled></label>
             <p id="lm-chart-value" aria-live="polite"></p>
-            <p class="lm-pop-note">Hover over the chart, click or tap a point, or use the slider and arrow keys to inspect a bucket. Missing measurements break lines. Version shares use known-version observations; absence in a truncated list is unknown. Operational processing excludes network transit and serialization. Counts are recorded IDs, connections or observed events, not verified people.</p>
+            <p class="lm-pop-note" data-i18n="site.monitor.history.chart.note">Hover over the chart, click or tap a point, or use the slider and arrow keys to inspect a bucket. Missing measurements break lines. Version shares use known-version observations; absence in a truncated list is unknown. Operational processing excludes network transit and serialization. Counts are recorded IDs, connections or observed events, not verified people.</p>
         </div>
-        <h3>Peak recorded connections</h3><div id="lm-pop-trend" class="lm-pop-scroll"></div>
-        <h3>Daily active recorded IDs</h3><div id="lm-pop-daily" class="lm-pop-scroll"></div>
-        <h3>Weekly activity · average connections by UTC hour</h3><div class="lm-pop-scroll"><div id="lm-pop-heat" class="lm-pop-heat" role="group" aria-label="Weekly activity heatmap"></div></div>
+        <h3 data-i18n="site.monitor.history.pop.peakTrendTitle">Peak recorded connections</h3><div id="lm-pop-trend" class="lm-pop-scroll"></div>
+        <h3 data-i18n="site.monitor.history.chart.metricDaily">Daily active recorded IDs</h3><div id="lm-pop-daily" class="lm-pop-scroll"></div>
+        <h3 data-i18n="site.monitor.history.pop.weeklyActivity">Weekly activity · average connections by UTC hour</h3><div class="lm-pop-scroll"><div id="lm-pop-heat" class="lm-pop-heat" role="group" aria-label="Weekly activity heatmap" data-i18n-aria-label="site.monitor.history.pop.weeklyHeatmapAria"></div></div>
         <div class="lm-ret-panel">
-            <h2>New &amp; returning recorded IDs</h2>
-            <p id="lm-ret-status" role="status">Load population history to view retention.</p>
+            <h2 data-i18n="site.monitor.history.ret.title">New &amp; returning recorded IDs</h2>
+            <p id="lm-ret-status" role="status" data-i18n="site.monitor.history.ret.loadPrompt">Load population history to view retention.</p>
             <div class="lm-pop-kpis">
-                <div><small>First recorded in period</small><strong id="lm-ret-new">–</strong></div>
-                <div><small>Previously recorded</small><strong id="lm-ret-returning">–</strong></div>
-                <div><small>Day 1 reconnection</small><strong id="lm-ret-d1">–</strong><small id="lm-ret-d1-base"></small></div>
-                <div><small>Day 7 reconnection</small><strong id="lm-ret-d7">–</strong><small id="lm-ret-d7-base"></small></div>
+                <div><small data-i18n="site.monitor.history.ret.firstRecorded">First recorded in period</small><strong id="lm-ret-new">–</strong></div>
+                <div><small data-i18n="site.monitor.history.ret.previouslyRecorded">Previously recorded</small><strong id="lm-ret-returning">–</strong></div>
+                <div><small data-i18n="site.monitor.history.ret.day1Reconnection">Day 1 reconnection</small><strong id="lm-ret-d1">–</strong><small id="lm-ret-d1-base"></small></div>
+                <div><small data-i18n="site.monitor.history.ret.day7Reconnection">Day 7 reconnection</small><strong id="lm-ret-d7">–</strong><small id="lm-ret-d7-base"></small></div>
             </div>
-            <h3>Daily connection starts</h3>
-            <p class="lm-ret-legend"><span>New IDs</span><span>Returning IDs</span></p>
+            <h3 data-i18n="site.monitor.history.ret.dailyStarts">Daily connection starts</h3>
+            <p class="lm-ret-legend"><span data-i18n="site.monitor.history.ret.newIds">New IDs</span><span data-i18n="site.monitor.history.ret.returningIds">Returning IDs</span></p>
             <div id="lm-ret-daily"></div>
-            <h3>First-connection cohorts · UTC</h3>
-            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>First day</th><th>IDs</th><th>Day 1</th><th>Day 7</th></tr></thead><tbody id="lm-ret-cohorts"></tbody></table></div>
-            <p class="lm-pop-note">Retention means a new connection start on exactly UTC day 1 or 7 after the first recorded day. Only complete cohort and follow-up days qualify. Long sessions without a new connection do not count as returns. Session-scoped IDs are excluded; remaining reported IDs are not verified people. Incomplete historical coverage can affect results.</p>
+            <h3 data-i18n="site.monitor.history.ret.cohortsTitle">First-connection cohorts · UTC</h3>
+            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th data-i18n="site.monitor.history.ret.colFirstDay">First day</th><th data-i18n="site.monitor.history.ret.colIds">IDs</th><th data-i18n="site.monitor.history.ret.colDay1">Day 1</th><th data-i18n="site.monitor.history.ret.colDay7">Day 7</th></tr></thead><tbody id="lm-ret-cohorts"></tbody></table></div>
+            <p class="lm-pop-note" data-i18n="site.monitor.history.ret.note">Retention means a new connection start on exactly UTC day 1 or 7 after the first recorded day. Only complete cohort and follow-up days qualify. Long sessions without a new connection do not count as returns. Session-scoped IDs are excluded; remaining reported IDs are not verified people. Incomplete historical coverage can affect results.</p>
         </div>
         <div class="lm-ret-panel">
-            <h2>Historical version adoption</h2>
-            <p id="lm-vh-status" role="status">Load population history to view version samples.</p>
-            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>UTC day</th><th>Samples</th><th>Avg. connections</th><th>Build coverage</th><th>Leading build</th><th>Loader coverage</th><th>Leading loader</th></tr></thead><tbody id="lm-vh-daily"></tbody></table></div>
-            <h3>Release-date comparison</h3>
-            <label>First UTC day after release <input type="date" id="lm-vh-cut" disabled></label>
+            <h2 data-i18n="site.monitor.history.vh.title">Historical version adoption</h2>
+            <p id="lm-vh-status" role="status" data-i18n="site.monitor.history.vh.loadPrompt">Load population history to view version samples.</p>
+            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th data-i18n="site.monitor.history.vh.colUtcDay">UTC day</th><th data-i18n="site.monitor.history.vh.colSamples">Samples</th><th data-i18n="site.monitor.history.vh.colAvgConnections">Avg. connections</th><th data-i18n="site.monitor.history.vh.colBuildCoverage">Build coverage</th><th data-i18n="site.monitor.history.vh.colLeadingBuild">Leading build</th><th data-i18n="site.monitor.history.vh.colLoaderCoverage">Loader coverage</th><th data-i18n="site.monitor.history.vh.colLeadingLoader">Leading loader</th></tr></thead><tbody id="lm-vh-daily"></tbody></table></div>
+            <h3 data-i18n="site.monitor.history.vh.releaseCompareTitle">Release-date comparison</h3>
+            <label><span data-i18n="site.monitor.history.vh.firstDayAfterRelease">First UTC day after release</span> <input type="date" id="lm-vh-cut" disabled></label>
             <p id="lm-vh-compare-status" class="lm-pop-note" role="status"></p>
-            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>Metric</th><th>Before</th><th>After</th></tr></thead><tbody id="lm-vh-compare"></tbody></table></div>
-            <p class="lm-pop-note">One aggregate observation per 15-minute UTC bucket. Averages weight observed samples equally; missing samples are not zero. Before/after uses equal complete calendar-day windows (up to seven days each); select the actual release boundary yourself. Reported version shares exclude unknown versions. Missing samples, rollout timing and unrelated changes may affect results; this comparison does not establish causation.</p>
+            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th data-i18n="site.monitor.history.chart.metric">Metric</th><th data-i18n="site.monitor.history.vh.colBefore">Before</th><th data-i18n="site.monitor.history.vh.colAfter">After</th></tr></thead><tbody id="lm-vh-compare"></tbody></table></div>
+            <p class="lm-pop-note" data-i18n="site.monitor.history.vh.note">One aggregate observation per 15-minute UTC bucket. Averages weight observed samples equally; missing samples are not zero. Before/after uses equal complete calendar-day windows (up to seven days each); select the actual release boundary yourself. Reported version shares exclude unknown versions. Missing samples, rollout timing and unrelated changes may affect results; this comparison does not establish causation.</p>
         </div>
         <div class="lm-ret-panel">
-            <h2>Historical infrastructure performance</h2>
-            <p id="lm-oh-status" role="status">Load population history to view infrastructure samples.</p>
+            <h2 data-i18n="site.monitor.history.oh.title">Historical infrastructure performance</h2>
+            <p id="lm-oh-status" role="status" data-i18n="site.monitor.history.oh.loadPrompt">Load population history to view infrastructure samples.</p>
             <div class="lm-pop-kpis">
-                <div><small>Mean successful stats processing</small><strong id="lm-oh-latency">–</strong></div>
-                <div><small>Mean sampled relay sockets</small><strong id="lm-oh-sockets">–</strong></div>
-                <div><small>Stats errors / observed requests</small><strong id="lm-oh-errors">–</strong></div>
-                <div><small>Snapshot coverage</small><strong id="lm-oh-coverage">–</strong></div>
+                <div><small data-i18n="site.monitor.history.chart.metricLatency">Mean successful stats processing</small><strong id="lm-oh-latency">–</strong></div>
+                <div><small data-i18n="site.monitor.history.chart.metricSockets">Mean sampled relay sockets</small><strong id="lm-oh-sockets">–</strong></div>
+                <div><small data-i18n="site.monitor.history.oh.statsErrorsObserved">Stats errors / observed requests</small><strong id="lm-oh-errors">–</strong></div>
+                <div><small data-i18n="site.monitor.history.oh.snapshotCoverage">Snapshot coverage</small><strong id="lm-oh-coverage">–</strong></div>
             </div>
-            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>UTC day</th><th>Samples</th><th>Avg sockets</th><th>Peak sampled sockets</th><th>Mean processing</th><th>Stats errors</th><th>Heartbeat timeouts</th><th>DB write errors</th><th>Pressure rejects</th><th>Observed process changes</th><th>Covered hours</th></tr></thead><tbody id="lm-oh-daily"></tbody></table></div>
-            <p class="lm-pop-note">Operational counters are differenced only between adjacent samples from the same relay process and UTC day. Intervals crossing midnight, gaps or process restarts are excluded; observed event totals are lower bounds. Processing time excludes response serialization and network transit. Socket counts include monitor/search connections. These are server diagnostics, not gameplay FPS or latency.</p>
+            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th data-i18n="site.monitor.history.vh.colUtcDay">UTC day</th><th data-i18n="site.monitor.history.vh.colSamples">Samples</th><th data-i18n="site.monitor.history.oh.colAvgSockets">Avg sockets</th><th data-i18n="site.monitor.history.oh.colPeakSockets">Peak sampled sockets</th><th data-i18n="site.monitor.history.oh.colMeanProcessing">Mean processing</th><th data-i18n="site.monitor.history.oh.colStatsErrors">Stats errors</th><th data-i18n="site.monitor.history.chart.metricHeartbeat">Heartbeat timeouts</th><th data-i18n="site.monitor.history.oh.colDbWriteErrors">DB write errors</th><th data-i18n="site.monitor.history.chart.metricPressure">Pressure rejects</th><th data-i18n="site.monitor.history.oh.colProcessChanges">Observed process changes</th><th data-i18n="site.monitor.history.oh.colCoveredHours">Covered hours</th></tr></thead><tbody id="lm-oh-daily"></tbody></table></div>
+            <p class="lm-pop-note" data-i18n="site.monitor.history.oh.note">Operational counters are differenced only between adjacent samples from the same relay process and UTC day. Intervals crossing midnight, gaps or process restarts are excluded; observed event totals are lower bounds. Processing time excludes response serialization and network transit. Socket counts include monitor/search connections. These are server diagnostics, not gameplay FPS or latency.</p>
         </div>
-        <p class="lm-pop-note">Counts reflect recorded sessions and reported IDs, not verified people or Agar.io server population. Overlapping connections can belong to one person. Partial hours and days are included. Hatched cells have no recorded coverage; unknown session ends are excluded. Recording gaps may undercount activity.</p>
+        <p class="lm-pop-note" data-i18n="site.monitor.history.pop.footerNote">Counts reflect recorded sessions and reported IDs, not verified people or Agar.io server population. Overlapping connections can belong to one person. Partial hours and days are included. Hatched cells have no recorded coverage; unknown session ends are excluded. Recording gaps may undercount activity.</p>
         </div>
     </section>
 
@@ -1071,6 +1071,12 @@
     const checkAuth = gate.checkAuth;
     gate.bind();
     function _lmMonT(k, en) { return LMMonitorCommon.translate(k, en); }
+    function fmtMon(tpl, vars) {
+        let out = tpl;
+        for (const k of Object.keys(vars))
+            out = out.split('{' + k + '}').join(String(vars[k]));
+        return out;
+    }
     function esc(v) { return LMMonitorCommon.escape(v); }
     function ccOf(v) { return LMMonitorCommon.countryCode(v); }
     function formatTime(v) { return LMMonitorCommon.formatTime(v); }
@@ -1375,38 +1381,39 @@
     function renderRetention(value, hasCoverage) {
         clearRetention();
         if (!hasCoverage) {
-            required('lm-ret-status').textContent = 'No recorded history coverage.';
+            required('lm-ret-status').textContent = _lmMonT('site.monitor.history.ret.noCoverage', 'No recorded history coverage.');
             return;
         }
         if (record(value)?.error === 'range_too_large') {
-            required('lm-ret-status').textContent = 'Too many connection starts; select a shorter period.';
+            required('lm-ret-status').textContent = _lmMonT('site.monitor.history.ret.tooManyStarts', 'Too many connection starts; select a shorter period.');
             return;
         }
         const data = decodeRetention(value);
         if (!data) {
-            required('lm-ret-status').textContent = 'Retention analytics unavailable on this API version.';
+            required('lm-ret-status').textContent = _lmMonT('site.monitor.history.ret.unavailableApi', 'Retention analytics unavailable on this API version.');
             return;
         }
         required('lm-ret-new').textContent = String(data.newIds);
         required('lm-ret-returning').textContent = String(data.returningIds);
         required('lm-ret-d1').textContent = retentionRate(data.d1.returned, data.d1.eligible);
         required('lm-ret-d7').textContent = retentionRate(data.d7.returned, data.d7.eligible);
-        required('lm-ret-d1-base').textContent = data.d1.returned + ' / ' + data.d1.eligible + ' eligible IDs';
-        required('lm-ret-d7-base').textContent = data.d7.returned + ' / ' + data.d7.eligible + ' eligible IDs';
-        required('lm-ret-status').textContent = 'Recorded connection starts · ' + data.excludedEphemeral + ' session-scoped IDs excluded · partial UTC days marked *; hatched bars indicate unavailable coverage';
+        required('lm-ret-d1-base').textContent = fmtMon(_lmMonT('site.monitor.history.ret.eligibleBase', '{returned} / {eligible} eligible IDs'), { returned: data.d1.returned, eligible: data.d1.eligible });
+        required('lm-ret-d7-base').textContent = fmtMon(_lmMonT('site.monitor.history.ret.eligibleBase', '{returned} / {eligible} eligible IDs'), { returned: data.d7.returned, eligible: data.d7.eligible });
+        required('lm-ret-status').textContent = fmtMon(_lmMonT('site.monitor.history.ret.status', 'Recorded connection starts · {excluded} session-scoped IDs excluded · partial UTC days marked *; hatched bars indicate unavailable coverage'), { excluded: data.excludedEphemeral });
         const maximum = Math.max(1, ...data.days.map(d => d.newIds + d.returningIds));
         required('lm-ret-daily').innerHTML = data.days.map(d => {
             const label = populationTime(d.start, true) + (d.partial ? '*' : '');
             if (!d.available)
-                return '<div class="lm-ret-row" title="No recorded coverage"><span>' + esc(label) + '</span><span class="lm-ret-track lm-pop-missing"></span><strong>–</strong></div>';
-            const desc = label + ' UTC: ' + d.newIds + ' new, ' + d.returningIds + ' returning';
+                return '<div class="lm-ret-row" title="' + esc(_lmMonT('site.monitor.history.ret.noRecordedCoverage', 'No recorded coverage')) + '"><span>' + esc(label) + '</span><span class="lm-ret-track lm-pop-missing"></span><strong>–</strong></div>';
+            const desc = fmtMon(_lmMonT('site.monitor.history.ret.dailyRowTitle', '{label} UTC: {newIds} new, {returningIds} returning'), { label, newIds: d.newIds, returningIds: d.returningIds });
             return '<div class="lm-ret-row" title="' + esc(desc) + '"><span>' + esc(label) + '</span><span class="lm-ret-track" aria-hidden="true"><i class="lm-ret-fresh" style="width:' +
                 (d.newIds * 100 / maximum).toFixed(2) + '%"></i><i class="lm-ret-return" style="width:' + (d.returningIds * 100 / maximum).toFixed(2) + '%"></i></span><strong>' + d.newIds + ' / ' + d.returningIds + '</strong></div>';
         }).join('');
+        const notMature = esc(_lmMonT('site.monitor.history.ret.notMature', 'Not mature'));
         required('lm-ret-cohorts').innerHTML = data.cohorts.length ? data.cohorts.map(c => '<tr><td>' + esc(populationTime(c.start, true)) + '</td><td>' + c.size +
-            '</td><td>' + (c.d1 === null ? 'Not mature' : retentionRate(c.d1, c.size) + ' (' + c.d1 + '/' + c.size + ')') +
-            '</td><td>' + (c.d7 === null ? 'Not mature' : retentionRate(c.d7, c.size) + ' (' + c.d7 + '/' + c.size + ')') + '</td></tr>').join('') :
-            '<tr><td colspan="4">No complete first-connection cohorts in this period.</td></tr>';
+            '</td><td>' + (c.d1 === null ? notMature : retentionRate(c.d1, c.size) + ' (' + c.d1 + '/' + c.size + ')') +
+            '</td><td>' + (c.d7 === null ? notMature : retentionRate(c.d7, c.size) + ' (' + c.d7 + '/' + c.size + ')') + '</td></tr>').join('') :
+            '<tr><td colspan="4">' + esc(_lmMonT('site.monitor.history.ret.noCohorts', 'No complete first-connection cohorts in this period.')) + '</td></tr>';
     }
     function populationTime(start, daily) {
         const d = new Date(start * 1000);
@@ -1415,7 +1422,7 @@
     function populationBars(points, label) {
         const maximum = Math.max(1, ...points.map(row => row.value || 0));
         return '<div class="lm-pop-bars" role="list" aria-label="' + esc(label) + '">' + points.map(row => {
-            const description = row.label + ' UTC: ' + (row.value === null ? 'No recorded coverage' : row.value);
+            const description = row.label + ' UTC: ' + (row.value === null ? _lmMonT('site.monitor.history.ret.noRecordedCoverage', 'No recorded coverage') : row.value);
             return '<div role="listitem" class="lm-pop-bar-item" title="' + esc(description) + '"><span class="lm-pop-bar-value">' +
                 (row.value === null ? '–' : row.value) + '</span><div class="lm-pop-bar-track"><i' +
                 (row.value === null ? ' class="lm-pop-missing"' : '') + ' style="height:' +
@@ -1436,25 +1443,35 @@
             const peaks = data.hours.filter(h => h.start >= day.start && h.start < day.start + 86400 && h.peak !== null).map(h => h.peak || 0);
             return { label: populationTime(day.start, true), value: peaks.length ? Math.max(...peaks) : null };
         }) : data.hours.map(h => ({ label: populationTime(h.start, false), value: h.peak }));
-        required('lm-pop-trend').innerHTML = populationBars(points, 'Peak recorded connections per ' + (daily ? 'UTC day' : 'UTC hour'));
-        required('lm-pop-daily').innerHTML = populationBars(data.days.map(day => ({ label: populationTime(day.start, true), value: day.unique })), 'Unique recorded IDs per UTC day');
+        required('lm-pop-trend').innerHTML = populationBars(points, daily ? _lmMonT('site.monitor.history.pop.peakPerUtcDay', 'Peak recorded connections per UTC day') : _lmMonT('site.monitor.history.pop.peakPerUtcHour', 'Peak recorded connections per UTC hour'));
+        required('lm-pop-daily').innerHTML = populationBars(data.days.map(day => ({ label: populationTime(day.start, true), value: day.unique })), _lmMonT('site.monitor.history.pop.uniquePerUtcDay', 'Unique recorded IDs per UTC day'));
         const means = data.heat.map(h => h.seconds ? h.connectionSeconds / h.seconds : null);
         const max = Math.max(1, ...means.map(n => n || 0));
-        const weekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        const weekday = [
+            _lmMonT('site.monitor.history.pop.weekdayMon', 'Mon'),
+            _lmMonT('site.monitor.history.pop.weekdayTue', 'Tue'),
+            _lmMonT('site.monitor.history.pop.weekdayWed', 'Wed'),
+            _lmMonT('site.monitor.history.pop.weekdayThu', 'Thu'),
+            _lmMonT('site.monitor.history.pop.weekdayFri', 'Fri'),
+            _lmMonT('site.monitor.history.pop.weekdaySat', 'Sat'),
+            _lmMonT('site.monitor.history.pop.weekdaySun', 'Sun')
+        ];
         let heat = '<span></span>' + Array.from({ length: 24 }, (_, i) => '<small>' + (i % 3 === 0 ? String(i).padStart(2, '0') : '') + '</small>').join('');
         for (let day = 0; day < 7; day++) {
-            heat += '<span>' + weekday[day] + '</span>';
+            heat += '<span>' + esc(weekday[day]) + '</span>';
             for (let hour = 0; hour < 24; hour++) {
                 const value = means[day * 24 + hour];
-                const title = weekday[day] + ' ' + String(hour).padStart(2, '0') + ':00 UTC · ' + (value === null ? 'No coverage' : value.toFixed(2) + ' average recorded connections');
+                const title = weekday[day] + ' ' + String(hour).padStart(2, '0') + ':00 UTC · ' + (value === null ? _lmMonT('site.monitor.history.pop.noCoverage', 'No coverage') : fmtMon(_lmMonT('site.monitor.history.pop.avgRecordedConnections', '{value} average recorded connections'), { value: value.toFixed(2) }));
                 heat += '<span class="lm-pop-cell' + (value === null ? ' lm-pop-missing' : '') + '" title="' + esc(title) + '" aria-label="' + esc(title) + '" style="--level:' + (value === null ? 0 : Math.round(15 + 85 * value / max)) + '%"></span>';
             }
         }
         required('lm-pop-heat').innerHTML = heat;
-        required('lm-pop-status').textContent = 'Recorded range: ' + new Date(data.from * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' to ' +
-            new Date(data.to * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' +
-            (data.coverage > data.from ? ' · Earlier coverage unavailable' : '') +
-            (data.excluded ? ' · ' + data.excluded + ' unclosed records excluded' : '');
+        required('lm-pop-status').textContent = fmtMon(_lmMonT('site.monitor.history.pop.recordedRange', 'Recorded range: {from} to {to} UTC'), {
+            from: new Date(data.from * 1000).toISOString().slice(0, 16).replace('T', ' '),
+            to: new Date(data.to * 1000).toISOString().slice(0, 16).replace('T', ' ')
+        }) +
+            (data.coverage > data.from ? ' · ' + _lmMonT('site.monitor.history.pop.earlierUnavailable', 'Earlier coverage unavailable') : '') +
+            (data.excluded ? ' · ' + fmtMon(_lmMonT('site.monitor.history.pop.unclosedExcluded', '{count} unclosed records excluded'), { count: data.excluded }) : '');
     }
     let historicalVersions = null;
     function decodeVersionHistory(value) {
@@ -1544,37 +1561,39 @@
         const cut = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(date + 'T00:00:00Z') / 1000 : NaN;
         const c = compareVersionWindows(data, cut);
         if (!c) {
-            status.textContent = 'Select a UTC date with complete calendar days on both sides within the selected period.';
+            status.textContent = _lmMonT('site.monitor.history.vh.selectCutDate', 'Select a UTC date with complete calendar days on both sides within the selected period.');
             return;
         }
         const a = c.before, b = c.after;
-        status.textContent = c.days + ' equal UTC days on each side · samples ' + a.samples + '/' + a.expected + ' before, ' + b.samples + '/' + b.expected + ' after';
+        status.textContent = fmtMon(_lmMonT('site.monitor.history.vh.compareStatus', '{days} equal UTC days on each side · samples {beforeSamples}/{beforeExpected} before, {afterSamples}/{afterExpected} after'), {
+            days: c.days, beforeSamples: a.samples, beforeExpected: a.expected, afterSamples: b.samples, afterExpected: b.expected
+        });
         const mean = (w) => w.samples ? (w.total / w.samples).toFixed(2) : '–';
-        let markup = '<tr><th>Average sampled connections</th><td>' + mean(a) + '</td><td>' + mean(b) + '</td></tr>' +
-            '<tr><th>Game build reporting coverage</th><td>' + versionPercent(a.known, a.total) + '</td><td>' + versionPercent(b.known, b.total) + '</td></tr>';
+        let markup = '<tr><th>' + esc(_lmMonT('site.monitor.history.vh.avgSampledConnections', 'Average sampled connections')) + '</th><td>' + mean(a) + '</td><td>' + mean(b) + '</td></tr>' +
+            '<tr><th>' + esc(_lmMonT('site.monitor.history.vh.buildReportingCoverage', 'Game build reporting coverage')) + '</th><td>' + versionPercent(a.known, a.total) + '</td><td>' + versionPercent(b.known, b.total) + '</td></tr>';
         if (a.samples && b.samples && a.complete && b.complete) {
             const versions = [...new Set([...a.versions.keys(), ...b.versions.keys()])].sort((x, y) => ((b.versions.get(y) || 0) + (a.versions.get(y) || 0)) - ((b.versions.get(x) || 0) + (a.versions.get(x) || 0)) || x.localeCompare(y)).slice(0, 20);
             for (const v of versions)
-                markup += '<tr><th>' + esc(v) + ' share of reported builds</th><td>' + versionPercent(a.versions.get(v) || 0, a.known) + '</td><td>' + versionPercent(b.versions.get(v) || 0, b.known) + '</td></tr>';
+                markup += '<tr><th>' + esc(fmtMon(_lmMonT('site.monitor.history.vh.versionShareOfBuilds', '{version} share of reported builds'), { version: v })) + '</th><td>' + versionPercent(a.versions.get(v) || 0, a.known) + '</td><td>' + versionPercent(b.versions.get(v) || 0, b.known) + '</td></tr>';
         }
         else
-            markup += '<tr><td colspan="3">Version-share comparison unavailable: missing samples or truncated version breakdown.</td></tr>';
+            markup += '<tr><td colspan="3">' + esc(_lmMonT('site.monitor.history.vh.shareCompareUnavailable', 'Version-share comparison unavailable: missing samples or truncated version breakdown.')) + '</td></tr>';
         body.innerHTML = markup;
     }
     function renderVersionHistory(value) {
         clearVersionHistory();
         const data = decodeVersionHistory(value);
         if (!data) {
-            required('lm-vh-status').textContent = 'Historical version samples unavailable on this API version.';
+            required('lm-vh-status').textContent = _lmMonT('site.monitor.history.vh.unavailableApi', 'Historical version samples unavailable on this API version.');
             return;
         }
         historicalVersions = data;
         const samples = data.days.reduce((n, r) => n + r.samples, 0), expected = data.days.reduce((n, r) => n + r.expected, 0);
-        required('lm-vh-status').textContent = samples + ' / ' + expected + ' possible 15-minute samples in range. No observations are backfilled.';
+        required('lm-vh-status').textContent = fmtMon(_lmMonT('site.monitor.history.vh.statusSamples', '{samples} / {expected} possible 15-minute samples in range. No observations are backfilled.'), { samples, expected });
         const daily = data.days.map(r => {
             const date = new Date(r.start * 1000).toISOString().slice(0, 10);
             const share = (known) => r.samples ? versionPercent(known, r.total) : '–';
-            const leading = (list, complete) => !r.samples || !list.length ? '–' : esc(list[0].version) + (complete ? '' : ' (partial)');
+            const leading = (list, complete) => !r.samples || !list.length ? '–' : esc(list[0].version) + (complete ? '' : ' ' + esc(_lmMonT('site.monitor.history.vh.partialParen', '(partial)')));
             return '<tr><td>' + esc(date) + '</td><td>' + r.samples + '/' + r.expected + '</td><td>' + (r.samples ? (r.total / r.samples).toFixed(2) : '–') +
                 '</td><td>' + share(r.buildKnown) + '</td><td>' + leading(r.build, r.buildComplete) + '</td><td>' + share(r.loaderKnown) + '</td><td>' + leading(r.loader, r.loaderComplete) + '</td></tr>';
         }).join('');
@@ -1630,7 +1649,7 @@
         clearOperationalHistory();
         const data = decodeOperationalHistory(value);
         if (!data) {
-            required('lm-oh-status').textContent = 'Historical infrastructure measurements unavailable on this API version.';
+            required('lm-oh-status').textContent = _lmMonT('site.monitor.history.oh.unavailableApi', 'Historical infrastructure measurements unavailable on this API version.');
             return;
         }
         const totals = data.days.reduce((a, r) => ({
@@ -1645,8 +1664,8 @@
         required('lm-oh-errors').textContent = totals.intervals ? totals.statsFailed + ' / ' + (totals.statsFailed + totals.statsOk) : '–';
         required('lm-oh-coverage').textContent = totals.samples + ' / ' + totals.expected;
         required('lm-oh-status').textContent = totals.samples ?
-            totals.intervals + ' valid counter intervals · ' + (totals.observedSeconds / 3600).toFixed(1) + ' hours covered by same-day intervals.' :
-            'No operational snapshots recorded in this period.';
+            fmtMon(_lmMonT('site.monitor.history.oh.statusIntervals', '{intervals} valid counter intervals · {hours} hours covered by same-day intervals.'), { intervals: totals.intervals, hours: (totals.observedSeconds / 3600).toFixed(1) }) :
+            _lmMonT('site.monitor.history.oh.noSnapshots', 'No operational snapshots recorded in this period.');
         required('lm-oh-daily').innerHTML = data.days.map(r => {
             const date = new Date(r.start * 1000).toISOString().slice(0, 10);
             const delta = (n) => r.intervals ? String(n) : '–';
@@ -1799,17 +1818,17 @@
     }
     function chartSeries(data, metric, version) {
         chartStep = metric === 'peak' ? 3600 : 86400;
-        chartUnit = 'IDs';
+        chartUnit = _lmMonT('site.monitor.history.chart.unitIds', 'IDs');
         if (metric === 'peak') {
-            chartUnit = 'connections';
-            return data.population.hours.map(r => chartPoint(r.start, r.coveredSeconds ? r.peakConnections : null, r.coveredSeconds + '/3600 covered seconds'));
+            chartUnit = _lmMonT('site.monitor.history.chart.unitConnections', 'connections');
+            return data.population.hours.map(r => chartPoint(r.start, r.coveredSeconds ? r.peakConnections : null, fmtMon(_lmMonT('site.monitor.history.chart.covSeconds3600', '{sec}/3600 covered seconds'), { sec: r.coveredSeconds })));
         }
         if (metric === 'daily')
-            return data.population.days.map(r => chartPoint(r.start, r.coveredSeconds ? r.uniqueRecordedIds : null, r.coveredSeconds + '/86400 covered seconds'));
+            return data.population.days.map(r => chartPoint(r.start, r.coveredSeconds ? r.uniqueRecordedIds : null, fmtMon(_lmMonT('site.monitor.history.chart.covSeconds86400', '{sec}/86400 covered seconds'), { sec: r.coveredSeconds })));
         if (metric === 'new' || metric === 'returning')
-            return (data.retention?.days ?? []).map(r => chartPoint(r.start, r.available ? (metric === 'new' ? r.newIds : r.returningIds) : null, r.available ? (r.partial ? 'Partial UTC day' : 'Complete UTC day') : 'Unavailable'));
+            return (data.retention?.days ?? []).map(r => chartPoint(r.start, r.available ? (metric === 'new' ? r.newIds : r.returningIds) : null, r.available ? (r.partial ? _lmMonT('site.monitor.history.chart.partialUtcDay', 'Partial UTC day') : _lmMonT('site.monitor.history.chart.completeUtcDay', 'Complete UTC day')) : _lmMonT('site.monitor.history.chart.unavailable', 'Unavailable')));
         if (metric === 'build' || metric === 'loader') {
-            chartUnit = '% of known-version observations';
+            chartUnit = _lmMonT('site.monitor.history.chart.unitKnownVersionPct', '% of known-version observations');
             if (!version)
                 return [];
             return (data.versions?.days ?? []).map(r => {
@@ -1818,10 +1837,17 @@
                 const row = r[metric].find(v => v.version === version);
                 // Absent version means zero only for a complete version list.
                 const value = r.samples && known && (row || complete) ? 100 * (row?.count ?? 0) / known : null;
-                return chartPoint(r.start, value, r.samples + '/' + r.expected + ' samples; ' + known + '/' + r.total + ' known; ' + (complete ? 'complete version list' : 'truncated version list'));
+                return chartPoint(r.start, value, fmtMon(_lmMonT('site.monitor.history.chart.versionPointCov', '{samples}/{expected} samples; {known}/{total} known; {listKind}'), {
+                    samples: r.samples, expected: r.expected, known, total: r.total,
+                    listKind: complete ? _lmMonT('site.monitor.history.chart.completeVersionList', 'complete version list') : _lmMonT('site.monitor.history.chart.truncatedVersionList', 'truncated version list')
+                }));
             });
         }
-        chartUnit = metric === 'latency' ? 'ms' : metric === 'errors' ? '% failed requests' : metric === 'coverage' ? '%' : metric === 'sockets' || metric === 'socketPeak' ? 'sockets' : 'events';
+        chartUnit = metric === 'latency' ? 'ms'
+            : metric === 'errors' ? _lmMonT('site.monitor.history.chart.unitFailedPct', '% failed requests')
+                : metric === 'coverage' ? '%'
+                    : metric === 'sockets' || metric === 'socketPeak' ? _lmMonT('site.monitor.history.chart.unitSockets', 'sockets')
+                        : _lmMonT('site.monitor.history.chart.unitEvents', 'events');
         return (data.operations?.days ?? []).map(r => {
             const requests = r.statsOk + r.statsFailed;
             let value = null;
@@ -1851,7 +1877,7 @@
                     value = r.intervals ? r.pressureRejects : null;
                     break;
             }
-            return chartPoint(r.start, value, r.samples + '/' + r.expected + ' samples; ' + r.observedSeconds + ' observed interval seconds');
+            return chartPoint(r.start, value, fmtMon(_lmMonT('site.monitor.history.chart.opsPointCov', '{samples}/{expected} samples; {sec} observed interval seconds'), { samples: r.samples, expected: r.expected, sec: r.observedSeconds }));
         });
     }
     function chartX(point) {
@@ -1868,7 +1894,7 @@
         const index = Math.max(0, Math.min(chartPoints.length - 1, Math.round(Number(input.value)) || 0));
         const point = chartPoints[index];
         const stamp = new Date(point.start * 1000).toISOString().slice(0, chartStep === 3600 ? 16 : 10).replace('T', ' ');
-        const value = point.value === null ? 'Unavailable' : Number(point.value.toFixed(3)) + ' ' + chartUnit;
+        const value = point.value === null ? _lmMonT('site.monitor.history.chart.unavailable', 'Unavailable') : Number(point.value.toFixed(3)) + ' ' + chartUnit;
         const message = stamp + ' UTC: ' + value + ' · ' + point.coverage;
         required('lm-chart-value').textContent = message;
         input.setAttribute('aria-valuetext', message);
@@ -1913,7 +1939,7 @@
         slider.setAttribute('aria-valuetext', '');
         chartControl('lm-chart-metric').disabled = !data;
         required('lm-chart-value').textContent = '';
-        required('lm-chart-status').textContent = data ? 'No measurements for this metric.' : 'Load aggregate history to explore charts.';
+        required('lm-chart-status').textContent = data ? _lmMonT('site.monitor.history.chart.noMeasurements', 'No measurements for this metric.') : _lmMonT('site.monitor.history.chart.loadPrompt', 'Load aggregate history to explore charts.');
         if (!data || !gate.monitorKey())
             return;
         const metric = chartControl('lm-chart-metric').value || 'peak';
@@ -1946,11 +1972,13 @@
             return '<text x="' + chartX(point) + '" y="216" text-anchor="' + anchor + '">' + stamp + '</text>';
         }).join('');
         // SVG markup contains only fixed literals, ISO date slices and numeric coordinates.
-        plot.innerHTML = '<svg id="lm-chart-svg" viewBox="0 0 800 220" role="img" aria-label="Historical metric. Use the range control for exact UTC values."><g fill="currentColor" font-size="12">' + ticks + dates + '</g><g class="lm-chart-series"><path d="' + path + '" fill="none" stroke="currentColor" stroke-width="2"/>' + markers + '</g><line id="lm-chart-cursor" y1="30" y2="200" stroke="currentColor" stroke-dasharray="4 4"/><circle id="lm-chart-dot" r="5" fill="currentColor"/></svg>';
+        plot.innerHTML = '<svg id="lm-chart-svg" viewBox="0 0 800 220" role="img" aria-label="' + esc(_lmMonT('site.monitor.history.chart.svgAriaLabel', 'Historical metric. Use the range control for exact UTC values.')) + '"><g fill="currentColor" font-size="12">' + ticks + dates + '</g><g class="lm-chart-series"><path d="' + path + '" fill="none" stroke="currentColor" stroke-width="2"/>' + markers + '</g><line id="lm-chart-cursor" y1="30" y2="200" stroke="currentColor" stroke-dasharray="4 4"/><circle id="lm-chart-dot" r="5" fill="currentColor"/></svg>';
         slider.setAttribute('max', String(chartPoints.length - 1));
         slider.value = String(chartPoints.length - 1);
         slider.disabled = chartPoints.length < 2;
-        required('lm-chart-status').textContent = chartPoints.filter(p => p.value !== null).length + '/' + chartPoints.length + ' measured buckets · ' + chartUnit + ' · UTC';
+        required('lm-chart-status').textContent = fmtMon(_lmMonT('site.monitor.history.chart.statusBuckets', '{measured}/{total} measured buckets · {unit} · UTC'), {
+            measured: chartPoints.filter(p => p.value !== null).length, total: chartPoints.length, unit: chartUnit
+        });
         chartSelection();
     }
     function resetHistoryChart(data) {
@@ -1985,10 +2013,10 @@
             finally {
                 link.remove();
             }
-            required('lm-pop-export-status').textContent = 'Export prepared for the loaded UTC range.';
+            required('lm-pop-export-status').textContent = _lmMonT('site.monitor.history.pop.exportPrepared', 'Export prepared for the loaded UTC range.');
         }
         catch (_) {
-            required('lm-pop-export-status').textContent = 'Export could not be prepared in this browser.';
+            required('lm-pop-export-status').textContent = _lmMonT('site.monitor.history.pop.exportFailed', 'Export could not be prepared in this browser.');
         }
         finally {
             if (url !== null) {
@@ -2020,19 +2048,19 @@
         const current = () => epoch === populationEpoch && session === sessionEpoch && !!gate.monitorKey();
         if (![1, 7, 30].includes(days))
             return;
-        required('lm-pop-status').textContent = 'Loading aggregate history…';
+        required('lm-pop-status').textContent = _lmMonT('site.monitor.history.pop.loading', 'Loading aggregate history…');
         try {
             const response = await apiFetch(API + '/history/population?days=' + days);
             const raw = await readJson(response);
             if (!current())
                 return;
             if (record(raw)?.error === 'range_too_large') {
-                required('lm-pop-status').textContent = 'Too many recorded sessions for this range. Select a shorter period.';
+                required('lm-pop-status').textContent = _lmMonT('site.monitor.history.pop.tooManySessions', 'Too many recorded sessions for this range. Select a shorter period.');
                 return;
             }
             const data = decodePopulation(raw);
             if (!data) {
-                required('lm-pop-status').textContent = 'Historical analytics unavailable on this API version. The existing history search is unaffected.';
+                required('lm-pop-status').textContent = _lmMonT('site.monitor.history.pop.unavailableApi', 'Historical analytics unavailable on this API version. The existing history search is unaffected.');
                 return;
             }
             renderPopulation(data, days);
@@ -2043,7 +2071,7 @@
         }
         catch (_) {
             if (current())
-                required('lm-pop-status').textContent = 'Aggregate history could not be loaded.';
+                required('lm-pop-status').textContent = _lmMonT('site.monitor.history.pop.loadFailed', 'Aggregate history could not be loaded.');
         }
     }
     async function loadStats() {
@@ -2214,7 +2242,7 @@
                 const cc = ccOf(s.country);
                 const srv = parseServer(s.server);
                 const mc = modeColors[s.mode] || '#636e72';
-                const durText = s.incomplete ? 'Unknown' : s.ongoing
+                const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
                     ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
                     : formatDuration(s.duration_secs);
                 return `<tr class="clickable" data-pid="${esc(s.player_id)}">
@@ -2222,7 +2250,7 @@
                 <td class="nick">${esc(s.nickname || '—')}</td>
                 <td><span style="font-size:11px; font-family:monospace; color:#636e72;">${esc(s.aid || '')}</span></td>
                 <td class="time-text">${formatTime(s.started_at)}</td>
-                <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : s.incomplete ? 'Unknown' : '<span style="color:#00b894;font-weight:600">Now</span>'}</td>
+                <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : '<span style="color:#00b894;font-weight:600">' + esc(_lmMonT('site.monitor.history.now', 'Now')) + '</span>'}</td>
                 <td>${durText}</td>
                 <td>${srv.id ? '<span class="server-link">' + esc(srv.id) + '</span>' : '<span style="color:#dfe6e9">—</span>'}</td>
                 <td class="name-text">${esc(s.region || '')}</td>
@@ -2316,13 +2344,13 @@
             const cc = ccOf(s.country);
             const srv = parseServer(s.server);
             const mc = modeColors[s.mode] || '#636e72';
-            const durText = s.incomplete ? 'Unknown' : s.ongoing
+            const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
                 ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
                 : formatDuration(s.duration_secs);
             return `<tr>
             <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
             <td class="time-text">${formatTime(s.started_at)}</td>
-            <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : s.incomplete ? 'Unknown' : '<span style="color:#00b894;font-weight:600">Playing now</span>'}</td>
+            <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : '<span style="color:#00b894;font-weight:600">' + esc(_lmMonT('site.monitor.history.playingNow', 'Playing now')) + '</span>'}</td>
             <td>${durText}</td>
             <td class="nick">${esc(s.nickname || '—')}</td>
             <td>${srv.id ? '<a href="https://agar.io/?ip=' + encodeURI(s.server) + '" target="_blank" class="server-link" rel="noopener">' + esc(srv.id) + '</a>' : '<span style="color:#dfe6e9">—</span>'}</td>

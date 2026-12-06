@@ -20,8 +20,10 @@ const sourcePaths = require("./lib/source-paths");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok)
     failed++; };
@@ -297,7 +299,7 @@ safe('Socket3 position', () => {
 });
 /* ---------- 7. LMEvents.api.getPosition: the same position (map offset added as before) ---------- */
 safe('LMEvents getPosition', () => {
-    const evSrc = need(src.slice(src.indexOf('/* LMEvents: hooks for user scripts'), src.indexOf('window.spects = window.spects || [];')), 'LMEvents');
+    const evSrc = '(function () {' + srcAst.block('if(window.LMEvents&&window.LMEvents._lm===1)') + '})();';
     const ctx = { console, Object, Math, Number, String, Array, Date, WeakSet };
     ctx.window = ctx;
     vm.createContext(ctx);

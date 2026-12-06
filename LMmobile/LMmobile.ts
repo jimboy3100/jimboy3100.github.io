@@ -549,10 +549,11 @@
 
         /* ── Persistent portrait overlay (replaces one-time toast) ── */
         var portOv = mk('div'); portOv.id = 'lm-portrait-ov';
-        portOv.innerHTML = '<div class="icon">📱</div>' +
-            '<span data-i18n-html="misc.mobile.rotate">' + T('misc.mobile.rotate') + '</span>' +
-            '<div style="font-size:13px;opacity:.6;margin-top:8px">' + tx('misc.mobile.landscape') + '</div>';
-        document.body.appendChild(portOv);
+        var portIcon = mk('div'); portIcon.className = 'icon'; portIcon.textContent = '📱';
+        var portRot = mk('span'); portRot.setAttribute('data-i18n-html', 'misc.mobile.rotate'); portRot.innerHTML = T('misc.mobile.rotate');
+        var portLand = mk('div'); portLand.style.cssText = 'font-size:13px;opacity:.6;margin-top:8px';
+        var portLandTx = mk('span'); portLandTx.setAttribute('data-i18n', 'misc.mobile.landscape'); portLandTx.textContent = T('misc.mobile.landscape');
+        portLand.appendChild(portLandTx); portOv.append(portIcon, portRot, portLand); document.body.appendChild(portOv);
 
         function checkOrientation() {
             var isPortrait = window.innerHeight > window.innerWidth;
@@ -664,49 +665,45 @@
 
         /* ── Settings panel: fixed viewport overlay (never occupies drawer flex space) ── */
         var sp = mk('div'); sp.id = 'lm-sp';
-        sp.innerHTML =
-            '<label>' + tx('misc.mobile.joystick', 'lm-t') + ' <span id="lm-js-v">' + prefs.jsSensitivity + '</span></label>' +
-            '<input type="range" id="lm-js" min="100" max="600" step="25" value="' + prefs.jsSensitivity + '">' +
-            '<label>' + tx('misc.mobile.opacity', 'lm-t') + ' <span id="lm-op-v">' + Math.round(prefs.btnOpacity * 100) + '%</span></label>' +
-            '<input type="range" id="lm-op" min="20" max="100" step="5" value="' + Math.round(prefs.btnOpacity * 100) + '">' +
-            '<label>' + tx('misc.mobile.btnSize', 'lm-t') + ' <span id="lm-bs-v">' + Math.round(prefs.btnScale * 100) + '%</span></label>' +
-            '<input type="range" id="lm-bs" min="50" max="150" step="5" value="' + Math.round(prefs.btnScale * 100) + '">' +
-            '<label>' + tx('misc.mobile.hudFade', 'lm-t') + ' <span id="lm-hf-v">' + Math.round(prefs.hudFade * 100) + '%</span></label>' +
-            '<input type="range" id="lm-hf" min="10" max="80" step="5" value="' + Math.round(prefs.hudFade * 100) + '">' +
-            '<label><input type="checkbox" id="lm-sw"' + (prefs.swipeSplit ? ' checked' : '') + '> ' + tx('misc.mobile.flickSplit', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-novib"' + (prefs.muteVibration ? ' checked' : '') + '> ' + tx('misc.mobile.noVibration', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-stoprel"' + (prefs.stopOnRelease ? ' checked' : '') + '> ' + tx('misc.mobile.stopRelease', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-taphap"' + (prefs.tapHaptic ? ' checked' : '') + '> ' + tx('misc.mobile.tapHaptic', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-qcmd"' + (prefs.quickCmds ? ' checked' : '') + '> ' + tx('misc.mobile.quickChat', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-pingbtn"' + (prefs.pingBtn ? ' checked' : '') + '> ' + tx('misc.mobile.pingButton', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-tdir"' + (prefs.targetMode ? ' checked' : '') + '> ' + tx('misc.mobile.touchDir', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-fixjs"' + (prefs.fixedJoystick ? ' checked' : '') + '> ' + tx('misc.mobile.fixedJoystick', 'lm-t') + '</label>' +
-            /* the joystick's drawn size (its knob's travel grows with it) and opacity; 100 % = as before */
-            '<label>' + tx('pkg.agm.jsSize', 'lm-t') + ' <span id="lm-jss-v">' + Math.round(prefs.jsSize * 100) + '%</span></label>' +
-            '<input type="range" id="lm-jss" min="50" max="200" step="10" value="' + Math.round(prefs.jsSize * 100) + '">' +
-            '<label>' + tx('pkg.agm.jsOpacity', 'lm-t') + ' <span id="lm-jso-v">' + Math.round(prefs.jsOpacity * 100) + '%</span></label>' +
-            '<input type="range" id="lm-jso" min="20" max="100" step="5" value="' + Math.round(prefs.jsOpacity * 100) + '">' +
-            '<label><input type="checkbox" id="lm-lbc"' + (prefs.lbCompact ? ' checked' : '') + '> ' + tx('misc.mobile.lbCompact', 'lm-t') + '</label>' +
-            '<label>' + tx('misc.mobile.responseCurve', 'lm-t') + ' <select id="lm-jrc">' +
-                '<option value="linear"' + (prefs.jsResponseCurve === 'linear' ? ' selected' : '') + '>' + T('misc.mobile.curveLinear') + '</option>' +
-                '<option value="ease"' + (prefs.jsResponseCurve === 'ease' ? ' selected' : '') + '>' + T('misc.mobile.curveEase') + '</option>' +
-                '<option value="aggressive"' + (prefs.jsResponseCurve === 'aggressive' ? ' selected' : '') + '>' + T('misc.mobile.curveAggressive') + '</option>' +
-            '</select></label>' +
-            '<label><input type="checkbox" id="lm-zoombtn"' + (prefs.zoomBtns ? ' checked' : '') + '> ' + tx('misc.mobile.zoomBtns', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-freespec"' + (prefs.freeSpecBtn ? ' checked' : '') + '> ' + tx('misc.mobile.freeSpec', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-respbtn"' + (prefs.respawnBtn ? ' checked' : '') + '> ' + tx('pkg.agm.respawnBtn', 'lm-t') + '</label>' +
-            /* move, resize, fade or hide each touch control (LMmobile-editor.js, loaded on the first tap) */
-            '<button type="button" id="lm-ed-open">' + tx('misc.mobile.editControls') + '</button>';
-        document.body.appendChild(sp);
-        var closeSettings = mk('button');
-        closeSettings.type = 'button';
-        closeSettings.id = 'lm-sp-close';
-        closeSettings.innerHTML = tx('misc.close');
-        closeSettings.hidden = true;
-        sp.prepend(closeSettings);
-        closeSettings.addEventListener('click', function () { setSettingsOpen(false); });
-        var drawerEnd = document.createComment('lm-drawer-end');
-        drawer.appendChild(drawerEnd);
+        function buildSettingsHtml() {
+            function spLbl(k: string, c?: string) { return '<span' + (c ? ' class="' + escH(c) + '"' : '') + ' data-i18n="' + escH(k) + '">' + escH(T(k)) + '</span>'; }
+            return '<label>' + spLbl('misc.mobile.joystick', 'lm-t') + ' <span id="lm-js-v">' + Number(prefs.jsSensitivity) + '</span></label>' +
+                '<input type="range" id="lm-js" min="100" max="600" step="25" value="' + Number(prefs.jsSensitivity) + '">' +
+                '<label>' + spLbl('misc.mobile.opacity', 'lm-t') + ' <span id="lm-op-v">' + Math.round(prefs.btnOpacity * 100) + '%</span></label>' +
+                '<input type="range" id="lm-op" min="20" max="100" step="5" value="' + Math.round(prefs.btnOpacity * 100) + '">' +
+                '<label>' + spLbl('misc.mobile.btnSize', 'lm-t') + ' <span id="lm-bs-v">' + Math.round(prefs.btnScale * 100) + '%</span></label>' +
+                '<input type="range" id="lm-bs" min="50" max="150" step="5" value="' + Math.round(prefs.btnScale * 100) + '">' +
+                '<label>' + spLbl('misc.mobile.hudFade', 'lm-t') + ' <span id="lm-hf-v">' + Math.round(prefs.hudFade * 100) + '%</span></label>' +
+                '<input type="range" id="lm-hf" min="10" max="80" step="5" value="' + Math.round(prefs.hudFade * 100) + '">' +
+                '<label><input type="checkbox" id="lm-sw"' + (prefs.swipeSplit ? ' checked' : '') + '> ' + spLbl('misc.mobile.flickSplit', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-novib"' + (prefs.muteVibration ? ' checked' : '') + '> ' + spLbl('misc.mobile.noVibration', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-stoprel"' + (prefs.stopOnRelease ? ' checked' : '') + '> ' + spLbl('misc.mobile.stopRelease', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-taphap"' + (prefs.tapHaptic ? ' checked' : '') + '> ' + spLbl('misc.mobile.tapHaptic', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-qcmd"' + (prefs.quickCmds ? ' checked' : '') + '> ' + spLbl('misc.mobile.quickChat', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-pingbtn"' + (prefs.pingBtn ? ' checked' : '') + '> ' + spLbl('misc.mobile.pingButton', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-tdir"' + (prefs.targetMode ? ' checked' : '') + '> ' + spLbl('misc.mobile.touchDir', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-fixjs"' + (prefs.fixedJoystick ? ' checked' : '') + '> ' + spLbl('misc.mobile.fixedJoystick', 'lm-t') + '</label>' +
+                '<label>' + spLbl('pkg.agm.jsSize', 'lm-t') + ' <span id="lm-jss-v">' + Math.round(prefs.jsSize * 100) + '%</span></label>' +
+                '<input type="range" id="lm-jss" min="50" max="200" step="10" value="' + Math.round(prefs.jsSize * 100) + '">' +
+                '<label>' + spLbl('pkg.agm.jsOpacity', 'lm-t') + ' <span id="lm-jso-v">' + Math.round(prefs.jsOpacity * 100) + '%</span></label>' +
+                '<input type="range" id="lm-jso" min="20" max="100" step="5" value="' + Math.round(prefs.jsOpacity * 100) + '">' +
+                '<label><input type="checkbox" id="lm-lbc"' + (prefs.lbCompact ? ' checked' : '') + '> ' + spLbl('misc.mobile.lbCompact', 'lm-t') + '</label>' +
+                '<label>' + spLbl('misc.mobile.responseCurve', 'lm-t') + ' <select id="lm-jrc">' + '<option value="linear"' + (prefs.jsResponseCurve === 'linear' ? ' selected' : '') + '>' + escH(T('misc.mobile.curveLinear')) + '</option>' + '<option value="ease"' + (prefs.jsResponseCurve === 'ease' ? ' selected' : '') + '>' + escH(T('misc.mobile.curveEase')) + '</option>' + '<option value="aggressive"' + (prefs.jsResponseCurve === 'aggressive' ? ' selected' : '') + '>' + escH(T('misc.mobile.curveAggressive')) + '</option></select></label>' +
+                '<label><input type="checkbox" id="lm-zoombtn"' + (prefs.zoomBtns ? ' checked' : '') + '> ' + spLbl('misc.mobile.zoomBtns', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-freespec"' + (prefs.freeSpecBtn ? ' checked' : '') + '> ' + spLbl('misc.mobile.freeSpec', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-respbtn"' + (prefs.respawnBtn ? ' checked' : '') + '> ' + spLbl('pkg.agm.respawnBtn', 'lm-t') + '</label>' +
+                '<button type="button" id="lm-ed-open">' + spLbl('misc.mobile.editControls') + '</button>';
+        }
+        function mountSettingsPanel() {
+            sp.innerHTML = buildSettingsHtml(); document.body.appendChild(sp);
+            var cBtn = mk('button'), cSp = mk('span'); cBtn.type = 'button'; cBtn.id = 'lm-sp-close';
+            cSp.setAttribute('data-i18n', 'misc.close'); cSp.textContent = T('misc.close');
+            cBtn.appendChild(cSp); cBtn.hidden = true; sp.prepend(cBtn);
+            cBtn.addEventListener('click', function () { setSettingsOpen(false); });
+            return cBtn;
+        }
+        var closeSettings = mountSettingsPanel();
+        var drawerEnd = document.createComment('lm-drawer-end'); drawer.appendChild(drawerEnd);
 
         var bCfg = mkd('⚙');
         bCfg.classList.add('lm-keepmenu');
@@ -1915,8 +1912,7 @@
             var rad = pingRad = mk('div'); rad.id = 'lm-ping-rad';
             rad.style.cssText = 'position:fixed;display:none;z-index:100002;pointer-events:none;width:0;height:0';
             var items = PING_DIRS.map(function (d) {
-                var it = mk('div');
-                it.innerHTML = d[3] + ' ' + tx(d[4]);
+                var it = mk('div'), itLbl = mk('span'); itLbl.setAttribute('data-i18n', d[4]); itLbl.textContent = T(d[4]); it.append(document.createTextNode(d[3] + ' '), itLbl);
                 it.style.cssText = 'position:absolute;transform:translate(-50%,-50%);left:' + (d[1] * 64) + 'px;top:' + (d[2] * 46) + 'px;' +
                     'white-space:nowrap;padding:6px 10px;border-radius:14px;font:700 13px var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);color:var(--lm-tc,#fff);' +
                     'background:rgba(0,36,62,.88);background:color-mix(in srgb,var(--lm-pc,#00243e) 88%,transparent);border:1.5px solid rgba(1,217,204,.35);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 35%,transparent)';
@@ -3079,23 +3075,17 @@
         /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @returns {HTMLElementTagNameMap[K]} */
         function mk<K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K] { return document.createElement(tag); }
 
-        /* Texts come from the language packs (developers/i18n/src/misc.json). tx() marks them with
-         * data-i18n, so a language change (LMi18n.setLang applies the whole page) updates them. */
+        /* Texts come from the language packs (developers/i18n/src/misc.json). */
         /** @param {string} key @param {unknown} [vars] @returns {string} */
         function T(key: string, vars?: unknown): string { return window.lmT ? window.lmT(key, vars) : key; }
         /** @param {unknown} s */
         function escH(s: unknown) { return String(s).replace(/[&<>"]/g, function (c) { return /** @type {Record<string, string>} */ (({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }) as Record<string, string>)[c]; }); }
-        /** @param {string} key @param {string} [cls] */
-        function tx(key: string, cls?: string) {
-            return '<span' + (cls ? ' class="' + cls + '"' : '') + ' data-i18n="' + key + '">' + escH(T(key)) + '</span>';
-        }
 
         /** @param {string} icon @param {string | null} label @param {boolean} isUtil */
         function mkb(icon: string, label: string | null, isUtil: boolean) {
             var b = mk('div');
             b.className = 'lm-b ' + (isUtil ? 'lm-u' : 'lm-a');
-            if (label)
-                b.innerHTML = '<div class="lm-bi"><span class="i">' + icon + '</span>' + tx(label, 'l') + '</div>';
+            if (label) { var bi = mk('div'), spI = mk('span'), spL = mk('span'); bi.className = 'lm-bi'; spI.className = 'i'; spI.textContent = icon; spL.className = 'l'; spL.setAttribute('data-i18n', label); spL.textContent = T(label); bi.append(spI, spL); b.appendChild(bi); }
             else
                 b.textContent = icon;
             return b;

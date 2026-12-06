@@ -568,54 +568,6 @@
       "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (LMexpress/LMexpress.html)."
     },
     {
-      "path": "Lc/Lc.html",
-      "pageBlob": "23b5fb387b76d9db47292cc35f887fc2ad69876c",
-      "kind": "handler",
-      "start": 71707,
-      "end": 71755,
-      "sha256": "d94f9efcb367513d2f706c5dd9eb8190ae4cf0ba141f3c8fd02eacf2193cb8a1",
-      "decision": "external-compatibility",
-      "owner": "Lc/Lc.html (clan page cards)",
-      "reason": "Hover scale of the two clan icon cards (this.style.transform). It reads no global; a CSS :hover rule instead would be a separate presentation change.",
-      "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (Lc/Lc.html: 4)."
-    },
-    {
-      "path": "Lc/Lc.html",
-      "pageBlob": "23b5fb387b76d9db47292cc35f887fc2ad69876c",
-      "kind": "handler",
-      "start": 71764,
-      "end": 71808,
-      "sha256": "d59863a1a253c14c3da0ff9ed4b912f778260d4f1ee6ec0ada5b23e1ba9e8d0a",
-      "decision": "external-compatibility",
-      "owner": "Lc/Lc.html (clan page cards)",
-      "reason": "Hover scale of the two clan icon cards (this.style.transform). It reads no global; a CSS :hover rule instead would be a separate presentation change.",
-      "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (Lc/Lc.html: 4)."
-    },
-    {
-      "path": "Lc/Lc.html",
-      "pageBlob": "23b5fb387b76d9db47292cc35f887fc2ad69876c",
-      "kind": "handler",
-      "start": 72955,
-      "end": 73003,
-      "sha256": "d94f9efcb367513d2f706c5dd9eb8190ae4cf0ba141f3c8fd02eacf2193cb8a1",
-      "decision": "external-compatibility",
-      "owner": "Lc/Lc.html (clan page cards)",
-      "reason": "Hover scale of the two clan icon cards (this.style.transform). It reads no global; a CSS :hover rule instead would be a separate presentation change.",
-      "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (Lc/Lc.html: 4)."
-    },
-    {
-      "path": "Lc/Lc.html",
-      "pageBlob": "23b5fb387b76d9db47292cc35f887fc2ad69876c",
-      "kind": "handler",
-      "start": 73012,
-      "end": 73056,
-      "sha256": "d59863a1a253c14c3da0ff9ed4b912f778260d4f1ee6ec0ada5b23e1ba9e8d0a",
-      "decision": "external-compatibility",
-      "owner": "Lc/Lc.html (clan page cards)",
-      "reason": "Hover scale of the two clan icon cards (this.style.transform). It reads no global; a CSS :hover rule instead would be a separate presentation change.",
-      "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (Lc/Lc.html: 4)."
-    },
-    {
       "path": "developers/tests/b40-jelly-vendor.html",
       "pageBlob": "e2398ad7e9c55742b687041c3edc54d77255e5e5",
       "kind": "inline-script",
@@ -1238,66 +1190,6 @@
       "owner": "quarantine/ (quarantine/README.md)",
       "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
       "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "skinrotator.html",
-      "pageBlob": "da690f837335a3ef90fe9da83bad18ab6bb8168f",
-      "kind": "handler",
-      "start": 78098,
-      "end": 78125,
-      "sha256": "521349e8c1a034ebf138e29d426c90856e18ff5a4e0408e326858bba927fd6d9",
-      "decision": "external-compatibility",
-      "owner": "skins/skinrotator-page.ts (exported page globals)",
-      "reason": "The attribute calls changeFunction, which skinrotator-page.ts keeps as a callable global for the static and the generated handlers of the page.",
-      "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (skinrotator.html: 2 handlers, 2 javascript: URLs); public-url-contract.js runs the page against the pinned skinrotator.html scripts, these attributes included."
-    },
-    {
-      "path": "skinrotator.html",
-      "pageBlob": "da690f837335a3ef90fe9da83bad18ab6bb8168f",
-      "kind": "script-url",
-      "start": 78314,
-      "end": 78340,
-      "sha256": "5639655fb6332fa7856d632170413ffbf214b430bf795425e615b029a8aad65f",
-      "decision": "external-compatibility",
-      "owner": "skins/skinrotator-page.ts (exported page globals)",
-      "reason": "The Console / Tampermonkey tabs (#wc, #tm) keep href=\"javascript:void(0);\": skinrotator-page.ts binds their clicks, the URL only keeps the link inert.",
-      "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (skinrotator.html: 2 handlers, 2 javascript: URLs); public-url-contract.js runs the page against the pinned skinrotator.html scripts, these attributes included."
-    },
-    {
-      "path": "skinrotator.html",
-      "pageBlob": "da690f837335a3ef90fe9da83bad18ab6bb8168f",
-      "kind": "script-url",
-      "start": 78440,
-      "end": 78466,
-      "sha256": "5639655fb6332fa7856d632170413ffbf214b430bf795425e615b029a8aad65f",
-      "decision": "external-compatibility",
-      "owner": "skins/skinrotator-page.ts (exported page globals)",
-      "reason": "The Console / Tampermonkey tabs (#wc, #tm) keep href=\"javascript:void(0);\": skinrotator-page.ts binds their clicks, the URL only keeps the link inert.",
-      "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (skinrotator.html: 2 handlers, 2 javascript: URLs); public-url-contract.js runs the page against the pinned skinrotator.html scripts, these attributes included."
-    },
-    {
-      "path": "skinrotator.html",
-      "pageBlob": "da690f837335a3ef90fe9da83bad18ab6bb8168f",
-      "kind": "handler",
-      "start": 78799,
-      "end": 78823,
-      "sha256": "3582d35ae25fede2d07135fced98f4111b246f7921f93837beee174cf127e6ab",
-      "decision": "external-compatibility",
-      "owner": "skins/skinrotator-page.ts (exported page globals)",
-      "reason": "The attribute calls sA, which skinrotator-page.ts keeps as a callable global for the static and the generated handlers of the page.",
-      "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (skinrotator.html: 2 handlers, 2 javascript: URLs); public-url-contract.js runs the page against the pinned skinrotator.html scripts, these attributes included."
-    },
-    {
-      "path": "themes/index.html",
-      "pageBlob": "78ff3ba29f5930bc6513d18007e4d43a4d54e1ef",
-      "kind": "handler",
-      "start": 143015,
-      "end": 143043,
-      "sha256": "47d2c2a5cf5283d414f80053ab13c48776394bea464eea5605e4d6aa36c77ef5",
-      "decision": "external-compatibility",
-      "owner": "lib/lm-themes-page.ts (SNEZOgarDownload)",
-      "reason": "\"Download Theme\" calls SNEZOgarDownload, the global of the generated themes page region.",
-      "evidence": "developers/tests/csp.js keeps this page's count of inline handlers and javascript: URLs (fixtures/csp-baseline.json) from growing (themes/index.html: 1)."
     }
   ]
 }

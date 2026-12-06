@@ -90,6 +90,7 @@ function page(opts) {
         consoleMsgLMMaster: '[Master]',
         _lmMT: (k, en) => k + ':' + en,
         _lmMTag: () => '',
+        _lmG1e: (v) => String(v == null ? '' : v),
         _lmRememberMonitorProfile() { }, _lmRefreshMonitorProfile() { }, _lmSetProfileName() { },
         setLevelProgressBar() { }, potionsLogout() { }, fancyCount2: (t) => t.length,
         core: { sendFbToken: (t) => { sent.push(t); }, sendGplusToken() { } },

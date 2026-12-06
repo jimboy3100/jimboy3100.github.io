@@ -37,7 +37,7 @@
   },
   "skins": {
    "paths": ["LMexpress/engine/skinresolver.js", "LMexpress/engine/skinregistry.js", "LMexpress/engine/core/app/app-skins.js", "LMexpress/engine/core/app/app-skin-jobs.js", "LMexpress/engine/core/app/app-skin-lookup.js", "LMexpress/modules/skins/**", "developers/skins/**"],
-   "tests": ["skinresolver", "skintoggles", "teamskins", "specialskins", "animskins", "videoskins", "textskin", "skincache"],
+   "tests": ["skinresolver", "skintoggles", "teamskins", "specialskins", "animskins", "videoskins", "textskin", "skincache", "indexeddb-stores.test"],
    "chrome": ["skinqueue", "skinbanks"],
    "probes": ["skin-key", "skin-layers", "skin-resolver", "skin-toggles", "videoskins"]
   },
@@ -176,7 +176,7 @@
   },
   "resourceledger": {
    "paths": ["developers/tests/lib/resource-ledger.ts", "developers/tests/lib/resource-ledger.js", "developers/tests/resourceledger.ts", "developers/tests/resourceledger.js", "developers/tests/lib/fakedom.ts", "developers/tests/lib/fakedom.js"],
-   "tests": ["resourceledger", "soak"]
+   "tests": ["resourceledger", "soak", "indexeddb-stores.test"]
   },
   "differential": {
    "paths": ["developers/tests/lib/differential.js", "developers/tests/fixtures/diff-*.json"],

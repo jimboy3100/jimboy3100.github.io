@@ -804,7 +804,8 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
  .lm-web-clan #Members .custom.span3 ul{grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr))!important}
  .lm-web-clan .content-body{padding:0!important}
 }
-@media(prefers-reduced-motion:reduce){.lm-web-clan *{scroll-behavior:auto!important}.lm-web-clan .gallery-item,.lm-web-clan .video-card,.lm-web-clan .lc-slide{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:reduce){.lm-web-clan *{scroll-behavior:auto!important}.lm-web-clan .gallery-item,.lm-web-clan .video-card,.lm-web-clan .lc-slide,.lm-web-clan .lc-detail-icon{transition:none!important;animation:none!important}}
+.lm-web-clan .lc-detail-icon:hover{transform:scale(1.05)}
 </style>
 </head>
 
@@ -1158,9 +1159,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 						<!-- Row 1 -->
 						<div class="custom span4"
 							style="text-align: center; padding: 24px; background: var(--bg-card); border-radius: var(--radius-sm); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center;">
-							<div style="width: 150px; height: 150px; background: rgba(var(--accent-rgb), 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; border: 1px solid var(--border); transition: transform 0.3s ease; box-shadow: 0 4px 20px rgba(0,0,0,0.15);"
-								onmouseover="this.style.transform='scale(1.05)'"
-								onmouseout="this.style.transform='scale(1)'">
+							<div class="lc-detail-icon" style="width: 150px; height: 150px; background: rgba(var(--accent-rgb), 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; border: 1px solid var(--border); transition: transform 0.3s ease; box-shadow: 0 4px 20px rgba(0,0,0,0.15);">
 								<img src="/LMexpress/assets/icons/iconLc3.png"
 									style="width: 120px; height: 120px; object-fit: contain;" alt="" loading="lazy">
 							</div>
@@ -1175,9 +1174,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 
 						<div class="custom span4"
 							style="text-align: center; padding: 24px; background: var(--bg-card); border-radius: var(--radius-sm); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center;">
-							<div style="width: 150px; height: 150px; background: rgba(var(--accent-rgb), 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; border: 1px solid var(--border); transition: transform 0.3s ease; box-shadow: 0 4px 20px rgba(0,0,0,0.15);"
-								onmouseover="this.style.transform='scale(1.05)'"
-								onmouseout="this.style.transform='scale(1)'">
+							<div class="lc-detail-icon" style="width: 150px; height: 150px; background: rgba(var(--accent-rgb), 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; border: 1px solid var(--border); transition: transform 0.3s ease; box-shadow: 0 4px 20px rgba(0,0,0,0.15);">
 								<img src="/LMexpress/assets/icons/iconLc4.png"
 									style="width: 120px; height: 120px; object-fit: contain;" alt="" loading="lazy">
 							</div>

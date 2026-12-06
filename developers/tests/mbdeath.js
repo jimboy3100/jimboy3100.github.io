@@ -452,7 +452,7 @@ function death(o) {
          * (+3000, +300); a crazy split's held position sends nothing and leaves the offset; a unit
          * never controlled (no offset yet) holds at its centre. Main player and unit alike. */
         {
-            const unitKeep = (o, between) => {
+            const unitKeep = (o, betweenFn) => {
                 const ctx = env(Object.assign({ server: 'garix', keep: true }, o));
                 let tickFn = null;
                 ctx.setInterval = (f) => { tickFn = f; return 1; };
@@ -461,8 +461,8 @@ function death(o) {
                 ctx.multiboxPlayerEnabled = 2;
                 u.sendCursor();
                 tickFn();
-                if (between)
-                    between(ctx, u, tickFn);
+                if (betweenFn)
+                    betweenFn(ctx, u, tickFn);
                 const active = ctx.sent.join(' ');
                 ctx.multiboxPlayerEnabled = null;
                 ctx.sent.length = 0;
@@ -484,12 +484,12 @@ function death(o) {
             new ctx.Unit().sendCursor();
             tickFn();
             check('inactive unit never controlled, Keep moving: holds at its centre (sent nothing: a NaN target)', ctx.sent.join() === '1000,1000', ctx.sent.join());
-            const mainKeep = (o, between) => {
+            const mainKeep = (o, betweenFn) => {
                 const ctx2 = env(Object.assign({ server: 'garix', keep: true }, o));
                 ctx2.multiboxPlayerEnabled = null;
                 ctx2.legendmod.sendPosition();
-                if (between)
-                    between(ctx2);
+                if (betweenFn)
+                    betweenFn(ctx2);
                 const active = ctx2.sent.join(' ');
                 ctx2.multiboxPlayerEnabled = 2;
                 ctx2.followStraight = false;

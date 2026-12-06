@@ -190,7 +190,7 @@
                         }
                     }
                     else if (window.toastr) {
-                        toastr.warning(_lmMTag() + _lmMT('noRegion', 'Could not determine your region. Select a region manually.'));
+                        toastr.warning('<b>[' + _lmG1e(_lmMT('misc.login.tagMaster', 'Master')) + ']:</b> ' + _lmG1e(_lmMT('noRegion', 'Could not determine your region. Select a region manually.')));
                     }
                 },
                 /* the /getCountry JSON (server data) */
@@ -501,7 +501,7 @@
                 this._lmShowRealmStopToast(!!(this.accessToken || this.context || window.loggedIn));
             }
             else if (window.toastr) {
-                toastr.error(_lmMTag() + _lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again."));
+                toastr.error('<b>[' + _lmG1e(_lmMT('misc.login.tagMaster', 'Master')) + ']:</b> ' + _lmG1e(_lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again.")));
             }
             return true;
         },
@@ -639,9 +639,8 @@
                 d.replace(/^\s+|\s+$/g, "");
             if (!d) {
                 this.setPartyState("6");
-                if (window.toastr) {
-                    toastr.warning(_lmMTag() + _lmMT("partyToken", "Enter a valid party token."));
-                }
+                if (window.toastr)
+                    toastr.warning('<b>[' + _lmG1e(_lmMT('misc.login.tagMaster', 'Master')) + ']:</b> ' + _lmG1e(_lmMT("partyToken", "Enter a valid party token.")));
                 return;
             }
             var scopeHeaderOverrides = this;
@@ -669,10 +668,10 @@
                 if (joinStatus != null && joinStatus !== "ok") {
                     console.warn("[Master] Party join refused:", joinStatus);
                     if (window.toastr) {
-                        toastr.warning(_lmMTag() +
+                        toastr.warning('<b>[' + _lmG1e(_lmMT('misc.login.tagMaster', 'Master')) + ']:</b> ' +
                             (joinStatus === "party_full"
-                                ? _lmMT("partyFull", "This party is full.")
-                                : _lmMT("misc.login.partyJoinFailed", "Could not join the party ({0}).", [String(joinStatus).replace(/[^\w-]/g, "")])));
+                                ? _lmG1e(_lmMT("partyFull", "This party is full."))
+                                : _lmG1e(_lmMT("misc.login.partyJoinFailed", "Could not join the party ({0}).", [String(joinStatus).replace(/[^\w-]/g, "")]))));
                     }
                     scopeHeaderOverrides.setPartyState("6");
                     if (joinOptions._lmRealmRecovery) {
@@ -716,7 +715,7 @@
                     var rejoinDelay = 2000 * (rejoinTries + 1);
                     console.warn("[Master] Party rejoin failed, retrying in " + rejoinDelay + " ms");
                     if (rejoinTries === 0 && window.toastr) {
-                        toastr.warning(_lmMTag() + _lmMT("partyRejoin", "Connection lost. Trying to rejoin your party..."));
+                        toastr.warning('<b>[' + _lmG1e(_lmMT('misc.login.tagMaster', 'Master')) + ']:</b> ' + _lmG1e(_lmMT("partyRejoin", "Connection lost. Trying to rejoin your party...")));
                     }
                     setTimeout(function () {
                         /* The user picked another server/mode meanwhile: their choice wins. */
@@ -913,9 +912,9 @@
             if (this._lmRealmToasted || typeof toastr === "undefined")
                 return;
             this._lmRealmToasted = true;
-            toastr.error(_lmMTag('server') + _lmMT("game2.disc.realmAuth", "Not authorized by realm") + ". " + (hasAuth
-                ? _lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again.")
-                : _lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again.")));
+            toastr.error('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("game2.disc.realmAuth", "Not authorized by realm")) + ". " + (hasAuth
+                ? _lmG1e(_lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again."))
+                : _lmG1e(_lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again."))));
         },
         /* Realm refusal (reason 11) recovery stops (refused again, the party gone, the watchdog): gave up,
          * Play or a pick connects again; one toast per episode */
@@ -1158,7 +1157,7 @@
                         if (typeof $ === "function")
                             $("#helloContainer").attr("data-logged-in", "0");
                         if (typeof toastr !== "undefined") {
-                            toastr.warning(_lmMTag('server') + _lmMT("loginExpired", "Your login expired. Please log in again."));
+                            toastr.warning('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("loginExpired", "Your login expired. Please log in again.")));
                         }
                     }
                 });
@@ -1179,7 +1178,7 @@
                 this._lmFindGaveUp = true;
                 console.warn("[Master] Giving up after 8 failed reconnects");
                 if (typeof toastr !== "undefined") {
-                    toastr.error(_lmMTag('server') + _lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again."));
+                    toastr.error('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again.")));
                 }
                 return;
             }

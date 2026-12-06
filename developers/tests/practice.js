@@ -15,6 +15,7 @@ const vmGlobal = require("./lib/vm-global"); /* a global without the sandbox int
 const i18n = require("./lib/i18n-env");
 const mbplayers = require("./lib/mbplayers");
 const ledger = require("./lib/resource-ledger");
+const sourceAst = require("./lib/source-ast");
 const { globalContext } = vmGlobal;
 const root = path.join(__dirname, '..', '..');
 const simSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice-sim.js'));
@@ -285,11 +286,10 @@ check('determinism: every exercise runs and repeats exactly', allEx);
 /* ---------- server packets: the game's own handler ---------- */
 {
     const src = _lmReadSource('ogario/ogario.v4.js');
-    const NL = src.includes('\r\n') ? '\r\n' : '\n';
-    const cut = (from, to) => { const a = src.indexOf(from.replace(/\n/g, NL)), b = src.indexOf(to, a); return a < 0 || b < 0 ? null : src.slice(a, b).replace(/,\s*$/, ''); };
-    const hm = cut('        handleMessage(data) {\n', '        countPps() {');
-    const uc = cut('        _lmWuLegacy() {\n', '        sortCells() {');
-    const se = cut('        _lmSpawnEndsSpectate() {\n', '        sendFreeSpectate() {'); /* the spawn ends spectating */
+    const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
+    const hm = srcAst.members('LM/handleMessage', 'countPps');
+    const uc = srcAst.members('_lmWuLegacy', 'sortCells');
+    const se = srcAst.members('_lmSpawnEndsSpectate', 'sendFreeSpectate'); /* the spawn ends spectating */
     if (!hm || !uc)
         check('game handler found in ogario.v4.js', false);
     else {
@@ -307,8 +307,8 @@ check('determinism: every exercise runs and repeats exactly', allEx);
         g.userBots = { startedBots: false };
         /* the game's own array helpers, taken from the source: a hand-made stand-in missed
            indexedPush, which then fell through to the no-op below and no cell was ever stored */
-        const helpers = cut('    function quickSwapDelete(arr, index, idxProp) {\n', '    var ogarCellPool');
-        if (!helpers || !/function indexedPush\(/.test(helpers))
+        const helpers = srcAst.span('quickSwapDelete', 'ogarCellPool');
+        if (!helpers || !/function indexedPush\s*\(/.test(helpers))
             check('array helpers found in ogario.v4.js', false);
         /* the cell object: what updateCells reads and writes, and removeCell as the game does it */
         g.ogarbasicassembly = function (id, x, y, size, color, isFood, isVirus) {
@@ -332,7 +332,7 @@ check('determinism: every exercise runs and repeats exactly', allEx);
         };
         vm.createContext(gObj);
         if (helpers)
-            vm.runInContext(helpers + '\n' + [...helpers.matchAll(/^ {4}function (\w+)\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' '), gObj);
+            vm.runInContext(helpers + '\n' + [...helpers.matchAll(/^ +function (\w+)\s*\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' '), gObj);
         /* the byte readers the handler calls (protocols/opcode-readers.js, ARCH-A13) */
         vm.runInContext(sourcePaths.readOpcodeReaders(), gObj);
         /* every other name the handler touches (EL effects, HUD hooks) resolves to a no-op */

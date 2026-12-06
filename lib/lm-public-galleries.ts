@@ -251,5 +251,11 @@
             opener = null;
         });
         window.addEventListener('pagehide',closePreview);
+        const downloadButton = doc.getElementById('lm-theme-download');
+        if (downloadButton) {
+            downloadButton.addEventListener('click', () => {
+                if (typeof SNEZOgarDownload === 'function') SNEZOgarDownload();
+            });
+        }
     }
 })();

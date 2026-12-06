@@ -58,7 +58,7 @@ function el(sel: string | Record<string, unknown>) {
 type SchemaRule = number[] | { choices?: unknown[]; color?: boolean };
 interface ThemeCtx {
   console: Console; JSON: JSON; Math: Math; Date: DateConstructor; Object: ObjectConstructor; Array: ArrayConstructor; Number: NumberConstructor; String: StringConstructor; isFinite: typeof isFinite;
-  setTimeout(): void; clearTimeout(): void; lmT: (k: string) => string;
+  setTimeout(): void; clearTimeout(): void; lmT: (k: string) => string; _lmG1e?: (s: unknown) => string;
   window?: ThemeCtx;
   localStorage: ReturnType<typeof makeStorage>;
   $: typeof el; jQuery: typeof el;
@@ -76,6 +76,7 @@ interface ThemeCtx {
 }
 const ctx: ThemeCtx = {
   console, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { }, clearTimeout() { }, lmT: k => k,
+  _lmG1e: (s: unknown) => String(s == null ? '' : s),
   localStorage: makeStorage(),
   $: el, jQuery: el,
   textLanguage: {}
@@ -304,7 +305,7 @@ check('slider input: not a number changes nothing', DS.bordersWidth === 40 && cb
 // ── the Theme Workshop uses the same schema
 const pc2: {
   console: Console; JSON: JSON; Math: Math; Date: DateConstructor; Object: ObjectConstructor; Array: ArrayConstructor; Number: NumberConstructor; String: StringConstructor; isFinite: typeof isFinite;
-  setTimeout(): void; clearTimeout(): void; lmT: (k: string) => string;
+  setTimeout(): void; clearTimeout(): void; lmT: (k: string) => string; _lmG1e?: (s: unknown) => string;
   window?: unknown; localStorage: ReturnType<typeof makeStorage>;
   LMThemeWorkshop?: { core: { themeValue(k: string, v: unknown): unknown } };
 } = { console, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { }, clearTimeout() { }, lmT: k => k, localStorage: makeStorage() };
@@ -322,7 +323,7 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
 {
   const fc: {
     console: Console; JSON: JSON; Math: Math; Object: ObjectConstructor; Array: ArrayConstructor; Number: NumberConstructor; String: StringConstructor; isFinite: typeof isFinite;
-    setTimeout(): void; clearTimeout(): void; lmT: (k: string) => string; ogario: Record<string, unknown>; application: { resetMiniMapSectors(): void };
+    setTimeout(): void; clearTimeout(): void; lmT: (k: string) => string; _lmG1e?: (s: unknown) => string; ogario: Record<string, unknown>; application: { resetMiniMapSectors(): void };
     window?: unknown; $?: unknown; textLanguage: Record<string, string>; _lmCssNum: (v: unknown, a: unknown, b: unknown, d: unknown) => unknown;
     defaultSettings?: Record<string, unknown>; themePresets?: Record<string, Record<string, unknown>>; themeMenus?: Record<string, Record<string, unknown>>;
   } = { console, JSON, Math, Object, Array, Number, String, isFinite, setTimeout() { }, clearTimeout() { }, lmT: k => k, ogario: {}, application: { resetMiniMapSectors() { } }, textLanguage: {}, _lmCssNum: (_v, _a, _b, d) => d };

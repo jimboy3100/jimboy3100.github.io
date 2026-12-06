@@ -25,11 +25,11 @@
         });
 })();
 function i18n(s) { return window['i18_list'][s] || window['i18n_dict']['en'][s] || s; }
-/* arr: any[]: agar.io's bundle passes numbers too (the minutes, seconds and mass); replace() turns them into text */
+/* arr: readonly unknown[]: agar.io's bundle passes numbers too (the minutes, seconds and mass); String() turns them into text */
 function parseString(tag, token, arr) {
     var finalText = i18n(tag);
     for (var i = 0; i < arr.length; i++)
-        finalText = finalText.replace(token, arr[i]);
+        finalText = finalText.replace(token, String(arr[i]));
     return finalText;
 }
 window["parseString"] = parseString;

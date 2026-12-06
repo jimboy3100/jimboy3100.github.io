@@ -35,6 +35,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
  * node developers/tests/fullmapfood.js [ogario.v4.js] */
 const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
+const sourceAst = require("./lib/source-ast");
 const path = require("path");
 const vmGlobal = require("./lib/vm-global"); /* a global without the sandbox interceptor (lib/vm-global.js) */
 const differential = require("./lib/differential");
@@ -43,6 +44,7 @@ const _lmResolvePath = sourcePaths.resolvePath;
 const globalContext = vmGlobal.globalContext;
 const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
 const src = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 const spectSrc = read(_lmResolvePath('ogario/' + ('spect.js')));
 let fail = 0;
 const check = (n, c, info) => {
@@ -931,7 +933,7 @@ reset();
 reset();
 {
     const fr = vm.runInContext('({ canvasWidth: 1600, canvasHeight: 900, camX: 0, camY: 0, scale: 1, isLegendWorldMapDeformationVisible: function () { return false; },\n' +
-        src.slice(src.indexOf('        drawCachedFood(ctx, food, scale, reset) {'), src.indexOf('        drawCircle(ctx, x, y, radius, color) {')).trim().replace(/,$/, '') + '})', g);
+        srcAst.symbol('drawCachedFood') + '})', g);
     const sp = spect(1);
     sp.getX = (x) => x;
     sp.getY = (y) => y;
@@ -1804,7 +1806,7 @@ reset();
 reset();
 {
     const fr = vm.runInContext('({ canvasWidth: 1600, canvasHeight: 900, camX: 0, camY: 0, scale: 1, isLegendWorldMapDeformationVisible: function () { return false; },\n' +
-        src.slice(src.indexOf('        drawCachedFood(ctx, food, scale, reset) {'), src.indexOf('        drawCircle(ctx, x, y, radius, color) {')).trim().replace(/,$/, '') + '})', g);
+        srcAst.symbol('drawCachedFood') + '})', g);
     const fills = () => {
         const got = [];
         const ctx = { fillStyle: '', save() { }, restore() { }, beginPath() { }, stroke() { }, lineTo() { }, arc() { }, moveTo() { }, fill() { got.push(this.fillStyle); } };

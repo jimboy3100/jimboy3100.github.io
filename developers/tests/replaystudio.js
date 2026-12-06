@@ -16,6 +16,7 @@ const i18n = require("./lib/i18n-env");
 const hostHelpersMod = require("./lib/host-helpers");
 const mbplayers = require("./lib/mbplayers");
 const fakedom = require("./lib/fakedom");
+const sourceAst = require("./lib/source-ast");
 const _lmReadSource = sourcePaths.readSource;
 const _lmResolvePath = sourcePaths.resolvePath;
 const HOST = hostHelpersMod.hostHelpers();
@@ -2077,13 +2078,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
 /* Library UI and import ownership: manually resolve old async operations. */
 {
     const lmRsSrc = _lmReadSource('LMexpress/modules/replaystudio.js').replace(/\r\n/g, '\n');
-    const cut = (a, b) => {
-        const i = lmRsSrc.indexOf(a);
-        const j = lmRsSrc.indexOf(b, i + a.length);
-        if (i < 0 || j < i)
-            throw new Error('replay lifecycle fixture: ' + a);
-        return withNeed(lmRsSrc, lmRsSrc.slice(i, j));
-    };
+    const lmRsAst = sourceAst.symbols(lmRsSrc, 'replaystudio.js');
     const makeNode = (text) => ({
         textContent: text || '', children: [], style: {}, classList: { toggle() { } },
         appendChild(n) { this.children.push(n); return n; }
@@ -2136,12 +2131,12 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const evictionSrc = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js').replace(/\r\n/g, '\n');
     vm.runInContext(evictionSrc.slice(evictionSrc.indexOf('function lmRecCanEvict('), evictionSrc.indexOf('/* called every MiB of recorded packets')), c);
     vm.runInContext([
-        cut('    function addMemory(', '    function download('),
-        cut('    function keepLm(', '    function importText('),
-        cut('    var selectionGeneration = 0;', '    var urlJob ='),
-        cut('    function clearDeleteArm(', '    function el('),
-        cut('    function close()', '    function ui()'),
-        cut('    var libraryGeneration = 0;', '    function editField(')
+        withNeed(lmRsSrc, lmRsAst.span('addMemory', 'download')),
+        withNeed(lmRsSrc, lmRsAst.span('keepLm', 'importText')),
+        withNeed(lmRsSrc, lmRsAst.span('selectionGeneration', 'urlJob')),
+        withNeed(lmRsSrc, lmRsAst.span('clearDeleteArm', 'el')),
+        withNeed(lmRsSrc, lmRsAst.span('close', 'ui')),
+        withNeed(lmRsSrc, lmRsAst.span('libraryGeneration', 'editField'))
     ].join('\n'), c);
     const tick = () => new Promise((r) => setImmediate(r));
     const metaRec = (id) => ({ id, name: id, key: id, tags: [], date: 1, server: 'fixture', nick: '', duration: 1, bytes: 1, packets: 1, marks: 0, peakMass: 0 });

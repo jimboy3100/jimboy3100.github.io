@@ -10,12 +10,12 @@ const fs = require("fs");
 const vm = require("vm");
 const testHelpers = require("./lib/test-helpers");
 const i18n = require("./lib/i18n-env");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const main = _lmReadSource('ogario/ogario.v4.js');
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 const mod = _lmReadSource(_lmResolvePath('ogario/modules/' + 'themeworkshop.js'));
 const catalogue = _lmReadSource(_lmResolvePath('ogario/themes/' + 'catalogue.json'));
-const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0)
-    throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 function makeStorage(limit) {
     const m = new Map();
     const size = () => { let n = 0; m.forEach((v, k) => { n += k.length + v.length; }); return n; };
@@ -53,9 +53,9 @@ vm.createContext(ctx);
 testHelpers.loadNamespace(ctx);
 i18n(ctx);
 /* the real schema: preset maps, defaultSettings + LM_THEME_DEFAULTS + lmThemeValue, the gameplay settings validator */
-vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
-vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
-vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
+vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
+vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
 vm.runInContext(mod, ctx);
 const C = ctx.LMThemeWorkshop && ctx.LMThemeWorkshop.core;
 let fail = 0;

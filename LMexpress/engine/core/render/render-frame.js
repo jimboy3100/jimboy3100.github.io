@@ -6,7 +6,7 @@
 (function () {
     var LM = window.legendmod = (window.legendmod || {});
     var application = window.application;
-    var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
+    var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* A Canvas2D fallback of a layer under the cells (the grid, the Expanding Land debris, a map
          * border whose glow the map layer cannot draw) while PixiJS draws the frame: painted with

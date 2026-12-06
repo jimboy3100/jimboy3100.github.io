@@ -16,8 +16,10 @@ const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
 const i18nEnv = require("./lib/i18n-env");
 const skinresEnv = require("./lib/skinres-env");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 function body(i) {
     let d = 0;
     for (let k = src.indexOf('{', i); k < src.length; k++) {
@@ -37,13 +39,14 @@ function fn(name) {
     }
     return src.slice(i + 1, body(i));
 }
-function method(name, prop) {
-    const i = src.indexOf('\n        ' + name + (prop ? ': function (' : '('));
-    if (i < 0) {
+function method(name, _prop) {
+    try {
+        return srcAst.symbol(name);
+    }
+    catch (_) {
         missing.push(name);
         return null;
     }
-    return name + ': function ' + src.slice(src.indexOf('(', i + 9), body(i));
 }
 const methods = ['_lmSkinKeys', 'teamSkinUrl', 'cacheCustomSkin', '_lmSkinSet', '_lmSkinAt', 'getCustomSkin', '_lmSkinCacheKey', 'customSkinKey',
     'toggleSkins', 'setVanillaSkins', 'setShowSkins', 'syncHotkeyOption', '_lmOptionUi', 'flushSkinsMap', 'skinsModeMsg'].map((m) => method(m)).filter(Boolean);

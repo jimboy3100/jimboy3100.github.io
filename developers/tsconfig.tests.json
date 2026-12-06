@@ -244,6 +244,7 @@
     "tests/lib/docs-hub.ts",
     "tests/lib/docs-tools.ts",
     "tests/fblogin.ts",
-    "tests/opprings-state.ts"
+    "tests/opprings-state.ts",
+    "tests/indexeddb-stores.test.cts"
   ]
 }

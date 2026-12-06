@@ -7,11 +7,13 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import testHelpers = require('./lib/test-helpers');
+import sourceAst = require('./lib/source-ast');
 import vm = require('vm');
 
 const { readSource: _lmReadSource } = sourcePaths;
 const { needBlock } = testHelpers;
 const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => {
     console.log((c ? 'ok   ' : 'FAIL ') + n + (info !== undefined && info !== '' ? '  (' + String(info) + ')' : ''));
@@ -143,7 +145,7 @@ vm.createContext(g);
 /* Load ghost identity functions into the vm BEFORE compiling the leaderboard
  * methods, because _lmBuildLbGhostData calls lmGhostListExpired / lmGhostAtRow
  * and _lmRefreshPredictedGhosts calls lmGhostRowOf / lmGhostName at runtime. */
-vm.runInContext(src.slice(src.indexOf('var LM_GHOST_LIST_MAX_AGE'), src.indexOf('/* A ghost is hidden by live cells only')), g);
+vm.runInContext(srcAst.through('LM_GHOST_LIST_MAX_AGE', 'lmGhostRowsList'), g);
 const lb = vm.runInContext('({' + block('        handleLeaderboard() {') + ',' + block('        _lmBuildLbGhostData(') + ',' + block('        _lmRefreshPredictedGhosts(') + ',' + block('        _lmRefreshLbGhostData(') + ',' + block('        _lmLbGhostExpiryArm(') + ',' + block('        _lmLbGhostExpiryFire(') + '})', g) as LbInstance;
 
 function run(on: boolean): string {
@@ -165,7 +167,7 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
 /* multibox: the rows of our units are marked from each unit's own leaderboard (its server marks
  * that connection's own row), never from a profile nick; several units can be marked */
 {
-    const cam = src.slice(src.indexOf('var LM_MB_CAMERA_NEAR = '), src.indexOf('/* OgVer set above', src.indexOf('var LM_MB_CAMERA_NEAR = ')));
+    const cam = srcAst.through('LM_MB_CAMERA_NEAR', 'window.lmPieceSound');
     vm.runInContext(block('function lmMbAlive(p) {') + '\n' + cam + '\nvar spects = [];', g);
     const own = (n: number, me: [number, string]): LbRow[] => Array.from({ length: n }, (_, i) => (i === me[0] ? { nick: me[1], id: 'isPlayer' } : { nick: 'x' + i, id: 0 }));
     const unit = (number: number, lbRows: LbRow[], o?: Record<string, unknown>) => Object.assign({ number, player: true, active: true, leaderboard: lbRows }, o || {});

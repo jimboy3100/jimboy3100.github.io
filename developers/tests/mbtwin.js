@@ -17,9 +17,11 @@ const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
 const vmGlobal = require("./lib/vm-global"); /* a global without the sandbox interceptor (lib/vm-global.js) */
 const MB = require("./lib/mbplayers");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { globalContext } = vmGlobal;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 const start = src.indexOf('var LM_UNIT_ID_STEP');
 const endMark = src.indexOf('function lmMultiboxPositionTwin(');
 const end = src.indexOf('\n}\n', endMark);
@@ -1067,9 +1069,9 @@ for (const raw of [false, true])
     LM.playerCellsMulti = [];
     check('glow: no unit alive (no multibox): nothing glows', F('lmMbShadowOn')() === false && F('lmMbShadowColor')(mainCell) === null);
     /* the renderers: Cell.draw by ownership, the WebGL gate per glowing cell on screen */
-    const gate = src.slice(src.indexOf('var _glMbShadow'), src.indexOf('/* Chat bubbles (GL text pass or overlay)'));
-    check('glow: Cell.draw has no nick match left, the WebGL batch falls back only for a glowing cell', src.indexOf('this.targetNick === profiles[application.selectedOldProfile].nick') < 0 && /lmMbShadowColor\(this\)/.test(src) &&
-        /_glMbShadow && lmMbShadowColor\(cell\)/.test(src) && gate.indexOf('MB_SHADOW') < 0);
+    const gate = srcAst.span('_glMbShadow', '_glChatMap');
+    check('glow: Cell.draw has no nick match left, the WebGL batch falls back only for a glowing cell', src.indexOf('this.targetNick === profiles[application.selectedOldProfile].nick') < 0 && /lmMbShadowColor\s*\(this\)/.test(src) &&
+        /_glMbShadow && lmMbShadowColor\s*\(cell\)/.test(src) && gate.indexOf('MB_SHADOW') < 0);
 }
 /* "Simplified cell colors" (setting oneColoredSpectator) and "No colors": the body colour rule
  * both renderers use (lmBodyColorOverride). Only other players' cells seen through another

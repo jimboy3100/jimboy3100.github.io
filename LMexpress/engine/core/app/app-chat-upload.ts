@@ -351,11 +351,11 @@
             if (window._lmReplayQuiet === 2) return;
             /* a line of a replay packet: its session and packet, so seeking back can take it out again */
             var _lmRpS = window._lmRpAt >= 0 ? +window._lmRpSess || 0 : -1, _lmRpI = _lmRpS >= 0 ? +window._lmRpAt : -1;
-            var _lmRpA = _lmRpS >= 0 ? ' data-lm-rp=\"' + _lmRpS + '\" data-lm-rpi=\"' + _lmRpI + '\"' : '';
 
             /* Provenance travels with the actual chat body in both UI modes, including
              * replay lines that are processed after replay playback has ended. */
             var _lmChatSource = _lmRpS >= 0 || window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) ? 'replay' : teamCommand === true ? 'team' : 'public';
+            var _lmRpA = _lmRpS >= 0 ? ' data-lm-rp="' + Number(_lmRpS) + '" data-lm-rpi="' + Number(_lmRpI) + '"' : '';
             var _lmChatBodyAttr = ' data-lm-chat-source="' + _lmChatSource + '"';
 
             //mcolor = "blue";
@@ -451,7 +451,8 @@
                         /* scroll only if the reader is already at the bottom (it pulled readers back down) */
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
-                        if (defaultmapsettings.showChatBox) return $('#chat-box').append('<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span></div>'),
+                        var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span></div>';
+                        if (defaultmapsettings.showChatBox) return $('#chat-box').append(_lmMsgRowHtml),
                             /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
                             $('#chat-box .message').slice(0, -200).remove(),
                             $('#chat-box').perfectScrollbar('update'),
@@ -479,7 +480,8 @@
                         /* scroll only if the reader is already at the bottom (it pulled readers back down) */
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
-                        if (defaultmapsettings.showChatBox) return $('#chat-box').append('<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span></div>'),
+                        var _lmCmdRowHtml = '<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"command-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span></div>';
+                        if (defaultmapsettings.showChatBox) return $('#chat-box').append(_lmCmdRowHtml),
                             /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
                             $('#chat-box .message').slice(0, -200).remove(),
                             $('#chat-box').perfectScrollbar('update'),

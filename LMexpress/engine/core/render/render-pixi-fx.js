@@ -3,7 +3,7 @@
  * (#canvas and overlayCanvas in a GPU frame), ghost union masks, arc text, multibox rings and batch draws.
  */
 (function () {
-    var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
+    var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* Install active ghost union mask helper on stand-in prototype. */
         _lmPixiInstallGhost(LP) {

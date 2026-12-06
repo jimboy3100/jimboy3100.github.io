@@ -12,10 +12,12 @@
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
+const sourceAst = require("./lib/source-ast");
 const inspector = require("inspector");
 const { readSource: _lmReadSource } = sourcePaths;
 const glbatch = require('./glbatch.js');
 const src = _lmReadSource('ogario/ogario.v4.js');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 const F = glbatch.rendererFactory(src);
 let failed = 0;
 function check(ok, what) { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok)
@@ -90,19 +92,8 @@ const memoOk = (() => {
 //        the family with the same fallbacks, so a webfont still loading or a glyph it lacks (emoji,
 //        CJK) falls back to the same font in both renderers
 function labelFontsCheck() {
-    const cut = (at) => {
-        if (at < 0)
-            return '';
-        for (let k = src.indexOf('{', at), d = 0; k < src.length; k++) {
-            if (src[k] === '{')
-                d++;
-            else if (src[k] === '}' && !--d)
-                return src.slice(at, k + 1);
-        }
-        return '';
-    };
-    const Txt = new Function('document', 'window', cut(src.indexOf('function irenderfromagario()')) + '\n' +
-        cut(src.indexOf('\nfunction lmLabelFamily(') + 1 || -1) + '\nreturn irenderfromagario;')({}, {});
+    const Txt = new Function('document', 'window', srcAst.symbol('irenderfromagario') + '\n' +
+        (src.includes('function lmLabelFamily(') ? srcAst.symbol('lmLabelFamily') : '') + '\nreturn irenderfromagario;')({}, {});
     const c2dFont = (family, weight, px) => {
         const t = new Txt();
         t.setDrawing('#ffffff', family, weight, false, 0, '#000000');
@@ -335,17 +326,6 @@ stagedLabelsCheck();
 //        ratio change, a new custom value (merge timer, chat line), its baseline mode or a font
 //        revision (window._lmFontRev, #74 PX-70) repaints it
 function labelRasterCheck() {
-    const cut = (at) => {
-        if (at < 0)
-            return '';
-        for (let k = src.indexOf('{', at), d = 0; k < src.length; k++) {
-            if (src[k] === '{')
-                d++;
-            else if (src[k] === '}' && !--d)
-                return src.slice(at, k + 1);
-        }
-        return '';
-    };
     const win = { LM_DPR: 1 };
     const fills = [];
     let fault = '', measured = 0, glyph = 6;
@@ -360,8 +340,8 @@ function labelRasterCheck() {
             throw Error('injected fill'); fills.push([String(t), y]); }
     };
     const cv = { width: 300, height: 150, getContext: () => ctx };
-    const Txt = new Function('document', 'window', cut(src.indexOf('function irenderfromagario()')) + '\n' +
-        cut(src.indexOf('\nfunction lmLabelFamily(') + 1 || -1) + '\nreturn irenderfromagario;')({ createElement: () => cv }, win);
+    const Txt = new Function('document', 'window', srcAst.symbol('irenderfromagario') + '\n' +
+        (src.includes('function lmLabelFamily(') ? srcAst.symbol('lmLabelFamily') : '') + '\nreturn irenderfromagario;')({ createElement: () => cv }, win);
     const last = () => fills[fills.length - 1] || ['', 0];
     const label = new Txt();
     label.stroke = true;

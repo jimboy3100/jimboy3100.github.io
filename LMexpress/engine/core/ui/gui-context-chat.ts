@@ -43,24 +43,34 @@ function setGUIEvents() {
        click (Stop instead) and a Start already waiting for the connection is not repeated. */
     function botsStart() {
         var cb = window.connectionBots
-        /** @param {string} html */
-        var refuse = function (html: string) {
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + html)
+        var _lmRawT = function (key: string, en: string, vars?: unknown[]): string {
+            var s = (window.lmT && window.lmT(key, vars)) || ''
+            if (!s || s === key) {
+                s = en
+                if (vars) {
+                    for (var vi = 0; vi < vars.length; vi++) s = s.replace('{' + vi + '}', String(vars[vi]))
+                }
+            }
+            return String(s)
+        }
+        /** @param {string} msg */
+        var refuse = function (msg: string) {
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(msg))
             cb.buttons(false)
         }
         if (window.userBots.startedBots && !cb.stopping() || window.userBots.startSent) {
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brBotsRunning', 'Bots already running'))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game2.brBotsRunning', 'Bots already running'))
             return
         }
         if (cb.pending === 'start') return
-        if (!legendmod.ws || !window.EnvConfig.configVersion || !window.master.clientVersion) return refuse(_lmTH('game2.brNoGameServer', 'Not connected to game server'))
+        if (!legendmod.ws || !window.EnvConfig.configVersion || !window.master.clientVersion) return refuse(_lmRawT('game2.brNoGameServer', 'Not connected to game server'))
         /* The bots join agar.io game servers only (they need its connection key); every agar.io mode. */
-        if (!legendmod.integrity) return refuse(_lmTH('game1.bots.agarOnly', 'The bots work on agar.io servers only.'))
+        if (!legendmod.integrity) return refuse(_lmRawT('game1.bots.agarOnly', 'The bots work on agar.io servers only.'))
         if (!window.bots.amount) return refuse(lmT('game2.botsAmount'))
         /* players + bots + 1 (the player) stay at most 180 (the whole agar.io leaderboard is every player) */
         var _lmBotsTotal = (legendmod.leaderboard && legendmod.leaderboard.length) || 0
         var _lmBotsRoom = window._lmBotsServerMax - _lmBotsTotal - 1
-        if (_lmBotsRoom < 1) return refuse(_lmTH('pkg.bots.serverFull', 'This server has {0} players: bots are added only while players, bots and you stay at most {1}.').replace('{0}', _lmBotsTotal).replace('{1}', window._lmBotsServerMax))
+        if (_lmBotsRoom < 1) return refuse(_lmRawT('pkg.bots.serverFull', 'This server has {0} players: bots are added only while players, bots and you stay at most {1}.', [_lmBotsTotal, window._lmBotsServerMax]))
         if (typeof window._brResetFill === 'function') window._brResetFill()
         cb.buttons(true)
         /* the previous bots are still stopping: start when they have (message 2) */
@@ -156,7 +166,7 @@ function setGUIEvents() {
         var br = legendmod.battleRoyale
         if (window._brFilling && br.started) {
             /* the battle has begun (177): the bots of the fill leave; during the countdown (176) they stay so it is not cancelled */
-            toastr.success('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brGameStarted', 'BR game started!'))
+            toastr.success('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game2.brGameStarted', 'BR game started!'))
             brStopFilling()
         }
         var status = document.getElementById('brLobbyStatus')
@@ -204,30 +214,30 @@ function setGUIEvents() {
         var cb = window.connectionBots
         if (cb.pending === 'fill') return
         if (legendmod.gameMode !== ':battleroyale') {
-            toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brModeRequired', 'Battle Royale mode required'))
+            toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game2.brModeRequired', 'Battle Royale mode required'))
             return
         }
         if (!legendmod.integrity) {
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game1.bots.agarOnly', 'The bots work on agar.io servers only.'))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game1.bots.agarOnly', 'The bots work on agar.io servers only.'))
             return
         }
         if (!legendmod.ws || !window.EnvConfig.configVersion || !window.master.clientVersion) {
-            toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brNoGameServer', 'Not connected to game server'))
+            toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game2.brNoGameServer', 'Not connected to game server'))
             return
         }
         if (window.userBots.startedBots && !cb.stopping() || window.userBots.startSent || cb.pending === 'start') {
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brBotsRunning', 'Bots already running'))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game2.brBotsRunning', 'Bots already running'))
             return
         }
 
         var br = legendmod.battleRoyale
         // Only while the lobby waits: not during the countdown (176) or the battle (177)
         if (br.started || br.countdown) {
-            toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brNotWaiting', 'Lobby is not in waiting state'))
+            toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game2.brNotWaiting', 'Lobby is not in waiting state'))
             return
         }
         if (!br.players) {
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brWaitingData', 'Waiting for lobby data…'))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game2.brWaitingData', 'Waiting for lobby data…'))
             return
         }
         // Lobby size: the fewest players a countdown started with here (learned), else 15
@@ -236,24 +246,24 @@ function setGUIEvents() {
         try { var _lmBrL = parseInt(/** @type {string} parseInt(null) is NaN: no value */ ((localStorage.getItem('lmBrStartPlayers')) as string), 10); if (_lmBrL >= 2 && _lmBrL <= 200) brRequired = _lmBrL } catch (e) { }
         var needed = brRequired - currentPlayers
         if (needed <= 0) {
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brLobbyFull', 'Lobby already has {0} players').replace('{0}', currentPlayers))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmTH('game2.brLobbyFull', 'Lobby already has {0} players')).replace('{0}', _lmG1e(String(currentPlayers))))
             return
         }
         /* players + bots + 1 (the player) stay at most 180 */
         needed = Math.min(needed, window._lmBotsServerMax - currentPlayers - 1)
         if (needed < 1) {
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brLobbyFull', 'Lobby already has {0} players').replace('{0}', currentPlayers))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmTH('game2.brLobbyFull', 'Lobby already has {0} players')).replace('{0}', _lmG1e(String(currentPlayers))))
             return
         }
         /* the previous bots are still stopping (Stop fill, the battle began, a server switch):
            the bot core would drop this start, so it fills when they have stopped (message 2) */
         if (cb.stopping()) {
             cb.pending = 'fill'
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game1.bots.stopping'))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + lmT('game1.bots.stopping'))
             return
         }
         if (!cb.ensure('fill')) {
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brConnecting', 'Connecting to bot server…'))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game2.brConnecting', 'Connecting to bot server…'))
             return
         }
         /* This session only: the user's own bot amount setting is not changed. */
@@ -275,7 +285,7 @@ function setGUIEvents() {
         _lmPublishBotsPresence()
         document.getElementById('brFillLobby').style.display = 'none'
         document.getElementById('brStopFill').style.display = ''
-        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brFilling', 'Filling BR lobby with {0} bots…').replace('{0}', /** @type {unknown} replace() makes the count a string */ ((needed) as unknown as string)))
+        toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmTH('game2.brFilling', 'Filling BR lobby with {0} bots…')).replace('{0}', _lmG1e(String(needed))))
 
         /* No watcher timer: the fill stops when the battle begins or the mode changes (brUpdateSection,
            run by the lobby packets and the server switch) and when the bot connection closes (onclose). */

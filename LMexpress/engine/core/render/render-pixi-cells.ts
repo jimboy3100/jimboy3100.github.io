@@ -1,6 +1,6 @@
 /* PixiJS cell renderer: fixed and jelly geometry, ordered runs, replay filters and raster slots. Shared packing with WebGL. */
 (function () {
-    var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
+    var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {
         _lmPixiLargeSpecialName(name: string): LmLargeSpecialName | undefined {

@@ -4,9 +4,6 @@
   "LMexpress/LMexpress.html": {
    "handler": 4
   },
-  "Lc/Lc.html": {
-   "handler": 4
-  },
   "nicks/index.html": {
    "handler": 2
   },
@@ -15,13 +12,6 @@
   },
   "play.html": {
    "handler": 6
-  },
-  "skinrotator.html": {
-   "handler": 2,
-   "script-url": 2
-  },
-  "themes/index.html": {
-   "handler": 1
   }
  }
 }

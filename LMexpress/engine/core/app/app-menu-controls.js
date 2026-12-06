@@ -12,7 +12,7 @@
     window._lmMergeDescriptors(application, {
         /* ─── §4.7 UI Builder ─── */
         addOption(id, name, text, checked) {
-            $(id).append('<label><input type=\"checkbox\" id=\"' + name + '\" class=\"js-switch\"> ' + text + '</label>');
+            $(id).append('<label><input type=\"checkbox\" id=\"' + this.escapeHTML(name) + '\" class=\"js-switch\"> ' + this.escapeHTML(text) + '</label>');
             $('#' + name).prop('checked', checked);
         },
         /* A label, or its English text when the language has none (Polish showed "undefined"). */
@@ -23,11 +23,11 @@
          * the probes and the modules use to find it. */
         addOptions(options, section, head) {
             if (options) {
-                $('#og-options').append('<div class=\"options-box ' + section + '\"><h5 class=\"menu-main-color\" data-lm-key=\"' + (head || section) + '\">' + this._lmMenuText(head || section) + '</h5></div>');
+                $('#og-options').append('<div class=\"options-box ' + this.escapeHTML(section) + '\"><h5 class=\"menu-main-color\" data-lm-key=\"' + this.escapeHTML(head || section) + '\">' + this.escapeHTML(this._lmMenuText(head || section)) + '</h5></div>');
                 for (var i = 0; i < options.length; i++) {
                     var option = options[i];
                     if (defaultmapsettings.hasOwnProperty(option)) {
-                        $('.' + section).append('<label data-lm-key=\"' + option + '\">' + this._lmMenuText(option) + ' <input type=\"checkbox\" class=\"js-switch\" id=\"' + option + '\"></label>');
+                        $('.' + section).append('<label data-lm-key=\"' + this.escapeHTML(option) + '\">' + this.escapeHTML(this._lmMenuText(option)) + ' <input type=\"checkbox\" class=\"js-switch\" id=\"' + this.escapeHTML(option) + '\"></label>');
                         $('#' + option).prop('checked', /** @type {LmSettingsByName} */ (defaultmapsettings)[option]);
                     }
                 }
@@ -37,7 +37,7 @@
         addOptionTo(section, option) {
             if (!defaultmapsettings.hasOwnProperty(option))
                 return;
-            $(section).append('<label data-lm-key=\"' + option + '\">' + this._lmMenuText(option) + ' <input type=\"checkbox\" class=\"js-switch\" id=\"' + option + '\"></label>');
+            $(section).append('<label data-lm-key=\"' + this.escapeHTML(option) + '\">' + this.escapeHTML(this._lmMenuText(option)) + ' <input type=\"checkbox\" class=\"js-switch\" id=\"' + this.escapeHTML(option) + '\"></label>');
             $('#' + option).prop('checked', /** @type {LmSettingsByName} */ (defaultmapsettings)[option]);
         },
         /* The gamepad in the Hotkeys window, above the keys: every input
@@ -87,7 +87,7 @@
             }
         },
         addInputBox(id, name, holder, callback) {
-            $(id).append('<div class=\"input-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><input id=\"' + name + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
+            $(id).append('<div class=\"input-box\"><span class=\"title-box\">' + this.escapeHTML(textLanguage[name]) + '</span><input id=\"' + this.escapeHTML(name) + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
             /* Set the value as a property: imported settings must not be parsed as HTML. */
             $('#' + name).val(defaultmapsettings[name] == null ? '' : String(defaultmapsettings[name]));
             var app = this;
@@ -148,7 +148,7 @@
                 max = _lmRule[1];
                 step = _lmRule[2] > 0 ? _lmRule[2] : 'any';
             }
-            $(id).append('<div class=\"slider-box\"><div class=\"box-label\"><span class=\"value-label\" data-lm-key=\"' + name + '\">' + textLanguage[name] + ': </span><span id=\"' + name + '-value\" class=\"value\"></span></div><input id=\"' + name + '-slider\" type=\"range\" min=\"' + min + '\" max=\"' + max + '\" step=\"' + step + '\"></div>');
+            $(id).append('<div class=\"slider-box\"><div class=\"box-label\"><span class=\"value-label\" data-lm-key=\"' + this.escapeHTML(name) + '\">' + this.escapeHTML(textLanguage[name]) + ': </span><span id=\"' + this.escapeHTML(name) + '-value\" class=\"value\"></span></div><input id=\"' + this.escapeHTML(name) + '-slider\" type=\"range\" min=\"' + Number(min) + '\" max=\"' + Number(max) + '\" step=\"' + (step === 'any' ? 'any' : Number(step)) + '\"></div>');
             var app = this;
             /* The slider's range is the setting's valid range: a stored or imported value outside
              * it (animation delay -10, gamepad dead zone 4) or between its steps is brought onto

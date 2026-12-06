@@ -72,6 +72,10 @@ if (Express != _0xbccd[0]) {
                 var _0x897ex4 = $(_0xbccd[9])[_0xbccd[8]]();
                 var _0x897ex5 = $(_0xbccd[10])[_0xbccd[8]]();
                 var _0x897ex6 = window;
+                var _escMap: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
+                function esc(s: unknown): string {
+                    return String(s == null ? '' : s).replace(/[&<>"'`]/g, function (c) { return _escMap[c]; });
+                }
                 var _0x897ex7 = {
                     "\x6E\x61\x6D\x65": _0xbccd[11], "\x6C\x6F\x67": function (_0x897ex8: string) {
                         if (($(_0xbccd[14])[_0xbccd[13]](_0xbccd[12]) == false)) {
@@ -79,16 +83,16 @@ if (Express != _0xbccd[0]) {
                                 if (~_0x897ex8[_0xbccd[16]](_0xbccd[17])) {
                                 }
                                 else {
-                                    toastr[_0xbccd[22]](_0xbccd[18] + this[_0xbccd[19]] + _0xbccd[20] + _0x897ex8 + _0xbccd[21]);
+                                    toastr[_0xbccd[22]]('<div class="toast-message"><span class="message-nick">' + esc(this[_0xbccd[19]]) + ': </span><span class="message-text">' + esc(_0x897ex8) + '</span><a href="#" data-user-id="agar tool" class="mute-user ogicon-user-minus"></a> </div>');
                                 }
                             }
                             else {
                                 if (~_0x897ex8[_0xbccd[16]](_0xbccd[23])) {
-                                    toastr[_0xbccd[24]](_0xbccd[18] + this[_0xbccd[19]] + _0xbccd[20] + _0x897ex8 + _0xbccd[21]);
+                                    toastr[_0xbccd[24]]('<div class="toast-message"><span class="message-nick">' + esc(this[_0xbccd[19]]) + ': </span><span class="message-text">' + esc(_0x897ex8) + '</span><a href="#" data-user-id="agar tool" class="mute-user ogicon-user-minus"></a> </div>');
                                 }
                                 else {
                                     if (~_0x897ex8[_0xbccd[16]](_0xbccd[25])) {
-                                        toastr[_0xbccd[24]](_0xbccd[18] + this[_0xbccd[19]] + _0xbccd[20] + _0x897ex8 + _0xbccd[21]);
+                                        toastr[_0xbccd[24]]('<div class="toast-message"><span class="message-nick">' + esc(this[_0xbccd[19]]) + ': </span><span class="message-text">' + esc(_0x897ex8) + '</span><a href="#" data-user-id="agar tool" class="mute-user ogicon-user-minus"></a> </div>');
                                     }
                                     else {
                                         if (~_0x897ex8[_0xbccd[16]](_0xbccd[26])) {
@@ -96,10 +100,10 @@ if (Express != _0xbccd[0]) {
                                         else {
                                             if (~_0x897ex8[_0xbccd[16]](_0xbccd[27])) {
                                                 _0x897ex8[_0xbccd[28]](1);
-                                                toastr[_0xbccd[24]](_0xbccd[18] + this[_0xbccd[19]] + _0xbccd[20] + _0x897ex8 + _0xbccd[21]);
+                                                toastr[_0xbccd[24]]('<div class="toast-message"><span class="message-nick">' + esc(this[_0xbccd[19]]) + ': </span><span class="message-text">' + esc(_0x897ex8) + '</span><a href="#" data-user-id="agar tool" class="mute-user ogicon-user-minus"></a> </div>');
                                             }
                                             else {
-                                                toastr[_0xbccd[22]](_0xbccd[18] + this[_0xbccd[19]] + _0xbccd[20] + _0x897ex8 + _0xbccd[21]);
+                                                toastr[_0xbccd[22]]('<div class="toast-message"><span class="message-nick">' + esc(this[_0xbccd[19]]) + ': </span><span class="message-text">' + esc(_0x897ex8) + '</span><a href="#" data-user-id="agar tool" class="mute-user ogicon-user-minus"></a> </div>');
                                             }
                                         }
                                     }

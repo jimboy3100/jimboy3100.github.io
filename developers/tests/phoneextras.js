@@ -236,6 +236,11 @@ check('no multibox: a death stops it as before', stops === 4, stops);
     const mctx = {
         Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, parseFloat, parseInt, isNaN, isFinite,
         console,
+        Element: Object,
+        Node: Object,
+        mmNeed(v) { if (v == null)
+            throw new TypeError('need'); return v; },
+        mmAsType(node, type) { return typeof type === 'function' && node instanceof type ? node : null; },
         navigator: { vibrate() { } },
         lmMbSlotColor: null,
         lmMbStatus: null,

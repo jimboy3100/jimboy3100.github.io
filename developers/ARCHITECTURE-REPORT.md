@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 187 | 124,386 | 9 | 32 | 4,798 |
+| now | 187 | 124,439 | 9 | 32 | 4,798 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now; a renamed file
 under its current path, from the rename records of `developers/audit/manifest.json`):
@@ -44,7 +44,7 @@ under its current path, from the rename records of `developers/audit/manifest.js
 | `core/agar-config/config-evaluators.js` | 3,688 | 1,135 |
 | `core/multibox/mb-food-dedup.js` | 3,587 | 132 |
 | `core/agar-config/config-economy.js` | 3,245 | 398 |
-| `core/agar-config/agar-actions.js` | 3,203 | 2,031 |
+| `core/agar-config/agar-actions.js` | 3,203 | 2,030 |
 | `core/agar-config/config-index.js` | 3,122 | 555 |
 | `core/render/render-el-map.js` | 2,983 | 2,992 |
 | `core/render/render-pixi-glsl.js` (renamed) | 2,980 | 1,484 |
@@ -54,7 +54,7 @@ under its current path, from the rename records of `developers/audit/manifest.js
 | `core/app/app-skins.js` | 2,536 | 1,029 |
 | `core/settings/theme-presets.js` | 2,425 | 1,206 |
 | `core/app/app-core.js` | 2,422 | 150 |
-| `core/app/app-chat-upload.js` | 2,351 | 522 |
+| `core/app/app-chat-upload.js` | 2,351 | 524 |
 
 Files above 2,000 lines today:
 
@@ -68,7 +68,7 @@ Files above 2,000 lines today:
 | `core/render/render-pixi-cell-pack.ts` (renamed) | 2,552 | 4,328 |
 | `core/world/packet-dispatcher.ts` | 2,474 | 4,644 |
 | `core/world/cell-model.ts` | 2,183 | 3,906 |
-| `core/agar-config/agar-actions.ts` | 2,031 | 3,203 |
+| `core/agar-config/agar-actions.ts` | 2,030 | 3,203 |
 <!-- /architecture-inventory:sizes -->
 
 Reading: the acceptance asked for a meaningful reduction of the 24 engine files above 2,000 lines,
@@ -85,7 +85,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (214 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 309 files scanned, 2043 globals defined, 859 load-time needs): 1082 load-time edges
+From `node developers/tests/loadorder.js --report` (214 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 309 files scanned, 2043 globals defined, 873 load-time needs): 851 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
@@ -93,16 +93,16 @@ From `node developers/tests/loadorder.js --report` (214 play.html scripts, 47 LM
 | `LMexpress.js` | `modules/boot` 8, `modules/utils` 1 |
 | `engine/core/account` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/agar-config` | `engine/master` 1 |
-| `engine/core/app` | `engine/core/render` 165, `engine/core/boot` 34, `engine/core/settings` 14 |
-| `engine/core/boot` | `engine/core/render` 14, `engine/core/settings` 1 |
+| `engine/core/app` | `engine/core/render` 126, `engine/core/boot` 34, `engine/core/settings` 14 |
+| `engine/core/boot` | `engine/core/render` 9, `engine/core/settings` 1 |
 | `engine/core/economy` | `engine/core/render` 27, `engine/core/boot` 3, `engine/core/settings` 3 |
-| `engine/core/input` | `engine/core/render` 14, `engine/core/boot` 2, `engine/core/settings` 1 |
+| `engine/core/input` | `engine/core/render` 9, `engine/core/boot` 2, `engine/core/settings` 1 |
 | `engine/core/protocols` | `engine/core/boot` 2 |
 | `engine/core/render` | `engine/core/boot` 27, `engine/core/settings` 6 |
-| `engine/core/settings` | `engine/core/render` 14, `engine/core/boot` 1 |
+| `engine/core/settings` | `engine/core/boot` 1 |
 | `engine/core/spectator` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/ui` | `engine/core/render` 9, `engine/core/boot` 1, `engine/core/settings` 1 |
-| `engine/core/world` | `engine/core/render` 346, `engine/core/boot` 34, `engine/core/settings` 34 |
+| `engine/core/world` | `engine/core/render` 306, `engine/core/boot` 34, `engine/core/settings` 34 |
 | `modules/admin` | `modules/utils` 1 |
 | `modules/chat` | `modules/utils` 2 |
 | `modules/economy` | `modules/utils` 7, `modules/theme` 5, `modules/i18n` 2 |

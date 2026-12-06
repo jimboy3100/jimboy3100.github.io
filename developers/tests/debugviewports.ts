@@ -34,6 +34,7 @@ import testHelpers = require('./lib/test-helpers');
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
+import sourceAst = require('./lib/source-ast');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { braceBlock } = testHelpers;
@@ -299,18 +300,16 @@ const spectMethods: Array<[string, string | null]> = [
 ].map((m) => [m, block(m, 0, spectSrc)]);
 /* the tile renewal's constants and group health (Spect.LM_TILE_RENEW_MS ... Spect._lmTileGroup), after the class */
 const grp0 = spectSrc.indexOf('/* Full Map tile renewal (Spect._lmTileTick'), grp1 = spectSrc.indexOf('window.sendAction', grp0);
-/* a part of an owner file of the Spect unit (#80: engine/spect/*.js): from a to b ('' the end), null when gone */
-const cut = (text: string, a: string, b: string): string | null => {
-    const i = text.indexOf(a), j = b ? text.indexOf(b, i) : text.length;
-    return i >= 0 && j > i ? text.slice(i, j) + '\n' : null;
-};
 const unitSrc = (f: string): string => _lmReadSource('LMexpress/engine/spect/' + f).replace(/\r\n/g, '\n');
 /* the coordinate contract (lmRawToWorld ... lmXfInv, engine/spect/coords.js), which those methods use */
-const xfSrc = cut(unitSrc('coords.js'), 'var LM_WORLD_SIZE', '');
+const xfSrc = sourceAst.symbols(unitSrc('coords.js'), 'coords.js').through('LM_WORLD_SIZE', 'lmXfInv');
 /* the server view estimate and the planner (engine/spect/viewport-plan.js), the scratch arrays and the tile
  * constants of spect.js and the plan cache lmFullMapTilePlan (engine/spect/factories.js) */
-const headParts = [cut(unitSrc('viewport-plan.js'), 'var LM_VIEW_BASE_W', ''), cut(spectSrc, '/* scratch of Spect._lmServerViewWorld', '\nif (!window.spects)'),
-    cut(unitSrc('factories.js'), '/** @returns {LmFullMapPlan | null} */', '/** @param {number} index')];
+const headParts = [
+    sourceAst.symbols(unitSrc('viewport-plan.js'), 'viewport-plan.js').through('LM_VIEW_BASE_W', 'window.lmFullMapPlan'),
+    sourceAst.symbols(spectSrc, 'spect.js').through('_lmSvSize', 'LM_MB_RESET_MS'),
+    sourceAst.symbols(unitSrc('factories.js'), 'factories.js').symbol('lmFullMapTilePlan')
+];
 const headSrc = headParts.every((p) => p) ? headParts.join('') : null;
 const dv = block('        drawViewport: function (ctx, text');
 /* the per-connection observation index (lmObsTrack, lmObsOfSource) the test pellets are tracked in */

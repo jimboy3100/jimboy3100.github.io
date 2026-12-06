@@ -16,8 +16,6 @@ const root = path.join(__dirname, '..', '..');
 const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 /* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
 const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
-const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0)
-    throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
     fail++; };
@@ -47,7 +45,7 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
 }
 /* 2. the card HTML: Share and Download buttons in the header, the invite line, and their wiring */
 {
-    const card = cut("'<div id=\"lm-go-share\"", "/* Dismiss helper */");
+    const card = mainAst.symbol('showSessionStats/html');
     check('card: Share (lm-go-share) and Download match card (lm-go-dlcard) buttons with their tooltips', /id="lm-go-share" data-i18n-title="shareStats"/.test(card) && /id="lm-go-dlcard" data-i18n-title="game2.downloadCard"/.test(card));
     check('card: the invite link line (lm-go-reflink, lm-go-refurl) with its Copy label', /id="lm-go-reflink"/.test(card) && /id="lm-go-refurl"/.test(card) && /data-i18n="game2.copy"/.test(card));
     const wire = mainAst.span('shareBtn', 'if(this._gameOverDismissTimer)');
@@ -55,11 +53,11 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
 }
 /* 3. the invite link: https://www.legendmod.ml/?ref=<nick>, the nick cleaned to letters, digits, _ and - */
 {
-    const src = cut('            /* Referral / invite link: populate and wire up */', '                refLinkEl.addEventListener(');
-    const els = { 'lm-go-reflink': {}, 'lm-go-refurl': { value: '' } };
+    const src = mainAst.through('refLinkEl', 'if(refLinkEl&&refUrlEl)');
+    const els = { 'lm-go-reflink': { addEventListener() { } }, 'lm-go-refurl': { value: '' } };
     const run = (nick) => {
         const c = vm.createContext({ document: { getElementById: (id) => els[id] }, $: () => ({ val: () => nick }), String, Math });
-        vm.runInContext(src + '}', c); /* the cut ends inside "if (refLinkEl && refUrlEl) {" */
+        vm.runInContext(src, c);
         return els['lm-go-refurl'].value || '';
     };
     check('invite link from the nick', run(' Ab<c>_d-1 ') === 'https://www.legendmod.ml/?ref=Abc_d-1');

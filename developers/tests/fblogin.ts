@@ -118,6 +118,7 @@ function page(opts: { fb: 'before' | 'none'; stored?: Record<string, unknown>; h
         consoleMsgLMMaster: '[Master]',
         _lmMT: (k: string, en: string) => k + ':' + en,
         _lmMTag: () => '',
+        _lmG1e: (v: unknown) => String(v == null ? '' : v),
         _lmRememberMonitorProfile() { }, _lmRefreshMonitorProfile() { }, _lmSetProfileName() { },
         setLevelProgressBar() { }, potionsLogout() { }, fancyCount2: (t: string) => t.length,
         core: { sendFbToken: (t: string) => { sent.push(t); }, sendGplusToken() { } },

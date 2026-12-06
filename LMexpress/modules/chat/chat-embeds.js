@@ -18,7 +18,7 @@
     var LM = window.LM = window.LM || {};
     LM.chat = LM.chat || {};
     var xT = window._lmxT || String;
-    var xE = window._lmxE || String;
+    var _lmxE = window._lmxE || String;
     /** @param {unknown} s */
     var esc = function (s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
     /** @param {string} url */
@@ -103,15 +103,11 @@
      *  @param {string} MSGCOMMANDS @param {string} MSGNICK
      *  @param {{ length: number, remove(): unknown } | null | undefined} MSGEL the line's jQuery element (jQuery is untyped) @param {boolean} [trusted] */
     function MsgCommands1(MSGCOMMANDS, MSGNICK, MSGEL, trusted) {
-        MSGNICK = esc(MSGNICK);
         function _lmRemoveCmdMsg() {
             if (MSGEL && MSGEL.length)
                 MSGEL.remove();
         }
         var toastOpts = { timeOut: 20000, extendedTimeOut: 20000 };
-        var noBtn = /** @param {string} cls */ function (cls) {
-            return '<br><button class="btn btn-sm btn-warning btn-spectate ' + cls + '" style="width: 100%;margin-top: -10px;">' + window.Premadeletter25 + '</button>';
-        };
         /* below: split() returns at least one part, so pop() is a string */
         if (MSGCOMMANDS.includes('[url]')) {
             MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[url]').pop()).split('[/url]')[0];
@@ -121,21 +117,20 @@
                 return;
             if ($('#nick').val().includes('url') == false)
                 _lmRemoveCmdMsg();
-            var tUrl = toastr.warning(window.Premadeletter22 + ' ' + MSGNICK + ' ' + window.Premadeletter63 +
+            var tUrl = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + esc(window.Premadeletter63) +
                 ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
-                ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
-                noBtn('btn-nodo-hideall'), '', toastOpts).css('width', '250px');
+                ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '250px');
             bindAcceptance(tUrl, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
         }
         else if (MSGCOMMANDS.includes('[tag]') && MSGCOMMANDS.includes('[/tag]')) {
             if ($('#nick').val().includes('tag') == false)
                 _lmRemoveCmdMsg();
             MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[tag]').pop()).split('[/tag]')[0];
-            var tagVerb = MSGCOMMANDS != '' ? xE('pack.wantsYouToUse') : xE('pack.wantsYouToRemove');
-            var tTag = toastr.warning(window.Premadeletter22 + ' ' + MSGNICK + ' ' + tagVerb +
+            var tTag = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + (MSGCOMMANDS != '' ? _lmxE('pack.wantsYouToUse') : _lmxE('pack.wantsYouToRemove')) +
                 ': <i id="visiturl"><font color="blue">' + esc(MSGCOMMANDS) + '</font></i></br>' +
-                ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
-                noBtn('btn-nodo-hideall'), '', toastOpts).css('width', '250px');
+                ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '250px');
             bindAcceptance(tTag, '#acceptURL', function () {
                 $('#clantag').val(MSGCOMMANDS);
                 $('#clantag').css('background-color', '#ff6347');
@@ -157,10 +152,10 @@
                 (/^[A-Za-z0-9_-]{6,64}$/.test(String(yutList || '')) ? '&list=' + yutList : '');
             if ($('#nick').val().includes('yut') == false)
                 _lmRemoveCmdMsg();
-            var tYut = toastr.warning(window.Premadeletter22 + ' ' + MSGNICK + ' ' + window.Premadeletter63 +
+            var tYut = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + esc(window.Premadeletter63) +
                 ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
-                ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
-                noBtn('btn-nodo-hideall'), '', toastOpts).css('width', '250px');
+                ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '250px');
             bindAcceptance(tYut, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
         }
         else if (MSGCOMMANDS.includes('[discord]')) {
@@ -173,10 +168,10 @@
                 if ($('#nick').val().includes('discord') == false)
                     _lmRemoveCmdMsg();
                 var tDc = toastr.warning('<img src="https://www.legendmod.ml/LMexpress/assets/icons/icondiscord.png" style="float:left;width:100px;height:100px;">' +
-                    window.Premadeletter22 + ' ' + MSGNICK + ' ' + window.Premadeletter66 +
+                    esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + esc(window.Premadeletter66) +
                     ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
-                    ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
-                    noBtn('btn-nodo-hideall'), '', toastOpts).css('width', '300px');
+                    ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+                    '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '300px');
                 bindAcceptance(tDc, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
             }
         }
@@ -231,7 +226,7 @@
                     window._lmHelloNick = originalNick;
                     clearTimeout(window._lmHelloT);
                     $('#nick').val('Hello Team'); /* the command's nick (protocol value, not a text) */
-                    toastr.info(window.Premadeletter22 + ' ' + esc(window.playerMsg) + ': ' + esc($('#nick').val()));
+                    toastr.info(esc(window.Premadeletter22) + ' ' + esc(window.playerMsg) + ': ' + esc($('#nick').val()));
                     $('#helloContainer').show();
                     var helloContext = actionContext();
                     if (typeof window.newsubmit === 'function')
@@ -252,9 +247,9 @@
                 }
             }
             else if (window.commandMsg == 'HideAll') {
-                var tHide = toastr.warning(window.Premadeletter22 + ' ' + esc(window.playerMsg) + ' ' + window.Premadeletter23 +
-                    '</br> <button class="btn btn-sm btn-primary btn-play btn-do-hideall" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
-                    '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + window.Premadeletter25 + '</button>', '', toastOpts).css('width', '210px');
+                var tHide = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(window.playerMsg) + ' ' + esc(window.Premadeletter23) +
+                    '</br> <button class="btn btn-sm btn-primary btn-play btn-do-hideall" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+                    '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '210px');
                 bindAcceptance(tHide, '.btn.btn-sm.btn-primary.btn-play.btn-do-hideall', function () {
                     /* Hide all toggles: pressed already (HUD hidden), a click would show the HUD again */
                     if ($('#HideAllBthn').attr('aria-pressed') !== 'true')
@@ -263,9 +258,9 @@
             }
             else if (window.commandMsg == 'NamePerm') {
                 var permPlayer = window.playerMsg;
-                var tName = toastr.warning(window.Premadeletter22 + ' ' + esc(permPlayer) + ' ' + window.Premadeletter26 + ': ' + esc(permPlayer) +
-                    ' </br> <button class="btn btn-sm btn-primary btn-play btn-do-NamePerm" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
-                    '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-NamePerm" style="width: 100%;margin-top: 10px;">' + window.Premadeletter25 + '</button>', '', toastOpts).css('width', '210px');
+                var tName = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(permPlayer) + ' ' + esc(window.Premadeletter26) + ': ' + esc(permPlayer) +
+                    ' </br> <button class="btn btn-sm btn-primary btn-play btn-do-NamePerm" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+                    '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-NamePerm" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '210px');
                 bindAcceptance(tName, '.btn.btn-sm.btn-primary.btn-play.btn-do-NamePerm', function () {
                     $('#nick').val(permPlayer);
                     $('#helloContainer').show();
@@ -274,9 +269,9 @@
                 }, true);
             }
             else if (window.commandMsg == 'dTroll2') {
-                var tTroll = toastr.warning(window.Premadeletter22 + ' ' + esc(window.playerMsg) + ' ' + window.Premadeletter27 +
-                    '</br> <button class="btn btn-sm btn-primary btn-play btn-do-troll" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
-                    '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-troll" style="width: 100%;margin-top: 10px;">' + window.Premadeletter25 + '</button>', '', toastOpts).css('width', '210px');
+                var tTroll = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(window.playerMsg) + ' ' + esc(window.Premadeletter27) +
+                    '</br> <button class="btn btn-sm btn-primary btn-play btn-do-troll" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+                    '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-troll" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '210px');
                 bindAcceptance(tTroll, '.btn.btn-sm.btn-primary.btn-play.btn-do-troll', function () {
                     if (typeof window.settrolling === 'function')
                         window.settrolling();
@@ -295,9 +290,10 @@
             _lmRemoveCmdMsg();
             window.LegendClanSymbol = $('#nick').val();
             if (window.LegendClanSymbol.indexOf('℄') !== 0) {
-                var tRejoin = toastr.warning(xT('lmx.ex.asksReconnect', ['<b>' + MSGNICK + '</b>']) +
-                    '<br><button class="btn btn-sm btn-primary btn-lm-rejoin" style="margin-top: 10px;border-color: darkblue;">' + xE('lmx.ex.reconnect') + '</button>' +
-                    '<br><button class="btn btn-sm btn-warning btn-lm-norejoin" style="width: 100%;margin-top: 10px;">' + window.Premadeletter25 + '</button>', '', toastOpts).css('width', '210px');
+                var rejoinHtml = _lmxE('lmx.ex.asksReconnect', ['\u0001']).replace('\u0001', '<b>' + esc(MSGNICK) + '</b>') +
+                    '<br><button class="btn btn-sm btn-primary btn-lm-rejoin" style="margin-top: 10px;border-color: darkblue;">' + _lmxE('lmx.ex.reconnect') + '</button>' +
+                    '<br><button class="btn btn-sm btn-warning btn-lm-norejoin" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>';
+                var tRejoin = toastr.warning(rejoinHtml, '', toastOpts).css('width', '210px');
                 bindAcceptance(tRejoin, '.btn-lm-rejoin', function () { $('#server-join').click(); }, true);
             }
         }
@@ -325,7 +321,8 @@
                 window.targetingLeadX = parseFloat(window.targetingLeadclientX) - window.legendmod.mapOffsetX;
                 window.targetingLeadY = parseFloat(window.targetingLeadclientY) - window.legendmod.mapOffsetY;
                 window.legendmod.drawCommander2 = true;
-                toastr.warning(xT(item.key, ['<b>' + MSGNICK + '</b>', window.application.calculateMapSector(window.targetingLeadX, window.targetingLeadY, true)])).css('width', '210px');
+                var sector = window.application.calculateMapSector(window.targetingLeadX, window.targetingLeadY, true);
+                toastr.warning(_lmxE(item.key, ['\u0001', String(sector || '')]).replace('\u0001', '<b>' + esc(MSGNICK) + '</b>')).css('width', '210px');
                 break;
             }
         }
@@ -375,10 +372,10 @@
             MsgServCommandsreturner2(window.MSGCOMMANDS2a);
             window.MSGCOMMANDSA = '#' + window.MSGCOMMANDS2a.split('#').pop();
             var tParty = toastr.warning('<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
-                window.Premadeletter22 + ' ' + messageNick + ' ' + window.Premadeletter67 +
-                '<br>' + xE('lmx.ex.serverPartyMode') + ': ' + esc(String(window.MSGCOMMANDSA)) +
-                '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + window.Premadeletter24 + '</button><br>' +
-                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + window.Premadeletter25 + '</button></div>', '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
+                esc(window.Premadeletter22) + ' ' + esc(messageNick) + ' ' + esc(window.Premadeletter67) +
+                '<br>' + _lmxE('lmx.ex.serverPartyMode') + ': ' + esc(String(window.MSGCOMMANDSA)) +
+                '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
+                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>', '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
             _lmAcceptServer(tParty, String(window.MSGCOMMANDSA).replace(/^#/, ''), null, serverPass);
             return window.MSGCOMMANDS3;
         }
@@ -390,15 +387,15 @@
         var displayMode = serverMode || xT('lmx.ex.unknown');
         var displayPass = serverPass || xT('lmx.ex.noPasswordLoaded');
         var detailsHtml = '<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
-            window.Premadeletter22 + ' ' + messageNick + ' ' + window.Premadeletter67 +
-            '<br>' + xE('mhServer') + ': ' + esc(displayServer);
+            esc(window.Premadeletter22) + ' ' + esc(messageNick) + ' ' + esc(window.Premadeletter67) +
+            '<br>' + _lmxE('mhServer') + ': ' + esc(displayServer);
         if (serverRegion) {
-            detailsHtml += '<br>' + xE('roomMode') + ': ' + esc(displayMode) + '<br>' + xE('pack.region') + ': ' + esc(String(serverRegion));
+            detailsHtml += '<br>' + _lmxE('roomMode') + ': ' + esc(displayMode) + '<br>' + _lmxE('pack.region') + ': ' + esc(String(serverRegion));
         }
         detailsHtml +=
-            '<br>' + xE('roomPass') + ': ' + esc(String(displayPass)) +
-                '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + window.Premadeletter24 + '</button><br>' +
-                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + window.Premadeletter25 + '</button></div>';
+            '<br>' + _lmxE('roomPass') + ': ' + esc(String(displayPass)) +
+                '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
+                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>';
         var tServer = toastr.warning(detailsHtml, '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
         _lmAcceptServer(tServer, null, displayServer, serverPass);
         return window.MSGCOMMANDS3;

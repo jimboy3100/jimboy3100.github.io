@@ -194,7 +194,7 @@
 					$("#helloContainer").attr("data-logged-in", "1");
 					$("#login-google").attr("class", "menu-bar-button");
 					$("#login-facebook").attr("class", "menu-bar-button barf");
-					toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Facebook"]));
+					toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Facebook"])));
 				}
             } else {
                 if (!forMulti && f < 3 && !window.loggedIn && !window._lwReconnecting && !window._lwAuthRetrying) {
@@ -433,7 +433,7 @@
             $("#helloContainer").attr("data-logged-in", "1");
             $("#login-facebook").attr("class", "menu-bar-button");
             $("#login-google").attr("class", "menu-bar-button barf");
-            toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"]));
+            toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
             window.loggedIn = true;
         }
 
@@ -543,7 +543,7 @@
                             if (n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment())) &&
                                 !window.loggedIn && !pendingRefresh) {
                                 $("#helloContainer").attr("data-logged-in", "0");
-                                toastr.info(_lmMTag('server') + _lmMT("misc.login.googleAgain", "Click Google to sign in again."));
+                                toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
                             }
                         });
                     } catch (e) { }
@@ -696,7 +696,7 @@
 				//$(".progress-bar-striped").width("100%");
 				$("#login-facebook").attr("class", "menu-bar-button");
 				$("#login-google").attr("class", "menu-bar-button barf");
-				toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"]));
+				toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
 				window.loggedIn=true;
 			}
         }
@@ -787,7 +787,7 @@
          * for a burst of logout() calls. */
         if (!window._lmQuietLogout && !askedQuiet && !(Date.now() - (self._lmLogoutToastAt || 0) < 3000)) {
             self._lmLogoutToastAt = Date.now();
-            toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedOut", "Logged out!"));
+            toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedOut", "Logged out!")));
         }
 		potionsLogout();
         master.logout();

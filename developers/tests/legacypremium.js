@@ -11,6 +11,7 @@ const sourcePaths = require("./lib/source-paths");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, readLoaderModules } = sourcePaths;
 const repo = path.resolve(__dirname, '..', '..');
 function readBootJs(relJs, relTs) {
@@ -33,8 +34,9 @@ function check(name, ok, info) {
     if (!ok)
         fail++;
 }
-const cut = (src, start, end) => { const a = src.indexOf(start); const b = src.indexOf(end, a); return a < 0 || b < 0 ? '' : src.slice(a, b); };
-const src = cut(prem, 'function _lmLegacyPremiumCheck(ls) {', "window.proLicenceUID = localStorage.getItem('proLicenceUID');");
+const premAst = sourceAst.symbols(prem, 'premium.js');
+const binitAst = sourceAst.symbols(binit, 'init.js');
+const src = premAst.span('_lmLegacyPremiumCheck', 'window.proLicenceUID');
 check('check found, before the licence and timesopened are read (premium.js loads before boot-state.js)', src.length > 0 &&
     lmxModules.indexOf('boot/premium.js') !== -1 && lmxModules.indexOf('boot/premium.js') < lmxModules.indexOf('boot/boot-state.js') &&
     bstate.indexOf("readBootValue('timesopened')") >= 0);
@@ -77,8 +79,8 @@ ls = store({ timesopened: '9' });
 const ctxNoToast = run(ls, false);
 check('without toastr the licence is still given (toast waits)', ls.getItem('proLicenceUID') === 'permanent' && ctxNoToast.length === 0);
 /* the licence checks that clear licences leave "permanent" alone */
-const pu = cut(prem, 'function PremiumUsers() {', 'function PremiumUsersLMscore() {');
-const init = cut(binit, 'function initializeLM(modVersion) {', '/* by their agar.io text key too');
+const pu = premAst.symbol('PremiumUsers');
+const init = 'function initializeLM(modVersion) {\n' + binitAst.symbol("initializeLM/if(window.proLicenceUID&&String(window.proLicenceUID).includes('MegaFFA'))");
 function premiumRun(lic) {
     const m = store({ proLicenceUID: lic });
     const ctx = { window: { proLicenceUID: lic, agarioUID: 'u1' }, localStorage: m, console, toastr: { warning: () => ({ css: () => { } }) }, _lmxT: (k) => k,

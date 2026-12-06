@@ -21,19 +21,16 @@ const sourcePaths = require("./lib/source-paths");
 const testHelpers = require("./lib/test-helpers");
 const vm = require("vm");
 const hostHelpersMod = require("./lib/host-helpers");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { braceBlock } = testHelpers;
 const HOST = hostHelpersMod.hostHelpers();
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok)
     failed++; };
 const block = (start, from) => braceBlock(src, start, from);
-function between(a, b, from) {
-    const i = src.indexOf(a, from || 0);
-    const j = i < 0 ? -1 : src.indexOf(b, i + a.length);
-    return i < 0 || j < 0 ? null : src.slice(i, j + b.length);
-}
 const methods = ['        _lmBorderValid(', '        _lmOnServerBorder(', '        _lmServerBorderNow()', '        _lmReapplyServerBorder(',
     '        setMapOffset(left', '        handleMapEvent(eventType', '        _lmResetMapEvent() {', '        _lmMapEventElapsed() {',
     '        handleSubmessage(message) {', '        calMinMax() {', '        drawMapBorders(ctx, macros', '        _lmApplyFullBorder(', '        _lmFullBorderNow()',
@@ -47,9 +44,8 @@ const pktStart = src.indexOf('        handleMessage(data) {\n'), pktEnd = src.in
 const teams = block('function _lmElTeamsActive(');
 const resume = /if\s*\(LM\.isLegendWorld\)\s*LM\._lmReapplyServerBorder\('resume',\s*false\);/.test(src) ? "if (LM.isLegendWorld) LM._lmReapplyServerBorder('resume', false);" : null;
 /* both end where isLegendWorld is reset through its writer (world-state.js lmSetLegendWorld, STATE-7) */
-const connectReset = between('            this._connectSeq = (this._connectSeq || 0) + 1;', "lmSetLegendWorld(false, 'connect', LM);") ||
-    between('            this._connectSeq = /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) + 1);', "lmSetLegendWorld(false, 'connect', LM);");
-const closeReset = between("            /* the closed socket's border must not outlive it", "lmSetLegendWorld(false, 'close');");
+const connectReset = srcAst.span('connect/this._connectSeq', '_fxSeq');
+const closeReset = srcAst.span('onClose/this._lmServerBorder', 'this._lmClearServerCounts()');
 const missing = methods.filter((m) => !m[1]).map((m) => m[0].trim());
 if (pktStart < 0 || pktEnd < 0)
     missing.push('handleMessage');

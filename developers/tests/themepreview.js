@@ -14,9 +14,8 @@ const i18n = require("./lib/i18n-env");
 const ast = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const main = _lmReadSource('ogario/ogario.v4.js');
+const mainAst = ast.symbols(main, 'ogario.v4.js');
 const mod = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'themeworkshop.js'));
-const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0)
-    throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
     fail++; };
@@ -47,9 +46,9 @@ function boot() {
     ctx.window = ctx;
     vm.createContext(ctx);
     i18n(ctx);
-    vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
-    vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
-    vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+    vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
+    vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
+    vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
     ctx.legendmod5 = ctx.defaultmapsettings;
     ctx.Settings = { setTheme() { }, saveThemeSettings() { m.set('ogarioThemeSettings', JSON.stringify(ctx.defaultSettings)); } };
     ctx.application = { saveSettings(s, k) { m.set(k, JSON.stringify(s)); }, setMessageSound() { }, setCommandSound() { }, setvirusSound() { } };
