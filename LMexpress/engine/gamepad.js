@@ -78,16 +78,15 @@
         gamepadVibrate: false
     };
     var running = false;
-    /** @type {Record<string, boolean>} */
-    var prevPressed = {}; // "padIndex:button" -> bool
+    /* per pad index: its buttons' last state, the frame that last saw it; reused each frame (no garbage) */
+    var prevPressed = [], padSeen = [], frameNo = 0, padList = [], holdWanted = {};
     /** @type {Record<string, boolean>} */
     var holdActive = {}; // hotkey id -> keyDown sent, keyUp not yet
     /** @type {[number, number] | null} */
     var lastMove = null;
     var aimPt = { x: 0, y: 0, mass: 0 }; // the controlled player on screen, filled each frame (lmPlayerPoint)
     var lastZoomAt = 0;
-    /** @type {Record<string, boolean>} */
-    var announced = {};
+    var announced = {}; // pad index -> id of the pad announced there
     var lastPadIndex = -1; // pad that pressed a button last (vibration on death)
     var suspended = false; // the Gamepad window is open: buttons are tested there, not used
     /** @type {Record<number, string> | null} */
@@ -229,12 +228,16 @@
     function settings() {
         return window.legendmod5 || null;
     }
+    var dzVal = DEAD_ZONE, optRaw = new Map(), optVal = new Map(); // last reads: a frame boxes no number
     /* stick dead zone from the settings slider (0.05-0.5), else the default */
     /** @returns {number} */
     function deadZone() {
-        var s = window.legendmod5;
-        var v = s ? Number(s.gamepadDeadzone) : NaN;
-        return v >= 0.02 && v <= 0.6 ? v : DEAD_ZONE;
+        var s = window.legendmod5, v = s ? +s.gamepadDeadzone : 0;
+        if (!(v >= 0.02 && v <= 0.6))
+            v = DEAD_ZONE;
+        if (v !== dzVal)
+            dzVal = v; // a new number object only when the slider moved
+        return dzVal;
     }
     /* a tuning value from the settings, else its default */
     /**
@@ -245,12 +248,13 @@
     function opt(k) {
         if (k === 'gamepadDeadzone')
             return /** @type {LmGamepadOpts[K]} */ (deadZone());
-        var s = settings();
-        var v = s ? cleanOpt(k, s[k]) : undefined;
-        if (v !== undefined)
-            return /** @type {LmGamepadOpts[K]} */ (v);
-        var d = OPTS[k];
-        return /** @type {LmGamepadOpts[K]} */ (typeof d === 'boolean' ? d : d[2]);
+        var s = settings(), raw = s ? s[k] : undefined;
+        if (optRaw.get(k) !== raw || !optVal.has(k)) {
+            var v = s ? cleanOpt(k, raw) : undefined, d = OPTS[k];
+            optRaw.set(k, raw);
+            optVal.set(k, v !== undefined ? v : typeof d === 'boolean' ? d : d[2]);
+        }
+        return /** @type {LmGamepadOpts[K]} */ (optVal.get(k));
     }
     /** @returns {LmGamepadOpts} */
     function currentOpts() {
@@ -280,17 +284,19 @@
     }
     /** @returns {Gamepad[]} */
     function pads() {
-        /** @type {Gamepad[]} */
-        var list = [];
+        /* reused (no caller keeps it); filled by index, then cut: length 0 and push would drop and
+         * reallocate its store every frame */
+        var list = padList, n = 0;
         try {
             var g = navigator.getGamepads ? navigator.getGamepads() : [];
             for (var i = 0; g && i < g.length; i++) {
                 var gp = g[i];
                 if (gp && gp.connected !== false)
-                    list.push(gp);
+                    list[n++] = gp;
             }
         }
         catch (e) { }
+        list.length = n;
         return list;
     }
     /** @param {unknown} s @returns {string} */
@@ -301,9 +307,9 @@
     }
     /** @param {Gamepad | null | undefined} pad */
     function announce(pad) {
-        if (!pad || announced[pad.index + ':' + pad.id])
+        if (!pad || announced[pad.index] === pad.id)
             return;
-        announced[pad.index + ':' + pad.id] = true;
+        announced[pad.index] = pad.id;
         try {
             if (window.toastr)
                 window.toastr.info(T('game2.gpConnected') + ' ' + esc(pad.id));
@@ -442,13 +448,13 @@
     function setHolds(wanted) {
         var id;
         for (id in holdActive) {
-            if (!wanted[id]) {
-                delete holdActive[id];
+            if (holdActive[id] && !wanted[id]) {
+                holdActive[id] = false;
                 hk(id, true);
-            }
+            } // (false, not delete: no dictionary mode)
         }
         for (id in wanted) {
-            if (!holdActive[id]) {
+            if (wanted[id] && !holdActive[id]) {
                 holdActive[id] = true;
                 hk(id, false);
             }
@@ -487,7 +493,7 @@
     }
     function release() {
         setHolds({});
-        prevPressed = {};
+        prevPressed = [];
         lastMove = null;
     }
     /** @param {GamepadButton | null | undefined} b @returns {boolean} */
@@ -558,23 +564,23 @@
         var blockAll = off || !!field || (typing() && !menuOpen());
         var blockGame = off || typing() || menuOpen();
         var thr = opt('gamepadTrigger');
-        /** @type {Record<string, boolean>} */
-        var holdWanted = {};
+        /* the reused holdWanted: values back to false, keys kept (setHolds reads false as not wanted) */
+        for (var hw in holdWanted)
+            holdWanted[hw] = false;
         var moved = false;
         var zoomed = false;
-        /** @type {Record<string, boolean>} */
-        var present = {};
+        frameNo++;
         for (var p = 0; p < list.length; p++) {
             var pad = list[p];
-            present[pad.index] = true;
+            padSeen[pad.index] = frameNo;
             announce(pad);
             var buttons = pad.buttons || [];
+            var prev = prevPressed[pad.index] || (prevPressed[pad.index] = []);
             for (var bi = 0; bi < BUTTON_COUNT; bi++) {
                 var action = m[bi];
                 var isDown = buttonDown(buttons[bi], bi, thr);
-                var id = pad.index + ':' + bi;
-                var was = !!prevPressed[id];
-                prevPressed[id] = isDown;
+                var was = !!prev[bi];
+                prev[bi] = isDown;
                 if (field) {
                     if (isDown && !was)
                         bindPress(field, bi);
@@ -582,7 +588,7 @@
                 }
                 if (!action || action === 'none')
                     continue;
-                if (/^hk-/.test(action) && isHold(action)) {
+                if (action.indexOf('hk-') === 0 && isHold(action)) { // (a regex literal here is a new object per button per frame)
                     if (isDown && !blockGame)
                         holdWanted[action] = true;
                     if (isDown && !was)
@@ -622,8 +628,8 @@
                  * controller's zoom axis doesn't conflict with the first. */
                 if (!zoomed) {
                     var z = Number(axes[AXIS_ZOOM]) || 0;
-                    var now = Date.now();
-                    if (Math.abs(z) > dz && now - lastZoomAt >= ZOOM_INTERVAL) {
+                    var now = Math.abs(z) > dz ? Date.now() : 0; // the clock only for a tilted axis
+                    if (now && now - lastZoomAt >= ZOOM_INTERVAL) {
                         lastZoomAt = now;
                         zoomed = true;
                         wheel((opt('gamepadInvertZoom') ? -z : z) * ZOOM_STRENGTH * opt('gamepadZoomSens'));
@@ -637,9 +643,9 @@
             lastMove = null;
         /* a pad that is gone: its button states would hide the first press of the pad that
          * next takes its index */
-        for (var id2 in prevPressed) {
-            if (!present[id2.split(':')[0]])
-                delete prevPressed[id2];
+        for (var pi = 0; pi < prevPressed.length; pi++) {
+            if (prevPressed[pi] && padSeen[pi] !== frameNo)
+                prevPressed[pi] = null;
         }
         setHolds(holdWanted);
         requestAnimationFrame(frame);
@@ -653,7 +659,7 @@
          * was unfocused can fire their edge trigger when focus returns. Without this,
          * prevPressed retains the 'true' state and the edge-trigger at line 501
          * skips the button until it is released and pressed again. */
-        prevPressed = {};
+        prevPressed = [];
     }
     window.addEventListener('blur', leave);
     document.addEventListener('visibilitychange', function () {
@@ -675,11 +681,9 @@
     window.addEventListener('gamepaddisconnected', /** @param {GamepadEvent} e */ function (e) {
         if (!e || !e.gamepad)
             return;
-        delete announced[e.gamepad.index + ':' + e.gamepad.id];
-        var pre = e.gamepad.index + ':';
-        for (var k in prevPressed)
-            if (k.indexOf(pre) === 0)
-                delete prevPressed[k];
+        if (announced[e.gamepad.index] === e.gamepad.id)
+            delete announced[e.gamepad.index];
+        prevPressed[e.gamepad.index] = null;
     });
     /* vibration on death (option, off by default). Listens only while the option is on and a
      * pad is read: the game skips building an event nobody listens to. With multibox the death of

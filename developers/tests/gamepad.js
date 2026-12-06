@@ -9,6 +9,8 @@ const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
 const path = require("path");
 const mbaction = require("./lib/mbaction");
+const v8 = require("v8");
+const perfHooks = require("perf_hooks");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const src = _lmReadSource(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'gamepad.js'));
 /* the core's rule for removed / merged commands (keys and pad buttons) */
@@ -552,5 +554,44 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const o = ui.indexOf('\n    function open() {'), add = ui.indexOf('document.body.appendChild(modal);', o);
     check('Gamepad window: _lmEscTop set on the window before it is added', o > 0 && add > o && /modal\._lmEscTop = true;/.test(ui.slice(o, add)));
 }
-console.log(fail ? fail + ' failed' : 'all gamepad checks passed');
-process.exit(fail ? 1 : 0);
+/* PERF-12: a frame makes no garbage (reused holdWanted, pad list and per-pad button rows; no key strings
+ * or split): 200k frames with two pads, B held on pad 0, give no minor GC */
+async function gcRun() {
+    const c = page();
+    const p0 = gp({ 1: true }), p1 = gp();
+    p1.index = 1;
+    p1.id = 'pad1';
+    const both = [p0, p1], only0 = [p0];
+    let next = () => { };
+    c.w.requestAnimationFrame = (f) => { next = f; };
+    c.pads = both;
+    c.go();
+    for (let i = 0; i < 20000; i++)
+        next();
+    v8.setFlagsFromString('--expose-gc');
+    const gc = vm.runInNewContext('gc');
+    gc();
+    const kindOf = (d) => typeof d === 'object' && d !== null && 'kind' in d ? Number(d.kind) : -1;
+    let minor = 0;
+    const obs = new perfHooks.PerformanceObserver(list => {
+        for (const e of list.getEntries())
+            if (kindOf(e.detail) === perfHooks.constants.NODE_PERFORMANCE_GC_MINOR)
+                minor++;
+    });
+    obs.observe({ entryTypes: ['gc'] });
+    for (let i = 0; i < 200000; i++)
+        next();
+    await new Promise(r => setTimeout(r, 30));
+    obs.disconnect();
+    check('200k gamepad frames: 0 minor GCs (' + minor + ')', minor === 0);
+    check('B held through the run: one macro feed down, no up', c.calls.filter(x => x === 'mf:down').length === 1 && !c.calls.includes('mf:up'));
+    /* pad 1 gone for a frame and back with A down: its first press fires (the stale row is dropped) */
+    c.calls = [];
+    c.pads = only0;
+    next();
+    p1.buttons[0] = { pressed: true, value: 1 };
+    c.pads = both;
+    next();
+    check('a pad gone for one frame and back: its first press splits', c.calls.includes('split'));
+}
+gcRun().then(() => { console.log(fail ? fail + ' failed' : 'all gamepad checks passed'); process.exit(fail ? 1 : 0); });
