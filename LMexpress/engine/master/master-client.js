@@ -1321,7 +1321,7 @@
                 this._lmFbRefreshTimer = setTimeout(function () {
                     m._lmFbRefreshTimer = null;
                     if (m.context === "facebook" && m.accessToken === token)
-                        m.refreshSocialToken(true, function (ok) { if (!ok)
+                        m.refreshSocialToken(true, function (ok) { if (!ok && m.context === "facebook" && m.accessToken === token)
                             m._lmFbRenewFailed(); });
                 }, Math.min(2147483647, Math.max(0, secs - 60) * 1000));
         },

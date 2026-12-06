@@ -255,6 +255,17 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     if (click)
         click();
     check('    ... no further refresh or toast afterwards; the toast\'s click opens the Facebook popup (inside that click)', p.toasts.length === toasts0 + 1 && p.fb.statuses.length === 2 && p.fb.logins.length === logins0 + 1, JSON.stringify({ toasts: p.toasts.length - toasts0, statuses: p.fb.statuses.length, logins: p.fb.logins.length - logins0 }));
+    /* a logout while the silent refresh waits for Facebook: its failed answer offers no Facebook login again */
+    const q = page({ fb: 'before' });
+    call(q, 'facebookLogin');
+    nth(q.fb.logins, 0, 'FB.login').cb(ok('tok-1', 3600));
+    q.advance(3540 * 1000);
+    const qm = q.s.master, logout = isRecord(qm) ? qm.logout : null;
+    if (typeof logout === 'function')
+        Reflect.apply(logout, qm, []);
+    const qToasts = q.toasts.length;
+    nth(q.fb.statuses, 0, 'FB.getLoginStatus').cb({ status: 'unknown', authResponse: null });
+    check('    ... a logout while the refresh waited: its failed answer shows no "log in again" toast', typeof logout === 'function' && !q.m().accessToken && !q.toasts.slice(qToasts).some((t) => /fbRenew/.test(t.msg)), JSON.stringify(q.toasts.slice(qToasts)));
 }
 /* 6. Multibox: while a unit waits for its login (window.MultiPending, up to 60 s), the main Facebook button
  * logs in the MAIN player; the unit's Facebook wait is let go with a short notice. Only the unit's own flow

@@ -1303,7 +1303,7 @@
             this._lmFbExpiresAt = secs > 0 ? Date.now() + secs * 1000 : 0;
             if (secs > 0) this._lmFbRefreshTimer = setTimeout(function () {
                 m._lmFbRefreshTimer = null;
-                if (m.context === "facebook" && m.accessToken === token) m.refreshSocialToken(true, function (ok: boolean) { if (!ok) m._lmFbRenewFailed(); });
+                if (m.context === "facebook" && m.accessToken === token) m.refreshSocialToken(true, function (ok: boolean) { if (!ok && m.context === "facebook" && m.accessToken === token) m._lmFbRenewFailed(); });
             }, Math.min(2147483647, Math.max(0, secs - 60) * 1000));
         },
         /* the scheduled silent refresh failed: the current token is kept until it really expires, and ONE
