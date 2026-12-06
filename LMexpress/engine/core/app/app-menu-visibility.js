@@ -118,5 +118,52 @@
             return 'https://' + url;
         },
     });
+    /* EVT-5: the one menu-visibility detector. showMenu / hideMenu above are not the only writers:
+     * own-cell-lifecycle, modules/ui/menu and app-respawn show or hide #overlays with jQuery directly,
+     * so a MutationObserver on #overlays and #helloContainer (style / class) checks the menu after
+     * each change and sends the menuVisibility hook once per real change. Mutations that change
+     * nothing visible (the opacity steps of a fade) send nothing. Listeners: LMmobile, profile-sync,
+     * economy-panel, i18n-bridge (LmHookMap). */
+    var lastShown = null;
+    /* the menu is up: #overlays is there, not display:none, and laid out (LMmobile isMenuVisible);
+     * display is read first, so a fade's opacity steps cost no layout read while it is hidden */
+    function menuShown() {
+        var ov = document.getElementById('overlays');
+        if (!ov || ov.style.display === 'none')
+            return false;
+        return ov.offsetParent !== null || ov.offsetHeight > 0;
+    }
+    function checkMenu() {
+        if (lastShown === null)
+            return;
+        var shown = menuShown();
+        if (shown === lastShown)
+            return;
+        lastShown = shown;
+        if (window._lmHooks)
+            window._lmHooks.emit('menuVisibility', { visible: shown });
+    }
+    function startMenuWatch() {
+        if (typeof MutationObserver === 'undefined')
+            return;
+        var ov = document.getElementById('overlays');
+        if (!ov)
+            return;
+        var obs = new MutationObserver(checkMenu);
+        var opts = { attributes: true, attributeFilter: ['style', 'class'] };
+        obs.observe(ov, opts);
+        /* MC's showMenu / hideMenu change #helloContainer, not #overlays */
+        var hc = document.getElementById('helloContainer');
+        if (hc && hc !== ov)
+            obs.observe(hc, opts);
+        lastShown = menuShown();
+    }
+    if (document.getElementById('overlays'))
+        startMenuWatch();
+    else
+        document.addEventListener('DOMContentLoaded', startMenuWatch, { once: true });
+    /* a change no observed attribute shows (an ancestor or a class elsewhere) is seen when the tab
+     * comes back at the latest */
+    document.addEventListener('visibilitychange', checkMenu);
     window._lmCore_app_menu_visibility = true;
 })();

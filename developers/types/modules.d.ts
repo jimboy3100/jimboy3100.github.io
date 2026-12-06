@@ -158,6 +158,12 @@ interface LmHookMap {
      * region, the social login buttons (agar.io and Expanding Land only) and the Spectate / World
      * Spectate buttons (ARCH-A8) */
     connectTarget: { readonly conn: LmConnection; readonly url: string; readonly serverType: LmServerType };
+    /* the menu (#overlays) was shown or hidden: app/app-menu-visibility.js, once per real change (a style
+     * or class mutation of #overlays / #helloContainer that changes nothing visible sends none), also for
+     * the direct jQuery show/hide of own-cell-lifecycle, modules/ui/menu and app-respawn. Listeners:
+     * LMmobile.js (_syncMenuState), profile-sync.js and economy-panel.js (their 5 s timers run only while
+     * the menu is shown) and i18n-bridge.js (the first-visit language chooser) (EVT-5) */
+    menuVisibility: { readonly visible: boolean };
 }
 /* a uiNotice hook: the toastr kind, its HTML message (escaped by the sender) and toastr's own title and
  * options when the sender gives them */
