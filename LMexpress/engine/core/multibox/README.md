@@ -7,7 +7,9 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 
 - `mb-players.js`: the player registry `lmMbPlayers`, the selection operation
   (`lmMbPlayers.selectPlayer`), the focus writer (`lmSetMbUnit`), the lifecycle state machine
-  (`unitState`, `unitTo`, `unitTable`), death scope, status, the profile index (`lmMbProfileIdx`).
+  (`unitState`, `unitTo`, `unitTable`), death scope, status, the profile index (`lmMbProfileIdx`),
+  and the one writer of the death flags: `lmMbPlayers.setMainHeld` (`window.mainPlayerDeadMbActive`)
+  and `lmMbPlayers.setDeathMenuAt` (`window._lmMbDeathMenuAt`, the death menu latch; STATE-13).
 - `../app/app-multibox.js` `application._lmMbFocus` (the user branch of `selectPlayer`) and
   `../app/app-profiles.js` `application.ensureMbSlots` (profile allocator).
 - `mb-ghosts.js` (cell identity, source staleness, ghost cells), `mb-camera-hud.js` (rings, play gate,

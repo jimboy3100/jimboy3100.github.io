@@ -25,6 +25,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Domain | Owner files | Symbols | Callers (files) | Tests |
 | --- | --- | ---: | ---: | --- |
 | Selected player | `core/multibox/mb-players.ts`, `core/app/app-multibox.ts` | 3 | 7 | mbdeath.js, ingamespect.js, mbswap.js |
+| Multibox death flags | `core/multibox/mb-players.ts` | 2 | 7 | mbdeath.js, elidentity.js, lib/mbplayers.js |
 | Player slots | `core/multibox/mb-players.ts` | 1 | 16 | elidentity.js, ingamespect.js, lib/lifecycle-cover.js |
 | Profiles per player | `core/app/app-profiles.ts`, `core/multibox/mb-players.ts` | 2 | 10 | mbdeath.js, mbswap.js, importlive.js |
 | Player lifecycle | none (prose) | 0 | 0 |  |
@@ -78,6 +79,18 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `activeSlot`: written in no scanned file; read in 3 other files
   - `focusSeq`: written in engine/core/multibox/mb-players.ts; read in 2 other files
 - tests: mbdeath.js, ingamespect.js, mbswap.js, elidentity.js, lib/lifecycle-cover.js, lib/mbplayers.js, deathrecap.js, mboffscreen.js
+
+## Multibox death flags
+
+- `LMexpress/engine/core/multibox/mb-players.ts`
+  - order: play.html #37, LMexpress.html #37; timers: setInterval 1
+  - `setMainHeld`: defined here; callers 5: engine/core/app/app-life-events.ts, engine/core/app/app-play-entry.ts, engine/core/world/cell-identity-scan.ts, engine/core/world/ws-client.ts, modules/practice.ts
+  - `setDeathMenuAt`: defined here; callers 2: engine/core/app/app-multibox.ts, engine/spect.ts
+- state named by the invariants:
+  - `mainPlayerDeadMbActive`: written in engine/core/multibox/mb-players.ts; read in 5 other files
+  - `_lmMbDeathMenuAt`: written in engine/core/multibox/mb-players.ts; read in 1 other file
+  - `_lmMbMenuByHand`: written in no scanned file; read in 1 other file
+- tests: mbdeath.js, elidentity.js, lib/mbplayers.js, deathrecap.js, ingamespect.js, lib/lifecycle-cover.js, mboffscreen.js, mbswap.js
 
 ## Player slots
 
