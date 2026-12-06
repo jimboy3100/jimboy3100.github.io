@@ -1036,6 +1036,19 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
         'account login: ' + label + ' retains only decoded credentials and syncs complete state (the UID field too)');
         ok(vm.runInContext('lmIdentitySet.store.loggedIn.why + "|" + lmIdentitySet.store.agarioUID.why', w) === 'login 11|login 11',
             'STATE-9a: account login: ' + label + ' sets the identity through lmIdentitySet (login 11), then announces accountChanged');
+        if (!pad) continue;
+        /* the raw 102 login text (over 1000 bytes, ARCH-A7a): the agar.io UID, and on Expanding Land the
+         * UID fallback, reach the field through accountChanged (the decoded login is muted here) */
+        const runRaw = (): string => {
+            w.onMobileData = () => { }; uidField.value = 'none';
+            vm.runInContext('(function(data){switch(102){' + pdSrc.slice(rawStart, rawEnd) + 'break;}}).call(window,data)', w);
+            return uidField.value;
+        };
+        const agarField = runRaw();
+        w.serverType = 'expandingland'; w.expandingLand = true; delete w.expandingLandUID;
+        const elField = runRaw();
+        ok(agarField === want && elField === uid && w.expandingLandUID === uid,
+            'raw 102 login: ' + label + ' shows the agar.io UID and the Expanding Land fallback UID in the field (accountChanged)');
     }
 }
 // STATE-9a: lmIdentitySet (agar-identity.js) owns the account identity: one lmStateCell per name, the

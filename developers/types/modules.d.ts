@@ -127,8 +127,9 @@ interface LmHookMap {
     /* uiDocEvent: a DOM event of the page's contract, dispatched on document as before
      * (new CustomEvent(name, { detail })) for its current listeners (modules/leagues, potions, party ...) */
     uiDocEvent: { readonly name: LmUiDocEventName; readonly detail: unknown };
-    /* accountChanged: a login (11) set the agar.io UID (uid: '' when the login carries none); the profile
-     * tab's UID field (#UserProfileUUID1) shows it */
+    /* accountChanged: a login set the account UID: the protobuf login 11 (proto-account, uid: '' when the
+     * login carries none) or the raw 102 login (packet-dispatcher: the agar.io UID, or the Expanding Land
+     * UID fallback); the profile tab's UID field (#UserProfileUUID1) shows it */
     accountChanged: { readonly uid: string };
     /* presenceFeatures: Full Map (spect-controller.js) or Bots (agar-actions.js) availability changed */
     presenceFeatures: { readonly fullMap?: boolean; readonly bots?: boolean };

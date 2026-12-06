@@ -1243,13 +1243,14 @@
                      * (sendChatMessage) while the server sends its own name for him (the account name, or
                      * the guest placeholder): the line goes under the server's name. Only that literal
                      * prefix is replaced, so no text can pass for another sender. */
+                    var _lmTagBox = $("#clantag").val(); /* the clan-tag box, read once for this line */
                     if (this.isLegendWorld && !(flag & 0xE0) && name !== 'Unnamed' && message.indexOf('Unnamed: ') === 0 &&
-                        (_lmElTeamsActive(this) || $("#clantag").val() !== ""))
+                        (_lmElTeamsActive(this) || _lmTagBox !== ""))
                         message = name + ': ' + message.slice(9);
                     /* Settings > Disable chat: no line in the chat, on the cells or in a notification, as for
                      * the relay and Delta chat (readChatMessage); the restart check below still runs */
                     var _lmChatOn = !defaultmapsettings.disableChat;
-                    if (_lmChatOn && !_lmOwnTeamEcho && message != "WWW.IMSOLO.PRO " && message != "WWW.IMSOLO.PRO" && ($("#clantag").val() === "" || server || admin || mod)) {
+                    if (_lmChatOn && !_lmOwnTeamEcho && message != "WWW.IMSOLO.PRO " && message != "WWW.IMSOLO.PRO" && (_lmTagBox === "" || server || admin || mod)) {
                         /* playerID is null until the relay gives us an id: displayChatMessage then takes the line as
                          * our own (null == playerID), isChatUserMuted finds no null in the list */
                         var _lmSrvChatId = _lmOwnEcho ? application.playerID : application.serverChatUserId(name);
@@ -1264,7 +1265,7 @@
                     }
                     /* Expanding Land team chat (sent as opcode 202) comes back as a plain opcode 99 with
                      * no server/admin/mod flag, only to same-tag players; the text already has "nick: ". */
-                    else if (_lmChatOn && !_lmOwnTeamEcho && this.isLegendWorld && $("#clantag").val() !== "" && !(flag & 0xE0)) {
+                    else if (_lmChatOn && !_lmOwnTeamEcho && this.isLegendWorld && _lmTagBox !== "" && !(flag & 0xE0)) {
                         /* the server's name when the text starts with it (it can hold ": " or be over 15 characters) */
                         var _lmTeamNick = message.indexOf(name + ': ') === 0 ? name : message.split(': ', 1)[0];
                         var _lmTeamChatId = application.serverChatUserId(_lmTeamNick);
@@ -1499,7 +1500,8 @@
                                     if (uidMatch) {
                                         window.expandingLandUID =
                                             uidMatch[1].substr(0, 36);
-                                        $("#UserProfileUUID1").val(window.expandingLandUID);
+                                        if (window._lmHooks)
+                                            window._lmHooks.emit('accountChanged', { uid: window.expandingLandUID });
                                         console.log('[LW 102 DBG] Fallback extracted Expanding Land UID:', window.expandingLandUID);
                                     }
                                 }
@@ -1524,7 +1526,8 @@
                         }
                         catch (e) { }
                         if (_lmRawAgario && window.agarioUID && window.agarioUID !== "0" && window.agarioUID.length >= 8) {
-                            $("#UserProfileUUID1").val(window.agarioUID);
+                            if (window._lmHooks)
+                                window._lmHooks.emit('accountChanged', { uid: window.agarioUID });
                         }
                         if (window.agarioUID && UIDcontroller && !window.checkOneTheUID) {
                             window.checkOneTheUID = true;
