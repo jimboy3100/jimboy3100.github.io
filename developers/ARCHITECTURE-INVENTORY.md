@@ -31,8 +31,8 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Socket lifecycle | `core/world/ws-client.ts`, `core/world/ws-lifecycle.ts`, `core/world/ws-close.ts`, `spect.ts` | 7 | 7 | soak.js, mapborder.js, reconnect.js |
 | Region and server token | `master/master-client.ts` | 3 | 8 | reconnect.js, winstack.js, extension.js |
 | Game mode and session | `core/world/world-state.ts` | 2 | 14 | coupling.js, lib/source-paths.js, plugins.js |
-| Account identity | `core/agar-config/agar-identity.ts` | 5 | 6 | nativeproto.js, importlive.js, settings.js |
-| Protocol adapters | `core/protocols/registry.ts`, `core/world/ws-packet-guard.ts`, `core/world/packet-dispatcher.ts`, `core/world/proto-account.ts` | 5 | 5 | nativeproto.js, reconnect.js, lib/senpa-world.js |
+| Account identity | `core/agar-config/agar-identity.ts` | 5 | 6 | nativeproto.js, importlive.js, ingamespect.js |
+| Protocol adapters | `core/protocols/registry.ts`, `core/world/ws-packet-guard.ts`, `core/world/packet-dispatcher.ts`, `core/world/proto-account.ts` | 5 | 5 | nativeproto.js, lib/source-paths.js, reconnect.js |
 | World update | `core/protocols/world-reader.ts`, `core/world/agar-world-updates.ts`, `core/world/private-world-updates.ts` | 6 | 7 | cellparsers.js, lib/differential.js, elidentity.js |
 | Shared opcode reads | `core/protocols/opcode-readers.ts`, `core/world/packet-dispatcher.ts`, `spect.ts` | 3 | 3 | packets.js, lib/source-paths.js, mergetimer.js |
 | Coordinates | `spect/coords.ts`, `spect.ts`, `core/world/world-cell-updates.ts` | 8 | 9 | spectcoords.js, debugviewports.js, weightcamera.js |
@@ -134,7 +134,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `setServerToken`: defined here; callers 2: modules/server/auto-join.ts, modules/server/server-search.ts
 - state named by the invariants:
   - `region`: written in engine/master/master-client.ts; read in 14 other files
-- tests: reconnect.js, winstack.js, extension.js, fblogin.js, loader-contract.js, mbswap.js, replaystudio.js
+- tests: reconnect.js, winstack.js, extension.js, fblogin.js, lib/source-paths.js, loader-contract.js, mbswap.js, replaystudio.js
 
 ## Game mode and session
 
@@ -157,10 +157,10 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `checkUserUID`: defined here (also modules/shop/shop-auth-state.ts); callers 4: modules/shop/shop-buy-skin.ts, modules/shop/shop-loader.ts, modules/shop/shop-modal.ts, modules/shop/shop-uploader.ts
   - `_lmNormalizeOfficialUID`: defined here; callers 1: engine/core/world/proto-account.ts
 - state named by the invariants:
-  - `loggedIn`: written in engine/core/agar-config/agar-auth.ts, engine/core/agar-config/agar-identity.ts, engine/core/world/proto-account.ts, engine/master/master-client.ts, engine/master/master-config.ts, engine/master/master-oauth.ts; read in 10 other files
-  - `agarioUID`: written in engine/core/agar-config/agar-auth.ts, engine/core/agar-config/agar-identity.ts, engine/core/world/proto-account.ts, modules/server/snez-relay.ts; read in 12 other files
-  - `agarioEncodedUID`: written in engine/core/agar-config/agar-auth.ts, engine/core/agar-config/agar-identity.ts, engine/core/world/proto-account.ts; read in 3 other files
-- tests: nativeproto.js, importlive.js, settings.js
+  - `loggedIn`: written in no scanned file; read in 14 other files
+  - `agarioUID`: written in modules/server/snez-relay.ts; read in 13 other files
+  - `agarioEncodedUID`: written in no scanned file; read in 4 other files
+- tests: nativeproto.js, importlive.js, ingamespect.js, lib/source-paths.js, settings.js
 
 ## Protocol adapters
 
@@ -177,7 +177,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/world/proto-account.ts`
   - order: play.html #134, LMexpress.html #134; timers: setTimeout 2
   - `unpackageMessage`: defined here; callers none outside its definers
-- tests: nativeproto.js, reconnect.js, lib/senpa-world.js, lib/source-paths.js, packets.js, fullmapfood.js, generated.js, malformed.js
+- tests: nativeproto.js, lib/source-paths.js, reconnect.js, lib/senpa-world.js, packets.js, fullmapfood.js, generated.js, malformed.js
 
 ## World update
 

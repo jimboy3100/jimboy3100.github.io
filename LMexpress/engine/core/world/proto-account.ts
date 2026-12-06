@@ -583,7 +583,7 @@
             } else {
                 window._wasLoggedInOfficial = true;
             }
-            window.loggedIn = true;
+            window.lmIdentitySet({ loggedIn: true }, 'login 11');
             /* The server accepted the login: never resend the token on this socket. */
             LM.accessTokenSent = true;
             LM.loginConfirmed = true;
@@ -721,13 +721,11 @@
                     var _uid = window._lmNormalizeOfficialUID(u.userInfo && u.userInfo.userId);
                     var _xsolla = _uid && u.tokens && u.tokens.xsolla
                         ? encodeURIComponent(String(u.tokens.xsolla)) : '';
-                    window.agarioUID = _uid;
-                    window.agarioEncodedUID = _xsolla;
+                    window.lmIdentitySet({ agarioUID: _uid, agarioEncodedUID: _xsolla }, 'login 11');
                     if (window._lmHooks) window._lmHooks.emit('accountChanged', { uid: _uid }); /* the profile tab (ui/match-results.js) */
                 }
             } catch (e) {
-                window.agarioUID = '';
-                window.agarioEncodedUID = '';
+                window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '' }, 'login 11 error');
                 console.error('[LM 102] agar.io UID from login error:', e);
             }
             /* Expanding Land: tokens.auth is "el$<numeric uid>" (LegendWorld proto102.c); the
@@ -735,7 +733,7 @@
             try {
                 if ((LM.isLegendWorld || this.serverType === 'expandingland') && u && u.tokens && u.tokens.auth) {
                     var _elAuth = String(u.tokens.auth).split('$');
-                    if (_elAuth.length >= 2 && /^\d+$/.test(_elAuth[1])) window.agarioUID = _elAuth[1].substr(0, 36);
+                    if (_elAuth.length >= 2 && /^\d+$/.test(_elAuth[1])) window.lmIdentitySet({ agarioUID: _elAuth[1].substr(0, 36) }, 'el login');
                 }
             } catch (e) { console.error('[LW 102] UID from login error:', e); }
 

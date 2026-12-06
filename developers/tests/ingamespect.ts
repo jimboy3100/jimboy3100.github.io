@@ -4255,6 +4255,8 @@ async function sec26() {
      * answer is taken only while that unit still waits (g.ready: [unit, provider]) */
     const gwin: { MultiPending: unknown; lmMbLoginReq: (p: unknown) => { unit: unknown; provider: unknown } | null; lmMbLoginDone: (r: { unit: unknown; provider: unknown } | null) => boolean } = { MultiPending: null, lmMbLoginReq: (p: unknown) => (gwin.MultiPending ? { unit: gwin.MultiPending, provider: p } : null),
         lmMbLoginDone: (r: { unit: unknown; provider: unknown } | null) => { if (!r || gwin.MultiPending !== r.unit) return false; gwin.MultiPending = null; g.ready.push([r.unit, r.provider]); return true; } };
+    /* the identity's owner (agar-identity.js lmIdentitySet, STATE-9a) on that window: the login sets loggedIn through it */
+    new Function('window', sourcePaths.readIdentityOwner())(gwin);
     const gself = { google: { accounts: { id: { initialize(o: { callback: (res: { credential: string }) => void }) { g.cb = o.callback; }, prompt() { }, renderButton() { } } } }, updateStorage() { } };
     const gopt = { loginIntent: '0', context: 'facebook', userInfo: {} };
     const gmaster: { accessTokenGPlus?: string; doLoginWithGPlus(t: string): void } = { doLoginWithGPlus(t: string) { g.logins.push(t); } };
@@ -4290,6 +4292,7 @@ async function sec26() {
     const fq: { cbs: Array<(r: unknown) => void>; logins: unknown[]; done: Array<{ unit: unknown; provider: string }>; cancels: Array<{ unit: unknown }> } = { cbs: [], logins: [], done: [], cancels: [] };
     const fwin: { MultiPending: unknown; lmMbLoginReq: (p: string) => { unit: unknown; provider: string } | null; lmMbLoginDone: (r: { unit: unknown; provider: string } | null) => boolean; lmMbLoginCancelled: (r: { unit: unknown } | null) => boolean } = { MultiPending: null, lmMbLoginReq: (p: string) => (fwin.MultiPending ? { unit: fwin.MultiPending, provider: p } : null),
         lmMbLoginDone: (r: { unit: unknown; provider: string } | null) => { if (r) fq.done.push(r); return !!r && fwin.MultiPending === r.unit; }, lmMbLoginCancelled: (r: { unit: unknown } | null) => { if (r) fq.cancels.push(r); return false; } };
+    new Function('window', sourcePaths.readIdentityOwner())(fwin); /* lmIdentitySet (agar-identity.js, STATE-9a) */
     const fself = { FB: { login(cb: (r: unknown) => void) { fq.cbs.push(cb); }, api() { } }, updateStorage() { } };
     const fopt = { loginIntent: '0', context: 'google', userInfo: {} };
     const fmaster: { accessTokenFB?: string; doLoginWithFB(t: string): void } = { doLoginWithFB(t: string) { fq.logins.push(t); } };

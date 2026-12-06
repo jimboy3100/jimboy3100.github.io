@@ -198,7 +198,7 @@
                     options.context = "facebook";
                     self.updateStorage();
                     master.doLoginWithFB(accessToken, response.authResponse.expiresIn);
-                    window.loggedIn = true;
+                    window.lmIdentitySet({ loggedIn: true }, 'facebook login');
                     self.FB.api("/me/picture?width=180&height=180", /** @param {LmFbPicture | null | undefined} images */ function (images) {
                         var nowAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                         if (nowAuthGen !== fbLiveGen || options.loginIntent !== "1" || options.context !== "facebook")
@@ -222,7 +222,7 @@
                     /* logout first: it bumps authGeneration (here and in master.logout()), so a
                      * popup opened before it always had its answer dropped as stale */
                     self.logout();
-                    window.loggedIn = false;
+                    window.lmIdentitySet({ loggedIn: false }, 'facebook relogin');
                     self.facebookRelogin();
                 }
             }
@@ -486,7 +486,7 @@
             $("#login-facebook").attr("class", "menu-bar-button");
             $("#login-google").attr("class", "menu-bar-button barf");
             toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
-            window.loggedIn = true;
+            window.lmIdentitySet({ loggedIn: true }, 'google id token');
         }
         /* refreshSocialToken() uses this: a silent prompt for a returning user */
         /** @param {(token: string | null) => void} cb */
@@ -747,7 +747,7 @@
                 $("#login-facebook").attr("class", "menu-bar-button");
                 $("#login-google").attr("class", "menu-bar-button barf");
                 toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
-                window.loggedIn = true;
+                window.lmIdentitySet({ loggedIn: true }, 'google login');
             }
         }
     }

@@ -436,7 +436,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             console.log('[LW Discord FALLBACK] Setting temporary profile (protobuf not received yet)');
             /* Social ID = Discord user ID (temporary until server confirms) */
             if (discordUser.id) {
-                window.agarioID = discordUser.id;
+                window.lmIdentitySet({ agarioID: discordUser.id }, 'discord fallback');
                 try {
                     localStorage.setItem("agarioID", discordUser.id);
                 }
@@ -827,10 +827,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         if (uuidField) {
             uuidField.value = '';
         }
-        window.agarioUID = "";
-        window.agarioEncodedUID = "";
-        window.agarioProfileName = "";
-        window.loggedIn = false;
+        window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', loggedIn: false }, 'account reset');
         try {
             localStorage.removeItem("agarioUID");
             localStorage.removeItem("agarioEncodedUID");
@@ -1001,13 +998,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             window._isChangingToPrivateServer = false;
             window._loginRetryCount = 0;
             window._lw_loginNotifShown = false;
-            window.expandingLandUID = '';
             /* The website does not load the official client, so its 'logout' event that
              * clears these never fires there; clear the cached account identity here too. */
-            window.agarioUID = '';
-            window.agarioEncodedUID = '';
-            window.agarioProfileName = '';
-            window.loggedIn = false;
+            window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', expandingLandUID: '', loggedIn: false }, 'logout');
             /* (agar-identity's removeIdentityValue is private to that file: never called from here) */
             try {
                 localStorage.removeItem('agarioUID');

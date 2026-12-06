@@ -1047,7 +1047,7 @@ pending.push((async () => {
         /* the saved login of a returning player (master-oauth.js earlyRestore reads it at once) */
         if (o.stored) storage.set('storeObjectInfo', JSON.stringify(o.stored));
         /* the game mode's writer master.setGameMode keeps its own copy through (world-state.js, STATE-5) */
-        vm.runInNewContext(sourcePaths.readWorldSetters(), { window: selfObj });
+        vm.runInNewContext(sourcePaths.readWorldSetters() + sourcePaths.readIdentityOwner(), { window: selfObj });
         (new Function('scope', 'with (scope) {\n' + modHelpers + '\n' + mcSrc + '\n' + moSrc + '\n}') as (s: unknown) => void)(winProxy);
         const master = selfObj.master!;
         master.makeMasterRequest = (key, msg, okCb, errCb) => { xhrs.push({ key, msg, okCb, errCb }); };

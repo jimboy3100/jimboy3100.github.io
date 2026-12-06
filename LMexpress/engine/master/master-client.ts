@@ -1126,7 +1126,7 @@
             window._lwReconnecting = true;
             if (dropToken) {
                 this.accessToken = null;
-                window.loggedIn = false;
+                window.lmIdentitySet({ loggedIn: false }, 'token dropped');
                 /*
                  * Reason 14/15: the token expired, but the Google/FB session is
                  * usually still valid (Delta requests a refresh here). Get a fresh
@@ -1141,7 +1141,7 @@
                         return;
                     }
                     if (ok) {
-                        window.loggedIn = true;
+                        window.lmIdentitySet({ loggedIn: true }, 'token refreshed');
                         if (window.legendmod) window.legendmod.accessTokenSent = false;
                         refreshMaster.login();
                     } else {
@@ -1496,7 +1496,7 @@
 			window._lwReconnecting = false;
 			this._unexpectedFails = 0;
             console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " logout called, not reconnecting");
-			window.loggedIn=false;
+			window.lmIdentitySet({ loggedIn: false }, 'master logout');
         },
         setUI() {
             var chat = this;

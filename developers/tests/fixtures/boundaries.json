@@ -472,7 +472,7 @@
   },
   {
    "id": "state-loggedIn",
-   "rule": "window.loggedIn is written by the account identity owner only (STATE-9: agar-identity)",
+   "rule": "window.loggedIn is written by the account identity owner only (STATE-9a: agar-identity lmIdentitySet)",
    "from": [
     "LMexpress/",
     "LMmobile/"
@@ -487,17 +487,11 @@
    "clean": "var loggedIn = 1; if (window.loggedIn === true) x = 1; o.isloggedIn = 1;",
    "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
    "allow": {},
-   "debt": {
-    "LMexpress/engine/core/agar-config/agar-auth.js": 2,
-    "LMexpress/engine/core/world/proto-account.js": 1,
-    "LMexpress/engine/master/master-client.js": 3,
-    "LMexpress/engine/master/master-config.js": 1,
-    "LMexpress/engine/master/master-oauth.js": 4
-   }
+   "debt": {}
   },
   {
    "id": "state-agarioUID",
-   "rule": "window.agarioUID is written by the account identity owner only (STATE-9: agar-identity)",
+   "rule": "window.agarioUID is written by the account identity owner only (STATE-9a: agar-identity lmIdentitySet)",
    "from": [
     "LMexpress/",
     "LMmobile/"
@@ -511,11 +505,32 @@
    "sample": "window.agarioUID = uid;",
    "clean": "var agarioUID = 1; if (window.agarioUID !== u) x = 1;",
    "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {
+    "LMexpress/modules/server/snez-relay.js|agarioUID=": "state.agarioUID is the relay payload's own field (copied from window.agarioUID), not the window global"
+   },
+   "debt": {}
+  },
+  {
+   "id": "state-identityIds",
+   "rule": "window.agarioEncodedUID, agarioID, agarioProfileName and expandingLandUID are written by the account identity owner only (STATE-9a: agar-identity lmIdentitySet; the window accessors route a plain write there)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "(?<![\\w$]|\\b(?:var|let|const)\\s+)(?:agarioEncodedUID|agarioID|agarioProfileName|expandingLandUID)\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/agar-config/agar-identity.js"
+   ],
+   "sample": "window.agarioProfileName = name;",
+   "clean": "var agarioID = 1; if (window.expandingLandUID !== u) x = 1; o.myagarioID = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
    "allow": {},
    "debt": {
-    "LMexpress/engine/core/agar-config/agar-auth.js": 2,
-    "LMexpress/engine/core/world/proto-account.js": 3,
-    "LMexpress/modules/server/snez-relay.js": 1
+    "LMexpress/engine/core/account/user-info.js": 4,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 2,
+    "LMexpress/engine/core/world/ws-client.js": 1
    }
   },
   {

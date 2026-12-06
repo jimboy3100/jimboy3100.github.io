@@ -83,7 +83,7 @@ window.EnvConfig.master_url = self.localStorage.getItem("EnvConfig.master_url");
 window.EnvConfig.configVersion = self.localStorage.getItem("EnvConfig.configVersion");
 /* Global script compatibility alias; preserves emitted `var window = this;` under strict lib.dom typing. */
 var window = (this as unknown as Window & typeof globalThis);
-window.loggedIn=false;
+/* window.loggedIn: agar-identity.js owns it (lmIdentitySet, STATE-9a), false until a login */
 if (
     !(
         document.URL &&

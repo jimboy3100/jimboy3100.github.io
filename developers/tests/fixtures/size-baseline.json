@@ -6,7 +6,7 @@
   "LMexpress/addons/LmAddonForDelta.user.ts": 2150,
   "LMexpress/bots/botcore.ts": 1518,
   "LMexpress/engine/core/agar-config/agar-actions.ts": 2030,
-  "LMexpress/engine/core/agar-config/agar-auth.ts": 1564,
+  "LMexpress/engine/core/agar-config/agar-auth.ts": 1557,
   "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,
   "LMexpress/engine/core/agar-config/config-values.ts": 1486,
@@ -64,8 +64,7 @@
    "(iife) > init": 272
   },
   "LMexpress/engine/core/agar-config/agar-auth.ts": {
-   "window._clearAccountDomainRuntime": 214,
-   "window.logout": 204
+   "window._clearAccountDomainRuntime": 211
   },
   "LMexpress/engine/core/agar-config/config-economy.ts": {
    "_initGameConfigSectionsBody": 264

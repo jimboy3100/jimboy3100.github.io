@@ -4470,6 +4470,8 @@ async function sec26() {
     const gwin = { MultiPending: null, lmMbLoginReq: (p) => (gwin.MultiPending ? { unit: gwin.MultiPending, provider: p } : null),
         lmMbLoginDone: (r) => { if (!r || gwin.MultiPending !== r.unit)
             return false; gwin.MultiPending = null; g.ready.push([r.unit, r.provider]); return true; } };
+    /* the identity's owner (agar-identity.js lmIdentitySet, STATE-9a) on that window: the login sets loggedIn through it */
+    new Function('window', sourcePaths.readIdentityOwner())(gwin);
     const gself = { google: { accounts: { id: { initialize(o) { g.cb = o.callback; }, prompt() { }, renderButton() { } } } }, updateStorage() { } };
     const gopt = { loginIntent: '0', context: 'facebook', userInfo: {} };
     const gmaster = { doLoginWithGPlus(t) { g.logins.push(t); } };
@@ -4522,6 +4524,7 @@ async function sec26() {
         lmMbLoginDone: (r) => { if (r)
             fq.done.push(r); return !!r && fwin.MultiPending === r.unit; }, lmMbLoginCancelled: (r) => { if (r)
             fq.cancels.push(r); return false; } };
+    new Function('window', sourcePaths.readIdentityOwner())(fwin); /* lmIdentitySet (agar-identity.js, STATE-9a) */
     const fself = { FB: { login(cb) { fq.cbs.push(cb); }, api() { } }, updateStorage() { } };
     const fopt = { loginIntent: '0', context: 'google', userInfo: {} };
     const fmaster = { doLoginWithFB(t) { fq.logins.push(t); } };

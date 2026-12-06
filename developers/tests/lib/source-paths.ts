@@ -525,6 +525,16 @@ function readWorldSetters(root: string = ROOT): string {
     if (a < 0 || src.indexOf('function lmSetLegendWorld(', a) < 0) throw new Error('world-state.js: lmSetGameMode / lmSetLegendWorld not found');
     return '\n' + src.slice(a) + '\nwindow.lmSetGameMode = lmSetGameMode;\nwindow.lmSetLegendWorld = lmSetLegendWorld;\n';
 }
+/* lmIdentitySet of agar-identity.js (STATE-9a: the one writer of the account identity, called by
+ * agar-auth.js, proto-account.js, master-oauth.js and master-client.js), for a test that runs those
+ * files without agar-identity.js: run it in that scope, where window is the one those files read.
+ * Without lmStateCell there it writes the window names themselves, as the files did before */
+function readIdentityOwner(root: string = ROOT): string {
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-identity.js'), 'utf8').replace(/\r\n/g, '\n');
+    const a = src.indexOf('/* lmIdentitySet:'), b = src.indexOf('(function installOfficialAgarIdentityCapture', a);
+    if (a < 0 || b < 0) throw new Error('agar-identity.js: lmIdentitySet not found');
+    return '\n' + src.slice(a, b) + '\nwindow.lmIdentitySet = lmIdentitySet;\n';
+}
 
 /* PERF-09: lmNetTick (engine/spect/net-tick.js, the one 40 ms run of every connection's cursor and
  * Full Map tile tick) as one setInterval per entry of the scope it runs in (looked up at each call),
@@ -543,6 +553,7 @@ const api = {
     readOpcodeReaders,
     readStateTable,
     readWorldSetters,
+    readIdentityOwner,
     stateTableOf,
     readMasterBundle,
     readModulesBundle,

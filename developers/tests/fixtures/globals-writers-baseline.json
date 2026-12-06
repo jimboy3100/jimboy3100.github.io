@@ -1,5 +1,5 @@
 {
  "about": "Writers ratchet of developers/tests/globals.js: count is the number of globals created in more than one file of LMexpress/ and LMmobile/ (a shared object re-created by each file that uses it, window.X = window.X || {}, instead of taken from its owner); files is the number of files that create those globals, counted once per global. Both may only go down: lower them with node developers/tests/globals.js --update, never raise them.",
- "count": 161,
- "files": 540
+ "count": 157,
+ "files": 523
 }
