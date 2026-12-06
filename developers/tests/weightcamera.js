@@ -33,7 +33,7 @@ const mbPlayersSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-players.js
 const worldCellUpdatesSrc = ['world-cell-updates', 'private-world-updates', 'cell-identity-scan', 'agar-world-updates', 'own-cell-lifecycle', 'player-metrics', 'aim-controller', 'world-init'].map((f) => _lmReadSource('LMexpress/engine/core/world/' + f + '.js')).join('\n');
 const renderFrameSrc = _lmReadSource('LMexpress/engine/core/render/render-frame.js');
 let fail = 0;
-const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
+const check = (n, c, d) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (!c && d !== undefined ? '  (' + String(d) + ')' : '')); if (!c)
     fail++; };
 function scanBalancedEnd(src, openIdx, openCh = '{', closeCh = '}', stopSemi = false) {
     let d = 0, prevTok = '';
@@ -752,6 +752,122 @@ S.middleMultiView = false;
 S.middleMultiViewWhenClose = false;
 LM.zoomValue = 1;
 setMain([big].concat(pieces), 0, 0);
+/* CAM-TIMING: setView(frameAt) takes the frame's preparation time (renderFrame's renderStarted,
+ * the performance.now clock). 0 is a valid time; the same or an earlier time is a zero step (f = 0:
+ * nothing moves) and keeps the newest time (high-water); a step is capped at 100 ms; an invalid
+ * frameAt reads the clock. One factor for the camera (1/3, 29/30), the World Spectate pan and the
+ * zoom (0.9, the fit zoom-out 1/3): the same elapsed time gives the same camera at 30..240 Hz. */
+{
+    const saved = { camX: R.camX, camY: R.camY, scale: R.scale, autoZoom: LM.autoZoom, clientX: LM.clientX, clientY: LM.clientY };
+    const own = [{ x: 0, y: 0, size: 100, targetSize: 100 }];
+    setMain(own, 0, 0);
+    LM.autoZoom = false;
+    const start = () => { R.camX = 500; R.camY = 300; R.scale = 0.5; delete R._lmViewT; delete R._lmFrameF; };
+    start();
+    R.setView(0);
+    check('frameAt 0 on the first frame: a valid time (_lmViewT 0) and one 60 fps step', R._lmViewT === 0 && R._lmFrameF === 1 && R.camX < 500 && R.scale > 0.5);
+    let c0 = [R.camX, R.camY, R.scale];
+    R.setView(0);
+    check('the same frameAt twice: f = 0, the camera and the zoom do not move (bit-equal)', R._lmFrameF === 0 && R._lmViewT === 0 && R.camX === c0[0] && R.camY === c0[1] && R.scale === c0[2]);
+    R.setView(1000);
+    c0 = [R.camX, R.camY, R.scale];
+    R.setView(900);
+    check('a backwards frameAt: dt = 0 (f = 0), _lmViewT keeps the newest time, the camera does not move', R._lmFrameF === 0 && R._lmViewT === 1000 && R.camX === c0[0] && R.camY === c0[1] && R.scale === c0[2]);
+    R.setView(1000 + 16.667);
+    check('  the next frame is measured from the newest time (f ~ 1)', near(R._lmFrameF ?? NaN, 1, 1e-9) && R._lmViewT === 1000 + 16.667);
+    R.setView(2000);
+    R.setView(2500);
+    check('+500 ms (a stall): the step is capped at 100 ms, _lmViewT is the new time', near(R._lmFrameF ?? NaN, 100 / 16.667, 1e-9) && R._lmViewT === 2500);
+    const clockAt = [];
+    for (const bad of [NaN, -1, Infinity, undefined]) {
+        t += 100;
+        R.setView(bad);
+        clockAt.push((R._lmViewT ?? NaN) - t);
+    }
+    check('an invalid frameAt (NaN, -1, Infinity, none) reads the clock (performance.now)', clockAt.every((d) => d === 0) && t > 2500, clockAt.join(','));
+    /* setScale alone: the factor of the last setView; none (a direct call) is one 60 fps step */
+    const zoomStep = (f) => {
+        R.scale = 0.5;
+        if (f === undefined)
+            delete R._lmFrameF;
+        else
+            R._lmFrameF = f;
+        const target = R.getTargetScale(100, false);
+        R.setScale(100, 1, false);
+        return (R.scale - 0.5) / (target - 0.5);
+    };
+    check('setScale: no factor (undefined) and NaN glide 10 % as f = 1; f = 0 does not zoom', near(zoomStep(undefined), 0.1, 1e-12) && near(zoomStep(1), 0.1, 1e-12) && near(zoomStep(NaN), 0.1, 1e-12) && zoomStep(0) === 0);
+    /* the same 200.004 ms at 240, 120, 60 and 30 Hz */
+    const RATES = [[4.16675, 48], [8.3335, 24], [16.667, 12], [33.334, 6]];
+    const glide = (h, n, x0, y0, s0) => {
+        R.camX = x0;
+        R.camY = y0;
+        R.scale = s0;
+        R._lmViewT = 50000;
+        for (let i = 1; i <= n; i++)
+            R.setView(50000 + i * h);
+        return [R.camX, R.camY, R.scale];
+    };
+    const rel = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
+    const sameEveryRate = (x0, y0, s0) => {
+        const ref = glide(16.667, 12, x0, y0, s0);
+        const all = RATES.map(([h, n]) => glide(h, n, x0, y0, s0));
+        return { ok: all.every((r) => r.every((v, i) => rel(v, ref[i] ?? NaN))) && (ref[0] !== x0 || ref[1] !== y0), ref, all };
+    };
+    const a = sameEveryRate(500, 300, 0.5);
+    check('the same elapsed time at 240/120/60/30 Hz: the same camera and zoom (playing: camera 1/3, zoom 0.9)', a.ok && a.ref[2] !== 0.5, JSON.stringify(a.all));
+    setMain([], 0, 0);
+    LM.viewX = 3000;
+    LM.viewY = -2000;
+    const b = sameEveryRate(2600, -1700, 0.5);
+    check('  spectating: the same camera and zoom (camera 29/30)', b.ok, JSON.stringify(b.all));
+    /* World Spectate: the mouse at the right edge pans 50 units a 60 fps frame, linear in f */
+    Object.assign(LM, { _isWorldSpectating: true, isLegendWorld: true, _worldSpecPanX: 0, _worldSpecPanY: 0 });
+    LM.clientX = 1920;
+    LM.clientY = 540;
+    const pan = (h, n) => { LM._worldSpecPanX = 0; R._lmViewT = 50000; for (let i = 1; i <= n; i++)
+        R.setView(50000 + i * h / n); return Number(LM._worldSpecPanX); };
+    const p1 = pan(33.334, 1), p4 = pan(33.334, 4), p60 = pan(16.667, 1);
+    R.setView(50000 + 16.667);
+    check('  World Spectate pan: 4 frames of h/4 pan as 1 frame of h (' + p4 + ' / ' + p1 + '); f = 0 pans 0', near(p1, 100, 1e-9) && near(p4, p1, 1e-9) && near(p60, 50, 1e-9) && R._lmFrameF === 0 && Number(LM._worldSpecPanX) === p60);
+    /* the spectator director in World Spectate: its point is set at once, at any f (0 too) */
+    ctx.LMDirector = { enabled: true, camPoint: () => ({ x: 1234, y: -567 }) };
+    R.camX = 0;
+    R.camY = 0;
+    R._lmViewT = 50000;
+    R.setView(50016.667);
+    const dir1 = R.camX === 1234 && R.camY === -567;
+    R.camX = 0;
+    R.camY = 0;
+    R.setView(50016.667);
+    check('  the director in World Spectate: the camera is on its point after one frame, also at f = 0', dir1 && R._lmFrameF === 0 && R.camX === 1234 && R.camY === -567);
+    delete ctx.LMDirector;
+    delete LM._isWorldSpectating;
+    delete LM.isLegendWorld;
+    delete LM._worldSpecPanX;
+    delete LM._worldSpecPanY;
+    /* the multibox frame that zooms out to fit both players (fit < 1): the 1/3 zoom-out */
+    setMain(own, 0, 0);
+    ctx.spects.length = 0;
+    ctx.spects.push(mkUnit(2, [{ x: 2600, y: 700, size: 100, targetSize: 100 }], { calculatePlayerMassAndPosition() { } }));
+    LM.multiBoxPlayerExists = true;
+    ctx.multiboxPlayerEnabled = 2;
+    S.middleMultiView = true;
+    const mf = R.getMultiboxFrame(sizeOf(own)), fx = mf ? mf.x : NaN, fy = mf ? mf.y : NaN, fz = mf ? mf.zoom : NaN;
+    const e = sameEveryRate(fx + 400, fy - 300, R.getTargetScale(100, true));
+    check('  multibox fit zoom-out (fit ' + fz.toFixed(3) + ' < 1): the same camera and zoom', fz < 1 && e.ok && e.ref[2] < R.getTargetScale(100, true), JSON.stringify(e.all));
+    ctx.spects.length = 0;
+    LM.multiBoxPlayerExists = false;
+    ctx.multiboxPlayerEnabled = 0;
+    S.middleMultiView = false;
+    /* the clock of frame() again: a high-water above the stub clock would freeze every later frame */
+    setMain([big].concat(pieces), 0, 0);
+    Object.assign(LM, { autoZoom: saved.autoZoom, clientX: saved.clientX, clientY: saved.clientY });
+    R.camX = saved.camX;
+    R.camY = saved.camY;
+    R.scale = saved.scale;
+    delete R._lmViewT;
+}
 /* spectating (not playing): the server's view centre, the option changes nothing */
 run(30);
 LM.play = false;

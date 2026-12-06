@@ -68,16 +68,16 @@
             c._placeSprite(sp, cx - cw / (2 * s), cy - ch / (2 * s), cw / s, ch / s, 1);
             return true;
         },
-        setView() {
-            /* Frame-time factor (1.0 at 60 fps): camera, zoom and World Spectate pan now
-             * move at the same speed on every refresh rate (144 Hz zoomed 2.4x faster).
-             * Capped at 100 ms so a return from a hidden tab does not jump. */
-            var _lmViewNow = performance.now();
-            var _lmViewDt = this._lmViewT ? Math.min(100, Math.max(0, _lmViewNow - this._lmViewT)) : 16.667;
-            this._lmViewT = _lmViewNow;
-            this._lmFrameF = _lmViewDt / 16.667;
-            /* setScale moved below: it is called once at line ~73794 with the
-             * multibox frame data so the zoom is not double-smoothed. */
+        setView(frameAt?: number) {
+            /* Frame-time factor (1.0 at 60 fps): camera, zoom and World Spectate pan move alike at every refresh rate, capped
+             * at 100 ms (a hidden tab does not jump). frameAt: the frame's preparation time (renderFrame's start, performance.now
+             * clock); none: read the clock. Time never goes back: the same or an earlier time is f = 0 (nothing moves) and keeps
+             * _lmViewT, the newest time (undefined, not 0: the first frame). setScale runs once below, with the multibox frame. */
+            var _lmViewNow = frameAt !== undefined && Number.isFinite(frameAt) && frameAt >= 0 ? frameAt : performance.now();
+            var _lmViewPrev = this._lmViewT;
+            var _lmViewDt = _lmViewPrev === undefined ? 16.667 : Math.min(100, Math.max(0, _lmViewNow - _lmViewPrev));
+            if (_lmViewPrev === undefined || _lmViewNow > _lmViewPrev) this._lmViewT = _lmViewNow;
+            var _lmF = this._lmFrameF = _lmViewDt / 16.667; /* finite and >= 0: the one factor of the reads below */
             if (LM.playerCells && LM.playerCells.length) {
                 LM.calculatePlayerMassAndPosition(); /* includes the units */
             } else {
@@ -121,7 +121,7 @@
                 /* minimap click: no mouse pan while the pointer is on the minimap */
                 if (LM._lmMmHover) { _wsPanDX = 0; _wsPanDY = 0; }
                 // Pan speed: ~50 game units per 60 fps frame at full displacement (frame-rate independent)
-                var _wsPanSpeed = 50 * (this._lmFrameF || 1);
+                var _wsPanSpeed = 50 * _lmF;
                 LM._worldSpecPanX += _wsPanDX * _wsPanSpeed;
                 LM._worldSpecPanY += _wsPanDY * _wsPanSpeed;
                 /* Keep the camera on the (circular) map: the pan grew without
@@ -194,7 +194,7 @@
                     this.camY = targetCamY;
                 } else {
                     /* was (camX + 2*target)/3 per frame: same at 60 fps */
-                    var _lmKCam = 1 - Math.pow(1 / 3, this._lmFrameF || 1);
+                    var _lmKCam = 1 - Math.pow(1 / 3, _lmF);
                     this.camX += (targetCamX - this.camX) * _lmKCam;
                     this.camY += (targetCamY - this.camY) * _lmKCam;
                 }
@@ -204,7 +204,7 @@
                 this.camY = targetCamY;
             } else {
                 /* was (29*camX + target)/30 per frame: same at 60 fps */
-                var _lmKSpec = 1 - Math.pow(29 / 30, this._lmFrameF || 1);
+                var _lmKSpec = 1 - Math.pow(29 / 30, _lmF);
                 this.camX += (targetCamX - this.camX) * _lmKSpec;
                 this.camY += (targetCamY - this.camY) * _lmKSpec;
             }
@@ -237,8 +237,9 @@
             /* the original glide: (9*scale + target)/10 per frame at 60 fps. Zooming out to a
              * multibox frame that fits more than one player (fit < 1) goes as fast as the camera
              * centre (2/3 a frame, setView): at 10 % a frame a far unit taking the focus with "View
-             * on middle of both (when close)" stayed off screen while the centre was already there */
-            var k = 1 - Math.pow(fit < 1 && target < this.scale ? 1 / 3 : 0.9, this._lmFrameF || 1);
+             * on middle of both (when close)" stayed off screen while the centre was already there. f: setView's
+             * factor (0: no zoom; none yet, a direct call before any setView, or NaN: one 60 fps step) */
+            var f = this._lmFrameF, k = 1 - Math.pow(fit < 1 && target < this.scale ? 1 / 3 : 0.9, Number.isFinite(f) && f >= 0 ? f : 1);
             this.scale += (target - this.scale) * k;
             LM.viewScale = this.scale;
         },
@@ -491,13 +492,12 @@
             LM._isReplay = !!(LM.ws && LM.ws.includes("replay"));
             this._frameSeconds = ~~(_now / 1000) % 60; /* Date.getSeconds() equivalent */
             this._lmFrameHours(_now); /* only once per frame, not per cell */
-            /* The world frame step (core/world/frame-step.js): the background-tab recovery, the
-             * cell moves, the game mode event, the camera (setView) and this frame's view box,
-             * the cursor, the cell sort, the multibox hide step, Dying Light, the opponent colours
-             * (compareCells) and the chat lookup. The nick field's value is read here, each frame
-             * (one id lookup, no jQuery): the world step does not touch the page. */
+            /* The world frame step (core/world/frame-step.js): the background-tab recovery, the cell moves, the game mode
+             * event, the camera (setView, timed by renderStarted: no clock read of its own) and this frame's view box, the
+             * cursor, the cell sort, the multibox hide step, Dying Light, the opponent colours (compareCells) and the chat
+             * lookup. The nick field's value is read here, each frame (one id lookup, no jQuery): the step does not touch the page. */
             var _nickEl =  ((document.getElementById('nick')) as HTMLInputElement | null);
-            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null);
+            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, this.renderStarted);
             /* Precompute per-frame constants for cell draw (#2, #3) */
             this._skinHalf = (_now % 60000) >= 30000; /* animated skin frame toggle: 30 seconds per frame (vanilla Agar.io) */
             /* Reuse the same object instead of allocating a new one every frame */

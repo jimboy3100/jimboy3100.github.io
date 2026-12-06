@@ -361,11 +361,13 @@ g.multiboxPlayerEnabled = false;
     prof.recordPhase = function (name, start) { order.push(name); return realPhase.call(prof, name, start); };
     g.clientProfiler = prof;
     const calls = [];
-    g.lmWorldFrameStep = function (now, cells, view, nick) {
+    g.lmWorldFrameStep = function (now, cells, view, nick, frameAt) {
         const r0 = reads;
-        realStep.call(this, now, cells, view, nick);
-        calls.push({ now, cells, view, nick, reads: reads - r0 });
+        realStep.call(this, now, cells, view, nick, frameAt);
+        calls.push({ now, cells, view, nick, reads: reads - r0, frameAt, started: cam.renderStarted });
     };
+    /* the time each setView of the step was handed */
+    const viewAts = [];
     g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({}) }), getElementById: (id) => (id === 'nick' ? { value: 'me' } : null) };
     const app = g.application || (g.application = {});
     app.chatHistory = [{ nick: 'me', message: 'mine', time: Date.now() }, { nick: 'other', message: 'hello', time: Date.now() }];
@@ -375,7 +377,10 @@ g.multiboxPlayerEnabled = false;
     Object.assign(dms, { showChat: true, showChatMyOwn: false });
     const enemy = world(0, 0);
     LM.time = Date.now() - 16; /* the last frame: no background-tab recovery */
-    const cam = Object.assign(R, renderer(0, 0), { _lmGlFrameStart() { }, _lmFrameHours() { }, ctx: null, _chatLookup: new Map() });
+    const cam = Object.assign(R, renderer(0, 0), {
+        setView(frameAt) { viewAts.push(frameAt); },
+        _lmGlFrameStart() { }, _lmFrameHours() { }, ctx: null, _chatLookup: new Map()
+    });
     const perFrame = [];
     for (let f = 0; f < 3; f++) {
         order = [];
@@ -395,8 +400,15 @@ g.multiboxPlayerEnabled = false;
     cam.renderFrame();
     const offCall = calls[calls.length - 1];
     check('profiler off: the step reads no clock and records no phase', calls.length === 4 && offCall.reads === 0 && order.length === 0, offCall.reads + ' reads, ' + order.length + ' phases');
-    const rfSrc = block('        renderFrame() {'), svSrc = block('        setView() {');
+    const rfSrc = block('        renderFrame() {'), svSrc = block('        setView(frameAt) {');
     check('renderFrame has one lmWorldFrameStep call; no game mode compare left in the renderer (setView, renderFrame)', rfSrc.split('lmWorldFrameStep(').length === 2 && rfSrc.indexOf('_lmEvGm') < 0 && svSrc.indexOf('_lmEvGm') < 0);
+    /* CAM-TIMING: the camera glide is timed by the frame's preparation time, not by a clock read of its own */
+    check('renderFrame passes its renderStarted as the step\'s frameAt, and the step hands it to setView', calls.length === 4 && calls.every((c, i) => typeof c.frameAt === 'number' && c.frameAt === c.started && viewAts[i] === c.frameAt) && viewAts.length === 4, JSON.stringify(calls.map((c) => [c.frameAt, c.started])) + ' ' + JSON.stringify(viewAts));
+    const rfAt = rfSrc.indexOf('lmWorldFrameStep('), rfCall = rfSrc.slice(rfAt, rfSrc.indexOf(';', rfAt));
+    check('  source: the one lmWorldFrameStep call ends with this.renderStarted', rfCall.endsWith('this.renderStarted)'), rfCall);
+    const stepSrc6 = block('function lmWorldFrameStep(') || '', svAt = stepSrc6.indexOf('view.setView(frameAt)');
+    check('  source: the step has one setView call, setView(frameAt), and the camera phase follows it', stepSrc6.split('view.setView(').length === 2 && svAt >= 0 && stepSrc6.indexOf('recordPhase(\'camera\'', svAt) > svAt);
+    check('  source: setView reads neither renderStarted nor _lmRafTs (one clock: its frameAt or performance.now)', svSrc.length > 0 && svSrc.indexOf('renderStarted') < 0 && svSrc.indexOf('_lmRafTs') < 0);
     Object.assign(dms, { showChat: false });
     delete g.clientProfiler;
 }

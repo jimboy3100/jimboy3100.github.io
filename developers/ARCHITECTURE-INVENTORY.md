@@ -511,7 +511,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmPixiChain`: defined here; callers none outside its definers
   - `_lmPixiAdopt`: defined here; callers none outside its definers
   - `_lmPixiFrameStart`: defined here; callers none outside its definers
-- tests: pixiscene.js, overlayfx.js, glbatch.js, pixibackend.js, bench.js, viewbounds.js, cellcolors.js, knowledge-assistant.js
+- tests: pixiscene.js, overlayfx.js, glbatch.js, pixibackend.js, bench.js, viewbounds.js, weightcamera.js, cellcolors.js
 
 ## Feature loading
 

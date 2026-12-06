@@ -29,9 +29,11 @@
  *   LmConnection does not declare its cells yet)
  * @param {LmFrameView} view the renderer (drawRender): its camera and its chat lookup
  * @param {string | null} myNick the nick field's value this frame (the renderer reads the page)
+ * @param {number} [frameAt] the frame's preparation time (performance.now clock, renderFrame's
+ *   renderStarted) for the camera glide (setView); absent: setView reads the clock
  * @returns {void}
  */
-function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefined>, view: LmFrameView, myNick: string | null): void {
+function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefined>, view: LmFrameView, myNick: string | null, frameAt?: number): void {
     var LM = window.legendmod, i, cell;
     var prof = window.clientProfiler && window.clientProfiler.isEnabled() ? window.clientProfiler : null;
     var t0 = prof ? performance.now() : 0, t = t0;
@@ -63,7 +65,7 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
         cell.moveCell();
     }
     if (prof) t = prof.recordPhase('move', t);
-    view.setView();
+    view.setView(frameAt);
     var invScale = 1.0 / (view.scale || 1);
     LM.camMinX = view.camX - view.canvasWidth * 0.5 * invScale;
     LM.camMinY = view.camY - view.canvasHeight * 0.5 * invScale;

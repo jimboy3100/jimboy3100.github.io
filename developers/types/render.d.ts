@@ -2419,7 +2419,8 @@ interface DrawRender {
     glJellyVertexCapacity: number;
     glJellyVertexData: Float32Array;
     /* ---- render-frame.js: the camera (setView, setScale, getMultiboxFrame) and renderFrame ---- */
-    setView(): void;
+    /* frameAt: the frame's preparation time (performance.now clock); absent: reads the clock */
+    setView(frameAt?: number): void;
     /* unitPlaying: a multibox unit plays (its own zoom rule) */
     getTargetScale(size: number, unitPlaying?: boolean): number;
     /* fit (0..1): zoom out to keep the multibox players on screen */
@@ -2486,7 +2487,7 @@ interface DrawRender {
     _lmCamUnit: number;
     /* the Canvas2D cell pass: the top 5 nicks whose video skin music keeps their cells drawn off screen */
     _lmDcVid?: Set<string>;
-    /* frames of 60 fps this frame took (the glide speed) */
+    /* frames of 60 fps this frame took (the glide speed); 0: no time passed */
     _lmFrameF: number;
     _lmFrameGL: boolean;
     _lmGlLost: boolean;
@@ -2495,7 +2496,8 @@ interface DrawRender {
     _lmOverlayFxFrame: boolean;
     _lmOverlayFxShown: boolean;
     _lmPieOverlayShown: boolean;
-    _lmViewT: number;
+    /* performance.now time of the newest camera step (high-water); undefined before the first */
+    _lmViewT?: number;
     _skinHalf: boolean;
     _virusesRangeWasOn: boolean;
     renderStarted: number;
