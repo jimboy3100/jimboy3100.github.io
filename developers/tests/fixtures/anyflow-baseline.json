@@ -17,14 +17,14 @@
    "anyReceiver": 0
   },
   "LMexpress/LMexpress.ts": {
-   "window": 9,
+   "window": 8,
    "lmIndex": 0,
-   "anyReceiver": 3
+   "anyReceiver": 0
   },
   "LMexpress/addons/LMTiny.user.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 204
+   "anyReceiver": 2
   },
   "LMexpress/addons/VidMod.user.ts": {
    "window": 3,
@@ -34,22 +34,17 @@
   "LMexpress/addons/compatibility/LMAgartool.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 74
+   "anyReceiver": 2
   },
   "LMexpress/addons/compatibility/LMtoAgartool.ts": {
    "window": 1,
    "lmIndex": 0,
-   "anyReceiver": 122
+   "anyReceiver": 7
   },
   "LMexpress/addons/compatibility/Neoprivate.ts": {
    "window": 4,
    "lmIndex": 0,
    "anyReceiver": 0
-  },
-  "LMexpress/addons/compatibility/libLM.user.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 14
   },
   "LMexpress/addons/expanding-land.user.ts": {
    "window": 1,
@@ -59,57 +54,52 @@
   "LMexpress/addons/gamepad.user.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 3
+   "anyReceiver": 2
   },
   "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.ts": {
    "window": 13,
    "lmIndex": 0,
-   "anyReceiver": 4
-  },
-  "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 20
+   "anyReceiver": 0
   },
   "LMexpress/engine/anti.ts": {
    "window": 8,
    "lmIndex": 0,
-   "anyReceiver": 9
+   "anyReceiver": 6
   },
   "LMexpress/engine/autoplay.ts": {
    "window": 4,
    "lmIndex": 0,
-   "anyReceiver": 11
+   "anyReceiver": 0
   },
   "LMexpress/engine/captcha.ts": {
    "window": 24,
    "lmIndex": 0,
-   "anyReceiver": 12
+   "anyReceiver": 9
   },
   "LMexpress/engine/core/account/user-info.ts": {
    "window": 24,
    "lmIndex": 0,
-   "anyReceiver": 9
+   "anyReceiver": 6
   },
   "LMexpress/engine/core/account/user-settings.ts": {
    "window": 22,
    "lmIndex": 0,
-   "anyReceiver": 6
+   "anyReceiver": 4
   },
   "LMexpress/engine/core/agar-config/agar-actions.ts": {
    "window": 224,
    "lmIndex": 0,
-   "anyReceiver": 98
+   "anyReceiver": 94
   },
   "LMexpress/engine/core/agar-config/agar-auth.ts": {
    "window": 253,
    "lmIndex": 0,
-   "anyReceiver": 92
+   "anyReceiver": 90
   },
   "LMexpress/engine/core/agar-config/agar-identity.ts": {
    "window": 64,
    "lmIndex": 0,
-   "anyReceiver": 188
+   "anyReceiver": 185
   },
   "LMexpress/engine/core/agar-config/config-catalog.ts": {
    "window": 24,
@@ -144,7 +134,7 @@
   "LMexpress/engine/core/agar-config/config-party.ts": {
    "window": 30,
    "lmIndex": 0,
-   "anyReceiver": 31
+   "anyReceiver": 30
   },
   "LMexpress/engine/core/agar-config/config-products.ts": {
    "window": 47,
@@ -159,7 +149,7 @@
   "LMexpress/engine/core/app/app-audio.ts": {
    "window": 6,
    "lmIndex": 0,
-   "anyReceiver": 10
+   "anyReceiver": 6
   },
   "LMexpress/engine/core/app/app-cell-style.ts": {
    "window": 0,
@@ -169,12 +159,12 @@
   "LMexpress/engine/core/app/app-chat-state.ts": {
    "window": 2,
    "lmIndex": 0,
-   "anyReceiver": 26
+   "anyReceiver": 9
   },
   "LMexpress/engine/core/app/app-chat-upload.ts": {
    "window": 13,
    "lmIndex": 0,
-   "anyReceiver": 40
+   "anyReceiver": 15
   },
   "LMexpress/engine/core/app/app-core.ts": {
    "window": 1,
@@ -189,7 +179,7 @@
   "LMexpress/engine/core/app/app-hud.ts": {
    "window": 18,
    "lmIndex": 0,
-   "anyReceiver": 32
+   "anyReceiver": 30
   },
   "LMexpress/engine/core/app/app-input-actions.ts": {
    "window": 24,
@@ -199,32 +189,32 @@
   "LMexpress/engine/core/app/app-life-events.ts": {
    "window": 29,
    "lmIndex": 0,
-   "anyReceiver": 7
+   "anyReceiver": 4
   },
   "LMexpress/engine/core/app/app-menu-build.ts": {
    "window": 12,
    "lmIndex": 0,
-   "anyReceiver": 220
+   "anyReceiver": 22
   },
   "LMexpress/engine/core/app/app-menu-controls.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 41
+   "anyReceiver": 1
   },
   "LMexpress/engine/core/app/app-menu-panels.ts": {
    "window": 4,
    "lmIndex": 0,
-   "anyReceiver": 47
+   "anyReceiver": 1
   },
   "LMexpress/engine/core/app/app-menu-visibility.ts": {
    "window": 5,
    "lmIndex": 0,
-   "anyReceiver": 12
+   "anyReceiver": 0
   },
   "LMexpress/engine/core/app/app-menu.ts": {
    "window": 24,
    "lmIndex": 0,
-   "anyReceiver": 118
+   "anyReceiver": 43
   },
   "LMexpress/engine/core/app/app-minimap.ts": {
    "window": 0,
@@ -244,47 +234,47 @@
   "LMexpress/engine/core/app/app-party-state.ts": {
    "window": 3,
    "lmIndex": 0,
-   "anyReceiver": 14
+   "anyReceiver": 3
   },
   "LMexpress/engine/core/app/app-play-controls.ts": {
    "window": 1,
    "lmIndex": 0,
-   "anyReceiver": 34
+   "anyReceiver": 0
   },
   "LMexpress/engine/core/app/app-play-entry.ts": {
    "window": 3,
    "lmIndex": 0,
-   "anyReceiver": 3
+   "anyReceiver": 2
   },
   "LMexpress/engine/core/app/app-ppv7.ts": {
    "window": 26,
    "lmIndex": 0,
-   "anyReceiver": 55
+   "anyReceiver": 48
   },
   "LMexpress/engine/core/app/app-profile-identity.ts": {
    "window": 19,
    "lmIndex": 0,
-   "anyReceiver": 21
+   "anyReceiver": 13
   },
   "LMexpress/engine/core/app/app-profiles.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 52
+   "anyReceiver": 17
   },
   "LMexpress/engine/core/app/app-respawn.ts": {
    "window": 10,
    "lmIndex": 0,
-   "anyReceiver": 11
+   "anyReceiver": 4
   },
   "LMexpress/engine/core/app/app-server-session.ts": {
    "window": 10,
    "lmIndex": 0,
-   "anyReceiver": 13
+   "anyReceiver": 2
   },
   "LMexpress/engine/core/app/app-settings-storage.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 15
+   "anyReceiver": 5
   },
   "LMexpress/engine/core/app/app-skin-jobs.ts": {
    "window": 0,
@@ -299,115 +289,95 @@
   "LMexpress/engine/core/app/app-skin-upload.ts": {
    "window": 59,
    "lmIndex": 0,
-   "anyReceiver": 57
+   "anyReceiver": 54
   },
   "LMexpress/engine/core/app/app-skins.ts": {
    "window": 22,
    "lmIndex": 0,
    "anyReceiver": 53
   },
-  "LMexpress/engine/core/app/app-spectator-controls.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 2
-  },
   "LMexpress/engine/core/app/app-targeting.ts": {
    "window": 5,
    "lmIndex": 0,
-   "anyReceiver": 30
+   "anyReceiver": 2
   },
   "LMexpress/engine/core/app/app-ui-bindings.ts": {
    "window": 9,
    "lmIndex": 0,
-   "anyReceiver": 170
+   "anyReceiver": 25
   },
   "LMexpress/engine/core/app/app-visibility.ts": {
    "window": 3,
    "lmIndex": 0,
-   "anyReceiver": 18
+   "anyReceiver": 6
   },
   "LMexpress/engine/core/app/app-visual-controls.ts": {
    "window": 4,
    "lmIndex": 0,
-   "anyReceiver": 12
+   "anyReceiver": 0
   },
   "LMexpress/engine/core/app/video-skins.ts": {
    "window": 1,
    "lmIndex": 0,
-   "anyReceiver": 4
+   "anyReceiver": 3
   },
   "LMexpress/engine/core/app/xp-panel.ts": {
    "window": 19,
    "lmIndex": 0,
-   "anyReceiver": 52
+   "anyReceiver": 23
   },
   "LMexpress/engine/core/boot/core-init.ts": {
    "window": 34,
    "lmIndex": 0,
-   "anyReceiver": 7
+   "anyReceiver": 5
   },
   "LMexpress/engine/core/boot/lib-guard.ts": {
    "window": 10,
    "lmIndex": 0,
-   "anyReceiver": 3
+   "anyReceiver": 2
   },
   "LMexpress/engine/core/boot/runtime-globals.ts": {
    "window": 97,
    "lmIndex": 0,
-   "anyReceiver": 152
+   "anyReceiver": 95
   },
   "LMexpress/engine/core/economy/boosts.ts": {
    "window": 17,
    "lmIndex": 0,
-   "anyReceiver": 14
+   "anyReceiver": 8
   },
   "LMexpress/engine/core/economy/potions.ts": {
    "window": 14,
    "lmIndex": 0,
-   "anyReceiver": 27
+   "anyReceiver": 0
   },
   "LMexpress/engine/core/economy/quests.ts": {
    "window": 14,
    "lmIndex": 0,
-   "anyReceiver": 13
+   "anyReceiver": 10
   },
   "LMexpress/engine/core/input/hotkeys-setup.ts": {
    "window": 2,
    "lmIndex": 0,
-   "anyReceiver": 41
+   "anyReceiver": 13
   },
   "LMexpress/engine/core/input/input-handlers.ts": {
    "window": 24,
    "lmIndex": 0,
-   "anyReceiver": 13
+   "anyReceiver": 4
   },
   "LMexpress/engine/core/loader/feature-loaders.ts": {
-   "window": 40,
+   "window": 37,
    "lmIndex": 0,
-   "anyReceiver": 11
+   "anyReceiver": 9
   },
   "LMexpress/engine/core/multibox/mb-camera-hud.ts": {
    "window": 9,
    "lmIndex": 0,
-   "anyReceiver": 8
-  },
-  "LMexpress/engine/core/multibox/mb-feed-match.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 0
+   "anyReceiver": 5
   },
   "LMexpress/engine/core/multibox/mb-food-dedup.ts": {
    "window": 1,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
-  "LMexpress/engine/core/multibox/mb-food-frame.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
-  "LMexpress/engine/core/multibox/mb-food-store.ts": {
-   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 0
   },
@@ -416,35 +386,15 @@
    "lmIndex": 0,
    "anyReceiver": 0
   },
-  "LMexpress/engine/core/multibox/mb-looks.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
   "LMexpress/engine/core/multibox/mb-players.ts": {
    "window": 6,
    "lmIndex": 0,
    "anyReceiver": 6
   },
-  "LMexpress/engine/core/multibox/mb-twins.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
   "LMexpress/engine/core/protocols/agario.ts": {
    "window": 8,
    "lmIndex": 0,
    "anyReceiver": 4
-  },
-  "LMexpress/engine/core/protocols/garix.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
-  "LMexpress/engine/core/protocols/registry.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 0
   },
   "LMexpress/engine/core/protocols/senpa.ts": {
    "window": 15,
@@ -574,32 +524,32 @@
   "LMexpress/engine/core/replay/replay-runtime.ts": {
    "window": 38,
    "lmIndex": 0,
-   "anyReceiver": 45
+   "anyReceiver": 44
   },
   "LMexpress/engine/core/rooms/private-rooms.ts": {
    "window": 30,
    "lmIndex": 0,
-   "anyReceiver": 75
+   "anyReceiver": 58
   },
   "LMexpress/engine/core/settings/map-settings.ts": {
    "window": 15,
    "lmIndex": 0,
-   "anyReceiver": 12
+   "anyReceiver": 9
   },
   "LMexpress/engine/core/settings/settings-theme.ts": {
    "window": 18,
    "lmIndex": 0,
-   "anyReceiver": 220
+   "anyReceiver": 145
   },
   "LMexpress/engine/core/settings/theme-presets.ts": {
    "window": 11,
    "lmIndex": 0,
-   "anyReceiver": 9
+   "anyReceiver": 8
   },
   "LMexpress/engine/core/spectator/follow-target.ts": {
    "window": 2,
    "lmIndex": 0,
-   "anyReceiver": 3
+   "anyReceiver": 1
   },
   "LMexpress/engine/core/spectator/spect-controller.ts": {
    "window": 13,
@@ -609,17 +559,17 @@
   "LMexpress/engine/core/stats/history-badges.ts": {
    "window": 33,
    "lmIndex": 0,
-   "anyReceiver": 73
+   "anyReceiver": 71
   },
   "LMexpress/engine/core/ui/gui-context-chat.ts": {
    "window": 93,
    "lmIndex": 0,
-   "anyReceiver": 93
+   "anyReceiver": 80
   },
   "LMexpress/engine/core/ui/match-results.ts": {
    "window": 1,
    "lmIndex": 0,
-   "anyReceiver": 19
+   "anyReceiver": 12
   },
   "LMexpress/engine/core/ui/server-browser.ts": {
    "window": 7,
@@ -629,7 +579,7 @@
   "LMexpress/engine/core/ui/team-panels.ts": {
    "window": 23,
    "lmIndex": 0,
-   "anyReceiver": 33
+   "anyReceiver": 8
   },
   "LMexpress/engine/core/world/agar-world-updates.ts": {
    "window": 10,
@@ -666,15 +616,10 @@
    "lmIndex": 0,
    "anyReceiver": 33
   },
-  "LMexpress/engine/core/world/cell-motion.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
   "LMexpress/engine/core/world/economy-handlers.ts": {
    "window": 25,
    "lmIndex": 0,
-   "anyReceiver": 7
+   "anyReceiver": 4
   },
   "LMexpress/engine/core/world/leaderboard.ts": {
    "window": 23,
@@ -699,12 +644,12 @@
   "LMexpress/engine/core/world/own-cell-lifecycle.ts": {
    "window": 7,
    "lmIndex": 0,
-   "anyReceiver": 15
+   "anyReceiver": 3
   },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
    "window": 233,
    "lmIndex": 0,
-   "anyReceiver": 106
+   "anyReceiver": 100
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "window": 2,
@@ -724,22 +669,22 @@
   "LMexpress/engine/core/world/proto-account.ts": {
    "window": 63,
    "lmIndex": 0,
-   "anyReceiver": 35
+   "anyReceiver": 11
   },
   "LMexpress/engine/core/world/proto-arena.ts": {
    "window": 35,
    "lmIndex": 0,
-   "anyReceiver": 6
+   "anyReceiver": 2
   },
   "LMexpress/engine/core/world/proto-economy.ts": {
    "window": 21,
    "lmIndex": 0,
-   "anyReceiver": 45
+   "anyReceiver": 14
   },
   "LMexpress/engine/core/world/proto-skins.ts": {
    "window": 22,
    "lmIndex": 0,
-   "anyReceiver": 29
+   "anyReceiver": 16
   },
   "LMexpress/engine/core/world/world-cell-updates.ts": {
    "window": 8,
@@ -774,7 +719,7 @@
   "LMexpress/engine/core/world/ws-client.ts": {
    "window": 49,
    "lmIndex": 0,
-   "anyReceiver": 32
+   "anyReceiver": 15
   },
   "LMexpress/engine/core/world/ws-close.ts": {
    "window": 1,
@@ -791,25 +736,15 @@
    "lmIndex": 0,
    "anyReceiver": 4
   },
-  "LMexpress/engine/core/world/ws-packet-guard.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
-  "LMexpress/engine/core/world/ws-receive.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
   "LMexpress/engine/core/world/ws-replay.ts": {
    "window": 41,
    "lmIndex": 0,
-   "anyReceiver": 22
+   "anyReceiver": 21
   },
   "LMexpress/engine/core/world/ws-spawn.ts": {
    "window": 9,
    "lmIndex": 0,
-   "anyReceiver": 9
+   "anyReceiver": 6
   },
   "LMexpress/engine/gamepad.ts": {
    "window": 6,
@@ -819,22 +754,22 @@
   "LMexpress/engine/hotkeysCommand.ts": {
    "window": 10,
    "lmIndex": 0,
-   "anyReceiver": 5
+   "anyReceiver": 4
   },
   "LMexpress/engine/master/master-client.ts": {
    "window": 42,
    "lmIndex": 0,
-   "anyReceiver": 81
+   "anyReceiver": 45
   },
   "LMexpress/engine/master/master-config.ts": {
    "window": 51,
    "lmIndex": 0,
-   "anyReceiver": 49
+   "anyReceiver": 28
   },
   "LMexpress/engine/master/master-oauth.ts": {
    "window": 121,
    "lmIndex": 0,
-   "anyReceiver": 114
+   "anyReceiver": 71
   },
   "LMexpress/engine/mergetimer.ts": {
    "window": 12,
@@ -842,9 +777,9 @@
    "anyReceiver": 0
   },
   "LMexpress/engine/ogario.v4.master.ts": {
-   "window": 14,
+   "window": 13,
    "lmIndex": 0,
-   "anyReceiver": 2
+   "anyReceiver": 0
   },
   "LMexpress/engine/ogario.v4.static.ts": {
    "window": 4,
@@ -852,9 +787,9 @@
    "anyReceiver": 0
   },
   "LMexpress/engine/ogario.v4.ts": {
-   "window": 11,
+   "window": 10,
    "lmIndex": 0,
-   "anyReceiver": 2
+   "anyReceiver": 0
   },
   "LMexpress/engine/quadtree.ts": {
    "window": 0,
@@ -869,7 +804,7 @@
   "LMexpress/engine/spect.ts": {
    "window": 65,
    "lmIndex": 0,
-   "anyReceiver": 94
+   "anyReceiver": 93
   },
   "LMexpress/engine/spect/factories.ts": {
    "window": 3,
@@ -914,12 +849,12 @@
   "LMexpress/modules/admin/admin.ts": {
    "window": 37,
    "lmIndex": 0,
-   "anyReceiver": 51
+   "anyReceiver": 10
   },
   "LMexpress/modules/admin/ban-system.ts": {
    "window": 19,
    "lmIndex": 0,
-   "anyReceiver": 24
+   "anyReceiver": 17
   },
   "LMexpress/modules/agartool.ts": {
    "window": 14,
@@ -944,17 +879,17 @@
   "LMexpress/modules/boot/dom-setup.ts": {
    "window": 26,
    "lmIndex": 0,
-   "anyReceiver": 95
+   "anyReceiver": 8
   },
   "LMexpress/modules/boot/event-bindings.ts": {
    "window": 106,
    "lmIndex": 0,
-   "anyReceiver": 166
+   "anyReceiver": 34
   },
   "LMexpress/modules/boot/init.ts": {
-   "window": 57,
+   "window": 56,
    "lmIndex": 0,
-   "anyReceiver": 22
+   "anyReceiver": 3
   },
   "LMexpress/modules/boot/launch-params.ts": {
    "window": 3,
@@ -979,17 +914,17 @@
   "LMexpress/modules/chat/chat-commands.ts": {
    "window": 12,
    "lmIndex": 0,
-   "anyReceiver": 3
+   "anyReceiver": 1
   },
   "LMexpress/modules/chat/chat-embeds.ts": {
    "window": 95,
    "lmIndex": 0,
-   "anyReceiver": 88
+   "anyReceiver": 34
   },
   "LMexpress/modules/chat/chat-emphasis.ts": {
    "window": 12,
    "lmIndex": 0,
-   "anyReceiver": 15
+   "anyReceiver": 4
   },
   "LMexpress/modules/chat/chat-media.ts": {
    "window": 27,
@@ -999,7 +934,7 @@
   "LMexpress/modules/chat/chat-panel-toggles.ts": {
    "window": 4,
    "lmIndex": 0,
-   "anyReceiver": 6
+   "anyReceiver": 0
   },
   "LMexpress/modules/deathrecap.ts": {
    "window": 20,
@@ -1019,7 +954,7 @@
   "LMexpress/modules/dyinglight/dyinglight.ts": {
    "window": 17,
    "lmIndex": 0,
-   "anyReceiver": 12
+   "anyReceiver": 8
   },
   "LMexpress/modules/economy/challenges.ts": {
    "window": 38,
@@ -1034,17 +969,17 @@
   "LMexpress/modules/economy/economy-panel.ts": {
    "window": 121,
    "lmIndex": 0,
-   "anyReceiver": 86
+   "anyReceiver": 38
   },
   "LMexpress/modules/economy/potions-help.ts": {
    "window": 12,
    "lmIndex": 0,
-   "anyReceiver": 27
+   "anyReceiver": 20
   },
   "LMexpress/modules/economy/rewards.ts": {
    "window": 45,
    "lmIndex": 0,
-   "anyReceiver": 25
+   "anyReceiver": 23
   },
   "LMexpress/modules/gamepad-ui.ts": {
    "window": 12,
@@ -1074,7 +1009,7 @@
   "LMexpress/modules/i18n/i18n-bridge.ts": {
    "window": 21,
    "lmIndex": 0,
-   "anyReceiver": 43
+   "anyReceiver": 15
   },
   "LMexpress/modules/lab.ts": {
    "window": 3,
@@ -1089,7 +1024,7 @@
   "LMexpress/modules/leagues/leagues-modal.ts": {
    "window": 157,
    "lmIndex": 0,
-   "anyReceiver": 36
+   "anyReceiver": 32
   },
   "LMexpress/modules/leagues/leagues-views.ts": {
    "window": 47,
@@ -1097,7 +1032,7 @@
    "anyReceiver": 23
   },
   "LMexpress/modules/notifications.ts": {
-   "window": 27,
+   "window": 25,
    "lmIndex": 0,
    "anyReceiver": 39
   },
@@ -1114,12 +1049,12 @@
   "LMexpress/modules/practice.ts": {
    "window": 24,
    "lmIndex": 0,
-   "anyReceiver": 11
+   "anyReceiver": 7
   },
   "LMexpress/modules/profile/boost-dropdown.ts": {
    "window": 9,
    "lmIndex": 0,
-   "anyReceiver": 51
+   "anyReceiver": 31
   },
   "LMexpress/modules/profile/profile-stats.ts": {
    "window": 3,
@@ -1129,17 +1064,17 @@
   "LMexpress/modules/profile/profile-sync.ts": {
    "window": 64,
    "lmIndex": 0,
-   "anyReceiver": 87
+   "anyReceiver": 13
   },
   "LMexpress/modules/profile/promo-banner.ts": {
    "window": 13,
    "lmIndex": 0,
-   "anyReceiver": 20
+   "anyReceiver": 8
   },
   "LMexpress/modules/replaystudio.ts": {
    "window": 47,
    "lmIndex": 0,
-   "anyReceiver": 75
+   "anyReceiver": 72
   },
   "LMexpress/modules/server/agar-versions.ts": {
    "window": 17,
@@ -1149,12 +1084,12 @@
   "LMexpress/modules/server/auto-join.ts": {
    "window": 38,
    "lmIndex": 0,
-   "anyReceiver": 47
+   "anyReceiver": 25
   },
   "LMexpress/modules/server/server-search.ts": {
    "window": 106,
    "lmIndex": 0,
-   "anyReceiver": 109
+   "anyReceiver": 24
   },
   "LMexpress/modules/server/snez-api.ts": {
    "window": 2,
@@ -1164,22 +1099,22 @@
   "LMexpress/modules/server/snez-relay.ts": {
    "window": 44,
    "lmIndex": 0,
-   "anyReceiver": 37
+   "anyReceiver": 31
   },
   "LMexpress/modules/settings/cloud-settings.ts": {
    "window": 8,
    "lmIndex": 0,
-   "anyReceiver": 21
+   "anyReceiver": 16
   },
   "LMexpress/modules/settings/settings-io.ts": {
    "window": 17,
    "lmIndex": 0,
-   "anyReceiver": 17
+   "anyReceiver": 15
   },
   "LMexpress/modules/settings/settings-ui.ts": {
    "window": 31,
    "lmIndex": 0,
-   "anyReceiver": 32
+   "anyReceiver": 10
   },
   "LMexpress/modules/shop/deal-skin-helpers.ts": {
    "window": 28,
@@ -1194,12 +1129,12 @@
   "LMexpress/modules/shop/shop-auth-state.ts": {
    "window": 40,
    "lmIndex": 0,
-   "anyReceiver": 73
+   "anyReceiver": 6
   },
   "LMexpress/modules/shop/shop-balance.ts": {
    "window": 12,
    "lmIndex": 0,
-   "anyReceiver": 20
+   "anyReceiver": 6
   },
   "LMexpress/modules/shop/shop-button-helpers.ts": {
    "window": 8,
@@ -1214,7 +1149,7 @@
   "LMexpress/modules/shop/shop-config-loader.ts": {
    "window": 22,
    "lmIndex": 0,
-   "anyReceiver": 7
+   "anyReceiver": 3
   },
   "LMexpress/modules/shop/shop-config-validation.ts": {
    "window": 23,
@@ -1229,7 +1164,7 @@
   "LMexpress/modules/shop/shop-deals-grid.ts": {
    "window": 32,
    "lmIndex": 0,
-   "anyReceiver": 73
+   "anyReceiver": 72
   },
   "LMexpress/modules/shop/shop-i18n.ts": {
    "window": 4,
@@ -1244,7 +1179,7 @@
   "LMexpress/modules/shop/shop-loader.ts": {
    "window": 32,
    "lmIndex": 0,
-   "anyReceiver": 12
+   "anyReceiver": 3
   },
   "LMexpress/modules/shop/shop-modal-factory.ts": {
    "window": 6,
@@ -1254,12 +1189,12 @@
   "LMexpress/modules/shop/shop-modal.ts": {
    "window": 100,
    "lmIndex": 0,
-   "anyReceiver": 144
+   "anyReceiver": 61
   },
   "LMexpress/modules/shop/shop-payment.ts": {
    "window": 78,
    "lmIndex": 0,
-   "anyReceiver": 80
+   "anyReceiver": 77
   },
   "LMexpress/modules/shop/shop-promo.ts": {
    "window": 23,
@@ -1274,7 +1209,7 @@
   "LMexpress/modules/shop/shop-uploader.ts": {
    "window": 68,
    "lmIndex": 0,
-   "anyReceiver": 75
+   "anyReceiver": 22
   },
   "LMexpress/modules/shop/skin-config-resolver.ts": {
    "window": 13,
@@ -1284,17 +1219,17 @@
   "LMexpress/modules/shop/skin-discovery.ts": {
    "window": 20,
    "lmIndex": 0,
-   "anyReceiver": 40
+   "anyReceiver": 39
   },
   "LMexpress/modules/shop/skin-equip.ts": {
    "window": 45,
    "lmIndex": 0,
-   "anyReceiver": 43
+   "anyReceiver": 9
   },
   "LMexpress/modules/shop/skin-grid-helpers.ts": {
    "window": 59,
    "lmIndex": 0,
-   "anyReceiver": 82
+   "anyReceiver": 64
   },
   "LMexpress/modules/shop/skin-ownership.ts": {
    "window": 8,
@@ -1304,7 +1239,7 @@
   "LMexpress/modules/shop/skin-shop-core.ts": {
    "window": 36,
    "lmIndex": 0,
-   "anyReceiver": 51
+   "anyReceiver": 20
   },
   "LMexpress/modules/skins/animated-skins.ts": {
    "window": 2,
@@ -1354,22 +1289,22 @@
   "LMexpress/modules/theme/hud-bg.ts": {
    "window": 8,
    "lmIndex": 0,
-   "anyReceiver": 8
+   "anyReceiver": 1
   },
   "LMexpress/modules/theme/modal-chrome.ts": {
    "window": 15,
    "lmIndex": 0,
-   "anyReceiver": 44
+   "anyReceiver": 28
   },
   "LMexpress/modules/theme/theme-data.ts": {
    "window": 9,
    "lmIndex": 0,
-   "anyReceiver": 30
+   "anyReceiver": 26
   },
   "LMexpress/modules/theme/theme-sync.ts": {
    "window": 10,
    "lmIndex": 0,
-   "anyReceiver": 10
+   "anyReceiver": 7
   },
   "LMexpress/modules/theme/ui-kit.ts": {
    "window": 7,
@@ -1384,42 +1319,42 @@
   "LMexpress/modules/ui/button-hover.ts": {
    "window": 4,
    "lmIndex": 0,
-   "anyReceiver": 5
+   "anyReceiver": 0
   },
   "LMexpress/modules/ui/copy-tools.ts": {
    "window": 8,
    "lmIndex": 0,
-   "anyReceiver": 2
+   "anyReceiver": 0
   },
   "LMexpress/modules/ui/effects.ts": {
    "window": 19,
    "lmIndex": 0,
-   "anyReceiver": 10
+   "anyReceiver": 2
   },
   "LMexpress/modules/ui/hud-fixes.ts": {
    "window": 2,
    "lmIndex": 0,
-   "anyReceiver": 5
+   "anyReceiver": 0
   },
   "LMexpress/modules/ui/hud-logs.ts": {
    "window": 26,
    "lmIndex": 0,
-   "anyReceiver": 7
+   "anyReceiver": 0
   },
   "LMexpress/modules/ui/leaderboard-skins.ts": {
    "window": 10,
    "lmIndex": 0,
-   "anyReceiver": 3
+   "anyReceiver": 0
   },
   "LMexpress/modules/ui/menu.ts": {
    "window": 6,
    "lmIndex": 0,
-   "anyReceiver": 21
+   "anyReceiver": 0
   },
   "LMexpress/modules/ui/panel-toggles.ts": {
    "window": 39,
    "lmIndex": 0,
-   "anyReceiver": 2
+   "anyReceiver": 0
   },
   "LMexpress/modules/ui/popup-queue.ts": {
    "window": 63,
@@ -1429,12 +1364,12 @@
   "LMexpress/modules/ui/promo.ts": {
    "window": 7,
    "lmIndex": 0,
-   "anyReceiver": 12
+   "anyReceiver": 0
   },
   "LMexpress/modules/ui/skin-changer.ts": {
    "window": 25,
    "lmIndex": 0,
-   "anyReceiver": 11
+   "anyReceiver": 0
   },
   "LMexpress/modules/ui/visual-config.ts": {
    "window": 9,
@@ -1444,7 +1379,7 @@
   "LMexpress/modules/userscripts/userscripts.ts": {
    "window": 41,
    "lmIndex": 0,
-   "anyReceiver": 54
+   "anyReceiver": 9
   },
   "LMexpress/modules/utils/_namespace.ts": {
    "window": 2,
@@ -1479,7 +1414,7 @@
   "LMexpress/modules/voice/voice-chat.ts": {
    "window": 15,
    "lmIndex": 0,
-   "anyReceiver": 31
+   "anyReceiver": 3
   },
   "LMexpress/modules/winstack.ts": {
    "window": 3,
@@ -1489,12 +1424,12 @@
   "LMexpress/shop/shop.ts": {
    "window": 81,
    "lmIndex": 0,
-   "anyReceiver": 19
+   "anyReceiver": 3
   },
   "LMexpress/shop/shopscript.ts": {
    "window": 11,
    "lmIndex": 0,
-   "anyReceiver": 66
+   "anyReceiver": 44
   },
   "LMexpress/skinsAndDeals.ts": {
    "window": 4,
@@ -1504,17 +1439,17 @@
   "LMexpress/utils/DiscordSIP.user.ts": {
    "window": 20,
    "lmIndex": 0,
-   "anyReceiver": 45
+   "anyReceiver": 13
   },
   "LMexpress/utils/LanguagePackHandler.ts": {
    "window": 2,
    "lmIndex": 0,
-   "anyReceiver": 384
+   "anyReceiver": 19
   },
   "LMexpress/utils/LcHistory/LcHistoryBanner.ts": {
    "window": 4,
    "lmIndex": 0,
-   "anyReceiver": 10
+   "anyReceiver": 0
   },
   "LMexpress/utils/dyinglight.ts": {
    "window": 27,
@@ -1534,12 +1469,7 @@
   "LMexpress/utils/legendhelper.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 25
-  },
-  "LMexpress/utils/rotating500images.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 1
+   "anyReceiver": 3
   },
   "LMmobile/LMmobile-editor.ts": {
    "window": 9,
@@ -1629,7 +1559,7 @@
   "nicks/nicknamechars.ts": {
    "window": 2,
    "lmIndex": 0,
-   "anyReceiver": 5
+   "anyReceiver": 1
   },
   "skins/skinchecker-page.ts": {
    "window": 1,
@@ -1639,22 +1569,7 @@
   "skins/skins.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 46
-  },
-  "themes/magnific-popup-options.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 5
-  },
-  "themes/main.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 65
-  },
-  "themes/preview.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 5
+   "anyReceiver": 6
   }
  }
 }
