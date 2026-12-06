@@ -952,9 +952,9 @@
    "anyReceiver": 24
   },
   "LMexpress/modules/theme/theme-sync.ts": {
-   "window": 3,
+   "window": 2,
    "lmIndex": 0,
-   "anyReceiver": 2
+   "anyReceiver": 1
   },
   "LMexpress/modules/theme/ui-kit.ts": {
    "window": 0,
