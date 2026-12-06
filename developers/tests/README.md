@@ -197,7 +197,11 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `developers/types/modules.d.ts`, equal the documented and the snapshot's events; every `public` name is a
   declared `Window` property, not Window's `any` index, in `developers/types/public-api.d.ts` or its domain file, and
   has its row in the generated Public window API table of `developers/LMEvents.md`, written by
-  `publicapi.js --write`), `userscriptapi.js`
+  `publicapi.js --write`; the internal cross-file wiring the tests or the mod's own mobile app also read
+  (`_lmHooks`, the `lmSet*` writers, the shop load guards, `_lmPieX`) is the `INTERNAL` list of `publicapi.ts`,
+  each with its owner file and reason, in neither tier and still created by its owner; a global outside code
+  or a test uses that is in neither tier nor `INTERNAL` fails, self-tested on a temp copy of an example
+  script with an injected use), `userscriptapi.js`
   (the `ExampleScripts/` userscripts run in a vm against a stub page built from `fixtures/public-api.json`:
   a window name they read that neither the stub browser nor that file provides fails, unless the test lists it
   as the script's own or another host's; `--api FILE` checks a copy), `domevents.js` (every custom page
