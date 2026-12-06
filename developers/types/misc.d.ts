@@ -121,8 +121,7 @@ interface Window {
     /* utils/DiscordSIP.user.js: its Discord buttons were set up once */
     discordsip?: boolean;
     /* utils/LanguagePackHandler.js: applies the legacy language pack texts (i18n/i18n-bridge.js runs it
-     * after a language change; it takes no arguments, typed as developers/tests/probes/probes.d.ts
-     * declares it too) */
+     * after a language change; it takes no arguments; the browser probes call it too) */
     lmApplyLanguagePack?: (...args: unknown[]) => void;
     /* languages/lm-i18n.js and lib/lm-i18n.js (built from developers/i18n/runtime.ts): the
      * translations; every page loads it before its own scripts (input.d.ts declares the bare-name

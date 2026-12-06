@@ -343,12 +343,11 @@ interface Window {
     /* loader/feature-loaders.js */
     _lmAnalyticsLoad: () => void;
     _lmAnalyticsLoadFailed: boolean;
-    /* (as tests/probes/probes.d.ts declares it: both projects read one Window) the lazy opener of the
-     * practice arena: the first call loads the module, then runs the action */
+    /* the lazy opener of the practice arena (the browser probes call it too): the first call loads
+     * the module, then runs the action */
     lmPractice?: (action: string) => void;
     /* the lazy opener of Replay Studio: the first call loads modules/replaystudio.js, then runs the
-     * action ('open' opens the window; arg: the action's own, e.g. [key, at] for 'watch'; as
-     * tests/probes/probes.d.ts declares it) */
+     * action ('open' opens the window; arg: the action's own, e.g. [key, at] for 'watch') */
     lmReplayStudio?: (action: string, arg?: unknown) => unknown;
     /* the loaded flags of the files of this area (see the list above) */
     _lmCore_app_chat_upload?: boolean;        /* engine/core/app/app-chat-upload.js */
