@@ -166,6 +166,8 @@ interface FmSpect {
     _lmSpawnGen?: number;
     _lmLastSpawnReq?: number;
     _lmElSpawnNotice?: { kind: string } | null;
+    _lmElDecay?: FmDecay;
+    _lmElDecayAt?: number;
     _lmFoodPool: FmCell[];
     ghostCells?: unknown[];
     leaderboard?: Array<{ id: unknown; nick: string }>;
@@ -259,7 +261,11 @@ interface FmLM {
     cursorY?: number;
     serverType?: string | undefined;
     integrity?: boolean | undefined;
+    decayInfo?: FmDecay | undefined;
+    _lmReadElDecay?: ((data: DataView, s: number, di: FmDecay) => boolean) | undefined;
 }
+/* the EL decay stats (LmElDecayInfo) as the tests read them */
+interface FmDecay { active: boolean; multiplier?: number; decayScore?: number; inDangerZone?: boolean }
 interface FmGlobalCtx extends Record<string, unknown> {
     window: FmGlobalCtx;
     console: { log(): void; warn(): void; error: typeof console.error };
@@ -1424,6 +1430,50 @@ reset();
         u._lmLastSpawnReq = Date.now() - 10001; u.handleMessage(notice('SERVER', cap));
         check('EL spawn: notice outside request window ignored', u._lmElSpawnNotice!.kind === 'entity-pool');
         u.resetConnectionState(); check('EL spawn: reconnect clears old notice', u._lmElSpawnNotice === null);
+    }
+    /* EL stats: one shared decoder (packet-dispatcher.js _lmReadElDecay), each living unit's own
+     * opcode 203 values; a unit never writes the main player's LM.decayInfo */
+    {
+        reset(); LM.serverType = 'expandingland';
+        const a = src.indexOf('        _lmReadElDecay(data, s, di) {'), b = src.indexOf('\n        /* ClearOwned', a);
+        check('EL stats: the shared decoder is in the core', a >= 0 && b > a);
+        LM._lmReadElDecay = vm.runInContext('({' + src.slice(a, b).trim().replace(/,$/, '') + '})._lmReadElDecay', g);
+        LM.decayInfo = { active: true, multiplier: 100, decayScore: 80 };
+        const make = (n: number): FmSpect => {
+            const u = spect(n);
+            Object.assign(u, { player: true, active: true, integrity: false, _lmServerType: 'expandingland', _lmElDecay: { active: false }, _lmElDecayAt: 0 });
+            return u;
+        };
+        const p2 = make(2), p3 = make(3);
+        /* [203][humans u16][bots u16][hz u8][alive u16], then Section 2 at 8: multiplier at 12, the
+         * base decay score at 35, the danger tail (in zone, phase s, interval s) at 39..42 */
+        const stats = (mult: number, base: number, danger: boolean): DataView => {
+            const v = new DataView(new ArrayBuffer(43));
+            v.setUint8(0, 203); v.setUint16(1, 7, true); v.setUint16(3, 8, true); v.setUint8(5, 25); v.setUint16(6, 15, true);
+            v.setUint16(12, mult, true); v.setUint16(35, base, true); v.setUint8(39, danger ? 1 : 0); v.setUint16(40, 40, true); v.setUint8(42, 4);
+            return v;
+        };
+        p2.handleMessage(stats(150, 90, true)); p3.handleMessage(stats(100, 70, false));
+        const none: FmDecay = { active: false }, d2 = (): FmDecay => p2._lmElDecay || none, d3 = p3._lmElDecay || none;
+        check('EL stats: separate player values; no shared P1 overwrite',
+            d2().multiplier === 150 && d2().decayScore === 90 && d2().inDangerZone === true && (p2._lmElDecayAt || 0) > 0 &&
+            d3.multiplier === 100 && d3.decayScore === 70 && d3.inDangerZone === false && LM.decayInfo.decayScore === 80 && LM.decayInfo.multiplier === 100);
+        const before = p2._lmElDecayAt; const cut = stats(250, 20, false);
+        p2.handleMessage(new DataView(cut.buffer, 0, 41));
+        check('EL stats: truncated tail clears danger without replacing accepted decay or freshness',
+            d2().multiplier === 150 && d2().active && d2().inDangerZone === undefined && p2._lmElDecayAt === before);
+        p2.handleMessage(new DataView(cut.buffer, 0, 39));
+        check('EL stats: legacy complete body updates decay without danger', d2().multiplier === 250 && d2().decayScore === 20 && d2().inDangerZone === undefined);
+        p2.handleMessage(new DataView(cut.buffer, 0, 38));
+        check('EL stats: a body short of Section 2 is ignored', d2().multiplier === 250);
+        p2.active = false; p2.handleMessage(stats(300, 10, true));
+        check('EL stats: inactive unit ignores personal stats', d2().multiplier === 250);
+        p2.active = true; p2._lmServerType = null; p2.handleMessage(stats(300, 10, true));
+        check('EL stats: a socket not identified as EL ignores them', d2().multiplier === 250);
+        p2.resetConnectionState();
+        check('EL stats: connection replacement clears personal data', !d2().active && p2._lmElDecayAt === 0 && d3.active && d3.multiplier === 100);
+        check('EL stats: the main player\'s decay stays its own', LM.decayInfo.decayScore === 80 && LM.decayInfo.multiplier === 100 && LM.decayInfo.inDangerZone === undefined);
+        delete LM.serverType; delete LM._lmReadElDecay; delete LM.decayInfo;
     }
     /* MB-R38 (P0-A) */
     {

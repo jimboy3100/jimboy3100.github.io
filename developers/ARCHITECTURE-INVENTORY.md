@@ -177,7 +177,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/world/proto-account.ts`
   - order: play.html #134, LMexpress.html #134; timers: setTimeout 2
   - `unpackageMessage`: defined here; callers none outside its definers
-- tests: nativeproto.js, reconnect.js, lib/senpa-world.js, lib/source-paths.js, packets.js, generated.js, malformed.js, mergetimer.js
+- tests: nativeproto.js, reconnect.js, lib/senpa-world.js, lib/source-paths.js, packets.js, fullmapfood.js, generated.js, malformed.js
 
 ## World update
 
@@ -206,7 +206,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/spect.ts`
   - order: play.html #204, LMexpress.html #204; timers: setTimeout 9, setInterval 1, addEventListener 1, new WebSocket 1
   - `handleMessage`: defined here; callers not traced (defined in 4 files)
-- tests: packets.js, lib/source-paths.js, mergetimer.js, mainflush.js, malformed.js, mapborder.js, mbdeath.js, nativeproto.js
+- tests: packets.js, lib/source-paths.js, mergetimer.js, fullmapfood.js, mainflush.js, malformed.js, mapborder.js, mbdeath.js
 
 ## Coordinates
 
@@ -534,7 +534,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/replay/replay-runtime.ts`
   - order: play.html #193, LMexpress.html #193; timers: setInterval 1, addEventListener 1
   - `LM_REPLAY_PROTOCOLS`: defined here; callers 3: engine/core/world/ws-replay.ts, modules/deathrecap.ts, modules/replaystudio.ts
-- tests: mergetimer.js, nativeproto.js, reconnect.js, lbbots.js, lib/senpa-world.js, lib/source-paths.js, malformed.js, packets.js
+- tests: mergetimer.js, nativeproto.js, reconnect.js, fullmapfood.js, lbbots.js, lib/senpa-world.js, lib/source-paths.js, malformed.js
 
 ## Replay flags
 

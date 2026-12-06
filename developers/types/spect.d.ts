@@ -150,6 +150,10 @@ interface Spect {
     _lmServerType: 'expandingland' | null;
     _lmElBeacon: boolean;
     _lmElSpawnNotice: { kind: 'capacity' | 'entity-pool'; at: number } | null;
+    /* this unit's own Expanding Land decay stats (its opcode 203 while it lives) and when they were
+     * last read (Date.now(); 0: none on this socket or life) */
+    _lmElDecay: LmElDecayInfo;
+    _lmElDecayAt: number;
     _lmElStartupTimer: number | null;
     /* the cipher: the protocol key (opcode 241), the versions of the handshake (onopen) */
     protocolKey: number | null;

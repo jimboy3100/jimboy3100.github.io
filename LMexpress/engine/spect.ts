@@ -222,6 +222,9 @@ class Spect {
         this._lmServerType = null
         this._lmElBeacon = false
         this._lmElSpawnNotice = null
+        /* this unit's own EL decay stats belong to the socket that sent them (opcode 203) */
+        this._lmElDecay = { active: false }
+        this._lmElDecayAt = 0
         this.protocolKey = null
         this.clientKey = null
         this.clientVersion = null
@@ -2466,6 +2469,9 @@ class Spect {
             case 99:
                 this._lmOnElNotice99(view);
                 break;
+            case 203:
+                this._lmOnElStats203(view);
+                break;
             case 240:
                 this._lmOnElBeacon240(view);
                 break;
@@ -2791,6 +2797,15 @@ class Spect {
                     msg.text === 'Too many entities! Try again in a moment.' ? 'entity-pool' : null;
                 if (kind) this._lmElSpawnNotice = { kind, at: Date.now() };
             }
+        }
+    }
+
+    /* opcode 203 on Expanding Land: this living unit's own decay stats (Section 2 after the 8-byte
+     * header of shared stats), read by the main connection's decoder into _lmElDecay. The shared
+     * population and LM.decayInfo stay the main connection's. */
+    _lmOnElStats203(view: DataView) {
+        if (this.player && this.active && this._lmServerType === 'expandingland' && view.byteLength >= 39) {
+            if (legendmod._lmReadElDecay(view, 8, this._lmElDecay)) this._lmElDecayAt = Date.now();
         }
     }
 
@@ -3544,6 +3559,9 @@ class Spect {
         var wasAlive = this.player === true && this.active === true, wasActive = window.multiboxPlayerEnabled === this.number;
         var died = wasAlive && reason === 'death';
         this.active = false;
+        /* its decay stats were this life's */
+        this._lmElDecay = { active: false };
+        this._lmElDecayAt = 0;
         /* a focus it waited for ends with the life (a choice of it too) */
         this._lmFocusOnSpawn = false;
         this._lmFocusWait = 0;

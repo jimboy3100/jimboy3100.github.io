@@ -24,14 +24,14 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 187 | 124,282 | 9 | 32 | 4,800 |
+| now | 187 | 124,300 | 9 | 32 | 4,818 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now; a renamed file
 under its current path, from the rename records of `developers/audit/manifest.json`):
 
 | File (under `LMexpress/engine/`) | 99bc69d72 | now |
 | --- | ---: | ---: |
-| `spect.js` | 5,211 | 4,800 |
+| `spect.js` | 5,211 | 4,818 |
 | `core/world/economy-handlers.js` | 4,911 | 567 |
 | `core/world/packet-dispatcher.js` | 4,644 | 2,486 |
 | `core/render/render-pixi-cell-pack.js` (renamed) | 4,328 | 2,552 |
@@ -60,7 +60,7 @@ Files above 2,000 lines today:
 
 | File (under `LMexpress/engine/`) | now | 99bc69d72 |
 | --- | ---: | ---: |
-| `spect.ts` | 4,800 | 5,211 |
+| `spect.ts` | 4,818 | 5,211 |
 | `core/render/render-pixi-cells.ts` | 3,550 | 816 |
 | `core/render/render-el-map.ts` | 2,992 | 2,983 |
 | `core/app/app-ppv7.ts` | 2,905 | 2,881 |
