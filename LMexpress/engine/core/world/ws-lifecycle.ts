@@ -293,7 +293,7 @@
                 }
             }
             this._lmConnCloseEnd();
-            if (window.application && typeof window.application._lmQuickWake === 'function') window.application._lmQuickWake(this);
+            if (window._lmHooks) window._lmHooks.emit('connectionCloseEnd', { conn: this });
         },
         /* ── Main connection state (window.legendmod; a multibox unit or spectator is a Spect with its
          * own socket and does not use these). One value, LM._lmConnState, next to the flags that
@@ -370,9 +370,8 @@
                     var log = o._lmConnLog || (o._lmConnLog = []);
                     log.push(s);
                     if (log.length > 8) log.shift();
-                    if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) &&
-                        window.application && typeof window.application._lmQuickCancel === 'function') {
-                        window.application._lmQuickCancel(w);
+                    if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) && window._lmHooks) {
+                        window._lmHooks.emit('playCancelled', { conn: window.legendmod, why: w });
                     }
                 },
                 sameRows: true,

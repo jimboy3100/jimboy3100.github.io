@@ -1148,10 +1148,10 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
                 const doneB = app._lmQuickAuthPending(lm);
                 doneA!(false);
                 const idOk = !!app._lmQuickReq && !s.counters.quickRespFailed && s.ctx.clicks === 2;
-                const lmA = lm as unknown as { _lmQuickAuthDone?: ((ok: boolean) => void) | null };
-                lmA._lmQuickAuthDone = doneB;
+                const lmA = lm as unknown as { _lmCaptchaDone?: ((ok: boolean) => void) | null };
+                lmA._lmCaptchaDone = doneB;
                 doneB!(false);
-                const failed = s.counters.quickRespFailed === 1 && !app._lmQuickReq && s.log.includes('showMenu 0') && s.ctx.clicks === 2 && lmA._lmQuickAuthDone === null;
+                const failed = s.counters.quickRespFailed === 1 && !app._lmQuickReq && s.log.includes('showMenu 0') && s.ctx.clicks === 2 && lmA._lmCaptchaDone === null;
                 check('#106 s2.1/s2.2 auth-pending: a captcha after Play holds the request (no second Play, no deadline menu at 20 s), its token hands it back to wait for the spawn, an old answer is ignored, a failed captcha fails it with the menu back',
                     held && back && spawned && idOk && failed, JSON.stringify({ held, back, spawned, idOk, failed, clicks: s.ctx.clicks, cnt: s.counters, log: s.log }));
             }

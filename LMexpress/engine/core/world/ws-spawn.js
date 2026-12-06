@@ -330,7 +330,7 @@
                     if (window.MultiPending)
                         return;
                     /* a captcha the server asked for holds the request: no second spawn under it */
-                    if (self._lmQuickAuthDone)
+                    if (self._lmCaptchaDone)
                         return;
                     var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
                     if (sess === 'practice' || sess === 'replay')

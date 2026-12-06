@@ -251,9 +251,8 @@
                             /** @type {WebSocket} */ (self.socket).send(authBuf); /* the socket the message came from */
                             self._senpaAuthSent = true;
                         }
-                        if (window.application && typeof window.application._lmQuickWake === 'function') {
-                            window.application._lmQuickWake(self);
-                        }
+                        if (window._lmHooks)
+                            window._lmHooks.emit('connectionKeyed', { conn: self });
                         console.log('%c[Senpa]%c Init: worldSize=' + worldSize + ' clientID=' + clientID + ' count=' + count, 'color:#fa3', 'color:inherit');
                         break;
                     }
@@ -292,9 +291,8 @@
                             /** @type {WebSocket} */ (self.socket).send(authBuf); /* the socket the message came from */
                             self._senpaAuthSent = true;
                         }
-                        if (window.application && typeof window.application._lmQuickWake === 'function') {
-                            window.application._lmQuickWake(self);
-                        }
+                        if (window._lmHooks)
+                            window._lmHooks.emit('connectionKeyed', { conn: self });
                         console.log('%c[Senpa]%c Handshake done, auth sent', 'color:#fa3', 'color:inherit');
                         break;
                     }
@@ -495,8 +493,8 @@
                                             self._lmSpawnEndsSpectate();
                                             application.hideMenu();
                                             self.playerColor = null;
-                                            if (application._lmQuickNotifySpawn)
-                                                application._lmQuickNotifySpawn(self);
+                                            if (window._lmHooks)
+                                                window._lmHooks.emit('spawnAcked', { conn: self });
                                             application.onPlayerSpawn();
                                             window.userBots.isAlive = true;
                                             if (window.userBots.startedBots)

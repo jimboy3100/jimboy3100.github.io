@@ -97,7 +97,7 @@
                 }
                 conn.sigHandshakeDone = true;
                 console.log('%c[Sigmally]%c Handshake complete — opcode map received', 'color:#3af', 'color:inherit');
-                if (window.application && typeof window.application._lmQuickWake === 'function') window.application._lmQuickWake(conn);
+                if (window._lmHooks) window._lmHooks.emit('connectionKeyed', { conn: conn });
                 return;
             }
 
@@ -145,7 +145,7 @@
                         conn._lmSpawnEndsSpectate();
                         application.hideMenu();
                         conn.playerColor = null;
-                        if (application._lmQuickNotifySpawn) application._lmQuickNotifySpawn(conn);
+                        if (window._lmHooks) window._lmHooks.emit('spawnAcked', { conn: conn });
                         application.onPlayerSpawn();
                         window.userBots.isAlive = true;
                         if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);

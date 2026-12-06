@@ -416,7 +416,7 @@
                     if (typeof self._lmSpawnReady === 'function' && !self._lmSpawnReady()) return;
                     if (window.MultiPending) return;
                     /* a captcha the server asked for holds the request: no second spawn under it */
-                    if (self._lmQuickAuthDone) return;
+                    if (self._lmCaptchaDone) return;
                     var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
                     if (sess === 'practice' || sess === 'replay') return;
                     if (_isExpandingLandClient(self)) {

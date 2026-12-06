@@ -174,8 +174,8 @@
             }
             this._lmQuickReq = null;
             /* a captcha answer still kept for it has nothing left to answer (sendRecaptcha) */
-            if (r.target && r.target._lmQuickAuthDone)
-                r.target._lmQuickAuthDone = null;
+            if (r.target && r.target._lmCaptchaDone)
+                r.target._lmCaptchaDone = null;
             this._lmQuickAudit(r, result, why);
             if (result === 'failed') {
                 var lm = window.legendmod;
@@ -598,5 +598,33 @@
             this.displayChatInfo(defaultmapsettings.autoResp, 'autoRespMsg');
         },
     });
+    /* Quick Respawn follows the connection's steps (event-driven EV-4): the core announces them on
+     * _lmHooks and no longer calls these members; window.application is read when each one comes */
+    var H = window._lmHooks;
+    if (H) {
+        H.on('connectStarted', function (d) { var a = window.application; if (a)
+            a._lmQuickOnConnect(d.conn, d.seq, d.url); });
+        H.on('socketOpened', function (d) { var a = window.application; if (a)
+            a._lmQuickOnSocket(d.conn, d.seq, d.socket); });
+        H.on('connectionKeyed', function (d) { var a = window.application; if (a)
+            a._lmQuickWake(d.conn); });
+        H.on('connectionCloseEnd', function (d) { var a = window.application; if (a)
+            a._lmQuickWake(d.conn); });
+        H.on('spawnAcked', function (d) { var a = window.application; if (a)
+            a._lmQuickNotifySpawn(d.conn); });
+        H.on('playCancelled', function (d) { var a = window.application; if (a)
+            a._lmQuickCancel(d.why); });
+        H.on('captchaPending', function (d) { var a = window.application; if (a)
+            d.done = a._lmQuickAuthPending(d.conn); });
+        H.on('quickConnectScope', function (d) {
+            var a = window.application;
+            if (!a)
+                return;
+            if (d.phase === 'capture')
+                d.quick = !!a._lmQuickConnecting;
+            else
+                a._lmQuickConnecting = d.phase === 'begin';
+        });
+    }
     window._lmCore_app_respawn = true;
 })();

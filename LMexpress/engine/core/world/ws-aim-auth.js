@@ -449,9 +449,9 @@
             view.setUint8(token.length + 1, 0);
             var sent = this.sendMessage(view);
             /* the captcha (opcode 85) of a pending Quick Respawn is answered: its spawn is waited for again */
-            var authDone = this._lmQuickAuthDone;
+            var authDone = this._lmCaptchaDone;
             if (authDone) {
-                this._lmQuickAuthDone = null;
+                this._lmCaptchaDone = null;
                 authDone(sent !== false);
             }
         },

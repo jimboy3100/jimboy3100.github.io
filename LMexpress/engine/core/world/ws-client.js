@@ -67,9 +67,8 @@
              * not open a second agar.io socket. */
             this._connectSeq = /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) + 1);
             var _connectSeq = this._connectSeq;
-            if (window.application && typeof window.application._lmQuickOnConnect === 'function') {
-                window.application._lmQuickOnConnect(this, _connectSeq, t);
-            }
+            if (window._lmHooks)
+                window._lmHooks.emit('connectStarted', { conn: this, seq: _connectSeq, url: t });
             this._lmConnTo('connecting', 'connect');
             this._lmConnResetLink(_connectSeq);
             var _fxSeq = this._connectSeq;
@@ -262,7 +261,10 @@
             this._lmReconnGaveUpWs = null;
             var self = this;
             var resumeSeq = this._connectSeq;
-            var _lmQuickResume = Boolean(window.application && window.application._lmQuickConnecting);
+            var _lmQs = { conn: this, phase: 'capture', quick: false };
+            if (window._lmHooks)
+                window._lmHooks.emit('quickConnectScope', _lmQs);
+            var _lmQuickResume = _lmQs.quick;
             var masterGen = (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number')
                 ? window.master.connectionGeneration : null;
             var resumeTimer = setTimeout(function () {
@@ -290,14 +292,14 @@
                 }
                 console.log('[LW] Logout complete, now connecting to: ' +
                     t);
-                if (_lmQuickResume && window.application)
-                    window.application._lmQuickConnecting = true;
+                if (_lmQuickResume && window._lmHooks)
+                    window._lmHooks.emit('quickConnectScope', { conn: self, phase: 'begin', quick: true });
                 try {
                     self.connect(t);
                 }
                 finally {
-                    if (_lmQuickResume && window.application)
-                        window.application._lmQuickConnecting = false;
+                    if (_lmQuickResume && window._lmHooks)
+                        window._lmHooks.emit('quickConnectScope', { conn: self, phase: 'end', quick: true });
                 }
             }, 500);
             this._accountDomainSwitchTimer = resumeTimer;
@@ -479,9 +481,8 @@
          * Garix, Sigmally and agar.io sockets through _lmConnBind, Senpa's WASM socket directly) */
         _lmConnAdopt(sock, seq) {
             this.socket = sock;
-            if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
-                window.application._lmQuickOnSocket(this, seq, sock);
-            }
+            if (window._lmHooks)
+                window._lmHooks.emit('socketOpened', { conn: this, seq: seq, socket: sock });
         },
         /* Opens the WebSocket of url for connection seq (opts.protocols: its subprotocols, Garix's
          * fingerprint), adopts it and binds the connection's handlers to it: events of a replaced socket
@@ -825,8 +826,8 @@
              * may be empty at the time setMainButtons() first checks it. */
             if (window._lwUpdateWorldSpecBtn)
                 window._lwUpdateWorldSpecBtn();
-            if (window.application && typeof window.application._lmQuickWake === 'function')
-                window.application._lmQuickWake(this);
+            if (window._lmHooks)
+                window._lmHooks.emit('connectionKeyed', { conn: this });
         },
     });
     window._lmCore_ws_client = true;

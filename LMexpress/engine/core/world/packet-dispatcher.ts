@@ -350,7 +350,7 @@
                 this._lmSpawnEndsSpectate();
                 application.hideMenu();
                 this.playerColor = null;
-                if (application._lmQuickNotifySpawn) application._lmQuickNotifySpawn(this);
+                if (window._lmHooks) window._lmHooks.emit('spawnAcked', { conn: this });
                 application.onPlayerSpawn();
                 window.userBots.isAlive = true;
                 if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
@@ -722,8 +722,10 @@
                 /* a Quick Respawn waiting for this connection's spawn is the captcha's now
                  * (auth-pending): the token (sendRecaptcha) or a captcha that cannot load
                  * answers it */
-                var _lmAuth85 = this === window.legendmod && window.application && typeof window.application._lmQuickAuthPending === 'function' ? window.application._lmQuickAuthPending(this) : null;
-                this._lmQuickAuthDone = _lmAuth85;
+                var _lmQ85: LmHookMap['captchaPending'] = { conn: this, done: null };
+                if (this === window.legendmod && window._lmHooks) window._lmHooks.emit('captchaPending', _lmQ85);
+                var _lmAuth85 = _lmQ85.done;
+                this._lmCaptchaDone = _lmAuth85;
                 if (window.captchawidget && grecaptcha) {
                     grecaptcha.reset(window.captchawidget);
                     //window.captchawidget=null;
@@ -743,17 +745,19 @@
              * 102 inflation drops its stale reply */
             var _lmCaptchaSeq = this._connectSeq || 0, _lmCaptchaSock = this.socket;
             /* a pending Quick Respawn of this connection waits for the token (auth-pending) */
-            var _lmAuth87 = this === window.legendmod && window.application && typeof window.application._lmQuickAuthPending === 'function' ? window.application._lmQuickAuthPending(this) : null;
+            var _lmQ87: LmHookMap['captchaPending'] = { conn: this, done: null };
+            if (this === window.legendmod && window._lmHooks) window._lmHooks.emit('captchaPending', _lmQ87);
+            var _lmAuth87 = _lmQ87.done;
             /* until it is answered it holds the request, as the 85 captcha does: the 1800 ms
              * fallback sends no second spawn under it */
             if (_lmAuth87) {
                 var _lmAuth87Req = _lmAuth87;
                 var _lmAuth87Done = function (ok: boolean) {
-                    if (_lmCaptchaSelf._lmQuickAuthDone === _lmAuth87Done) _lmCaptchaSelf._lmQuickAuthDone = null;
+                    if (_lmCaptchaSelf._lmCaptchaDone === _lmAuth87Done) _lmCaptchaSelf._lmCaptchaDone = null;
                     _lmAuth87Req(ok);
                 };
                 _lmAuth87 = _lmAuth87Done;
-                this._lmQuickAuthDone = _lmAuth87Done;
+                this._lmCaptchaDone = _lmAuth87Done;
             }
             window.agarCaptcha.requestCaptchaV3("play", /** @param {string} a the token */ function (a: string) {
                 if ((_lmCaptchaSelf._connectSeq || 0) !== _lmCaptchaSeq || _lmCaptchaSelf.socket !== _lmCaptchaSock) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
@@ -997,7 +1001,7 @@
                 authView.setUint8(0, 221); // 0xDD — just opcode, no payload = guest
                 this.sendBuffer(authView);
                 this.garixHandshakeDone = true;
-                if (window.application && typeof window.application._lmQuickWake === 'function') window.application._lmQuickWake(this);
+                if (window._lmHooks) window._lmHooks.emit('connectionKeyed', { conn: this });
             }
         },
         // 0xDE — Auth Result (Garix)
@@ -2250,9 +2254,7 @@
                 try { this.socket.close(); } catch (eClose) { }
                 return;
             }
-            if (!_lmKeyFailed && this.clientKey && window.application && typeof window.application._lmQuickWake === 'function') {
-                window.application._lmQuickWake(this);
-            }
+            if (!_lmKeyFailed && this.clientKey && window._lmHooks) window._lmHooks.emit('connectionKeyed', { conn: this });
             /* A login exception must not escape into the socket handler. */
             try {
                 if (window.master && window.master.login) {

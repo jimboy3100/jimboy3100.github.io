@@ -86,9 +86,8 @@
             this._lmSpecCell = null;
             this.isSpectateEnabled = true;
             this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry */
-            if (this === window.legendmod && window.application && typeof window.application._lmQuickCancel === 'function') {
-                window.application._lmQuickCancel('spectate');
-            }
+            if (this === window.legendmod && window._lmHooks)
+                window._lmHooks.emit('playCancelled', { conn: this, why: 'spectate' });
             /* Expanding Land leaves World Spectate on opcode 1 and 18 (client.c on_spectate /
              * on_spectate_toggle): stop the World Spectate mouse pan here too, or the camera
              * kept panning away from the followed player. */

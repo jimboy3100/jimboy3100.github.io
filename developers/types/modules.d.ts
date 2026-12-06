@@ -181,6 +181,39 @@ interface LmHookMap {
     /* replayWorldReset: replay/replay-runtime.js lmReplayResetWorld, the empty world before a replay
      * starts or a seek rebuilds it (delivered during the quiet rebuild too) */
     replayWorldReset: Record<string, never>;
+    /* the connection steps Quick Respawn follows (event-driven EV-4): the core sends them where it
+     * called application._lmQuick* before, at the same position; the listener is app/app-respawn.js
+     * (it reads window.application when each one comes). Payloads are passed as they are and the
+     * emit is synchronous: captchaPending and quickConnectScope carry an answer the listener writes
+     * and the sender reads right after emit (a change that froze payloads would break them).
+     * connectStarted: world/ws-client.js connect, the new connection sequence seq to url */
+    connectStarted: { readonly conn: LmConnection; readonly seq: number; readonly url: string };
+    /* socketOpened: world/ws-client.js _lmConnAdopt, the socket of connection seq was CREATED and
+     * adopted (sent before it opens, not from onopen) */
+    socketOpened: { readonly conn: LmConnection; readonly seq: number; readonly socket: WebSocket | null };
+    /* connectionKeyed: the connection can spawn now: ws-client.js onOpen's end, the Garix handshake and
+     * the 241 client key (packet-dispatcher.js), Senpa's init and handshake (protocols/senpa.js),
+     * Sigmally's opcode map (protocols/sigmally.js) */
+    connectionKeyed: { readonly conn: LmConnection };
+    /* connectionCloseEnd: world/ws-lifecycle.js onClose's end, after _lmConnCloseEnd (the final
+     * _lmConnState is set); separate from connectionClosed, which comes before the reconnect logic */
+    connectionCloseEnd: { readonly conn: LmConnection };
+    /* spawnAcked: the server confirmed the main player's spawn (packet-dispatcher.js, senpa.js,
+     * sigmally.js), before application.onPlayerSpawn */
+    spawnAcked: { readonly conn: LmConnection };
+    /* playCancelled: a pending Play of the main connection ends: sendSpectate (world/ws-actions.js,
+     * why 'spectate') or the connection state practice, replay or idle by disconnect
+     * (world/ws-lifecycle.js _lmConnTo, why: the step's reason) */
+    playCancelled: { readonly conn: LmConnection; readonly why: string };
+    /* captchaPending: the server asked the main connection for a captcha (packet-dispatcher.js opcodes
+     * 85 and 87); the listener sets done to the answer of a Quick Respawn the captcha now holds
+     * (null: none), the sender reads it right after emit */
+    captchaPending: { readonly conn: LmConnection; done: ((ok: boolean) => void) | null };
+    /* quickConnectScope: the account-domain switch of world/ws-client.js keeps Quick Respawn's
+     * connecting flag across its delayed connect: 'capture' (the listener sets quick to whether a
+     * Quick Respawn is connecting now), then around the delayed connect 'begin' and 'end' (the
+     * listener turns the flag on and off), sent only when the capture said quick */
+    quickConnectScope: { readonly conn: LmConnection; readonly phase: 'capture' | 'begin' | 'end'; quick: boolean };
 }
 /* a uiNotice hook: the toastr kind, its HTML message (escaped by the sender) and toastr's own title and
  * options when the sender gives them */

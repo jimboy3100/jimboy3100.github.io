@@ -3363,18 +3363,18 @@ pending.push((async () => {
     lm.sendNick('Nick2');
     timers[0].fn();
     const fallbackOnceOk = lm._sent.length === 2;
-    /* s2.2: a captcha the server asked for holds a pending Quick Respawn (_lmQuickAuthDone): the 1800 ms
+    /* s2.2: a captcha the server asked for holds a pending Quick Respawn (_lmCaptchaDone): the 1800 ms
      * fallback sends no second spawn under it; the token (opcode 86) answers it once */
-    const la = lm as unknown as { _lmQuickAuthDone?: ((ok: boolean) => void) | null; sendRecaptcha(t: string): void };
+    const la = lm as unknown as { _lmCaptchaDone?: ((ok: boolean) => void) | null; sendRecaptcha(t: string): void };
     const answers: boolean[] = [];
     timers.length = 0; lm._sent.length = 0;
     lm.sendNick('Nick3');
-    la._lmQuickAuthDone = (ok: boolean) => { answers.push(ok); };
+    la._lmCaptchaDone = (ok: boolean) => { answers.push(ok); };
     timers[0].fn();
     const heldOk = lm._sent.length === 1;
     la.sendRecaptcha('ab');
     la.sendRecaptcha('cd');
-    const tokenOk = answers.join() === 'true' && la._lmQuickAuthDone === null && lm._sent.length === 3 && new Uint8Array(lm._sent[1].buffer)[0] === 86;
+    const tokenOk = answers.join() === 'true' && la._lmCaptchaDone === null && lm._sent.length === 3 && new Uint8Array(lm._sent[1].buffer)[0] === 86;
     /* background P1 play while living multibox P2 is focused does not steal focus */
     ctx.spects.push({ number: 1, player: true, active: true });
     ctx.multiboxPlayerEnabled = 1;
