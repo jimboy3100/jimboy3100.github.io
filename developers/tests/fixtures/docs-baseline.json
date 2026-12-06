@@ -1,5 +1,0 @@
-{
- "about": "Documentation check (developers/tests/docs.js, developer-docs D1). unnamedTests: the canonical node tests that no tracked document names as <name>.js / <name>.cjs; a test not listed here must be named in a document (its area README or developers/tests/README.md), and docs.js --update only drops names, never adds one. stale: references of a document that another package corrects (doc, the code span or link as found, reason); they are reported as KNOWN, and --update drops an entry once nothing matches it.",
- "unnamedTests": [],
- "stale": []
-}

@@ -48,8 +48,6 @@
     "tools/mb-tab-trace.ts",
     "tools/typecheck.ts",
     "tools/verify.ts",
-    "tools/architecture-inventory.ts",
-    "tools/engineering-coverage.cts",
     "tools/knowledge/knowledge-mcp.cts",
     "tools/packaging/bots-zip.ts",
     "tools/packaging/extension-zip.ts",
@@ -74,7 +72,6 @@
     "bench/pixi-mesh.ts",
     "tools/doctor.ts",
     "tools/hooks.ts",
-    "tools/release.ts",
-    "tools/typecheck-candidates.ts"
+    "tools/release.ts"
   ]
 }

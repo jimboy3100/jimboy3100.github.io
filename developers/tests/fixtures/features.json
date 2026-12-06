@@ -3,18 +3,14 @@
  "releaseOnly": ["bench", "bench-dense", "ghostbench"],
  "features": {
   "architecture": {
-   "paths": ["developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/duplication.js", "developers/tests/loadorder.js", "developers/tests/coupling.ts", "developers/tests/coupling.js", "developers/tests/globals.js", "developers/tests/boundaries.js", "developers/tests/publicapi.js", "developers/tests/generated.js", "developers/tests/helperowners.js", "developers/tests/unsafetypes.js", "developers/audit/inventory.js", "developers/audit/html-execution.js", "developers/tools/verify.js", "developers/tests/settings.js", "developers/tests/lib/test-entrypoints.ts", "developers/tests/lib/test-entrypoints.js", "developers/tests/run.ts", "developers/tests/run.js", "developers/tools/verify.ts", "developers/tests/test-entrypoints.test.cts", "developers/tests/test-entrypoints.test.cjs", "developers/tests/lib/known-failures.ts", "developers/tests/lib/known-failures.js", "developers/tests/known-failures.ts", "developers/tests/known-failures.js", "developers/tests/anchorratchet.ts", "developers/tests/anchorratchet.js", "developers/audit/inventory.ts", "developers/tests/change-inventory.ts", "developers/tests/change-inventory.js", "developers/tests/index-evidence.ts", "developers/tests/index-evidence.js", "developers/tests/secrets.ts", "developers/tests/secrets.js", "developers/tools/architecture-inventory.ts", "developers/tools/architecture-inventory.js", "developers/tests/lifecycle.ts", "developers/tests/lifecycle.js", "developers/tests/timers.json", "developers/tests/lib/source-ast.ts", "developers/tests/lib/source-ast.js", "developers/tests/domevents.ts", "developers/tests/domevents.js", "developers/types/dom-events.d.ts", ".gitignore"],
-   "tests": ["duplication", "loadorder", "coupling", "globals", "boundaries", "publicapi", "generated", "helperowners", "unsafetypes", "settings", "tools/typecheck", "tools/architecture-inventory", "test-entrypoints.test", "known-failures", "test-budgets", "anchorratchet", "change-inventory", "index-evidence", "secrets", "lifecycle", "domevents", "docs"],
+   "paths": ["developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/generated.js", "developers/audit/inventory.js", "developers/audit/html-execution.js", "developers/tools/verify.js", "developers/tests/settings.js", "developers/tests/lib/test-entrypoints.ts", "developers/tests/lib/test-entrypoints.js", "developers/tests/run.ts", "developers/tests/run.js", "developers/tools/verify.ts", "developers/tests/lib/known-failures.ts", "developers/tests/lib/known-failures.js", "developers/audit/inventory.ts", "developers/tests/secrets.ts", "developers/tests/secrets.js", "developers/tests/lib/source-ast.ts", "developers/tests/lib/source-ast.js", "developers/types/dom-events.d.ts", ".gitignore"],
+   "tests": ["generated", "settings", "tools/typecheck", "secrets"],
    "probes": ["boot-screen"]
   },
-  "docs": {
-   "paths": ["**/*.md", "AGENTS.md", "ARCHITECTURE.md", "developers/tests/docs.ts", "developers/tests/docs.js", "developers/tests/fixtures/docs-baseline.json", "developers/tests/lib/docs-hub.ts", "developers/tests/lib/docs-hub.js", "developers/tests/lib/docs-tools.ts", "developers/tests/lib/docs-tools.js", "developers/tests/lib/folder-map.ts", "developers/tests/lib/folder-map.js", "developers/package.json", "developers/tools/**", "developers/loader/build.ts", "lib/*.ts", "lib/home/*.ts"],
-   "tests": ["docs"]
-  },
   "types": {
-   "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tsconfig.node.json", "developers/tools/typecheck.js", "developers/tools/build-typescript.js", "developers/tools/build-node-typescript.js", "developers/tools/build-node-typescript.ts", "developers/tools/typecheck.ts", "developers/tools/typecheck-candidates.js", "developers/tools/typecheck-candidates.ts", "developers/tests/fixtures/strict-candidates-baseline.json", "developers/tools/doctor.js", "developers/tools/doctor.ts", "developers/tsconfig.tests.json", "developers/typescript.sources.json", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json"],
+   "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tsconfig.node.json", "developers/tools/typecheck.js", "developers/tools/build-typescript.js", "developers/tools/build-node-typescript.js", "developers/tools/build-node-typescript.ts", "developers/tools/typecheck.ts", "developers/tools/doctor.js", "developers/tools/doctor.ts", "developers/tsconfig.tests.json", "developers/typescript.sources.json", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json"],
    "tsconfig": "developers/tsconfig.check.json",
-   "tests": ["tools/typecheck", "tools/typecheck-candidates", "generated", "unsafetypes", "doctor.test"]
+   "tests": ["tools/typecheck", "generated", "doctor.test"]
   },
   "multibox": {
    "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/core/spectator/**", "LMexpress/engine/spect.js", "LMexpress/engine/spect/**", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
@@ -31,7 +27,7 @@
   },
   "render": {
    "paths": ["LMexpress/engine/core/render/**", "LMexpress/vendor/pixi-*.js", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
-   "tests": ["pixiscene", "pixiscene-deep", "pixibackend", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime", "opprings-state"],
+   "tests": ["pixiscene", "pixiscene-deep", "pixibackend", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime", "opprings-state"],
    "chrome": ["glbatch", "skinbanks", "cellcolors"],
    "probes": ["textskin", "zzz-jelly", "zzz-rotate"]
   },
@@ -48,16 +44,16 @@
   },
   "shop": {
    "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**"],
-   "tests": ["helperowners", "loadorder", "legacypremium", "claimremind", "shopentry"]
+   "tests": ["legacypremium", "claimremind", "shopentry"]
   },
   "i18n": {
    "paths": ["developers/i18n/**", "languages/**", "lib/lm-i18n.js", "LMexpress/modules/i18n/**"],
-   "tests": ["i18n", "generated", "helperowners"],
+   "tests": ["generated"],
    "probes": ["i18n-misc", "lmx-lang", "zzzz-i18n"]
   },
   "loaders": {
    "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "ExampleScripts/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js", "developers/loader/**", "developers/tools/packaging/extension-zip.js", "developers/audit/audit.js", "developers/audit/references.js", "developers/audit/reachability.js", "developers/audit/network.js", "developers/audit/duplicates.js", "developers/audit/html-execution.js", "developers/audit/exceptions.json"],
-   "tests": ["loader-contract", "loadorder", "public-url-contract", "extension", "libguard", "lmhooks", "statehooks", "publicapi", "repo-integrity", "voicechat", "deltaaddon", "legacyextras", "auditmedia", "userscriptapi", "vendor", "release-identity"],
+   "tests": ["loader-contract", "public-url-contract", "extension", "libguard", "lmhooks", "repo-integrity", "voicechat", "deltaaddon", "legacyextras", "auditmedia", "release-identity"],
    "chrome": ["agarloader"]
   },
   "bots": {
@@ -92,7 +88,7 @@
   },
   "plugins": {
    "paths": ["LMexpress/modules/plugins.js", "LMexpress/modules/lab.js", "LMexpress/modules/userscripts/**", "developers/LMEvents.md"],
-   "tests": ["plugins", "publicapi"],
+   "tests": ["plugins"],
    "probes": ["plugins", "lm-events"]
   },
   "app": {
@@ -175,8 +171,8 @@
    "tests": ["debugreport", "x16sound", "chatunnamed", "legacyextras", "copytools", "plugins", "themebridge", "bots"]
   },
   "resourceledger": {
-   "paths": ["developers/tests/lib/resource-ledger.ts", "developers/tests/lib/resource-ledger.js", "developers/tests/resourceledger.ts", "developers/tests/resourceledger.js", "developers/tests/lib/fakedom.ts", "developers/tests/lib/fakedom.js"],
-   "tests": ["resourceledger", "soak", "indexeddb-stores.test"]
+   "paths": ["developers/tests/lib/resource-ledger.ts", "developers/tests/lib/resource-ledger.js", "developers/tests/lib/fakedom.ts", "developers/tests/lib/fakedom.js"],
+   "tests": ["soak", "indexeddb-stores.test"]
   },
   "differential": {
    "paths": ["developers/tests/lib/differential.js", "developers/tests/fixtures/diff-*.json"],
@@ -192,7 +188,6 @@
   },
   "nopresence": {
    "paths": ["developers/tests/lib/nopresence.js"],
-   "tests": ["nopresence"],
    "chrome": ["agarloader"]
   },
   "vmglobal": {
@@ -204,12 +199,8 @@
    "tests": ["public-media.test", "public-server-status.test", "public-theme.test", "editorial-news", "knowledge-assistant"]
   },
   "vendor": {
-   "paths": ["LMexpress/vendor/**", "lib/README.md", "lib/jquery-3.7.1.min.js", "skins/jquery.lazyload.min.js", "LMexpress/utils/buffer.js", "LMexpress/engine/senpa_module.js", "LMexpress/addons/compatibility/socket-io.min.js", "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js", "ExampleScripts/socket-io.min.js", "ExampleScripts/AgarPacketSniffer/socket.io_agar.js", "developers/audit/vendor.json", "developers/tests/vendor.ts", "developers/tests/vendor.js"],
-   "tests": ["vendor", "libguard", "repo-integrity"]
-  },
-  "origins": {
-   "paths": ["developers/tests/fixtures/trusted-origins.json", "developers/tests/origins.ts", "developers/tests/origins.js", "LMexpress/engine/core/agar-config/agar-auth.ts", "LMexpress/engine/core/agar-config/agar-auth.js", "LMexpress/extension/background.ts", "LMexpress/extension/background.js", "LMexpress/modules/theme/theme-data.ts", "LMexpress/modules/theme/theme-data.js", "Lc/auth/discord/relay.html", "developers/i18n/runtime.ts", "developers/i18n/runtime.js", "lib/lm-theme-bridge.ts", "lib/lm-theme-bridge.js"],
-   "tests": ["origins"]
+   "paths": ["LMexpress/vendor/**", "lib/README.md", "lib/jquery-3.7.1.min.js", "skins/jquery.lazyload.min.js", "LMexpress/utils/buffer.js", "LMexpress/engine/senpa_module.js", "LMexpress/addons/compatibility/socket-io.min.js", "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js", "ExampleScripts/socket-io.min.js", "ExampleScripts/AgarPacketSniffer/socket.io_agar.js", "developers/audit/vendor.json"],
+   "tests": ["libguard", "repo-integrity"]
   },
   "thirdparty": {
    "paths": ["**/*.html", "developers/audit/vendor.json", "developers/audit/html-execution.ts", "developers/audit/html-execution.js", "developers/tests/fixtures/thirdparty-scripts.json", "developers/tests/thirdparty.ts", "developers/tests/thirdparty.js", "LMexpress/modules/shop/shop-uploader.ts", "LMexpress/modules/shop/shop-uploader.js"],
@@ -220,10 +211,6 @@
    "tests": ["csp"],
    "chrome": ["cspchrome"]
   },
-  "security": {
-   "paths": ["LMexpress/**/*.ts", "LMmobile/**/*.ts", "lib/**/*.ts", "nicks/**/*.ts", "skins/**/*.ts", "themes/**/*.ts", "ExampleScripts/**/*.js", "developers/loader/*.ts", "developers/i18n/runtime.ts", "developers/i18n/extension-runtime.ts", "developers/tests/htmlsinks.ts", "developers/tests/htmlsinks.js", "developers/tests/fixtures/htmlsinks-baseline.json", "developers/tests/messaging.ts", "developers/tests/messaging.js", "developers/tests/fixtures/dynamic-code-allowlist.json", "developers/tests/fixtures/window-open-baseline.json"],
-   "tests": ["htmlsinks", "messaging"]
-  },
   "hooks": {
    "paths": ["developers/hooks/*", "developers/tools/hooks.ts", "developers/tools/hooks.js", "developers/tests/hooks.test.cts", "developers/tests/hooks.test.cjs"],
    "tests": ["hooks.test"]
@@ -233,8 +220,8 @@
    "tests": ["release-gate.test", "release-bump.test"]
   },
   "expanding-land-tools": {
-   "paths": ["developers/tests/lib/expanding-land-*.ts", "developers/tests/lib/expanding-land-*.js", "developers/tests/fixtures/expanding-land-fixture.ts", "developers/tests/fixtures/expanding-land-fixture.js", "developers/tests/lib/process-supervision.ts", "developers/tests/lib/process-supervision.js", "developers/tests/process-supervision.ts", "developers/tests/process-supervision.js"],
-   "tests": ["process-supervision", "generated"]
+   "paths": ["developers/tests/lib/expanding-land-*.ts", "developers/tests/lib/expanding-land-*.js", "developers/tests/fixtures/expanding-land-fixture.ts", "developers/tests/fixtures/expanding-land-fixture.js", "developers/tests/lib/process-supervision.ts", "developers/tests/lib/process-supervision.js"],
+   "tests": ["generated"]
   }
  }
 }

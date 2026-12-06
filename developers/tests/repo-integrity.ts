@@ -243,8 +243,8 @@ const ctx = A.load(repo, { cross: argv.indexOf('--no-cross') < 0 });
         if (refs.length !== 2 || refs[0].comment || !refs[1].comment)
             fail(rel + ': absolute URL outside/inside a line comment not classified as script code/comment');
     }
-    const rel = R.extract('developers/tools/probe.cts', "const p = './engineering-coverage.cjs';\n", { cfg: ctx.cfg, inv: ctx.inv }).refs;
-    if (rel.length !== 1 || rel[0].kind !== 'rel' || rel[0].status !== 'ok' || rel[0].target !== 'developers/tools/engineering-coverage.cjs')
+    const rel = R.extract('developers/tests/probe.cts', "const p = './release-gate.test.cjs';\n", { cfg: ctx.cfg, inv: ctx.inv }).refs;
+    if (rel.length !== 1 || rel[0].kind !== 'rel' || rel[0].status !== 'ok' || rel[0].target !== 'developers/tests/release-gate.test.cjs')
         fail('a relative .cjs string in a .cts script is not resolved as a weak reference');
 }
 if (argv.includes('--require-cross')) {

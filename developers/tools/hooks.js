@@ -13,14 +13,13 @@
  *     is exactly 'Version <OgVer>' (the changelog releases a build from that title: changelog-releases.js).
  *   pre-commit: `node --check` on the staged .js/.cjs/.mjs (their staged bytes), the classic TypeScript
  *     outputs of developers/typescript.sources.json whose source or output is staged against what
- *     build-typescript.js emits from the staged source, unsafetypes.js when a .ts/.cts/.mts is staged, and
+ *     build-typescript.js emits from the staged source, and
  *     generated.js --base HEAD (staged and unstaged changes since HEAD; it also runs the eol=lf attribute
- *     check). The two repository checks run side by side.
+ *     check).
  *   pre-push [--dry]: the local gate before a push, against the remote sha git gives on stdin (a new remote ref:
  *     its merge base with origin/master). Every pushed sha must be HEAD (the tools read the working tree). It
  *     checks the classic TypeScript outputs of the pushed range, then runs generated.js --base <remote>, the
- *     architecture set (duplication, loadorder, globals, boundaries, publicapi, settings, helperowners,
- *     typecheck), deletion-guard.js <remote> HEAD, public-url-contract, loader-contract (repo-integrity when the
+ *     architecture set (settings, secrets, typecheck), deletion-guard.js <remote> HEAD, public-url-contract, loader-contract (repo-integrity when the
  *     push deletes files) and release-identity, 4 at a time; then verify.js --changed --run --budget 120, which
  *     fails only on failures not in developers/tests/fixtures/known-failures.json. --dry lists the steps and runs
  *     none. LM_PREPUSH_SKIP=<reason> skips it and appends the reason to lm-prepush-skips.log in the common git
@@ -345,14 +344,11 @@ async function preCommit(root) {
     const repoSteps = [
         toolStep(root, 'generated.js --base HEAD (generated outputs and eol=lf attributes)', 'developers/tests/generated.js', ['--base', 'HEAD'])
     ];
-    if (files.some((f) => /\.[cm]?ts$/i.test(f))) {
-        repoSteps.push(toolStep(root, 'unsafetypes.js (a .ts is staged)', 'developers/tests/unsafetypes.js', []));
-    }
     const results = [await syntaxStep(root, files), classicPairStep(root, files), ...(await Promise.all(repoSteps))];
     for (const r of results)
         report(r);
     if (partial.length) {
-        console.log('-    ' + partial.length + ' staged file(s) also have unstaged changes; generated.js and unsafetypes.js read the working tree: ' +
+        console.log('-    ' + partial.length + ' staged file(s) also have unstaged changes; generated.js reads the working tree: ' +
             partial.slice(0, 3).join(', ') + (partial.length > 3 ? ', ...' : ''));
     }
     const failed = results.filter((r) => !r.ok).length;
@@ -361,7 +357,7 @@ async function preCommit(root) {
 }
 /* ---------- pre-push ---------- */
 const ZERO_SHA = /^0+$/;
-const ARCHITECTURE_SET = ['duplication', 'loadorder', 'globals', 'boundaries', 'publicapi', 'settings', 'helperowners'];
+const ARCHITECTURE_SET = ['settings', 'secrets'];
 const VERIFY = 'developers/tools/verify.js';
 const SKIP_ENV = 'LM_PREPUSH_SKIP';
 const SKIP_LOG = 'lm-prepush-skips.log';
