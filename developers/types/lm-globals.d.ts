@@ -14,7 +14,8 @@
  *   application members of app/app-core.js), packets.d.ts (world/packet-dispatcher.js: its members of
  *   window.legendmod, the records its parsers build, the decoded protobuf messages), world.d.ts (the
  *   world update parsers of world/world-cell-updates.js: packet buffer, record layouts, cell identities),
- *   public-api.d.ts (the documented window.init, LMPlugins and LMLab). */
+ *   public-api.d.ts (the public window API: window.init, LMPlugins, LMLab and every public global of
+ *   developers/tests/fixtures/public-api.json no domain file declares; developers/tests/publicapi.js checks it). */
 /// <reference path="ids.d.ts" />
 /// <reference path="coords.d.ts" />
 /// <reference path="connection.d.ts" />

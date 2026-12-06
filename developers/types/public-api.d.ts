@@ -1,6 +1,7 @@
-/* The public window API that addons, plugins, user scripts and the loaders call, as developers/LMEvents.md
- * and the loaders document it, where no other declaration types it: window.init (the loaders' start
- * call), window.LMPlugins (modules/plugins.js) and window.LMLab (modules/lab.js). LMEvents
+/* The public window API that addons, plugins, user scripts, the mobile app and the loaders call, as
+ * developers/LMEvents.md and the loaders document it, where no other declaration types it: window.init (the
+ * loaders' start call), window.LMPlugins (modules/plugins.js), window.LMLab (modules/lab.js) and, below, every
+ * other `public` name of developers/tests/fixtures/public-api.json no domain file declares. LMEvents
  * (modules.d.ts), lmMbPlayers (multibox.d.ts), application (app.d.ts) and Settings (settings.d.ts)
  * have their own. The usage contract of all of them (each documented use compiles, each wrong one
  * gives its own diagnostic) is developers/tests/fixtures/public-api-usage.ts, compiled by
@@ -111,4 +112,156 @@ interface Window {
     /* modules/plugins.js and modules/lab.js, once loaded */
     LMPlugins?: LmPlugins;
     LMLab?: LmLab;
+}
+
+/* ---- The rest of the public window API (MI-04c): every `public` name of
+ * developers/tests/fixtures/public-api.json that no other declaration types, with the file that creates it.
+ * developers/tests/publicapi.js checks that each public name resolves to a declared Window property
+ * (not Window's any index) and lists them in the 'Public window API' table of developers/LMEvents.md. ---- */
+
+/* window.LMDyingLightDirector (utils/dyinglight.js): the day / night director of Dying Light, frozen */
+interface LmDyingLightDirectorInfo {
+    readonly running: boolean;
+    readonly on: boolean;
+    /* the director's clock in ms (0 while off) and its phase id */
+    readonly clock: number;
+    readonly phase: string | null;
+    readonly replay: boolean;
+    readonly busy: boolean;
+    /* the scene shown and the one loading (their URLs) */
+    readonly scene: string | null;
+    readonly loading: string | null;
+    readonly sounds: number;
+    readonly timer: boolean;
+    readonly listeners: number;
+    readonly ghost: boolean;
+    readonly toasts: number;
+    readonly threat: { readonly on: boolean; readonly level: number; readonly asked: boolean; readonly timer: boolean; readonly listeners: number; readonly shown: boolean };
+    readonly audio: {
+        readonly ctx: AudioContextState | null; readonly bed: string | null; readonly fading: number;
+        readonly heart: { readonly level: number; readonly bpm: number; readonly vol: number; readonly beats: number };
+        readonly fx: boolean; readonly events: Readonly<Record<string, number>>;
+    };
+}
+interface LmDyingLightDirector {
+    /* the phase id at ms of the cycle */
+    phaseAt(ms: number): string;
+    info(): LmDyingLightDirectorInfo;
+}
+
+/* window.LMPractice (modules/practice.js): the practice arena; sim and config() are its own records */
+interface LmPractice {
+    on: boolean;
+    sim: object;
+    open(): void;
+    close(): void;
+    toggle(): void;
+    isOpen(): boolean;
+    start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean;
+    stop(rejoin: boolean): void;
+    restart(): void;
+    state(): Record<string, unknown>;
+    config(): object;
+    reloadCfg(): void;
+    run(action?: string, arg?: unknown): void;
+}
+
+/* window._lmMobileHost (LMmobile/LMmobile.js): the editor's part (LmMobileEditorHost) and reloadPrefs */
+interface LmMobileHost extends LmMobileEditorHost {
+    /* the control groups: left, right, the small right one and the drawer */
+    root: { left?: LmMobileGroup; right?: LmMobileGroup; small?: LmMobileGroup; drawer?: HTMLElement | null };
+    /* the stored preferences changed (a script or check): apply them now */
+    reloadPrefs?: () => void;
+}
+
+/* window.lmMenuFit (engine/core/input/input-handlers.js): fits the main menu now and returns the plan;
+ * queue (once per frame), plan (the pure fit) and state are added right after it is set */
+interface LmMenuFit {
+    (): LmMenuFitPlan | null | undefined;
+    queue?: () => void;
+    plan?: (o: LmMenuFitInput) => LmMenuFitPlan;
+    state?: () => LmMenuFitState | null;
+}
+
+/* window.lmActiveUnit (engine/core/multibox/mb-camera-hud.js) */
+interface LmActiveUnitFn {
+    (lite: true): LmActiveUnitLite | null;
+    (lite?: boolean): LmActiveUnit | null;
+}
+
+type LmMbStatusName = 'alive' | 'dead' | 'connecting' | 'offline';
+
+/* window.ogarioWS: the game socket a script keeps there: Neoprivate.js's page WebSocket, or the relay
+ * wrapper of standby-server.js (isFake, with its own sockets: a URL not opened yet, or a socket) */
+interface LmOgarioWs {
+    readonly readyState: number;
+    isFake?: boolean;
+    sockets?: ReadonlyArray<string | { readonly readyState: number } | null | undefined>;
+    send(data: ArrayBuffer): void;
+}
+
+interface Window {
+    /* ---- the mod. Required: made while the mod boots (LMexpress.js modules, the engine files of ogario.v4.js),
+     * before the mobile app, a user script or a plugin runs; optional: loaded later or only on some pages ---- */
+    LMDyingLight?: LmDyingLight;                   /* utils/dyinglight.js */
+    LMDyingLightDirector?: LmDyingLightDirector;   /* utils/dyinglight.js */
+    LMPractice?: LmPractice;                       /* modules/practice.js */
+    OgVer: number;                                 /* engine/core/stats/history-badges.js: the build number */
+    _lmEvReplayOn?: boolean;                       /* engine/core/replay/replay-runtime.js: a replay is playing */
+    _lmReplayPaused?: boolean;                     /* replay-runtime.js, world/ws-replay.js, modules/replaystudio.js */
+    _lmStaticInitPending?: boolean;                /* engine/ogario.v4.static.js (true), boot/core-init.js (false) */
+    _lmLaunchParamsLoaded?: boolean;               /* modules/boot/launch-params.js */
+    _lmLegendSniff2Loaded?: boolean;               /* LMexpress/legend.sniff2.js */
+    _lmExtendedUiInitDone?: boolean;               /* LMexpress/lm_extended_ui.js */
+    addBox: () => Spect | null;                    /* engine/spect/factories.js: a multibox / spectator unit */
+    /* the renderer (engine/core/boot/lib-guard.js makes it, engine/core/render/ fills it; alias legendmod2) */
+    drawRender: DrawRender;
+    /* modules/boot/boot-state.js, boot/launch-params.js, modules/dyinglight/dyinglight.js: localStorage 'dyinglight1load' ('yes': on) */
+    dyinglight1load: string | null;
+    isMobile?: boolean;                            /* modules/boot/post-boot.js (engine/core/boot/runtime-globals.js) */
+    lmActiveUnit: LmActiveUnitFn;                  /* engine/core/multibox/mb-camera-hud.js */
+    lmPlayerPoint: <T extends { x?: number, y?: number, mass?: number }>(mainOnly: boolean, screen: boolean, out: T) => (T & LmPlayerPoint) | null; /* mb-camera-hud.js */
+    lmMbSlotColor: (slot: number) => string;       /* mb-camera-hud.js */
+    /* engine/core/multibox/mb-players.js */
+    lmMbCanSteer: (p: LmConnection | LmMbUnit | null | undefined) => boolean;
+    lmMbPendingUnit: () => LmMbUnit | null;
+    lmMbStatus: (p: LmConnection | LmMbUnit | null | undefined, written?: boolean) => LmMbStatusName;
+    lmMbUnitValid: (sp: LmConnection | LmMbUnit | null | undefined) => boolean;
+    lmHudScale: () => number;                      /* engine/core/input/input-handlers.js */
+    lmMenuFit: LmMenuFit;                          /* input-handlers.js */
+    lmReplaySeek: (delta: number) => void;         /* engine/core/replay/replay-runtime.js */
+    lmReplayTogglePause: () => void;               /* replay-runtime.js */
+    /* modules/boot/boot-state.js (1); compared with '0' / '1' by DiscordSIP.user.js and chat-embeds.js */
+    messageone?: number | string;
+    /* engine/core/boot/lib-guard.js: the old name of window.legendmod */
+    ogario: LmConnection;
+    /* LMexpress/standby-server.js and Neoprivate.js: the game socket (null: none) */
+    ogarioWS?: LmOgarioWs | null;
+    /* modules/dyinglight/dyinglight.js: open the Dying Light setup (startup: the boot's own call), turn it off */
+    opendyinglight: (startup?: boolean) => void;
+    stopdyinglight: () => void;
+    /* modules/admin/admin.js (showstatsphp: legend.sniff2.js's old name of it) */
+    showstatsphp2?: () => void;
+    showstatsphp?: () => void;
+    /* ---- the mobile app (LMmobile/LMmobile.js) ---- */
+    LM_IS_MOBILE?: boolean;
+    lmIsEmulatedMouse?: (e: MouseEvent) => boolean;
+    _lmMobileHost?: LmMobileHost;
+    _lmMobileFeedHeld?: () => boolean;
+    _lmMobileFeedStop?: () => void;
+    _lmPhoneVis?: (on: boolean) => void;
+    _lmWakeLock?: WakeLockSentinel | null;
+    _lm_fitHC?: () => void;
+    /* ---- the addons' own (LMexpress/addons/, ExampleScripts/ read them) ---- */
+    __WS_send?: WebSocket['send'];                 /* utils/DiscordSIP.user.js: the page's own WebSocket send */
+    scver?: string | undefined;                    /* addons/compatibility/Neoprivate.js: its version */
+    /* addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js (archived): it sets them all at its start,
+     * before its socket uses them; only the sniffer and the examples that run with it read them */
+    key254: Uint8Array | null;
+    key255: Uint8Array | null;
+    encryptionKey: number;
+    decryptionKey: number;
+    decryptPacket: (data: Uint8Array) => Uint8Array;
+    xorBuf: (data: Uint8Array, key: number) => Uint8Array;
+    rotateKey: (key: number) => number;
 }

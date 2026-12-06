@@ -756,7 +756,7 @@
     /** @param {LmDlReplayLookIn | null} o @param {boolean} [off] */
     function replayLook(o: LmDlReplayLookIn | null, off?: boolean) {
         if (o && typeof o === 'object') {
-            var i = INTENSITIES[o.i] === 1 ? o.i : intensityV, cy = o.cy === 0 || o.cy === false ? 0 : 1;
+            var i = o.i !== undefined && INTENSITIES[o.i] === 1 ? o.i : intensityV, cy = o.cy === 0 || o.cy === false ? 0 : 1;
             var ck = typeof o.ck === 'number' && isFinite(o.ck) && o.ck >= 0 ? o.ck : null;
             rpSess = true;
             if (state === 'off') {
@@ -899,13 +899,13 @@
  * menu and HUD show its colours over the player's theme (lmThemeOverride, never saved). */
 (function () {
     'use strict';
-    var W = window, /** @type {LmDyingLight} */ DL: LmDyingLight = W.LMDyingLight;
+    var W = window, DLw = W.LMDyingLight;
     function dlNeed<T>(v: T | null | undefined): T { /* the checked non-null cast: a missing value throws, as the cast did */
         if (v == null) throw new TypeError('dyinglight: a needed value is not set');
         return v;
     }
-    if (!DL || DL._lm !== 1 || typeof DL.addPart !== 'function' || W.LMDyingLightDirector) return;
-
+    if (!DLw || DLw._lm !== 1 || typeof DLw.addPart !== 'function' || W.LMDyingLightDirector) return;
+    var /** @type {LmDyingLight} */ DL: LmDyingLight = DLw;
     var BASE = 'https://www.legendmod.ml/';
     /* LOAD_MS: the wait for a scene, as the theme's first picture (ASSET_WAIT_MS) */
     var CYCLE_MS = 600000, TICK_MS = 1000, LATE_MS = 250, PRELOAD_MS = 30000, LOAD_MS = 8000;

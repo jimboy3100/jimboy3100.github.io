@@ -186,9 +186,9 @@ type LmSnezRecord = { nickname: string, token: string, region: string, mode: str
 type LmSnezClient = { server: string, ws: WebSocket | null, isOpen: boolean, generation: number, ifcalled: string | undefined, onOpenCallback: (() => void) | null, onCloseCallback: (() => void) | null, onMessageCallback: unknown, onDataReady: ((count: number, results: LmSnezRecord[]) => void) | null, isCurrent(): boolean, connect(): void, disconnect(): void, onMessage(event: MessageEvent): void, isEmpty(obj: unknown): boolean, updatePlayers(rawData: unknown): LmSnezClient, finish(results: LmSnezRecord[]): void, send(data: unknown): void };
 declare var bannedUserUIDs: string[];                /* modules/admin/ban-system.js, ui/hud-fixes.js */
 declare var AdminRights: number;                     /* modules/boot/boot-state.js (0), admin/admin.js (1) */
-/* modules/boot/boot-state.js: localStorage 'languagemod', a language number as text ('1'..) or null; written by
- * untyped page scripts too (LanguagePackHandler.js) and compared loosely with numbers (i18n-bridge.js), so any */
-declare var languagemod: any;
+/* modules/boot/boot-state.js: localStorage 'languagemod', a language number as text ('1'..) or null; i18n-bridge.js
+ * writes the Choose Language value or LMi18n.num(), and page scripts may write a number (compared loosely) */
+declare var languagemod: string | number | null;
 declare var Premadeletter113: string;                /* a language pack text set on window (languages/lm-i18n.js) */
 /* LMexpress/utils/ProLicenceUsersTableJS.js: the premium licences by user id (server JSON) */
 declare var ProLicenceUsersTable: { ProLicenceUsers?: Record<string, { reason: string; [key: string]: unknown }> } | undefined;

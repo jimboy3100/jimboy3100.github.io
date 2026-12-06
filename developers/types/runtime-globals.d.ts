@@ -39,7 +39,7 @@ interface LmDyingLightApi {
     virusTexture?: () => string | null;
     getFallbackSkinKey?: (cell: LmCell) => string | null;
     getBackground?: () => LmDlBackground | null;
-    particlePalette?: () => string[] | null;
+    particlePalette?: () => readonly string[] | null;
 }
 /* its map background: url, or a picture it loaded itself, and its own alpha */
 interface LmDlBackground {

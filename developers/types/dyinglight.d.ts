@@ -18,7 +18,7 @@ type LmDlAsset = HTMLImageElement & {
 };
 /* replayLook(o): what Replay Studio gives (i: the intensity, cy: the Day and night setting, 0 or
  * false off, ck: the director's clock, ms); kept frozen as LmDlReplayLook */
-interface LmDlReplayLookIn { i: string; cy?: number | boolean; ck?: number | null }
+interface LmDlReplayLookIn { i?: string | undefined; cy?: number | boolean | undefined; ck?: number | null | undefined }
 interface LmDlReplayLook { readonly i: string; readonly cy: number; readonly ck: number | null }
 /* a part (addPart): started with each activation (g: its generation), stopped by the turn-off.
  * fx / threat: it draws over the game / needs the threat level (a flag or asked each time);

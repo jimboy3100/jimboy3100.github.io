@@ -163,7 +163,7 @@
         /** @type {Record<LmDlOptKey, unknown>} */ ((defaultmapsettings) as Record<LmDlOptKey, unknown>)[/** @type {LmDlOptKey} */ ((key) as LmDlOptKey)] = v;
         try { application.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { }
         var api = window.LMDyingLight;
-        if (key === 'dyingLightIntensity' && api && api._lm === 1) api.setIntensity(v);
+        if (key === 'dyingLightIntensity' && api && api._lm === 1) api.setIntensity(String(v));
         return true;
     }
 

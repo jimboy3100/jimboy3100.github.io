@@ -421,7 +421,7 @@
             return L.load('practice', 'https://www.legendmod.ml/LMexpress/modules/practice.js?v=' + v());
         });
     }, function () { return !!window.LMPractice && typeof window.LMPractice.run === 'function'; },
-    function (action, arg) { return window.LMPractice.run(action, arg); }, 'game2.practiceFailed');
+    function (action, arg) { var P = window.LMPractice; return P ? P.run(action, arg) : undefined; }, 'game2.practiceFailed');
     /* Small tools: radial command menu, the screenshot window, the Hotkeys window's key check
      * and the HUD hide of Show/hide HUD (Alt+H) with its capture (windows and hotkeys
      * without default keys; nothing runs until one is used) */

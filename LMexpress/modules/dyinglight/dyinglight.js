@@ -177,7 +177,7 @@
         catch (e) { }
         var api = window.LMDyingLight;
         if (key === 'dyingLightIntensity' && api && api._lm === 1)
-            api.setIntensity(v);
+            api.setIntensity(String(v));
         return true;
     }
     /* ---- startup ------------------------------------------------------- */

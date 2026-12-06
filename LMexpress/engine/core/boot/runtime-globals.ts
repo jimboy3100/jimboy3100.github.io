@@ -537,7 +537,7 @@ window.LMscore = 0;
 //var isMobile = window.orientation > -1; //false for PC, true for mobile 
 /* jQuery.browser no longer exists (jQuery 3), so detect a touch-only device the same way play.html does (touch laptops have a mouse). */
 /* matchMedia: missing in old browsers and test sandboxes (its declared type is always set) */
-var isMobile = !!(/** @type {typeof matchMedia | undefined} */ ((window.matchMedia) as typeof matchMedia | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+var isMobile: boolean = !!(/** @type {typeof matchMedia | undefined} */ ((window.matchMedia) as typeof matchMedia | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
 
 // make sure the page doesn't send referrer information to imgur for image message to work
 $(function () {

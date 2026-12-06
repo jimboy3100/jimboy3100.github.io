@@ -450,7 +450,6 @@ interface LmRelayWrapper {
 }
 interface LmStandbyWindow extends Window {
     recovery?: boolean;
-    scver?: unknown;
     ogarioWS?: LmRelayWrapper | null;
     wsinjected?: boolean;
 }

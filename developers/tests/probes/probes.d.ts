@@ -110,14 +110,8 @@ interface LmProbeThemeWorkshop {
     revert(): void;
 }
 
-interface LmProbePracticeApi {
-    on?: boolean;
-    run?: boolean;
-    open(): void;
-    close(): void;
-    isOpen(): boolean;
-    start(opts: Record<string, unknown>, extra: Record<string, unknown>): void;
-    stop(ask?: boolean): void;
+/* window.LMPractice is LmPractice (developers/types/public-api.d.ts); the probe reads a running session's state */
+interface LmPractice {
     state(): { tick: number; on: boolean; humanCells: number; ejects: number; errors: number };
 }
 
@@ -170,7 +164,6 @@ interface Window {
     LMDirector?: LmProbeDirector;
     LMMyThemes?: unknown;
     LMPerf?: unknown;
-    LMPractice?: LmProbePracticeApi;
     LMReplayStudio?: LmProbeReplayStudioApi;
     LMThemeWorkshop?: LmProbeThemeWorkshop;
     LMWinStack?: unknown;
@@ -193,7 +186,6 @@ interface Window {
     replaySepia?: boolean;
     setcanvasbgname?: () => void;
     lmApplyLanguagePack?: (...args: unknown[]) => void;
-    lmHudScale?: () => number;
     lmPractice?: (action: string) => void;
     lmReplayStudio?: (action: string, key?: string) => void;
     lmShowStopwatch?: unknown;

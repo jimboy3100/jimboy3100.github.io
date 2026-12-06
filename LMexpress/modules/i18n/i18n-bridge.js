@@ -231,7 +231,7 @@
         window.languagemod = $('#legendlanguages').val();
         if (!window.LMi18n) {
             try {
-                localStorage.setItem('languagemod', window.languagemod);
+                localStorage.setItem('languagemod', String(window.languagemod));
             }
             catch (err) { }
             return;

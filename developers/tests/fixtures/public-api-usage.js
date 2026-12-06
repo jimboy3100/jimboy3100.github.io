@@ -111,7 +111,7 @@ if (window.LMDyingLight) {
     window.LMDyingLight.setEffect('particles', false);
     const dlSkin: string | null = window.LMDyingLight.getFallbackSkinKey(cell);
     const dlVariants: ReadonlyArray<{ readonly id: string; readonly key: string; readonly small: string }> = window.LMDyingLight.variants;
-    const dlBackground: { url: string; img: HTMLImageElement; alpha: number } | null = window.LMDyingLight.getBackground();
+    const dlBackground: LmDlBackground | null = window.LMDyingLight.getBackground();
     const dlVirus: string | null = window.LMDyingLight.virusTexture();
     const dlPalette: readonly string[] | null = window.LMDyingLight.particlePalette();
     const dlFx: boolean = window.LMDyingLight.hasForegroundFx(), dlThreatData: boolean = window.LMDyingLight.needsThreatData();
@@ -122,7 +122,7 @@ if (window.LMDyingLight) {
     void dlState; void dlGeneration; void dlOn; void dlSaved; void dlIntensity; void dlThreat; void dlSkin; void dlVariants;
     void dlBackground; void dlVirus; void dlPalette; void dlFx; void dlThreatData; void dlReplay; void dlScoped;
 }
-const directorInfo: { clock: number; phase: string } = window.LMDyingLightDirector.info();
+const directorInfo: { clock: number; phase: string | null } | null = window.LMDyingLightDirector ? window.LMDyingLightDirector.info() : null;
 const dlSwitchFlag: string | null = window.dyinglight1load;
 void directorInfo; void dlSwitchFlag;
 
@@ -146,17 +146,19 @@ const isMobileApp: boolean = !!window.LM_IS_MOBILE;
 const replayEvents: boolean = !!window._lmEvReplayOn;
 const hudScaleMax: number = window._lmHudScaleLimit();
 const hudScaleNow: number = typeof window.lmHudScale === 'function' ? window.lmHudScale() : 1;
-const feedHeld: boolean = window._lmMobileFeedHeld();
-window._lmMobileFeedStop();
+/* the mobile app's own globals (LMmobile.js sets them; the mod checks them first) */
+const feedHeld: boolean = typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld();
+if (window._lmMobileFeedStop) window._lmMobileFeedStop();
 if (window._lmMobileHost) void window._lmMobileHost.controls();
-window._lmPhoneVis(true);
+if (window._lmPhoneVis) window._lmPhoneVis(true);
 const replayPaused: boolean = !!window._lmReplayPaused;
 if (window._lmWakeLock) void window._lmWakeLock.release();
-window._lm_fitHC();
+if (window._lm_fitHC) window._lm_fitHC();
 const autoPlaying: boolean = !!window.autoPlay;
-/* the renderer's object: LMmobile.ts asks it for resizeCanvas() (no contract of its own yet, PUB-2) */
-const renderer: unknown = window.drawRender;
-const emulated: boolean = window.lmIsEmulatedMouse(new MouseEvent('mousedown'));
+/* the renderer (DrawRender, render.d.ts): LMmobile.ts asks it for resizeCanvas() */
+const renderer: DrawRender = window.drawRender;
+window.drawRender.resizeCanvas();
+const emulated: boolean = !!window.lmIsEmulatedMouse && window.lmIsEmulatedMouse(new MouseEvent('mousedown'));
 window.lmMenuFit();
 window.lmReplaySeek(120);
 window.lmReplayTogglePause();
@@ -179,13 +181,13 @@ void staticInitPending; void replayStartParam;
 
 /* ---- addons and the examples ---- */
 const pageSocket: typeof WebSocket = window.WebSocket;
-const sendOriginal: (data: string | ArrayBufferLike | Blob | ArrayBufferView) => void = window.__WS_send;
+const sendOriginal: ((data: string | ArrayBufferLike | Blob | ArrayBufferView) => void) | undefined = window.__WS_send;
 const expressVersion: string = window.isLegendExpress();
 const onPhone: boolean = !!window.isMobile;
 const legendModPage: boolean = window.messageone == '0' || window.messageone == '1';
-/* the old ogario state object (mapSize, mapOffset ... read by addons; no contract of its own yet, PUB-2) */
-const ogarioState: unknown = window.ogario;
-const gameSocket: WebSocket | undefined = window.ogarioWS;
+/* the old name of window.legendmod (mapSize, mapOffset ... read by addons) */
+const ogarioState: LmConnection = window.ogario;
+const gameSocket: LmOgarioWs | null | undefined = window.ogarioWS;
 void pageSocket; void sendOriginal; void expressVersion; void onPhone; void legendModPage; void ogarioState; void gameSocket;
 `;
 /* the wrong uses: [source, the TS diagnostic code it must give]; each line is compiled on its own
@@ -234,21 +236,23 @@ exports.INVALID_USES = [
     ["if (window.LMLab) window.LMLab.reset('yes');", 2345],
     ['window.LMLab.open();', 18048],
     ['window.Settings.saveThemeSettings(true);', 2554],
-    ['window.Settings.saveThemeSetting();', 2551]
+    ['window.Settings.saveThemeSetting();', 2551],
+    /* the names public-api.d.ts types (PUB-2) */
+    ['window.addBox(1);', 2554],
+    ['{ const v: string = window.OgVer; }', 2322],
+    ["window.lmReplaySeek('10');", 2345],
+    ['window.lmMbSlotColor();', 2554],
+    ['{ const s: number = window.lmMbStatus(null); }', 2322],
+    ["window.opendyinglight('yes');", 2345],
+    ['window.LMDyingLight.enable();', 18048],
+    ['if (window.LMDyingLight) window.LMDyingLight.setIntensity(3);', 2345],
+    ['if (window.LMPractice) window.LMPractice.stop();', 2554],
+    ['window._lmMobileFeedStop();', 2722],
+    ['{ const f: string = window.dyinglight1load; }', 2322],
+    ["if (window.ogarioWS) window.ogarioWS.send('text');", 2345],
+    ['window.lmMenuFit(1);', 2554]
 ];
-/* public-api.json names whose uses above still resolve to `any` through Window's index signature
- * (PUB-2 types them in developers/types/public-api.d.ts) */
-exports.STILL_ANY = [
-    'LMDyingLight', 'LMDyingLightDirector', 'LMPractice', 'LM_IS_MOBILE', 'OgVer', '__WS_send', '_lmBootStatus', '_lmEvReplayOn',
-    '_lmExtendedUiInitDone', '_lmLaunchParamsLoaded', '_lmLegendSniff2Loaded', '_lmMobileFeedHeld', '_lmMobileFeedStop',
-    '_lmMobileHost', '_lmPhoneVis', '_lmReplayPaused', '_lmStaticInitPending', '_lmWakeLock', '_lm_fitHC', 'addBox', 'drawRender',
-    'dyinglight1load', 'isMobile', 'lmActiveUnit', 'lmHudScale', 'lmIsEmulatedMouse', 'lmMbCanSteer', 'lmMbPendingUnit',
-    'lmMbSlotColor', 'lmMbStatus', 'lmMbUnitValid', 'lmMenuFit', 'lmPlayerPoint', 'lmReplaySeek', 'lmReplayTogglePause',
-    'messageone', 'ogario', 'ogarioWS', 'opendyinglight', 'showstatsphp', 'showstatsphp2', 'stopdyinglight', 'toastr',
-    /* the type is LmDyingLight (dyinglight.d.ts); window.LMDyingLight does not have it yet */
-    'LMDyingLight.state', 'LMDyingLight.generation', 'LMDyingLight.isEnabled', 'LMDyingLight.enable', 'LMDyingLight.disable',
-    'LMDyingLight.saved', 'LMDyingLight.intensity', 'LMDyingLight.setIntensity', 'LMDyingLight.effect', 'LMDyingLight.setEffect',
-    'LMDyingLight.getFallbackSkinKey', 'LMDyingLight.variants', 'LMDyingLight.getBackground', 'LMDyingLight.virusTexture',
-    'LMDyingLight.particlePalette', 'LMDyingLight.hasForegroundFx', 'LMDyingLight.needsThreatData', 'LMDyingLight.replayLook',
-    'LMDyingLight.replay', 'LMDyingLight.replayScoped', 'LMDyingLight.addPart'
-];
+/* public-api.json names whose uses above still resolve to `any`: every other public name is declared
+ * (developers/types/public-api.d.ts and the domain files; developers/tests/publicapi.js checks it); toastr is the
+ * untyped vendor library (declare var toastr: any, lm-globals.d.ts) */
+exports.STILL_ANY = ['toastr'];

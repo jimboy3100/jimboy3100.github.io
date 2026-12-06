@@ -1199,7 +1199,7 @@
                 if (open && r.isFake && Array.isArray(r.sockets)) {
                     open = false;
                     for (var i = 0; i < r.sockets.length; i++) {
-                        if (r.sockets[i] && typeof r.sockets[i] === 'object' && r.sockets[i].readyState === 1) open = true;
+                        var sockK = r.sockets[i]; if (sockK && typeof sockK === 'object' && sockK.readyState === 1) open = true;
                     }
                 }
                 if (open) {

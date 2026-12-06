@@ -3862,9 +3862,9 @@
                 if (mm)
                     els.push(mm);
                 for (var k in c) {
-                    if (!c[k] || (k === 'multibox' && (c[k].parentNode === document.body || (typeof drawer !== 'undefined' && c[k].parentNode === drawer))))
-                        continue;
-                    els.push(c[k]);
+                    var ctlK = c[k];
+                    if (ctlK && !(k === 'multibox' && (ctlK.parentNode === document.body || (typeof drawer !== 'undefined' && ctlK.parentNode === drawer))))
+                        els.push(ctlK);
                 }
                 els.forEach(function (el) {
                     var q = el.getBoundingClientRect();
