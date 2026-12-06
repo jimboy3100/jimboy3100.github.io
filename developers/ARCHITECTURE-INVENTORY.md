@@ -139,7 +139,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - state named by the invariants:
   - `gameMode`: written in addons/LmAddonForDelta.user.ts, addons/compatibility/libLM.user.ts, engine/core/world/world-state.ts; read in 38 other files
   - `setGameMode`: written in no scanned file; read in 3 other files
-- tests: coupling.js, lib/source-paths.js, plugins.js, reconnect.js, loader-contract.js, mapborder.js, replaystudio.js, viewbounds.js
+- tests: coupling.js, lib/source-paths.js, plugins.js, reconnect.js, bots.js, loader-contract.js, mapborder.js, replaystudio.js
 
 ## Protocol adapters
 
