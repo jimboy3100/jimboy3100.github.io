@@ -218,7 +218,7 @@ run, because no code they measure changed.
 ## 7. Remaining debt
 
 - **Repeated creation of `window.drawRender`.** 14 render files (the PixiJS renderer, its mesh packers
-  and the Canvas2D painter files) still create it again. No cycle comes of it (section 2) and it does
+  and GLSL, `render-el-map`, `render-scene-gate`, `render-frame` and `render-2d-overlays`) still create it again. No cycle comes of it (section 2) and it does
   nothing at run time; it only inflates the load-time edge counts. Left for the renderer work of #74,
   which edits those files.
 - **Implicit globals.** Modules still read and write each other's state on `window` (`legendmod`,
