@@ -251,7 +251,8 @@ interface LmConnection {
     updateProducts(prod: ArrayLike<LmProtoFields> | null | undefined): void;
     _lmProtoStillCurrent(seq: number, sock: unknown, epoch: number): boolean;
     _lmAccountResponseEpoch?: number;
-    _lmAccountResponseContext(): () => boolean;
+    /* the returned check: true while the account is the same; loginResponse: a type-11 reply of the same login */
+    _lmAccountResponseContext(): (loginResponse?: boolean) => boolean;
     _lmRefreshPurchaseUi(withSkins: boolean, withDeals?: boolean): void;
     _lmShopHookLater(name: 'shopSkinsChanged' | 'shopDealsChanged', delay: number): void;
     /* a toast and a DOM event of the page, as the uiNotice / uiDocEvent hooks (EV-8, proto-economy.js) */

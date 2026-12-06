@@ -393,6 +393,7 @@
                         return false;
                     this.accessTokenSent = true;
                     this._lmAuthSentSeq = _authSeq;
+                    this._lmAuthSendSerial = (this._lmAuthSendSerial || 0) + 1;
                     return true;
                 }
             }
@@ -427,6 +428,8 @@
                 return false;
             this.accessTokenSent = true;
             this._lmAuthSentSeq = _authSeq;
+            /* which login this socket answers: a type-11 reply inflating across a newer send belongs to the older one */
+            this._lmAuthSendSerial = (this._lmAuthSendSerial || 0) + 1;
             return true;
         },
         sendFbToken(token) {

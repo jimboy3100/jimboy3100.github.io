@@ -229,6 +229,8 @@ interface LmConnection {
     _lmConnFxTimer?: number | null;
     _lmLoginTimer?: number | null;
     _lmAuthSentSeq?: number;
+    /* sendAccessToken: +1 per login token sent (proto-account.js tells a type-11 reply's login from a newer one) */
+    _lmAuthSendSerial?: number;
     _resumeAccountDomainSwitchTarget?: string;
     serverToken?: string;
     _lmLastAccountDomain?: 'official' | 'expandingland';

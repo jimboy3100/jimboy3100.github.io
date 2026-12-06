@@ -1992,6 +1992,7 @@ pending.push((async () => {
                     accessTokenSent: boolean;
                     _connectSeq: number;
                     _lmAuthSentSeq?: number;
+                    _lmAuthSendSerial?: number;
                     sendAccessToken(t: string, o: number): boolean;
                 }
                 const lm = Object.assign((new Function('LM', 'application', 'atob', 'TextDecoder', 'return {' + sendSrc + '};') as (...a: unknown[]) => { sendAccessToken(t: string, o: number): boolean })(
@@ -2003,18 +2004,18 @@ pending.push((async () => {
                 }, props) as SendFailLm;
                 const rEmpty = lm.sendAccessToken('', opts);
                 const rFail = lm.sendAccessToken(tok, opts);
-                const stayedFalse = rEmpty === false && rFail === false && lm.accessTokenSent === false && lmGlobal.accessTokenSent === false && sent.length === 0;
+                const stayedFalse = rEmpty === false && rFail === false && lm.accessTokenSent === false && lmGlobal.accessTokenSent === false && sent.length === 0 && !lm._lmAuthSendSerial;
                 allowSend = true;
                 const rRetry = lm.sendAccessToken(tok, opts);
-                const sentOnce = rRetry === true && lm.accessTokenSent === true && lmGlobal.accessTokenSent === false && lm._lmAuthSentSeq === 10 && sent.length === 1;
+                const sentOnce = rRetry === true && lm.accessTokenSent === true && lmGlobal.accessTokenSent === false && lm._lmAuthSentSeq === 10 && sent.length === 1 && lm._lmAuthSendSerial === 1;
                 const rDup = lm.sendAccessToken(tok, opts);
                 lm._connectSeq = 11; // new connection generation can send even before reset
                 const rNextGen = lm.sendAccessToken(tok, opts);
-                return stayedFalse && sentOnce && rDup === false && rNextGen === true && lm._lmAuthSentSeq === 11 && sent.length === 2;
+                return stayedFalse && sentOnce && rDup === false && rNextGen === true && lm._lmAuthSentSeq === 11 && sent.length === 2 && lm._lmAuthSendSerial === 2;
             };
             const elOk = mkFail({ serverType: 'expandingland', isLegendWorld: true, _lmElTokenHost: true }, elJwt, 4);
             const agOk = mkFail({ serverType: 'agario' }, 'fb-tok-123', 2);
-            check('#44: sendAccessToken keeps accessTokenSent false on failed sendMessage (EL JWT & protobuf), retries cleanly, isolates LM, and binds _connectSeq',
+            check('#44: sendAccessToken keeps accessTokenSent false on failed sendMessage (EL JWT & protobuf), retries cleanly, isolates LM, and binds _connectSeq; each token sent counts once (_lmAuthSendSerial, AUTH-FB-2)',
                 elOk && agOk, JSON.stringify({ elOk, agOk }));
         }
 

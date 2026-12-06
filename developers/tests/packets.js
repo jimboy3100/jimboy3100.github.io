@@ -509,6 +509,26 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
         check('102 inflate: mixed gameplay message still processed after account transition', () => got.length === before + 1);
         await accountDrive(131);
         check('102 inflate: current account response accepted', () => got.length === before + 2 && got[got.length - 1].uncompressedData.type === 131);
+        /* AUTH-FB-2: a compressed type-11 login reply of the token sent on this socket, inflating while
+         * master.authGeneration changes for the same login (a token refresh, a profile or status callback):
+         * applied, so loginConfirmed comes and the realm check stops waiting. A logout or a newer token
+         * sent meanwhile: the reply is another login's, dropped. */
+        lmA.accessTokenSent = true;
+        lmA._lmAuthSendSerial = 1;
+        const b2 = got.length, obs2 = counts.obsoleteAsyncProto || 0;
+        await accountDrive(11, () => { ctx.master.authGeneration++; });
+        check('102 inflate (AUTH-FB-2): the login reply of the token sent, across an auth generation bump of the same login: applied', () => got.length === b2 + 1 && got[got.length - 1].uncompressedData.type === 11 && counts.obsoleteAsyncProto === obs2);
+        await accountDrive(11, () => { ctx.master.authGeneration++; lmA.accessTokenSent = false; });
+        check('102 inflate (AUTH-FB-2): ... across a logout (the token no longer counts as sent): dropped', () => got.length === b2 + 1 && counts.obsoleteAsyncProto === obs2 + 1);
+        lmA.accessTokenSent = true;
+        await accountDrive(11, () => { ctx.master.authGeneration++; lmA._lmAuthSendSerial = 2; });
+        check('102 inflate (AUTH-FB-2): ... across a newer token sent on the socket (another login): dropped', () => got.length === b2 + 1 && counts.obsoleteAsyncProto === obs2 + 2);
+        await accountDrive(75, () => { ctx.master.authGeneration++; });
+        check('102 inflate (AUTH-FB-2): another account reply (75) across the same bump: still dropped', () => got.length === b2 + 1 && counts.obsoleteAsyncProto === obs2 + 3);
+        await accountDrive(11, () => { ctx._lwAuth.attemptId++; });
+        check('102 inflate (AUTH-FB-2): a login reply across a new Legend World auth attempt: still dropped', () => got.length === b2 + 1 && counts.obsoleteAsyncProto === obs2 + 4);
+        delete lmA.accessTokenSent;
+        delete lmA._lmAuthSendSerial;
         ctx.master = previousMaster;
         ctx._lwAuth = previousAuth;
         delete ctx.lmCounters;

@@ -49,7 +49,7 @@
                     /* Mixed gameplay packets (e.g. game over) still belong to the
                      * live connection. Only the account-only responses below are
                      * invalidated by an account transition on the same socket. */
-                    if (!accountStillCurrent() && [11, 22, 71, 74, 75, 76, 78, 81, 83,
+                    if (!accountStillCurrent(req.type === 11) && [11, 22, 71, 74, 75, 76, 78, 81, 83,
                         101, 103, 104, 105, 111, 113, 115, 116, 118, 121, 123, 125,
                         131, 132, 147, 151, 152, 170, 184, 186, 220, 1081].includes(req.type)) {
                         window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
@@ -285,17 +285,25 @@
         },
         /* Account transitions can happen without a replacement game socket.
          * Capture at a request/async boundary, not in the world update loop.
-         * Do not compare agarioUID: initial login legitimately fills it in. */
+         * Do not compare agarioUID: initial login legitimately fills it in.
+         * loginResponse (a type-11 login reply): a newer master.authGeneration alone does not drop it (a token
+         * refresh, a profile or status callback, a click bump it for the same account); only a logout
+         * (accessTokenSent cleared) or a newer token sent on this socket (_lmAuthSendSerial) does, since the
+         * reply then belongs to another login. Dropped, loginConfirmed never came and the realm check waited. */
         _lmAccountResponseContext() {
             var owner = this, socket = this.socket, seq = this._connectSeq || 0;
             var resetEpoch = this._lmAccountResponseEpoch || 0;
             var main = window.legendmod, master = window.master, authGen = master && master.authGeneration;
             var attempt = window._lwAuth && window._lwAuth.attemptId;
-            return function () {
-                return window.legendmod === main && owner.socket === socket && (owner._connectSeq || 0) === seq &&
-                    (owner._lmAccountResponseEpoch || 0) === resetEpoch &&
-                    window.master === master && (!master || master.authGeneration === authGen) &&
-                    (window._lwAuth && window._lwAuth.attemptId) === attempt;
+            var loginSent = !!this.accessTokenSent, loginSerial = this._lmAuthSendSerial || 0;
+            return function (loginResponse) {
+                if (!(window.legendmod === main && owner.socket === socket && (owner._connectSeq || 0) === seq &&
+                    (owner._lmAccountResponseEpoch || 0) === resetEpoch && window.master === master &&
+                    (window._lwAuth && window._lwAuth.attemptId) === attempt))
+                    return false;
+                if (!master || master.authGeneration === authGen)
+                    return true;
+                return !!loginResponse && loginSent && !!owner.accessTokenSent && (owner._lmAuthSendSerial || 0) === loginSerial;
             };
         },
         /* #80 C4: server disconnect, recorded for master.onDisconnect (unpackageMessage case 20) */
