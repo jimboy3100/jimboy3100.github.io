@@ -1364,29 +1364,28 @@
      *
      * It only derives remaining seconds from readyAt.
      */
-    if (
-        !window
-            ._lmEconomyPanelRefreshTimer
-    ) {
-        window
-            ._lmEconomyPanelRefreshTimer =
-            window.setInterval(
-                function () {
-                    if (document.hidden) return;
-                    // This panel is mounted in the profile menu. Avoid building
-                    // its countdown markup while the entire menu is closed.
-                    var menu = document.getElementById('overlays');
-                    if (menu && menu.style.display === 'none') return;
-                    if (
-                        typeof window
-                            .renderAgarEconomyPanel ===
-                            'function'
-                    ) {
-                        window
-                            .renderAgarEconomyPanel();
-                    }
-                },
-                5000
-            );
+    /* EVT-5: the countdown runs only while the menu is shown (the menuVisibility hook of
+     * app-menu-visibility.js starts and stops it; it is up at load, so it starts at once).
+     * _lmEconomyPanelRefreshTimer is the install-once guard (undefined before) and the interval id
+     * (0 while stopped); profile-sync reads !! of it, and its own 5 s sync is stopped then too. */
+    if (window._lmEconomyPanelRefreshTimer === undefined) {
+        window._lmEconomyPanelRefreshTimer = 0;
+        var countdownTick = function () {
+            if (document.hidden) return;
+            // This panel is mounted in the profile menu. Avoid building
+            // its countdown markup while the entire menu is closed (a page without the core detector).
+            var menu = document.getElementById('overlays');
+            if (menu && menu.style.display === 'none') return;
+            if (typeof window.renderAgarEconomyPanel === 'function') window.renderAgarEconomyPanel();
+        };
+        var startCountdown = function () {
+            if (!window._lmEconomyPanelRefreshTimer) window._lmEconomyPanelRefreshTimer = window.setInterval(countdownTick, 5000);
+        };
+        var stopCountdown = function () {
+            clearInterval(window._lmEconomyPanelRefreshTimer);
+            window._lmEconomyPanelRefreshTimer = 0;
+        };
+        startCountdown();
+        if (window._lmHooks) window._lmHooks.on('menuVisibility', function (d) { if (d.visible) startCountdown(); else stopCountdown(); });
     }
 })();

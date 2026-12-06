@@ -261,9 +261,13 @@
             if (!initMenuButtons())
                 syncProfileTabUI();
             revealFriendsBtnFromData();
-            setInterval(function () {
+            /* EVT-5: the 5 s sync runs only while the menu is shown (the menuVisibility hook of
+             * app-menu-visibility.js starts and stops it); it is up at load, so it starts at once */
+            var syncT = 0;
+            var tick = function () {
                 if (document.hidden)
                     return;
+                /* a page without the core detector: the menu check stays as a cheap guard */
                 var menu = document.getElementById('overlays');
                 if (menu && menu.style.display === 'none')
                     return;
@@ -272,7 +276,16 @@
                 if (!initMenuButtons())
                     syncProfileTabUI(!!window._lmEconomyPanelRefreshTimer);
                 revealFriendsBtnFromData();
-            }, 5000);
+            };
+            var startSync = function () { if (!syncT)
+                syncT = window.setInterval(tick, 5000); };
+            var stopSync = function () { clearInterval(syncT); syncT = 0; };
+            startSync();
+            if (window._lmHooks)
+                window._lmHooks.on('menuVisibility', function (d) { if (d.visible)
+                    startSync();
+                else
+                    stopSync(); });
         }, 1000);
         $(document).off('click', '#lm-claim-all-btn').on('click', '#lm-claim-all-btn', /** @param {{ preventDefault(): void, stopPropagation(): void }} e @returns {boolean | void} */ function (e) {
             e.preventDefault();
