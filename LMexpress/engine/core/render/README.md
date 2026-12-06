@@ -226,8 +226,9 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   render-pixi-cell-pack.js) in an indexed fill mesh and a band mesh, depth LEQUAL.
 - `render-pixi-text.js`: nicks, mass, merge timer and the per-cell marks: the text pass
   (`drawPixiTextPass`; its cell walk `_lmTextPassCells`, rasterizer and label atlas are in
-  render-pixi-label-atlas.js: pages as PixiJS texture array sources (`_lmPixiTexArray`), uploads through
-  `_lmTextGl`), each batch one Mesh with the atlas GLSL (`_lmGlslTextAtlas`), depth LEQUAL.
+  render-pixi-label-atlas.js: pages as PixiJS texture array sources (`_lmPixiTexArray`, defined in this
+  file), uploads through `_lmTextGl` (render-pixi-gl.js)), each batch one Mesh with the atlas GLSL
+  (`_lmGlslTextAtlas`, render-pixi-label-atlas.js), depth LEQUAL.
   Fonts that finish loading (`window._lmFontRev`, one `loadingdone` listener in `runtime-globals.js`)
   give the nick and FX text keys, the mass style, the measured label widths (`_lmEmCheck`) and the FX
   text offsets (`_lmPixiTextOff`) a new revision: labels rastered with a fallback font are made again,
