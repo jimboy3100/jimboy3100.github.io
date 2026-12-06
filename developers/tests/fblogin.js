@@ -12,7 +12,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *   5. the token refresh follows expiresIn; a failed refresh keeps the token and shows one toast;
  *   6. the main Facebook button while a multibox unit waits logs in the main player;
  *   7. a popup answer dropped by a logout or a newer login: a console line, "interrupted" after a click;
- *   8. the popup's token goes out at once on an open connection with its client key.
+ *   8. the popup's token goes out at once on an open connection with its client key;
+ *   9. a page whose boot failed: the Facebook button and logout() show a "reload the page" notice (AUTH-FB-2).
  * node developers/tests/fblogin.js */
 const fs = require("fs");
 const path = require("path");
@@ -98,6 +99,11 @@ function page(opts) {
     s.self = s;
     if (opts.fb === 'before')
         s.FB = fb;
+    /* the loader's boot status (_lmBootStatus) and LM.boot when the page's boot failed */
+    if (opts.bootStatus)
+        s._lmBootStatus = opts.bootStatus;
+    if (opts.boot)
+        s.LM = { boot: opts.boot };
     /* the page scripts' bare names: the page's (s), else the built-ins */
     const scope = new Proxy(s, {
         has: () => true,
@@ -355,6 +361,52 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     call(r, 'facebookLogin');
     nth(r.fb.logins, 0, 'FB.login').cb(ok('again-tok'));
     check('    ... a connection already logged in: no second token on it (agar.io drops a session that gets one)', !r.sent.length, JSON.stringify(r.sent));
+}
+/* 9. (AUTH-FB-2) The page's boot failed (a required script failed or threw, or the loader stalled) after
+ * master-client.js ran: master-oauth.js stops (no FB.init, the page stays failed), but the Facebook button
+ * (master.facebookLogin()) and logout() answer with a "reload the page" notice instead of a TypeError
+ * with no message. */
+{
+    const unavailable = (p) => warned(p, /misc\.login\.unavailableReload/);
+    for (const [label, bs] of [['executionFailed=1', { stage: 'loading', failed: 0, executionFailed: 1, optionalFailed: 0 }],
+        ['failed=1', { stage: 'loading', failed: 1, executionFailed: 0, optionalFailed: 0 }],
+        ['stage=stalled', { stage: 'stalled', failed: 0, executionFailed: 0, optionalFailed: 0 }]]) {
+        const p = page({ fb: 'before', bootStatus: bs, stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+        const m = p.s.master;
+        let threw = '';
+        try {
+            if (!isRecord(m) || typeof m.facebookLogin !== 'function')
+                throw new Error('master.facebookLogin is missing');
+            Reflect.apply(m.facebookLogin, m, []);
+        }
+        catch (e) {
+            threw = String(e);
+        }
+        check('9. boot failed (' + label + '): master-oauth.js stops (no FB.init, the page stays failed), the Facebook button shows ONE "reload the page" notice, no error', !threw && p.fb.inits.length === 0 && !p.fb.logins.length && p.s._lmMasterBootReady === false && unavailable(p) === 1, JSON.stringify({ threw, inits: p.fb.inits.length, ready: p.s._lmMasterBootReady, toasts: p.toasts }));
+        const gen0 = isRecord(m) ? Number(m.authGeneration || 0) : 0;
+        let lthrew = '';
+        try {
+            call(p, 'logout');
+        }
+        catch (e) {
+            lthrew = String(e);
+        }
+        check('    ... logout() works: the saved login forgotten, the login buttons back, older login answers invalidated, the notice', !lthrew && !p.storage.has('storeObjectInfo') && hello(p) === '0' && isRecord(m) && Number(m.authGeneration || 0) === gen0 + 1 && unavailable(p) === 2, JSON.stringify({ lthrew, stored: p.storage.get('storeObjectInfo'), hello: hello(p), toasts: p.toasts }));
+    }
+    const q = page({ fb: 'before', boot: { requiredFailed: true } });
+    let qthrew = '';
+    try {
+        call(q, 'facebookLogin');
+        q.s._lmQuietLogout = true;
+        call(q, 'logout');
+    }
+    catch (e) {
+        qthrew = String(e);
+    }
+    check('    ... LM.boot.requiredFailed (master-client.js did not run either): window.facebookLogin and logout exist, a quiet logout shows nothing', !qthrew && unavailable(q) === 1 && q.fb.inits.length === 0, JSON.stringify({ qthrew, toasts: q.toasts }));
+    const o = page({ fb: 'before', bootStatus: { stage: 'loading', failed: 0, executionFailed: 0, optionalFailed: 1 } });
+    call(o, 'facebookLogin');
+    check('    ... only an optional script failed: master-oauth.js runs as usual (FB.init, the popup opens)', o.fb.inits.length === 1 && o.fb.logins.length === 1 && !unavailable(o), JSON.stringify({ inits: o.fb.inits.length, toasts: o.toasts }));
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

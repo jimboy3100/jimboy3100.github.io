@@ -1577,6 +1577,7 @@
 "misc.login.fbRenew": "Your Facebook login could not be renewed. Click here to log in again.",
 "misc.login.fbUnitCancelled": "The multibox login was cancelled: the Facebook button logs in the main player.",
 "misc.login.fbInterrupted": "The Facebook login was interrupted. Please try again.",
+"misc.login.unavailableReload": "Login is unavailable because the page did not load completely. Please reload the page.",
 "modules.discovery.title": "Discover features",
 "modules.discovery.intro": "Everything here is optional and off until you turn it on.",
 "modules.discovery.open": "Open",

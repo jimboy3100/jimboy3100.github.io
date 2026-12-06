@@ -2644,5 +2644,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "misc.login.unavailableReload": {
+    "en": "Login is unavailable because the page did not load completely. Please reload the page.",
+    "el": "Η σύνδεση δεν είναι διαθέσιμη επειδή η σελίδα δεν φορτώθηκε πλήρως. Φορτώστε ξανά τη σελίδα.",
+    "es": "El inicio de sesión no está disponible porque la página no se cargó por completo. Vuelve a cargar la página.",
+    "bg": "Входът не е наличен, защото страницата не се зареди напълно. Презаредете страницата.",
+    "fr": "La connexion n'est pas disponible car la page ne s'est pas chargée complètement. Rechargez la page.",
+    "ar": "تسجيل الدخول غير متاح لأن الصفحة لم تُحمَّل بالكامل. يرجى إعادة تحميل الصفحة.",
+    "zh": "頁面未完全載入，無法登入。請重新載入頁面。",
+    "ru": "Вход недоступен: страница загрузилась не полностью. Перезагрузите страницу.",
+    "de": "Die Anmeldung ist nicht verfügbar, weil die Seite nicht vollständig geladen wurde. Bitte lade die Seite neu.",
+    "tr": "Sayfa tam olarak yüklenmediği için giriş kullanılamıyor. Lütfen sayfayı yeniden yükleyin.",
+    "pl": "Logowanie jest niedostępne, ponieważ strona nie załadowała się w całości. Odśwież stronę.",
+    "nl": "Inloggen is niet beschikbaar omdat de pagina niet volledig is geladen. Laad de pagina opnieuw.",
+    "pt": "O login não está disponível porque a página não carregou completamente. Recarregue a página.",
+    "id": "Login tidak tersedia karena halaman tidak dimuat sepenuhnya. Muat ulang halaman.",
+    "ja": "ページが完全に読み込まれなかったため、ログインできません。ページを再読み込みしてください。",
+    "it": "L'accesso non è disponibile perché la pagina non è stata caricata completamente. Ricarica la pagina."
   }
 }

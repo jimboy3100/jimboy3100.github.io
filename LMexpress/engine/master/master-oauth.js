@@ -22,8 +22,42 @@
         window._lmMasterBootReady = false;
         return true;
     }
-    if (window._lmMaster_config !== true || window._lmMaster_client !== true || isPageFailed())
+    /* A page that stops here (its boot failed, or master-config/master-client did not run) still answers the
+     * Facebook button (master.facebookLogin()) and logout(): a notice to reload the page, never a TypeError
+     * with no message. logout() still forgets the saved login (no reconnect: a failed page never connects). */
+    function installUnavailableLogin() {
+        var unavailable = function () {
+            var msg = typeof _lmMT === "function" ? _lmMT("misc.login.unavailableReload", "Login is unavailable because the page did not load completely. Please reload the page.")
+                : "Login is unavailable because the page did not load completely. Please reload the page.";
+            if (window.toastr)
+                window.toastr.warning(msg);
+            else if (typeof self.alert === "function")
+                self.alert(msg);
+        };
+        if (typeof self.facebookLogin !== "function")
+            self.facebookLogin = function () { unavailable(); };
+        if (typeof self.logout !== "function")
+            self.logout = function () {
+                if (!window._isUserManualLogout && (window._lwReconnecting || window._lwAuthRetrying))
+                    return;
+                if (typeof master !== "undefined" && master)
+                    master.authGeneration = (master.authGeneration || 0) + 1;
+                else
+                    self._lmAuthGen = (self._lmAuthGen || 0) + 1;
+                try {
+                    self.localStorage.removeItem("storeObjectInfo");
+                }
+                catch (e) { }
+                if (typeof $ === "function")
+                    $("#helloContainer").attr("data-logged-in", "0");
+                if (!window._lmQuietLogout)
+                    unavailable();
+            };
+    }
+    if (window._lmMaster_config !== true || window._lmMaster_client !== true || isPageFailed()) {
+        installUnavailableLogin();
         return;
+    }
     var headers = window.LMagarioheaders;
     var l = false;
     var f = 0;
