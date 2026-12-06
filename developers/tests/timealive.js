@@ -92,6 +92,32 @@ const spawn = () => { LM.play = true; spawnLine(); };
 let nextId = 1;
 const addOwn = () => { const c = { id: nextId++ }; LM.playerCellIDs.push(c.id); LM.playerCells.push(c); ctx.lmTimeAlive(LM, LM.playerCells.length); return c; };
 const removeOwn = (c) => { removeCell.call(c); };
+/* EL HUD: the decay shown is the controlled living player's own (spect.ts _lmElDecay), never the
+ * main socket's for a unit */
+{
+    const dms = ctx.defaultmapsettings, old = dms.showStatsDecayInfo;
+    dms.showStatsDecayInfo = true;
+    ctx._lmG1e = (s) => s;
+    LM.isLegendWorld = true;
+    LM.decayInfo = { active: true, decayScore: 80, multiplier: 100, decayIntervalSecs: 4 };
+    const p2 = { number: 2, active: true, _lmElDecayAt: T, _lmElDecay: { active: true, decayScore: 90, multiplier: 150, decayIntervalSecs: 4, inDangerZone: true, dangerPhaseSecs: 40 } };
+    /* a unit as the stats line reads it (number, life, decay); getActiveSpect finds it by number */
+    Object.assign(ctx, { spects: [p2] });
+    ctx.multiboxPlayerEnabled = 0;
+    check('EL HUD: P1 displays its own baseline', line().includes('0.80%/4s'), line());
+    ctx.multiboxPlayerEnabled = 2;
+    check('EL HUD: P2 displays its own effective decay and danger', line().includes('1.35%/4s') && line().includes('40s') && !line().includes('0.80%'), line());
+    p2._lmElDecayAt = T - 5001;
+    check('EL HUD: stale P2 data never falls back to P1', !line().includes('%/4s'), line());
+    p2._lmElDecayAt = T;
+    p2.active = false;
+    check('EL HUD: dead selected unit shows no stale personal decay', !line().includes('%/4s'), line());
+    ctx.multiboxPlayerEnabled = 0;
+    ctx.spects = [];
+    LM.isLegendWorld = false;
+    delete LM.decayInfo;
+    dms.showStatsDecayInfo = old;
+}
 /* 1. before the first own cell, spectating and in the menu: nothing */
 check('menu: no time alive shown', shown() === null);
 spawn();

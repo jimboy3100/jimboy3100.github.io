@@ -139,8 +139,13 @@
                     var hzColor = _sHz >= 25 ? '#4f4' : _sHz >= 20 ? '#ff0' : '#f44';
                     t += '⚡ Hz: <span style="color:' + hzColor + '">' + _sHz + '</span> | '; /* i18n-ok: Hz, a unit */
                 }
-                if (defaultmapsettings.showStatsDecayInfo && LM.isLegendWorld && LM.decayInfo && LM.decayInfo.active) {
-                    var di = LM.decayInfo;
+                /* the decay of the player you control is its own (a unit's opcode 203, spect.ts
+                 * _lmElDecay): a unit's missing, stale (over 5 s) or dead-life stats show none, never
+                 * the main player's */
+                var di = window.multiboxPlayerEnabled
+                    ? (controlledUnit && controlledUnit.active && controlledUnit._lmElDecayAt && Date.now() - controlledUnit._lmElDecayAt <= 5000 ? controlledUnit._lmElDecay : null)
+                    : LM.decayInfo;
+                if (defaultmapsettings.showStatsDecayInfo && LM.isLegendWorld && di && di.active) {
                     var atStr = '';
 
                     /* Server sends:
