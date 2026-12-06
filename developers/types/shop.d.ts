@@ -26,13 +26,35 @@ interface LmModalTheme extends LmShopTheme {
 }
 
 /* ---- the modal chrome the area calls (theme/modal-chrome.js, loaded first) ---- */
-/* LM.theme: modal-chrome.js's members; the other theme modules (theme-data.js, theme-sync.js,
- * ui-kit.js, hud-bg.js) still add theirs untyped */
+/* LM.theme: the theme modules' members (each optional: present once its owner has loaded) */
 interface LmTheme {
-    [key: string]: unknown;
+    /* theme/modal-chrome.js */
     getModalTheme?: () => LmModalTheme;
     getWalletBalances?: () => { dna: number; coins: number; trophies: number };
     formatPrice?: (price: unknown, currency?: string, fallbackText?: string) => string;
+    /* theme/theme-data.js: the menu theme a Legend page receives (lm= token, at most MAX chars) */
+    ORIGINS?: string[];                                 /* the Legend origins that receive it */
+    MAX?: number;
+    utf8ToBase64?: (str: string) => string;
+    themeColor?: (v: unknown, d: string) => string;     /* a safe CSS color, else d */
+    themeSafeImage?: (v: unknown) => string;
+    themeData?: () => Record<string, string>;
+    themeToken?: () => string;
+    themeQuery?: () => string;                          /* '?lm=<token>' or '' */
+    themeHash?: () => string;                           /* '#lm=<token>' or '' */
+    themeUrl?: (url: string) => string;
+    /* theme/theme-sync.js: sends the theme to Legend frames */
+    themeOrigins?: (url: string) => string[];
+    themeSend?: (iframeEl: HTMLIFrameElement) => void;
+    themeChanged?: () => void;
+    themeSendToModalIframes?: (sel: string) => void;
+    syncThemeVars?: () => void;
+    /* theme/ui-kit.js */
+    uiKit?: () => void;
+    uiAccent?: () => void;
+    /* theme/hud-bg.js */
+    hudBgImage?: (sel: string, url: string) => void;
+    hudBgSaved?: (key: string) => string;
 }
 interface LmShopStoreHeaderOptions {
     theme?: LmModalTheme; title?: string; onBack?: () => void; backTitle?: string; backColor?: string;
