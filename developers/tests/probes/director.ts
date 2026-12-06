@@ -10,8 +10,8 @@
   if (!D || typeof D.open !== 'function') return { fail: ['LMDirector not loaded (ogario/modules/director.js)'] };
   if (D.enabled !== false) fail.push('director enabled before it was used');
   if (document.getElementById('lm-dir-panel') || document.getElementById('lm-dir-bc')) fail.push('director UI built before it was used');
-  let savedMarks: string | null = null;
-  try { savedMarks = localStorage.getItem('lm-director-bookmarks'); } catch (e) { }
+  let savedMarks: string | null = null, savedCfg: string | null = null, savedWatch: string | null = null;
+  try { savedMarks = localStorage.getItem('lm-director-bookmarks'); savedCfg = localStorage.getItem('lm-director'); savedWatch = localStorage.getItem('lm-director-watch'); } catch (e) { }
   try {
     D.open();
     await sleep(200);
@@ -69,6 +69,40 @@
       if (/lm-dir-hide-/.test(document.body.className)) fail.push('broadcast HUD hid something nobody ticked');
       D.setBroadcast(false);
 
+      /* settings: a slider, a checkbox, a "hide" box and the easing select write the config through the
+       * panel's input / change events, and setting them back gives the config the probe found */
+      const fire = (el: HTMLElement, type: string): void => { el.dispatchEvent(new Event(type, { bubbles: true })); };
+      const slider = panel.querySelector<HTMLInputElement>('input[data-cfg="followMs"]');
+      const box = panel.querySelector<HTMLInputElement>('input[data-cfg="bcName"]');
+      const hideBox = panel.querySelector<HTMLInputElement>('input[data-hide="bell"]');
+      const easing = panel.querySelector<HTMLSelectElement>('select[data-cfg="easing"]');
+      if (!slider || !box || !hideBox || !easing) fail.push('settings controls missing');
+      else {
+        const c0 = D.config();
+        const set = (ms: number, name: boolean, bell: boolean, ease: string): void => {
+          slider.value = String(ms); fire(slider, 'input'); fire(slider, 'change');
+          box.checked = name; fire(box, 'change');
+          hideBox.checked = bell; fire(hideBox, 'change');
+          easing.value = ease; fire(easing, 'change');
+        };
+        const ms = c0.followMs === 500 ? 750 : 500, ease = c0.easing === 'cubic' ? 'sine' : 'cubic';
+        set(ms, !c0.bcName, !c0.hide.bell, ease);
+        const c1 = D.config();
+        if (c1.followMs !== ms || c1.bcName !== !c0.bcName || c1.hide.bell !== !c0.hide.bell || c1.easing !== ease) fail.push('settings controls did not write the config: ' + JSON.stringify(c1));
+        set(c0.followMs, c0.bcName, c0.hide.bell, c0.easing);
+        if (JSON.stringify(D.config()) !== JSON.stringify(c0)) fail.push('settings controls did not set the config back');
+      }
+
+      /* Enter in the watchlist's nick field adds the nick */
+      const nickIn = panel.querySelector<HTMLInputElement>('[data-sec="watch"] input[type="text"]');
+      if (!nickIn) fail.push('watchlist nick field missing');
+      else if (D.watchlist().indexOf('lmprobe') < 0) {
+        nickIn.value = 'lmprobe';
+        nickIn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        if (D.watchlist().indexOf('lmprobe') < 0) fail.push('Enter in the nick field did not add the nick');
+        D.removeWatch('lmprobe');
+      }
+
       /* touch close */
       const x = panel.querySelector('.lmd-close') as HTMLElement;
       const xr = x.getBoundingClientRect();
@@ -79,7 +113,8 @@
     }
   } finally {
     try { D.disable(); D.close(); } catch (e) { fail.push('disable threw ' + e); }
-    try { if (savedMarks == null) localStorage.removeItem('lm-director-bookmarks'); else localStorage.setItem('lm-director-bookmarks', savedMarks); } catch (e) { }
+    const restore = (k: string, v: string | null): void => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { } };
+    restore('lm-director-bookmarks', savedMarks); restore('lm-director', savedCfg); restore('lm-director-watch', savedWatch);
   }
   if (D.enabled) fail.push('turn off left the director on');
   return { fail, info };

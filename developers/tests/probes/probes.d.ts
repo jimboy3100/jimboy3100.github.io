@@ -68,6 +68,10 @@ interface LmProbeDirector {
     isAuto(): boolean;
     status(): unknown;
     setBroadcast(on: boolean): void;
+    /* a copy of the settings: the probe reads the fields its controls write */
+    config(): { followMs: number; bcName: boolean; easing: string; hide: { bell: boolean } };
+    watchlist(): string[];
+    removeWatch(nick: string): boolean;
 }
 
 interface LmProbeDiscovery {
