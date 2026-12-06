@@ -276,7 +276,7 @@
             if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
             if (this._lmClockPhone) return;
             var base = window._lmClockTop;
-            if (!(base >= 0)) return;
+            if (base === undefined || !(base >= 0)) return;
             var top = base, right = '', m = mm.getBoundingClientRect();
             if (m.height && mm.getClientRects().length) {
                 var rowsTop = this._lmMmRowsTop(mm, m);

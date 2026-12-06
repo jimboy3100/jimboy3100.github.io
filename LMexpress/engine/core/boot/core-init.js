@@ -405,7 +405,7 @@
                     /* leaving a life without a death (server change, quick respawn, token change) did not
                      * reset the life start: time alive and the session time grew across lives */
                     try {
-                        if (window.application && window.legendmod && !window.legendmod.play && !(+window._elDeathUiLockedUntil > Date.now()))
+                        if (window.application && window.legendmod && !window.legendmod.play && !((window._elDeathUiLockedUntil || 0) > Date.now()))
                             window.application._lmLifeStartAt = 0;
                     }
                     catch (e0) { }

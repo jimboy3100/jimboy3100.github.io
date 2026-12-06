@@ -77,6 +77,43 @@ interface Window {
     /* engine/core/boot/lib-guard.js makes it (the bare global core); core-init.js fills it */
     core: LmCore;
 }
+/* the page globals engine/core/app reads (app-hud.js, app-life-events.js), with the file that writes them */
+interface Window {
+    /* modules/hudeditor.js, once loaded: the HUD layout editor (owns(component), place, adoptPending) */
+    LMHudEditor?: HeApi;
+    /* engine/core/settings/settings-theme.js: the clock's top offset (px) of the theme */
+    _lmClockTop?: number;
+    /* engine/core/boot/runtime-globals.js: the skin URLs found blank, for the page (app-skins.js marks them 1) */
+    _lmBlankSkins: Record<string, number>;
+    /* engine/core/boot/runtime-globals.js: the extra HTML a script puts after each top-5 row (by row) */
+    externalScriptMassBar: string[];
+    /* engine/core/agar-config/config-economy.js creates it, world/leaderboard.js fills it with copies of
+     * legendmod.ghostCells that name their board row; the top-5 (app-hud.js) reads it by row */
+    predictedGhostCells: LmGhostCell[];
+    /* the Expanding Land death UI lock (Date.now() until which the menu stays away; written by
+     * world/agar-world-updates.js, own-cell-lifecycle.js, render-pixi-deathfx.js, app-life-events.js) */
+    _elDeathUiLockedUntil?: number;
+    /* world/proto-arena.js: the Game Over stats held until that lock ends, whether the card was asked
+     * for (shown with the setting off), and the timer that shows them; app-life-events.js drops them at
+     * a new life */
+    _elPendingGameSessionStats?: LmSessionStats | null;
+    _elPendingGameSessionStatsForced?: boolean;
+    _elGameOverStatsTimer?: ReturnType<typeof setTimeout> | null;
+    /* modules/replaystudio.js: a replay rebuild runs quietly (1: no sound or menu; 2: no chat either) */
+    _lmReplayQuiet?: 0 | 1 | 2;
+    /* engine/core/boot/runtime-globals.js: one event of the life recording (type letter, value) */
+    _lmRecEv: (type: string, v: number | string) => void;
+    /* app-input-actions.js crazyDoubleSplit: the aim lock (lockPosition) and the player it holds (to) */
+    lockPosition?: boolean;
+    _lmLockBy?: { to: unknown } | null;
+    /* engine/hotkeysCommand.js: the straight-line follow of the hotkey (app-life-events.js clears it) */
+    followStraight?: boolean;
+    /* engine/core/boot/runtime-globals.js: a life recording runs (ws-close.js, ws-replay.js stop it) */
+    _lmRecLive?: boolean | undefined;
+    /* app-life-events.js: the main player died while multibox units play on (app-play-entry.js,
+     * cell-identity-scan.js and ws-client.js clear it) */
+    mainPlayerDeadMbActive?: boolean;
+}
 /* boot/core-init.js thelegendmodproject: the mass graph of the life, one point per stride seconds
  * (the highest mass of the stride; Acc / AccN: the stride being summed). app-menu.js resets it at a
  * spawn, ui/match-results.js draws it on the Game Over card. */

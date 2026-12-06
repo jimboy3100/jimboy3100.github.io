@@ -18,10 +18,11 @@
     type HeRoot = HTMLDivElement & { _lmEscTop?: boolean };
     type HeDrag = { comp: HeComp, mode: string, id: number, x0: number, y0: number, m: HeMeasure, s0: number, others: HeRect[], dir: number };
     var W = window, D = document;
-    /* hudeditor.js (any on Window); absent: the next line returns */
+    /* hudeditor.js (window.LMHudEditor); absent: the next line returns */
+    var HE0 = W.LMHudEditor;
+    if (W.LMHudEditorUI || !HE0 || !HE0.core) return;
     /** @type {HeApi} */
-    var HE: HeApi = W.LMHudEditor;
-    if (W.LMHudEditorUI || !HE || !HE.core) return;
+    var HE: HeApi = HE0;
     var core = HE.core;
 
     /* texts: the shared language packs (developers/i18n/src); the box names and the words shared

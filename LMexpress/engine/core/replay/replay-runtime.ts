@@ -239,8 +239,8 @@ function lmReplayBarTick() {
     var cur = Math.max(0, Math.min(total, window.legendmod.playingReplayRecord || 0));
     if (bar.style.display === 'none') bar.style.display = '';
     /* higher while a HUD layout puts the stats line at the bottom centre, under the bar */
-    var _lmHe = window.LMHudEditor, _lmSt = _lmHe && _lmHe.owns('stats') ? _lmHe.get(_lmHe.active()) : null;
-    _lmSt = _lmSt && _lmSt.c ? _lmSt.c.stats : null;
+    var _lmHe = window.LMHudEditor, _lmLay = _lmHe && _lmHe.owns('stats') ? _lmHe.get(_lmHe.active()) : null;
+    var _lmSt = _lmLay && _lmLay.c ? _lmLay.c.stats : null;
     var _lmBb = _lmSt && _lmSt.h === 'c' && _lmSt.v === 'b' ? '40px' : '14px';
     if (bar.style.bottom !== _lmBb) bar.style.bottom = _lmBb;
     /* the two children set in the innerHTML above: the fill <div> and the text <span> */

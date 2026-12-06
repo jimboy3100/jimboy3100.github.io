@@ -15,11 +15,12 @@
         return v;
     }
     var W = window, D = document;
-    /* hudeditor.js (any on Window); absent: the next line returns */
-    /** @type {HeApi} */
-    var HE = W.LMHudEditor;
-    if (W.LMHudEditorUI || !HE || !HE.core)
+    /* hudeditor.js (window.LMHudEditor); absent: the next line returns */
+    var HE0 = W.LMHudEditor;
+    if (W.LMHudEditorUI || !HE0 || !HE0.core)
         return;
+    /** @type {HeApi} */
+    var HE = HE0;
     var core = HE.core;
     /* texts: the shared language packs (developers/i18n/src); the box names and the words shared
      * with the Theme > HUD row come from hudeditor.js's keys */

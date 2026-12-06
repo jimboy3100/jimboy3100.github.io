@@ -348,7 +348,7 @@
             var r = el.getBoundingClientRect(), grip = el.firstChild, cap = e.target && typeof /** @type {Element} */ ((e.target) as Element).setPointerCapture === 'function' ? /** @type {Element} */ ((e.target) as Element) : null;
             /** @type {LmMbRosterHeld} */
             var d: LmMbRosterHeld = this._lmMbRosterHeld = { id: e.pointerId, mouse: e.pointerType !== 'touch', x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height,
-                s: en && en.s > 0 ? en.s : 1, left: r.left, top: r.top, moved: false, was: null, end: null };
+                s: en && en.s !== undefined && en.s > 0 ? en.s : 1, left: r.left, top: r.top, moved: false, was: null, end: null };
             /* el: checked above (the closures below do not keep that) */
             /** @param {string} k @param {string} v */
             var put = function (k: string, v: string) { /** @type {HTMLElement} */ ((el) as HTMLElement).style.setProperty(k, v, 'important'); };

@@ -344,7 +344,7 @@
         setInterval(function () {
             /* leaving a life without a death (server change, quick respawn, token change) did not
              * reset the life start: time alive and the session time grew across lives */
-            try { if (window.application && window.legendmod && !window.legendmod.play && !(+window._elDeathUiLockedUntil > Date.now())) window.application._lmLifeStartAt = 0; } catch (e0) { }
+            try { if (window.application && window.legendmod && !window.legendmod.play && !((window._elDeathUiLockedUntil || 0) > Date.now())) window.application._lmLifeStartAt = 0; } catch (e0) { }
             try {
                 if (window.legendmod5 && window.legendmod5.gameOverStats && window.application && window.legendmod && window.legendmod.play && window.legendmod.playerMass) {
                     var _lmH = window.application._lmMassHist || (window.application._lmMassHist = []);
