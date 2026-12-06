@@ -156,7 +156,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/world/proto-account.ts`
   - order: play.html #134, LMexpress.html #134; timers: setTimeout 2
   - `unpackageMessage`: defined here; callers none outside its definers
-- tests: nativeproto.js, reconnect.js, lib/senpa-world.js, lib/source-paths.js, packets.js, mergetimer.js, coupling.js, duplication.js
+- tests: nativeproto.js, reconnect.js, lib/senpa-world.js, lib/source-paths.js, packets.js, generated.js, mergetimer.js, coupling.js
 
 ## World update
 
