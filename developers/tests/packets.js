@@ -5,6 +5,7 @@
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
+const testHelpers = require("./lib/test-helpers");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -870,6 +871,8 @@ function _lmPacketsRest() {
         };
         scCtx.window = scCtx;
         vm.createContext(scCtx);
+        /* the record readers updateCells calls as statics of the Spect class (PERF-06b), loaded from the class as the runtime has them */
+        vm.runInContext('var Spect = class {\n' + testHelpers.needBlock(spSrc, '    static _lmWuText(view, at) {', 'spect.js') + '\n' + testHelpers.needBlock(spSrc, '    static _lmHex(r, g, b) {', 'spect.js') + '\n};', scCtx);
         const spBody = uStart >= 0 && uEnd > uStart ? spSrc.slice(uStart, uEnd) : '';
         const spProto = spBody ? vm.runInContext('({' + spBody + '})', scCtx) : null;
         const mkView = (arr) => {

@@ -3,6 +3,7 @@
  * leaderboard keeps the previous one. node developers/tests/packets.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
+import testHelpers = require('./lib/test-helpers');
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
@@ -911,6 +912,8 @@ function _lmPacketsRest(): void {
         };
         scCtx.window = scCtx;
         vm.createContext(scCtx);
+        /* the record readers updateCells calls as statics of the Spect class (PERF-06b), loaded from the class as the runtime has them */
+        vm.runInContext('var Spect = class {\n' + testHelpers.needBlock(spSrc, '    static _lmWuText(view, at) {', 'spect.js') + '\n' + testHelpers.needBlock(spSrc, '    static _lmHex(r, g, b) {', 'spect.js') + '\n};', scCtx);
         const spBody = uStart >= 0 && uEnd > uStart ? spSrc.slice(uStart, uEnd) : '';
         const spProto = spBody ? vm.runInContext('({' + spBody + '})', scCtx) as { updateCells(v: SpectDataView, o: number): boolean } : null;
         const mkView = (arr: number[]): SpectDataView => {
