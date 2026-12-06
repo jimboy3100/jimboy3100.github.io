@@ -1510,6 +1510,10 @@
       "output": "lib/lm-discord-relay.js"
     },
     {
+      "source": "lib/lm-themes-page.ts",
+      "output": "lib/lm-themes-page.js"
+    },
+    {
       "source": "nicks/nick-generator.ts",
       "output": "nicks/nick-generator.js"
     },

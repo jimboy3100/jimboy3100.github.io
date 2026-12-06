@@ -644,7 +644,9 @@ const PUBLIC_PAGE_REGIONS: readonly InlineClassicRegion[] = [
     /* the bots' captcha helper page (not the game's engine/captcha.js) */
     publicRegion('LMexpress/engine/captcha.html', 'lm-captcha-page', 'lib/lm-captcha-page.ts'),
     /* the Discord login relay; its CSP pins the sha256 of this region's script */
-    publicRegion('Lc/auth/discord/relay.html', 'lm-discord-relay', 'lib/lm-discord-relay.ts')
+    publicRegion('Lc/auth/discord/relay.html', 'lm-discord-relay', 'lib/lm-discord-relay.ts'),
+    /* "Download Theme" of the themes page, after the page's snez-api.js */
+    publicRegion('themes/index.html', 'lm-themes-page', 'lib/lm-themes-page.ts')
 ];
 /* play.html's loading screen: the generated translation table (its source is written by
  * developers/i18n/build.js) and then the controller that reads it, two consecutive classic scripts */

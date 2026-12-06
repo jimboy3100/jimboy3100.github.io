@@ -401,6 +401,7 @@
     "../lib/lm-videoskins-page.ts",
     "../lib/lm-captcha-page.ts",
     "../lib/lm-discord-relay.ts",
+    "../lib/lm-themes-page.ts",
     "../nicks/nick-generator.ts",
     "../nicks/nick-ui.ts",
     "../nicks/nicknamechars.ts",
