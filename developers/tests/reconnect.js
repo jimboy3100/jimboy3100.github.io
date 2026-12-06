@@ -1400,8 +1400,9 @@ pending.push((async () => {
     }
     /* 9. AUTH-05: Stale Facebook (startup getLoginStatus, FB.login, /me, /me/picture), GIS, gapi, and refreshSocialToken callbacks cannot undo logout */
     {
-        const h = createMasterHarness({ gisHost: 'www.legendmod.ml' });
-        h.s.localStorage.setItem('storeObjectInfo', JSON.stringify({ loginIntent: '1', context: 'facebook', userInfo: { picture: 'old.png' } }));
+        /* the saved Facebook login is there at load: the harness's FB is in the page, so master-oauth.js runs its
+         * init at once (AUTH-FB-LOGIN); the SDK calling fbAsyncInit afterwards checks nothing twice */
+        const h = createMasterHarness({ gisHost: 'www.legendmod.ml', stored: { loginIntent: '1', context: 'facebook', userInfo: { picture: 'old.png' } } });
         h.s.fbAsyncInit();
         const staleStartupCb = h.fbGetLoginCalls[0].cb;
         /* User clicks Facebook login (attempt 1), then logs out manually before callbacks complete */
