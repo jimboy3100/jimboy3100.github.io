@@ -33,8 +33,7 @@
             });
             $(document).on("click", ".quick-skins", /** @param {LmJqEvent} event */ function (event: LmJqEvent) {
                 event.preventDefault();
-                defaultmapsettings.showSkinsPanel = !defaultmapsettings.showSkinsPanel;
-                app.saveSettings(defaultmapsettings, "ogarioSettings");
+                lmSettingSet('showSkinsPanel', !defaultmapsettings.showSkinsPanel, 'button');
                 app.setShowSkinsPanel();
             });
             $(document).on(`click`, `#buy-boost`, /** @param {LmJqEvent} event */ (event: LmJqEvent) => {
@@ -258,15 +257,11 @@
                 app.nextProfile();
             });
             $(document).on("click", "#stream-mode", function () {
-                /** @type {boolean} */
-                defaultmapsettings.streamMode = !defaultmapsettings.streamMode;
-                app.saveSettings(defaultmapsettings, "ogarioSettings");
+                lmSettingSet('streamMode', !defaultmapsettings.streamMode, 'button');
                 app.setStreamMode();
             });
             $(document).on("click", "#hide-url", function () {
-                /** @type {boolean} */
-                defaultmapsettings.hideSkinUrl = !defaultmapsettings.hideSkinUrl;
-                app.saveSettings(defaultmapsettings, "ogarioSettings");
+                lmSettingSet('hideSkinUrl', !defaultmapsettings.hideSkinUrl, 'button');
                 app.setHideSkinUrl();
             });
             $(document).on("click", ".btn-server-info", function () {

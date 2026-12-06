@@ -1389,7 +1389,7 @@ async function verifyBootHardening(): Promise<void> {
     /* AU3: loader.d.ts type + ogario.v4.js L.coreBatchPending batch ownership and error isolation */
     assert(/coreBatchPending\?:\s*boolean/.test(loaderDts), 'AU3: loader.d.ts declares coreBatchPending');
     const coreFlags = [...engSrc.matchAll(/\['(_lmCore_[a-z0-9_]+)', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\]/g)].map((m) => [m[1], m[2]]);
-    assert.equal(coreFlags.length, 161, 'AU3: parsed 161 core flags');
+    assert.equal(coreFlags.length, 162, 'AU3: parsed 162 core flags');
 
     function makeTagFactory(tags: HardeningTag[], throwOnSrc?: unknown) {
         return function makeTag(): HardeningTag {

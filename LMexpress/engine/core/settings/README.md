@@ -8,7 +8,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - `map-settings.js`: `defaultmapsettings`, `LM_SETTINGS_DEFAULTS` (frozen shipped defaults),
   `LM_SETTINGS_SCHEMA`, `lmSettingValue`, the folds of old keys (`lmFoldLegacySettings` and the other
   `lmFold*` functions), `lmSettingsCommit`, export keys (`LM_EXPORT_KEYS`).
-- `render-backend-pref.js` (loaded just after `map-settings.js`): the renderer setting `renderBackend`:
+- `setting-writer.js` (loaded just after `map-settings.js`): `lmSettingSet(key, value, why, save)`, the one
+  writer of a gameplay setting: it validates with `lmSettingValue`, writes and saves through
+  `application.saveSettings` unless `save` is false (STATE-11).
+- `render-backend-pref.js` (loaded just after `setting-writer.js`): the renderer setting `renderBackend`:
   `lmRenderBackendPref`, its fold `lmFoldRenderBackend` (called by `lmFoldLegacySettings`) and notice
   `lmRenderBackendNote`, the Renderer select (`lmRenderBackendMenu`) and its change (a `settingApplied` listener of
   `renderBackend` and its copies `pixiRenderer` / `webgl2Acceleration`; `setSettings` has no case for them),

@@ -53,6 +53,8 @@ vm.runInContext(mainAst.span('readLocalStorageJSON'), ctx);
 vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
 vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
 vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
+/* setting-writer.js (loaded just after map-settings.js): lmSettingSet, the one settings writer (STATE-11) */
+vm.runInContext(mainAst.span('lmSettingSet'), ctx);
 /* render-backend-pref.js (loaded just after map-settings.js): the renderer setting's fold, page choice and Settings change */
 vm.runInContext(mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);

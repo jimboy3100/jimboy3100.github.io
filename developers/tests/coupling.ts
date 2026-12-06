@@ -107,6 +107,7 @@ const SHARED: Record<string, string> = {
     'lmSetGameMode': 'the one writer of legendmod.gameMode (core/world/world-state.ts, STATE-5): a module that sets the game mode calls it instead of writing the shared legendmod container, which was no edge either',
     'lmSetLegendWorld': 'the one writer of isLegendWorld (core/world/world-state.ts, STATE-7): a module that resets the flag calls it instead of writing the shared legendmod container, which was no edge either',
     'lmIdentitySet': 'the one writer of the account identity, level, XP, LM score, leagues response and friend list (core/agar-config/agar-identity.ts, STATE-9): a module that changes them calls it instead of assigning the window names, which was no edge either',
+    'lmSettingSet': 'the one writer of a gameplay setting (core/settings/setting-writer.ts, STATE-11): a part that changes a setting calls it instead of assigning the shared settings container (defaultmapsettings / legendmod5), which was no edge either',
     'lmWinGet': 'the one dynamic page-global read (modules/utils/_namespace.ts, the first file of every module list): window[name] for a name built at run time, which was no edge either',
     'lmWinSet': 'the one dynamic page-global write (modules/utils/_namespace.ts), the pair of lmWinGet: window[name] = value, which was no edge either'
 };

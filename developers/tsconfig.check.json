@@ -138,6 +138,7 @@
     "../LMexpress/engine/core/rooms/private-rooms.ts",
     "../LMexpress/engine/core/settings/map-settings.ts",
     "../LMexpress/engine/core/settings/render-backend-pref.ts",
+    "../LMexpress/engine/core/settings/setting-writer.ts",
     "../LMexpress/engine/core/settings/settings-theme.ts",
     "../LMexpress/engine/core/app/app-theme-controls.ts",
     "../LMexpress/engine/core/app/app-theme-apply.ts",

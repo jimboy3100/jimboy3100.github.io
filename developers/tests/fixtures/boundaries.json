@@ -617,7 +617,7 @@
   },
   {
    "id": "state-settings",
-   "rule": "legendmod5 / defaultmapsettings values are written by the settings owner only (STATE-10/11: map-settings)",
+   "rule": "legendmod5 / defaultmapsettings values are written by the settings owner only (STATE-10/11: map-settings, setting-writer lmSettingSet)",
    "from": [
     "LMexpress/",
     "LMmobile/"
@@ -626,22 +626,15 @@
     "\\b(?:legendmod5|defaultmapsettings)(?:\\.[\\w$]+|\\[[^\\]]*\\])\\s*=(?!=)"
    ],
    "owner": [
-    "LMexpress/engine/core/settings/map-settings.js"
+    "LMexpress/engine/core/settings/map-settings.js",
+    "LMexpress/engine/core/settings/setting-writer.js"
    ],
    "sample": "defaultmapsettings.hideChat = true; window.legendmod5[k] = v;",
    "clean": "if (defaultmapsettings.hideChat === true) x = 1; var defaultmapsettings2 = {};",
-   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "fix": "Call lmSettingSet(key, value, why, save) (setting-writer.js) instead of assigning the setting here: it validates the value with lmSettingValue and saves unless save is false.",
    "allow": {},
    "debt": {
     "LMexpress/engine/autoplay.js": 2,
-    "LMexpress/engine/core/app/app-chat-state.js": 2,
-    "LMexpress/engine/core/app/app-menu-panels.js": 1,
-    "LMexpress/engine/core/app/app-menu.js": 4,
-    "LMexpress/engine/core/app/app-profiles.js": 4,
-    "LMexpress/engine/core/app/app-ui-bindings.js": 3,
-    "LMexpress/engine/hotkeysCommand.js": 1,
-    "LMexpress/modules/dyinglight/dyinglight.js": 1,
-    "LMexpress/modules/gamepad-ui.js": 1,
     "LMexpress/modules/server/auto-join.js": 1
    }
   },

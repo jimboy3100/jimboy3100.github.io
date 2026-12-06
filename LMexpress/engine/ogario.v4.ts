@@ -47,6 +47,7 @@
         ['_lmCore_theme_presets', 'settings/theme-presets.js'],
         ['_lmCore_world_el_teams', 'world/el-teams.js'],
         ['_lmCore_map_settings', 'settings/map-settings.js'],
+        ['_lmCore_setting_writer', 'settings/setting-writer.js'],
         ['_lmCore_render_backend_pref', 'settings/render-backend-pref.js'],
         ['_lmCore_settings_theme', 'settings/settings-theme.js'],
         ['_lmCore_app_theme_controls', 'app/app-theme-controls.js'],

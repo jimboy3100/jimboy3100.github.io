@@ -684,10 +684,10 @@ window.ExternalScripts = true;
         /* defaultmapsettings: the settings setSettings has just written (window.legendmod5 is the same object) */
         var s = defaultmapsettings, app = window.application;
         if (k === 'mergeTimer' && d.value === true && s.mergeRings !== false) {
-            s.mergeRings = false;
+            lmSettingSet('mergeRings', false, 'settingApplied', false);
             if (app) app._lmOptionUi('mergeRings');
         } else if (k === 'mergeRings' && d.value && s.mergeTimer === true) {
-            s.mergeTimer = false;
+            lmSettingSet('mergeTimer', false, 'settingApplied', false);
             if (app) app._lmOptionUi('mergeTimer');
         } else if (k === 'hudMergeSound' && d.value && app) {
             app._lmLoadOptSounds();

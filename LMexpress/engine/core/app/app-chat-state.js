@@ -50,11 +50,11 @@
             }
         },
         setDisableChat() {
-            defaultmapsettings.hideChat = defaultmapsettings.disableChat;
+            lmSettingSet('hideChat', defaultmapsettings.disableChat, 'disableChat', false);
             this.setHideChat();
         },
         hideChat() {
-            defaultmapsettings.hideChat = !defaultmapsettings.hideChat;
+            lmSettingSet('hideChat', !defaultmapsettings.hideChat, 'hotkey', false);
             this.setHideChat();
             this.displayChatInfo(!defaultmapsettings.hideChat, 'hideChatMsg');
         },

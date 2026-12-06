@@ -292,6 +292,7 @@ tplIds.forEach(id => {
         vm.createContext(c);
         vm.runInContext(ev, c);
         vm.runInContext(slotsPackFn + '\nvar defaultmapsettings = window.defaultmapsettings = { multiboxAmount: ' + cap + ', profileNumber: ' + n + ', multiBoxShadow: false };\n' +
+            '/* lmSettingSet (setting-writer.js, STATE-11) over this stub */ function lmSettingSet(k, v, why, save) { defaultmapsettings[k] = v; if (save !== false) window.application.saveSettings(defaultmapsettings, "ogarioSettings"); return true; }\n' +
             'var ogario = {};\n' +
             'var profiles = []; for (var i = 0; i < ' + n + '; i++) profiles.push({ nick: "p" + i, skinURL: "s" + i });\n' +
             'function $() { return { length: 0 }; }\n' +
@@ -1064,6 +1065,7 @@ tplIds.forEach(id => {
             vm.runInContext(ev, c);
             vm.runInContext(rls + '\n' + helpers + '\n' +
                 'var defaultmapsettings = window.defaultmapsettings = { multiboxAmount: ' + cap + ', profileNumber: ' + n + ', multiBoxShadow: ' + !!shadow + ' };\n' +
+                'function lmSettingSet(k, v, why, save) { defaultmapsettings[k] = v; if (save !== false) window.application.saveSettings(defaultmapsettings, "ogarioSettings"); return true; }\n' +
                 'var ogario = {};\n' +
                 'var profiles = []; for (var i = 0; i < ' + n + '; i++) profiles.push({ nick: "p" + i, clanTag: "", skinURL: "s" + i, color: "#1100" + (10 + i) });\n' +
                 'function $(sel) { var o = { length: 0, val: function () { return o; }, text: function () { return o; }, colorpicker: function () { return o; }, removeClass: function () { return o; }, addClass: function () { return o; },\n' +
@@ -1460,7 +1462,7 @@ tplIds.forEach(id => {
     c.window = c;
     vm.createContext(c);
     vm.runInContext(mainAst.span('readLocalStorageJSON'), c);
-    vm.runInContext('var ogario = {}; var defaultmapsettings = { profileNumber: 4 }; var defaultSettings = { mainColor: "#01d9cc" }; var profiles = []; var ogarcopythelb = {};' +
+    vm.runInContext('var ogario = {}; var defaultmapsettings = { profileNumber: 4 }; function lmSettingSet(k, v, why, save) { defaultmapsettings[k] = v; if (save !== false) application.saveSettings(defaultmapsettings, "ogarioSettings"); return true; } var defaultSettings = { mainColor: "#01d9cc" }; var profiles = []; var ogarcopythelb = {};' +
         'function lmMbSlotsRead() { return null; } function lmMergeSkinCollections() { return {}; }', c);
     const app = vm.runInContext('({' + mainAst.span('loadProfiles', 'setProfile') +
         '\n _lmMbSlotsLoad() {}, saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); }, profiling() {} })', c);

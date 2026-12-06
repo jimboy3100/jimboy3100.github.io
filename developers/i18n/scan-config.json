@@ -144,6 +144,7 @@
     "LMexpress/engine/core/settings/theme-presets.js",
     "LMexpress/engine/core/world/el-teams.js",
     "LMexpress/engine/core/settings/map-settings.js",
+    "LMexpress/engine/core/settings/setting-writer.js",
     "LMexpress/engine/core/settings/render-backend-pref.js",
     "LMexpress/engine/core/settings/settings-theme.js",
     "LMexpress/engine/core/app/app-theme-controls.js",

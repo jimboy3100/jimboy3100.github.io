@@ -34,7 +34,7 @@
             /* an imported or damaged profile count (0, -1, "x") emptied the list and the
              * selected-profile maths (% 0) threw at every start: keep it in the slider range */
             var _lmPn = parseInt(/** @type {string} parseInt reads a number's text too */ /** @type {unknown} */ ((defaultmapsettings.profileNumber)), 10);
-            defaultmapsettings.profileNumber = isFinite(_lmPn) ? Math.min(54, Math.max(10, _lmPn)) : 15;
+            lmSettingSet('profileNumber', isFinite(_lmPn) ? Math.min(54, Math.max(10, _lmPn)) : 15, 'load', false);
             /** @type {{raw: string | null, list: LmPlayerProfile[]} | null} */
             var loaded = null;
             try {
@@ -82,7 +82,7 @@
                 profiles = profiles.slice(0, count);
                 while (profiles.length < count)
                     profiles.push({ nick: 'Profile #' + (profiles.length + 1), clanTag: '', skinURL: '', color: defaultSettings.mainColor });
-                defaultmapsettings.profileNumber = profiles.length;
+                lmSettingSet('profileNumber', profiles.length, 'repair', false);
                 if (typeof ogario !== 'undefined' && ogario.hasOwnProperty('profileNumber'))
                     ogario.profileNumber = profiles.length;
             }
@@ -349,7 +349,7 @@
             var oldHidden = this._lmHiddenSel ? Object.assign({}, this._lmHiddenSel) : this._lmHiddenSel;
             var app = this;
             var revertCount = function () {
-                defaultmapsettings.profileNumber = old;
+                lmSettingSet('profileNumber', old, 'revert', false);
                 if (ogario.hasOwnProperty('profileNumber'))
                     ogario.profileNumber = old;
                 $('#profileNumber-slider').val(old);
@@ -965,8 +965,7 @@
                     }
                     if (m >= 54)
                         return;
-                    defaultmapsettings.profileNumber = m + 1;
-                    app.saveSettings(defaultmapsettings, 'ogarioSettings');
+                    lmSettingSet('profileNumber', m + 1, 'add player');
                     $('#profileNumber-slider').val(m + 1);
                     $('#profileNumber-value').text(m + 1);
                     app._lmSliderKnob('profileNumber');

@@ -419,7 +419,7 @@
                 if (Array.isArray(profiles) && profiles.length >= 10 && profiles.length <= 54) {
                     if (defaultmapsettings.profileNumber !== profiles.length)
                         fail('profileNumber');
-                    defaultmapsettings.profileNumber = profiles.length;
+                    lmSettingSet('profileNumber', profiles.length, 'import', false);
                     if (ogario.hasOwnProperty('profileNumber'))
                         ogario.profileNumber = profiles.length;
                     try {
@@ -1048,7 +1048,7 @@
                      * it picks 12.3k or exact; it never had an effect in auto (3) */
                     case 'shortMass':
                         if (defaultmapsettings.massFormat !== 3)
-                            defaultmapsettings.massFormat = checked ? 2 : 1;
+                            lmSettingSet('massFormat', checked ? 2 : 1, 'shortMass', false);
                         this._lmChoiceSync('massFormat');
                         break;
                     case 'massFormat':
@@ -1059,13 +1059,13 @@
                      * (older versions drew it alone: lmFoldLegacySettings turns Cursor tracking on then) */
                     case 'cursorTracking':
                         if (!checked && defaultmapsettings.bubbleCursorTracker) {
-                            defaultmapsettings.bubbleCursorTracker = false;
+                            lmSettingSet('bubbleCursorTracker', false, 'cursorTracking', false);
                             this._lmOptionUi('bubbleCursorTracker');
                         }
                         break;
                     case 'bubbleCursorTracker':
                         if (checked && !defaultmapsettings.cursorTracking) {
-                            defaultmapsettings.cursorTracking = true;
+                            lmSettingSet('cursorTracking', true, 'bubbleCursorTracker', false);
                             this._lmOptionUi('cursorTracking');
                         }
                         break;

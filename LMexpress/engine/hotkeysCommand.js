@@ -139,7 +139,7 @@ hotkeysCommand = {
         keyDown() {
             if (!application || typeof defaultmapsettings === 'undefined')
                 return;
-            defaultmapsettings.middleMultiView = !defaultmapsettings.middleMultiView;
+            lmSettingSet('middleMultiView', !defaultmapsettings.middleMultiView, 'hotkey', false);
             if (typeof application.syncHotkeyOption === 'function')
                 application.syncHotkeyOption('middleMultiView');
         },

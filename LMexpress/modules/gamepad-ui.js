@@ -158,7 +158,7 @@
                 var v = parseFloat(r.value);
                 val.textContent = String(v);
                 if (window.legendmod5)
-                    window.legendmod5[k] = v;
+                    lmSettingSet(k, v, 'gamepad preview', false);
             });
             r.addEventListener('change', function () {
                 /** @type {Partial<LmGamepadOpts>} */

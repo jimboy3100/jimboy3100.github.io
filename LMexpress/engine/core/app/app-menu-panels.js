@@ -193,17 +193,15 @@
         applyQuickPanels() {
             var s = defaultmapsettings, ids = this._lmQuickIds;
             if (this._lmQuickBR) {
-                s.showQuickMenu = false;
-                s.showQuickBots = false;
+                lmSettingSet('showQuickMenu', false, 'quick panels', false);
+                lmSettingSet('showQuickBots', false, 'quick panels', false);
             }
             else if (s.showQuickMenu && s.showQuickBots)
-                s.showQuickBots = false;
+                lmSettingSet('showQuickBots', false, 'quick panels', false);
             /* the bots panel only with its button: one saved open (a profile, an imported setting)
                stays closed and its flag off while the button is hidden */
-            if (s.showQuickBots && !this._lmQuickBotsShown()) {
-                s.showQuickBots = false;
-                this.saveSettings(s, 'ogarioSettings');
-            }
+            if (s.showQuickBots && !this._lmQuickBotsShown())
+                lmSettingSet('showQuickBots', false, 'quick panels');
             var open = this.quickOpenPanel();
             for (var k in ids) {
                 $(ids[k][0]).stop(true, true).toggle(open === k);
@@ -216,8 +214,8 @@
         /* open one HUD ('menu', 'bots', 'br') or none (null); the flags are saved when they change */
         setQuickPanel(which) {
             var s = defaultmapsettings, before = !!s.showQuickMenu + ',' + !!s.showQuickBots;
-            s.showQuickMenu = which === 'menu';
-            s.showQuickBots = which === 'bots';
+            lmSettingSet('showQuickMenu', which === 'menu', 'quick panels', false);
+            lmSettingSet('showQuickBots', which === 'bots', 'quick panels', false);
             this._lmQuickBR = which === 'br';
             if (before !== s.showQuickMenu + ',' + s.showQuickBots)
                 this.saveSettings(s, 'ogarioSettings');
@@ -278,8 +276,7 @@
                 this.setQuickPanel(null);
             /* a hidden button: its panel is closed too (also after a settings import or a profile) */
             if (!bots && defaultmapsettings.showQuickBots) {
-                defaultmapsettings.showQuickBots = false;
-                this.saveSettings(defaultmapsettings, 'ogarioSettings');
+                lmSettingSet('showQuickBots', false, 'quick panels');
                 this.applyQuickPanels();
             }
             /* the Battle Royale HUD's lobby line and Fill state follow the server and the mode */
