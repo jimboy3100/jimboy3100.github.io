@@ -402,7 +402,7 @@
    "anyReceiver": 10
   },
   "LMexpress/engine/core/render/render-2d-borders-food.ts": {
-   "window": 6,
+   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 32
   },
@@ -512,7 +512,7 @@
    "anyReceiver": 8
   },
   "LMexpress/engine/core/spectator/follow-target.ts": {
-   "window": 2,
+   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 1
   },
@@ -862,7 +862,7 @@
    "anyReceiver": 1
   },
   "LMexpress/modules/chat/chat-embeds.ts": {
-   "window": 93,
+   "window": 91,
    "lmIndex": 0,
    "anyReceiver": 34
   },
