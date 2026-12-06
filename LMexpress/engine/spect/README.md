@@ -1,6 +1,6 @@
 # Spect unit
 
-The `Spect` class (`../spect.js`) and the eleven classic scripts of this folder that were split out of it
+The `Spect` class (`../spect.js`) and the fourteen classic scripts of this folder that were split out of it
 (#80, `net-tick.js` added by PERF-09). A `Spect` object is one extra game connection with its own
 socket: a multibox player P2-P6 (`player === true`), the in-game spectator or a Full Map tile. What
 those connections mean for the player (slots, focus, lifecycle, source ranking, the tile queue) is
@@ -21,12 +21,17 @@ the committed classic `.js` that the pages load.
 | `net-tick.js` | `lmNetTick`: one 40 ms timer for the periodic sends of every connection (the main connection's cursor, each unit's and free spectator's cursor, each tile's camera tick every 100 ms) |
 | `unit-transform.js` | the orientation, calibration and transform members of `Spect` (merged into `Spect.prototype`, ARCH-A11): the orientation vote and state (`Spect#detectOrientation`, `_lmOriVote`, `_lmOwnCellVote`), the raw / world transform (`Spect#_lmXf`, `_lmApplyTransform`, `_lmReproject`, `getX` / `getY`), the food-anchor calibration (`Spect#_lmCalibrate`) and the map border (`Spect#setMapOffset`) |
 | `unit-own.js` | the own-cell bookkeeping of `Spect` (merged into `Spect.prototype`, ARCH-A11): `Spect#getOwnPlayerCells`, `_lmOwnsId`, `_lmAdoptOwn`, `_lmOwnDrop`, `_lmOwnClear`, the unit's mass and position (`calculatePlayerMassAndPosition`, `recalculatePlayerMass`) |
+| `unit-socket.js` | the socket lifecycle of `Spect` (merged into `Spect.prototype`, ARCH-A12): `Spect#connect`, `onopen`, `onmessage`, `onerror`, `onclose` and the passive retry (`_lmRetryPassiveConnect`), `closeConnection`, `resetConnectionState`, `flushCellsData`, the buffers (`createView`, `sendBuffer`, `sendMessage`, `sendAction`) and the client key (`generateClientKey`, `shiftMessage`, `decompressMessage`) |
+| `unit-spawn.js` | the login and spawn state of `Spect` (merged into `Spect.prototype`, ARCH-A12): the multibox login wait (`Spect#_lmPendLogin`, `_lmLoginEnd`), the Expanding Land startup stage, the spawn and auto respawn (`_lmSpawn`, `_lmSpawnOk`, `_lmArmAutoResp`), the selection and focus (`_lmUnitSync`, `_lmTileSync`, `_lmFocusTo`), `_lmWorldReset`, `_lmOwnLost` and the 102 login (`_lm102`) |
+| `unit-send.js` | the sends of `Spect` (merged into `Spect.prototype`, ARCH-A12): the login tokens (`Spect#sendAccessToken`), the cursor and its aim (`sendCursor`, `_lmAimSend` .. `_lmAimTarget`), `sendSpectate`, `sendFreeSpectate`, the tile sender (`startStaticPositionController`), eject, the splits, freeze, `sendNick` and `sendPosition` |
 | `mb-login.js` | the ownership of a multibox login popup (`lmMbLoginReq`, `lmMbLoginOwns`, `lmMbLoginDone`, `lmMbLoginCancelled`) and the token a unit logs in with (`MultiTokenReady`) |
 | `factories.js` | the factories: `addBox` (a player in the lowest free slot) and `Spect#rejoin` (a player opened again in its slot: Quick Respawn's refresh of a unit while P1 lives, a new connection and a spawn asked on it), `addSpectator` (the in-game spectator), `addFullSpectator` with the tile plan cache `lmFullMapTilePlan` / `window.lmFullMapLastPlan` |
 | `fullmap-health.js` | `window.lmFullMapHealth` (the tile states for the console and the HUD) and `window.lmFullMapRetry` (reconnects the spectators that gave up) |
 
-`../spect.js` keeps the class, its prototype and its static state: the socket and the Full Map tile
-message queue (`Spect#_lmTQPut`), the `playerCellIDs` accessors, the tile state machine (`Spect#_lmTileTo`,
+`../spect.js` keeps the class, its constructor and its static state: `isSocketOpen`, the Full Map tile
+message queue (`Spect#_lmTQPut`, `Spect._lmTQRun`), the Expanding Land startup toast and the social token
+choice (`getTheOppositeSocialToken`), `handleMessage` and its `_lmOn*` cases, `terminate`, `respawn`,
+`updateCells`, the `playerCellIDs` accessors, the tile state machine (`Spect#_lmTileTo`,
 `Spect._lmTileTable`), the server view scratch arrays (`_lmSvSize`, `_lmSvWorld`), the population
 thresholds and the tile and spawn timers.
 
@@ -36,7 +41,8 @@ thresholds and the tile and spawn timers.
 `../captcha.js` and before `LMexpress/LMexpress.js`:
 
 1. `unit-profile.js`, `coords.js`, `orientation.js`, `anchors.js`, `viewport-plan.js`, `net-tick.js`;
-2. `../spect.js`, then `unit-transform.js`, `unit-own.js` (the prototype merges, before any unit or tile exists);
+2. `../spect.js`, then `unit-transform.js`, `unit-own.js`, `unit-socket.js`, `unit-spawn.js`, `unit-send.js` (the
+   prototype merges, before any unit or tile exists);
 3. `mb-login.js`, `factories.js`, `fullmap-health.js`.
 
 ## Invariants
@@ -45,7 +51,8 @@ thresholds and the tile and spawn timers.
   application only when a function is called, never while the file loads; `orientation.js` and
   `viewport-plan.js` are pure functions of their arguments and their constants.
 - The `unit-*.js` files only merge methods into `Spect.prototype` at load (`window._lmMergeDescriptors`
-  of `core/boot/lib-guard.js`); they create no connection and read no state.
+  of `core/boot/lib-guard.js`); they create no connection and read no state. `unit-socket.js`,
+  `unit-spawn.js` and `unit-send.js` run strict (`'use strict'`), as the class body their methods come from.
 - The factories come after the class and the login helpers, so no unit or tile exists before `Spect`
   and its static state are complete; `fullmap-health.js` comes after the tile plan it reads. Callers
   test them before they open a unit or a tile: `core/app/app-multibox.js` (`window.addBox`) and
