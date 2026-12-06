@@ -396,3 +396,82 @@ declare function play(): void;                          /* modules/server/server
 declare var Languageletter366: string;                  /* the language packs */
 /* modules/ui/copy-tools.js (window.tcm2): the animated canvas text hooks */
 declare var tcm2: { f?: { override?: () => void; restore?: () => void } } | undefined;
+
+/* ---- TYPE-W2: the window names engine/core/app, engine/core/account and engine/core/economy read or
+ * write, each with the file that writes it ---- */
+/* economy/boosts.js: a running boost by product id (expiresAt: ms) */
+interface LmActiveBoost { expiresAt: number; [field: string]: unknown }
+/* app/app-skins.js: the download queue all skin loads share */
+interface LmSkinLoadQueue {
+    queue: LmSkinLoadTask[];
+    activeCount: number;
+    maxConcurrent: number;
+    maxQueued: number;
+    processing: boolean;
+    push(task: (done: () => void) => void, priority: boolean | undefined, cancel: () => void): void;
+    dropQueued(): void;
+    cancelAll(list: LmSkinLoadTask[]): void;
+    process(): void;
+}
+/* app/app-skin-upload.js: the custom skin create request waiting for its answer */
+type LmSkinCreatePending = { createdAt: number; skinName: string; timeoutId: number | null };
+/* app/xp-panel.js getOfficialAgarXpState: the level and XP the panels show */
+interface LmOfficialXpState { level: number; currentXp: number; totalXp: number; percent: number }
+interface Window {
+    /* app/app-skins.js: the queue all skin downloads share (made by the first loadSkin, which checks it) */
+    _skinLoadQueue: LmSkinLoadQueue;
+    /* app/app-skin-upload.js: the leagues request type asked last (1 current, 2 last week), the
+     * potion opened last (unset before the first open; world/proto-economy.js checks it), the player
+     * opened it (not the auto brew) and the skin create request */
+    _leaguesRequestType: number;
+    _lmLastPotionOpen: { slot: number; at: number };
+    _userInitiatedPotionOpen: boolean;
+    _lmSkinCreatePending: LmSkinCreatePending | null;
+    /* app/app-ppv7.js: the waves received, the old team socket is off */
+    _lmWavesReceived: number;
+    noOgarioSocket: boolean;
+    /* app/app-server-session.js: the replay token of the replay being joined */
+    replayToken: string | null;
+    /* app/app-play-controls.js: the Expanding Land spectate button follows the world */
+    _lwUpdateWorldSpecBtn: () => void;
+    /* app/app-profile-identity.js: the owned agar.io skin is looked up once; the nick it was set for */
+    findOwnedVanillaSkinOnce: boolean;
+    lastusednameforskin: string;
+    /* app/app-multibox.js (input-handlers.js, multibox/mb-players.js, spect.js): Date.now() when a
+     * multibox death opened the menu (0: none) */
+    _lmMbDeathMenuAt: number;
+    /* app/app-visual-controls.js: the multibox units follow the mouse; the animated skins' check period */
+    multiboxFollowMouse: boolean | null;
+    preSetanimateSkincheck: number;
+    /* app/app-ui-bindings.js: the switch keys are bound */
+    _lmSwitchKeys: boolean;
+    /* app/xp-panel.js: the XP panels */
+    getOfficialAgarXpState(fallbackLevel?: unknown, fallbackXp?: unknown, fallbackLimit?: unknown): LmOfficialXpState;
+    updateLegendXpPanel: () => void;
+    updateOfficialXpPanel: (level?: string | number | null, expPercent?: string | number | null) => void;
+    /* account/user-info.js, app/xp-panel.js (world/proto-arena.js, modules/profile/profile-sync.js): the
+     * account's level, XP and the XP of the next level */
+    agarioLEVEL: number;
+    agarioXP: number;
+    agarioNextXP: number;
+    /* account/user-info.js (agar-config/agar-auth.js, agar-identity.js): the account */
+    _lastAllTimeScore: number;
+    agarioID: string;
+    agarioProfileName: string;
+    expandingLandUID: string;
+    googlePic: string;
+    /* account/user-settings.js (world/packet-dispatcher.js, modules/shop/skin-equip.js): the agar.io skin
+     * the account wears, the one the server equipped, and the equip the player asked for */
+    UserVanillaSkin: string | null;
+    serverEquippedSkinId: string;
+    _lmLastSkinMismatchLogAt: number;
+    _lmSkinEquipId: string | null;
+    _lmSkinEquipTime: number;
+    /* economy/boosts.js, quests.js, potions.js (agar-config/agar-auth.js resets them): the running boosts
+     * and quests and their repaint timers, the auto brew timer */
+    _lmActiveBoosts: Record<string, LmActiveBoost>;
+    _lmBoostTicker: number | null;
+    _lmActiveQuests: LmActiveQuest[];
+    _lmQuestTicker: number | null;
+    autobrewTimer: number | null;
+}
