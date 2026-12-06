@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Express Agar.io Extension
 // @namespace    Legend Express Agario Mod
-// @version      1.9.2
+// @version      1.9.3
 // @description  Agario Mod - Legend,Ogario,Kitty,Old Skins,Animated Skins,Language Packs,Manual User Scripts,Chat,60++ Macros/Hotkeys(Tricksplit,Doublesplit,Quick Feeding,Popsplit,Auto Coins,Freeze Cell Macro,Auto respawn)
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
@@ -23,9 +23,6 @@
 // @grant        GM.deleteValue
 // @connect      hslo.io
 // @connect      agartool.io
-// @connect      imasters.org.ru
-// @connect      cdn.ogario.ovh
-// @connect      deltav4.glitch.me
 // @connect      jimboy3100.github.io
 // @connect      legendmod.ml
 // ==/UserScript==
@@ -137,7 +134,8 @@ var modes: Record<string, LmxModeSpec> = {
     agartool:  { script: 'https://www.agartool.io/agartool.user.js' },
     /* Checked 2026-11: imasters.org.ru no longer answers over https (http only, which is
      * refused here), cdn.ogario.ovh does not resolve, and deltav4.glitch.me only redirects to
-     * the Delta install page. Show a page with the right link instead of a blank page. */
+     * the Delta install page. Show a page with the right link instead of a blank page. The notice
+     * hosts are text only: they have no @connect. */
     vanilla:   { notice: { title: 'lmx.us.vanillaOffline', text: 'lmx.us.noHttps', host: 'imasters.org.ru' } },
     ogario:    { notice: { title: 'lmx.us.ogarioOffline', text: 'lmx.us.serverGone', host: 'cdn.ogario.ovh' } },
     delta:     { notice: { title: 'lmx.us.deltaSeparate', text: 'lmx.us.deltaOwnScript', link: 'https://greasyfork.org/scripts/399197-delta-v4', linkText: 'lmx.us.deltaInstall' } },
@@ -248,10 +246,10 @@ setLoadingText('lmx-loading-text', lmxText('boot.loading'));
 
 /* ---- environment: GM_* (Tampermonkey, Violentmonkey), GM.* (Greasemonkey 4, Safari managers) ---- */
 var gmObj: LmxGmApi | null = typeof GM !== 'undefined' && GM ? GM : null;
-var gmInfo: LmxGmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.2' } };
+var gmInfo: LmxGmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.3' } };
 var gmXhr: LmxGmXhrFn | null = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest
     : gmObj && typeof gmObj.xmlHttpRequest === 'function' ? function (o: LmxGmXhrRequest) { return gmObj!.xmlHttpRequest!(o); } : null;
-var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.2');
+var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.3');
 var requestTimeoutMs = 30000;
 /* The /neo and /mobile add-on scripts run this long after the Legend page is written */
 var extraScriptDelayMs = 5000;

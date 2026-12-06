@@ -2396,6 +2396,80 @@ function verifyAutoJoinLifecycle(): void {
     console.log('ok auto-join: ' + cases.length + ' launch lookup, cancel, vote and history cases');
 }
 
+/* The userscript's @connect list is its cross-origin allow-list, also for the hslo and agartool scripts it runs
+ * with its own GM_xmlhttpRequest: every host there is one a mode (page, script, extra) or the shared bootstrap
+ * requests, or an entry here with its reason (host -> reason). */
+const CONNECT_EXTRA: Record<string, string> = {};
+const CONNECT_REMOVED = ['cdn.ogario.ovh', 'deltav4.glitch.me', 'imasters.org.ru'];
+
+function userscriptTags(text: string, file: string): Map<string, string[]> {
+    const block = /\/\/ ==UserScript==\r?\n([\s\S]*?)\/\/ ==\/UserScript==/.exec(text);
+    assert.ok(block, file + ': no ==UserScript== metadata block');
+    const tags = new Map<string, string[]>();
+    for (const line of (block[1] ?? '').split(/\r?\n/)) {
+        const kv = /^\/\/ @(\S+)\s+(.*?)\s*$/.exec(line);
+        if (!kv) continue;
+        const key = kv[1] ?? '';
+        tags.set(key, (tags.get(key) ?? []).concat(kv[2] ?? ''));
+    }
+    return tags;
+}
+
+function verifyUserscriptConnect(): void {
+    const ts = sourceAst.loadCompiler();
+    const usFile = 'developers/loader/userscript.ts';
+    const usSrc = fs.readFileSync(path.join(root, usFile), 'utf8');
+    const tags = userscriptTags(usSrc, usFile);
+    const connect = tags.get('connect') ?? [];
+    assert.ok(connect.length > 0, usFile + ': no @connect');
+    assert.deepEqual(connect.filter((c, i) => connect.indexOf(c) !== i), [], usFile + ': duplicate @connect');
+    assert.deepEqual(connect.filter((c) => c === '*' || c === '<all_urls>'), [], usFile + ': wildcard @connect');
+    const matchHosts = (tags.get('match') ?? []).map((m) => new URL(m.replace(/\*$/, '')).hostname);
+    const covered = (host: string, c: string): boolean => host === c || host.endsWith('.' + c);
+
+    const sf = sourceAst.sourceAst(ts, usSrc, 'userscript.ts');
+    const urlOf = (e: tsApi.Expression | undefined, label: string): string => {
+        if (e && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e))) return e.text;
+        if (e && ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.PlusToken) return urlOf(e.left, label);
+        if (e && ts.isIdentifier(e)) return urlOf(sourceAst.variableDecl(ts, sf, e.text).initializer, label);
+        throw new Error(usFile + ': ' + label + ' is not a URL the test can resolve');
+    };
+    const nameOf = (n: tsApi.PropertyName): string => ts.isIdentifier(n) || ts.isStringLiteral(n) ? n.text : '?';
+    const modesInit = sourceAst.variableDecl(ts, sf, 'modes').initializer;
+    assert.ok(modesInit && ts.isObjectLiteralExpression(modesInit), usFile + ': modes is not an object literal');
+    const used = new Map<string, string>();
+    for (const mode of modesInit.properties) {
+        if (!ts.isPropertyAssignment(mode) || !ts.isObjectLiteralExpression(mode.initializer)) continue;
+        const modeName = nameOf(mode.name);
+        for (const p of mode.initializer.properties) {
+            const key = ts.isPropertyAssignment(p) ? nameOf(p.name) : null;
+            if (!ts.isPropertyAssignment(p) || (key !== 'page' && key !== 'script' && key !== 'extra')) continue;
+            used.set(new URL(urlOf(p.initializer, 'modes.' + modeName + '.' + key)).hostname, 'mode ' + modeName);
+        }
+    }
+    const shared = sourceAst.sourceAst(ts, fs.readFileSync(path.join(root, 'developers/loader/shared.ts'), 'utf8'), 'shared.ts');
+    const sharedUrls = sourceAst.all(ts, shared, (n): n is tsApi.StringLiteral => ts.isStringLiteral(n) && /^https?:\/\//.test(n.text));
+    assert.ok(sharedUrls.length > 0, 'developers/loader/shared.ts: no bootstrap URL found');
+    for (const u of sharedUrls) used.set(new URL(u.text).hostname, 'the shared bootstrap');
+
+    for (const [host, reason] of Object.entries(CONNECT_EXTRA)) {
+        assert.ok(reason.trim() !== '', 'CONNECT_EXTRA ' + host + ': no reason');
+        assert.ok(![...used.keys()].some((h) => covered(h, host)), 'CONNECT_EXTRA ' + host + ': stale, a mode or the bootstrap already uses it');
+    }
+    for (const c of connect) {
+        assert.ok([...used.keys()].some((h) => covered(h, c)) || Object.prototype.hasOwnProperty.call(CONNECT_EXTRA, c),
+            usFile + ': @connect ' + c + ' is used by no mode, the shared bootstrap or a fixture reason');
+    }
+    for (const [host, by] of used) {
+        if (matchHosts.includes(host)) continue;
+        assert.ok(connect.some((c) => covered(host, c)), usFile + ': ' + host + ' (' + by + ') has no @connect');
+    }
+    assert.deepEqual(connect.filter((c) => CONNECT_REMOVED.includes(c)), [], usFile + ': @connect of a dead host');
+    const out = userscriptTags(fs.readFileSync(path.join(root, 'LMexpress/LMexpress.user.js'), 'utf8'), 'LMexpress/LMexpress.user.js');
+    assert.deepEqual(out.get('connect') ?? [], connect, 'LMexpress/LMexpress.user.js: @connect differs from its source (run node developers/loader/build.js)');
+    console.log('ok userscript @connect: ' + connect.length + ' hosts, each used by a mode or the bootstrap');
+}
+
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
@@ -2405,6 +2479,7 @@ if (require.main === module) {
     verifyAutoJoinLifecycle();
     verifyRegistrations();
     verifyLoaderSources();
+    verifyUserscriptConnect();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
 }
