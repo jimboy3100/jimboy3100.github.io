@@ -325,6 +325,88 @@ interface LmUserscripts {
 interface LmVoice {
     init?: () => void;
 }
+/* window.LM.chat (n: a media slot, 1-6) */
+interface LmChatModule {
+    /* chat/chat-commands.js */
+    sendCommand?: (commandMsg: string, otherMsg?: string) => void;
+    msgcommand?: (n: number) => void;
+    /* chat/chat-embeds.js: the chat message commands and their embeds */
+    youtubeId?: (url: string) => string | null;
+    hostIs?: (value: string, re: RegExp) => boolean;
+    safeChatUrl?: (value: unknown) => boolean;
+    handleCommand?: (MSGCOMMANDS: string, MSGNICK: string, MSGEL: { length: number, remove(): unknown } | null | undefined, trusted?: boolean) => void;
+    isLegendExpress?: () => 'True' | 'False';
+    parseServerCommand?: () => string;                  /* the [srv] command's text (window.MSGCOMMANDS3) */
+    universalChatFix?: () => void;
+    initEmbedObserver?: () => void;
+    /* chat/chat-emphasis.js */
+    setDiscordWebhook?: (slot: number) => void;
+    emphasisChat?: () => void;
+    /* chat/chat-media.js: the default picture and video of each slot ('pic<n>urlimg', 'yt<n>...') */
+    DEFAULT_MEDIA?: Record<string, string>;
+    sendIcon?: (n: number | string) => void;
+    sendYt?: (n: number | string) => void;
+    setPicData?: (n: number | string) => void;
+    setPicUrl?: (n: number | string) => string;         /* the slot's stored picture URL */
+    setYtData?: (n: number | string) => void;
+    setYtUrl?: (n: number | string) => string;          /* the slot's stored video URL */
+    /* chat/chat-panel-toggles.js */
+    changePhotoFun?: () => void;
+}
+/* window.LM.i18n */
+interface LmI18nModule {
+    /* i18n/i18n-bridge.js: t / e (and the ur / ue the modules take): a pack text, e escaped for HTML */
+    ur?: (k: string, v?: LmShopI18nVars) => string;
+    ue?: (k: string, v?: LmShopI18nVars) => string;
+    t?: (key: string, args?: LmShopI18nVars) => string;
+    e?: (key: string, args?: LmShopI18nVars) => string;
+    escLang?: (v: unknown) => string;                   /* & < > escaped (LM.utils.escapeBasic) */
+    addScript?: (src: string, onload: () => void, onfail: () => void) => void;
+    changeLang?: (fromUser?: unknown) => void;
+    langSetup?: () => void;
+    languageOptions?: () => string;                     /* the <option> list of the language selects */
+    /* i18n/chat-translation.js */
+    findUserLang?: () => void;
+    startTranslating?: (_lmTry?: number) => void;
+    translateMessage?: (targetNode: Element, bb: string, msgNode?: Element) => void;
+}
+/* LM.settings.importTx (settings/settings-io.js) takes the main import's transaction: the backup of
+ * the part it wrote, the keys it touched, the language it switches to (null: unchanged) and the user
+ * script slots it stops; null when there is none or after a rollback */
+interface LmSettingsImportTx {
+    backup: Record<string, string | null>;
+    touched: string[];
+    lang: string | null;
+    off: number[];
+}
+/* window.LM.settings */
+interface LmSettingsModule {
+    /* settings/cloud-settings.js: the cloud settings backup */
+    IdfromLegendmod?: () => void;
+    cloudCode?: () => string;
+    cloudPass?: (code: string) => string;
+    cloudLogin?: () => { user: string, auth: string } | null;
+    cloudRequest?: (method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void) => void;
+    cloudNeedLogin?: (expired: boolean) => void;
+    cloudUpload?: () => void;
+    cloudSettingsFilter?: (text: string) => string;
+    cloudDownload?: () => void;
+    /* settings/settings-io.js: the Legend settings export and import */
+    KEYS?: { SIMPLE_KEYS: string[], MAPPED_KEYS: { ls: string, json: string }[], SLOT_TYPES: string[], SLOT_SUFFIXES: string[] };
+    getSafe?: (key: string) => string;
+    parseLegendJSON?: (obj: Record<string, unknown>) => Record<string, unknown>;
+    saveLegendJSON?: () => boolean | undefined;
+    importSet?: (key: string, value: unknown) => void;
+    importLanguage?: (n: string) => void;
+    importTx?: (rollback?: boolean) => LmSettingsImportTx | null;
+    importSwitchOff?: (slots: number[]) => void;
+    importUserscripts?: (ls: Record<string, unknown>) => void;
+    IMPORT_LIVE_KEYS?: Record<string, number>;          /* the keys an import leaves as they are (value 1) */
+    /* settings/settings-ui.js (switch: the Switchery of the Legend part) */
+    initUI?: () => void;
+    firstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked(): boolean } | undefined) => object | undefined;
+    importSettings?: (switcheryLegendSwitch2: { isChecked(): boolean } | undefined) => void;
+}
 /* modules/ui/effects.js preventcanvasimagecrash(): the original drawImage, kept on the prototype
  * before the zero-size guard replaces it (absent until the guard is installed) */
 interface CanvasRenderingContext2D {

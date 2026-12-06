@@ -186,10 +186,10 @@ interface LmBoot {
     updateNotice?: (modVersion: unknown, loaderName?: string) => string;
 }
 interface LmModules {
-    utils?: LmUtils; auth?: LmAuth; chat?: Record<string, unknown>;
+    utils?: LmUtils; auth?: LmAuth; chat?: LmChatModule;
     skins?: LmSkins; theme?: LmTheme; ui?: LmUi;
-    i18n?: Record<string, unknown>; dl?: LmDl; server?: LmServer;
-    admin?: LmAdmin; settings?: Record<string, unknown>; shop?: LmShop;
+    i18n?: LmI18nModule; dl?: LmDl; server?: LmServer;
+    admin?: LmAdmin; settings?: LmSettingsModule; shop?: LmShop;
     leagues?: LmLeagues; social?: LmSocial; economy?: LmEconomy;
     store?: LmStore; profile?: LmProfile; userscripts?: LmUserscripts;
     voice?: LmVoice; boot?: LmBoot; launch?: LmLaunch;
