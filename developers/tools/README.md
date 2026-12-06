@@ -122,7 +122,9 @@ synthetic static-offset trace).
 ## Release notes and news
 
 [changelog-releases.ts](changelog-releases.ts) writes `changelog.html`, `rss.xml`,
-the release pages, the editorial article pages and their sitemap entries;
+the release pages, the editorial article pages and their sitemap entries, and
+the project facts and the version badge of the root `README.md`, all from the
+newest `Version 3.xxx` commit;
 [site/editorial-news.ts](site/editorial-news.ts) reads and validates the
 editorial articles for it. The release steps around it (version bump, gate,
 `--changelog`) are in [../RELEASE.md](../RELEASE.md) and the `release.js` row above.
