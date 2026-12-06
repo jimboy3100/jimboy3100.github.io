@@ -284,7 +284,7 @@
   "LMexpress/utils/ProLicenceUsersTableJS.ts": {"as":1},
   "LMexpress/utils/dyinglight.ts": {"as":25},
   "LMexpress/utils/foggy.ts": {"as":5},
-  "LMexpress/utils/key-event.ts": {"as":20,"unknownAs":1,"nonNull":2},
+  "LMexpress/utils/key-event.ts": {"as":15,"unknownAs":1,"nonNull":2},
   "LMexpress/utils/legendhelper.ts": {"as":7},
   "LMexpress/utils/rotating500images.ts": {"as":1},
   "LMexpress/vendor/Youtubeiframe_api.ts": {"as":2,"nonNull":1},

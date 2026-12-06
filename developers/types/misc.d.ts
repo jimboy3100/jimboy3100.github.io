@@ -20,3 +20,68 @@ type LmCaptchaCallback = (token: string) => void;
 interface LmCaptchaOwner { alive(): boolean; quiet?: boolean; failed?(): void; }
 /* Google reCAPTCHA (www.google.com/recaptcha/api.js): untyped vendor API (compatibility boundary) */
 declare var grecaptcha: any;
+
+/* ---- the window names the root LMexpress files, utils/, lib/ and languages/ write ---- */
+/* window.KeyEvent (utils/key-event.js): the key event maker (new KeyEvent(data, type)); simulate fires
+ * keydown, keypress and keyup (with the modifiers pressed before and lifted after) on element
+ * (default document), repeat times */
+interface LmKeyEventStatic {
+    (data: LmKeyEventData, type?: string): void;
+    simulate(charCode: number, keyCode: number, modifiers?: string[],
+        element?: { dispatchEvent?(event: Event): boolean }, repeat?: number): void;
+}
+/* window.LMi18n as developers/i18n/runtime.ts makes it: code(x) the language code of a number or code
+ * (null: none); setLang(numberOrCode, opts or callback, callback) switches, loading the file when
+ * needed (false: not a language); apply(root) fills the data-i18n texts under root (their number);
+ * chosen() the number the player chose (null: none kept) */
+interface LmI18nSetLangOpts { save?: boolean; force?: boolean }
+interface LmI18nWindowApi {
+    _runtime: number;
+    codes: string[];
+    names: string[];
+    t(key: string, vars?: unknown): string;
+    lang(): string;
+    num(): string;
+    dir(code?: string): string;
+    has(key: string, code?: string): boolean;
+    code(x: unknown): string | null;
+    add(code: unknown, dict: Record<string, string> | null | undefined, bundle?: string): void;
+    table(map: Record<string, string[] | Record<string, string>>): void;
+    alias(map: Record<string, string>): void;
+    load(code?: unknown, cb?: () => void): void;
+    loaded(code: string, bundle?: string): boolean;
+    url(code?: string, bundle?: string): string;
+    setLang(x: unknown, opts?: LmI18nSetLangOpts | ((code: string) => void) | null, cb?: (code: string) => void): boolean;
+    apply(root?: ParentNode | Element | Document | null): number;
+    onChange(fn: (code: string, prev: string, from: string) => void): () => void;
+    prefixed(prefix: string, code?: string): Record<string, string>;
+    format(s: string, vars?: unknown): string;
+    ready(fn: () => void): void;
+    missing(): Record<string, number>;
+    _drain(): void;
+    renderPickers(root?: ParentNode | Element | null): void;
+    chosen(): string | null;
+}
+interface Window {
+    /* utils/key-event.js (modules/admin/admin.js presses Enter with it) */
+    KeyEvent?: LmKeyEventStatic;
+    /* LMexpress.js: its boot ran once / queued the module scripts; the init(modVersion, loaderName)
+     * call made before modules/boot/init.js was there (init.js runs it, then sets it null) */
+    _lmExpressBooting?: boolean;
+    _lmBootLoaderQueued?: boolean;
+    _lmPendingInitArgs?: [string, string | undefined] | null;
+    /* skinsAndDeals.js: open the shop once its modules are loaded (shop/shop-modal.js clears it) */
+    _lmShopAutoOpenOnLoad?: boolean;
+    /* utils/DiscordSIP.user.js: its Discord buttons were set up once */
+    discordsip?: boolean;
+    /* utils/LanguagePackHandler.js: applies the legacy language pack texts (i18n/i18n-bridge.js runs it
+     * after a language change; it takes no arguments, typed as developers/tests/probes/probes.d.ts
+     * declares it too) */
+    lmApplyLanguagePack?: (...args: unknown[]) => void;
+    /* languages/lm-i18n.js and lib/lm-i18n.js (built from developers/i18n/runtime.ts): the
+     * translations; every page loads it before its own scripts (input.d.ts declares the bare-name
+     * const with the part hotkeys-setup.js calls) */
+    LMi18n: LmI18nWindowApi;
+    /* lib/lm-public-site.js: the shared light / dark preference of the public pages */
+    LMPublicTheme?: LmPublicThemeApi;
+}

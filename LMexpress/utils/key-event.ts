@@ -52,6 +52,10 @@ interface LmKeyUtilityInstance extends LmKeyEvent {
     toNative(): LmKeyNativeEvent;
     fire(element: LmKeyDispatchTarget): void;
 }
+interface LmKeyUtilityStatic extends LmKeyEventStatic {
+    new(data: LmKeyEventData, type?: string): LmKeyUtilityInstance;
+    prototype: LmKeyUtilityInstance;
+}
 
 (function() {
     var KeyEvent = function(
@@ -74,7 +78,7 @@ interface LmKeyUtilityInstance extends LmKeyEvent {
         }
 
         this.type = type || 'keypress';
-    };
+    } as LmKeyUtilityStatic;
 
     KeyEvent.prototype.toNative = function(this: LmKeyUtilityInstance): LmKeyNativeEvent {
         /* old IE's document.createEventObject first; the key fields are then set on the event
@@ -107,15 +111,7 @@ interface LmKeyUtilityInstance extends LmKeyEvent {
 
     // simulates complete key event as if the user pressed the key in the browser
     // triggers a keydown, then a keypress, then a keyup
-    (KeyEvent as typeof KeyEvent & {
-        simulate(
-            charCode: number,
-            keyCode: number,
-            modifiers?: string[],
-            element?: LmKeyDispatchTarget,
-            repeat?: number
-        ): void;
-    }).simulate = function(
+    KeyEvent.simulate = function(
         charCode: number,
         keyCode: number,
         modifiers?: string[],
@@ -153,9 +149,7 @@ interface LmKeyUtilityInstance extends LmKeyEvent {
         // modifiers would go down first
         for (var i = 0; i < modifiers.length; i++) {
             modifiersToInclude.push(modifiers[i]);
-            keyEvents.push(new (KeyEvent as typeof KeyEvent & {
-                new(data: LmKeyEventData, type?: string): LmKeyUtilityInstance;
-            })({
+            keyEvents.push(new KeyEvent({
                 charCode: 0,
                 keyCode: modifierToKeyCode[modifiers[i]],
                 modifiers: modifiersToInclude
@@ -164,17 +158,13 @@ interface LmKeyUtilityInstance extends LmKeyEvent {
 
         // @todo factor in duration for these
         while (repeat > 0) {
-            keyEvents.push(new (KeyEvent as typeof KeyEvent & {
-                new(data: LmKeyEventData, type?: string): LmKeyUtilityInstance;
-            })({
+            keyEvents.push(new KeyEvent({
                 charCode: 0,
                 keyCode: keyCode,
                 modifiers: modifiersToInclude
             }, 'keydown'));
 
-            keyEvents.push(new (KeyEvent as typeof KeyEvent & {
-                new(data: LmKeyEventData, type?: string): LmKeyUtilityInstance;
-            })({
+            keyEvents.push(new KeyEvent({
                 charCode: charCode,
                 keyCode: charCode,
                 modifiers: modifiersToInclude
@@ -183,9 +173,7 @@ interface LmKeyUtilityInstance extends LmKeyEvent {
             repeat--;
         }
 
-        keyEvents.push(new (KeyEvent as typeof KeyEvent & {
-            new(data: LmKeyEventData, type?: string): LmKeyUtilityInstance;
-        })({
+        keyEvents.push(new KeyEvent({
             charCode: 0,
             keyCode: keyCode,
             modifiers: modifiersToInclude
@@ -196,9 +184,7 @@ interface LmKeyUtilityInstance extends LmKeyEvent {
         for (i = modifiersToInclude.length - 1; i >= 0; i--) {
             var modifierKeyCode = modifierToKeyCode[modifiersToInclude[i]];
             modifiersToInclude.splice(i, 1);
-            keyEvents.push(new (KeyEvent as typeof KeyEvent & {
-                new(data: LmKeyEventData, type?: string): LmKeyUtilityInstance;
-            })({
+            keyEvents.push(new KeyEvent({
                 charCode: 0,
                 keyCode: modifierKeyCode,
                 modifiers: modifiersToInclude
