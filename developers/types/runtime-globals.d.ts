@@ -264,8 +264,6 @@ interface Window {
     /* boot/runtime-globals.js: the keys of window.RecordedProtocol in recording order (world/ws-replay.js
      * pushes each new one) */
     RecordedProtocolArenas: string[];
-    /* boot/runtime-globals.js (world/ws-replay.js resets it): the recorded packets' count */
-    catholicCalculator: number;
     /* boot/runtime-globals.js: the replay memory budget (bytes), a recording at its limit, and the
      * recording calls of the world files (_lmRecM: the Replay Studio data of the recording now, null
      * when none records) */
@@ -300,10 +298,6 @@ interface Window {
     lmDlThreat: () => LmDlThreatSnapshot;
     /* account/user-info.js (agar-config/agar-auth.js, boot/runtime-globals.js reset it): the LM score */
     LMscore: number;
-    /* set by hand (developer tools): the protocol inventory (world/profiler.js) and the main
-     * connection's plain bytes */
-    _lmProtocolAuditEnabled?: boolean;
-    disableIntegrity?: boolean;
     /* boot/core-init.js */
     thelegendmodproject: () => void;
     _lmEngineProjectStarted?: boolean;

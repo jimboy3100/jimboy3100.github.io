@@ -165,15 +165,10 @@ interface Window {
     _lmRecSlotBytes: number;
     _lmRecChkAt: number;
     /* the official account (proto-account.js, packet-dispatcher.js; agar-auth.js and agar-identity.js
-     * set and clear it too): UID, payment UID, social id, avatar, level, XP, the Expanding Land UID */
+     * set and clear it too): UID, payment UID (social id, avatar, level, XP, the Expanding Land UID:
+     * app-core.d.ts) */
     agarioUID: string;
     agarioEncodedUID: string;
-    agarioID?: string;
-    googlePic?: string;
-    agarioLEVEL?: number;
-    agarioXP?: number;
-    agarioNextXP?: number;
-    expandingLandUID: string;
     /* proto-account.js: logged in on the realm (agar-auth.js, master-client.js clear it) */
     loggedIn?: boolean;
     /* proto-account.js: the account's VIP subscription (agar-auth.js deletes it) */
@@ -203,8 +198,6 @@ interface Window {
     _adRewardTimeout?: number | null;
     /* proto-arena.js: the Game Over stats asked for */
     _forceGameOverStats?: boolean;
-    /* packet-dispatcher.js: the official login's skin (user-settings.js resets it) */
-    UserVanillaSkin?: string | null;
     /* packet-dispatcher.js: Date.now() of the Expanding Land Game Over packet */
     _elGameOverPacketAt?: number;
     /* packet-dispatcher.js / ws-codec.js: the keys of the connection */
@@ -286,9 +279,8 @@ interface Window {
     smartbotslimited?: boolean;
     /* world-init.js: the target distance of the connection */
     targetDistance?: number;
-    /* world-cell-updates.js: the vanilla skin lookups and the last nick with a skin */
+    /* world-cell-updates.js: the vanilla skin lookups (the last nick with a skin: app-core.d.ts) */
     _lmVanillaSkinResolverCache?: LmVanillaSkinResolverCache;
-    lastusednameforskin?: string;
     /* cell-model.js: the cell index helpers (spect.js uses them) */
     lmCellIdx?: LmSpectIdx;
     /* cell-model.js: the virus outline tables (made at the first virus drawn), the animated-cell timing (Date.now() / 1000, the

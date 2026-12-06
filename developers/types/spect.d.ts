@@ -309,6 +309,4 @@ interface Window {
     lmFullMapRetry?: () => number;
     /* spect.js: the capture listener that marks a menu use (made and added at the first death menu) */
     _lmMbMenuUse: (e: Event) => void;
-    /* spect.js, mb-players.js (app-multibox.js too): Date.now() of the death menu a unit opened (0: none) */
-    _lmMbDeathMenuAt?: number;
 }
