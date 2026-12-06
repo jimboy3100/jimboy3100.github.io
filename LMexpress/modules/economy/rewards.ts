@@ -71,13 +71,17 @@
             var _fakeCfg = typeof window.getAgarConfigSection === 'function'
                 ? window.getAgarConfigSection('Gifting - Fake User') : null;
             (Array.isArray(_fakeCfg) ? _fakeCfg : []).forEach(/** @param {{ key?: string, value?: unknown } | null} s */ function (s: { key?: string, value?: unknown } | null) { if (s && s.key) _fake[s.key] = s.value; });
-            var _claimable = (window._lmUserGifts && window._lmUserGifts.claimable) || [];
+            /* the login's gifts (world/proto-account.js); claimGifts only sends the request, so this is
+             * still window._lmUserGifts when the claimed gift is taken off below */
+            var _gifts = window._lmUserGifts;
+            var _claimable = (_gifts && _gifts.claimable) || [];
             var _hasFakeGift = _fake.fictionalPlayerFbId && _fake.fictionalGiftRequestId &&
                 _claimable.some(/** @param {LmUserGift | null} g */ function (g: LmUserGift | null) { return g && g.facebookIdFrom === _fake.fictionalPlayerFbId; });
-            if (_hasFakeGift && typeof window.claimGifts === 'function') {
+            /* _hasFakeGift: a gift of _gifts.claimable matched, so _gifts is there */
+            if (_hasFakeGift && _gifts && typeof window.claimGifts === 'function') {
                 if (window.claimGifts([String(_fake.fictionalGiftRequestId)]) !== false) {
                     _claimed.push(_lmUE('itemGift'));
-                    window._lmUserGifts.claimable = _claimable.filter(/** @param {LmUserGift | null} g */ function (g: LmUserGift | null) { return !g || g.facebookIdFrom !== _fake.fictionalPlayerFbId; });
+                    _gifts.claimable = _claimable.filter(/** @param {LmUserGift | null} g */ function (g: LmUserGift | null) { return !g || g.facebookIdFrom !== _fake.fictionalPlayerFbId; });
                 }
             }
         } catch (giftErr) { console.warn('[LM] Claim gift error:', giftErr); }
@@ -163,7 +167,7 @@
     /** @param {string} productId @returns {{ icon: string, label: string, color: string }} */
     window._lmGetRewardPresentation = function (productId: string): { icon: string, label: string, color: string } {
         var known = window._lmRewardPresentation[productId];
-        if (known) return { icon: known.icon, label: known.labelKey ? _lmUR(known.labelKey) : known.label, color: known.color };
+        if (known) return { icon: known.icon, label: _lmUR(known.labelKey), color: known.color };
         if (productId.indexOf('piece') !== -1) {
             var skinName = productId.replace(/_piece.*/, '').replace(/_/g, ' ');
             return { icon: '\uD83E\uDDE9', label: _lmUR('lmx.ui.skinPiece', [skinName]), color: '#42a5f5' };

@@ -931,6 +931,35 @@ interface LmUserBots {
     startSent?: boolean; stopSentAt?: number; spawned?: number; sessionAmount?: number;
     offsetFixed?: boolean; offsetSeq?: number;
 }
+/* agar-actions.js window.bots: the bots' settings (gui-context-chat.js fills nameLM and amount from
+ * localStorage and the Bots tab; ai: the bots play by themselves, _lmBotsAiToggle) */
+interface LmBotsSettings { nameLM: string; amount: number; ai: boolean; remoteIP: string; }
+/* agar-auth.js window.logout: master-oauth.js's logout, which agar-auth.js wraps; the wrapper passes
+ * its own arguments on (apply(this, arguments)) */
+interface LmLogout {
+    (): void;
+    apply(receiver: unknown, args: IArguments): void;
+}
+/* agar-identity.js window.LMSkinStorage: the IndexedDB skin and audio cache (LegendModSkinCache;
+ * records { data, timestamp }); get / getAudio called before the database opened wait in queue.
+ * The audio store holds the data: URLs app/app-audio.js reads its sounds into (FileReader
+ * readAsDataURL); null: not stored */
+type LmSkinStorageWait =
+    | { type: 'skin'; url: string; cb: (data: unknown) => void }
+    | { type: 'audio'; url: string; cb: (data: string | null) => void };
+interface LmSkinStorage {
+    db: IDBDatabase | null; ready: boolean; queue: LmSkinStorageWait[];
+    evictingSkins: boolean; evictingAudio: boolean;
+    init(): void;
+    _touch(storeName: string, url: string): void;
+    evictIfNeeded(storeName: string, limit: number): void;
+    get(url: string, cb: (data: unknown) => void): void;
+    put(url: string, data: unknown): void;
+    getAudio(url: string, cb: (data: string | null) => void): void;
+    putAudio(url: string, data: string | ArrayBuffer): void;
+    clear(cb?: (ok: boolean) => void): void;
+    count(cb?: (n: { skins: number; audio: number }) => void): void;
+}
 /* agar-actions.js window.buffers: the bot server's messages (a method: ghostRef reads rawX / rawY,
  * which a ghost cell may lack) */
 interface LmBotBuffers {
@@ -999,6 +1028,7 @@ interface Window {
     activateRewardLink: (token: string) => boolean | void;
     activateTimedEvent: (eventId: string) => boolean | void;
     activateUserRewards: (rewardIds?: unknown) => boolean | void;
+    bots: LmBotsSettings;
     brewPotion: (slot: string | number) => boolean | void;
     buffers: LmBotBuffers;
     buyConfiguredBoost: (productId: string) => boolean;
@@ -1044,6 +1074,8 @@ interface Window {
     _lmLogoutBurstLogged?: boolean;
     _lmLogoutTimes?: number[];
     _lmQuietLogout?: boolean;
+    /* agar-auth.js clears it, world/proto-account.js keeps the login's userGifts (rewards.js claims from it) */
+    _lmUserGifts?: LmProtoFields | null;
     _loginRetryCount: number;
     _lwArmLoginTimeout: (attemptId: number, ms?: number) => void;
     _lwAuth: LmLwAuth;
@@ -1067,7 +1099,10 @@ interface Window {
     fbLoggedIn?: boolean;
     gplusRelogin: (callback?: ((attempted: boolean) => void) | undefined) => boolean;
     legendmod_discordUser: LmDiscordUser | null;
+    /* engine/master/master-oauth.js, wrapped by agar-auth.js */
+    logout: LmLogout;
     /* engine/core/agar-config/agar-identity.js */
+    LMSkinStorage: LmSkinStorage;
     _lmAgarAppUserLoginBound?: boolean;
     _lmCore_agar_identity?: boolean;
     _lmNativeUserLoggedBound?: boolean;
@@ -1398,20 +1433,12 @@ interface Window {
 }
 
 /* WF-2: the fixed names engine/core/agar-config, modules/shop, modules/store, modules/economy and
- * shop/ still reach through the any index of Window, for the change that types their readers (a
- * declaration alone fails the check; engine/master's names they read are declared above with engine/master):
- *   - another folder's reader or writer breaks on the precise type:
- *     _leagueCurrentUserIdentity (leagues-modal.js reads it || {}), proLicenceUID (boot/init.js,
- *     premium.js pass it on as a string), agarversionDestinations (agar-versions.js indexes it by text;
- *     skins/skinrotator-page.ts declares it optional), bots (gui-context-chat.js keeps
- *     the number in a string variable), mesega (native-proto.js writes it possibly undefined,
- *     app-skin-upload.js calls encode unguarded), LMSkinStorage (app-skins.js tests put()'s result as
- *     a promise);
- *   - a reader in these folders calls or writes through a value that may be null and relies on its
- *     try/catch: _lmOfficialPromotion (skin-grid-helpers.js, skin-shop-core.js call its callback;
- *     agar-actions.js stores an unchecked Function), _lmUserGifts (rewards.js writes claimable),
- *     _lmOfficialAgarUPNG (shop-uploader.js resolves window.UPNG, which may be undefined);
- *   - logout: agar-auth.js passes arguments on with apply(this, arguments). */
+ * shop/ still reach through the any index of Window are the ones another area writes, declared with
+ * that writer (WF-6): _leagueCurrentUserIdentity (modules/leagues), proLicenceUID (modules/boot),
+ * agarversionDestinations (modules/server/agar-versions.js), mesega and decodeCompressedMobileData
+ * (world/native-proto.js), legendmod1 (world/cell-model.js). The names these folders write are
+ * declared with their writer (bots, logout, LMSkinStorage, _lmUserGifts above; _lmOfficialPromotion
+ * and _lmOfficialAgarUPNG: shop.d.ts; _lmRewardPresentation: modules.d.ts). */
 /* WF-3: the window names engine/core/{world,app,replay,ui,stats,account,rooms,render,spectator,multibox,
  * economy} read that engine/master and engine/core/agar-config write (EnvConfig, LMagarioheaders,
  * LM_CUSTOM_SKINS_CDN and EquippableSkins are declared above with their writers) */

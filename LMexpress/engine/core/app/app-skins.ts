@@ -794,15 +794,14 @@
                                 return;
                             }
 
-                            /* optional persistence after validation: a throw or a rejected promise
-                             * of it cannot strand the accepted request */
+                            /* optional persistence after validation: a throw of it cannot strand the
+                             * accepted request (put returns nothing: agar-identity.js) */
                             try {
                                 if (window.LMSkinStorage) {
-                                    var stored = window.LMSkinStorage.put(
+                                    window.LMSkinStorage.put(
                                         url,
                                         blob
                                     );
-                                    if (stored && typeof stored.then === 'function') stored.then(null, function () { });
                                 }
                             } catch (storeError) { }
 

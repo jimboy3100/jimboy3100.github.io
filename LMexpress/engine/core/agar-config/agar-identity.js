@@ -483,6 +483,8 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError) {
                     }
                     while (self.queue.length > 0) {
                         var item = self.queue.shift();
+                        if (!item)
+                            break; /* never: the queue holds objects only */
                         if (item.type === "audio") {
                             self.getAudio(item.url, item.cb);
                         }
@@ -495,6 +497,8 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError) {
                     self.ready = true;
                     while (self.queue.length > 0) {
                         var item = self.queue.shift();
+                        if (!item)
+                            break; /* never: the queue holds objects only */
                         item.cb(null);
                     }
                 };
@@ -542,6 +546,11 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError) {
                     if (count > limit) {
                         var toDelete = count - limit;
                         var deleteTx;
+                        /* the database is never closed once open (a null one threw into the catch below) */
+                        if (!self.db) {
+                            clearFlag();
+                            return;
+                        }
                         try {
                             deleteTx = self.db.transaction(storeName, "readwrite");
                         }

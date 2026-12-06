@@ -36,8 +36,8 @@ function setGUIEvents() {
         /* Update first, then save the new value (it used to save the previous one). */
         window.bots.amount = window._lmBotsClampAmount(this.value);
         if (String(this.value) !== String(window.bots.amount))
-            this.value = window.bots.amount;
-        localStorage.setItem('localStoredBotsAmount', window.bots.amount);
+            this.value = String(window.bots.amount);
+        localStorage.setItem('localStoredBotsAmount', String(window.bots.amount));
     });
     /* Start: one click. Checks first, then connects to the bots when needed (browser worker or
        the bot server of the address field: connectionBots.ensure) and starts once connected

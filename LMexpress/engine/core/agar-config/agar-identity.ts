@@ -590,6 +590,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
                     }
                     while (self.queue.length > 0) {
                         var item = self.queue.shift();
+                        if (!item) break; /* never: the queue holds objects only */
                         if (item.type === "audio") {
                             self.getAudio(item.url, item.cb);
                         } else {
@@ -601,6 +602,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
                     self.ready = true;
                     while (self.queue.length > 0) {
                         var item = self.queue.shift();
+                        if (!item) break; /* never: the queue holds objects only */
                         item.cb(null);
                     }
                 };
@@ -628,7 +630,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
         evictIfNeeded: function (storeName: string, limit: number) {
             if (!this.db) return;
             var self = this;
-            var flagName = storeName === 'skins' ? 'evictingSkins' : 'evictingAudio';
+            var flagName: 'evictingSkins' | 'evictingAudio' = storeName === 'skins' ? 'evictingSkins' : 'evictingAudio';
             if (this[flagName]) return;
             this[flagName] = true;
             try {
@@ -643,6 +645,8 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
                     if (count > limit) {
                         var toDelete = count - limit;
                         var deleteTx;
+                        /* the database is never closed once open (a null one threw into the catch below) */
+                        if (!self.db) { clearFlag(); return; }
                         try {
                             deleteTx = self.db.transaction(storeName, "readwrite");
                         } catch (txErr) {
@@ -719,7 +723,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
                 };
             } catch (e) { }
         },
-        getAudio: function (url: string, cb: (data: unknown) => void) {
+        getAudio: function (url: string, cb: (data: string | null) => void) {
             if (!this.ready) {
                 this.queue.push({ type: "audio", url: url, cb: cb });
                 return;

@@ -630,7 +630,7 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
  *   - a reader breaks on the precise type: realmode (server-search.js returns it from a void callback),
  *     proLicenceUID, previousnickname, commandMsg, otherMsg (null where a string is passed on),
  *     temporaryRecordedProtocol (an index that may be null), _lmConfigPopupQueue (closures over its
- *     shift()), _lmRewardPresentation (a label no entry has),
+ *     shift()),
  *     the leagues responses (_leagueCurrentUserIdentity, currentLeaguesResponse, lastLeaguesResponse,
  *     lastWeekLeaguesResponse, _captureLeagueCurrentUserIdentity, _resolveOfficialLeaguePrizeData,
  *     renderLeaguesContent, _renderLastWeekContent: each writer has its own shape), LMDirector
@@ -641,7 +641,7 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
  *     agarversionDestinations (skins/skinrotator-page.ts; deal-utils.js and agar-versions.js index it
  *     by string keys inside callbacks), LMAccessibility, LMAnalytics (developers/tests/probes/probes.d.ts:
  *     the probes call members the modules add after they create the object);
- *   - typed by another area, without the members these readers use: agarApp (LmAgarApp), hotkeysCommand,
+ *   - typed by another area, without the members these readers use: agarApp (LmAgarApp),
  *     toastr, ogarcopythelb, LMSkinResolver (LmSkinResolver);
  *   - the window[name] = globals[name] export loops and the computed names (chat-media.js pic<n>urlimg,
  *     userscripts.js Userscript<n>, panel-toggles.js flags): a typed export needs a code change. */
@@ -980,6 +980,8 @@ interface Window {
     /* modules/economy/rewards.js */
     _lmClaimWasReady?: boolean;
     _lmGetRewardPresentation: (productId: string) => { icon: string; label: string; color: string };
+    /* product id -> its icon, label key (the reward language pack) and colour */
+    _lmRewardPresentation: Record<string, { icon: string; labelKey: string; color: string }>;
     _lmRewardsModuleLoaded?: boolean;
     _lmUpdateClaimLabel: (force: boolean) => void;
     claimAllRewardsAndGifts?: () => void;

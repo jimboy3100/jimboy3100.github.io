@@ -65,6 +65,7 @@ type LmProtoFields = {
     cellId?: number;
     center?: LmProtoFields | null;
     claimGiftsResponseField?: LmProtoSingleUpdate | null;
+    claimable?: LmProtoFields[];
     code?: string;
     configurationChangeField?: LmProtoFields | null;
     consumeRequestsField?: LmProtoFields | null;
