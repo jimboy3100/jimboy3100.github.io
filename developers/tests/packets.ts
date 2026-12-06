@@ -500,8 +500,8 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
 /* ARCH-A7a: the Expanding Land admin notice (250) and command reply (251) go out as uiNotice: same kind, escaped text, title */
 {
     const shown: string[] = [], type0 = h.serverType;
-    const tst = ctx.toastr!;
-    for (const k of ['info', 'error', 'warning', 'success'] as const) tst[k] = (t: string, title?: string) => shown.push(k + '|' + t + '|' + title);
+    const toast = (k: LmTestToastKind) => (t: string, title?: string): void => { shown.push(k + '|' + t + '|' + title); };
+    ctx.toastr = { info: toast('info'), error: toast('error'), warning: toast('warning'), success: toast('success') };
     const msg = (op: number, kind: number, t: string): DataView => pkt([op, kind, ...Buffer.from(t, 'utf8'), 0]);
     h.serverType = 'expandingland';
     check('250 EL notice kinds 0/1/2: info, warning, error, escaped, adminNotice title', () => (shown.length = 0,
