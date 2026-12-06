@@ -20,7 +20,6 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
-import fs = require('fs');
 import path = require('path');
 import cp = require('child_process');
 const { execFileSync } = cp;
@@ -712,7 +711,7 @@ fuzz('sigmally', S, sig, sigSeq, 'Sigmally');
 }
 
 /* ---- cost on valid dense packets ---- */
-function bench<Spec>(proto: string, mk: () => { setup: Uint8Array; dense: Uint8Array; n: number }, label: string): void {
+function bench(proto: string, mk: () => { setup: Uint8Array; dense: Uint8Array; n: number }, label: string): void {
     const pk = mk();
     const prepare = (impl: ParserImpl): ParserWorld => { const w = world(impl, false); run(w, proto, pk.setup); return w; };
     const wo = prepare(OLD), wn = prepare(NEW);

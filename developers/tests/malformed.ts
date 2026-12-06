@@ -22,7 +22,6 @@
  * node developers/tests/malformed.js [ogario.v4.js] [--old old-ogario.v4.js] (--old: also time
  * the valid packets with that version) */
 'use strict';
-import fs = require('fs');
 import vm = require('vm');
 import path = require('path');
 import crypto = require('crypto');

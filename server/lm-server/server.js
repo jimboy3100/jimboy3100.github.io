@@ -44,7 +44,6 @@ const HTTP_PORT = 63052;
 const DB_PATH = path.join(__dirname, 'lm.db');
 const PING_INTERVAL_MS = 30000;
 const PLAYER_STALE_MS = 60000; // remove players not seen for 60s
-const MAX_BODY_SIZE = 1 * 1024 * 1024; // 1MB
 const RATE_LIMIT_WINDOW_MS = 600000; // 10 minutes
 const RATE_LIMIT_MAX = 60;
 // /stats and /history return names, agar.io IDs and IP history: only for the
@@ -1627,7 +1626,7 @@ const updateHistoryTransaction = db.transaction((info, data, sid, clientIP, coun
     }
     return info;
 });
-function handleSearch(ws, msg) {
+function handleSearch(ws, _msg) {
     if (!relayCanSend(ws))
         return;
     try {

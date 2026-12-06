@@ -13,7 +13,6 @@
  * Usage: node developers/tests/gridclear.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
-import path = require('path');
 import v8 = require('v8');
 import vm = require('vm');
 import benchDense = require('./bench-dense');

@@ -2100,8 +2100,8 @@ function fmLookProvenance(mode) {
     const team = fmLookProvenance('team');
     check('FM-C01 provenance team colour look: given by name on purpose, not split', !team.counts.mbLookApart && team.q1Look === team.q2Look, JSON.stringify(team));
     const conv = fmLookProvenance('converge');
-    const bCol = conv.q2.filter((x, i) => i % 2 === 1);
-    check('FM-C01 provenance convergence: two looks of one player shown apart meet once (reported once); B changes colour once to the older look and never back; A and C unchanged', conv.counts.mbLookConverged === 1 && changes(bCol) === 1 && bCol[bCol.length - 1] === '#aa0001' && conv.q2.filter((x, i) => i % 2 === 0).every((x) => x === '#aa0001') &&
+    const bCol = conv.q2.filter((_x, i) => i % 2 === 1);
+    check('FM-C01 provenance convergence: two looks of one player shown apart meet once (reported once); B changes colour once to the older look and never back; A and C unchanged', conv.counts.mbLookConverged === 1 && changes(bCol) === 1 && bCol[bCol.length - 1] === '#aa0001' && conv.q2.filter((_x, i) => i % 2 === 0).every((x) => x === '#aa0001') &&
         conv.q1.every((x) => x === '#aa0001') && !conv.counts.mbLookApart, JSON.stringify(conv));
 }
 function fmT13(K, mode, looks) {

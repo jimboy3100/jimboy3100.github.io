@@ -2,9 +2,7 @@
  * Loads ogario/modules/replaystudio.js without a page (only its pure helpers run).
  * node developers/tests/replaystudio.js */
 import sourcePaths = require('./lib/source-paths');
-import fs = require('fs');
 import vm = require('vm');
-import path = require('path');
 import i18n = require('./lib/i18n-env');
 /* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
 import hostHelpersMod = require('./lib/host-helpers');

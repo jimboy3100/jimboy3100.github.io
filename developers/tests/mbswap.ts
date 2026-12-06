@@ -12,7 +12,6 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import testHelpers = require('./lib/test-helpers');
-import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 /* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */

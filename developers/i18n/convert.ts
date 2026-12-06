@@ -16,7 +16,6 @@
  * Running it again overwrites those four files: do not run it after translations were merged.
  */
 'use strict';
-import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 import cp = require('child_process');

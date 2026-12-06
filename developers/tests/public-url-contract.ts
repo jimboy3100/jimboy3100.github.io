@@ -1726,7 +1726,7 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
             // Storage keeps strings, as a browser's does (String(Date.now()) makes that conversion explicit)
             localStorage: { setItem: (k: string, v: unknown) => { if (opts.denied) throw Error('denied'); store.set(k, String(v)); } },
             MutationObserver: class { constructor(fn: () => void) { hooks.mutation = fn; } observe(_n: unknown, o: unknown): void { trace.push('mutation ' + JSON.stringify(o)); } },
-            LMPublicMedia: { watch: (d: unknown, w: unknown, o: { roots: unknown[]; onSync(s: boolean, v: (n: unknown) => boolean): void }) => { trace.push('watch ' + (d === doc) + ' ' + (o.roots[0] === root.getElementById('Changelog'))); hooks.watch = o; } },
+            LMPublicMedia: { watch: (d: unknown, _w: unknown, o: { roots: unknown[]; onSync(s: boolean, v: (n: unknown) => boolean): void }) => { trace.push('watch ' + (d === doc) + ' ' + (o.roots[0] === root.getElementById('Changelog'))); hooks.watch = o; } },
             LMPublicTheme: { subscribe: (fn: (dark: boolean) => void) => { trace.push('subscribe'); fn(true); }, toggle: () => trace.push('toggle') },
             LMi18n: { apply: (n: MiniEl) => trace.push('apply ' + n.tag), ready: (fn: () => void) => { trace.push('ready'); fn(); }, onChange: () => trace.push('onChange') },
             LMServerStatus: {

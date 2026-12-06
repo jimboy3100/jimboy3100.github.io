@@ -44,13 +44,6 @@ function check(name, ok, info) {
     if (!ok)
         failed++;
 }
-function cut(from, to, what) {
-    const a = src.indexOf(from);
-    const b = src.indexOf(to, a + 1);
-    if (a < 0 || b < 0)
-        throw new Error(what + ' not found in ogario.v4.js');
-    return src.slice(a, b);
-}
 const hist = (a) => {
     const h = {};
     for (const v of a)

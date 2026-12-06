@@ -248,12 +248,6 @@ function check(name: string, ok: boolean, info?: unknown): void {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (info === undefined ? '' : '  [' + String(info) + ']'));
     if (!ok) failed++;
 }
-function cut(from: string, to: string, what: string): string {
-    const a = src.indexOf(from);
-    const b = src.indexOf(to, a + 1);
-    if (a < 0 || b < 0) throw new Error(what + ' not found in ogario.v4.js');
-    return src.slice(a, b);
-}
 const hist = (a: number[]): string => {
     const h: Record<number, number> = {};
     for (const v of a) h[v] = (h[v] || 0) + 1;

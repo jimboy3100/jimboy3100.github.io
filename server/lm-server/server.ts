@@ -222,7 +222,6 @@ const HTTP_PORT = 63052;
 const DB_PATH = path.join(__dirname, 'lm.db');
 const PING_INTERVAL_MS = 30000;
 const PLAYER_STALE_MS = 60000;  // remove players not seen for 60s
-const MAX_BODY_SIZE = 1 * 1024 * 1024;  // 1MB
 const RATE_LIMIT_WINDOW_MS = 600000;  // 10 minutes
 const RATE_LIMIT_MAX = 60;
 
@@ -1728,7 +1727,7 @@ const updateHistoryTransaction = db.transaction((info: ClientInfo, data: UpdateD
     return info;
 });
 
-function handleSearch(ws: RelaySocket, msg: Json): void {
+function handleSearch(ws: RelaySocket, _msg: Json): void {
   if (!relayCanSend(ws)) return;
   try {
     // The original SNEZ sends ALL players back — the client filters locally

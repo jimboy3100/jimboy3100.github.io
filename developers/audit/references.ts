@@ -35,7 +35,6 @@ interface RefConfig {
     ownRepo: string;
     pu: PublicUrlsConfig;
 }
-type ResolveStatus = 'ok' | 'dir' | 'case' | 'missing';
 type ResolveResult =
     | { status: 'ok'; path: string }
     | { status: 'dir'; path: string }

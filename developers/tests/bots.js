@@ -1154,7 +1154,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         const sb = {
             window: w, DataView, Uint8Array, WebSocket: { OPEN: 1, CONNECTING: 0 },
             document: { getElementById: getEl },
-            toastr: { info: (m) => toasts.push(['info', m]), warning: (m, t, o) => toasts.push(['warning', m, o]) },
+            toastr: { info: (m) => toasts.push(['info', m]), warning: (m, _t, o) => toasts.push(['warning', m, o]) },
             $: (sel) => ({ html: (v) => { html[sel] = v; } }),
             _lmG1set(e, k) { if (e) {
                 e.i18n = k;
@@ -1685,7 +1685,6 @@ for (const file of ['server.js', 'server-fast.js']) {
     {
         const out0 = console.log;
         const M = servers['server.js'];
-        const S = 14142.135623730952;
         const P = { cx: -3010.5, cy: 2200.25, w: 14098.493, h: 14072.8 }; // the player's map
         const Q = { cx: 4500.75, cy: -1250.5, w: 14189.596, h: 14198.1 }; // a bot's map
         const ubP = borderCase(true, P.cx - P.w / 2, P.cy - P.h / 2, P.cx + P.w / 2, P.cy + P.h / 2, { startedBots: true, isAlive: true });

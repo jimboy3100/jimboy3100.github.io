@@ -29,7 +29,6 @@
     /* the radial pair stays; the Capture / Screenshot window hotkeys were deleted (owner, commit 272832369) */
     const HK = ['hk-radialMenu', 'hk-radialEditor'];
     const sdRec = LM_SETTINGS_DEFAULTS;
-    const tdRec = LM_THEME_DEFAULTS;
     try {
         need('options off by default', LM_SETTINGS_DEFAULTS.a11yTextScale === 1 && LM_SETTINGS_DEFAULTS.a11yHudTextScale === 1 && LM_THEME_DEFAULTS.gameBrightness === 100 && LM_THEME_DEFAULTS.gameSaturation === 100);
         /* the sector symbol is removed */

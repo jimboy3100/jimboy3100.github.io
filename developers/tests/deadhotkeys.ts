@@ -7,13 +7,10 @@
  * node developers/tests/deadhotkeys.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
-import fs = require('fs');
 import vm = require('vm');
-import path = require('path');
 import mbaction = require('./lib/mbaction');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
-const root = path.join(__dirname, '..', '..');
 const read = (p: string): string => _lmReadSource(p);
 let fail = 0;
 const check = (n: string, c: boolean, extra?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || extra === undefined ? '' : '  ' + JSON.stringify(extra))); if (!c) fail++; };
@@ -112,7 +109,7 @@ gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") 
 
 /* the public relay is the only one: connect() opens it, whatever an old page state says */
 {
-  const a = v4.indexOf('        connect() {\n'), b = v4.indexOf('\n        Socket3connect(srv) {', a);
+  const a = v4.indexOf('        connect() {\n'), b = v4.indexOf('\n        Socket3connect(', a);
   const opened: string[] = [];
   class WS {
     static CONNECTING = 0;

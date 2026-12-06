@@ -489,9 +489,9 @@ function make(present: { perfectScrollbar?: boolean; toastr?: boolean; Switchery
       get: (o: Obj) => o.st || 'idle',
       set: (o: Obj, s: string, why: string) => { o.st = s; o.why = why; sets.push(o.n + ':' + s); },
       counter: 'illegalConnTransitions',
-      pair: (o: Obj, from: string, to: string) => from + ' > ' + to,
+      pair: (_o: Obj, from: string, to: string) => from + ' > ' + to,
       illegal: (o: Obj, pair: string) => { illegal.push(o.n + ' ' + pair); },
-      warn: (o: Obj, pair: string, why: string, applied: boolean) => 'conn ' + pair + ' (' + why + ') ' + (applied ? 'applied' : 'refused')
+      warn: (_o: Obj, pair: string, why: string, applied: boolean) => 'conn ' + pair + ' (' + why + ') ' + (applied ? 'applied' : 'refused')
     }, extra);
     const conn = makeTable('conn', rows, base({ sameRows: true, lenient: () => lenient }));
     const a1: Obj = { n: 1 }, a2: Obj = { n: 2 };

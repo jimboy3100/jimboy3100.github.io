@@ -475,9 +475,9 @@ function make(present) {
             get: (o) => o.st || 'idle',
             set: (o, s, why) => { o.st = s; o.why = why; sets.push(o.n + ':' + s); },
             counter: 'illegalConnTransitions',
-            pair: (o, from, to) => from + ' > ' + to,
+            pair: (_o, from, to) => from + ' > ' + to,
             illegal: (o, pair) => { illegal.push(o.n + ' ' + pair); },
-            warn: (o, pair, why, applied) => 'conn ' + pair + ' (' + why + ') ' + (applied ? 'applied' : 'refused')
+            warn: (_o, pair, why, applied) => 'conn ' + pair + ' (' + why + ') ' + (applied ? 'applied' : 'refused')
         }, extra);
         const conn = makeTable('conn', rows, base({ sameRows: true, lenient: () => lenient }));
         const a1 = { n: 1 }, a2 = { n: 2 };

@@ -10,10 +10,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
-const path = require("path");
 const mbaction = require("./lib/mbaction");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
-const root = path.join(__dirname, '..', '..');
 const read = (p) => _lmReadSource(p);
 let fail = 0;
 const check = (n, c, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || extra === undefined ? '' : '  ' + JSON.stringify(extra))); if (!c)
@@ -103,7 +101,7 @@ gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") 
 }
 /* the public relay is the only one: connect() opens it, whatever an old page state says */
 {
-    const a = v4.indexOf('        connect() {\n'), b = v4.indexOf('\n        Socket3connect(srv) {', a);
+    const a = v4.indexOf('        connect() {\n'), b = v4.indexOf('\n        Socket3connect(', a);
     const opened = [];
     class WS {
         constructor(url) {

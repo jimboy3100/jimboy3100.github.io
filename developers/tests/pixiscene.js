@@ -5961,7 +5961,7 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
         P.textPool.addChildAt(anchor, 0);
         P.textPool._lmPxN = 1;
         const origTailInsert = D._lmPixiLiveTailInsert;
-        D._lmPixiLiveTailInsert = (_t, ns, cfg) => { cfg(); return 'committed'; };
+        D._lmPixiLiveTailInsert = (_t, _ns, cfg) => { cfg(); return 'committed'; };
         const zoomGlowOk = D._lmPixiLivePictureCommit(zoomTarget, { kind: 'nick', img: picRef, x: 0, y: 0, w: 300, h: 300, sourceW: 150, sourceH: 150, revision: 1, sourceURL: picRef.src, state: zoomState });
         D._lmPixiLiveTailInsert = origTailInsert;
         /* B39-C.1: a pooled FX sprite still attached to another owner is refused before any reservation */

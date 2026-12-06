@@ -1762,7 +1762,7 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
                 constructor(fn) { hooks.mutation = fn; }
                 observe(_n, o) { trace.push('mutation ' + JSON.stringify(o)); }
             },
-            LMPublicMedia: { watch: (d, w, o) => { trace.push('watch ' + (d === doc) + ' ' + (o.roots[0] === root.getElementById('Changelog'))); hooks.watch = o; } },
+            LMPublicMedia: { watch: (d, _w, o) => { trace.push('watch ' + (d === doc) + ' ' + (o.roots[0] === root.getElementById('Changelog'))); hooks.watch = o; } },
             LMPublicTheme: { subscribe: (fn) => { trace.push('subscribe'); fn(true); }, toggle: () => trace.push('toggle') },
             LMi18n: { apply: (n) => trace.push('apply ' + n.tag), ready: (fn) => { trace.push('ready'); fn(); }, onChange: () => trace.push('onChange') },
             LMServerStatus: {

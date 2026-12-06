@@ -1,5 +1,5 @@
 /* Shortcut bar rows above the minimap (LMexpress.js, legacy, kept as they were)
- * node developers/tests/shortcutrows.js [LMexpress.js] [ogario.v4.js] */
+ * node developers/tests/shortcutrows.js [LMexpress.js (no longer read)] [ogario.v4.js] */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
@@ -8,7 +8,6 @@ import vm = require('vm');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const root = path.join(__dirname, '..', '..');
-const src = _lmReadSource(process.argv[2] || _lmResolvePath('LMexpress/' + ('LMexpress.js'))).replace(/\r\n/g, '\n');
 const og = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name: string, ok: unknown, info?: unknown): void => {

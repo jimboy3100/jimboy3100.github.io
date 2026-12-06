@@ -7,7 +7,6 @@
  * (advance(ms) runs the timers and a frame every 16 ms). Nothing is sent anywhere.
  * const W = require('./lib/mbaction.js').world(); W.state({ main: 'dead', unit: 'alive', focus: 2 }); */
 'use strict';
-import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 import sourcePaths = require('./source-paths');
