@@ -482,11 +482,11 @@ async function rebuildAfter(root: string, what: string): Promise<number> {
     const scope = base ? ['--changed', base] : [];
     console.log(what + ': building the generated outputs from the merged TypeScript sources' + (base ? ' (sources changed since ' + base + ')' : ''));
     const warnings: string[] = [];
-    let rewritten = 0;
+    const rewritten = new Set<string>();
     for (const [name, script] of [['Node', 'developers/tools/build-node-typescript.js'], ['classic', 'developers/tools/build-typescript.js']]) {
         if (!fs.existsSync(path.join(root, script))) continue;
         const r = await runNode(root, [path.join(root, script), '--write', ...scope]);
-        rewritten += (r.out.match(/^generated: /gm) || []).length;
+        for (const m of r.out.matchAll(/^generated: (.+)$/gm)) rewritten.add((m[1] || '').trim());
         const last = r.out.trim().split('\n').slice(-1)[0] || '';
         if (r.status === 0) console.log('ok   ' + name + ' build (' + r.ms + ' ms): ' + last);
         else warnings.push(name + ' build failed, its outputs are stale (' + r.out.trim().split('\n').slice(-6).join(' | ') + '); fix the sources, then run node ' + script + ' --write');
@@ -499,7 +499,7 @@ async function rebuildAfter(root: string, what: string): Promise<number> {
         } else console.log('ok   generated.js --base ' + (base || 'HEAD') + ' (' + g.ms + ' ms)');
     }
     for (const w of warnings) console.log('WARN ' + w);
-    if (rewritten) console.log(what + ': ' + rewritten + ' generated file(s) rewritten from the merged sources; review and commit them');
+    if (rewritten.size) console.log(what + ': ' + rewritten.size + ' generated file(s) rewritten from the merged sources; review and commit them');
     console.log(what + ' build ' + (warnings.length ? 'left ' + warnings.length + ' warning(s); generated.js fails until they are fixed' : 'ok') + ' (' + (Date.now() - t0) + ' ms)');
     return 0;
 }
