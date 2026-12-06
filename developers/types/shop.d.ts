@@ -741,10 +741,6 @@ interface Window {
     tempModeratorSkin: string;
     /* shop/shopscript.js */
     _lmShopUnbindLazy: () => void;
-    /* engine/core/account/user-settings.js, modules/shop/skin-equip.js */
-    serverEquippedSkinId: string;
-    /* engine/core/world/proto-economy.js, modules/shop/shop-deals-grid.js */
-    _adRewardTimeout?: ReturnType<typeof setTimeout> | null;
     /* modules/shop/shop-auth-state.js, modules/shop/shop-modal.js */
     _shopLoginCheckInterval?: ReturnType<typeof setInterval> | null;
     /* modules/shop/shop-balance.js, modules/shop/shop-deals-grid.js */

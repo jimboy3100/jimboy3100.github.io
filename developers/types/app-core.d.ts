@@ -400,7 +400,7 @@ declare var tcm2: { f?: { override?: () => void; restore?: () => void } } | unde
 /* ---- TYPE-W2: the window names engine/core/app, engine/core/account and engine/core/economy read or
  * write, each with the file that writes it ---- */
 /* economy/boosts.js: a running boost by product id (expiresAt: ms) */
-interface LmActiveBoost { expiresAt: number; [field: string]: unknown }
+interface LmActiveBoost { productId?: string; type?: string | null; expiresAt: number; [field: string]: unknown }
 /* app/app-skins.js: the download queue all skin loads share */
 interface LmSkinLoadQueue {
     queue: LmSkinLoadTask[];

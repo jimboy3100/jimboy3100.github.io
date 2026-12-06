@@ -172,26 +172,26 @@ interface Window {
     /* proto-account.js: logged in on the realm (agar-auth.js, master-client.js clear it) */
     loggedIn?: boolean;
     /* proto-account.js: the account's VIP subscription (agar-auth.js deletes it) */
-    _lmHasVIPSubscription?: boolean | null | undefined;
+    _lmHasVIPSubscription?: boolean | undefined;
     /* proto-account.js: the login response came, when, with leagues info, from the official servers */
     _lw_protobuf102Received?: boolean;
     _lmLoginResponseAt?: number;
     _lmLoginHasLeaguesInfo?: boolean | undefined;
     _wasLoggedInOfficial?: boolean;
     /* proto-account.js: the league responses (config-economy.js and leagues-modal.js store theirs too) and the pass */
-    lastLeaguesResponse?: LmLeagueResponse | LmLeaguesInfoDetail | null;
-    lastWeekLeaguesResponse?: LmLeagueResponse | LmLeaguesInfoDetail | null;
-    lastLeaguesPassUpdate?: LmProtoFields | null;
-    _friendListData?: LmFriendListData | null;
+    lastLeaguesResponse: LmLeaguesInfoDetail | null;
+    lastWeekLeaguesResponse: LmLeaguesInfoDetail | null;
+    lastLeaguesPassUpdate: LmProtoFields | null;
+    _friendListData: LmFriendListData | null;
     /* proto-account.js: the last server disconnect (#80 C4), read by master.onDisconnect */
     _lmLastDisconnect?: LmLastDisconnect | null;
     /* proto-account.js / packet-dispatcher.js: the agar.io config version path ('v15/<id>/') */
-    agarversion?: string;
+    agarversion: string;
     /* economy-handlers.js and proto-account.js: the timed events and their timers */
     _lmTimedEventState: Record<string, LmTimedEventEntry>;
-    hourlyBonusFinalTimer?: number;
-    coinsTimer?: number | null;
-    dailyQuestTimer?: number | null;
+    hourlyBonusFinalTimer: number;
+    coinsTimer: number | null;
+    dailyQuestTimer: number | null;
     /* proto-economy.js: the potions not ready (by slot), the video ad reward token and its timeout */
     _lmPotionNotReady?: Record<string, number>;
     videoAdRewardToken?: string;

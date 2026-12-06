@@ -840,8 +840,6 @@ interface LmBotBuffers {
     ghostRef(cells: ReadonlyArray<{ rawX?: number; rawY?: number; mass: number }>, offsetX: number, offsetY: number, scaleX?: number, scaleY?: number): ArrayBuffer;
     captchabots(x: number): ArrayBuffer;
 }
-/* economy/boosts.js window._lmActiveBoosts: product id -> its running boost (server state) */
-interface LmActiveBoost { productId?: string; type?: string | null; expiresAt?: number; [field: string]: unknown; }
 /* world/economy-handlers.js window._lmTimedEventState: event id -> its timer (raw: the server's event) */
 interface LmTimedEventState { eventId: string; nextAvailableInSeconds: number; receivedAt: number; readyAt: number; raw: unknown; }
 /* stats/history-badges.js window._lmServerMatchHistory: the account's games the server keeps (type 1081) */
@@ -1244,41 +1242,10 @@ interface Window {
         hex: string;
         css: string;
     };
-    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js */
-    _lastAllTimeScore: number;
-    /* engine/core/account/user-settings.js, engine/core/agar-config/agar-actions.js */
-    _lmSkinEquipId: string | null;
-    _lmSkinEquipTime: number;
-    /* engine/core/agar-config/agar-actions.js, engine/core/boot/runtime-globals.js */
-    autoRandomPotion: number;
-    /* engine/core/agar-config/agar-actions.js, engine/core/ui/gui-context-chat.js */
-    anualTop: number;
-    /* engine/core/agar-config/agar-actions.js, engine/core/ui/team-panels.js */
-    socket3Opened?: boolean;
-    /* engine/core/agar-config/agar-actions.js, engine/core/world/proto-account.js */
-    agarversion: string;
     /* engine/core/agar-config/agar-actions.js, engine/core/world/proto-economy.js */
     _lmBoostPending?: Record<string, number>;
     /* engine/core/agar-config/agar-actions.js, engine/master/master-config.js */
     getLatestID: string | null;
-    /* engine/core/agar-config/agar-auth.js, engine/core/app/app-skin-upload.js */
-    _leaguesRequestType: number;
-    /* engine/core/agar-config/agar-auth.js, engine/core/economy/boosts.js */
-    _lmActiveBoosts: Record<string, LmActiveBoost>;
-    _lmBoostTicker: number | null;
-    /* engine/core/agar-config/agar-auth.js, engine/core/economy/quests.js */
-    _lmActiveQuests: LmActiveQuest[];
-    _lmQuestTicker: number | null;
-    /* engine/core/agar-config/agar-auth.js, engine/core/rooms/private-rooms.js */
-    _lmLeaguesResetAt: number;
-    /* engine/core/agar-config/agar-auth.js, engine/core/world/economy-handlers.js */
-    dailyQuestTimer: number | null;
-    /* engine/core/agar-config/agar-auth.js, engine/core/world/proto-account.js */
-    _lmLoginHasLeaguesInfo?: boolean | undefined;
-    _lw_protobuf102Received?: boolean;
-    lastLeaguesPassUpdate: LmProtoFields | null;
-    /* engine/core/agar-config/agar-auth.js, engine/core/world/ws-client.js */
-    _isChangingToPrivateServer?: boolean;
     /* engine/core/agar-config/agar-auth.js, engine/master/master-client.js */
     _lwReconnecting?: boolean;
     /* engine/core/agar-config/agar-auth.js, modules/boot/init.js */
@@ -1286,62 +1253,16 @@ interface Window {
     /* engine/core/agar-config/agar-identity.js, modules/shop/shop-auth-state.js */
     checkUserLoggedIn: () => boolean;
     checkUserUID: () => boolean;
-    /* engine/anti.js, engine/core/agar-config/agar-actions.js, engine/core/boot/core-init.js */
-    lastejected?: boolean;
-    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js,
-     * engine/core/agar-config/agar-identity.js */
-    agarioProfileName: string;
-    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js,
-     * engine/core/boot/runtime-globals.js */
-    LMscore: number;
-    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js,
-     * engine/core/world/packet-dispatcher.js */
-    agarioID: string;
-    googlePic: string;
     /* engine/core/agar-config/agar-actions.js, engine/core/agar-config/config-economy.js,
      * engine/core/agar-config/config-index.js */
     _agarConfigIndex: LmAgarConfigIndex | null;
-    /* engine/core/agar-config/agar-actions.js, engine/core/app/app-skin-upload.js,
-     * engine/core/world/proto-economy.js */
-    _userInitiatedPotionOpen?: boolean;
-    /* engine/core/agar-config/agar-actions.js, engine/core/app/app-skin-upload.js,
-     * engine/core/world/proto-skins.js */
-    _lmSkinCreatePending: { createdAt: number; skinName: string; timeoutId: number | null } | null;
-    /* engine/core/agar-config/agar-actions.js, engine/core/app/app-visual-controls.js,
-     * engine/core/ui/gui-context-chat.js */
-    preSetanimateSkincheck: number;
-    /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/agar-identity.js,
-     * engine/core/world/proto-account.js */
-    agarioEncodedUID: string;
-    agarioUID: string;
-    /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/config-evaluators.js,
-     * engine/core/world/proto-account.js */
-    _lmHasVIPSubscription?: boolean | undefined;
-    /* engine/core/agar-config/agar-auth.js, engine/core/world/economy-handlers.js,
-     * engine/core/world/proto-account.js */
-    _lmTimedEventState: Record<string, LmTimedEventState>;
-    coinsTimer: number | null;
-    hourlyBonusFinalTimer: number;
-    /* engine/core/agar-config/agar-auth.js, engine/core/world/proto-account.js, modules/social/friends.js */
-    _friendListData: { friends: LmProtoFields[]; totalOnline: number; } | null;
     /* engine/core/agar-config/agar-auth.js, modules/shop/shop-loader.js, modules/shop/shop-modal.js */
     _pendingShopTab: string | null;
     /* engine/core/agar-config/agar-auth.js, modules/shop/shop-modal.js, modules/shop/shop-uploader.js */
     _lmSkinEncodeJobId?: number;
-    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js,
-     * engine/core/world/packet-dispatcher.js, engine/core/world/ws-client.js */
-    expandingLandUID: string;
     /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/config-economy.js,
      * engine/core/world/ws-client.js, modules/leagues/leagues-modal.js */
     currentLeaguesResponse: LmLeaguesInfoDetail | null;
-    /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/config-economy.js,
-     * engine/core/world/proto-account.js, engine/core/world/ws-client.js, modules/leagues/leagues-modal.js */
-    lastLeaguesResponse: LmLeaguesInfoDetail | null;
-    lastWeekLeaguesResponse: LmLeaguesInfoDetail | null;
-    /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/agar-identity.js,
-     * engine/core/world/proto-account.js, engine/master/master-client.js, engine/master/master-config.js,
-     * engine/master/master-oauth.js */
-    loggedIn?: boolean;
     /* no writer in the program: the legacy leagues parser of agar.io's page (config-economy.js,
      * leagues/leagues-modal.js read it) */
     RecordPlayers?: LmGcField[];
