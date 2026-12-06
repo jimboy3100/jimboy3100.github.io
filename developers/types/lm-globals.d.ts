@@ -285,6 +285,14 @@ interface LmIdentity {
     agarioID: string;
     agarioProfileName: string;
     expandingLandUID: string;
+    /* STATE-9b: the LM score, the account's level, XP and the XP of the next level (undefined until the
+     * account's first level), the this-week leagues response and the friend list */
+    LMscore: number;
+    agarioLEVEL: number | undefined;
+    agarioXP: number | undefined;
+    agarioNextXP: number | undefined;
+    lastLeaguesResponse: LmLeaguesInfoDetail | null;
+    _friendListData: LmFriendListData | null;
 }
 type LmIdentityCells = { readonly [K in keyof LmIdentity]: LmStateCell<LmIdentity[K]> };
 /* lmStateTable (engine/core/boot/lib-guard.js, STATE-2): the transition writer of a state S kept on

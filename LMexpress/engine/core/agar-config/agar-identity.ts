@@ -12,9 +12,15 @@
  * and undefined meaning '' (false for loggedIn); a value of another type is refused by the cell
  * (counted in stateCellRefused, warned once). Installed when this file loads, adopting what window
  * already holds; without lmStateCell (a test that runs this file alone) it writes the window names as
- * before. A classic script's top-level function: window.lmIdentitySet. */
+ * before. A classic script's top-level function: window.lmIdentitySet.
+ * STATE-9b: it also owns the account's LMscore, agarioLEVEL, agarioXP, agarioNextXP (applied in this
+ * order after loggedIn, so a level/XP/next XP triple is one call; a number that is not finite and
+ * >= 0 is refused; the three stay undefined until the account's first level, as before), and the
+ * this-week leagues response lastLeaguesResponse and the friend list _friendListData (an object or
+ * null). For these, null and undefined written on window mean 0 (LMscore) or null (the objects). */
 function lmIdentitySet(partial: Partial<LmIdentity>, why: string): Array<keyof LmIdentity> {
-    var keys: Array<keyof LmIdentity> = ['agarioUID', 'agarioEncodedUID', 'agarioID', 'agarioProfileName', 'expandingLandUID', 'loggedIn'];
+    var keys: Array<keyof LmIdentity> = ['agarioUID', 'agarioEncodedUID', 'agarioID', 'agarioProfileName', 'expandingLandUID', 'loggedIn',
+        'LMscore', 'agarioLEVEL', 'agarioXP', 'agarioNextXP', 'lastLeaguesResponse', '_friendListData'];
     var changed: Array<keyof LmIdentity> = [];
     for (var i = 0; partial && i < keys.length; i++) {
         if (lmIdentitySet.one(keys[i], partial, why)) changed.push(keys[i]);
@@ -49,13 +55,22 @@ lmIdentitySet.store = (function (): LmIdentityCells | null {
     var w = window;
     function isText(v: string) { return typeof v === 'string'; }
     function text(v: unknown): string { return typeof v === 'string' ? v : ''; }
+    function isCount(v: number | undefined) { return typeof v === 'number' && isFinite(v) && v >= 0; }
+    function count(v: unknown): number | undefined { return typeof v === 'number' && isFinite(v) && v >= 0 ? v : undefined; }
+    function isObj(v: object | null) { return typeof v === 'object'; }
     var cells: LmIdentityCells = {
         loggedIn: lmStateCell('identity.loggedIn', w.loggedIn === true, { validate: function (v: boolean) { return typeof v === 'boolean'; } }),
         agarioUID: lmStateCell('identity.agarioUID', text(w.agarioUID), { validate: isText }),
         agarioEncodedUID: lmStateCell('identity.agarioEncodedUID', text(w.agarioEncodedUID), { validate: isText }),
         agarioID: lmStateCell('identity.agarioID', text(w.agarioID), { validate: isText }),
         agarioProfileName: lmStateCell('identity.agarioProfileName', text(w.agarioProfileName), { validate: isText }),
-        expandingLandUID: lmStateCell('identity.expandingLandUID', text(w.expandingLandUID), { validate: isText })
+        expandingLandUID: lmStateCell('identity.expandingLandUID', text(w.expandingLandUID), { validate: isText }),
+        LMscore: lmStateCell('identity.LMscore', count(w.LMscore) || 0, { validate: isCount }),
+        agarioLEVEL: lmStateCell('identity.agarioLEVEL', count(w.agarioLEVEL), { validate: isCount }),
+        agarioXP: lmStateCell('identity.agarioXP', count(w.agarioXP), { validate: isCount }),
+        agarioNextXP: lmStateCell('identity.agarioNextXP', count(w.agarioNextXP), { validate: isCount }),
+        lastLeaguesResponse: lmStateCell('identity.lastLeaguesResponse', w.lastLeaguesResponse || null, { validate: isObj }),
+        _friendListData: lmStateCell('identity._friendListData', w._friendListData || null, { validate: isObj })
     };
     lmIdentitySet.accessor('loggedIn', cells.loggedIn, false);
     lmIdentitySet.accessor('agarioUID', cells.agarioUID, '');
@@ -63,6 +78,12 @@ lmIdentitySet.store = (function (): LmIdentityCells | null {
     lmIdentitySet.accessor('agarioID', cells.agarioID, '');
     lmIdentitySet.accessor('agarioProfileName', cells.agarioProfileName, '');
     lmIdentitySet.accessor('expandingLandUID', cells.expandingLandUID, '');
+    lmIdentitySet.accessor('LMscore', cells.LMscore, 0);
+    lmIdentitySet.accessor('agarioLEVEL', cells.agarioLEVEL, undefined);
+    lmIdentitySet.accessor('agarioXP', cells.agarioXP, undefined);
+    lmIdentitySet.accessor('agarioNextXP', cells.agarioNextXP, undefined);
+    lmIdentitySet.accessor('lastLeaguesResponse', cells.lastLeaguesResponse, null);
+    lmIdentitySet.accessor('_friendListData', cells._friendListData, null);
     return cells;
 })();
 (function installOfficialAgarIdentityCapture() {
