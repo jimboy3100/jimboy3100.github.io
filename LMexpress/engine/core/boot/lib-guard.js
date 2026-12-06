@@ -652,4 +652,59 @@ window._lmMergeDescriptors = function (target, source) {
     Object.defineProperties(target, Object.getOwnPropertyDescriptors(source));
     return target;
 };
+/* lmSpects: the one owner of window.spects, the spect.js connections (multibox units, Full Map
+ * tiles, the in-game spectator) (centralized-state STATE-12). The array is made below, by the first
+ * core module, and never replaced: every change is in place, so a reference held across a flush or
+ * a reconcile (var spects of spect.js and mb-players.js, a script's) stays the live list. Each method
+ * reads window.spects when it is called. add: appends a connection not in it yet; remove: takes one
+ * out; retain: keeps the entries pred accepts and drops the nulls (pred runs once for each entry of
+ * a copy taken first, so a connection a close inside pred adds stays and one it removes stays
+ * removed; a pred that throws keeps its entry, the list is still compacted and the error goes on);
+ * clear: empties it. lastWhy: the reason of the last retain or clear. window.lmSpects. */
+var lmSpects = window.lmSpects = {
+    lastWhy: '',
+    add(s) {
+        var a = window.spects;
+        if (!s || a.indexOf(s) !== -1)
+            return false;
+        a.push(s);
+        return true;
+    },
+    remove(s) {
+        var a = window.spects;
+        for (var i = 0; s && i < a.length; i++) {
+            if (a[i] === s) {
+                a.splice(i, 1);
+                return true;
+            }
+        }
+        return false;
+    },
+    retain(pred, why) {
+        var a = window.spects, snap = a.slice(), drop = [], i, n = 0, s;
+        lmSpects.lastWhy = why;
+        try {
+            for (i = 0; i < snap.length; i++) {
+                s = snap[i];
+                if (s && !pred(s))
+                    drop.push(s);
+            }
+        }
+        finally {
+            for (i = 0; i < a.length; i++) {
+                s = a[i];
+                if (s && drop.indexOf(s) === -1)
+                    a[n++] = s;
+            }
+            i = a.length - n;
+            a.length = n;
+        }
+        return i;
+    },
+    clear(why) {
+        lmSpects.lastWhy = why;
+        window.spects.length = 0;
+    }
+};
+window.spects = window.spects || [];
 window._lmCore_boot_lib_guard = true;

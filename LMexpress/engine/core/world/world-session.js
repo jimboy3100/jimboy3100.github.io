@@ -324,18 +324,14 @@
                     mbApp._lmMbAskEnd(false);
                 mbApp._lmMbPlain = 0;
             }
-            var sp = window.spects || [], keep = /** @type {LmMbUnit[]} */ ([]), closed = 0, gone = /** @type {LmMbUnit[]} */ ([]);
+            var closed = 0, gone = /** @type {LmMbUnit[]} */ ([]);
             /* the units' lives end here without terminate: lifeEnd when one was the player you
              * steer, or a unit lived and the main player does not (nothing of ours lives after) */
             var lifeEnd = typeof lmMbSteersLiving === 'function' && lmMbSteersLiving();
-            for (var i = 0; i < sp.length; i++) {
-                var s = sp[i];
-                if (!s)
-                    continue;
-                if (!s.player) {
-                    keep.push(s);
-                    continue;
-                }
+            /* the spectators stay; the units leave the same array (lmSpects.retain, STATE-12) */
+            lmSpects.retain((s) => {
+                if (!s.player)
+                    return true;
                 if (lmMbAlive(s) && !this.play)
                     lifeEnd = true;
                 s._lmRemoved = true;
@@ -348,9 +344,8 @@
                 }
                 gone.push(s);
                 closed++;
-            }
-            if (keep.length !== sp.length)
-                window.spects = keep;
+                return false;
+            }, 'mb-stop');
             if (typeof lmMbPlayers !== 'undefined')
                 lmMbPlayers.releaseAll();
             /* lmMbSyncExists: the one writer of multiBoxPlayerExists (no unit is left) */
@@ -391,25 +386,24 @@
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
             var gone = /** @type {LmMbUnit[]} */ ([]);
-            if (window.spects) {
-                /* every connection runs its closing path (socket, timers, generation): one that
-                 * throws left the ones after it open on the old server, still in spects */
-                window.spects.forEach((spect) => {
-                    if (!spect)
-                        return;
-                    if (spect.player) {
-                        spect._lmRemoved = true;
-                        gone.push(spect);
-                    }
-                    try {
-                        spect.closeConnection();
-                    }
-                    catch (e) {
-                        console.error('[SPECT] close of connection ' + spect.number + ' failed:', e);
-                    }
-                });
-                window.spects = [];
-            }
+            /* every connection runs its closing path (socket, timers, generation): one that
+             * throws left the ones after it open on the old server, still in spects. A copy is
+             * walked, and the same array is emptied after (lmSpects.clear, STATE-12) */
+            window.spects.slice().forEach((spect) => {
+                if (!spect)
+                    return;
+                if (spect.player) {
+                    spect._lmRemoved = true;
+                    gone.push(spect);
+                }
+                try {
+                    spect.closeConnection();
+                }
+                catch (e) {
+                    console.error('[SPECT] close of connection ' + spect.number + ' failed:', e);
+                }
+            });
+            lmSpects.clear('flush');
             /* every player slot is free again (the profiles keep their slots, application.mbSlots) */
             if (typeof lmMbPlayers !== 'undefined')
                 lmMbPlayers.releaseAll();

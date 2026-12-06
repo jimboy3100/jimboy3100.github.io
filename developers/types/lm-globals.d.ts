@@ -250,10 +250,21 @@ interface Window {
     lmSetFreeSpectate: (conn: LmFreeSpectateConn | null | undefined, on: boolean) => boolean;
     /* engine/core/boot/lib-guard.js (event-driven EV-6): the one writer of window.autoPlay */
     lmSetAutoPlay: (on: boolean) => boolean;
+    /* engine/core/boot/lib-guard.js (centralized-state STATE-12): the one owner of window.spects */
+    lmSpects: LmSpectsOwner;
     /* engine/core/agar-config/agar-identity.js (centralized-state STATE-9a): the one writer of the account identity */
     lmIdentitySet: (partial: Partial<LmIdentity>, why: string) => Array<keyof LmIdentity>;
     /* vendor/toastr.min.js (absent until it has loaded); the bare name toastr stays any below */
     toastr?: LmToastr;
+}
+/* lmSpects (engine/core/boot/lib-guard.js, STATE-12): every change of window.spects, in place (the
+ * array keeps its identity). add / remove: whether the list changed; retain: how many it dropped */
+interface LmSpectsOwner {
+    lastWhy: string;
+    add(s: Spect): boolean;
+    remove(s: object | null | undefined): boolean;
+    retain(pred: (s: Spect) => boolean, why: string): number;
+    clear(why: string): void;
 }
 /* lmStateCell (engine/core/boot/lib-guard.js): one owned value with its one writer. An event's data
  * carries value and from only when they are plain (LMEvents freezes what it passes) */

@@ -13,9 +13,8 @@
  *     (its own-cell bookkeeping) (ARCH-A11), unit-socket.js (socket lifecycle, buffers, client key),
  *     unit-spawn.js (login and spawn) and unit-send.js (sends, aim, split) (ARCH-A12), merged into
  *     Spect.prototype, then (see the end of this file) mb-login.js, factories.js and fullmap-health.js. */
-if (typeof window.spects === "undefined" || !window.spects) {
-    window.spects = [];
-}
+/* the connections: made by lib-guard.js (the first core module) and changed only through its owner
+ * lmSpects, in place, so this stays the live list */
 var spects = window.spects;
 /** @type {LmSpectIdx} */
 /* The core's indexed-list helpers (lmCellIdx, ogario.v4.js). A cached older core
@@ -82,9 +81,6 @@ var LM_MB_SPAWN_HOLD_MS = 3000;
  * are no death for this long: its cells come back (32 / their records). After it, or at its game
  * over, a world update without own cells is its death again (Spect._lmOwnLost) */
 var LM_MB_RESET_MS = 5000;
-if (!window.spects)
-    window.spects = [];
-spects = window.spects;
 class Spect {
     /** @param {LmSpectOptions} [options] */
     constructor(options) {
@@ -1321,9 +1317,7 @@ class Spect {
                 this.closeConnection();
             }
             finally {
-                var closedIndex = spects.indexOf(this);
-                if (closedIndex !== -1)
-                    spects.splice(closedIndex, 1);
+                lmSpects.remove(this);
                 if (window.multiboxPlayerEnabled === this.number)
                     this._lmFocusTo(0, 'removed');
                 if (typeof lmMbSyncExists === 'function')

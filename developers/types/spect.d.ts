@@ -422,7 +422,7 @@ interface Spect {
     sendPosition(x: number, y: number, hold?: boolean): boolean;
 }
 interface Window {
-    /* multibox/mb-players.js: the spect.js connections (multibox units, Full Map tiles, other spectators) */
+    /* core/boot/lib-guard.js (changed only through lmSpects): the spect.js connections (multibox units, Full Map tiles, other spectators) */
     spects: Spect[];
 }
 /* the page globals engine/spect.js, engine/spect/ and engine/core/spectator write (TYPE-W1) */

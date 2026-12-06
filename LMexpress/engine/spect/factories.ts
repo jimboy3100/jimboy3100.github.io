@@ -45,13 +45,12 @@ function addBox(): Spect | null {
         throw e;
     }
     if (reg) reg._busy = false;
-    spects.push(spect);
+    lmSpects.add(spect);
     if (reg && !reg.attach(spect)) {
         /* a slot or source taken twice: never two units in one */
         spect._lmRemoved = true;
         spect.closeConnection();
-        const i = spects.indexOf(spect);
-        if (i !== -1) spects.splice(i, 1);
+        lmSpects.remove(spect);
         reg.release(/** @type {NonNullable<typeof r>} reserved (reg && !r returned) */ ((r) as NonNullable<typeof r>).slotId, /** @type {NonNullable<typeof r>} */ ((r) as NonNullable<typeof r>).slotEpoch);
         return null;
     }
@@ -99,7 +98,7 @@ if (typeof Spect === 'function') Spect.prototype.rejoin = function (this: Spect)
 /** the in-game spectator */
 function addSpectator() {
     let spect = new Spect();
-    spects.push(spect);
+    lmSpects.add(spect);
 }
 window.addSpectator = addSpectator;
 
@@ -130,6 +129,6 @@ function addFullSpectator(index: number): Spect | null {
      * opened beside open ones (a missing index) is of the same grid */
     if (!spects.some(function (s) { return s && !s.player && s.tile != null && !s.closedByUser; })) Spect._lmGridEpoch++;
     var spect = new Spect({ staticX: t.x, staticY: t.y, tile: t.index });
-    spects.push(spect);
+    lmSpects.add(spect);
     return spect;
 }

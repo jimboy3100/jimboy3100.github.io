@@ -74,31 +74,19 @@
                 window._lmHooks.emit('presenceFeatures', { fullMap: fmOn });
             /* MB-R40 (here and in the close loops below, as flushSpecsData): a close that throws (its
              * socket is closed anyway, Spect.closeConnection) is reported and does not stop the
-             * loop: it skipped the connections after it and the compaction of spects */
-            var sp = window.spects || [], keep = [], units = 0;
-            for (var i = 0; i < sp.length; i++) {
-                var s = sp[i];
-                if (!s)
-                    continue;
+             * loop: it skipped the connections after it and the compaction of spects. The kept
+             * ones stay in the same array (lmSpects.retain, STATE-12) */
+            var units = 0;
+            lmSpects.retain((s) => {
                 if (s.player) {
-                    keep.push(s);
                     units++;
-                    continue;
+                    return true;
                 }
-                if ((s.tile != null ? 'full' : 'ingame') === mode) {
-                    keep.push(s);
-                    continue;
-                }
-                try {
-                    if (typeof s.closeConnection === 'function')
-                        s.closeConnection();
-                }
-                catch (e) {
-                    console.error('[SPECT] close of connection ' + s.number + ' failed:', e);
-                }
-            }
-            if (keep.length !== sp.length)
-                window.spects = keep;
+                if ((s.tile != null ? 'full' : 'ingame') === mode)
+                    return true;
+                _lmSpecClose(s);
+                return false;
+            }, 'spec-mode ' + mode);
             /* no unit left: a stale "a multibox player exists" made the next death spawn one */
             if (typeof lmMbSyncExists === 'function')
                 lmMbSyncExists();
@@ -176,7 +164,7 @@
          * checked only "is any spectator open": one lost tile was never replaced, and with a tile
          * removed (captcha) the grid stayed one short. */
         _lmSpecReconcile() {
-            var mode = window.lmSpecMode, sp = window.spects || [], i, s;
+            var mode = window.lmSpecMode, i;
             if ((mode === 'full' || mode === 'ingame') && !this._lmSpecEligible()) {
                 this._lmSpecSetMode('off');
                 if (mode === 'full' && typeof lmWorldDom === 'function')
@@ -187,25 +175,8 @@
              * somehow survived. A mode switch to 'off' (_lmSpecSetMode) already closes them,
              * but a reconciliation call in mode 'off' should clean up any leak. */
             if (mode !== 'ingame' && mode !== 'full') {
-                if (mode === 'off' || !mode) {
-                    var _offKeep = [];
-                    for (i = 0; i < sp.length; i++) {
-                        s = sp[i];
-                        if (s && !s.player) {
-                            try {
-                                if (typeof s.closeConnection === 'function')
-                                    s.closeConnection();
-                            }
-                            catch (e) {
-                                console.error('[SPECT] close of connection ' + s.number + ' failed:', e);
-                            }
-                        }
-                        else if (s)
-                            _offKeep.push(s);
-                    }
-                    if (_offKeep.length !== sp.length)
-                        window.spects = _offKeep;
-                }
+                if (mode === 'off' || !mode)
+                    lmSpects.retain(_lmSpecKeepUnits, 'reconcile off');
                 return 0;
             }
             /* a replay or Practice is no game server: open nothing and keep the mode quietly (the
@@ -219,63 +190,29 @@
              * opening it was refused and retried every 3 min for ever) */
             if (this._lmSpecLocal() || this.serverType === 'sigmally' || this.serverType === 'senpa' ||
                 (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws))) {
-                var lk = [];
-                for (i = 0; i < sp.length; i++) {
-                    s = sp[i];
-                    if (s && !s.player) {
-                        try {
-                            if (typeof s.closeConnection === 'function')
-                                s.closeConnection();
-                        }
-                        catch (e) {
-                            console.error('[SPECT] close of connection ' + s.number + ' failed:', e);
-                        }
-                    }
-                    else if (s)
-                        lk.push(s);
-                }
-                if (lk.length !== sp.length)
-                    window.spects = lk;
+                lmSpects.retain(_lmSpecKeepUnits, 'reconcile local');
                 return 0;
             }
             if (mode === 'ingame') {
                 /* MB-R27: close any Full Map tiles that shouldn't be here in in-game mode,
-                 * and enforce exactly one ordinary spectator (close extras). MB-R40: the kept
-                 * ones go to a new list (nulls written into the live spects stayed there when a
-                 * close threw before the compaction) */
-                var _igKeep = [], _igOrd = null;
-                for (i = 0; i < sp.length; i++) {
-                    s = sp[i];
-                    if (!s)
-                        continue;
+                 * and enforce exactly one ordinary spectator (close extras). MB-R40: a close that
+                 * throws still compacts the list (lmSpects.retain) */
+                var _igOrd = null;
+                lmSpects.retain((s) => {
                     if (!s.player && s.tile != null) {
-                        try {
-                            if (typeof s.closeConnection === 'function')
-                                s.closeConnection();
-                        }
-                        catch (e) {
-                            console.error('[SPECT] close of connection ' + s.number + ' failed:', e);
-                        }
-                        continue;
+                        _lmSpecClose(s);
+                        return false;
                     }
                     if (!s.player) {
                         /* second ordinary spectator: close it */
                         if (_igOrd) {
-                            try {
-                                if (typeof s.closeConnection === 'function')
-                                    s.closeConnection();
-                            }
-                            catch (e) {
-                                console.error('[SPECT] close of connection ' + s.number + ' failed:', e);
-                            }
-                            continue;
+                            _lmSpecClose(s);
+                            return false;
                         }
                         _igOrd = s;
                     }
-                    _igKeep.push(s);
-                }
-                if (_igKeep.length !== sp.length)
-                    window.spects = _igKeep;
+                    return true;
+                }, 'reconcile ingame');
                 if (!_igOrd)
                     addSpectator();
                 return 0;
@@ -286,23 +223,7 @@
              * Party; few enough players). MB-R27: an ordinary spectator closes too. */
             if (this._lmFullMapModeOff() || !this.integrity ||
                 this._lmLbSeq !== (this._connectSeq || 0) || this._lmFullMapCrowd !== false) {
-                var kept = [];
-                for (i = 0; i < sp.length; i++) {
-                    s = sp[i];
-                    if (s && !s.player) {
-                        try {
-                            if (typeof s.closeConnection === 'function')
-                                s.closeConnection();
-                        }
-                        catch (e) {
-                            console.error('[SPECT] close of connection ' + s.number + ' failed:', e);
-                        }
-                    }
-                    else if (s)
-                        kept.push(s);
-                }
-                if (kept.length !== sp.length)
-                    window.spects = kept;
+                lmSpects.retain(_lmSpecKeepUnits, 'reconcile crowd');
                 return 0;
             }
             if (!this.mapOffsetFixed || !this.isSocketOpen() || !this._lmConnIs('live'))
@@ -313,23 +234,14 @@
                 return 0;
             }
             var max = typeof LM_FULLMAP_MAX === 'number' ? LM_FULLMAP_MAX : 15;
-            var n = plan.tiles.length, have = this._lmSpecHave || (this._lmSpecHave = []), keep = [], open = 0;
+            var n = plan.tiles.length, have = this._lmSpecHave || (this._lmSpecHave = []), open = 0;
             for (i = 0; i < n; i++)
                 have[i] = false;
-            for (i = 0; i < sp.length; i++) {
-                s = sp[i];
-                if (!s)
-                    continue;
+            lmSpects.retain((s) => {
                 if (!s.player && s.tile != null) {
                     if (!(s.tile >= 0 && s.tile < n) || have[s.tile]) {
-                        try {
-                            if (typeof s.closeConnection === 'function')
-                                s.closeConnection();
-                        }
-                        catch (e) {
-                            console.error('[SPECT] close of connection ' + s.number + ' failed:', e);
-                        }
-                        continue;
+                        _lmSpecClose(s);
+                        return false;
                     }
                     have[s.tile] = true;
                     open++;
@@ -337,19 +249,11 @@
                 else if (!s.player) {
                     /* MB-R27: ordinary spectators do not belong in Full Map mode.
                      * Close them so they do not count against the tile limit. */
-                    try {
-                        if (typeof s.closeConnection === 'function')
-                            s.closeConnection();
-                    }
-                    catch (e) {
-                        console.error('[SPECT] close of connection ' + s.number + ' failed:', e);
-                    }
-                    continue;
+                    _lmSpecClose(s);
+                    return false;
                 }
-                keep.push(s);
-            }
-            if (keep.length !== sp.length)
-                window.spects = keep;
+                return true;
+            }, 'reconcile full');
             var before = open;
             if ((this._lmSpecRetryAt || 0) > Date.now())
                 return 0;
@@ -415,5 +319,23 @@
                 (typeof lmWorldDom === 'function' && lmWorldDom('specAuth')));
         }
     });
+    /* MB-R40: a close that throws (its socket is closed anyway, Spect.closeConnection) is reported
+     * and stops no loop */
+    function _lmSpecClose(s) {
+        try {
+            if (typeof s.closeConnection === 'function')
+                s.closeConnection();
+        }
+        catch (e) {
+            console.error('[SPECT] close of connection ' + s.number + ' failed:', e);
+        }
+    }
+    /* a lmSpects.retain predicate: the multibox units stay, every spectator connection closes */
+    function _lmSpecKeepUnits(s) {
+        if (s.player)
+            return true;
+        _lmSpecClose(s);
+        return false;
+    }
     window._lmCore_spect_controller = true;
 })();

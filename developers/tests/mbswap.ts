@@ -1706,9 +1706,14 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         /* the resets to P1 are selections too (automatic, no spawn): multibox off (LM._lmMbStop,
          * 'stop') with a unit in focus, then a server change (LM.flushSpecsData, 'session') */
         at('select P3 again', () => app.mbSelectPlayer(3));
+        /* STATE-12: multibox off and the server change empty the same window.spects (lmSpects) */
+        const list0 = s.ctx.spects;
         at('multibox off (P3 in focus)', () => app.mbDisable());
+        const sameAfterStop = s.ctx.spects === list0 && !list0.some((u) => u && u.player);
         at('server change', () => c.legendmod.flushSpecsData());
         const back1 = s.focus() === 0 && R.activeSlot === 1;
+        check('    ... STATE-12: window.spects is the same array after multibox off and the server change, without units' + tag,
+            sameAfterStop && s.ctx.spects === list0 && !list0.some((u) => u && u.player));
         check('LC multibox scene' + tag + ': no lifecycle invariant broken after any of the ' + steps + ' steps (switches, deaths, respawn, reconnect, removals, Add Player, multibox off, server change)',
             !broken.length && back1, broken.join('; ') + ' focus=' + s.focus());
         check('    ... states read from the flags: the dead P3 ' + dead3 + ', the living P3 ' + live3 + ', the removed P5 ' + gone + tag,

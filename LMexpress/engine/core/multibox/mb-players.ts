@@ -2,8 +2,8 @@
 /* mb-players.js — Multibox player registry, death scope, and slot management.
  * Extracted from LMexpress/engine/ogario.v4.js (L225-L657).
  */
-window.spects = window.spects || [];
-/** @type {LmMbUnit[]} the spect.js connections (units, Full Map tiles, the in-game spectator) */
+/** @type {LmMbUnit[]} the spect.js connections (units, Full Map tiles, the in-game spectator):
+ * made by lib-guard.js, changed only through its owner lmSpects, the same array for the page's life */
 var spects: LmMbUnit[] = window.spects;
 /* Multibox players (lmMbPlayers): which client plays in which slot. P1 is the main client
  * (window.legendmod), P2..P6 are spect.js units (player true) in window.spects; the registry
@@ -548,8 +548,7 @@ function lmMbRemoveUnit(sp: LmMbUnit | null | undefined, reason?: string): boole
     } catch (e) { err = e; }
     try {
         try { if (typeof sp.closeConnection === 'function') sp.closeConnection(); } catch (e) { err = err || e; }
-        var list = window.spects, i = list ? list.indexOf(sp) : -1;
-        if (i !== -1) list.splice(i, 1);
+        lmSpects.remove(sp);
         if (sp.slotId) lmMbPlayers.release(sp.slotId, sp.slotEpoch);
         done = true;
     } finally {
