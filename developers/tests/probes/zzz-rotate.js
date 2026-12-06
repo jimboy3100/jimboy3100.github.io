@@ -235,7 +235,7 @@
         feed(conns[0], update(0, true));
         lm.play = true;
         window.fullSpectator = true;
-        window.createLegendWebSocket = (url) => fakeSocket(url, null);
+        window.createLegendWebSocket = (url) => fakeSocket(String(url), null);
         try {
             const u = window.addBox();
             if (!u)

@@ -357,7 +357,7 @@ class Spect {
         /* cells of an earlier socket of this unit (a second connect() while connecting) are
          * not this socket's: its ids may name other cells */
         this._lmDropOtherGenerations(generation);
-        const createSocket = window.createLegendWebSocket || /** @param {string} url */ function (url) { return new WebSocket(url); };
+        const createSocket = window.createLegendWebSocket || /** @param {string | null} url */ function (url) { return new WebSocket(String(url)); };
         const socket = createSocket(legendmod.ws);
         this.socket = socket;
         this.integrity =

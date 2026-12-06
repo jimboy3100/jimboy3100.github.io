@@ -311,4 +311,7 @@ interface Window {
     _lmMbMenuUse: (e: Event) => void;
     /* spect-controller.js lmSpecSetMode: the Full Map spectator mode is on (WF-3) */
     fullSpectator?: boolean;
+    /* no writer in the program: the socket factory spect.js connect() calls with legendmod.ws when it is
+     * set (the tests, probes and benches put a fake socket in; undefined: new WebSocket(url)) */
+    createLegendWebSocket?: ((url: string | null) => WebSocket) | undefined;
 }

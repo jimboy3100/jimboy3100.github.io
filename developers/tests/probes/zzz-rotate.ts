@@ -168,12 +168,12 @@
   /* ---------- set up (as LMBenchDense setup: leave the server, stand-in sockets) ---------- */
   const errs: string[] = [];
   const sends: Array<ArrayBufferView | ArrayBuffer> = [];
-  const fakeSocket = (url: string, log: Array<ArrayBufferView | ArrayBuffer> | null): RotateFakeSocket => ({
+  const fakeSocket = (url: string, log: Array<ArrayBufferView | ArrayBuffer> | null): WebSocket => ({
     readyState: 1, OPEN: 1, CONNECTING: 0, CLOSING: 2, CLOSED: 3, binaryType: 'arraybuffer', bufferedAmount: 0, url, _lwIntegrity: false,
     onopen: null, onmessage: null, onclose: null, onerror: null,
     send(m: ArrayBufferView | ArrayBuffer): void { if (log) log.push(m); },
     close(): void { this.readyState = 3; }
-  });
+  } satisfies RotateFakeSocket) as unknown as WebSocket;
   const D = window.defaultmapsettings as unknown as Record<string, boolean | number | string>;
   const DS = window.defaultSettings as { foodColor?: string; foodSize?: number };
   const set: Record<string, boolean | number | string> = {
@@ -211,7 +211,7 @@
     lm.vnr = 0;
     window.multiboxPlayerEnabled = null; window.mainPlayerDeadMbActive = false;
     lm.play = false; lm._spawnTransitGate = false; lm.pause = false;
-    lm.socket = fakeSocket('lm-bench://local', sends) as unknown as WebSocket; lm.ws = 'lm-bench://local';
+    lm.socket = fakeSocket('lm-bench://local', sends); lm.ws = 'lm-bench://local';
     lm.serverType = 'private'; lm.integrity = false; lm.connectionIntegrity = false; lm.connectionOpened = true;
     lm.protocolKey = 0; lm.clientKey = null; window.lmSetLegendWorld(false, 'rotate probe'); /* readonly: its writer */
     if (lm.gameMode === ':teams' || lm.gameMode === ':party' || lm.gameMode === ':battleroyale') window.lmSetGameMode(':ffa', 'rotate probe');
@@ -228,7 +228,7 @@
     feed(conns[0], update(0, true));
     lm.play = true;
     window.fullSpectator = true;
-    window.createLegendWebSocket = (url: string) => fakeSocket(url, null);
+    window.createLegendWebSocket = (url: string | null) => fakeSocket(String(url), null);
     try {
       const u = window.addBox!() as RotateSpect | null;
       if (!u) throw new Error('no free multibox slot');

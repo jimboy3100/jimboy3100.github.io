@@ -245,7 +245,7 @@
         if (hold)
             setTimeout(function () { if (!heldElsewhere(id)) {
                 try {
-                    c.keyUp();
+                    c.keyUp?.();
                 }
                 catch (e) { }
             } }, 250);

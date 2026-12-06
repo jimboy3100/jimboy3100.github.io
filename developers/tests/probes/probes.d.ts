@@ -174,7 +174,6 @@ interface Window {
     RecordedProtocolArenas: string[];
     connectionBots?: { connect: (...args: unknown[]) => void };
     addKeyListeners?: ((...args: unknown[]) => void) | undefined;
-    createLegendWebSocket?: ((url: string) => unknown) | undefined;
     mainPlayerDeadMbActive?: boolean;
     temporaryRecordedProtocol?: string | null;
     languagemod?: string | null;

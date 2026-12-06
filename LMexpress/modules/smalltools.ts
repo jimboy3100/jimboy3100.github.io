@@ -216,7 +216,7 @@
         var hold = typeof c.keyUp === 'function';
         if (hold && heldElsewhere(id)) return;
         try { c.keyDown(); } catch (e) { console.warn('[LM tools] ' + id, e); }
-        if (hold) setTimeout(function () { if (!heldElsewhere(id)) { try { c.keyUp(); } catch (e) { } } }, 250);
+        if (hold) setTimeout(function () { if (!heldElsewhere(id)) { try { c.keyUp?.(); } catch (e) { } } }, 250);
     }
 
     var styleDone = false;
