@@ -7,7 +7,7 @@
  * A reviewed structural declaration of what the checked files call (no @types/jquery here): the core
  * methods, the statics and the plugins the page loads (perfect-scrollbar, bootstrap-colorpicker,
  * rangeslider, bootstrap tooltip/popover/modal, magnific-popup, lazyload, jquery-ui draggable/resizable,
- * foggy.js, waypoints, countTo, DisMojiPicker) and the ones utils/key-event.js adds ($.fn.replace,
+ * foggy.js, DisMojiPicker) and the ones utils/key-event.js adds ($.fn.replace,
  * getStyles, copyCSS). The getters return what they return for the elements the mod reads (html,
  * css, attr of an attribute its markup sets: a string); the setters take any value (jQuery converts
  * it to text), as the library does. */
@@ -48,8 +48,6 @@ type LmJqEasing = string | (() => void);
 /* the options of a plugin: what the plugin reads (it calls the callbacks among them with the element as this) */
 type LmJqPluginOptions = { [option: string]: unknown } & ThisType<HTMLElement>;
 type LmJqPluginArg = string | boolean | LmJqPluginOptions;
-/* waypoints: the handler gets the direction, this is the Waypoint (its element) */
-type LmJqWaypointHandler = (this: { element: HTMLElement }, direction: string) => unknown;
 /* a jQuery collection */
 interface LmJQuery {
     readonly length: number;
@@ -195,7 +193,7 @@ interface LmJQuery {
     delay(duration: number): this;
     /* plugins: perfect-scrollbar ('update', 'destroy' or the options), bootstrap-colorpicker (the
      * options, or a method name and its value), rangeslider.js, bootstrap 3 tooltip/popover/modal,
-     * magnific-popup, lazyload, jquery-ui, waypoints, countTo, DisMojiPicker, foggy.js (misc.d.ts) */
+     * magnific-popup, lazyload, jquery-ui, DisMojiPicker, foggy.js (misc.d.ts) */
     perfectScrollbar(options?: LmJqPluginArg): this;
     colorpicker(options?: LmJqPluginArg, value?: unknown): this;
     rangeslider(options?: LmJqPluginArg, value?: unknown): this;
@@ -206,8 +204,6 @@ interface LmJQuery {
     lazyload(options?: LmJqPluginOptions): this;
     draggable(options?: LmJqPluginArg): this;
     resizable(options?: LmJqPluginArg): this;
-    waypoint(handler: LmJqWaypointHandler | LmJqPluginOptions, options?: LmJqPluginOptions): this;
-    countTo(options?: LmJqPluginOptions): this;
     disMojiPicker(): this;
     foggy(options?: boolean | Partial<LmFoggySettings>): this;
     /* utils/key-event.js: replace the text of the elements (outside blackList), read or copy their computed style */

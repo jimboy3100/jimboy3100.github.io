@@ -1594,18 +1594,6 @@
       "output": "skins/skins.js"
     },
     {
-      "source": "themes/main.ts",
-      "output": "themes/main.js"
-    },
-    {
-      "source": "themes/preview.ts",
-      "output": "themes/preview.js"
-    },
-    {
-      "source": "themes/magnific-popup-options.ts",
-      "output": "themes/magnific-popup-options.js"
-    },
-    {
       "source": "LMexpress/addons/BleedingMod.user.ts",
       "output": "LMexpress/addons/BleedingMod.user.js"
     },
