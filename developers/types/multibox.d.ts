@@ -308,3 +308,10 @@ type LmGhostTrackBuf = { x: Float64Array, y: Float64Array, m: Float64Array, t: F
   nick: string[], id: (number | string | boolean | null)[], hop: Uint8Array };
 type LmGhostTrackState = { n: number, len: number, t: number, seq: number, ep: number, gc: LmGhostCell[] | null,
   cur: LmGhostTrackBuf, prev: LmGhostTrackBuf };
+/* the loaded flags of engine/core/multibox (TYPE-W1) */
+interface Window {
+    _lmCore_mb_camera_hud?: boolean;
+    _lmCore_mb_food_dedup?: boolean;
+    _lmCore_mb_ghosts?: boolean;
+    _lmCore_mb_players?: boolean;
+}

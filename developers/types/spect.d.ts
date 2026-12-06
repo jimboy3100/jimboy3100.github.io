@@ -295,3 +295,20 @@ interface Window {
     /* multibox/mb-players.js: the spect.js connections (multibox units, Full Map tiles, other spectators) */
     spects: Spect[];
 }
+/* the page globals engine/spect.js, engine/spect/ and engine/core/spectator write (TYPE-W1) */
+interface Window {
+    /* spect.js: the unit whose login runs (master-client.js and master-oauth.js end it; null: none) */
+    MultiPending?: Spect | null;
+    /* spect-controller.js lmSpecSetMode: the spectator mode ('off', 'ingame', 'full') and its in-game flag */
+    lmSpecMode?: string;
+    ingameSpectator: boolean;
+    /* spect/factories.js: the last Full Map tile plan */
+    lmFullMapLastPlan?: LmFullMapPlan | null;
+    /* spect/fullmap-health.js: the Full Map health and its retry (the number of tiles asked again) */
+    lmFullMapHealth?: () => LmFullMapHealth;
+    lmFullMapRetry?: () => number;
+    /* spect.js: the capture listener that marks a menu use (made and added at the first death menu) */
+    _lmMbMenuUse: (e: Event) => void;
+    /* spect.js, mb-players.js (app-multibox.js too): Date.now() of the death menu a unit opened (0: none) */
+    _lmMbDeathMenuAt?: number;
+}
