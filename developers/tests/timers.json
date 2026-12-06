@@ -705,7 +705,7 @@
   },
   {
    "file": "LMexpress/engine/core/world/ws-client.ts",
-   "owner": "connect",
+   "owner": "_lmConnAccountSwitch",
    "kind": "setTimeout",
    "period": "500",
    "ms": 500,
@@ -713,13 +713,13 @@
    "reason": "Main connection: resumes the connect after an account domain switch (one retry per switch, timer checked)"
   },
   {
-   "file": "LMexpress/engine/core/world/ws-client.ts",
-   "owner": "script.onload",
+   "file": "LMexpress/engine/core/protocols/senpa.ts",
+   "owner": "lmSenpaModuleLoad",
    "kind": "setInterval",
    "period": "100",
    "ms": 100,
    "count": 1,
-   "reason": "Senpa: waits for the Senpa wasm module to finish loading; clears itself once created"
+   "reason": "Senpa: waits for the Senpa wasm module to finish loading (after _lmLoader.load); clears itself once created or after 10 s"
   },
   {
    "file": "LMexpress/engine/core/world/ws-client.ts",

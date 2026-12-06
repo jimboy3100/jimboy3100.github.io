@@ -7,322 +7,42 @@
     var LM = window.legendmod;
     var application = window.application;
     window._lmMergeDescriptors(LM, {
+        /* Opens the game server socket of URL t. Its owner steps, in this order: the server type and
+         * account domain (_lmConnResolve), the account-domain switch (_lmConnAccountSwitch), the page's
+         * side (the connectTarget hook: app-play-controls.js), the arena orientation reset
+         * (_lmConnResetOrientation), the connection sequence, the per-connection and per-server resets
+         * (_lmConnResetLink, _lmConnResetServer), then the socket: the protocol adapter's connect step
+         * (Garix, Sigmally, Senpa: ../protocols/) or _finishConnect (agar.io family, private servers). */
         connect(t) {
-            //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Connecting to game server:', t);
-            /* Pre-flight: determine server type early so we can gate login.
-             * This duplicates the detection below but runs BEFORE anything else. */
-            /* Official agar.io and Expanding Land are recognised by the URL's host name (the
-             * domain itself or a subdomain), never by URL text: wss://agar.io.example.tld or
-             * wss://example.tld/?agario.miniclippt counted as agar.io and got the login token. */
-            var _lmHost = _lmAddrParts(t).host;
-            var _lmOfficialHost = _lmAddrHostIs(t, ['agar.io', 'miniclippt.com']);
-            /* the only hosts that may get a login token after an Expanding Land beacon */
-            var _lmElHost = _lmAddrHostIs(t, ['expanding.land', 'legendmod.ml']);
-            var _lmProxyTail = !_lmOfficialHost ? String(t || '').replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '') : '';
-            /** @type {LmServerType} */
-            var _earlyType = _lmAddrHostIs(t, 'miniclippt.com') ? 'agario'
-                : (_lmAddrHostIs(t, 'imsolo.pro') || _lmHost === 'imsolo.pro.replay') ? 'imsolo'
-                    : _lmAddrHostIs(t, 'agar2.com') ? 'agar2'
-                        : _lmAddrHostIs(t, 'sigmally.com') ? 'sigmally'
-                            /* delt.io game servers (Delta's server, its agar.io-compatible legacy protocol) */
-                            : _lmAddrHostIs(t, 'delt.io') ? 'deltio'
-                                : _lmElHost ? 'expandingland'
-                                    /* older/proxied official URLs: integrity is already true for these,
-                                     * and as 'private' the split hotkeys sent Imsolo opcodes 26-28/32 to agar.io */
-                                    : _lmOfficialHost ? 'agario'
-                                        : _lmAddrHostIs(t, 'garix.io') ? 'garix'
-                                            : _lmAddrHostIs(t, ['senpa.io', 'mi.com']) ? 'senpa'
-                                                : /(?:^|[^a-z0-9.-])garix\.io(?:$|[^a-z0-9.-])/i.test(_lmProxyTail) ? 'garix'
-                                                    : /(?:^|[^a-z0-9.-])(?:senpa\.io|mi\.com)(?:$|[^a-z0-9.-])/i.test(_lmProxyTail) ? 'senpa'
-                                                        : 'private';
-            /*
-             * Keep a pending World Spectate request only for the exact
-             * Expanding Land URL that the user requested.
-             *
-             * A region, mode, or server change invalidates the request before
-             * any delayed logout or connection work begins.
-             */
-            var _preserveWorldSpectatePending = this._worldSpectatePending ===
-                true &&
-                this._worldSpectatePendingUrl ===
-                    t &&
-                _earlyType ===
-                    'expandingland';
-            if (!_preserveWorldSpectatePending) {
+            var r = this._lmConnResolve(t);
+            var _earlyType = r.type;
+            /* Keep a pending World Spectate request only for the exact Expanding Land URL that the user
+             * requested: a region, mode, or server change invalidates the request before any delayed
+             * logout or connection work begins. */
+            var _preserveWorldSpectatePending = this._worldSpectatePending === true && this._worldSpectatePendingUrl === t && _earlyType === 'expandingland';
+            if (!_preserveWorldSpectatePending)
                 this._lmClearWorldSpectatePending();
-            }
-            /* Account-domain boundary:
-             * official Agar.io and Expanding Land use different authoritative
-             * accounts and UIDs. Crossing that boundary must complete logout
-             * before the new socket is opened. Same-domain region, mode and
-             * reconnect changes preserve the current account session. */
-            var _resumeAccountDomainSwitch = this._resumeAccountDomainSwitchTarget === t;
-            this._resumeAccountDomainSwitchTarget = '';
-            if (!_resumeAccountDomainSwitch &&
-                this._accountDomainSwitchTimer) {
-                clearTimeout(this._accountDomainSwitchTimer);
-                this._accountDomainSwitchTimer = null;
-            }
-            var _previousType = this.serverType || '';
-            /* The account domain of the last real connection. Guessing it from leftover
-             * UIDs (window.agarioUID stays set) made every Expanding Land reconnect look like
-             * an agar.io -> EL switch: logout, reconnect, login, logout... ("Logged out!" spam).
-             * The UID guess is only used before the first connection of the page. */
-            var _previousDomain = this._lmLastAccountDomain ? this._lmLastAccountDomain :
-                _previousType === 'agario'
-                    ? 'official'
-                    : _previousType === 'expandingland'
-                        ? 'expandingland'
-                        : window.expandingLandUID
-                            ? 'expandingland'
-                            : window.agarioUID
-                                ? 'official'
-                                : null;
-            /** @type {'official' | 'expandingland' | null} */
-            var _nextDomain = _earlyType === 'agario'
-                ? 'official'
-                : _earlyType === 'expandingland'
-                    ? 'expandingland'
-                    : null;
-            var _crossingAccountDomain = Boolean(!_resumeAccountDomainSwitch &&
-                _previousDomain &&
-                _nextDomain &&
-                _previousDomain !== _nextDomain);
-            /* A replay (wss://imsolo.pro.replay) reaches no server: keep the account logged in. */
-            var _joiningUnsupportedServer = _earlyType !== 'agario' &&
-                _earlyType !== 'expandingland' &&
-                _lmHost !== 'imsolo.pro.replay';
-            if (_crossingAccountDomain || _joiningUnsupportedServer) {
-                var _isLoggedIn = Boolean(window.agarioUID ||
-                    window.expandingLandUID ||
-                    (window._lwAuth &&
-                        window._lwAuth.state === 'logged_in') ||
-                    (window.master &&
-                        (window.master.context === 'facebook' ||
-                            window.master.context === 'google')));
-                if (_isLoggedIn && typeof window.logout === 'function') {
-                    var _logoutReason = _crossingAccountDomain
-                        ? 'account-domain switch'
-                        : 'unsupported server';
-                    console.log('[LW] Auto-logout before ' +
-                        _logoutReason +
-                        ', reconnecting in 500ms');
-                    if (_crossingAccountDomain) {
-                        if (typeof window._clearAccountDomainRuntime === 'function') {
-                            window._clearAccountDomainRuntime(_previousDomain);
-                        }
-                        else {
-                            window.lmIdentitySet({ lastLeaguesResponse: null }, 'domain-change');
-                            window.currentLeaguesResponse =
-                                null;
-                            window.lastWeekLeaguesResponse =
-                                null;
-                            window._leagueCurrentUserIdentity =
-                                null;
-                        }
-                        if (_previousDomain === 'expandingland') {
-                            window.lmIdentitySet({ expandingLandUID: '' }, 'domain-change');
-                        }
-                    }
-                    /*
-                     * Both unsupported-server and account-domain switches are
-                     * intentional logout operations. The existing logout
-                     * wrapper must therefore execute its cleanup branch rather
-                     * than its unexpected-disconnect recovery branch.
-                     */
-                    var _wasDirectMasterTarget = Boolean(this === window.legendmod &&
-                        _earlyType === 'agario' &&
-                        !this._lmAutoReconnect &&
-                        window.master &&
-                        (t !== window.master.ws ||
-                            (window.master._lmDirectGen === window.master.connectionGeneration &&
-                                window.master._lmDirectWs === t)));
-                    window._isChangingToPrivateServer = true;
-                    window.logout();
-                    /* the player's choice wins over a pending auto-reconnect of the old server
-                     * (it fired in the 500 ms wait and reopened the old server) */
-                    if (this._reconnTimer) {
-                        clearTimeout(this._reconnTimer);
-                        this._reconnTimer = null;
-                    }
-                    if (this._lmConnFxTimer) {
-                        clearTimeout(this._lmConnFxTimer);
-                        this._lmConnFxTimer = null;
-                    }
-                    if (this._lmLoginTimer) {
-                        clearTimeout(this._lmLoginTimer);
-                        this._lmLoginTimer = null;
-                    }
-                    this._lmReconnWs = null;
-                    this._lmReconnGaveUpWs = null;
-                    var self = this;
-                    var resumeSeq = this._connectSeq;
-                    var _lmQuickResume = Boolean(window.application && window.application._lmQuickConnecting);
-                    var masterGen = (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number')
-                        ? window.master.connectionGeneration : null;
-                    var resumeTimer = setTimeout(function () {
-                        if (self._accountDomainSwitchTimer !== resumeTimer)
-                            return;
-                        self._accountDomainSwitchTimer = null;
-                        if (self._connectSeq !== resumeSeq)
-                            return;
-                        if (masterGen !== null && window.master && window.master.connectionGeneration !== masterGen)
-                            return;
-                        if (_crossingAccountDomain) {
-                            self._resumeAccountDomainSwitchTarget = t;
-                        }
-                        if (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number') {
-                            window.master.connectionGeneration++;
-                            window.master.curValidFindServer++;
-                            clearTimeout(window.master.findServerTimer);
-                            window.master.findServerTimer = null;
-                            window.master._lmFindGaveUp = false;
-                            if (typeof window.master._lmResetRealmRecovery === 'function')
-                                window.master._lmResetRealmRecovery(true);
-                            window.master._lmDirectGen = window.master.connectionGeneration;
-                            window.master._lmDirectWs = t;
-                            window.master._lastConnectAt = Date.now();
-                        }
-                        console.log('[LW] Logout complete, now connecting to: ' +
-                            t);
-                        if (_lmQuickResume && window.application)
-                            window.application._lmQuickConnecting = true;
-                        try {
-                            self.connect(t);
-                        }
-                        finally {
-                            if (_lmQuickResume && window.application)
-                                window.application._lmQuickConnecting = false;
-                        }
-                    }, 500);
-                    this._accountDomainSwitchTimer = resumeTimer;
-                    return;
-                }
-            }
-            if (_nextDomain)
-                this._lmLastAccountDomain = _nextDomain;
-            if (_earlyType !== 'agario') {
-                if ($('#region').length && $('#region option[value="Private"]').length === 0) {
-                    $('#region').append('<option value="Private" data-i18n="game1.region.private">' + _lmG1e(lmT('game1.region.private')) + '</option>');
-                }
-                $('#region').val('Private');
-                _lmSyncPrivateList(t);
-            }
+            /* crossing the account domain (or leaving the servers with accounts) logs out first and
+             * connects again after 500 ms */
+            if (this._lmConnAccountSwitch(t, r))
+                return;
+            if (r.domain)
+                this._lmLastAccountDomain = r.domain;
+            /* the page's side of the new target (the region select, the social login and Spectate
+             * buttons): app-play-controls.js follows the connectTarget hook */
+            if (window._lmHooks)
+                window._lmHooks.emit('connectTarget', { conn: this, url: t, serverType: _earlyType });
             var app = this;
             if (this._lmConnFxTimer) {
                 clearTimeout(this._lmConnFxTimer);
                 this._lmConnFxTimer = null;
             }
-            /*
-             * ═══════════════════════════════════════════════════════════════
-             * RESET MAP ORIENTATION STATE FOR THE NEW ARENA
-             * ═══════════════════════════════════════════════════════════════
-             *
-             * A VNR transformation belongs to ONE Agar.io arena coordinate
-             * system only.
-             *
-             * Never carry:
-             *
-             *      vnr
-             *      bgpi
-             *      manualRotation
-             *      manualRotationLocked
-             *
-             * into another connection.
-             *
-             * Different Agar.io arena connections can expose different
-             * mirrored coordinate orientations, so the new arena must be
-             * detected independently.
-             */
-            /*
-             * Start with canonical unmirrored local coordinates.
-             */
-            window.legendmod.vnr =
-                0;
-            /*
-             * bgpi = 4 means:
-             *
-             *      orientation/quadrant not yet safely known
-             *
-             * calculatebgpi() will replace it after receiving enough valid
-             * raw server-coordinate information.
-             */
-            window.legendmod.bgpi =
-                4;
-            window.legendmod.lbgpi =
-                4;
-            /*
-             * Canonical immutable VNR lookup table.
-             *
-             * Do NOT mutate an individual row to represent state.
-             *
-             * Current state lives exclusively in legendmod.vnr.
-             */
-            window.legendmod.vector = [
-                [
-                    0,
-                    0
-                ],
-                [
-                    1,
-                    0
-                ],
-                [
-                    1,
-                    1
-                ],
-                [
-                    0,
-                    1
-                ]
-            ];
-            /*
-             * No automatic/manual orientation has yet been established for
-             * this arena.
-             */
-            window.legendmod.setrot =
-                false;
-            window.legendmod.rotcnt =
-                0;
-            window.legendmod.delstate =
-                -1;
-            /*
-             * CRITICAL:
-             *
-             * Manual rotation applies only to the arena in which the user
-             * selected it.
-             *
-             * Without this reset:
-             *
-             *      arena A:
-             *          user manually rotates
-             *          manualRotationLocked = true
-             *
-             *      arena B:
-             *          updatevnr()
-             *          sees manualRotationLocked
-             *          returns forever
-             *
-             * and automatic friend/minimap orientation would silently stop
-             * working after switching servers.
-             */
-            window.manualRotation =
-                undefined;
-            window.manualRotationLocked =
-                false;
-            /*
-             * Allow a new Multi-Viewport warning in the new arena.
-             */
-            window.announceSpectNotifOnce =
-                false;
-            /*
-             * Cancel any pending automatic reconnect timer belonging to the
-             * previous connection before beginning the new one.
-             */
+            this._lmConnResetOrientation();
+            /* Cancel any pending automatic reconnect timer belonging to the previous connection before
+             * beginning the new one. */
             if (this._reconnTimer) {
                 clearTimeout(this._reconnTimer);
-                this._reconnTimer =
-                    null;
+                this._reconnTimer = null;
             }
             /* a new connection: the 'online' listener no longer reopens a given-up server */
             this._lmReconnGaveUpWs = null;
@@ -334,70 +54,24 @@
                 this._reconnAttempts = 0;
                 this._reconnStartTime = 0;
             }
-            /*
-             * Capture the old socket BEFORE closeConnection() nulls it.
-             * If we're switching between two agario arena servers, we need
-             * to wait for the old socket's TCP close to reach the server
-             * before authenticating on the new one. Otherwise the backend
-             * sees two concurrent authenticated sessions and fires
-             * disconnect reason 3 ("logged in elsewhere").
-             */
+            /* Capture the old socket BEFORE closeConnection() nulls it. If we're switching between two
+             * agario arena servers, we need to wait for the old socket's TCP close to reach the server
+             * before authenticating on the new one. Otherwise the backend sees two concurrent
+             * authenticated sessions and fires disconnect reason 3 ("logged in elsewhere"). */
             var _oldSocket = this.socket;
             var _needCloseWait = Boolean(_oldSocket &&
                 _oldSocket.readyState <= WebSocket.OPEN &&
                 this.serverType === 'agario' &&
                 _earlyType === 'agario');
-            /*
-             * Connection sequence: a delayed resume from an older connect()
-             * (the close-wait below) must not open a second agar.io socket.
-             */
+            /* Connection sequence: a delayed resume from an older connect() (the close-wait below) must
+             * not open a second agar.io socket. */
             this._connectSeq = /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) + 1);
             var _connectSeq = this._connectSeq;
             if (window.application && typeof window.application._lmQuickOnConnect === 'function') {
                 window.application._lmQuickOnConnect(this, _connectSeq, t);
             }
             this._lmConnTo('connecting', 'connect');
-            this._lmLastDisconnect = null;
-            window._lmLastDisconnect = null;
-            this.closeConnection();
-            this.flushCellsData();
-            /* no replay plays on a new connection: playReplayLM sets it once the replay connection
-             * has the joined recording (replay^<key> of a recording no longer in memory leaves it
-             * null, so Replay Studio stops instead of driving the replay before into the emptied world) */
-            this.playingReplayServer = null;
-            this.protocolKey = null;
-            this.clientKey = null;
-            /* Recomputed in _finishConnect; Garix/Sigmally/Senpa return before it. */
-            this.connectionIntegrity = false;
-            /* Set by a main death while a multibox unit lives; it drops every opcode 16
-             * of the main socket, so it must not survive into a new connection. */
-            if (window.lmMbPlayers)
-                window.lmMbPlayers.setMainHeld(false, 'connect');
-            this.accessTokenSent = false;
-            this._lmAuthSentSeq = _connectSeq;
-            /* Account requests wait for this connection's login response (type 11). */
-            this.loginConfirmed = false;
-            this._questActivationSent = {};
-            this.connectionOpened = false;
-            this._connOpenTime = 0;
-            if (this === window.legendmod && this._lmND) {
-                this._lmND.live = false;
-                this._lmND.seq = _connectSeq;
-                this._lmND.openAt = 0;
-                this._lmND.sent254 = false;
-                this._lmND.sent255 = false;
-                this._lmND.rx241 = false;
-                this._lmND.keyFailed = false;
-                this._lmND.keyReady = false;
-                this._lmND.worldApplied = false;
-            }
-            this.mapOffsetFixed = false;
-            /* a new connection has no border yet: never re-apply the previous server's one */
-            this._lmServerBorder = null;
-            this._lmBorderCX = this._lmBorderCY = this._lmBorderKX = this._lmBorderKY = null;
-            this._lmFullBorder = null;
-            lmSetLegendWorld(false, 'connect', this); // reset Expanding Land state on new connection
-            lmSetLegendWorld(false, 'connect', LM); // ALSO reset on the LM object (separate from legendmod)
+            this._lmConnResetLink(_connectSeq);
             var _fxSeq = this._connectSeq;
             var _fxTarget = t;
             var fxTimer = setTimeout(function () {
@@ -420,22 +94,294 @@
                 var _lmGmSel = typeof $ === 'function' ? $('#gamemode').val() : '';
                 lmSetGameMode(typeof _lmGmSel === 'string' && _lmGmSel.charAt(0) === ':' ? _lmGmSel : ':ffa', 'connect');
             }
+            this._lmConnResetServer(t, r, _preserveWorldSpectatePending);
+            /* Garix, Sigmally and Senpa open their own socket (the adapter's connect step, ../protocols/);
+             * the agar.io family and private servers have none and continue below */
+            var _adapter = window.lmProtocolAdapterFor(this);
+            if (_adapter.connect) {
+                _adapter.connect(this, t, _connectSeq);
+                return;
+            }
+            /* Agario-to-agario server switch: wait for the old socket's close frame to reach the server
+             * before creating the new one. This prevents the brief dual-session overlap that triggers
+             * disconnect reason 3 ("logged in elsewhere"). Non-agario paths and first connections
+             * (_needCloseWait=false) proceed immediately. */
+            /* _needCloseWait: _oldSocket is there */
+            if (_needCloseWait && /** @type {WebSocket} */ (_oldSocket).readyState !== WebSocket.CLOSED) {
+                var _self = this;
+                var _connectUrl = t;
+                var _resumed = false;
+                function _resumeConnect() {
+                    if (_resumed)
+                        return;
+                    _resumed = true;
+                    clearTimeout(_fallbackTimer);
+                    /** @type {WebSocket} */ (_oldSocket).onclose = null;
+                    /* A newer connect() already replaced this one. */
+                    if (_self._connectSeq !== _connectSeq)
+                        return;
+                    _self._finishConnect(_connectUrl, app);
+                }
+                /** @type {WebSocket} */ (_oldSocket).onclose = _resumeConnect;
+                var _fallbackTimer = setTimeout(_resumeConnect, 300);
+                return;
+            }
+            this._finishConnect(t, app);
+        },
+        /* connect()'s first step: the server type of URL t from its host name, and its account domain.
+         * Official agar.io and Expanding Land are recognised by the URL's host name (the domain itself or
+         * a subdomain), never by URL text: wss://agar.io.example.tld or wss://example.tld/?agario.miniclippt
+         * counted as agar.io and got the login token. el: the only hosts that may get a login token after
+         * an Expanding Land beacon. */
+        _lmConnResolve(t) {
+            var host = _lmAddrParts(t).host;
+            var official = _lmAddrHostIs(t, ['agar.io', 'miniclippt.com']);
+            var el = _lmAddrHostIs(t, ['expanding.land', 'legendmod.ml']);
+            var proxyTail = !official ? String(t || '').replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '') : '';
+            /** @type {LmServerType} */
+            var type = _lmAddrHostIs(t, 'miniclippt.com') ? 'agario'
+                : (_lmAddrHostIs(t, 'imsolo.pro') || host === 'imsolo.pro.replay') ? 'imsolo'
+                    : _lmAddrHostIs(t, 'agar2.com') ? 'agar2'
+                        : _lmAddrHostIs(t, 'sigmally.com') ? 'sigmally'
+                            /* delt.io game servers (Delta's server, its agar.io-compatible legacy protocol) */
+                            : _lmAddrHostIs(t, 'delt.io') ? 'deltio'
+                                : el ? 'expandingland'
+                                    /* older/proxied official URLs: integrity is already true for these,
+                                     * and as 'private' the split hotkeys sent Imsolo opcodes 26-28/32 to agar.io */
+                                    : official ? 'agario'
+                                        : _lmAddrHostIs(t, 'garix.io') ? 'garix'
+                                            : _lmAddrHostIs(t, ['senpa.io', 'mi.com']) ? 'senpa'
+                                                : /(?:^|[^a-z0-9.-])garix\.io(?:$|[^a-z0-9.-])/i.test(proxyTail) ? 'garix'
+                                                    : /(?:^|[^a-z0-9.-])(?:senpa\.io|mi\.com)(?:$|[^a-z0-9.-])/i.test(proxyTail) ? 'senpa'
+                                                        : 'private';
+            /** @type {LmAccountDomain | null} */
+            var domain = type === 'agario' ? 'official' : type === 'expandingland' ? 'expandingland' : null;
+            return { host: host, official: official, el: el, type: type, domain: domain };
+        },
+        /* Account-domain boundary: official Agar.io and Expanding Land use different authoritative
+         * accounts and UIDs. Crossing that boundary must complete logout before the new socket is
+         * opened. Same-domain region, mode and reconnect changes preserve the current account session.
+         * Whether it logged out and scheduled the connect to t 500 ms later (connect() then returns). */
+        _lmConnAccountSwitch(t, r) {
+            var _earlyType = r.type;
+            var _resumeAccountDomainSwitch = this._resumeAccountDomainSwitchTarget === t;
+            this._resumeAccountDomainSwitchTarget = '';
+            if (!_resumeAccountDomainSwitch &&
+                this._accountDomainSwitchTimer) {
+                clearTimeout(this._accountDomainSwitchTimer);
+                this._accountDomainSwitchTimer = null;
+            }
+            var _previousType = this.serverType || '';
+            /* The account domain of the last real connection. Guessing it from leftover
+             * UIDs (window.agarioUID stays set) made every Expanding Land reconnect look like
+             * an agar.io -> EL switch: logout, reconnect, login, logout... ("Logged out!" spam).
+             * The UID guess is only used before the first connection of the page. */
+            var _previousDomain = this._lmLastAccountDomain ? this._lmLastAccountDomain :
+                _previousType === 'agario'
+                    ? 'official'
+                    : _previousType === 'expandingland'
+                        ? 'expandingland'
+                        : window.expandingLandUID
+                            ? 'expandingland'
+                            : window.agarioUID
+                                ? 'official'
+                                : null;
+            var _nextDomain = r.domain;
+            var _crossingAccountDomain = Boolean(!_resumeAccountDomainSwitch &&
+                _previousDomain &&
+                _nextDomain &&
+                _previousDomain !== _nextDomain);
+            /* A replay (wss://imsolo.pro.replay) reaches no server: keep the account logged in. */
+            var _joiningUnsupportedServer = _earlyType !== 'agario' &&
+                _earlyType !== 'expandingland' &&
+                r.host !== 'imsolo.pro.replay';
+            if (!_crossingAccountDomain && !_joiningUnsupportedServer)
+                return false;
+            var _isLoggedIn = Boolean(window.agarioUID ||
+                window.expandingLandUID ||
+                (window._lwAuth &&
+                    window._lwAuth.state === 'logged_in') ||
+                (window.master &&
+                    (window.master.context === 'facebook' ||
+                        window.master.context === 'google')));
+            if (!_isLoggedIn || typeof window.logout !== 'function')
+                return false;
+            var _logoutReason = _crossingAccountDomain
+                ? 'account-domain switch'
+                : 'unsupported server';
+            console.log('[LW] Auto-logout before ' +
+                _logoutReason +
+                ', reconnecting in 500ms');
+            if (_crossingAccountDomain) {
+                if (typeof window._clearAccountDomainRuntime === 'function') {
+                    window._clearAccountDomainRuntime(_previousDomain);
+                }
+                else {
+                    window.lmIdentitySet({ lastLeaguesResponse: null }, 'domain-change');
+                    window.currentLeaguesResponse =
+                        null;
+                    window.lastWeekLeaguesResponse =
+                        null;
+                    window._leagueCurrentUserIdentity =
+                        null;
+                }
+                if (_previousDomain === 'expandingland') {
+                    window.lmIdentitySet({ expandingLandUID: '' }, 'domain-change');
+                }
+            }
             /*
-             * ============================================================
-             * EXPANDING LAND — SERVER-JOIN ENTRANCE
-             * ============================================================
-             *
-             * This is the original working joining effect from the morning
-             * version.
-             *
-             * It is deliberately independent from:
-             *
-             *      opcode 200
-             *      player spawn
-             *      map expansion state
-             *
-             * Every new websocket connection rearms it.
+             * Both unsupported-server and account-domain switches are
+             * intentional logout operations. The existing logout
+             * wrapper must therefore execute its cleanup branch rather
+             * than its unexpected-disconnect recovery branch.
              */
+            var _wasDirectMasterTarget = Boolean(this === window.legendmod &&
+                _earlyType === 'agario' &&
+                !this._lmAutoReconnect &&
+                window.master &&
+                (t !== window.master.ws ||
+                    (window.master._lmDirectGen === window.master.connectionGeneration &&
+                        window.master._lmDirectWs === t)));
+            window._isChangingToPrivateServer = true;
+            window.logout();
+            /* the player's choice wins over a pending auto-reconnect of the old server
+             * (it fired in the 500 ms wait and reopened the old server) */
+            if (this._reconnTimer) {
+                clearTimeout(this._reconnTimer);
+                this._reconnTimer = null;
+            }
+            if (this._lmConnFxTimer) {
+                clearTimeout(this._lmConnFxTimer);
+                this._lmConnFxTimer = null;
+            }
+            if (this._lmLoginTimer) {
+                clearTimeout(this._lmLoginTimer);
+                this._lmLoginTimer = null;
+            }
+            this._lmReconnWs = null;
+            this._lmReconnGaveUpWs = null;
+            var self = this;
+            var resumeSeq = this._connectSeq;
+            var _lmQuickResume = Boolean(window.application && window.application._lmQuickConnecting);
+            var masterGen = (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number')
+                ? window.master.connectionGeneration : null;
+            var resumeTimer = setTimeout(function () {
+                if (self._accountDomainSwitchTimer !== resumeTimer)
+                    return;
+                self._accountDomainSwitchTimer = null;
+                if (self._connectSeq !== resumeSeq)
+                    return;
+                if (masterGen !== null && window.master && window.master.connectionGeneration !== masterGen)
+                    return;
+                if (_crossingAccountDomain) {
+                    self._resumeAccountDomainSwitchTarget = t;
+                }
+                if (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number') {
+                    window.master.connectionGeneration++;
+                    window.master.curValidFindServer++;
+                    clearTimeout(window.master.findServerTimer);
+                    window.master.findServerTimer = null;
+                    window.master._lmFindGaveUp = false;
+                    if (typeof window.master._lmResetRealmRecovery === 'function')
+                        window.master._lmResetRealmRecovery(true);
+                    window.master._lmDirectGen = window.master.connectionGeneration;
+                    window.master._lmDirectWs = t;
+                    window.master._lastConnectAt = Date.now();
+                }
+                console.log('[LW] Logout complete, now connecting to: ' +
+                    t);
+                if (_lmQuickResume && window.application)
+                    window.application._lmQuickConnecting = true;
+                try {
+                    self.connect(t);
+                }
+                finally {
+                    if (_lmQuickResume && window.application)
+                        window.application._lmQuickConnecting = false;
+                }
+            }, 500);
+            this._accountDomainSwitchTimer = resumeTimer;
+            return true;
+        },
+        /* RESET MAP ORIENTATION STATE FOR THE NEW ARENA. A VNR transformation belongs to ONE Agar.io arena
+         * coordinate system only: never carry vnr, bgpi, manualRotation or manualRotationLocked into another
+         * connection. Different Agar.io arena connections can expose different mirrored coordinate
+         * orientations, so the new arena must be detected independently. */
+        _lmConnResetOrientation() {
+            /* Start with canonical unmirrored local coordinates. */
+            window.legendmod.vnr = 0;
+            /* bgpi = 4: orientation/quadrant not yet safely known; calculatebgpi() replaces it after
+             * receiving enough valid raw server-coordinate information. */
+            window.legendmod.bgpi = 4;
+            window.legendmod.lbgpi = 4;
+            /* Canonical immutable VNR lookup table. Do NOT mutate an individual row to represent state:
+             * current state lives exclusively in legendmod.vnr. */
+            window.legendmod.vector = [[0, 0], [1, 0], [1, 1], [0, 1]];
+            /* No automatic/manual orientation has yet been established for this arena. */
+            window.legendmod.setrot = false;
+            window.legendmod.rotcnt = 0;
+            window.legendmod.delstate = -1;
+            /* CRITICAL: manual rotation applies only to the arena in which the user selected it. Without
+             * this reset (arena A: the user rotates, manualRotationLocked = true; arena B: updatevnr() sees
+             * manualRotationLocked and returns forever) automatic friend/minimap orientation would silently
+             * stop working after switching servers. */
+            window.manualRotation = undefined;
+            window.manualRotationLocked = false;
+            /* Allow a new Multi-Viewport warning in the new arena. */
+            window.announceSpectNotifOnce = false;
+        },
+        /* the per-connection state of the new connection seq: the link, its authentication, the play
+         * gate's view (_lmND) and the previous server's border and Expanding Land state */
+        _lmConnResetLink(seq) {
+            this._lmLastDisconnect = null;
+            window._lmLastDisconnect = null;
+            this.closeConnection();
+            this.flushCellsData();
+            /* no replay plays on a new connection: playReplayLM sets it once the replay connection
+             * has the joined recording (replay^<key> of a recording no longer in memory leaves it
+             * null, so Replay Studio stops instead of driving the replay before into the emptied world) */
+            this.playingReplayServer = null;
+            this.protocolKey = null;
+            this.clientKey = null;
+            /* Recomputed in _finishConnect; Garix/Sigmally/Senpa return before it. */
+            this.connectionIntegrity = false;
+            /* Set by a main death while a multibox unit lives; it drops every opcode 16
+             * of the main socket, so it must not survive into a new connection. */
+            if (window.lmMbPlayers)
+                window.lmMbPlayers.setMainHeld(false, 'connect');
+            this.accessTokenSent = false;
+            this._lmAuthSentSeq = seq;
+            /* Account requests wait for this connection's login response (type 11). */
+            this.loginConfirmed = false;
+            this._questActivationSent = {};
+            this.connectionOpened = false;
+            this._connOpenTime = 0;
+            if (this === window.legendmod && this._lmND) {
+                this._lmND.live = false;
+                this._lmND.seq = seq;
+                this._lmND.openAt = 0;
+                this._lmND.sent254 = false;
+                this._lmND.sent255 = false;
+                this._lmND.rx241 = false;
+                this._lmND.keyFailed = false;
+                this._lmND.keyReady = false;
+                this._lmND.worldApplied = false;
+            }
+            this.mapOffsetFixed = false;
+            /* a new connection has no border yet: never re-apply the previous server's one */
+            this._lmServerBorder = null;
+            this._lmBorderCX = this._lmBorderCY = this._lmBorderKX = this._lmBorderKY = null;
+            this._lmFullBorder = null;
+            lmSetLegendWorld(false, 'connect', this); // reset Expanding Land state on new connection
+            lmSetLegendWorld(false, 'connect', LM); // ALSO reset on the LM object (separate from legendmod)
+        },
+        /* the per-server state of target t (r: _lmConnResolve): the Expanding Land entrance and map
+         * event, the leaderboard, the Garix / Sigmally / Senpa / Imsolo / Battle Royale state, ws and
+         * serverType, the pending World Spectate request (keepWorldSpec) and the running bots */
+        _lmConnResetServer(t, r, keepWorldSpec) {
+            /* EXPANDING LAND — SERVER-JOIN ENTRANCE: the original working joining effect, deliberately
+             * independent from opcode 200, player spawn and map expansion state. Every new websocket
+             * connection rearms it. */
             LM._elWorldEntrance =
                 null;
             this._isWorldSpectating = false;
@@ -471,48 +417,18 @@
             this._senpaAuthSent = false;
             this._clearKeepalives();
             this.ws = t;
-            this.integrity = _lmOfficialHost; // 2026 JIMBOY3100 (agar.io / miniclippt.com host names only)
-            this._lmElTokenHost = _lmElHost;
+            this.integrity = r.official; // 2026 JIMBOY3100 (agar.io / miniclippt.com host names only)
+            this._lmElTokenHost = r.el;
             /* bots button and panel: shown on agar.io only (every server switch passes here) */
             if (this === window.legendmod)
                 application.displayPartyBots();
-            this.serverType = _earlyType;
-            if (_preserveWorldSpectatePending) {
+            this.serverType = r.type;
+            if (keepWorldSpec) {
                 this._worldSpectatePending = true;
                 this._worldSpectatePendingUrl = t;
             }
             else {
                 this._lmClearWorldSpectatePending();
-            }
-            /* Enable/disable social login buttons based on server type.
-             * Only original agario and expandingland servers support login.
-             * We disable (not hide) the buttons so users can still see them. */
-            if (this.serverType === 'agario' || this.serverType === 'expandingland') {
-                $('.btn-fb, .btn-discord, .btn-gplus, #gplusLogin').prop('disabled', false);
-            }
-            else {
-                $('.btn-fb, .btn-discord, .btn-gplus, #gplusLogin').prop('disabled', true);
-            }
-            if (this.serverType === 'expandingland') {
-                /* LegendWorld: show both Spectate and World Spectate buttons.
-                 * Force-set text + tooltip on World Spectate — agar.io's native
-                 * btn-full-map-spec injection overwrites content with glyphicon-globe
-                 * and data-original-title="Spectate". We override it here. */
-                $(".btn-spectate").show();
-                var $wsBtn = $(".btn-full-map-spec");
-                var specH = $(".btn-spectate").outerHeight();
-                $wsBtn.html(_lmG1s('game1.menu.worldSpectate'))
-                    .attr("title", lmT('game1.menu.worldSpectate')).attr("data-i18n-title", 'game1.menu.worldSpectate')
-                    .attr("data-original-title", lmT('game1.menu.worldSpectate'));
-                if (specH && specH > 0) {
-                    $wsBtn.css({ "height": specH + "px", "line-height": specH + "px", "padding-top": "0", "padding-bottom": "0" });
-                }
-                $wsBtn.show();
-            }
-            else {
-                /* Other servers: only regular spectate, hide world spectate */
-                $(".btn-spectate").show();
-                $(".btn-full-map-spec").hide();
             }
             this.imsoloPlayerID = null; // for Imsolo/Agar2 PlayerID (0xFA)
             this.imsoloGhostCells = [];
@@ -545,12 +461,11 @@
                 _lmBr.playerRank = 0;
             }
             /* AP-13: the native phase (type 68) was the old server's: its banner goes too */
+            /* (the banner: the uiDocEvent hook, core/ui/match-results.js) */
             if (this === window.legendmod && this.battleRoyalePhase) {
                 this.battleRoyalePhase = null;
-                try {
-                    document.dispatchEvent(new CustomEvent('battleRoyalePhaseUpdate', { detail: null }));
-                }
-                catch (e) { }
+                if (typeof this._lmUiDocEvent === 'function')
+                    this._lmUiDocEvent('battleRoyalePhaseUpdate', null);
             }
             this.imsoloPartyFriend = null;
             if (this.arrowFB && this.arrowFB[0])
@@ -559,288 +474,72 @@
             window._lmBotsStop(true);
             window.userBots.isAlive = false;
             window.userBots.macroFeedInterval = null;
-            if (this.serverType === 'garix') {
-                // Generate fingerprint lazily on first Garix connection
-                var self = this;
-                (async function () {
-                    await LM._generateGarixFingerprint();
-                    /* A newer connect() ran during the await: do not open a second socket. */
-                    if (self._connectSeq !== _connectSeq || self.serverType !== 'garix')
-                        return;
-                    if (self.garixFingerprint) {
-                        self.socket = new WebSocket(t, [self.garixFingerprint]);
-                    }
-                    else {
-                        self.socket = new WebSocket(t);
-                    }
-                    self.socket.binaryType = 'arraybuffer';
-                    if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
-                        window.application._lmQuickOnSocket(self, _connectSeq, self.socket);
-                    }
-                    /* events of a replaced socket / older connect() do not reach app */
-                    var _gxSock = self.socket;
-                    var _gxLive = function () { if (self.socket === _gxSock && self._connectSeq === _connectSeq)
-                        return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
-                    self.socket.onopen = function () { if (_gxLive())
-                        app.onOpen(); };
-                    self.socket.onmessage = function (t) { if (_gxLive())
-                        app.onMessage(t); };
-                    self.socket.onerror = function (t) { if (_gxLive())
-                        app.onError(t); };
-                    self.socket.onclose = function (t) { if (_gxLive())
-                        app.onClose(t); };
-                    self._lmConnWatch(self.socket, 'open');
-                    /* Run the same post-connect setup that non-Garix path does */
-                    application.getWS(self.ws);
-                    application.sendServerJoin();
-                    application.sendServerData();
-                    application.displayLeaderboard('');
-                    application.setAnimatedRainbowColor();
-                    if (window.master && window.master.onConnect)
-                        window.master.onConnect();
-                    self.play = false;
-                    self.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
-                    self.replayfunctions();
-                })();
-                return;
+        },
+        /* A new game socket of connection seq becomes the connection's socket: its one place (the
+         * Garix, Sigmally and agar.io sockets through _lmConnBind, Senpa's WASM socket directly) */
+        _lmConnAdopt(sock, seq) {
+            this.socket = sock;
+            if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
+                window.application._lmQuickOnSocket(this, seq, sock);
             }
-            if (this.serverType === 'sigmally') {
-                // Sigmally: standard WebSocket, no fingerprint needed
-                // Handshake is hello-based (sent from onOpen), not 254/255
-                var self = this;
-                self.socket = new WebSocket(t);
-                self.socket.binaryType = 'arraybuffer';
-                if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
-                    window.application._lmQuickOnSocket(self, _connectSeq, self.socket);
-                }
-                /* events of a replaced socket / older connect() do not reach app */
-                var _sgSock = self.socket;
-                var _sgLive = function () { if (self.socket === _sgSock && self._connectSeq === _connectSeq)
-                    return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
-                self.socket.onopen = function () { if (_sgLive())
-                    app.onOpen(); };
-                self.socket.onmessage = function (t) { if (_sgLive())
-                    app.onMessage(t); };
-                self.socket.onerror = function (t) { if (_sgLive())
-                    app.onError(t); };
-                self.socket.onclose = function (t) { if (_sgLive())
-                    app.onClose(t); };
-                self._lmConnWatch(self.socket, 'open');
-                application.getWS(self.ws);
-                application.sendServerJoin();
-                application.sendServerData();
-                application.displayLeaderboard('');
-                application.setAnimatedRainbowColor();
-                if (window.master && window.master.onConnect)
-                    window.master.onConnect();
-                self.play = false;
-                self.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
-                self.replayfunctions();
-                /* Sigmally can require a captcha before play (Delta ProtocolSigmally.captchaFlow2:
-                 * GET https://<host>/server/recaptcha/v3 -> {version: none|turnstile|v2|v3}).
-                 * Legend Mod has no widget for Sigmally's site keys, so it only tells the user
-                 * why a spawn may be ignored. Runs alongside the connection, never delays or
-                 * changes it; a failed or blocked request is ignored. */
-                try {
-                    var _lmSigSocket = self.socket;
-                    var _lmCaptchaUrl = new URL(t);
-                    _lmCaptchaUrl.protocol = 'https:';
-                    _lmCaptchaUrl.port = '';
-                    _lmCaptchaUrl.pathname = '/server/recaptcha/v3';
-                    _lmCaptchaUrl.search = '';
-                    _lmCaptchaUrl.hash = '';
-                    if ( /** @type {typeof fetch | undefined} */(window.fetch)) { /* an old browser may lack it */
-                        fetch(_lmCaptchaUrl.toString(), { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (res) {
-                            var version = res && res.version ? String(res.version) : 'none';
-                            if (version === 'none' || self.socket !== _lmSigSocket)
-                                return;
-                            console.warn('%c[Sigmally]%c This server asks for a captcha (' + version + '); Legend Mod cannot solve it, so spawning may be ignored', 'color:#3af', 'color:inherit');
-                            if (window.toastr)
-                                toastr.warning('<b>[Sigmally]:</b> ' + lmT('game1.sigmally.captcha'));
-                        }).catch(function () { });
-                    }
-                }
-                catch (eCaptcha) { }
-                return;
-            }
-            if (this.serverType === 'senpa') {
-                // Senpa: requires WASM module for anti-cheat protocol
-                // Delta rewrites mi.com → senpa.io (mi.com is an alias)
-                t = t.replace('mi.com', 'senpa.io');
-                this.ws = t;
-                var self = this;
-                // Senpa client/player stores
-                self._senpaClients = {}; // clientID -> {name, color, team, isBot}
-                self._senpaPlayers = {}; // playerID -> {clientID, color, skin}
-                self._senpaMyClientID = -1;
-                self._senpaSpectate = false;
-                self._senpaAuthSent = false;
-                /* The WASM load is async: a later connect() (another server, or another
-                 * Senpa room) must win, and an old socket's callbacks must not reach app. */
-                function _senpaLive() {
-                    return self._connectSeq === _connectSeq && self.serverType === 'senpa';
-                }
-                /* the WASM module did not load (toast: the first try only) or has no create(): this
-                 * connect never opens a socket, so it fails as one that never opened (connecting >
-                 * closing > reconnect-wait, the usual retries; it stayed connecting for good) */
-                /** @param {string} msg @param {boolean} toast */
-                function _senpaFail(msg, toast) {
-                    console.error('%c[Senpa]%c ' + msg, 'color:#fa3', 'color:inherit');
-                    if (!_senpaLive())
-                        return;
-                    if (toast && window.toastr && !self._reconnAttempts)
-                        toastr.error(msg);
-                    if (self._lmConnState === 'connecting')
-                        self.onClose({ code: 1006, reason: msg });
-                }
-                function _senpaDoConnect() {
-                    if (!_senpaLive())
-                        return;
-                    var SenpaModule = window._SenpaModule;
-                    if (!SenpaModule || !SenpaModule.create) {
-                        _senpaFail('WASM module not loaded or missing create()', false);
-                        return;
-                    }
-                    /* Query as Delta / the official client: po = page host, tid = 32-hex id made once per session. */
-                    if (!window._senpaTid) {
-                        var tidBytes = crypto.getRandomValues(new Uint8Array(16));
-                        window._senpaTid = Array.prototype.map.call(tidBytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
-                    }
-                    var senpaPo = location.host || 'unknown';
-                    if (location.pathname.startsWith('/web/mobile') && !senpaPo.startsWith('mobile.'))
-                        senpaPo += '/mobile';
-                    var senpaUrl = t + '?' + new URLSearchParams({ po: senpaPo, tid: window._senpaTid }).toString();
-                    // Module.create() wraps WebSocket with anti-cheat WASM layer
-                    /** @type {WebSocket | null} the WASM socket (a WebSocket-like object of senpa_module.js) */
-                    var senpaSock = null;
-                    /* not ours either once the connection watchdog closed it (_lmConnWatchClosed): it stays
-                     * app.socket, as after any close, but onClose already ran for it */
-                    var _senpaOurs = function () {
-                        return _senpaLive() && (senpaSock === null || (self.socket === senpaSock && self._lmConnWatchClosed !== senpaSock));
-                    };
-                    senpaSock = SenpaModule.create(senpaUrl, 
-                    /** @param {unknown} _a */
-                    function onOpen(_a) {
-                        // Defer to microtask so socket is fully initialized
-                        queueMicrotask(function () { if (_senpaOurs())
-                            app.onOpen(); });
-                    }, 
-                    /** @param {LmSocketClose} a */
-                    function onClose(a) {
-                        if (_senpaOurs())
-                            app.onClose(a);
-                    }, 
-                    /** @param {ArrayBuffer} a the frame's bytes */
-                    function onMessage(a) {
-                        if (!_senpaOurs())
-                            return;
-                        // WASM passes raw data, wrap in MessageEvent
-                        var msg = { data: a };
-                        app.onMessage(msg);
-                    }, 
-                    /** @param {unknown} a */
-                    function onError(a) {
-                        if (_senpaOurs())
-                            app.onError(a);
-                    });
-                    self.socket = senpaSock;
-                    if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
-                        window.application._lmQuickOnSocket(self, _connectSeq, self.socket);
-                    }
-                    /* a socket that never opens is closed after 10 s, as on the other servers (_lmConnWatch:
-                     * the state decides when the WASM socket has no readyState); not when create() already
-                     * reported a close (onClose ran) */
-                    if (self._lmConnState === 'connecting')
-                        self._lmConnWatch(senpaSock, 'open');
-                    // Wrap send to go through WASM socket
-                    var _origSenpaSend = self.socket && self.socket.send ? self.socket.send.bind(self.socket) : null;
-                    if (_origSenpaSend) {
-                        self._senpaSend = _origSenpaSend;
-                    }
-                }
-                // Lazy-load the WASM module if not already loaded
-                if (window._SenpaModule && window._SenpaModule.create) {
-                    _senpaDoConnect();
-                }
-                else {
-                    /* Load the script once (shared promise); every connect() waits on it. */
-                    if (!window._senpaModuleLoad) {
-                        console.log('%c[Senpa]%c Loading WASM module...', 'color:#fa3', 'color:inherit');
-                        window._senpaModuleLoad = /** @type {Promise<void>} */ (new Promise(function (resolve, reject) {
-                            var script = document.createElement('script');
-                            script.src = 'https://www.legendmod.ml/LMexpress/engine/senpa_module.js?v=' + (window.OgVer || '');
-                            script.onload = function () {
-                                // WASM module needs time to initialize (onRuntimeInitialized)
-                                var _waitStart = Date.now();
-                                var _waitForInit = setInterval(function () {
-                                    if (window._SenpaModule && window._SenpaModule.create) {
-                                        clearInterval(_waitForInit);
-                                        console.log('%c[Senpa]%c WASM module ready', 'color:#fa3', 'color:inherit');
-                                        resolve();
-                                    }
-                                    else if (Date.now() - _waitStart > 10000) {
-                                        clearInterval(_waitForInit);
-                                        reject(new Error(lmT('game1.senpa.noInit')));
-                                    }
-                                }, 100);
-                            };
-                            script.onerror = function () {
-                                reject(new Error(lmT('game1.senpa.noLoad')));
-                            };
-                            document.head.appendChild(script);
-                        }));
-                        /* A failed load may be retried by the next connect(). */
-                        window._senpaModuleLoad.catch(function () {
-                            window._senpaModuleLoad = null;
-                        });
-                    }
-                    window._senpaModuleLoad.then(_senpaDoConnect, /** @param {Error} err */ function (err) {
-                        _senpaFail(err.message, true);
-                    });
-                }
-                application.getWS(self.ws);
-                application.sendServerJoin();
-                application.sendServerData();
-                application.displayLeaderboard('');
-                application.setAnimatedRainbowColor();
-                if (window.master && window.master.onConnect)
-                    window.master.onConnect();
-                self.play = false;
-                self.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
-                self.replayfunctions();
-                return;
-            }
-            /*
-             * Agario-to-agario server switch: wait for the old socket's
-             * close frame to reach the server before creating the new one.
-             * This prevents the brief dual-session overlap that triggers
-             * disconnect reason 3 ("logged in elsewhere").
-             *
-             * Non-agario paths and first connections (_needCloseWait=false)
-             * proceed immediately.
-             */
-            /* _needCloseWait: _oldSocket is there */
-            if (_needCloseWait && /** @type {WebSocket} */ (_oldSocket).readyState !== WebSocket.CLOSED) {
-                var _self = this;
-                var _connectUrl = t;
-                var _resumed = false;
-                function _resumeConnect() {
-                    if (_resumed)
-                        return;
-                    _resumed = true;
-                    clearTimeout(_fallbackTimer);
-                    /** @type {WebSocket} */ (_oldSocket).onclose = null;
-                    /* A newer connect() already replaced this one. */
-                    if (_self._connectSeq !== _connectSeq)
-                        return;
-                    //console.log('[LM] Old socket closed, creating new connection to: ' + _connectUrl);
-                    _self._finishConnect(_connectUrl, app);
-                }
-                /** @type {WebSocket} */ (_oldSocket).onclose = _resumeConnect;
-                var _fallbackTimer = setTimeout(_resumeConnect, 300);
-                return;
-            }
-            this._finishConnect(t, app);
+        },
+        /* Opens the WebSocket of url for connection seq (opts.protocols: its subprotocols, Garix's
+         * fingerprint), adopts it and binds the connection's handlers to it: events of a replaced socket
+         * or of an older connect() do not reach the connection (socket and _connectSeq), and a socket
+         * that never opens is closed after 10 s (_lmConnWatch). opts: _finishConnect's extras too (the
+         * replay URL: no watchdog, error or close; after onOpen; before onError / onClose). The socket. */
+        _lmConnBind(url, seq, opts) {
+            var app = this, o = opts || {};
+            /* (no protocols: undefined, the same as none given) */
+            var sock = new WebSocket(url, o.protocols);
+            this._lmConnAdopt(sock, seq);
+            sock.binaryType = 'arraybuffer';
+            var live = function () { if (app.socket === sock && app._connectSeq === seq)
+                return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
+            if (!o.replay)
+                this._lmConnWatch(sock, 'open');
+            sock.onopen = function () {
+                if (!live())
+                    return;
+                app.onOpen();
+                if (o.opened)
+                    o.opened();
+            };
+            sock.onmessage = function (t) {
+                /* a message still queued from a replaced socket (map border, cells) is not this server's */
+                if (live())
+                    app.onMessage(t);
+            };
+            sock.onerror = function (t) {
+                if (o.replay || !live())
+                    return;
+                if (o.failed)
+                    o.failed('error', t);
+                app.onError(t);
+            };
+            sock.onclose = function (t) {
+                if (o.replay || !live())
+                    return;
+                if (o.failed)
+                    o.failed('close', t);
+                app.onClose(t);
+            };
+            return sock;
+        },
+        /* The post-connect setup of every socket (Garix, Sigmally, Senpa and _finishConnect): the
+         * application's server state, the leaderboard, a new replay slot. masterNow: master.onConnect
+         * now (the adapters' sockets; _finishConnect calls it when its socket opens). */
+        _lmConnAfterSocket(masterNow) {
+            application.getWS(this.ws);
+            application.sendServerJoin();
+            application.sendServerData();
+            application.displayLeaderboard('');
+            application.setAnimatedRainbowColor();
+            if (masterNow && window.master && window.master.onConnect)
+                window.master.onConnect();
+            this.play = false;
+            this.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
+            this.replayfunctions();
         },
         /*
          * _finishConnect — create the WebSocket and run post-connect setup.
@@ -861,78 +560,54 @@
                 }
                 catch (e) { }
             }
-            this.socket = new WebSocket(url);
-            if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
-                window.application._lmQuickOnSocket(this, this._connectSeq || 0, this.socket);
-            }
-            /* events of a replaced socket / older connect() do not reach app (socket and _connectSeq) */
-            var _lmSock = this.socket;
-            var _lmSeq = this._connectSeq;
-            var _lmLive = function () { if (app.socket === _lmSock && app._connectSeq === _lmSeq)
-                return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
-            /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys) */
-            this.connectionIntegrity = typeof this.socket._lwIntegrity === "boolean" ? this.socket._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');
-            this.socket.binaryType = 'arraybuffer';
             var _lmOpenAddr = _lmAddrParts(url), _lmOpenHost = _lmOpenAddr.host, _lmOpenPath = _lmOpenAddr.path;
             /* the replay URL reaches no server: its late error/close must not wipe a replay
-             * that is already playing (connection-level flush of border, own cells, cells) */
+             * that is already playing (connection-level flush of border, own cells, cells);
+             * a socket that never opens is closed after 10 s (delt.io 8 s), every other server type */
             var _lmReplaySock = _lmOpenHost === 'imsolo.pro.replay';
-            /* a socket that never opens is closed after 10 s (delt.io 8 s), every server type (_lmConnWatch) */
-            if (!_lmReplaySock)
-                this._lmConnWatch(this.socket, 'open');
-            this.socket.onopen = function () {
-                if (!_lmLive())
-                    return;
-                app.onOpen();
-                if (window.master && window.master.onConnect) {
-                    window.master.onConnect();
-                }
-                if (_lmOpenPath.indexOf('/el-room/') !== -1 && typeof window._lmRoomOnOpen === 'function') {
+            this._lmConnBind(url, /** @type {ConnectionGeneration} */ (this._connectSeq || 0), {
+                replay: _lmReplaySock,
+                opened: function () {
+                    if (window.master && window.master.onConnect) {
+                        window.master.onConnect();
+                    }
+                    if (_lmOpenPath.indexOf('/el-room/') !== -1 && typeof window._lmRoomOnOpen === 'function') {
+                        try {
+                            window._lmRoomOnOpen(url);
+                        }
+                        catch (e) { }
+                    }
                     try {
-                        window._lmRoomOnOpen(url);
+                        window._lmLastServerSet && window._lmLastServerSet(url);
                     }
                     catch (e) { }
-                }
-                try {
-                    window._lmLastServerSet && window._lmLastServerSet(url);
-                }
-                catch (e) { }
-            };
-            if (_lmReplaySock)
-                this._lmConnTo('replay', 'replay url');
-            this.socket.onmessage = function (t) {
-                /* a message still queued from a replaced socket (map border, cells) is not this server's */
-                if (!_lmLive())
-                    return;
-                app.onMessage(t);
-            };
-            this.socket.onerror = function (t) {
-                if (_lmReplaySock || !_lmLive())
-                    return;
-                /* Enhanced delt.io error logging */
-                if (app.serverType === 'deltio') {
-                    console.error('%c[delt.io]%c WebSocket error on ' + (app.ws || url), 'color:#e44', 'color:inherit', t);
-                }
-                app.onError(t);
-            };
-            this.socket.onclose = function (t) {
-                if (_lmReplaySock || !_lmLive())
-                    return;
-                /* Enhanced delt.io close logging */
-                if (app.serverType === 'deltio') {
-                    var _dtCode = t ? t.code : '?';
-                    var _dtReason = t && t.reason ? t.reason : 'no reason';
-                    var _dtClean = t ? t.wasClean : false;
+                },
+                failed: function (kind, t) {
+                    if (app.serverType !== 'deltio')
+                        return;
+                    /* Enhanced delt.io error / close logging */
+                    if (kind === 'error') {
+                        console.error('%c[delt.io]%c WebSocket error on ' + (app.ws || url), 'color:#e44', 'color:inherit', t);
+                        return;
+                    }
+                    var _dtClose = /** @type {CloseEvent | undefined} */ (t);
+                    var _dtCode = _dtClose ? _dtClose.code : '?';
+                    var _dtReason = _dtClose && _dtClose.reason ? _dtClose.reason : 'no reason';
+                    var _dtClean = _dtClose ? _dtClose.wasClean : false;
                     console.warn('%c[delt.io]%c Connection closed: code=' + _dtCode + ' reason="' + _dtReason + '" clean=' + _dtClean + ' url=' + (app.ws || url), 'color:#e44', 'color:inherit');
                 }
-                app.onClose(t);
-            };
+            });
+            var _lmSock = /** @type {WebSocket} */ (this.socket);
+            /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys) */
+            this.connectionIntegrity = typeof _lmSock._lwIntegrity === "boolean" ? _lmSock._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');
+            if (_lmReplaySock)
+                this._lmConnTo('replay', 'replay url');
             // Imsolo/Agar2 heartbeat: send 0xFE every 2 seconds to keep connection alive
             if (this.imsoloHeartbeatInterval)
                 clearInterval(this.imsoloHeartbeatInterval);
             if (this.serverType === 'imsolo' || this.serverType === 'agar2') {
                 var self = this;
-                var hbSocket = this.socket;
+                var hbSocket = _lmSock;
                 this.imsoloHeartbeatInterval = setInterval(function () {
                     if (self.socket === hbSocket && hbSocket.readyState === WebSocket.CONNECTING) {
                         return; // slow handshake: wait instead of stopping the heartbeat for good
@@ -952,7 +627,7 @@
                 clearInterval(this._deltioHeartbeatInterval);
             if (this.serverType === 'deltio') {
                 var self = this;
-                var hbSocket = this.socket;
+                var hbSocket = _lmSock;
                 this._deltioHeartbeatInterval = setInterval(function () {
                     if (self.socket === hbSocket && hbSocket.readyState === WebSocket.CONNECTING) {
                         return; // still connecting, wait
@@ -968,14 +643,7 @@
                     }
                 }, 3000);
             }
-            application.getWS(this.ws);
-            application.sendServerJoin();
-            application.sendServerData();
-            application.displayLeaderboard('');
-            application.setAnimatedRainbowColor();
-            this.play = false; //fix
-            this.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
-            this.replayfunctions();
+            this._lmConnAfterSocket(false);
         },
         /* Connection watchdog of the main connection (a multibox unit or spectator is a Spect, spect.js,
          * with its own sockets and handlers: it never calls this). A black-holed server left the player

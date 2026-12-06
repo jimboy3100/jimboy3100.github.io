@@ -449,10 +449,8 @@
                 var skinName = ogarcopythelb.skinURL || '';
                 skinName = window.unescape(window.encodeURIComponent(skinName));
                 var uuid = ''; // Guest mode — no Agar2 auth UUID
-                var partyCode = '';
-                if ($('#party-token').length && $('#party-token').val()) {
-                    partyCode = $('#party-token').val().substring(0, 7); // max 7 chars
-                }
+                /* the party box as the application reads it (app-party-state.js partyInput) */
+                var partyCode = String(window.application && window.application.partyInput || '').substring(0, 7); // max 7 chars
                 // Calculate total buffer size: opcode + nick + \0 + skin + \0 + uuid + \0 + partyCode + \0
                 var totalLen = 1 + nick.length + 1 + skinName.length + 1 + uuid.length + 1 + partyCode.length + 1;
                 var view = this.createView(totalLen);

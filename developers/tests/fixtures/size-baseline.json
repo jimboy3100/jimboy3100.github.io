@@ -206,9 +206,6 @@
   "LMexpress/engine/core/world/ws-aim-auth.ts": {
    "(iife) > sendPosition": 283
   },
-  "LMexpress/engine/core/world/ws-client.ts": {
-   "(iife) > connect": 660
-  },
   "LMexpress/engine/core/world/ws-codec.ts": {
    "(iife) > decompressMessage": 218
   },

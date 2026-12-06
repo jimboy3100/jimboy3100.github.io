@@ -133,6 +133,11 @@ interface LmHookMap {
     accountChanged: { readonly uid: string };
     /* presenceFeatures: Full Map (spect-controller.js) or Bots (agar-actions.js) availability changed */
     presenceFeatures: { readonly fullMap?: boolean; readonly bots?: boolean };
+    /* connectTarget: LM.connect (world/ws-client.js) opens conn to url, a server of serverType (after its
+     * account-domain step, before its resets); app/app-play-controls.js shows it on the page: the Private
+     * region, the social login buttons (agar.io and Expanding Land only) and the Spectate / World
+     * Spectate buttons (ARCH-A8) */
+    connectTarget: { readonly conn: LmConnection; readonly url: string; readonly serverType: LmServerType };
 }
 /* a uiNotice hook: the toastr kind, its HTML message (escaped by the sender) and toastr's own title and
  * options when the sender gives them */

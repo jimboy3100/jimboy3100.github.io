@@ -94,7 +94,7 @@
                 if (typeof window._lmRecDl === 'function')
                     window._lmRecDl();
                 window.RecordedProtocolArenas.push(window.temporaryRecordedProtocol);
-                window.RecordedArenasSpecifications[window.temporaryRecordedProtocol] = [Date.now(), application.gameMode, application.region, $("#nick").val()];
+                window.RecordedArenasSpecifications[window.temporaryRecordedProtocol] = [Date.now(), application.gameMode, application.region, window.ogarcopythelb ? window.ogarcopythelb.nick : '']; /* the nick box as setPlayerSettings took it; the spawn writes the sent one (app-ppv7.js) */
                 /* At most 5 in memory, a safety net: the 11th packet of this recording frees the
                  * older ones anyway (window._lmRecKeepLatest, only the latest game is kept). */
                 while (window.RecordedProtocolArenas.length > 5) {

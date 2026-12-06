@@ -1636,9 +1636,11 @@ pending.push((async () => {
         wsObj.closeConnection();
         check('ws-client closeConnection() clears pending _reconnStabilityTimer', wsObj._reconnStabilityTimer === null && cleared.includes(987));
         /* EL -> direct agar.io switch preserves _lmDirectGen & _lmDirectWs across window.logout() */
+        /* connect() up to its account-domain step (ARCH-A8: _lmConnResolve and _lmConnAccountSwitch run with it) */
         const wsAst = sourceAst.symbols(wsSrc, 'ws-client.js');
-        const connectPrefix = wsAst.text.slice(wsAst.find('connect').getStart(wsAst.sf), wsAst.find('connect/if(_nextDomain)').getStart(wsAst.sf)) +
-            '\n            this.ws = t; this.serverType = _earlyType; }\n';
+        const connectPrefix = wsAst.text.slice(wsAst.find('connect').getStart(wsAst.sf), wsAst.find('connect/if(r.domain)').getStart(wsAst.sf)) +
+            '\n            this.ws = t; this.serverType = _earlyType; },\n' +
+            wsAst.through('_lmConnResolve', '_lmConnAccountSwitch');
         const h = createMasterHarness();
         h.m.region = 'EU-London';
         h.m.ws = 'wss://old-bouncer.agar.io:443';
@@ -1650,6 +1652,8 @@ pending.push((async () => {
         const origLmConnect = lmConnectObj.connect;
         h.s.legendmod._lmClearWorldSpectatePending = lmConnectObj._lmClearWorldSpectatePending;
         Object.assign(h.s.legendmod, {
+            _lmConnResolve: lmConnectObj._lmConnResolve,
+            _lmConnAccountSwitch: lmConnectObj._lmConnAccountSwitch,
             ws: 'wss://eu.expanding.land:443',
             serverType: 'expandingland',
             _lmLastAccountDomain: 'expandingland',
@@ -1797,8 +1801,9 @@ pending.push((async () => {
         const wsSrc = wsClientSrc().replace(/\r\n/g, '\n');
         const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
         const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n');
-        const clsBody = sourceAst.symbols(wsSrc, 'ws-client.js').members('_lmHost', '_preserveWorldSpectatePending');
-        const classify = new Function('t', clsBody + '\nreturn { type: _earlyType, official: _lmOfficialHost, el: _lmElHost };');
+        /* connect()'s first step, LM._lmConnResolve (ARCH-A8) */
+        const clsBody = sourceAst.symbols(wsSrc, 'ws-client.js').members('_lmConnResolve');
+        const classify = new Function('return {' + clsBody + '};')()._lmConnResolve;
         const want = {
             'wss://live-arena-19bfbrb.agar.io:443': ['agario', true, false],
             'wss://webbouncer-live-v8-0.agario.miniclippt.com': ['agario', true, false],
@@ -2008,7 +2013,10 @@ pending.push((async () => {
         /* setMainButtons (app-play-controls.js) + updateWorldSpecButton + onPlay() host checks (onPlay: app-play-entry.js) */
         const menuSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-play-controls.js'), 'utf8').replace(/\r\n/g, '\n');
         const playSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-play-entry.js'), 'utf8').replace(/\r\n/g, '\n');
-        const smbSrc = sourceAst.symbols(menuSrc, 'app-play-controls.js').members('setMainButtons');
+        const menuAst = sourceAst.symbols(menuSrc, 'app-play-controls.js');
+        const smbSrc = menuAst.members('setMainButtons');
+        /* the World Spectate style helper setMainButtons shares with the connectTarget listener (file scope, ARCH-A8) */
+        const wsStyleSrc = menuAst.symbol('_applyWorldSpecStyle');
         const onPlaySrc = sourceAst.symbols(playSrc, 'app-play-entry.js').members('onPlay');
         const testMenu = (wsUrl, typedWs, typedTok) => {
             const handlers = {};
@@ -2043,7 +2051,7 @@ pending.push((async () => {
                 setTimeout: (fn) => { if (fn === win._lwUpdateWorldSpecBtn)
                     fn(); return 1; }, clearTimeout: () => { }
             };
-            const app = Object.assign(new Function(...Object.keys(env), 'return ({' + smbSrc + ',\n' + onPlaySrc + '});')(...Object.values(env)), {
+            const app = Object.assign(new Function(...Object.keys(env), wsStyleSrc + '\nreturn ({' + smbSrc + ',\n' + onPlaySrc + '});')(...Object.values(env)), {
                 ws: wsUrl,
                 hideMenu() { hidMenu++; },
                 play() { played++; },
@@ -2380,6 +2388,8 @@ pending.push((async () => {
         const discSrc = srcAst.members('disconnect');
         const win = new Proxy({
             agarioUID: loggedIn ? 'uid' : '', expandingLandUID: '', _lmReplayQuiet: false,
+            /* stub protocol steps, but no connect step: these servers open their socket in _finishConnect (ARCH-A8) */
+            lmProtocolAdapterFor: () => ({ name: 'agario', onOpen: stub, onMessage: stub, onClose: stub }),
             logout() { this.agarioUID = ''; this.expandingLandUID = ''; masterState.context = null; },
             master: masterState,
             core: null

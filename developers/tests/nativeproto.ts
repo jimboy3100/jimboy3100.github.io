@@ -155,7 +155,8 @@ ok(bannerEl.style.display === 'none', 'phase 5 of a second connection (multibox)
 run68('08 01 12 07 08 44 a2 04 02 08 05'); bdoc.dispatchEvent(new FakeCustomEvent('battleRoyalePhaseUpdate', { detail: null }));
 ok(bannerEl.style.display === 'none', 'null detail (LM.connect, a new server): banner hidden');
 const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8');
-ok(/this === window\.legendmod && this\.battleRoyalePhase\) \{\s*this\.battleRoyalePhase = null;\s*try \{\s*document\.dispatchEvent\(new CustomEvent\('battleRoyalePhaseUpdate', \{ detail: null \}\)\)/.test(wsSrc),
+/* the null detail through the uiDocEvent hook (match-results.js dispatches it on document, ARCH-A8) */
+ok(/this === window\.legendmod && this\.battleRoyalePhase\) \{\s*this\.battleRoyalePhase = null;\s*if \(typeof this\._lmUiDocEvent === 'function'\)\s*this\._lmUiDocEvent\('battleRoyalePhaseUpdate', null\)/.test(wsSrc),
     'LM.connect clears the phase and sends the null detail next to the Battle Royale reset');
 // arena state: disappeared ids written unpacked (20 05 20 07), also packed (22 02 05 07)
 d = dec('08 01 12 0b 08 3d ea 03 06 08 09 20 05 20 07');
@@ -562,7 +563,7 @@ const src = (f: string) => fs.readFileSync(path.join(root, 'LMexpress', 'engine'
 /* ws-client.js and its #80 C1 slices */
 const wsc = ['ws-client', 'ws-receive', 'ws-lifecycle', 'ws-replay', 'ws-close', 'ws-actions', 'ws-spawn', 'ws-aim-auth', 'ws-codec', 'map-event', 'ws-packet-guard'].map((f) => src('world/' + f + '.js')).join('\n').replace(/\r\n/g, '\n'), pd = readPdFamily();
 const n = (s: string, name: string) => s.split("window.lmCounters && window.lmCounters.inc('" + name + "')").length - 1;
-ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 1, 'ws-client: three live guards and the one RangeError drop guard (_lmBadPacket) count');
+ok(n(wsc, 'obsoleteSocketCallbacks') === 1 && n(wsc, 'invalidPackets') === 1, 'ws-client: the one live guard (_lmConnBind, every socket of connect) and the one RangeError drop guard (_lmBadPacket) count');
 ok(n(pd, 'obsoleteAsyncProto') === 3 && (pd.split('!selfLM._lmProtoStillCurrent(').length - 1) === 2 && n(pd, 'invalidPackets') === 6 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops (_lmProtoStillCurrent x2) and the stale captcha 87 token, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17) + invalid / empty compressed sub message (handleSubmessage), opcode 53/54');
 // multibox / Full Map work: one guarded line each (lmMbHandoff, _lmGhostMatch, Spect#_lmCalibrate)
 {

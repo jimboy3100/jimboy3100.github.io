@@ -70,10 +70,14 @@ interface LmConnection {
 /* The protocol adapters of the main connection (#80 A6, engine/core/protocols/registry.js): one stable
  * object per family, each step given the original connection (no connection, cipher or timer state of
  * its own). onOpen: the handshake and keepalive (LM.onOpen); onMessage: one socket message (LM.onMessage);
- * onClose: stops the family's socket keepalives (LM._clearKeepalives). */
+ * onClose: stops the family's socket keepalives (LM._clearKeepalives); connect (Garix, Sigmally, Senpa
+ * only): opens the family's socket for LM.connect after its resets (seq: that connect's _connectSeq),
+ * opening and binding it through conn._lmConnBind (Senpa's WASM socket: _lmConnAdopt) and ending with
+ * conn._lmConnAfterSocket(true). */
 type LmProtocolFamily = 'agario' | 'legacy' | 'garix' | 'sigmally' | 'senpa';
 interface LmProtocolAdapter {
     readonly name: LmProtocolFamily;
+    connect?(conn: LmConnection, url: string, seq: ConnectionGeneration): void;
     onOpen(conn: LmConnection): void;
     onMessage(conn: LmConnection, message: LmSocketMessage): void;
     onClose(conn: LmConnection): void;
@@ -103,11 +107,47 @@ interface LmConnection {
      * and the ghost list compare it) */
     _lmProtoEpoch?: number;
 }
+/* the account domain of a server: official agar.io or Expanding Land (the others have no accounts) */
+type LmAccountDomain = 'official' | 'expandingland';
+/* what LM._lmConnResolve reads from a server URL: its host name, whether it is an official agar.io
+ * host (integrity) or an Expanding Land one (el: may get a login token after the beacon), the server
+ * type and its account domain (null: none) */
+interface LmConnTarget {
+    readonly host: string;
+    readonly official: boolean;
+    readonly el: boolean;
+    readonly type: LmServerType;
+    readonly domain: LmAccountDomain | null;
+}
+/* _lmConnBind's options: protocols (the socket's subprotocols: Garix's fingerprint) and the extras of
+ * _finishConnect: replay (the replay URL: no watchdog, its error and close are ignored), opened (after
+ * onOpen), failed (before onError / onClose) */
+interface LmConnBindOpts {
+    protocols?: string[];
+    replay?: boolean;
+    opened?: () => void;
+    failed?: (kind: 'error' | 'close', ev: Event) => void;
+}
 /* The members ws-client.js defines (its _lmMergeDescriptors block: the methods take these parameter
  * types) and the fields only it writes; its records: ws-client.d.ts. */
 interface LmConnection {
     /* opens the game server socket of URL t (closes the old one, resets the per-server state) */
     connect(t: string): void;
+    /* connect()'s owner steps (ARCH-A8): the server type and account domain of URL t; the account-domain
+     * switch (true: it logged out and connects again in 500 ms); the arena orientation reset; the
+     * per-connection resets of connection seq; the per-server resets (keepWorldSpec: the pending World
+     * Spectate request stays) */
+    _lmConnResolve(t: string): LmConnTarget;
+    _lmConnAccountSwitch(t: string, r: LmConnTarget): boolean;
+    _lmConnResetOrientation(): void;
+    _lmConnResetLink(seq: ConnectionGeneration): void;
+    _lmConnResetServer(t: string, r: LmConnTarget, keepWorldSpec: boolean): void;
+    /* the one binding of a new game socket of connection seq: it becomes socket (_lmConnAdopt), and
+     * _lmConnBind opens it from its URL and its handlers check it is still the socket of that connect(); then the one
+     * post-connect step (masterNow: master.onConnect now, not when the socket opens) */
+    _lmConnAdopt(sock: WebSocket, seq: ConnectionGeneration): void;
+    _lmConnBind(url: string, seq: ConnectionGeneration, opts?: LmConnBindOpts): WebSocket;
+    _lmConnAfterSocket(masterNow: boolean): void;
     /* the WebSocket of connect(), now or after the old agar.io socket closed; app: the connection */
     _finishConnect(url: string, app: LmConnection): void;
     onOpen(): void;
@@ -120,6 +160,8 @@ interface LmConnection {
     _lmResetFreezeDetector(): void;
     _lmNetDiagStart(): void;
     _lmNetDiagEnd(): void;
+    /* the tab's visibility from the page (app-play-controls.js): hidden, visAt the time of a change (0: none) */
+    _lmNetDiagVis(hidden: boolean, visAt: number): void;
     /* a world update was received (callers check _lmND first) */
     _lmWuRx(): void;
     _lmConnPhase(): LmConnPhase;
@@ -214,6 +256,8 @@ interface LmConnection {
     _lmBadPacket(tag: string, opcode: number, bytes: number, e: unknown): void;
     _lmBadPacketAt?: number;
     _lmND?: LmNetDiag;
+    /* the last hidden value _lmNetDiagVis was given (the _lmND record starts with it) */
+    _lmNDHidden?: boolean;
     /* reconnect (onClose's private-server backoff; connect keeps it for its own retries) */
     _reconnTimer?: number | null;
     _reconnAttempts?: number;

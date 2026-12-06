@@ -5,13 +5,48 @@
  * 7 Captcha, 8 Handshake done, 10 Clients, 11 Players, 20 World update through _lmSenpaWorldWalk,
  * 21 Leaderboard, 22 Minimap, 23 Spectate point, 30 Pong, 5 Time left; 40-43 skipped). Senpa games
  * are not recorded: their messages never reach handleMessage (LmUnrecordedServerType). A message cut
- * short is counted by _lmBadPacket. The WASM socket is made by connect() (ws-client.js); the client,
+ * short is counted by _lmBadPacket. Its connect step (LM.connect, ws-client.js) loads the WASM module and opens its socket; the client,
  * player and auth state stays on the connection (_senpaClients, _senpaPlayers, _senpaAuthSent).
  */
 (function () {
     var application = window.application;
     var ogario = window.ogario;
     var adapters = window.lmProtocolAdapters = window.lmProtocolAdapters || /** @type {LmProtocolAdapters} */ (({}) as LmProtocolAdapters);
+
+    /* The Senpa WASM module (a third-party file, developers/audit/vendor.json) through the feature
+     * loader, versioned with the release (?v=OgVer): resolved once _SenpaModule.create exists (the
+     * module initialises after its script ran: 100 ms polls, 10 s at most). A failed load or init
+     * rejects and clears window._senpaModuleLoad, so the next connect() tries again (the loader loads
+     * a failed script again). null without the loader: no script is injected by hand. */
+    /** @returns {Promise<void> | null} */
+    function lmSenpaModuleLoad(): Promise<void> | null {
+        var loader = window._lmLoader;
+        if (!loader || typeof loader.load !== 'function') return null;
+        console.log('%c[Senpa]%c Loading WASM module...', 'color:#fa3', 'color:inherit');
+        var p = loader.load('senpaModule', 'https://www.legendmod.ml/LMexpress/engine/senpa_module.js?v=' + encodeURIComponent(String(window.OgVer || ''))).then(function () {
+            return new Promise<void>(function (resolve, reject) {
+                // WASM module needs time to initialize (onRuntimeInitialized)
+                var _waitStart = Date.now();
+                var _waitForInit = setInterval(function() {
+                    if (window._SenpaModule && window._SenpaModule.create) {
+                        clearInterval(_waitForInit);
+                        console.log('%c[Senpa]%c WASM module ready', 'color:#fa3', 'color:inherit');
+                        resolve();
+                    } else if (Date.now() - _waitStart > 10000) {
+                        clearInterval(_waitForInit);
+                        reject(new Error(lmT('game1.senpa.noInit')));
+                    }
+                }, 100);
+            });
+        }, function () {
+            throw new Error(lmT('game1.senpa.noLoad'));
+        });
+        /* A failed load may be retried by the next connect(). */
+        p.catch(function () {
+            window._senpaModuleLoad = null;
+        });
+        return p;
+    }
 
     adapters.senpa = {
         name: 'senpa',
@@ -31,6 +66,110 @@
                 }
             }, 5000);
             console.log('%c[Senpa]%c Connected, waiting for server init', 'color:#fa3', 'color:inherit');
+        },
+        /* the socket of connect(): Senpa requires its WASM module (senpa_module.js, the anti-cheat
+         * protocol), loaded once through the feature loader; its socket is the module's create() */
+        connect(conn, url, seq) {
+            // Delta rewrites mi.com → senpa.io (mi.com is an alias)
+            url = url.replace('mi.com', 'senpa.io');
+            conn.ws = url;
+            var self = conn;
+            // Senpa client/player stores
+            self._senpaClients = {};  // clientID -> {name, color, team, isBot}
+            self._senpaPlayers = {};  // playerID -> {clientID, color, skin}
+            self._senpaMyClientID = -1;
+            self._senpaSpectate = false;
+            self._senpaAuthSent = false;
+
+            /* The WASM load is async: a later connect() (another server, or another
+             * Senpa room) must win, and an old socket's callbacks must not reach app. */
+            function _senpaLive() {
+                return self._connectSeq === seq && self.serverType === 'senpa';
+            }
+            /* the WASM module did not load (toast: the first try only, the uiNotice hook) or has no
+             * create(): this connect never opens a socket, so it fails as one that never opened
+             * (connecting > closing > reconnect-wait, the usual retries; it stayed connecting for good) */
+            /** @param {string} msg @param {boolean} toast */
+            function _senpaFail(msg: string, toast: boolean) {
+                console.error('%c[Senpa]%c ' + msg, 'color:#fa3', 'color:inherit');
+                if (!_senpaLive()) return;
+                if (toast && !self._reconnAttempts && typeof self._lmUiNotice === 'function') self._lmUiNotice('error', msg);
+                if (self._lmConnState === 'connecting') self.onClose({ code: 1006, reason: msg });
+            }
+            function _senpaDoConnect() {
+                if (!_senpaLive()) return;
+                var SenpaModule = window._SenpaModule;
+                if (!SenpaModule || !SenpaModule.create) {
+                    _senpaFail('WASM module not loaded or missing create()', false);
+                    return;
+                }
+                /* Query as Delta / the official client: po = page host, tid = 32-hex id made once per session. */
+                if (!window._senpaTid) {
+                    var tidBytes = crypto.getRandomValues(new Uint8Array(16));
+                    window._senpaTid = Array.from(tidBytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+                }
+                var senpaPo = location.host || 'unknown';
+                if (location.pathname.startsWith('/web/mobile') && !senpaPo.startsWith('mobile.')) senpaPo += '/mobile';
+                var senpaUrl = url + '?' + new URLSearchParams({ po: senpaPo, tid: window._senpaTid }).toString();
+                // Module.create() wraps WebSocket with anti-cheat WASM layer
+                /** @type {WebSocket | null} the WASM socket (a WebSocket-like object of senpa_module.js) */
+                var senpaSock: WebSocket | null = null;
+                /* not ours either once the connection watchdog closed it (_lmConnWatchClosed): it stays
+                 * app.socket, as after any close, but onClose already ran for it */
+                var _senpaOurs = function () {
+                    return _senpaLive() && (senpaSock === null || (self.socket === senpaSock && self._lmConnWatchClosed !== senpaSock));
+                };
+                senpaSock = SenpaModule.create(
+                    senpaUrl,
+                    /** @param {unknown} _a */
+                    function onOpen(_a: unknown) {
+                        // Defer to microtask so socket is fully initialized
+                        queueMicrotask(function() { if (_senpaOurs()) self.onOpen(); });
+                    },
+                    /** @param {LmSocketClose} a */
+                    function onClose(a: LmSocketClose) {
+                        if (_senpaOurs()) self.onClose(a);
+                    },
+                    /** @param {ArrayBuffer} a the frame's bytes */
+                    function onMessage(a: ArrayBuffer) {
+                        if (!_senpaOurs()) return;
+                        // WASM passes raw data, wrap in MessageEvent
+                        var msg = { data: a };
+                        self.onMessage(msg);
+                    },
+                    /** @param {unknown} a */
+                    function onError(a: unknown) {
+                        if (_senpaOurs()) self.onError(a);
+                    }
+                );
+                self._lmConnAdopt(senpaSock, seq);
+                /* a socket that never opens is closed after 10 s, as on the other servers (_lmConnWatch:
+                 * the state decides when the WASM socket has no readyState); not when create() already
+                 * reported a close (onClose ran) */
+                if (self._lmConnState === 'connecting') self._lmConnWatch(senpaSock, 'open');
+                // Wrap send to go through WASM socket
+                var _origSenpaSend = self.socket && self.socket.send ? self.socket.send.bind(self.socket) : null;
+                if (_origSenpaSend) {
+                    self._senpaSend = _origSenpaSend;
+                }
+            }
+
+            // Lazy-load the WASM module if not already loaded
+            if (window._SenpaModule && window._SenpaModule.create) {
+                _senpaDoConnect();
+            } else {
+                /* Load the script once (shared promise); every connect() waits on it. */
+                if (!window._senpaModuleLoad) window._senpaModuleLoad = lmSenpaModuleLoad();
+                if (window._senpaModuleLoad) {
+                    window._senpaModuleLoad.then(_senpaDoConnect, /** @param {Error} err */ function (err: Error) {
+                        _senpaFail(err.message, true);
+                    });
+                } else {
+                    _senpaFail(lmT('game1.senpa.noLoad'), true);
+                }
+            }
+
+            self._lmConnAfterSocket(true);
         },
         onMessage(conn, message) {
             var raw = new Uint8Array(/** @type {LmSocketMessage} */ ((message) as LmSocketMessage).data);

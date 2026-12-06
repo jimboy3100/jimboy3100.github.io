@@ -725,6 +725,8 @@ interface LmApplication {
     serverArena: string;
     serverToken: string;
     partyToken: string;
+    /* app-party-state.js: the party box's text ('' without it), read by the world core's spawn */
+    readonly partyInput: string;
     tokenNeedToBtoa: boolean;
     skipServerData: boolean;
     lastSentNick: string;

@@ -40,16 +40,11 @@
         _lmNetDiagStart() {
             var d = this._lmND;
             if (!d) {
+                /* hidden: the tab's visibility as its page owner last told it (_lmNetDiagVis) */
                 d = this._lmND = {
-                    live: false, t0: 0, hidden: false, visAt: 0, msgAt: 0, wMsgAt: 0,
+                    live: false, t0: 0, hidden: !!this._lmNDHidden, visAt: 0, msgAt: 0, wMsgAt: 0,
                     seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, worldApplied: false
                 };
-                try {
-                    d.hidden = !!document.hidden;
-                    /* d: the record made above */
-                    document.addEventListener('visibilitychange', function () { /** @type {LmNetDiag} */ (d).hidden = !!document.hidden; /** @type {LmNetDiag} */ /** @type {LmNetDiag} */ (d).visAt = performance.now(); });
-                }
-                catch (e) { }
             }
             d.msgAt = 0;
             d.wMsgAt = 0;
@@ -62,6 +57,18 @@
             d.worldApplied = false;
             d.live = true;
             d.openAt = d.t0 = performance.now();
+        },
+        /* the tab's visibility for the play gate, from the page (app-play-controls.js: at each connect and
+         * on visibilitychange): hidden, and when it was shown again or hidden (visAt; 0: not a change).
+         * Kept for the record _lmNetDiagStart makes at the first open. */
+        _lmNetDiagVis(hidden, visAt) {
+            this._lmNDHidden = hidden;
+            var d = this._lmND;
+            if (!d)
+                return;
+            d.hidden = hidden;
+            if (visAt)
+                d.visAt = visAt;
         },
         /* the connection ended (once: a second end before the next start does nothing) */
         _lmNetDiagEnd() {

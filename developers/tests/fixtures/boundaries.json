@@ -78,10 +78,7 @@
     "LMexpress/engine/core/world/profiler.js": 5,
     "LMexpress/engine/core/world/world-init.js": 4,
     "LMexpress/engine/core/world/world-state.js": 3,
-    "LMexpress/engine/core/world/ws-client.js": 15,
-    "LMexpress/engine/core/world/ws-lifecycle.js": 3,
-    "LMexpress/engine/core/world/ws-replay.js": 1,
-    "LMexpress/engine/core/world/ws-spawn.js": 3
+    "LMexpress/engine/core/world/ws-client.js": 1
    }
   },
   {
@@ -297,7 +294,9 @@
     ]
    },
    "fix": "Record what happened (state, a counter, an LMEvents event or a hook) and let engine/core/ui or engine/core/app react; the domain core must not drive the application or its widgets.",
-   "allow": {},
+   "allow": {
+    "LMexpress/engine/core/protocols/senpa.js|create": "the Senpa WASM module's own socket factory (window._SenpaModule.create, senpa_module.js), not an application function of the same name: moved with the Senpa socket out of ws-client.js (ARCH-A8)"
+   },
    "debt": {
     "LMexpress/engine/core/multibox/mb-camera-hud.js": 2,
     "LMexpress/engine/core/multibox/mb-players.js": 3,
@@ -317,7 +316,7 @@
     "LMexpress/engine/core/world/world-session.js": 4,
     "LMexpress/engine/core/world/ws-actions.js": 1,
     "LMexpress/engine/core/world/ws-aim-auth.js": 4,
-    "LMexpress/engine/core/world/ws-client.js": 33,
+    "LMexpress/engine/core/world/ws-client.js": 14,
     "LMexpress/engine/core/world/ws-lifecycle.js": 2
    }
   },
@@ -754,7 +753,7 @@
     "LMexpress/engine/core/world/own-cell-lifecycle.js": 2,
     "LMexpress/engine/core/world/packet-dispatcher.js": 4,
     "LMexpress/engine/core/world/private-world-updates.js": 5,
-    "LMexpress/engine/core/world/ws-client.js": 5,
+    "LMexpress/engine/core/world/ws-client.js": 2,
     "LMexpress/engine/core/world/ws-lifecycle.js": 1,
     "LMexpress/modules/practice.js": 2,
     "LMexpress/modules/server/server-search.js": 1,
@@ -1062,7 +1061,7 @@
     "LMexpress/engine/core/world/packet-dispatcher.js": 14,
     "LMexpress/engine/core/world/ws-actions.js": 2,
     "LMexpress/engine/core/world/ws-aim-auth.js": 2,
-    "LMexpress/engine/core/world/ws-client.js": 15,
+    "LMexpress/engine/core/world/ws-client.js": 9,
     "LMexpress/engine/core/world/ws-lifecycle.js": 4,
     "LMexpress/engine/core/world/ws-spawn.js": 1
    }

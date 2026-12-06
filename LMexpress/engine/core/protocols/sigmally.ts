@@ -5,7 +5,7 @@
  * decoded through the inverse map and read here; opcode 16 is _handleSigmallyCellUpdate, 49
  * _handleSigmallyLeaderboard). Sigmally games are not recorded: their messages never reach
  * handleMessage (LmUnrecordedServerType). A message cut short is counted by _lmBadPacket.
- * The socket itself is made by connect() (ws-client.js); the opcode maps and handshake flag stay on
+ * Its connect step opens the socket for LM.connect (ws-client.js); the opcode maps and handshake flag stay on
  * the connection (_lmResetSigHandshake, ws-close.js).
  */
 (function () {
@@ -37,6 +37,34 @@
                 }
             }, 5000);
             console.log('%c[Sigmally]%c Handshake: sent hello "' + hello + '"', 'color:#3af', 'color:inherit');
+        },
+        /* the socket of connect(): a standard WebSocket (no fingerprint; the handshake is the hello of
+         * onOpen, not 254 / 255), the connection's one binding and post-connect step */
+        connect(conn, url, seq) {
+            var sock = conn._lmConnBind(url, seq);
+            conn._lmConnAfterSocket(true);
+            /* Sigmally can require a captcha before play (Delta ProtocolSigmally.captchaFlow2:
+             * GET https://<host>/server/recaptcha/v3 -> {version: none|turnstile|v2|v3}).
+             * Legend Mod has no widget for Sigmally's site keys, so it only tells the user
+             * why a spawn may be ignored. Runs alongside the connection, never delays or
+             * changes it; a failed or blocked request is ignored. */
+            try {
+                var captchaUrl = new URL(url);
+                captchaUrl.protocol = 'https:';
+                captchaUrl.port = '';
+                captchaUrl.pathname = '/server/recaptcha/v3';
+                captchaUrl.search = '';
+                captchaUrl.hash = '';
+                if (typeof window.fetch === 'function') { /* an old browser may lack it */
+                    fetch(captchaUrl.toString(), { credentials: 'omit' }).then(function (r): Promise<unknown> { return r.json(); }).then(function (res) {
+                        var version = res && typeof res === 'object' && 'version' in res && res.version ? String(res.version) : 'none';
+                        if (version === 'none' || conn.socket !== sock) return;
+                        console.warn('%c[Sigmally]%c This server asks for a captcha (' + version + '); Legend Mod cannot solve it, so spawning may be ignored', 'color:#3af', 'color:inherit');
+                        /* the toast: the uiNotice hook (core/ui/match-results.js) */
+                        if (typeof conn._lmUiNotice === 'function') conn._lmUiNotice('warning', '<b>[Sigmally]:</b> ' + lmT('game1.sigmally.captcha'));
+                    }).catch(function () { });
+                }
+            } catch (eCaptcha) { }
         },
         onMessage(conn, message) {
             var raw = new Uint8Array(/** @type {LmSocketMessage} */ ((message) as LmSocketMessage).data);

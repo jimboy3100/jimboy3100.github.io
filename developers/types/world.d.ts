@@ -139,7 +139,7 @@ interface LmVanillaSkinResolverCache {
 interface LmLz4Wasm { decode(compressedSize: number, outputSize: number): number; srcPtr: number; dstPtr: number; mem: Uint8Array; }
 /* window._friendListData (proto-account.js): the friend list of the official account */
 interface LmFriendListData { friends: LmProtoFields[]; totalOnline: number; }
-/* window._SenpaModule (the Senpa WASM client script ws-client.js loads): its socket and buffers */
+/* window._SenpaModule (the Senpa WASM client script protocols/senpa.js loads): its socket and buffers */
 interface LmSenpaModule {
     create?(url: string, onOpen: (a: unknown) => void, onClose: (a: LmSocketClose) => void,
         onMessage: (a: ArrayBuffer) => void, onError: (a: unknown) => void): WebSocket;
@@ -278,7 +278,7 @@ interface Window {
     _isChangingToPrivateServer?: boolean;
     /* ws-client.js: the spectate notification shows once per connection */
     announceSpectNotifOnce?: boolean;
-    /* ws-client.js: the Senpa WASM client (its script sets _SenpaModule), its load and the tab id */
+    /* protocols/senpa.js: the Senpa WASM client (its script sets _SenpaModule), its load and the tab id */
     _SenpaModule?: LmSenpaModule;
     _senpaModuleLoad?: Promise<void> | null;
     _senpaTid?: string;

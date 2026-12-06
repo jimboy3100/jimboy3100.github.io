@@ -55,17 +55,6 @@
                 /* Show/hide World Spectate button reactively as the user types the server URL.
                  * The connect() handler only fires after connecting — this runs immediately
                  * so the button is visible as soon as a LegendWorld URL is in the field. */
-                /** @param {LmJq} $btn */
-                function _applyWorldSpecStyle($btn: LmJq) {
-                    /* Match height of native Spectate button (tall due to glyphicon line-height) */
-                    var specH = $(".btn-spectate").outerHeight();
-                    $btn.html(_lmG1s('game1.menu.worldSpectate'))
-                        .attr("title", lmT('game1.menu.worldSpectate')).attr("data-i18n-title", 'game1.menu.worldSpectate')
-                        .attr("data-original-title", lmT('game1.menu.worldSpectate'));
-                    if (specH && specH > 0) {
-                        $btn.css({ "height": specH + "px", "line-height": specH + "px", "padding-top": "0", "padding-bottom": "0" });
-                    }
-                }
                 function updateWorldSpecButton() {
                     /* Check URL field AND already-connected server type.
                      * This ensures the button appears on auto-connect from
@@ -204,5 +193,49 @@
             });
         },
     });
+    /* the World Spectate button's text, tooltip and the native Spectate button's height (agar.io's
+     * btn-full-map-spec injection overwrites its content with glyphicon-globe and the title "Spectate") */
+    /** @param {LmJq} $btn */
+    function _applyWorldSpecStyle($btn: LmJq) {
+        /* Match height of native Spectate button (tall due to glyphicon line-height) */
+        var specH = $(".btn-spectate").outerHeight();
+        $btn.html(_lmG1s('game1.menu.worldSpectate'))
+            .attr("title", lmT('game1.menu.worldSpectate')).attr("data-i18n-title", 'game1.menu.worldSpectate')
+            .attr("data-original-title", lmT('game1.menu.worldSpectate'));
+        if (specH && specH > 0) {
+            $btn.css({ "height": specH + "px", "line-height": specH + "px", "padding-top": "0", "padding-bottom": "0" });
+        }
+    }
+    /* the page's side of a connect (the connectTarget hook of LM.connect, ws-client.js; ARCH-A8): a server
+     * other than agar.io selects the Private region (and lists it); the social login buttons work only
+     * on agar.io and Expanding Land (disabled, not hidden, elsewhere); Expanding Land shows Spectate and
+     * World Spectate, the other servers Spectate only */
+    if (window._lmHooks) window._lmHooks.on('connectTarget', function (c) {
+        if (c.serverType !== 'agario') {
+            if ($('#region').length && $('#region option[value="Private"]').length === 0) {
+                $('#region').append('<option value="Private" data-i18n="game1.region.private">' + _lmG1e(lmT('game1.region.private')) + '</option>');
+            }
+            $('#region').val('Private');
+            _lmSyncPrivateList(c.url);
+        }
+        $('.btn-fb, .btn-discord, .btn-gplus, #gplusLogin').prop('disabled', !(c.serverType === 'agario' || c.serverType === 'expandingland'));
+        /* the tab's visibility as the connection opens (the play gate, ws-lifecycle.js _lmNetDiagVis) */
+        if (typeof c.conn._lmNetDiagVis === 'function') c.conn._lmNetDiagVis(!!document.hidden, 0);
+        $(".btn-spectate").show();
+        if (c.serverType === 'expandingland') {
+            var $wsBtn = $(".btn-full-map-spec");
+            _applyWorldSpecStyle($wsBtn);
+            $wsBtn.show();
+        } else {
+            $(".btn-full-map-spec").hide();
+        }
+    });
+    /* the main connection's play gate does not judge a hidden tab, nor one shown again 3 s ago */
+    try {
+        document.addEventListener('visibilitychange', function () {
+            var conn = window.legendmod;
+            if (conn && typeof conn._lmNetDiagVis === 'function') conn._lmNetDiagVis(!!document.hidden, performance.now());
+        });
+    } catch (e) { }
     window._lmCore_app_play_controls = true;
 })();

@@ -1025,7 +1025,8 @@ check('SEC-02: the Origin rules only set Origin on WebSockets opened from agar.i
     originRules.flatMap(ruleHosts).map((h) => h.host).sort().join() === 'senpa.io,sigmally.com');
 /* mi.com was a Senpa alias in the rules: Legend Mod's client connects mi.com addresses to senpa.io, so no rule or permission needs it */
 check('SEC-02: no mi.com rule or host permission; the client turns a mi.com Senpa address into senpa.io before it connects', !manifest.host_permissions.some((hp) => /mi\.com/.test(hp)) && !allRules.some((x) => JSON.stringify(x.rule.condition).includes('mi.com')) &&
-    /t = t\.replace\('mi\.com', 'senpa\.io'\);\s*this\.ws = t;/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8')));
+    /* (the Senpa adapter's connect step, ARCH-A8) */
+    /url = url\.replace\('mi\.com', 'senpa\.io'\);\s*conn\.ws = url;/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'protocols', 'senpa.js'), 'utf8')));
 /* the Firefox package: same files, the manifest differs only where Firefox needs it */
 const extZip = require(path.join(__dirname, '..', 'tools', 'packaging', 'extension-zip.js'));
 const ff = extZip.firefoxManifest(manifest);

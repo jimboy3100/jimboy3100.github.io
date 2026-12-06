@@ -9,6 +9,12 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(application, {
+        /* the party box (#party-token) as text ('' without the box): the world core's spawn reads it
+         * (ws-spawn.js, the Imsolo / Agar2 party code) instead of the page */
+        get partyInput() {
+            var v = $('#party-token').length ? $('#party-token').val() : '';
+            return typeof v === 'string' ? v : '';
+        },
         /* ─── §4.11 Party System ─── */
         setParty() {
             let value = $('#party-token').val();

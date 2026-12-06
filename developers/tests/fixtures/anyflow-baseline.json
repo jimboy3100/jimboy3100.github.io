@@ -471,11 +471,6 @@
    "lmIndex": 0,
    "anyReceiver": 2
   },
-  "LMexpress/engine/core/world/ws-client.ts": {
-   "window": 0,
-   "lmIndex": 0,
-   "anyReceiver": 6
-  },
   "LMexpress/engine/core/world/ws-lifecycle.ts": {
    "window": 0,
    "lmIndex": 0,
@@ -489,7 +484,7 @@
   "LMexpress/engine/core/world/ws-spawn.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 2
+   "anyReceiver": 1
   },
   "LMexpress/engine/gamepad.ts": {
    "window": 0,
