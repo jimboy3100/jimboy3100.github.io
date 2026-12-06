@@ -89,29 +89,31 @@ window.addBox = addBox;
  * spawns it. The player in control keeps the focus; a unit that had it takes it back at its
  * spawn. Never closeConnection (that closes the unit for good). false, nothing done: no player,
  * removed or no longer in its slot (the lifecycle gate), or a server where units do not connect
- * (Spect._lmNoUnitServer). */
-Spect.prototype.rejoin = function () {
-    if (!this.player || Spect._lmNoUnitServer())
-        return false;
-    var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers;
-    if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, 'connect', reg.ST.CONNECTING))
-        return false;
-    var focused = window.multiboxPlayerEnabled === this.number;
-    if (this.active)
-        this.terminate('disconnect');
-    this._lmPendingSelAuth = null;
-    this._reconnectAttempts = 0;
-    this.connect();
-    this._lmRespAuth = { origin: 'explicit', slotEpoch: this.slotEpoch, connectionGeneration: this.connectionGeneration, life: +this._lmLife || 0 };
-    this._lmIdleReq = this.connectionGeneration;
-    this._lmDeadIdle = false;
-    if (focused) {
-        this._lmWantFocusAt = Date.now();
-        this._lmFocusOnSpawn = true;
-    }
-    this._lmUnitSync('respawn');
-    return true;
-};
+ * (Spect._lmNoUnitServer). Set only when spect.js defined Spect before (the pages load it first):
+ * this file alone defines without it. */
+if (typeof Spect === 'function')
+    Spect.prototype.rejoin = function () {
+        if (!this.player || Spect._lmNoUnitServer())
+            return false;
+        var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers;
+        if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, 'connect', reg.ST.CONNECTING))
+            return false;
+        var focused = window.multiboxPlayerEnabled === this.number;
+        if (this.active)
+            this.terminate('disconnect');
+        this._lmPendingSelAuth = null;
+        this._reconnectAttempts = 0;
+        this.connect();
+        this._lmRespAuth = { origin: 'explicit', slotEpoch: this.slotEpoch, connectionGeneration: this.connectionGeneration, life: +this._lmLife || 0 };
+        this._lmIdleReq = this.connectionGeneration;
+        this._lmDeadIdle = false;
+        if (focused) {
+            this._lmWantFocusAt = Date.now();
+            this._lmFocusOnSpawn = true;
+        }
+        this._lmUnitSync('respawn');
+        return true;
+    };
 /** the in-game spectator */
 function addSpectator() {
     let spect = new Spect();

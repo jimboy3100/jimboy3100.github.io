@@ -74,8 +74,9 @@ window.addBox = addBox;
  * spawns it. The player in control keeps the focus; a unit that had it takes it back at its
  * spawn. Never closeConnection (that closes the unit for good). false, nothing done: no player,
  * removed or no longer in its slot (the lifecycle gate), or a server where units do not connect
- * (Spect._lmNoUnitServer). */
-Spect.prototype.rejoin = function (this: Spect): boolean {
+ * (Spect._lmNoUnitServer). Set only when spect.js defined Spect before (the pages load it first):
+ * this file alone defines without it. */
+if (typeof Spect === 'function') Spect.prototype.rejoin = function (this: Spect): boolean {
     if (!this.player || Spect._lmNoUnitServer()) return false;
     var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers;
     if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, 'connect', reg.ST.CONNECTING)) return false;
