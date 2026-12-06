@@ -151,6 +151,11 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     check('    ... the popup asks what agar.io\'s own client asks (agario/bundle_start.js): public_profile,email,user_friends, auth_type rerequest', isRecord(lo) && lo.scope === 'public_profile,email,user_friends' && lo.auth_type === 'rerequest', JSON.stringify(lo));
     call(p, 'fbAsyncInit');
     check('    ... the SDK calling fbAsyncInit afterwards does not init it twice', p.fb.inits.length === 1, p.fb.inits.length);
+    /* a returning Facebook player: the saved login is checked once, not again when the SDK calls fbAsyncInit */
+    const rp = page({ fb: 'before', stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+    call(rp, 'fbAsyncInit');
+    rp.fb.statuses.forEach((x) => x.cb({ status: 'unknown', authResponse: null }));
+    check('    ... nor checks the saved login twice (one getLoginStatus, one console line)', rp.fb.statuses.length === 1 && rp.logs.filter((x) => /not available at load/.test(x)).length === 1, rp.fb.statuses.length);
     const q = page({ fb: 'none' });
     q.s.FB = q.fb;
     call(q, 'fbAsyncInit');

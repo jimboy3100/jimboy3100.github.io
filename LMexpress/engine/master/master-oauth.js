@@ -27,10 +27,8 @@
     var headers = window.LMagarioheaders;
     var l = false;
     var f = 0;
-    /* The Facebook SDK. l: ready (fbAsyncInit ran: the login popup works). fbInitDone: our FB.init ran,
-     * once (also when the SDK was in the page before this script: a userscript that started late on
-     * agar.io). */
-    var fbInitDone = false;
+    /* The Facebook SDK. l: ready (fbAsyncInit ran, once: our FB.init, the login popup works; also when the
+     * SDK was in the page before this script: a userscript that started late on agar.io). */
     /* fbSdkFailed: its script failed (its error event, or _lmFbSdkCheck saw it fail): only then a click says
      * "blocked", before that "still loading". fbSdkLoaded: its script's load event came. */
     var fbSdkFailed = false, fbSdkLoaded = false;
@@ -832,19 +830,18 @@
     // FB/Google OAuth init — always run, including on private servers
     // (previously guarded by !legendModFromWebsite, which blocked login)
     self.fbAsyncInit = function () {
-        /* FB.init once: the SDK may call this again after _lmFbLateInit ran it */
-        if (!fbInitDone) {
-            fbInitDone = true;
-            self.FB.init({
-                appId: headers.fb_app_id,
-                cookie: true,
-                xfbml: true,
-                status: true,
-                /* same Graph API version as agar.io's own client for this app id
-                 * (agario/bundle_start.js FB.init); v2.8 expired in 2019 */
-                version: "v3.2"
-            });
-        }
+        /* once (FB.init and the saved login's status check): the SDK may call this again after _lmFbLateInit ran it */
+        if (l)
+            return;
+        self.FB.init({
+            appId: headers.fb_app_id,
+            cookie: true,
+            xfbml: true,
+            status: true,
+            /* same Graph API version as agar.io's own client for this app id
+             * (agario/bundle_start.js FB.init); v2.8 expired in 2019 */
+            version: "v3.2"
+        });
         l = true;
         login();
     };
