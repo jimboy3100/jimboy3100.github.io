@@ -42,6 +42,10 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
 
 ## Responsibilities
 
+- Garix, Sigmally and Senpa: the socket itself, `connect(conn, url, seq)` (called by `LM.connect` after its
+  resets, seq its `_connectSeq`): it binds the socket through `conn._lmConnBind` / `_lmConnAdopt` and ends
+  with `conn._lmConnAfterSocket(true)`; Senpa loads its WASM module once through `window._lmLoader.load`
+  with `?v=OgVer` (ARCH-A8). The other families have no connect step (`LM._finishConnect`).
 - For each family, the three socket steps of the main connection: `onOpen(conn)` (the handshake and the
   keepalive, called by `LM.onOpen` in `../world/ws-client.js`), `onMessage(conn, message)` (one socket
   message, called by `LM.onMessage` in `../world/ws-receive.js`) and `onClose(conn)` (stop its keepalives,
@@ -103,7 +107,8 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
 
 ## Entry points
 
-`window.lmProtocolAdapterFor(conn)`, `window.lmProtocolAdapters.<family>.onOpen(conn)` /
+`window.lmProtocolAdapterFor(conn)`, `window.lmProtocolAdapters.<family>.connect(conn, url, seq)` (Garix,
+Sigmally, Senpa) / `onOpen(conn)` /
 `onMessage(conn, message)` / `onClose(conn)`, `window.lmProtocolStreamMessage(conn, message)`,
 `lmWalkWorldLayout(view, offset, onRec, lay)` (through `LM._lmWorldWalk`), `lmOpcodeReaders.camera17`,
 `ownCell32`, `board49`, `board53`, `border64`, `ghosts69`, `cipher241`, `clock242` (and the helpers

@@ -7,8 +7,10 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 ## Owner
 
 - `ws-client.js`: socket lifecycle, senders, `handleMessage`. Classic-script slices loaded one after the
-  other (#80 C1), each merging its methods into `LM` in the original order: `ws-client.js` (`connect`,
-  `_finishConnect`, `onOpen`), `ws-receive.js` (`onMessage`, `_lmSenpaWorldWalk`), `ws-lifecycle.js`
+  other (#80 C1), each merging its methods into `LM` in the original order: `ws-client.js` (`connect` and
+  its owner steps `_lmConnResolve`, `_lmConnAccountSwitch`, `_lmConnResetOrientation`, `_lmConnResetLink`,
+  `_lmConnResetServer`, the one socket binding `_lmConnAdopt` / `_lmConnBind` and post-connect step
+  `_lmConnAfterSocket` (ARCH-A8), `_finishConnect`, `onOpen`), `ws-receive.js` (`onMessage`, `_lmSenpaWorldWalk`), `ws-lifecycle.js`
   (`onError`, `onClose`, connection state `_lmConnTo` / `_lmConnIs`), `ws-replay.js`, `ws-close.js`
   (`closeConnection`, `isSocketOpen`), `ws-actions.js` (`sendBuffer`, `sendMessage`, `sendAction`, the
   split and eject senders), `ws-spawn.js` (`sendNick`), `ws-aim-auth.js` (`sendPosition`, login tokens),
@@ -72,7 +74,10 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   reader and opcodes). One stable object per family, `window.lmProtocolAdapters`: `onOpen(conn)` the
   handshake and keepalive (from `LM.onOpen`), `onMessage(conn, message)` one socket message (from
   `LM.onMessage`), `onClose(conn)` stops its keepalives (from `_clearKeepalives`, every family's). They
-  keep no state: the connection given holds it. The sockets are still made in `connect()`.
+  keep no state: the connection given holds it. Garix, Sigmally and Senpa open their socket in their
+  adapter's `connect(conn, url, seq)` step, which `connect()` calls after its resets; the other families
+  in `_finishConnect`. `connect()` touches no page element: the page follows the `connectTarget` hook
+  (`../app/app-play-controls.js`: the Private region, the social login and Spectate buttons).
 - `world-state.js` (base state, jelly preparation, the viewport test `isInView`), the `Cell` class in files
   loaded in this order (split unchanged out of `cell-model.js`, #80 B2 / A7; tests read them as one text through
   `developers/tests/lib/source-paths.js`): `cell-index.js` (the indexed cell lists `quickSwapDelete`,
