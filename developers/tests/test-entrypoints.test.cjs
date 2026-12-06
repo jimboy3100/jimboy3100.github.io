@@ -5,14 +5,14 @@
  * retired aliases and explicit extensions resolve, and a failing .cjs suite fails its process. The
  * synthetic part runs in a temporary folder; the next part checks the real developers/tests. The last
  * part runs developers/tools/verify.js --changed in a temporary git repository (TEST-T2): a README-only
- * change selects no runtime test (a document a feature lists by its exact path selects that feature),
+ * change selects no runtime test (a document a feature lists by a path ending in .md selects that feature),
  * a change to app-skin-jobs.ts ranks skincache (the test naming it) first, and --run --jobs 4 --budget 60 fails on an injected failing test within the budget and writes
  * developers/tests/out/verify-last.json; a short budget prints the tests it skipped.
  * REG-3: every page probe of probes/ but expanding-land-local is in exactly one feature's "probes", every
  * canonical test is in a feature or in releaseOnly, verify.js hotkeys --chrome --dry lists the hotkeys probes,
  * --changed --chrome adds the probes of the planned features (and a changed probe) and --run passes them to
  * run.js --probes; with the real features.json in a temporary repository a change to LMmobile/LMmobile.ts
- * plans only the mobile-* probes plus boot-screen. */
+ * plans only the mobile-* probes plus boot-screen, and a README-only change plans the docs feature alone. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const assert = require("node:assert/strict");
@@ -268,7 +268,8 @@ finally {
     fs.rmSync(repo, { recursive: true, force: true });
 }
 /* the real features.json in a temporary repository (stand-in tests and probes, nothing runs): a change to
- * LMmobile/LMmobile.ts plans only the mobile-* probes plus architecture's boot-screen */
+ * LMmobile/LMmobile.ts plans only the mobile-* probes plus architecture's boot-screen, and a change to
+ * README.md and a folder README only the docs feature (its glob of every *.md; developers/tests/docs.js) */
 const mobileRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-verify-probes-'));
 try {
     const put = (rel, text) => {
@@ -296,6 +297,8 @@ try {
     }
     put('LMmobile/LMmobile.ts', 'export const mobile = 1;\n');
     put('LMmobile/LMmobile.js', 'var mobile = 1;\n');
+    put('README.md', '# readme\n');
+    put('LMmobile/README.md', '# mobile\n');
     const git = (...a) => cp.execFileSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: mobileRepo, encoding: 'utf8' }).trim();
     git('init', '-q');
     git('add', '.');
@@ -308,6 +311,16 @@ try {
     const mobileProbes = probeNames.filter(p => p.startsWith('mobile-'));
     assert.ok(mobileProbes.length >= 8, mobileProbes.join(', '));
     assert.deepEqual(probesLine(out), ['boot-screen', ...mobileProbes].sort(), out);
+    git('checkout', '-q', '--', '.');
+    /* a .md-only change: the docs feature (developers/tests/docs.js) and nothing else, no architecture checks */
+    put('README.md', '# readme, changed\n');
+    put('LMmobile/README.md', '# mobile, changed\n');
+    const d = cp.spawnSync(process.execPath, [path.join(mobileRepo, 'developers', 'tools', 'verify.js'), '--changed', '--base', sha, '--dry'], { cwd: mobileRepo, encoding: 'utf8', timeout: 120000 });
+    const docsOut = (d.stdout || '') + (d.stderr || '');
+    assert.equal(d.status, 0, docsOut);
+    assert.match(docsOut, /2 changed file\(s\) since .* -> docs(?:;|$)/m, docsOut);
+    assert.match(docsOut, /^Area candidates \(inspect relevance\): docs$/m, docsOut);
+    assert.match(docsOut, /NOT RUN \(plan only\): 1 total candidates/, docsOut);
 }
 finally {
     fs.rmSync(mobileRepo, { recursive: true, force: true });

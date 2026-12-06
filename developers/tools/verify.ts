@@ -31,10 +31,11 @@
  *
  * --known-failures FILE  read another known-failure list than developers/tests/fixtures/known-failures.json
  *
- * Changed *.md files select no runtime tests (a README-only change runs nothing); only a deleted or
- * renamed one still selects repo-integrity, one a feature lists by its exact path in features.json (not
- * by a glob: developers/LMEvents.md, which publicapi checks) still selects that feature, and *.md under
- * developers/tests/fixtures/ count as fixtures.
+ * Changed *.md files select no runtime tests of the code they describe (a README-only change runs only
+ * the docs check): a deleted or renamed one still selects repo-integrity, a feature path ending in .md
+ * selects its feature (the docs feature's glob of every *.md: developers/tests/docs.js; an exact path such as
+ * developers/LMEvents.md, which publicapi checks: that feature), and *.md under developers/tests/fixtures/
+ * count as fixtures.
  * Each executed run writes developers/tests/out/verify-last.json (untracked): HEAD sha, base and merge
  * base, the ranked tests, each result with its time, the skipped tests and the total time.
  *
@@ -207,11 +208,12 @@ if (flag('--changed')) {
     const addExtra = (t: string): void => { if (extra.indexOf(t) === -1) extra.push(t); };
     let gone = 0;
     let docs = 0, listedDocs = 0;
+    /* a document a feature lists by a path ending in .md (exact, or a glob: the docs feature's) is checked by that feature's tests */
+    const docOwners = Object.entries(features).map(([n, f]) => ({ n, glob: globMatcher(f.paths.filter((g) => /\.md$/i.test(g))) }));
     for (const p of changed) {
         if (isDoc(p)) {
             docs++;
-            /* a document a feature lists by its exact path is checked by that feature's tests */
-            const owners = Object.keys(features).filter((n) => features[n].paths.indexOf(p) !== -1);
+            const owners = docOwners.filter((o) => !!o.glob(p)).map((o) => o.n);
             for (const n of owners) hit.add(n);
             if (owners.length) { listedDocs++; console.log(p + ' is listed by feature ' + owners.join(', ') + ': its tests check it'); }
             /* a deleted or renamed document may still be linked: repo-integrity checks that nothing refers to it */

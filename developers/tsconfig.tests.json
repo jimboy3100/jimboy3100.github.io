@@ -236,6 +236,7 @@
     "tests/release-gate.test.cts",
     "tests/fixtures/public-api-usage.ts",
     "tests/domevents.ts",
-    "tests/release-bump.test.cts"
+    "tests/release-bump.test.cts",
+    "tests/docs.ts"
   ]
 }

@@ -167,6 +167,24 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   picture or video (also relatively from a page of its folder), the copies kept for outside links are still
   there, the animated WebP that replaced a GIF keeps its size, frames, timing and loop, and the pictures
   re-encoded losslessly keep their size and bit depth.
+- `docs.js` (about a second): the tracked Markdown files outside the quarantine, temp, monitor and handoffs folders.
+  Every relative link and image names a tracked file or folder (from the document, or from the root with a leading
+  `/`) and its `#anchor` a heading of the target (GitHub's slug, a repeated heading `-1`, `-2`) or an
+  `<a id>` / `<a name>` there. A code span that is a repository path (a folder and a known extension, or a
+  trailing `/`) names a tracked file or folder from the document's folder or one above it, `LMexpress/`,
+  `LMexpress/engine/`, `LMexpress/engine/core/`, `LMexpress/modules/`, `developers/tests/` or a folder the
+  same line names (the folder tables); a git-ignored output such as `out/` counts. A script named without a
+  folder (`director.js`) is the name of a tracked file. A `.js` / `.cjs` accepts its `.ts` / `.cts` source.
+  Spans with a wildcard or placeholder are patterns, a sentence saying the file was removed, deleted, retired,
+  renamed or moved (or is gone) names it on purpose, and the protocol notes of `LMexpress/protocols/` name other
+  repositories' files. Every `node developers/...` command, also in code blocks, names a tracked file. Every
+  canonical test is named in a document as `<name>.js` / `<name>.cjs` unless `fixtures/docs-baseline.json`
+  `unnamedTests` lists it; a reference another package corrects is in its `stale` list with the reason and
+  prints as KNOWN (`--update` drops named tests and fixed entries, never adds one). While every compiler config
+  has `checkJs: false`, AGENTS.md, `developers/tools/README.md` and this README claim no type check of plain
+  JavaScript, and a count of compiler configs there equals `CONFIGS` of `lib/unsafe-inventory.ts`. A self-test
+  first proves that a broken link, a bad anchor, a missing path, command or test and both contradictions are
+  reported.
 - Architecture checks (a second or two each, all on `lib/jsscan.js`; each fails only on something new and
   says how to fix it or where a justified exception goes): `duplication.js` (rule 18: the same top-level
   function name in several game files, and clones: function bodies of 8+ lines with the same shape once
@@ -289,9 +307,10 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `i18nenv` for the shared helpers of `lib/`.
   `--changed --run` executes that plan ranked: the changed tests, then the tests naming a changed file,
   then the feature tests, then `repo-integrity` and the architecture checks. Changed `*.md` files select
-  no runtime tests (a README-only change runs none; a deleted or renamed one still selects
-  `repo-integrity`; one a feature lists by its exact path, such as `developers/LMEvents.md` for
-  `publicapi`, still selects that feature; `*.md` under `fixtures/` count as fixtures). `--jobs N` runs N tests at once
+  no runtime tests of the code they describe: a README-only change plans only the `docs` feature (its paths
+  include every `*.md`: `docs.js`); a deleted or renamed one still selects `repo-integrity`; one a feature
+  lists by a path ending in `.md`, such as `developers/LMEvents.md` for `publicapi`, still selects that
+  feature; `*.md` under `fixtures/` count as fixtures. `--jobs N` runs N tests at once
   (`lib/node-run.ts`, shared with `run.js`; default 1), `--budget S` starts no test after S seconds and
   prints the ones it skipped, each test may take 300 s, known failures are handled as in `run.js --node`.
   Every executed run writes `out/verify-last.json` (HEAD sha, base and merge base, ranked tests, results
