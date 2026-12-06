@@ -79,9 +79,8 @@
             if (!forMulti) {
                 if (typeof master !== "undefined" && master) fbAuthGen = master.authGeneration = (master.authGeneration || 0) + 1;
                 else fbAuthGen = self._lmAuthGen = (self._lmAuthGen || 0) + 1;
-                options.loginIntent = "1";
-                options.context = "facebook";
-                self.updateStorage();
+                /* loginIntent / context are saved by init() only when Facebook answers with a token: a
+                 * cancelled or blocked popup keeps the previous ones (a guest's, a Google player's) */
             }
 
             self.FB.login(
@@ -92,6 +91,9 @@
                         if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
                         return;
                     }
+                    var auth = requestTokenResult && requestTokenResult.status === "connected" && requestTokenResult.authResponse;
+                    /* no token (cancelled, blocked, refused): a player who is not logged in sees the login buttons */
+                    if (!forMulti && !(auth && auth.accessToken) && !window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
                     if (!requestTokenResult) {
                         console.warn("[Master] Facebook login returned no result");
                         if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
@@ -142,8 +144,7 @@
 				else{
 					/* Advance auth epoch so older startup status/profile requests cannot overwrite this login. */
 					var fbLiveGen = (typeof master !== "undefined" && master) ? (master.authGeneration = (master.authGeneration || 0) + 1) : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
-					/* saved on success too: the relogin path calls logout() right after
-					 * FB.login(), which clears the provider while the popup is open */
+					/* saved only now, with a token (clear() saves nothing before the popup answers) */
 					options.loginIntent = "1";
 					options.context = "facebook";
 					self.updateStorage();

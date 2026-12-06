@@ -3,7 +3,8 @@
  * buttons' data-logged-in, toasts, localStorage) and a fake clock:
  *   1. the SDK was in the page before master-oauth.js (a userscript that started late on agar.io): our
  *      init runs once and the Facebook button logs in, instead of "blocked" on every click;
- *   2. before the SDK is ready a click says "still loading"; "blocked" only once its script failed.
+ *   2. before the SDK is ready a click says "still loading"; "blocked" only once its script failed;
+ *   3. a cancelled popup keeps the previous loginIntent / context, the login buttons visible.
  * node developers/tests/fblogin.js */
 import fs = require('fs');
 import path = require('path');
@@ -191,6 +192,30 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     const n = page({ fb: 'none', stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
     n.advance(10000);
     check('    ... no SDK script in the page at all after 10 s: the login buttons again, one "blocked"', hello(n) === '0' && warned(n, /fbBlocked/) === 1, JSON.stringify(n.toasts));
+}
+
+/* 3. A cancelled or blocked popup keeps the previous loginIntent / context (saved only with a token): the
+ * next page load does not hide the login buttons of a guest, and a Google player stays a Google player. */
+{
+    const p = page({ fb: 'before' });
+    call(p, 'facebookLogin');
+    const during = p.storage.has('storeObjectInfo') ? p.stored() : {};
+    p.fb.logins[0]!.cb({ status: 'unknown', authResponse: null });
+    const after = p.stored();
+    const again = page({ fb: 'none', ...(p.storage.has('storeObjectInfo') ? { stored: p.stored() } : {}) });
+    check('3. a guest cancels the Facebook popup: nothing saved as Facebook, the login buttons visible, also after a reload',
+        during.context !== 'facebook' && after.context !== 'facebook' && after.loginIntent !== '1' && hello(p) === '0' && hello(again) !== '1',
+        JSON.stringify({ during, after, hello: hello(p), reload: hello(again) }));
+    const g = page({ fb: 'before', stored: { loginIntent: '1', context: 'google', userInfo: {} } });
+    g.s.loggedIn = true;
+    call(g, 'facebookLogin');
+    g.fb.logins[0]!.cb(null);
+    check('    ... a Google player closes the Facebook popup: Google stays the saved login, the session and its menu unchanged',
+        g.stored().context === 'google' && g.stored().loginIntent === '1' && hello(g) === '1', JSON.stringify({ stored: g.stored(), hello: hello(g) }));
+    call(g, 'facebookLogin');
+    g.fb.logins[1]!.cb(ok('fb-ok'));
+    check('    ... the popup answers with a token: Facebook is saved then', g.stored().context === 'facebook' && g.stored().loginIntent === '1' && g.s.master.accessToken === 'fb-ok',
+        JSON.stringify(g.stored()));
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');
