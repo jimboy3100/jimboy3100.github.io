@@ -51,8 +51,8 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Keyboard bindings | `hotkeysCommand.ts`, `core/input/hotkeys-setup.ts`, `core/input/input-handlers.ts` | 6 | 8 | deadhotkeys.js, hudhide.js, lib/source-paths.js |
 | Settings values | `core/settings/map-settings.ts` | 4 | 87 | settings.js, importlive.js, weightcamera.js |
 | Settings writer | `core/app/app-settings-storage.ts`, `core/settings/map-settings.ts`, `core/app/app-menu.ts` | 5 | 18 | importlive.js, lmhooks.js, settings.js |
-| Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-pixi-skin-gpu.ts`, `core/render/render-pixi-text.ts` | 8 | 24 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
-| Camera | `core/render/render-frame.ts` | 1 | 1 | viewbounds.js, weightcamera.js, knowledge-assistant.js |
+| Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-pixi-skin-gpu.ts`, `core/render/render-pixi-gl.ts`, `core/render/render-pixi-text.ts` | 12 | 25 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
+| Camera | `core/render/render-frame.ts` | 2 | 1 | weightcamera.js, viewbounds.js, knowledge-assistant.js |
 | World frame step | `core/world/frame-step.ts` | 2 | 1 | viewbounds.js, cellindex.js, chatunnamed.js |
 | Cell labels | `core/world/cell-labels.ts`, `core/render/render-pixi-label-atlas.ts`, `core/render/render-scene-gate.ts` | 6 | 5 | pixiscene.js, overlayfx.js, glbatch.js |
 | Frame scheduling | `core/render/render-2d-overlays.ts`, `core/render/render-frame.ts`, `core/render/render-pixi-init.ts` | 6 | 2 | pixiscene.js, overlayfx.js, glbatch.js |
@@ -451,18 +451,25 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/render/render-pixi-skin-gpu.ts`
   - order: play.html #163, LMexpress.html #163; timers: requestAnimationFrame 1
   - `_lmScheduleSkinUploads`: defined here; callers 1: engine/core/render/render-pixi-skin-upload.ts
+  - `uploadSkinTexture`: defined here; callers 2: engine/core/app/app-skin-jobs.ts, engine/core/render/render-pixi-cell-pack.ts
   - `_lmSkinGpuPut`: defined here; callers none outside its definers
+  - `_lmGlSkinArrayMake`: defined here; callers 1: engine/core/render/render-pixi-cells.ts
+  - `_lmSkinBankAdd`: defined here; callers none outside its definers
+- `LMexpress/engine/core/render/render-pixi-gl.ts`
+  - order: play.html #160, LMexpress.html #160; timers: none
+  - `_lmSkinGl`: defined here; callers 3: engine/core/render/render-pixi-cells.ts, engine/core/render/render-pixi-skin-gpu.ts, engine/core/render/render-pixi-skin-upload.ts
 - `LMexpress/engine/core/render/render-pixi-text.ts`
   - order: play.html #171, LMexpress.html #171; timers: none
   - `_lmPixiTexArray`: defined here; callers 2: engine/core/render/render-pixi-label-atlas.ts, engine/core/render/render-pixi-skin-gpu.ts
-- tests: pixiscene.js, glbatch.js, probes/skin-resolver.js, skinqueue.js, teamskins.js, loader-contract.js, playerkeys.js, skincache.js
+- tests: pixiscene.js, glbatch.js, probes/skin-resolver.js, skinqueue.js, skincache.js, fullmapgpu.js, teamskins.js, loader-contract.js
 
 ## Camera
 
 - `LMexpress/engine/core/render/render-frame.ts`
   - order: play.html #174, LMexpress.html #174; timers: none
   - `setView`: defined here; callers 1: engine/core/world/frame-step.ts
-- tests: viewbounds.js, weightcamera.js, knowledge-assistant.js, overlayfx.js, pixiscene.js, lib/bench-scene.js, mbdeath.js, probes/zzz-rotate.js
+  - `getMultiboxFrame`: defined here; callers none outside its definers
+- tests: weightcamera.js, viewbounds.js, knowledge-assistant.js, mbdeath.js, overlayfx.js, pixiscene.js, lib/bench-scene.js, mbring.js
 
 ## World frame step
 
