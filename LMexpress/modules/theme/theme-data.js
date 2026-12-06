@@ -87,7 +87,7 @@
             tc: c(ds.menuTextColor, '#ffffff'),
             tc2: c(ds.menuTextColor2, '#8096a7'),
             bg: themeSafeImage(ds.menuBg || $('#menuBg').val() || ''),
-            op: String(ds.menuOpacity != null && isFinite(parseFloat(ds.menuOpacity)) ? parseFloat(ds.menuOpacity) : '0.96'),
+            op: String(ds.menuOpacity != null && isFinite(parseFloat(String(ds.menuOpacity))) ? parseFloat(String(ds.menuOpacity)) : '0.96'),
             btc: c(ds.menuBtnTextColor, '#ffffff'),
             b1: c(ds.btn1Color, '#018cf6'),
             b2: c(ds.btn2Color, '#00b9e8'),
@@ -101,8 +101,8 @@
             hb: c(ds.hudColor, 'rgba(0,0,0,0.4)'),
             ht: c(ds.hudTextColor, '#ffffff'),
             hf: String(ds.hudFontFamily || '').replace(/[^A-Za-z0-9 ,-]/g, '').trim().slice(0, 64),
-            hw: String(parseInt(ds.hudFontWeight, 10) || ''),
-            hs: (function (v) { return String(isFinite(v) ? v : ''); })(typeof window.lmHudScale === 'function' ? window.lmHudScale() : parseFloat(ds.hudScale))
+            hw: String(parseInt(String(ds.hudFontWeight), 10) || ''),
+            hs: (function (v) { return String(isFinite(v) ? v : ''); })(typeof window.lmHudScale === 'function' ? window.lmHudScale() : parseFloat(String(ds.hudScale)))
         };
         try {
             var st = getComputedStyle(document.documentElement);

@@ -53,6 +53,7 @@
                     console.warn('[LM] Theme migration unavailable; persistence paused.');
                 }
             }
+            const ds = defaultSettings;
             for (const setup in defaultSettings) {
                 if (defaultSettings.hasOwnProperty(setup)) {
                     if (storage && Object.prototype.hasOwnProperty.call(storage, setup)) {
@@ -62,10 +63,10 @@
                          * the layout maths) */
                         var _lmThemeLoaded = lmThemeValue(setup, storage[setup]);
                         if (_lmThemeLoaded !== undefined)
-                            defaultSettings[setup] = _lmThemeLoaded;
+                            ds[setup] = _lmThemeLoaded;
                     }
                     if (ogario.hasOwnProperty(setup)) {
-                        ogario[setup] = defaultSettings[setup];
+                        ogario[setup] = ds[setup];
                     }
                 }
             }
@@ -142,13 +143,14 @@
             application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
         },
         setFont(id, fontFamily) {
-            defaultSettings[id] = fontFamily;
-            defaultSettings[id + 'Family'] = this.setFontFamily(fontFamily);
-            defaultSettings[id + 'Weight'] = this.setFontWeight(fontFamily);
+            var ds = defaultSettings;
+            ds[id] = fontFamily;
+            ds[id + 'Family'] = this.setFontFamily(fontFamily);
+            ds[id + 'Weight'] = this.setFontWeight(fontFamily);
             if (ogario.hasOwnProperty(id + 'Family'))
-                ogario[id + 'Family'] = defaultSettings[id + 'Family'];
+                ogario[id + 'Family'] = ds[id + 'Family'];
             if (ogario.hasOwnProperty(id + 'Weight'))
-                ogario[id + 'Weight'] = defaultSettings[id + 'Weight'];
+                ogario[id + 'Weight'] = ds[id + 'Weight'];
         },
         setFontFamily(name) {
             var tempFont;

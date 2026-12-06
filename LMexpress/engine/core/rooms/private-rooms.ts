@@ -281,9 +281,9 @@ function _lmRoomCopy(text: string, btn: HTMLElement | null, label: string) {
 function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     var old =  ((document.getElementById('lm-room-modal')) as LmRoomModal | null);
     if (old && old._lmClose) old._lmClose(true);
-    var ds = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {};
+    var ds: Partial<LmThemeValues> = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {};
     /* var(--lm-*) so the open window follows a theme change; the saved value is the fallback */
-    var V = function (n: string, v: string, d: string): string { return 'var(--lm-' + n + ',' + (v || d) + ')'; };
+    var V = function (n: string, v: string | undefined, d: string): string { return 'var(--lm-' + n + ',' + (v || d) + ')'; };
     var mc = V('mc', ds.menuMainColor, '#01d9cc'), pc = V('pc', ds.menuPanelColor, '#00243e'), pc2 = V('pc2', ds.menuPanelColor2, '#002f52');
     var tc = V('tc', ds.menuTextColor, '#ffffff'), tc2 = V('tc2', ds.menuTextColor2, '#8096a7');
     /* * * */

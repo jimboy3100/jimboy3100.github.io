@@ -461,10 +461,10 @@
                     }
                 }
                 if (sel('ogarioThemeSettings') && lmStoredObjectView(v.ogarioThemeSettings)) {
-                    var tv = v.ogarioThemeSettings;
+                    var tv = v.ogarioThemeSettings, ds: LmThemeByName = defaultSettings;
                     for (var name in tv) {
-                        if (!own(tv, name) || !own(defaultSettings, name) || same(defaultSettings[name], tv[name])) continue;
-                        defaultSettings[name] = tv[name];
+                        if (!own(tv, name) || !own(defaultSettings, name) || same(ds[name], tv[name])) continue;
+                        ds[name] = tv[name];
                         if (own(ogario, name) && ogario.hasOwnProperty(name)) ogario[name] = tv[name];
                         try {
                             var pk = $('#theme .' + name + '-picker');
@@ -473,7 +473,7 @@
                             if (sl.length) { sl.val(tv[name]).change(); $('#' + name + '-value').text(tv[name]); }
                             $('#theme input[type=text]#' + name + ', #theme select#' + name).val(tv[name]);
                         } catch (e) { }
-                        defaultSettings[name] = tv[name];
+                        ds[name] = tv[name];
                     }
                     try { if (Settings) { Settings.setTheme(); Settings.saveThemeSettings(); } } catch (e) { need.push('theme'); }
                 }

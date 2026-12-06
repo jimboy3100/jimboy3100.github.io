@@ -693,18 +693,18 @@ function _lmCssUrl(u: unknown): string {
  * in the Theme pickers, so turning it off shows the CURRENT theme again.
  * lmThemeOverride(owner, { key: colour }) sets them (null clears that owner's) and repaints. */
 var LM_THEME_OV_KEYS = ['menuMainColor', 'menuPanelColor', 'menuPanelColor2', 'menuTextColor', 'menuTextColor2', 'hudMainColor', 'hudColor', 'hudTextColor'];
-var _lmThemeOv: { owner: string, map: Record<string, string>, eff?: Record<string, unknown>, base?: object } | null = null;
-function lmThemeEffective() {
+var _lmThemeOv: { owner: string, map: Record<string, string>, eff?: LmThemeByName, base?: object } | null = null;
+function lmThemeEffective(): LmThemeValues {
     if (!_lmThemeOv) return defaultSettings;
     /* one view per override (canvas painters ask every frame); it reads the rest from the
      * current defaultSettings, a new one only if that object was replaced */
     var o = _lmThemeOv.eff;
     if (o && _lmThemeOv.base === defaultSettings) return o;
-    o =  ((Object.create(defaultSettings)) as Record<string, unknown>);
-    for (var k in _lmThemeOv.map) o[k] = _lmThemeOv.map[k];
-    _lmThemeOv.eff = o;
+    var v: LmThemeByName = Object.create(defaultSettings);
+    for (var k in _lmThemeOv.map) v[k] = _lmThemeOv.map[k];
+    _lmThemeOv.eff = v;
     _lmThemeOv.base = defaultSettings;
-    return o;
+    return v;
 }
 function lmThemeOverride(owner: string, map?: Record<string, unknown> | null): boolean {
     if (!owner || typeof owner !== 'string') return false;
@@ -737,7 +737,7 @@ window.lmThemeOverride = lmThemeOverride;
 /* for the module windows that paint canvas / SVG with resolved theme colours */
 window.lmThemeEffective = lmThemeEffective;
 /* theme values, read and written by key everywhere (lm-globals.d.ts; LM_THEME_SCHEMA checks a stored value) */
-var defaultSettings: any = {
+var defaultSettings: LmThemeValues = {
     checkonetimeLc2: false,
     darkTheme: true,
     mainColor: '#651fff',
@@ -912,7 +912,7 @@ var LM_THEME_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s]+\)|[a-z]+)$/i;
 var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>> = (function () {
     var fonts = Object.freeze(['ubuntu', 'ubuntu-bold', 'roboto', 'roboto-bold', 'oswald', 'oswald-bold', 'shojumaru', 'shojumaru-bold', 'allura', 'allura-bold']);
     var families = Object.freeze(['Ubuntu', 'Roboto', 'Oswald', 'Shojumaru', 'Allura']);
-    var keys = function (m: object) { return Object.freeze(Object.keys(m)); };
+    var keys = function (m: object) { return Object.freeze(Object.keys(m)); }, byName: Readonly<LmThemeByName> = LM_THEME_DEFAULTS;
     var s: Record<string, LmThemeRule> = {
         sectorsX: [2, 10, 1],
         sectorsY: [2, 10, 1],
@@ -967,7 +967,7 @@ var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>> = (function () {
     });
     /* lbTeammateColor is not drawn (LMexpress reads its stored value as a marker): left as stored */
     for (var k in LM_THEME_DEFAULTS) {
-        var d = LM_THEME_DEFAULTS[k];
+        var d = byName[k];
         if (k !== 'lbTeammateColor' && typeof d === 'string' && /^(#|rgba?\()/i.test(d)) s[k] = { color: true };
     }
     for (k in s) Object.freeze(s[k]);
@@ -978,10 +978,11 @@ var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>> = (function () {
  * number outside its range or between steps brought onto it (lmSchemaFit, as for the gameplay
  * settings), a value outside a list of choices or a colour that is not a plain colour refused. */
 /* * * */
+function lmThemeValue<K extends LmThemeKey>(key: K, value: unknown): LmThemeValues[K] | undefined;
 function lmThemeValue(key: string, value: unknown): boolean | number | string | undefined;
 function lmThemeValue(key: string, value: unknown): unknown {
     if (!Object.prototype.hasOwnProperty.call(LM_THEME_DEFAULTS, key)) return undefined;
-    var def = LM_THEME_DEFAULTS[key];
+    var defs: Readonly<LmThemeByName> = LM_THEME_DEFAULTS, def = defs[key];
     var rule = Object.prototype.hasOwnProperty.call(LM_THEME_SCHEMA, key) ? LM_THEME_SCHEMA[key] : null;
     if (typeof def === 'number') {
         var n = lmSchemaNumber(value);

@@ -182,7 +182,7 @@
     function isPhone() { return !!(W._lmMobileHost && typeof W._lmMobileHost.openEditor === 'function'); }
     function visibleCards() { return CARDS.filter(function (c) { return !c.phoneOnly || isPhone(); }); }
     function mainColor() {
-        var ds: Window['defaultSettings'] = W.defaultSettings;   /* Window's view (the bare name is any) */
+        var ds: Window['defaultSettings'] = W.defaultSettings;   /* Window's view (Record<string, unknown>) */
         var c = ds && typeof ds.menuMainColor === 'string' && /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i.test(ds.menuMainColor) ? ds.menuMainColor : '#01d9cc';
         /* the theme variable first, so a theme change shows at once */
         return 'var(--lm-mc,' + c + ')';

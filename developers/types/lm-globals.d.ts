@@ -350,8 +350,9 @@ interface LmStateTable<S, O, W extends string = string> {
     readonly generation: number;
 }
 type LmStateTableFactory = <S, O, P = S | '*', W extends string = string>(name: string, table: ReadonlyArray<LmStateTableRow<P, W>>, opts: LmStateTableOptions<S, O, P, W>) => LmStateTable<S, O, W>;
-/* engine/core/settings/settings-theme.js & theme-presets.ts: kept `any` because unowned callers use `window.defaultSettings || {}` */
-declare var defaultSettings: any;
+/* engine/core/settings/theme-presets.js: the theme values (LmThemeValues of settings.generated.d.ts); a by-name
+ * read or write of a key not known at compile time goes through a local typed LmThemeByName (config.d.ts) */
+declare var defaultSettings: LmThemeValues;
 declare var toastr: any;                          /* vendor/toastr.min.js */
 /* toastr (window.toastr, the one declaration of it; the bare name stays any for the rest): the calls a
  * typed caller makes (or read it into a variable of this type, var t: LmToastr = toastr, after the

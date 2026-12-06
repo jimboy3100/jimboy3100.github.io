@@ -609,6 +609,10 @@ type LmThemeRule =
     | (readonly [number, number, number] & { readonly choices?: undefined; readonly color?: undefined })
     | { readonly choices: readonly string[]; readonly color?: undefined }
     | { readonly color: true; readonly choices?: undefined };
+/* a theme value's key, and defaultSettings read or written by a name the compiler does not know
+ * (the Theme tab builders, the profile import): var ds: LmThemeByName = defaultSettings */
+type LmThemeKey = keyof LmThemeValues;
+type LmThemeByName = LmThemeValues & { [key: string]: unknown };
 /* theme-presets.js implicit globals (assigned without var, kept for scripts): the commander
  * effect pictures cell-model.js draws */
 declare var cimg2: HTMLImageElement, cimg5: HTMLImageElement, cimg6: HTMLImageElement;

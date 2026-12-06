@@ -50,6 +50,7 @@
                     console.warn('[LM] Theme migration unavailable; persistence paused.');
                 }
             }
+            const ds: LmThemeByName = defaultSettings;
             for (const setup in defaultSettings) {
                 if (defaultSettings.hasOwnProperty(setup)) {
                     if (storage && Object.prototype.hasOwnProperty.call(storage, setup)) {
@@ -58,10 +59,10 @@
                          * a plain colour value (LM_THEME_SCHEMA; a NaN size or a "12" string broke
                          * the layout maths) */
                         var _lmThemeLoaded = lmThemeValue(setup, storage[setup]);
-                        if (_lmThemeLoaded !== undefined) defaultSettings[setup] = _lmThemeLoaded;
+                        if (_lmThemeLoaded !== undefined) ds[setup] = _lmThemeLoaded;
                     }
                     if (ogario.hasOwnProperty(setup)) {
-                        ogario[setup] = defaultSettings[setup];
+                        ogario[setup] = ds[setup];
                     }
                 }
             }
@@ -118,11 +119,12 @@
             application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
         },
         setFont(id: string, fontFamily: string) {
-            defaultSettings[id] = fontFamily;
-            defaultSettings[id + 'Family'] = this.setFontFamily(fontFamily);
-            defaultSettings[id + 'Weight'] = this.setFontWeight(fontFamily);
-            if (ogario.hasOwnProperty(id + 'Family')) ogario[id + 'Family'] = defaultSettings[id + 'Family'];
-            if (ogario.hasOwnProperty(id + 'Weight')) ogario[id + 'Weight'] = defaultSettings[id + 'Weight'];
+            var ds: LmThemeByName = defaultSettings;
+            ds[id] = fontFamily;
+            ds[id + 'Family'] = this.setFontFamily(fontFamily);
+            ds[id + 'Weight'] = this.setFontWeight(fontFamily);
+            if (ogario.hasOwnProperty(id + 'Family')) ogario[id + 'Family'] = ds[id + 'Family'];
+            if (ogario.hasOwnProperty(id + 'Weight')) ogario[id + 'Weight'] = ds[id + 'Weight'];
         },
         setFontFamily(name: string): string {
             var tempFont;

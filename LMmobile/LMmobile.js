@@ -408,7 +408,7 @@
          * them again), and the player's "Sectors background" setting was turned off. ── */
         (function phoneVisuals() {
             /* inGrid / grid: the theme's gridColor (a colour text); outGrid: its fainter colour */
-            var inGrid = null, outGrid = null, keep = false, grid = null, food = 0;
+            var inGrid = null, outGrid = '', keep = false, grid = '', food = 0;
             /** the player's grid colour at 0.3 of its opacity (a hex colour: 0.15, as before)
              * @param {string | null} gc @returns {string} */
             function fainter(gc) {

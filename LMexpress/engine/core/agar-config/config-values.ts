@@ -714,7 +714,7 @@ window.getAgarBattleRoyaleMinimapStyle =
                 : null;
 
 
-        var lmDefaults =
+        var lmDefaults: Partial<LmThemeValues> =
             (
                 typeof defaultSettings !==
                     'undefined' &&

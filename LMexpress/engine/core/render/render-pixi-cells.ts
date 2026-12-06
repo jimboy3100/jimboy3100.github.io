@@ -304,8 +304,8 @@
             O.ring = !!ms.cellContours;
             if (O.sh) {
                 O.shC = this._lmPixiRgba(ds.cellShadowColor || 'rgba(0,0,0,0.35)') || [0, 0, 0, 0.35];
-                var b: number | string | null | undefined = ds.cellShadowBlur;
-                b = b === '' || b == null ? NaN : +b;
+                var rawBlur: unknown = ds.cellShadowBlur;
+                var b = rawBlur === '' || rawBlur == null ? NaN : +rawBlur;
                 O.shBlur = b >= 0 && b < Infinity ? b : 20;
                 O.shOx = +(ds.cellShadowOffsetX || 0) || 0;
                 O.shOy = +(ds.cellShadowOffsetY || 0) || 0;

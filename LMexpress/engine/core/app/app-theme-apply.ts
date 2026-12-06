@@ -120,7 +120,7 @@
             css += '.btn.btn-info{background-color:' + _lmCssVal(defaultSettings.btn2Color, '') + ';border-color:' + _lmCssVal(defaultSettings.btn2Color, '') + ';color:' + _lmCssVal(defaultSettings.menuBtnTextColor, '') + '}.btn.btn-info:active,.btn.btn-info:focus,.btn.btn-info:hover{background-color:' + _lmCssVal(defaultSettings.btn2Color2, '') + ';border-color:' + _lmCssVal(defaultSettings.btn2Color2, '') + ';color:' + _lmCssVal(defaultSettings.menuBtnTextColor, '') + '}';
             /* information pop-ups (toastr info) were always #018cf6, the default of button colour 1 */
             css += '#toast-container>.toast-info{background-color:' + _lmCssVal(defaultSettings.btn1Color, '') + '}';
-            var cv = function (k: string, d: string) { return _lmCssVal(defaultSettings[k], d); };
+            var cv = function (k: LmThemeKey, d: string) { return _lmCssVal(defaultSettings[k], d); };
             css += ':root{--lm-btn-tc:' + cv('menuBtnTextColor', '#ffffff') +
                 ';--lm-btn1:' + cv('btn1Color', '#018cf6') + ';--lm-btn1b:' + cv('btn1Color2', '#0176ce') +
                 ';--lm-btn2:' + cv('btn2Color', '#00b9e8') + ';--lm-btn2b:' + cv('btn2Color2', '#0099c0') +
@@ -259,8 +259,9 @@
         /* Brightness / saturation of the game view: one CSS rule for the full-screen game
          * canvases (body > canvas; the minimap is inside #minimap-hud). Both at 100: no filter. */
         setGameFilter() {
-            var b = +defaultSettings.gameBrightness || 100, s = defaultSettings.gameSaturation;
-            s = (s !== '' && s != null && isFinite(+s)) ? +s : 100;
+            /* a stored saturation may be text (an imported theme): unknown until it is checked */
+            var b = +defaultSettings.gameBrightness || 100, raw: unknown = defaultSettings.gameSaturation;
+            var s = (raw !== '' && raw != null && isFinite(+raw)) ? +raw : 100;
             var css = (b === 100 && s === 100) ? '' : 'body > canvas{filter:brightness(' + b + '%) saturate(' + s + '%);}';
             var el = document.getElementById('lm-game-filter');
             /* the style element is in the document head */

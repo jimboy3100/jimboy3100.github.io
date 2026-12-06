@@ -11,8 +11,8 @@
  * and land). DrawRender has no gl; render-scene-gate.js keeps drawRender.gl null for addons that
  * still read it. The raw context is PixiJS's (_lmSkinGl / _lmTextGl); its program cache:
  * _lmGlStMain, render-scene-gate.js _lmGlSt. Cells and the page
- * objects the renderer reads (LM, Settings, application, defaultSettings ...) stay `any` where
- * their own files are unchecked: see LmCell.
+ * objects the renderer reads (LM, Settings, application ...) stay `any` where their own files are
+ * unchecked: see LmCell; defaultSettings is LmThemeValues (settings.generated.d.ts).
  *
  * Checked with these types: render-el-map, render-pixi-shape-pack, render-pixi-land-pack,
  * render-pixi-cell-pack, render-scene-gate, render-pixi-glsl, render-pixi-skin-gpu, render-pixi-label-atlas, render-frame and

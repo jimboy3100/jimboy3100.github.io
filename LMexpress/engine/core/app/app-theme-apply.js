@@ -287,8 +287,9 @@
         /* Brightness / saturation of the game view: one CSS rule for the full-screen game
          * canvases (body > canvas; the minimap is inside #minimap-hud). Both at 100: no filter. */
         setGameFilter() {
-            var b = +defaultSettings.gameBrightness || 100, s = defaultSettings.gameSaturation;
-            s = (s !== '' && s != null && isFinite(+s)) ? +s : 100;
+            /* a stored saturation may be text (an imported theme): unknown until it is checked */
+            var b = +defaultSettings.gameBrightness || 100, raw = defaultSettings.gameSaturation;
+            var s = (raw !== '' && raw != null && isFinite(+raw)) ? +raw : 100;
             var css = (b === 100 && s === 100) ? '' : 'body > canvas{filter:brightness(' + b + '%) saturate(' + s + '%);}';
             var el = document.getElementById('lm-game-filter');
             /* the style element is in the document head */

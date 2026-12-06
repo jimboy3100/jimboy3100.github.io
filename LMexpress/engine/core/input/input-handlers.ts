@@ -109,7 +109,7 @@
      * saved (like the fitted menu scale): a value chosen on a bigger screen stays for that screen. */
     /** @param {unknown} [value] a hudScale (number or stored text; undefined: the setting) @param {number} [screenH] @returns {number} */
     function _lmHudScaleNow(value?: unknown, screenH?: number): number {
-        var v = parseFloat(value === undefined ? defaultSettings.hudScale : value);
+        var v = parseFloat(String(value === undefined ? defaultSettings.hudScale : value));
         if (!isFinite(v) || v <= 0) v = 1;
         return Math.min(v, _lmHudScaleLimit(screenH));
     }

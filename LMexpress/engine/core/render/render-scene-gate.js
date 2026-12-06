@@ -956,8 +956,8 @@
             }
             if (this._lmShColA0)
                 return false;
-            var b = defaultSettings.cellShadowBlur;
-            b = b === '' || b == null ? NaN : +b;
+            var rawBlur = defaultSettings.cellShadowBlur;
+            var b = rawBlur === '' || rawBlur == null ? NaN : +rawBlur;
             b = b >= 0 && b < Infinity ? b : 20;
             return b !== 0 || shift;
         },

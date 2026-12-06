@@ -259,7 +259,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     splitTime: number | undefined;
     _lmGlowFg: number;
     reset(id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
-    _lmRenew(id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
+    _lmRenew(id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
     /* Written later by physics, label drawing, the profile owner and packet readers; the constructor
      * creates them undefined (one object shape, PERF-JELLY-SHAPE), which every reader treats as not
      * set yet. No numeric or Boolean start value: undefined is not the same as one. */
@@ -1060,8 +1060,8 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                         if (defaultmapsettings.showCellShadows && !this.isFood && !this.isEjected) {
                             style.shadowColor = defaultSettings.cellShadowColor || 'rgba(0,0,0,0.35)';
                             /* 0 is a valid blur (a hard shadow): only a missing or invalid value means 20 */
-                            var _shBlur = defaultSettings.cellShadowBlur;
-                            _shBlur = _shBlur === '' || _shBlur == null ? NaN : +_shBlur;
+                            var _shRaw: unknown = defaultSettings.cellShadowBlur;
+                            var _shBlur = _shRaw === '' || _shRaw == null ? NaN : +_shRaw;
                             style.shadowBlur = _shBlur >= 0 && _shBlur < Infinity ? _shBlur : 20;
                             style.shadowOffsetX = (defaultSettings.cellShadowOffsetX || 0);
                             style.shadowOffsetY = (defaultSettings.cellShadowOffsetY || 0);

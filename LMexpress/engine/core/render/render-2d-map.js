@@ -26,7 +26,8 @@
              * image it loaded, or its URL), else the Theme's customBackground, which is never
              * changed by it. */
             var dlBg = _lmDl ? lmDlBackground() : null;
-            var src = dlBg ? (dlBg.img || dlBg.url) : defaultSettings.customBackground;
+            var themeBg = defaultSettings.customBackground;
+            var src = dlBg ? (dlBg.img || dlBg.url) : themeBg;
             if (!src ||
                 src ===
                     '') {
@@ -41,8 +42,9 @@
                     /* the Theme's background changed: replaced at once, as always */
                     cur = legendmod.customMidPic =
                         new Image();
-                    cur._src = src;
-                    cur.src = src;
+                    /* no scene: src is the Theme's background */
+                    cur._src = themeBg;
+                    cur.src = themeBg;
                     legendmod._lmMidPicNext = legendmod._lmMidPicTheme = null;
                 }
                 else {

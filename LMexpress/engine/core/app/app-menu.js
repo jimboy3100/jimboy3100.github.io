@@ -626,11 +626,11 @@
                     }
                 }
                 if (sel('ogarioThemeSettings') && lmStoredObjectView(v.ogarioThemeSettings)) {
-                    var tv = v.ogarioThemeSettings;
+                    var tv = v.ogarioThemeSettings, ds = defaultSettings;
                     for (var name in tv) {
-                        if (!own(tv, name) || !own(defaultSettings, name) || same(defaultSettings[name], tv[name]))
+                        if (!own(tv, name) || !own(defaultSettings, name) || same(ds[name], tv[name]))
                             continue;
-                        defaultSettings[name] = tv[name];
+                        ds[name] = tv[name];
                         if (own(ogario, name) && ogario.hasOwnProperty(name))
                             ogario[name] = tv[name];
                         try {
@@ -645,7 +645,7 @@
                             $('#theme input[type=text]#' + name + ', #theme select#' + name).val(tv[name]);
                         }
                         catch (e) { }
-                        defaultSettings[name] = tv[name];
+                        ds[name] = tv[name];
                     }
                     try {
                         if (Settings) {

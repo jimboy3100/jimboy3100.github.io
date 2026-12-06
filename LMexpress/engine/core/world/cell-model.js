@@ -870,8 +870,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                         if (defaultmapsettings.showCellShadows && !this.isFood && !this.isEjected) {
                             style.shadowColor = defaultSettings.cellShadowColor || 'rgba(0,0,0,0.35)';
                             /* 0 is a valid blur (a hard shadow): only a missing or invalid value means 20 */
-                            var _shBlur = defaultSettings.cellShadowBlur;
-                            _shBlur = _shBlur === '' || _shBlur == null ? NaN : +_shBlur;
+                            var _shRaw = defaultSettings.cellShadowBlur;
+                            var _shBlur = _shRaw === '' || _shRaw == null ? NaN : +_shRaw;
                             style.shadowBlur = _shBlur >= 0 && _shBlur < Infinity ? _shBlur : 20;
                             style.shadowOffsetX = (defaultSettings.cellShadowOffsetX || 0);
                             style.shadowOffsetY = (defaultSettings.cellShadowOffsetY || 0);

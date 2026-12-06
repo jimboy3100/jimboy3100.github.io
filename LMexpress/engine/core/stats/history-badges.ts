@@ -382,7 +382,7 @@ window._lmMatchHistoryRefreshOpen = _lmMatchHistoryRefreshOpen;
  * (server)" on Expanding Land while logged in; Clear for this device's list */
 function _lmMatchHistoryPaint(host: HTMLElement | null) {
     if (!host) return;
-    var ds = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {};
+    var ds: Partial<LmThemeValues> = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {};
     /* var(--lm-*) so the open window follows a theme change; the saved value is the fallback */
     /* * * */
     var V = function (n: string, v: string | undefined, d: string) { return 'var(--lm-' + n + ',' + (v || d) + ')'; };

@@ -342,7 +342,7 @@
         return out;
     }
     /* every theme value a body sets when applied over `current` */
-    /** @param {TwBody | null | undefined} body @param {Record<string, unknown> | null | undefined} current the live theme settings (defaultSettings: untyped page global) or null @returns {TwTheme} */
+    /** @param {TwBody | null | undefined} body @param {Record<string, unknown> | null | undefined} current the live theme settings (defaultSettings, LmThemeValues) or null @returns {TwTheme} */
     function effectiveTheme(body, current) {
         var defs = schema() || {}, out = {}, t = (body && body.theme) || {};
         Object.keys(defs).forEach(function (k) {
@@ -662,7 +662,7 @@
     if (!D || typeof D.createElement !== 'function')
         return;
     /* ═══ Live settings ═══ */
-    /** @returns {Record<string, unknown> | null} defaultSettings: the live theme settings (untyped page global), or null before the core loads */
+    /** @returns {Record<string, unknown> | null} defaultSettings: the live theme settings (LmThemeValues), or null before the core loads */
     function T() { return isObj(W.defaultSettings) ? W.defaultSettings : null; }
     function S() { return W.legendmod5 || W.defaultmapsettings || null; }
     function jq() { return W.jQuery || W.$ || null; }
@@ -783,7 +783,7 @@
         }
         return changed;
     }
-    /** @param {Record<string, unknown>} target @param {boolean} exact @param {Record<string, unknown>} d the live theme settings (defaultSettings: untyped page global) @param {{ setTheme?: () => unknown, setFoodColor?: () => unknown, setIndicatorColor?: () => unknown }} St window.Settings (untyped engine object) @param {string[]} changed */
+    /** @param {Record<string, unknown>} target @param {boolean} exact @param {Record<string, unknown>} d the live theme settings (defaultSettings, LmThemeValues) @param {{ setTheme?: () => unknown, setFoodColor?: () => unknown, setIndicatorColor?: () => unknown }} St window.Settings (untyped engine object) @param {string[]} changed */
     function setValuesNow(target, exact, d, St, changed) {
         changed.forEach(function (k) { try {
             setThemeOpt(k, target[k]);

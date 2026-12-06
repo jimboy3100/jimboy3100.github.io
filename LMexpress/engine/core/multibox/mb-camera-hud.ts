@@ -21,7 +21,7 @@ var _lmMbSlotCol: { keys: readonly string[], raw: unknown[], out: string[] } = {
 function lmMbSlotColor(slot: number): string {
     var def = LM_MB_RING_DEFAULT_COLORS[slot];
     if (!def) return '';
-    var c = _lmMbSlotCol, t = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : null;
+    var c = _lmMbSlotCol, t: LmThemeByName | null = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : null;
     var v = t ? t[/** @type {string} a slot 1..6 (def above) */ ((c.keys[slot]) as string)] : undefined;
     if (c.out[slot] && c.raw[slot] === v) return /** @type {string} */ ((c.out[slot]) as string);
     c.raw[slot] = v;

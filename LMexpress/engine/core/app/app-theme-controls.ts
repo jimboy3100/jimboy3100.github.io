@@ -8,32 +8,34 @@
     var ogario = window.ogario;
     window._lmMergeDescriptors(Settings, {
         addPresetBox(id: string, name: string, options: Record<string, { readonly name: string }>, value: string, callback: LmThemeValueSetter) {
+            var ds: LmThemeByName = defaultSettings;
             for (var option in $(id).append('<div class=\"preset-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><div class=\"select-wrapper\"><select id=\"' + _lmG1e(name) + '\" class=\"form-control\"></select></div></div>'), options) {
                 options.hasOwnProperty(option) && $('#' + name).append('<option value=\"' + _lmG1e(option) + '\">' + _lmG1e(options[option]['name']) + '</option>');
             }
-            $('#' + name).val(defaultSettings[value]);
+            $('#' + name).val(ds[value]);
             var app = this;
             $('#' + name).on('change',  function (this: HTMLSelectElement) {
                 var id = this.value;
-                defaultSettings[value] = id;
+                ds[value] = id;
                 app[callback](id);
             });
         },
         _lmAddThemeColorBox(id: string, name: string, callback: LmThemeSetter | undefined, format: 'hex' | 'rgba') {
+            var ds: LmThemeByName = defaultSettings;
             $(id).append('<div class=\"color-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><div class=\"input-group ' + _lmG1e(name) + '-picker\"><input type=\"text\" id=\"' + _lmG1e(name) + '\" class=\"form-control\" /><span class=\"input-group-addon\"><i></i></span></div></div>');
             /* Value set as a property before the colorpicker reads it: imported theme values must not be parsed as HTML. */
-            $(id + ' .' + name + '-picker input').val(defaultSettings[name] == null ? '' : String(defaultSettings[name]));
+            $(id + ' .' + name + '-picker input').val(ds[name] == null ? '' : String(ds[name]));
             var app = this;
             $(id + ' .' + name + '-picker').colorpicker({
                 'format': format
             }).on('changeColor.colorpicker', /* @param {{ color: { toHex(): string, toRGB(): { r: number, g: number, b: number, a: number } } }} evt the colorpicker event (vendor plugin) */ function (evt: { color: { toHex(): string, toRGB(): { r: number, g: number, b: number, a: number } } }) {
                 if (format === 'rgba') {
                     var color = evt.color.toRGB();
-                    defaultSettings[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';
+                    ds[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';
                 } else {
-                    defaultSettings[name] = evt.color.toHex();
+                    ds[name] = evt.color.toHex();
                 }
-                if (ogario.hasOwnProperty(name)) ogario[name] = defaultSettings[name];
+                if (ogario.hasOwnProperty(name)) ogario[name] = ds[name];
                 if (callback) app[callback]();
             });
         },
@@ -44,6 +46,7 @@
             this._lmAddThemeColorBox(id, name, callback, 'rgba');
         },
         addSliderBox(id: string, name: string, min: number, max: number, step: number | string, callback?: LmThemeSetter) {
+            var ds: LmThemeByName = defaultSettings;
             /* the range and step come from the theme schema, not from the call; a call may only
              * narrow the range (hudScale: its top for the screen), and gives the step of a setting
              * that takes any value in its range */
@@ -66,8 +69,8 @@
                           </div>
                           `);
             /* Values set as text/property: imported theme values must not be parsed as HTML. */
-            $('#' + name + '-value').text(defaultSettings[name]);
-            $('#' + name + '-slider').val(defaultSettings[name]);
+            $('#' + name + '-value').text(ds[name]);
+            $('#' + name + '-slider').val(ds[name]);
             var app = this;
             $('#' + name + '-slider').on('input',  function (this: HTMLInputElement) {
                 /* the schema again: a value set from a script (val() + input) may be off the steps */
@@ -77,7 +80,7 @@
                 /* a slider setting: its fitted value is a number */
                 t =  ((fit) as number);
                 $('#' + name + '-value').text(t);
-                defaultSettings[name] = t;
+                ds[name] = t;
                 if (ogario.hasOwnProperty(name)) {
                     ogario[name] = t;
                 }
@@ -87,13 +90,14 @@
         /* A theme switch (a boolean theme setting), like the Settings switches; the Theme tab saves it
          * shortly after a change (its input / change handler) */
         addThemeCheckBox(id: string, name: string, callback?: LmThemeSetter) {
+            var ds: LmThemeByName = defaultSettings;
             $(id).append('<label class="lm-theme-switch" style="float:left;padding:6px 0;"><span class="lm-theme-switch-name">' + _lmG1e(this._lmThemeText(name)) + '</span> <input type="checkbox" class="js-switch" id="' + _lmG1e(name) + '"></label>');
-            $('#' + name).prop('checked', defaultSettings[name] === true);
+            $('#' + name).prop('checked', ds[name] === true);
             var app = this;
             $('#' + name).on('change',  function (this: HTMLInputElement) {
-                if (defaultSettings[name] === this.checked) return;
-                defaultSettings[name] = this.checked;
-                if (ogario.hasOwnProperty(name)) ogario[name] = defaultSettings[name];
+                if (ds[name] === this.checked) return;
+                ds[name] = this.checked;
+                if (ogario.hasOwnProperty(name)) ogario[name] = ds[name];
                 if (callback) app[callback]();
             });
         },
@@ -103,12 +107,13 @@
         },
         /* the placeholder's text key */
         addInputBox(id: string, name: string, holder: string, callback: LmThemeSetter) {
+            var ds: LmThemeByName = defaultSettings;
             $(id).append('<div class=\"input-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><input id=\"' + _lmG1e(name) + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
             /* Set the value as a property: imported settings must not be parsed as HTML. */
-            $('#' + name).val(defaultSettings[name] == null ? '' : String(defaultSettings[name]));
+            $('#' + name).val(ds[name] == null ? '' : String(ds[name]));
             var app = this;
             $('#' + name).on('input',  function (this: HTMLInputElement) {
-                defaultSettings[name] = this.value;
+                ds[name] = this.value;
                 app[callback]();
             });
         },
@@ -120,13 +125,14 @@
             }
         },
         addFontBox(id: string, name: string, callback?: LmThemeSetter) {
+            var ds: LmThemeByName = defaultSettings;
             $(id).append('<div class=\"font-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><div class=\"select-wrapper\"><select id=\"' + _lmG1e(name) + '\" class=\"form-control\"></select></div></div>');
             $('#' + name).append('<option value=\"ubuntu\">Ubuntu</option><option value=\"ubuntu-bold\">Ubuntu Bold</option>'); /* i18n-ok: font names */
             $('#' + name).append('<option value=\"roboto\">Roboto</option><option value=\"roboto-bold\">Roboto Bold</option>'); /* i18n-ok: font names */
             $('#' + name).append('<option value=\"oswald\">Oswald</option><option value=\"oswald-bold\">Oswald Bold</option>'); /* i18n-ok: font names */
             $('#' + name).append('<option value=\"shojumaru\">Shojumaru</option><option value=\"shojumaru-bold\">Shojumaru Bold</option>'); /* i18n-ok: font names */
             $('#' + name).append('<option value=\"allura\">Allura</option><option value=\"allura-bold\">Allura Bold</option>'); /* i18n-ok: font names */
-            $('#' + name).val(defaultSettings[name]);
+            $('#' + name).val(ds[name]);
             var app = this;
             $('#' + name).on('change',  function (this: HTMLSelectElement) {
                 var appi = this.value;

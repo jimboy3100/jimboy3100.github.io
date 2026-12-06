@@ -710,12 +710,12 @@ function lmThemeEffective() {
     var o = _lmThemeOv.eff;
     if (o && _lmThemeOv.base === defaultSettings)
         return o;
-    o = (Object.create(defaultSettings));
+    var v = Object.create(defaultSettings);
     for (var k in _lmThemeOv.map)
-        o[k] = _lmThemeOv.map[k];
-    _lmThemeOv.eff = o;
+        v[k] = _lmThemeOv.map[k];
+    _lmThemeOv.eff = v;
     _lmThemeOv.base = defaultSettings;
-    return o;
+    return v;
 }
 function lmThemeOverride(owner, map) {
     if (!owner || typeof owner !== 'string')
@@ -932,7 +932,7 @@ var LM_THEME_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s]+\)|[a-z]+)$/i;
 var LM_THEME_SCHEMA = (function () {
     var fonts = Object.freeze(['ubuntu', 'ubuntu-bold', 'roboto', 'roboto-bold', 'oswald', 'oswald-bold', 'shojumaru', 'shojumaru-bold', 'allura', 'allura-bold']);
     var families = Object.freeze(['Ubuntu', 'Roboto', 'Oswald', 'Shojumaru', 'Allura']);
-    var keys = function (m) { return Object.freeze(Object.keys(m)); };
+    var keys = function (m) { return Object.freeze(Object.keys(m)); }, byName = LM_THEME_DEFAULTS;
     var s = {
         sectorsX: [2, 10, 1],
         sectorsY: [2, 10, 1],
@@ -987,7 +987,7 @@ var LM_THEME_SCHEMA = (function () {
     });
     /* lbTeammateColor is not drawn (LMexpress reads its stored value as a marker): left as stored */
     for (var k in LM_THEME_DEFAULTS) {
-        var d = LM_THEME_DEFAULTS[k];
+        var d = byName[k];
         if (k !== 'lbTeammateColor' && typeof d === 'string' && /^(#|rgba?\()/i.test(d))
             s[k] = { color: true };
     }
@@ -998,7 +998,7 @@ var LM_THEME_SCHEMA = (function () {
 function lmThemeValue(key, value) {
     if (!Object.prototype.hasOwnProperty.call(LM_THEME_DEFAULTS, key))
         return undefined;
-    var def = LM_THEME_DEFAULTS[key];
+    var defs = LM_THEME_DEFAULTS, def = defs[key];
     var rule = Object.prototype.hasOwnProperty.call(LM_THEME_SCHEMA, key) ? LM_THEME_SCHEMA[key] : null;
     if (typeof def === 'number') {
         var n = lmSchemaNumber(value);
