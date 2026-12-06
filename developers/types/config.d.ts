@@ -710,7 +710,7 @@ interface LmFbSdk {
     init(options: { appId: string | number; cookie: boolean; xfbml: boolean; status: boolean; version: string }): void;
     /* force: master-client.ts refreshSocialToken passes true (a fresh status, not the cached one) */
     getLoginStatus(callback: (response: LmFbReply<LmFbLoginStatus & { authResponse?: { userID?: string } | null }>) => void, force?: boolean): void;
-    login(callback: (response: LmFbReply<LmFbLoginStatus>) => void, options: { scope: string }): void;
+    login(callback: (response: LmFbReply<LmFbLoginStatus>) => void, options: { scope: string; auth_type?: string }): void;
     api(path: '/me/picture?width=180&height=180', callback: (response: LmFbReply<LmFbPicture>) => void): void;
     api(path: '/me', params: { fields: string }, callback: (response: LmFbReply<LmFbMe>) => void): void;
     api(path: '/me/friends', callback: (response: LmFbReply<{ data?: LmFbFriend[] }>) => void, params: { scope: string }): void;

@@ -110,7 +110,7 @@
                     }
 
                     init(requestTokenResult, forMulti, req, fbAuthGen);
-            }, { scope: "public_profile, email" });
+            }, { scope: "public_profile,email,user_friends", auth_type: "rerequest" }); /* as agar.io's own client */
 
             return true;
         }

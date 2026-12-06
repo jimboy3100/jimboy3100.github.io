@@ -147,6 +147,8 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     if (p.fb.logins[0])
         p.fb.logins[0].cb(ok('late-tok'));
     check('1. late SDK (FB in the page before master-oauth.js): our FB.init runs at once, the button opens the popup and logs in', initsAtLoad === 1 && opened && p.m().accessToken === 'late-tok' && p.m().context === 'facebook' && hello(p) === '1', JSON.stringify({ initsAtLoad, logins: p.fb.logins.length, toasts: p.toasts, token: p.m().accessToken }));
+    const lo = p.fb.logins[0] && p.fb.logins[0].opts;
+    check('    ... the popup asks what agar.io\'s own client asks (agario/bundle_start.js): public_profile,email,user_friends, auth_type rerequest', isRecord(lo) && lo.scope === 'public_profile,email,user_friends' && lo.auth_type === 'rerequest', JSON.stringify(lo));
     call(p, 'fbAsyncInit');
     check('    ... the SDK calling fbAsyncInit afterwards does not init it twice', p.fb.inits.length === 1, p.fb.inits.length);
     const q = page({ fb: 'none' });
