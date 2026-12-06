@@ -44,7 +44,11 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   partyMembershipUpdate, userRewardsActivated, lm-potion-reward, lm-potions-updated, battleRoyalePhaseUpdate:
   same names, details and order as before) and the profile tab's `#UserProfileUUID1`. Left in them: the
   ad reward button reset (`proto-economy.js`), the skin uploader fade (`proto-skins.js`) and the Expanding Land
-  Game Over panels (`proto-arena.js`).
+  Game Over panels (`proto-arena.js`). `packet-dispatcher.js` does the same (ARCH-A7a): its toasts (250 admin
+  notice, 251 command reply, 128 client outdated, 180 Battle Royale ranks, the Garix captcha) go through
+  `this._lmUiNotice`, and the raw 102 login sends the agar.io UID or the Expanding Land fallback UID as
+  `accountChanged`. Left in it: two box reads, `#clantag` (once per chat line, opcode 99) and `#server-token`
+  (the Expanding Land capability reply).
 - `native-proto.js`: the agar.io protobuf envelope decoders (`decodeMobileData`, `decodeCompressedMobileData`,
   `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,
   `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.
