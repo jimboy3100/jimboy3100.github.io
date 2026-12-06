@@ -194,8 +194,8 @@ type LmSettingsByName = LmSettingsValues & { [key: string]: unknown };
 /* the field of the removed favourite stars an older save may have (loadProfiles deletes it) */
 interface LmPlayerProfile { fav?: unknown }
 
-/* a jQuery collection: what $ returns (LmJQuery, config.d.ts) */
-type LmJq = ReturnType<typeof $>;
+/* a jQuery collection: what $ returns (config.d.ts) */
+type LmJq = LmJQuery;
 /* a jQuery event object: the fields the handlers here read (target: the element the event is for) */
 interface LmJqEvent {
     target: HTMLElement;
