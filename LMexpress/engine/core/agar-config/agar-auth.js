@@ -726,18 +726,12 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         window._lmLeaguesResetAt = 0; /* the old account's "Resets in" (_lmNoteLeaguesReset, private-rooms.js) */
         window._leaguesRequestType =
             0;
-        window._leaguesRequestToken = null;
-        window._leagueRequestToken = null;
-        window._leagueRequestId = 0;
         if (Array.isArray(window.agarioFriends)) {
             window.agarioFriends.length = 0;
         }
         else {
             window.agarioFriends = [];
         }
-        window._friendRequestToken = null;
-        window._friendsRequestToken = null;
-        window._friendRequestId = 0;
         if (window.ogario) {
             window.ogario.friendsCache = null;
             if (Array.isArray(window.ogario.friendList)) {

@@ -1080,13 +1080,7 @@ interface Window {
     /* engine/core/agar-config/agar-auth.js */
     _clearAccountDomainRuntime: (previousDomain?: unknown) => void;
     _discordLoginDone?: boolean;
-    _friendRequestId: number;
-    _friendRequestToken: unknown;
-    _friendsRequestToken: unknown;
     _isUserManualLogout?: boolean;
-    _leagueRequestId: number;
-    _leagueRequestToken: unknown;
-    _leaguesRequestToken: unknown;
     _lmCore_agar_auth?: boolean;
     _lmDispatchingLogout?: boolean;
     _lmHasLoginSession: () => boolean;
