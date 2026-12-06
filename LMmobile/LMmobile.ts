@@ -2113,7 +2113,7 @@
             /* the panel's inputs and its curve select (sp.innerHTML) */
             var q = /** @param {string} id */ function (id: string) { return mmAsType(sp.querySelector('#' + id), window.HTMLInputElement); };
             /* v: a number, the DOM turns it into text (the cast) */
-            var setRange = /** @param {string} id @param {number} v @param {string} label */ function (id: string, v: number, label: string) { var el = q(id); if (el) el.value = /** @type {string} */ ((/** @type {unknown} */ (((v)) as unknown)) as string); var l = q(id + '-v'); if (l) l.textContent = label; };
+            var setRange = /** @param {string} id @param {number} v @param {string} label */ function (id: string, v: number, label: string) { var el = q(id); if (el) el.value = /** @type {string} */ ((/** @type {unknown} */ (((v)) as unknown)) as string); var l = sp.querySelector('#' + id + '-v'); if (l) l.textContent = label; };
             setRange('lm-js', prefs.jsSensitivity, String(prefs.jsSensitivity));
             setRange('lm-op', Math.round(prefs.btnOpacity * 100), Math.round(prefs.btnOpacity * 100) + '%');
             setRange('lm-bs', Math.round(prefs.btnScale * 100), Math.round(prefs.btnScale * 100) + '%');
@@ -2126,7 +2126,7 @@
                 ['lm-respbtn', 'respawnBtn']
             ].forEach(function (c) { var el = q(c[0]); if (el) el.checked = !!prefs[c[1]]; });
             /* sync response curve dropdown */
-            var jrcEl = q('lm-jrc'); if (jrcEl) jrcEl.value = prefs.jsResponseCurve;
+            var jrcEl = mmAsType(sp.querySelector('#lm-jrc'), window.HTMLSelectElement); if (jrcEl) jrcEl.value = prefs.jsResponseCurve;
             if (prefs.targetMode) jHide();
             buildQuickCmds();
             buildMbButton();

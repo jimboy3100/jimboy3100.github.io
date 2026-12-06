@@ -64,6 +64,14 @@
         const st = JSON.parse(localStorage.getItem('lm-mobile-prefs') || '{}');
         if (st.jsSize !== 1.5 || st.jsOpacity !== 0.5)
             fail.push('not saved: ' + JSON.stringify({ jsSize: st.jsSize, jsOpacity: st.jsOpacity }));
+        /* stored preferences read again (a settings import): the panel shows them, the value labels and the curve select too */
+        localStorage.setItem('lm-mobile-prefs', JSON.stringify(Object.assign(st, { jsSize: 0.8, jsResponseCurve: 'aggressive' })));
+        if (H.reloadPrefs)
+            H.reloadPrefs();
+        const lbl = document.getElementById('lm-jss-v'), jrc = document.getElementById('lm-jrc');
+        const shown = { slider: size.value, label: lbl && lbl.textContent, curve: jrc instanceof HTMLSelectElement ? jrc.value : null };
+        if (shown.slider !== '80' || shown.label !== '80%' || shown.curve !== 'aggressive')
+            fail.push('the gear panel does not show the stored preferences read again: ' + JSON.stringify(shown));
     }
     finally {
         try {

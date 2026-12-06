@@ -2419,7 +2419,7 @@
             var q = /** @param {string} id */ function (id) { return mmAsType(sp.querySelector('#' + id), window.HTMLInputElement); };
             /* v: a number, the DOM turns it into text (the cast) */
             var setRange = /** @param {string} id @param {number} v @param {string} label */ function (id, v, label) { var el = q(id); if (el)
-                el.value = /** @type {string} */ /** @type {unknown} */ ((v)); var l = q(id + '-v'); if (l)
+                el.value = /** @type {string} */ /** @type {unknown} */ ((v)); var l = sp.querySelector('#' + id + '-v'); if (l)
                 l.textContent = label; };
             setRange('lm-js', prefs.jsSensitivity, String(prefs.jsSensitivity));
             setRange('lm-op', Math.round(prefs.btnOpacity * 100), Math.round(prefs.btnOpacity * 100) + '%');
@@ -2434,7 +2434,7 @@
             ].forEach(function (c) { var el = q(c[0]); if (el)
                 el.checked = !!prefs[c[1]]; });
             /* sync response curve dropdown */
-            var jrcEl = q('lm-jrc');
+            var jrcEl = mmAsType(sp.querySelector('#lm-jrc'), window.HTMLSelectElement);
             if (jrcEl)
                 jrcEl.value = prefs.jsResponseCurve;
             if (prefs.targetMode)
