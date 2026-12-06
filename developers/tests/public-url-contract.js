@@ -106,6 +106,47 @@ check('deletion-guard protects every sitemap.xml page', () => {
     for (const p of kept)
         assert(problems.includes(p + ': protected public path; retain original address'), 'deletion-guard does not refuse to delete ' + p);
 });
+/* Paths other repositories (expandingland, legendworld-help, joinlc) load by address are compatibility
+   entries with a why; with the sibling checkouts present, every ok cross-repository target is protected. */
+const crossRepoPaths = [
+    'extras/legendffa.html', 'lib/lm-i18n.js', 'lib/lm-theme-bridge.js', 'lib/lm-public-site.js', 'css/website/public-site.css',
+    'banners/icon192.png', 'banners/icon512.png', 'features.html', 'faq.html', 'developers/index.html',
+    'LMexpress/assets/icons/iconLc32.png', 'LMexpress/assets/icons/expanding_ico.ico', 'LMexpress/assets/icons/expanding-land.png',
+    'LMexpress/assets/icons/icon512.png', 'LMexpress/assets/icons/iconexpanding-land2.png', 'LMexpress/assets/icons/icon128croped.gif',
+    'LMexpress/assets/icons/icon32croped.ico.gif'
+];
+check('cross-repository-used paths are compatibility URLs with a why, and deletion-guard refuses to delete them', () => {
+    for (const p of crossRepoPaths) {
+        const entry = (puDoc.compatibility || []).find(e => e.path === p);
+        assert(entry && (entry.why || '').trim().length >= 12, p + ' is not a public-urls.json compatibility entry with a why');
+        assert(!puSitemap.includes(p), p + ' is a sitemap page; drop it from this list');
+    }
+    const problems = puGuard.validate(crossRepoPaths, puDoc, puDoc, [], [], puSitemap);
+    for (const p of crossRepoPaths)
+        assert(problems.includes(p + ': protected public path; retain original address'), 'deletion-guard does not refuse to delete ' + p);
+});
+check('every ok cross-repository target is a protected public path (sibling checkouts)', () => {
+    const audit = require('../audit/audit');
+    const base = audit.reposBase(puRoot);
+    const present = (puDoc.crossRepos || []).filter(r => [r.path.replace(/^\.\.\//, ''), (r.repository || '').split('/').pop() || '']
+        .some(d => d && path.resolve(base, d) !== puRoot && fs.existsSync(path.join(base, d, '.git'))));
+    if (!present.length) {
+        console.log('skip cross-repo contract: no sibling checkouts');
+        return;
+    }
+    const isProtected = puGuard.protectedMatcher([puDoc], puSitemap);
+    const unregistered = [], scanned = [], absent = [];
+    for (const c of audit.load(puRoot, { cross: true }).cross) {
+        (c.present ? scanned : absent).push(c.name);
+        for (const [file, res] of c.scan || []) {
+            for (const r of res.refs)
+                if (r.status === 'ok' && !r.comment && !isProtected(r.target))
+                    unregistered.push(c.name + ':' + file + ' -> ' + r.target);
+        }
+    }
+    assert.deepEqual([...new Set(unregistered)], [], 'cross-repository targets no protected glob of public-urls.json or sitemap.xml covers');
+    console.log('0 unregistered cross-repo targets (scanned: ' + scanned.join(', ') + '; absent: ' + (absent.join(', ') || 'none') + ')');
+});
 const redirectRoot = path.resolve(__dirname, '../..');
 const redirectOld = {
     features: "var target=new URL('/',location.origin);target.search=location.search;target.searchParams.delete('nav');var parts=location.hash.slice(1).split('&').filter(function(part){return part.indexOf('lm=')===0;});target.hash=['Features'].concat(parts).join('&');location.replace(target.href);",
