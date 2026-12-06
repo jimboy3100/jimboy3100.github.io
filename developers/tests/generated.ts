@@ -970,6 +970,24 @@ try {
     });
     check('generated outputs, sources and region hosts resolve eol=lf (' + list.length + ' paths)', offenders.length === 0,
         offenders.join('\n       ') + '\n       Add a "text eol=lf" rule to .gitattributes for each (binary files stay binary).');
+    /* Merges (BUILD-FAST): the outputs the TypeScript builders write whole, the hash ledger and the architecture
+     * inventory resolve merge=ours (a merge keeps one side; the post-merge build writes them again from the merged
+     * .ts), and nothing else does: no source, page with generated regions, inventory or other generator output. */
+    const mergeOurs = new Set<string>([classicLedger.LEDGER, 'developers/ARCHITECTURE-INVENTORY.md']);
+    for (const row of classicApi.manifest()) mergeOurs.add(row.output);
+    for (const m of classicApi.compatibilityMirrorMappings()) mergeOurs.add(m.to);
+    for (const proj of nodeApi.PROJECTS) for (const rel of proj.sources) mergeOurs.add(proj.outPrefix + rel.replace(/\.([cm]?)ts$/, '.$1js'));
+    const mergeList = [...new Set([...present, ...mergeOurs])].sort();
+    const mr = cp.spawnSync('git', ['check-attr', '-z', '--stdin', 'merge'], { cwd: ROOT, input: mergeList.join('\0'), encoding: 'utf8', maxBuffer: 1 << 26 });
+    if (mr.error || mr.status !== 0) throw new Error('git check-attr merge failed: ' + (mr.error ? mr.error.message : mr.stderr));
+    const mergeAttr = new Map<string, string>();
+    const mparts = mr.stdout.split('\0');
+    for (let i = 0; i + 2 < mparts.length; i += 3) mergeAttr.set(mparts[i], mparts[i + 2]);
+    const notOurs = [...mergeOurs].filter((p) => mergeAttr.get(p) !== 'ours').sort();
+    const strayOurs = mergeList.filter((p) => mergeAttr.get(p) === 'ours' && !mergeOurs.has(p));
+    check('generated outputs (' + mergeOurs.size + ') and nothing else resolve merge=ours', notOurs.length === 0 && strayOurs.length === 0,
+        (notOurs.length ? 'without merge=ours: ' + notOurs.slice(0, 20).join(', ') + '\n       add "<output> merge=ours" to the generated-outputs block at the end of .gitattributes' : '') +
+        (strayOurs.length ? (notOurs.length ? '\n       ' : '') + 'merge=ours on a file no builder writes whole (a merge would drop the other side): ' + strayOurs.slice(0, 20).join(', ') : ''));
 } catch (err: unknown) {
     check('generated outputs, sources and region hosts resolve eol=lf', false, err instanceof Error ? err.message : String(err));
 }
