@@ -34,16 +34,22 @@ function sitemapPages(xml, doc) {
     }
     return out;
 }
+// A path is protected when any config protects it (base or head), so an exception
+// must already exist in the base before a deletion it lifts can pass. Exceptions lift
+// only protectedPaths, never an entry point, compatibility address, consumer path or sitemap page (extra).
 function protectedMatcher(configs, extra = []) {
-    const globs = [...extra];
-    for (const c of configs) {
-        globs.push(...(c.protectedPaths || []));
+    const checks = configs.map(c => {
+        const pp = globMatcher(c.protectedPaths || []), ex = globMatcher(c.protectedExceptions || []);
+        const fixed = [];
         for (const e of [...(c.entryPoints || []), ...(c.compatibility || [])])
-            globs.push(e.path || e.glob || '');
+            fixed.push(e.path || e.glob || '');
         for (const e of c.externalConsumers || [])
-            globs.push(...(e.entryPaths || []));
-    }
-    return globMatcher(globs);
+            fixed.push(...(e.entryPaths || []));
+        const kept = globMatcher(fixed);
+        return (p) => (!!pp(p) && !ex(p)) || !!kept(p);
+    });
+    const always = globMatcher([...extra]);
+    return (p) => !!always(p) || checks.some(f => f(p));
 }
 function validate(paths, before, after, oldRecords, records, sitemap = []) {
     const problems = [], protectedPath = protectedMatcher([before, after], sitemap);

@@ -1,5 +1,5 @@
 {
-    "description": "Supported entry points and public addresses of Legend Mod, read by developers/audit/audit.js and developers/tests/repo-integrity.js. entryPoints: what players, browsers, the userscript, the extension and the apps open first (their references make other files ACTIVE). compatibility: addresses kept for old installations, old links and other sites (COMPATIBILITY when nothing current uses them). dataDrivenCollections: folders whose file names come from data at run time (agar.io's configuration), so a dynamic pattern in an active file reaches every file in them. Globs: ** any depth, * inside one folder.",
+    "description": "Supported entry points and public addresses of Legend Mod, read by developers/audit/audit.js and developers/tests/repo-integrity.js. entryPoints: what players, browsers, the userscript, the extension and the apps open first (their references make other files ACTIVE). compatibility: addresses kept for old installations, old links and other sites (COMPATIBILITY when nothing current uses them). dataDrivenCollections: folders whose file names come from data at run time (agar.io's configuration), so a dynamic pattern in an active file reaches every file in them. Globs: ** any depth, * inside one folder. protectedExceptions: paths of retired translation areas that protectedPaths globs would otherwise protect; they lift only protectedPaths, never an entry point, compatibility address or external consumer path.",
     "hosts": {
         "own": ["www.legendmod.ml", "legendmod.ml", "jimboy3100.github.io", "www.jimboy3100.github.io"],
         "mirror": ["jimboy3000.github.io"],
@@ -46,6 +46,12 @@
         "Lc/Lc.html", "play.html", "index.html", "VERSION.txt", "monitor/**", "releases/**", "news/**",
         "developers/audit/public-urls.json", "developers/audit/manifest.json", "developers/audit/deletion-guard.js",
         "developers/tests/repo-integrity.js", ".github/workflows/tests.yml"
+    ],
+    "protectedExceptions": [
+        { "glob": "languages/lm-site-gamble-*.js", "why": "Retired site-gamble translation area: only the dead quarantine/extras-old/gamble.html and game.html (robots.txt disallows /quarantine/) name it in data-areas" },
+        { "glob": "languages/lm-site-lc-projetox-*.js", "why": "Retired site-lc-projetox translation area: its pages Lc/PROJETOX.HTML/* were retired by owner directive in 0dfe71952; no page names it" },
+        { "path": "developers/i18n/src/site-gamble.json", "why": "Source of the retired site-gamble area; only the dead quarantine/extras-old/gamble.html and game.html name it" },
+        { "path": "developers/i18n/src/site-lc-projetox.json", "why": "Source of the retired site-lc-projetox area; its pages Lc/PROJETOX.HTML/* were retired in 0dfe71952" }
     ],
     "sitemaps": ["sitemap.xml"],
     "entryPoints": [

@@ -11,6 +11,7 @@ const { git, globMatcher } = invMod;
 
 interface PublicUrlsDoc {
     protectedPaths?: string[];
+    protectedExceptions?: { path?: string; glob?: string }[];
     entryPoints?: { path?: string; glob?: string }[];
     compatibility?: { path?: string; glob?: string }[];
     externalConsumers?: { id: string; entryPaths?: string[] }[];
@@ -61,14 +62,20 @@ function sitemapPages(xml: string, doc: PublicUrlsDoc): string[] {
     }
     return out;
 }
+// A path is protected when any config protects it (base or head), so an exception
+// must already exist in the base before a deletion it lifts can pass. Exceptions lift
+// only protectedPaths, never an entry point, compatibility address, consumer path or sitemap page (extra).
 function protectedMatcher(configs: readonly PublicUrlsDoc[], extra: readonly string[] = []): (p: string) => unknown {
-    const globs: string[] = [...extra];
-    for (const c of configs) {
-        globs.push(...(c.protectedPaths || []));
-        for (const e of [...(c.entryPoints || []), ...(c.compatibility || [])]) globs.push(e.path || e.glob || '');
-        for (const e of c.externalConsumers || []) globs.push(...(e.entryPaths || []));
-    }
-    return globMatcher(globs);
+    const checks = configs.map(c => {
+        const pp = globMatcher(c.protectedPaths || []), ex = globMatcher(c.protectedExceptions || []);
+        const fixed: string[] = [];
+        for (const e of [...(c.entryPoints || []), ...(c.compatibility || [])]) fixed.push(e.path || e.glob || '');
+        for (const e of c.externalConsumers || []) fixed.push(...(e.entryPaths || []));
+        const kept = globMatcher(fixed);
+        return (p: string): boolean => (!!pp(p) && !ex(p)) || !!kept(p);
+    });
+    const always = globMatcher([...extra]);
+    return (p: string) => !!always(p) || checks.some(f => f(p));
 }
 function validate(
     paths: readonly string[],
