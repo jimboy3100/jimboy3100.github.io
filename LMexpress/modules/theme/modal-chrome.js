@@ -41,6 +41,7 @@
     LM.ui.restoreWhenPurchaseSettled = restoreWhenPurchaseSettled;
     window._lmRestoreWhenPurchaseSettled = restoreWhenPurchaseSettled;
     /* ---- Canonical theme palette for modals ----------------------------- */
+    /** @returns {LmModalTheme} */
     function getModalTheme() {
         var ds = (typeof window.lmThemeEffective === 'function' && window.lmThemeEffective()) ||
             window.defaultSettings || {};
@@ -56,8 +57,8 @@
                 external = {};
             }
         }
-        /** @type {Record<string, string>} */
-        var theme = {
+        /** @type {LmShopTheme} */
+        var base = {
             mc: external.mc || ds.menuMainColor || '#01d9cc',
             pc: external.pc || external.bg || ds.menuPanelColor || '#00243e',
             pc2: external.pc2 || external.panelBg || ds.menuPanelColor2 || '#002f52',
@@ -71,13 +72,14 @@
             b4h: external.b4h || ds.btn4Color2 || '#a80096',
             btc: external.btc || ds.menuBtnTextColor || '#ffffff'
         };
-        /* Compatibility aliases for storefront renderers */
-        theme.bg = external.bg || theme.pc;
-        theme.panelBg = external.panelBg || theme.pc2;
-        theme.cardBg = external.cardBg || theme.pc;
-        theme.tc1 = external.tc1 || theme.tc;
-        theme.border = external.border || 'rgba(255,255,255,0.12)';
-        return theme;
+        /* Compatibility aliases for storefront renderers (added to the same object) */
+        return Object.assign(base, {
+            bg: external.bg || base.pc,
+            panelBg: external.panelBg || base.pc2,
+            cardBg: external.cardBg || base.pc,
+            tc1: external.tc1 || base.tc,
+            border: external.border || 'rgba(255,255,255,0.12)'
+        });
     }
     LM.theme.getModalTheme = getModalTheme;
     /* ---- Wallet & price formatting helpers ------------------------------ */
@@ -219,8 +221,7 @@
     LM.ui.createModalOverlay = createModalOverlay;
     /**
      * Build a standard store modal header element (back button, title, DNA/Coins badges, close button).
-     * @param {{ theme?: Record<string, string>, onBack?: (this: GlobalEventHandlers, ev: MouseEvent) => unknown, backTitle?: string, backColor?: string, title?: string,
-     *   showDna?: boolean, showCoins?: boolean, onClose?: ((this: GlobalEventHandlers, ev: MouseEvent) => unknown) | null }} opts
+     * @param {LmShopStoreHeaderOptions} opts
      * @returns {HTMLDivElement}
      */
     function createStoreHeader(opts) {
