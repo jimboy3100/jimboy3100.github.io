@@ -16,6 +16,13 @@
  * to 16 pieces and split after being fed 7 times. */
 (function (root) {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function simNeed(v) {
+        if (v == null)
+            throw new TypeError('practice-sim: a needed value is not set');
+        return v;
+    }
     if (root && root.LMPracticeSim)
         return;
     var TICK_MS = 40;
@@ -291,7 +298,7 @@
     function applyInput(w) {
         var p = human(w);
         while (w.inQ.length && w.inQ[0].at <= w.tick) {
-            var c = /** @type {{ at: number, c: SimCmd }} */ (w.inQ.shift()).c; /* the loop checked inQ.length */
+            var c = simNeed(w.inQ.shift()).c; /* the loop checked inQ.length */
             if (c.t === 'move') {
                 p.mx = clamp(c.x, -w.half * 4, w.half * 4);
                 p.my = clamp(c.y, -w.half * 4, w.half * 4);
@@ -1142,9 +1149,9 @@
                 }
             }
             /* phase 'play': the round is set */
-            if ( /** @type {SplitRound} */(ex.cur).ok || w.tick >= ex.until || !human(w).cells.length) {
+            if (simNeed(ex.cur).ok || w.tick >= ex.until || !human(w).cells.length) {
                 ex.log.push(/** @type {SplitRound} */ (ex.cur));
-                /** @type {SplitRound} */ (ex.cur).score = scoreSplitRound(ex.cur, cfg.splitMode);
+                simNeed(ex.cur).score = scoreSplitRound(ex.cur, cfg.splitMode);
                 ex.cur = null;
                 ex.phase = 'gap';
                 ex.until = w.tick + 30;
@@ -1213,7 +1220,7 @@
                 return;
             }
             /* phase 'play': the round is set */
-            if ( /** @type {VirusRound} */(ex.cur).ok || /** @type {VirusRound} */ (ex.cur).selfPop || w.tick >= ex.until) {
+            if (simNeed(ex.cur).ok || simNeed(ex.cur).selfPop || w.tick >= ex.until) {
                 var r = /** @type {VirusRound} */ (ex.cur);
                 r.score = r.ok ? 100 + clamp(60 - (r.ejects - VIRUS_FEED) * 10, 0, 60) + clamp(Math.round(80 - r.ms / 125), 0, 80) : 0;
                 ex.log.push(r);
@@ -1524,9 +1531,9 @@
             b.u8(flags);
             /* flag 2: only when the cell has a colour */
             if (flags & 2) {
-                b.u8(/** @type {number[]} */ (c.color)[0]);
-                b.u8(/** @type {number[]} */ (c.color)[1]);
-                b.u8(/** @type {number[]} */ (c.color)[2]);
+                b.u8(simNeed(c.color)[0]);
+                b.u8(simNeed(c.color)[1]);
+                b.u8(simNeed(c.color)[2]);
             }
             if (flags & 8)
                 b.str(c.name);

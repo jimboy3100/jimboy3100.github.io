@@ -8,6 +8,12 @@
  */
 (function () {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function heUiNeed<T>(v: T | null | undefined): T {
+        if (v == null) throw new TypeError('hudeditor-ui: a needed value is not set');
+        return v;
+    }
     /* the overlay (root, with winstack.js's Esc flag) and a drag of a box (startDrag) */
     /** @typedef {HTMLDivElement & { _lmEscTop?: boolean }} HeRoot */
     /** @typedef {{ comp: HeComp, mode: string, id: number, x0: number, y0: number, m: HeMeasure, s0: number, others: HeRect[], dir: number }} HeDrag */
@@ -262,7 +268,7 @@
             select(comp.id);
             scaleBy(comp.id, ev.deltaY < 0 ? 1.05 : 1 / 1.05);
         }, { passive: false });
-        /** @type {HeRoot} */ ((root) as HeRoot).insertBefore(f, panel);
+        heUiNeed(root).insertBefore(f, panel);
         frames[comp.id] = f;
         return f;
     }
@@ -323,10 +329,10 @@
     }
     /** @param {number | null} gx @param {number | null} gy */
     function guides(gx: number | null, gy: number | null) {
-        /** @type {HTMLDivElement} */ ((guideX) as HTMLDivElement).style.display = gx == null ? 'none' : '';
-        /** @type {HTMLDivElement} */ ((guideY) as HTMLDivElement).style.display = gy == null ? 'none' : '';
-        if (gx != null) /** @type {HTMLDivElement} */ ((guideX) as HTMLDivElement).style.left = Math.round(gx) + 'px';
-        if (gy != null) /** @type {HTMLDivElement} */ ((guideY) as HTMLDivElement).style.top = Math.round(gy) + 'px';
+        heUiNeed(guideX).style.display = gx == null ? 'none' : '';
+        heUiNeed(guideY).style.display = gy == null ? 'none' : '';
+        if (gx != null) heUiNeed(guideX).style.left = Math.round(gx) + 'px';
+        if (gy != null) heUiNeed(guideY).style.top = Math.round(gy) + 'px';
     }
     /** @param {PointerEvent} ev @param {HeComp} comp @param {string} mode */
     function startDrag(ev: PointerEvent, comp: HeComp, mode: string) {
@@ -343,7 +349,7 @@
         /* the corner handle inside the frame (box at the screen edge) grows towards the top left */
         var inside = /** @type {HTMLElement} */ ((ev.currentTarget) as HTMLElement).classList.contains('rs-in');
         drag = { comp: comp, mode: mode, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, m: m, s0: e && e.h ? e.s : m.scale, others: otherRects(comp.id), dir: inside ? -1 : 1 };
-        /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).style.opacity = '.55';
+        heUiNeed(panel).style.opacity = '.55';
     }
     /** @param {PointerEvent} ev */
     function moveDrag(ev: PointerEvent) {
@@ -378,7 +384,7 @@
         var f = frames[drag.comp.id];
         drag = null;
         guides(null, null);
-        /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).style.opacity = '';
+        heUiNeed(panel).style.opacity = '';
         update();
         if (f) dockPanel(frameRect(f));
     }
@@ -428,14 +434,14 @@
     }
     /* the editor is open: layoutSel and delBtn exist */
     function fillLayouts() {
-        while (/** @type {HTMLSelectElement} */ ((layoutSel) as HTMLSelectElement).firstChild) /** @type {HTMLSelectElement} */ ((layoutSel) as HTMLSelectElement).removeChild(/** @type {ChildNode} */ ((/** @type {HTMLSelectElement} */ ((layoutSel) as HTMLSelectElement).firstChild) as ChildNode));
+        while (heUiNeed(layoutSel).firstChild) heUiNeed(layoutSel).removeChild(/** @type {ChildNode} */ ((heUiNeed(layoutSel).firstChild) as ChildNode));
         [''].concat(HE.list()).forEach(function (n) {
             var o = mk('option', null, n || heT('defaultHud'));
             o.value = n;
-            /** @type {HTMLSelectElement} */ ((layoutSel) as HTMLSelectElement).appendChild(o);
+            heUiNeed(layoutSel).appendChild(o);
         });
-        /** @type {HTMLSelectElement} */ ((layoutSel) as HTMLSelectElement).value = curName && HE.get(curName) ? /** @type {HeLayout} */ ((HE.get(curName)) as HeLayout).name : '';
-        /** @type {HTMLButtonElement} */ ((delBtn) as HTMLButtonElement).disabled = !/** @type {HTMLSelectElement} */ ((layoutSel) as HTMLSelectElement).value;
+        heUiNeed(layoutSel).value = curName && HE.get(curName) ? heUiNeed(HE.get(curName)).name : '';
+        heUiNeed(delBtn).disabled = !heUiNeed(layoutSel).value;
     }
     function renderList() {
         if (!listEl) return;
@@ -461,7 +467,7 @@
             var rb = btn('\u21ba', t('reset'), function () { select(c.id); resetOne(c.id); });
             rb.disabled = !draft[c.id];
             row.appendChild(rb);
-            /** @type {HTMLDivElement} */ ((listEl) as HTMLDivElement).appendChild(row);
+            heUiNeed(listEl).appendChild(row);
         });
     }
     /* the editor is open: nameIn and delBtn exist */
@@ -470,20 +476,20 @@
         var l = name ? HE.get(name) : null;
         draft = l ? clone(l.c) : {};
         curName = l ? l.name : '';
-        /** @type {HTMLInputElement} */ ((nameIn) as HTMLInputElement).value = curName;
+        heUiNeed(nameIn).value = curName;
         baseSig = sig();
         delArm = 0;
-        /** @type {HTMLButtonElement} */ ((delBtn) as HTMLButtonElement).textContent = t('del');
+        heUiNeed(delBtn).textContent = t('del');
         update();
         fillLayouts();
     }
     function saveDraft() {
-        var n = core.cleanName(/** @type {HTMLInputElement} */ ((nameIn) as HTMLInputElement).value) || curName || t('custom');
+        var n = core.cleanName(heUiNeed(nameIn).value) || curName || t('custom');
         var r = HE.saveLayout(n, draft);
         if (!r) { toast('warning', t('saveFail')); return false; }
         if (!HE.applyLayout(r, true)) { fillLayouts(); toast('warning', t('saveFail')); return false; }
         curName = r;
-        /** @type {HTMLInputElement} */ ((nameIn) as HTMLInputElement).value = r;
+        heUiNeed(nameIn).value = r;
         baseSig = sig();
         fillLayouts();
         toast('success', t('saved', r));
@@ -491,12 +497,12 @@
     }
     function done() {
         /* nothing changed: keep what was active, or the chosen saved layout */
-        if (!dirty() && (!core.cleanName(/** @type {HTMLInputElement} */ ((nameIn) as HTMLInputElement).value) || core.cleanName(/** @type {HTMLInputElement} */ ((nameIn) as HTMLInputElement).value) === curName)) {
+        if (!dirty() && (!core.cleanName(heUiNeed(nameIn).value) || core.cleanName(heUiNeed(nameIn).value) === curName)) {
             if (!HE.applyLayout(curName, true)) toast('warning', t('saveFail'));
             close(true);
             return;
         }
-        if (!Object.keys(core.cleanComps(draft)).length && !core.cleanName(/** @type {HTMLInputElement} */ ((nameIn) as HTMLInputElement).value) && !curName) {
+        if (!Object.keys(core.cleanComps(draft)).length && !core.cleanName(heUiNeed(nameIn).value) && !curName) {
             if (!HE.applyLayout('', true)) toast('warning', t('saveFail'));
             close(true);
             return;
@@ -514,8 +520,8 @@
         var head = mk('div', 'lm-he-h');
         head.appendChild(mk('span', 'lm-he-t', heT('edit')));
         var minB = btn('\u25be', t('collapse'), function () {
-            var min = !/** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).classList.contains('min');
-            /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).classList.toggle('min', min);
+            var min = !heUiNeed(panel).classList.contains('min');
+            heUiNeed(panel).classList.toggle('min', min);
             minB.textContent = min ? '\u25b8' : '\u25be';
             minB.title = min ? t('expand') : t('collapse');
             clampPanel();
@@ -525,15 +531,15 @@
         head.appendChild(btn('\u00d7', t('cancel'), function () { close(false); }, 'warn lm-he-x'));
         head.addEventListener('pointerdown', function (ev) {
             if (/** @type {Element} */ ((ev.target) as Element).closest && /** @type {Element} */ ((ev.target) as Element).closest('button')) return;
-            pdrag = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, l: /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).offsetLeft, t: /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).offsetTop };
+            pdrag = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, l: heUiNeed(panel).offsetLeft, t: heUiNeed(panel).offsetTop };
             userMoved = true;
             try { head.setPointerCapture(ev.pointerId); } catch (x) { }
         });
         head.addEventListener('pointermove', function (ev) {
             if (!pdrag || ev.pointerId !== pdrag.id) return;
-            /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).style.transform = 'none';
-            /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).style.left = (pdrag.l + ev.clientX - pdrag.x0) + 'px';
-            /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).style.top = (pdrag.t + ev.clientY - pdrag.y0) + 'px';
+            heUiNeed(panel).style.transform = 'none';
+            heUiNeed(panel).style.left = (pdrag.l + ev.clientX - pdrag.x0) + 'px';
+            heUiNeed(panel).style.top = (pdrag.t + ev.clientY - pdrag.y0) + 'px';
             clampPanel();
         });
         var endP = function () { pdrag = null; };
@@ -545,12 +551,12 @@
         var r1 = mk('div', 'lm-he-row');
         r1.appendChild(mk('span', null, t('layout') + ':'));
         layoutSel = mk('select', 'lm-he-layout');
-        layoutSel.addEventListener('change', function () { loadLayout(/** @type {HTMLSelectElement} */ ((layoutSel) as HTMLSelectElement).value); });
+        layoutSel.addEventListener('change', function () { loadLayout(heUiNeed(layoutSel).value); });
         r1.appendChild(layoutSel);
         delBtn = btn(t('del'), t('del'), function () {
-            if (!/** @type {HTMLSelectElement} */ ((layoutSel) as HTMLSelectElement).value) return;
-            if (Date.now() - delArm > 4000) { delArm = Date.now(); /** @type {HTMLButtonElement} */ ((delBtn) as HTMLButtonElement).textContent = t('delSure'); return; }
-            if (!HE.deleteLayout(/** @type {HTMLSelectElement} */ ((layoutSel) as HTMLSelectElement).value)) { toast('warning', t('saveFail')); return; }
+            if (!heUiNeed(layoutSel).value) return;
+            if (Date.now() - delArm > 4000) { delArm = Date.now(); heUiNeed(delBtn).textContent = t('delSure'); return; }
+            if (!HE.deleteLayout(heUiNeed(layoutSel).value)) { toast('warning', t('saveFail')); return; }
             loadLayout('');
         }, 'warn lm-he-del');
         r1.appendChild(delBtn);
@@ -570,15 +576,15 @@
         snapCb = mk('input');
         snapCb.type = 'checkbox';
         snapCb.checked = prefs().snap;
-        snapCb.addEventListener('change', function () { HE.setPrefs({ snap: /** @type {HTMLInputElement} */ ((snapCb) as HTMLInputElement).checked }); });
+        snapCb.addEventListener('change', function () { HE.setPrefs({ snap: heUiNeed(snapCb).checked }); });
         lab.appendChild(snapCb);
         lab.appendChild(D.createTextNode(t('snap')));
         r3.appendChild(lab);
         r3.appendChild(mk('span', null, t('grid') + ':'));
         gridSel = mk('select', 'lm-he-gridsel');
-        core.GRIDS.forEach(function (g) { var o = mk('option', null, g ? g + ' px' : t('off')); o.value = String(g); /** @type {HTMLSelectElement} */ ((gridSel) as HTMLSelectElement).appendChild(o); });
+        core.GRIDS.forEach(function (g) { var o = mk('option', null, g ? g + ' px' : t('off')); o.value = String(g); heUiNeed(gridSel).appendChild(o); });
         gridSel.value = String(prefs().grid);
-        gridSel.addEventListener('change', function () { HE.setPrefs({ grid: Number(/** @type {HTMLSelectElement} */ ((gridSel) as HTMLSelectElement).value) }); showGrid(); });
+        gridSel.addEventListener('change', function () { HE.setPrefs({ grid: Number(heUiNeed(gridSel).value) }); showGrid(); });
         r3.appendChild(gridSel);
         body.appendChild(r3);
 
@@ -604,8 +610,8 @@
     }
     function showGrid() {
         var g = prefs().grid;
-        /** @type {HeRoot} */ ((root) as HeRoot).classList.toggle('lm-he-grid', g > 0);
-        /** @type {HeRoot} */ ((root) as HeRoot).style.backgroundSize = g > 0 ? g + 'px ' + g + 'px' : '';
+        heUiNeed(root).classList.toggle('lm-he-grid', g > 0);
+        heUiNeed(root).style.backgroundSize = g > 0 ? g + 'px ' + g + 'px' : '';
     }
 
     /* ═══ Open / close ═══ */
@@ -616,12 +622,12 @@
     /* the editor is open: root exists */
     /** @param {Element | null} el */
     function inFront(el: Element | null) {
-        if (!el || el.nodeType !== 1 || /** @type {HeRoot} */ ((root) as HeRoot).contains(el)) return false;
+        if (!el || el.nodeType !== 1 || heUiNeed(root).contains(el)) return false;
         var top = el;
         while (top.parentElement && top.parentElement !== D.body) top = top.parentElement;
         if (top.parentElement !== D.body) return false;
         var zt = parseInt(W.getComputedStyle(top).zIndex, 10) || 0, ze = parseInt(W.getComputedStyle(/** @type {HeRoot} */ ((root) as HeRoot)).zIndex, 10) || 0;
-        return zt > ze || (zt === ze && !!(/** @type {HeRoot} */ ((root) as HeRoot).compareDocumentPosition(top) & 4));
+        return zt > ze || (zt === ze && !!(heUiNeed(root).compareDocumentPosition(top) & 4));
     }
     /** @param {KeyboardEvent} e */
     function onKey(e: KeyboardEvent) {
@@ -655,10 +661,10 @@
         /* a panel drag ends with its head (the new head never gets its pointerup) */
         pdrag = null;
         /* open: the panel and its elements exist (buildPanel makes them again) */
-        var old = /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement), name = /** @type {HTMLInputElement} */ ((nameIn) as HTMLInputElement).value, place = old.style.cssText;
-        /** @type {HeRoot} */ ((root) as HeRoot).replaceChild(buildPanel(), old);
-        /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement).style.cssText = place;
-        /** @type {HTMLInputElement} */ ((nameIn) as HTMLInputElement).value = name;
+        var old = /** @type {HTMLDivElement} */ ((panel) as HTMLDivElement), name = heUiNeed(nameIn).value, place = old.style.cssText;
+        heUiNeed(root).replaceChild(buildPanel(), old);
+        heUiNeed(panel).style.cssText = place;
+        heUiNeed(nameIn).value = name;
         core.COMPONENTS.forEach(function (c) {
             var f = frames[c.id];
             if (!f) return;
@@ -694,7 +700,7 @@
         frames = {};
         ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu', 'wheel', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend'].forEach(function (n) {
             /* n is a string (any event): pointermove / pointerup give pointer events */
-            /** @type {HeRoot} */ ((root) as HeRoot).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' ? { passive: true } : false);
+            heUiNeed(root).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' ? { passive: true } : false);
         });
         root.addEventListener('pointercancel', function (e) { endDrag(e); });
         /* a tap on empty space deselects */
@@ -722,7 +728,7 @@
         W.removeEventListener('resize', onResize);
         W.removeEventListener('orientationchange', onResize);
         /* open: root is in the page */
-        if (/** @type {HeRoot} */ ((root) as HeRoot).parentNode) /** @type {Node} */ ((/** @type {HeRoot} */ ((root) as HeRoot).parentNode) as Node).removeChild(/** @type {HeRoot} */ ((root) as HeRoot));
+        if (heUiNeed(root).parentNode) /** @type {Node} */ ((heUiNeed(root).parentNode) as Node).removeChild(/** @type {HeRoot} */ ((root) as HeRoot));
         root = null; panel = null; frames = {}; listEl = null;
         /* Cancel: the layout that was active stays (the draft is dropped) */
         HE.setPreview(null);

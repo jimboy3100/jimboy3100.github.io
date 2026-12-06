@@ -17,6 +17,12 @@
 
 (function () {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function mmNeed<T>(v: T | null | undefined): T {
+        if (v == null) throw new TypeError('LMmobile: a needed value is not set');
+        return v;
+    }
 
     /* Touch-only devices: Windows touch laptops (mouse + touchscreen) keep the desktop UI.
      * (an old WebView may have no matchMedia: the cast says it can be missing) */
@@ -815,28 +821,28 @@
         /* (the panel's controls are made by sp.innerHTML above: each cast names the element's kind) */
         /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-js')) as HTMLInputElement).addEventListener('input', function () {
             prefs.jsSensitivity = parseInt(this.value, 10);
-            /** @type {HTMLElement} */ ((sp.querySelector('#lm-js-v')) as HTMLElement).textContent = this.value;
+            mmNeed(sp.querySelector('#lm-js-v')).textContent = this.value;
         });
-        /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-js')) as HTMLInputElement).addEventListener('change', function () { savePrefs(); });
+        mmNeed(sp.querySelector('#lm-js')).addEventListener('change', function () { savePrefs(); });
         /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-op')) as HTMLInputElement).addEventListener('input', function () {
             prefs.btnOpacity = parseInt(this.value, 10) / 100;
-            /** @type {HTMLElement} */ ((sp.querySelector('#lm-op-v')) as HTMLElement).textContent = this.value + '%';
+            mmNeed(sp.querySelector('#lm-op-v')).textContent = this.value + '%';
             applyPrefs();
         });
-        /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-op')) as HTMLInputElement).addEventListener('change', function () { savePrefs(); });
-        /** @type {HTMLElement} */ ((sp.querySelector('#lm-ed-open')) as HTMLElement).addEventListener('click', function () { openEditor(); });
+        mmNeed(sp.querySelector('#lm-op')).addEventListener('change', function () { savePrefs(); });
+        mmNeed(sp.querySelector('#lm-ed-open')).addEventListener('click', function () { openEditor(); });
         /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-bs')) as HTMLInputElement).addEventListener('input', function () {
             prefs.btnScale = parseInt(this.value, 10) / 100;
-            /** @type {HTMLElement} */ ((sp.querySelector('#lm-bs-v')) as HTMLElement).textContent = this.value + '%';
+            mmNeed(sp.querySelector('#lm-bs-v')).textContent = this.value + '%';
             applyPrefs();
         });
         /* the left row's room is in screen pixels: refit it for the new size */
-        /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-bs')) as HTMLInputElement).addEventListener('change', function () { savePrefs(); repositionButtons(); });
+        mmNeed(sp.querySelector('#lm-bs')).addEventListener('change', function () { savePrefs(); repositionButtons(); });
         /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-hf')) as HTMLInputElement).addEventListener('input', function () {
             prefs.hudFade = parseInt(this.value, 10) / 100;
-            /** @type {HTMLElement} */ ((sp.querySelector('#lm-hf-v')) as HTMLElement).textContent = this.value + '%';
+            mmNeed(sp.querySelector('#lm-hf-v')).textContent = this.value + '%';
         });
-        /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-hf')) as HTMLInputElement).addEventListener('change', function () { savePrefs(); });
+        mmNeed(sp.querySelector('#lm-hf')).addEventListener('change', function () { savePrefs(); });
         /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-sw')) as HTMLInputElement).addEventListener('change', function () {
             prefs.swipeSplit = this.checked;
             savePrefs();
@@ -880,16 +886,16 @@
         /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-fixjs')) as HTMLInputElement).addEventListener('change', function () { prefs.fixedJoystick = this.checked; savePrefs(); });
         /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-jss')) as HTMLInputElement).addEventListener('input', function () {
             prefs.jsSize = parseInt(this.value, 10) / 100;
-            /** @type {HTMLElement} */ ((sp.querySelector('#lm-jss-v')) as HTMLElement).textContent = this.value + '%';
+            mmNeed(sp.querySelector('#lm-jss-v')).textContent = this.value + '%';
             joystickLook();
         });
-        /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-jss')) as HTMLInputElement).addEventListener('change', function () { savePrefs(); });
+        mmNeed(sp.querySelector('#lm-jss')).addEventListener('change', function () { savePrefs(); });
         /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-jso')) as HTMLInputElement).addEventListener('input', function () {
             prefs.jsOpacity = parseInt(this.value, 10) / 100;
-            /** @type {HTMLElement} */ ((sp.querySelector('#lm-jso-v')) as HTMLElement).textContent = this.value + '%';
+            mmNeed(sp.querySelector('#lm-jso-v')).textContent = this.value + '%';
             joystickLook();
         });
-        /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-jso')) as HTMLInputElement).addEventListener('change', function () { savePrefs(); });
+        mmNeed(sp.querySelector('#lm-jso')).addEventListener('change', function () { savePrefs(); });
         /** @type {HTMLInputElement} */ ((sp.querySelector('#lm-lbc')) as HTMLInputElement).addEventListener('change', function () {
             prefs.lbCompact = this.checked;
             savePrefs();
@@ -1360,7 +1366,7 @@
         /** @param {HTMLElement | null} el @returns {DOMRect | null} */
         function mbVisibleRect(el: HTMLElement | null): DOMRect | null {
             if (!mbVisibleRectEl(el)) return null;
-            var r = /** @type {HTMLElement} */ ((el) as HTMLElement).getBoundingClientRect();
+            var r = mmNeed(el).getBoundingClientRect();
             return r.width > 0 && r.height > 0 ? r : null;
         }
         function mbSafeInsets() {
@@ -2835,7 +2841,7 @@
         canvas.addEventListener('touchmove', function (e) {
             var t = tapSt && tById(e.changedTouches, tapSt.id);
             /* (t is only set while tapSt is) */
-            if (t && (Math.abs(t.clientX - /** @type {NonNullable<typeof tapSt>} */ ((tapSt) as NonNullable<typeof tapSt>).x) > TAP_MOVE || Math.abs(t.clientY - /** @type {NonNullable<typeof tapSt>} */ ((tapSt) as NonNullable<typeof tapSt>).y) > TAP_MOVE)) /** @type {NonNullable<typeof tapSt>} */ ((tapSt) as NonNullable<typeof tapSt>).moved = true;
+            if (t && (Math.abs(t.clientX - mmNeed(tapSt).x) > TAP_MOVE || Math.abs(t.clientY - mmNeed(tapSt).y) > TAP_MOVE)) mmNeed(tapSt).moved = true;
         }, { passive: true });
         canvas.addEventListener('touchend', function (e) {
             var st = tapSt, t = st && tById(e.changedTouches, st.id);
@@ -2848,7 +2854,7 @@
              * where a click would follow: the browser still sent its emulated left click, which followed
              * through the desktop click. Never while playing (_lmSpecClickAt is false then). */
             /* (isTap needs t) */
-            if ((isTap ? L._lmSpecClickAt(e.target, /** @type {Touch} */ ((t) as Touch).clientX, /** @type {Touch} */ ((t) as Touch).clientY) : e.touches.length === 0 && L._lmSpecClickAt(e.target, NaN, NaN, true)) && e.cancelable) e.preventDefault();
+            if ((isTap ? L._lmSpecClickAt(e.target, mmNeed(t).clientX, mmNeed(t).clientY) : e.touches.length === 0 && L._lmSpecClickAt(e.target, NaN, NaN, true)) && e.cancelable) e.preventDefault();
         }, { passive: false });
         canvas.addEventListener('touchcancel', function () { tapSt = null; }, { passive: true });
 
@@ -3014,7 +3020,7 @@
             var wasHidden = statsEl.style.display === 'none' || !statsEl.offsetParent;
             new MutationObserver(function () {
                 /* (statsEl: checked above) */
-                var isVisible = /** @type {HTMLElement} */ ((statsEl) as HTMLElement).style.display !== 'none' && /** @type {HTMLElement} */ ((statsEl) as HTMLElement).offsetParent !== null;
+                var isVisible = mmNeed(statsEl).style.display !== 'none' && mmNeed(statsEl).offsetParent !== null;
                 if (isVisible && wasHidden) {
                     vibrate([100, 50, 100]); // double buzz — "ouch"
                 }
@@ -3068,7 +3074,7 @@
                 if (he && he.owns && he.owns('minimap')) { he.boost('minimap', expanded ? 2 : 0); return; }
                 // collapse back to the base scale (0.5, or the tablet value set by tabletAware)
                 /* (mm: checked above) */
-                /** @type {HTMLElement} */ ((mm) as HTMLElement).style.setProperty('transform', expanded ? 'scale(1)' : 'scale(' + (/** @type {HTMLElement} */ ((mm) as HTMLElement).dataset.lmBaseScale || '0.5') + ')', 'important');
+                mmNeed(mm).style.setProperty('transform', expanded ? 'scale(1)' : 'scale(' + (mmNeed(mm).dataset.lmBaseScale || '0.5') + ')', 'important');
             }, { passive: true });
         })();
 
@@ -3114,7 +3120,7 @@
         /** @param {number} x @param {number} y */
         function mouseAt(x: number, y: number) {
             /* (canvas: boot() returns without one) */
-            /** @type {HTMLElement} */ ((canvas) as HTMLElement).dispatchEvent(new MouseEvent('mousemove', {
+            mmNeed(canvas).dispatchEvent(new MouseEvent('mousemove', {
                 clientX: x, clientY: y, bubbles: true, cancelable: true
             }));
         }
@@ -3345,7 +3351,7 @@
                  * scripts, administration: absolutely placed children, outside its own box) */
                 var top = r.top;
                 /* (r is only set with a minimap) */
-                for (var ci = 0, kids = /** @type {HTMLElement} */ ((mm) as HTMLElement).children; ci < kids.length; ci++) {
+                for (var ci = 0, kids = mmNeed(mm).children; ci < kids.length; ci++) {
                     if (!kids[ci].classList.contains('hud')) continue;
                     var kq = kids[ci].getBoundingClientRect();
                     if (kq.width >= 1 && kq.height >= 1 && kq.top < top && kq.bottom <= r.top + 2) top = kq.top;
@@ -3436,7 +3442,7 @@
                     if (q.width >= 1 && q.height >= 1 && q.right > left && q.left < r.right && q.top > r.top + 8 && q.top < top) top = q.top;
                 });
                 /* (lb: checked above) */
-                var height = function () { return Math.max(/** @type {LmMobileLeaderboard} */ ((lb) as LmMobileLeaderboard).offsetHeight, data ? data.offsetTop + data.offsetHeight : 0); };
+                var height = function () { return Math.max(mmNeed(lb).offsetHeight, data ? data.offsetTop + data.offsetHeight : 0); };
                 lb.classList.remove('lm-lb-fit');
                 if (top < Infinity && height() * base > top - r.top - 6) {
                     lb.classList.add('lm-lb-fit');
@@ -3481,7 +3487,7 @@
                 e.stopPropagation();
                 /* cycle: compact (5) → top 10 → all → compact */
                 /* (lb: checked above) */
-                /** @type {LmMobileLeaderboard} */ ((lb) as LmMobileLeaderboard)._lmExpanded = (/** @type {LmMobileLeaderboard} */ ((lb) as LmMobileLeaderboard)._lmExpanded + 1) % 3;
+                mmNeed(lb)._lmExpanded = (mmNeed(lb)._lmExpanded + 1) % 3;
                 fitLeaderboard();
             }, { passive: true });
         })();

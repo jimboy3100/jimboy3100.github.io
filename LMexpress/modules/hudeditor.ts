@@ -17,6 +17,12 @@
 /* this: read only where there is no window (never: browsers and the tests' vm context have one) */
 (/** @this {unknown} */ function (this: unknown) {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function heNeed<T>(v: T | null | undefined): T {
+        if (v == null) throw new TypeError('hudeditor: a needed value is not set');
+        return v;
+    }
     var W = typeof window !== 'undefined' ? window : /** @type {Window & typeof globalThis} */ ((this) as Window & typeof globalThis);
     if (W._lmHudEditorLoaded) return;
     W._lmHudEditorLoaded = true;
@@ -710,7 +716,7 @@
             var o = D.createElement('option');
             o.value = n;
             o.textContent = n || tx('defaultHud');
-            /** @type {HTMLSelectElement} */ ((selEl) as HTMLSelectElement).appendChild(o);
+            heNeed(selEl).appendChild(o);
         });
         selEl.value = st.active;
     }
@@ -725,7 +731,7 @@
         selEl = D.createElement('select');
         selEl.className = 'form-control';
         selEl.style.cssText = 'width:auto;min-width:120px;max-width:180px;display:inline-block;height:30px;padding:2px 6px';
-        selEl.addEventListener('change', function () { api.applyLayout(/** @type {HTMLSelectElement} */ ((selEl) as HTMLSelectElement).value); });
+        selEl.addEventListener('change', function () { api.applyLayout(heNeed(selEl).value); });
         var btn = D.createElement('button');
         btn.type = 'button';
         btn.id = 'lm-he-open';

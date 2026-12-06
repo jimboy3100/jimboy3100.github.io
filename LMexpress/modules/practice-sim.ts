@@ -16,6 +16,12 @@ declare var module: { exports: unknown } | undefined;
  * to 16 pieces and split after being fed 7 times. */
 (function (root: Window | null) {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function simNeed<T>(v: T | null | undefined): T {
+        if (v == null) throw new TypeError('practice-sim: a needed value is not set');
+        return v;
+    }
     if (root && root.LMPracticeSim) return;
 
     /* ------------------------------------------------------------------ */
@@ -308,7 +314,7 @@ declare var module: { exports: unknown } | undefined;
     function applyInput(w: SimWorld) {
         var p = human(w);
         while (w.inQ.length && w.inQ[0].at <= w.tick) {
-            var c = /** @type {{ at: number, c: SimCmd }} */ ((w.inQ.shift()) as { at: number, c: SimCmd }).c; /* the loop checked inQ.length */
+            var c = simNeed(w.inQ.shift()).c; /* the loop checked inQ.length */
             if (c.t === 'move') { p.mx = clamp(c.x, -w.half * 4, w.half * 4); p.my = clamp(c.y, -w.half * 4, w.half * 4); }
             else if (c.t === 'split') { p.splitQ = Math.min(8, p.splitQ + Math.max(1, Math.min(4, /** @type {number} */ ((c.n) as number) | 0 || 1))); }
             else if (c.t === 'eject') p.ejectQ = Math.min(4, p.ejectQ + 1);
@@ -922,9 +928,9 @@ declare var module: { exports: unknown } | undefined;
                 if (cfg.difficulty >= 4 && !near2) { tp.ai.drift = true; tp.mx = tc.x + Math.cos(w.tick / 20) * 200; tp.my = tc.y + Math.sin(w.tick / 27) * 200; }
             }
             /* phase 'play': the round is set */
-            if (/** @type {SplitRound} */ ((ex.cur) as SplitRound).ok || w.tick >= ex.until || !human(w).cells.length) {
+            if (simNeed(ex.cur).ok || w.tick >= ex.until || !human(w).cells.length) {
                 ex.log.push(/** @type {SplitRound} */ ((ex.cur) as SplitRound));
-                /** @type {SplitRound} */ ((ex.cur) as SplitRound).score = scoreSplitRound(ex.cur, cfg.splitMode);
+                simNeed(ex.cur).score = scoreSplitRound(ex.cur, cfg.splitMode);
                 ex.cur = null;
                 ex.phase = 'gap';
                 ex.until = w.tick + 30;
@@ -978,7 +984,7 @@ declare var module: { exports: unknown } | undefined;
                 return;
             }
             /* phase 'play': the round is set */
-            if (/** @type {VirusRound} */ ((ex.cur) as VirusRound).ok || /** @type {VirusRound} */ ((ex.cur) as VirusRound).selfPop || w.tick >= ex.until) {
+            if (simNeed(ex.cur).ok || simNeed(ex.cur).selfPop || w.tick >= ex.until) {
                 var r = /** @type {VirusRound} */ ((ex.cur) as VirusRound);
                 r.score = r.ok ? 100 + clamp(60 - (r.ejects - VIRUS_FEED) * 10, 0, 60) + clamp(Math.round(80 - r.ms / 125), 0, 80) : 0;
                 ex.log.push(r);
@@ -1227,7 +1233,7 @@ declare var module: { exports: unknown } | undefined;
             var flags = 0x80 | (c.k === K_VIRUS ? 1 : 0) | (c.k === K_EJECT ? 32 : 0) | (fresh && c.color ? 2 : 0) | (fresh && c.name ? 8 : 0);
             b.u32(c.id); b.i32(x); b.i32(y); b.u16(s); b.u8(flags);
             /* flag 2: only when the cell has a colour */
-            if (flags & 2) { b.u8(/** @type {number[]} */ ((c.color) as number[])[0]); b.u8(/** @type {number[]} */ ((c.color) as number[])[1]); b.u8(/** @type {number[]} */ ((c.color) as number[])[2]); }
+            if (flags & 2) { b.u8(simNeed(c.color)[0]); b.u8(simNeed(c.color)[1]); b.u8(simNeed(c.color)[2]); }
             if (flags & 8) b.str(c.name);
             b.u16(TYPE_OF[c.k]); b.u8(0); /* cell type (1 = food) + empty party code */
             if (k) { k.x = x; k.y = y; k.s = s; } else known.set(c.id, { x: x, y: y, s: s });

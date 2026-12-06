@@ -32,6 +32,12 @@ declare var module: { exports: unknown } | undefined;
  */
 (function () {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function plNeed<T>(v: T | null | undefined): T {
+        if (v == null) throw new TypeError('plugins: a needed value is not set');
+        return v;
+    }
 
     /* ------------------------------------------------------------------------------------
      * Pure logic (no DOM): also loaded by developers/tests/plugins.js
@@ -327,7 +333,7 @@ declare var module: { exports: unknown } | undefined;
             }
         }
         var s = unescape(encodeURIComponent(String(str))), l = s.length, nw = (((l + 8) >> 6) + 1) * 16;
-        var w: number[] = [], W: number[] = [], H = /** @type {number[]} */ ((SHA_H) as number[]).slice(); /* made above */
+        var w: number[] = [], W: number[] = [], H = plNeed(SHA_H).slice(); /* made above */
         for (i = 0; i < nw; i++) w[i] = 0;
         for (i = 0; i < l; i++) w[i >> 2] |= (s.charCodeAt(i) & 255) << (24 - (i & 3) * 8);
         w[l >> 2] |= 0x80 << (24 - (l & 3) * 8);
@@ -495,7 +501,7 @@ declare var module: { exports: unknown } | undefined;
             if (!c.ok) {
                 r.status = c.reason;
                 /* pm.ok: meta is set */
-                toast('warning', tx('notCompat', /** @type {PlMeta} */ ((pm.meta) as PlMeta).name, needText(c)));
+                toast('warning', tx('notCompat', plNeed(pm.meta).name, needText(c)));
                 refresh();
                 return false;
             }
@@ -516,7 +522,7 @@ declare var module: { exports: unknown } | undefined;
         r.status = 'running';
         r.opts = null;
         r.schema = [];
-        r.id = pm.ok ? /** @type {PlMeta} */ ((pm.meta) as PlMeta).id : '';
+        r.id = pm.ok ? plNeed(pm.meta).id : '';
         refresh();
         return true;
     }
@@ -532,7 +538,7 @@ declare var module: { exports: unknown } | undefined;
         for (var i = 1; i <= SLOTS && !n; i++) if (text && ranCode(i) === text) n = i;
         var schema = validateSchema((opts as Record<string, unknown>).settings);
         var pm = parseMeta(text);
-        var id = pm.ok ? /** @type {PlMeta} */ ((pm.meta) as PlMeta).id : '';
+        var id = pm.ok ? plNeed(pm.meta).id : '';
         if (!n || !id) {
             /* the console or a script without a header: only the defaults */
             return { id: null, get: /** @param {string} k */ function (k: string) { return cleanValues(schema, {})[k]; }, values: function () { return cleanValues(schema, {}); } };

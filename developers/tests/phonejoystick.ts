@@ -12,7 +12,14 @@ const root = process.env.LM_ROOT || path.join(__dirname, '..', '..');
 const mob = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n: string, c: boolean, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
-const cutIn = (a: string, b: string): string => { const i = mob.indexOf(a), j = mob.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found in LMmobile.js: ' + a); return mob.slice(i, j); };
+/* the file's checked non-null read (mmNeed): a cut that uses it carries it */
+const needSrc = (/\n( *function mmNeed\(v\) \{\n[\s\S]*?\n {4}\}\n)/.exec(mob) || ['', ''])[1];
+const cutIn = (a: string, b: string): string => {
+    const i = mob.indexOf(a), j = mob.indexOf(b, i + a.length);
+    if (i < 0 || j < 0) throw new Error('not found in LMmobile.js: ' + a);
+    const s = mob.slice(i, j);
+    return (s.indexOf('mmNeed(') >= 0 ? needSrc : '') + s;
+};
 const store = new Map<string, string>();
 interface MobilePrefs { jsSensitivity: number; jsResponseCurve: string; stopOnRelease?: boolean }
 interface MobCtx {

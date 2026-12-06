@@ -19,6 +19,13 @@
  */
 (function () {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function edNeed(v) {
+        if (v == null)
+            throw new TypeError('LMmobile-editor: a needed value is not set');
+        return v;
+    }
     /* without a window: the function's this (undefined here in strict mode) */
     var W = typeof window !== 'undefined' ? window : (this);
     if (W._lmMobileEditorLoaded)
@@ -239,8 +246,8 @@
         }
         else {
             var s = fitScale((e.s), nat, vw, vh);
-            w = (nat).w * s;
-            h = (nat).h * s;
+            w = edNeed(nat).w * s;
+            h = edNeed(nat).h * s;
         }
         return clampRect({ x: e.cx * vw - w / 2, y: e.cy * vh - h / 2, w: w, h: h }, vw, vh, 0);
     }
@@ -543,8 +550,8 @@
         }
     }
     /* (work: the layouts being edited, there while the editor is open) */
-    function layoutOf(o) { return (work)[o] || ((work)[o] = { controls: {} }); }
-    function entryOf(id) { var l = (work)[orient]; return l && l.controls[id] ? l.controls[id] : null; }
+    function layoutOf(o) { return edNeed(work)[o] || (edNeed(work)[o] = { controls: {} }); }
+    function entryOf(id) { var l = edNeed(work)[orient]; return l && l.controls[id] ? l.controls[id] : null; }
     function rectFor(id) {
         var v = vwh(), e = entryOf(id);
         if (!e)
@@ -630,7 +637,7 @@
             /* (the casts: checked just before) */
             for (var k in els)
                 if (els[k])
-                    (els[k]).style.visibility = 'hidden';
+                    edNeed(els[k]).style.visibility = 'hidden';
             buildUI();
             render();
             W.addEventListener('resize', onResize);
@@ -650,7 +657,7 @@
              * only commit them to store.current after save() succeeds, so a
              * failed write (storage full) does not leave corrupted state. */
             var pending = {};
-            ORIENTS.forEach(function (o) { pending[o] = cleanLayout((work)[o]); });
+            ORIENTS.forEach(function (o) { pending[o] = cleanLayout(edNeed(work)[o]); });
             var prev = { landscape: store.current.landscape, portrait: store.current.portrait };
             ORIENTS.forEach(function (o) { store.current[o] = pending[o]; });
             if (save()) {
@@ -674,7 +681,7 @@
         var els = H.controls();
         for (var k in els)
             if (els[k])
-                (els[k]).style.visibility = '';
+                edNeed(els[k]).style.visibility = '';
         syncHook();
         try {
             if (H.syncMultibox)
@@ -724,19 +731,19 @@
         r1.appendChild(btn('misc.editor.save', 'misc.editor.saveTitle', function () { close(true); }, 'pri'));
         r1.appendChild(btn('misc.editor.cancel', 'misc.editor.cancelTitle', function () { close(false); }));
         r1.appendChild(btn('misc.editor.reset', 'misc.editor.resetTitle', function () {
-            (work)[orient] = null;
+            edNeed(work)[orient] = null;
             render();
         }));
         ui.snap = btn('', 'misc.editor.snapTitle', function () {
             store.snap = !store.snap;
-            (ov).classList.toggle('grid', store.snap);
+            edNeed(ov).classList.toggle('grid', store.snap);
             render();
         }, '', [GRID]);
         r1.appendChild(ui.snap);
         r1.appendChild(btn('misc.editor.layouts', 'misc.editor.layoutsTitle', function () { showLayouts(); }));
         r1.appendChild(btn('⇅', 'misc.editor.barEdge', function () {
             store.barBottom = !store.barBottom;
-            (bar).classList.toggle('bottom', store.barBottom);
+            edNeed(bar).classList.toggle('bottom', store.barBottom);
         }));
         ui.orient = el('span');
         ui.orient.id = 'lm-ed-o';
@@ -775,9 +782,9 @@
         });
         r2.appendChild(ui.hide);
         ui.def = btn('misc.editor.def', 'misc.editor.defTitle', function () {
-            if (!sel || !(work)[orient])
+            if (!sel || !edNeed(work)[orient])
                 return;
-            delete ((work)[orient]).controls[sel];
+            delete edNeed(edNeed(work)[orient]).controls[sel];
             render();
         });
         r2.appendChild(ui.def);
@@ -804,10 +811,10 @@
             if (!list.some(function (c) { return c.id === k; })) {
                 if (px[k].parentNode)
                     (px[k].parentNode).removeChild(px[k]);
-                if (px[k]._tab && (px[k]._tab).parentNode)
-                    ((px[k]._tab).parentNode).removeChild((px[k]._tab));
-                if (px[k]._h && (px[k]._h).parentNode)
-                    ((px[k]._h).parentNode).removeChild((px[k]._h));
+                if (px[k]._tab && edNeed(px[k]._tab).parentNode)
+                    (edNeed(px[k]._tab).parentNode).removeChild((px[k]._tab));
+                if (px[k]._h && edNeed(px[k]._h).parentNode)
+                    (edNeed(px[k]._h).parentNode).removeChild((px[k]._h));
                 delete px[k];
             }
         }
@@ -819,7 +826,7 @@
             place(d, f);
             if (f.round)
                 d.style.borderRadius = '50%';
-            (ov).insertBefore(d, (ov).firstChild);
+            edNeed(ov).insertBefore(d, edNeed(ov).firstChild);
         });
         var items = [];
         var mbSmall = false;
@@ -837,15 +844,15 @@
                     p._h = el('div', 'lm-ed-zh', '⇲');
                     p._h.setAttribute('data-ed', c.id);
                     p._h.setAttribute('data-ed-act', 'size');
-                    (ov).insertBefore(p, bar);
-                    (ov).insertBefore(p._tab, bar);
-                    (ov).insertBefore(p._h, bar);
+                    edNeed(ov).insertBefore(p, bar);
+                    edNeed(ov).insertBefore(p._tab, bar);
+                    edNeed(ov).insertBefore(p._h, bar);
                 }
                 else {
                     p = px[c.id] = el('div', 'lm-ed-px', c.icon);
                     p.setAttribute('data-ed', c.id);
                     p.setAttribute('data-ed-act', 'move');
-                    (ov).insertBefore(p, bar);
+                    edNeed(ov).insertBefore(p, bar);
                 }
             }
             /* names in the chosen language (render runs again after a language change) */
@@ -856,10 +863,10 @@
             place(p, r);
             p.classList.toggle('sel', sel === c.id);
             if (c.zone) {
-                (p._tab).style.left = (r.x + r.w / 2) + 'px';
-                (p._tab).style.top = (r.y + r.h / 2) + 'px';
-                (p._h).style.left = (r.x + r.w - 30) + 'px';
-                (p._h).style.top = (r.y + r.h - 30) + 'px';
+                edNeed(p._tab).style.left = (r.x + r.w / 2) + 'px';
+                edNeed(p._tab).style.top = (r.y + r.h / 2) + 'px';
+                edNeed(p._h).style.left = (r.x + r.w - 30) + 'px';
+                edNeed(p._h).style.top = (r.y + r.h - 30) + 'px';
                 return;
             }
             p.style.fontSize = Math.max(11, Math.round(r.h * 0.36)) + 'px';
@@ -984,7 +991,7 @@
                 drag = { id: id, act: hit0.getAttribute('data-ed-act'), tid: t0.identifier, sx: t0.clientX, sy: t0.clientY, r0: rectFor(id), pinch: null, moved: false };
                 var en2 = ensureEntry(id);
                 drag.pinch = { tid2: t1.identifier, d0: Math.max(10, tDist(t0, t1)), s0: en2.s, r0: rectFor(id) };
-                (ov).classList.add('drag');
+                edNeed(ov).classList.add('drag');
                 render();
                 return;
             }
@@ -999,7 +1006,7 @@
         var id = (hit.getAttribute('data-ed'));
         sel = id;
         drag = { id: id, act: hit.getAttribute('data-ed-act'), tid: t.identifier, sx: t.clientX, sy: t.clientY, r0: rectFor(id), pinch: null, moved: false };
-        (ov).classList.add('drag');
+        edNeed(ov).classList.add('drag');
         render();
     }
     function onMove(e) {
@@ -1067,7 +1074,7 @@
             if (!a) {
                 e.preventDefault();
                 drag = null;
-                (ov).classList.remove('drag');
+                edNeed(ov).classList.remove('drag');
                 render();
                 return;
             }
@@ -1080,7 +1087,7 @@
             return;
         e.preventDefault();
         drag = null;
-        (ov).classList.remove('drag');
+        edNeed(ov).classList.remove('drag');
         render();
     }
     /* ── named layouts ── */
@@ -1123,7 +1130,7 @@
                 save();
                 showLayouts();
             }));
-            (layDlg).appendChild(it);
+            edNeed(layDlg).appendChild(it);
         });
         var row = el('div', 'it');
         var inp = el('input');
@@ -1157,15 +1164,15 @@
                  * its own positions (a portrait screen got the landscape ones) */
                 var orient = window.innerWidth >= window.innerHeight ? 'landscape' : 'portrait';
                 var other = orient === 'landscape' ? 'portrait' : 'landscape';
-                (work)[orient] = copy(p[orient]);
-                if ((work)[other] === undefined)
-                    (work)[other] = null;
+                edNeed(work)[orient] = copy(p[orient]);
+                if (edNeed(work)[other] === undefined)
+                    edNeed(work)[other] = null;
                 showLayouts();
                 render();
             }));
-            (layDlg).appendChild(pit);
+            edNeed(layDlg).appendChild(pit);
         });
-        (ov).appendChild(layDlg);
+        edNeed(ov).appendChild(layDlg);
     }
     /* (the casts: only called while the editor is open, with work) */
     function saveNamed(name) {
@@ -1181,7 +1188,7 @@
         /* P1 fix #76: save previous state so a failed persist can be rolled back */
         var prevNamed = own(store.named, n) ? store.named[n] : undefined;
         var prevActive = store.active;
-        store.named[n] = { landscape: cleanLayout((work).landscape), portrait: cleanLayout((work).portrait) };
+        store.named[n] = { landscape: cleanLayout(edNeed(work).landscape), portrait: cleanLayout(edNeed(work).portrait) };
         store.active = n;
         if (!save()) {
             if (prevNamed === undefined)
@@ -1259,7 +1266,7 @@
             /* (the cast: checked just before) */
             for (var k in px)
                 if (px[k] && px[k]._tab)
-                    (px[k]._tab).textContent = lab(CTL[k]);
+                    edNeed(px[k]._tab).textContent = lab(CTL[k]);
             if (layDlg) {
                 showLayouts();
                 showLayouts();

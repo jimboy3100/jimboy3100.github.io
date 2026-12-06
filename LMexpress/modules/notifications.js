@@ -17,6 +17,13 @@
  */
 ( /** @param {Window} root */function (root) {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function ntNeed(v) {
+        if (v == null)
+            throw new TypeError('notifications: a needed value is not set');
+        return v;
+    }
     if (root._lmNotificationsLoaded)
         return;
     root._lmNotificationsLoaded = true;
@@ -325,7 +332,7 @@
             raw = ls && ls.getItem(PREFS_KEY);
         }
         catch (e) { }
-        /** @type {NfPrefs} */ (prefs).muted = parsePrefs(raw).muted;
+        ntNeed(prefs).muted = parsePrefs(raw).muted;
     }
     /* toasts come in bursts: write once they settle */
     function saveSoon() {
@@ -336,13 +343,13 @@
     /** @param {string} type @param {unknown} message @param {unknown} [title] */
     function record(type, message, title) {
         load();
-        var it = makeItem(type, message, title, /** @type {NfState} */ (state).nextId, now());
+        var it = makeItem(type, message, title, ntNeed(state).nextId, now());
         if (!it.m)
             return null;
-        /** @type {NfState} */ (state).nextId++;
-        /** @type {NfState} */ (state).items.push(it);
-        if ( /** @type {NfState} */(state).items.length > MAX_ITEMS) /** @type {NfState} */
-            (state).items.splice(0, /** @type {NfState} */ (state).items.length - MAX_ITEMS);
+        ntNeed(state).nextId++;
+        ntNeed(state).items.push(it);
+        if (ntNeed(state).items.length > MAX_ITEMS)
+            ntNeed(state).items.splice(0, ntNeed(state).items.length - MAX_ITEMS);
         saveSoon();
         ui.changed();
         return it;
@@ -367,7 +374,7 @@
                     }
                     /* a category the player muted: recorded, not shown. An empty jQuery set stands
                      * in for the toast so callers that chain on it (.css(...)) keep working. */
-                    if (it && /** @type {NfPrefs} */ (prefs).muted[it.c])
+                    if (it && ntNeed(prefs).muted[it.c])
                         return root.jQuery ? root.jQuery() : undefined;
                 }
                 return orig.apply(this, arguments);
@@ -638,9 +645,9 @@
             if (!this.bell)
                 return;
             load();
-            var n = unreadCount(/** @type {NfState} */ (state).items, /** @type {NfPrefs} */ (prefs).readId);
-            /** @type {HTMLSpanElement} */ (this.count).style.display = n ? '' : 'none';
-            /** @type {HTMLSpanElement} */ (this.count).textContent = n > 99 ? '99+' : String(n);
+            var n = unreadCount(ntNeed(state).items, ntNeed(prefs).readId);
+            ntNeed(this.count).style.display = n ? '' : 'none';
+            ntNeed(this.count).textContent = n > 99 ? '99+' : String(n);
             var title = L('lmNotifTitle') + (n ? ' (' + n + ')' : '');
             this.bell.title = title;
             this.bell.setAttribute('aria-label', title);
@@ -709,15 +716,15 @@
             cat.setAttribute('aria-label', L('lmNotifCategory'));
             addOpt(cat, 'all', L('lmNotifAllCats'));
             CATEGORIES.forEach(function (c) { addOpt(cat, c, catLabel(c)); });
-            cat.value = /** @type {NfPrefs} */ (prefs).cat;
-            cat.addEventListener('change', function () { /** @type {NfPrefs} */ (prefs).cat = cat.value; saveSoon(); ui.renderList(); });
+            cat.value = ntNeed(prefs).cat;
+            cat.addEventListener('change', function () { ntNeed(prefs).cat = cat.value; saveSoon(); ui.renderList(); });
             var type = d.createElement('select');
             type.className = 'lmn-type';
             type.setAttribute('aria-label', L('lmNotifType'));
             addOpt(type, 'all', L('lmNotifAllTypes'));
             TYPES.forEach(function (t) { addOpt(type, t, typeLabel(t)); });
-            type.value = /** @type {NfPrefs} */ (prefs).type;
-            type.addEventListener('change', function () { /** @type {NfPrefs} */ (prefs).type = type.value; saveSoon(); ui.renderList(); });
+            type.value = ntNeed(prefs).type;
+            type.addEventListener('change', function () { ntNeed(prefs).type = type.value; saveSoon(); ui.renderList(); });
             var mutesBtn = btn(L('lmNotifMutesBtn'), function () {
                 mutes.style.display = mutes.style.display === 'none' ? '' : 'none';
             });
@@ -734,13 +741,13 @@
                 var lab = d.createElement('label');
                 var cb = d.createElement('input');
                 cb.type = 'checkbox';
-                cb.checked = !!(prefs).muted[c];
+                cb.checked = !!ntNeed(prefs).muted[c];
                 boxes[c] = cb;
                 cb.addEventListener('change', function () {
-                    if (cb.checked) /** @type {NfPrefs} */
-                        (prefs).muted[c] = true;
+                    if (cb.checked)
+                        ntNeed(prefs).muted[c] = true;
                     else
-                        delete /** @type {NfPrefs} */ (prefs).muted[c];
+                        delete ntNeed(prefs).muted[c];
                     saveNow();
                 });
                 lab.appendChild(cb);
@@ -768,8 +775,8 @@
                 return;
             while (list.firstChild)
                 list.removeChild(list.firstChild);
-            /** @type {HTMLElement} */ (this.note).style.display = enabled() ? 'none' : '';
-            var items = filterItems(/** @type {NfState} */ (state).items, /** @type {NfPrefs} */ (prefs).cat, /** @type {NfPrefs} */ (prefs).type);
+            ntNeed(this.note).style.display = enabled() ? 'none' : '';
+            var items = filterItems(ntNeed(state).items, ntNeed(prefs).cat, ntNeed(prefs).type);
             if (!items.length) {
                 list.appendChild(el('li', 'lmn-empty', L('lmNotifEmpty')));
                 return;
@@ -777,7 +784,7 @@
             var frag = d.createDocumentFragment();
             items.forEach(function (it) {
                 var li = d.createElement('li');
-                if (it.id > /** @type {NfPrefs} */ (prefs).readId)
+                if (it.id > ntNeed(prefs).readId)
                     li.className = 'lmn-unread';
                 li.style.borderLeftColor = TYPE_COLORS[it.ty] || '#888';
                 li.appendChild(el('div', 'lmn-meta', fmtTime(it.t) + ' \u00b7 ' + typeLabel(it.ty) + ' \u00b7 ' + catLabel(it.c)));
@@ -812,8 +819,8 @@
         syncMutes: function () {
             var boxes = this.panel && this.muteBoxes;
             if (boxes)
-                CATEGORIES.forEach(function (c) { if ( /** @type {Record<string, HTMLInputElement>} */(boxes)[c]) /** @type {Record<string, HTMLInputElement>} */
-                    (boxes)[c].checked = !!(prefs).muted[c]; });
+                CATEGORIES.forEach(function (c) { if (ntNeed(boxes)[c])
+                    ntNeed(boxes)[c].checked = !!ntNeed(prefs).muted[c]; });
         },
         /* another language: the panel is built again (open again if it was open), the bell retitled */
         relabel: function () {
@@ -965,14 +972,14 @@
     }
     function markAllRead() {
         load();
-        /** @type {NfPrefs} */ (prefs).readId = /** @type {NfState} */ (state).nextId - 1;
+        ntNeed(prefs).readId = ntNeed(state).nextId - 1;
         saveNow();
         ui.changed();
     }
     function clearAll() {
         load();
-        /** @type {NfState} */ (state).items = [];
-        /** @type {NfPrefs} */ (prefs).readId = /** @type {NfState} */ (state).nextId - 1;
+        ntNeed(state).items = [];
+        ntNeed(prefs).readId = ntNeed(state).nextId - 1;
         saveNow();
         ui.changed();
     }
@@ -1005,23 +1012,23 @@
     var api = {
         record: /** @param {string} type @param {unknown} message @param {unknown} [title] */ function (type, message, title) { return record(type, message, title); },
         showAlways: showAlways,
-        items: function () { load(); return /** @type {NfState} */ (state).items.map(function (it) { return { id: it.id, t: it.t, type: it.ty, category: it.c, text: it.m }; }); },
-        unread: function () { load(); return unreadCount(/** @type {NfState} */ (state).items, /** @type {NfPrefs} */ (prefs).readId); },
+        items: function () { load(); return ntNeed(state).items.map(function (it) { return { id: it.id, t: it.t, type: it.ty, category: it.c, text: it.m }; }); },
+        unread: function () { load(); return unreadCount(ntNeed(state).items, ntNeed(prefs).readId); },
         markAllRead: markAllRead,
         clear: clearAll,
         open: function () { ui.open(); },
         close: function () { ui.close(); },
         toggle: function () { ui.toggle(); },
         refresh: refresh,
-        isMuted: /** @param {string} cat */ function (cat) { load(); return !!(prefs).muted[cat]; },
+        isMuted: /** @param {string} cat */ function (cat) { load(); return !!ntNeed(prefs).muted[cat]; },
         setMuted: /** @param {string} cat @param {unknown} on */ function (cat, on) {
             load();
             if (CATEGORIES.indexOf(cat) < 0)
                 return;
-            if (on) /** @type {NfPrefs} */
-                (prefs).muted[cat] = true;
+            if (on)
+                ntNeed(prefs).muted[cat] = true;
             else
-                delete /** @type {NfPrefs} */ (prefs).muted[cat];
+                delete ntNeed(prefs).muted[cat];
             saveNow();
             ui.syncMutes();
         },

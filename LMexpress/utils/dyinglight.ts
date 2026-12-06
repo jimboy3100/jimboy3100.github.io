@@ -523,7 +523,7 @@
                 return n;
             };
             /* i18n-ok: CSS */
-            ov = mk('div', 'lm-modal-overlay lm-dl-ask', null, 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:999990;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72)');
+            var dlg = ov = mk('div', 'lm-modal-overlay lm-dl-ask', null, 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:999990;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72)');
             ov.id = 'lm-dl-ask';
             ov.setAttribute('role', 'dialog');
             ov.setAttribute('aria-modal', 'true');
@@ -599,7 +599,7 @@
                 asking = null;
                 if (unkey) unkey();
                 /* ov is made before end can be called (askEnd = end below) */
-                if (/** @type {HTMLElement} */ ((ov) as HTMLElement).parentNode) /** @type {ParentNode} */ ((/** @type {HTMLElement} */ ((ov) as HTMLElement).parentNode) as ParentNode).removeChild(/** @type {HTMLElement} */ ((ov) as HTMLElement));
+                if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
                 /* the intensity chosen is its setting, saved like the control under the banner does */
                 var ms = W.defaultmapsettings;
                 if (yes && ms && typeof ms === 'object' && ms.dyingLightIntensity !== pick && !W._lmSettingsReload) {
@@ -613,7 +613,7 @@
             ok.addEventListener('click', function () { end(true); });
             ov.addEventListener('click', onBack);
             ov._lmEsc = true;
-            /** @type {('keydown' | 'keyup' | 'keypress')[]} */ ((['keydown', 'keyup', 'keypress']) as ('keydown' | 'keyup' | 'keypress')[]).forEach(function (t) { /** @type {HTMLElement} made above */ ((ov) as HTMLElement).addEventListener(t, keep); });
+            (['keydown', 'keyup', 'keypress'] as const).forEach(function (t) { dlg.addEventListener(t, keep); });
             try {
                 d.addEventListener('keydown', onKey, true);
                 unkey = function () { unkey = null; try { d.removeEventListener('keydown', onKey, true); } catch (e) { } };
@@ -904,6 +904,12 @@
 (function () {
     'use strict';
     var W = window, /** @type {LmDyingLight} */ DL: LmDyingLight = W.LMDyingLight;
+    /* a value this code needs set at that point (the audio context once made, a node of the bus):
+     * the checked form of a non-null cast; a missing one throws, as the cast did on its first use */
+    function dlNeed<T>(v: T | null | undefined): T {
+        if (v == null) throw new TypeError('dyinglight: a needed value is not set');
+        return v;
+    }
     if (!DL || DL._lm !== 1 || typeof DL.addPart !== 'function' || W.LMDyingLightDirector) return;
 
     var BASE = 'https://www.legendmod.ml/';
@@ -1688,7 +1694,7 @@
         if (c) { try { var pr = c.close(); if (pr && typeof pr.catch === 'function') pr.catch(function () { }); } catch (e) { } }
     }
     /** @param {AudioParam} prm @param {number} v @param {number} tc */
-    function glide(prm: AudioParam, v: number, tc: number) { try { prm.setTargetAtTime(v, /** @type {AudioContext} */ ((ac) as AudioContext).currentTime, tc); } catch (e) { try { prm.value = v; } catch (e2) { } } }
+    function glide(prm: AudioParam, v: number, tc: number) { try { prm.setTargetAtTime(v, dlNeed(ac).currentTime, tc); } catch (e) { try { prm.value = v; } catch (e2) { } } }
     /* the output at the mixer's volume (a change while it plays: onVolume) */
     function acLevel() {
         if (!ac || !acOut) return;
@@ -1712,19 +1718,19 @@
         held = false;
         /* suspended, or interrupted (iOS: a call, another app) */
         /* ac: there, or made by acMake() just above */
-        if (/** @type {AudioContext} */ ((ac) as AudioContext).state === 'suspended' || /** @type {string} iOS: 'interrupted', not in this lib's AudioContextState */ ((/** @type {AudioContext} */ ((ac) as AudioContext).state) as string) === 'interrupted') { try { var pr = /** @type {AudioContext} */ ((ac) as AudioContext).resume(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
+        if (dlNeed(ac).state === 'suspended' || /** @type {string} iOS: 'interrupted', not in this lib's AudioContextState */ ((dlNeed(ac).state) as string) === 'interrupted') { try { var pr = dlNeed(ac).resume(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
         acLevel();
-        return /** @type {AudioContext} */ ((ac) as AudioContext).state === 'closed' ? null : ac;
+        return dlNeed(ac).state === 'closed' ? null : ac;
     }
     function noiseSrc() {
-        var s = /** @type {AudioContext} */ ((ac) as AudioContext).createBufferSource();
+        var s = dlNeed(ac).createBufferSource();
         s.buffer = acNoise;
         s.loop = true;
         return s;
     }
     /** @param {number} hz @param {number} depth @param {AudioParam} prm @param {AudioScheduledSourceNode[]} srcs */
     function lfo(hz: number, depth: number, prm: AudioParam, srcs: AudioScheduledSourceNode[]) {
-        var o = /** @type {AudioContext} */ ((ac) as AudioContext).createOscillator(), g = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+        var o = dlNeed(ac).createOscillator(), g = dlNeed(ac).createGain();
         o.frequency.value = hz;
         g.gain.value = depth;
         o.connect(g);
@@ -1737,11 +1743,11 @@
     function bedMake(id: string, rich: boolean): LmDlBed | null {
         var c = BEDS[id];
         if (!c) return null;
-        var t = /** @type {AudioContext} */ ((ac) as AudioContext).currentTime, g = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(), /** @type {AudioScheduledSourceNode[]} */ srcs: AudioScheduledSourceNode[] = [];
+        var t = dlNeed(ac).currentTime, g = dlNeed(ac).createGain(), /** @type {AudioScheduledSourceNode[]} */ srcs: AudioScheduledSourceNode[] = [];
         g.gain.setValueAtTime(0, t);
         g.gain.linearRampToValueAtTime(AMB, t + AMB_FADE);
         g.connect(/** @type {GainNode} */ ((acOut) as GainNode));
-        var n = noiseSrc(), f = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), wg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+        var n = noiseSrc(), f = dlNeed(ac).createBiquadFilter(), wg = dlNeed(ac).createGain();
         f.type = 'bandpass'; f.frequency.value = c.wind[0]; f.Q.value = c.wind[1];
         wg.gain.value = c.wind[2];
         n.connect(f); f.connect(wg); wg.connect(g);
@@ -1750,11 +1756,11 @@
         lfo(c.wind[3], c.wind[2] * 0.6, wg.gain, srcs);
         lfo(c.wind[3] * 0.37, c.wind[0] * 0.35, f.frequency, srcs);
         if (c.drone) {
-            var lp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), dg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+            var lp = dlNeed(ac).createBiquadFilter(), dg = dlNeed(ac).createGain();
             lp.type = 'lowpass'; lp.frequency.value = 160; lp.Q.value = 0.7;
             dg.gain.value = c.drone[1];
             for (var k = 0; k < 2; k++) {
-                var o = /** @type {AudioContext} */ ((ac) as AudioContext).createOscillator();
+                var o = dlNeed(ac).createOscillator();
                 o.type = 'sawtooth';
                 o.frequency.value = c.drone[0] * (k ? 1.007 : 1);
                 o.connect(lp);
@@ -1764,7 +1770,7 @@
             lfo(0.031, 60, lp.frequency, srcs);
         }
         if (c.air) {
-            var an = noiseSrc(), hp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), ag = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+            var an = noiseSrc(), hp = dlNeed(ac).createBiquadFilter(), ag = dlNeed(ac).createGain();
             hp.type = 'highpass'; hp.frequency.value = 3200;
             ag.gain.value = c.air;
             an.connect(hp); hp.connect(ag); ag.connect(g);
@@ -1772,17 +1778,17 @@
             lfo(0.043, c.air * 0.8, ag.gain, srcs);
         }
         if (rich) {
-            var wh = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+            var wh = dlNeed(ac).createGain();
             wh.gain.value = 0.018;
             [1480, 2093].forEach(function (hz) {
-                var o2 = /** @type {AudioContext} */ ((ac) as AudioContext).createOscillator();
+                var o2 = dlNeed(ac).createOscillator();
                 o2.frequency.value = hz;
                 o2.connect(wh);
                 srcs.push(o2);
             });
             lfo(0.2, 0.014, wh.gain, srcs);
             wh.connect(g);
-            var sn = noiseSrc(), bp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), sg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+            var sn = noiseSrc(), bp = dlNeed(ac).createBiquadFilter(), sg = dlNeed(ac).createGain();
             bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 3;
             sg.gain.value = 0;
             sn.connect(bp); bp.connect(sg); sg.connect(g);
@@ -1796,7 +1802,7 @@
     }
     /** @param {LmDlBed} b @param {number} s */
     function bedFade(b: LmDlBed, s: number) {
-        var t = /** @type {AudioContext} */ ((ac) as AudioContext).currentTime;
+        var t = dlNeed(ac).currentTime;
         try {
             /* from the level it has now (also in the middle of its fade-in) */
             var gp = b.g.gain;
@@ -1845,11 +1851,11 @@
     }
     /** @param {LmDlProfile} p */
     function heart(p: LmDlProfile) {
-        var want = p.hb && DL.effect('threat') ? (tLvl >= 2 ? 2 : tLvl === 1 ? 1 : 0) : 0, t = /** @type {AudioContext} */ ((ac) as AudioContext).currentTime;
+        var want = p.hb && DL.effect('threat') ? (tLvl >= 2 ? 2 : tLvl === 1 ? 1 : 0) : 0, t = dlNeed(ac).currentTime;
         if (want !== hb.lvl) {
             if (!want) hbQuiet(false);
             else {
-                if (!hb.g) { hb.g = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(); hb.g.gain.value = 0; hb.g.connect(/** @type {GainNode} */ ((acOut) as GainNode)); }
+                if (!hb.g) { hb.g = dlNeed(ac).createGain(); hb.g.gain.value = 0; hb.g.connect(/** @type {GainNode} */ ((acOut) as GainNode)); }
                 hb.lvl = want;
                 hb.vol = HB_GAIN[want];
                 glide(hb.g.gain, hb.vol, 0.5);
@@ -1871,7 +1877,7 @@
     /* one soft low knock (a triangle: its overtones are heard on small speakers too) */
     /** @param {number} t0 @param {number} a @param {AudioNode} dest */
     function knock(t0: number, a: number, dest: AudioNode) {
-        var o = /** @type {AudioContext} */ ((ac) as AudioContext).createOscillator(), g = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+        var o = dlNeed(ac).createOscillator(), g = dlNeed(ac).createGain();
         o.type = 'triangle';
         o.frequency.setValueAtTime(64, t0);
         o.frequency.exponentialRampToValueAtTime(38, t0 + 0.14);
@@ -1891,7 +1897,7 @@
     var fx: LmDlFxBus | null = null, /** @type {Record<string, number>} */ sfxN: Record<string, number> = {};
     function fxMake() {
         if (fx) return fx;
-        var out = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(), dry = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(), wet = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(), dl = /** @type {AudioContext} */ ((ac) as AudioContext).createDelay(1), fb = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(), lp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter();
+        var out = dlNeed(ac).createGain(), dry = dlNeed(ac).createGain(), wet = dlNeed(ac).createGain(), dl = dlNeed(ac).createDelay(1), fb = dlNeed(ac).createGain(), lp = dlNeed(ac).createBiquadFilter();
         dry.connect(out);
         wet.connect(dl);
         dl.delayTime.value = 0.32;
@@ -1913,9 +1919,9 @@
     /* where one sound enters the bus: its side (-1..1), how much of it is heard near and far */
     /** @param {number} near @param {number} far @param {number} x */
     function voice(near: number, far: number, x: number) {
-        var inp = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(), /** @type {AudioNode} */ at: AudioNode = inp, dg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(), wg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
-        if (typeof /** @type {AudioContext} */ ((ac) as AudioContext).createStereoPanner === 'function') {
-            var pn = /** @type {AudioContext} */ ((ac) as AudioContext).createStereoPanner();
+        var inp = dlNeed(ac).createGain(), /** @type {AudioNode} */ at: AudioNode = inp, dg = dlNeed(ac).createGain(), wg = dlNeed(ac).createGain();
+        if (typeof dlNeed(ac).createStereoPanner === 'function') {
+            var pn = dlNeed(ac).createStereoPanner();
             pn.pan.value = x;
             inp.connect(pn);
             at = pn;
@@ -1923,7 +1929,7 @@
         dg.gain.value = near; wg.gain.value = far;
         at.connect(dg); at.connect(wg);
         /* fx: sfx() made the bus before the sound */
-        dg.connect(/** @type {LmDlFxBus} */ ((fx) as LmDlFxBus).parts[0]); wg.connect(/** @type {LmDlFxBus} */ ((fx) as LmDlFxBus).parts[1]);
+        dg.connect(dlNeed(fx).parts[0]); wg.connect(dlNeed(fx).parts[1]);
         return inp;
     }
     /** @param {AudioParam} prm @param {number} t @param {number} a @param {number} peak @param {number} hold @param {number} rel */
@@ -1935,7 +1941,7 @@
     }
     /** @param {OscillatorType} type @param {number} hz @param {number} t @param {number} end */
     function osc(type: OscillatorType, hz: number, t: number, end: number) {
-        var o = /** @type {AudioContext} */ ((ac) as AudioContext).createOscillator();
+        var o = dlNeed(ac).createOscillator();
         o.type = type;
         o.frequency.setValueAtTime(hz, t);
         o.start(t);
@@ -1945,7 +1951,7 @@
     /* noise through one filter, with its own envelope; gives the filter (for a sweep) */
     /** @param {number} t @param {number} a @param {number} hold @param {number} rel @param {BiquadFilterType} type @param {number} hz @param {number} q @param {number} peak @param {AudioNode} dest */
     function burst(t: number, a: number, hold: number, rel: number, type: BiquadFilterType, hz: number, q: number, peak: number, dest: AudioNode) {
-        var s = noiseSrc(), f = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), g = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+        var s = noiseSrc(), f = dlNeed(ac).createBiquadFilter(), g = dlNeed(ac).createGain();
         f.type = type; f.frequency.setValueAtTime(hz, t); f.Q.value = q;
         s.connect(f); f.connect(g); g.connect(dest);
         env(g.gain, t, a, peak, hold, rel);
@@ -1956,14 +1962,14 @@
     /** @param {number} t @param {boolean} rich */
     function scream(t: number, rich: boolean) {
         var dur = rich ? 2.2 : 1.5, inp = voice(0.45, 0.9, rnd() * 1.6 - 0.8);
-        var bp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), lp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), g = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+        var bp = dlNeed(ac).createBiquadFilter(), lp = dlNeed(ac).createBiquadFilter(), g = dlNeed(ac).createGain();
         bp.type = 'bandpass'; bp.frequency.value = 1150; bp.Q.value = 2.5;
         /* far away: the top of it is lost */
         lp.type = 'lowpass'; lp.frequency.value = 1900;
         bp.connect(lp); lp.connect(g); g.connect(inp);
         env(g.gain, t, 0.18, 0.34, dur - 0.7, 0.5);
         for (var i = 0; i < (rich ? 2 : 1); i++) {
-            var f0 = 520 + 90 * i + 60 * rnd(), o = osc('sawtooth', f0, t, t + dur + 0.1), vib = osc('sine', 5.2 + 1.3 * i, t, t + dur + 0.1), vg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+            var f0 = 520 + 90 * i + 60 * rnd(), o = osc('sawtooth', f0, t, t + dur + 0.1), vib = osc('sine', 5.2 + 1.3 * i, t, t + dur + 0.1), vg = dlNeed(ac).createGain();
             o.frequency.linearRampToValueAtTime(f0 * 1.9, t + 0.32);
             o.frequency.exponentialRampToValueAtTime(f0 * 0.8, t + dur);
             vg.gain.value = 18 + 10 * i;
@@ -1974,17 +1980,17 @@
     }
     /** @param {number} t @param {boolean} rich */
     function growl(t: number, rich: boolean) {
-        var dur = rich ? 2.1 : 1.5, inp = voice(rich ? 0.8 : 0.5, rich ? 0.3 : 0.6, rnd() * 1.4 - 0.7), g = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+        var dur = rich ? 2.1 : 1.5, inp = voice(rich ? 0.8 : 0.5, rich ? 0.3 : 0.6, rnd() * 1.4 - 0.7), g = dlNeed(ac).createGain();
         g.connect(inp);
         env(g.gain, t, 0.25, rich ? 0.34 : 0.26, dur - 0.65, 0.4);
         /* a rough throat: noise in a low band, shaken about 25 times a second, over a low voice */
-        var s = noiseSrc(), f = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), am = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(), m = osc('sawtooth', 22 + 6 * rnd(), t, t + dur + 0.1), mg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+        var s = noiseSrc(), f = dlNeed(ac).createBiquadFilter(), am = dlNeed(ac).createGain(), m = osc('sawtooth', 22 + 6 * rnd(), t, t + dur + 0.1), mg = dlNeed(ac).createGain();
         f.type = 'bandpass'; f.frequency.value = 150; f.Q.value = 2.5;
         am.gain.value = 0.6; mg.gain.value = 0.5;
         m.connect(mg); mg.connect(am.gain);
         s.connect(f); f.connect(am); am.connect(g);
         s.start(t, rnd() * 0.9); s.stop(t + dur + 0.1);
-        var o = osc('sawtooth', rich ? 52 : 60, t, t + dur + 0.1), lp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), og = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+        var o = osc('sawtooth', rich ? 52 : 60, t, t + dur + 0.1), lp = dlNeed(ac).createBiquadFilter(), og = dlNeed(ac).createGain();
         o.frequency.linearRampToValueAtTime(rich ? 41 : 48, t + dur);
         lp.type = 'lowpass'; lp.frequency.value = 280;
         og.gain.value = 0.35;
@@ -2014,7 +2020,7 @@
             burst(at + 1, 0.3, 0.3, 0.7, 'bandpass', rich ? 600 : 750, 0.7, rich ? 0.26 : 0.17, inp);
             if (rich) {
                 /* a rasp in the breath out */
-                var o = osc('sawtooth', 85, at + 1, at + 2.4), lp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), g = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+                var o = osc('sawtooth', 85, at + 1, at + 2.4), lp = dlNeed(ac).createBiquadFilter(), g = dlNeed(ac).createGain();
                 lp.type = 'lowpass'; lp.frequency.value = 300;
                 o.connect(lp); lp.connect(g); g.connect(inp);
                 env(g.gain, at + 1, 0.3, 0.05, 0.3, 0.7);
@@ -2026,14 +2032,14 @@
     /** @param {number} t @param {boolean} rich @param {number} [len] */
     function crackle(t: number, rich: boolean, len?: number) {
         var dur = len || (rich ? 2.6 : 1.8), end = t + dur, inp = voice(0.9, 0.15, rnd() * 0.6 - 0.3);
-        var s = noiseSrc(), hp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), bp = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), g = /** @type {AudioContext} */ ((ac) as AudioContext).createGain(), cg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+        var s = noiseSrc(), hp = dlNeed(ac).createBiquadFilter(), bp = dlNeed(ac).createBiquadFilter(), g = dlNeed(ac).createGain(), cg = dlNeed(ac).createGain();
         hp.type = 'highpass'; hp.frequency.value = 1200;
         bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.6;
         s.connect(hp); hp.connect(bp); bp.connect(g); g.connect(inp);
         s.start(t, rnd() * 0.9); s.stop(end + 0.05);
         osc('sine', 1000, t, end + 0.05).connect(cg);
         if (rich) {
-            var vo = osc('sawtooth', 135, t, end + 0.05), vf = /** @type {AudioContext} */ ((ac) as AudioContext).createBiquadFilter(), vv = osc('sine', 3.1, t, end + 0.05), vg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+            var vo = osc('sawtooth', 135, t, end + 0.05), vf = dlNeed(ac).createBiquadFilter(), vv = osc('sine', 3.1, t, end + 0.05), vg = dlNeed(ac).createGain();
             vf.type = 'bandpass'; vf.frequency.value = 850; vf.Q.value = 6;
             vg.gain.value = 30;
             vv.connect(vg); vg.connect(vo.frequency);
@@ -2059,7 +2065,7 @@
             var at = t + 0.45 * i, lvl = i ? 0.7 : 1;
             burst(at, 0.005, 0, 0.4, 'lowpass', 2600, 0.7, 0.32 * lvl, inp).frequency.exponentialRampToValueAtTime(180, at + 0.35);
             knock(at, 0.5 * lvl, inp);
-            var rg = /** @type {AudioContext} */ ((ac) as AudioContext).createGain();
+            var rg = dlNeed(ac).createGain();
             rg.connect(inp);
             env(rg.gain, at, 0.003, 0.05 * lvl, 0, 0.9);
             osc('sine', 310 * (i ? 0.9 : 1), at, at + 1).connect(rg);

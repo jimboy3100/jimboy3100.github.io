@@ -22,6 +22,13 @@
  */
 (function () {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function twNeed(v) {
+        if (v == null)
+            throw new TypeError('themeworkshop: a needed value is not set');
+        return v;
+    }
     if (window._lmThemeWorkshopLoaded)
         return;
     window._lmThemeWorkshopLoaded = true;
@@ -252,8 +259,8 @@
             var u = cleanUrl(raw[p[0]]);
             if (u === undefined)
                 info.dropped.push(p[0]);
-            else /** @type {TwTheme} */
-                (theme)[p[1]] = u; /* checked above */
+            else
+                twNeed(theme)[p[1]] = u; /* checked above */
         });
         if (!Object.keys(theme).length)
             return { ok: false, error: 'empty' };
@@ -296,8 +303,8 @@
         });
         SOUND_KEYS.forEach(function (k) {
             /* has() checked body.sounds */
-            if (has(body.sounds, k) && /** @type {Record<string, string>} */ (body.sounds)[k])
-                out.push({ key: k, url: /** @type {Record<string, string>} */ (body.sounds)[k] });
+            if (has(body.sounds, k) && twNeed(body.sounds)[k])
+                out.push({ key: k, url: twNeed(body.sounds)[k] });
         });
         return out;
     }
@@ -351,7 +358,7 @@
                 out[k] = t[k];
             else if (own.call(KEEP_KEYS, k)) {
                 if (has(current, k))
-                    out[k] = current[k];
+                    out[k] = twNeed(current)[k];
             }
             else
                 out[k] = defs[k];
@@ -737,7 +744,7 @@
     /** @param {string} k @param {unknown} v */
     function setThemeOpt(k, v) {
         var $ = jq(), d = T();
-        d[k] = v;
+        twNeed(d)[k] = v;
         if (W.ogario && has(W.ogario, k))
             W.ogario[k] = v;
         try {
@@ -746,7 +753,7 @@
                 pk.colorpicker('setValue', v);
         }
         catch (e) { }
-        d[k] = v;
+        twNeed(d)[k] = v;
         var sl = $('#' + k + '-slider');
         /* the change moves the slider's knob (rangeslider) to the value: with val() alone the knob
          * stayed where it was (the Theme tab's auto-save skips it, St._lmThemeQuiet) */
@@ -766,7 +773,7 @@
     /** @param {Record<string, unknown>} target @param {boolean} exact @returns {string[]} */
     function setValues(target, exact) {
         var d = T(), St = W.Settings, changed = [];
-        Object.keys(target).forEach(function (k) { if (has(d, k) && !same(d[k], target[k]))
+        Object.keys(target).forEach(function (k) { if (has(d, k) && !same(twNeed(d)[k], target[k]))
             changed.push(k); });
         if (!changed.length)
             return changed;
@@ -909,7 +916,7 @@
     function changedSince(p) {
         var d = T();
         for (var k in p.applied)
-            if (own.call(p.applied, k) && !same(d[k], p.applied[k]))
+            if (own.call(p.applied, k) && !same(twNeed(d)[k], p.applied[k]))
                 return true;
         return false;
     }
@@ -948,13 +955,13 @@
         else {
             var d = T(), back = {}, s = S(), sback = {}, k;
             for (k in p.snap.t)
-                if (own.call(p.snap.t, k) && (!has(p.applied, k) || same(d[k], p.applied[k])))
+                if (own.call(p.snap.t, k) && (!has(p.applied, k) || same(twNeed(d)[k], p.applied[k])))
                     back[k] = p.snap.t[k];
             setValues(back, true);
             if (p.sounds.length && s) {
                 /* p: checked at the top */
-                p.sounds.forEach(function (sk) { if (s[sk] === /** @type {TwPreview} */ (p).appliedS[sk])
-                    sback[sk] = /** @type {TwPreview} */ (p).snap.s[sk]; });
+                p.sounds.forEach(function (sk) { if (s[sk] === twNeed(p).appliedS[sk])
+                    sback[sk] = twNeed(p).snap.s[sk]; });
                 if (setSounds(sback).length)
                     saveSounds();
             }
@@ -1257,7 +1264,7 @@
         $('<div></div>').text(tx('urlsTitle')).appendTo(box);
         var ul = $('<ul style="margin:4px 0 6px 16px;padding:0"></ul>').appendTo(box);
         /* render() calls this only while pending is set */
-        /** @type {TwPending} */ (pending).urls.forEach(function (u) {
+        twNeed(pending).urls.forEach(function (u) {
             var li = $('<li></li>').appendTo(ul);
             $('<span></span>').text(label(u.key) + ': ').appendTo(li);
             $('<code></code>').text(u.url).appendTo(li);
@@ -1389,10 +1396,10 @@
         }
         if (m[1] === 'g') {
             /* m: checked above */
-            var g = (gallery || []).filter(function (x) { return x.gid === /** @type {RegExpExecArray} */ (m)[2]; })[0];
+            var g = (gallery || []).filter(function (x) { return x.gid === twNeed(m)[2]; })[0];
             return g ? { name: g.pkg.name, body: g.pkg.body } : null;
         }
-        var e = loadStore().themes.filter(function (x) { return x.id === /** @type {RegExpExecArray} */ (m)[2]; })[0];
+        var e = loadStore().themes.filter(function (x) { return x.id === twNeed(m)[2]; })[0];
         if (!e)
             return null;
         if (m[1] === 'm')
@@ -1511,7 +1518,7 @@
         if (v === 'cur')
             return { name: tx('currentTheme'), author: '', description: '', created: Date.now(), body: captureBody() };
         var m = /^m:([a-z0-9]+)$/.exec(v || '');
-        return m ? loadStore().themes.filter(function (x) { return x.id === /** @type {RegExpExecArray} */ (m)[1]; })[0] || null : null; /* m: checked first */
+        return m ? loadStore().themes.filter(function (x) { return x.id === twNeed(m)[1]; })[0] || null : null; /* m: checked first */
     }
     /** @param {TwPkg} e */
     function exportText(e) { return JSON.stringify(toPackage(e), null, 2); }
@@ -1521,7 +1528,7 @@
     /** @param {TwBody} body @param {string} name */
     function requestPreview(body, name) {
         var cur = T(), urls = bodyUrls(body).filter(function (u) {
-            var now = SOUND_KEYS.indexOf(u.key) >= 0 ? (S() || {})[u.key] : cur[u.key];
+            var now = SOUND_KEYS.indexOf(u.key) >= 0 ? (S() || {})[u.key] : twNeed(cur)[u.key];
             return now !== u.url;
         });
         if (urls.length) {

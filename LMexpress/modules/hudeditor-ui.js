@@ -9,6 +9,13 @@
  */
 (function () {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function heUiNeed(v) {
+        if (v == null)
+            throw new TypeError('hudeditor-ui: a needed value is not set');
+        return v;
+    }
     var W = window, D = document;
     /* hudeditor.js (any on Window); absent: the next line returns */
     /** @type {HeApi} */
@@ -282,7 +289,7 @@
             select(comp.id);
             scaleBy(comp.id, ev.deltaY < 0 ? 1.05 : 1 / 1.05);
         }, { passive: false });
-        /** @type {HeRoot} */ (root).insertBefore(f, panel);
+        heUiNeed(root).insertBefore(f, panel);
         frames[comp.id] = f;
         return f;
     }
@@ -355,12 +362,12 @@
     }
     /** @param {number | null} gx @param {number | null} gy */
     function guides(gx, gy) {
-        /** @type {HTMLDivElement} */ (guideX).style.display = gx == null ? 'none' : '';
-        /** @type {HTMLDivElement} */ (guideY).style.display = gy == null ? 'none' : '';
-        if (gx != null) /** @type {HTMLDivElement} */
-            (guideX).style.left = Math.round(gx) + 'px';
-        if (gy != null) /** @type {HTMLDivElement} */
-            (guideY).style.top = Math.round(gy) + 'px';
+        heUiNeed(guideX).style.display = gx == null ? 'none' : '';
+        heUiNeed(guideY).style.display = gy == null ? 'none' : '';
+        if (gx != null)
+            heUiNeed(guideX).style.left = Math.round(gx) + 'px';
+        if (gy != null)
+            heUiNeed(guideY).style.top = Math.round(gy) + 'px';
     }
     /** @param {PointerEvent} ev @param {HeComp} comp @param {string} mode */
     function startDrag(ev, comp, mode) {
@@ -383,7 +390,7 @@
         /* the corner handle inside the frame (box at the screen edge) grows towards the top left */
         var inside = /** @type {HTMLElement} */ (ev.currentTarget).classList.contains('rs-in');
         drag = { comp: comp, mode: mode, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, m: m, s0: e && e.h ? e.s : m.scale, others: otherRects(comp.id), dir: inside ? -1 : 1 };
-        /** @type {HTMLDivElement} */ (panel).style.opacity = '.55';
+        heUiNeed(panel).style.opacity = '.55';
     }
     /** @param {PointerEvent} ev */
     function moveDrag(ev) {
@@ -421,7 +428,7 @@
         var f = frames[drag.comp.id];
         drag = null;
         guides(null, null);
-        /** @type {HTMLDivElement} */ (panel).style.opacity = '';
+        heUiNeed(panel).style.opacity = '';
         update();
         if (f)
             dockPanel(frameRect(f));
@@ -481,15 +488,15 @@
     }
     /* the editor is open: layoutSel and delBtn exist */
     function fillLayouts() {
-        while ( /** @type {HTMLSelectElement} */(layoutSel).firstChild) /** @type {HTMLSelectElement} */
-            (layoutSel).removeChild(/** @type {ChildNode} */ ( /** @type {HTMLSelectElement} */(layoutSel).firstChild));
+        while (heUiNeed(layoutSel).firstChild)
+            heUiNeed(layoutSel).removeChild(/** @type {ChildNode} */ (heUiNeed(layoutSel).firstChild));
         [''].concat(HE.list()).forEach(function (n) {
             var o = mk('option', null, n || heT('defaultHud'));
             o.value = n;
-            /** @type {HTMLSelectElement} */ (layoutSel).appendChild(o);
+            heUiNeed(layoutSel).appendChild(o);
         });
-        /** @type {HTMLSelectElement} */ (layoutSel).value = curName && HE.get(curName) ? /** @type {HeLayout} */ (HE.get(curName)).name : '';
-        /** @type {HTMLButtonElement} */ (delBtn).disabled = !(layoutSel).value;
+        heUiNeed(layoutSel).value = curName && HE.get(curName) ? heUiNeed(HE.get(curName)).name : '';
+        heUiNeed(delBtn).disabled = !heUiNeed(layoutSel).value;
     }
     function renderList() {
         if (!listEl)
@@ -524,7 +531,7 @@
             var rb = btn('\u21ba', t('reset'), function () { select(c.id); resetOne(c.id); });
             rb.disabled = !draft[c.id];
             row.appendChild(rb);
-            /** @type {HTMLDivElement} */ (listEl).appendChild(row);
+            heUiNeed(listEl).appendChild(row);
         });
     }
     /* the editor is open: nameIn and delBtn exist */
@@ -533,15 +540,15 @@
         var l = name ? HE.get(name) : null;
         draft = l ? clone(l.c) : {};
         curName = l ? l.name : '';
-        /** @type {HTMLInputElement} */ (nameIn).value = curName;
+        heUiNeed(nameIn).value = curName;
         baseSig = sig();
         delArm = 0;
-        /** @type {HTMLButtonElement} */ (delBtn).textContent = t('del');
+        heUiNeed(delBtn).textContent = t('del');
         update();
         fillLayouts();
     }
     function saveDraft() {
-        var n = core.cleanName(/** @type {HTMLInputElement} */ (nameIn).value) || curName || t('custom');
+        var n = core.cleanName(heUiNeed(nameIn).value) || curName || t('custom');
         var r = HE.saveLayout(n, draft);
         if (!r) {
             toast('warning', t('saveFail'));
@@ -553,7 +560,7 @@
             return false;
         }
         curName = r;
-        /** @type {HTMLInputElement} */ (nameIn).value = r;
+        heUiNeed(nameIn).value = r;
         baseSig = sig();
         fillLayouts();
         toast('success', t('saved', r));
@@ -561,13 +568,13 @@
     }
     function done() {
         /* nothing changed: keep what was active, or the chosen saved layout */
-        if (!dirty() && (!core.cleanName(/** @type {HTMLInputElement} */ (nameIn).value) || core.cleanName(/** @type {HTMLInputElement} */ (nameIn).value) === curName)) {
+        if (!dirty() && (!core.cleanName(heUiNeed(nameIn).value) || core.cleanName(heUiNeed(nameIn).value) === curName)) {
             if (!HE.applyLayout(curName, true))
                 toast('warning', t('saveFail'));
             close(true);
             return;
         }
-        if (!Object.keys(core.cleanComps(draft)).length && !core.cleanName(/** @type {HTMLInputElement} */ (nameIn).value) && !curName) {
+        if (!Object.keys(core.cleanComps(draft)).length && !core.cleanName(heUiNeed(nameIn).value) && !curName) {
             if (!HE.applyLayout('', true))
                 toast('warning', t('saveFail'));
             close(true);
@@ -586,8 +593,8 @@
         var head = mk('div', 'lm-he-h');
         head.appendChild(mk('span', 'lm-he-t', heT('edit')));
         var minB = btn('\u25be', t('collapse'), function () {
-            var min = !(panel).classList.contains('min');
-            /** @type {HTMLDivElement} */ (panel).classList.toggle('min', min);
+            var min = !heUiNeed(panel).classList.contains('min');
+            heUiNeed(panel).classList.toggle('min', min);
             minB.textContent = min ? '\u25b8' : '\u25be';
             minB.title = min ? t('expand') : t('collapse');
             clampPanel();
@@ -598,7 +605,7 @@
         head.addEventListener('pointerdown', function (ev) {
             if ( /** @type {Element} */(ev.target).closest && /** @type {Element} */ (ev.target).closest('button'))
                 return;
-            pdrag = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, l: /** @type {HTMLDivElement} */ (panel).offsetLeft, t: /** @type {HTMLDivElement} */ (panel).offsetTop };
+            pdrag = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, l: heUiNeed(panel).offsetLeft, t: heUiNeed(panel).offsetTop };
             userMoved = true;
             try {
                 head.setPointerCapture(ev.pointerId);
@@ -608,9 +615,9 @@
         head.addEventListener('pointermove', function (ev) {
             if (!pdrag || ev.pointerId !== pdrag.id)
                 return;
-            /** @type {HTMLDivElement} */ (panel).style.transform = 'none';
-            /** @type {HTMLDivElement} */ (panel).style.left = (pdrag.l + ev.clientX - pdrag.x0) + 'px';
-            /** @type {HTMLDivElement} */ (panel).style.top = (pdrag.t + ev.clientY - pdrag.y0) + 'px';
+            heUiNeed(panel).style.transform = 'none';
+            heUiNeed(panel).style.left = (pdrag.l + ev.clientX - pdrag.x0) + 'px';
+            heUiNeed(panel).style.top = (pdrag.t + ev.clientY - pdrag.y0) + 'px';
             clampPanel();
         });
         var endP = function () { pdrag = null; };
@@ -621,17 +628,17 @@
         var r1 = mk('div', 'lm-he-row');
         r1.appendChild(mk('span', null, t('layout') + ':'));
         layoutSel = mk('select', 'lm-he-layout');
-        layoutSel.addEventListener('change', function () { loadLayout(/** @type {HTMLSelectElement} */ (layoutSel).value); });
+        layoutSel.addEventListener('change', function () { loadLayout(heUiNeed(layoutSel).value); });
         r1.appendChild(layoutSel);
         delBtn = btn(t('del'), t('del'), function () {
-            if (!(layoutSel).value)
+            if (!heUiNeed(layoutSel).value)
                 return;
             if (Date.now() - delArm > 4000) {
-                delArm = Date.now(); /** @type {HTMLButtonElement} */
-                (delBtn).textContent = t('delSure');
+                delArm = Date.now();
+                heUiNeed(delBtn).textContent = t('delSure');
                 return;
             }
-            if (!HE.deleteLayout(/** @type {HTMLSelectElement} */ (layoutSel).value)) {
+            if (!HE.deleteLayout(heUiNeed(layoutSel).value)) {
                 toast('warning', t('saveFail'));
                 return;
             }
@@ -652,15 +659,15 @@
         snapCb = mk('input');
         snapCb.type = 'checkbox';
         snapCb.checked = prefs().snap;
-        snapCb.addEventListener('change', function () { HE.setPrefs({ snap: /** @type {HTMLInputElement} */ (snapCb).checked }); });
+        snapCb.addEventListener('change', function () { HE.setPrefs({ snap: heUiNeed(snapCb).checked }); });
         lab.appendChild(snapCb);
         lab.appendChild(D.createTextNode(t('snap')));
         r3.appendChild(lab);
         r3.appendChild(mk('span', null, t('grid') + ':'));
         gridSel = mk('select', 'lm-he-gridsel');
-        core.GRIDS.forEach(function (g) { var o = mk('option', null, g ? g + ' px' : t('off')); o.value = String(g); /** @type {HTMLSelectElement} */ /** @type {HTMLSelectElement} */ (gridSel).appendChild(o); });
+        core.GRIDS.forEach(function (g) { var o = mk('option', null, g ? g + ' px' : t('off')); o.value = String(g); heUiNeed(gridSel).appendChild(o); });
         gridSel.value = String(prefs().grid);
-        gridSel.addEventListener('change', function () { HE.setPrefs({ grid: Number(/** @type {HTMLSelectElement} */ (gridSel).value) }); showGrid(); });
+        gridSel.addEventListener('change', function () { HE.setPrefs({ grid: Number(heUiNeed(gridSel).value) }); showGrid(); });
         r3.appendChild(gridSel);
         body.appendChild(r3);
         listEl = mk('div', 'lm-he-list');
@@ -686,8 +693,8 @@
     }
     function showGrid() {
         var g = prefs().grid;
-        /** @type {HeRoot} */ (root).classList.toggle('lm-he-grid', g > 0);
-        /** @type {HeRoot} */ (root).style.backgroundSize = g > 0 ? g + 'px ' + g + 'px' : '';
+        heUiNeed(root).classList.toggle('lm-he-grid', g > 0);
+        heUiNeed(root).style.backgroundSize = g > 0 ? g + 'px ' + g + 'px' : '';
     }
     /* ═══ Open / close ═══ */
     /** @param {Event} e */
@@ -696,7 +703,7 @@
     /* the editor is open: root exists */
     /** @param {Element | null} el */
     function inFront(el) {
-        if (!el || el.nodeType !== 1 || /** @type {HeRoot} */ (root).contains(el))
+        if (!el || el.nodeType !== 1 || heUiNeed(root).contains(el))
             return false;
         var top = el;
         while (top.parentElement && top.parentElement !== D.body)
@@ -704,7 +711,7 @@
         if (top.parentElement !== D.body)
             return false;
         var zt = parseInt(W.getComputedStyle(top).zIndex, 10) || 0, ze = parseInt(W.getComputedStyle(/** @type {HeRoot} */ (root)).zIndex, 10) || 0;
-        return zt > ze || (zt === ze && !!( /** @type {HeRoot} */(root).compareDocumentPosition(top) & 4));
+        return zt > ze || (zt === ze && !!(heUiNeed(root).compareDocumentPosition(top) & 4));
     }
     /** @param {KeyboardEvent} e */
     function onKey(e) {
@@ -758,10 +765,10 @@
         /* a panel drag ends with its head (the new head never gets its pointerup) */
         pdrag = null;
         /* open: the panel and its elements exist (buildPanel makes them again) */
-        var old = /** @type {HTMLDivElement} */ (panel), name = /** @type {HTMLInputElement} */ (nameIn).value, place = old.style.cssText;
-        /** @type {HeRoot} */ (root).replaceChild(buildPanel(), old);
-        /** @type {HTMLDivElement} */ (panel).style.cssText = place;
-        /** @type {HTMLInputElement} */ (nameIn).value = name;
+        var old = /** @type {HTMLDivElement} */ (panel), name = heUiNeed(nameIn).value, place = old.style.cssText;
+        heUiNeed(root).replaceChild(buildPanel(), old);
+        heUiNeed(panel).style.cssText = place;
+        heUiNeed(nameIn).value = name;
         core.COMPONENTS.forEach(function (c) {
             var f = frames[c.id];
             if (!f)
@@ -816,7 +823,7 @@
         frames = {};
         ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu', 'wheel', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend'].forEach(function (n) {
             /* n is a string (any event): pointermove / pointerup give pointer events */
-            /** @type {HeRoot} */ (root).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' ? { passive: true } : false);
+            heUiNeed(root).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' ? { passive: true } : false);
         });
         root.addEventListener('pointercancel', function (e) { endDrag(e); });
         /* a tap on empty space deselects */
@@ -851,8 +858,8 @@
         W.removeEventListener('resize', onResize);
         W.removeEventListener('orientationchange', onResize);
         /* open: root is in the page */
-        if ( /** @type {HeRoot} */(root).parentNode) /** @type {Node} */
-            ( /** @type {HeRoot} */(root).parentNode).removeChild(/** @type {HeRoot} */ (root));
+        if (heUiNeed(root).parentNode) /** @type {Node} */
+            (heUiNeed(root).parentNode).removeChild(/** @type {HeRoot} */ (root));
         root = null;
         panel = null;
         frames = {};

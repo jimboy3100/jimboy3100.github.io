@@ -20,6 +20,11 @@ const _lmReadSource = sourcePaths.readSource;
 const _lmResolvePath = sourcePaths.resolvePath;
 const HOST = hostHelpersMod.hostHelpers();
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js')));
+/* replaystudio.js's checked non-null read (rsNeed): a cut of the file that uses it carries it */
+const withNeed = (file, part) => {
+    const m = /\n( *function rsNeed\(v\) \{\n[\s\S]*?\n {4}\}\n)/.exec(file);
+    return (m && part.indexOf('rsNeed(') >= 0 ? m[1] : '') + part;
+};
 const ctx = { console, Date, Math, JSON, ArrayBuffer, Uint8Array, Uint32Array, DataView, Error, isFinite, Number, String, Array, Object };
 ctx.window = ctx;
 vm.createContext(ctx);
@@ -1988,7 +1993,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     };
     c.window = c;
     vm.createContext(c);
-    vm.runInContext(lmRsSrc.slice(a, b), c);
+    vm.runInContext(withNeed(lmRsSrc, lmRsSrc.slice(a, b)), c);
     const tick = () => new Promise((r) => setImmediate(r));
     const makeDb = () => ({
         closed: false, close() { this.closed = true; },
@@ -2077,7 +2082,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const j = lmRsSrc.indexOf(b, i + a.length);
         if (i < 0 || j < i)
             throw new Error('replay lifecycle fixture: ' + a);
-        return lmRsSrc.slice(i, j);
+        return withNeed(lmRsSrc, lmRsSrc.slice(i, j));
     };
     const makeNode = (text) => ({
         textContent: text || '', children: [], style: {}, classList: { toggle() { } },

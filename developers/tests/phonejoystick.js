@@ -14,8 +14,15 @@ const mob = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8').
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c)
     fail++; };
-const cutIn = (a, b) => { const i = mob.indexOf(a), j = mob.indexOf(b, i + a.length); if (i < 0 || j < 0)
-    throw new Error('not found in LMmobile.js: ' + a); return mob.slice(i, j); };
+/* the file's checked non-null read (mmNeed): a cut that uses it carries it */
+const needSrc = (/\n( *function mmNeed\(v\) \{\n[\s\S]*?\n {4}\}\n)/.exec(mob) || ['', ''])[1];
+const cutIn = (a, b) => {
+    const i = mob.indexOf(a), j = mob.indexOf(b, i + a.length);
+    if (i < 0 || j < 0)
+        throw new Error('not found in LMmobile.js: ' + a);
+    const s = mob.slice(i, j);
+    return (s.indexOf('mmNeed(') >= 0 ? needSrc : '') + s;
+};
 const store = new Map();
 const ctx = { console, JSON, Math, Object, Number, isFinite, setTimeout(f) { f(); },
     localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); } } };

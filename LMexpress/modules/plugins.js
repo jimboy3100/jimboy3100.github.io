@@ -32,6 +32,13 @@
  */
 (function () {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function plNeed(v) {
+        if (v == null)
+            throw new TypeError('plugins: a needed value is not set');
+        return v;
+    }
     var SET_KEY = 'lmPluginSettings.';
     var SLOTS = 5;
     var MAX_CODE = 200000; /* characters of a script that is read for its header */
@@ -365,7 +372,7 @@
             }
         }
         var s = unescape(encodeURIComponent(String(str))), l = s.length, nw = (((l + 8) >> 6) + 1) * 16;
-        var w = [], W = [], H = /** @type {number[]} */ (SHA_H).slice(); /* made above */
+        var w = [], W = [], H = plNeed(SHA_H).slice(); /* made above */
         for (i = 0; i < nw; i++)
             w[i] = 0;
         for (i = 0; i < l; i++)
@@ -581,7 +588,7 @@
             if (!c.ok) {
                 r.status = c.reason;
                 /* pm.ok: meta is set */
-                toast('warning', tx('notCompat', /** @type {PlMeta} */ (pm.meta).name, needText(c)));
+                toast('warning', tx('notCompat', plNeed(pm.meta).name, needText(c)));
                 refresh();
                 return false;
             }
@@ -607,7 +614,7 @@
         r.status = 'running';
         r.opts = null;
         r.schema = [];
-        r.id = pm.ok ? /** @type {PlMeta} */ (pm.meta).id : '';
+        r.id = pm.ok ? plNeed(pm.meta).id : '';
         refresh();
         return true;
     }
@@ -623,7 +630,7 @@
                 n = i;
         var schema = validateSchema(opts.settings);
         var pm = parseMeta(text);
-        var id = pm.ok ? /** @type {PlMeta} */ (pm.meta).id : '';
+        var id = pm.ok ? plNeed(pm.meta).id : '';
         if (!n || !id) {
             /* the console or a script without a header: only the defaults */
             return { id: null, get: /** @param {string} k */ function (k) { return cleanValues(schema, {})[k]; }, values: function () { return cleanValues(schema, {}); } };

@@ -22,6 +22,12 @@
  * (the packets only say what changed, so they cannot be undone one by one); it is not continuous. */
 (function () {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function rsNeed<T>(v: T | null | undefined): T {
+        if (v == null) throw new TypeError('replaystudio: a needed value is not set');
+        return v;
+    }
     /* Types for the check (comments only). RsFlat: flat tuples whose element type depends on the
      * position (events [ms, type letter, value], carry [packet index, kind]), which one array type
      * cannot say, so its elements are any. RsSpec: a recording's game info [date, mode, region,
@@ -220,7 +226,7 @@
         if (!side.t) delete side.t;
         if (extra && extra.start > 0) side.start = extra.start;
         /* protoOk() found meta.p */
-        if (protoOk(meta && meta.p)) side.p = /** @type {string} */ ((/** @type {RsLive} */ ((meta) as RsLive).p) as string);
+        if (protoOk(meta && meta.p)) side.p = /** @type {string} */ ((rsNeed(meta).p) as string);
         var dl = cleanDl(meta && meta.dl);
         if (dl.length) side.dl = dl;
         return side;
@@ -710,11 +716,11 @@
         if (!rd) return Promise.resolve(r.text()).then(function (t) { if (t.length > max) throw limitErr('download'); return t; });
         var dec = new TextDecoder('utf-8'), parts: string[] = [], got = 0;
         /** @param {unknown} e @returns {never} */
-        var stop = function (e: unknown): never { try { /** @type {ReadableStreamDefaultReader<Uint8Array>} */ ((rd) as ReadableStreamDefaultReader<Uint8Array>).cancel(); } catch (x) { } throw e; };
+        var stop = function (e: unknown): never { try { rsNeed(rd).cancel(); } catch (x) { } throw e; };
         /** @type {() => Promise<string>} */
         var next: () => Promise<string> = function () {
             /* rd: checked above (no reader: r.text()) */
-            return /** @type {ReadableStreamDefaultReader<Uint8Array>} */ ((rd) as ReadableStreamDefaultReader<Uint8Array>).read().then(/** @param {ReadableStreamReadResult<Uint8Array>} c */ function (c: ReadableStreamReadResult<Uint8Array>) {
+            return rsNeed(rd).read().then(/** @param {ReadableStreamReadResult<Uint8Array>} c */ function (c: ReadableStreamReadResult<Uint8Array>) {
                 if (!cur()) return stop(staleErr());
                 if (c.done) { parts.push(dec.decode()); return parts.join(''); }
                 got += c.value.byteLength;
@@ -842,7 +848,7 @@
     /* register a label updater for window elements built once, run again on language change */
     /** @param {() => void} fn */
     function L(fn: () => void) {
-        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).LocalizedControls) as NonNullable<LmUi['LocalizedControls']>)('lm-rs-b');
+        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ((rsNeed(window.LM && window.LM.ui).LocalizedControls) as NonNullable<LmUi['LocalizedControls']>)('lm-rs-b');
         ctl.register(fn);
     }
     /** @type {Record<string, { c: string, s: string }>} */
@@ -1165,7 +1171,7 @@
     /* the newest checkpoint at or before packet i whose starting state is known (else 0) */
     /** @param {number} i */
     function startFor(i: number) {
-        var cps = /** @type {RsRec} */ ((REC) as RsRec).cps, c = checkpointBefore(cps, i);
+        var cps = rsNeed(REC).cps, c = checkpointBefore(cps, i);
         for (var j = cps.length - 1; j > 0 && c > 0; j--) {
             if (cps[j] <= c && P.cpRec && P.cpRec[cps[j]]) return cps[j];
         }
@@ -1177,7 +1183,7 @@
         var c = target > 0 ? startFor(target - 1) : 0;
         if (window.lmReplayResetWorld) window.lmReplayResetWorld();
         /* c > 0 only for a checkpoint whose state P.cpRec has (startFor) */
-        putBack(c ? /** @type {RsCps} */ ((P.cpRec) as RsCps)[c] : P.base);
+        putBack(c ? rsNeed(P.cpRec)[c] : P.base);
         P.pos = c; /* the replay bar follows the rebuild (setPos) */
         return c;
     }
@@ -1188,9 +1194,9 @@
      * with its chat lines (window._lmRpAt), so seeking back can take them out again. */
     /** @param {number} i @param {boolean} [quiet] */
     function handle(i: number, quiet?: boolean) {
-        var d = /** @type {RsRec} */ ((REC) as RsRec).arr[i], l = LM();
+        var d = rsNeed(REC).arr[i], l = LM();
         if (!d || !l) return;
-        if (P.cpRec && /** @type {RsRec} */ ((REC) as RsRec).cpSet[i] && !P.cpRec[i] && P.cpN < CP_MAX) { P.cpRec[i] = grab(); P.cpN++; }
+        if (P.cpRec && rsNeed(REC).cpSet[i] && !P.cpRec[i] && P.cpN < CP_MAX) { P.cpRec[i] = grab(); P.cpN++; }
         window._lmRpAt = i;
         window._lmReplayQuiet = quiet ? (i < P.chatTo ? 2 : 1) : 0;
         try { l.handleMessage(d); } catch (e) {
@@ -1244,33 +1250,33 @@
              * it removed stays removed), so each step rebuilds the world at the earlier packet
              * (seekTo). The playback time runs on meanwhile: a slow rebuild gives fewer, longer steps */
             if (P.pos <= 1) { atEnd(); return; }
-            if (vt - /** @type {RsRec} */ ((REC) as RsRec).t[P.pos - 2] > 3000) { P.baseT = vt = /** @type {RsRec} */ ((REC) as RsRec).t[P.pos - 2] + 40; P.baseWall = now; }
-            var back = Math.max(1, posAtTime(/** @type {RsRec} */ ((REC) as RsRec).t, /** @type {RsRec} */ ((REC) as RsRec).n, vt));
+            if (vt - rsNeed(REC).t[P.pos - 2] > 3000) { P.baseT = vt = rsNeed(REC).t[P.pos - 2] + 40; P.baseWall = now; }
+            var back = Math.max(1, posAtTime(rsNeed(REC).t, rsNeed(REC).n, vt));
             if (back < P.pos) { seekTo(back, true, true); return; }
-            P.timer = setTimeout(tick, Math.max(0, Math.min(250, (vt - /** @type {RsRec} */ ((REC) as RsRec).t[P.pos - 1]) / P.speed + 1)));
+            P.timer = setTimeout(tick, Math.max(0, Math.min(250, (vt - rsNeed(REC).t[P.pos - 1]) / P.speed + 1)));
             return;
         }
         /* the End packet of a ?replay= link */
         if (P.stopAt && P.pos >= P.stopAt) { P.stopAt = 0; pause(); return; }
         /* skip dead air: gaps over 3 s (a hidden tab while recording) */
-        if (P.pos < /** @type {RsRec} */ ((REC) as RsRec).n && /** @type {RsRec} */ ((REC) as RsRec).t[P.pos] - vt > 3000) { P.baseT = vt = /** @type {RsRec} */ ((REC) as RsRec).t[P.pos] - 40; P.baseWall = now; }
-        var lim = P.stopAt ? Math.min(/** @type {RsRec} */ ((REC) as RsRec).n, P.stopAt) : /** @type {RsRec} */ ((REC) as RsRec).n;
-        while (P.pos < lim && /** @type {RsRec} */ ((REC) as RsRec).t[P.pos] <= vt && k < 300) { handle(P.pos); setPos(P.pos + 1); k++; }
+        if (P.pos < rsNeed(REC).n && rsNeed(REC).t[P.pos] - vt > 3000) { P.baseT = vt = rsNeed(REC).t[P.pos] - 40; P.baseWall = now; }
+        var lim = P.stopAt ? Math.min(rsNeed(REC).n, P.stopAt) : rsNeed(REC).n;
+        while (P.pos < lim && rsNeed(REC).t[P.pos] <= vt && k < 300) { handle(P.pos); setPos(P.pos + 1); k++; }
         if (k >= 300) { P.baseT = tAt(P.pos); P.baseWall = now; } /* the page cannot keep up: slow down instead of freezing */
         dlSync(false);
-        if (P.pos >= /** @type {RsRec} */ ((REC) as RsRec).n) {
+        if (P.pos >= rsNeed(REC).n) {
             /* P1 fix #43: when playing a live recording, the playhead can reach the end
              * of currently available packets while recording is still ongoing. Instead of
              * stopping permanently, wait 200ms and try again (refreshRec will pick up
              * newly recorded packets). Only stop if the recording is not live. */
-            if (liveKey() === /** @type {RsRec} */ ((REC) as RsRec).key) {
+            if (liveKey() === rsNeed(REC).key) {
                 P.timer = setTimeout(tick, 200);
                 return;
             }
             atEnd(); return;
         }
         if (P.stopAt && P.pos >= P.stopAt) { P.stopAt = 0; pause(); return; }
-        var d = (/** @type {RsRec} */ ((REC) as RsRec).t[P.pos] - vt) / P.speed;
+        var d = (rsNeed(REC).t[P.pos] - vt) / P.speed;
         P.timer = setTimeout(tick, Math.max(0, Math.min(250, d)));
     }
     /* dir: 1 forwards, -1 backwards, none: the direction it played last */
@@ -1419,7 +1425,7 @@
         open(key);
         P.dir = 1;
         pos = Math.max(0, pos | 0);
-        if (active() && /** @type {RsRec} */ ((REC) as RsRec).key === key) { seekTo(pos, true); return true; }
+        if (active() && rsNeed(REC).key === key) { seekTo(pos, true); return true; }
         leaveAt = Date.now(); /* asked for: no "leaves the game" notice */
         startReplay(key, pos, true, true);
         return true;
@@ -1447,7 +1453,7 @@
         P.cpRec = {};
         P.cpN = 0;
         DLS.noLoad = false;
-        applySkins(/** @type {RsRec} */ ((REC) as RsRec).spec);
+        applySkins(rsNeed(REC).spec);
         /* one replayStart per recording shown (switching recordings: the old one stops first) */
         if (window._lmEvReplayOn && ctxKey !== key) evReplay(false, 'stopped');
         evReplay(true, '', p.pos || 0);
@@ -1500,7 +1506,7 @@
                 if (typeof u !== 'string' || !/^https?:\/\/[^\s"'<>`]+$/i.test(u)) return;
                 /* only save the original the first time (subsequent replays shouldn't clobber it) */
                 /* skinBackup: set just above */
-                if (!Object.prototype.hasOwnProperty.call(skinBackup, k)) /** @type {Record<string, string | undefined>} */ ((skinBackup) as Record<string, string | undefined>)[k] = app.customSkinsMap[k];
+                if (!Object.prototype.hasOwnProperty.call(skinBackup, k)) rsNeed(skinBackup)[k] = app.customSkinsMap[k];
                 app.customSkinsMap[k] = u;
             });
         } catch (e) { }
@@ -1511,7 +1517,7 @@
         if (app && app.customSkinsMap) {
             /* skinBackup: checked at the top */
             Object.keys(skinBackup).forEach(function (k) {
-                if (/** @type {Record<string, string | undefined>} */ ((skinBackup) as Record<string, string | undefined>)[k] === undefined) delete app.customSkinsMap[k];
+                if (rsNeed(skinBackup)[k] === undefined) delete app.customSkinsMap[k];
                 else app.customSkinsMap[k] = /** @type {Record<string, string>} */ ((skinBackup) as Record<string, string>)[k]; /* undefined: checked just above */
             });
         }
@@ -1531,7 +1537,7 @@
         /* P2 fix #87: remove the overlay canvas from the DOM when clearing,
          * preventing an orphaned canvas when the game canvas is replaced */
         if (ov) {
-            try { /** @type {CanvasRenderingContext2D} */ ((ov.getContext('2d')) as CanvasRenderingContext2D).clearRect(0, 0, ov.width, ov.height); } catch (e) { }
+            try { rsNeed(ov.getContext('2d')).clearRect(0, 0, ov.width, ov.height); } catch (e) { }
             if (ov.parentNode) ov.parentNode.removeChild(ov);
             ov = null;
         }
@@ -1553,10 +1559,10 @@
         var game = document.getElementById('canvas'), dr = window.drawRender, l = LM();
         if (!game || !dr || !l) return;
         var ui = /** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi);
-        ov = /** @type {NonNullable<LmUi['ensureOverlayCanvas']>} */ ((ui.ensureOverlayCanvas) as NonNullable<LmUi['ensureOverlayCanvas']>)(game, ov, 'lm-rs-overlay');
+        ov = rsNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-rs-overlay');
         var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
         /* a 2d context of a canvas made here */
-        var ctx = /** @type {NonNullable<LmUi['prepareOverlayCanvas']>} */ ((ui.prepareOverlayCanvas) as NonNullable<LmUi['prepareOverlayCanvas']>)(ov, r, dpr);
+        var ctx = rsNeed(ui.prepareOverlayCanvas)(ov, r, dpr);
         var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr;
         /** @param {number} x */
         var sx = function (x: number) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
@@ -1567,7 +1573,7 @@
         var cx = 0, cy = 0, cn = 0, cs = 0;
         (l.playerCells || []).forEach(/** @param {LmCell} c an engine cell (untyped) */ function (c: LmCell) { if (c && isNum(c.x)) { cx += c.x; cy += c.y; cn++; cs = Math.max(cs, c.size || 0); } });
         if (cn) { cx /= cn; cy /= cn; }
-        var side = /** @type {RsRec} */ ((REC) as RsRec).side;
+        var side = rsNeed(REC).side;
         if (OPT.cur && side.c && side.c.length) {
             var i = lastIdx(side.c, 3, vt);
             if (i >= 0 && vt - side.c[i * 3] < 1500) {
@@ -1811,13 +1817,13 @@
         }
         /* arr: checked at the top */
         return libPut(entry.meta, entry.data).then(function (m) {
-            /** @type {RsRecording} */ ((arr) as RsRecording)._lmSaving = false;
+            rsNeed(arr)._lmSaving = false;
             /* a recording still in progress can be saved again later (it keeps growing) */
-            if (key !== liveKey()) /** @type {RsRecording} */ ((arr) as RsRecording)._lmLib = m.id;
+            if (key !== liveKey()) rsNeed(arr)._lmLib = m.id;
             toast('success', T('saved') + ': ' + m.name);
             refreshLibrary();
             ui();
-        }, function (e) { /** @type {RsRecording} */ ((arr) as RsRecording)._lmSaving = false; libError(e); });
+        }, function (e) { rsNeed(arr)._lmSaving = false; libError(e); });
     }
     /* a library entry as an in-memory recording (the replay engine plays RecordedProtocol keys) */
     /** @param {RsRecord} meta @param {RsData} data */
@@ -1899,7 +1905,7 @@
             var packets = o.data && unpackPackets(o.data.buf, o.data.lens);
             if (!packets) { toast('error', T('badFile')); return; }
             /* packets came from o.data */
-            download(lmFileParts(packets, /** @type {RsData} */ ((o.data) as RsData).spec, /** @type {RsData} */ ((o.data) as RsData).side), meta.name);
+            download(lmFileParts(packets, rsNeed(o.data).spec, rsNeed(o.data).side), meta.name);
         }, libError);
     }
     /* a file or link that could not be opened: told, the game goes on */
@@ -2020,7 +2026,7 @@
         open(key);
         setTab('player');
         /* open() showed key; parseInt reads a number or a missing value too (NaN: none) */
-        var last = /** @type {RsRec} */ ((REC) as RsRec).n - 1, a = parseInt(/** @type {string} */ ((start) as string), 10), b = parseInt(/** @type {string} */ ((end) as string), 10);
+        var last = rsNeed(REC).n - 1, a = parseInt(/** @type {string} */ ((start) as string), 10), b = parseInt(/** @type {string} */ ((end) as string), 10);
         a = a >= 0 && a <= last ? a : 0;
         b = b > a && b <= last ? b : 0;
         if (b) { P.inMs = tAt(a + 1); P.outMs = tAt(b + 1); }
@@ -2064,7 +2070,7 @@
             var o = el('option', '', first);
             o.value = '';
             W.proto.appendChild(o);
-            list.forEach(/** @param {string} k */ function (k: string) { var x = el('option', '', protoName(k)); x.value = k; /** @type {RsWin} */ ((W) as RsWin).proto.appendChild(x); });
+            list.forEach(/** @param {string} k */ function (k: string) { var x = el('option', '', protoName(k)); x.value = k; rsNeed(W).proto.appendChild(x); });
             W.proto.title = T('proto');
             W.proto.setAttribute('aria-label', T('proto'));
         }
@@ -2112,7 +2118,7 @@
         var l = LM();
         /** @param {number} i */
         var isCell = function (i: number) {
-            var d = /** @type {RsRec} */ ((REC) as RsRec).arr[i];
+            var d = rsNeed(REC).arr[i];
             if (!d || !d.byteLength) return false;
             var op = d.getUint8(0);
             if (op === 16) return true;
@@ -2129,7 +2135,7 @@
         if (cut.start > 0) side.start = cut.start;
         /* a clip comes from the same server */
         if (recProto(REC)) side.p = recProto(REC);
-        var packets = cut.idx.map(function (i) { return /** @type {RsRec} */ ((REC) as RsRec).arr[i]; });
+        var packets = cut.idx.map(function (i) { return rsNeed(REC).arr[i]; });
         var spec = savedSpec(REC.key, REC.spec).filter(function (v) { return !(v && typeof v === 'object'); }).slice();
         if (+(spec[0] as number) > 0) spec[0] = +(spec[0] as number) + Math.round(P.inMs);
         return { packets: packets, spec: spec, side: side, name: defaultName(REC.key, REC.spec) + ' ' + T('clip') + ' ' + fmtTime(P.inMs) + '-' + fmtTime(P.outMs) };
@@ -2150,11 +2156,11 @@
     }
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
     function el<K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string | null, attrs?: Record<string, string>): HTMLElementTagNameMap[K] {
-        return /** @type {NonNullable<LmUi['el']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).el) as NonNullable<LmUi['el']>)(tag, css, text, attrs);
+        return rsNeed(rsNeed(window.LM && window.LM.ui).el)(tag, css, text, attrs);
     }
     /** @param {string | (() => string)} label @param {string | (() => string)} title @param {(e: MouseEvent) => void} fn @param {string} [css] */
     function btn(label: string | (() => string), title: string | (() => string), fn: (e: MouseEvent) => void, css?: string) {
-        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).LocalizedControls) as NonNullable<LmUi['LocalizedControls']>)('lm-rs-b');
+        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ((rsNeed(window.LM && window.LM.ui).LocalizedControls) as NonNullable<LmUi['LocalizedControls']>)('lm-rs-b');
         return ctl.button(label, title, fn, css);
     }
     /* the theme as shown (an expansion's colours while it is on), not only the saved one */
@@ -2171,10 +2177,10 @@
     }
     /** @param {number} x @param {number} y */
     function placeAt(x: number, y: number) {
-        var r = /** @type {RsWin} */ ((W) as RsWin).getBoundingClientRect();
+        var r = rsNeed(W).getBoundingClientRect();
         var p = clampPos(x, y, r.width, r.height, window.innerWidth, window.innerHeight);
-        /** @type {RsWin} */ ((W) as RsWin).style.left = p.x + 'px'; /** @type {RsWin} */ ((W) as RsWin).style.top = p.y + 'px';
-        /** @type {RsWin} */ ((W) as RsWin).style.bottom = 'auto'; /** @type {RsWin} */ ((W) as RsWin).style.transform = 'none';
+        rsNeed(W).style.left = p.x + 'px'; rsNeed(W).style.top = p.y + 'px';
+        rsNeed(W).style.bottom = 'auto'; rsNeed(W).style.transform = 'none';
         return p;
     }
     /* a moved window that grew (another tab) or a smaller screen (phone turned): back on screen */
@@ -2202,7 +2208,7 @@
         handle.addEventListener('pointerdown', function (e) {
             if ((e.button !== undefined && e.button > 0) || onControl(e.target)) return;
             if (e.pointerType === 'touch' && tabs.contains(/** @type {Node | null} */ ((e.target) as Node | null))) return;
-            var r = /** @type {RsWin} */ ((W) as RsWin).getBoundingClientRect();
+            var r = rsNeed(W).getBoundingClientRect();
             drag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
             try { handle.setPointerCapture(e.pointerId); } catch (er) { }
             e.preventDefault();
@@ -2217,7 +2223,7 @@
             if (!drag || e.pointerId !== drag.id) return;
             drag = null;
             try { handle.releasePointerCapture(e.pointerId); } catch (er) { }
-            var r = /** @type {RsWin} */ ((W) as RsWin).getBoundingClientRect();
+            var r = rsNeed(W).getBoundingClientRect();
             try { window.localStorage.setItem(POS_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (er) { }
         };
         handle.addEventListener('pointerup', end);
@@ -2261,9 +2267,9 @@
         /* the window: its parts are added to it below (RsWin) */
         W = /** @type {RsWin} */ ((el('div', '', null, { id: 'lm-rs', role: 'dialog' })) as RsWin);
         W.classList.add('lm-modal-container', 'lm-w');
-        L(function () { /** @type {RsWin} */ ((W) as RsWin).setAttribute('aria-label', T('title')); /** @type {RsWin} */ ((W) as RsWin).dir = window.LMi18n.dir(); });
+        L(function () { rsNeed(W).setAttribute('aria-label', T('title')); rsNeed(W).dir = window.LMi18n.dir(); });
         /* clicks, wheel and typing inside fields on the window stay out of game input */
-        /** @type {NonNullable<LmUi['shield']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).shield) as NonNullable<LmUi['shield']>)(W);
+        rsNeed(rsNeed(window.LM && window.LM.ui).shield)(W);
         /* P0 fix: block game-action keys (split, feed, spawn, spectate) from reaching
          * the game engine while Replay Studio is driving playback. This prevents macros
          * from firing, the player from accidentally spawning, and camera desyncs.
@@ -2305,7 +2311,7 @@
         var pv = W.pv = el('div', 'display:flex;flex-direction:column;min-height:0;');
         var r1 = el('div', '', null, { 'class': 'lm-rs-row' });
         W.sel = el('select', 'max-width:46%;flex:0 1 auto;');
-        W.sel.addEventListener('change', function () { select(/** @type {RsWin} */ ((W) as RsWin).sel.value); });
+        W.sel.addEventListener('change', function () { select(rsNeed(W).sel.value); });
         r1.appendChild(W.sel);
         W.info = el('span', 'flex:1 1 auto;margin-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', '', { 'class': 'lm-rs-dim' });
         r1.appendChild(W.info);
@@ -2326,7 +2332,7 @@
             try { tr.setPointerCapture(e.pointerId); } catch (x) { }
             ui();
         });
-        tr.addEventListener('pointermove', function (e) { if (dragging && REC) { dragMs = frac(e) * REC.endT; /** @type {RsWin} */ ((W) as RsWin).headEl.style.left = (frac(e) * 100) + '%'; /** @type {RsWin} */ ((W) as RsWin).time.textContent = fmtTime(dragMs) + ' / ' + fmtTime(REC.endT); } });
+        tr.addEventListener('pointermove', function (e) { if (dragging && REC) { dragMs = frac(e) * REC.endT; rsNeed(W).headEl.style.left = (frac(e) * 100) + '%'; rsNeed(W).time.textContent = fmtTime(dragMs) + ' / ' + fmtTime(REC.endT); } });
         var endDrag = function () { if (!dragging) return; dragging = false; if (REC && dragMs != null) seekTime(dragMs); dragMs = null; };
         tr.addEventListener('pointerup', endDrag);
         tr.addEventListener('pointercancel', function () { dragging = false; dragMs = null; ui(); });
@@ -2347,9 +2353,9 @@
         r2.appendChild(btn('|\u25b6', K('stepF'), function () { stepPacket(1); }));
         r2.appendChild(btn('+5', K('fwd5'), function () { seekTime(tAt(shownPos()) + 5000); }));
         W.spd = el('select', 'margin-right:3px;');
-        L(function () { /** @type {RsWin} */ ((W) as RsWin).spd.title = T('speed'); });
-        SPEEDS.forEach(function (v) { var o = el('option', '', v + 'x'); o.value = String(v); /** @type {RsWin} */ ((W) as RsWin).spd.appendChild(o); });
-        W.spd.addEventListener('change', function () { setSpeed(+/** @type {RsWin} */ ((W) as RsWin).spd.value); });
+        L(function () { rsNeed(W).spd.title = T('speed'); });
+        SPEEDS.forEach(function (v) { var o = el('option', '', v + 'x'); o.value = String(v); rsNeed(W).spd.appendChild(o); });
+        W.spd.addEventListener('change', function () { setSpeed(+rsNeed(W).spd.value); });
         r2.appendChild(W.spd);
         r2.appendChild(btn(function () { return '[ ' + T('inPt'); }, K('inTitle'), function () { P.inMs = tAt(P.pos); if (P.outMs != null && P.outMs <= P.inMs) P.outMs = null; ui(); }));
         r2.appendChild(btn(function () { return T('outPt') + ' ]'; }, K('outTitle'), function () { P.outMs = tAt(P.pos); if (P.inMs != null && P.inMs >= P.outMs) P.inMs = null; ui(); }));
@@ -2358,7 +2364,7 @@
         r2.appendChild(btn(K('clipL'), '', function () {
             var c = makeClip();
             if (!c) return;
-            var entry = buildEntry({ packets: c.packets, spec: c.spec, side: c.side, key: /** @type {RsRec} */ ((REC) as RsRec).key, name: c.name, tags: ['clip'], clip: true });
+            var entry = buildEntry({ packets: c.packets, spec: c.spec, side: c.side, key: rsNeed(REC).key, name: c.name, tags: ['clip'], clip: true });
             libPut(entry.meta, entry.data).then(function (m) { toast('success', T('saved') + ': ' + m.name); refreshLibrary(); }, libError);
         }));
         W.saveB = btn(K('save'), '', function () { if (REC) saveMemory(REC.key); });
@@ -2385,16 +2391,16 @@
         /* colour filter of the replay's cells */
         W.fx = el('select', 'margin-right:6px;');
         [['', 'fxNone'], ['grey', 'fxGrey'], ['sepia', 'fxSepia'], ['hue', 'fxHue']].forEach(function (f) {
-            var o = el('option'); o.value = f[0]; /** @type {RsWin} */ ((W) as RsWin).fx.appendChild(o);
+            var o = el('option'); o.value = f[0]; rsNeed(W).fx.appendChild(o);
             L(function () { o.textContent = T(f[1]); });
         });
-        L(function () { /** @type {RsWin} */ ((W) as RsWin).fx.title = T('fx'); /** @type {RsWin} */ ((W) as RsWin).fx.setAttribute('aria-label', T('fx')); });
+        L(function () { rsNeed(W).fx.title = T('fx'); rsNeed(W).fx.setAttribute('aria-label', T('fx')); });
         W.fx.value = OPT.fx;
-        W.fx.addEventListener('change', function () { OPT.fx = FX.indexOf(/** @type {RsWin} */ ((W) as RsWin).fx.value) !== -1 ? /** @type {RsWin} */ ((W) as RsWin).fx.value : ''; saveOpt(); applyFx(); });
+        W.fx.addEventListener('change', function () { OPT.fx = FX.indexOf(rsNeed(W).fx.value) !== -1 ? rsNeed(W).fx.value : ''; saveOpt(); applyFx(); });
         r3.appendChild(W.fx);
         /* the server the replay was recorded on (see protoUi) */
         W.proto = el('select', 'margin-right:6px;max-width:150px;');
-        W.proto.addEventListener('change', function () { setProto(/** @type {RsWin} */ ((W) as RsWin).proto.value); });
+        W.proto.addEventListener('change', function () { setProto(rsNeed(W).proto.value); });
         r3.appendChild(W.proto);
         W.chips = el('div', 'display:flex;flex:1 1 auto;');
         r3.appendChild(W.chips);
@@ -2404,16 +2410,16 @@
         var lv = W.lv = el('div', 'display:none;flex-direction:column;min-height:0;flex:1 1 auto;');
         var l1 = el('div', '', null, { 'class': 'lm-rs-row' });
         W.q = el('input', 'flex:1 1 auto;min-width:60px;', null, { type: 'search' });
-        L(function () { /** @type {RsWin} */ ((W) as RsWin).q.setAttribute('placeholder', T('search')); });
+        L(function () { rsNeed(W).q.setAttribute('placeholder', T('search')); });
         W.q.addEventListener('input', drawLibrary);
         l1.appendChild(W.q);
         W.sort = el('select', 'margin:0 3px;');
         [['new', 'sortNew'], ['old', 'sortOld'], ['name', 'sortName'], ['duration', 'sortDur'], ['mass', 'sortMass'], ['size', 'sortSize']].forEach(function (s) {
-            var o = el('option'); o.value = s[0]; /** @type {RsWin} */ ((W) as RsWin).sort.appendChild(o);
+            var o = el('option'); o.value = s[0]; rsNeed(W).sort.appendChild(o);
             L(function () { o.textContent = T(s[1]); });
         });
         W.sort.value = OPT.sort;
-        W.sort.addEventListener('change', function () { OPT.sort = /** @type {RsWin} */ ((W) as RsWin).sort.value; saveOpt(); drawLibrary(); });
+        W.sort.addEventListener('change', function () { OPT.sort = rsNeed(W).sort.value; saveOpt(); drawLibrary(); });
         l1.appendChild(W.sort);
         var file = el('input', 'display:none;', null, { type: 'file', accept: '.lm,text/plain' });
         file.addEventListener('change', function () { importFile(file.files && file.files[0]); file.value = ''; });
@@ -2511,17 +2517,17 @@
     /** @param {string} [key] */
     function open(key?: string) {
         build();
-        /** @type {RsWin} */ ((W) as RsWin).style.display = 'flex';
+        rsNeed(W).style.display = 'flex';
         if (key && recArr(key)) select(key);
         else if (!REC || !recArr(REC.key)) {
             var l = LM(), cur = l && l.playingReplayServer && inReplayOf(l.playingReplayServer) ? l.playingReplayServer : null;
             var keys = recKeys(), lk = liveKey();
-            var k = cur && recArr(cur) ? cur : (lk && recArr(lk) && /** @type {RsRecording} */ ((recArr(lk)) as RsRecording).length > 10 ? lk : keys[keys.length - 1]);
+            var k = cur && recArr(cur) ? cur : (lk && recArr(lk) && rsNeed(recArr(lk)).length > 10 ? lk : keys[keys.length - 1]);
             if (k) select(k);
         }
         setTab(tab);
         /* where it was moved to last time (first opening of the page), else bottom centre */
-        var sp = !/** @type {RsWin} */ ((W) as RsWin).style.top && savedPos();
+        var sp = !rsNeed(W).style.top && savedPos();
         if (sp) placeAt(sp.x, sp.y); else keepOnScreen();
         if (!uiTimer) uiTimer = setInterval(ui, 250);
         ui();
@@ -2556,7 +2562,7 @@
                 var hm = d0 ? d0.getHours() + ':' + (d0.getMinutes() < 10 ? '0' : '') + d0.getMinutes() + ' ' : '';
                 var o = el('option', '', hm + serverLabel(k) + (k === liveKey() ? ' \u25cf' : ''));
                 o.value = k;
-                /** @type {RsWin} */ ((W) as RsWin).sel.appendChild(o);
+                rsNeed(W).sel.appendChild(o);
             });
         }
         if (REC) W.sel.value = REC.key;
@@ -2587,7 +2593,7 @@
             (REC.arr._lmLib ? ' \u00b7 ' + T('saved') : '');
         var total = Math.max(1, REC.endT);
         /* a step of playing backwards shows where it goes, not the rebuild running up to it */
-        var revJob = P.ff && P.ff.rev, cur = tAt(revJob ? /** @type {RsJob} */ ((P.ff) as RsJob).target : P.pos);
+        var revJob = P.ff && P.ff.rev, cur = tAt(revJob ? rsNeed(P.ff).target : P.pos);
         if (!(W.isDragging && W.isDragging())) {
             W.headEl.style.left = Math.min(100, cur / total * 100) + '%';
             W.time.textContent = (P.ff && !revJob ? T('seeking') + ' ' + Math.round((P.pos - P.ff.from) / Math.max(1, P.ff.target - P.ff.from) * 100) + '%' : fmtTime(cur) + ' / ' + fmtTime(REC.endT));
@@ -2627,12 +2633,12 @@
                 mk.appendChild(bar);
                 mk.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
                 mk.addEventListener('click', jump);
-                /** @type {RsWin} */ ((W) as RsWin).marks.appendChild(mk);
+                rsNeed(W).marks.appendChild(mk);
                 var chip = el('span', '', null, { 'class': 'lm-rs-chip', title: label });
                 chip.appendChild(el('b', 'color:' + k.c + ';', k.s));
                 chip.appendChild(document.createTextNode(markLabel(m) + ' \u00b7 ' + fmtTime(m.t)));
                 chip.addEventListener('click', jump);
-                /** @type {RsWin} */ ((W) as RsWin).chips.appendChild(chip);
+                rsNeed(W).chips.appendChild(chip);
             });
         }
     }
@@ -2666,7 +2672,7 @@
         /* recordings in memory that are not saved yet */
         W.mem.textContent = '';
         /* recKeys() gives only keys that have a recording */
-        var unsaved = recKeys().filter(function (k) { return !/** @type {RsRecording} */ ((recArr(k)) as RsRecording)._lmLib; });
+        var unsaved = recKeys().filter(function (k) { return !rsNeed(recArr(k))._lmLib; });
         if (unsaved.length) {
             W.mem.appendChild(el('div', 'margin:2px 0;', T('inMem'), { 'class': 'lm-rs-dim' }));
             var row = el('div', 'display:flex;', null, { 'class': 'lm-rs-scroll' });
@@ -2679,7 +2685,7 @@
         if (libState === 'error') { W.list.appendChild(el('div', 'padding:10px 8px;', T('noLib'))); return; }
         var list = sortRecords(searchRecords(libCache, W.q.value), W.sort.value);
         if (!list.length) { W.list.appendChild(el('div', 'padding:10px 8px;', libState === 'loading' ? '\u2026' : T('empty'), { 'class': 'lm-rs-dim' })); return; }
-        list.forEach(function (m) { /** @type {RsWin} */ ((W) as RsWin).list.appendChild(libItem(m)); });
+        list.forEach(function (m) { rsNeed(W).list.appendChild(libItem(m)); });
     }
     /** @param {RsRecord} m */
     function libItem(m: RsRecord) {

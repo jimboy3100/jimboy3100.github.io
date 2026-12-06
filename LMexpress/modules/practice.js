@@ -18,6 +18,13 @@
  * bests stay in this browser (localStorage 'lmPracticeCfg' / 'lmPracticeStore', validated). */
 (function () {
     'use strict';
+    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
+     * throws, as the cast did on its first use */
+    function prNeed(v) {
+        if (v == null)
+            throw new TypeError('practice: a needed value is not set');
+        return v;
+    }
     if (window._lmPracticeLoaded)
         return;
     window._lmPracticeLoaded = true;
@@ -44,7 +51,7 @@
     /** @param {() => void} fn */
     function L(fn) {
         if (!ctl)
-            ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ( /** @type {LmUi} */(window.LM && window.LM.ui).LocalizedControls)('lm-pr-b');
+            ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ (prNeed(window.LM && window.LM.ui).LocalizedControls)('lm-pr-b');
         ctl.register(fn);
     }
     /** @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text */
@@ -219,7 +226,7 @@
     function setRecording(off) {
         if (off) {
             /* start() calls it with true right after making the session */
-            /** @type {PrSession} */ (ses).rec = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
+            prNeed(ses).rec = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
             window.temporaryRecordedProtocol = null;
             window._lmRecLive = false;
         }
@@ -435,11 +442,11 @@
     }
     /* loop() calls it with a session whose world is over (w.result set) */
     function finished() {
-        var w = /** @type {PrSession} */ (ses).w, r = /** @type {PrResult} */ (w.result);
-        /** @type {PrSession} */ (ses).done = true;
-        var res = S.recordRun(loadStore(), /** @type {PrSession} */ (ses).key, r, w.samples, Date.now());
+        var w = prNeed(ses).w, r = /** @type {PrResult} */ (w.result);
+        prNeed(ses).done = true;
+        var res = S.recordRun(loadStore(), prNeed(ses).key, r, w.samples, Date.now());
         saveStore(res.store);
-        /** @type {PrSession} */ (ses).lastRun = { r: r, best: res.best, prev: res.prev };
+        prNeed(ses).lastRun = { r: r, best: res.best, prev: res.prev };
         if (res.best)
             toast('success', T('newBest') + ' ' + T('score') + ': ' + r.score);
         open();
@@ -459,8 +466,8 @@
     var ov = null, ovRaf = 0;
     function overlayOn() { if (!ovRaf)
         ovRaf = requestAnimationFrame(drawOverlay); }
-    function overlayClear() { if (ov) /** @type {CanvasRenderingContext2D} */
-        (ov.getContext('2d')).clearRect(0, 0, ov.width, ov.height); }
+    function overlayClear() { if (ov)
+        prNeed(ov.getContext('2d')).clearRect(0, 0, ov.width, ov.height); }
     /* leaving practice: the overlay canvas goes away (made again by the next session) */
     function overlayRemove() {
         if (ovRaf && typeof cancelAnimationFrame === 'function')
@@ -482,10 +489,10 @@
             return;
         }
         var ui = /** @type {LmUi} */ (window.LM && window.LM.ui);
-        ov = /** @type {NonNullable<LmUi['ensureOverlayCanvas']>} */ (ui.ensureOverlayCanvas)(game, ov, 'lm-pr-overlay');
+        ov = prNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-pr-overlay');
         var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
         var wpx = Math.round(r.width * dpr), hpx = Math.round(r.height * dpr);
-        var ctx = /** @type {NonNullable<LmUi['prepareOverlayCanvas']>} */ (ui.prepareOverlayCanvas)(ov, r, dpr);
+        var ctx = prNeed(ui.prepareOverlayCanvas)(ov, r, dpr);
         var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr, sc = (dr.scale || 1) * k;
         /** @param {number} x */
         var sx = function (x) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
@@ -573,12 +580,12 @@
     var H = null, hudTimer = 0;
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
     function el(tag, css, text, attrs) {
-        return /** @type {NonNullable<LmUi['el']>} */ ( /** @type {LmUi} */(window.LM && window.LM.ui).el)(tag, css, text, attrs);
+        return prNeed(prNeed(window.LM && window.LM.ui).el)(tag, css, text, attrs);
     }
     /** @param {PrLabel} label @param {PrLabel} title @param {(e: MouseEvent) => void} fn @param {string} [css] */
     function btn(label, title, fn, css) {
         if (!ctl)
-            ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ( /** @type {LmUi} */(window.LM && window.LM.ui).LocalizedControls)('lm-pr-b');
+            ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ (prNeed(window.LM && window.LM.ui).LocalizedControls)('lm-pr-b');
         return ctl.button(label, title, fn, css);
     }
     var styled = false;
@@ -638,9 +645,9 @@
         css();
         if (!H) {
             H = /** @type {PrHud} */ (el('div', '', null, { id: 'lm-pr-hud' }));
-            L(function () { /** @type {PrHud} */ (H).dir = window.LMi18n.dir(); });
+            L(function () { prNeed(H).dir = window.LMi18n.dir(); });
             H.style.setProperty('--lm-pr-a', 'var(--lm-hud-mc,' + accent() + ')');
-            /** @type {NonNullable<LmUi['shield']>} */ ( /** @type {LmUi} */(window.LM && window.LM.ui).shield)(H);
+            prNeed(prNeed(window.LM && window.LM.ui).shield)(H);
             var t = H.txt = el('div', '', null, { 'class': 'lm-pr-t' });
             H.l1 = el('b', 'color:var(--lm-pr-a);overflow:hidden;text-overflow:ellipsis;');
             H.l2 = el('span', 'font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;');
@@ -648,7 +655,7 @@
             t.appendChild(H.l2);
             H.appendChild(t);
             H.graph = el('canvas', 'width:120px;height:34px;flex:0 0 auto;', null, { width: '240', height: '68' });
-            L(function () { /** @type {PrHud} */ (H).graph.title = T('ghost'); });
+            L(function () { prNeed(H).graph.title = T('ghost'); });
             H.appendChild(H.graph);
             H.appendChild(btn('\u2699', K('settings'), function () { toggle(); }));
             H.appendChild(btn('\u21bb', K('restart'), function () { restart(); }));
@@ -780,9 +787,9 @@
         css();
         Wn = /** @type {PrWin} */ (el('div', '', null, { id: 'lm-pr', role: 'dialog' }));
         Wn.classList.add('lm-modal-container', 'lm-w');
-        L(function () { /** @type {PrWin} */ (Wn).setAttribute('aria-label', T('title')); /** @type {PrWin} */ /** @type {PrWin} */ (Wn).dir = window.LMi18n.dir(); });
+        L(function () { prNeed(Wn).setAttribute('aria-label', T('title')); prNeed(Wn).dir = window.LMi18n.dir(); });
         Wn.style.setProperty('--lm-pr-a', 'var(--lm-mc,' + accent() + ')');
-        /** @type {NonNullable<LmUi['shield']>} */ ( /** @type {LmUi} */(window.LM && window.LM.ui).shield)(Wn);
+        prNeed(prNeed(window.LM && window.LM.ui).shield)(Wn);
         /* the header stays left-to-right in Arabic too (close button on the right) */
         var head = el('div', 'display:flex;align-items:center;padding:var(--lm-w-hpad,4px 4px 4px 10px);gap:6px;flex:0 0 auto;', null, { 'class': 'lm-pr-head', dir: 'ltr' });
         var hb = el('b', 'color:var(--lm-pr-a);white-space:nowrap;flex:1 1 auto;text-transform:uppercase;letter-spacing:1px;');
@@ -816,7 +823,7 @@
         var lv = [1, 2, 3, 4].map(function (v) { return [v, 'lv' + v]; });
         var vd = [0, 1, 2, 3, 4].map(function (v) { return [v, 'vd' + v]; });
         /** @param {string} key @param {HTMLInputElement | HTMLSelectElement} node */
-        var add = function (key, node) { /** @type {PrWin} */ (Wn).inputs[key] = node; grid.appendChild(field(key, node)); };
+        var add = function (key, node) { prNeed(Wn).inputs[key] = node; grid.appendChild(field(key, node)); };
         add('splitMode', selInput('splitMode', S.SPLIT_MODES.map(function (m) { return [m, 'sm_' + m]; })));
         add('difficulty', selInput('difficulty', lv));
         ['startMass', 'oppMass', 'bots'].forEach(function (k) { add(k, numInput(k)); });
@@ -841,7 +848,7 @@
         act.appendChild(Wn.backB);
         right.appendChild(act);
         Wn.warn = el('div', 'color:#ffb020;margin:2px 0 4px;display:none;');
-        L(function () { /** @type {PrWin} */ (Wn).warn.textContent = T('leave'); });
+        L(function () { prNeed(Wn).warn.textContent = T('leave'); });
         right.appendChild(Wn.warn);
         /** @param {string} k */
         var h4 = function (k) { var h = el('h4'); L(function () { h.textContent = T(k); }); right.appendChild(h); };
@@ -888,7 +895,7 @@
         /** @type {string[]} */
         var uses = S.EXERCISES[c.exercise].uses.concat(['latency', 'seed']);
         Object.keys(Wn.inputs).forEach(function (k) {
-            var inp = /** @type {PrWin} */ (Wn).inputs[k];
+            var inp = prNeed(Wn).inputs[k];
             /** @type {HTMLElement} */ (inp.parentNode).style.display = uses.indexOf(k) !== -1 ? '' : 'none';
             if (document.activeElement !== inp)
                 inp.value = String(c[k]);
@@ -914,8 +921,8 @@
         st.hist.filter(function (h) { return h.k === key; }).slice(-5).reverse().forEach(function (h) {
             var d = el('div');
             d.appendChild(el('span', '', fmtDate(h.t)));
-            d.appendChild(el('b', '', h.s + (h.ok ? ' \u2713' : ''))); /** @type {PrWin} */
-            (Wn).hist.appendChild(d);
+            d.appendChild(el('b', '', h.s + (h.ok ? ' \u2713' : '')));
+            prNeed(Wn).hist.appendChild(d);
         });
     }
     /* Esc closes the window wherever the focus is (it opened the
@@ -932,12 +939,12 @@
     }
     function open() {
         build();
-        /** @type {PrWin} */ (Wn)._lmEsc = true;
+        prNeed(Wn)._lmEsc = true;
         window.addEventListener('keydown', onEsc, true);
         /* the arena waits while its settings are open (phones: the window covers the game) */
         if (ses)
             ses.paused = true;
-        /** @type {PrWin} */ (Wn).style.display = 'flex';
+        prNeed(Wn).style.display = 'flex';
         ui();
         hudTick();
     }
