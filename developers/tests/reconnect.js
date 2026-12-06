@@ -1585,7 +1585,11 @@ pending.push((async () => {
         const disconnectSrc = sourceAst.symbols(pdSrc, 'proto-account.js').members('_lmProtoDisconnect');
         const discMsgSrc = sourceAst.symbols(pdSrc, 'proto-account.js').members('disconnectMessage');
         function makePd(h) {
-            const code = 'return { handle20(r) { switch (20) {\n' + case20Body + '\n} }, ' + disconnectSrc + ', ' + discMsgSrc + ' };';
+            /* disconnectMessage's toast goes out as the uiNotice hook (proto-economy.js _lmUiNotice, EV-8) that
+             * core/ui/match-results.js shows with toastr[kind](message): here both as one call
+             * (nativeproto.js runs the real hook and subscriber) */
+            const notice = '_lmUiNotice(kind, message) { toastr[kind](message); }';
+            const code = 'return { handle20(r) { switch (20) {\n' + case20Body + '\n} }, ' + disconnectSrc + ', ' + discMsgSrc + ', ' + notice + ' };';
             return new Function('window', 'LM', 'toastr', 'Premadeletter123', 'lmT', 'Date', 'console', code)(h.s, h.s.legendmod, h.s.toastr, 'Server', (k, args) => k + (args ? ':' + args.join(',') : ''), h.s.Date, h.s.console);
         }
         /* 19a: Authenticated: 1st packet-20 + onDisconnect + 2nd packet-20 + onDisconnect -> 1 actionable toast with realmAuth */

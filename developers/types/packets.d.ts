@@ -249,6 +249,9 @@ interface LmConnection {
     _lmAccountResponseContext(): () => boolean;
     _lmRefreshPurchaseUi(withSkins: boolean, withDeals?: boolean): void;
     _lmShopHookLater(name: 'shopSkinsChanged' | 'shopDealsChanged', delay: number): void;
+    /* a toast and a DOM event of the page, as the uiNotice / uiDocEvent hooks (EV-8, proto-economy.js) */
+    _lmUiNotice(kind: LmToastType, message: string, title?: string, options?: object): void;
+    _lmUiDocEvent(name: LmUiDocEventName, detail: unknown): void;
     _lmProtoIapResponse(iap: LmProtoFields | null | undefined): void;
     _lmProtoWalletUpdate(wu: LmProtoFields | null | undefined): void;
     _lmProtoPurchaseWallet(pwu: LmProtoFields | null | undefined): void;

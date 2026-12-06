@@ -114,10 +114,7 @@
                 if (brp && this === window.legendmod) {
                     LM.battleRoyalePhase = brp;
                     console.log("[LM] Battle Royale Arena Phase updated:", brp);
-                    try {
-                        document.dispatchEvent(new CustomEvent('battleRoyalePhaseUpdate', { detail: brp }));
-                    }
-                    catch (e) { }
+                    this._lmUiDocEvent('battleRoyalePhaseUpdate', brp);
                 }
             }
             catch (brpErr) {

@@ -119,7 +119,29 @@ interface LmHookMap {
      * _lmElTeamsBoard (packet-dispatcher.js), the teams biggest first; app/app-hud.js lists them in
      * the Leaderboard box */
     elTeamsBoard: readonly LmElTeamsRow[];
+    /* the page's side of the protobuf responses (event-driven EV-8, ARCH-A7): world/proto-*.js do not
+     * touch the page, they announce it (LmConnection _lmUiNotice / _lmUiDocEvent, proto-economy.js) and
+     * core/ui/match-results.js follows, at once. uiNotice: a toast, toastr[kind](message, title,
+     * options) (nothing while toastr is absent) */
+    uiNotice: LmUiNotice;
+    /* uiDocEvent: a DOM event of the page's contract, dispatched on document as before
+     * (new CustomEvent(name, { detail })) for its current listeners (modules/leagues, potions, party ...) */
+    uiDocEvent: { readonly name: LmUiDocEventName; readonly detail: unknown };
+    /* accountChanged: a login (11) set the agar.io UID (uid: '' when the login carries none); the profile
+     * tab's UID field (#UserProfileUUID1) shows it */
+    accountChanged: { readonly uid: string };
 }
+/* a uiNotice hook: the toastr kind, its HTML message (escaped by the sender) and toastr's own title and
+ * options when the sender gives them */
+interface LmUiNotice {
+    kind: LmToastType;
+    message: string;
+    title?: string;
+    options?: object;
+}
+/* the DOM events the protobuf responses dispatch on document (uiDocEvent) */
+type LmUiDocEventName = 'noProperResponse' | 'userRewardsActivated' | 'lm-potion-reward' | 'lm-potions-updated' |
+    'friendListUpdate' | 'leaguesInfoUpdate' | 'leaguesPassUpdate' | 'partyMembershipUpdate' | 'battleRoyalePhaseUpdate';
 /* what lmSetFreeSpectate writes: the main connection (LmConnection) or a spect.js unit (Spect); the
  * flag is readonly to every other reader (a freeSpectateChange listener too) */
 type LmFreeSpectateConn = { readonly isFreeSpectate?: boolean | undefined };

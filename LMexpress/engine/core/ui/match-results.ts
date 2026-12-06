@@ -598,5 +598,25 @@
             }, goUnits ? 3000 : 12000);
         }
     });
+    /* The page's side of the protobuf responses (event-driven EV-8, ARCH-A7): world/proto-*.js do not
+     * touch the page, they announce it on _lmHooks (LmHookMap) and the page follows here, at once:
+     * uiNotice shows a toast, uiDocEvent dispatches the DOM event its listeners have always taken,
+     * accountChanged shows the login's agar.io UID in the profile tab. */
+    var uiHooks = window._lmHooks;
+    if (uiHooks) {
+        uiHooks.on('uiNotice', function (n) {
+            if (!window.toastr) return;
+            /** @type {LmToastr} */
+            var t: LmToastr = toastr;
+            t[n.kind](n.message, n.title, n.options);
+        });
+        uiHooks.on('uiDocEvent', function (e) {
+            document.dispatchEvent(new CustomEvent(e.name, { detail: e.detail }));
+        });
+        uiHooks.on('accountChanged', function (a) {
+            var uidInput = document.getElementById('UserProfileUUID1');
+            if (uidInput && 'value' in uidInput) uidInput.value = a.uid;
+        });
+    }
     window._lmCore_match_results = true;
 })();

@@ -211,34 +211,34 @@
         disconnectMessage(type) {
             switch (type) {
                 case 1:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.incompatible')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.incompatible')]));
                     break;
                 case 2:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.packet')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.packet')]));
                     break;
                 case 3:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.elsewhere')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.elsewhere')]));
                     break;
                 case 4:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.offline')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.offline')]));
                     break;
                 case 5:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.banned')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.banned')]));
                     break;
                 case 6:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.ping')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.ping')]));
                     break;
                 case 7:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.gameType')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.gameType')]));
                     break;
                 case 8:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.tooMany')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.tooMany')]));
                     break;
                 case 9:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realm')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realm')]));
                     break;
                 case 10:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.deleted')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.deleted')]));
                     break;
                 case 11:
                     /* AUTH-R02: when master owns realm-11 recovery, let master._lmShowRealmStopToast
@@ -254,25 +254,25 @@
                         (!LM.serverType || LM.serverType === 'agario')) {
                         break;
                     }
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realmAuth')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realmAuth')]));
                     break;
                 case 12:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.badRequest')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.badRequest')]));
                     break;
                 case 13:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.reset')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.reset')]));
                     break;
                 case 14:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.invalidToken')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.invalidToken')]));
                     break;
                 case 15:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.expiredToken')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.expiredToken')]));
                     break;
                 case 16:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.stateTransfer')]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.stateTransfer')]));
                     break;
                 default:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.unknown', [type])]));
+                    this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.unknown', [type])]));
             }
         },
         /* #80 C4: stale-connection/epoch guard shared by async compressed protobuf inflation */
@@ -332,9 +332,7 @@
                  * leagues request). Like the official LeaguesModel, any 22 while a
                  * leagues request is pending answers that request with "no data". */
                 var nprLeagueType = window._lmTakePendingLeagueRequest();
-                document.dispatchEvent(new CustomEvent('noProperResponse', {
-                    detail: { forType: nprFor, leagueRequestType: nprLeagueType }
-                }));
+                this._lmUiDocEvent('noProperResponse', { forType: nprFor, leagueRequestType: nprLeagueType });
             }
             catch (nprErr) { }
         },
@@ -407,7 +405,7 @@
                         });
                     }
                     else {
-                        toastr.info(_lmG2Tag('stats') + lmT('game2.statsLine', [(st.level || 1), stMass.toLocaleString(), (st.userStats.highestMass || 0)]));
+                        this._lmUiNotice('info', _lmG2Tag('stats') + lmT('game2.statsLine', [(st.level || 1), stMass.toLocaleString(), (st.userStats.highestMass || 0)]));
                     }
                 }
             }
@@ -427,10 +425,7 @@
                     /* this.user is created by the login response; do not let an early push skip the event */
                     if (this.user)
                         this.user.friendList = friendArr;
-                    try {
-                        document.dispatchEvent(new CustomEvent('friendListUpdate', { detail: { friends: friendArr, totalOnline: totalOnline } }));
-                    }
-                    catch (e) { }
+                    this._lmUiDocEvent('friendListUpdate', { friends: friendArr, totalOnline: totalOnline });
                 }
             }
             catch (fluErr) {
@@ -484,10 +479,7 @@
                     });
                     // Preserve the existing UI event contract without synthesizing leagueEntries.
                     lr.isLastWeek = isLastWeek;
-                    try {
-                        document.dispatchEvent(new CustomEvent('leaguesInfoUpdate', { detail: lr }));
-                    }
-                    catch (e) { }
+                    this._lmUiDocEvent('leaguesInfoUpdate', lr);
                 }
             }
             catch (lrErr) {
@@ -503,7 +495,7 @@
                     window.lastLeaguesPassUpdate = lpu;
                     /* Official User_leagues_pass_update: leagueType, playerThatPassed,
                      * playerThatWasPassed (no position field). Either one can be this
-                     * account: word the toast from our side. Names are escaped for toastr. */
+                     * account: word the toast from our side. Names are escaped (the toast is HTML). */
                     var passedBy = lpu.playerThatPassed;
                     var passedWho = lpu.playerThatWasPassed;
                     /* Compare ids without a "provider$" prefix (login userId is "google$<id>"). */
@@ -521,15 +513,15 @@
                     var lpuSay = function (key, en, name) { return _lmTH(key + lpuType, en).replace('{name}', function () { return name; }); };
                     if (isMe(passedBy) && passedWho && passedWho.displayName) {
                         if (lpuType)
-                            toastr.info(_lmG2Tag('league') + lpuSay('leaguePassMe', '', application.escapeHTML(String(passedWho.displayName))));
+                            this._lmUiNotice('info', _lmG2Tag('league') + lpuSay('leaguePassMe', '', application.escapeHTML(String(passedWho.displayName))));
                         else
-                            toastr.info(_lmG2Tag('league') + lmT('game2.leaguePassMe', [application.escapeHTML(String(passedWho.displayName))]));
+                            this._lmUiNotice('info', _lmG2Tag('league') + lmT('game2.leaguePassMe', [application.escapeHTML(String(passedWho.displayName))]));
                     }
                     else if (passedBy && passedBy.displayName && !isMe(passedBy)) {
                         if (lpuType)
-                            toastr.info(_lmG2Tag('league') + lpuSay('leaguePassYou', '', application.escapeHTML(String(passedBy.displayName))));
+                            this._lmUiNotice('info', _lmG2Tag('league') + lpuSay('leaguePassYou', '', application.escapeHTML(String(passedBy.displayName))));
                         else
-                            toastr.info(_lmG2Tag('league') + lmT('game2.leaguePassYou', [application.escapeHTML(String(passedBy.displayName))]));
+                            this._lmUiNotice('info', _lmG2Tag('league') + lmT('game2.leaguePassYou', [application.escapeHTML(String(passedBy.displayName))]));
                     }
                     /* Our rank, when the server filled it in on our entry. */
                     var myEntry = isMe(passedBy) ? passedBy : (isMe(passedWho) ? passedWho : null);
@@ -537,10 +529,7 @@
                         this.user.leaguePosition = Number(myEntry.rank);
                         console.log("[LM] New league position: " + this.user.leaguePosition);
                     }
-                    try {
-                        document.dispatchEvent(new CustomEvent('leaguesPassUpdate', { detail: lpu }));
-                    }
-                    catch (e) { }
+                    this._lmUiDocEvent('leaguesPassUpdate', lpu);
                 }
             }
             catch (lpuErr) {
@@ -555,16 +544,13 @@
             try {
                 if (pmu) {
                     console.log("[LM] Party membership update:", pmu);
-                    try {
-                        document.dispatchEvent(new CustomEvent('partyMembershipUpdate', { detail: pmu }));
-                    }
-                    catch (e) { }
+                    this._lmUiDocEvent('partyMembershipUpdate', pmu);
                     var pmuCode = pmu.code ? String(pmu.code).trim() : '';
-                    if (Number(pmu.updateType) === 3 && pmuCode && window.toastr &&
+                    if (Number(pmu.updateType) === 3 && pmuCode &&
                         typeof window.joinAgarPartyToken === 'function') {
                         var pmuName = (pmu.member && pmu.member.displayName) ? String(pmu.member.displayName) : lmT('game2.aFriend');
-                        /* another player's name: escape before toastr HTML */
-                        toastr.info(_lmG2Tag('party') + lmT('game2.partyInvite', [application.escapeHTML(pmuName)]), '', {
+                        /* another player's name: escape it, the toast is HTML */
+                        this._lmUiNotice('info', _lmG2Tag('party') + lmT('game2.partyInvite', [application.escapeHTML(pmuName)]), '', {
                             timeOut: 15000,
                             extendedTimeOut: 5000,
                             /* bind this invite's code: pmuCode is reused by the next 145 */
@@ -810,7 +796,8 @@
                         ? encodeURIComponent(String(u.tokens.xsolla)) : '';
                     window.agarioUID = _uid;
                     window.agarioEncodedUID = _xsolla;
-                    $("#UserProfileUUID1").val(_uid);
+                    if (window._lmHooks)
+                        window._lmHooks.emit('accountChanged', { uid: _uid }); /* the profile tab (ui/match-results.js) */
                 }
             }
             catch (e) {

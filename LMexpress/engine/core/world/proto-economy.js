@@ -46,18 +46,38 @@
             if (hooks && hooks.has(name))
                 setTimeout(function () { hooks.emit(name, undefined); }, delay);
         },
+        /* The page follows these responses through hooks (event-driven EV-8, ARCH-A7): a toast is the
+         * uiNotice hook, a DOM event of the page's contract the uiDocEvent hook; core/ui/match-results.js
+         * shows the toast (toastr) and dispatches the event on document, synchronously, in emit order. */
+        _lmUiNotice(kind, message, title, options) {
+            var hooks = window._lmHooks;
+            if (!hooks)
+                return;
+            /** @type {LmUiNotice} */
+            var notice = { kind: kind, message: message };
+            if (title !== undefined)
+                notice.title = title;
+            if (options)
+                notice.options = options;
+            hooks.emit('uiNotice', notice);
+        },
+        _lmUiDocEvent(name, detail) {
+            var hooks = window._lmHooks;
+            if (hooks)
+                hooks.emit('uiDocEvent', { name: name, detail: detail });
+        },
         _lmProtoIapResponse(iap) {
             try {
                 if (iap) {
                     console.log("[LM] IAP Response — result: " + iap.result + ", txn: " + iap.transactionId);
                     if (iap.result === 1) {
-                        toastr.success(_lmG2Tag('server') + lmT('game2.iapOk') + ' &#x2714;');
+                        this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.iapOk') + ' &#x2714;');
                         if (iap.productUpdates && iap.productUpdates.length)
                             this.updateProducts(iap.productUpdates);
                         this._lmRefreshPurchaseUi(true);
                     }
                     else {
-                        toastr.error(_lmG2Tag('server') + lmT('game2.iapFailed', [iap.result]));
+                        this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.iapFailed', [iap.result]));
                     }
                 }
             }
@@ -100,7 +120,7 @@
                     var obResult = ob.result || 0;
                     console.log("[LM] Offer Bundle Response — result: " + obResult);
                     if (obResult === 1) {
-                        toastr.success(_lmG2Tag('server') + lmT('game2.bundleOk') + ' &#x2714;');
+                        this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.bundleOk') + ' &#x2714;');
                         if (ob.productUpdates && ob.productUpdates.length)
                             this.updateProducts(ob.productUpdates);
                         try {
@@ -110,13 +130,13 @@
                         this._lmRefreshPurchaseUi(true);
                     }
                     else if (obResult === 2) {
-                        toastr.error(_lmG2Tag('server') + lmT('game2.bundleInactive'));
+                        this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.bundleInactive'));
                     }
                     else if (obResult === 3) {
-                        toastr.error(_lmG2Tag('server') + lmT('game2.bundlePreconditions'));
+                        this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.bundlePreconditions'));
                     }
                     else {
-                        toastr.warning(_lmG2Tag('server') + lmT('game2.bundleCode', [obResult]));
+                        this._lmUiNotice('warning', _lmG2Tag('server') + lmT('game2.bundleCode', [obResult]));
                     }
                 }
                 else {
@@ -135,7 +155,7 @@
                     // productUpdates is singular in this response (not repeated)
                     var puArr = Array.isArray(cg.productUpdates) ? cg.productUpdates : [cg.productUpdates];
                     this.updateProducts(puArr);
-                    toastr.success(_lmG2Tag('server') + lmT('game2.giftClaimed') + ' &#x2714;');
+                    this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.giftClaimed') + ' &#x2714;');
                 }
             }
             catch (cgErr) {
@@ -147,7 +167,7 @@
             // Consume gift requests response (echo-back confirmation)
             try {
                 console.log("[LM] Consume Gift Requests confirmed", cgr);
-                toastr.info(_lmG2Tag('server') + lmT('game2.giftConsumed'));
+                this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.giftConsumed'));
             }
             catch (cgrErr) {
                 console.warn("[LM] Error parsing consume requests:", cgrErr);
@@ -158,7 +178,7 @@
             // Request gifts response (echo-back confirmation)
             try {
                 console.log("[LM] Request Gifts confirmed", rgr);
-                toastr.info(_lmG2Tag('server') + lmT('game2.giftSent'));
+                this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.giftSent'));
             }
             catch (rgrErr) {
                 console.warn("[LM] Error parsing request gifts:", rgrErr);
@@ -173,7 +193,7 @@
                     if (fbr.productUpdates) {
                         var puArr = Array.isArray(fbr.productUpdates) ? fbr.productUpdates : [fbr.productUpdates];
                         this.updateProducts(puArr);
-                        toastr.success(_lmG2Tag('server') + lmT('game2.inviteReward') + ' &#x1F381;');
+                        this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.inviteReward') + ' &#x1F381;');
                     }
                 }
             }
@@ -199,9 +219,9 @@
                         console.log('[LM] Timed event reward claimed!');
                     }
                     /* the claim was silent for the player (console only) */
-                    if (te.productUpdates && te.productUpdates.length && window.toastr) {
+                    if (te.productUpdates && te.productUpdates.length) {
                         var _lmNext = te.userTimedEvent ? Math.floor((te.userTimedEvent.nextAvailableInSeconds || 0) / 60) : 0;
-                        toastr.success(_lmG2Tag('reward') + _lmTH('rewardCollected', '') + (_lmNext > 0 ? ' ' + _lmTH('nextInMin', '').replace('{0}', _lmNext) : ''));
+                        this._lmUiNotice('success', _lmG2Tag('reward') + _lmTH('rewardCollected', '') + (_lmNext > 0 ? ' ' + _lmTH('nextInMin', '').replace('{0}', _lmNext) : ''));
                     }
                     this._lmRefreshPurchaseUi(true);
                 }
@@ -223,7 +243,7 @@
                     var newBoostSecs = newBoost ? (Number(newBoost.expiresInSeconds) || 0) : 0;
                     if (!newBoost || !newBoost.productId || newBoostSecs <= 0) {
                         /* Official handleUserBoostUpdate: no product or no time left = useProductFailed. */
-                        toastr.error(_lmG2Tag('server') + lmT('game2.boostFailed'));
+                        this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.boostFailed'));
                     }
                     else {
                         /* Official client keeps the other active boosts and only replaces the one
@@ -247,7 +267,7 @@
                         mergedBoosts.push(newBoost);
                         this.displayActiveBoosts(mergedBoosts);
                         var expMins = Math.floor(newBoostSecs / 60);
-                        toastr.success(_lmG2Tag('server') + _lmTH('boostActivated', '') + ' &#x1F680; ' + _lmTH('expiresInMin', '').replace('{0}', expMins));
+                        this._lmUiNotice('success', _lmG2Tag('server') + _lmTH('boostActivated', '') + ' &#x1F680; ' + _lmTH('expiresInMin', '').replace('{0}', expMins));
                     }
                     this._lmRefreshPurchaseUi(false);
                 }
@@ -322,10 +342,7 @@
                     if (urr.userTimedEvents && urr.userTimedEvents.length) {
                         this.updateEvents(urr.userTimedEvents);
                     }
-                    try {
-                        document.dispatchEvent(new CustomEvent('userRewardsActivated', { detail: urr }));
-                    }
-                    catch (e) { }
+                    this._lmUiDocEvent('userRewardsActivated', urr);
                 }
             }
             catch (urrErr) {
@@ -360,24 +377,17 @@
                             }
                         }
                         if (opprRewards.length) {
-                            try {
-                                document.dispatchEvent(new CustomEvent('lm-potion-reward', {
-                                    detail: { rewards: opprRewards }
-                                }));
-                            }
-                            catch (opprEvtErr) {
-                                toastr.success(_lmG2Tag('server') + _lmTH('potionOpened', '') + ' &#x1F9EA;');
-                            }
+                            this._lmUiDocEvent('lm-potion-reward', { rewards: opprRewards });
                         }
                         else {
-                            toastr.success(_lmG2Tag('server') + _lmTH('potionOpened', '') + ' &#x1F9EA;');
+                            this._lmUiNotice('success', _lmG2Tag('server') + _lmTH('potionOpened', '') + ' &#x1F9EA;');
                         }
                     }
                     else if (opprResult === 2) {
-                        toastr.error(_lmG2Tag('server') + lmT('game2.potionNoFunds'));
+                        this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.potionNoFunds'));
                     }
                     else {
-                        toastr.warning(_lmG2Tag('server') + lmT('game2.potionCode', [opprResult]));
+                        this._lmUiNotice('warning', _lmG2Tag('server') + lmT('game2.potionCode', [opprResult]));
                     }
                 }
             }
@@ -396,8 +406,7 @@
                         this.updatePotions(u.userPotions);
                         if (typeof window._lmSyncOfficialPotionSlots === 'function')
                             window._lmSyncOfficialPotionSlots(u.userPotions);
-                        if (window.toastr)
-                            toastr.success(_lmG2Tag('potion') + _lmTH('brewingStarted', '') + ' \u2615');
+                        this._lmUiNotice('success', _lmG2Tag('potion') + _lmTH('brewingStarted', '') + ' \u2615');
                         /* Official onStartBrewing: activate the potionSkipBrew timed event
                          * once the brew is running (skip-brew price timer). */
                         if (window.application && typeof window.application.activateTimedEvent === 'function') {
@@ -406,13 +415,11 @@
                     }
                     else if (brewResult === 3) {
                         /* Already brewing another slot */
-                        if (window.toastr)
-                            toastr.warning(_lmG2Tag('potion') + lmT('game2.potionBusy'));
+                        this._lmUiNotice('warning', _lmG2Tag('potion') + lmT('game2.potionBusy'));
                     }
                     else if (brewResult === 2) {
                         /* Not collected / unavailable */
-                        if (window.toastr)
-                            toastr.warning(_lmG2Tag('potion') + lmT('game2.potionNotBrewable'));
+                        this._lmUiNotice('warning', _lmG2Tag('potion') + lmT('game2.potionNotBrewable'));
                     }
                     else if (u.userPotions && u.userPotions.length) {
                         /* Unknown result but has potions — update anyway */
@@ -438,11 +445,9 @@
                     var openResult = Number(u.result) || 0;
                     if (openResult !== 1) {
                         window._userInitiatedPotionOpen = false;
-                        if (window.toastr) {
-                            toastr.warning(openResult === 2
-                                ? _lmG2Tag('potion') + lmT('game2.potionNotReady')
-                                : _lmG2Tag('potion') + lmT('game2.potionCode', [openResult]));
-                        }
+                        this._lmUiNotice('warning', openResult === 2
+                            ? _lmG2Tag('potion') + lmT('game2.potionNotReady')
+                            : _lmG2Tag('potion') + lmT('game2.potionCode', [openResult]));
                         /* An expired brew is promoted to 3 locally (the server sends no
                          * status change); receive delay or rounding can leave it brewing on
                          * the server. Put that slot back to brewing for a short, growing
@@ -478,12 +483,7 @@
                         catch (notReadyErr) {
                             console.warn('[LM] Potion not-ready revert failed:', notReadyErr);
                         }
-                        try {
-                            document.dispatchEvent(new CustomEvent('lm-potions-updated', {
-                                detail: (this.user && this.user.potionsStatus) || {}
-                            }));
-                        }
-                        catch (openFailEvtErr) { }
+                        this._lmUiDocEvent('lm-potions-updated', (this.user && this.user.potionsStatus) || {});
                         return;
                     }
                     /* The response carries the full slot list: an empty list means
@@ -515,9 +515,7 @@
                                     }
                                 }
                             }
-                            document.dispatchEvent(new CustomEvent('lm-potion-reward', {
-                                detail: { rewards: rewardItems }
-                            }));
+                            this._lmUiDocEvent('lm-potion-reward', { rewards: rewardItems });
                         }
                         catch (rewardEvtErr) {
                             console.warn('[LM] Potion reward event error:', rewardEvtErr);
@@ -538,11 +536,11 @@
                 var prev = (this.user && this.user.actionCounters) || {};
                 if (u) {
                     if (typeof u.potionsObtained === 'number' && u.potionsObtained > (prev.potionsObtained || 0))
-                        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.newPotion'));
+                        this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.newPotion'));
                     if (typeof u.questsCompleted === 'number' && u.questsCompleted > (prev.questsCompleted || 0))
-                        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));
+                        this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));
                     if (typeof u.skinsCreated === 'number' && u.skinsCreated > (prev.skinsCreated || 0))
-                        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.skinCreatedShort'));
+                        this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.skinCreatedShort'));
                     this.user.actionCounters = u;
                     if (this.user.info)
                         this.user.info.actionCounters = u;
@@ -562,17 +560,17 @@
                     var rlrResult = Number(rlr.result) || 0;
                     console.log("[LM] Reward Link Response received, result: " + rlrResult);
                     if (rlrResult === 2) {
-                        toastr.error(_lmG2Tag('server') + lmT('game2.rewardLinkClaimed'));
+                        this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.rewardLinkClaimed'));
                     }
                     else if (rlrResult === 3) {
-                        toastr.error(_lmG2Tag('server') + lmT('game2.rewardLinkExpired'));
+                        this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.rewardLinkExpired'));
                     }
                     else if (rlrResult !== 1) {
-                        toastr.warning(_lmG2Tag('server') + lmT('game2.rewardLinkCode', [rlrResult]));
+                        this._lmUiNotice('warning', _lmG2Tag('server') + lmT('game2.rewardLinkCode', [rlrResult]));
                     }
                     else if (rlr.productUpdates && rlr.productUpdates.length) {
                         this.updateProducts(rlr.productUpdates);
-                        toastr.success(_lmG2Tag('server') + lmT('game2.rewardLinkOk', [rlr.productUpdates.length]));
+                        this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.rewardLinkOk', [rlr.productUpdates.length]));
                         try {
                             this.createSkinsHTML();
                         }
@@ -580,7 +578,7 @@
                         this._lmRefreshPurchaseUi(true);
                     }
                     else {
-                        toastr.info(_lmG2Tag('server') + lmT('game2.rewardLinkEmpty'));
+                        this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.rewardLinkEmpty'));
                     }
                 }
             }
@@ -595,11 +593,11 @@
                 if (vatr && vatr.token) {
                     window.videoAdRewardToken = vatr.token;
                     console.log("[LM] Video Ad Reward Token received: " + vatr.token.substring(0, 20) + "...");
-                    toastr.success(_lmG2Tag('server') + lmT('game2.adTokenOk') + ' &#x1F4FA;');
+                    this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.adTokenOk') + ' &#x1F4FA;');
                 }
                 else {
                     console.log("[LM] Video Ad Token Response — no token in payload");
-                    toastr.info(_lmG2Tag('server') + lmT('game2.adTokenEmpty'));
+                    this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.adTokenEmpty'));
                 }
                 // Reset ad reward button UI
                 var arBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('adRewardBtn'));

@@ -43,7 +43,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Map borders | `core/world/map-bounds.ts` | 7 | 7 | mapborder.js, lib/senpa-world.js, teamscale.js |
 | World flush | `core/world/world-session.ts` | 4 | 10 | mbdeath.js, mainflush.js, mergetimer.js |
 | Leaderboard | `core/world/leaderboard.ts` | 3 | 3 | lbbots.js, packets.js, teamskins.js |
-| Account and economy packets | `core/world/economy-handlers.ts`, `core/ui/match-results.ts` | 4 | 4 | claimremind.js, helperowners.js, nativeproto.js |
+| Account and economy packets | `core/world/economy-handlers.ts`, `core/ui/match-results.ts` | 4 | 4 | nativeproto.js, claimremind.js, helperowners.js |
 | Keyboard bindings | `hotkeysCommand.ts`, `core/input/hotkeys-setup.ts`, `core/input/input-handlers.ts` | 6 | 8 | deadhotkeys.js, hudhide.js, lib/source-paths.js |
 | Settings values | `core/settings/map-settings.ts` | 4 | 88 | settings.js, importlive.js, weightcamera.js |
 | Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-pixi-skin-gpu.ts`, `core/render/render-pixi-text.ts` | 8 | 24 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
@@ -309,7 +309,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #36, LMexpress.html #36; timers: none
   - `lmSetFreeSpectate`: defined here; callers 5: engine/core/app/app-play-controls.ts, engine/core/world/world-session.ts, engine/core/world/ws-actions.ts, engine/core/world/ws-client.ts, engine/spect.ts
 - state named by the invariants:
-  - `_lmHooks`: written in engine/core/boot/lib-guard.ts; read in 13 other files
+  - `_lmHooks`: written in engine/core/boot/lib-guard.ts; read in 14 other files
 - tests: cellparsers.js, clickfollow.js, fullmaplifecycle.js, ingamespect.js, lib/senpa-world.js, lib/source-paths.js, mergetimer.js, phoneextras.js
 
 ## Map borders
@@ -352,11 +352,11 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `updateEvents`: defined here; callers 2: engine/core/world/proto-account.ts, engine/core/world/proto-economy.ts
   - `freeCoinTimeLeft`: defined here; callers 1: modules/economy/economy-helpers.ts
 - `LMexpress/engine/core/ui/match-results.ts`
-  - order: play.html #138, LMexpress.html #138; timers: setTimeout 4, addEventListener 6
+  - order: play.html #138, LMexpress.html #138; timers: setTimeout 4, addEventListener 6, jQuery .on 3
   - `showSessionStats`: defined here; callers 1: engine/core/world/proto-arena.ts
 - prose, not checked: `core/economy/potions.js`, `boosts.js`, `quests.js`
 - prose, not checked: `core/account/user-settings.js`, `user-info.js`
-- tests: claimremind.js, helperowners.js, nativeproto.js, potionquest.js, mbdeath.js, probes/deathrecap.js
+- tests: nativeproto.js, claimremind.js, helperowners.js, potionquest.js, reconnect.js, mbdeath.js, probes/deathrecap.js
 
 ## Keyboard bindings
 

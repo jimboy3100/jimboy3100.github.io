@@ -27,11 +27,11 @@
                         localStorage.removeItem('equippedSkinId');
                         localStorage.removeItem('equippedSkinImage');
                     }
-                    toastr.info(_lmG2Tag('server') + lmT('game2.skinDeleted') + (deletedId ? ' (' + deletedId.substring(0, 20) + '...)' : ''));
+                    this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.skinDeleted') + (deletedId ? ' (' + deletedId.substring(0, 20) + '...)' : ''));
                 }
                 else {
                     console.log("[LM] Skin Delete — opcode 152 received (no response data)");
-                    toastr.info(_lmG2Tag('server') + lmT('game2.skinDeleted'));
+                    this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.skinDeleted'));
                 }
                 try {
                     this.createSkinsHTML();
@@ -82,7 +82,7 @@
                 });
                 if (!Number.isFinite(spResult)) {
                     console.error("[LM] Soft-purchase response has no valid result code:", sp);
-                    toastr.error(_lmG2Tag('server') + lmT('game2.invalidPurchase'));
+                    this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.invalidPurchase'));
                     return;
                 }
                 /*
@@ -125,7 +125,7 @@
                         }
                     }
                     if (!handledSuccess) {
-                        toastr.success(_lmG2Tag('server') + lmT('game2.purchaseOk') + ' &#x2714; ' +
+                        this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.purchaseOk') + ' &#x2714; ' +
                             _lmG1e(spId.replace(/* server text: escaped */ /^com\.miniclip\.agar\.io\./i, "")));
                     }
                     try {
@@ -159,13 +159,13 @@
                     }
                     if (!handledFailure) {
                         if (spResult === 2) {
-                            toastr.error(_lmG2Tag('server') + lmT('game2.purchaseNoFunds'));
+                            this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.purchaseNoFunds'));
                         }
                         else if (spResult === 3) {
-                            toastr.error(_lmG2Tag('server') + lmT('game2.purchaseUnavailable'));
+                            this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.purchaseUnavailable'));
                         }
                         else {
-                            toastr.warning(_lmG2Tag('server') + lmT('game2.purchaseCode') + ' ' +
+                            this._lmUiNotice('warning', _lmG2Tag('server') + lmT('game2.purchaseCode') + ' ' +
                                 spResult);
                         }
                     }
@@ -232,7 +232,7 @@
                                 window
                                     ._lmFinishSkinUploadUi(false, lmT('game2.skinNoId'));
                             }
-                            toastr.error(_lmG2Tag('server') + lmT('game2.skinNotPublished'));
+                            this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.skinNotPublished'));
                             return;
                         }
                         if (skinProducts.length && typeof this.updateProducts === 'function') {
@@ -286,7 +286,7 @@
                             window
                                 ._lmFinishSkinUploadUi(true, lmT('game2.skinCreated'));
                         }
-                        toastr.success(_lmG2Tag('server') + lmT('game2.skinRegistered') + ' ' +
+                        this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.skinRegistered') + ' ' +
                             createdSkinId);
                         try {
                             this.createSkinsHTML();
@@ -302,19 +302,19 @@
                         if (skinResult === 2) {
                             uploadErrorMessage =
                                 lmT('game2.insufficientFunds');
-                            toastr.error(_lmG2Tag('server') + lmT('game2.skinNoFunds'));
+                            this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.skinNoFunds'));
                         }
                         else if (skinResult === 3) {
                             uploadErrorMessage =
                                 lmT('game2.txError');
-                            toastr.error(_lmG2Tag('server') + lmT('game2.txErrorRetry'));
+                            this._lmUiNotice('error', _lmG2Tag('server') + lmT('game2.txErrorRetry'));
                         }
                         else {
                             uploadErrorMessage =
                                 lmT('game2.resultCode') + ' ' +
                                     skinResult +
                                     ".";
-                            toastr.warning(_lmG2Tag('server') + lmT('game2.skinCode') + ' ' +
+                            this._lmUiNotice('warning', _lmG2Tag('server') + lmT('game2.skinCode') + ' ' +
                                 skinResult);
                         }
                         if (typeof window

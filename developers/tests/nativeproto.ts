@@ -74,6 +74,16 @@ const readPdFamily = (): string => PD_FAMILY.map((f) => fs.readFileSync(path.joi
 const pdSrc = readPdFamily();
 /* #80 C4: case 66 / 68 call their handler methods; a handler as an expression (the method of the real file) */
 const pdMethod = (name: string): string => { const a = pdSrc.indexOf('        ' + name + '('), b = pdSrc.indexOf('\n        }', a); return a < 0 || b < 0 ? 'undefined' : '({' + pdSrc.slice(a, b + 10) + '}).' + name; };
+/* EV-8 / ARCH-A7b: the handlers' toasts and DOM events go out on _lmHooks (lib-guard.js) as uiNotice /
+ * uiDocEvent (proto-economy.js _lmUiNotice / _lmUiDocEvent); the page follows them in the subscriber block of
+ * core/ui/match-results.js. Both real blocks, run in a test's own context. */
+const readRoot = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+const guardSrc = readRoot('LMexpress/engine/core/boot/lib-guard.js');
+const hooksBlock = guardSrc.slice(guardSrc.indexOf('/* _lmHooks:'), guardSrc.indexOf('/* lmStateCell:'));
+const mrSrc = readRoot('LMexpress/engine/core/ui/match-results.js');
+const uiSubA = mrSrc.indexOf("    /* The page's side of the protobuf responses"), uiSubB = mrSrc.indexOf('    window._lmCore_match_results = true;', uiSubA);
+ok(hooksBlock.indexOf('_lmHooks') > 0 && uiSubA > 0 && uiSubB > uiSubA, 'EV-8: the _lmHooks block (lib-guard.js) and the UI hooks subscriber (match-results.js) found');
+const uiHooksSrc = hooksBlock + '\n(function () {\n' + mrSrc.slice(uiSubA, uiSubB) + '})();';
 const c66a = pdSrc.indexOf('                case 66:\n                    this._lmProtoSafeArea('), c66b = pdSrc.indexOf('                case 68:\n', c66a);
 ok(c66a > 0 && c66b > c66a, 'case 66 of unpackageMessage found');
 const run66 = (hexStr: string): { x: number; y: number; radius: number } | undefined => {
@@ -127,7 +137,9 @@ const bctx = {
 };
 vm.createContext(bctx);
 vm.runInContext(vcSrc.slice(vla, vlb + 8), bctx);
-const run68 = (hexStr: string, self?: Record<string, unknown>) => vm.runInContext('SELF._lmProtoArenaPhase = ' + pdMethod('_lmProtoArenaPhase') + '; (function (r) { switch (68) {\n' + pdSrc.slice(c68a, c68b) + '} }).call(SELF, R)',
+/* the phase reaches the banner as the uiDocEvent hook, re-dispatched on document by match-results.js */
+vm.runInContext(uiHooksSrc, bctx);
+const run68 = (hexStr: string, self?: Record<string, unknown>) => vm.runInContext('SELF._lmProtoArenaPhase = ' + pdMethod('_lmProtoArenaPhase') + '; SELF._lmUiDocEvent = ' + pdMethod('_lmUiDocEvent') + '; (function (r) { switch (68) {\n' + pdSrc.slice(c68a, c68b) + '} }).call(SELF, R)',
     Object.assign(bctx, { LM: bwin.legendmod, SELF: self || bwin.legendmod, R: { uncompressedData: dec(hexStr) } }));
 // phase 5 = 08 44 a2 04 02 08 05 ; phase 4 = ... 08 04 ; phase without id = a2 04 00
 run68('08 01 12 07 08 44 a2 04 02 08 05');
@@ -859,6 +871,81 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     ok(sp.indexOf('window.lmProtocolAudit.ghostByte(this, g.tail, i, ghosts[i]);') > 0 && sp.indexOf('window.lmProtocolAudit.lb54Board(this, _lm54H,') > 0 &&
         sp.split('protoFields(this, u.type, u, _lm102').length === 3, 'Idea 10 spect.js hooks');
 }
+/* EV-8 / ARCH-A7b: the real handlers of proto-account.js, proto-economy.js, proto-skins.js and proto-arena.js on a
+ * stand-in connection, with the real _lmHooks and the real subscriber of match-results.js: each toast is the
+ * same toastr call and each DOM event the same name and detail on document as when they made them themselves */
+{
+    type Fn = (...a: unknown[]) => unknown;
+    const toasts: unknown[][] = [], events: { type: string; detail: unknown }[] = [], joined: unknown[] = [];
+    const toastr: Record<string, Fn> = {};
+    for (const k of ['success', 'info', 'warning', 'error']) toastr[k] = (...a: unknown[]) => toasts.push([k, ...a]);
+    const uctx: Record<string, unknown> = {
+        console: { log() { }, warn() { } }, toastr, CustomEvent: FakeCustomEvent,
+        document: { dispatchEvent: (e: FakeCustomEvent) => { events.push({ type: e.type, detail: e.detail }); return true; } },
+        Premadeletter123: 'LM', lmT: (k: string, a?: unknown[]) => k + (a ? '(' + a.join(',') + ')' : ''),
+        _lmG2Tag: (t: string) => '[' + t + '] ', _lmTH: (k: string) => k,
+        application: { escapeHTML: (s: string) => String(s).replace(/</g, '&lt;') },
+        localStorage: { getItem: () => null, removeItem() { } },
+        _lmTakePendingLeagueRequest: () => 1, _lmNoteLeaguesReset() { }, joinAgarPartyToken: (code: unknown) => { joined.push(code); }
+    };
+    uctx.window = uctx;
+    vm.createContext(uctx);
+    vm.runInContext(uiHooksSrc, uctx);
+    const names = ['_lmUiNotice', '_lmUiDocEvent', 'disconnectMessage', '_lmProtoIapResponse', '_lmProtoNoProperResponse', '_lmProtoFriendList',
+        '_lmProtoLeaguesInfo', '_lmProtoLeaguesPass', '_lmProtoPartyMembership', '_lmProtoUserRewards', '_lmProtoOpenPotionForProduct',
+        '_lmProtoOpenPotion', '_lmProtoSkinDelete', '_lmProtoArenaPhase'];
+    ok(names.every((n) => pdMethod(n) !== 'undefined'), 'EV-8: the handlers and _lmUiNotice / _lmUiDocEvent found');
+    const lm: Record<string, unknown> = vm.runInContext('({' + names.map((n) => n + ': ' + pdMethod(n)).join(',\n') + '})', uctx);
+    const potions = { potion1: { status: 3 } };
+    Object.assign(lm, { user: { userId: 'google$me', potionsStatus: potions }, updateProducts() { }, updateEvents() { }, updatePotions() { },
+        createSkinsHTML() { }, _lmRefreshPurchaseUi() { }, getLink: () => null });
+    uctx.legendmod = lm; uctx.LM = lm;
+    const call = (n: string, ...a: unknown[]): unknown => { const fn = lm[n]; if (typeof fn !== 'function') throw new Error(n + ' is not a method'); return fn.apply(lm, a); };
+    const field = (o: unknown, k: string): unknown => (o !== null && typeof o === 'object' ? Reflect.get(o, k) : undefined);
+    const last = (): unknown[] => toasts[toasts.length - 1] || [];
+    const ev = (): { type: string; detail: unknown } => events[events.length - 1] || { type: '', detail: null };
+    call('disconnectMessage', 5);
+    ok(toasts.length === 1 && last()[0] === 'error' && last()[1] === '<b>[LM]:</b> game2.disconnected(game2.disc.banned)', 'EV-8: disconnectMessage: the same error toast through uiNotice');
+    call('_lmProtoIapResponse', { result: 2, transactionId: 't' });
+    ok(last()[0] === 'error' && last()[1] === '[server] game2.iapFailed(2)', 'EV-8: a failed in-app purchase: its error toast');
+    call('_lmProtoNoProperResponse', { __for: 1 });
+    ok(ev().type === 'noProperResponse' && JSON.stringify(ev().detail) === '{"forType":1,"leagueRequestType":1}', 'EV-8: noProperResponse with its detail on document');
+    const friends = [{ userId: 'f' }];
+    call('_lmProtoFriendList', { userFriends: friends, totalOnlineFriends: 3 });
+    ok(ev().type === 'friendListUpdate' && field(ev().detail, 'friends') === friends && field(ev().detail, 'totalOnline') === 3, 'EV-8: friendListUpdate with the friends and the online count');
+    const lr: { leagueRequestType: number; league: unknown[]; isLastWeek?: boolean } = { leagueRequestType: 1, league: [] };
+    call('_lmProtoLeaguesInfo', lr);
+    ok(ev().type === 'leaguesInfoUpdate' && ev().detail === lr && lr.isLastWeek === false, 'EV-8: leaguesInfoUpdate carries the response itself');
+    const lpu = { leagueType: 0, playerThatPassed: { userId: 'x', displayName: '<i>' }, playerThatWasPassed: { userId: 'google$me', displayName: 'Me' } };
+    const nToasts = toasts.length, nEvents = events.length;
+    call('_lmProtoLeaguesPass', lpu);
+    ok(toasts.length === nToasts + 1 && last()[0] === 'info' && last()[1] === '[league] game2.leaguePassYou(&lt;i>)' &&
+        events.length === nEvents + 1 && ev().type === 'leaguesPassUpdate' && ev().detail === lpu, 'EV-8: a league pass: the escaped info toast, then leaguesPassUpdate');
+    const pmu = { updateType: 3, code: 'ABC', member: { displayName: 'Bob' } };
+    call('_lmProtoPartyMembership', pmu);
+    const opts = last()[3], onclick = field(opts, 'onclick');
+    if (typeof onclick === 'function') onclick();
+    ok(ev().type === 'partyMembershipUpdate' && ev().detail === pmu && last()[0] === 'info' && last()[1] === '[party] game2.partyInvite(Bob)' &&
+        last()[2] === '' && field(opts, 'timeOut') === 15000 && field(opts, 'extendedTimeOut') === 5000 && joined.join() === 'ABC', 'EV-8: a party invite: partyMembershipUpdate, then the toast with its title and options (its click joins)');
+    const urr = { productUpdates: [] };
+    call('_lmProtoUserRewards', urr);
+    ok(ev().type === 'userRewardsActivated' && ev().detail === urr, 'EV-8: userRewardsActivated carries the response');
+    call('_lmProtoOpenPotionForProduct', { result: 1, productUpdates: [{ userWalletItem: { productId: 'coins', type: 1 }, deltaAmount: 5, origin: 14 }] });
+    ok(ev().type === 'lm-potion-reward' && JSON.stringify(ev().detail) === '{"rewards":[{"productId":"coins","amount":5,"type":1,"origin":14}]}', 'EV-8: an opened potion (121): lm-potion-reward with its rewards');
+    call('_lmProtoOpenPotion', { result: 2 });
+    ok(last()[0] === 'warning' && last()[1] === '[potion] game2.potionNotReady' && ev().type === 'lm-potions-updated' && ev().detail === potions, 'EV-8: a potion not ready (125): its warning, then lm-potions-updated with the slots');
+    call('_lmProtoSkinDelete', { skinId: 'skin_x' });
+    ok(last()[0] === 'info' && last()[1] === '[server] game2.skinDeleted (skin_x...)', 'EV-8: a deleted skin (152): its info toast');
+    const brp = { phaseId: 5 };
+    call('_lmProtoArenaPhase', brp);
+    ok(ev().type === 'battleRoyalePhaseUpdate' && ev().detail === brp, 'EV-8: battleRoyalePhaseUpdate carries the phase');
+    ok(events.map((e) => e.type).join() === 'noProperResponse,friendListUpdate,leaguesInfoUpdate,leaguesPassUpdate,partyMembershipUpdate,userRewardsActivated,lm-potion-reward,lm-potions-updated,battleRoyalePhaseUpdate',
+        'EV-8: one DOM event per response, in order');
+    delete uctx.toastr;
+    let threw = false;
+    try { call('disconnectMessage', 5); } catch { threw = true; }
+    ok(!threw && toasts.length === 6, 'EV-8: no toastr on the page: no toast and no error');
+}
 // Account identity: independent wire fixtures, real decoder and both production login paths.
 {
     const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -917,6 +1004,9 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
         w.window = w; w.LM = w; w.legendmod = w; w.serverType = 'agario'; w.isSocketOpen = () => true;
         const sync: [string, string][] = [];
         w.syncProfileTabUI = () => sync.push([w.agarioUID, w.agarioEncodedUID]);
+        /* the profile tab's UID field, set by match-results.js on the login's accountChanged hook (EV-8) */
+        const uidField = { value: 'old-account-uid' };
+        w.document = { getElementById: (id: string) => (id === 'UserProfileUUID1' ? uidField : null) };
         for (const k of ['updateWalletInfo', 'displayActiveBoosts', 'displayStats', 'updateEvents', 'displayActiveQuests', 'createSkinsHTML', 'updateUserSettings', 'updatePotions']) w[k] = () => { };
         w.updateUserInfo = (i: { userId?: unknown; level?: number }) => { w.user.userId = i.userId; w.user.level = i.level; };
         vm.createContext(w);
@@ -924,6 +1014,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
          * syncs the profile tab on it (DEP-D3b) */
         vm.runInContext(hooksSrc, w);
         vm.runInContext('window._lmHooks.on("profileDataChanged", function () { window.syncProfileTabUI(); });', w);
+        vm.runInContext(uiHooksSrc, w);
         vm.runInContext(read('LMexpress/vendor/protobuf.min.js'), w);
         vm.runInContext(read('LMexpress/proto.decoder.js'), w);
         vm.runInContext(identity.slice(normStart, normEnd), w);
@@ -936,8 +1027,8 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
         const expectedToken = want && token ? encodeURIComponent(token) : '';
         ok(w.agarioUID === want && w.agarioEncodedUID === expectedToken &&
             w.loggedIn === true && w.user.level === 101 && w.LM.auth.hasValidUID() === !!want &&
-            sync.length > 0 && sync.every(pair => pair[0] === want && pair[1] === expectedToken),
-        'account login: ' + label + ' retains only decoded credentials and syncs complete state');
+            sync.length > 0 && sync.every(pair => pair[0] === want && pair[1] === expectedToken) && uidField.value === want,
+        'account login: ' + label + ' retains only decoded credentials and syncs complete state (the UID field too)');
     }
 }
 console.log(failed ? failed + ' check(s) failed' : 'all native protobuf checks passed');

@@ -26,10 +26,10 @@
                         localStorage.removeItem('equippedSkinId');
                         localStorage.removeItem('equippedSkinImage');
                     }
-                    toastr.info(_lmG2Tag('server') + lmT('game2.skinDeleted') + (deletedId ? ' (' + deletedId.substring(0, 20) + '...)' : ''));
+                    this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.skinDeleted') + (deletedId ? ' (' + deletedId.substring(0, 20) + '...)' : ''));
                 } else {
                     console.log("[LM] Skin Delete — opcode 152 received (no response data)");
-                    toastr.info(_lmG2Tag('server') + lmT('game2.skinDeleted'));
+                    this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.skinDeleted'));
                 }
                 try { this.createSkinsHTML(); } catch (e) { }
                 this._lmRefreshPurchaseUi(true, false);
@@ -105,7 +105,7 @@
                         sp
                     );
 
-                    toastr.error(
+                    this._lmUiNotice('error',
                         _lmG2Tag('server') + lmT('game2.invalidPurchase')
                     );
 
@@ -180,7 +180,7 @@
                     if (
                         !handledSuccess
                     ) {
-                        toastr.success(
+                        this._lmUiNotice('success',
                             _lmG2Tag('server') + lmT('game2.purchaseOk') + ' &#x2714; ' +
                             _lmG1e(spId.replace( /* server text: escaped */
                                 /^com\.miniclip\.agar\.io\./i,
@@ -237,17 +237,17 @@
                         if (
                             spResult === 2
                         ) {
-                            toastr.error(
+                            this._lmUiNotice('error',
                                 _lmG2Tag('server') + lmT('game2.purchaseNoFunds')
                             );
                         } else if (
                             spResult === 3
                         ) {
-                            toastr.error(
+                            this._lmUiNotice('error',
                                 _lmG2Tag('server') + lmT('game2.purchaseUnavailable')
                             );
                         } else {
-                            toastr.warning(
+                            this._lmUiNotice('warning',
                                 _lmG2Tag('server') + lmT('game2.purchaseCode') + ' ' +
                                 spResult
                             );
@@ -366,7 +366,7 @@
                                     );
                             }
 
-                            toastr.error(
+                            this._lmUiNotice('error',
                                 _lmG2Tag('server') + lmT('game2.skinNotPublished')
                             );
 
@@ -466,7 +466,7 @@
                                 );
                         }
 
-                        toastr.success(
+                        this._lmUiNotice('success',
                             _lmG2Tag('server') + lmT('game2.skinRegistered') + ' ' +
                             createdSkinId
                         );
@@ -490,7 +490,7 @@
                             uploadErrorMessage =
                                 lmT('game2.insufficientFunds');
 
-                            toastr.error(
+                            this._lmUiNotice('error',
                                 _lmG2Tag('server') + lmT('game2.skinNoFunds')
                             );
                         } else if (
@@ -499,7 +499,7 @@
                             uploadErrorMessage =
                                 lmT('game2.txError');
 
-                            toastr.error(
+                            this._lmUiNotice('error',
                                 _lmG2Tag('server') + lmT('game2.txErrorRetry')
                             );
                         } else {
@@ -508,7 +508,7 @@
                                 skinResult +
                                 ".";
 
-                            toastr.warning(
+                            this._lmUiNotice('warning',
                                 _lmG2Tag('server') + lmT('game2.skinCode') + ' ' +
                                 skinResult
                             );
