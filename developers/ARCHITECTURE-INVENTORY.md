@@ -50,7 +50,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Leaderboard | `core/world/leaderboard.ts` | 3 | 3 | lbbots.js, packets.js, teamskins.js |
 | Account and economy packets | `core/world/economy-handlers.ts`, `core/ui/match-results.ts` | 4 | 4 | nativeproto.js, claimremind.js, helperowners.js |
 | Keyboard bindings | `hotkeysCommand.ts`, `core/input/hotkeys-setup.ts`, `core/input/input-handlers.ts` | 6 | 8 | deadhotkeys.js, hudhide.js, lib/source-paths.js |
-| Settings values | `core/settings/map-settings.ts` | 4 | 87 | settings.js, importlive.js, weightcamera.js |
+| Settings values | `core/settings/map-settings.ts` | 4 | 88 | settings.js, importlive.js, weightcamera.js |
 | Settings writer | `core/app/app-settings-storage.ts`, `core/settings/map-settings.ts`, `core/app/app-menu.ts` | 5 | 18 | importlive.js, lmhooks.js, settings.js |
 | Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-pixi-skin-gpu.ts`, `core/render/render-pixi-gl.ts`, `core/render/render-pixi-text.ts` | 12 | 25 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
 | Camera | `core/render/render-frame.ts` | 2 | 1 | weightcamera.js, viewbounds.js, knowledge-assistant.js |
@@ -63,7 +63,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | HTML escaping | `LMexpress/modules/utils/html-escape.ts` | 2 | 3 | helperowners.js, htmlsinks.js, copytools.js |
 | Phone mouse input | `LMmobile/LMmobile.ts` | 1 | 4 | mbdeath.js, scantrick.js, clickfollow.js |
 | Diagnostics | `core/world/profiler.ts` | 3 | 24 | ingamespect.js, nativeproto.js, lib/source-paths.js |
-| Script events | `core/boot/lib-guard.ts` | 1 | 28 | cellindex.js, clickfollow.js, coupling.js |
+| Script events | `core/boot/lib-guard.ts` | 1 | 29 | cellindex.js, clickfollow.js, coupling.js |
 
 ## Selected player
 
@@ -98,7 +98,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #37, LMexpress.html #37; timers: setInterval 1
   - `lmMbPlayers`: defined here; callers 16: LMmobile/LMmobile.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu.ts, engine/core/app/app-multibox-roster.ts, engine/core/app/app-multibox.ts, engine/core/app/app-play-entry.ts, engine/core/app/app-profiles.ts, engine/core/multibox/mb-camera-hud.ts, engine/core/world/cell-identity-scan.ts, engine/core/world/world-session.ts, ...
 - state named by the invariants:
-  - `legendmod`: written in 12 files: engine/core/boot/lib-guard.ts, engine/core/render/render-2d-overlays.ts, engine/core/render/render-el-map.ts, engine/core/render/render-frame.ts, engine/core/render/render-pixi-cell-pack.ts, engine/core/render/render-pixi-label-atlas.ts, engine/core/render/render-pixi-land-pack.ts, engine/core/render/render-pixi-shape-pack.ts, ...; read in 154 other files
+  - `legendmod`: written in 12 files: engine/core/boot/lib-guard.ts, engine/core/render/render-2d-overlays.ts, engine/core/render/render-el-map.ts, engine/core/render/render-frame.ts, engine/core/render/render-pixi-cell-pack.ts, engine/core/render/render-pixi-label-atlas.ts, engine/core/render/render-pixi-land-pack.ts, engine/core/render/render-pixi-shape-pack.ts, ...; read in 155 other files
 - tests: elidentity.js, ingamespect.js, lib/lifecycle-cover.js, lib/mbplayers.js, mbdeath.js, mboffscreen.js, mbswap.js, mbtwin.js
 
 ## Profiles per player
@@ -427,7 +427,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/settings/map-settings.ts`
   - order: play.html #68, LMexpress.html #68; timers: none
-  - `defaultmapsettings`: defined here; callers 86: LMmobile/LMmobile.ts, engine/core/app/app-audio.ts, engine/core/app/app-chat-state.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-hud.ts, engine/core/app/app-input-actions.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu-panels.ts, ...
+  - `defaultmapsettings`: defined here; callers 87: LMmobile/LMmobile-mb.ts, LMmobile/LMmobile.ts, engine/core/app/app-audio.ts, engine/core/app/app-chat-state.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-hud.ts, engine/core/app/app-input-actions.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, ...
   - `LM_SETTINGS_SCHEMA`: defined here; callers 1: engine/core/app/app-menu-controls.ts
   - `lmSettingValue`: defined here; callers 8: engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu.ts, engine/core/app/app-settings-storage.ts, engine/core/settings/render-backend-pref.ts, engine/gamepad.ts, modules/dyinglight/dyinglight.ts, modules/themeworkshop.ts
   - `lmSettingsCommit`: defined here; callers 2: engine/core/app/app-settings-storage.ts, engine/core/input/hotkeys-setup.ts
@@ -540,7 +540,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `retry`: defined here; callers not traced (defined in 5 files)
   - `lazy`: defined here; callers none outside its definers
 - state named by the invariants:
-  - `load`: written in engine/core/loader/feature-loaders.ts, standby-server.ts; read in 17 other files
+  - `load`: written in engine/core/loader/feature-loaders.ts, standby-server.ts; read in 18 other files
 - tests: loader-contract.js, libguard.js, pixiscene.js, shopentry.js, discovery.js, helperowners.js, legacyextras.js, lib/source-paths.js
 
 ## Replay recording
@@ -578,7 +578,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 ## Phone mouse input
 
 - `LMmobile/LMmobile.ts`
-  - order: not a page script (loaded on demand or by a loader); timers: setTimeout 15, setInterval 6, requestAnimationFrame 4, addEventListener 119, jQuery .on 10
+  - order: not a page script (loaded on demand or by a loader); timers: setTimeout 14, setInterval 6, requestAnimationFrame 4, addEventListener 102, jQuery .on 3
   - `lmIsEmulatedMouse`: defined here; callers 4: engine/core/app/app-multibox-roster.ts, engine/core/input/input-handlers.ts, engine/core/render/render-scene-gate.ts, engine/core/world/world-init.ts
 - state named by the invariants:
   - `firesTouchEvents`: written in no scanned file; read in 1 other file
@@ -599,7 +599,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/boot/lib-guard.ts`
   - order: play.html #36, LMexpress.html #36; timers: none
-  - `LMEvents`: defined here (also engine/core/world/world-state.ts); callers 28: LMmobile/LMmobile.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-server-session.ts, engine/core/app/app-ui-bindings.ts, engine/core/boot/runtime-globals.ts, engine/core/multibox/mb-players.ts, engine/core/replay/replay-runtime.ts, engine/core/settings/map-settings.ts, ...
+  - `LMEvents`: defined here (also engine/core/world/world-state.ts); callers 29: LMmobile/LMmobile-mb.ts, LMmobile/LMmobile.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-server-session.ts, engine/core/app/app-ui-bindings.ts, engine/core/boot/runtime-globals.ts, engine/core/multibox/mb-players.ts, engine/core/replay/replay-runtime.ts, ...
 - tests: cellindex.js, clickfollow.js, coupling.js, importlive.js, ingamespect.js, lib/source-paths.js, libguard.js, lmhooks.js
 
 ## Resource lifecycle

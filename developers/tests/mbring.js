@@ -446,7 +446,7 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     });
     walk('LMexpress/engine/core');
     walk('LMexpress/modules');
-    files.push('LMmobile/LMmobile.js');
+    files.push('LMmobile/LMmobile.js', 'LMmobile/LMmobile-mb.js');
     const readers = [], hex = [];
     files.forEach((f) => {
         const s = fs.readFileSync(path.join(root, f), 'utf8');
@@ -460,7 +460,7 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     check('slot colours: the palette read only by lmMbSlotColor (and the WebGL ring parse fallback)', JSON.stringify(readers.sort()) === JSON.stringify(want), readers.join(', '));
     check('slot colours: no copy of the palette in another file (the defaults: mb-camera-hud.js, theme-presets.js)', hex.length === 0, hex.join(', '));
     const users = ['LMexpress/engine/core/app/app-multibox-roster.js', 'LMexpress/engine/core/app/app-ui-bindings.js', 'LMexpress/engine/core/app/app-profiles.js', 'LMexpress/engine/core/app/app-minimap.js',
-        'LMexpress/engine/core/render/render-2d-map.js', 'LMmobile/LMmobile.js'];
+        'LMexpress/engine/core/render/render-2d-map.js', 'LMmobile/LMmobile-mb.js'];
     check('slot colours: roster, profile badges, minimap trail, viewport boxes and phone button call lmMbSlotColor', users.every((f) => /lmMbSlotColor/.test(fs.readFileSync(path.join(root, f), 'utf8'))), users.filter((f) => !/lmMbSlotColor/.test(fs.readFileSync(path.join(root, f), 'utf8'))).join(', '));
     check('slot colours: the minimap dot / trail, the ring and the off-screen markers (lmMbOffscreen, drawn by hudhelpers.js) take lmMbSlotColor', /ctx\.fillStyle = lmMbSlotColor\(slot\)/.test(main) && /m\.n, lmMbSlotColor\(slot\) \|\| m\.th\.miniMapMyCellColor\)/.test(main) && /_lmMbRingOut\.color = lmMbSlotColor\(player\);/.test(main) &&
         /m\.color = lmMbSlotColor\(slot\) \|\| '#FFFFFF';/.test(main));

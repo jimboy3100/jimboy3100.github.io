@@ -286,7 +286,7 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
     const hud = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'multibox', 'mb-camera-hud.js'), 'utf8').replace(/\r\n/g, '\n');
     const a = hud.indexOf('function lmPlayerPoint(');
     const ptCode = hud.slice(a, hud.indexOf('window.lmPlayerPoint = lmPlayerPoint;', a)) + 'window.lmPlayerPoint = lmPlayerPoint;';
-    const mbHelpers = mob.slice(mob.indexOf('        function mbRegistry() {'), mob.indexOf('        function mbCanInteract() {'));
+    const mbHelpers = mob.slice(mob.indexOf('        function mbRegistry() {'), mob.indexOf('        function mbVisibleRectEl('));
     const L = {}, timers = new Map();
     let nextTid = 1, clock = 1000, now = 1000;
     const splits = [], dblSplits = [], aimLog = [], stopLog = [];

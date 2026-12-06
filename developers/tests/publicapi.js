@@ -60,7 +60,7 @@ const SOURCES = {
     examples: jsscan.listJs(ROOT, 'ExampleScripts'),
     /* the mobile app's page script, the extension's content script, the loaders (the code the userscript and
      * the extension share, the userscript's own adapter, the sniff and extended-UI loader scripts) */
-    mobile: ['LMmobile/LMmobile.ts'],
+    mobile: ['LMmobile/LMmobile.ts', 'LMmobile/LMmobile-mb.ts'],
     extension: ['LMexpress/extension/content.js'],
     loaders: ['developers/loader/shared.ts', 'developers/loader/userscript.ts', 'LMexpress/legend.sniff2.ts', 'LMexpress/lm_extended_ui.ts']
         .concat(fs.readdirSync(path.join(ROOT, 'LMexpress')).filter((f) => /^LMexpress\.sniff\d*\.ts$/.test(f)).sort().map((f) => 'LMexpress/' + f)),
@@ -324,6 +324,11 @@ if (snap.globals) {
     delete snap.globals;
 }
 const INTERNAL = {
+    'LMMobileMb': {
+        owner: 'LMmobile/LMmobile-mb.js',
+        reason: 'the phone multibox switcher, a separate feature script that LMmobile.ts loads (_lmLoader.load(\'mobileMb\')) and installs ' +
+            '(LMMobileMb.install(host)): wiring between the two files of the mod\'s own phone script, not for user scripts'
+    },
     '_lmHooks': {
         owner: 'LMexpress/engine/core/boot/lib-guard.js',
         reason: 'the engine\'s internal hook bus (event-driven EV-2; LmHookMap, developers/types/modules.d.ts: for the mod\'s own owners, ' +

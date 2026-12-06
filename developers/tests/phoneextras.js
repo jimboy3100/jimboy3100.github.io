@@ -20,6 +20,8 @@ const testHelpers = require("./lib/test-helpers");
 const { readSource: _lmReadSource } = sourcePaths;
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..');
 const mob = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8').replace(/\r\n/g, '\n');
+/* the multibox switcher LMmobile.js loads and installs */
+const mobMb = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-mb.js'), 'utf8').replace(/\r\n/g, '\n');
 const main = _lmReadSource('ogario/ogario.v4.js');
 let fail = 0;
 const check = (n, c, info) => {
@@ -229,7 +231,10 @@ check('no multibox: a death stops it as before', stops === 4, stops);
 }
 // ── multibox switcher & selector (#79)
 {
-    const mbSrc = cutIn(mob, mob.indexOf('        /* ═══════════════════════════════════════════════════════\n         *  MULTIBOX — compact adaptive switcher & direct selector') >= 0 ? '        /* ═══════════════════════════════════════════════════════\n         *  MULTIBOX — compact adaptive switcher & direct selector' : '        var bMb =', '        /* optional team ping', 'LMmobile.js');
+    /* LMmobile.js's checked casts, slot model, viewport helpers and host (mbHost, mbMod, mbInstall), then
+     * LMmobile-mb.js (the switcher), installed through that host as boot installs it */
+    const mbSrc = cutIn(mob, '    function mmNeed(', '    /* Touch-only devices', 'LMmobile.js') + '\n' +
+        cutIn(mob, '        function mbRegistry() {', '        /* optional team ping', 'LMmobile.js');
     const evHandlers = Object.create(null);
     const winListeners = Object.create(null);
     const vvListeners = Object.create(null);
@@ -418,6 +423,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
                     return;
                 el._listeners[type] = el._listeners[type].filter((f) => f !== fn);
             },
+            get parentElement() { return el.parentNode; },
             get offsetWidth() { return el._rect.width; },
             get offsetHeight() { return el._rect.height; },
             getBoundingClientRect() {
@@ -474,6 +480,10 @@ check('no multibox: a death stops it as before', stops === 4, stops);
         }
     };
     mctx.sp.classList = makeClassList();
+    /* the checked DOM casts (mmAsType) take these stubs as elements */
+    mctx.HTMLElement = class {
+        static [Symbol.hasInstance](x) { return !!x && typeof x === 'object' && 'classList' in x; }
+    };
     mctx.mk = (tag) => makeEl(tag);
     mctx.drawer = makeEl('div');
     mctx.drawerInsert = (el) => mctx.drawer.appendChild(el);
@@ -504,7 +514,15 @@ check('no multibox: a death stops it as before', stops === 4, stops);
         return p.alive === false ? 'dead' : 'alive';
     };
     vm.createContext(mctx);
-    vm.runInContext(mbSrc + '\nbuildMbButton(); this._mb = { bMb: () => bMb, bMbManage: () => bMbManage, mbFace: () => mbFace, mbPanel: () => mbPanel, syncMbIndicator, syncMbManageBtn, mbPlaceTrigger, mbPlayerNo, mbAttachedCount, mbCancel, mbElVisible, mbTriggerVisible, mbManageAction, mbGameplayContext, mbOpenSelector, mbSession, mbOverlaps, mbPickerGeometryValid };', mctx);
+    vm.runInContext(mbSrc, mctx);
+    /* LMmobile-mb.js not there yet (or blocked): the stand-in does nothing, throws nothing, has no button */
+    const standIn = vm.runInContext('(function () { if (mbInstall()) return false; var m = mbMod(); m.cancel(); m.sync(); m.resync(true); m.syncManage(); m.place(); m.build(); ' +
+        'return m.button() === null && m.busy() === false && !window.LMMobileMb; })()', mctx);
+    check('LMmobile.js without LMmobile-mb.js (loading or failed): the multibox stand-in does nothing and throws nothing', standIn === true);
+    vm.runInContext(mobMb + '\nmbInstall(); mbMod().build(); var _t = mbApi._test; this._mb = { bMb: mbApi.button, bMbManage: _t.manage, mbFace: _t.face, mbPanel: _t.panel, ' +
+        'syncMbIndicator: mbApi.sync, syncMbManageBtn: mbApi.syncManage, mbPlaceTrigger: mbApi.place, mbPlayerNo: _t.playerNo, mbAttachedCount: _t.attachedCount, ' +
+        'mbCancel: mbApi.cancel, mbElVisible: _t.elVisible, mbTriggerVisible: _t.triggerVisible, mbManageAction: _t.manageAction, mbGameplayContext: _t.gameplayContext, ' +
+        'mbOpenSelector: _t.openSelector, mbSession: _t.session, mbOverlaps: _t.overlaps, mbPickerGeometryValid: _t.pickerGeometryValid };', mctx);
     const bMb = mctx._mb.bMb();
     mctx._manageBtn = mctx._mb.bMbManage();
     const face = mctx._mb.mbFace();
@@ -700,7 +718,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
         const origStats = makeEl('div');
         const spEl = { classList: makeClassList() };
         const stH = cutIn(mob, "            mStats.addEventListener('touchstart', function (e) {", '            /* position #lm-stats', 'LMmobile.js');
-        const mgH = body(mob, '        function mbManageAction() {');
+        const mgH = body(mobMb, '        function mbManageAction() {');
         const sctx = {
             mStats: mStatsEl,
             sp: spEl,
@@ -976,7 +994,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
         {
             const setSettingsSrc = body(mob, '        function setSettingsOpen(');
             const gearSrc = body(mob, "bCfg.addEventListener('touchstart', function (e) {") + ');';
-            vm.runInContext('var syncMbManageBtn = _mb.syncMbManageBtn, mbCancel = _mb.mbCancel; function leftOpacity() { return "0.55"; } function positionSettingsPanel() {}\n' + setSettingsSrc + '\n' + gearSrc, mctx);
+            vm.runInContext('function leftOpacity() { return "0.55"; } function positionSettingsPanel() {}\n' + setSettingsSrc + '\n' + gearSrc, mctx);
             setReg([[1, u1], [2, u2], [3, u3]], 1);
             mctx.application.multiboxSwapped = [];
             mctx.sp.classList.remove('on');

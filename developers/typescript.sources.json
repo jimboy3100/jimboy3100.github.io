@@ -890,6 +890,10 @@
       "output": "LMmobile/LMmobile-editor.js"
     },
     {
+      "source": "LMmobile/LMmobile-mb.ts",
+      "output": "LMmobile/LMmobile-mb.js"
+    },
+    {
       "source": "LMexpress/engine/core/render/render-pixi-fx.ts",
       "output": "LMexpress/engine/core/render/render-pixi-fx.js"
     },

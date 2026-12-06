@@ -289,6 +289,7 @@
     "play.html",
     "LMmobile/LMmobile.js",
     "LMmobile/LMmobile-editor.js",
+    "LMmobile/LMmobile-mb.js",
     "LMexpress/utils/legendhelper.js",
     "LMexpress/utils/dyinglight.js",
     "LMexpress/utils/BleedingMod.js",
