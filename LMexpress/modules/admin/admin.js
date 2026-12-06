@@ -24,7 +24,7 @@
         /* once, through the one feature loader (feature-loaders.js) */
         var L = window._lmLoader;
         if (L && L.load)
-            L.load('bannedUid', 'https://www.legendmod.ml/LMexpress/bannedUID.js');
+            L.load('bannedUid', 'https://www.legendmod.ml/LMexpress/bannedUID.js?v=' + (window.OgVer || ''));
         if (typeof window.lmUiKit === 'function')
             window.lmUiKit();
         if (!document.getElementById('lm-admin-css')) {

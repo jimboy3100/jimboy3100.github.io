@@ -3,10 +3,6 @@
   "entries": [
     { "file": "LMexpress/engine/core/ui/gui-context-chat.ts", "url": "https://www.legendmod.ml/LMexpress/utils/LcHistory/LcHistoryBanner.js", "reason": "LcCelebration injects the banner script on demand (a one-time clan celebration); to version with OgVer" },
     { "file": "LMexpress/engine/core/ui/team-panels.ts", "url": "https://www.legendmod.ml/nicks/nicknamechars.js", "reason": "the nickname characters panel injects its script on demand; to version with OgVer" },
-    { "file": "LMexpress/engine/core/world/ws-client.ts", "url": "https://www.legendmod.ml/LMexpress/engine/senpa_module.js", "reason": "the Senpa WASM module (a third-party file of developers/audit/vendor.json) is injected on the first Senpa connect; to version with OgVer" },
-    { "file": "LMexpress/modules/admin/admin.ts", "url": "https://www.legendmod.ml/LMexpress/bannedUID.js", "reason": "the admin panel loads the banned UID list through the feature loader without ?v=; to version with OgVer" },
-    { "file": "LMexpress/modules/chat/chat-emphasis.ts", "url": "https://www.legendmod.ml/LMexpress/utils/DiscordSIP.user.js", "reason": "the Discord webhook helper loads through the feature loader without ?v=; to version with OgVer" },
-    { "file": "LMexpress/modules/ui/effects.ts", "url": "https://www.legendmod.ml/LMexpress/utils/BleedingMod.js", "reason": "easter egg loaded through the feature loader without ?v=; to version with OgVer" },
-    { "file": "LMexpress/modules/ui/effects.ts", "url": "https://www.legendmod.ml/LMexpress/utils/rotating500images.js", "reason": "easter egg loaded through the feature loader without ?v=; to version with OgVer" }
+    { "file": "LMexpress/engine/core/world/ws-client.ts", "url": "https://www.legendmod.ml/LMexpress/engine/senpa_module.js", "reason": "the Senpa WASM module (a third-party file of developers/audit/vendor.json) is injected on the first Senpa connect; to version with OgVer" }
   ]
 }

@@ -118,10 +118,10 @@ function makeDom() {
     d.log.scripts.length = 0;
     vm.runInContext('nickPlay("EasterEgg1"); nickPlay("EasterEgg1")', ctx);
     check('EasterEgg1: renamed, Play pressed, BleedingMod loaded once', d.log.vals['#nick'] === 'Easter Egg' && d.log.clicks.length === 2 &&
-        d.log.scripts.length === 1 && /utils\/BleedingMod\.js$/.test(d.log.scripts[0]));
+        d.log.scripts.length === 1 && /utils\/BleedingMod\.js\?v=/.test(d.log.scripts[0]));
     d.log.scripts.length = 0;
     vm.runInContext('nickPlay("EasterEgg2")', ctx);
-    check('EasterEgg2: rotating pictures loaded', d.log.vals['#nick'] === 'Easter Egg' && /utils\/rotating500images\.js$/.test(d.log.scripts[0]));
+    check('EasterEgg2: rotating pictures loaded', d.log.vals['#nick'] === 'Easter Egg' && /utils\/rotating500images\.js\?v=/.test(d.log.scripts[0]));
     vm.runInContext('nickPlay("EasterEgg3")', ctx);
     check('EasterEgg3: renamed Video with its toast', d.log.vals['#nick'] === 'Video' && /^egg3/.test(d.log.toasts[d.log.toasts.length - 1]));
     d.log.scripts.length = 0;
@@ -138,7 +138,7 @@ function makeDom() {
     vm.runInContext(eggs, ctx2);
     vm.runInContext(cutIn(helper, 'function templatesIframe()', '\n/* openbleedmod'), ctx2);
     vm.runInContext('nickPlay("EasterEgg1"); nickPlay("EasterEgg1")', ctx2);
-    check('after Mod Info was opened: EasterEgg1 still loads extras/BleedingMod.js once', d2.log.scripts.length === 1 && d2.log.scripts[0] === 'https://www.legendmod.ml/LMexpress/utils/BleedingMod.js');
+    check('after Mod Info was opened: EasterEgg1 still loads extras/BleedingMod.js once', d2.log.scripts.length === 1 && d2.log.scripts[0].startsWith('https://www.legendmod.ml/LMexpress/utils/BleedingMod.js?v='));
     check('Dying Light: the old flag is no longer exported (dyingLight goes with the settings), an old file\'s flag is still read', !/legendSettings\.dyinglight1load = /.test(allMods) && /importSet\('dyinglight1load', ls\.dyinglight1load\)/.test(lmx));
     check('Restore defaults also removes the old Dying Light flag', /restoreSettings\(\) \{[\s\S]{0,900}_lmResetStoredSettings\([^)]*'dyinglight1load'/.test(main) && /_lmResetStoredSettings\(keys\) \{[\s\S]{0,600}removeItem\(k\)/.test(main));
     {
