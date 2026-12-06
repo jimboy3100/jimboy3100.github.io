@@ -433,7 +433,7 @@ ok(n(pd, 'obsoleteAsyncProto') === 3 && (pd.split('!selfLM._lmProtoStillCurrent(
 {
     const g = (s, name) => (s.match(new RegExp("if \\(window\\.lmCounters\\)(?:\\s*\\{)?\\s*window\\.lmCounters\\.inc\\('" + name + "'", 'g')) || []).length;
     /* lmMbHandoff: multibox/mb-twins.js since the split of mb-food-dedup.js (#80 D2) */
-    const mbf = src('multibox/mb-twins.js'), mbg = src('multibox/mb-ghosts.js'), spc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8');
+    const mbf = src('multibox/mb-twins.js'), mbg = src('multibox/mb-ghosts.js'), /* the calibration check moved with the transform methods to spect/unit-transform.js (ARCH-A11) */ spc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'unit-transform.js'), 'utf8');
     ok(g(mbf, 'mbHandoffs') === 1 && g(mbg, 'ghostRejudged') === 1 && mbg.indexOf("window.lmCounters.inc('ghostHeld', n - nd)") > 0 && g(spc, 'calibChecks') === 1, 'handoffs, ghost verdict cache hits / re-judged, calibration checks count');
 }
 ok(n(src('render/render-pixi-skin-gpu.js'), 'textureUploads') === 1 && n(src('loader/feature-loaders.js'), 'duplicateLoadRequests') === 1, 'skin upload and loader dedupe count');
@@ -950,7 +950,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
         const agarField = runRaw();
         w.serverType = 'expandingland';
         w.expandingLand = true;
-        delete w.expandingLandUID;
+        w.expandingLandUID = ''; /* through its cell (lmIdentitySet, STATE-9b): no Expanding Land UID yet */
         const elField = runRaw();
         ok(agarField === want && elField === uid && w.expandingLandUID === uid, 'raw 102 login: ' + label + ' shows the agar.io UID and the Expanding Land fallback UID in the field (accountChanged)');
     }
