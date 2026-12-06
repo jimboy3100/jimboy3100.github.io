@@ -16,7 +16,7 @@
     /** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string | null} color
      * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
      * @param {boolean} shortMass @param {boolean} virusMassShots */
-    function ogarbasicassembly(this: LmCellShape, id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean) {
+    function ogarbasicassembly(this: LmCell, id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean) {
         /*
          * Jelly physics state.
          *
@@ -215,21 +215,6 @@
         this.drawSpecialSkinDancerEnabled = this.drawSpecialSkinDancerEnabled; this._lmNoSplit = this._lmNoSplit;
         //this.nHeight = 6;
     }
-
-    /* The constructor's `this`: a cell with the fields other files add later (render, grid, labels,
-     * packets), which it creates undefined; their own files keep their types (PERF-JELLY-SHAPE). */
-    interface LmCellLaterFields {
-        _lmJellyQtBuild?: unknown; _lmJellyQtOrd?: unknown;
-        _jellyBodyRGB?: unknown; _jellyBodyHex?: unknown; _jellyBodyFb?: unknown;
-        _jellyStrokeRGB?: unknown; _jellyStrokeHex?: unknown; _jellyStrokeFb?: unknown;
-        _lmJellyI?: unknown; _webglZ?: unknown; _webglCellIdx?: unknown; _lmGpuR?: unknown; _lmGpuI?: unknown;
-        _gpuColorRaw?: unknown; _gpuColorValid?: unknown; _gpuColorFb?: unknown; _colorBad?: unknown; _colorInt?: unknown; _colorStr?: unknown;
-        _lmFgLab?: unknown; _lmFgOk?: unknown; _lmFgAt?: unknown; _lmMkOk?: unknown; _lmMkAt?: unknown; _lmMgOk?: unknown; _lmMgAt?: unknown;
-        _lmPxSlotF?: unknown; _lmPxSlotK?: unknown; _lmNickKey?: unknown;
-        _lmEm?: unknown; _lmEmNick?: unknown; _lmEmFont?: unknown; _lmEmGen?: unknown;
-        imsoloOwnerID?: unknown; isPotion?: unknown; _lmNoSplit?: unknown;
-    }
-    type LmCellShape = LmCell & LmCellLaterFields;
 
 (function () {
     (/** @this {LmCell} */ function (this: LmCell) {
