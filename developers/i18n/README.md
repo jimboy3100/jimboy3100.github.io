@@ -88,6 +88,11 @@ Attributes: `data-i18n` (text), `data-i18n-html` (pack HTML, trusted texts only)
 (also updates Bootstrap's `data-original-title`), `data-i18n-placeholder`, `data-i18n-aria-label`,
 `data-i18n-alt`, `data-i18n-value`, `data-i18n-data-original-title`, and `data-i18n-vars='{"0":"5"}'`.
 
+LanguagePackHandler.ts (the old by-id writes) only shrinks: `developers/tests/i18n.js` counts its
+`.text` / `.html` / `.val` / `.attr` writes outside comments against
+`developers/tests/fixtures/i18n-legacy-baseline.json`; a new write fails, a removed one is lowered
+with `node developers/tests/i18n.js --update`. Give the element a `data-i18n*` attribute instead.
+
 ## Adding or changing texts
 
 ```sh

@@ -1,0 +1,4 @@
+{
+ "about": "Legacy writes ratchet of developers/tests/i18n.js: count is the number of .text / .html / .val calls with an argument and .attr calls with a value (outside comments) in LMexpress/utils/LanguagePackHandler.ts, the handler that writes the menu texts one by one. Texts move to data-i18n attributes instead. It may only go down: lower it with node developers/tests/i18n.js --update, never raise it.",
+ "count": 212
+}
