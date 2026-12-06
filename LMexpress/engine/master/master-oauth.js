@@ -151,7 +151,7 @@
                     options.loginIntent = "1";
                     options.context = "facebook";
                     self.updateStorage();
-                    master.doLoginWithFB(accessToken);
+                    master.doLoginWithFB(accessToken, response.authResponse.expiresIn);
                     window.loggedIn = true;
                     self.FB.api("/me/picture?width=180&height=180", /** @param {LmFbPicture | null | undefined} images */ function (images) {
                         var nowAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);

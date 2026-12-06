@@ -2570,7 +2570,7 @@ for (const withUnit of [false, true]) {
     c.facebookRelogin = undefined;
     p2.connect();
     login(p2);
-    check('    ... the Facebook SDK in the page but not ready yet: P2 plays as guest, no popup that cannot answer', !c.MultiPending && !c.popups && p2.nicks === guestNicks + 1 && p2.tokens.join() === 'fb-token', [c.popups, p2.nicks, guestNicks].join());
+    check('    ... the Facebook SDK in the page but not ready yet: P2 plays as guest, no popup that cannot answer', !c.MultiPending && !c.popups && p2.nicks === guestNicks + 1 && (p2.tokens || []).join() === 'fb-token', [c.popups, p2.nicks, guestNicks].join());
     c.facebookRelogin = fbReady;
     p2.connect();
     login(p2);

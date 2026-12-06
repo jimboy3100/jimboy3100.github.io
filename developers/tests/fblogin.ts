@@ -5,7 +5,8 @@
  *      init runs once and the Facebook button logs in, instead of "blocked" on every click;
  *   2. before the SDK is ready a click says "still loading"; "blocked" only once its script failed;
  *   3. a cancelled popup keeps the previous loginIntent / context, the login buttons visible;
- *   4. getLoginStatus not connected at load (third-party cookies blocked): the login buttons again.
+ *   4. getLoginStatus not connected at load (third-party cookies blocked): the login buttons again;
+ *   5. the token refresh follows expiresIn; a failed refresh keeps the token and shows one toast.
  * node developers/tests/fblogin.js */
 import fs = require('fs');
 import path = require('path');
@@ -48,8 +49,20 @@ function fbStub(): FbStub {
 }
 interface Toast { kind: string; msg: string; opts?: { onclick?: () => void } }
 interface PageEl { id: string; src?: string; tagName?: string; onload?: () => void; onerror?: () => void; addEventListener(t: string, fn: () => void): void; style: Record<string, string>; parentNode: { insertBefore(): void }; nextSibling: null; click?: () => void }
+/* the fields of window.master the checks read */
+interface MasterView { accessToken: string | null; context: string | null }
+const isMaster = (x: unknown): x is MasterView => !!x && typeof x === 'object' && 'accessToken' in x && 'context' in x;
+const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
+/* list[i], or an Error naming what is missing */
+function nth<T>(list: T[], i: number, what: string): T {
+    const v = list[i];
+    if (v === undefined) throw new Error('no ' + what + ' #' + i);
+    return v;
+}
 interface Page {
-    s: Record<string, unknown> & { master: Record<string, unknown> & { accessToken: string | null; context: string | null; authGeneration: number; doLoginWithFB(t: string, e?: number): void; logout(): void; refreshSocialToken(force?: boolean, cb?: (ok: boolean) => void): void } };
+    s: Record<string, unknown>;
+    /* window.master (master-client.js) */
+    m(): MasterView;
     fb: FbStub;
     toasts: Toast[];
     logs: string[];
@@ -80,7 +93,7 @@ function page(opts: { fb: 'before' | 'none'; stored?: Record<string, unknown>; h
     const s: Record<string, unknown> = {
         _lmMaster_config: true,
         LMagarioheaders: { endpoint_version: 'v4', master_url: 'master.example', fb_app_id: '677505792353827', gplus_client_id: 'gp1', client_version: 31200, client_version_string: '3.12.0', proto_version: '1', protocolVersion: 23 },
-        localStorage: { getItem: (k: string) => (storage.has(k) ? storage.get(k)! : null), setItem: (k: string, v: string) => { storage.set(k, String(v)); }, removeItem: (k: string) => { storage.delete(k); } },
+        localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, String(v)); }, removeItem: (k: string) => { storage.delete(k); } },
         document: {
             readyState: 'complete',
             addEventListener(t: string, fn: (e: { target: object; type: string }) => void) { (docListeners[t] = docListeners[t] || []).push(fn); },
@@ -113,25 +126,33 @@ function page(opts: { fb: 'before' | 'none'; stored?: Record<string, unknown>; h
         has: () => true,
         get: (t, k) => (k === Symbol.unscopables ? undefined : typeof k === 'string' && k in t ? t[k] : Reflect.get(globalThis, k))
     });
-    (new Function('scope', 'with (scope) {\n' + clientSrc + '\n' + oauthSrc + '\n}') as (sc: unknown) => void)(scope);
+    Reflect.apply(new Function('scope', 'with (scope) {\n' + clientSrc + '\n' + oauthSrc + '\n}'), undefined, [scope]);
     const advance = (ms: number): void => {
         const end = now + ms;
         for (;;) {
             timers.sort((a, b) => a.at - b.at);
-            if (!timers.length || timers[0].at > end) break;
-            const t = timers.shift()!;
+            const t = timers[0];
+            if (!t || t.at > end) break;
+            timers.shift();
             now = t.at;
             t.fn();
         }
         now = end;
     };
     return {
-        s: s as Page['s'], fb, toasts, logs, attrs, storage, scripts, timers, sent, advance,
+        s, fb,
+        m: () => { const m = s.master; if (!isMaster(m)) throw new Error('window.master was not created'); return m; }, toasts, logs, attrs, storage, scripts, timers, sent, advance,
         docEvent: (type, target) => (docListeners[type] || []).forEach((fn) => fn({ target, type })),
-        stored: () => JSON.parse(storage.get('storeObjectInfo') || '{}') as Record<string, unknown>
+        stored: () => { const v: unknown = JSON.parse(storage.get('storeObjectInfo') || '{}'); return isRecord(v) ? v : {}; }
     };
 }
-const call = (p: Page, name: string, ...a: unknown[]): unknown => (p.s[name] as (...x: unknown[]) => unknown)(...a);
+const call = (p: Page, name: string, ...a: unknown[]): unknown => {
+    const f = p.s[name];
+    if (typeof f !== 'function') throw new Error('window.' + name + ' is not a function');
+    return Reflect.apply(f, undefined, a);
+};
+/* the click handler of a toast (toastr's onclick option) */
+const clickOf = (t: Toast | undefined): (() => void) | null => (t && t.opts && t.opts.onclick) || null;
 const hello = (p: Page): string | undefined => p.attrs['#helloContainer:data-logged-in'];
 const warned = (p: Page, re: RegExp): number => p.toasts.filter((t) => t.kind === 'warning' && re.test(t.msg)).length;
 const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connected', authResponse: { accessToken: token, userID: '42', ...(expiresIn ? { expiresIn } : {}) } });
@@ -146,8 +167,8 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     const opened = p.fb.logins.length === 1 && !warned(p, /blocked/i);
     if (p.fb.logins[0]) p.fb.logins[0].cb(ok('late-tok'));
     check('1. late SDK (FB in the page before master-oauth.js): our FB.init runs at once, the button opens the popup and logs in',
-        initsAtLoad === 1 && opened && p.s.master.accessToken === 'late-tok' && p.s.master.context === 'facebook' && hello(p) === '1',
-        JSON.stringify({ initsAtLoad, logins: p.fb.logins.length, toasts: p.toasts, token: p.s.master.accessToken }));
+        initsAtLoad === 1 && opened && p.m().accessToken === 'late-tok' && p.m().context === 'facebook' && hello(p) === '1',
+        JSON.stringify({ initsAtLoad, logins: p.fb.logins.length, toasts: p.toasts, token: p.m().accessToken }));
     call(p, 'fbAsyncInit');
     check('    ... the SDK calling fbAsyncInit afterwards does not init it twice', p.fb.inits.length === 1, p.fb.inits.length);
     const q = page({ fb: 'none' });
@@ -201,7 +222,7 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     const p = page({ fb: 'before' });
     call(p, 'facebookLogin');
     const during = p.storage.has('storeObjectInfo') ? p.stored() : {};
-    p.fb.logins[0]!.cb({ status: 'unknown', authResponse: null });
+    nth(p.fb.logins, 0, 'FB.login').cb({ status: 'unknown', authResponse: null });
     const after = p.stored();
     const again = page({ fb: 'none', ...(p.storage.has('storeObjectInfo') ? { stored: p.stored() } : {}) });
     check('3. a guest cancels the Facebook popup: nothing saved as Facebook, the login buttons visible, also after a reload',
@@ -210,12 +231,12 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     const g = page({ fb: 'before', stored: { loginIntent: '1', context: 'google', userInfo: {} } });
     g.s.loggedIn = true;
     call(g, 'facebookLogin');
-    g.fb.logins[0]!.cb(null);
+    nth(g.fb.logins, 0, 'FB.login').cb(null);
     check('    ... a Google player closes the Facebook popup: Google stays the saved login, the session and its menu unchanged',
         g.stored().context === 'google' && g.stored().loginIntent === '1' && hello(g) === '1', JSON.stringify({ stored: g.stored(), hello: hello(g) }));
     call(g, 'facebookLogin');
-    g.fb.logins[1]!.cb(ok('fb-ok'));
-    check('    ... the popup answers with a token: Facebook is saved then', g.stored().context === 'facebook' && g.stored().loginIntent === '1' && g.s.master.accessToken === 'fb-ok',
+    nth(g.fb.logins, 1, 'FB.login').cb(ok('fb-ok'));
+    check('    ... the popup answers with a token: Facebook is saved then', g.stored().context === 'facebook' && g.stored().loginIntent === '1' && g.m().accessToken === 'fb-ok',
         JSON.stringify(g.stored()));
 }
 
@@ -227,13 +248,44 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
         const p = page({ fb: 'before', stored: { loginIntent: '1', context: 'facebook', userInfo: { picture: 'https://pic/me.png' } } });
         const shown = hello(p);
         const logs0 = p.logs.length;
-        p.fb.statuses[0]!.cb({ status, authResponse: null });
+        nth(p.fb.statuses, 0, 'FB.getLoginStatus').cb({ status, authResponse: null });
         const lines = p.logs.slice(logs0).filter((l) => /facebook/i.test(l));
         check('4. getLoginStatus ' + status + ' at load: the login buttons again (data-logged-in 0), not logged in, the saved picture kept, one console line and no toast',
-            shown === '1' && hello(p) === '0' && !p.s.loggedIn && !p.s.master.accessToken && p.attrs['.agario-profile-picture:src'] === 'https://pic/me.png' &&
+            shown === '1' && hello(p) === '0' && !p.s.loggedIn && !p.m().accessToken && p.attrs['.agario-profile-picture:src'] === 'https://pic/me.png' &&
             lines.length === 1 && !p.toasts.length && p.stored().context === 'facebook',
             JSON.stringify({ shown, hello: hello(p), lines, toasts: p.toasts }));
     }
+}
+
+/* 5. The token refresh follows the token's own lifetime (authResponse.expiresIn, minus 60 s), not a 5-minute
+ * check; a failed silent refresh keeps the current token and shows ONE toast whose click opens the popup. */
+{
+    const p = page({ fb: 'before' });
+    call(p, 'facebookLogin');
+    nth(p.fb.logins, 0, 'FB.login').cb(ok('tok-1', 3600));
+    p.advance(3539 * 1000);
+    const early = p.fb.statuses.length;
+    p.advance(1000);
+    const due = p.fb.statuses.filter((x) => x.force).length;
+    check('5. the refresh runs 60 s before the token expires (expiresIn 3600: at 3540 s), a fresh status (force)', early === 0 && due === 1, early + ' / ' + due);
+    nth(p.fb.statuses, 0, 'FB.getLoginStatus').cb(ok('tok-2', 7200));
+    p.advance(7139 * 1000);
+    const early2 = p.fb.statuses.length;
+    p.advance(1000);
+    check('    ... the refreshed token is used and its own expiresIn schedules the next refresh (at 7140 s)', p.m().accessToken === 'tok-2' && early2 === 1 && p.fb.statuses.length === 2,
+        JSON.stringify({ tok: p.m().accessToken, early2, n: p.fb.statuses.length }));
+    const toasts0 = p.toasts.length;
+    nth(p.fb.statuses, 1, 'FB.getLoginStatus').cb({ status: 'unknown', authResponse: null });
+    const renew = p.toasts.slice(toasts0);
+    check('    ... the silent refresh fails: the current token kept, ONE toast offering to log in again',
+        p.m().accessToken === 'tok-2' && p.m().context === 'facebook' && renew.length === 1 && /fbRenew/.test(nth(renew, 0, 'toast').msg) && !!clickOf(renew[0]),
+        JSON.stringify(renew));
+    p.advance(24 * 3600 * 1000);
+    const logins0 = p.fb.logins.length;
+    const click = clickOf(renew[0]);
+    if (click) click();
+    check('    ... no further refresh or toast afterwards; the toast\'s click opens the Facebook popup (inside that click)', p.toasts.length === toasts0 + 1 && p.fb.statuses.length === 2 && p.fb.logins.length === logins0 + 1,
+        JSON.stringify({ toasts: p.toasts.length - toasts0, statuses: p.fb.statuses.length, logins: p.fb.logins.length - logins0 }));
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');

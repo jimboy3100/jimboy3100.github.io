@@ -464,6 +464,11 @@ interface LmMaster {
     reconnectReason?: string;
     _tokenTime?: number;
     _tokenRefreshTimer?: number | null;
+    /* the Facebook token's refresh 60 s before its expiry (_lmFbScheduleRefresh), its expiry (0: not
+     * known) and whether the "log in again" toast of a failed refresh was shown (_lmFbRenewFailed) */
+    _lmFbRefreshTimer?: number | null;
+    _lmFbExpiresAt?: number;
+    _lmFbRenewAsked?: boolean;
     _lmMonitorProfile?: LmMonitorProfile | null;
     accessTokenFB?: string | null;
     accessTokenGPlus?: string | null;
@@ -521,7 +526,9 @@ interface LmMaster {
     checkPartyHash(): '' | boolean;
     replaceHistoryState(name: string): void;
     facebookLogin(): void;
-    doLoginWithFB(token: string): void;
+    doLoginWithFB(token: string, expiresIn?: number): void;
+    _lmFbScheduleRefresh(expiresIn?: number): void;
+    _lmFbRenewFailed(): void;
     doLoginWithGPlus(token: string): void;
     _lmEndDiscordLogin(prevContext: string | null): string | null;
     _reloginOnProviderSwitch(prevContext: string | null): void;
@@ -739,7 +746,7 @@ interface LmOAuthOptions {
     userInfo: { picture?: string; [key: string]: unknown };
 }
 /* the Facebook JS SDK answers master-oauth.js reads (FB.getLoginStatus / FB.login, /me, /me/picture) */
-interface LmFbLoginStatus { status?: string; authResponse?: { accessToken?: string } | null; }
+interface LmFbLoginStatus { status?: string; authResponse?: { accessToken?: string; expiresIn?: number } | null; }
 interface LmFbMe { first_name?: string; last_name?: string; gender?: string; id?: string; }
 interface LmFbPicture { data?: { url?: string } | null; }
 /* a Google ID token's payload (sub: the Google user id) */

@@ -1275,7 +1275,8 @@
         facebookLogin() {
             self.facebookLogin();
         },
-        doLoginWithFB(session: string) {
+        /* expiresIn: the token's lifetime in seconds (Facebook's authResponse.expiresIn), when known */
+        doLoginWithFB(session: string, expiresIn?: number) {
             var prevContext = this._lmEndDiscordLogin(this.context);
             if (this.context !== "facebook" || this.accessToken !== session) this._lmMonitorProfile = null;
             this.context = "facebook";
@@ -1285,7 +1286,31 @@
             this.accessToken = session;
             this._tokenTime = Date.now();
             this._startTokenRefresh();
+            this._lmFbRenewAsked = false;
+            this._lmFbScheduleRefresh(expiresIn);
             this._reloginOnProviderSwitch(prevContext);
+        },
+        /* Facebook: the refresh runs 60 s before the token's own expiry (expiresIn, as agar.io's client),
+         * not on the 5-minute check of _startTokenRefresh (which leaves such a token alone) */
+        _lmFbScheduleRefresh(expiresIn?: number) {
+            if (this._lmFbRefreshTimer) clearTimeout(this._lmFbRefreshTimer);
+            this._lmFbRefreshTimer = null;
+            var secs = Number(expiresIn) || 0, m = this, token = this.accessToken;
+            this._lmFbExpiresAt = secs > 0 ? Date.now() + secs * 1000 : 0;
+            if (secs > 0) this._lmFbRefreshTimer = setTimeout(function () {
+                m._lmFbRefreshTimer = null;
+                if (m.context === "facebook" && m.accessToken === token) m.refreshSocialToken(true, function (ok: boolean) { if (!ok) m._lmFbRenewFailed(); });
+            }, Math.min(2147483647, Math.max(0, secs - 60) * 1000));
+        },
+        /* the scheduled silent refresh failed: the current token is kept until it really expires, and ONE
+         * toast offers to log in again (its click opens the Facebook popup inside that user gesture) */
+        _lmFbRenewFailed() {
+            console.log("[Master] Facebook token refresh failed; the current token is kept until it expires");
+            var t: LmToastr | undefined = window.toastr;
+            if (this._lmFbRenewAsked || !t) return;
+            this._lmFbRenewAsked = true;
+            t.warning(_lmMTag('server') + _lmMT("misc.login.fbRenew", "Your Facebook login could not be renewed. Click here to log in again."), "",
+                { timeOut: 0, extendedTimeOut: 0, onclick: function () { self.facebookLogin(); } });
         },
         doLoginWithGPlus(value: string) {
             var prevContext = this._lmEndDiscordLogin(this.context);
@@ -1351,7 +1376,7 @@
                 doneCalled = true;
                 if (typeof onDone === "function") onDone(ok);
             };
-            if (!force && (!this.accessToken || Date.now() - (this._tokenTime || 0) < 40 * 60 * 1000)) return;
+            if (!force && (!this.accessToken || (this.context === "facebook" && this._lmFbExpiresAt) || Date.now() - (this._tokenTime || 0) < 40 * 60 * 1000)) return;
             var m = this;
             var refreshAuthGen = this.authGeneration || 0;
             try {
@@ -1390,12 +1415,14 @@
                         }
                     });
                 } else if (this.context === "facebook" && self.FB && typeof self.FB.getLoginStatus === "function") {
-                    self.FB.getLoginStatus( function (res: { status?: string, authResponse?: { accessToken?: string, userID?: string } | null } | null | undefined) {
+                    self.FB.getLoginStatus( function (res: { status?: string, authResponse?: { accessToken?: string, userID?: string, expiresIn?: number } | null } | null | undefined) {
                         if (refreshAuthGen !== (m.authGeneration || 0)) { done(false); return; }
                         if (res && res.status === "connected" && res.authResponse && res.authResponse.accessToken && m.context === "facebook") {
                             _lmRefreshMonitorProfile(m, "facebook", res.authResponse.accessToken, res.authResponse.userID);
                             m.accessToken = res.authResponse.accessToken;
                             m._tokenTime = Date.now();
+                            m._lmFbRenewAsked = false;
+                            m._lmFbScheduleRefresh(res.authResponse.expiresIn);
                             done(true);
                         } else {
                             done(false);
@@ -1438,6 +1465,7 @@
 				clearInterval(this._tokenRefreshTimer);
 				this._tokenRefreshTimer = null;
 			}
+			this._lmFbScheduleRefresh(0);
 			this._tokenTime = 0;
 			/* Preserve active direct-server identity (?sip=/token join) across logout
 			 * so reconnect(true, 'logout') returns to that joined arena instead of a
