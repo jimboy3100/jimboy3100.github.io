@@ -51,6 +51,15 @@
     function fin(v) { return typeof v === 'number' && isFinite(v); }
     /** @param {string} a @param {string} b @returns {number} */
     function cmpStr(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+    function drNeed(v) {
+        if (v == null)
+            throw new TypeError('director: a needed value is not set');
+        return v;
+    }
+    /* k is an own key of the fixed table o (EASE, NUM_CFG, BOOL_CFG, a config's hide) */
+    function isKey(o, k) { return own(o, k); }
+    /* untrusted input (stored settings, API arguments): an object whose fields are read as unknown */
+    function isRec(v) { return !!v && typeof v === 'object'; }
     /** @type {Record<DirectorEasing, (t: number) => number>} */
     var EASE = {
         linear: function (t) { return t; },
@@ -68,8 +77,10 @@
             return 0;
         if (t >= 1)
             return 1;
-        return (own(EASE, name) ? EASE[ /** @type {DirectorEasing} */(name)] : EASE.smooth)(t);
+        return (isKey(EASE, name) ? EASE[name] : EASE.smooth)(t);
     }
+    /** @param {unknown} v @returns {DirectorEasing} the easing named v, else 'smooth' */
+    function easingOf(v) { return typeof v === 'string' && isKey(EASE, v) ? v : 'smooth'; }
     /** @param {DirectorCell | null | undefined} c @returns {c is DirectorCell} */
     function isPlayerCell(c) {
         return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0 && fin(c.x) && fin(c.y));
@@ -87,7 +98,7 @@
         var map = Object.create(null);
         /** @type {DirectorGroupWork[]} */
         var list = [];
-        var i, c, g;
+        var i, c, a, g;
         if (minMass == null)
             minMass = MIN_GROUP_MASS;
         cells = cells || [];
@@ -97,33 +108,33 @@
                 continue;
             var nick = typeof c.nick === 'string' ? c.nick : '';
             var key = groupKey(nick, c.color);
-            g = map[key];
-            if (!g) {
-                g = map[key] = { key: key, nick: nick, color: c.color, mass: 0, count: 0, x: 0, y: 0, r: 0, _w: 0, _c: [] };
-                list.push(g);
+            a = map[key];
+            if (!a) {
+                /* the group and its sums: the weight and the cells stay out of the group itself */
+                a = map[key] = { g: { key: key, nick: nick, color: c.color, mass: 0, count: 0, x: 0, y: 0, r: 0 }, w: 0, cells: [] };
+                list.push(a);
             }
             var w = c.size * c.size;
-            g._w += w;
-            g.x += c.x * w;
-            g.y += c.y * w;
-            g.count++;
-            g._c.push(c);
+            a.w += w;
+            a.g.x += c.x * w;
+            a.g.y += c.y * w;
+            a.g.count++;
+            a.cells.push(c);
         }
         /** @type {DirectorGroup[]} */
         var out = [];
         for (i = 0; i < list.length; i++) {
-            g = list[i];
-            g.x /= g._w;
-            g.y /= g._w;
-            g.mass = g._w / 100;
-            for (var j = 0; j < g._c.length; j++) {
-                c = g._c[j];
+            a = list[i];
+            g = a.g;
+            g.x /= a.w;
+            g.y /= a.w;
+            g.mass = a.w / 100;
+            for (var j = 0; j < a.cells.length; j++) {
+                c = a.cells[j];
                 var d = Math.sqrt((c.x - g.x) * (c.x - g.x) + (c.y - g.y) * (c.y - g.y)) + c.size;
                 if (d > g.r)
                     g.r = d;
             }
-            delete /** @type {DirectorGroupAcc} */ ((g))._w;
-            delete /** @type {DirectorGroupAcc} */ ((g))._c;
             if (g.mass >= minMass)
                 out.push(g);
         }
@@ -242,10 +253,12 @@
     /** @param {DirectorSel} sel @param {DirectorCandidate[] | null | undefined} ranked @param {number} now @param {{ dwellMs?: number, hyst?: number, minGap?: number, graceMs?: number }} [o] @returns {DirectorSel} */
     function pickFocus(sel, ranked, now, o) {
         o = o || {};
-        var dwell = /** @type {number} */ ((o.dwellMs)) >= 0 ? /** @type {number} */ (o.dwellMs) : 6000;
-        var hyst = /** @type {number} */ ((o.hyst)) >= 0 ? /** @type {number} */ (o.hyst) : 0.25;
-        var minGap = /** @type {number} */ ((o.minGap)) >= 0 ? /** @type {number} */ (o.minGap) : 3;
-        var grace = /** @type {number} */ ((o.graceMs)) >= 0 ? /** @type {number} */ (o.graceMs) : 1500;
+        /* v when v >= 0, else def (not set, NaN and negatives give def) */
+        function orDef(v, def) { return v !== undefined && v >= 0 ? v : def; }
+        var dwell = orDef(o.dwellMs, 6000);
+        var hyst = orDef(o.hyst, 0.25);
+        var minGap = orDef(o.minGap, 3);
+        var grace = orDef(o.graceMs, 1500);
         var best = ranked && ranked.length ? ranked[0] : null, cur = null, i;
         /** @param {DirectorCandidate | null} b @returns {DirectorSel} */
         function set(b) {
@@ -312,15 +325,15 @@
      * the zoom) or 0.01..40 like the game zoom; null when invalid */
     /** @param {unknown} b @returns {DirectorBookmark | null} */
     function validBookmark(b) {
-        if (!b || typeof b !== 'object' || Array.isArray(b))
+        if (!isRec(b) || Array.isArray(b))
             return null;
-        var o = /** @type {Record<string, unknown>} */ (b);
-        if (!fin(o.x) || !fin(o.y) || Math.abs(o.x) > COORD_MAX || Math.abs(o.y) > COORD_MAX)
+        var x = b.x, y = b.y;
+        if (!fin(x) || !fin(y) || Math.abs(x) > COORD_MAX || Math.abs(y) > COORD_MAX)
             return null;
-        var z = o.zoom == null ? 0 : o.zoom;
+        var z0 = b.zoom, z = z0 == null ? 0 : z0;
         if (!fin(z) || (z !== 0 && (z < 0.01 || z > 40)))
             return null;
-        return { name: cleanText(o.name, NAME_MAX).trim(), x: Math.round(o.x), y: Math.round(o.y), zoom: z ? Math.round(z * 1000) / 1000 : 0 };
+        return { name: cleanText(b.name, NAME_MAX).trim(), x: Math.round(x), y: Math.round(y), zoom: z ? Math.round(z * 1000) / 1000 : 0 };
     }
     /** @param {unknown} raw @returns {unknown} */
     function parseJSON(raw) {
@@ -410,25 +423,24 @@
     var BOOL_CFG = { bcName: true, bcMass: true, bcRank: true, bcTicker: true };
     /** @param {unknown} raw @returns {DirectorConfig} */
     function parseConfig(raw) {
-        var v0 = typeof raw === 'string' ? parseJSON(raw) : raw;
-        if (!v0 || typeof v0 !== 'object' || Array.isArray(v0))
-            v0 = {};
-        var v = /** @type {Record<string, unknown>} */ (v0);
-        var c = /** @type {DirectorConfig} */ /** @type {unknown} */ (({})), k;
-        for (k in NUM_CFG) {
-            var nk = /** @type {DirectorNumKey} */ (k), vk = v[nk];
-            c[nk] = fin(vk) ? clamp(Math.round(vk), NUM_CFG[nk][1], NUM_CFG[nk][2]) : NUM_CFG[nk][0];
+        var v = typeof raw === 'string' ? parseJSON(raw) : raw;
+        /* each field is read once as unknown and checked, in the order of the config's keys */
+        var o = isRec(v) && !Array.isArray(v) ? v : {};
+        /** @param {DirectorNumKey} k @returns {number} */
+        function num(k) { var x = o[k], d = NUM_CFG[k]; return fin(x) ? clamp(Math.round(x), d[1], d[2]) : d[0]; }
+        /** @param {DirectorBoolKey} k @returns {boolean} */
+        function bool(k) { var x = o[k]; return typeof x === 'boolean' ? x : BOOL_CFG[k]; }
+        /** @param {unknown} hv @returns {DirectorHideCfg} */
+        function hide(hv) {
+            var h = isRec(hv) ? hv : {};
+            return { hudButtons: h.hudButtons === true, bell: h.bell === true, follow: h.follow === true, netGraph: h.netGraph === true };
         }
-        c.easing = typeof v.easing === 'string' && EASINGS.indexOf(/** @type {DirectorEasing} */ (v.easing)) >= 0 ? /** @type {DirectorEasing} */ (v.easing) : 'smooth';
-        for (k in BOOL_CFG) {
-            var bk = /** @type {DirectorBoolKey} */ (k);
-            c[bk] = typeof v[bk] === 'boolean' ? /** @type {boolean} */ (v[bk]) : BOOL_CFG[bk];
-        }
-        c.hide = /** @type {DirectorHideCfg} */ ({});
-        var h = /** @type {Record<string, unknown>} */ (v.hide && typeof v.hide === 'object' ? v.hide : {});
-        for (var i = 0; i < HIDE_KEYS.length; i++)
-            c.hide[HIDE_KEYS[i]] = h[HIDE_KEYS[i]] === true;
-        return c;
+        return {
+            transitionMs: num('transitionMs'), followMs: num('followMs'), dwellSec: num('dwellSec'), hystPct: num('hystPct'), overrideSec: num('overrideSec'),
+            easing: easingOf(o.easing),
+            bcName: bool('bcName'), bcMass: bool('bcMass'), bcRank: bool('bcRank'), bcTicker: bool('bcTicker'),
+            hide: hide(o.hide)
+        };
     }
     /* top LB_DEPTH nicks of a leaderboard ({ nick } entries or strings) */
     /** @param {ReadonlyArray<string | { nick?: string } | null | undefined> | null | undefined} entries @param {number} [depth] @returns {string[]} */
@@ -692,7 +704,8 @@
     /** @param {LmConnection | null} LM @param {number} i @returns {boolean} */
     function rowPlaced(LM, i) { return rowObs(LM, i).status === W.LM_OBS_RESOLVED; }
     /** @param {{ x?: number, y?: number, mass?: number } | null | undefined} g @returns {{ x: number, y: number, mass?: number } | null} */
-    function placed(g) { return g && fin(g.x) && fin(g.y) ? /** @type {{ x: number, y: number, mass?: number }} */ (g) : null; }
+    function isPlaced(g) { return !!g && fin(g.x) && fin(g.y); }
+    function placed(g) { return isPlaced(g) ? g : null; }
     /* the placed ghost of the player with this nick: only while exactly one ghost is known as him
      * (lmGhostOfName; two players of one nick are not told apart by it). lmGhostOfName matches the
      * name exactly, so it is asked for the one spelling (lmGhostName) of the ghosts whose name has
@@ -715,8 +728,10 @@
     }
     /** @param {LmConnection | null} LM @param {string} nick @returns {{ x: number, y: number, mass?: number } | null} */
     function ghostOf(LM, nick) {
-        var k = nick && LM && !ghostsOld(LM) ? W.lmGhostOfName(LM, ghostSpelling(LM, nick)) : -1;
-        return k >= 0 ? placed(/** @type {LmConnection} */ (LM).ghostCells[k]) : null;
+        if (!nick || !LM || ghostsOld(LM))
+            return null;
+        var k = W.lmGhostOfName(LM, ghostSpelling(LM, nick));
+        return k >= 0 ? placed(LM.ghostCells[k]) : null;
     }
     /* centre and mass of one group (nick + colour: the raw nick of groupCells' key) or, with
      * color === undefined, of the biggest group with that nick's key (nickKey: a watched or followed
@@ -728,8 +743,6 @@
         var cs = LM.cells || [];
         /** @type {{ w: number, x: number, y: number, color: DirectorColor } | null} */
         var best = null;
-        /** @type {Record<string, { w: number, x: number, y: number, color: DirectorColor } | undefined> | null} */
-        var map = null;
         var i, c;
         if (color !== undefined) {
             var ws = 0, wx = 0, wy = 0;
@@ -750,15 +763,16 @@
             _pos.color = color;
             return _pos;
         }
-        map = Object.create(null);
+        /** @type {Record<string, { w: number, x: number, y: number, color: DirectorColor } | undefined>} */
+        var map = Object.create(null);
         var key = nickKey(nick);
         for (i = 0; i < cs.length; i++) {
             c = cs[i];
             if (!isPlayerCell(c) || nickKey(c.nick) !== key)
                 continue;
-            var k = String(c.color), g = /** @type {Record<string, { w: number, x: number, y: number, color: DirectorColor } | undefined>} */ (map)[k];
+            var k = String(c.color), g = map[k];
             if (!g)
-                g = /** @type {Record<string, { w: number, x: number, y: number, color: DirectorColor } | undefined>} */ (map)[k] = { w: 0, x: 0, y: 0, color: c.color };
+                g = map[k] = { w: 0, x: 0, y: 0, color: c.color };
             var w2 = c.size * c.size;
             g.w += w2;
             g.x += c.x * w2;
@@ -842,8 +856,11 @@
             if (!top || !rowPlaced(LM, 0))
                 return null;
             _tgt.id = 'g:' + top;
-            /* rowPlaced checks LM_OBS_RESOLVED, guaranteeing finite _obs.x / _obs.y */
-            return hold(/** @type {number} */ (_obs.x), /** @type {number} */ (_obs.y), tm);
+            /* rowPlaced checks LM_OBS_RESOLVED, which gives finite _obs.x / _obs.y */
+            var ox = _obs.x, oy = _obs.y;
+            if (ox === null || oy === null)
+                return null;
+            return hold(ox, oy, tm);
         }
         var sk = st.sel.key, cut = sk.indexOf('\u0001');
         var nick = sk.slice(0, cut), col = sk.slice(cut + 1), cur = null;
@@ -994,7 +1011,7 @@
             toast(statusText(LM));
         else if (mode === 'follow') {
             /* the director's choice replaces a running free spectate follow */
-            var lm = /** @type {LmConnection} */ (LM);
+            var lm = drNeed(LM);
             if (lm._lmSpecLb != null) {
                 lm._lmSpecLb = null;
                 if (typeof lm._lmSpecLbHud === 'function')
@@ -1012,6 +1029,9 @@
     var lastPX = null;
     /** @type {number | null} */
     var lastPY = null;
+    /* the tag name of an event target, read as before: undefined for a target without one */
+    /** @param {EventTarget | null} t @returns {unknown} */
+    function tagOf(t) { return t && 'tagName' in t ? t.tagName : undefined; }
     /** @returns {boolean} */
     function directorHasCamera() { return st.enabled && st.has && now() - st.lastHeld < 500; }
     /** @param {PointerEvent} e */
@@ -1019,7 +1039,7 @@
         if (!st.enabled || st.picking)
             return;
         var tm = now();
-        if (lastPX !== null && lastPY !== null && e.target && /** @type {Element} */ ((e.target)).tagName === 'CANVAS' && directorHasCamera()) {
+        if (lastPX !== null && lastPY !== null && tagOf(e.target) === 'CANVAS' && directorHasCamera()) {
             if (tm - movedAt > 1000)
                 moved = 0;
             moved += Math.abs(e.clientX - lastPX) + Math.abs(e.clientY - lastPY);
@@ -1041,7 +1061,7 @@
             pickAt(e);
             return;
         }
-        if (e.target && /** @type {Element} */ ((e.target)).tagName === 'CANVAS' && directorHasCamera()) {
+        if (tagOf(e.target) === 'CANVAS' && directorHasCamera()) {
             release();
             refresh();
         }
@@ -1134,8 +1154,7 @@
     }
     /** @param {PointerEvent} e */
     function pickAt(e) {
-        var tg = /** @type {Element | null} */ (e.target);
-        if (!tg || tg.tagName !== 'CANVAS')
+        if (tagOf(e.target) !== 'CANVAS')
             return; /* taps on the panel and the HUD work as usual */
         e.preventDefault();
         e.stopPropagation();
@@ -1202,7 +1221,7 @@
      * Called by onLeaderboard and the loop, which see every watching() change while enabled. */
     /** @param {LmConnection | null} LM @param {boolean} spec */
     function lbGate(LM, spec) {
-        var seq = (LM && +(LM._connectSeq)) || 0;
+        var seq = (LM && +(LM._connectSeq || 0)) || 0;
         if (seq !== st.lbSeq) {
             st.lbSeq = seq;
             clearHistory();
@@ -1293,7 +1312,7 @@
         bcSync(false);
         refresh();
     }
-    var lastBc = 0, lastUi = 0;
+    var lastBc = 0, lastUi = 0, loopWarned = false;
     /** @param {FrameRequestCallback} f @returns {number} */
     function raf(f) { return W.requestAnimationFrame ? W.requestAnimationFrame(f) : setTimeout(f, 16); }
     function loop() {
@@ -1331,8 +1350,8 @@
             }
         }
         catch (e) {
-            if (!/** @type {{ _warned?: boolean }} */ ((loop))._warned) {
-                /** @type {{ _warned?: boolean }} */ ((loop))._warned = true;
+            if (!loopWarned) {
+                loopWarned = true;
                 try {
                     console.warn('[LM director]', e);
                 }
@@ -1342,13 +1361,12 @@
     }
     /** @param {unknown} [on] @returns {boolean} */
     function setAuto(on) {
-        on = !!on;
-        if (on)
+        var v = !!on;
+        if (v)
             ensureEnabled();
-        /* on = !!on above */
-        st.auto = /** @type {boolean} */ (on);
+        st.auto = v;
         st.sel = { key: null, partner: null, since: 0, lostAt: null, changed: false };
-        if (on) {
+        if (v) {
             st.manual = null;
             st.releasedUntil = 0;
         }
@@ -1358,13 +1376,12 @@
     }
     /** @param {unknown} [on] @returns {boolean} */
     function setBroadcast(on) {
-        on = !!on;
-        if (on)
+        var v = !!on;
+        if (v)
             ensureEnabled();
-        /* on = !!on above */
-        st.broadcast = /** @type {boolean} */ (on);
+        st.broadcast = v;
         lastBc = 0;
-        bcSync(/** @type {boolean} */ (on) && watching(LMo()));
+        bcSync(v && watching(LMo()));
         refresh();
         return st.broadcast;
     }
@@ -1526,6 +1543,19 @@
         s.textContent = CSS;
         (D.head || D.body).appendChild(s);
     }
+    /** @type {Array<[DirectorTab, string]>} the panel's tabs and the keys of their labels */
+    var TABS = [['camera', 'tCamera'], ['watch', 'tWatch'], ['marks', 'tMarks'], ['broadcast', 'tBroadcast'], ['history', 'tHistory']];
+    /** @param {unknown} v @returns {v is DirectorTab} */
+    function isTab(v) { return TABS.some(function (p) { return p[0] === v; }); }
+    /* an event target with closest() (an element of the panel), tested as before */
+    /** @param {EventTarget | null} t @returns {t is Element} */
+    function hasClosest(t) { return !!t && 'closest' in t && !!t.closest; }
+    /* the checked DOM cast of modules/utils (LM.utils.asType, utils/object.js, loaded before this file) */
+    /** @template T @param {unknown} node @param {(abstract new (...args: never[]) => T) | undefined} type @returns {T | null} */
+    function domAs(node, type) {
+        var u = W.LM && W.LM.utils;
+        return u && u.asType ? u.asType(node, type) : null;
+    }
     var ui = {
         /** @type {DirectorRoot | null} */
         root: null,
@@ -1541,7 +1571,7 @@
             if (this.root)
                 return;
             css();
-            var self = this, root = /** @type {DirectorRoot} */ (mk('div'));
+            var self = this, root = mk('div');
             root.id = 'lm-dir-panel';
             root.classList.add('lm-modal-container', 'lm-w');
             root._lmEsc = true;
@@ -1559,8 +1589,7 @@
             head.appendChild(x);
             root.appendChild(head);
             var tabs = mk('div', 'lmd-tabs');
-            /** @type {Array<[DirectorTab, string]>} */
-            ([['camera', 'tCamera'], ['watch', 'tWatch'], ['marks', 'tMarks'], ['broadcast', 'tBroadcast'], ['history', 'tHistory']]).forEach(function (p) {
+            TABS.forEach(function (p) {
                 var b = btn(t(p[1]), 'tab');
                 b.setAttribute('data-tab', p[0]);
                 tabs.appendChild(b);
@@ -1585,7 +1614,8 @@
                     self.close();
                     return;
                 }
-                if (e.key === 'Enter' && e.target && /** @type {Element} */ ((e.target)).tagName === 'INPUT' && /** @type {HTMLInputElement} */ ((e.target)).type === 'text') {
+                var tg = e.target;
+                if (e.key === 'Enter' && tagOf(tg) === 'INPUT' && tg && 'type' in tg && tg.type === 'text') {
                     e.preventDefault();
                     if (e.target === self.els.nick)
                         self.addNick();
@@ -1612,7 +1642,7 @@
         slider: function (parent, key, label, min, max, step) {
             var wrap = mk('div', 'lmd-set');
             var l = mk('span', '', label);
-            var r = /** @type {LmRoomRangeInput} */ (mk('input'));
+            var r = mk('input');
             r.type = 'range';
             r.min = min;
             r.max = max;
@@ -1632,7 +1662,7 @@
             var l = mk('label');
             var c = mk('input');
             c.type = 'checkbox';
-            c.checked = hide ? cfg.hide[ /** @type {DirectorHideKey} */(key)] : cfg[ /** @type {DirectorBoolKey} */(key)];
+            c.checked = hide ? isKey(cfg.hide, key) && cfg.hide[key] : isKey(BOOL_CFG, key) && cfg[key];
             c.setAttribute(hide ? 'data-hide' : 'data-cfg', key);
             l.appendChild(c);
             l.appendChild(D.createTextNode(label));
@@ -1764,7 +1794,7 @@
         /** @param {DirectorTab} id */
         showTab: function (id) {
             this.tab = id;
-            var secs = /** @type {NodeListOf<HTMLElement>} */ (this.els.body.querySelectorAll('.lmd-sec')), i;
+            var secs = this.els.body.querySelectorAll('.lmd-sec'), i;
             for (i = 0; i < secs.length; i++)
                 secs[i].style.display = secs[i].getAttribute('data-sec') === id ? '' : 'none';
             var tb = this.els.tabs.querySelectorAll('button');
@@ -1778,9 +1808,10 @@
             ensureEnabled();
             this.build();
             /* build() creates this.root */
-            /** @type {DirectorRoot} */ ((this.root)).style.display = '';
+            var root = drNeed(this.root);
+            root.style.display = '';
             this.open = true;
-            /** @type {DirectorRoot} */ ((this.root)).style.setProperty('--lmd-mc', mainColor());
+            root.style.setProperty('--lmd-mc', mainColor());
             this.showTab(this.tab);
         },
         close: function () {
@@ -1822,17 +1853,17 @@
                     break;
             }
             /* i === 0 always populates best because tops[0] === 8 */
-            var picked = /** @type {{ x: number, y: number, ov: number, mh: number }} */ (best);
+            var picked = drNeed(best);
             r.style.left = picked.x + 'px';
             r.style.top = picked.y + 'px';
             r.style.maxHeight = picked.mh + 'px';
         },
         /** @param {MouseEvent} e */
         onClick: function (e) {
-            var tg = /** @type {Element | null} */ (e.target);
-            var b = tg && tg.closest ? tg.closest('[data-act]') : null;
+            var tg = e.target;
+            var b = hasClosest(tg) ? tg.closest('[data-act]') : null;
             /* panel click handler is registered on this.root */
-            if (!b || !/** @type {DirectorRoot} */ ((this.root)).contains(b))
+            if (!b || !drNeed(this.root).contains(b))
                 return;
             e.preventDefault();
             var act = b.getAttribute('data-act'), i = +(b.getAttribute('data-i') || 0), LM = LMo();
@@ -1845,7 +1876,11 @@
                     this.close();
                     break;
                 case 'tab':
-                    this.showTab(/** @type {DirectorTab} */ (b.getAttribute('data-tab')));
+                    {
+                        var tab = b.getAttribute('data-tab');
+                        if (isTab(tab))
+                            this.showTab(tab);
+                    }
                     break;
                 case 'auto':
                     setAuto(!st.auto);
@@ -1914,25 +1949,32 @@
         },
         /** @param {Event} e */
         onInput: function (e) {
-            var el = /** @type {HTMLInputElement | HTMLSelectElement} */ (e.target), k = el.getAttribute('data-cfg'), h = el.getAttribute('data-hide');
+            /* the panel's inputs (sliders, checkboxes) and its easing select */
+            var inp = domAs(e.target, W.HTMLInputElement), el = inp || domAs(e.target, W.HTMLSelectElement);
+            if (!el)
+                return;
+            var k = el.getAttribute('data-cfg'), h = el.getAttribute('data-hide');
             if (h) {
-                cfg.hide[ /** @type {DirectorHideKey} */(h)] = !!/** @type {HTMLInputElement} */ ((el)).checked;
+                if (isKey(cfg.hide, h))
+                    cfg.hide[h] = !!(inp && inp.checked);
                 saveCfg();
                 lastBc = 0;
                 return;
             }
             if (!k)
                 return;
-            if (el.type === 'checkbox')
-                /** @type {Record<DirectorBoolKey, boolean>} */ ((cfg))[ /** @type {DirectorBoolKey} */(k)] = !!/** @type {HTMLInputElement} */ ((el)).checked;
+            if (el.type === 'checkbox') {
+                if (isKey(BOOL_CFG, k))
+                    cfg[k] = !!(inp && inp.checked);
+            }
             else if (k === 'easing')
-                cfg.easing = EASINGS.indexOf(/** @type {DirectorEasing} */ (el.value)) >= 0 ? /** @type {DirectorEasing} */ (el.value) : 'smooth';
-            else if (own(NUM_CFG, k)) {
-                var nk = /** @type {DirectorNumKey} */ (k), v = Number(el.value);
-                cfg[nk] = fin(v) ? clamp(Math.round(v), NUM_CFG[nk][1], NUM_CFG[nk][2]) : NUM_CFG[nk][0];
+                cfg.easing = easingOf(el.value);
+            else if (isKey(NUM_CFG, k)) {
+                var v = Number(el.value);
+                cfg[k] = fin(v) ? clamp(Math.round(v), NUM_CFG[k][1], NUM_CFG[k][2]) : NUM_CFG[k][0];
                 var valEl = this.els['val-' + k];
                 if (valEl)
-                    valEl.textContent = String(cfg[nk]);
+                    valEl.textContent = String(cfg[k]);
             }
             if (e.type === 'change' || el.type !== 'range')
                 saveCfg();
@@ -2278,9 +2320,9 @@
             tick = recent.join(' \u00b7 ');
         }
         sig = parts.join('\u0002') + '|' + tick;
-        /* bc.main and bc.tick are always created alongside bc.el */
-        var bcMain = /** @type {HTMLDivElement} */ (bc.main), bcTick = /** @type {HTMLDivElement} */ (bc.tick);
         if (sig !== bc.sig) {
+            /* bc.main and bc.tick are always created alongside bc.el */
+            var bcMain = drNeed(bc.main), bcTick = drNeed(bc.tick);
             bc.sig = sig;
             while (bcMain.firstChild)
                 bcMain.removeChild(bcMain.firstChild);
@@ -2307,7 +2349,7 @@
      * middle, then the sides: never over the HUD boxes, the bell or the phone buttons */
     function bcPlace() {
         /* called only from bcSync after bc.el is created */
-        var el = /** @type {HTMLDivElement} */ (bc.el), tm = now();
+        var el = drNeed(bc.el), tm = now();
         var vw = W.innerWidth || 915, vh = W.innerHeight || 412;
         var w = Math.ceil(el.offsetWidth), h = Math.ceil(el.offsetHeight);
         var ps = w + 'x' + h + '@' + vw + 'x' + vh;
@@ -2334,18 +2376,19 @@
     else
         ui.openPanel(); }
     /**
-     * @template {(...args: never[]) => unknown} F
-     * @param {F} fn
-     * @returns {(...args: Parameters<F>) => ReturnType<F> | undefined}
+     * @template {unknown[]} A
+     * @template R
+     * @param {(...args: A) => R} fn
+     * @returns {(...args: A) => R | undefined}
      */
     function needSpec(fn) {
-        return function () {
+        return function (...args) {
             ensureEnabled();
             if (!spectating(LMo())) {
                 toast(t('specOnly'));
                 return;
             }
-            return /** @type {{ apply: (thisArg: null, args: IArguments) => ReturnType<F> }} */ /** @type {unknown} */ (((fn))).apply(null, arguments);
+            return fn.apply(null, args);
         };
     }
     api.toggle = toggle;
