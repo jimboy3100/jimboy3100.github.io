@@ -369,7 +369,6 @@ window.lmApplyLanguagePack = function () {
     $("#logoutbtn").text(Languageletter31); //for LM Express
     $("#CopyAll").attr('data-original-title', Languageletter26a); //for LM Express
     //$("#legendlanguagetext").text(Languageletter346+ "  :");
-    $(".btn.btn-play.btn-primary").text(Languageletter19); //may not work
     $("#potions").text(Languageletter349);
     //$("#oldSkinsBtn").text(Languageletter350);
     /* #SpecialDealsBtn: its text is a data-i18n span next to the icon and the badge (LMexpress.js); .text() here removed both */

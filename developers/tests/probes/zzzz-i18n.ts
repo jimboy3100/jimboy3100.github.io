@@ -145,8 +145,15 @@
   const playEl = document.querySelector('[data-itr="page_play"]');
   if (playEl && typeof window.lmApplyLanguagePack === 'function') {
     playEl.textContent = 'x';
+    /* the toasts' own .btn-play buttons (found server, chat commands) keep their texts */
+    const toastBtn = document.createElement('button');
+    toastBtn.className = 'btn btn-sm btn-primary btn-play btn-needs-server';
+    toastBtn.textContent = 'keep';
+    document.body.appendChild(toastBtn);
     window.lmApplyLanguagePack();
     if (playEl.textContent !== lmT('pack.play')) homeBad.push('Play not applied again by the handler: ' + playEl.textContent);
+    if (toastBtn.textContent !== 'keep') homeBad.push('a toast Play button renamed by the handler: ' + toastBtn.textContent);
+    toastBtn.remove();
   }
   info.homeTab = homeTab.length - homeBad.length;
   need('main-menu Home tab controls from data-i18n in Greek' + (homeBad.length ? ': ' + homeBad.slice(0, 4).join(', ') : ''), !homeBad.length);

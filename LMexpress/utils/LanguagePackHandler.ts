@@ -422,7 +422,6 @@ $('#discwebhook2').attr('placeholder',Languageletter342 + ' 2').attr('data-origi
 $("#logoutbtn").text(Languageletter31); //for LM Express
 $("#CopyAll").attr('data-original-title',Languageletter26a); //for LM Express
 //$("#legendlanguagetext").text(Languageletter346+ "  :");
-$(".btn.btn-play.btn-primary").text(Languageletter19); //may not work
 
 $("#potions").text(Languageletter349);
 //$("#oldSkinsBtn").text(Languageletter350);
