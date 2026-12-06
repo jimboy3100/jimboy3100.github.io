@@ -92,8 +92,9 @@ if (budget !== null && !(budget > 0)) {
 const execute = flag('--run') || flag('--integration');
 /* The 'Test index' region of developers/tests/README.md (--write-docs writes it, --check-docs compares, the
  * test-index generator of generated.js): one row per canonical test (test-entrypoints) with its features,
- * Node or Chrome (a "chrome" list of features.json) and the first line of its header comment, then the
- * retired aliases. The rest of the README is written by hand. */
+ * Node or Chrome (a "chrome" list of features.json, or a test requiring lib/testchrome or lib/bench-client)
+ * and the first line of its header comment, then the retired aliases. The rest of the README is written by
+ * hand. */
 const INDEX_START = '<!-- test-index:start -->', INDEX_END = '<!-- test-index:end -->';
 /* the first line of the comment a test source opens with ('use strict' and imports before it allowed) */
 function headerLine(text) {
@@ -136,6 +137,9 @@ function testIndex() {
         const src = [id + '.ts', id + '.cts', file].find((n) => fs.existsSync(path.join(TESTS, n))) || file;
         const where = owners.get(id) || [];
         const text = fs.readFileSync(path.join(TESTS, src), 'utf8');
+        /* a test in no "chrome" list that starts its own Chrome (the release-only bench.js) */
+        if (/require\(\s*['"]\.\/lib\/(?:testchrome|bench-client)(?:\.js)?['"]\s*\)/.test(text))
+            chrome.add(id);
         /* a node:test file without a header comment: its first case's title */
         const first = /\btest\(\s*(['"`])(.*?)\1/.exec(text);
         const feats = where.length ? where.join(', ') : releaseOnly.indexOf(id) !== -1 ? 'release only (no feature)' : 'none';

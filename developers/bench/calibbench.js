@@ -10,7 +10,8 @@
  * one frame, reference builds, and the spread of the checks within each 15 s round.
  *
  *   node developers/bench/calibbench.js [--spect FILE] [--secs N (120)] [--runs N (3)]
- * --spect: another spect.js (git show <commit>:LMexpress/engine/spect.js > old.js) for a before / after. */
+ * --spect: another Spect unit in one file for a before / after (how to write an older one: the virtual
+ * monolith paths of developers/bench/README.md). */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const { readSource, resolvePath, readStateTable } = require('../tests/lib/source-paths');
