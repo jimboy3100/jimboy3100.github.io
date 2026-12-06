@@ -362,6 +362,12 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   merged `Window` interface or `globalThis` has a string index signature in the program of any
   `developers/tsconfig*.json` (all six); each run proves it with a temporary `.d.ts` that adds one, and
   `generated.js` checks it on throw-away configs.
+- `node developers/tools/typecheck.js --candidates` (also `node developers/tools/typecheck-candidates.js`, the
+  `types` feature's `tools/typecheck-candidates`; TS-21) compiles `tsconfig.check.json` again with
+  `noUncheckedIndexedAccess` and with `noPropertyAccessFromIndexSignature` (one worker each), prints per-flag
+  totals and fails when a file has more errors than `fixtures/strict-candidates-baseline.json` (a file not listed
+  is locked at 0); each run proves it with an index read of each kind appended to the first root.
+  `--candidates --update` only lowers that baseline; `generated.js` holds its compare/lower/promoted-flag tests.
 
 ## Repository audit (before deleting or moving files)
 
