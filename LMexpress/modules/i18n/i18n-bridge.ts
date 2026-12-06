@@ -81,26 +81,24 @@
     /* ---- script loading with fallback ---------------------------------- */
 
     /**
-     * Load a <script> from legendmod.ml; on failure retry from github.io.
+     * Load a <script> from legendmod.ml through the loader bootstrap (window._lmLoader.script, a new
+     * <script> on every call: a failed language file can be loaded again); on failure retry from github.io.
      * @param {string}   src     — the full URL
      * @param {() => void} onload  — called on success
-     * @param {() => void} onfail  — called when both origins fail
+     * @param {() => void} onfail  — called when both origins fail (or no loader is on the page)
      */
     function addScript(src: string, onload: () => void, onfail: () => void) {
-        var script = document.createElement('script');
-        script.className = 'lm-language-script';
-        script.charset = 'utf-8';
-        script.onload = onload;
-        script.onerror = function () {
+        var L = window._lmLoader;
+        if (!L || !L.script) { onfail(); return; }
+        var script = L.script(src, false, onload, function () {
             script.remove();
             if (src.indexOf('https://www.legendmod.ml/') === 0) {
                 addScript(src.replace('https://www.legendmod.ml/', 'https://jimboy3100.github.io/'), onload, onfail);
             } else {
                 onfail();
             }
-        };
-        script.src = src;
-        document.head.appendChild(script);
+        });
+        script.className = 'lm-language-script';
     }
 
     /* ---- language pack handler ------------------------------------------ */

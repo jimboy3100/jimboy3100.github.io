@@ -7,7 +7,6 @@
     "LMexpress/engine/ogario.v4.master.ts": { "count": 1, "permanent": true, "reason": "the master entry script: enqueues the master modules in order (the loader of its own bundle)" },
     "LMexpress/engine/ogario.v4.ts": { "count": 1, "permanent": true, "reason": "the engine entry script: its script() helper loads the engine files before the feature loader runs" },
     "LMexpress/engine/skinresolver.ts": { "count": 1, "permanent": true, "reason": "loads engine/skinregistry.js with its own ?v= key; runs before the loader" },
-    "LMexpress/modules/i18n/i18n-bridge.ts": { "count": 1, "reason": "addScript loads a language file with an origin fallback; to move to window._lmLoader.load" },
     "LMexpress/modules/shop/shop-loader.ts": { "count": 1, "reason": "BeforeLegendmodShop loads shop/shop.js; to move to window._lmLoader.load" },
     "LMexpress/modules/shop/shop-uploader.ts": { "count": 1, "reason": "loadAgarEncoderScript loads the skin encoder script; to move to window._lmLoader.load" },
     "LMexpress/modules/userscripts/userscripts.ts": { "count": 1, "permanent": true, "reason": "runs the user's own userscript code (inline text), the feature itself" },
