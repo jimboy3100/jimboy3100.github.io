@@ -92,10 +92,8 @@
     /** @type {Record<number, string> | null} */
     var map: Record<number, string> | null = null;          // current button map (from storage, else the defaults)
 
-    /** @param {object} o @param {string | number} k @returns {boolean} */
-    function hasOwn(o: object, k: string | number): boolean {
-        return Object.prototype.hasOwnProperty.call(o, k);
-    }
+    /* the shared own-property test (utils/_namespace.js, first on every page) */
+    var hasOwn = window.lmUtil.hasOwn;
 
     /* an action name that can be stored, else null (an old own action is its hotkey command) */
     /** @param {unknown} a @returns {string | null} */

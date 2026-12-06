@@ -53,12 +53,8 @@
     type DrThemeIn = LmRecapCardTheme;
     type DrTheme = { mc: string, pc: string, pc2: string, tc: string, tc2: string, v: { mc: string, pc: string, pc2: string, tc: string, tc2: string } };
     type DrPanel = HTMLDivElement & { _lmWide?: boolean };
-    function fmtNum(n: unknown) {
-        n = Math.round(+(n as number) || 0);
-        var s = String(Math.abs(n as number)), out = '';
-        while (s.length > 3) { out = ',' + s.slice(-3) + out; s = s.slice(0, -3); }
-        return ((n as number) < 0 ? '-' : '') + s + out;
-    }
+    /* en-US thousands commas: the shared helper (utils/_namespace.js, first on every page) */
+    var fmtNum = window.lmUtil.fmtInt;
 
     /** @param {number} cap @returns {DrRing} */
     function makeRing(cap: number): DrRing {

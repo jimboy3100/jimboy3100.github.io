@@ -425,6 +425,9 @@
     if (window._lmPluginsLoaded)
         return;
     window._lmPluginsLoaded = true;
+    /* storage through the shared helpers (utils/_namespace.js, first on every page); the pure part
+     * above keeps its hasOwn: it also runs in Node */
+    var lsGet = window.lmUtil.lsGet, lsSet = window.lmUtil.lsSet;
     /* texts: developers/i18n/src (modules.plugins.*); tx('key', a, b) fills {0} {1} */
     var P = 'modules.plugins.';
     function tx(k) {
@@ -449,21 +452,6 @@
     }
     function ogVer() { return +window.OgVer || 0; }
     function jq() { return window.jQuery || null; }
-    /** @param {string} k */
-    function lsGet(k) { try {
-        return window.localStorage.getItem(k);
-    }
-    catch (e) {
-        return null;
-    } }
-    /** @param {string} k @param {string} v */
-    function lsSet(k, v) { try {
-        window.localStorage.setItem(k, v);
-        return true;
-    }
-    catch (e) {
-        return false;
-    } }
     /* ---------- the slots (LMexpress/LMexpress.sniff2.js) ---------- */
     /** @param {number} n */
     function slotEnabled(n) {

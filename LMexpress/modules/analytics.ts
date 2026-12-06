@@ -11,6 +11,8 @@
     'use strict';
     if (window._lmAnalyticsLoaded) return;
     window._lmAnalyticsLoaded = true;
+    /* the shared helpers (utils/_namespace.js, first on every page): storage, formats */
+    var U = window.lmUtil, pad2 = U.pad2, fmtNum = U.fmtInt, fmtDur = U.fmtDuration, lsGet = U.lsGet;
     /* ------------------------------------------------------------------ types (JSDoc only) */
     /* a game record (sanitizeGame, schema below). end ... loss20 exist on src 'lm' games only (an old
      * match history game, src 'mh', has none): they are read for traced() lives */
@@ -97,7 +99,6 @@
         for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul ? Math.imul(h, 16777619) : (h * 16777619) | 0; }
         return h >>> 0;
     }
-    function pad2(n: number) { return (n < 10 ? '0' : '') + n; }
     /* local calendar day, so the objectives change at the player's midnight */
     function dayKey(t: number) { var d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
     function dayStart(t: number) { var d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
@@ -423,13 +424,6 @@
         out.ms = prev.length ? Math.round(avg(prev.map(function (g) { return g.ms; }))) : null;
         return out;
     }
-    /* any value: what is not a number counts as 0 (+ms || 0) */
-    function fmtTime(ms: unknown) {
-        var s = Math.max(0, Math.round((Number(ms) || 0) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
-        s = s % 60;
-        return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s);
-    }
-    function fmtNum(n: unknown) { var v = Math.round(Number(n) || 0); return v.toLocaleString ? v.toLocaleString('en-US') : String(v); }
     function pct(f: number) { return Math.round(f * 100); }
     /* ------------------------------------------------------------------ player profile
      * From the player's own stored games only (lives of the main player; a multibox unit's life is
@@ -552,15 +546,15 @@
         if (lm && g.n >= 20 && g.edge >= 0.35) bad.push(['sgEdge', [pct(g.edge)]]);
         if (lm && g.n >= 20 && min >= 3 && g.cov / Math.min(24, 3 + 3 * min) < 0.4) bad.push(['sgCoverage', [Math.round(g.cov / 64 * 100)]]);
         /* rec.n >= 3: the averages have values */
-        if (!early && rec.n >= 3 &&  ((rec.ms) as number) > 0 && g.ms < 0.6 *  ((rec.ms) as number)) bad.push(['sgShort', [pct(1 - g.ms /  ((rec.ms) as number)), fmtTime(rec.ms)]]);
+        if (!early && rec.n >= 3 &&  ((rec.ms) as number) > 0 && g.ms < 0.6 *  ((rec.ms) as number)) bad.push(['sgShort', [pct(1 - g.ms /  ((rec.ms) as number)), fmtDur(rec.ms, true)]]);
         if (rec.n >= 3 &&  ((rec.rate) as number) > 0 && s.rate < 0.7 *  ((rec.rate) as number)) bad.push(['sgGrowth', [fmtNum(s.rate), fmtNum(rec.rate)]]);
         var tired = fatigue(cx);
-        if (tired) bad.push(['pkg.coachfit.fatigue', [tired.n, fmtNum(tired.peak), pct(tired.drop), fmtTime(((cx) as AnContext).session.span)]]);
+        if (tired) bad.push(['pkg.coachfit.fatigue', [tired.n, fmtNum(tired.peak), pct(tired.drop), fmtDur(((cx) as AnContext).session.span, true)]]);
         /* strong players who often reach the top 3 but hold 1st only briefly */
         if (strong && lm && g.bestPos >= 1 && g.bestPos <= 3 && g.first < 20000 &&  ((cx) as AnContext).top.n >= 8 &&  ((cx) as AnContext).top.k /  ((cx) as AnContext).top.n >= 0.3 &&  ((cx) as AnContext).top.avgFirst < 20000)
-            bad.push(['pkg.coachfit.holdTop', [pct(((cx) as AnContext).top.k /  ((cx) as AnContext).top.n), fmtTime(((cx) as AnContext).top.avgFirst)]]);
+            bad.push(['pkg.coachfit.holdTop', [pct(((cx) as AnContext).top.k /  ((cx) as AnContext).top.n), fmtDur(((cx) as AnContext).top.avgFirst, true)]]);
         if (lm && s.retention !== null && s.retention < 50 && !finalLoss) bad.push(['sgRetention', [s.retention]]);
-        if (lm && g.first >= 30000) good.push(['sgFirst', [fmtTime(g.first)]]);
+        if (lm && g.first >= 30000) good.push(['sgFirst', [fmtDur(g.first, true)]]);
         if (rec.n >= 3 && rec.overall !== null && s.overall >= rec.overall + 10) good.push(['sgBetter', [s.overall - rec.overall]]);
         var out = bad.slice(0, 3).concat(good).slice(0, 4);
         if (out.length < 2) {
@@ -583,7 +577,7 @@
         if (!p || p.tier === null) return '';
         var t = TF('pkg.coachfit.' + TIER_KEYS[p.tier]);
         if (p.session.n < 2) return modeName(p.mode) + ' · ' + t;
-        return TF('pkg.coachfit.profile', [modeName(p.mode), t, fmtTime(p.session.ms), p.session.games]);
+        return TF('pkg.coachfit.profile', [modeName(p.mode), t, fmtDur(p.session.ms, true), p.session.games]);
     }
     /* ------------------------------------------------------------------ objectives
      * Objective: { id, type, target } (daily) or { id, type, target, since } (custom); big also has mass.
@@ -735,7 +729,6 @@
     /* the one HTML escaper (utils/html-escape.js); this feature script can run before it loads: same output */
     var esc = (window.LM && window.LM.utils && window.LM.utils.escapeHtml) || function ( s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
     /* ------------------------------------------------------------------ storage */
-    function lsGet(k: string) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
     /* full or blocked storage: repeatedly halve the list until the write succeeds or list is empty.
      * P1 fix #52: original code only tried twice; a very large list may need several halvings. */
     function lsSetList(k: string, field: string, list: unknown[]) {
@@ -1124,12 +1117,12 @@
         row.id = 'lm-analytics-tiles';
         tile(row, T('games'), fmtNum(a.games));
         tile(row, T('highest'), fmtNum(a.highest));
-        tile(row, typeof window.lmT === 'function' ? window.lmT('game2.stLongest') : 'game2.stLongest', fmtTime(a.longest));
-        tile(row, T('avgSurv'), fmtTime(a.avgMs));
+        tile(row, typeof window.lmT === 'function' ? window.lmT('game2.stLongest') : 'game2.stLongest', fmtDur(a.longest, true));
+        tile(row, T('avgSurv'), fmtDur(a.avgMs, true));
         tile(row, T('avgPeak'), fmtNum(a.avgPeak));
         tile(row, T('top10'), a.top10 === null ? '—' : pct(a.top10) + '%');
         tile(row, T('perMin'), fmtNum(a.perMin));
-        tile(row, T('first'), fmtTime(a.firstMs));
+        tile(row, T('first'), fmtDur(a.firstMs, true));
         body.appendChild(row);
         section(body, T('weekChart'));
         body.appendChild(weekChart(a.weeks));
@@ -1144,7 +1137,7 @@
             var d = Math.round((x - y) / y * 100);
             return (d > 0 ? '▲ +' : d < 0 ? '▼ ' : '') + d + '%';
         };
-         (([[T('games'), tw.games, lw.games, fmtNum], [T('avgPeak'), tw.avgPeak, lw.avgPeak, fmtNum], [T('avgSurv'), tw.avgMs, lw.avgMs, fmtTime],
+         (([[T('games'), tw.games, lw.games, fmtNum], [T('avgPeak'), tw.avgPeak, lw.avgPeak, fmtNum], [T('avgSurv'), tw.avgMs, lw.avgMs, function (v) { return fmtDur(v, true); }],
          [T('top10'), tw.top10, lw.top10, function (v) { return v === null ? '—' : pct(v) + '%'; }]]) as Array<[string, number | null, number | null, (v: number | null) => string]>).forEach(function (r) {
             var tr = el('tr');
             [r[0], r[3](r[1]), r[3](r[2]), diff(r[1], r[2])].forEach(function (v, i) {
@@ -1307,7 +1300,7 @@
         nav.appendChild(nx);
         var d = new Date(g.t);
         nav.appendChild(el('div', 'flex:1 1 auto;min-width:0;color:' + t.tc2 + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
-            d.toLocaleString(locale()) + ' · ' + fmtNum(g.peak) + ' · ' + fmtTime(g.ms) + (g.srv ? ' · ' + g.srv : '')));
+            d.toLocaleString(locale()) + ' · ' + fmtNum(g.peak) + ' · ' + fmtDur(g.ms, true) + (g.srv ? ' · ' + g.srv : '')));
         body.appendChild(nav);
         /* who the report is fitted to: the game's mode, the player's tier there, the usual session */
         var pl = profileText(cx.prof);

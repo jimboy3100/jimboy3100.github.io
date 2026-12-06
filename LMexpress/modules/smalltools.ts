@@ -13,6 +13,8 @@
     'use strict';
     var W = window;
     if (W._lmSmallToolsLoaded) return;
+    /* the shared helpers (utils/_namespace.js, first on every page): own property, stored JSON */
+    var own = W.lmUtil.hasOwn, lsGet = W.lmUtil.lsGetJson, lsSet = W.lmUtil.lsSetJson;
     W._lmSmallToolsLoaded = true;
     var D = W.document;
 
@@ -28,7 +30,6 @@
     type StHide = { hidden: Element[], path: Node[] };
     type StShot = { h: StHide, chip: HTMLElement, mo: MutationObserver | null, ovMo: MutationObserver | null, wake: () => void, idleT: () => void };
     type StShotOpts = { lb: boolean, map: boolean };
-    function own(o: unknown, k: string) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
     /* the test of LM.utils.isObject (utils/object.js), kept here: feature-loaders.js loads this file at
      * boot, which can be before LMexpress.js has run the utils modules (helperowners.js keeps them equal) */
     /** @param {unknown} o @returns {o is Record<string, unknown>} */
@@ -161,14 +162,6 @@
     function toast(kind: 'success' | 'info' | 'error', msg: unknown) {
         var u = W.LM && W.LM.ui;
         if (u && typeof u.toast === 'function') u.toast(kind, msg);
-    }
-    /** @param {string} k @returns {unknown} stored JSON (untrusted, checked by the callers) */
-    function lsGet(k: string): unknown {
-        try { var r = W.localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch (e) { return null; }
-    }
-    /** @param {string} k @param {unknown} v */
-    function lsSet(k: string, v: unknown) {
-        try { W.localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
     }
     var el = function <K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string): HTMLElementTagNameMap[K] {
         /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */

@@ -24,6 +24,44 @@
             if (!Reflect.set(window, name, value)) throw new TypeError('Cannot assign to read only property \'' + name + '\' of window');
         };
     }
+    /* The one copy of the small helpers the feature scripts share: storage reads and writes (a blocked
+     * or full storage gives null / false; the keys stay with each feature), number and time formats,
+     * clamp and the own-property test. A page global, as lmWinGet: feature-loaders.js can start a
+     * feature script before LMexpress.js has loaded the other utils, and this file is first on every
+     * page. LM.utils carries the same functions. The Node-run pure parts (practice-sim.js, lab.js and
+     * the pure half of plugins.js) keep their own clamp / hasOwn: they run with no window. */
+    if (!window.lmUtil) {
+        var lsGet = function lsGet(k: string): string | null { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
+        var lsSet = function lsSet(k: string, v: string): boolean { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+        var pad2 = function pad2(n: number): string { return (n < 10 ? '0' : '') + n; };
+        window.lmUtil = {
+            lsGet: lsGet,
+            lsSet: lsSet,
+            /* stored JSON (untrusted: the caller checks it); null when missing, blocked or not JSON */
+            lsGetJson: function lsGetJson(k: string): unknown { try { var r = lsGet(k); return r ? JSON.parse(r) : null; } catch (e) { return null; } },
+            lsSetJson: function lsSetJson(k: string, v: unknown): boolean { try { return lsSet(k, JSON.stringify(v)); } catch (e) { return false; } },
+            pad2: pad2,
+            /* ms as m:ss or h:mm:ss (what is not a number is 0, below 0 is 0); whole seconds floored,
+             * or rounded with round true */
+            fmtDuration: function fmtDuration(ms: unknown, round?: boolean): string {
+                var v = Math.max(0, Number(ms) || 0) / 1000, s = round ? Math.round(v) : Math.floor(v);
+                var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+                s = s % 60;
+                return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s);
+            },
+            /* a rounded number with en-US thousands commas (what is not a number is 0, no -0) */
+            fmtInt: function fmtInt(n: unknown): string {
+                var v = Math.round(Number(n) || 0) || 0;
+                if (!isFinite(v) || Math.abs(v) >= 1e21) return v.toLocaleString('en-US');
+                var s = String(Math.abs(v)), out = '';
+                while (s.length > 3) { out = ',' + s.slice(-3) + out; s = s.slice(0, -3); }
+                return (v < 0 ? '-' : '') + s + out;
+            },
+            clamp: function clamp(v: number, a: number, b: number): number { return v < a ? a : v > b ? b : v; },
+            /* o has k as its own property (false for null and undefined) */
+            hasOwn: function hasOwn(o: unknown, k: string | number): boolean { return o != null && Object.prototype.hasOwnProperty.call(o, k); }
+        };
+    }
     if (window._lmNamespaceLoaded) return;
     window._lmNamespaceLoaded = true;
 
@@ -31,6 +69,7 @@
 
     /* Sub-namespace stubs — domain modules enrich these. */
     LM.utils       = LM.utils       || {};
+    Object.assign(LM.utils, window.lmUtil);
     LM.auth        = LM.auth        || {};
     LM.chat        = LM.chat        || {};
     LM.skins       = LM.skins       || {};

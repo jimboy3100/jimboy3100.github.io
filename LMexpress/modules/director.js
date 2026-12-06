@@ -43,10 +43,8 @@
     var ACT_HALF_MS = 2000; /* half-life of the mass-change activity */
     var SPLIT_MS = 3000; /* how long a split counts */
     var PAIR_LIMIT = 40; /* only the 40 biggest groups are paired (fights) */
-    /** @param {object} o @param {string} k @returns {boolean} */
-    function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
-    /** @param {number} v @param {number} a @param {number} b @returns {number} */
-    function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+    /* the shared helpers (utils/_namespace.js, first on every page) */
+    var own = W.lmUtil.hasOwn, clamp = W.lmUtil.clamp;
     /** @param {unknown} v @returns {v is number} */
     function fin(v) { return typeof v === 'number' && isFinite(v); }
     /** @param {string} a @param {string} b @returns {number} */

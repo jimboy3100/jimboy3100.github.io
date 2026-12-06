@@ -777,13 +777,8 @@
     /** @param {{ play?: boolean } | null} l @param {boolean} replaying */
     function urlPlan(l: { play?: boolean } | null, replaying: boolean) { return l && !replaying && (typeof lmMbLiving === 'function' ? lmMbLiving() > 0 : l.play) ? 'ask' : 'watch'; }
 
-    /** @param {number} ms */
-    function fmtTime(ms: number) {
-        ms = Math.max(0, ms || 0);
-        var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
-        s = s % 60;
-        return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
-    }
+    /* m:ss / h:mm:ss, seconds floored: the shared helper (utils/_namespace.js, first on every page) */
+    var fmtTime = window.lmUtil.fmtDuration;
     /** @param {number} v */
     function fmtMass(v: number) { v = Math.round(v || 0); return v >= 10000 ? (v / 1000).toFixed(1) + 'k' : String(v); }
     /** @param {number} b */

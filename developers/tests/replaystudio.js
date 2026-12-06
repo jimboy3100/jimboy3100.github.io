@@ -29,6 +29,8 @@ const withNeed = (file, part) => {
 const ctx = { console, Date, Math, JSON, ArrayBuffer, Uint8Array, Uint32Array, DataView, Error, isFinite, Number, String, Array, Object };
 ctx.window = ctx;
 vm.createContext(ctx);
+/* utils/_namespace.js first, as on every page: replaystudio.js takes its time format from window.lmUtil */
+vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), ctx);
 vm.runInContext(src, ctx);
 const L = (ctx.LMReplayStudio && ctx.LMReplayStudio.lib);
 let fail = 0;
@@ -659,6 +661,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 vm.runInContext(cutSrc + '\nwindow.lmReplayChatCut = lmReplayChatCut;', g);
             ['spawn', 'death', 'chat'].forEach((n) => g.LMEvents.on(n, () => hooks.push('ev:' + n)));
             i18n(g);
+            vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), g); /* window.lmUtil (deathrecap.js formats through it), as on every page */
             vm.runInContext(drSrc, g);
             /* as the game's packet handlers call them (updateCells, opcode 32, 99, 250, the eat loop) */
             env.spawned = () => { g.application.hideMenu(); l.playerColor = '#ff0000'; g.application.onPlayerSpawn(); };

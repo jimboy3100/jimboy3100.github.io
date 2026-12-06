@@ -27,15 +27,8 @@
     var LOSS_WIN = 2000; /* a loss is a drop within 2 s ... */
     var LOSS_PCT = 15; /* ... of at least 15 % (recap) ... */
     var LOSS_MIN = 100; /* ... and at least 100 mass */
-    function fmtNum(n) {
-        n = Math.round(+n || 0);
-        var s = String(Math.abs(n)), out = '';
-        while (s.length > 3) {
-            out = ',' + s.slice(-3) + out;
-            s = s.slice(0, -3);
-        }
-        return (n < 0 ? '-' : '') + s + out;
-    }
+    /* en-US thousands commas: the shared helper (utils/_namespace.js, first on every page) */
+    var fmtNum = window.lmUtil.fmtInt;
     /** @param {number} cap @returns {DrRing} */
     function makeRing(cap) {
         var nn = new Array(cap);

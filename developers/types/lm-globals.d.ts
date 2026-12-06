@@ -57,9 +57,23 @@
  * with potionsStatus), and legacy fallbacks that the code reads but nothing in this repository
  * writes (gameMode, safeAreaRing, lastGameOver, playerCells: their live copies are on legendmod /
  * window._lmLastGameOverField). A field not listed here is a type error: declare it with its writer. */
+/* window.lmUtil (modules/utils/_namespace.js, first on every page): the one copy of the small helpers
+ * the feature scripts share; LM.utils carries the same functions */
+interface LmUtilsBase {
+    lsGet(k: string): string | null;                    /* localStorage, null when missing or blocked */
+    lsSet(k: string, v: string): boolean;               /* false when the write failed */
+    lsGetJson(k: string): unknown;                      /* stored JSON (untrusted), null when missing, blocked or not JSON */
+    lsSetJson(k: string, v: unknown): boolean;
+    pad2(n: number): string;                            /* 7 -> "07" */
+    fmtDuration(ms: unknown, round?: boolean): string;  /* m:ss / h:mm:ss, seconds floored (rounded with round) */
+    fmtInt(n: unknown): string;                         /* rounded, en-US thousands commas */
+    clamp(v: number, a: number, b: number): number;
+    hasOwn(o: unknown, k: string | number): boolean;    /* own property; false for null and undefined */
+}
 /* LM.utils: escapeHtml / escapeBasic are the one HTML escaper (modules/utils/html-escape.js); the
- * other utils modules add their own fields (each optional: present once its owner has loaded) */
-interface LmUtils {
+ * other utils modules add their own fields (each optional: present once its owner has loaded);
+ * the LmUtilsBase helpers are copied in by modules/utils/_namespace.js */
+interface LmUtils extends Partial<LmUtilsBase> {
     /* modules/utils/html-escape.js: escapeHtml (escHtml: its old name) escapes & < > " ' `, escapeBasic & < > */
     escapeHtml?: (value: unknown) => string;
     escHtml?: (value: unknown) => string;
@@ -198,6 +212,7 @@ interface Window {
      * TypeError when the property cannot be written (as a strict-mode assignment does). */
     lmWinGet(name: string): unknown;
     lmWinSet(name: string, value: unknown): void;
+    lmUtil: LmUtilsBase;                          /* LMexpress/modules/utils/_namespace.js: the shared small helpers (LmUtilsBase) */
     legendmod: LmConnection;                      /* engine/core/world/world-state.js + ws-client.js */
     application: LmApplication;                   /* engine/core/app/app-core.js (developers/types/app.d.ts) */
     lmMbPlayers: LmMbPlayers;                     /* engine/core/multibox/mb-players.js */

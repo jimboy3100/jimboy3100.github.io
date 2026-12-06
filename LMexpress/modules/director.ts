@@ -226,10 +226,8 @@
     var SPLIT_MS = 3000;         /* how long a split counts */
     var PAIR_LIMIT = 40;         /* only the 40 biggest groups are paired (fights) */
 
-    /** @param {object} o @param {string} k @returns {boolean} */
-    function own(o: object, k: string): boolean { return Object.prototype.hasOwnProperty.call(o, k); }
-    /** @param {number} v @param {number} a @param {number} b @returns {number} */
-    function clamp(v: number, a: number, b: number): number { return v < a ? a : v > b ? b : v; }
+    /* the shared helpers (utils/_namespace.js, first on every page) */
+    var own = W.lmUtil.hasOwn, clamp = W.lmUtil.clamp;
     /** @param {unknown} v @returns {v is number} */
     function fin(v: unknown): v is number { return typeof v === 'number' && isFinite(v); }
     /** @param {string} a @param {string} b @returns {number} */

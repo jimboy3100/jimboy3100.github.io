@@ -276,6 +276,7 @@ function jimPackets() {
     };
     ctxObj.window = ctxObj;
     vm.createContext(ctxObj);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), ctxObj); /* window.lmUtil, as on every page */
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + ('replaystudio.js'))), ctxObj);
     return ctxObj.LMReplayStudio.lib.parseLmText(_lmReadSource(_lmResolvePath('extras/' + ('jim.lm')))).packets
         .map(d => Array.from(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)));
