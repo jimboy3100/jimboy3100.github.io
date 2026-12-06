@@ -234,15 +234,6 @@
         "path": "LMexpress/engine/core/app/app-hud.ts",
         "evidence": [
           {
-            "path": "developers/tests/hotpaths.ts",
-            "names": [
-              "lmTop5TempTeammates",
-              "_lmTop5Write",
-              "displayTop5"
-            ],
-            "what": "hotpaths.js: temporary teammates expire, teamboard DOM writes only on change, displayTop5 run"
-          },
-          {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "teamboard",
             "what": "bench.js times application.displayTop5 per frame"
@@ -277,15 +268,6 @@
       {
         "path": "LMexpress/engine/core/world/player-metrics.ts",
         "evidence": [
-          {
-            "path": "developers/tests/hotpaths.ts",
-            "names": [
-              "sortCells",
-              "compareCells",
-              "setCellOppColor"
-            ],
-            "what": "hotpaths.js: budgeted sortCells order and cost, opponent colours"
-          },
           {
             "path": "developers/bench/mbframe.ts",
             "names": [
@@ -409,22 +391,8 @@
       },
       {
         "path": "LMexpress/engine/core/multibox/mb-ghosts.ts",
-        "evidence": [
-          {
-            "path": "developers/tests/ghostbench.ts",
-            "names": [
-              "_lmGhostMatch"
-            ],
-            "what": "ghostbench.js: Full Map ghost matcher density benchmark"
-          },
-          {
-            "path": "developers/tests/hotpaths.ts",
-            "names": [
-              "_lmGhostMatch"
-            ],
-            "what": "hotpaths.js: the ghost match stays one pass with a binary search"
-          }
-        ]
+        "evidence": [],
+        "reason": "its benchmark and hot-path test were retired with the test prune; no bench times it now"
       },
       {
         "path": "LMexpress/engine/core/multibox/mb-food-frame.ts",
@@ -479,15 +447,8 @@
       },
       {
         "path": "LMexpress/engine/core/multibox/mb-camera-hud.ts",
-        "evidence": [
-          {
-            "path": "developers/tests/hotpaths.ts",
-            "names": [
-              "lmUnitCellsInto"
-            ],
-            "what": "hotpaths.js: split range with multibox units, each unit's own cell index and no list per unit per frame"
-          }
-        ]
+        "evidence": [],
+        "reason": "its benchmark and hot-path test were retired with the test prune; no bench times it now"
       },
       {
         "path": "LMexpress/engine/core/multibox/mb-players.ts",
