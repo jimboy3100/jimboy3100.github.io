@@ -220,8 +220,7 @@ interface Window {
     /* packet-dispatcher.js: the last packet of each opcode, kept for the console (debugging) */
     testobjects?: DataView;
     testobjectsOpcode5?: DataView; testobjectsOpcode17?: DataView; testobjectsOpcode18?: DataView;
-    testobjectsOpcode32?: DataView; testobjectsOpcode49?: DataView; testobjectsOpcode50?: DataView;
-    testobjectsOpcode53?: DataView; testobjectsOpcode54?: DataView; testobjectsOpcode65?: DataView;
+    testobjectsOpcode49?: DataView; testobjectsOpcode53?: DataView; testobjectsOpcode65?: DataView;
     testobjectsOpcode85?: DataView; testobjectsOpcode87?: DataView; testobjectsOpcode99?: DataView;
     /* packet-dispatcher.js: the account response (opcode 102) as text, which the agar.io parse reads */
     testobjects2?: string;

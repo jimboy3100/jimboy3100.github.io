@@ -304,7 +304,6 @@
                 console.warn('[Protocol] Ignoring truncated opcode 32 packet:', data.byteLength);
                 return;
             }
-            window.testobjectsOpcode32 = data;
             /* Grey-cell fix: when spawn confirmation arrives, flush
              * ALL remaining stale cells and open the gate so the
              * next opcode-16 (force_full_diff from server) populates
@@ -359,7 +358,6 @@
         },
         _lmOp50(data) {
             var s = 1;
-            window.testobjectsOpcode50 = data;
             /* AP-16: the whole packet is checked before the previous pie is replaced: too
              * short for the count or for count records keeps the old one. */
             if (data.byteLength < s + 4) return; /* too short for the team count */
