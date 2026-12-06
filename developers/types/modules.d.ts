@@ -651,15 +651,15 @@ interface LmLegendJSON {
 /* a popup of the config popup queue (ui/popup-queue.js enqueueAgarConfigPopup): its order, the
  * enqueue options it keeps (open, onClose) and, once shown, finish / requestClose */
 interface LmConfigPopupQueued {
-    id?: string;
-    sequence?: number;
-    popupId?: unknown;
-    stateId?: unknown;
-    priority?: number;
-    showImmediately?: boolean;
+    id: string;
+    sequence: number;
+    popupId: unknown;
+    stateId: unknown;
+    priority: number;
+    showImmediately: boolean;
     configuredPriority?: boolean;
     rawPriority?: unknown;
-    dedupeKey?: string;
+    dedupeKey: string;
     metadata?: unknown;
     open?: (done: (reason?: string, payload?: unknown) => boolean, entry: LmConfigPopupQueued) => unknown;
     onClose?: ((reason: string, payload: unknown, entry: LmConfigPopupQueued) => unknown) | null;
@@ -1035,9 +1035,6 @@ interface Window {
     _lmFriendsBtnRevealBound?: boolean;
     _lmProfileSyncLoaded?: boolean;
     _requestedLeagueTab?: number;
-    agarioLEVEL?: number;
-    agarioNextXP?: number;
-    agarioXP?: number;
     syncProfileTabUI?: (skipEconomy?: boolean) => void;
     /* modules/profile/promo-banner.js */
     _lmPromoBannerLoaded?: boolean;
@@ -1056,7 +1053,6 @@ interface Window {
     AgarVersionDestinations?: () => void;
     /* modules/server/auto-join.js */
     _lmAutoJoinLoaded?: boolean;
-    _lmPrivGmPrev?: string;
     _lmRoomCopyLink?: () => boolean;
     _lmRoomShareFor?: () => string;
     currentIPopened?: boolean;
@@ -1102,7 +1098,6 @@ interface Window {
     parseLegendJSONAPI?: (obj: Record<string, unknown>) => Record<string, unknown>;
     saveLegendJSONAPI?: () => boolean | undefined;
     /* modules/settings/settings-ui.js */
-    _lmImportReload?: string[] | null;
     _lmSettingsUILoaded?: boolean;
     LegendJSON?: LmLegendJSON;
     LegendSettingsfirst?: () => void;
@@ -1118,7 +1113,6 @@ interface Window {
     LMSmallTools?: typeof LMSmallTools;
     _lmSmallToolsLoaded?: boolean;
     /* modules/social/friends.js */
-    _friendListData?: null | { friends: LmProtoFields[]; totalOnline: number; };
     _friendsModalListener?: null | ((e: CustomEvent<unknown>) => void);
     _lmFriendsLoaded?: boolean;
     _refreshFriendsList?: () => void;

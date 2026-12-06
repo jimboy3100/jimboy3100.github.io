@@ -1246,8 +1246,6 @@ interface Window {
     getLatestID: string | null;
     /* engine/core/agar-config/agar-auth.js, engine/master/master-client.js */
     _lwReconnecting?: boolean;
-    /* engine/core/agar-config/agar-auth.js, modules/boot/init.js */
-    legendModFromWebsite?: boolean;
     /* engine/core/agar-config/agar-identity.js, modules/shop/shop-auth-state.js */
     checkUserLoggedIn: () => boolean;
     checkUserUID: () => boolean;
@@ -1261,9 +1259,6 @@ interface Window {
     /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/config-economy.js,
      * engine/core/world/ws-client.js, modules/leagues/leagues-modal.js */
     currentLeaguesResponse: LmLeaguesInfoDetail | null;
-    /* no writer in the program: the legacy leagues parser of agar.io's page (config-economy.js,
-     * leagues/leagues-modal.js read it) */
-    RecordPlayers?: LmGcField[];
     /* no writer in the program: agar.io's page (its Vue app; agar-config/*, auth/auth.js, leagues/*, store/*
      * read it) */
     agarApp?: LmAgarApp;
