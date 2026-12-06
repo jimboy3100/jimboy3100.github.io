@@ -1733,19 +1733,22 @@ pending.push((async () => {
         /* ws-client closeConnection() clears _reconnStabilityTimer */
         const closeSrc = sourceAst.symbols(wsSrc, 'ws-client.js').members('closeConnection', 'isSocketOpen');
         const cleared: number[] = [];
+        const closeWin = adaptersOn({ _lmRecLive: true });
         const wsObj = Object.assign({
             _reconnStabilityTimer: 987 as number | null,
             socket: null,
             _lmResetFreezeDetector() { },
             _lmNetDiagEnd() { }
-        }, (new Function('window', 'clearInterval', 'clearTimeout', 'return {' + closeSrc + '};') as (...a: unknown[]) => { closeConnection(): void })(
-            adaptersOn({ _lmRecLive: true }),
+        }, (new Function('window', 'clearInterval', 'clearTimeout', 'lmSetRecLive', 'return {' + closeSrc + '};') as (...a: unknown[]) => { closeConnection(): void })(
+            closeWin,
             () => { },
-            (id: number) => cleared.push(id)
+            (id: number) => cleared.push(id),
+            /* the flag's one writer (ws-replay.js lmSetRecLive, STATE-14) over this window */
+            (on: boolean) => { closeWin._lmRecLive = !!on; }
         ));
         wsObj.closeConnection();
-        check('ws-client closeConnection() clears pending _reconnStabilityTimer',
-            wsObj._reconnStabilityTimer === null && cleared.includes(987));
+        check('ws-client closeConnection() clears pending _reconnStabilityTimer (and the live recording flag through lmSetRecLive)',
+            wsObj._reconnStabilityTimer === null && cleared.includes(987) && closeWin._lmRecLive === false);
 
         /* EL -> direct agar.io switch preserves _lmDirectGen & _lmDirectWs across window.logout() */
         /* connect() up to its account-domain step (ARCH-A8: _lmConnResolve and _lmConnAccountSwitch run with it) */

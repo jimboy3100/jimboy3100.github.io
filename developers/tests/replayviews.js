@@ -32,6 +32,7 @@ for (const p of ['ogario/modules/utils/_namespace.js', 'ogario/modules/utils/htm
     e.run(_lmReadSource(_lmResolvePath(p)));
 const calls = [];
 e.ctx._lmMatchHistoryPaint = (host) => { calls.push(['games', host && host.id]); host.appendChild(e.doc.createElement('div')); };
+e.run(sourcePaths.readReplaySetters()); /* lmSetReplayPaused / lmSetReplayQuiet, the replay flags' one writers (STATE-14) */
 e.run(src);
 const RS = e.ctx.LMReplayStudio;
 RS.run('open');
@@ -176,6 +177,7 @@ function realEnv(anCode) {
 }
 const anSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'analytics.js'));
 const r = realEnv(anSrc);
+r.run(sourcePaths.readReplaySetters());
 r.run(src);
 r.ctx.LMReplayStudio.run('open');
 const rid = (x) => r.doc.getElementById(x);

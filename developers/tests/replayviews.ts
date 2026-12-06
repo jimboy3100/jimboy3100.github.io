@@ -52,6 +52,7 @@ i18n(e.ctx as unknown as Parameters<typeof i18n>[0]);
 for (const p of ['ogario/modules/utils/_namespace.js', 'ogario/modules/utils/html-escape.js', 'ogario/modules/theme/ui-kit.js']) e.run(_lmReadSource(_lmResolvePath(p)));
 const calls: Array<[string | undefined, string | undefined]> = [];
 e.ctx._lmMatchHistoryPaint = (host: RvEl) => { calls.push(['games', host && host.id]); host.appendChild(e.doc.createElement('div') as unknown as RvEl); };
+e.run(sourcePaths.readReplaySetters()); /* lmSetReplayPaused / lmSetReplayQuiet, the replay flags' one writers (STATE-14) */
 e.run(src);
 const RS = e.ctx.LMReplayStudio as { run(cmd: string, arg?: string): void };
 RS.run('open');
@@ -185,6 +186,7 @@ function realEnv(anCode: string) {
 }
 const anSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'analytics.js'));
 const r = realEnv(anSrc);
+r.run(sourcePaths.readReplaySetters());
 r.run(src);
 (r.ctx.LMReplayStudio as { run(c: string, v?: string): void }).run('open');
 const rid = (x: string): RvEl | null => r.doc.getElementById(x) as unknown as RvEl | null;
