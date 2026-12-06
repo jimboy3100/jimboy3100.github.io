@@ -15,6 +15,7 @@
   "PricesMatrixConfig": "remove",
   "VisualBundlesConfig": "remove",
   "WalletProductBundlesConfig": "remove",
+  "WalletSoftPurchasesConfig": "public: agar-config section global of config-economy.ts, documented in the agar-config README and kept on window for backward compatibility",
   "_LM_IMPORT_LIVE_KEYS": "public: settings import key list exported by the settings-io.ts export loop with the import functions",
   "_elGameOverPacketAt": "public: time of the last game-over packet (packet-dispatcher.ts), a debugging mark read from the console",
   "_friendRequestId": "remove",
