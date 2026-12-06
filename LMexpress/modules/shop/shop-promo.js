@@ -115,12 +115,17 @@
         /* Try Vue extraction */
         if (!callback) {
             try {
-                var vue = el.__vue__ || /** @type {{ __vue__?: { promoCallback?: () => unknown, onPromoClick?: () => unknown } }} */ ((el.querySelector && el.querySelector('[class*="offer"]') || {})).__vue__;
+                var offerEl = el.querySelector && el.querySelector('[class*="offer"]');
+                var vue = el.__vue__ || (offerEl ? offerEl.__vue__ : undefined);
                 if (vue && typeof vue.promoCallback === 'function') {
-                    callback = function () { vue.promoCallback(); };
+                    var vm = vue;
+                    callback = function () { if (vm.promoCallback)
+                        vm.promoCallback(); };
                 }
                 else if (vue && typeof vue.onPromoClick === 'function') {
-                    callback = function () { vue.onPromoClick(); };
+                    var vm = vue;
+                    callback = function () { if (vm.onPromoClick)
+                        vm.onPromoClick(); };
                 }
             }
             catch (e) { /* ignore */ }

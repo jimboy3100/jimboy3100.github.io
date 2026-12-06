@@ -531,9 +531,19 @@ declare var _lmsdE: LmShopTranslate;
 declare var getShopTheme: () => LmShopTheme;
 declare var _sdEscHtml: (value: unknown) => string;
 
-/* agar.io's Vue UI: the component of an element (untyped vendor object) */
+/* agar.io's Vue UI: the component of an element (vendor object): only the members the shop and store
+ * modules read (shop-promo.js, store/daily-deals.js), each checked before it is used */
+interface LmAgarVueVm {
+    $children?: ArrayLike<LmAgarVueVm>;
+    promoCallback?: () => unknown;
+    onPromoClick?: () => unknown;
+    promoId?: unknown;
+    promoConfig?: unknown;
+    promoDelegate?: unknown;
+    promoSystem?: unknown;
+}
 interface Element {
-    __vue__?: any;
+    __vue__?: LmAgarVueVm;
 }
 /* expando properties the area sets on its own DOM elements */
 interface HTMLElement {

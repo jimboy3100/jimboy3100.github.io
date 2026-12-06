@@ -56,15 +56,8 @@
         return null;
     }
     /* Local views of the official UI; capability checks below remain the runtime boundary. */
-    interface DealVue {
-        $children?: ArrayLike<DealVue>;
-        promoCallback?: () => unknown;
-        onPromoClick?: () => unknown;
-        promoId?: unknown;
-        promoConfig?: unknown;
-        promoDelegate?: unknown;
-        promoSystem?: unknown;
-    }
+    /* the Vue component: LmAgarVueVm (shop.d.ts), Element.__vue__ */
+    type DealVue = LmAgarVueVm;
     interface DealSystem {
         getActiveOffers?: () => ArrayLike<{ offerName?: unknown } | null | undefined> | null | undefined;
         isOfferActive?: (offerId: unknown) => unknown;
