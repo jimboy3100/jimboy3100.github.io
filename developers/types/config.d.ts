@@ -840,10 +840,6 @@ interface Window {
     doFB: (expectedAuthGen?: number) => void;
     doGl: () => string | null;
     _lmApplyGoogleProfile: (p: LmGoogleIdProfile | null | undefined) => void;
-    /* engine/core/agar-config/config-economy.js: the "Gameplay - Equippable Skins" section of the
-     * GameConfiguration (boot/runtime-globals.js builds VanillaSkinUrlMap from it; as
-     * tests/probes/probes.d.ts declares it) */
-    EquippableSkins?: unknown;
     /* no writer in the program: Google's libraries (see LmGapi, LmGis; unset until they have loaded:
      * the readers check them) */
     gapi: LmGapi;
@@ -1130,7 +1126,9 @@ interface Window {
     };
     getAgarLastChallengeEvaluation: () => LmAgarChallengeEvaluation | null;
     /* engine/core/agar-config/config-economy.js */
-    EquippableSkins: LmGcField;
+    /* the "Gameplay - Equippable Skins" section of the GameConfiguration (boot/runtime-globals.js builds
+     * VanillaSkinUrlMap from it) */
+    EquippableSkins?: unknown;
     FreeSkins: LmGcField;
     FreskinsMap: unknown[];
     LMAgarGameConfiguration: LmGcField;
@@ -1399,11 +1397,10 @@ interface Window {
     agarApp?: LmAgarApp;
 }
 
-/* WF-2: the window globals engine/master writes that engine/core/agar-config, modules/shop,
- * modules/store, modules/economy or shop/ read. The fixed names those folders still reach through the
- * any index of Window, for the change that types their readers (a declaration alone fails the check):
- *   - another folder's reader or writer breaks on the precise type: LMGameConfiguration and
- *     LMGameConfigurationReady (master-config.js stores an unknown {} and a Promise<unknown>),
+/* WF-2: the fixed names engine/core/agar-config, modules/shop, modules/store, modules/economy and
+ * shop/ still reach through the any index of Window, for the change that types their readers (a
+ * declaration alone fails the check; engine/master's names they read are declared above with engine/master):
+ *   - another folder's reader or writer breaks on the precise type:
  *     _leagueCurrentUserIdentity (leagues-modal.js reads it || {}), proLicenceUID (boot/init.js,
  *     premium.js pass it on as a string), agarversionDestinations (agar-versions.js indexes it by text;
  *     skins/skinrotator-page.ts declares it optional), bots and _lmBotsMax (gui-context-chat.js keeps
@@ -1415,40 +1412,3 @@ interface Window {
  *     agar-actions.js stores an unchecked Function), _lmUserGifts (rewards.js writes claimable),
  *     _lmOfficialAgarUPNG (shop-uploader.js resolves window.UPNG, which may be undefined);
  *   - logout: agar-auth.js passes arguments on with apply(this, arguments). */
-/* master-config.js window.EnvConfig: agar.io's environment (its page's EnvConfig, or the values
- * localStorage kept from it: a string, null when not kept) */
-interface LmEnvConfig {
-    fb_app_id?: string | null; google_client_id?: string | null; gplus_client_id?: string | null;
-    master_url?: string | null; configVersion?: string | null; custom_skins_url?: string | null;
-    xsolla_endpoint?: unknown;
-}
-/* Google's api.js (window.gapi): auth2 and the GoogleAuth instance master-oauth.js and agar-auth.js use */
-interface LmGapiGoogleUser {
-    getBasicProfile(): { getImageUrl(): string; getGivenName(): string; getFamilyName(): string };
-    getId(): string;
-    getAuthResponse(): { id_token: string };
-    reloadAuthResponse(): Promise<{ id_token?: string } | null | undefined>;
-}
-interface LmGapiAuthInstance {
-    attachClickHandler(el: HTMLElement, opts: object, ok: () => void, fail: (err: LmGapiError | null | undefined) => void): unknown;
-    currentUser: { listen(fn: (user: LmGapiUser | null | undefined) => void): unknown; get(): LmGapiGoogleUser };
-    isSignedIn: { get(): boolean };
-    signIn(): unknown;
-    signOut(): unknown;
-}
-interface LmGapi {
-    load(api: string, callback: () => void): void;
-    auth2: { init(params: object): LmGapiAuthInstance; getAuthInstance(): LmGapiAuthInstance };
-}
-interface Window {
-    /* engine/master/master-config.js */
-    EnvConfig: LmEnvConfig;
-    LM_CDN_BASE: () => string;
-    LM_CONFIG_CDN: string;
-    LM_CONFIG_URL: () => string;
-    LM_CUSTOM_SKINS_CDN: string;
-    /* engine/master/master-oauth.js */
-    facebookRelogin: (_nbToClear?: unknown) => boolean;
-    /* no writer in the program: Google's api.js (master-oauth.js loads it and tests it before use) */
-    gapi: LmGapi;
-}
