@@ -163,7 +163,13 @@ nodeTest.test('install, uninstall and status set and report only the local core.
         'developers/hooks/pre-commit': fs.readFileSync(path.join(HOOKS, 'pre-commit'), 'utf8')
     });
     const local = () => r.git('config', '--local', '--get', 'core.hooksPath').out.trim();
-    let s = r.hooks('status');
+    /* install needs every hook wrapper, pre-push included */
+    let s = r.hooks('install');
+    assert.equal(s.status, 1, s.out);
+    assert.match(s.out, /developers\/hooks\/pre-push missing/);
+    assert.equal(local(), '');
+    base(r, { 'developers/hooks/pre-push': fs.readFileSync(path.join(HOOKS, 'pre-push'), 'utf8') });
+    s = r.hooks('status');
     assert.equal(s.status, 0, s.out);
     assert.match(s.out, /^hooks: not installed \(node developers\/tools\/hooks\.js install\)/m);
     s = r.hooks('install');
@@ -188,7 +194,7 @@ nodeTest.test('install, uninstall and status set and report only the local core.
     assert.equal(bare.git('config', '--local', '--get', 'core.hooksPath').out.trim(), '');
 });
 nodeTest.test('the hook wrappers are LF sh scripts that run developers/tools/hooks.js', () => {
-    for (const h of ['commit-msg', 'pre-commit']) {
+    for (const h of ['commit-msg', 'pre-commit', 'pre-push']) {
         const text = fs.readFileSync(path.join(HOOKS, h), 'utf8');
         assert.ok(text.startsWith('#!/bin/sh\n') && !text.includes('\r'), h);
         assert.match(text, new RegExp('exec node "\\$\\(dirname "\\$0"\\)/\\.\\./tools/hooks\\.js" ' + h));

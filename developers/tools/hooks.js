@@ -16,13 +16,22 @@
  *     build-typescript.js emits from the staged source, unsafetypes.js when a .ts/.cts/.mts is staged, and
  *     generated.js --base HEAD (staged and unstaged changes since HEAD; it also runs the eol=lf attribute
  *     check). The two repository checks run side by side.
- * git commit --no-verify skips both hooks. */
+ *   pre-push [--dry]: the local gate before a push, against the remote sha git gives on stdin (a new remote ref:
+ *     its merge base with origin/master). Every pushed sha must be HEAD (the tools read the working tree). It
+ *     checks the classic TypeScript outputs of the pushed range, then runs generated.js --base <remote>, the
+ *     architecture set (duplication, loadorder, globals, boundaries, publicapi, settings, helperowners,
+ *     typecheck), deletion-guard.js <remote> HEAD, public-url-contract, loader-contract (repo-integrity when the
+ *     push deletes files) and release-identity, 4 at a time; then verify.js --changed --run --budget 120, which
+ *     fails only on failures not in developers/tests/fixtures/known-failures.json. --dry lists the steps and runs
+ *     none. LM_PREPUSH_SKIP=<reason> skips it and appends the reason to lm-prepush-skips.log in the common git
+ *     dir; git push --no-verify skips it with no log.
+ * git commit --no-verify skips the commit hooks. */
 'use strict';
 const fs = require("node:fs");
 const path = require("node:path");
 const cp = require("node:child_process");
 const HOOKS_DIR = 'developers/hooks';
-const HOOK_NAMES = ['commit-msg', 'pre-commit'];
+const HOOK_NAMES = ['commit-msg', 'pre-commit', 'pre-push'];
 const MANIFEST = 'developers/typescript.sources.json';
 function git(root, args, input) {
     const r = cp.spawnSync('git', args, { cwd: root, encoding: 'utf8', input: input ?? '', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -246,13 +255,11 @@ async function syntaxStep(root, files) {
     });
     return { name: 'node --check of ' + scripts.length + ' staged script(s)', ok: failures.length === 0, ms: Date.now() - t, out: failures.join('\n') };
 }
-/* the classic TypeScript pairs with a staged source or output: the staged output equals what
-   build-typescript.js emits from the staged source. An output whose HEAD bytes are not the plain emission of
-   its HEAD source (a composed output: loader regions, vendor bytes) is left to generated.js. */
-function classicPairStep(root, files) {
+function classicPairStep(root, files, scope) {
     const t = Date.now();
-    const name = 'staged classic TypeScript outputs equal build-typescript.js emission';
-    const manifestText = staged(root, MANIFEST);
+    const sc = scope || { what: 'staged', read: (rel) => staged(root, rel), before: (rel) => atHead(root, rel) };
+    const name = sc.what + ' classic TypeScript outputs equal build-typescript.js emission';
+    const manifestText = sc.read(MANIFEST);
     if (manifestText === null)
         return { name, ok: true, ms: 0, out: '', skipped: MANIFEST + ' is not in this repository' };
     let rows;
@@ -265,7 +272,7 @@ function classicPairStep(root, files) {
     const set = new Set(files);
     const touched = rows.filter((r) => r && typeof r.source === 'string' && typeof r.output === 'string' && (set.has(r.source) || set.has(r.output)));
     if (!touched.length)
-        return { name, ok: true, ms: Date.now() - t, out: '', skipped: 'no staged pair' };
+        return { name, ok: true, ms: Date.now() - t, out: '', skipped: 'no ' + sc.what + ' pair' };
     const failures = [];
     let composed = 0;
     try {
@@ -273,7 +280,7 @@ function classicPairStep(root, files) {
         const ts = bt.loadCompiler();
         const emit = (row, src) => bt.emitArtifact(row, src, bt.compileClassic(ts, src, row.source));
         for (const row of touched) {
-            const src = staged(root, row.source), out = staged(root, row.output);
+            const src = sc.read(row.source), out = sc.read(row.output);
             if (src === null || out === null)
                 continue; /* a missing half: generated.js reports it */
             let expected;
@@ -286,7 +293,7 @@ function classicPairStep(root, files) {
             }
             if (expected === out)
                 continue;
-            const headSrc = atHead(root, row.source), headOut = atHead(root, row.output);
+            const headSrc = sc.before(row.source), headOut = sc.before(row.output);
             let plain = false;
             if (headSrc !== null && headOut !== null) {
                 try {
@@ -300,7 +307,7 @@ function classicPairStep(root, files) {
                 composed++;
                 continue;
             }
-            failures.push(row.output + ' is not what build-typescript.js writes from the staged ' + row.source +
+            failures.push(row.output + ' is not what build-typescript.js writes from the ' + sc.what + ' ' + row.source +
                 (set.has(row.source) ? '' : ' (hand edit of a generated file?)') +
                 ': edit the .ts, run node developers/tools/build-typescript.js --write and stage both');
         }
@@ -352,7 +359,137 @@ async function preCommit(root) {
     console.log('pre-commit ' + (failed ? 'FAILED (' + failed + ' step(s); git commit --no-verify skips the hooks)' : 'ok') + ' (' + (Date.now() - t0) + ' ms)');
     return failed ? 1 : 0;
 }
-const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit';
+/* ---------- pre-push ---------- */
+const ZERO_SHA = /^0+$/;
+const ARCHITECTURE_SET = ['duplication', 'loadorder', 'globals', 'boundaries', 'publicapi', 'settings', 'helperowners'];
+const VERIFY = 'developers/tools/verify.js';
+const SKIP_ENV = 'LM_PREPUSH_SKIP';
+const SKIP_LOG = 'lm-prepush-skips.log';
+/* the lines git gives the hook on stdin: `<local ref> <local sha> <remote ref> <remote sha>`; deletions are
+   dropped. The tools read the working tree, so every pushed sha must be HEAD. The base is the remote sha, or for
+   a new remote ref the merge base with origin/master. A string is the reason to refuse. */
+function prePushRefs(root, stdin) {
+    const head = git(root, ['rev-parse', 'HEAD']).out.trim();
+    const bases = [], refs = [];
+    for (const line of stdin.split(/\r?\n/)) {
+        const [, localSha, remoteRef, remoteSha] = line.trim().split(/\s+/);
+        if (!localSha || !remoteRef || !remoteSha || ZERO_SHA.test(localSha))
+            continue;
+        if (localSha !== head)
+            return 'pre-push checks the working tree: check out ' + localSha.slice(0, 12) + ' or push HEAD (' + remoteRef + ')';
+        let b = remoteSha;
+        if (ZERO_SHA.test(remoteSha)) {
+            const mb = git(root, ['merge-base', localSha, 'origin/master']);
+            if (mb.status !== 0)
+                return 'no merge base of ' + localSha.slice(0, 12) + ' with origin/master for the new ref ' + remoteRef + ': fetch origin first';
+            b = mb.out.trim();
+        }
+        else if (git(root, ['cat-file', '-e', remoteSha + '^{commit}']).status !== 0) {
+            return 'remote advanced (' + remoteRef + ' is at ' + remoteSha.slice(0, 12) + ', unknown here): git fetch and rebase first';
+        }
+        bases.push(b);
+        refs.push(remoteRef);
+    }
+    if (!refs.length)
+        return null;
+    const distinct = [...new Set(bases)];
+    const base = distinct.length === 1 ? distinct[0] : git(root, ['merge-base', '--octopus', ...distinct]).out.trim() || distinct[0];
+    return { base, sha: head, refs };
+}
+/* the gate after the in-process classic pair step, shared by --dry and the real run; verify.js is the last */
+function prePushSteps(root, base) {
+    const t = (name, script, args = []) => ({ name, script, args });
+    const steps = [t('generated.js --base ' + base.slice(0, 12) + ' (generated outputs and eol=lf attributes)', 'developers/tests/generated.js', ['--base', base])];
+    for (const a of ARCHITECTURE_SET)
+        steps.push(t(a + '.js (architecture)', 'developers/tests/' + a + '.js'));
+    steps.push(t('typecheck.js (architecture)', 'developers/tools/typecheck.js'), t('deletion-guard.js ' + base.slice(0, 12) + ' HEAD', 'developers/audit/deletion-guard.js', [base, 'HEAD']), t('public-url-contract.js', 'developers/tests/public-url-contract.js'), t('loader-contract.js', 'developers/tests/loader-contract.js'));
+    const deleted = git(root, ['diff', '--name-only', '--diff-filter=D', '--no-renames', base, 'HEAD']).out.trim();
+    if (deleted)
+        steps.push(t('repo-integrity.js (the push deletes files)', 'developers/tests/repo-integrity.js'));
+    steps.push(t('release-identity.js', 'developers/tests/release-identity.js'), t('verify.js --changed --run --budget 120 (known failures pass)', VERIFY, ['--changed', '--run', '--base', base, '--budget', '120']));
+    return steps;
+}
+function prePushDry(root) {
+    const mb = git(root, ['merge-base', 'HEAD', 'origin/master']);
+    const base = mb.status === 0 ? mb.out.trim() : 'origin/master';
+    const steps = prePushSteps(root, base);
+    console.log('pre-push --dry: base ' + base + ' (git merge-base HEAD origin/master); step 1 in process, steps 2-' + steps.length + ' 4 at a time, step ' + (steps.length + 1) + ' after them');
+    console.log('  1. classic TypeScript outputs of ' + base.slice(0, 12) + '..HEAD equal build-typescript.js emission (in process)');
+    steps.forEach((s, i) => console.log('  ' + (i + 2) + '. node ' + [s.script, ...s.args].join(' ') +
+        (fs.existsSync(path.join(root, s.script)) ? '' : '   (not in this repository: skipped)')));
+    console.log('pre-push --dry: ' + (steps.length + 1) + ' step(s), nothing run');
+    return 0;
+}
+/* LM_PREPUSH_SKIP=<reason>: the skip is logged in the common git dir (shared by the worktrees, never committed) */
+function logSkip(root, reason, refs) {
+    if (!/[A-Za-z]{2,}/.test(reason) || /^\s*(?:true|false|yes|no|on|off)\s*$/i.test(reason)) {
+        console.error('pre-push: ' + SKIP_ENV + ' needs a reason in words (' + SKIP_ENV + '="docs only"), not "' + reason + '"');
+        return 1;
+    }
+    const common = path.resolve(root, git(root, ['rev-parse', '--git-common-dir']).out.trim());
+    const head = git(root, ['rev-parse', 'HEAD']).out.trim();
+    const line = [new Date().toISOString(), head, refs.join(',') || '-', reason.replace(/[\t\r\n]+/g, ' ').trim()].join('\t') + '\n';
+    fs.appendFileSync(path.join(common, SKIP_LOG), line);
+    console.log('pre-push SKIPPED: ' + reason.trim() + ' (logged to ' + path.join(common, SKIP_LOG) + ')');
+    return 0;
+}
+async function runPrePush(root, target) {
+    const t0 = Date.now();
+    const show = (rev) => (rel) => { const r = git(root, ['show', rev + ':' + rel]); return r.status === 0 ? r.out : null; };
+    const changed = git(root, ['diff', '--name-only', '-z', '--no-renames', target.base, target.sha]).out.split('\0').filter(Boolean);
+    const dirty = git(root, ['diff', '--name-only', 'HEAD']).out.split('\n').filter(Boolean);
+    console.log('pre-push: ' + target.refs.join(', ') + ', ' + changed.length + ' file(s) changed in ' + target.base.slice(0, 12) + '..' + target.sha.slice(0, 12));
+    const steps = prePushSteps(root, target.base);
+    const verify = steps[steps.length - 1];
+    const results = [classicPairStep(root, changed, { what: 'pushed', read: show(target.sha), before: show(target.base) }),
+        ...(await pool(steps.slice(0, -1), 4, (s) => toolStep(root, s.name, s.script, s.args)))];
+    if (results.every((r) => r.ok)) {
+        const v = await toolStep(root, verify.name, verify.script, verify.args);
+        if (!v.ok)
+            v.out += '\n(developers/tests/out/verify-last.json has the whole run)';
+        results.push(v);
+    }
+    else {
+        results.push({ name: 'verify.js', ok: true, ms: 0, out: '', skipped: 'not run, earlier steps failed' });
+    }
+    for (const r of results)
+        report(r);
+    if (dirty.length) {
+        console.log('-    ' + dirty.length + ' tracked file(s) have uncommitted changes; the tools read the working tree: ' +
+            dirty.slice(0, 3).join(', ') + (dirty.length > 3 ? ', ...' : ''));
+    }
+    const failed = results.filter((r) => !r.ok).length;
+    console.log('pre-push ' + (failed ? 'FAILED (' + failed + ' step(s); push refused. ' + SKIP_ENV + '=<reason> skips with a log entry)' : 'ok') +
+        ' (' + (Date.now() - t0) + ' ms)');
+    return failed ? 1 : 0;
+}
+async function prePush(root, args) {
+    if (args.includes('--dry'))
+        return prePushDry(root);
+    let stdin = '';
+    try {
+        stdin = fs.readFileSync(0, 'utf8');
+    }
+    catch (_) {
+        stdin = '';
+    }
+    const skip = process.env[SKIP_ENV];
+    if (skip !== undefined && skip !== '') {
+        const refs = stdin.split(/\r?\n/).map((l) => l.trim().split(/\s+/)[2]).filter((r) => !!r);
+        return logSkip(root, skip, refs);
+    }
+    const target = prePushRefs(root, stdin);
+    if (target === null) {
+        console.log('pre-push: nothing to check');
+        return 0;
+    }
+    if (typeof target === 'string') {
+        console.error('pre-push: push refused\nFAIL ' + target);
+        return 1;
+    }
+    return runPrePush(root, target);
+}
+const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry]';
 async function main(argv) {
     const cmd = argv[0];
     const root = topLevel(process.cwd());
@@ -366,6 +503,8 @@ async function main(argv) {
         return commitMsg(root, argv[1]);
     if (cmd === 'pre-commit')
         return preCommit(root);
+    if (cmd === 'pre-push')
+        return prePush(root, argv.slice(1));
     console.error(USAGE);
     return 2;
 }
