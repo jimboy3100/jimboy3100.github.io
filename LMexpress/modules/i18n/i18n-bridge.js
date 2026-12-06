@@ -133,26 +133,55 @@
             return false;
         }
     }
+    /* EVT-5: the chooser waits for the menu (the menuVisibility hook of app-menu-visibility.js) and for
+     * the boot splash to go, not in a 500 ms poll. The menu is already up under the splash, so its
+     * removal is watched on the splash's parent. Another menu tab open: it waits for the menu's next
+     * show (the main tab is the default on a first visit). Gives up after 300 s, as the poll did. */
     function firstLanguageChooser() {
         if (!window.LMi18n || !langChooserWanted())
             return;
-        var tries = 0;
-        var wait = setInterval(function () {
-            if (++tries > 600) {
-                clearInterval(wait);
-                return;
+        var bootObs = null;
+        var cap = 0;
+        var finish = function () {
+            if (window._lmHooks)
+                window._lmHooks.off('menuVisibility', onVis);
+            if (bootObs) {
+                bootObs.disconnect();
+                bootObs = null;
             }
+            clearTimeout(cap);
+        };
+        var tryShow = function () {
             if (!langChooserWanted()) {
-                clearInterval(wait);
+                finish();
                 return;
             }
-            if (document.getElementById('lm-boot') || !$('#main-menu').is(':visible') || !$('#overlays').is(':visible'))
+            var boot = document.getElementById('lm-boot');
+            if (boot) {
+                if (!bootObs && boot.parentNode && typeof MutationObserver !== 'undefined') {
+                    bootObs = new MutationObserver(function () { if (!document.getElementById('lm-boot'))
+                        tryShow(); });
+                    bootObs.observe(boot.parentNode, { childList: true });
+                }
+                return;
+            }
+            if (bootObs) {
+                bootObs.disconnect();
+                bootObs = null;
+            }
+            if (!$('#main-menu').is(':visible') || !$('#overlays').is(':visible'))
                 return;
             if (window.legendmod && window.legendmod.play)
                 return;
-            clearInterval(wait);
+            finish();
             showLanguageChooser();
-        }, 500);
+        };
+        var onVis = function (d) { if (d.visible)
+            tryShow(); };
+        if (window._lmHooks)
+            window._lmHooks.on('menuVisibility', onVis);
+        cap = window.setTimeout(finish, 300000);
+        tryShow();
     }
     function showLanguageChooser() {
         if (document.getElementById('lm-lang-first'))
