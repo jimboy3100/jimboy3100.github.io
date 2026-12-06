@@ -109,3 +109,31 @@ interface LmDlHeart { lvl: number; bpm: number; vol: number; next: number; offAt
 type LmDlSynth = (t: number, rich: boolean, len?: number) => number;
 /* window.lmDlThreat() (compareCells): the threat level of a frame for the player you control */
 interface LmDlThreatSnapshot { valid: boolean; t: number; unit: number; level: number }
+
+/* ---- LM.dl: the Tools-tab switch (modules/dyinglight/dyinglight.js) ---- */
+/* window.LMDyingLight as the switch uses it (the parts it calls of LmDyingLight) */
+interface LmDlSwitchApi {
+    _lm: 1; state: string; enable(o: { confirm: boolean }): Promise<boolean>; disable(): Promise<boolean>;
+    replayScoped?: () => boolean; setIntensity(name: unknown): boolean;
+}
+/* the settings the switch's controls write (data-lm-dl-opt) */
+type LmDlOptKey = 'dyingLightIntensity' | 'dyingLightVolume' | 'dyingLightCycle' | 'dyingLightScares';
+interface LmDl {
+    /* loads LMexpress/utils/dyinglight.js once (the feature loader) */
+    loadScript?: () => Promise<LmDlSwitchApi>;
+    /* keeps the setting dyingLight; false: not kept (settings being reloaded or not writable) */
+    save?: (on: boolean) => boolean;
+    /* startup: the saved setting turns it on (no confirmation) */
+    open?: (startup?: boolean) => Promise<boolean>;
+    stop?: () => Promise<boolean>;
+    ownState?: (api: LmDlSwitchApi | undefined) => string;
+    toggle?: () => Promise<boolean>;
+    /* draws the banner (#LEGENDAds2) and, when on, its controls */
+    banner?: () => void;
+    /* the controls' HTML */
+    opts?: () => string;
+    /* a control changed: writes its setting; false: not one of OPT_KEYS or settings not writable */
+    opt?: (el: HTMLInputElement) => boolean;
+    startup?: () => void;
+    OPT_KEYS?: LmDlOptKey[];
+}

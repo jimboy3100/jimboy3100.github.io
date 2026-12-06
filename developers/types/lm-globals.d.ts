@@ -130,7 +130,7 @@ interface LmBoot {
 interface LmModules {
     utils?: LmUtils; auth?: LmAuth; chat?: Record<string, unknown>;
     skins?: Record<string, unknown>; theme?: Record<string, unknown>; ui?: LmUi;
-    i18n?: Record<string, unknown>; dl?: Record<string, unknown>; server?: LmServer;
+    i18n?: Record<string, unknown>; dl?: LmDl; server?: LmServer;
     admin?: LmAdmin; settings?: Record<string, unknown>; shop?: Record<string, unknown>;
     leagues?: Record<string, unknown>; social?: LmSocial; economy?: Record<string, unknown>;
     store?: Record<string, unknown>; profile?: LmProfile; userscripts?: LmUserscripts;

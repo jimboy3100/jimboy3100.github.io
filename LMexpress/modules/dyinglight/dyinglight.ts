@@ -21,23 +21,17 @@
 
     /* ---- state --------------------------------------------------------- */
 
-    /** window.LMDyingLight (LMexpress/utils/dyinglight.js), the parts used here
-     * @typedef {{ _lm: 1, state: string, enable(o: { confirm: boolean }): Promise<boolean>, disable(): Promise<boolean>,
-     *   replayScoped?: () => boolean, setIntensity(name: unknown): boolean }} LmDyingLightApi */
-    /** @typedef {'dyingLightIntensity' | 'dyingLightVolume' | 'dyingLightCycle' | 'dyingLightScares'} LmDlOptKey */
-
-    type LmDyingLightApi = { _lm: 1, state: string, enable(o: { confirm: boolean }): Promise<boolean>, disable(): Promise<boolean>,
-  replayScoped?: () => boolean, setIntensity(name: unknown): boolean };
-    type LmDlOptKey = 'dyingLightIntensity' | 'dyingLightVolume' | 'dyingLightCycle' | 'dyingLightScares';
-    var /** @type {Promise<LmDyingLightApi> | null} */ dlScript: Promise<LmDyingLightApi> | null = null, dlWant = 0, dlFetching = false, dlBound = false;
+    /* window.LMDyingLight (LMexpress/utils/dyinglight.js), the parts used here: LmDlSwitchApi; the
+     * settings of the controls: LmDlOptKey (types/dyinglight.d.ts) */
+    var /** @type {Promise<LmDlSwitchApi> | null} */ dlScript: Promise<LmDlSwitchApi> | null = null, dlWant = 0, dlFetching = false, dlBound = false;
 
     /* helper: escaped i18n string */
     var xE = window._lmxE || String;
 
     /* ---- script loader ------------------------------------------------- */
 
-    /** @returns {Promise<LmDyingLightApi>} */
-    function loadScript(): Promise<LmDyingLightApi> {
+    /** @returns {Promise<LmDlSwitchApi>} */
+    function loadScript(): Promise<LmDlSwitchApi> {
         if (window.LMDyingLight && window.LMDyingLight._lm === 1) return Promise.resolve(window.LMDyingLight);
         if (dlScript) return dlScript;
         dlFetching = true;
@@ -46,7 +40,7 @@
         var L = window._lmLoader;
         dlScript = (L && L.load ? L.load('dyingLight', 'https://www.legendmod.ml/LMexpress/utils/dyinglight.js?v=' + (window.OgVer || '')) :
             Promise.reject(new Error('LMexpress/utils/dyinglight.js: no feature loader'))).then(function () {
-            if (window.LMDyingLight && window.LMDyingLight._lm === 1) return /** @type {LmDyingLightApi} */ ((window.LMDyingLight) as LmDyingLightApi);
+            if (window.LMDyingLight && window.LMDyingLight._lm === 1) return /** @type {LmDlSwitchApi} */ ((window.LMDyingLight) as LmDlSwitchApi);
             throw new Error('LMexpress/utils/dyinglight.js did not start');
         });
         dlScript.then(function () {
@@ -105,8 +99,8 @@
 
     /* ---- state queries ------------------------------------------------- */
 
-    /** @param {LmDyingLightApi | undefined} api */
-    function ownState(api: LmDyingLightApi | undefined) {
+    /** @param {LmDlSwitchApi | undefined} api */
+    function ownState(api: LmDlSwitchApi | undefined) {
         if (!(api && api._lm === 1)) return dlFetching ? 'loading' : 'off';
         return typeof api.replayScoped === 'function' && api.replayScoped() ? 'off' : api.state;
     }
