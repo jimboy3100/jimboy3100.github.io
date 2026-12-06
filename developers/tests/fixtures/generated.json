@@ -98,6 +98,47 @@
       "fix": "run: node developers/skins/build-registry.js"
     },
     {
+      "id": "extension-zip",
+      "outputs": [
+        "LMexpress/LegendExpressExtension.zip",
+        "LMexpress/LegendExpressExtension-firefox.zip"
+      ],
+      "inputs": [
+        "LMexpress/extension/**",
+        "developers/tools/packaging/extension-zip.ts",
+        "developers/tools/packaging/extension-zip.js"
+      ],
+      "check": [
+        "developers/tools/packaging/extension-zip.js",
+        "--check"
+      ],
+      "fix": "binary outputs (.gitattributes *.zip binary), built reproducibly from the committed bytes of LMexpress/extension: run node developers/tools/packaging/extension-zip.js and commit both zips with their sources"
+    },
+    {
+      "id": "bots-zip",
+      "outputs": [
+        "LMexpress/bots/agario-bots2/agario-bots.zip"
+      ],
+      "inputs": [
+        "LMexpress/bots/agario-bots2/*.js",
+        "LMexpress/bots/agario-bots2/*.json",
+        "LMexpress/bots/agario-bots2/*.bat",
+        "LMexpress/bots/agario-bots2/install.sh",
+        "LMexpress/bots/agario-bots2/README.md",
+        "LMexpress/bots/agario-bots2/LICENSE",
+        "LMexpress/bots/botcore.js",
+        "developers/tools/packaging/bots-zip.ts",
+        "developers/tools/packaging/bots-zip.js",
+        "developers/tools/packaging/extension-zip.ts",
+        "developers/tools/packaging/extension-zip.js"
+      ],
+      "check": [
+        "developers/tools/packaging/bots-zip.js",
+        "--check"
+      ],
+      "fix": "binary output (.gitattributes *.zip binary), built reproducibly from the committed bytes of the bot server files: run node developers/tools/packaging/bots-zip.js and commit the zip with its sources"
+    },
+    {
       "id": "settings-types",
       "outputs": [
         "developers/types/settings.generated.d.ts"

@@ -1353,6 +1353,31 @@ check('Firefox manifest: everything else unchanged', Object.keys(manifest).every
 const pkg = extZip.packageFiles(path.join(__dirname, '..', '..', 'LMexpress', 'extension'), '');
 check('package: every file the manifest names, nothing Chrome writes into the folder, no .ts sources', ['writer.js', 'texts.js', 'content.js', 'background.js', 'popup.html', 'popup.js', 'rules_legend.json', 'rules_sigmally.json', 'manifest.json', '_locales/en/messages.json'].every((f) => pkg.includes(f)) &&
     !pkg.some((f) => f.startsWith('_metadata') || f.endsWith('.ts')));
+
+/* the committed packages are a fresh, reproducible build: the committed bytes of every file (LF where git
+ * stores LF, whatever core.autocrlf did to the checkout), in a fixed order, with one fixed timestamp */
+interface PackZipEntry { name: string; data: Buffer; mtime: Date }
+interface PackZipTarget { rel: string; entries: PackZipEntry[] }
+interface PackZipApi {
+    extensionTargets(): { targets: PackZipTarget[] };
+    checkTargets(targets: PackZipTarget[]): { rel: string; diffs: string[] }[];
+    zipBytes(entries: PackZipEntry[]): Buffer;
+}
+const packZip: PackZipApi = require(path.join(__dirname, '..', 'tools', 'packaging', 'extension-zip.js'));
+const packTargets = packZip.extensionTargets().targets;
+const packStale = packZip.checkTargets(packTargets).filter((r) => r.diffs.length);
+check('packages: LegendExpressExtension.zip and -firefox.zip equal a fresh build (rebuild: node developers/tools/packaging/extension-zip.js)',
+    !packStale.length, packStale.map((r) => r.rel + ': ' + r.diffs.join(', ')).join('; '));
+const packAgain = packZip.extensionTargets().targets;
+check('packages: two builds give the same bytes', packTargets.length === 2 && packTargets.every((t, i) =>
+    packZip.zipBytes(t.entries).equals(packZip.zipBytes(packAgain[i].entries))));
+check('packages: one fixed entry time, entries in the sorted package order', packTargets.every((t) =>
+    t.entries.every((e) => e.mtime.getTime() === packTargets[0].entries[0].mtime.getTime()) && t.entries.map((e) => e.name).join('\n') === pkg.join('\n')));
+const flipLast = (b: Buffer): Buffer => Buffer.concat([b.subarray(0, b.length - 1), Buffer.from([b[b.length - 1] ^ 1])]);
+const packOneByte = packTargets.map((t) => ({ rel: t.rel, entries: t.entries.map((e) => e.name === 'popup.html' ? { ...e, data: flipLast(e.data) } : e) }));
+check('packages: one changed source byte fails the check and names the file', packZip.checkTargets(packOneByte).every((r) => r.diffs.join() === 'popup.html'));
+const packCrlf = packTargets[0].entries.filter((e) => /\.(js|json|html)$/.test(e.name) && e.data.includes('\r\n'));
+check('packages: text files go in with the LF bytes git stores, whatever core.autocrlf checked out', !packCrlf.length, packCrlf.map((e) => e.name).join(', '));
 const [major, minor] = manifest.version.split('.').map(Number);
 check('manifest version 1.9 or newer (the version LMexpress.js compares)', major > 1 || (major === 1 && minor >= 9));
 
