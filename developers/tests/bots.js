@@ -1976,8 +1976,9 @@ for (const file of ['server.js', 'server-fast.js']) {
         check('quick HUDs: LM.connect updates the buttons right after integrity is set (main connection only)', next.replace(/\s+/g, ' ').includes('if (this === window.legendmod) application.displayPartyBots();'));
         check('quick HUDs: displayPartyBots is called from that one place only', (ogSrc.match(/application\.displayPartyBots\(\)/g) || []).length === 1);
         check('quick HUDs: synced at load, no timer', /this\.setShowQuickMenu\(\);[\s\S]{0,200}this\.syncQuickPanels\(\);/.test(ogSrc) && !/syncQuickPanels\(\); \}, \d+\)/.test(ogSrc));
-        const gmc = ogSrc.indexOf('app.gameMode = ogario.gameMode = modeVal;'), spy = ogSrc.indexOf('        setParty() {');
-        check('quick HUDs: the agar.io mode select and setParty sync the Battle Royale button and HUD', gmc > 0 && ogSrc.slice(gmc, gmc + 200).includes('app.syncQuickPanels();') && spy > 0 && ogSrc.slice(spy, spy + 900).includes('this.syncQuickPanels();'));
+        /* the mode pick sets both copies through world-state.js (STATE-SESSION-A): lmSetGameMode.copy for the application's, lmSetGameMode for legendmod's */
+        const gmc = ogSrc.indexOf("lmSetGameMode.copy(modeVal, 'app', app);"), spy = ogSrc.indexOf('        setParty() {');
+        check('quick HUDs: the agar.io mode select and setParty sync the Battle Royale button and HUD', gmc > 0 && /^lmSetGameMode\.copy\(modeVal, 'app', app\);\s*lmSetGameMode\(modeVal, 'mode pick'\);/.test(ogSrc.slice(gmc)) && ogSrc.slice(gmc, gmc + 250).includes('app.syncQuickPanels();') && spy > 0 && ogSrc.slice(spy, spy + 900).includes('this.syncQuickPanels();'));
         // every sync updates the Battle Royale HUD's lobby line and fill (when that code is loaded)
         q = make();
         let brUpd = 0;
