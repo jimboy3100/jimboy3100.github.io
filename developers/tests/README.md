@@ -618,8 +618,8 @@ drawFood), with a PixiJS custom mesh (one indexed body mesh, one instanced food 
 same packer on raw WebGL2, in alternating blocks (no labels): CPU, frame interval, GPU timer queries,
 a synchronous total, draw/GL calls, upload bytes,
 heap growth, draw order and the pixel difference of the pictures (`--scenes`, `--rounds`, `--frames`,
-`--no-images`). Writes `out/pixi-mesh-<label>.json`/`.md` and the pictures. play.html loads neither
-this nor PixiJS.
+`--no-images`). Writes `out/pixi-mesh-<label>.json`/`.md` and the pictures. play.html does not load
+this prototype or its PixiJS 7 (the game's PixiJS 8 comes through `L.load('pixi')`).
 
 ## Frame start with several connections (Multibox / Full Map)
 
