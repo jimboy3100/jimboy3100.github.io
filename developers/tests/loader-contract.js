@@ -286,7 +286,7 @@ function verifyPhoneLoader() {
  * so, and the next call loads it again. */
 function verifyLazy() {
     const src = fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.js'), 'utf8').replace(/\r\n/g, '\n');
-    for (const id of ['replayStudio', 'practiceSim', 'practice', 'discovery', 'themeWorkshop']) {
+    for (const id of ['replayStudio', 'replayStudioUI', 'practiceSim', 'practice', 'discovery', 'themeWorkshop']) {
         assert(src.indexOf("\n    L.load('" + id + "'") < 0, id + ': not loaded at boot');
         assert(src.indexOf("L.load('" + id + "'") > 0, id + ': still loaded by the feature loader');
     }
@@ -1622,7 +1622,34 @@ async function verifyBootHardening() {
     au4.ctx.LMReplayStudio = { run(a, b) { au4.ran.push(a + ':' + b); } };
     au4.tags.find((t) => /replaystudio\.js/.test(t.src)).onload();
     await tick();
+    /* ARCH-A19: the window file loads after the core, and the calls wait for both */
+    const uiTags = (tags) => tags.filter((t) => /replaystudio\/replaystudio-ui\.js/.test(t.src));
+    assert.equal(uiTags(au4.tags).length, 1, 'AU4: the Replay Studio window loads after its core');
+    assert.deepEqual(au4.ran, [], 'AU4: no call runs before the window is there');
+    au4.ctx.LMReplayStudio.ui = {};
+    uiTags(au4.tags)[0].onload();
+    await tick();
     assert.deepEqual(au4.ran, ['open:undefined', 'view:dash'], 'AU4: pending lazy queue survives repeated feature-loader');
+    /* a failed window download drops the calls with the notice; the next call loads only the window */
+    const au4ui = makeFeatureCtx();
+    vm.runInNewContext(flSrc, au4ui.ctx);
+    au4ui.ctx.lmReplayStudio('open');
+    au4ui.ctx.LMReplayStudio = { run(a, b) { au4ui.ran.push(a + ':' + b); } };
+    au4ui.tags.find((t) => /modules\/replaystudio\.js/.test(t.src)).onload();
+    await tick();
+    const failedUi = uiTags(au4ui.tags)[0];
+    failedUi.onerror();
+    await tick();
+    assert.deepEqual(au4ui.toasts, ['game2.replayStudioFailed'], 'AU4: a failed window download says so');
+    au4ui.ctx.lmReplayStudio('watch', 'k');
+    await tick();
+    assert.equal(au4ui.tags.filter((t) => /modules\/replaystudio\.js/.test(t.src)).length, 1, 'AU4: the loaded core is not downloaded again');
+    const retryUi = uiTags(au4ui.tags).filter((t) => t !== failedUi);
+    assert.equal(retryUi.length, 1, 'AU4: the next call loads the window again');
+    au4ui.ctx.LMReplayStudio.ui = {};
+    retryUi[0].onload();
+    await tick();
+    assert.deepEqual(au4ui.ran, ['watch:k'], 'AU4: the call after the failure runs once the window is there');
     let rwQsa = 0;
     const rwAll = [];
     function rwEl(attrs, kids, connected) {

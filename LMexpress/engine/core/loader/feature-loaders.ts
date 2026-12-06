@@ -447,12 +447,17 @@
     /* the stand-ins of the windows whose scripts load the first time they are opened (their own
      * step: the IIFE stays under the size ratchet while the core list grows) */
     function lazyWindowStandIns(): void {
-        /* Replay Studio (timeline, bookmarks, replay library): loaded the first time it is opened.
-         * lmReplayStudio('open') opens the window. */
+        /* Replay Studio (timeline, bookmarks, replay library): loaded the first time it is opened, the
+         * core, then its window (replaystudio/replaystudio-ui.js, ARCH-A19; a failed window download
+         * loads only it again on the next call). lmReplayStudio('open') opens the window. */
         window.lmReplayStudio = lazy(function () {
             if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
-            return L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + v());
-        }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function'; },
+            return L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + v()).then(function () {
+                if (!window.LMReplayStudio || typeof window.LMReplayStudio.run !== 'function') throw new Error('[LM] Replay Studio registration missing');
+                if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
+                return L.load('replayStudioUI', 'https://www.legendmod.ml/LMexpress/modules/replaystudio/replaystudio-ui.js?v=' + v());
+            });
+        }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function' && !!window.LMReplayStudio.ui; },
         function (action, arg) { var S = window.LMReplayStudio; return S && S.run ? S.run(action, arg) : undefined; }, 'game2.replayStudioFailed'); /* after ready() */
         /* Discover features guide (its entry: the button in the footer of the Mod Info window; scripts
          * open it the same way): loaded the first time it is opened. The file puts its own

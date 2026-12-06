@@ -416,7 +416,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const g = {
             console: { log() { }, warn() { }, error: console.error },
             Date, Math, JSON, ArrayBuffer, Uint8Array, Uint32Array, DataView, Error, isFinite, Number, String, Array, Object, Map, Set, WeakSet, Promise, parseInt, Boolean,
-            document: { createElement: () => ({}), getElementById: () => null },
+            document: { createElement: () => ({}), getElementById: () => null, addEventListener() { } },
             performance: { now: () => clock },
             setTimeout: (fn, ms) => { timers.push({ id: ++tid, at: clock + Math.max(0, +ms || 0), fn }); return tid; },
             clearTimeout: (id) => { timers = timers.filter((tm) => tm.id !== id); },
@@ -599,7 +599,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             /* the menu's guest Play button (_lmTriggerMenuPlay presses a real, enabled one) */
             const playBtn = { disabled: false, closest: () => null, classList: { contains: () => false }, style: {} };
             g.document = { createElement: (t2) => { const e = new El(t2); e._made = true; return e; }, getElementById: (id) => (byId[id] && byId[id].parentNode ? byId[id] : null), body, hidden: false,
-                querySelectorAll: (q2) => (q2 === '.btn-play-guest' ? [playBtn] : []) };
+                querySelectorAll: (q2) => (q2 === '.btn-play-guest' ? [playBtn] : []), addEventListener() { } };
             g.innerWidth = 915;
             g.innerHeight = 412;
             const q = (sel) => {
@@ -1900,7 +1900,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             }
         };
     };
-    const studio = (extra) => {
+    const studio = (extra, noUi) => {
         const files = [];
         const envBase = {
             toastr: { info() { }, success() { }, warning() { }, error() { } }, navigator: {}, performance: { now: () => Date.now() }, indexedDB: fakeIDB(),
@@ -1921,6 +1921,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         for (const p of ['ogario/modules/utils/_namespace.js', 'ogario/modules/utils/html-escape.js', 'ogario/modules/theme/ui-kit.js'])
             e.run(_lmReadSource(_lmResolvePath(p)));
         e.run(_lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js'))));
+        /* its window, which the feature loader loads right after it (ARCH-A19) */
+        if (!noUi)
+            e.run(_lmReadSource(_lmResolvePath('ogario/modules/replaystudio/replaystudio-ui.js')));
         const RS = e.ctx.LMReplayStudio;
         const press = (label) => {
             const all = [];
@@ -1958,6 +1961,28 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const clip = s.RS.drive.clip(400, 1200);
             check('the recorded game: Save, Export and a clip keep its custom skins, its game info is not changed', saved && has(got && got.data && got.data.spec) && has(file && file[file.length - 1]) && has(clip && clip.spec) && s.e.ctx.RecordedArenasSpecifications[key].length === 4);
         })());
+    }
+    /* ARCH-A19: the core without its window plays and answers state (open() draws nothing and throws
+     * nothing); its window file run a second time keeps the first window part */
+    {
+        const key = 'wss://bare.example:8080';
+        const rec = [];
+        for (let i = 0; i < 40; i++)
+            rec.push(new DataView(new Uint8Array([16, i]).buffer));
+        const bare = studio({ RecordedProtocol: { [key]: rec }, RecordedArenasSpecifications: { [key]: [1700000000000] }, RecordedProtocolArenas: [key] }, true);
+        let threw = false;
+        try {
+            bare.RS.run('open', key);
+            bare.RS.drive.select(key);
+        }
+        catch (e) {
+            threw = true;
+        }
+        const st = bare.RS.state();
+        const full = studio();
+        const ui0 = full.RS.ui;
+        full.e.run(_lmReadSource(_lmResolvePath('ogario/modules/replaystudio/replaystudio-ui.js')));
+        check('ARCH-A19: the core alone opens nothing and answers state and drive (' + st.key + ', ' + st.n + '); the window file run again keeps its first part', !threw && !bare.RS.ui && st.open === false && st.key === key && st.n === 40 && !!ui0 && full.RS.ui === ui0);
     }
     /* RP-6: the same ?replay= link opened again (page reloads, the link shared once more) uses its
      * library entry: one library copy and one recording in memory; another file under that name is
@@ -2082,10 +2107,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('library: aborted delete reports failure', !(await del).ok);
     })());
 }
-/* Library UI and import ownership: manually resolve old async operations. */
+/* Library UI and import ownership: manually resolve old async operations. The core (replaystudio.js)
+ * keeps the selection and the tab, its window (replaystudio/replaystudio-ui.js) the library list */
 {
     const lmRsSrc = _lmReadSource('LMexpress/modules/replaystudio.js').replace(/\r\n/g, '\n');
     const lmRsAst = sourceAst.symbols(lmRsSrc, 'replaystudio.js');
+    const lmRsUiSrc = _lmReadSource('LMexpress/modules/replaystudio/replaystudio-ui.js').replace(/\r\n/g, '\n');
+    const lmRsUiAst = sourceAst.symbols(lmRsUiSrc, 'replaystudio-ui.js');
     const makeNode = (text) => ({
         textContent: text || '', children: [], style: {}, classList: { toggle() { } },
         appendChild(n) { this.children.push(n); return n; }
@@ -2134,16 +2162,21 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     };
     c.window = c;
     c.deactivateView = () => { };
+    /* the core's window hooks (RS.ui) and the live state the window reads (RS.core) */
+    c.RS = { ui: { hide: () => c.hide(), isOpen: () => c.isShown() } };
+    c.C = { get tab() { return c.tab; }, get selGen() { return c.selectionGeneration || 0; } };
     vm.createContext(c);
     const evictionSrc = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js').replace(/\r\n/g, '\n');
     vm.runInContext(evictionSrc.slice(evictionSrc.indexOf('function lmRecCanEvict('), evictionSrc.indexOf('/* called every MiB of recorded packets')), c);
     vm.runInContext([
-        withNeed(lmRsSrc, lmRsAst.span('addMemory', 'download')),
+        withNeed(lmRsSrc, lmRsAst.span('addMemory', 'memoryFile')),
         withNeed(lmRsSrc, lmRsAst.span('keepLm', 'importText')),
         withNeed(lmRsSrc, lmRsAst.span('selectionGeneration', 'urlJob')),
-        withNeed(lmRsSrc, lmRsAst.span('clearDeleteArm', 'el')),
-        withNeed(lmRsSrc, lmRsAst.span('close', 'ui')),
-        withNeed(lmRsSrc, lmRsAst.span('libraryGeneration', 'editField'))
+        withNeed(lmRsSrc, lmRsAst.span('/close', 'refreshLibrary')),
+        withNeed(lmRsSrc, lmRsAst.span('/libId', 'backToGame')),
+        withNeed(lmRsSrc, lmRsUiAst.span('clearDeleteArm', 'el')),
+        withNeed(lmRsSrc, lmRsUiAst.span('/hide', 'marksReset')),
+        withNeed(lmRsSrc, lmRsUiAst.span('libraryGeneration', 'editField'))
     ].join('\n'), c);
     const tick = () => new Promise((r) => setImmediate(r));
     const metaRec = (id) => ({ id, name: id, key: id, tags: [], date: 1, server: 'fixture', nick: '', duration: 1, bytes: 1, packets: 1, marks: 0, peakMass: 0 });

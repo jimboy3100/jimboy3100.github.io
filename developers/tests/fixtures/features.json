@@ -52,7 +52,7 @@
    "probes": ["hotkeys"]
   },
   "replay": {
-   "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js"],
+   "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/modules/replaystudio/**", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js"],
    "tests": ["replaystudio"]
   },
   "practice": {

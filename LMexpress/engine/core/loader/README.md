@@ -20,7 +20,9 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
   the same promise (counted as `duplicateLoadRequests`); a failed one loads again; `L.isLoaded(id)`,
   `L.retry(id)`.
 - Lazy features load on first use through one queueing stub, `lazy(load, ready, run, failKey)`:
-  `window.lmReplayStudio(action, arg)` loads `modules/replaystudio.js`, `window.lmPractice(action, arg)`
+  `window.lmReplayStudio(action, arg)` loads `modules/replaystudio.js` then its window
+  `modules/replaystudio/replaystudio-ui.js` (`replayStudioUI`; a failed window download loads only it
+  again), `window.lmPractice(action, arg)`
   loads `modules/practice-sim.js` then `modules/practice.js`; the stand-ins `window.LMDiscovery.open()`
   (`modules/discovery.js`) and `window.LMThemeWorkshop.open()` / `toggle()` (`modules/themeworkshop.js`;
   its Theme tab button is made by `app-menu-build.js`) load their file, which then puts its own object in

@@ -721,6 +721,137 @@ interface LmReplayStudioApi {
     run?: (action: string, arg?: unknown) => unknown;
     open?: (key?: string) => void;
     close?: () => void;
+    /* the window's part (modules/replaystudio/replaystudio-ui.js) and what the core gives it */
+    ui?: RsUi;
+    core?: RsCore;
+}
+/* Replay Studio (modules/replaystudio.js and its window modules/replaystudio/replaystudio-ui.js, ARCH-A19).
+ * RsFlat: flat tuples whose element type depends on the position (events [ms, type letter, value],
+ * carry [packet index, kind]), which one array type cannot say. RsSpec: a recording's game info
+ * [date, mode, region, nick, skins JSON, ...] from files, links and the page, read with typeof checks and +. */
+type RsFlat = (number | string)[];
+type RsSpec = unknown[];
+type RsErr = Error & { lmBig?: boolean, lmStale?: boolean };
+/* a Dying Light point (cleanDl); RsDlLook: the look at a time (dlAt; t and ps added for a clip) */
+type RsDl = { t: number, on: number, i?: string, cy?: number, ck?: number, ps?: number };
+type RsDlLook = { t?: number, on: number, i?: string | undefined, cy?: number | undefined, ck?: number, ps?: number };
+/* a recording's ._lm while it records (window._lmRecM in ogario.v4.js) */
+type RsLive = { t: number[], s: number[], e: RsFlat, c: number[], dl?: RsDl[] | null, p?: string };
+/* the Studio data in memory (readSidecar, or a live recording's: live set) */
+type RsSide = { t: number[] | null, est: boolean, s: number[], e: RsFlat, c: number[], start: number, p?: string, dl: RsDl[] | null, live?: RsLive };
+/* the stored form (files, library entries): t holds deltas; older files may lack any field */
+type RsStored = { lmrs: number, t?: number[] | null, s?: number[], e?: RsFlat, c?: number[], start?: number, p?: string, dl?: RsDlLook[] };
+type RsMarkSrc = { s?: number[] | null, e?: RsFlat | null };
+type RsMark = { t: number, k: string, v: number, n: number };
+type RsCutOpts = { checkpoints?: number[], carry?: RsFlat, own?: number[], compact?: boolean, isCell?: (i: number) => boolean, warmMs?: number };
+type RsRecord = { id: string, v: number, name: string, tags: string[], date: number, server: string, key: string, nick: string, duration: number, peakMass: number, packets: number, bytes: number, marks: number, est: boolean, clip: boolean };
+type RsData = { id?: string, buf: ArrayBufferLike, lens: ArrayBufferLike, spec: RsSpec, side: RsStored };
+type RsEntryIn = { packets: DataView[], spec: RsSpec, side: RsStored, key: string, name: string, tags?: string[], clip?: boolean };
+type RsUrlJob = { url: string, name: string, start?: unknown, end?: unknown };
+type RsUrlOpts = { fetch: (url: string, opts: RequestInit) => Promise<Response>, done: (text: string, job: RsUrlJob, current: () => boolean) => void, fail: (e: unknown, job: RsUrlJob) => void, limit: () => number };
+/* window.RecordedProtocol[key]: the packets, with the Studio's fields */
+type RsRecording = DataView[] & { _lm?: RsLive, _lmSide?: RsSide, _lmLib?: string, _lmSaving?: boolean };
+type RsRec = { key: string, arr: RsRecording, spec: RsSpec, side: RsSide, n: number, t: number[], marks: RsMark[], cps: number[], cpSet: Record<number, number>, carry: RsFlat, own: number[], cpsScan: number, marksAt: number, refAt: number, endT: number };
+/* the starting state of a world reset (grab): the CARRY fields of window.legendmod */
+type RsCarry = Record<string, unknown>;
+type RsCps = Record<number, RsCarry | null>;
+type RsJob = { target: number, resume: boolean, timer: number, from: number, rev: boolean, t0: number };
+type RsPending = { key: string, pos: number, autoplay: boolean, at: number };
+type RsPlay = { driving: boolean, playing: boolean, pos: number, speed: number, dir: number, stopAt: number, baseWall: number, baseT: number, timer: number, ff: RsJob | null, pending: RsPending | null, warnCount: number, inMs: number | null, outMs: number | null, base: RsCarry | null, cpRec: RsCps | null, cpN: number, chatTo: number };
+/* the window's options (localStorage lmReplayStudio) */
+type RsOpt = { cur: boolean, spl: boolean, compact: boolean, speed: number, sort: string, fx: string };
+type RsHost = HTMLDivElement & { _lmAnView?: string | null };
+type RsWin = HTMLDivElement & { tabP: HTMLButtonElement, tabL: HTMLButtonElement, tabG: HTMLButtonElement, tabD: HTMLButtonElement, tabH: HTMLButtonElement, tabC: HTMLButtonElement, tabO: HTMLButtonElement, pv: HTMLDivElement, sel: HTMLSelectElement, info: HTMLSpanElement, track: HTMLDivElement, io: HTMLDivElement, fill: HTMLDivElement, marks: HTMLDivElement, headEl: HTMLDivElement, isDragging: () => boolean, time: HTMLSpanElement, revB: HTMLButtonElement, playB: HTMLButtonElement, spd: HTMLSelectElement, saveB: HTMLButtonElement, backB: HTMLButtonElement, fx: HTMLSelectElement, proto: HTMLSelectElement, chips: HTMLDivElement, lv: HTMLDivElement, q: HTMLInputElement, sort: HTMLSelectElement, mem: HTMLDivElement, list: HTMLDivElement, usage: HTMLDivElement, av: RsHost, selSig?: string, marksSig?: string, protoSig?: string };
+/* a clip [In, Out] of the shown recording (makeClip) */
+type RsClip = { packets: DataView[], spec: RsSpec, side: RsStored, name: string };
+/* window.LMReplayStudio as replaystudio.js fills it (the args of run and command come from ogario.v4.js
+ * and scripts: untyped callers) */
+type RsApi = LmReplayStudioApi & { store?: object, state?: () => object, drive?: object };
+/* LMReplayStudio.ui (replaystudio-ui.js): the window's part of the core's open, close, setTab, ui,
+ * select and refreshLibrary */
+type RsUi = {
+    show(): void;
+    place(): void;
+    hide(): void;
+    isOpen(): boolean;
+    paint(): void;
+    setTab(t: string, was: string): void;
+    refreshLibrary(): void;
+    marksReset(): void;
+};
+/* LMReplayStudio.core (replaystudio.js): what the window uses of the core; REC (the shown recording),
+ * tab and selGen (the selection generation) are getters, read live */
+interface RsCore {
+    readonly REC: RsRec | null;
+    readonly tab: string;
+    readonly selGen: number;
+    readonly P: RsPlay;
+    readonly OPT: RsOpt;
+    readonly KIND: Record<string, { c: string, s: string }>;
+    readonly VIEWS: Record<string, number>;
+    readonly SPEEDS: number[];
+    readonly FX: string[];
+    readonly urlJob: { cancel(): void };
+    T(k: string, v?: unknown): string;
+    K(k: string): () => string;
+    toast(kind: 'success' | 'info' | 'warning' | 'error', text: unknown): void;
+    need<T>(v: T | null | undefined): T;
+    isNum(v: unknown): v is number;
+    ui(): void;
+    select(key: string): void;
+    setTab(t: string): void;
+    close(): void;
+    refreshRec(): void;
+    recKeys(): string[];
+    recArr(key: string | null | undefined): RsRecording | null;
+    liveKey(): string | null;
+    inReplay(): boolean;
+    serverLabel(key: string | null | undefined): string;
+    fmtTime(ms: unknown, round?: boolean): string;
+    fmtMass(v: number): string;
+    fmtBytes(b: number): string;
+    tAt(pos: number): number;
+    shownPos(): number;
+    seekTo(target: number, resume?: boolean | null, rev?: boolean): void;
+    seekTime(ms: number, resume?: boolean): void;
+    stepPacket(dir: number): void;
+    play(dir?: number): void;
+    pause(): void;
+    setSpeed(v: number): void;
+    makeClip(): RsClip | null;
+    /* the .lm file parts of a recording in memory (null: none) */
+    memoryFile(key: string): string[] | null;
+    unpackPackets(buf: unknown, lens: unknown): DataView[] | null;
+    lmFileParts(packets: DataView[], spec: unknown, side?: RsStored | null): string[];
+    buildEntry(o: RsEntryIn): { meta: object, data: RsData };
+    libPut(meta: unknown, data: RsData): Promise<RsRecord>;
+    libList(): Promise<RsRecord[]>;
+    libGet(id: string): Promise<{ meta?: RsRecord | null, data?: RsData }>;
+    libDelete(id: string): Promise<void>;
+    libUpdateMeta(meta: unknown): Promise<void>;
+    libError(e: unknown): void;
+    saveMemory(key: string): Promise<void> | undefined;
+    importFile(file: File | null | undefined): void;
+    materialize(meta: RsRecord, data: RsData): string | null;
+    parseTags(text: unknown): string[];
+    sortRecords(list: RsRecord[], how: string): RsRecord[];
+    searchRecords(list: RsRecord[], q: string): RsRecord[];
+    setProto(v: string): void;
+    recProto(r: RsRec | null): string;
+    applyFx(): void;
+    saveOpt(): void;
+    overlayClear(): void;
+    overlayOn(): void;
+    cancelPendingSelection(): void;
+    /* a recording's library entry id ('' none), a save running (the core reads ._lmLib / ._lmSaving) */
+    libId(a: RsRecording | null | undefined): string;
+    isSaving(a: RsRecording | null | undefined): boolean;
+    forgetLib(id: string): void;
+    backToGame(): void;
+    /* the Match history list (ogario.v4.js _lmMatchHistoryPaint) and the stats file's download state */
+    paintGames(host: HTMLElement): void;
+    analyticsFailed(): boolean;
+    analyticsRetry(): void;
 }
 /* window.LMDirector (modules/director.js): the spectator director. The camera code reads it every
  * frame (render/render-frame.js, world/ws-aim-auth.js): enabled, and the point its camera looks at

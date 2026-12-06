@@ -38,6 +38,7 @@
     "LMexpress/modules/hudeditor-ui.js",
     "LMexpress/modules/director.js",
     "LMexpress/modules/replaystudio.js",
+    "LMexpress/modules/replaystudio/replaystudio-ui.js",
     "LMexpress/modules/practice.js",
     "LMexpress/modules/practice-sim.js",
     "LMexpress/modules/deathrecap.js",

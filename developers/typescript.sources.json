@@ -774,6 +774,10 @@
       "output": "LMexpress/modules/replaystudio.js"
     },
     {
+      "source": "LMexpress/modules/replaystudio/replaystudio-ui.ts",
+      "output": "LMexpress/modules/replaystudio/replaystudio-ui.js"
+    },
+    {
       "source": "LMexpress/engine/core/agar-config/agar-identity.ts",
       "output": "LMexpress/engine/core/agar-config/agar-identity.js"
     },
