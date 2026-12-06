@@ -626,9 +626,10 @@ const HOME_REGIONS: readonly InlineClassicRegion[] = [
     end: '<!-- lm-home-' + name + ':end -->',
     opening: '<script>'
 }));
-/* Six public pages: the console fallback (data-lm-console-arity="0" keeps the zero-argument form of
+/* Nine public pages: the console fallback (data-lm-console-arity="0" keeps the zero-argument form of
  * extras/legendffa.html), the embed resize message and analytics stubs shared with index.html, the Clan
- * Party title timer, the FFA status badge and the video skins media registration, each at its old place */
+ * Party title timer, the FFA status badge, the video skins media registration, the bots' captcha page,
+ * the Discord login relay and the themes page download, each at its old place */
 const publicRegion = (output: string, id: string, source: string, opening = '<script>'): InlineClassicRegion => ({
     output, source, scriptOutput: source.replace(/\.ts$/, '.js'),
     start: '<!-- ' + id + ':start -->', end: '<!-- ' + id + ':end -->', opening

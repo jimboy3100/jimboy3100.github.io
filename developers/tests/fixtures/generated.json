@@ -1812,7 +1812,7 @@
         "developers/tools/build-typescript.js",
         "--check"
       ],
-      "fix": "edit lib/lm-public-redirects.ts then run node developers/tools/build-typescript.js --write"
+      "fix": "edit lib/lm-public-redirects.ts then run node developers/tools/build-typescript.js --write; faq.html and features.html pin the script hash in their Content-Security-Policy: put the new one there (developers/tests/csp.js names it)"
     },
     {
       "id": "native-typescript-nickname-regions",
@@ -1832,7 +1832,7 @@
         "developers/tools/build-typescript.js",
         "--check"
       ],
-      "fix": "edit nicks/nick-generator.ts then run node developers/tools/build-typescript.js --write"
+      "fix": "edit nicks/nick-generator.ts or lib/lm-nick-embedded.ts then run node developers/tools/build-typescript.js --write"
     },
     {
       "id": "native-typescript-emoji-picker-regions",
@@ -1988,7 +1988,7 @@
         "developers/tools/build-typescript.js",
         "--check"
       ],
-      "fix": "edit the lib/*.ts source named in the page's region (lm-public-console-compat, lm-clan-party-page, lm-public-ffa-status, lm-videoskins-page, home/lm-home-embed, home/lm-home-analytics-compat) then run node developers/tools/build-typescript.js --write"
+      "fix": "edit the lib/*.ts source named in the page's region (lm-public-console-compat, lm-clan-party-page, lm-public-ffa-status, lm-videoskins-page, lm-captcha-page, lm-discord-relay, lm-themes-page, home/lm-home-embed, home/lm-home-analytics-compat) then run node developers/tools/build-typescript.js --write; Lc/auth/discord/relay.html pins the lm-discord-relay script hash in its Content-Security-Policy: put the new one there (developers/tests/csp.js names it)"
     },
     {
       "id": "native-typescript-game-page-regions",
@@ -2022,7 +2022,7 @@
         "developers/tools/build-typescript.js",
         "--check"
       ],
-      "fix": "edit the LMexpress/modules/boot/inline/*.ts sources (the boot texts: developers/i18n/src, then node developers/i18n/build.js) then run node developers/tools/build-typescript.js --write"
+      "fix": "edit the LMexpress/modules/boot/inline/*.ts sources or lib/lm-p2p-proxy.ts (the boot texts: developers/i18n/src, then node developers/i18n/build.js) then run node developers/tools/build-typescript.js --write"
     },
     {
       "id": "public-versions",
