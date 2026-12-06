@@ -25,16 +25,20 @@
  *    its commands and npm scripts exist, the stated Node major is engines.node, README.md For Developers links it;
  * 8. tools README (lib/docs-tools.ts): developers/tools/README.md links every tool source, and no generated output;
  * 9. folder map (lib/folder-map.ts): developers/LIFECYCLE.md has a row for every tracked top-level folder, every
- *    path it lists exists, and no removal claim there or in REPOSITORY.md names a tracked path.
+ *    path it lists exists, and no removal claim there or in REPOSITORY.md names a tracked path;
+ * 10. AGENTS.md checks: every test of the 'architecture' and 'security' features of fixtures/features.json is
+ *    named in AGENTS.md as <name>.js / <name>.cjs (a test of developers/tools as tools/<name>.js), so the
+ *    Architecture checks table lists every check that verify.js --changed plans for each change.
  * The baseline's "stale" entries (doc, text, reason) are references another package corrects: KNOWN, not
  * failures; --update drops an entry nothing matches any more.
  * A self-test first proves that a broken link, a bad anchor, a missing path, a missing command, an
- * unknown test, a checkJs or JSDoc claim, a wrong config count and an unlisted page script are reported, and
+ * unknown test, a checkJs or JSDoc claim, a wrong config count, an unlisted page script and an architecture or
+ * security check AGENTS.md does not name are reported, and
  * the self-tests of rules 7 to 9 (altered copies, temporary folders and a temporary repository). A few seconds.
  * node developers/tests/docs.js [--update] */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.applyStale = exports.namedTests = exports.check = exports.anchors = exports.slug = exports.makeTree = void 0;
+exports.applyStale = exports.namedTests = exports.namesCheck = exports.check = exports.anchors = exports.slug = exports.makeTree = void 0;
 const fs = require("node:fs");
 const path = require("node:path");
 const cp = require("node:child_process");
@@ -65,6 +69,9 @@ const HISTORY = /\b(?:remov|delet|retir|renam)\w*|\bgit history\b|\buntil\b|\bsa
 const LIB_README = 'lib/README.md';
 const PAGE_SCRIPT = /^lib\/(?:home\/)?(?!lm-monitor-)[^/]+(?<!\.d)\.ts$/;
 const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+/* rule 10: the document that names every check of these features of fixtures/features.json */
+const AGENTS = 'AGENTS.md';
+const AGENTS_FEATURES = ['architecture', 'security'];
 function makeTree(files) {
     const set = new Set(), dirs = new Set(['']), names = new Set();
     for (const f of files) {
@@ -324,9 +331,27 @@ function check(input) {
         for (const f of [...tree.files].sort())
             if (PAGE_SCRIPT.test(f) && !libReadme.includes('`' + f + '`'))
                 findings.push({ rule: 'page-script', doc: LIB_README, line: 0, text: f + ' has no row in First-party page scripts (name it as `' + f + '`)' });
+    /* 10. AGENTS.md names every check of the architecture and security features */
+    if (input.agentsChecks) {
+        const agents = byPath.get(AGENTS);
+        if (agents === undefined)
+            findings.push({ rule: 'agents', doc: AGENTS, line: 0, text: AGENTS + ' is missing' });
+        else
+            for (const t of input.agentsChecks)
+                if (!namesCheck(agents, t))
+                    findings.push({ rule: 'agents', doc: AGENTS, line: 0, text: 'check ' + t + ' (feature ' + AGENTS_FEATURES.join(' / ') + ' of fixtures/features.json) is not named: add it to Architecture checks as ' + checkFile(t) });
+    }
     return findings;
 }
 exports.check = check;
+/* rule 10: the runtime file a check of features.json is named by (tools/typecheck: developers/tools/typecheck.js) */
+const checkFile = (test) => (test.includes('/') ? 'developers/' : '') + test + (/\.test$/.test(test) ? '.cjs' : '.js');
+/* a document names a check as <name>.js / .cjs (or its .ts / .cts source), not as part of a longer name */
+function namesCheck(text, test) {
+    const name = test.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('(?:^|[^\\w.-])' + name + '\\.c?[jt]s(?![\\w-])').test(text);
+}
+exports.namesCheck = namesCheck;
 /* the canonical tests the documents name (<name>.js / <name>.cjs, or its source <name>.ts / <name>.cts as the
  * generated Test index of developers/tests/README.md links it) */
 function namedTests(docs, tests) {
@@ -395,6 +420,11 @@ function selfTest() {
     run('link in a code block is no link', extra('```\n[gone](nowhere.md)\n```\n'), null);
     run('virtual monolith path', (i) => ({ ...extra('read `ogario/net.js`\n')(i), virtual: (p) => p === 'ogario/net.js' ? 'LMexpress/engine/core/world/net.ts' : null }), null);
     run('unlisted page script', (i) => ({ ...i, tree: makeTree([...i.tree.files, 'lib/home/lm-home-new.ts']) }), 'page-script');
+    const agents = (text) => (i) => ({ ...i, agentsChecks: ['known', 'tools/typecheck', 'entry.test'], docs: i.docs.concat({ path: AGENTS, text }) });
+    run('every architecture check named in AGENTS.md', agents('Run known.js, developers/tools/typecheck.js and entry.test.cjs.\n'), null);
+    run('architecture check missing from AGENTS.md', agents('Run known.js and entry.test.cjs; unknown.js is another.\n'), 'agents');
+    run('a longer name is not the check', agents('Run known-failures.js, developers/tools/typecheck.js and entry.test.cjs.\n'), 'agents');
+    run('AGENTS.md missing', (i) => ({ ...i, agentsChecks: ['known'] }), 'agents');
     errors.push(...docsTools.toolsReadmeSelfTest(ROOT));
     try {
         folderMap.folderMapSelfTest();
@@ -417,6 +447,22 @@ function aliasesOf(features) {
             out[k] = v.filter((x) => typeof x === 'string');
     return out;
 }
+/* rule 10: the tests of the AGENTS_FEATURES of features.json; a missing feature or tests list is an error */
+function agentsChecksOf(features) {
+    const all = features && typeof features === 'object' && 'features' in features ? features.features : null;
+    const out = [];
+    for (const name of AGENTS_FEATURES) {
+        const entry = all && typeof all === 'object' ? Object.entries(all).find(([k]) => k === name) : undefined;
+        const f = entry ? entry[1] : null;
+        const tests = f && typeof f === 'object' && 'tests' in f ? f.tests : null;
+        if (!Array.isArray(tests) || !tests.every((x) => typeof x === 'string'))
+            throw new Error(FEATURES + ': feature ' + name + ' has no tests list');
+        for (const t of tests)
+            if (out.indexOf(t) === -1)
+                out.push(t);
+    }
+    return out;
+}
 function main() {
     const t0 = Date.now();
     const hubRepo = docsHub.diskRepo(ROOT);
@@ -426,13 +472,15 @@ function main() {
             console.log('FAIL self-test ' + f);
         process.exit(1);
     }
-    console.log('ok   self-test: a broken link, a bad anchor, a missing path or command, an unknown test, the contradictions, an unlisted page script, ' +
+    console.log('ok   self-test: a broken link, a bad anchor, a missing path or command, an unknown test, the contradictions, an unlisted page script, an architecture check AGENTS.md does not name, ' +
         'and the hub, tools README and folder map drifts are reported');
     const files = cp.execFileSync('git', ['-c', 'core.quotepath=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })
         .split('\0').filter((f) => f && fs.existsSync(path.join(ROOT, f)));
     const tree = makeTree(files);
     const docs = files.filter((f) => /\.md$/i.test(f) && !EXCLUDED.test(f)).map((f) => ({ path: f, text: fs.readFileSync(path.join(ROOT, f), 'utf8') }));
-    const tests = [...entrypoints.discoverTestEntries(TESTS, aliasesOf(JSON.parse(fs.readFileSync(FEATURES, 'utf8')))).keys()].sort();
+    const features = JSON.parse(fs.readFileSync(FEATURES, 'utf8'));
+    const tests = [...entrypoints.discoverTestEntries(TESTS, aliasesOf(features)).keys()].sort();
+    const agentsChecks = agentsChecksOf(features);
     const inventory = fs.readFileSync(path.join(TESTS, 'lib', 'unsafe-inventory.ts'), 'utf8');
     const list = /const CONFIGS = \[([^\]]*)\]/.exec(inventory);
     if (!list || list[1] === undefined) {
@@ -457,7 +505,7 @@ function main() {
         const rel = path.relative(ROOT, sourcePaths.resolvePath(code)).split(path.sep).join('/');
         return rel !== code && !rel.startsWith('..') ? rel : null;
     };
-    let findings = check({ docs, tree, tests, unnamedTests: baseline.unnamedTests, configs, checkJs, virtual });
+    let findings = check({ docs, tree, tests, unnamedTests: baseline.unnamedTests, configs, checkJs, virtual, agentsChecks });
     /* 7 to 9: the hub, the tools README and the folder map, on the checkout */
     const ruleOf = (rule, doc) => (text) => ({ rule, doc, line: 0, text });
     findings = findings.concat(docsHub.hubFindings(hubRepo).map(ruleOf('hub', 'developers/README.md')), docsTools.toolsReadmeProblems(ROOT).map(ruleOf('tools', 'developers/tools/README.md')), folderMap.checkFolderMap(ROOT).map(ruleOf('folder-map', folderMap.FOLDER_MAP)));
