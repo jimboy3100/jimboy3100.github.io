@@ -97,35 +97,10 @@
                         MAX_COMPRESSION_RATIO) {
                 throw new RangeError("Invalid compressed packet ratio");
             }
-            /* ── LZ4 WASM decoder (1.3 KB inline) ── */
-            if (!window._lz4wasm) {
-                /* One-time async init — first packet
-                 * uses JS fallback, then WASM takes over */
-                if (!window._lz4wasmLoading) {
-                    window._lz4wasmLoading = true;
-                    var WASM_B64 = "AGFzbQEAAAABDgNgAABgAAF/YAJ/fwF/AwUEAAEBAgUDAQAgBk4LfwFBgIjUAAt/AEGACAt/AEGAiNAAC38AQYCI0AALfwBBgIjUAAt/AEGACAt/AEGAiNQAC38AQYCAgAELfwBBAAt/AEEBC38AQYCABAsH6AEPBm1lbW9yeQIAEV9fd2FzbV9jYWxsX2N0b3JzAAALZ2V0X3NyY19wdHIAAQtnZXRfZHN0X3B0cgACEGx6NF9kZWNvZGVfYmxvY2sAAwxfX2Rzb19oYW5kbGUDAQpfX2RhdGFfZW5kAwILX19zdGFja19sb3cDAwxfX3N0YWNrX2hpZ2gDBA1fX2dsb2JhbF9iYXNlAwULX19oZWFwX2Jhc2UDBgpfX2hlYXBfZW5kAwcNX19tZW1vcnlfYmFzZQMIDF9fdGFibGVfYmFzZQMJFV9fd2FzbV9maXJzdF9wYWdlX2VuZAMKCvoEBAIACwgAQYCIgIAACwgAQYCIkIAAC+IEAQh/AkACQCAAQQFODQBBACECDAELQQAhA0EAIQIDQCACIQQgA0EBaiEFAkACQAJAAkAgA0GAiICAAGotAAAiBkEEdiIHQQ9HDQBBDyEHIAUhCANAIAcgCEGAiICAAGotAAAiAmohByAIQQFqIgUhCCACQf8BRg0ADAILCyAGQRBJDQELQX8hAiAHIARqIgkgAUoNAyAHIAVqIgggAEoNAyAHQQFIDQAgB0UNASAEQYCIkIAAaiAFQYCIgIAAaiAH/AoAAAwBCyAEIQkgBSEICwJAIAggAEgNACAJDwtBfyECIAhBAmoiAyAASg0BIAhBgIiAgABqLwAAIgRFDQECQAJAIAZBD3EiCEEPRg0AIAhBBGohBwwBC0ETIQcgAyEIA0AgByAIQYCIgIAAai0AACIFaiEHIAhBAWoiAyEIIAVB/wFGDQALCyAJIARrIgRBAEgNASAHIAlqIAFKDQEgB0EBIAdBAUobIghBA3EhBQJAAkAgB0EETg0AIAkhAgwBCyAIQfz///8HcSEGQQAhCANAIAkgCGoiAkGAiJCAAGogBCAIaiIHQYCIkIAAai0AADoAACACQYGIkIAAaiAHQYGIkIAAai0AADoAACACQYKIkIAAaiAHQYKIkIAAai0AADoAACACQYOIkIAAaiAHQYOIkIAAai0AADoAACAGIAhBBGoiCEcNAAsgCSAIaiECIAQgCGohBAsCQCAFRQ0AIARBgIiQgABqIQgDQCACQYCIkIAAaiAILQAAOgAAIAhBAWohCCACQQFqIQIgBUF/aiIFDQALCyADIABIDQALCyACCwBtBG5hbWUAEA9sejRfZGVjb2RlLndhc20BQAQAEV9fd2FzbV9jYWxsX2N0b3JzAQtnZXRfc3JjX3B0cgILZ2V0X2RzdF9wdHIDEGx6NF9kZWNvZGVfYmxvY2sHEgEAD19fc3RhY2tfcG9pbnRlcgA4CXByb2R1Y2VycwEMcHJvY2Vzc2VkLWJ5AQxVYnVudHUgY2xhbmcRMjEuMS44ICg2dWJ1bnR1MSkAlAEPdGFyZ2V0X2ZlYXR1cmVzCCsLYnVsay1tZW1vcnkrD2J1bGstbWVtb3J5LW9wdCsWY2FsbC1pbmRpcmVjdC1vdmVybG9uZysKbXVsdGl2YWx1ZSsPbXV0YWJsZS1nbG9iYWxzKxNub250cmFwcGluZy1mcHRvaW50Kw9yZWZlcmVuY2UtdHlwZXMrCHNpZ24tZXh0";
-                    try {
-                        var bin = Uint8Array.from(atob(WASM_B64), function (c) {
-                            return c.charCodeAt(0);
-                        });
-                        WebAssembly.instantiate(bin.buffer, {}).then(function (result) {
-                            var exp = /** @type {LmLz4Exports} */ /** @type {unknown} */ ((result.instance.exports)); /* WASM_B64's exports */
-                            window._lz4wasm = {
-                                decode: exp.lz4_decode_block,
-                                srcPtr: exp.get_src_ptr(),
-                                dstPtr: exp.get_dst_ptr(),
-                                mem: new Uint8Array(exp.memory.buffer)
-                            };
-                            /* LZ4 WASM init success (silent) */
-                        }).catch(function (e) {
-                            console.warn('[LZ4] WASM init failed, using JS fallback:', e);
-                        });
-                    }
-                    catch (e) {
-                        console.warn('[LZ4] WASM load failed:', e);
-                    }
-                }
-            }
+            /* ── LZ4 WASM decoder (1.3 KB inline): one-time async init (_lmLz4WasmInit);
+             * the first packet uses the JS fallback, then WASM takes over ── */
+            if (!window._lz4wasm && !window._lz4wasmLoading && this._lmLz4WasmInit)
+                this._lmLz4WasmInit();
             var src = new Uint8Array(message.buffer, (message.byteOffset || 0) + 5, compressedSize);
             /* ── Try WASM path ── */
             var wasm = window._lz4wasm;
@@ -213,6 +188,32 @@
                 throw new RangeError("LZ4 decompression failed");
             }
             return new buffer(dst.buffer);
+        },
+        /* the one-time async init of the LZ4 WASM decoder (moved unchanged out of decompressMessage, which
+         * calls it while neither window._lz4wasm nor window._lz4wasmLoading is set) */
+        _lmLz4WasmInit() {
+            window._lz4wasmLoading = true;
+            var WASM_B64 = "AGFzbQEAAAABDgNgAABgAAF/YAJ/fwF/AwUEAAEBAgUDAQAgBk4LfwFBgIjUAAt/AEGACAt/AEGAiNAAC38AQYCI0AALfwBBgIjUAAt/AEGACAt/AEGAiNQAC38AQYCAgAELfwBBAAt/AEEBC38AQYCABAsH6AEPBm1lbW9yeQIAEV9fd2FzbV9jYWxsX2N0b3JzAAALZ2V0X3NyY19wdHIAAQtnZXRfZHN0X3B0cgACEGx6NF9kZWNvZGVfYmxvY2sAAwxfX2Rzb19oYW5kbGUDAQpfX2RhdGFfZW5kAwILX19zdGFja19sb3cDAwxfX3N0YWNrX2hpZ2gDBA1fX2dsb2JhbF9iYXNlAwULX19oZWFwX2Jhc2UDBgpfX2hlYXBfZW5kAwcNX19tZW1vcnlfYmFzZQMIDF9fdGFibGVfYmFzZQMJFV9fd2FzbV9maXJzdF9wYWdlX2VuZAMKCvoEBAIACwgAQYCIgIAACwgAQYCIkIAAC+IEAQh/AkACQCAAQQFODQBBACECDAELQQAhA0EAIQIDQCACIQQgA0EBaiEFAkACQAJAAkAgA0GAiICAAGotAAAiBkEEdiIHQQ9HDQBBDyEHIAUhCANAIAcgCEGAiICAAGotAAAiAmohByAIQQFqIgUhCCACQf8BRg0ADAILCyAGQRBJDQELQX8hAiAHIARqIgkgAUoNAyAHIAVqIgggAEoNAyAHQQFIDQAgB0UNASAEQYCIkIAAaiAFQYCIgIAAaiAH/AoAAAwBCyAEIQkgBSEICwJAIAggAEgNACAJDwtBfyECIAhBAmoiAyAASg0BIAhBgIiAgABqLwAAIgRFDQECQAJAIAZBD3EiCEEPRg0AIAhBBGohBwwBC0ETIQcgAyEIA0AgByAIQYCIgIAAai0AACIFaiEHIAhBAWoiAyEIIAVB/wFGDQALCyAJIARrIgRBAEgNASAHIAlqIAFKDQEgB0EBIAdBAUobIghBA3EhBQJAAkAgB0EETg0AIAkhAgwBCyAIQfz///8HcSEGQQAhCANAIAkgCGoiAkGAiJCAAGogBCAIaiIHQYCIkIAAai0AADoAACACQYGIkIAAaiAHQYGIkIAAai0AADoAACACQYKIkIAAaiAHQYKIkIAAai0AADoAACACQYOIkIAAaiAHQYOIkIAAai0AADoAACAGIAhBBGoiCEcNAAsgCSAIaiECIAQgCGohBAsCQCAFRQ0AIARBgIiQgABqIQgDQCACQYCIkIAAaiAILQAAOgAAIAhBAWohCCACQQFqIQIgBUF/aiIFDQALCyADIABIDQALCyACCwBtBG5hbWUAEA9sejRfZGVjb2RlLndhc20BQAQAEV9fd2FzbV9jYWxsX2N0b3JzAQtnZXRfc3JjX3B0cgILZ2V0X2RzdF9wdHIDEGx6NF9kZWNvZGVfYmxvY2sHEgEAD19fc3RhY2tfcG9pbnRlcgA4CXByb2R1Y2VycwEMcHJvY2Vzc2VkLWJ5AQxVYnVudHUgY2xhbmcRMjEuMS44ICg2dWJ1bnR1MSkAlAEPdGFyZ2V0X2ZlYXR1cmVzCCsLYnVsay1tZW1vcnkrD2J1bGstbWVtb3J5LW9wdCsWY2FsbC1pbmRpcmVjdC1vdmVybG9uZysKbXVsdGl2YWx1ZSsPbXV0YWJsZS1nbG9iYWxzKxNub250cmFwcGluZy1mcHRvaW50Kw9yZWZlcmVuY2UtdHlwZXMrCHNpZ24tZXh0";
+            try {
+                var bin = Uint8Array.from(atob(WASM_B64), function (c) {
+                    return c.charCodeAt(0);
+                });
+                WebAssembly.instantiate(bin.buffer, {}).then(function (result) {
+                    var exp = /** @type {LmLz4Exports} */ /** @type {unknown} */ ((result.instance.exports)); /* WASM_B64's exports */
+                    window._lz4wasm = {
+                        decode: exp.lz4_decode_block,
+                        srcPtr: exp.get_src_ptr(),
+                        dstPtr: exp.get_dst_ptr(),
+                        mem: new Uint8Array(exp.memory.buffer)
+                    };
+                    /* LZ4 WASM init success (silent) */
+                }).catch(function (e) {
+                    console.warn('[LZ4] WASM init failed, using JS fallback:', e);
+                });
+            }
+            catch (e) {
+                console.warn('[LZ4] WASM load failed:', e);
+            }
         },
     });
     window._lmCore_ws_codec = true;

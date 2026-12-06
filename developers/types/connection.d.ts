@@ -244,6 +244,8 @@ interface LmConnection {
     pingTimer(): void;
     /* opcode 255: the LZ4 block after its size; throws on a packet that does not decode whole */
     decompressMessage(message: DataView): LmPacketBuffer;
+    /* the one-time async init of its WASM decoder (optional: a test's LM may have the decoder alone) */
+    _lmLz4WasmInit?(): void;
     /* Expanding Land opcode 200 (sizes and centre in world units, durations in 25 Hz ticks, tier -1: none) */
     handleMapEvent(eventType: number, currentSize: number, targetSize: number, centerX: number, centerY: number, transitionDur: number, warningDur: number, currentTier: number): void;
     /* no map event any more (zone, decay notice, map deformation): connect and lmReplayResetWorld */
