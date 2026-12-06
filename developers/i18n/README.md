@@ -177,7 +177,7 @@ node developers/i18n/scan.js --strict <file>...   # exit 1 on any finding
 node developers/i18n/scan.js --report             # counts per file for the stage-2 groups
 ```
 
-Kinds: `text` (a literal in toastr/alert/.text()/innerHTML/title=/label: ...), `html` (text inside
+Kinds: `text` (a literal in toastr/_lmUiNotice/alert/.text()/innerHTML/title=/label: ...), `html` (text inside
 an HTML literal or page), `attr` (title/placeholder/alt/aria-label/value), `key` (an lmT/_lmTH key
 or data-i18n key the packs do not have). Not user-visible or meant to stay: add `i18n-ok` with the
 reason on the line (or on a comment line just above), or an entry in `scan-config.json` `"allow"`

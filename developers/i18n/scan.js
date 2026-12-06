@@ -10,7 +10,7 @@
  *   node developers/i18n/scan.js --report             counts for every file of the stage-2 groups
  *   node developers/i18n/scan.js --json <file>...     findings as JSON
  *
- * JavaScript: string literals that end up on screen: arguments of toastr.*, alert/confirm/prompt,
+ * JavaScript: string literals that end up on screen: arguments of toastr.* and _lmUiNotice, alert/confirm/prompt,
  * .text/.html/.append/.prepend/.after/.before/.attr('title'|'placeholder'...), assignments to
  * innerHTML/textContent/innerText/title/placeholder, UI object fields (label:, title:, text:, desc:,
  * tooltip:, placeholder:, message:, hint:), and any literal holding HTML with text in it.
@@ -269,6 +269,8 @@ function htmlParts(html, onText, onAttr, onScript) {
 /* ---------- JavaScript findings ---------- */
 const SINK = new RegExp([
     '\\btoastr\\s*(\\.\\s*\\w+|\\[\\s*["\']\\w+["\']\\s*\\])\\s*\\(',
+    /* a toast sent as the uiNotice hook (proto-*.js _lmUiNotice, EV-8): shown by toastr in ui/match-results.js */
+    '\\b_lmUiNotice\\s*\\(',
     '\\b(alert|confirm|prompt)\\s*\\(',
     '\\.\\s*(text|html|append|prepend|after|before|replaceWith|tooltip)\\s*\\(',
     '\\.\\s*attr\\s*\\(\\s*["\'](title|placeholder|data-original-title|aria-label|alt|value)["\']\\s*,',
