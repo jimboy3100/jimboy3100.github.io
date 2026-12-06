@@ -504,7 +504,7 @@ name and skin image, players dying and coming back with a new id, name and skin)
 world without skins, with skins but almost no respawns, and with names only: what bots cost in skins,
 labels and packets.
 
-`--run` takes the options of `lib/bench-client.js`: `--preset quick|default|full|bots`, `--scenes a,b`,
+`--run` takes the options of `lib/bench-client.js`: `--preset quick|default|full|bots|protocol`, `--scenes a,b`,
 `--repo DIR` (serve another checkout, e.g. a `git worktree` of an older commit, for an A/B),
 `--compare LABEL` (deltas and a pixel diff of the world frames against an earlier run),
 `--warm MS` / `--measure MS`, `--repeat N`, `--profile` (top functions by CPU self time),
@@ -514,8 +514,22 @@ heap profile gives kB/s in all, per frame and per function, in each scene's `all
 `--size WxH` / `--dpr N` (a phone in landscape: `--size 915x412 --dpr 2`), `--settings JSON` (game
 settings stored before the page starts, for those read only at start: `'{"glAntialias":false}'` is
 anti-aliasing off; the run's anti-aliasing is in `meta.aa`), `--high-performance-gpu` (Chrome on the
-discrete GPU of a two-GPU laptop; the default is the one Windows gives Chrome, usually the iGPU) and
-`--disable-webgl` (Chrome without WebGL: a device that has none).
+discrete GPU of a two-GPU laptop; the default is the one Windows gives Chrome, usually the iGPU),
+`--disable-webgl` (Chrome without WebGL: a device that has none), `--refresh-hz N` (the display rate the
+run declares, `meta.refreshHz`; without it the report says display unknown) and `--raw-intervals`
+(every RAF callback interval of the measured window in the scene's `rafIntervalsMs`, and in each
+repeat's; never stored in the baseline). `meta` also records PixiJS's version and renderer and the CPU
+threads and memory (information, not part of the same-machine check). Every scene records the page's
+`clientProfiler` state before and after it (`profiler`: HUD, network capture): a repeat with either on is
+not valid, `--quick` fails the scene and the comparisons mark it `profiler-on` (the bench's stage
+timing and the live profiler histograms never measure together).
+
+`--compare-repos A,B --pairs N` (default 3) runs two checkouts with this checkout's harness in ABAB
+order (even pairs A first, odd pairs B first), with the other options of `--run` (without `--preset`
+or `--scenes` the three default scenes). Its table gives per scene and pair VALID, INVALID(reasons),
+MISSING or INCOMPARABLE and the B/A ratios of frame p95 and render p50, per scene their geometric mean
+over the VALID pairs and the same mean for each order (the order effect); it gives no verdict. The
+protocol that uses it is in the [bench README](../bench/README.md#measurement-protocol-issue-115).
 
 `--compare-renderers --backends pixi,pixi-webgpu,canvas` runs the same scenes once per `?renderer=`
 value (default `pixi,canvas`; `webgl` is an alias of `pixi`, PixiJS WebGL2, and `canvas` of `pixi-canvas`,

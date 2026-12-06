@@ -49,6 +49,64 @@ git worktree remove ../lm-old
 The whole-client benchmark `bench.js` (headless Chrome) takes `--repo DIR` instead: it serves another
 checkout, such as that worktree.
 
+## Measurement protocol (issue 115)
+
+How a performance change is measured before it is kept. One candidate change at a time, against the
+base it starts from, on an idle machine; numbers taken while other headless Chrome tests or builds run
+are recorded, but a verdict waits for an idle rerun.
+
+The automated core, each with a fixed list of scenes:
+
+```
+node developers/tests/bench.js --compare-repos <base>,<candidate> --pairs 3 --preset protocol --repeat 3 --query renderer=pixi
+node developers/tests/bench.js --compare-repos <base>,<candidate> --pairs 3 --preset protocol --repeat 3 --query renderer=canvas
+node developers/bench/netbench.js --check
+node developers/bench/mbframe.js --check
+node developers/tests/ghostbench.js --bench
+```
+
+`<base>` and `<candidate>` are two checkouts (`git worktree add --detach`); the harness is always the
+checkout `bench.js` runs from, so both sides are measured by the same code. Pairs run in ABAB order
+(pair 0 base first, pair 1 candidate first, ...): the second run of two is often faster (up to 2x on a
+shared machine, see the B6a measurement below), so the report gives the geometric mean of the
+candidate/base ratios of frame p95 and render p50 over the VALID pairs and the same mean for each
+order. It gives no verdict: the admission threshold belongs to the package that consumes it. PixiJS
+WebGL2 (`pixi`) and the PixiJS canvas backend (`pixi-canvas`, `?renderer=canvas`) are separate runs and
+never compared with each other.
+
+The `protocol` preset (`lib/bench-scene.js` `matrix('protocol')`): one, two and three connections
+(`b100-f2000-s1`, `b1000-f10000-s1`, `b1000-f10000-s2`, `b1000-f10000-s3`), the crowd, Full Map with 16
+tiles and alone (`b400-f10000-s16-fullmap-ids`, `b400-f10000-s1-fullmap-ids`), a 6-unit multibox
+(`b1000-f10000-s6`) and skin churn (`b150-f2000-s1-bots0.004`). Settings variants are runs, not
+scenes: Dying Light `--settings '{"dyingLight":true}'`, quality keys through `--settings`. Rotate Map,
+Practice, Replay, split-heavy play and multibox with Full Map need mode hooks the seeded bench does not
+have: record them NOT RUN with that reason.
+
+What the numbers are:
+- frame ms are RAF callback intervals (frame-begin times), not presentation intervals; when a frame
+  reached the display is UNKNOWN. `--raw-intervals` keeps every interval (`rafIntervalsMs`).
+- unthrottled headless runs have no display rate; headless `--vsync` is Chrome's virtual frame clock,
+  not a display, and is labelled so, never as 60 Hz display data.
+- byte counters (uploads, slot and texture bytes) are payload estimates, not VRAM.
+- `meta` records the declared display rate (`--refresh-hz N`, else unknown), PixiJS version and
+  renderer, CPU threads and memory: information, not part of the same-machine check.
+
+A row is INVALID (kept in the report and the JSON, left out of the means) when: the live profiler was
+on (`clientProfiler` HUD or network capture: the bench's own stage timing and the profiler histograms
+never measure together), a present failed, the backend is not the one asked for (a fallback), fewer
+sockets were made than asked for or the world size differs (workload mismatch), or the page or packets
+had errors. INCOMPARABLE: GPU, WebGPU adapter, anti-aliasing, browser major, canvas, DPR, vsync or schema
+differ between the runs. Invalidating a window when the tab was hidden and resumed, a replay seek or a
+mode or settings change belongs to the profiler's capture epoch, which does not exist yet: until then
+such windows are UNKNOWN, not VALID.
+
+Real displays: 60, 120, 144 and 240 Hz are required where the hardware exists, 165 Hz is optional. A
+capture is a 30-60 s play session in a visible window (`node developers/tests/lib/bench-client.js
+--visible`, which writes no bench record) with `clientProfiler.net.start()`, `report()` and `stop()` in
+the console, labelled with the display's rate. A rate without hardware is recorded NOT RUN, never
+simulated. The frame budgets 16.67 / 8.33 / 6.94 / 6.06 / 4.17 ms (60 / 120 / 144 / 165 / 240 Hz) are
+budgets, not FPS claims.
+
 ## Measurements
 
 Dated results kept for reference. They were taken on one machine and are not baselines: the gates read
