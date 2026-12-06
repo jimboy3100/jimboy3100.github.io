@@ -318,7 +318,7 @@ breaks the scripts that use it.
 | `window.autoPlay` | `boolean` | engine.d.ts | mobile |
 | `window.decryptPacket` | `(data: Uint8Array) => Uint8Array` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
 | `window.decryptionKey` | `number` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
-| `window.drawRender` | `DrawRender` | public-api.d.ts | mobile, tests |
+| `window.drawRender` | `DrawRender` | render.d.ts | mobile, tests |
 | `window.dyinglight1load` | `string \| null` | public-api.d.ts | docs |
 | `window.encryptionKey` | `number` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
 | `window.holdOffSpawn` | `boolean` | addons.d.ts | addons; made by addons/LMTiny.user.js |
