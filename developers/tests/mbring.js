@@ -345,6 +345,8 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     seat(u);
     const cellOf = { spectator: 1, isPlayerCellMulti: true, _lmOwner: u };
     const host = { playerCellsMulti: [cellOf], _lmMultiCellsSeenAt: Date.now() - 2000 };
+    /* the registry's end IIFE (its owner setters) is not loaded here: lmMbPlayers.setMainHeld (STATE-13) as the flag write it is */
+    reg.setMainHeld = (on) => { ctx.window.mainPlayerDeadMbActive = !!on; };
     const keep = () => ctx._lmKeep._lmKeepMainSuppressed.call(host);
     const heldFlag = () => ctx.window.mainPlayerDeadMbActive;
     ctx.window.mainPlayerDeadMbActive = true;

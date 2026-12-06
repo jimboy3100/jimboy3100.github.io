@@ -310,7 +310,8 @@
             window.lmMbPlayers.selectPlayer(null, 'practice');
         else if (typeof window.lmSetMbUnit === 'function')
             window.lmSetMbUnit(0);
-        window.mainPlayerDeadMbActive = false;
+        if (window.lmMbPlayers)
+            window.lmMbPlayers.setMainHeld(false, 'practice');
         l.play = false;
         l._spawnTransitGate = false;
         l.socket = ses.sock = /** @type {PrSocket & WebSocket} */ (makeSocket());

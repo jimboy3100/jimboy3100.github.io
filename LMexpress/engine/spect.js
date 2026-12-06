@@ -4041,12 +4041,13 @@ class Spect {
             /* the unit's own background respawn (after a lost socket: the one after its reconnect)
              * may hide this menu again (beforecalculation), unless the player uses it first (nick,
              * server list, death card) or it is older than LM_MB_DEATH_MENU_MS */
-            window._lmMbDeathMenuAt = Date.now();
+            if (window.lmMbPlayers)
+                window.lmMbPlayers.setDeathMenuAt(Date.now());
             if (!window._lmMbMenuUse && typeof document !== 'undefined' && document && document.addEventListener) {
                 window._lmMbMenuUse = /** @param {Event} e */ function (e) {
                     var /** @type {Partial<Element> | null | undefined} */ t = e && e.target;
-                    if (t && t.closest && t.closest('#overlays, .ogario-menu, #helloContainer'))
-                        window._lmMbDeathMenuAt = 0;
+                    if (t && t.closest && t.closest('#overlays, .ogario-menu, #helloContainer') && window.lmMbPlayers)
+                        window.lmMbPlayers.setDeathMenuAt(0);
                 };
                 ['keydown', 'mousedown', 'touchstart', 'input', 'focusin'].forEach(function (type) {
                     document.addEventListener(type, window._lmMbMenuUse, { capture: true, passive: true });
@@ -4815,7 +4816,8 @@ class Spect {
                  * on with the menu). */
                 if ((typeof lmMbFocused === 'function' ? lmMbFocused() === this : window.multiboxPlayerEnabled === this.number) && window._lmMbDeathMenuAt) {
                     var _lmDeathMenu = Date.now() - window._lmMbDeathMenuAt < LM_MB_DEATH_MENU_MS;
-                    window._lmMbDeathMenuAt = 0;
+                    if (window.lmMbPlayers)
+                        window.lmMbPlayers.setDeathMenuAt(0);
                     /* the death menu stayed up over the unit now played; not a menu the player
                      * opened (Esc clears the latch) or is using (typing a nick, server list) */
                     var _lmAe = typeof document !== 'undefined' && document ? document.activeElement : null;

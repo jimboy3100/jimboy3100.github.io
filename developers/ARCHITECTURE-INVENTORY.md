@@ -25,7 +25,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Domain | Owner files | Symbols | Callers (files) | Tests |
 | --- | --- | ---: | ---: | --- |
 | Selected player | `core/multibox/mb-players.ts`, `core/app/app-multibox.ts` | 3 | 7 | mbdeath.js, ingamespect.js, mbswap.js |
-| Player slots | `core/multibox/mb-players.ts` | 1 | 13 | elidentity.js, ingamespect.js, lib/lifecycle-cover.js |
+| Player slots | `core/multibox/mb-players.ts` | 1 | 16 | elidentity.js, ingamespect.js, lib/lifecycle-cover.js |
 | Profiles per player | `core/app/app-profiles.ts`, `core/multibox/mb-players.ts` | 2 | 10 | mbdeath.js, mbswap.js, importlive.js |
 | Player lifecycle | none (prose) | 0 | 0 |  |
 | Socket lifecycle | `core/world/ws-client.ts`, `core/world/ws-lifecycle.ts`, `core/world/ws-close.ts`, `spect.ts` | 7 | 7 | soak.js, mapborder.js, reconnect.js |
@@ -83,7 +83,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/multibox/mb-players.ts`
   - order: play.html #37, LMexpress.html #37; timers: setInterval 1
-  - `lmMbPlayers`: defined here; callers 13: LMmobile/LMmobile.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu.ts, engine/core/app/app-multibox-roster.ts, engine/core/app/app-multibox.ts, engine/core/app/app-profiles.ts, engine/core/multibox/mb-camera-hud.ts, engine/core/world/world-session.ts, engine/core/world/ws-spawn.ts, engine/spect.ts, ...
+  - `lmMbPlayers`: defined here; callers 16: LMmobile/LMmobile.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu.ts, engine/core/app/app-multibox-roster.ts, engine/core/app/app-multibox.ts, engine/core/app/app-play-entry.ts, engine/core/app/app-profiles.ts, engine/core/multibox/mb-camera-hud.ts, engine/core/world/cell-identity-scan.ts, engine/core/world/world-session.ts, ...
 - state named by the invariants:
   - `legendmod`: written in 12 files: engine/core/boot/lib-guard.ts, engine/core/render/render-2d-overlays.ts, engine/core/render/render-el-map.ts, engine/core/render/render-frame.ts, engine/core/render/render-pixi-cell-pack.ts, engine/core/render/render-pixi-label-atlas.ts, engine/core/render/render-pixi-land-pack.ts, engine/core/render/render-pixi-shape-pack.ts, ...; read in 154 other files
 - tests: elidentity.js, ingamespect.js, lib/lifecycle-cover.js, lib/mbplayers.js, mbdeath.js, mboffscreen.js, mbswap.js, mbtwin.js
@@ -162,7 +162,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `agarioUID`: written in modules/server/snez-relay.ts; read in 13 other files
   - `agarioEncodedUID`: written in no scanned file; read in 4 other files
   - `agarioID`: written in engine/core/account/user-info.ts, engine/core/world/packet-dispatcher.ts; read in 2 other files
-  - `agarioProfileName`: written in engine/core/account/user-info.ts; read in 4 other files
+  - `agarioProfileName`: written in engine/core/account/user-info.ts; read in 5 other files
   - `expandingLandUID`: written in engine/core/account/user-info.ts, engine/core/world/packet-dispatcher.ts, engine/core/world/ws-client.ts; read in 2 other files
 - tests: nativeproto.js, ingamespect.js, lib/source-paths.js, importlive.js, settings.js
 

@@ -122,8 +122,7 @@
             }
 
 
-            window.mainPlayerDeadMbActive =
-                false; // Re-enable main client cell updates
+            if (window.lmMbPlayers) window.lmMbPlayers.setMainHeld(false, 'spawn'); // Re-enable main client cell updates
             if (ogario.playerColor) {
                 this._lmSpawnTries = 0;
                 this.sendPlayerSpawn();
@@ -358,7 +357,7 @@
                          * switch to the living unit stopped half way). */
                         legendmod._lmWorldReset('main-only', 'main death beside a living unit');
                         // Flag to suppress main client adding spectator cells
-                        window.mainPlayerDeadMbActive = true;
+                        if (window.lmMbPlayers) window.lmMbPlayers.setMainHeld(true, 'main death, unit lives');
                         legendmod._lmMultiCellsSeenAt = Date.now();
                         if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true &&
                             defaultmapsettings.mbAutoRespawn === true && !window._lmReplayQuiet &&

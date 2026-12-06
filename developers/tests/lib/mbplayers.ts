@@ -236,7 +236,7 @@ function load(o?: SceneOpts): LoadedBundle {
     const idx = ['    function lmIdxFilter(', '    function lmIdxClear('].map((m) => need(block(v4, m), m.trim()));
     const app = ['        multiboxchange() {', '        multiboxback() {', '        _lmMbStart() {', '        mbEnable() {', '        mbDisable() {', '        mbAddPlayer() {',
         '        mbRemovePlayer(slot) {', '        mbSelectPlayer(slot) {', '        mbSelectAdjacent(dir) {', '        _lmMbFocus(sp) {',
-        '        ensureMbSlots(stageOnly) {', '        _lmPublishMbAllocation(was) {', '        _lmCommitProfileSelection() {', '        _lmReadProfileValue(key, fallback) {', '        _lmProfileStorageFailed() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {', '        _lmMbAskFirst() {', '        _lmMbSlotState(sl) {', '        _lmMbAskTargetCurrent(slot) {', '        _lmMbAskPick(idx) {', '        _lmMbAskEnd(open) {'].map((m) => need(block(v4, m), m.trim()));
+        '        ensureMbSlots(stageOnly) {', '        _lmPublishMbAllocation(was) {', '        _lmCommitProfileSelection() {', '        _lmReadProfileValue(key, fallback) {', '        _lmProfileStorageFailed() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {', '        _lmMbAskFirst() {', '        _lmMbSlotState(sl) {', '        _lmMbAskTargetCurrent(slot) {', '        _lmMbAskPick(idx) {', '        _lmMbAskEnd(open) {', '        _lmMbMenuByHand() {'].map((m) => need(block(v4, m), m.trim()));
     const addBox = need(block(sp, 'function addBox() {'), 'spect.js addBox');
     const threshFn = need(block(v4, 'function lmApplyMassThresholds('), 'lmApplyMassThresholds');
     const slotsPackFn = need(block(v4, 'function lmMbSlotsPack('), 'lmMbSlotsPack');
@@ -549,7 +549,8 @@ function living(g: vm.Context & { lmMbLiving?: unknown }): unknown {
     const src = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'multibox', 'mb-players.js'), 'utf8');
     const fns = ['function lmMbAlive(', 'function lmMbUnits(', 'function lmMbLiving('].map(n => block(src, n));
     if (fns.some(x => !x)) throw new Error('mbplayers: lmMbAlive / lmMbUnits / lmMbLiving not found');
-    vm.runInContext('var lmMbPlayers = { ordered: [], isCurrent: function () { return false; } }, _lmMbList = [];\n' + fns.join('\n') + '\nwindow.lmMbLiving = lmMbLiving;', g);
+    /* setMainHeld: the owner's write of mainPlayerDeadMbActive (STATE-13), as the flag write it is */
+    vm.runInContext('var lmMbPlayers = { ordered: [], isCurrent: function () { return false; }, setMainHeld: function (on) { window.mainPlayerDeadMbActive = !!on; } }, _lmMbList = [];\n' + fns.join('\n') + '\nwindow.lmMbLiving = lmMbLiving;', g);
     return g.lmMbLiving;
 }
 

@@ -693,11 +693,7 @@
    "clean": "if (window._lmMbDeathMenuAt === 0) x = 1;",
    "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
    "allow": {},
-   "debt": {
-    "LMexpress/engine/core/app/app-multibox.js": 2,
-    "LMexpress/engine/core/input/input-handlers.js": 1,
-    "LMexpress/engine/spect.js": 3
-   }
+   "debt": {}
   },
   {
    "id": "state-mainPlayerDeadMbActive",
@@ -716,13 +712,7 @@
    "clean": "if (window.mainPlayerDeadMbActive === false) x = 1;",
    "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
    "allow": {},
-   "debt": {
-    "LMexpress/engine/core/app/app-life-events.js": 2,
-    "LMexpress/engine/core/app/app-play-entry.js": 1,
-    "LMexpress/engine/core/world/cell-identity-scan.js": 1,
-    "LMexpress/engine/core/world/ws-client.js": 1,
-    "LMexpress/modules/practice.js": 1
-   }
+   "debt": {}
   },
   {
    "id": "state-player-lifecycle",

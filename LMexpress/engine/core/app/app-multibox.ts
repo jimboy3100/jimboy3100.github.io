@@ -234,7 +234,7 @@
             var dead = !lmMbLiving();
             if (!this.mbSelectAdjacent(1)) return false;
             var t = window.multiboxPlayerEnabled ? lmMbFocused() : null;
-            if (dead && t && !lmMbAlive(t)) window._lmMbDeathMenuAt = Date.now();
+            if (dead && t && !lmMbAlive(t)) lmMbPlayers.setDeathMenuAt(Date.now());
             else this.hideMenu();
             return true;
         },
@@ -247,9 +247,14 @@
             var dead = !lmMbLiving();
             if (!this.mbSelectAdjacent(-1)) return false;
             var t = window.multiboxPlayerEnabled ? lmMbFocused() : null;
-            if (dead && t && !lmMbAlive(t)) window._lmMbDeathMenuAt = Date.now();
+            if (dead && t && !lmMbAlive(t)) lmMbPlayers.setDeathMenuAt(Date.now());
             else this.hideMenu();
             return true;
+        },
+        /* the menu opened by hand is the player's: no unit's spawn hides it (the Esc of input-handlers.js;
+         * here since core/input reaches core/multibox only through application) */
+        _lmMbMenuByHand() {
+            if (window.lmMbPlayers) lmMbPlayers.setDeathMenuAt(0);
         },
     });
     window._lmCore_app_multibox = true;

@@ -29,7 +29,7 @@
             }
             if (!this._lmMultiCellsSeenAt) this._lmMultiCellsSeenAt = now;
             if (now - this._lmMultiCellsSeenAt < 1500) return true;
-            window.mainPlayerDeadMbActive = false;
+            lmMbPlayers.setMainHeld(false, 'no unit cells');
             console.log('[LM] Multibox unit has no cells: main client world updates resumed');
             return false;
         },

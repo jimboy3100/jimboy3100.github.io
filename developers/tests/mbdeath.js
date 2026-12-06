@@ -2443,6 +2443,18 @@ function death(o) {
                 p4.beforecalculation(); /* a late call of the removed unit, refused by lmSetMbUnit */
                 check('    ... a late spawn of a removed unit (refused, the focus not on it): the latch stays, nothing hidden' + tag, !!t.c._lmMbDeathMenuAt && t.app.menuHidden === hidden && t.c.lmMbFocused() !== p4 && t.agree(), t.app.menuHidden - hidden);
             }
+            /* STATE-13: lmMbPlayers owns both death flags (setDeathMenuAt, setMainHeld); the Esc path clears the latch through application */
+            {
+                const t = mk({ fullMap }), reg = t.c.lmMbPlayers;
+                reg.setDeathMenuAt(5);
+                const at = t.c._lmMbDeathMenuAt === 5;
+                reg.setMainHeld(true, 'x');
+                const held = t.c.mainPlayerDeadMbActive === true && reg.mainHeldWhy === 'x';
+                t.app._lmMbMenuByHand();
+                const esc = t.c._lmMbDeathMenuAt === 0;
+                reg.setMainHeld(false, 'test');
+                check('STATE-13: setDeathMenuAt / setMainHeld write the window flags; application._lmMbMenuByHand clears the latch' + tag, at && held && esc && t.c.mainPlayerDeadMbActive === false && reg.mainHeldWhy === 'test', [at, held, esc].join());
+            }
             /* 13.3 a multiboxSwap listener that removes the unit taking the focus, or switches back */
             {
                 const t = mk({ fullMap }), p3 = t.u(3);
@@ -2481,7 +2493,7 @@ function death(o) {
  * before it shows the menu, so no unit's spawn hides it */
 {
     const i = v4.indexOf("'ESC' === pressedKey"), j = i < 0 ? -1 : v4.indexOf('application.showMenu()', i);
-    check('MB-15: Esc (the menu by hand) clears the death menu\'s latch before showMenu', i > 0 && j > i && j - i < 400 && v4.slice(i, j).indexOf('window._lmMbDeathMenuAt = 0;') > 0);
+    check('MB-15: Esc (the menu by hand) clears the death menu\'s latch before showMenu', i > 0 && j > i && j - i < 400 && v4.slice(i, j).indexOf('application._lmMbMenuByHand()') > 0);
 }
 /* 6. a spectator (Full Map tile, in-game spectator) with its active flag set is never a living
  * player (lmMbAlive): terminate and beforecalculation skip it for the focus and the last-death menu */

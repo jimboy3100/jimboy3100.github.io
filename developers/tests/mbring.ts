@@ -52,7 +52,7 @@ interface RingCtx {
     defaultmapsettings?: Record<string, unknown>;
     application?: { setAutoHideCellInfo(): boolean };
     lmMultiboxRing?: (c: RingCell, size?: number, scale?: number) => { color: string; width: number } | null;
-    lmMbPlayers?: { slots: Record<number, MbUnit>; bySource: Map<number, MbUnit>; _rebuild(): void; releaseAll(): void };
+    lmMbPlayers?: { slots: Record<number, MbUnit>; bySource: Map<number, MbUnit>; _rebuild(): void; releaseAll(): void; setMainHeld?(on: boolean, why: string): void };
     lmMultiboxRingPlayer?: (c: RingCell) => number;
     lmMultiboxControlledPlayer?: () => number;
     lmUnitCellId?: (raw: number, n: number) => number;
@@ -343,6 +343,8 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     ctx.spects.length = 0; ctx.spects.push(u); seat(u);
     const cellOf: RingCell = { spectator: 1, isPlayerCellMulti: true, _lmOwner: u };
     const host = { playerCellsMulti: [cellOf], _lmMultiCellsSeenAt: Date.now() - 2000 };
+    /* the registry's end IIFE (its owner setters) is not loaded here: lmMbPlayers.setMainHeld (STATE-13) as the flag write it is */
+    reg.setMainHeld = (on: boolean): void => { ctx.window.mainPlayerDeadMbActive = !!on; };
     const keep = (): boolean => ctx._lmKeep!._lmKeepMainSuppressed.call(host);
     const heldFlag = (): boolean | undefined => ctx.window.mainPlayerDeadMbActive;
     ctx.window.mainPlayerDeadMbActive = true;

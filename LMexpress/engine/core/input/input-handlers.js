@@ -445,7 +445,8 @@
             if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
                 /* the menu opened by hand is the player's: no unit's spawn hides it (the death
                  * menu's latch, Spect.beforecalculation) */
-                window._lmMbDeathMenuAt = 0;
+                if (application && application._lmMbMenuByHand)
+                    application._lmMbMenuByHand();
                 return event.preventDefault(), void (application && application.showMenu());
             }
             /* casts: a key event of the page always has its target element */

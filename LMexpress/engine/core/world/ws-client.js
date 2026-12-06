@@ -372,7 +372,8 @@
             this.connectionIntegrity = false;
             /* Set by a main death while a multibox unit lives; it drops every opcode 16
              * of the main socket, so it must not survive into a new connection. */
-            window.mainPlayerDeadMbActive = false;
+            if (window.lmMbPlayers)
+                window.lmMbPlayers.setMainHeld(false, 'connect');
             this.accessTokenSent = false;
             this._lmAuthSentSeq = _connectSeq;
             /* Account requests wait for this connection's login response (type 11). */

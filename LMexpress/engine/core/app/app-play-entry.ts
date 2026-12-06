@@ -117,7 +117,7 @@
         },
         onSpectate() {
             /* Spectating needs the main socket's cell updates (see onPlayerDeath). */
-            window.mainPlayerDeadMbActive = false;
+            if (window.lmMbPlayers) window.lmMbPlayers.setMainHeld(false, 'spectate');
             this.onJoin();
             this.sendPlayerJoin();
             this.hideMenu();

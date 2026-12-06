@@ -260,7 +260,7 @@ window.lmMbUnitValid = lmMbUnitValid;
  * read through here, never raw)? Only while a unit of ours lives that lmMbAlive and lmMbUnitValid
  * accept: a flag left set after every unit died, closed or was removed (cells of it still listed)
  * holds nothing, and the main view (its server viewport, its coverage) counts again. Read-only (the
- * flag itself is released by _lmKeepMainSuppressed); nothing allocated (read per frame).
+ * flag itself is written only by lmMbPlayers.setMainHeld); nothing allocated (read per frame).
  * @returns {boolean} */
 function lmMbMainHeld() {
     if (!window.mainPlayerDeadMbActive)
@@ -475,7 +475,7 @@ function lmMbDeathMenuDue() {
         return false;
     var f = +(window.multiboxPlayerEnabled) ? getActiveSpect(+(window.multiboxPlayerEnabled)) : null;
     if (f && f._lmFocusOnSpawn)
-        window._lmMbDeathMenuAt = Date.now();
+        lmMbPlayers.setDeathMenuAt(Date.now());
     return true;
 }
 window.lmMbDeathMenuDue = lmMbDeathMenuDue;
@@ -1090,6 +1090,12 @@ window.lmMbTokenSlot = lmMbTokenSlot;
             lmSetMbUnit(0);
         return true;
     }
+    /* STATE-13: the one writer of window.mainPlayerDeadMbActive (the dead main client's view held
+     * for a unit; read through lmMbMainHeld). why: the last change's reason (debugging). */
+    function setMainHeld(on, why) { window.mainPlayerDeadMbActive = !!on; reg.mainHeldWhy = why; }
+    /* STATE-13: the one writer of window._lmMbDeathMenuAt, the death menu's latch (0: none; else
+     * when it showed: a unit's spawn may hide it for LM_MB_DEATH_MENU_MS) */
+    function setDeathMenuAt(at) { window._lmMbDeathMenuAt = +at || 0; }
     var /** @type {ReturnType<typeof setInterval> | null} */ watch = null, /** @type {boolean[]} by invariant id (0: the drift) */ warned = [];
     /** Developer use, off by default: checkInvariants and stateDrift every ms (at least 250; 0
      * stops), what they find added to lmCounters 'mbInvariantViolations', one warning per kind.
@@ -1143,6 +1149,9 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.selectWhy = reg.selectWhy || '';
     reg.selectCount = reg.selectCount || 0;
     reg.selectPlayer = selectPlayer;
+    reg.setMainHeld = setMainHeld;
+    reg.mainHeldWhy = reg.mainHeldWhy || '';
+    reg.setDeathMenuAt = setDeathMenuAt;
     /* a registry kept from an older copy of this file (_lm 1) has activeSlot as a plain field: the
      * read-only getter over _activeSlot, which lmSetMbUnit writes, replaces it */
     var asd = Object.getOwnPropertyDescriptor(reg, 'activeSlot');

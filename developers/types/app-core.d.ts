@@ -112,8 +112,8 @@ interface Window {
     followStraight?: boolean;
     /* engine/core/boot/runtime-globals.js: a life recording runs (ws-close.js, ws-replay.js stop it) */
     _lmRecLive?: boolean | undefined;
-    /* app-life-events.js: the main player died while multibox units play on (app-play-entry.js,
-     * cell-identity-scan.js and ws-client.js clear it) */
+    /* the main player died while multibox units play on; written only by lmMbPlayers.setMainHeld
+     * (STATE-13; app-life-events.js sets it, app-play-entry.js, cell-identity-scan.js, ws-client.js and practice.js clear it) */
     mainPlayerDeadMbActive?: boolean;
 }
 /* boot/core-init.js thelegendmodproject: the mass graph of the life, one point per stride seconds
@@ -251,6 +251,8 @@ interface LmApplication {
     noSkins: boolean;
     /* multibox: the unit opened (null: none), the players (P1 the main one, slot numbers) */
     _lmMbStart(): LmMbUnit | null;
+    /* the menu opened by hand (Esc) is the player's: clears the multibox death menu latch (app-multibox.js) */
+    _lmMbMenuByHand(): void;
     mbEnable(): LmMbUnit | null;
     /* the number of units closed (LM._lmMbStop, world-session.js) */
     mbDisable(): number;
@@ -439,8 +441,8 @@ interface Window {
     /* app/app-profile-identity.js: the owned agar.io skin is looked up once; the nick it was set for */
     findOwnedVanillaSkinOnce: boolean;
     lastusednameforskin: string;
-    /* app/app-multibox.js (input-handlers.js, multibox/mb-players.js, spect.js): Date.now() when a
-     * multibox death opened the menu (0: none) */
+    /* Date.now() when a multibox death opened the menu (0: none); written only by
+     * lmMbPlayers.setDeathMenuAt (STATE-13; callers: app-multibox.js, input-handlers.js, mb-players.js, spect.js) */
     _lmMbDeathMenuAt: number;
     /* app/app-visual-controls.js: the multibox units follow the mouse; the animated skins' check period */
     multiboxFollowMouse: boolean | null;

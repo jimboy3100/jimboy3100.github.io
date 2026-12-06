@@ -211,6 +211,11 @@ interface LmMbPlayers extends LmMbPlayersCore {
     /* the why of the last selection and how many there were */
     selectWhy: string;
     selectCount: number;
+    /* STATE-13: the one writer of window.mainPlayerDeadMbActive; why: the last change's reason (mainHeldWhy) */
+    setMainHeld(on: boolean, why: string): void;
+    mainHeldWhy: string;
+    /* STATE-13: the one writer of window._lmMbDeathMenuAt (the death menu's latch; 0: none) */
+    setDeathMenuAt(at: number): void;
     /* the forbidden combinations now (0: none); per kind in invCounts (index: invNames), the first in invFirst / invUnit */
     checkInvariants(now?: number): number;
     readonly invNames: string[];
