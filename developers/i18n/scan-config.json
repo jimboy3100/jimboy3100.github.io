@@ -197,6 +197,7 @@
     "LMexpress/engine/core/protocols/sigmally.js",
     "LMexpress/engine/core/protocols/senpa.js",
     "LMexpress/engine/core/protocols/opcode-readers.js",
+    "LMexpress/engine/core/protocols/ppv7.js",
     "LMexpress/engine/core/world/world-state.js",
     "LMexpress/engine/core/world/ws-client.js",
     "LMexpress/engine/core/world/ws-receive.js",

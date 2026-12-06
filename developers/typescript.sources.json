@@ -1058,6 +1058,10 @@
       "output": "LMexpress/engine/core/protocols/opcode-readers.js"
     },
     {
+      "source": "LMexpress/engine/core/protocols/ppv7.ts",
+      "output": "LMexpress/engine/core/protocols/ppv7.js"
+    },
+    {
       "source": "LMexpress/engine/core/protocols/registry.ts",
       "output": "LMexpress/engine/core/protocols/registry.js"
     },

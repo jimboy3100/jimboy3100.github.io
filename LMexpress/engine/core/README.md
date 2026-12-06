@@ -29,7 +29,7 @@ Edit the `.ts`, then `node developers/tools/build-typescript.js --write` and `--
 | [input](input/) | [this index](#input) | the Hotkeys window and the keyboard and mouse handlers |
 | [loader](loader/) | [loader README](loader/README.md) | `window._lmLoader` and the features loaded with `L.load` |
 | [multibox](multibox/) | [multibox README](multibox/README.md) | players P1-P6, focus, Full Map reconciliation |
-| [protocols](protocols/) | this row | the protocol families of the main connection: the world update reader (`protocols/world-reader.js`), the opcode readers shared with every `Spect` connection (`protocols/opcode-readers.js`), the adapter registry (`protocols/registry.js`) and the families `protocols/agario.js`, `protocols/garix.js`, `protocols/sigmally.js`, `protocols/senpa.js`. Tests: `malformed.js`; feature `world` |
+| [protocols](protocols/) | this row | the protocol families of the main connection: the world update reader (`protocols/world-reader.js`), the opcode readers shared with every `Spect` connection (`protocols/opcode-readers.js`), the team relay codec (`protocols/ppv7.js`), the adapter registry (`protocols/registry.js`) and the families `protocols/agario.js`, `protocols/garix.js`, `protocols/sigmally.js`, `protocols/senpa.js`. Tests: `malformed.js`; feature `world` |
 | [render](render/) | [render README](render/README.md) | `window.drawRender`: PixiJS and the Canvas2D painters it takes as inputs, the frame |
 | [replay](replay/) | [this index](#replay) | Replay playback |
 | [rooms](rooms/) | [this index](#rooms) | Expanding Land private rooms and the debug report |

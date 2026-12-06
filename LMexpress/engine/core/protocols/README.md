@@ -1,8 +1,8 @@
 # Protocols
 
 The protocol families of the main game connection: one adapter per family for the handshake, the reading
-of a socket message and the keepalives, and the byte readers that the main connection and the Spect units
-(`../../spect.js`) share. The socket, the packet handlers and the world state stay in
+of a socket message and the keepalives, the byte readers that the main connection and the Spect units
+(`../../spect.js`) share, and the codec of the team relay (`ppv7.js`). The socket, the packet handlers and the world state stay in
 [core/world](../world/README.md). Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 The sources are the `.ts` files of this folder; a `.js` name here means its `.ts` source (AGENTS.md). Load
@@ -10,7 +10,7 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
 `LMexpress/engine/ogario.v4.ts`: after the cell scripts (`../world/cell-model.js`) and before
 `../world/world-state.js` and `../world/ws-client.js`:
 `LMexpress/engine/core/protocols/world-reader.js`, `LMexpress/engine/core/protocols/opcode-readers.js`,
-`LMexpress/engine/core/protocols/registry.js`, `LMexpress/engine/core/protocols/agario.js`,
+`LMexpress/engine/core/protocols/ppv7.js`, `LMexpress/engine/core/protocols/registry.js`, `LMexpress/engine/core/protocols/agario.js`,
 `LMexpress/engine/core/protocols/garix.js`, `LMexpress/engine/core/protocols/sigmally.js`,
 `LMexpress/engine/core/protocols/senpa.js`.
 
@@ -23,6 +23,11 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
 - `opcode-readers.js`: `lmOpcodeReaders`, the byte readers of the opcodes that both
   `../world/packet-dispatcher.js` and `../../spect.js` decode: 17 camera, 32 own cell, 49 private board,
   53 / 54 board, 64 border, 69 ghost cells, 241 cipher key, 242 server time.
+- `ppv7.js`: `lmPpv7Codec`, the codec of the team relay (`application.socket`): `read16` (PPv7 opcode 16,
+  the teammates' records), `read20` and `write20` (opcode 20, a player's nick, skin and colours) and `write9`
+  (opcode 9, the Delta room registration). What a record means (the teammate list and its cap, the skin
+  cache, the target, the map orientation) and the warnings stay in `../app/app-ppv7.js`. It runs only when
+  a relay message arrives or is sent, so its place among the protocol files does not matter for loading.
 - `registry.js`: `window.lmProtocolAdapters` (one object per family), the adapter choice
   `lmProtocolAdapterFor(conn)` and the shared stream step `lmProtocolStreamMessage(conn, message)`.
 - `agario.js`: the agar.io family. `agario` (with the agar.io keys: official servers, delt.io, an Expanding
@@ -102,7 +107,7 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
   the agar.io layout either way (`_lmWuLegacy` leaves `expandingland` out). New data is added without
   changing what an older client or server reads; an existing opcode or record layout is never changed.
 - Relay packets of Legend Mod and Delta keep their own formats. Relay sockets are not game connections and
-  have no adapter here (Delta's side: `LMexpress/addons/LmAddonForDelta.user.js`).
+  have no adapter here, only their byte codec `lmPpv7Codec`, whose wire formats never change (Delta's side: `LMexpress/addons/LmAddonForDelta.user.js`).
 
 ## Entry points
 
@@ -111,7 +116,8 @@ Sigmally, Senpa) / `onOpen(conn)` /
 `onMessage(conn, message)` / `onClose(conn)`, `window.lmProtocolStreamMessage(conn, message)`,
 `lmWalkWorldLayout(view, offset, onRec, lay)` (through `LM._lmWorldWalk`), `lmOpcodeReaders.camera17`,
 `ownCell32`, `board49`, `board53`, `border64`, `ghosts69`, `cipher241`, `clock242` (and the helpers
-`zEnd`, `bytes`, `latin1`). Each file sets a `window._lmCore_*` flag that the compatibility loader
+`zEnd`, `bytes`, `latin1`), `lmPpv7Codec.read16`, `read20`, `write20`, `write9` (called by
+`../app/app-ppv7.js` `readPpv7`, `updateTeamPlayer`, `sendPlayerUpdate` and `sendDeltaRoom`). Each file sets a `window._lmCore_*` flag that the compatibility loader
 waits for.
 
 ## Verification

@@ -92,6 +92,7 @@
         ['_lmCore_cell_model', 'world/cell-model.js'],
         ['_lmCore_world_reader', 'protocols/world-reader.js'],
         ['_lmCore_opcode_readers', 'protocols/opcode-readers.js'],
+        ['_lmCore_protocol_ppv7', 'protocols/ppv7.js'],
         ['_lmCore_protocol_registry', 'protocols/registry.js'],
         ['_lmCore_protocol_agario', 'protocols/agario.js'],
         ['_lmCore_protocol_garix', 'protocols/garix.js'],
@@ -413,8 +414,7 @@
     var v = function () { return window.OgVer || ''; }; /* version: no stale cached copy after an update */
     /* Auto-load Extended UI Features Module */
     L.load('extendedUi', 'https://www.legendmod.ml/LMexpress/lm_extended_ui.js?v=' + v());
-    /* HUD helpers: merge sound, relative mass,
-     * mass format, zoom hotkeys (each its own option or hotkey; nothing runs while they are off) */
+    /* HUD helpers: merge sound, relative mass, mass format, zoom hotkeys (each its own option or hotkey; nothing runs while they are off) */
     L.load('hudHelpers', 'https://www.legendmod.ml/LMexpress/modules/hudhelpers.js?v=' + v());
     /* Gamepad / controller support (always on; it reads pads only while one is connected) */
     L.load('gamepad', 'https://www.legendmod.ml/LMexpress/engine/gamepad.js?v=' + v());

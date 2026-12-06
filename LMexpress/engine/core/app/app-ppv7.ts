@@ -401,263 +401,14 @@
             return true;
         },
         readPpv7(view) {
-            if (
-                !view ||
-                view.byteLength < 1
-            ) {
-                return;
-            }
-
-            var offset = 1;
-            var malformed = false;
-
-            /** @param {number} count */
-            function hasBytes(count: number) {
-                return (
-                    count >= 0 &&
-                    offset + count <=
-                    view.byteLength
-                );
-            }
-
-            function readUTF16() {
-                if (!hasBytes(1)) {
-                    malformed = true;
-                    return null;
-                }
-
-                var len =
-                    view.getUint8(offset++);
-
-                var byteLength =
-                    len * 2;
-
-                if (!hasBytes(byteLength)) {
-                    malformed = true;
-                    return null;
-                }
-
-                var str = "";
-
-                for (
-                    var i = 0;
-                    i < len;
-                    i++
-                ) {
-                    str +=
-                        String.fromCharCode(
-                            view.getUint16(
-                                offset,
-                                true
-                            )
-                        );
-
-                    offset += 2;
-                }
-
-                return str;
-            }
-
-            function readColor() {
-                if (!hasBytes(3)) {
-                    malformed = true;
-                    return null;
-                }
-
-                var r =
-                    view
-                        .getUint8(offset++)
-                        .toString(16)
-                        .padStart(2, "0");
-
-                var g =
-                    view
-                        .getUint8(offset++)
-                        .toString(16)
-                        .padStart(2, "0");
-
-                var b =
-                    view
-                        .getUint8(offset++)
-                        .toString(16)
-                        .padStart(2, "0");
-
-                return (
-                    "#" +
-                    r +
-                    g +
-                    b
-                );
-            }
-
-            while (!malformed) {
-                if (!hasBytes(2)) {
-                    break;
-                }
-
-                var playerID =
-                    view.getUint16(
-                        offset,
-                        true
-                    );
-
-                offset += 2;
-
-                if (playerID === 0) {
-                    break;
-                }
-
-                if (!hasBytes(1)) {
-                    malformed = true;
-                    break;
-                }
-
-                var flagsTopLevel =
-                    view.getUint8(offset++);
-
-                if (!flagsTopLevel) {
-                    continue;
-                }
-
-                var flagsDownLevel = 0;
-
-                if (flagsTopLevel & 1) {
-                    if (!hasBytes(1)) {
-                        malformed = true;
-                        break;
-                    }
-
-                    flagsDownLevel =
-                        view.getUint8(
-                            offset++
-                        );
-                }
-
-                var nick = undefined;
-                var customSkin = undefined;
-                var customColor = undefined;
-                var pSkin = undefined;
-                var pColor = undefined;
-
-                if (flagsDownLevel & 1) {
-                    if (!hasBytes(2)) {
-                        malformed = true;
-                        break;
-                    }
-
-                    /* the u16 client id (not used) */
-                    offset += 2;
-                }
-
-                if (flagsDownLevel & 2) {
-                    nick = readUTF16();
-                }
-
-                if (flagsDownLevel & 4) {
-                    customSkin =
-                        readUTF16();
-                }
-
-                if (flagsDownLevel & 8) {
-                    customColor =
-                        readColor();
-                }
-
-                if (flagsDownLevel & 16) {
-                    pSkin =
-                        readUTF16();
-                }
-
-                if (flagsDownLevel & 32) {
-                    pColor =
-                        readColor();
-                }
-
-                if (
-                    malformed ||
-                    nick === null ||
-                    customSkin === null ||
-                    customColor === null ||
-                    pSkin === null ||
-                    pColor === null
-                ) {
-                    malformed = true;
-                    break;
-                }
-
-                if (flagsDownLevel & 64) {
-                    if (!hasBytes(4)) {
-                        malformed = true;
-                        break;
-                    }
-
-                    /* the u32 account id (not used) */
-                    offset += 4;
-                }
-
-                var posX = undefined;
-                var posY = undefined;
-                var mass = undefined;
-
-                if (flagsTopLevel & 2) {
-                    if (!hasBytes(8)) {
-                        malformed = true;
-                        break;
-                    }
-
-                    posX =
-                        view.getInt16(
-                            offset,
-                            true
-                        );
-
-                    offset += 2;
-
-                    posY =
-                        view.getInt16(
-                            offset,
-                            true
-                        );
-
-                    offset += 2;
-
-                    mass =
-                        view.getUint32(
-                            offset,
-                            true
-                        );
-
-                    offset += 4;
-                }
-
-                var isAlive = undefined;
-                var quadrant = undefined;
-
-                if (flagsTopLevel & 4) {
-                    if (!hasBytes(1)) {
-                        malformed = true;
-                        break;
-                    }
-
-                    isAlive =
-                        Boolean(
-                            view.getUint8(
-                                offset++
-                            )
-                        );
-                }
-
-                if (flagsTopLevel & 8) {
-                    if (!hasBytes(1)) {
-                        malformed = true;
-                        break;
-                    }
-
-                    quadrant =
-                        view.getInt8(
-                            offset++
-                        );
-                }
+            /* the bytes: protocols/ppv7.js; here what each record means */
+            var dec = lmPpv7Codec.read16(view);
+            if (!dec) return;
+            for (var ri = 0; ri < dec.records.length; ri++) {
+                var rec = dec.records[ri];
+                var playerID = rec.playerID, nick = rec.nick, customSkin = rec.customSkin, customColor = rec.customColor,
+                    pSkin = rec.pSkin, pColor = rec.pColor, posX = rec.posX, posY = rec.posY, mass = rec.mass,
+                    isAlive = rec.alive, quadrant = rec.quadrant;
 
                 var existingIdx =
                     this.checkPlayerID(
@@ -873,7 +624,7 @@
                 }
             }
 
-            if (malformed) {
+            if (dec.malformed) {
                 console.warn(
                     "[Relay] Rejected malformed PPv7 packet"
                 );
@@ -1360,31 +1111,7 @@
             var gamemode = (this.gameMode || $('#gamemode').val() || '').substring(0, 255);
             var partyToken = (this.partyToken || '').substring(0, 255);
 
-            /**
-             * @param {string} str
-             * @param {DataView} view
-             * @param {number} offset
-             */
-            function writeUTF16Len(str: string, view: DataView, offset: number) {
-                view.setUint8(offset++, str.length & 0xFF);
-                for (var i = 0; i < str.length; i++) {
-                    view.setUint16(offset, str.charCodeAt(i), true);
-                    offset += 2;
-                }
-                return offset;
-            }
-
-            var size = 1 + (1 + serverToken.length * 2) + (1 + clanTag.length * 2) + (1 + region.length * 2) + (1 + gamemode.length * 2) + (1 + partyToken.length * 2);
-            var buffer = new ArrayBuffer(size);
-            var view = new DataView(buffer);
-            view.setUint8(0, 9); // Opcode 9: Delta room registration
-            var off = 1;
-            off = writeUTF16Len(serverToken, view, off);
-            off = writeUTF16Len(clanTag, view, off);
-            off = writeUTF16Len(region, view, off);
-            off = writeUTF16Len(gamemode, view, off);
-            off = writeUTF16Len(partyToken, view, off);
-            ws.send(buffer);
+            ws.send(lmPpv7Codec.write9(serverToken, clanTag, region, gamemode, partyToken).buffer);
         },
         sendPartyData() {
             this.sendPlayerClanTag();
@@ -1434,74 +1161,7 @@
                     ogario.playerColor || ""
                 );
 
-            var strings = [
-                nick,
-                skinURL,
-                customColor,
-                playerColor
-            ];
-
-            var bufferSize = 5;
-
-            for (
-                var stringIndex = 0;
-                stringIndex <
-                strings.length;
-                stringIndex++
-            ) {
-                bufferSize +=
-                    strings[stringIndex]
-                        .length *
-                    2 +
-                    2;
-            }
-
-            var view =
-                this.createView(
-                    bufferSize
-                );
-
-            view.setUint8(0, 20);
-
-            view.setUint32(
-                1,
-                this.playerID,
-                true
-            );
-
-            var offset = 5;
-
-            /** @param {string} str */
-            function encode(str: string) {
-                for (
-                    var length = 0;
-                    length < str.length;
-                    length++
-                ) {
-                    view.setUint16(
-                        offset,
-                        str.charCodeAt(length),
-                        true
-                    );
-
-                    offset += 2;
-                }
-
-                view.setUint16(
-                    offset,
-                    0,
-                    true
-                );
-
-                offset += 2;
-            }
-
-            encode(nick);
-            encode(skinURL);
-            encode(customColor);
-            encode(playerColor);
-
-            this.sendBuffer(view);
+            this.sendBuffer(lmPpv7Codec.write20(this.playerID, nick, skinURL, customColor, playerColor));
         },
         sendPlayerPosition() {
             /* a practice arena position is not on any server: teammates must not see it */
@@ -1623,65 +1283,14 @@
                 return;
             }
 
-            var id =
-                message.getUint32(
-                    1,
-                    true
-                );
-
-            var offset = 5;
-
-            function readZeroTerminatedUTF16() {
-                var text = "";
-
-                while (
-                    offset + 1 <
-                    message.byteLength
-                ) {
-                    var codeUnit =
-                        message.getUint16(
-                            offset,
-                            true
-                        );
-
-                    offset += 2;
-
-                    if (codeUnit === 0) {
-                        return text;
-                    }
-
-                    text +=
-                        String.fromCharCode(
-                            codeUnit
-                        );
-                }
-
-                return null;
-            }
-
-            var nick =
-                readZeroTerminatedUTF16();
-
-            var rawSkinUrl =
-                readZeroTerminatedUTF16();
-
-            var customColor =
-                readZeroTerminatedUTF16();
-
-            var defaultColor =
-                readZeroTerminatedUTF16();
-
-            if (
-                nick === null ||
-                rawSkinUrl === null ||
-                customColor === null ||
-                defaultColor === null
-            ) {
+            var d = lmPpv7Codec.read20(message);
+            if (!d) {
                 console.warn(
                     "[Relay] Rejected unterminated team-player packet"
                 );
                 return;
             }
+            var id = d.id, nick = d.nick, rawSkinUrl = d.skinURL, customColor = d.customColor, defaultColor = d.defaultColor;
 
             var skinUrl =
                 this.checkSkinURL(

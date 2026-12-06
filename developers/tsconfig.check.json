@@ -101,6 +101,7 @@
     "../LMexpress/engine/core/multibox/mb-twins.ts",
     "../LMexpress/engine/core/protocols/world-reader.ts",
     "../LMexpress/engine/core/protocols/opcode-readers.ts",
+    "../LMexpress/engine/core/protocols/ppv7.ts",
     "../LMexpress/engine/core/protocols/registry.ts",
     "../LMexpress/engine/core/protocols/agario.ts",
     "../LMexpress/engine/core/protocols/garix.ts",

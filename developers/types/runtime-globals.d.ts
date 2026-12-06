@@ -166,6 +166,7 @@ interface Window {
     _lmCore_mb_twins?: boolean;               /* engine/core/multibox/mb-twins.js */
     _lmCore_protocol_agario?: boolean;        /* engine/core/protocols/agario.js */
     _lmCore_protocol_garix?: boolean;         /* engine/core/protocols/garix.js */
+    _lmCore_protocol_ppv7?: boolean;          /* engine/core/protocols/ppv7.js */
     _lmCore_protocol_registry?: boolean;      /* engine/core/protocols/registry.js */
     _lmCore_protocol_senpa?: boolean;         /* engine/core/protocols/senpa.js */
     _lmCore_protocol_sigmally?: boolean;      /* engine/core/protocols/sigmally.js */

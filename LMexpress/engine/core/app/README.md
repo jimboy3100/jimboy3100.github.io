@@ -47,7 +47,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - `xp-panel.js` (official and Legend XP state, the `#exp-bar` progress bars) and `video-skins.js`
   (`lmVideoSkinRegistry`, video skin ownership, `checkVideos*` / `pauseVideos`, the volume helpers
   `_lmVol01` / `lmSoundVolume`): early core scripts, loaded right after `../agar-config/agar-actions.js`.
-- `app-ppv7.js` (protocol v7 / SLG relay reader, waves, Rotate Map), `app-chat-upload.js` (Delta and
+- `app-ppv7.js` (protocol v7 / SLG relay: what its records mean, its bytes are `../protocols/ppv7.js`; waves, Rotate Map), `app-chat-upload.js` (Delta and
   Legend chat: protocols, users, muting, display). The rest of the old app-chat-upload.js, loaded right
   after it in this order (#80 E2, moved unchanged): `app-audio.js` (`preloadChatSounds` ..
   `_lmSoundChannel`), `app-targeting.js` (`setFBIDs` .. `updateTarget`) and `app-skin-upload.js` (skin

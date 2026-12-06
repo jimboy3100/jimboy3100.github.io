@@ -45,7 +45,7 @@ under its current path, from the rename records of `developers/audit/manifest.js
 | `core/render/render-el-map.js` | 2,983 | 2,992 |
 | `core/render/render-pixi-glsl.js` (renamed) | 2,980 | 1,484 |
 | `core/render/render-scene-gate.js` (renamed) | 2,908 | 1,917 |
-| `core/app/app-ppv7.js` | 2,881 | 2,905 |
+| `core/app/app-ppv7.js` | 2,881 | 2,514 |
 | `core/render/render-frame.js` | 2,757 | 1,566 |
 | `core/app/app-skins.js` | 2,536 | 1,029 |
 | `core/settings/theme-presets.js` | 2,425 | 1,206 |
@@ -59,9 +59,9 @@ Files above 2,000 lines today:
 | `spect.ts` | 3,784 | 5,211 |
 | `core/render/render-pixi-cells.ts` | 3,550 | 816 |
 | `core/render/render-el-map.ts` | 2,992 | 2,983 |
-| `core/app/app-ppv7.ts` | 2,905 | 2,881 |
 | `core/render/render-pixi-land-pack.ts` (renamed) | 2,685 | 3,796 |
 | `core/render/render-pixi-cell-pack.ts` (renamed) | 2,552 | 4,328 |
+| `core/app/app-ppv7.ts` | 2,514 | 2,881 |
 | `core/world/packet-dispatcher.ts` | 2,461 | 4,644 |
 | `core/world/cell-model.ts` | 2,183 | 3,906 |
 
