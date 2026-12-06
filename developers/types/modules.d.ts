@@ -646,11 +646,9 @@ interface LmAnalyticsApi {
  * lmT is the bare-name function of lm-globals.d.ts (no Window member: the public site pages and nicks/
  * test window.lmT before they call it), which discovery.js, notifications.js, practice-sim.js and
  * LMmobile/LMmobile-editor.js read through a root typed typeof window.
- * Still on the any index, for the change that types their readers in another area:
- *   - LMPracticeSim: practice.js reads it as its own PrSim, which is not practice-sim.js's API (its
- *     worlds' ex is the exercise's own state): typing it needs that file's types here;
- *   - the window[name] = globals[name] export loops and the computed names (chat-media.js pic<n>urlimg,
- *     userscripts.js Userscript<n>, panel-toggles.js flags): a typed export needs a code change. */
+ * Still on the any index: the window[name] = globals[name] export loops and the computed names
+ * (chat-media.js pic<n>urlimg, userscripts.js Userscript<n>, panel-toggles.js flags): a typed export
+ * needs a code change. LMPracticeSim: LmPracticeSimApi, at the end of this file with practice-sim.js's types. */
 /* window.LMReplayStudio (modules/replaystudio.js): { lib } as soon as the file runs (the tests use
  * lib), the rest once its page part has run, so the engine files check each member they call:
  * takeOver (replay/replay-runtime.js playReplayLM), isDriving, command (the replay bar and phone
@@ -1432,3 +1430,64 @@ type LmSimDecodedCell = { id: number, x: number, y: number, size: number, color?
 type LmSimDecoded = { eats: number[][], cells: LmSimDecodedCell[], removes: number[], length?: number };
 type LmSimBest = { s: number, t: number, ok: boolean, d: number, g: number[] };
 type LmSimStore = { v: number, best: Record<string, LmSimBest>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> };
+
+/* window.LMPracticeSim (modules/practice-sim.js): its API, on window once the file ran (module.exports
+ * in Node). practice.js reads it through its own view (PrSim) and returns without it;
+ * loader/feature-loaders.js tests createWorld and step after it loaded the file */
+interface LmPracticeSimApi {
+    TICK_MS: number;
+    MAX_CELLS: number;
+    EAT_RATIO: number;
+    VIRUS_MASS: number;
+    VIRUS_FEED: number;
+    MIN_SPLIT: number;
+    K_PLAYER: number;
+    K_FOOD: number;
+    K_VIRUS: number;
+    K_EJECT: number;
+    FIELDS: Record<LmSimField, { min: number; max: number; def: number }>;
+    EXERCISES: Record<string, LmSimExerciseDef>;
+    EX_IDS: string[];
+    SPLIT_MODES: string[];
+    SPLIT_NEED: Record<string, number>;
+    rng(seed: number): () => number;
+    radius(m: number): number;
+    speedOf(r: number): number;
+    sanitizeConfig(c: unknown): LmSimConfig;
+    withDefaults(c: Record<string, unknown>, ex: string): LmSimConfig;
+    bestKey(c: unknown): string;
+    createWorld(cfg: unknown, opts?: { bare?: boolean; } | undefined): LmSimWorld;
+    step(w: LmSimWorld): void;
+    input(w: LmSimWorld, cmd: LmSimCmd | null | undefined): void;
+    finish(w: LmSimWorld, reason?: string | undefined): void;
+    human(w: LmSimWorld): LmSimPlayer;
+    centre(p: LmSimPlayer): { x: number; y: number; m: number; } | null;
+    addCell(w: LmSimWorld, kind: number, owner: LmSimPlayer | null, x: number, y: number, m: number, extra?: Record<string, unknown> | undefined): LmSimCell;
+    newPlayer(w: LmSimWorld, opts: { human?: boolean; name?: string; color?: number[]; ai?: LmSimAi; passive?: boolean; shield?: boolean; noLb?: boolean; respawnMass?: number; }): LmSimPlayer;
+    splitOnce(w: LmSimWorld, p: LmSimPlayer): number;
+    ejectOnce(w: LmSimWorld, p: LmSimPlayer): number;
+    popPieces(mass: number, cellsLeft: number, minMass: number): number[];
+    mergeTicks(w: LmSimWorld, m: number): number;
+    buildGrid(w: LmSimWorld): void;
+    splitReach(mass: number, n: number, gap: number): number;
+    scoreSplitRound(r: LmSimSplitRound | null | undefined, mode: string): number;
+    distToPath(pts: LmSimPoint[], x: number, y: number): number;
+    secs(w: LmSimWorld): number;
+    createView(): LmSimView;
+    encodeFrame(w: LmSimWorld, view: LmSimView): ArrayBuffer[];
+    encodeBorder(w: LmSimWorld): ArrayBuffer;
+    encodeClear(): ArrayBufferLike;
+    encodeAddOwn(id: number): ArrayBuffer;
+    encodeLeaderboard(w: LmSimWorld): ArrayBuffer;
+    decodeUpdate(buf: ArrayBuffer): LmSimDecoded | null;
+    decodeClient(buf: unknown): LmSimCmd | null;
+    thinGhost(flat: number[]): number[];
+    validateStore(o: unknown): LmSimStore;
+    recordRun(store: LmSimStore | null | undefined, key: string, result: LmSimResult, samples: number[] | null | undefined, now: number): { store: LmSimStore; best: boolean; prev: number | null; };
+    ghostAt(g: number[] | null | undefined, tick: number): { x: number; y: number; m: number; } | null;
+    emptyStore(): LmSimStore;
+    hash(w: LmSimWorld): string;
+}
+interface Window {
+    LMPracticeSim?: LmPracticeSimApi;
+}

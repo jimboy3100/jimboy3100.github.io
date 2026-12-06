@@ -26,7 +26,7 @@
     if (window._lmPracticeLoaded)
         return;
     window._lmPracticeLoaded = true;
-    var S = window.LMPracticeSim;
+    var S = /** @type {PrSim} its API (absent: the next line returns) */ (window.LMPracticeSim);
     if (!S)
         return;
     var PRACTICE_WS = 'lm-practice://local';
@@ -331,7 +331,7 @@
             window.lmSetGameMode(':ffa', 'practice start');
         if (!l.playerNick)
             l.playerNick = c.name;
-        ses.w = S.createWorld(c);
+        ses.w = /** @type {PrWorld} createWorld ran the exercise's setup, which gave ex its fields */ (S.createWorld(c));
         ses.view = S.createView();
         ses.key = S.bestKey(c);
         var b = loadStore().best[ses.key];
@@ -760,21 +760,21 @@
         });
         return inp;
     }
-    /** @param {string} key @param {Array<Array<string | number>>} opts */
+    /** @param {string} key @param {Array<[string | number, string]>} opts */
     function selInput(key, opts) {
         var s = el('select');
         /* opts: [value, text key] */
-        opts.forEach(function (o) { var op = el('option'); op.value = String(o[0]); s.appendChild(op); L(function () { op.textContent = T(/** @type {string} */ (o[1])); }); });
+        opts.forEach(function (o) { var op = el('option'); op.value = String(o[0]); s.appendChild(op); L(function () { op.textContent = T(o[1]); }); });
         s.addEventListener('change', function () { var o = {}; o[key] = key === 'splitMode' ? s.value : +s.value; setCfg(o); });
         return s;
     }
-    /** @param {Record<string, unknown>} o */
+    /** @param {Record<string, unknown> & { exercise?: string }} o */
     function setCfg(o) {
         /** @type {Record<string, unknown>} */
         var n = {};
         Object.keys(cfg).forEach(function (k) { n[k] = cfg[k]; });
         Object.keys(o).forEach(function (k) { n[k] = o[k]; });
-        cfg = o.exercise && o.exercise !== cfg.exercise ? S.withDefaults(n, /** @type {string} */ (o.exercise)) : S.sanitizeConfig(n);
+        cfg = o.exercise && o.exercise !== cfg.exercise ? S.withDefaults(n, o.exercise) : S.sanitizeConfig(n);
         saveCfg(cfg);
         ui();
     }

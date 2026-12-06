@@ -36,10 +36,10 @@
     /* the drills' own fields of w.ex: only those of the running drill exist (the code checks
      * cfg.exercise or the field first) */
     /** @typedef {{ path: Array<{ x: number, y: number }>, goals: Array<{ x: number, y: number, r: number }>, next: number, pops: number, targetP: PrPlayer, phase: string, round: number, log: Array<{ ok: boolean }>, cur: { ejects: number } | null, eaten: number, total: number, got: number, shots: number, ready: number }} PrEx */
-    /** @typedef {{ cfg: PrConfig, tick: number, over: boolean, result: PrResult | null, cells: PrCell[], ex: PrEx, samples: number[] }} PrWorld */
+    /** @typedef {LmSimWorld & { ex: PrEx }} PrWorld */
     /** @typedef {{ best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> }} PrStore */
     /* the part of window.LMPracticeSim (practice-sim.js API) this file uses; a view is opaque here */
-    /** @typedef {{ TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): PrWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null }} PrSim */
+    /** @typedef {{ TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null }} PrSim */
     /* the server played before the session (to go back to) */
     /** @typedef {{ ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string }} PrPrev */
     /* the stand-in socket (makeSocket); as legendmod.socket it stands for a WebSocket (it has the members legendmod uses) */
@@ -52,16 +52,17 @@
     /** @typedef {string | (() => string)} PrLabel */
     /** @typedef {{ on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void }} PrApi */
 
-    /* practice-sim.js (window.LMPracticeSim: any on Window); absent: the line after returns */
+    /* practice-sim.js (window.LMPracticeSim, LmPracticeSimApi; this view is the part used here): feature-loaders.js
+     * loads this file only once it is there; absent, the line after returns */
     /** @type {PrSim} */
     type PrConfig = { exercise: string, splitMode: string, name: string, color: number[], rounds: number, duration: number, [key: string]: unknown };
     type PrCell = { k: number, x: number, y: number, fed: number, shot?: boolean };
     type PrPlayer = { cells: PrCell[], splits: number, ejects: number, kills: number };
     type PrResult = { ok: boolean, score: number, reason: string, lines: Array<Array<string | number>> };
     type PrEx = { path: Array<{ x: number, y: number }>, goals: Array<{ x: number, y: number, r: number }>, next: number, pops: number, targetP: PrPlayer, phase: string, round: number, log: Array<{ ok: boolean }>, cur: { ejects: number } | null, eaten: number, total: number, got: number, shots: number, ready: number };
-    type PrWorld = { cfg: PrConfig, tick: number, over: boolean, result: PrResult | null, cells: PrCell[], ex: PrEx, samples: number[] };
+    type PrWorld = LmSimWorld & { ex: PrEx };
     type PrStore = { best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> };
-    type PrSim = { TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): PrWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null };
+    type PrSim = { TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null };
     type PrPrev = { ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string };
     type PrSocket = { readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void };
     type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null } };
@@ -69,7 +70,7 @@
     type PrWin = HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement };
     type PrLabel = string | (() => string);
     type PrApi = { on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void };
-    var S: PrSim = window.LMPracticeSim;
+    var S = /** @type {PrSim} its API (absent: the next line returns) */ ((window.LMPracticeSim) as PrSim);
     if (!S) return;
 
     var PRACTICE_WS = 'lm-practice://local';
@@ -295,7 +296,7 @@
          * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
         if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') window.lmSetGameMode(':ffa', 'practice start');
         if (!l.playerNick) l.playerNick = (c as PrConfig).name;
-        ses.w = S.createWorld(c);
+        ses.w = /** @type {PrWorld} createWorld ran the exercise's setup, which gave ex its fields */ ((S.createWorld(c)) as PrWorld);
         ses.view = S.createView();
         ses.key = S.bestKey(c);
         var b = loadStore().best[ses.key];
@@ -636,21 +637,21 @@
         });
         return inp;
     }
-    /** @param {string} key @param {Array<Array<string | number>>} opts */
-    function selInput(key: string, opts: Array<Array<string | number>>) {
+    /** @param {string} key @param {Array<[string | number, string]>} opts */
+    function selInput(key: string, opts: Array<[string | number, string]>) {
         var s = el('select');
         /* opts: [value, text key] */
-        opts.forEach(function (o) { var op = el('option'); op.value = String(o[0]); s.appendChild(op); L(function () { op.textContent = T(/** @type {string} */ ((o[1]) as string)); }); });
+        opts.forEach(function (o) { var op = el('option'); op.value = String(o[0]); s.appendChild(op); L(function () { op.textContent = T(o[1]); }); });
         s.addEventListener('change', function () { var o: Record<string, unknown> = {}; o[key] = key === 'splitMode' ? s.value : +s.value; setCfg(o); });
         return s;
     }
-    /** @param {Record<string, unknown>} o */
-    function setCfg(o: Record<string, unknown>) {
+    /** @param {Record<string, unknown> & { exercise?: string }} o */
+    function setCfg(o: Record<string, unknown> & { exercise?: string }) {
         /** @type {Record<string, unknown>} */
         var n: Record<string, unknown> = {};
         Object.keys(cfg).forEach(function (k) { n[k] = cfg[k]; });
         Object.keys(o).forEach(function (k) { n[k] = o[k]; });
-        cfg = o.exercise && o.exercise !== cfg.exercise ? S.withDefaults(n, /** @type {string} */ ((o.exercise) as string)) : S.sanitizeConfig(n);
+        cfg = o.exercise && o.exercise !== cfg.exercise ? S.withDefaults(n, o.exercise) : S.sanitizeConfig(n);
         saveCfg(cfg);
         ui();
     }
@@ -687,11 +688,11 @@
         /* settings */
         var grid = Wn.grid = el('div', '', null, { 'class': 'lm-pr-grid' });
         Wn.inputs = {};
-        var lv = [1, 2, 3, 4].map(function (v) { return [v, 'lv' + v]; });
-        var vd = [0, 1, 2, 3, 4].map(function (v) { return [v, 'vd' + v]; });
+        var lv = [1, 2, 3, 4].map(function (v): [number, string] { return [v, 'lv' + v]; });
+        var vd = [0, 1, 2, 3, 4].map(function (v): [number, string] { return [v, 'vd' + v]; });
         /** @param {string} key @param {HTMLInputElement | HTMLSelectElement} node */
         var add = function (key: string, node: HTMLInputElement | HTMLSelectElement) { prNeed(Wn).inputs[key] = node; grid.appendChild(field(key, node)); };
-        add('splitMode', selInput('splitMode', S.SPLIT_MODES.map(function (m) { return [m, 'sm_' + m]; })));
+        add('splitMode', selInput('splitMode', S.SPLIT_MODES.map(function (m): [string, string] { return [m, 'sm_' + m]; })));
         add('difficulty', selInput('difficulty', lv));
         ['startMass', 'oppMass', 'bots'].forEach(function (k) { add(k, numInput(k)); });
         add('viruses', selInput('viruses', vd));
