@@ -802,7 +802,8 @@ for (const how of ['terminate', 'beforecalculation']) {
                 _lmSpawnReady() { return !!this.socket && this.socket.readyState === 1; }
             };
             vm.runInContext('ogario = legendmod = window.legendmod;', ctx);
-            (o.units || []).forEach((u) => ctx.spects.push(Object.assign({ player: true, active: true, socket: {}, playerCellIDs: [], respawn() { log.push('respawn ' + this.number); } }, u)));
+            (o.units || []).forEach((u) => ctx.spects.push(Object.assign({ player: true, active: true, socket: {}, playerCellIDs: [], respawn() { log.push('respawn ' + this.number); },
+                rejoin() { log.push('rejoin ' + this.number); return true; } }, u)));
             ctx.multiboxPlayerEnabled = o.focus || null;
             if (o.room) {
                 ctx.application.ws = 'wss://el.example/el-room/ABCDEF?t=spent';
@@ -821,7 +822,17 @@ for (const how of ['terminate', 'beforecalculation']) {
         r = run({ mainAlive: false, focus: null, units: [{ number: 2 }] });
         check('quick respawn, the dead main player selected: Play (playClick), no reconnect, the unit stays', r.log === 'playClick' && r.units === 1, r.log);
         r = run({ mainAlive: true, focus: 2, units: [{ number: 2 }] });
-        check('quick respawn, the selected unit alive: nothing (no reconnect of everything)', r.log === '', r.log);
+        check('quick respawn, the selected unit alive, P1 alive: that unit rejoins (no reconnect of everything, P1 untouched)', r.log === 'rejoin 2' && r.units === 1 && r.play === true, r.log);
+        r = run({ mainAlive: true, focus: null, units: [{ number: 2, active: false }] });
+        check('MB-RESPAWN: quick respawn, P1 controlled and alive, P2 dead: P2 rejoins (no P1 Play, no reconnect)', r.log === 'rejoin 2' && r.units === 1 && r.play === true, r.log);
+        r = run({ mainAlive: true, focus: null, units: [{ number: 2 }] });
+        check('MB-RESPAWN: quick respawn, P1 controlled and alive, P2 alive: P2 rejoins, P1 untouched', r.log === 'rejoin 2' && r.play === true, r.log);
+        r = run({ mainAlive: true, focus: null, units: [{ number: 2, slotId: 2, _lmCtlSeq: 3 }, { number: 3, slotId: 3, _lmCtlSeq: 7 }, { number: 4, slotId: 4 }] });
+        check('MB-RESPAWN: ... several units: only the one controlled most recently (P3) rejoins', r.log === 'rejoin 3', r.log);
+        r = run({ mainAlive: true, focus: null, units: [{ number: 3, slotId: 3 }, { number: 2, slotId: 2, active: false }] });
+        check('MB-RESPAWN: ... none controlled yet: only the lowest slot (P2) rejoins', r.log === 'rejoin 2', r.log);
+        r = run({ mainAlive: false, focus: 2, units: [{ number: 2 }] });
+        check('MB-RESPAWN: ... P1 dead, the controlled unit alive: nothing', r.log === '' && r.play === false, r.log);
         r = run({ mainAlive: true, focus: null, units: [{ number: 2, player: false }] });
         check('quick respawn without units (a spectator only): reconnects and plays once ready', r.log === 'reconnect wss://x,playClick' && r.play === false, r.log);
         r = run({ mainAlive: false, focus: null, room: true });
@@ -1302,6 +1313,77 @@ for (const how of ['terminate', 'beforecalculation']) {
         e.clock += 25000;
         e.p2.beforecalculation();
         check('    ... the dead P2 in focus (P1 dead), its respawn failing the same way: it keeps the focus for its 25 s grace, then hands it to the living P3', pendIn && kept && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<1', [pendIn, kept, e.got.join()].join(' / '));
+    }
+}
+/* MB-RESPAWN, Quick Respawn's refresh of a unit (application.quickResp while P1 lives; Spect.rejoin):
+ * with the real quickResp, rejoin, terminate, beforecalculation, _lmSpawn and lmSetMbUnit, a fake
+ * connect() (a new socket generation, as spect.js connect: the old socket let go without its
+ * onclose) and the new socket's hello (_lmSpawn 'hello'). Background auto-respawn off. */
+{
+    const rejoin = block(sp, 'Spect.prototype.rejoin = function () {');
+    const names = ['_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmSelectionObsolete() {',
+        '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'];
+    const real = names.map((m) => block(sp, '    ' + m));
+    const qr = ['function lmActiveUnit(', '        quickResp() {', '        _lmQuickCancel(why) {'].map((m, i) => block(v4, m) || (i === 2 ? '' : null));
+    const gap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
+    if (!rejoin || real.some((m) => !m) || qr.some((m) => m === null) || !gap)
+        check('MB-RESPAWN: Spect#rejoin, spect.js _lmSpawn and application.quickResp found', false, (rejoin ? '' : 'rejoin ') + names.filter((_n, i) => !real[i]).join());
+    else {
+        const scene = (o) => {
+            const e = env({ focus: o.focus || null, mainAlive: true, units: 1, slots: true });
+            const c = e.ctx, p2 = e.unit(1);
+            vm.runInContext(gap + '\nvar defaultmapsettings = window.defaultmapsettings = { quickResp: true, mbAutoRespawn: false, autoResp: false };\n' +
+                'var Spect = { _lmNoUnitServer() { return false; } }, ogario = legendmod, __gen = 1;\n' +
+                'var _lmR = (class { ' + real.join('\n') + ' }).prototype;\n' +
+                'Object.getOwnPropertyNames(_lmR).forEach(function (k) { if (k !== "constructor") Unit.prototype[k] = _lmR[k]; });\n' +
+                rejoin.replace('Spect.prototype.rejoin', 'Unit.prototype.rejoin') + ';\n' +
+                'Object.assign(Unit.prototype, { isSocketOpen() { return !!this.socket && this.socket.readyState === 1; }, integrity: false, sends: 0, connects: 0,\n' +
+                ' handleSendNick() { this.sends++; return true; },\n' +
+                ' connect() { this.connects++; (this.oldSockets = this.oldSockets || []).push(this.socket); this.socket = { readyState: 0, OPEN: 1 }; this.active = null; this.connectionOpened = false;\n' +
+                '  this.closedByUser = false; this.connectionGeneration = ++__gen; this._lmUnitSync("connect"); } });\n' +
+                qr[0] + '\nObject.assign(application, { ' + qr.slice(1).filter(Boolean).join(',\n') + ' });\n' +
+                'if (typeof application._lmQuickCancel !== "function") application._lmQuickCancel = function () { };', c);
+            /* P2 has lived (its life 1) on socket generation 1, a cell on it */
+            Object.assign(p2, { socket: { readyState: 1, OPEN: 1 }, connectionOpened: true, connectionGeneration: 1, openSecond: true, _lmSpawnedOnce: true, _lmHasSpawned: true, _lmLife: 1, cells: 3,
+                _lmSpawnGen: 1, _lmLastSpawnReq: Date.now() - 60000 });
+            if (!o.p2Alive)
+                Object.assign(p2, { active: false, cells: 0, openSecond: false, _lmDeadIdle: true });
+            LCW.put(c.lmMbPlayers, p2);
+            /* the new socket's hello, then its first own cell */
+            const hello = () => { if (p2.socket)
+                p2.socket.readyState = 1; p2.connectionOpened = true; p2._lmUnitSync('socket open'); return typeof p2._lmSpawn === 'function' && p2._lmSpawn('hello'); };
+            const quick = () => { if (c.application.quickResp)
+                c.application.quickResp(); };
+            const spawn = () => { p2.active = true; p2.cells = 3; p2.openSecond = false; p2._lmUnitSync('own cell'); p2.beforecalculation(); };
+            return Object.assign(e, { c, p2, hello, spawn, quick });
+        };
+        /* P1 alive and controlled, P2 dead (Background auto-respawn off): without the refresh the dead wait held it */
+        let e = scene({ p2Alive: false });
+        const sock0 = e.p2.socket;
+        e.quick();
+        const fresh = e.p2.connects === 1 && !!e.p2.oldSockets && e.p2.oldSockets[0] === sock0 && e.p2.connectionGeneration === 2 && e.p2._lmIdleReq === 2 && e.p2._lmDeadIdle === false;
+        const sent = e.hello();
+        e.spawn();
+        check('MB-RESPAWN: quick respawn, P1 alive, P2 dead: P2 rejoins on a new socket generation, its hello spawns it; P1 keeps the control', fresh && sent && e.p2.sends === 1 && e.p2.active === true && e.c.legendmod.play === true && !e.c.multiboxPlayerEnabled && e.got.length === 0 && pendOf(e.c) === null, [fresh, sent, e.p2.sends, e.p2.connectionGeneration, e.p2._lmIdleReq, e.c.multiboxPlayerEnabled, e.got.join()].join(' / '));
+        /* P1 alive and controlled, P2 alive: a fresh connection for P2, no death, P1 untouched */
+        e = scene({ p2Alive: true });
+        e.quick();
+        const fresh2 = e.p2.connects === 1 && e.p2.connectionGeneration === 2 && e.p2.active === null && e.c.legendmod.play === true && !e.c.multiboxPlayerEnabled && e.c.menuShown === 0;
+        const sent2 = e.hello();
+        e.spawn();
+        check('MB-RESPAWN: quick respawn, P1 alive, P2 alive: P2 rejoins (fresh connection) and spawns on it, P1 untouched and controlled', fresh2 && sent2 && e.p2.sends === 1 && e.p2.active === true && !e.c.multiboxPlayerEnabled && e.got.length === 0, [fresh2, sent2, e.p2.sends, e.got.join()].join(' / '));
+        /* P2 alive and controlled (P1 alive): its life ends as at a lost socket (the control goes to
+         * P1), and it takes the control back at its spawn on the new connection */
+        e = scene({ p2Alive: true, focus: 1 });
+        e.quick();
+        const handed = e.got.join() === '0<1' && !e.c.multiboxPlayerEnabled && pendOf(e.c) === e.p2 && e.p2.connectionGeneration === 2 && e.c.menuShown === 0;
+        e.hello();
+        e.spawn();
+        check('MB-RESPAWN: quick respawn, the controlled P2 alive: control to P1 while it rejoins, back to P2 at its spawn (one event each)', handed && e.got.join() === '0<1,1<0' && e.c.multiboxPlayerEnabled === 1 && pendOf(e.c) === null, [handed, e.got.join(), e.c.multiboxPlayerEnabled].join(' / '));
+        /* the most recently controlled unit (lmSetMbUnit's _lmCtlSeq) */
+        e = scene({ p2Alive: true, focus: 1 });
+        e.c.lmSetMbUnit(0);
+        check('MB-RESPAWN: lmSetMbUnit marks the unit the control leaves (_lmCtlSeq, the focusSeq)', !!e.p2._lmCtlSeq && e.p2._lmCtlSeq === e.c.lmMbPlayers.focusSeq, String(e.p2._lmCtlSeq));
     }
 }
 /* Held Multibox input and a switch of the player you control (the switch key, lmSetMbUnit; part III

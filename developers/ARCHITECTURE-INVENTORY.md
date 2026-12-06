@@ -74,7 +74,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #77, LMexpress.html #77; timers: none
   - `_lmMbFocus`: defined here; callers 1: engine/core/multibox/mb-players.ts
 - state named by the invariants:
-  - `multiboxPlayerEnabled`: written in engine/core/multibox/mb-players.ts; read in 22 other files
+  - `multiboxPlayerEnabled`: written in engine/core/multibox/mb-players.ts; read in 23 other files
   - `activeSlot`: written in no scanned file; read in 3 other files
   - `focusSeq`: written in engine/core/multibox/mb-players.ts; read in 2 other files
 - tests: mbdeath.js, ingamespect.js, mbswap.js, elidentity.js, lib/lifecycle-cover.js, lib/mbplayers.js, deathrecap.js, mboffscreen.js

@@ -1,5 +1,6 @@
 // @ts-check
-/* factories.js — the Spect factories: a multibox unit in the lowest free player slot (addBox), the
+/* factories.js — the Spect factories: a multibox unit in the lowest free player slot (addBox) and
+ * opened again there (Spect#rejoin, Quick Respawn's refresh; added here, not moved), the
  * in-game spectator (addSpectator) and a Full Map tile of the plan (addFullSpectator, with the plan
  * cache lmFullMapTilePlan / window.lmFullMapLastPlan it opens from), moved unchanged from
  * LMexpress/engine/spect.js (#80). play.html and LMexpress.html load it right after spect.js and
@@ -60,6 +61,39 @@ function addBox(): Spect | null {
     return spect;
 }
 window.addBox = addBox;
+
+/** @returns {boolean} a new connection is being made */
+/* A unit opened again in its slot (Spect#rejoin; here, beside addBox, as spect.js is at its size
+ * limit): Quick Respawn's refresh of a unit while the main player lives (application.quickResp),
+ * alive or dead (a unit the server holds as "anti", or a dead one with Background auto-respawn
+ * off). A living unit's life ends first as at a lost socket (terminate 'disconnect': the focus it
+ * held goes on, its held input ends; no death). connect() closes the old socket without its
+ * onclose, gives the unit a new connection generation and drops the old socket's cells. The
+ * request is respawn()'s without its early return for a living unit (explicit, the dead wait
+ * lifted for this connection attempt only, _lmIdleReq): the new socket's hello or login answer
+ * spawns it. The player in control keeps the focus; a unit that had it takes it back at its
+ * spawn. Never closeConnection (that closes the unit for good). false, nothing done: no player,
+ * removed or no longer in its slot (the lifecycle gate), or a server where units do not connect
+ * (Spect._lmNoUnitServer). */
+Spect.prototype.rejoin = function (this: Spect): boolean {
+    if (!this.player || Spect._lmNoUnitServer()) return false;
+    var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers;
+    if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, 'connect', reg.ST.CONNECTING)) return false;
+    var focused = window.multiboxPlayerEnabled === this.number;
+    if (this.active) this.terminate('disconnect');
+    this._lmPendingSelAuth = null;
+    this._reconnectAttempts = 0;
+    this.connect();
+    this._lmRespAuth = { origin: 'explicit', slotEpoch: this.slotEpoch, connectionGeneration: this.connectionGeneration, life: +this._lmLife || 0 };
+    this._lmIdleReq = this.connectionGeneration;
+    this._lmDeadIdle = false;
+    if (focused) {
+        this._lmWantFocusAt = Date.now();
+        this._lmFocusOnSpawn = true;
+    }
+    this._lmUnitSync('respawn');
+    return true;
+};
 
 /** the in-game spectator */
 function addSpectator() {

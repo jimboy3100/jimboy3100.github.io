@@ -111,6 +111,12 @@ interface Spect {
     _lmFocusOnSpawn?: boolean;
     _lmFocusWait?: number;
     _lmWantFocusAt?: number;
+    /* lmSetMbUnit: lmMbPlayers.focusSeq when the control last left this unit (undefined: never
+     * controlled); the highest is the unit controlled most recently (application.quickResp) */
+    _lmCtlSeq?: number;
+    /* engine/spect/factories.js: Quick Respawn's refresh, the unit's connection made again and a
+     * spawn asked for on the new one (alive or dead); false: nothing done */
+    rejoin(): boolean;
     /* a life on this socket that may take the focus at its spawn */
     openSecond: boolean;
     /* lmMbPlayerEvent: the value its last event of each kind reported */

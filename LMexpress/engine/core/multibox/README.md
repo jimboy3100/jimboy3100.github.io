@@ -169,8 +169,11 @@ already and it would just go stale. So the actions that would revive a unit ask
 `lmMbPlayers.unitCan(u, why, next)` first (side-effect free) and are not taken when it says no,
 before any flag changes: `Spect#_lmSpawn` (every spawn request: the hello, the login answer, the
 game over's and the death's auto-respawn, the player's respawn and its timer), `Spect#respawn` (the
-roster / Tab / `selectPlayer` choice: no focus mark, no connect) and `Spect#_lmAdoptOwn` (the own
-cell that starts a life). `unitCan` says no for a unit taken out of the roster (`_lmRemoved`) or no
+roster / Tab / `selectPlayer` choice: no focus mark, no connect), `Spect#rejoin` (Quick Respawn's
+refresh of a unit while P1 lives, `engine/spect/factories.js`: asked as `connect`; the unit you
+control, else the one chosen and waiting, else the one controlled most recently, `_lmCtlSeq` written
+by `lmSetMbUnit`, else the lowest slot, gets a new connection and a spawn asked for on it, alive or
+dead; P1 and the control stay) and `Spect#_lmAdoptOwn` (the own cell that starts a life). `unitCan` says no for a unit taken out of the roster (`_lmRemoved`) or no
 longer in its slot (an old object), and for a unit REMOVED or FAILED (written, or by its flags)
 unless the table has the row from there (a failed unit's respawn goes through `connect`: FAILED ->
 CONNECTING). So a removed or failed player is never revived by a stray event or an old socket's

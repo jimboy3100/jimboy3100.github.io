@@ -298,12 +298,32 @@
                 if (window.LMPractice && typeof window.LMPractice.restart === 'function') window.LMPractice.restart();
                 return;
             }
-            /* multibox units open: only the dead player you control respawns cleanly (no MB flush) */
+            /* multibox units open: the dead player you control respawns cleanly (no MB flush). The
+             * player you control alive and the main player alive: one unit is refreshed instead
+             * (Spect.rejoin: its connection made again, a spawn asked for on the new one, alive or
+             * dead; "anti", or dead with Background auto-respawn off): the unit you control, else
+             * the one chosen and waiting for its spawn (lmMbPendingUnit), else the one controlled
+             * most recently (_lmCtlSeq, lmSetMbUnit), else the lowest slot. The main player is
+             * untouched; the control stays where it is (a unit refreshed while controlled takes
+             * it back at its spawn). The main player dead (a unit controlled alive): nothing. */
             var sp = typeof spects !== 'undefined' && spects ? spects : [], i;
             for (i = 0; i < sp.length && !(sp[i] && sp[i].player); i++);
             if (i < sp.length) {
                 var u = lmActiveUnit(true);
-                if (!u || u.transport === 'none' || !u.target || u.alive) return;
+                if (!u || u.transport === 'none' || !u.target) return;
+                if (u.alive) {
+                    if (!window.legendmod || !window.legendmod.play) return;
+                    var ru = u.transport === 'spect' ? u.target : (typeof lmMbPendingUnit === 'function' && lmMbPendingUnit()) || null;
+                    if (!ru) {
+                        for (var k = 0; k < sp.length; k++) {
+                            var c = sp[k], cs = c ? c._lmCtlSeq || 0 : 0;
+                            if (!c || c.player !== true || c._lmRemoved) continue;
+                            if (!ru || cs > (ru._lmCtlSeq || 0) || (cs === (ru._lmCtlSeq || 0) && (+c.slotId || 99) < (+ru.slotId || 99))) ru = c;
+                        }
+                    }
+                    if (ru && typeof ru.rejoin === 'function') ru.rejoin();
+                    return;
+                }
                 if (u.transport === 'spect') {
                     if (typeof u.target.respawn === 'function') u.target.respawn();
                     return;

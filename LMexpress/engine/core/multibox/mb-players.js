@@ -189,6 +189,11 @@ function lmSetMbUnit(unit, sp) {
         return;
     if (reg)
         reg.focusSeq = (+reg.focusSeq || 0) + 1;
+    /* the unit that leaves the control was the last one controlled (_lmCtlSeq: the focusSeq of
+     * that change; Quick Respawn's refresh of a unit, application.quickResp, takes the latest) */
+    var left = prev ? getActiveSpect(prev) : null;
+    if (left)
+        left._lmCtlSeq = reg ? reg.focusSeq : 1;
     /* "Move to last target" (lmMbInactiveMode): the player switched to drops its point; this turn
      * in control takes it again from its own aims, one of an earlier turn is never reused */
     var to = unit ? getActiveSpect(unit) : window.legendmod;
