@@ -562,7 +562,7 @@ function coverage(paths, sources, roots, generators = [], reviews = [], blobs = 
 const GATE_NAMES = ['moduleBoundaries', 'publicApi', 'lifecycle', 'performance'];
 const GATE_STATUSES = new Set(['pass', 'debt', 'n/a']);
 const BENCH_SCENE = 'developers/tests/lib/bench-scene.ts';
-/* boundaries.js SKIP (developers/tests/boundaries.ts), over LMexpress/ and LMmobile/ */
+/* boundaries.js SKIP (developers/tests/boundaries.ts), over LMexpress/ and LMmobile/; gateInputs fails when they differ */
 const BOUNDARY_SKIP = /^LMexpress\/(vendor|addons|bots\/agario-bots2|extension)\/|\.min\.js$|^LMexpress\/engine\/skinregistry\.js$/;
 const LIFECYCLE_RENDER = 'LMexpress/engine/core/render/';
 const pass = (detail) => detail ? { status: 'pass', detail } : { status: 'pass' };
@@ -843,6 +843,9 @@ function declaredGlobals(roots) {
     };
 }
 function gateInputs(roots, rawLedger, exist) {
+    /* boundaries.js scans as it loads, so its scope is copied above: fail when the two drift apart */
+    if (!fs.readFileSync(path.join(ROOT, 'developers/tests/boundaries.ts'), 'utf8').includes('const SKIP = ' + String(BOUNDARY_SKIP) + ';'))
+        throw new Error('BOUNDARY_SKIP no longer matches the SKIP of developers/tests/boundaries.ts');
     const globalsApi = require('../tests/globals.js'), lifecycle = require('../tests/lifecycle.js');
     const globals = globalsApi.collect();
     const created = new Map();
