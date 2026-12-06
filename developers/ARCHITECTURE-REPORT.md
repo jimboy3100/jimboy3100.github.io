@@ -217,10 +217,10 @@ run, because no code they measure changed.
 
 ## 7. Remaining debt
 
-- **Repeated creation of `window.drawRender`.** The 14 render files (WebGL, Canvas2D and PixiJS) still
-  create it again. No cycle comes of it (section 2) and it does nothing at run time; it only inflates
-  the load-time edge counts. Left for the renderer work of #74, which edits those files (package R
-  deletes the custom WebGL / Canvas2D ones).
+- **Repeated creation of `window.drawRender`.** 14 render files (the PixiJS renderer, its mesh packers
+  and the Canvas2D painter files) still create it again. No cycle comes of it (section 2) and it does
+  nothing at run time; it only inflates the load-time edge counts. Left for the renderer work of #74,
+  which edits those files.
 - **Implicit globals.** Modules still read and write each other's state on `window` (`legendmod`,
   `application`, `drawRender`, `spects`, `defaultmapsettings`); the owners are a convention checked
   by the inventory (owners defined where the table says), `loadorder.js`, `duplication.js`,
@@ -249,13 +249,13 @@ invariant the change had to keep.
 | B.2 cell indexes | done | `core/world/cell-index.ts` (`quickSwapDelete`, `indexedPush`, `lmIdx*`) | the existing retained indexes moved unchanged; no new class | `41d3920af` | `cellindex.js`, `fullmapfood.js` |
 | B.3 Full Map viewport planner | done | `engine/spect/viewport-plan.ts` (`lmFullMapPlan`, `lmFullMapTilePlan`, `lmServerViewSize`) | pure planner moved unchanged | `8b0864fda` | `spectcoords.js`, `debugviewports.js` |
 | B.4 shared label eligibility | not made | (proposed `lmLabelBaseMask` in the renderers) | the equivalence of the WebGL text pass and the `render-webgl-init.ts` conditions was not proven, and the label passes move to PixiJS (#74, renderer retirement package R); the shared label baseline `_lmLabelBase` exists | - | - |
-| B.5 explicit dependencies | kept as is | `developers/tests/fixtures/boundaries.json`, `loadorder-cycles.json` | no runtime registry or service locator; new files take globals when used | fixtures in `d92f8d755`, `0e0c0d127` | `boundaries.js`, `loadorder.js`, `globals.js` |
+| B.5 explicit dependencies | kept as is | `developers/tests/fixtures/boundaries.json`, `loadorder-cycles.json` | no runtime registry or service locator; new files take globals when used (`_lmHooks` is not one: [below](#_lmhooks-and-c5--b5)) | fixtures in `d92f8d755`, `0e0c0d127` | `boundaries.js`, `loadorder.js`, `globals.js` |
 | B.6 integration order | followed | - | one owner per series of commits, mechanical moves before consolidations | - | - |
 | C1 ws-client and world-cell-updates slices | done | `core/world/ws-client.ts` + `ws-receive`, `ws-lifecycle`, `ws-replay`, `ws-close`, `ws-actions`, `ws-spawn`, `ws-aim-auth`, `ws-codec`, `map-event`, `ws-packet-guard`; `world-cell-updates.ts` + `private-world-updates`, `cell-identity-scan`, `agar-world-updates`, `own-cell-lifecycle`, `player-metrics`, `aim-controller`, `world-init` | consecutive classic scripts, each merging its methods into `LM` in the original order | `0ce5cf9b6`, `4b9cf84ac` | `packets.js`, `reconnect.js`, `sendbounds.js`, `cellparsers.js`, `malformed.js` |
 | C2 four economy responses | done | `core/world/packet-dispatcher.ts` `_lmProtoIapResponse`, `_lmProtoWalletUpdate`, `_lmProtoPurchaseWallet`, `_lmProtoOfferBundle`, `_lmProtoStillCurrent`, `_lmRefreshPurchaseUi` | a late response of an older socket is ignored; the purchase UI refresh is one method | `d92f8d755` | `leagues.js`, `nativeproto.js`, `packets.js` |
 | C3 canonical binary world reader | done | `core/protocols/world-reader.ts` `lmWalkWorldLayout`; `agar-world-updates.ts` `_lmWorldWalk` its wrapper | bytes only (no connection, world or page state); all-or-nothing world updates | `0ca1ec1fb`, `6709ed442` | `cellparsers.js`, `elidentity.js`, `mainflush.js`, `malformed.js` |
 | C4 further dispatcher extraction | done | `packet-dispatcher.ts`: one `_lmProto*` method per protobuf message; protocol adapters `core/protocols/registry.ts`, `agario.ts`, `garix.ts`, `sigmally.ts`, `senpa.ts` (A6) | one switch hands each message to its method, moved whole in order; families stay separate, adapters keep no state | `0e8200c33`, `f6b43d4d8`, `186e5b401`, `8f3c2bbdb`, `513b9fc85`, `349433177`; A6 `fdb7e7aac`, `99e961456`, `8dd27f4ca`, `4bda15227` | `nativeproto.js`, `packets.js`, `leagues.js`, `privatepackets.js`, `sendbounds.js` |
-| C5 no architecture inflation | kept as is | - | no mega-dispatcher, no generic event bus | - | - |
+| C5 no architecture inflation | kept as is | `core/boot/lib-guard.ts` (`LMEvents`, `_lmHooks`) | no mega-dispatcher, no generic event bus (`_lmHooks` is an extension of `LMEvents` with one owner: [below](#_lmhooks-and-c5--b5)) | - | `lmhooks.js`, `statehooks.js` |
 | D1 WebGL renderer split | not made | the WebGL cell and land renderers (`core/render/render-webgl-cells.ts`, `render-webgl-land.ts`, deleted by package R) | the appendix asked to coordinate with #74; the owner's decision of 2026-12-04 makes PixiJS the only game renderer and package R deletes these renderers, so splitting them now is churn | - | - |
 | D2 reconciliation owners | done | `core/multibox/mb-feed-match.ts`, `mb-looks.ts`, `mb-twins.ts`, `mb-observations.ts`, `mb-motion-conf.ts`, `mb-food-store.ts`, `mb-food-frame.ts`, `mb-food-dedup.ts` | split unchanged at its top-level owners; one food store, one world reset `lmObsResetAll` (index, food, looks) | `2b8a05a57`, `9bc0091a5`, `a653aef5a` | `fullmapfood.js`, `fullmaptwin.js`, `mbtwin.js`, `profiles.js` |
 | D3 config evaluators | done | `core/agar-config/config-catalog.ts`, `config-challenges.ts`, `config-events.ts`, `config-party.ts`, `config-products.ts`, `config-values.ts`, `core/app/video-skins.ts`, `xp-panel.ts`, `core/world/native-proto.ts` | moved unchanged out of `config-evaluators`, `config-economy`, `agar-actions`; the readiness flags in `feature-loaders.ts` and `ogario.v4.ts` list the new files | `8f9c0d6ed`, `2028bbdc7` | `economypanel.js`, `shopentry.js`, `nativeproto.js`, `notifications.js` |
@@ -284,6 +284,32 @@ invariant the change had to keep.
 | I1-I3 game skin canvas | done | `core/app/app-skin-jobs.ts` `_lmCacheGameSkin` (from `app-skins.ts` after `8db1c52fe`) | one preparation of `cacheQueue` / `cacheQueue3` skins | `d92f8d755` | `skincache.js` |
 | I4 party reset reuse | done | `core/app/app-party-state.ts` `flushPartyData` calls `_lmResetSentPartyData` | the six sent values reset in one place | `d92f8d755` | `teamscale.js` |
 | I5 skin resource architecture | kept as is | `skinresolver.ts`, `app-skins.ts`, `render-pixi-skin-gpu.ts` | no second skin cache or resolver | - | `teamskins.js`, `skincache.js` |
+
+### `_lmHooks` and C5 / B.5
+
+`window._lmHooks` (`LMexpress/engine/core/boot/lib-guard.ts`, event-driven EV-2) is the engine's internal
+hook channel: `on`, `off`, `emit` and `has`, its hook names and payloads typed by `LmHookMap`
+(`developers/types/modules.d.ts`). It keeps C5 (no generic event bus) and B.5 (explicit dependencies, no
+service locator):
+
+- **An extension of `LMEvents`, not a second bus.** It is set up right after `LMEvents` in the same file
+  and keeps its rules: synchronous dispatch in registration order, a throwing listener warned once and
+  never stopping the next one, nothing done while nobody listens. It differs only where the mod's own
+  owners need it: a payload is passed as it is (not frozen, no context), and it is delivered during the
+  quiet replay rebuild (`_lmReplayQuiet`), when core resets must still run. It is internal: frozen and
+  not enumerable on `window`, not in `developers/LMEvents.md` or `public-api.json`, with a reasoned entry
+  in `developers/tests/fixtures/globals-allowlist.json`; `lmhooks.js` proves these rules.
+- **One owner per hook.** A hook is sent by the one owner of the step it names (`freeSpectateChange` by
+  `lmSetFreeSpectate`, `elTeamsBoard` by `core/world/el-teams.ts`, `settingApplied` by the menu's
+  `setSettings`, `uiNotice`, `uiDocEvent`, `accountChanged` and the shop and profile hooks by the protobuf
+  responses of `core/world/`), and `LmHookMap` lists each hook with its sender, payload type and
+  listeners; a change that adds an emit adds its hook there. A payload is the hook's own type, never a
+  generic message.
+- **Not a service locator.** It hands out no object, function or module, and no code looks a dependency
+  up through it: a listener receives what happened in a step that is already done, and the sender does
+  not know or call its listeners. The files still take the globals they use (B.5), and the boundaries
+  rules `core-ui` and `core-features` name a hook (or an `LMEvents` event) as the way for the domain
+  core to let the UI or a feature react without calling it.
 
 The final items of #80 that are not appendix items:
 
