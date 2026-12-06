@@ -1547,7 +1547,8 @@
         "developers/tests/test-budgets.js",
         "developers/tests/lib/pixi-page.js",
         "developers/tests/lib/test-budgets.js",
-        "developers/tests/lib/i18n-legacy.js"
+        "developers/tests/lib/i18n-legacy.js",
+        "developers/tests/messaging.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1789,7 +1790,8 @@
         "developers/tests/test-budgets.ts",
         "developers/tests/lib/pixi-page.ts",
         "developers/tests/lib/test-budgets.ts",
-        "developers/tests/lib/i18n-legacy.ts"
+        "developers/tests/lib/i18n-legacy.ts",
+        "developers/tests/messaging.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

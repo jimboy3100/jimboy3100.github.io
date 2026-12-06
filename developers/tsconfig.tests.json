@@ -233,6 +233,7 @@
     "tests/statehooks.ts",
     "tests/thirdparty.ts",
     "tests/htmlsinks.ts",
+    "tests/messaging.ts",
     "tests/lib/test-helpers.ts",
     "tests/lib/cell-proto.ts",
     "tests/release-gate.test.cts",

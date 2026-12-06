@@ -1,0 +1,15 @@
+{
+ "about": "window.open calls without noopener per first-party source (developers/tests/messaging.js, SEC-10b). A file with more fails; a popup that needs window.opener stays listed. Lower it: node developers/tests/messaging.js --update (it never raises a count).",
+ "files": {
+  "LMexpress/addons/LmAddonForDelta.user.ts": 1,
+  "LMexpress/addons/Voicechat.user.ts": 3,
+  "LMexpress/engine/core/agar-config/agar-auth.ts": 1,
+  "LMexpress/engine/core/ui/gui-context-chat.ts": 1,
+  "LMexpress/modules/admin/admin.ts": 1,
+  "LMexpress/modules/boot/event-bindings.ts": 3,
+  "LMexpress/modules/shop/shop-modal.ts": 1,
+  "LMexpress/shop/shop.ts": 1,
+  "developers/loader/userscript.ts": 3,
+  "lib/home/lm-home-replay.ts": 1
+ }
+}

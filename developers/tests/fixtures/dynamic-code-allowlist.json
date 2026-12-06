@@ -1,0 +1,20 @@
+{
+ "about": "The only first-party sites of new Function, Function(), eval and string setTimeout / setInterval, per file and enclosing function (developers/tests/messaging.js, SEC-10b). More fails. Lower it when a site goes: node developers/tests/messaging.js --update (it never raises or adds one).",
+ "sites": {
+  "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.ts": {
+   "success": 1
+  },
+  "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts": {
+   "(top)": 1
+  },
+  "LMexpress/engine/core/agar-config/agar-actions.ts": {
+   "UIDfunction": 1
+  },
+  "LMexpress/engine/core/app/app-audio.ts": {
+   "playSound": 1
+  },
+  "developers/loader/userscript.ts": {
+   "runUserscript": 1
+  }
+ }
+}
