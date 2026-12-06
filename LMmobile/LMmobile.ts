@@ -2773,8 +2773,8 @@
          *  FULLSCREEN ↔ MENU SYNC  (M1: event-driven, replaces 500ms poll)
          *  helloContainer hidden → enter fullscreen (always)
          *  helloContainer visible → exit fullscreen (browser only)
-         *  A MutationObserver on #overlays fires immediately on menu show/hide,
-         *  with a lightweight 2s fallback for edge cases (jQuery .stop().hide()).
+         *  The menuVisibility hook (app-menu-visibility.js, EVT-5) fires once per
+         *  real menu show/hide; no observer or poll of its own here.
          * ═══════════════════════════════════════════════════════ */
         var _prevMenuVisible = isMenuVisible();
         /* Split/Feed/4x/16x sat above the menu (z-index) and ate its taps; hide them there */
@@ -2818,25 +2818,8 @@
             }
         }
 
-        /* Primary: MutationObserver on the overlays element (immediate response) */
-        (function () {
-            var ov = document.getElementById('overlays');
-            if (ov) {
-                new MutationObserver(function () { _syncMenuState(); })
-                    .observe(ov, { attributes: true, attributeFilter: ['style', 'class'] });
-            }
-            /* jQuery .stop().hide() animates display/opacity on overlays' children too */
-            var hc = document.getElementById('helloContainer');
-            if (hc && hc !== ov) {
-                new MutationObserver(function () { _syncMenuState(); })
-                    .observe(hc, { attributes: true, attributeFilter: ['style', 'class'] });
-            }
-        })();
-        /* Fallback: 2s poll catches any transition the observer misses (e.g. jQuery animations
-         * that change computed visibility without a style attribute mutation) */
-        setInterval(function () {
-            if (!document.hidden) _syncMenuState();
-        }, 2000);
+        /* EVT-5: the core detector sends menuVisibility once per real change of the menu */
+        if (window._lmHooks) window._lmHooks.on('menuVisibility', function () { _syncMenuState(); });
 
         // Re-acquire wake lock when tab becomes visible again (browser releases it on hidden)
         document.addEventListener('visibilitychange', function () {
