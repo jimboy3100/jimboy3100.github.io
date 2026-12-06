@@ -458,7 +458,7 @@
              *   getAgarSoftPurchaseInfo() — price/currency from config
              *   window.softPurchase() — sends opcode 70 and waits for opcode 71
              */
-            var app = this;
+            var app = this, mesegaType = window.mesega; /* checked above; native-proto.js sets it once */
             /*
              * Resolve the purchase ID through the full config chain:
              *
@@ -661,7 +661,7 @@
                     return false;
                 }
                 try {
-                    var buffer = window.mesega
+                    var buffer = mesegaType
                         .encode({
                         contentType: 1,
                         uncompressedData: {

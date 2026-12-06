@@ -1068,4 +1068,7 @@ interface LmServerMatchHistory {
 interface Window {
     /* stats/history-badges.js (unset until the first request or login) */
     _lmServerMatchHistory?: LmServerMatchHistory | null;
+    /* app/app-skins.js loadSkin: the loaded skin pictures by URL, oldest first (at most 2000; unset
+     * until the first skin; app-skin-lookup.js counts the ones nothing else holds) */
+    _skinMemoryCache?: Map<string, LmSkinImage>;
 }

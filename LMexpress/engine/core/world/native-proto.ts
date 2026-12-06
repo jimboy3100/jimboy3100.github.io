@@ -57,8 +57,8 @@ window._lmTakePendingLeagueRequest = function (type?: number, queueType?: number
     return list.length ? ((list.shift() as { type: number, at: number, current: () => boolean })).type : 0;
 };
 
-/** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoFields>} */
-window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer): Promise<LmProtoFields> {
+/** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
+window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer): Promise<LmProtoMessage> {
     if (typeof DecompressionStream !== 'function') {
         return Promise.reject(new Error('DecompressionStream not supported'));
     }
@@ -66,11 +66,11 @@ window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer): 
      * so an unexpected format is not silently dropped. */
     /** @type {CompressionFormat[]} */
     var formats: CompressionFormat[] = ['deflate', 'deflate-raw', 'gzip'];
-    /** @param {number} i @returns {Promise<LmProtoFields>} */
-    var attempt = function (i: number): Promise<LmProtoFields> {
+    /** @param {number} i @returns {Promise<LmProtoMessage>} */
+    var attempt = function (i: number): Promise<LmProtoMessage> {
         var stream = new Blob([(bytes as BlobPart)]).stream().pipeThrough(new DecompressionStream(formats[i]));
         return new Response(stream).arrayBuffer().then(function (buf) {
-            return ((compressed as LmProtobufType)).decode(new Uint8Array(buf));
+            return ((compressed as LmProtobufType<LmProtoMessage>)).decode(new Uint8Array(buf));
         }).catch(function (err) {
             if (i + 1 < formats.length) return attempt(i + 1);
             throw err;

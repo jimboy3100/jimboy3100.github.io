@@ -220,14 +220,14 @@
                     _lmCursorNow - (this._lmLastCursorAt || 0) < 35) {
                     return;
                 }
-                var _lmCommitAim = false;
+                var _lmCommitAim = false, _lmSendX = Number(cursorX), _lmSendY = Number(cursorY); /* no aim: NaN, sent as 0 like undefined */
                 // Sigmally: cursor position via qe[16] + Int32 x,y + UInt32 0
                 if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
                     var sigBuf = new ArrayBuffer(13);
                     var sigDv = new DataView(sigBuf);
                     sigDv.setUint8(0, this.sigOpcodeMap[16]);
-                    sigDv.setInt32(1, cursorX, true);
-                    sigDv.setInt32(5, cursorY, true);
+                    sigDv.setInt32(1, _lmSendX, true);
+                    sigDv.setInt32(5, _lmSendY, true);
                     sigDv.setUint32(9, 0, true);
                     this.isSocketOpen() && this.socket.send(sigBuf);
                     _lmCommitAim = true;
@@ -247,9 +247,9 @@
                         senpaDv.setUint8(so, 0);
                         so += 1;
                     } // unitId = 0
-                    senpaDv.setInt32(so, cursorX, true);
+                    senpaDv.setInt32(so, _lmSendX, true);
                     so += 4;
-                    senpaDv.setInt32(so, cursorY, true);
+                    senpaDv.setInt32(so, _lmSendY, true);
                     this.isSocketOpen() && this.socket.send(senpaBuf);
                     _lmCommitAim = true;
                 }
@@ -259,8 +259,8 @@
                     var gv = this.createView(15); // 15 bytes → server reads Int32
                     gv.setUint8(0, 16);
                     gv.setUint16(1, this.garixTabID1 || 0, true);
-                    gv.setInt32(3, cursorX, true);
-                    gv.setInt32(7, cursorY, true);
+                    gv.setInt32(3, _lmSendX, true);
+                    gv.setInt32(7, _lmSendY, true);
                     // bytes 11-14 unused padding (server only checks length)
                     this.sendBuffer(gv);
                     _lmCommitAim = true;
@@ -268,8 +268,8 @@
                 else {
                     var view = this.createView(13);
                     view.setUint8(0, 16);
-                    view.setInt32(1, cursorX, true);
-                    view.setInt32(5, cursorY, true);
+                    view.setInt32(1, _lmSendX, true);
+                    view.setInt32(5, _lmSendY, true);
                     view.setUint32(9, /** @type {number} */ (this.protocolKey), true); /* none (null): 0 */
                     _lmCommitAim = this.sendMessage(view) === true;
                 }
@@ -280,8 +280,8 @@
                     if (_lmKeep) {
                         /* the aim that goes out now, minus the view centre; only finite values (no
                          * view centre yet: the last offset stays) */
-                        var _lmKdx = cursorX - (window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.viewXTrue) : this.viewXTrue);
-                        var _lmKdy = cursorY - (window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.viewYTrue) : this.viewYTrue);
+                        var _lmKdx = _lmSendX - (window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.viewXTrue) : this.viewXTrue);
+                        var _lmKdy = _lmSendY - (window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.viewYTrue) : this.viewYTrue);
                         if (Number.isFinite(_lmKdx) && Number.isFinite(_lmKdy)) {
                             this.distX = _lmKdx;
                             this.distY = _lmKdy;

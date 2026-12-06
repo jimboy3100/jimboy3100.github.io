@@ -58,8 +58,9 @@ interface LmProbeDirectorBookmarkInput {
     zoom?: number;
 }
 
-interface LmProbeDirector {
-    enabled: boolean;
+/* window.LMDirector is LmDirectorApi (developers/types/modules.d.ts); the controls its UI adds, which
+ * the probe calls once the window has run */
+interface LmDirectorApi {
     open(): void;
     close(): void;
     disable(): void;
@@ -126,8 +127,9 @@ interface LmProbeReplayStudioStore {
     remove(id: string): Promise<void>;
 }
 
-interface LmProbeReplayStudioApi {
-    run?: boolean;
+/* window.LMReplayStudio is LmReplayStudioApi (developers/types/modules.d.ts); the members its page part
+ * adds that the probe reads once run is there */
+interface LmReplayStudioApi {
     state(): { key: string; n: number; marks: number };
     store: LmProbeReplayStudioStore;
 }
@@ -159,14 +161,11 @@ interface Window {
     _lmMatchHistoryRefreshOpen?: () => void;
     _lmUsGate?: (slot: number, src: string, quiet?: boolean) => boolean;
     _lmRoomOpen?: () => void;
-    _skinMemoryCache?: Set<string>;
     LMAnalytics?: LmProbeAnalytics;
     LMBotsWorkerSocket?: new (url: string) => LmProbeBotsWorkerSocket;
     LMCommandCentre?: unknown;
-    LMDirector?: LmProbeDirector;
     LMMyThemes?: unknown;
     LMPerf?: unknown;
-    LMReplayStudio?: LmProbeReplayStudioApi;
     LMAccessibility?: { sync(): void };
     LM_THEME_SCHEMA?: Record<string, readonly number[]>;
     BeforeReplay?: unknown;
@@ -175,7 +174,6 @@ interface Window {
     connectionBots?: { connect: (...args: unknown[]) => void };
     addKeyListeners?: ((...args: unknown[]) => void) | undefined;
     mainPlayerDeadMbActive?: boolean;
-    temporaryRecordedProtocol?: string | null;
     languagemod?: string | null;
     replayGreyScale?: boolean;
     replayHueRotate?: boolean;
@@ -242,7 +240,7 @@ declare var textLanguage: {
 };
 declare var SpectConstructor: new (opts?: LmSpectOptions) => Spect;
 declare var LMAnalytics: LmProbeAnalytics;
-declare var LMDirector: LmProbeDirector;
+declare var LMDirector: LmDirectorApi;
 declare var LMDiscovery: LmProbeDiscovery;
 /* developers/types/public-api.d.ts */
 declare var LMLab: LmLab;

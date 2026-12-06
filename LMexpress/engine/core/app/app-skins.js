@@ -199,18 +199,19 @@
                 if (app._failedSkinRetries) {
                     delete app._failedSkinRetries[url];
                 }
-                if (window._skinMemoryCache.has(url)) {
-                    window._skinMemoryCache.delete(url);
+                var memNow = window._skinMemoryCache || memCache; /* made or kept above; nothing removes it */
+                if (memNow.has(url)) {
+                    memNow.delete(url);
                 }
-                window._skinMemoryCache.set(url, imageObj);
-                if (window._skinMemoryCache.size >
+                memNow.set(url, imageObj);
+                if (memNow.size >
                     2000) {
-                    var oldestKey = window._skinMemoryCache
+                    var oldestKey = memNow
                         .keys()
                         .next()
                         .value;
                     if (oldestKey) {
-                        window._skinMemoryCache.delete(oldestKey);
+                        memNow.delete(oldestKey);
                     }
                 }
                 if (imageWidth >=

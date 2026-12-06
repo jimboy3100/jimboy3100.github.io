@@ -212,27 +212,27 @@
                     delete app._failedSkinRetries[url];
                 }
 
-                if (window._skinMemoryCache.has(url)) {
-                    window._skinMemoryCache.delete(url);
+                var memNow = window._skinMemoryCache || memCache; /* made or kept above; nothing removes it */
+                if (memNow.has(url)) {
+                    memNow.delete(url);
                 }
-
-                window._skinMemoryCache.set(
+                memNow.set(
                     url,
                     imageObj
                 );
 
                 if (
-                    window._skinMemoryCache.size >
+                    memNow.size >
                     2000
                 ) {
                     var oldestKey =
-                        window._skinMemoryCache
+                        memNow
                             .keys()
                             .next()
                             .value;
 
                     if (oldestKey) {
-                        window._skinMemoryCache.delete(
+                        memNow.delete(
                             oldestKey
                         );
                     }

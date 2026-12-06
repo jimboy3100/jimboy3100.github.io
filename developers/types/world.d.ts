@@ -164,6 +164,10 @@ interface Window {
     catholicCalculator: number;
     _lmRecSlotBytes: number;
     _lmRecChkAt: number;
+    /* ws-replay.js: the window.RecordedProtocol key of the recording now (null: this connection is not
+     * recorded; unset until the first connection; modules/practice.js clears it while it plays and
+     * puts back what it saved, unset included) */
+    temporaryRecordedProtocol?: string | null | undefined;
     /* the official account (proto-account.js, packet-dispatcher.js; agar-auth.js and agar-identity.js
      * set and clear it too): UID, payment UID (social id, avatar, level, XP, the Expanding Land UID:
      * app-core.d.ts) */
@@ -214,6 +218,8 @@ interface Window {
     testobjectsOpcode32?: DataView; testobjectsOpcode49?: DataView; testobjectsOpcode50?: DataView;
     testobjectsOpcode53?: DataView; testobjectsOpcode54?: DataView; testobjectsOpcode65?: DataView;
     testobjectsOpcode85?: DataView; testobjectsOpcode87?: DataView; testobjectsOpcode99?: DataView;
+    /* packet-dispatcher.js: the account response (opcode 102) as text, which the agar.io parse reads */
+    testobjects2?: string;
     testobjectsOpcode101?: DataView; testobjectsOpcode103?: DataView; testobjectsOpcode104?: DataView;
     testobjectsOpcode112?: DataView; testobjectsOpcode114?: DataView; testobjectsOpcode118?: DataView;
     testobjectsOpcode131?: DataView; testobjectsOpcode160?: DataView; testobjectsOpcode161?: DataView;
@@ -250,6 +256,9 @@ interface Window {
     _lmTakePendingLeagueRequest: (type?: number, queueType?: number) => number;
     /* native-proto.js: Date.now() when the agar.io ping started */
     agarpingstarted?: number;
+    /* native-proto.js: the protobuf envelope type (Data) of the official messages; undefined when the
+     * page has no protobufjs (the readers check it) */
+    mesega: LmProtobufType<LmProtoEnvelope> | undefined;
     /* sigmally.js, packet-dispatcher.js, private-world-updates.js: the shared UTF-8 decoder */
     _textDecoderSIMD?: TextDecoder;
     /* ws-client.js: the protocol and client version a custom server asks (0: default) */

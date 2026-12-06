@@ -4,14 +4,26 @@
  * the shapes they use are here. lmPhysicsRules (LmPhysicsRules), _lmDlVirus and LM_DL_VIRUS_A are
  * declared in render.d.ts, _RE_CLAN_TAG, consoleMsgLM and RecordedArenasSpecifications in app.d.ts. */
 
-/* a recording in window.RecordedProtocol: its packets, the size cached on it (lmRecArrBytes), the
- * Replay Studio data (_lm) and the "being saved" flag; the rest is the array's (compatibility boundary
- * while the recording files are unchecked) */
-interface LmRecording extends Array<ArrayBufferView | null | undefined> {
+/* a recording in window.RecordedProtocol: its packets (the DataViews packet-dispatcher.js keeps, the
+ * ones modules/replaystudio.js loads), the size cached on it (lmRecArrBytes), the Replay Studio data
+ * (_lm), the Studio's sidecar of a loaded or saved recording (_lmSide), its library id (_lmLib) and
+ * the "being saved" flag; the rest is the array's (compatibility boundary while the recording files
+ * are unchecked) */
+interface LmRecording extends Array<DataView> {
     _lmBytes?: number;
     _lmBytesN?: number;
     _lmSaving?: boolean;
+    _lmLib?: string;
+    _lmSide?: LmRecordingSide;
     _lm?: any; /* the Replay Studio record (packet-dispatcher.js, unchecked; read by modules/replaystudio.js) */
+}
+/* a recording's Studio data as modules/replaystudio.js keeps it (its RsLive and RsSide): packet times
+ * (ms), samples, events, cursor, Dying Light changes and the protocol; the sidecar also says whether
+ * the times are estimated (est) and where the recording starts */
+interface LmRecordingLive { t: number[]; s: number[]; e: (number | string)[]; c: number[]; dl?: LmRecDlEntry[] | null; p?: string }
+interface LmRecordingSide {
+    t: number[] | null; est: boolean; s: number[]; e: (number | string)[]; c: number[]; start: number;
+    p?: string; dl: LmRecDlEntry[] | null; live?: LmRecordingLive;
 }
 /* Dying Light now (lmRecDlState): on 1, intensity, Day and night 1/0, the director's clock and ps 1
  * while it stands still */
@@ -264,8 +276,10 @@ type LmSkinResolverBuilt = Omit<LmSkinResolverLive, 'key'> & { key(url: unknown)
  * and the source it came from */
 interface LmSkinRegistryData { v?: number; lr?: string; a?: Record<string, string>; x?: string; j?: string; src?: string; }
 interface Window {
-    /* boot/runtime-globals.js: the keys of window.RecordedProtocol in recording order (world/ws-replay.js
-     * pushes each new one) */
+    /* boot/runtime-globals.js: the recordings by key (an empty array used as a map; world/ws-replay.js
+     * opens one per recorded connection, modules/replaystudio.js adds loaded ones), and their keys in
+     * recording order (world/ws-replay.js pushes each new one) */
+    RecordedProtocol: Record<string, LmRecording>;
     RecordedProtocolArenas: string[];
     /* boot/runtime-globals.js: the replay memory budget (bytes), a recording at its limit, and the
      * recording calls of the world files (_lmRecM: the Replay Studio data of the recording now, null

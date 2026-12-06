@@ -884,7 +884,7 @@
     /** @returns {string | null} */
     function liveKey(): string | null {
         var k = window.temporaryRecordedProtocol, a = recArr(k);
-        return window._lmRecLive && a ? k : null;
+        return window._lmRecLive && a && k != null ? k : null; /* a: k is a key */
     }
     function inReplay() { var l = LM(); return !!(l && String(l.ws || '').indexOf('replay') !== -1); }
     /* the live server's games are not recorded (Sigmally, Senpa: not in LM_REPLAY_PROTOCOLS, see

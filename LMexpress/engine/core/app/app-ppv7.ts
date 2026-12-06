@@ -1395,8 +1395,8 @@
             this.sendPlayerNick();
             this.sendDeltaRoom();
             //
-            if (window._lmRecLive && window.RecordedArenasSpecifications[window.temporaryRecordedProtocol]) {
-                window.RecordedArenasSpecifications[window.temporaryRecordedProtocol][3] = application.lastSentNick
+            if (window._lmRecLive && window.RecordedArenasSpecifications[String(window.temporaryRecordedProtocol)]) {
+                window.RecordedArenasSpecifications[String(window.temporaryRecordedProtocol)][3] = application.lastSentNick
             }
             //
         },

@@ -1445,4 +1445,9 @@ interface Window {
 interface Window {
     /* agar-config/agar-actions.js: the most bots Start may start */
     _lmBotsMax: number;
+    /* agar-config/agar-actions.js: the Bots panel's settings (ui/gui-context-chat.js loads and saves
+     * the name and amount; agar-actions.js clears ai when the bots stop) */
+    bots: LmBotsSettings;
 }
+/* window.bots: the bots' name, how many Start starts, the AI mode and the bot server address */
+interface LmBotsSettings { nameLM: string; amount: number; ai: boolean; remoteIP: string }

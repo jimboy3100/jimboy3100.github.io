@@ -261,9 +261,10 @@ interface LmConnection {
      * in this socket's raw server space (no Rotate Map, no camera); null or undefined: none.
      * sendPosition writes it, lmSetMbUnit drops it when the focus comes back to the main player */
     _lmAimPt?: LmAimPoint | null;
-    /* the last cursor sendPosition sent (server space) and when (Date.now()) */
-    _lmLastCursorX?: number;
-    _lmLastCursorY?: number;
+    /* the last cursor sendPosition sent (server space; undefined: an autoplay special command sent
+     * none) and when (Date.now()) */
+    _lmLastCursorX?: number | undefined;
+    _lmLastCursorY?: number | undefined;
     _lmLastCursorAt?: number;
     /* the last feed (opcode 21) told to Replay Studio */
     _lmRecFeedAt?: number;

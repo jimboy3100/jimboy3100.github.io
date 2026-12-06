@@ -14,11 +14,11 @@ var consoleMsgLM = "[Client] ";
 window.clanTagLc = "ZZX";
 window.externalScriptMassBar = []
 
-window.RecordedProtocol = []
+/* arrays used as maps (key -> recording; protocol key -> recorded data: app.d.ts RecordedArenasSpecifications):
+ * Object.assign of an empty map gives the same empty array, with the string index an array literal lacks */
+window.RecordedProtocol = Object.assign<never[], Record<string, LmRecording>>([], {})
 window.RecordedProtocolArenas = []
-/* an array used as a map (protocol key -> recorded data: app.d.ts RecordedArenasSpecifications);
- * through unknown because an empty array literal has no string index */
-window.RecordedArenasSpecifications = /** @type {Record<string, unknown[]>} */ ((/** @type {unknown} */ ((([])) as unknown)) as Record<string, unknown[]>)
+window.RecordedArenasSpecifications = Object.assign<never[], Record<string, unknown[]>>([], {})
 window.catholicCalculator = 0;
 /* Replay Studio data recorded next to the packets (LMexpress/modules/replaystudio.js reads it):
  * the time of every packet (ms since the recording started) and a few cheap samples: mass,
@@ -29,7 +29,7 @@ window.catholicCalculator = 0;
 window._lmRecLive = false;
 window._lmRecM = function () {
     if (!window._lmRecLive) return null;
-    var a = window.RecordedProtocol[window.temporaryRecordedProtocol];
+    var a = window.RecordedProtocol[String(window.temporaryRecordedProtocol)]; /* String: the key the index made (null: 'null') */
     /* the same limits as the packets (lmRecRoom), so the timeline ends where the packets end */
     return a && a._lm && lmRecRoom(window.catholicCalculator, window._lmRecSlotBytes, window._lmRecFull) ? a._lm : null;
 };

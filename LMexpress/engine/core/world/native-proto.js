@@ -60,7 +60,7 @@ window._lmTakePendingLeagueRequest = function (type, queueType) {
     }
     return list.length ? list.shift().type : 0;
 };
-/** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoFields>} */
+/** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
 window.decodeCompressedMobileData = function (bytes) {
     if (typeof DecompressionStream !== 'function') {
         return Promise.reject(new Error('DecompressionStream not supported'));
@@ -69,7 +69,7 @@ window.decodeCompressedMobileData = function (bytes) {
      * so an unexpected format is not silently dropped. */
     /** @type {CompressionFormat[]} */
     var formats = ['deflate', 'deflate-raw', 'gzip'];
-    /** @param {number} i @returns {Promise<LmProtoFields>} */
+    /** @param {number} i @returns {Promise<LmProtoMessage>} */
     var attempt = function (i) {
         var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(formats[i]));
         return new Response(stream).arrayBuffer().then(function (buf) {

@@ -486,7 +486,7 @@
         if (!L.load)
             return Promise.reject(new Error('[LM] loader missing'));
         return L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + v());
-    }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function'; }, function (action, arg) { return window.LMReplayStudio.run(action, arg); }, 'game2.replayStudioFailed');
+    }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function'; }, function (action, arg) { var S = window.LMReplayStudio; return S && S.run ? S.run(action, arg) : undefined; }, 'game2.replayStudioFailed'); /* after ready() */
     /* HUD editor: saved HUD layouts (applied only when one is active); the editor itself loads
      * when it is first opened (Theme > HUD, a hotkey with no default key) */
     L.load('hudEditor', 'https://www.legendmod.ml/LMexpress/modules/hudeditor.js?v=' + v());

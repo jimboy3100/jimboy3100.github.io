@@ -35,6 +35,7 @@ function setGUIEvents() {
     document.getElementById('botsAmount').addEventListener('change', /** @this {HTMLInputElement} */ function () {
         /* Update first, then save the new value (it used to save the previous one). */
         window.bots.amount = window._lmBotsClampAmount(this.value);
+        /* the number as text: what the value setter and setItem made of it */
         if (String(this.value) !== String(window.bots.amount))
             this.value = String(window.bots.amount);
         localStorage.setItem('localStoredBotsAmount', String(window.bots.amount));

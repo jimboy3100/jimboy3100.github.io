@@ -629,13 +629,11 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
  * Still on the any index, for the change that types their readers:
  *   - a reader breaks on the precise type: realmode (server-search.js returns it from a void callback),
  *     proLicenceUID, previousnickname, commandMsg, otherMsg (null where a string is passed on),
- *     temporaryRecordedProtocol (an index that may be null), _lmConfigPopupQueue (closures over its
- *     shift()),
+ *     _lmConfigPopupQueue (closures over its shift()),
  *     the leagues responses (_leagueCurrentUserIdentity, currentLeaguesResponse, lastLeaguesResponse,
  *     lastWeekLeaguesResponse, _captureLeagueCurrentUserIdentity, _resolveOfficialLeaguePrizeData,
- *     renderLeaguesContent, _renderLastWeekContent: each writer has its own shape), LMDirector
- *     (ws-aim-auth.js cursorX / cursorY), LMReplayStudio (written as
- *     { lib } first, command() called unguarded), LMPracticeSim (practice.js reads it as its own PrSim);
+ *     renderLeaguesContent, _renderLastWeekContent: each writer has its own shape),
+ *     LMPracticeSim (practice.js reads it as its own PrSim);
  *   - another Window view declares it otherwise: LMi18n, lmT (the public site pages, i18n/runtime.ts,
  *     nicks/ and lib/lm-public-*.js test window.lmT, always a function once typed),
  *     agarversionDestinations (skins/skinrotator-page.ts; deal-utils.js and agar-versions.js index it
@@ -645,7 +643,34 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
  *     toastr, ogarcopythelb, LMSkinResolver (LmSkinResolver);
  *   - the window[name] = globals[name] export loops and the computed names (chat-media.js pic<n>urlimg,
  *     userscripts.js Userscript<n>, panel-toggles.js flags): a typed export needs a code change. */
-/* window.LMThemeWorkshop: the stand-in of engine/core/loader/feature-loaders.js (open and toggle load
+/* window.LMReplayStudio (modules/replaystudio.js): { lib } as soon as the file runs (the tests use
+ * lib), the rest once its page part has run, so the engine files check each member they call:
+ * takeOver (replay/replay-runtime.js playReplayLM), isDriving, command (the replay bar and phone
+ * buttons), dispose (world/ws-replay.js: a live server was joined), recordingEvicted
+ * (boot/runtime-globals.js: the memory budget freed a recording), run (loader/feature-loaders.js),
+ * open and close (developers/tests/probes/probes.d.ts adds the members the probes call) */
+interface LmReplayStudioApi {
+    lib: object;
+    takeOver?: (key: string, startAt?: number) => boolean;
+    isDriving?: () => boolean;
+    dispose?: (reason?: string) => void;
+    recordingEvicted?: (key: string) => void;
+    command?: (cmd: string, arg?: unknown) => boolean;
+    run?: (action: string, arg?: unknown) => unknown;
+    open?: (key?: string) => void;
+    close?: () => void;
+}
+/* window.LMDirector (modules/director.js): the spectator director. The camera code reads it every
+ * frame (render/render-frame.js, world/ws-aim-auth.js): enabled, and the point its camera looks at
+ * (local coordinates; null: it leaves the camera alone). _pure: its pure helpers (the tests); the
+ * window's controls come once its UI has run (developers/tests/probes/probes.d.ts adds the ones the
+ * probes call) */
+interface LmDirectorApi {
+    _pure: object;
+    enabled: boolean;
+    camPoint: (LM?: LmConnection | null) => { x: number; y: number } | null;
+}
+/* window.LMThemeWorkshop:the stand-in of engine/core/loader/feature-loaders.js (open and toggle load
  * modules/themeworkshop.js and run the action), then the API that file puts in its place: its window
  * actions, which feature-loaders.js runs by name, and settle() (themeworkshop.js only: ends a theme
  * preview, true when one ran) */
@@ -945,6 +970,7 @@ interface Window {
     _lmDROn?: boolean;
     /* modules/director.js */
     _lmDirectorLoaded?: boolean;
+    LMDirector?: LmDirectorApi;
     /* modules/discovery.js */
     _lmDiscoveryLoaded?: boolean;
     /* modules/dyinglight/dyinglight.js */
@@ -1067,6 +1093,7 @@ interface Window {
     renderPromoRewardBanner?: () => void;
     /* modules/replaystudio.js */
     _lmReplayStudioLoaded?: boolean;
+    LMReplayStudio?: LmReplayStudioApi;
     _lmRpAt: number;
     _lmRpSess: number;
     /* modules/server/agar-versions.js */

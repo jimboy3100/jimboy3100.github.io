@@ -2,10 +2,13 @@
  * LMexpress/i18n.js and LMexpress/proto.decoder.js: the page globals they use by their bare name,
  * with the file that defines them. */
 
-/* LMexpress/vendor/protobuf.min.js (protobufjs): the part proto.decoder.js uses */
+/* LMexpress/vendor/protobuf.min.js (protobufjs): the part proto.decoder.js uses, and encode (the
+ * client's own requests: window.mesega.encode({ contentType, uncompressedData }).finish()) */
 interface LmProtobufType<T = LmProtoFields> {
     /* a decoded message: the fields of the proto schema as the server sent them (packets.d.ts) */
     decode(data: Uint8Array): T;
+    /* a message object of the schema (its plain fields); finish() gives its bytes */
+    encode(message: object): { finish(): Uint8Array };
 }
 /* a message type of the parsed schema: Data is the envelope, uncompressedData the message under it */
 interface LmProtobufRoot {

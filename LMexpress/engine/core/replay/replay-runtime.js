@@ -205,14 +205,18 @@ function lmReplayNeedActive() {
         toastr.info(lmT('game2.replayOnly'));
     return false;
 }
+/* the Studio's command() once lmReplayNeedActive() said it drives: replaystudio.js adds isDriving and
+ * command together, so the command test never fails there */
 function lmReplayTogglePause() {
-    if (lmReplayNeedActive())
-        window.LMReplayStudio.command('pause');
+    var rs = lmReplayNeedActive() ? window.LMReplayStudio : null;
+    if (rs && rs.command)
+        rs.command('pause');
 }
 /** @param {number} delta */
 function lmReplaySeek(delta) {
-    if (lmReplayNeedActive())
-        window.LMReplayStudio.command('seek', delta);
+    var rs = lmReplayNeedActive() ? window.LMReplayStudio : null;
+    if (rs && rs.command)
+        rs.command('seek', delta);
 }
 window.lmReplayTogglePause = lmReplayTogglePause;
 window.lmReplaySeek = lmReplaySeek;
@@ -262,8 +266,9 @@ function lmReplayBarTick() {
             var last = window.RecordedProtocol[s].length - 2;
             /* to the packet clicked: a delta from playingReplayRecord missed it while a seek still
              * ran (the Studio adds a delta to the seek's target, the bar shows the packets handled) */
-            if (lmReplayNeedActive())
-                window.LMReplayStudio.command('seekTo', Math.round(f * last));
+            var rs = lmReplayNeedActive() ? window.LMReplayStudio : null;
+            if (rs && rs.command)
+                rs.command('seekTo', Math.round(f * last));
         });
         document.body.appendChild(bar);
     }

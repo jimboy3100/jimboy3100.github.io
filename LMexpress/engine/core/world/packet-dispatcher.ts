@@ -68,8 +68,8 @@
             /* every game is recorded; it stops at 100 MB (busy servers send big packets) and when
              * the memory budget is used up (lmRecRoom, _lmRecFull); the connected server, not text
              * still typed into the Join box, says what is recorded */
-            if (window._lmRecLive && lmRecRoom(window.catholicCalculator, window._lmRecSlotBytes, window._lmRecFull) && window.RecordedProtocol[window.temporaryRecordedProtocol]) {
-                var _lmRecArr = window.RecordedProtocol[window.temporaryRecordedProtocol];
+            if (window._lmRecLive && lmRecRoom(window.catholicCalculator, window._lmRecSlotBytes, window._lmRecFull) && window.RecordedProtocol[String(window.temporaryRecordedProtocol)]) {
+                var _lmRecArr = window.RecordedProtocol[String(window.temporaryRecordedProtocol)];
                 _lmRecArr[window.catholicCalculator] = data
                 /* its time for Replay Studio (accurate playback speed and seeking) */
                 if (_lmRecArr._lm) _lmRecArr._lm.t[window.catholicCalculator] = Date.now() - _lmRecArr._lm.t0;
@@ -78,7 +78,7 @@
                 /* the recording's size (lmRecArrBytes) kept up as it grows: the budget check at the
                  * next game's first packet walked this whole recording (up to 90000 packets) once */
                 if (window.catholicCalculator === 0) { _lmRecArr._lmBytes = 0; _lmRecArr._lmBytesN = 0; }
-                if (_lmRecArr._lmBytesN === window.catholicCalculator) { _lmRecArr._lmBytes += _lmRecPb + LM_REC_PKT_OVERHEAD; _lmRecArr._lmBytesN++; }
+                if (_lmRecArr._lmBytesN === window.catholicCalculator) { _lmRecArr._lmBytes = Number(_lmRecArr._lmBytes) + (_lmRecPb + LM_REC_PKT_OVERHEAD); _lmRecArr._lmBytesN++; } /* _lmBytes is set with _lmBytesN; Number: the sum += made */
 
                 //window.RecordedProtocolArenas[legendmod.ws][]
                 //window.RecordedProtocolArenas[window.specificRecordedProtocol[legendmod.ws]] = window.RecordedProtocol[window.catholicCalculator] 
@@ -1326,7 +1326,7 @@
                         window.testobjects2 = enc.decode(sampleBytes);
                         try {
                             /** @type {string | null} */
-                            var temp: string | null = !_lmRawAgario ? '' : window.testobjects2.split('').pop().split('R')[0].replace('', "");
+                            var temp: string | null = !_lmRawAgario ? '' : window.testobjects2.split('').slice(-1)[0].split('R')[0].replace('', "");
                             if (temp && temp.includes("Uskin_custom")) {
                                 //window.UserVanillaSkin = EnvConfig.custom_skins_url + temp.substring(1).charAt(0).toUpperCase() + temp.substring(1).slice(1) + '.png'
                                 //window.UserVanillaSkin = EnvConfig.custom_skins_url + temp.substring(1) + '.png'; // OLD — may point to wrong domain
@@ -1341,7 +1341,7 @@
                             /* Account UID is owned by the decoded type-11 response; modules/profile syncs (DEP-D3b). */
                             if (window._lmHooks) window._lmHooks.emit('profileDataChanged', undefined);
                             if (_lmRawAgario) window.agarioID = window.testobjects2.split('$')[1].split('')[1].split('')[0].replace(/\s/g, "");
-                            if (_lmRawAgario) LM._lmSetAgarioLevel(window.testobjects2.split('$')[1].split("(")[0].slice(-1).charCodeAt());
+                            if (_lmRawAgario) LM._lmSetAgarioLevel(window.testobjects2.split('$')[1].split("(")[0].slice(-1).charCodeAt(0));
                             if (_lmRawAgario) setLevelProgressBar();
                             application.findOwnedVanillaSkin();
                             if (!window.callEveryFullHourCoinDig) {
@@ -2330,7 +2330,7 @@
                             'expandingland';
                         /* the recording of this connection is an Expanding Land one too (a proxied
                          * address started it as 'private'); never set from a replay */
-                        var _lmRecA = window._lmRecLive && window.RecordedProtocol ? window.RecordedProtocol[window.temporaryRecordedProtocol] : null;
+                        var _lmRecA = window._lmRecLive && window.RecordedProtocol ? window.RecordedProtocol[String(window.temporaryRecordedProtocol)] : null;
                         if (_lmRecA && _lmRecA._lm) _lmRecA._lm.p = 'expandingland';
 
                         /* Teams when this socket's SetBorder said so, else Expanding Land: one write (one
