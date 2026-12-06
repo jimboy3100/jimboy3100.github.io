@@ -186,7 +186,6 @@ interface Window {
     lmPractice?: (action: string) => void;
     lmShowStopwatch?: unknown;
     lmThemeChanged?: () => void;
-    lmThemeData?: () => { bg?: string };
     videoSkinPlayer: Record<string, HTMLVideoElement>;
     videoSkinSweeper: number | null | undefined;
 }

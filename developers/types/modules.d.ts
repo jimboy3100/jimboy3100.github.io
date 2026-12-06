@@ -637,8 +637,10 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
  *     (ws-aim-auth.js cursorX / cursorY), LMReplayStudio (written as
  *     { lib } first, command() called unguarded), LMPracticeSim (practice.js reads it as its own PrSim);
  *   - another Window view declares it otherwise: LMi18n, lmT (the public site pages, i18n/runtime.ts,
- *     nicks/), agarversionDestinations (skins/skinrotator-page.ts), LMAccessibility,
- *     LMAnalytics, lmThemeData (developers/tests/probes/probes.d.ts);
+ *     nicks/ and lib/lm-public-*.js test window.lmT, always a function once typed),
+ *     agarversionDestinations (skins/skinrotator-page.ts; deal-utils.js and agar-versions.js index it
+ *     by string keys inside callbacks), LMAccessibility, LMAnalytics (developers/tests/probes/probes.d.ts:
+ *     the probes call members the modules add after they create the object);
  *   - typed by another area, without the members these readers use: agarApp (LmAgarApp), hotkeysCommand,
  *     toastr, ogarcopythelb, LMSkinResolver (LmSkinResolver);
  *   - the window[name] = globals[name] export loops and the computed names (chat-media.js pic<n>urlimg,
@@ -695,6 +697,15 @@ interface LmAgarToolApi {
     status(): { on: boolean; open: boolean; ready: boolean; id: string; room: string; members: number };
     /* the inner parts, for the tests */
     _test?: object;
+}
+/* window.LMWinStack (modules/winstack.js): the stacking order of the mod's windows. front: raise one;
+ * escFor: whether Escape is the given window's to handle (it is the top one; the event marks it
+ * taken); _core / _stack: the pure order and the tracked windows, for the tests */
+interface LmWinStackApi {
+    front(el: HTMLElement | null): void;
+    escFor(el: HTMLElement | null, e?: Event & { _lmEscTaken?: boolean }): boolean;
+    _core: { order(bases: number[], keepTop: boolean): number[] };
+    _stack(): HTMLElement[];
 }
 /* economy/challenges.js: how a challenge type is shown (its icon and texts) */
 interface LmChallengePresentation { icon: string; title: string; subtitle: string }
@@ -1140,6 +1151,7 @@ interface Window {
     /* modules/theme/theme-data.js */
     _lmThemeDataLoaded?: boolean;
     LM_THEME_ORIGINS?: string[];
+    lmThemeData: () => Record<string, string>; /* theme-data.js themeData: the theme a theme link carries (key -> value) */
     /* modules/theme/theme-sync.js */
     _lmSyncThemeVars?: () => void;
     _lmThemeSyncLoaded?: boolean;
@@ -1277,9 +1289,11 @@ interface Window {
     voiceStarted?: null | boolean;
     /* modules/winstack.js */
     _lmWinStackLoaded?: boolean;
+    LMWinStack?: LmWinStackApi;
 }
 
-/* WF-3: the window names LMexpress/modules write that engine/core/{app,rooms} read */
+/* WF-3: the window names LMexpress/modules write that engine/core/{app,rooms} read (LMWinStack is
+ * declared above with modules/winstack.js) */
 /* window.LMNotifications (modules/notifications.js): the Notification centre and the sound mixer;
  * showAlways shows a toast even when its category is muted (app/app-chat-upload.js passes its own
  * arguments object on, which apply takes as an array-like) */
@@ -1309,15 +1323,6 @@ interface LmNotificationsApi {
     play(audio: LmNotifyAudio, channel?: string, gain?: unknown): void;
     categories: string[];
 }
-/* window.LMWinStack (modules/winstack.js): the window stacking; escFor: Esc closes el (false: another
- * window takes it) */
-interface LmWinStackApi {
-    front(el: HTMLElement | null): void;
-    escFor(el: HTMLElement | null, e?: Event & { _lmEscTaken?: boolean }): boolean;
-    _core: { order(bases: number[], keepTop: boolean): number[] };
-    _stack(): HTMLElement[];
-}
 interface Window {
     LMNotifications?: LmNotificationsApi;
-    LMWinStack?: LmWinStackApi;
 }
