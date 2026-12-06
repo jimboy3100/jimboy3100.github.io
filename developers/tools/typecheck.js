@@ -38,6 +38,9 @@
  * No Window access may resolve through the index with a key that is not a known string (window[name], WF-5a):
  * each one fails, named by file and line (window.lmWinGet / lmWinSet of modules/utils/_namespace.js are the
  * one dynamic access); dynamicWindowContract proves it on a candidate with window[String(0)] appended.
+ * Window has no index at all (WF-5b, windowIndexContract): in the program of every developers/tsconfig*.json
+ * the merged Window interface and globalThis have no string index signature; each run proves the check with
+ * a temporary .d.ts that adds one.
  * The check is incremental: tsc keeps what it learned (errors included) in
  * developers/node_modules/.cache/typecheck.tsbuildinfo (not committed) and on the next run reads
  * again only the files that changed and those that depend on them (a .d.ts change: most of them).
@@ -53,6 +56,7 @@
 'use strict';
 const path = require("path");
 const fs = require("fs");
+const os = require("os");
 const cp = require("child_process");
 const wt = require("worker_threads");
 const DEV = path.join(__dirname, '..');
@@ -505,7 +509,7 @@ function anyFlowProgram(ts, config = CONFIG, host, oldProgram) {
     delete options.tsBuildInfoFile;
     const roots = parsed.fileNames.filter((f) => !DECLARATION_ROOT.test(f));
     const program = ts.createProgram({ rootNames: parsed.fileNames, options, ...(host ? { host } : {}), ...(oldProgram ? { oldProgram } : {}) });
-    return { program, roots, options };
+    return { program, roots, rootNames: parsed.fileNames, options };
 }
 /* the any index (string key, type any) of a receiver type whose declaration is in one of ANY_INDEX_OWNERS */
 function anyIndexOwner(ts, checker, type) {
@@ -673,14 +677,19 @@ function typedWindowContract(ts, base, file) {
     }
     return problems;
 }
-/* the fixture contract: in a candidate of the program where `file` gets `window.__lmNoSuch.x` appended, the
- * comparison with the current counts as baseline fails on exactly that file (window and anyReceiver rise) */
+/* Window has no index (WINDOW_INDEX below), so the candidates of the two contracts that follow put the
+ * old catch-all back in the file they change: what they prove is that the pass would count an access
+ * through it, should one come back (a classic script root: the declaration merges with the global Window) */
+const WINDOW_ANY_INDEX_FIXTURE = '\n;interface Window { [key: string]: any; }\n';
+/* the fixture contract: in a candidate of the program where `file` gets the Window index and
+ * `window.__lmNoSuch.x` appended, the comparison with the current counts as baseline fails on exactly that
+ * file (window and anyReceiver rise) */
 function anyFlowContract(ts, base, current, file) {
     const name = relPath(file);
     const original = base.program.getSourceFile(file);
     if (!original)
         return ['any-flow contract: ' + name + ' is not in the program'];
-    const candidate = candidateProgram(ts, base, file, original.text + '\n;window.__lmNoSuch.x;\n');
+    const candidate = candidateProgram(ts, base, file, original.text + WINDOW_ANY_INDEX_FIXTURE + ';window.__lmNoSuch.x;\n');
     const counted = countAnyFlow(ts, candidate, [file]).files;
     const { rises } = compareAnyFlow(counted, { [name]: current[name] || zeroCounts() });
     const want = [name + ': window ', name + ': anyReceiver '];
@@ -690,14 +699,15 @@ function anyFlowContract(ts, base, current, file) {
     }
     return [];
 }
-/* the dynamic window contract (WF-5a): in a candidate where `file` gets `window[String(0)]` appended, the pass
- * finds exactly one more dynamic Window access than in `file` now, on that file */
+/* the dynamic window contract (WF-5a): in a candidate where `file` gets the Window index and
+ * `window[String(0)]` appended, the pass finds exactly one more dynamic Window access than in `file` now,
+ * on that file */
 function dynamicWindowContract(ts, base, current, file) {
     const name = relPath(file);
     const original = base.program.getSourceFile(file);
     if (!original)
         return ['dynamic window contract: ' + name + ' is not in the program'];
-    const candidate = candidateProgram(ts, base, file, original.text + '\n;window[String(0)];\n');
+    const candidate = candidateProgram(ts, base, file, original.text + WINDOW_ANY_INDEX_FIXTURE + ';window[String(0)];\n');
     const found = countAnyFlow(ts, candidate, [file]).dynamic;
     const before = current.filter((d) => d.startsWith(name + ':')).length;
     if (found.length !== before + 1 || !found.every((d) => d.startsWith(name + ':'))) {
@@ -705,6 +715,87 @@ function dynamicWindowContract(ts, base, current, file) {
                 ' dynamic Window accesses (expected ' + (before + 1) + ', on that file)'];
     }
     return [];
+}
+/* The Window index contract (WF-5b): Window had `[key: string]: any` (types/lm-globals.d.ts), with which any
+ * window.X type-checked as any. In the program of every developers/tsconfig*.json the merged Window interface
+ * (absent where the DOM library is not loaded) and the type of globalThis have no string index signature: a
+ * page global is declared by name on Window or as a global (window[name] with a name built at run time:
+ * window.lmWinGet / lmWinSet). A number index (lib.dom's frames, window[0]) is not a string index. Each run
+ * also proves the check on each config: with a temporary .d.ts that declares
+ * `interface Window { [key: string]: unknown; }` added to its roots, the check must name that file. */
+const TSCONFIG_FILE = /^tsconfig\.[\w-]+\.json$/;
+function allConfigs(dir = DEV) {
+    return fs.readdirSync(dir).filter((n) => TSCONFIG_FILE.test(n)).sort().map((n) => path.join(dir, n));
+}
+/* the string index signatures of Window and globalThis in a program, as "Window: [key: string] (file:line)" */
+function windowStringIndexes(ts, program) {
+    const checker = program.getTypeChecker();
+    const files = program.getSourceFiles();
+    /* a default library file is a global script: its scope is the global one */
+    const scope = files.find((sf) => program.isSourceFileDefaultLibrary(sf)) || files[0];
+    if (!scope)
+        return ['the program has no source file'];
+    const globals = checker.getSymbolsInScope(scope, ts.SymbolFlags.Interface | ts.SymbolFlags.Value);
+    const targets = [];
+    const win = globals.find((s) => s.name === 'Window' && (s.flags & ts.SymbolFlags.Interface));
+    if (win)
+        targets.push({ label: 'Window', type: checker.getDeclaredTypeOfSymbol(win) });
+    const gt = globals.find((s) => s.name === 'globalThis');
+    if (!gt)
+        return ['globalThis is not in the global scope'];
+    targets.push({ label: 'globalThis', type: checker.getTypeOfSymbol(gt) });
+    const found = [];
+    for (const { label, type } of targets) {
+        for (const info of checker.getIndexInfosOfType(type)) {
+            if (!(info.keyType.flags & (ts.TypeFlags.String | ts.TypeFlags.TemplateLiteral)))
+                continue;
+            const d = info.declaration, sf = d && d.getSourceFile();
+            found.push(label + ': [key: ' + checker.typeToString(info.keyType) + ']: ' + checker.typeToString(info.type) +
+                (d && sf ? ' (' + relPath(sf.fileName) + ':' + (sf.getLineAndCharacterOfPosition(d.getStart(sf)).line + 1) + ')' : ''));
+        }
+    }
+    return found;
+}
+/* the program of a config with `extra` added to its roots; the files it shares with `base` are not read again */
+function programWithRoots(ts, base, extra) {
+    const host = ts.createCompilerHost(base.options);
+    const getSourceFile = host.getSourceFile.bind(host);
+    host.getSourceFile = (f, lang, ...rest) => base.program.getSourceFile(f) || getSourceFile(f, lang, ...rest);
+    return ts.createProgram({ rootNames: base.rootNames.concat(extra), options: base.options, host });
+}
+const WINDOW_INDEX_FIXTURE = 'interface Window { [key: string]: unknown; }\n';
+/* the contract on the given configs (default: every developers/tsconfig*.json); `programs` gives the program
+ * of a config already built (the any-flow one of tsconfig.check.json) */
+function windowIndexContract(ts, configs = allConfigs(), programs = new Map()) {
+    const problems = [];
+    if (!configs.length)
+        return { problems: ['window index contract: no developers/tsconfig*.json'], configs: 0 };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-window-index-'));
+    const fixture = path.join(dir, 'window-index.d.ts');
+    try {
+        fs.writeFileSync(fixture, WINDOW_INDEX_FIXTURE);
+        for (const config of configs) {
+            const name = path.basename(config);
+            const base = programs.get(config) || anyFlowProgram(ts, config);
+            const hits = windowStringIndexes(ts, base.program);
+            for (const hit of hits) {
+                problems.push('window index contract: ' + name + ': ' + hit + ' (declare the names on Window, or read a ' +
+                    'name built at run time with window.lmWinGet / lmWinSet; no string index on Window or globalThis)');
+            }
+            /* the self-test needs a Window without one (a second index signature would only be a duplicate) */
+            if (hits.length)
+                continue;
+            const injected = windowStringIndexes(ts, programWithRoots(ts, base, [fixture]));
+            if (!injected.some((hit) => hit.startsWith('Window: ') && hit.indexOf('window-index.d.ts:1)') !== -1)) {
+                problems.push('window index contract: ' + name + ' with a .d.ts declaring ' + WINDOW_INDEX_FIXTURE.trim() +
+                    ' gave ' + (injected.length ? injected.join('; ') : 'no string index') + ' (expected Window, naming that file)');
+            }
+        }
+    }
+    finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+    return { problems, configs: configs.length };
 }
 function anyFlow() {
     const t0 = Date.now();
@@ -716,6 +807,9 @@ function anyFlow() {
         problems.push(...typedWindowContract(ts, base, base.roots[0]));
     if (base.roots.length)
         problems.push(...dynamicWindowContract(ts, base, result.dynamic, base.roots[0]));
+    const windowIndex = windowIndexContract(ts, allConfigs(), new Map([[CONFIG, base]]));
+    problems.push(...windowIndex.problems);
+    const windowIndexConfigs = windowIndex.configs;
     problems.push(...result.dynamic.map((d) => 'any-flow dynamic window access (read or write it with window.lmWinGet / ' +
         'window.lmWinSet of modules/utils/_namespace.js, or declare its fixed names on Window): ' + d));
     let baseline;
@@ -724,11 +818,12 @@ function anyFlow() {
     }
     catch (e) {
         problems.push('any-flow baseline ' + relPath(ANYFLOW_BASELINE) + ': ' + (e instanceof Error ? e.message : String(e)));
-        return { result, problems, falls: [], stale: [], lowered: null, ms: Date.now() - t0 };
+        return { result, problems, falls: [], stale: [], lowered: null, windowIndexConfigs, ms: Date.now() - t0 };
     }
     const { rises, falls, stale } = compareAnyFlow(result.files, baseline);
     problems.push(...rises.map((r) => 'any-flow rise: ' + r));
-    return { result, problems, falls, stale, lowered: rises.length ? null : lowerAnyFlowBaseline(result.files, baseline), ms: Date.now() - t0 };
+    return { result, problems, falls, stale, lowered: rises.length ? null : lowerAnyFlowBaseline(result.files, baseline),
+        windowIndexConfigs, ms: Date.now() - t0 };
 }
 /* anyFlow in a worker thread of this script, so that it runs while the checker processes run (a failure
  * resolves to { error }) */
@@ -744,7 +839,8 @@ const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, CONFI
     validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects,
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
     ANYFLOW_BASELINE, anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, compareAnyFlow, lowerAnyFlowBaseline,
-    readAnyFlowBaseline, writeAnyFlowBaseline, anyFlowContract, typedWindowContract, dynamicWindowContract, TYPED_WINDOW_PROBES };
+    readAnyFlowBaseline, writeAnyFlowBaseline, anyFlowContract, typedWindowContract, dynamicWindowContract, TYPED_WINDOW_PROBES,
+    allConfigs, windowStringIndexes, windowIndexContract };
 Object.assign(module.exports, api);
 if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmAnyFlow === true) {
     let report;
@@ -813,6 +909,8 @@ else if (require.main === module) {
         console.log('any-flow: Window index ' + totals.window + ' (dynamic ' + flow.result.dynamic.length + '), LmConnection/LmCell/LmProtoMessage index ' + totals.lmIndex +
             ' (' + ['LmConnection', 'LmCell', 'LmProtoMessage'].map((o) => o + ' ' + (owners[o] || 0)).join(', ') + '), any receivers ' +
             totals.anyReceiver + ' (' + Object.keys(files).length + ' files, ' + flow.ms + ' ms)');
+        console.log('window index: Window and globalThis have no string index in ' + flow.windowIndexConfigs +
+            ' tsconfigs (an injected one is found in each)' + (flow.problems.some((p) => p.startsWith('window index contract:')) ? ': FAILED' : ''));
         if (flow.problems.length || !flow.lowered) {
             console.log(flow.problems.join('\n'));
             console.log('typecheck FAILED (' + flow.problems.length + ' any-flow errors; type the new accesses, never raise the baseline ' +

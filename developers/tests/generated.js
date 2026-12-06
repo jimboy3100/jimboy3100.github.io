@@ -1105,6 +1105,43 @@ function assertAnyFlowContracts() {
     }
     assert.ok(Object.keys(tc.readAnyFlowBaseline()).length > 0, 'the committed baseline reads');
 }
+/* the Window index contract of typecheck.js (WF-5b) on two throw-away configs: one without a Window, one with
+ * Window's number index only; a string index (template literal keys too) fails naming its config and file */
+function assertWindowIndexContracts() {
+    const tc = require('../tools/typecheck.js');
+    const ts = tc.anyFlowCompiler();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-window-index-test-'));
+    const put = (name, text) => { const f = path.join(dir, name); fs.writeFileSync(f, text); return f; };
+    const config = (name, files) => put(name, JSON.stringify({
+        compilerOptions: { lib: ['ES5'], types: [], noEmit: true, strict: true }, files
+    }));
+    try {
+        put('a.ts', 'var lmA = 1;\n');
+        put('b.ts', 'window.known;\n');
+        const a = config('tsconfig.a.json', ['a.ts']);
+        const b = config('tsconfig.b.json', ['w.d.ts', 'b.ts']);
+        const win = 'interface Window { [index: number]: Window; known: number }\ndeclare var window: Window;\n';
+        put('w.d.ts', win);
+        assert.deepEqual(tc.windowIndexContract(ts, [a, b]), { problems: [], configs: 2 }, 'no string index (a number index is not one)');
+        put('w.d.ts', win + 'interface Window { [key: string]: unknown }\n');
+        const named = tc.windowIndexContract(ts, [a, b]).problems;
+        assert.equal(named.length, 1, named.join('\n'));
+        assert.match(named[0], /^window index contract: tsconfig\.b\.json: Window: \[key: string\]: unknown \(.*w\.d\.ts:3\)/);
+        put('w.d.ts', win + 'interface Window { [key: `lm${string}`]: number }\n');
+        assert.match(tc.windowIndexContract(ts, [b]).problems.join('\n'), /tsconfig\.b\.json: Window: \[key: `lm\$\{string\}`\]: number/);
+        assert.deepEqual(tc.windowIndexContract(ts, []).problems, ['window index contract: no developers/tsconfig*.json']);
+    }
+    finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+try {
+    assertWindowIndexContracts();
+    check('Window index contracts pass (no string index on Window or globalThis in any tsconfig; an injected one fails)', true);
+}
+catch (err) {
+    check('Window index contracts pass', false, err instanceof Error ? err.message : String(err));
+}
 try {
     assertAnyFlowContracts();
     check('any-flow ratchet contracts pass (Window / Lm* any index / any receiver, a rise names its file, the baseline only falls)', true);

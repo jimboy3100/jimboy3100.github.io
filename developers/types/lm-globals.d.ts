@@ -190,7 +190,6 @@ interface LmModules {
     playerCells?: LmCell[];                       /* LMmobile.js, after legendmod.playerCells */
 }
 interface Window {
-    [key: string]: any;
     LM?: LmModules;                               /* LMexpress/modules/utils/_namespace.js */
     /* LMexpress/modules/utils/_namespace.js: the one dynamic page-global access, window[name] for a
      * name built at run time; the value is unknown until the caller narrows it. lmWinSet throws a

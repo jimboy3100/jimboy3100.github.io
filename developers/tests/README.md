@@ -334,7 +334,10 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `tsconfig.check.json` has more than `fixtures/anyflow-baseline.json` (`--update` only lowers it and drops
   deleted files); `generated.js` holds its fixture contracts. In the same pass the typed renderer contract
   (MI-03) fails unless `window.drawRender.noSuch()` and `window.legendmod2.noSuch()` each give a "no such
-  property" error (the renderer is `DrawRender`, not `any`).
+  property" error (the renderer is `DrawRender`, not `any`). The Window index contract (WF-5b) fails when the
+  merged `Window` interface or `globalThis` has a string index signature in the program of any
+  `developers/tsconfig*.json` (all six); each run proves it with a temporary `.d.ts` that adds one, and
+  `generated.js` checks it on throw-away configs.
 
 ## Repository audit (before deleting or moving files)
 
