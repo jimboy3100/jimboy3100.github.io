@@ -639,7 +639,7 @@ function main(argv: string[]): void {
     }
     console.log('Node TypeScript ' + argv[0] + ' ok: ' + products.length + ' CommonJS scripts (' + modes.join(', ') + ')');
 }
-const api = { PROJECTS, NODE_CACHE_DIR, build, buildProject, committedOutputs, nodeToolInputs, mergeSnapshots, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main,
+const api = { PROJECTS, build, buildProject, mergeSnapshots, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main,
     globSources, inGlobDomain, validateGlobs, syncList, syncConfigText, syncFixtureText, toolchain, nodeLedgerEntries };
 Object.assign(module.exports, api);
 if (require.main === module) {

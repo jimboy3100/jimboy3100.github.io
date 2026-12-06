@@ -1245,7 +1245,6 @@ function main(argv) {
     const scope = mode === '--parity' || extra[0] === '--all' ? { kind: 'all' }
         : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1], changed: changedSince(extra[1]) } : { kind: 'cache' };
     const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
-    const compiled = { stats };
     const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER) : withLedger;
     if (mode === '--parity') {
         const sha = gitCommit(argv[1]);
@@ -1293,7 +1292,7 @@ function main(argv) {
         if (diskProblems.length) {
             throw new Error('Post-publish contract verification failed:\n' + diskProblems.join('\n'));
         }
-        console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered (' + totalFiles + ' files strict, 0 errors; ' + describeCompile(compiled.stats) + ')');
+        console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered (' + totalFiles + ' files strict, 0 errors; ' + describeCompile(stats) + ')');
         return;
     }
     const diskProblems = tc.contracts(artifactReader(ROOT, allProducts));
@@ -1314,12 +1313,12 @@ function main(argv) {
         throw new Error(stale + ' stale TypeScript output(s); run --write');
     if (before)
         assertSameSnapshot(before, buildSnapshot(rows));
-    console.log('TypeScript check ok: ' + products.length + ' classic scripts (' + describeCompile(compiled.stats) + ')');
+    console.log('TypeScript check ok: ' + products.length + ' classic scripts (' + describeCompile(stats) + ')');
 }
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, assertInlineScriptText, replaceInlineClassicRegion, composeInlinePages, inlineRegionBodySpan, activeInlineRegions, INLINE_CLASSIC_REGIONS,
-    CLASSIC_CACHE, classicProducts, describeCompile, classicToolInputs, classicToolKey, changedSince, seedClassicCode, compileSources,
+    classicProducts, changedSince,
     manifest, classicSourceProject, compatibilityMirrorMappings, mirrorText, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED,
     LEDGER, lfSha256, ledgerKey, classicLedgerEntries, hashLedgerEntries, parseLedger, ledgerText, mergeLedger, readLedger, ledgerProduct, ledgerDigest, verifyLedger
 };
