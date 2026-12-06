@@ -145,13 +145,14 @@
       ],
       "inputs": [
         "LMexpress/engine/core/settings/map-settings.js",
+        "LMexpress/engine/core/settings/theme-presets.js",
         "developers/tools/gen-settings-types.js"
       ],
       "check": [
         "developers/tools/gen-settings-types.js",
         "--check"
       ],
-      "fix": "run: node developers/tools/gen-settings-types.js (after changing LM_SETTINGS_SCHEMA / DEFAULTS in map-settings.js)"
+      "fix": "run: node developers/tools/gen-settings-types.js (after changing LM_SETTINGS_SCHEMA / DEFAULTS in map-settings.js, or defaultSettings / LM_THEME_SCHEMA in theme-presets.ts and its build)"
     },
     {
       "id": "native-typescript-classic",
@@ -714,6 +715,7 @@
         "developers/typescript.sources.json",
         "LMexpress/engine/core/replay/replay-runtime.js",
         "LMexpress/engine/core/settings/map-settings.js",
+        "LMexpress/engine/core/settings/theme-presets.js",
         "LMexpress/engine/core/settings/setting-writer.js",
         "LMexpress/engine/core/settings/render-backend-pref.js",
         "LMexpress/engine/core/world/profiler.js",
