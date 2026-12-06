@@ -705,12 +705,12 @@ check('live monitor source belongs to one generated region', () => {
     const actual = [...html.matchAll(/<th[^>]+data-col="([^"]+)"/g)].map(m => m[1]);
     assert.deepEqual(actual, [
         'nickname', 'skin', 'tag', 'name', 'aid', 'server_id', 'region', 'mode',
-        'agario_level', 'country', 'updated'
+        'agario_level', 'country', 'build', 'updated'
     ]);
     assert.equal(html.slice(b + end.length).replace(/\s+/g, ''), '</body></html>');
 });
 checkAsync('live monitor rows, sorting, pagination, socket and dialogs (synthetic data)', async () => {
-    const COLS = ['nickname', 'skin', 'tag', 'name', 'aid', 'server_id', 'region', 'mode', 'agario_level', 'country', 'updated'];
+    const COLS = ['nickname', 'skin', 'tag', 'name', 'aid', 'server_id', 'region', 'mode', 'agario_level', 'country', 'build', 'updated'];
     const NOW = Date.UTC(2026, 5, 1, 12, 0, 0);
     const start = (stored, extra = {}) => {
         const box = monitorSandbox({ headers: COLS, now: NOW, ...(extra.denied ? { denied: true } : {}) });
@@ -743,6 +743,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         skin: i % 5 === 0 ? '' : 'https://skins.example/' + (i % 9) + '.png', skinURL: '',
         tag: i % 4 === 0 ? 'h:0000000' + (i % 3) : '', tagPlain: i % 8 === 0 ? 'T' + (i % 3) : '',
         name: i % 3 ? 'Name ' + (i % 11) : '', aid: 'aid' + (i % 13),
+        agario_uid: i % 4 === 1 ? 'uid' + i : '', game_build: i % 3 === 0 ? '3.7091' : '', loader_version: i % 6 === 0 ? '1.92' : '',
         server: servers[i % servers.length], agario_level: i % 6 === 0 ? 'x' : i % 2 ? String(i % 30) : i % 30,
         country: i % 10 === 0 ? '' : i % 9 === 0 ? 'zz9' : ['GR', 'de', 'US'][i % 3],
         updated: NOW / 1000 - (i % 17) * 61, isPlaying: i % 3 === 0, hidecountry: i % 5 === 1,
@@ -750,9 +751,14 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     });
     // The pinned comparator: enriched server fields, lower-case text, parseInt for level and time, stable ties
     const oracle = (rows, col, asc, parse) => {
-        const enriched = rows.map((p) => { const s = parse(String(p.server)); return { ...p, server_id: s.id, region: s.region, mode: s.mode }; });
+        const enriched = rows.map((p) => {
+            const s = parse(String(p.server));
+            const build = [p.game_build, p.loader_version].filter(Boolean).join(' / ');
+            return { ...p, server_id: s.id, region: s.region, mode: s.mode, build };
+        });
         const value = (p) => {
-            const text = String(p[col] || '').toLowerCase();
+            const raw = col === 'aid' ? (p.agario_uid || p.aid) : p[col];
+            const text = String(raw || '').toLowerCase();
             return col === 'agario_level' || col === 'updated' ? parseInt(text) || 0 : text;
         };
         return enriched.sort((a, b) => {
@@ -792,6 +798,10 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert(body.includes('class="lm-mon-feat lm-mon-feat-fm" title="Full Map"') &&
         body.includes('class="lm-mon-feat lm-mon-feat-bot" title="Bots"') &&
         body.includes('class="lm-mon-feat lm-mon-feat-mb" title="Multibox"'), 'discrete feature badges rendered');
+    assert(body.includes('href="history.html?player=pid') && body.includes('3.7091') && body.includes('uid1'), 'history links, builds, and agario_uid fallback rendered');
+    assert(t.box.el('lm-live-feat-totals').innerHTML.includes('Full Map:') &&
+        t.box.el('lm-live-feat-totals').innerHTML.includes('Bots:') &&
+        t.box.el('lm-live-feat-totals').innerHTML.includes('Multibox:'), 'live feature totals rendered');
     const actFilter = t.box.el('lm-live-activity');
     for (const [val, bit] of [['fullmap', 1], ['bots', 2], ['multibox', 4]]) {
         actFilter.value = val;
@@ -858,13 +868,17 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     flag.className = 'country-cell flag-btn';
     flag.dataset.ip = '192.0.2.1';
     flag.dataset.pid = 'pid1';
+    flag.dataset.uid = 'uid1';
+    flag.dataset.aid = 'aid1';
+    flag.dataset.build = '3.7091';
+    flag.dataset.loader = '1.92';
     flag.dataset.cc = 'gr';
     const ev = (target) => ({ target, preventDefault: () => undefined, stopPropagation: () => undefined });
     t.box.fireDocument('click', ev(flag));
     const info = t.calls.shift();
     assert(info && info.url === 'https://api.legendmod.ml/history/ip-info?ip=192.0.2.1&player=pid1');
     const pop = t.box.body.children.find(c => c.className === 'ip-pop');
-    assert(pop && pop.innerHTML.includes('Loading...'));
+    assert(pop && pop.innerHTML.includes('Loading...') && pop.innerHTML.includes('pid1') && pop.innerHTML.includes('uid1') && pop.innerHTML.includes('3.7091 / 1.92') && pop.innerHTML.includes('history.html?player=pid1'));
     t.box.fireDocument('keydown', { key: 'Escape' });
     info.d.resolve(fakeResponse(200, { geo: { country: 'GR', city: 'Synthetic' } }));
     await flush();

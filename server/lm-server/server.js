@@ -833,7 +833,7 @@ function geolocateDetails(ip) {
 // ---------------------------------------------------------------------------
 const stmtAllPlayers = db.prepare(`
   SELECT session_id, nickname, server, tag, tag_plain, aid, hidecountry, userfirstname, userlastname,
-         agario_uid, agario_level, ip_address, country, is_playing, skin_url, features, updated
+         agario_uid, agario_level, ip_address, country, is_playing, skin_url, game_build, loader_version, features, updated
   FROM players
   WHERE updated > unixepoch() - 120
   ORDER BY updated DESC
@@ -1114,6 +1114,8 @@ const httpServer = http.createServer((req, res) => {
                 playerId: resolvePlayerId({ agarioUID: p.agario_uid, AID: p.aid }, p.session_id),
                 isPlaying: p.is_playing === 1,
                 skinURL: p.skin_url || '',
+                game_build: p.game_build || '',
+                loader_version: p.loader_version || '',
                 features: normalizeFeatures(p.features),
                 updated: p.updated
             }));
@@ -1215,7 +1217,7 @@ const httpServer = http.createServer((req, res) => {
                 if (pid) {
                     result.player = db.prepare(
                     // Count session rows, including profiles not yet refreshed since upgrade.
-                    'SELECT player_id, first_nickname, first_seen, last_seen, total_play_secs, (SELECT COUNT(*) FROM player_sessions WHERE player_id = @pid) AS total_sessions FROM player_profiles WHERE player_id = @pid').get({ pid }) || null;
+                    'SELECT player_id, agario_uid, aid, first_nickname, first_seen, last_seen, total_play_secs, (SELECT COUNT(*) FROM player_sessions WHERE player_id = @pid) AS total_sessions FROM player_profiles WHERE player_id = @pid').get({ pid }) || null;
                     result.player_ips = db.prepare(`
             SELECT ip_address AS ip, MAX(country) AS country, COUNT(*) AS sessions, MIN(connected_at) AS first_seen, MAX(connected_at) AS last_seen
             FROM player_sessions WHERE player_id = ? AND ip_address IS NOT NULL AND ip_address != ''

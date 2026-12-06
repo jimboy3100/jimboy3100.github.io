@@ -379,10 +379,18 @@
         .lm-monitor .lm-mon-feat-fm {color:var(--lmweb-blue);}
         .lm-monitor .lm-mon-feat-bot {color:var(--lmweb-gold);}
         .lm-monitor .lm-mon-feat-mb {color:var(--lmweb-link);}
+        .lm-monitor .lm-player-link {color:inherit;text-decoration:none;}
+        .lm-monitor .lm-player-link:hover {text-decoration:underline;}
+        .lm-monitor .lm-mon-build {font-size:11px;font-family:monospace;color:var(--lmweb-muted);white-space:nowrap;}
+        .lm-monitor .lm-live-feat-totals {display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:12px;color:var(--lmweb-muted);}
+        .lm-monitor .lm-live-feat-totals span {display:inline-flex;align-items:center;gap:5px;}
+        .lm-monitor .lm-live-feat-totals strong {color:var(--lmweb-ink);font-variant-numeric:tabular-nums;}
+        .lm-monitor .ip-pop-link {display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:var(--lmweb-link);text-decoration:none;}
+        .lm-monitor .ip-pop-link:hover {text-decoration:underline;}
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:c0dea35f21f7"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:fe462d9eae74"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=e148b0db09f4">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -497,7 +505,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             <div class="lm-activity-ring" aria-hidden="true"><strong id="lm-playing-percent">&mdash;</strong></div>
         </div>
         <div><div class="lm-activity-legend"><span><i aria-hidden="true"></i><span data-i18n="site.monitor.playing">Playing</span>: <strong id="lm-playing-count">0</strong></span><span><i aria-hidden="true"></i><span data-i18n="site.monitor.idle">Not playing</span>: <strong id="lm-idle-count">0</strong></span></div>
-        <div class="lm-activity-track" aria-hidden="true"><span id="lm-playing-bar"></span><span id="lm-idle-bar"></span></div></div>
+        <div class="lm-activity-track" aria-hidden="true"><span id="lm-playing-bar"></span><span id="lm-idle-bar"></span></div>
+        <div class="lm-live-feat-totals" id="lm-live-feat-totals"></div></div>
     </section>
     <section class="lm-world-map lm-live-panel" aria-labelledby="lm-live-mode-title">
         <div class="lm-world-map-head"><div><h2 id="lm-live-mode-title">Game modes</h2><p id="lm-live-mode-summary"></p></div></div>
@@ -530,6 +539,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                         <th data-i18n="site.monitor.mode" data-col="mode">Mode</th>
                         <th data-i18n="site.monitor.level" data-col="agario_level">Level</th>
                         <th data-i18n="site.monitor.country" data-col="country">Country</th>
+                        <th data-i18n="site.monitor.build" data-col="build">Build</th>
                         <th data-i18n="site.monitor.lastSeen" data-col="updated">Last Seen</th>
                     </tr>
                 </thead>
@@ -915,7 +925,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 nickname: stringValue(p.nickname), skin: stringValue(p.skin),
                 skinURL: stringValue(p.skinURL), tag: stringValue(p.tag),
                 tagPlain: stringValue(p.tagPlain), name: stringValue(p.name),
-                aid: stringValue(p.aid), server: stringValue(p.server),
+                aid: stringValue(p.aid), agario_uid: stringValue(p.agario_uid),
+                game_build: stringValue(p.game_build), loader_version: stringValue(p.loader_version),
+                server: stringValue(p.server),
                 agario_level: numeric(p.agario_level), country: stringValue(p.country),
                 updated: timestamp(p.updated), isPlaying: !!p.isPlaying,
                 hidecountry: !!p.hidecountry, ip: stringValue(p.ip),
@@ -940,7 +952,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     sortState.sortAsc = true;
     const SORT_COLUMNS = new Set([
         'nickname', 'skin', 'tag', 'name', 'aid', 'server_id', 'region', 'mode',
-        'agario_level', 'country', 'updated'
+        'agario_level', 'country', 'build', 'updated'
     ]);
     function isSortColumn(value) {
         return typeof value === 'string' && SORT_COLUMNS.has(value);
@@ -1641,7 +1653,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     }
     function liveSearchText(row) {
         const cc = liveCountry(row);
-        return [row.nickname, row.server_id, liveRegion(row), liveMode(row), cc !== 'un' ? cc : '',
+        return [row.nickname, row.agario_uid, row.aid, row.game_build, row.loader_version, row.server_id, liveRegion(row), liveMode(row), cc !== 'un' ? cc : '',
             cc !== 'un' ? ipPopCountry(cc) : ''].join(' ').toLowerCase();
     }
     function filterLiveRows(rows, filter) {
@@ -1719,6 +1731,32 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         liveSelectOptions('lm-live-region', analytics.regions, liveFilters.region, 'All regions', v => v);
         liveSelectOptions('lm-live-mode', analytics.modes.map(row => row.mode), liveFilters.mode, 'All modes', liveModeLabel);
         liveSelectOptions('lm-live-country', analytics.countries, liveFilters.country, 'All countries', ipPopCountry);
+        const fmCount = rows.filter(r => (r.features & 1) !== 0).length;
+        const botCount = rows.filter(r => (r.features & 2) !== 0).length;
+        const mbCount = rows.filter(r => (r.features & 4) !== 0).length;
+        const fmLabel = _lmMonT('site.monitor.fullMap', 'Full Map');
+        const botLabel = _lmMonT('site.monitor.bots', 'Bots');
+        const mbLabel = _lmMonT('site.monitor.multibox', 'Multibox');
+        const actEl = document.getElementById('lm-live-activity');
+        if (actEl && actEl.options) {
+            const counts = {
+                fullmap: fmLabel + ' (' + fmCount + ')',
+                bots: botLabel + ' (' + botCount + ')',
+                multibox: mbLabel + ' (' + mbCount + ')'
+            };
+            for (let i = 0; i < actEl.options.length; i++) {
+                const opt = actEl.options[i];
+                if (opt && Object.prototype.hasOwnProperty.call(counts, opt.value))
+                    opt.textContent = counts[opt.value];
+            }
+        }
+        const featTotalsEl = document.getElementById('lm-live-feat-totals');
+        if (featTotalsEl) {
+            featTotalsEl.innerHTML =
+                '<span><span class="lm-mon-feat lm-mon-feat-fm" aria-hidden="true">FM</span> ' + esc(fmLabel) + ': <strong>' + fmCount + '</strong></span>' +
+                    '<span><span class="lm-mon-feat lm-mon-feat-bot" aria-hidden="true">BOT</span> ' + esc(botLabel) + ': <strong>' + botCount + '</strong></span>' +
+                    '<span><span class="lm-mon-feat lm-mon-feat-mb" aria-hidden="true">MB</span> ' + esc(mbLabel) + ': <strong>' + mbCount + '</strong></span>';
+        }
         required('lm-live-results').textContent = filteredCount + ' / ' + rows.length + ' online';
         const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';
         required('lm-live-server-filter').textContent = serverLabel ? 'Server filter: ' + serverLabel : '';
@@ -1830,12 +1868,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         // Enrich players with parsed server data for sorting
         const enriched = players.map(p => {
             const srv = parseServer(p.server);
-            return { ...p, server_id: srv.id, region: srv.region, mode: srv.mode, _srv: srv };
+            const build = [p.game_build, p.loader_version].filter(Boolean).join(' / ');
+            return { ...p, server_id: srv.id, region: srv.region, mode: srv.mode, build, _srv: srv };
         });
         const analytics = buildLiveAnalytics(enriched);
         const sorted = filterLiveRows(enriched, liveFilters).sort((a, b) => {
-            const va = (a[sortCol] || '').toString().toLowerCase();
-            const vb = (b[sortCol] || '').toString().toLowerCase();
+            const va = (sortCol === 'aid' ? (a.agario_uid || a.aid) : a[sortCol] || '').toString().toLowerCase();
+            const vb = (sortCol === 'aid' ? (b.agario_uid || b.aid) : b[sortCol] || '').toString().toLowerCase();
             // Keep original numeric parseInt semantics, no locale sorting change.
             const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
             const comparison = sortCol === 'agario_level' || sortCol === 'updated'
@@ -1862,26 +1901,35 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 const srv = p._srv;
                 const level = parseInt(String(p.agario_level)) || 0;
                 const name = p.name || '';
-                const uid = p.aid || '';
+                const uid = p.agario_uid || p.aid || '';
                 const ago = p.updated ? timeAgo(p.updated) : '';
                 const flagSpan = cc !== 'un'
                     ? `<span class="flag-icon flag-icon-${cc}"></span>`
                     : '🌐';
                 const skinURL = p.skinURL || p.skin || '';
+                const histHref = p.playerId ? 'history.html?player=' + encodeURIComponent(p.playerId) : '';
+                const histTitle = _lmMonT('site.monitor.viewHistory', 'View player history');
+                const nickHtml = `<span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span>`;
+                const nickCell = histHref ? `<a class="lm-player-link" href="${esc(histHref)}" title="${esc(histTitle)}">${nickHtml}</a>` : nickHtml;
+                const uidSpan = uid ? `<span style="font-size:11px; font-family:monospace; color:#636e72; max-width:120px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:inline-block; vertical-align:middle;" title="${esc(uid)}">${esc(uid)}</span>` : '';
+                const uidCell = uidSpan && histHref ? `<a class="lm-player-link" href="${esc(histHref)}" title="${esc(uid + ' — ' + histTitle)}">${uidSpan}</a>` : uidSpan;
+                const buildText = [p.game_build, p.loader_version].filter(Boolean).join(' / ');
+                const buildTitle = [p.game_build ? 'Game ' + p.game_build : '', p.loader_version ? 'Loader ' + p.loader_version : ''].filter(Boolean).join(' · ');
                 const modeColors = { ffa: '#00b894', 'teams': '#0984e3', 'experimental': '#6c5ce7', 'party': '#e17055', 'battleroyale': '#d63031' };
                 const modeColor = modeColors[srv.mode] || '#636e72';
                 return `<tr>
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
-                <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span><span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span>${renderFeatureBadges(p.features)}</td>
+                <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span>${nickCell}${renderFeatureBadges(p.features)}</td>
                 <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" data-skin-url="' + esc(skinURL) + '" data-skin-nick="' + esc(p.nickname || '') + '">' : '<span class="skin-none">—</span>'}</td>
                 <td>${lmMonTagCell(p)}</td>
                 <td class="name-text">${esc(name)}</td>
-                <td><span style="font-size:11px; font-family:monospace; color:#636e72; max-width:120px; overflow:hidden; text-overflow:ellipsis; display:inline-block;">${esc(uid)}</span></td>
+                <td>${uidCell}</td>
                 <td>${hasServer ? '<a href="https://agar.io/?ip=' + encodeURI(p.server) + '" target="_blank" style="font-size:11px; color:#0984e3; background:#f0f4ff; padding:2px 6px; border-radius:3px; text-decoration:none; font-family:monospace;" title="Click to join server" rel="noopener">' + esc(srv.id) + '</a>' : '<span style="color:#dfe6e9">—</span>'}</td>
                 <td class="server-text">${hasServer ? esc(srv.region) : ''}</td>
                 <td>${hasServer ? '<span style="display:inline-block; background:' + modeColor + '15; color:' + modeColor + '; font-weight:600; padding:2px 8px; border-radius:4px; font-size:11px;">' + esc(srv.mode.toUpperCase()) + '</span>' : ''}</td>
                 <td>${level > 0 ? '<span class="level-badge">⭐ ' + level + '</span>' : ''}</td>
-                <td><button type="button" class="country-cell flag-btn" data-ip="${esc(p.ip || '')}" data-pid="${esc(p.playerId || '')}" data-cc="${cc}" data-hidden="${p.hidecountry ? '1' : ''}" title="${esc(_lmMonT('site.monitor.ipPop.show', 'Show IP and connection details'))}">${flagSpan} <span class="country-code">${cc !== 'un' ? cc : ''}</span></button></td>
+                <td><button type="button" class="country-cell flag-btn" data-ip="${esc(p.ip || '')}" data-pid="${esc(p.playerId || '')}" data-uid="${esc(p.agario_uid || '')}" data-aid="${esc(p.aid || '')}" data-build="${esc(p.game_build || '')}" data-loader="${esc(p.loader_version || '')}" data-cc="${cc}" data-hidden="${p.hidecountry ? '1' : ''}" title="${esc(_lmMonT('site.monitor.ipPop.show', 'Show IP and connection details'))}">${flagSpan} <span class="country-code">${cc !== 'un' ? cc : ''}</span></button></td>
+                <td>${buildText ? '<span class="lm-mon-build" title="' + esc(buildTitle) + '">' + esc(buildText) + '</span>' : '<span style="color:#dfe6e9">—</span>'}</td>
                 <td class="time-ago">${ago}</td>
             </tr>`;
             }).join('');
@@ -1985,12 +2033,28 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             h += ipPopRow(_lmMonT('site.monitor.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(s.last_seen)));
         }
         const p = info && info.player;
-        if (p) {
+        const pidVal = (p && p.player_id) || d.pid;
+        const uidVal = (p && p.agario_uid) || d.uid;
+        const aidVal = (p && p.aid) || d.aid;
+        const buildVal = [d.build, d.loader].filter(Boolean).join(' / ');
+        if (p || pidVal || uidVal || aidVal || buildVal) {
             h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.ipPop.thisPlayer', 'This player')) + '</div>';
-            h += ipPopRow(_lmMonT('site.monitor.ipPop.firstSeen', 'First seen'), esc(ipPopTime(p.first_seen)));
-            h += ipPopRow(_lmMonT('site.monitor.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(p.last_seen)));
-            h += ipPopRow(_lmMonT('site.monitor.ipPop.sessions', 'Sessions'), esc(p.total_sessions || 0));
-            h += ipPopRow(_lmMonT('site.monitor.ipPop.playTime', 'Play time'), esc(ipPopDur(p.total_play_secs)));
+            if (pidVal)
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.playerId', 'Player ID'), '<span class="mono">' + esc(pidVal) + '</span>');
+            if (uidVal)
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.agarUid', 'Agar ID'), '<span class="mono">' + esc(uidVal) + '</span>');
+            if (aidVal && aidVal !== uidVal && aidVal !== pidVal)
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.realmId', 'Realm ID'), '<span class="mono">' + esc(aidVal) + '</span>');
+            if (buildVal)
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.build', 'Build'), '<span class="mono">' + esc(buildVal) + '</span>');
+            if (p) {
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.firstSeen', 'First seen'), esc(ipPopTime(p.first_seen)));
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(p.last_seen)));
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.sessions', 'Sessions'), esc(p.total_sessions || 0));
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.playTime', 'Play time'), esc(ipPopDur(p.total_play_secs)));
+            }
+            if (pidVal)
+                h += '<a class="ip-pop-link" href="history.html?player=' + encodeURIComponent(pidVal) + '">' + esc(_lmMonT('site.monitor.viewHistory', 'View player history')) + ' →</a>';
         }
         const otherIps = ((info && info.player_ips) || []).filter(r => r.ip !== ip);
         if (otherIps.length) {
@@ -2026,8 +2090,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         ipPopToken++;
     } }
     function openIpPop(btn) {
-        const d = { ip: btn.dataset.ip || '', pid: btn.dataset.pid || '', sid: btn.dataset.sid || '', cc: ccOf(btn.dataset.cc), hidden: btn.dataset.hidden === '1' };
-        const key = [d.ip, d.pid, d.sid, d.cc].join('|');
+        const d = {
+            ip: btn.dataset.ip || '', pid: btn.dataset.pid || '', sid: btn.dataset.sid || '', cc: ccOf(btn.dataset.cc), hidden: btn.dataset.hidden === '1',
+            uid: btn.dataset.uid || '', aid: btn.dataset.aid || '', build: btn.dataset.build || '', loader: btn.dataset.loader || ''
+        };
+        const key = [d.ip, d.pid, d.sid, d.cc, d.uid, d.aid].join('|');
         if (ipPop && ipPopKey === key) {
             closeIpPop();
             return;

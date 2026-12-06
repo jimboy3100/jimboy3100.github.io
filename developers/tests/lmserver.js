@@ -47,9 +47,9 @@ const answers = [
     [/^SELECT tag, tag_plain FROM players/, () => [{ tag: fnv('Clan'), tag_plain: 'Clan' }, { tag: 'h:00000000', tag_plain: 'Wrong' }]],
     [/^SELECT session_id, nickname/, () => [
             { session_id: 's1', nickname: 'One', server: 'srv', tag: fnv('Clan'), tag_plain: '', aid: 'a1', hidecountry: 1, userfirstname: 'F', userlastname: null,
-                agario_uid: 'u1', agario_level: '50', ip_address: '1.1.1.1', country: 'gr', is_playing: 1, skin_url: null, features: 5, updated: sec - 5 },
+                agario_uid: 'u1', agario_level: '50', ip_address: '1.1.1.1', country: 'gr', is_playing: 1, skin_url: null, game_build: '3.7091', loader_version: '1.92', features: 5, updated: sec - 5 },
             { session_id: 's2', nickname: 'Two', server: '', tag: '', tag_plain: null, aid: null, hidecountry: 0, userfirstname: null, userlastname: null,
-                agario_uid: null, agario_level: null, ip_address: null, country: 'de', is_playing: 0, skin_url: 'https://x/s.png', updated: sec - 9 }
+                agario_uid: null, agario_level: null, ip_address: null, country: 'de', is_playing: 0, skin_url: 'https://x/s.png', game_build: '', loader_version: '', features: 0, updated: sec - 9 }
         ]],
     [/^SELECT COUNT\(\*\) as count FROM players/, () => ({ count: 2 })],
     [/^SELECT COUNT\(\*\) AS total/, () => ({ total: 2, builds: 1, loaders: 0 })],
@@ -199,10 +199,10 @@ r = request('GET', '/stats', { 'x-monitor-key': 'wrong' });
 check('/stats without the monitor key is 401', r.status === 401 && r.body === '{"error":"unauthorized"}' && r.headers['Cache-Control'] === 'no-store');
 r = request('GET', '/stats', key);
 const stats = json(r), players = stats.players;
-check('/stats lists players with hidden country, known clan tag, features and player ids', r.status === 200 && stats.online === 2 && stats.ws_connections === 0 &&
+check('/stats lists players with hidden country, known clan tag, builds, features and player ids', r.status === 200 && stats.online === 2 && stats.ws_connections === 0 &&
     players[0].country === 'un' && players[0].hidecountry === true && players[0].tagPlain === 'Clan' && players[0].name === 'F' && players[0].playerId === 'u1' &&
-    players[0].features === 5 && players[1].country === 'de' && players[1].playerId === 'ws:s2' && players[1].skinURL === 'https://x/s.png' && players[1].aid === '' &&
-    players[1].features === 0, players);
+    players[0].game_build === '3.7091' && players[0].loader_version === '1.92' && players[0].features === 5 && players[1].country === 'de' && players[1].playerId === 'ws:s2' && players[1].skinURL === 'https://x/s.png' && players[1].aid === '' &&
+    players[1].game_build === '' && players[1].loader_version === '' && players[1].features === 0, players);
 check('/stats version analytics and health', JSON.stringify(stats.versionAnalytics) === '{"schema":1,"total":2,"build":{"known":1,"versions":[{"version":"1.2.3","count":1}]},"loader":{"known":0,"versions":[]}}' &&
     stats.health.statsOk === 1 && JSON.stringify(stats.health.storage) === '{"sampledAt":100,"databaseBytes":40960}', stats.health);
 r = request('GET', '/history/search?q=On', key);

@@ -1331,6 +1331,15 @@
     "ja": "サーバー独自の GeoIP データによるおおよその所在地です。",
     "it": "Posizione approssimativa, dai dati GeoIP del server."
   },
+  "site.monitor.history.ipPop.playerId": {
+    "en": "Player ID"
+  },
+  "site.monitor.history.ipPop.agarUid": {
+    "en": "Agar ID"
+  },
+  "site.monitor.history.ipPop.realmId": {
+    "en": "Realm ID"
+  },
   "site.monitor.history.durUnder5": {
     "en": "<5 min"
   },

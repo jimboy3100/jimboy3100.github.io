@@ -6,7 +6,7 @@
     type JsonRecord = Record<string, unknown>;
     type Numeric = number | string;
     type SortColumn = 'nickname'|'skin'|'tag'|'name'|'aid'|'server_id'|
-        'region'|'mode'|'agario_level'|'country'|'updated';
+        'region'|'mode'|'agario_level'|'country'|'build'|'updated';
     // Describe only the fields consumed by the pinned page. This is a
     // presentation boundary, not a new server DTO or data collection contract.
     interface LiveRow {
@@ -17,6 +17,9 @@
         tagPlain: string;
         name: string;
         aid: string;
+        agario_uid: string;
+        game_build: string;
+        loader_version: string;
         server: string;
         agario_level: Numeric;
         country: string;
@@ -30,6 +33,7 @@
     }
     interface PopupContext {
         ip: string; pid: string; sid: string; cc: string; hidden: boolean;
+        uid: string; aid: string; build: string; loader: string;
     }
     interface PopupAnchor {left: number; top: number; bottom: number;}
     // Existing server-authorized popup response only. No added fields,
@@ -38,7 +42,7 @@
         ip?: string;
         geo?: {country?: string;city?: string;region?: string;timezone?: string};
         ip_summary?: {sessions?: Numeric;players?: Numeric;first_seen?: number;last_seen?: number};
-        player?: {first_seen?: number;last_seen?: number;total_sessions?: Numeric;total_play_secs?: number};
+        player?: {player_id?: string;agario_uid?: string;aid?: string;first_seen?: number;last_seen?: number;total_sessions?: Numeric;total_play_secs?: number};
         player_ips?: ReadonlyArray<{ip: string;country?: string;sessions?: Numeric;last_seen?: number}>;
         ip_players?: ReadonlyArray<{player_id: string;nickname?: string;sessions?: Numeric}>;
     }
@@ -95,7 +99,9 @@
                 nickname:stringValue(p.nickname), skin:stringValue(p.skin),
                 skinURL:stringValue(p.skinURL), tag:stringValue(p.tag),
                 tagPlain:stringValue(p.tagPlain), name:stringValue(p.name),
-                aid:stringValue(p.aid), server:stringValue(p.server),
+                aid:stringValue(p.aid), agario_uid:stringValue(p.agario_uid),
+                game_build:stringValue(p.game_build), loader_version:stringValue(p.loader_version),
+                server:stringValue(p.server),
                 agario_level:numeric(p.agario_level), country:stringValue(p.country),
                 updated:timestamp(p.updated), isPlaying:!!p.isPlaying,
                 hidecountry:!!p.hidecountry, ip:stringValue(p.ip),
@@ -119,7 +125,7 @@
     sortState.sortAsc = true;
     const SORT_COLUMNS: ReadonlySet<string> = new Set([
         'nickname','skin','tag','name','aid','server_id','region','mode',
-        'agario_level','country','updated'
+        'agario_level','country','build','updated'
     ]);
     function isSortColumn(value: unknown): value is SortColumn {
         return typeof value === 'string' && SORT_COLUMNS.has(value);
@@ -815,7 +821,7 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
 });
 
     // All analytics are derived from the existing authorized snapshot.
-    type LiveEnrichedRow = LiveRow & { server_id: string; region: string; mode: string; _srv: LmMonitorServerParts };
+    type LiveEnrichedRow = LiveRow & { server_id: string; region: string; mode: string; build: string; _srv: LmMonitorServerParts };
     interface LiveFilters { search: string; region: string; mode: string; country: string; activity: string; server: string; }
     interface LiveModeGroup { mode: string; online: number; playing: number; }
     interface LiveServerGroup extends LiveModeGroup { key: string; id: string; region: string; }
@@ -836,7 +842,7 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
     }
     function liveSearchText(row: LiveEnrichedRow): string {
         const cc = liveCountry(row);
-        return [row.nickname, row.server_id, liveRegion(row), liveMode(row), cc !== 'un' ? cc : '',
+        return [row.nickname, row.agario_uid, row.aid, row.game_build, row.loader_version, row.server_id, liveRegion(row), liveMode(row), cc !== 'un' ? cc : '',
             cc !== 'un' ? ipPopCountry(cc) : ''].join(' ').toLowerCase();
     }
     function filterLiveRows(rows: LiveEnrichedRow[], filter: LiveFilters): LiveEnrichedRow[] {
@@ -915,6 +921,31 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         liveSelectOptions('lm-live-region', analytics.regions, liveFilters.region, 'All regions', v => v);
         liveSelectOptions('lm-live-mode', analytics.modes.map(row => row.mode), liveFilters.mode, 'All modes', liveModeLabel);
         liveSelectOptions('lm-live-country', analytics.countries, liveFilters.country, 'All countries', ipPopCountry);
+        const fmCount = rows.filter(r => (r.features & 1) !== 0).length;
+        const botCount = rows.filter(r => (r.features & 2) !== 0).length;
+        const mbCount = rows.filter(r => (r.features & 4) !== 0).length;
+        const fmLabel = _lmMonT('site.monitor.fullMap', 'Full Map');
+        const botLabel = _lmMonT('site.monitor.bots', 'Bots');
+        const mbLabel = _lmMonT('site.monitor.multibox', 'Multibox');
+        const actEl = document.getElementById('lm-live-activity') as HTMLSelectElement | null;
+        if (actEl && actEl.options) {
+            const counts: Record<string, string> = {
+                fullmap: fmLabel + ' (' + fmCount + ')',
+                bots: botLabel + ' (' + botCount + ')',
+                multibox: mbLabel + ' (' + mbCount + ')'
+            };
+            for (let i = 0; i < actEl.options.length; i++) {
+                const opt = actEl.options[i];
+                if (opt && Object.prototype.hasOwnProperty.call(counts, opt.value)) opt.textContent = counts[opt.value];
+            }
+        }
+        const featTotalsEl = document.getElementById('lm-live-feat-totals');
+        if (featTotalsEl) {
+            featTotalsEl.innerHTML =
+                '<span><span class="lm-mon-feat lm-mon-feat-fm" aria-hidden="true">FM</span> ' + esc(fmLabel) + ': <strong>' + fmCount + '</strong></span>' +
+                '<span><span class="lm-mon-feat lm-mon-feat-bot" aria-hidden="true">BOT</span> ' + esc(botLabel) + ': <strong>' + botCount + '</strong></span>' +
+                '<span><span class="lm-mon-feat lm-mon-feat-mb" aria-hidden="true">MB</span> ' + esc(mbLabel) + ': <strong>' + mbCount + '</strong></span>';
+        }
         required('lm-live-results').textContent = filteredCount + ' / ' + rows.length + ' online';
         const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';
         required('lm-live-server-filter').textContent = serverLabel ? 'Server filter: ' + serverLabel : '';
@@ -1027,13 +1058,14 @@ function updateUI() {
     // Enrich players with parsed server data for sorting
     const enriched = players.map(p => {
         const srv = parseServer(p.server);
-        return { ...p, server_id: srv.id, region: srv.region, mode: srv.mode, _srv: srv };
+        const build = [p.game_build, p.loader_version].filter(Boolean).join(' / ');
+        return { ...p, server_id: srv.id, region: srv.region, mode: srv.mode, build, _srv: srv };
     });
 
     const analytics = buildLiveAnalytics(enriched);
     const sorted = filterLiveRows(enriched, liveFilters).sort((a, b) => {
-        const va = (a[sortCol] || '').toString().toLowerCase();
-        const vb = (b[sortCol] || '').toString().toLowerCase();
+        const va = (sortCol === 'aid' ? (a.agario_uid || a.aid) : a[sortCol] || '').toString().toLowerCase();
+        const vb = (sortCol === 'aid' ? (b.agario_uid || b.aid) : b[sortCol] || '').toString().toLowerCase();
         // Keep original numeric parseInt semantics, no locale sorting change.
         const cmp = (x: string | number,y: string | number): number =>
             x < y ? -1 : x > y ? 1 : 0;
@@ -1063,29 +1095,38 @@ function updateUI() {
             const srv = p._srv;
             const level = parseInt(String(p.agario_level)) || 0;
             const name = p.name || '';
-            const uid = p.aid || '';
+            const uid = p.agario_uid || p.aid || '';
             const ago = p.updated ? timeAgo(p.updated) : '';
             const flagSpan = cc !== 'un'
                 ? `<span class="flag-icon flag-icon-${cc}"></span>`
                 : '🌐';
 
             const skinURL = p.skinURL || p.skin || '';
+            const histHref = p.playerId ? 'history.html?player=' + encodeURIComponent(p.playerId) : '';
+            const histTitle = _lmMonT('site.monitor.viewHistory', 'View player history');
+            const nickHtml = `<span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span>`;
+            const nickCell = histHref ? `<a class="lm-player-link" href="${esc(histHref)}" title="${esc(histTitle)}">${nickHtml}</a>` : nickHtml;
+            const uidSpan = uid ? `<span style="font-size:11px; font-family:monospace; color:#636e72; max-width:120px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:inline-block; vertical-align:middle;" title="${esc(uid)}">${esc(uid)}</span>` : '';
+            const uidCell = uidSpan && histHref ? `<a class="lm-player-link" href="${esc(histHref)}" title="${esc(uid + ' — ' + histTitle)}">${uidSpan}</a>` : uidSpan;
+            const buildText = [p.game_build, p.loader_version].filter(Boolean).join(' / ');
+            const buildTitle = [p.game_build ? 'Game ' + p.game_build : '', p.loader_version ? 'Loader ' + p.loader_version : ''].filter(Boolean).join(' · ');
 
             const modeColors: Record<string,string> = { ffa: '#00b894', 'teams': '#0984e3', 'experimental': '#6c5ce7', 'party': '#e17055', 'battleroyale': '#d63031' };
             const modeColor = modeColors[srv.mode] || '#636e72';
 
             return `<tr>
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
-                <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span><span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span>${renderFeatureBadges(p.features)}</td>
+                <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span>${nickCell}${renderFeatureBadges(p.features)}</td>
                 <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" data-skin-url="' + esc(skinURL) + '" data-skin-nick="' + esc(p.nickname || '') + '">' : '<span class="skin-none">—</span>'}</td>
                 <td>${lmMonTagCell(p)}</td>
                 <td class="name-text">${esc(name)}</td>
-                <td><span style="font-size:11px; font-family:monospace; color:#636e72; max-width:120px; overflow:hidden; text-overflow:ellipsis; display:inline-block;">${esc(uid)}</span></td>
+                <td>${uidCell}</td>
                 <td>${hasServer ? '<a href="https://agar.io/?ip=' + encodeURI(p.server) + '" target="_blank" style="font-size:11px; color:#0984e3; background:#f0f4ff; padding:2px 6px; border-radius:3px; text-decoration:none; font-family:monospace;" title="Click to join server" rel="noopener">' + esc(srv.id) + '</a>' : '<span style="color:#dfe6e9">—</span>'}</td>
                 <td class="server-text">${hasServer ? esc(srv.region) : ''}</td>
                 <td>${hasServer ? '<span style="display:inline-block; background:' + modeColor + '15; color:' + modeColor + '; font-weight:600; padding:2px 8px; border-radius:4px; font-size:11px;">' + esc(srv.mode.toUpperCase()) + '</span>' : ''}</td>
                 <td>${level > 0 ? '<span class="level-badge">⭐ ' + level + '</span>' : ''}</td>
-                <td><button type="button" class="country-cell flag-btn" data-ip="${esc(p.ip || '')}" data-pid="${esc(p.playerId || '')}" data-cc="${cc}" data-hidden="${p.hidecountry ? '1' : ''}" title="${esc(_lmMonT('site.monitor.ipPop.show', 'Show IP and connection details'))}">${flagSpan} <span class="country-code">${cc !== 'un' ? cc : ''}</span></button></td>
+                <td><button type="button" class="country-cell flag-btn" data-ip="${esc(p.ip || '')}" data-pid="${esc(p.playerId || '')}" data-uid="${esc(p.agario_uid || '')}" data-aid="${esc(p.aid || '')}" data-build="${esc(p.game_build || '')}" data-loader="${esc(p.loader_version || '')}" data-cc="${cc}" data-hidden="${p.hidecountry ? '1' : ''}" title="${esc(_lmMonT('site.monitor.ipPop.show', 'Show IP and connection details'))}">${flagSpan} <span class="country-code">${cc !== 'un' ? cc : ''}</span></button></td>
+                <td>${buildText ? '<span class="lm-mon-build" title="' + esc(buildTitle) + '">' + esc(buildText) + '</span>' : '<span style="color:#dfe6e9">—</span>'}</td>
                 <td class="time-ago">${ago}</td>
             </tr>`;
         }).join('');
@@ -1174,12 +1215,23 @@ function renderIpPop(d: PopupContext, info: PopupInfo | null, state: 'loading'|'
         h += ipPopRow(_lmMonT('site.monitor.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(s.last_seen)));
     }
     const p = info && info.player;
-    if (p) {
+    const pidVal = (p && p.player_id) || d.pid;
+    const uidVal = (p && p.agario_uid) || d.uid;
+    const aidVal = (p && p.aid) || d.aid;
+    const buildVal = [d.build, d.loader].filter(Boolean).join(' / ');
+    if (p || pidVal || uidVal || aidVal || buildVal) {
         h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.ipPop.thisPlayer', 'This player')) + '</div>';
-        h += ipPopRow(_lmMonT('site.monitor.ipPop.firstSeen', 'First seen'), esc(ipPopTime(p.first_seen)));
-        h += ipPopRow(_lmMonT('site.monitor.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(p.last_seen)));
-        h += ipPopRow(_lmMonT('site.monitor.ipPop.sessions', 'Sessions'), esc(p.total_sessions || 0));
-        h += ipPopRow(_lmMonT('site.monitor.ipPop.playTime', 'Play time'), esc(ipPopDur(p.total_play_secs)));
+        if (pidVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.playerId', 'Player ID'), '<span class="mono">' + esc(pidVal) + '</span>');
+        if (uidVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.agarUid', 'Agar ID'), '<span class="mono">' + esc(uidVal) + '</span>');
+        if (aidVal && aidVal !== uidVal && aidVal !== pidVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.realmId', 'Realm ID'), '<span class="mono">' + esc(aidVal) + '</span>');
+        if (buildVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.build', 'Build'), '<span class="mono">' + esc(buildVal) + '</span>');
+        if (p) {
+            h += ipPopRow(_lmMonT('site.monitor.ipPop.firstSeen', 'First seen'), esc(ipPopTime(p.first_seen)));
+            h += ipPopRow(_lmMonT('site.monitor.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(p.last_seen)));
+            h += ipPopRow(_lmMonT('site.monitor.ipPop.sessions', 'Sessions'), esc(p.total_sessions || 0));
+            h += ipPopRow(_lmMonT('site.monitor.ipPop.playTime', 'Play time'), esc(ipPopDur(p.total_play_secs)));
+        }
+        if (pidVal) h += '<a class="ip-pop-link" href="history.html?player=' + encodeURIComponent(pidVal) + '">' + esc(_lmMonT('site.monitor.viewHistory', 'View player history')) + ' →</a>';
     }
     const otherIps = ((info && info.player_ips) || []).filter(r => r.ip !== ip);
     if (otherIps.length) {
@@ -1206,8 +1258,11 @@ function placeIpPop(a: PopupAnchor): void {
 }
 function closeIpPop() { if (ipPop) { ipPop.remove(); ipPop = null; ipPopKey = ''; ipPopToken++; } }
 function openIpPop(btn: HTMLElement): void {
-    const d = { ip: btn.dataset.ip || '', pid: btn.dataset.pid || '', sid: btn.dataset.sid || '', cc: ccOf(btn.dataset.cc), hidden: btn.dataset.hidden === '1' };
-    const key = [d.ip, d.pid, d.sid, d.cc].join('|');
+    const d: PopupContext = {
+        ip: btn.dataset.ip || '', pid: btn.dataset.pid || '', sid: btn.dataset.sid || '', cc: ccOf(btn.dataset.cc), hidden: btn.dataset.hidden === '1',
+        uid: btn.dataset.uid || '', aid: btn.dataset.aid || '', build: btn.dataset.build || '', loader: btn.dataset.loader || ''
+    };
+    const key = [d.ip, d.pid, d.sid, d.cc, d.uid, d.aid].join('|');
     if (ipPop && ipPopKey === key) { closeIpPop(); return; }
     closeIpPop();
     const r = btn.getBoundingClientRect();

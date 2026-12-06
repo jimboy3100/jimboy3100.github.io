@@ -404,7 +404,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:58da946b8fca"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:b2cdb4bd1c21"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=e148b0db09f4">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -1180,12 +1180,23 @@
             h += ipPopRow(_lmMonT('site.monitor.history.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(s.last_seen)));
         }
         const p = info && info.player;
-        if (p) {
+        const pidVal = (p && p.player_id) || d.pid;
+        const uidVal = p && p.agario_uid;
+        const aidVal = p && p.aid;
+        if (p || pidVal) {
             h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.history.ipPop.thisPlayer', 'This player')) + '</div>';
-            h += ipPopRow(_lmMonT('site.monitor.history.ipPop.firstSeen', 'First seen'), esc(ipPopTime(p.first_seen)));
-            h += ipPopRow(_lmMonT('site.monitor.history.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(p.last_seen)));
-            h += ipPopRow(_lmMonT('site.monitor.history.ipPop.sessions', 'Sessions'), esc(p.total_sessions || 0));
-            h += ipPopRow(_lmMonT('site.monitor.history.ipPop.playTime', 'Play time'), esc(ipPopDur(p.total_play_secs)));
+            if (pidVal)
+                h += ipPopRow(_lmMonT('site.monitor.history.ipPop.playerId', 'Player ID'), '<span class="mono">' + esc(pidVal) + '</span>');
+            if (uidVal)
+                h += ipPopRow(_lmMonT('site.monitor.history.ipPop.agarUid', 'Agar ID'), '<span class="mono">' + esc(uidVal) + '</span>');
+            if (aidVal && aidVal !== uidVal && aidVal !== pidVal)
+                h += ipPopRow(_lmMonT('site.monitor.history.ipPop.realmId', 'Realm ID'), '<span class="mono">' + esc(aidVal) + '</span>');
+            if (p) {
+                h += ipPopRow(_lmMonT('site.monitor.history.ipPop.firstSeen', 'First seen'), esc(ipPopTime(p.first_seen)));
+                h += ipPopRow(_lmMonT('site.monitor.history.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(p.last_seen)));
+                h += ipPopRow(_lmMonT('site.monitor.history.ipPop.sessions', 'Sessions'), esc(p.total_sessions || 0));
+                h += ipPopRow(_lmMonT('site.monitor.history.ipPop.playTime', 'Play time'), esc(ipPopDur(p.total_play_secs)));
+            }
         }
         const otherIps = ((info && info.player_ips) || []).filter(r => r.ip !== ip);
         if (otherIps.length) {
@@ -2319,6 +2330,13 @@
         const later = new Date(now.getTime() + 3600000);
         control('search-from').value = toLocalISOString(yesterday);
         control('search-to').value = toLocalISOString(later);
+        const initialPlayer = typeof location !== 'undefined' && typeof location.search === 'string'
+            ? (new URLSearchParams(location.search).get('player') || '').trim()
+            : '';
+        if (initialPlayer) {
+            control('search-q').value = initialPlayer;
+            void loadPlayer(initialPlayer);
+        }
     }
     chartControl('lm-chart-metric').addEventListener('change', () => resetHistoryChart(aggregateExport));
     chartControl('lm-chart-version').addEventListener('change', () => renderHistoryChart(aggregateExport));
