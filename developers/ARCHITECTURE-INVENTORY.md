@@ -356,7 +356,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `showSessionStats`: defined here; callers 1: engine/core/world/proto-arena.ts
 - prose, not checked: `core/economy/potions.js`, `boosts.js`, `quests.js`
 - prose, not checked: `core/account/user-settings.js`, `user-info.js`
-- tests: nativeproto.js, claimremind.js, helperowners.js, potionquest.js, reconnect.js, mbdeath.js, probes/deathrecap.js
+- tests: nativeproto.js, claimremind.js, helperowners.js, potionquest.js, probes/lm-events.js, reconnect.js, mbdeath.js, probes/deathrecap.js
 
 ## Keyboard bindings
 

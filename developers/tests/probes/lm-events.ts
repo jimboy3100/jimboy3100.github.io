@@ -58,5 +58,17 @@
       /^<span class="me">1\. <i [^>]*color:#00df00[^>]*>●<\/i> 60%<\/span><span>2\. <i [^>]*color:#df0000[^>]*>●<\/i> 40%<\/span>$/.test(shown));
     info.elTeamsBoard = shown;
   }
+  /* the page's side of the protobuf responses (EV-8): core/ui/match-results.js shows their toasts, dispatches
+   * their DOM events and fills the profile tab's UID field; a uiDocEvent reaches document with its detail (null
+   * phase: the Battle Royale banner hides, as on LM.connect) */
+  need('_lmHooks: core/ui follows uiNotice, uiDocEvent and accountChanged', !!H && H.has('uiNotice') && H.has('uiDocEvent') && H.has('accountChanged'));
+  if (H) {
+    const seen: unknown[] = [];
+    const onPhase = (e: Event): void => { seen.push(e instanceof CustomEvent ? e.detail : 'not a CustomEvent'); };
+    document.addEventListener('battleRoyalePhaseUpdate', onPhase);
+    H.emit('uiDocEvent', { name: 'battleRoyalePhaseUpdate', detail: null });
+    document.removeEventListener('battleRoyalePhaseUpdate', onPhase);
+    need('uiDocEvent: one CustomEvent on document with its detail', seen.length === 1 && seen[0] === null);
+  }
   return { fail, info };
 })()
