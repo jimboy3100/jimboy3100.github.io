@@ -8,17 +8,9 @@ interface LmApNamedMarks extends Array<unknown> { [name: string]: unknown; }
 
 window.autoteammatenicks = [];
 window.targetFood = null;
-/* calcTarget forces some display settings while autoplay runs. Remember the user's
- * values on the first packet and put them back when autoplay is turned off, so they
- * are not lost (and saved) after a J/R toggle. */
-/** @type {Record<string, boolean>} */
-var _apForcedDisplay: Record<string, boolean> = {
-    virMassShots: true, noNames: false, autoHideNames: false, autoHideMass: false,
-    hideMyName: false, hideTeammatesNames: false, showMass: true, hideEnemiesMass: false,
-    autoHideFood: false, autoHideFoodOnZoom: false
-};
-/** @type {Record<string, unknown> | null} */
-var _apSavedDisplay: Record<string, unknown> | null = null;
+/* The display settings autoplay needs (LM_AUTOPLAY_DISPLAY, setting-writer.js) are a session
+ * override that lmSetAutoPlay (lib-guard.js) sets when autoplay starts and clears when it stops:
+ * never saved, the player's values come back (STATE-10). */
 /* Where autoplay measures from: P1's own centre (autoplay drives the main player), filled at the
  * start of each calcTarget (lmPlayerPoint). Not LM.playerX/Y: that is the camera, which with
  * "View on middle of the players" sits between the players. */
@@ -27,13 +19,7 @@ var _apOn = false;
 Object.defineProperty(window, 'autoPlay', {
     configurable: true,
     get: function () { return _apOn; },
-    set: function (v: unknown) {
-        _apOn = !!v;
-        if (!_apOn && _apSavedDisplay && window.legendmod5) {
-            Object.keys(_apSavedDisplay).forEach(function (k) { (window.legendmod5 as Record<string, unknown>)[k] = /** @type {Record<string, unknown>} */ (_apSavedDisplay!)[k]; }); /* checked just above */
-            _apSavedDisplay = null;
-        }
-    }
+    set: function (v: unknown) { _apOn = !!v; }
 });
 /* Cooldown timestamps — replace boolean+setTimeout pattern.
  * A flag is 'ready' when performance.now() >= the timestamp. */
@@ -46,11 +32,6 @@ window.bestDist = 10000;
 
 function calcTarget(): void {
     //legendmod.zoomValue=0.3;
-    if (!_apSavedDisplay) {
-        _apSavedDisplay = {};
-        Object.keys(_apForcedDisplay).forEach(function (k) { /** @type {Record<string, unknown>} */ (_apSavedDisplay!)[k] = (window.legendmod5 as Record<string, unknown>)[k]; }); /* set just above */
-    }
-    Object.keys(_apForcedDisplay).forEach(function (k) { (window.legendmod5 as Record<string, unknown>)[k] = _apForcedDisplay[k]; });
     if (!(typeof lmPlayerPoint === 'function' && lmPlayerPoint(true, false, _apMe))) { _apMe.x = window.legendmod.playerX; _apMe.y = window.legendmod.playerY; }
     let target: LmCell | undefined;
     /** @type {LmApTarget} */

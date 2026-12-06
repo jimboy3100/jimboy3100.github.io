@@ -140,31 +140,16 @@
     }
     function autoplayplaying() {
         $('#nick').val('LM Autoplay'); // i18n-ok: autoplay bot default nick
-        var lm5 = window.legendmod5;
-        if (lm5) {
-            lm5.customSkins = false;
-            lm5.videoSkins = false;
-            lm5.jellyPhisycs = false;
-            lm5.rainbowFood = false;
-            lm5.virusGlow = false;
-            lm5.borderGlow = false;
-            lm5.showBgSectors = false;
-            lm5.showMapBorders = false;
-            lm5.showMiniMapGhostCells = false;
-            lm5.showExtraMiniMapGuides = false;
-            lm5.oppColors = false;
-            lm5.oppRings = false;
-            lm5.virColors = false;
-            lm5.splitRange = false;
-            lm5.virusesRange = false;
-            lm5.teammatesInd = false;
-            lm5.showGhostCells = false;
-            lm5.showChatImages = false;
-            lm5.showChatVideos = false;
-            lm5.chatSounds = false;
-            lm5.autoResp = true;
-        }
-        if (window.defaultmapsettings) window.defaultmapsettings.top5skins = false;
+        /* the launch settings of an autoplay player: a session override of owner 'autoplay'
+         * (setting-writer.js), never saved; lmSetAutoPlay(false) gives the player's values back (STATE-10) */
+        if (typeof lmSettingsOverride === 'function') lmSettingsOverride('autoplay', {
+            customSkins: false, videoSkins: false, jellyPhisycs: false, rainbowFood: false,
+            virusGlow: false, borderGlow: false, showBgSectors: false, showMapBorders: false,
+            showMiniMapGhostCells: false, showExtraMiniMapGuides: false, oppColors: false,
+            oppRings: false, virColors: false, splitRange: false, virusesRange: false,
+            teammatesInd: false, showGhostCells: false, showChatImages: false, showChatVideos: false,
+            chatSounds: false, autoResp: true, top5skins: false
+        });
         $('.btn.btn-play-guest.btn-success.btn-needs-server').click();
     }
     function joinPLAYERonstart() {

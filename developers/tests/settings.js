@@ -606,6 +606,11 @@ S.messageSound = D.messageSound;
     check('a held key the player changed during the override: saved, announced and kept after clear', forcedMf === 3 && S.macroFeeding === 5 && stored().macroFeeding === 5 && J(events) === J([['settingsChange', 'macroFeeding', 5]]) || (console.log('   ' + J(events)), false));
     events.length = 0;
     app.saveSettings(S, 'ogarioSettings');
+    const noLm5 = ['LMexpress/engine/autoplay.js', 'LMexpress/modules/server/auto-join.js'].filter((f) => {
+        const src = _lmReadSource(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+        return /\b(?:legendmod5|lm5|defaultmapsettings)\s*(?:\.[\w$]+|\[[^\]]*\])\s*=(?!=)/.test(src);
+    });
+    check('autoplay.js and auto-join.js write no setting directly (the override layer does)', noLm5.length === 0 || (console.log('   ' + noLm5.join(', ')), false));
 }
 // ── S5 the real setSettings
 const ss = mainAst.span('setSettings', 'profiling');
