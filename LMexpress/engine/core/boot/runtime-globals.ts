@@ -7,7 +7,6 @@ Decoded simplified and modified by MGx, Adam, Jimboy3100, Snez, Volum, Alexander
 This is part of the Legend mod project
 
 */
-window.tempH = 6
 //window.testobjects = {};
 var consoleMsgLM = "[Client] ";
 //var agarTesterArena = "wss://livec-arena-12luq8l.tech.agar.io"
@@ -528,7 +527,6 @@ if (typeof document !== 'undefined' && document && typeof document.addEventListe
     });
 }
 //window.fpsloopsetter=60
-window.renderDelay = 0;
 //window.specificRecordedProtocol = []
 window.chatLimit = 15;
 /* window.LMscore: 0 until the account's stats (agar-identity.js lmIdentitySet owns it, STATE-9b) */

@@ -308,8 +308,6 @@ interface Window {
     /* boot/runtime-globals.js: page constants and switches of the old code */
     chatLimit: number;
     clanTagLc: string;
-    renderDelay: number;
-    tempH: number;
     autoRandomPotion: number;
     changeOnline: (option: number) => void;
     /* boot/runtime-globals.js: the agar.io game modes (#gamemode's HTML) kept while Private lists
