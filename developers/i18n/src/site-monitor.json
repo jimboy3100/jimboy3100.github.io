@@ -1044,7 +1044,7 @@
     "it": ""
   },
   "site.monitor.ipPop.agarUid": {
-    "en": "Agar ID",
+    "en": "UID",
     "el": "",
     "es": "",
     "bg": "",
@@ -1062,7 +1062,7 @@
     "it": ""
   },
   "site.monitor.ipPop.realmId": {
-    "en": "Realm ID",
+    "en": "Agar ID",
     "el": "",
     "es": "",
     "bg": "",

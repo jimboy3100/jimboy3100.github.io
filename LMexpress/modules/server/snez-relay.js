@@ -273,6 +273,8 @@
                 var hideCountry = !!(window.defaultmapsettings && window.defaultmapsettings.hidecountry);
                 var isPlaying = !!(window.ogario && window.ogario.play);
                 var features = readPresenceFeatures();
+                var rawProfileName = typeof window.agarioProfileName === 'string' ? window.agarioProfileName.trim() : '';
+                var aidValue = (rawProfileName && rawProfileName.toLowerCase() !== 'guest' ? rawProfileName : '') || (window.agarioID || null);
                 var coreChanged = force === true || state.nickname !== nick.value ||
                     state.server !== servertemp ||
                     state.tag !== tagHash ||
@@ -280,7 +282,7 @@
                     state.isPlaying != isPlaying ||
                     state.agarioLEVEL !== window.agarioLEVEL ||
                     state.agarioUID !== (window.agarioUID || null) ||
-                    state.AID !== (window.agarioID || null) ||
+                    state.AID !== aidValue ||
                     state.hidecountry !== hideCountry ||
                     state.userfirstname !== first ||
                     state.userlastname !== last ||
@@ -295,7 +297,7 @@
                     state.hidecountry = hideCountry;
                     state.agarioLEVEL = window.agarioLEVEL;
                     state.agarioUID = window.agarioUID || null;
-                    state.AID = window.agarioID || null;
+                    state.AID = aidValue;
                     state.isPlaying = isPlaying;
                     state.userfirstname = first;
                     state.userlastname = last;

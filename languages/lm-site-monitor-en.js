@@ -60,8 +60,8 @@
 "site.monitor.build": "Build",
 "site.monitor.viewHistory": "View player history",
 "site.monitor.ipPop.playerId": "Player ID",
-"site.monitor.ipPop.agarUid": "Agar ID",
-"site.monitor.ipPop.realmId": "Realm ID",
+"site.monitor.ipPop.agarUid": "UID",
+"site.monitor.ipPop.realmId": "Agar ID",
 "site.monitor.ipPop.build": "Build"
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();

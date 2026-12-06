@@ -1335,10 +1335,10 @@
     "en": "Player ID"
   },
   "site.monitor.history.ipPop.agarUid": {
-    "en": "Agar ID"
+    "en": "UID"
   },
   "site.monitor.history.ipPop.realmId": {
-    "en": "Realm ID"
+    "en": "Agar ID"
   },
   "site.monitor.history.durUnder5": {
     "en": "<5 min"

@@ -390,7 +390,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:fe462d9eae74"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:e4e0101080d6"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=e148b0db09f4">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -1873,8 +1873,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         });
         const analytics = buildLiveAnalytics(enriched);
         const sorted = filterLiveRows(enriched, liveFilters).sort((a, b) => {
-            const va = (sortCol === 'aid' ? (a.agario_uid || a.aid) : a[sortCol] || '').toString().toLowerCase();
-            const vb = (sortCol === 'aid' ? (b.agario_uid || b.aid) : b[sortCol] || '').toString().toLowerCase();
+            const va = (a[sortCol] || '').toString().toLowerCase();
+            const vb = (b[sortCol] || '').toString().toLowerCase();
             // Keep original numeric parseInt semantics, no locale sorting change.
             const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
             const comparison = sortCol === 'agario_level' || sortCol === 'updated'
@@ -1901,7 +1901,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 const srv = p._srv;
                 const level = parseInt(String(p.agario_level)) || 0;
                 const name = p.name || '';
-                const uid = p.agario_uid || p.aid || '';
+                const uid = p.aid || '';
                 const ago = p.updated ? timeAgo(p.updated) : '';
                 const flagSpan = cc !== 'un'
                     ? `<span class="flag-icon flag-icon-${cc}"></span>`
@@ -2041,10 +2041,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.ipPop.thisPlayer', 'This player')) + '</div>';
             if (pidVal)
                 h += ipPopRow(_lmMonT('site.monitor.ipPop.playerId', 'Player ID'), '<span class="mono">' + esc(pidVal) + '</span>');
-            if (uidVal)
-                h += ipPopRow(_lmMonT('site.monitor.ipPop.agarUid', 'Agar ID'), '<span class="mono">' + esc(uidVal) + '</span>');
-            if (aidVal && aidVal !== uidVal && aidVal !== pidVal)
-                h += ipPopRow(_lmMonT('site.monitor.ipPop.realmId', 'Realm ID'), '<span class="mono">' + esc(aidVal) + '</span>');
+            if (aidVal)
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.realmId', 'Agar ID'), '<span class="mono">' + esc(aidVal) + '</span>');
+            if (uidVal && uidVal !== aidVal)
+                h += ipPopRow(_lmMonT('site.monitor.ipPop.agarUid', 'UID'), '<span class="mono">' + esc(uidVal) + '</span>');
             if (buildVal)
                 h += ipPopRow(_lmMonT('site.monitor.ipPop.build', 'Build'), '<span class="mono">' + esc(buildVal) + '</span>');
             if (p) {

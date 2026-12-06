@@ -1064,8 +1064,8 @@ function updateUI() {
 
     const analytics = buildLiveAnalytics(enriched);
     const sorted = filterLiveRows(enriched, liveFilters).sort((a, b) => {
-        const va = (sortCol === 'aid' ? (a.agario_uid || a.aid) : a[sortCol] || '').toString().toLowerCase();
-        const vb = (sortCol === 'aid' ? (b.agario_uid || b.aid) : b[sortCol] || '').toString().toLowerCase();
+        const va = (a[sortCol] || '').toString().toLowerCase();
+        const vb = (b[sortCol] || '').toString().toLowerCase();
         // Keep original numeric parseInt semantics, no locale sorting change.
         const cmp = (x: string | number,y: string | number): number =>
             x < y ? -1 : x > y ? 1 : 0;
@@ -1095,7 +1095,7 @@ function updateUI() {
             const srv = p._srv;
             const level = parseInt(String(p.agario_level)) || 0;
             const name = p.name || '';
-            const uid = p.agario_uid || p.aid || '';
+            const uid = p.aid || '';
             const ago = p.updated ? timeAgo(p.updated) : '';
             const flagSpan = cc !== 'un'
                 ? `<span class="flag-icon flag-icon-${cc}"></span>`
@@ -1222,8 +1222,8 @@ function renderIpPop(d: PopupContext, info: PopupInfo | null, state: 'loading'|'
     if (p || pidVal || uidVal || aidVal || buildVal) {
         h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.ipPop.thisPlayer', 'This player')) + '</div>';
         if (pidVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.playerId', 'Player ID'), '<span class="mono">' + esc(pidVal) + '</span>');
-        if (uidVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.agarUid', 'Agar ID'), '<span class="mono">' + esc(uidVal) + '</span>');
-        if (aidVal && aidVal !== uidVal && aidVal !== pidVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.realmId', 'Realm ID'), '<span class="mono">' + esc(aidVal) + '</span>');
+        if (aidVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.realmId', 'Agar ID'), '<span class="mono">' + esc(aidVal) + '</span>');
+        if (uidVal && uidVal !== aidVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.agarUid', 'UID'), '<span class="mono">' + esc(uidVal) + '</span>');
         if (buildVal) h += ipPopRow(_lmMonT('site.monitor.ipPop.build', 'Build'), '<span class="mono">' + esc(buildVal) + '</span>');
         if (p) {
             h += ipPopRow(_lmMonT('site.monitor.ipPop.firstSeen', 'First seen'), esc(ipPopTime(p.first_seen)));

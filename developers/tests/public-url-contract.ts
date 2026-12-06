@@ -757,8 +757,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
             return { ...p, server_id: s.id, region: s.region, mode: s.mode, build };
         });
         const value = (p: Record<string, unknown>): string | number => {
-            const raw = col === 'aid' ? (p.agario_uid || p.aid) : p[col];
-            const text = String(raw || '').toLowerCase();
+            const text = String(p[col] || '').toLowerCase();
             return col === 'agario_level' || col === 'updated' ? parseInt(text) || 0 : text;
         };
         return enriched.sort((a, b) => {
@@ -795,7 +794,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert(body.includes('class="lm-mon-feat lm-mon-feat-fm" title="Full Map"') &&
         body.includes('class="lm-mon-feat lm-mon-feat-bot" title="Bots"') &&
         body.includes('class="lm-mon-feat lm-mon-feat-mb" title="Multibox"'), 'discrete feature badges rendered');
-    assert(body.includes('href="history.html?player=pid') && body.includes('3.7091') && body.includes('uid1'), 'history links, builds, and agario_uid fallback rendered');
+    assert(body.includes('href="history.html?player=pid') && body.includes('3.7091') && body.includes('aid1'), 'history links, builds, and aid rendered');
     assert(t.box.el('lm-live-feat-totals').innerHTML.includes('Full Map:') &&
         t.box.el('lm-live-feat-totals').innerHTML.includes('Bots:') &&
         t.box.el('lm-live-feat-totals').innerHTML.includes('Multibox:'), 'live feature totals rendered');

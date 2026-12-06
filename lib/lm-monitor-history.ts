@@ -258,8 +258,8 @@ function renderIpPop(d:PopupContext,info:PopupInfo|null,state:'loading'|'done'):
     if (p || pidVal) {
         h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.history.ipPop.thisPlayer', 'This player')) + '</div>';
         if (pidVal) h += ipPopRow(_lmMonT('site.monitor.history.ipPop.playerId', 'Player ID'), '<span class="mono">' + esc(pidVal) + '</span>');
-        if (uidVal) h += ipPopRow(_lmMonT('site.monitor.history.ipPop.agarUid', 'Agar ID'), '<span class="mono">' + esc(uidVal) + '</span>');
-        if (aidVal && aidVal !== uidVal && aidVal !== pidVal) h += ipPopRow(_lmMonT('site.monitor.history.ipPop.realmId', 'Realm ID'), '<span class="mono">' + esc(aidVal) + '</span>');
+        if (aidVal) h += ipPopRow(_lmMonT('site.monitor.history.ipPop.realmId', 'Agar ID'), '<span class="mono">' + esc(aidVal) + '</span>');
+        if (uidVal && uidVal !== aidVal) h += ipPopRow(_lmMonT('site.monitor.history.ipPop.agarUid', 'UID'), '<span class="mono">' + esc(uidVal) + '</span>');
         if (p) {
             h += ipPopRow(_lmMonT('site.monitor.history.ipPop.firstSeen', 'First seen'), esc(ipPopTime(p.first_seen)));
             h += ipPopRow(_lmMonT('site.monitor.history.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(p.last_seen)));
@@ -1228,7 +1228,7 @@ function renderResultsPage() {
             const globalIdx = start + idx + 1;
             const cc = ccOf(p.country);
             const name = p.first_name ? [p.first_name, p.last_name].filter(Boolean).join(' ') : '';
-            const uid = p.aid || p.agario_uid || '';
+            const uid = p.aid || '';
             const playTimeSecs = p.total_play_secs || 0;
             const totalSessions = p.total_sessions || 0;
             return `<tr class="clickable" data-pid="${esc(p.player_id)}">
@@ -1323,7 +1323,7 @@ async function loadPlayer(playerId:string):Promise<void> {
         const playSessions=rawSessions==null?[]:decodeRows(rawSessions,decodeSession);
         const name = [p.first_name, p.last_name].filter(Boolean).join(' ');
 
-        const uid = p.agario_uid || p.aid || '';
+        const uid = p.aid || '';
         detailHeader.innerHTML = `
             <h2>${esc(p.first_nickname || '—')} ${name ? '— <span>' + esc(name) + '</span>' : ''}</h2>
             <div class="detail-meta">
