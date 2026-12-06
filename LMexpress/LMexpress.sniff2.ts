@@ -1,7 +1,7 @@
 /* LMexpress.sniff2.js — Thin loader for User Scripts, animated skins, and HUD fixes.
  *
  * Keeps public URL compatibility for play.html, userscripts, and extensions.
- * Code now lives in:
+ * Code now lives in (after LMexpress/modules/utils/_namespace.js):
  *   - LMexpress/modules/skins/animated-skins.js
  *   - LMexpress/modules/userscripts/userscripts.js
  *   - LMexpress/modules/ui/hud-fixes.js
@@ -9,7 +9,10 @@
 (function () {
     'use strict';
 
+    /* utils/_namespace.js first, as in play.html and legend.sniff2.js: userscripts.js writes its slot
+     * globals through window.lmWinSet while it loads */
     var MODULES: [string, LmLoadFlag][] = [
+        ['utils/_namespace.js',        '_lmNamespaceLoaded'],
         ['skins/animated-skins.js',    '_lmAnimatedSkinsLoaded'],
         ['userscripts/userscripts.js', '_lmUserscriptsLoaded'],
         ['ui/hud-fixes.js',            '_lmHudFixesLoaded']

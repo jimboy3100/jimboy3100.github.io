@@ -48,6 +48,26 @@ for (const [ldr, list] of Object.entries(loaders)) {
         }
     }
 }
+/* the one dynamic page-global access (window.lmWinGet / lmWinSet, WF-5a): every loader, the thin public
+ * ones and play.html too, loads utils/_namespace.js before each module that calls it */
+const winLoaders = Object.assign({}, loaders, {
+    'LMexpress.sniff.js': [...rd('LMexpress/LMexpress.sniff.js').matchAll(/\['([a-z0-9/_-]+\.js)',/g)].map(m => m[1]),
+    'LMexpress.sniff2.js': [...rd('LMexpress/LMexpress.sniff2.js').matchAll(/\['([a-z0-9/_-]+\.js)',/g)].map(m => m[1]),
+    'LMexpress.sniff3.js': [...rd('LMexpress/LMexpress.sniff3.js').matchAll(/\['([a-z0-9/_-]+\.js)',/g)].map(m => m[1]),
+    'play.html': [...rd('play.html').replace(/<!--[\s\S]*?-->/g, '').matchAll(/LMexpress\/modules\/([a-z0-9/_-]+\.js)/g)].map(m => m[1])
+});
+const winUsers = [];
+for (const [ldr, list] of Object.entries(winLoaders)) {
+    const ns = list.indexOf('utils/_namespace.js');
+    for (const mod of list) {
+        if (mod === 'utils/_namespace.js' || !/\blmWin(?:Get|Set)\s*\(/.test(fs.readFileSync(path.join(M, mod), 'utf8')))
+            continue;
+        winUsers.push(ldr + ' ' + mod);
+        if (!(ns >= 0 && ns < list.indexOf(mod)))
+            check(ldr + ': utils/_namespace.js loads before ' + mod + ' (window.lmWinGet / lmWinSet)', false);
+    }
+}
+check('lmWinGet / lmWinSet: _namespace.js loads first wherever a module list takes them (' + winUsers.length + ' loads)', winUsers.some(u => u === 'LMexpress.sniff2.js userscripts/userscripts.js') && winUsers.some(u => u === 'play.html userscripts/userscripts.js'));
 function page() {
     const el = () => ({ style: {}, classList: { add() { }, remove() { }, contains() { return false; } }, appendChild() { }, setAttribute() { }, addEventListener() { }, querySelector() { return null; }, querySelectorAll() { return []; } });
     const jq = Object.assign(function () {
