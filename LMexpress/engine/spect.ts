@@ -1456,7 +1456,7 @@ class Spect {
                 this._lmSpawn('hello')
             } else {
                 this._lmPendLogin("facebook")
-                master.facebookLogin()
+                master.facebookLogin("multibox")
                 console.log('[SPECT] Login Tokens - Main: Google, Multi: Facebook')
             }
             //this.handleSendNick()

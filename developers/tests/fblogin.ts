@@ -6,7 +6,8 @@
  *   2. before the SDK is ready a click says "still loading"; "blocked" only once its script failed;
  *   3. a cancelled popup keeps the previous loginIntent / context, the login buttons visible;
  *   4. getLoginStatus not connected at load (third-party cookies blocked): the login buttons again;
- *   5. the token refresh follows expiresIn; a failed refresh keeps the token and shows one toast.
+ *   5. the token refresh follows expiresIn; a failed refresh keeps the token and shows one toast;
+ *   6. the main Facebook button while a multibox unit waits logs in the main player.
  * node developers/tests/fblogin.js */
 import fs = require('fs');
 import path = require('path');
@@ -286,6 +287,33 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     if (click) click();
     check('    ... no further refresh or toast afterwards; the toast\'s click opens the Facebook popup (inside that click)', p.toasts.length === toasts0 + 1 && p.fb.statuses.length === 2 && p.fb.logins.length === logins0 + 1,
         JSON.stringify({ toasts: p.toasts.length - toasts0, statuses: p.fb.statuses.length, logins: p.fb.logins.length - logins0 }));
+}
+
+/* 6. Multibox: while a unit waits for its login (window.MultiPending, up to 60 s), the main Facebook button
+ * logs in the MAIN player; the unit's Facebook wait is let go with a short notice. Only the unit's own flow
+ * (master.facebookLogin("multibox"), spect.js) logs a unit in. */
+{
+    interface Req { unit: unknown; id: number; provider: string }
+    const p = page({ fb: 'before' });
+    const done: Req[] = [], cancelled: Req[] = [];
+    const unit = { name: 'P2' };
+    Object.assign(p.s, {
+        MultiPending: unit,
+        lmMbLoginReq: (provider: string): Req | null => (p.s.MultiPending ? { unit: p.s.MultiPending, id: 1, provider } : null),
+        lmMbLoginDone: (r: Req | null): boolean => { if (r) done.push(r); return !!r; },
+        lmMbLoginCancelled: (r: Req | null): boolean => { if (!r || r.provider !== 'facebook' || p.s.MultiPending !== r.unit) return false; cancelled.push(r); p.s.MultiPending = null; return true; }
+    });
+    call(p, 'facebookLogin');
+    nth(p.fb.logins, 0, 'FB.login').cb(ok('main-tok'));
+    const mm = p.s.master;
+    check('6. the main Facebook button while a unit waits: the MAIN player logs in, the unit gets nothing, its wait let go with a notice',
+        p.m().accessToken === 'main-tok' && p.m().context === 'facebook' && isRecord(mm) && !mm.accessTokenFB && !done.length && cancelled.length === 1 &&
+        p.toasts.filter((t) => /fbUnitCancelled/.test(t.msg)).length === 1, JSON.stringify({ token: p.m().accessToken, done: done.length, cancelled: cancelled.length, toasts: p.toasts }));
+    p.s.MultiPending = unit;
+    if (isRecord(mm) && typeof mm.facebookLogin === 'function') Reflect.apply(mm.facebookLogin, mm, ['multibox']);
+    nth(p.fb.logins, 1, 'FB.login').cb(ok('unit-tok'));
+    check('    ... the unit\'s own flow (master.facebookLogin("multibox")): its token goes to the unit, the main player keeps its login',
+        p.m().accessToken === 'main-tok' && isRecord(mm) && mm.accessTokenFB === 'unit-tok' && done.length === 1, JSON.stringify({ token: p.m().accessToken, done: done.length }));
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');

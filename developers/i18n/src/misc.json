@@ -2608,5 +2608,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "misc.login.fbUnitCancelled": {
+    "en": "The multibox login was cancelled: the Facebook button logs in the main player.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

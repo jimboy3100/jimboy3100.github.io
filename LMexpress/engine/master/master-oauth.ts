@@ -65,12 +65,15 @@
         }
     }
 
-    /** @param {unknown} [_nbToClear] not used @returns {boolean} */
-    function clear(_nbToClear?: unknown): boolean {
+    /** @param {unknown} [forUnit] "multibox": the waiting unit's own login (spect.js getTheOppositeSocialToken) @returns {boolean} */
+    function clear(forUnit?: unknown): boolean {
         if (self.FB && typeof self.FB.login === "function") {
-            /* A multibox login (window.MultiPending) must not change the main
-             * account's saved provider. */
-            var forMulti = !!window.MultiPending;
+            /* A multibox login (the unit's own flow while it waits, window.MultiPending) must not change the
+             * main account's saved provider. The Facebook button is always the main player's: a unit that
+             * waited for a Facebook popup is let go (it plays as guest) with a short notice. */
+            var forMulti = forUnit === "multibox" && !!window.MultiPending, tq: LmToastr | undefined = window.toastr;
+            if (!forMulti && typeof window.lmMbLoginReq === "function" && typeof window.lmMbLoginCancelled === "function" &&
+                window.lmMbLoginCancelled(window.lmMbLoginReq("facebook")) && tq) tq.info(_lmMT("misc.login.fbUnitCancelled", "The multibox login was cancelled: the Facebook button logs in the main player."));
             /* the unit, request and provider this popup is for, taken now (spect.js lmMbLoginReq):
              * its answer or cancel acts only for them, never for a unit that waits later */
             var req = forMulti && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("facebook") : null;

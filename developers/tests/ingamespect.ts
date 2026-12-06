@@ -4285,7 +4285,7 @@ async function sec26() {
      * for the main player stays the main player's when a unit starts waiting before it answers */
     const fnOf = (head: string): string | null => { const i = msrc.indexOf(head); if (i < 0) return null; let d = 0;
         for (let k = msrc.indexOf('{', i); k < msrc.length; k++) { if (msrc[k] === '{') d++; else if (msrc[k] === '}' && !--d) return msrc.slice(i, k + 1); } return null; };
-    const fbSrc = [fnOf('    function clear(_nbToClear) {') || fnOf('    function clear(nbToClear) {'), fnOf('    function init(response, forMulti, req) {')];
+    const fbSrc = [fnOf('    function clear(forUnit) {') || fnOf('    function clear(_nbToClear) {'), fnOf('    function init(response, forMulti, req) {')];
     if (!fbSrc[0] || !fbSrc[1]) { check('26g. ogario.v4.master.js clear / init (Facebook) found', false); return; }
     const fq: { cbs: Array<(r: unknown) => void>; logins: unknown[]; done: Array<{ unit: unknown; provider: string }>; cancels: Array<{ unit: unknown }> } = { cbs: [], logins: [], done: [], cancels: [] };
     const fwin: { MultiPending: unknown; lmMbLoginReq: (p: string) => { unit: unknown; provider: string } | null; lmMbLoginDone: (r: { unit: unknown; provider: string } | null) => boolean; lmMbLoginCancelled: (r: { unit: unknown } | null) => boolean } = { MultiPending: null, lmMbLoginReq: (p: string) => (fwin.MultiPending ? { unit: fwin.MultiPending, provider: p } : null),
@@ -4294,7 +4294,7 @@ async function sec26() {
     const fopt = { loginIntent: '0', context: 'google', userInfo: {} };
     const fmaster: { accessTokenFB?: string; doLoginWithFB(t: string): void } = { doLoginWithFB(t: string) { fq.logins.push(t); } };
     const fbClick = new Function('self', 'window', 'options', 'master', '$', 'toastr', '_lmMT', '_lmMTag', 'doFB', 'console', 'alert',
-        'var f = 0;\n' + fbSrc.join('\n') + '\nreturn clear;')(fself, fwin, fopt, fmaster, gq, { info() { }, warning() { } }, (_k: unknown, d: unknown) => d, () => '', () => { }, { log() { }, warn() { }, error() { } }, () => { }) as () => void;
+        'var f = 0;\n' + fbSrc.join('\n') + '\nreturn clear;')(fself, fwin, fopt, fmaster, gq, { info() { }, warning() { } }, (_k: unknown, d: unknown) => d, () => '', () => { }, { log() { }, warn() { }, error() { } }, () => { }) as (forUnit?: string) => void;
     const ans = (t: string) => ({ status: 'connected', authResponse: { accessToken: t } });
     const U1 = { name: 'U1' }, U2 = { name: 'U2' };
     fbClick(); /* the main player's own Facebook click */
@@ -4302,15 +4302,21 @@ async function sec26() {
     fq.cbs[0](ans('main-fb'));
     check('26g. MB-03: a popup opened for the main player answers while a unit waits: the main player logs in, the unit gets nothing',
         fq.logins.join() === 'main-fb' && fq.done.length === 0 && fmaster.accessTokenFB === undefined && fwin.MultiPending === U1);
-    fbClick(); /* opened for U1 */
+    fbClick('multibox'); /* opened for U1 (its own flow, spect.js getTheOppositeSocialToken) */
     fwin.MultiPending = U2; /* U1's wait ended, U2 waits now */
     fq.cbs[1](ans('alt-fb'));
     check('    ... MB-01: a popup opened for U1 answers while U2 waits: handed back with U1\'s request (not given to U2), kept for multibox, the main player not logged in',
         fq.done.length === 1 && fq.done[0].unit === U1 && fq.done[0].provider === 'facebook' && fq.logins.join() === 'main-fb' && fmaster.accessTokenFB === 'alt-fb' && fopt.context === 'facebook');
-    fwin.MultiPending = U1; fbClick();
+    fwin.MultiPending = U1; fbClick('multibox');
     fwin.MultiPending = U2;
     fq.cbs[2](null); fq.cbs[2]({ status: 'unknown' });
     check('    ... MB-02: U1\'s popup cancelled while U2 waits: both cancels carry U1\'s request', fq.cancels.length === 2 && fq.cancels.every((r) => r.unit === U1));
+    fwin.MultiPending = U1;
+    fbClick(); /* AUTH-FB-LOGIN: the main Facebook button while U1 waits */
+    fq.cbs[3](ans('main-fb2'));
+    check('    ... the main Facebook button while a unit waits: the main player\'s popup and login, the unit\'s wait let go, it gets nothing',
+        fq.logins.join() === 'main-fb,main-fb2' && fq.done.length === 1 && fq.cancels.length === 3 && fq.cancels[2].unit === U1, JSON.stringify({ logins: fq.logins, done: fq.done.length, cancels: fq.cancels.length }));
+    fwin.MultiPending = null;
 }
 
 /* 26h. a unit's connection lifecycle (real spect.js): no unit in an Expanding Land private room (its

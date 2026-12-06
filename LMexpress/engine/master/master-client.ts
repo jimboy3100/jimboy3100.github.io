@@ -1272,8 +1272,9 @@
                 self.history.replaceState({}, self.document.title, name);
             }
         },
-        facebookLogin() {
-            self.facebookLogin();
+        /* forUnit "multibox": a waiting multibox unit's own login (spect.js); the menu button passes nothing */
+        facebookLogin(forUnit?: "multibox") {
+            self.facebookLogin(forUnit);
         },
         /* expiresIn: the token's lifetime in seconds (Facebook's authResponse.expiresIn), when known */
         doLoginWithFB(session: string, expiresIn?: number) {

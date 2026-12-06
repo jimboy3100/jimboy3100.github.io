@@ -525,7 +525,7 @@ interface LmMaster {
     checkHash(): void;
     checkPartyHash(): '' | boolean;
     replaceHistoryState(name: string): void;
-    facebookLogin(): void;
+    facebookLogin(forUnit?: "multibox"): void;
     doLoginWithFB(token: string, expiresIn?: number): void;
     _lmFbScheduleRefresh(expiresIn?: number): void;
     _lmFbRenewFailed(): void;
@@ -841,9 +841,11 @@ interface Window {
     _lmAuthGen?: number;
     getStorage: () => void;
     updateStorage: () => void;
-    /* the login popup (master-oauth.js clear) once the Facebook SDK is there, else the blocked notice */
-    facebookLogin: () => boolean | void;
-    facebookRelogin: (_nbToClear?: unknown) => boolean;
+    /* the login popup (master-oauth.js clear) once the Facebook SDK is ready, else the "loading" / "blocked"
+     * notice; facebookRelogin exists only once it is ready (spect.js checks that). forUnit "multibox": a
+     * waiting multibox unit's own login, anything else is the main player's */
+    facebookLogin: (forUnit?: unknown) => boolean | void;
+    facebookRelogin: (forUnit?: unknown) => boolean;
     fbAsyncInit: () => void;
     gapiAsyncInit: () => void;
     _lmGisReset?: () => void;

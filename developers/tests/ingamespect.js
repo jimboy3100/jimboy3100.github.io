@@ -4512,7 +4512,7 @@ async function sec26() {
         }
         return null;
     };
-    const fbSrc = [fnOf('    function clear(_nbToClear) {') || fnOf('    function clear(nbToClear) {'), fnOf('    function init(response, forMulti, req) {')];
+    const fbSrc = [fnOf('    function clear(forUnit) {') || fnOf('    function clear(_nbToClear) {'), fnOf('    function init(response, forMulti, req) {')];
     if (!fbSrc[0] || !fbSrc[1]) {
         check('26g. ogario.v4.master.js clear / init (Facebook) found', false);
         return;
@@ -4532,16 +4532,21 @@ async function sec26() {
     fwin.MultiPending = U1; /* a unit starts waiting before it answers */
     fq.cbs[0](ans('main-fb'));
     check('26g. MB-03: a popup opened for the main player answers while a unit waits: the main player logs in, the unit gets nothing', fq.logins.join() === 'main-fb' && fq.done.length === 0 && fmaster.accessTokenFB === undefined && fwin.MultiPending === U1);
-    fbClick(); /* opened for U1 */
+    fbClick('multibox'); /* opened for U1 (its own flow, spect.js getTheOppositeSocialToken) */
     fwin.MultiPending = U2; /* U1's wait ended, U2 waits now */
     fq.cbs[1](ans('alt-fb'));
     check('    ... MB-01: a popup opened for U1 answers while U2 waits: handed back with U1\'s request (not given to U2), kept for multibox, the main player not logged in', fq.done.length === 1 && fq.done[0].unit === U1 && fq.done[0].provider === 'facebook' && fq.logins.join() === 'main-fb' && fmaster.accessTokenFB === 'alt-fb' && fopt.context === 'facebook');
     fwin.MultiPending = U1;
-    fbClick();
+    fbClick('multibox');
     fwin.MultiPending = U2;
     fq.cbs[2](null);
     fq.cbs[2]({ status: 'unknown' });
     check('    ... MB-02: U1\'s popup cancelled while U2 waits: both cancels carry U1\'s request', fq.cancels.length === 2 && fq.cancels.every((r) => r.unit === U1));
+    fwin.MultiPending = U1;
+    fbClick(); /* AUTH-FB-LOGIN: the main Facebook button while U1 waits */
+    fq.cbs[3](ans('main-fb2'));
+    check('    ... the main Facebook button while a unit waits: the main player\'s popup and login, the unit\'s wait let go, it gets nothing', fq.logins.join() === 'main-fb,main-fb2' && fq.done.length === 1 && fq.cancels.length === 3 && fq.cancels[2].unit === U1, JSON.stringify({ logins: fq.logins, done: fq.done.length, cancels: fq.cancels.length }));
+    fwin.MultiPending = null;
 }
 /* 26h. a unit's connection lifecycle (real spect.js): no unit in an Expanding Land private room (its
  * URL is the main connection's single-use ticket) or a replay, also not by a reconnect; a unit that
