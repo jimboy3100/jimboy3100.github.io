@@ -939,6 +939,10 @@ async function selfCheck() {
         ok(pState({}) === null && JSON.stringify(pState({ clientProfiler: { isEnabled: () => true, netOn: false } })) === '{"hud":true,"net":false}', 'PROF_EXPR reads clientProfiler.isEnabled() and netOn');
         const em = cl.envMeta({ pixiVersion: '8.23.0', pixiRenderer: 'webgl', cores: 8, memoryGB: 0 });
         ok(JSON.stringify(em) === '{"pixi":{"version":"8.23.0","renderer":"webgl"},"cpu":{"cores":8,"memoryGB":null}}' && cl.envMeta(null).pixi.version === null, 'envMeta: PixiJS version and renderer, CPU threads and memory');
+        const envOf = (w) => cl.envMeta(JSON.parse(String(new Function('window', 'PIXI', 'drawRender', 'navigator', 'return ' + cl.ENV_EXPR)(w, w.PIXI, w.drawRender, w.navigator))));
+        ok(JSON.stringify(envOf({ PIXI: { VERSION: '8.23.0' }, drawRender: { _lmPixi: { renderer: { name: 'webgl' } } }, navigator: { hardwareConcurrency: 4, deviceMemory: 8 } })) === '{"pixi":{"version":"8.23.0","renderer":"webgl"},"cpu":{"cores":4,"memoryGB":8}}' &&
+            JSON.stringify(envOf({ navigator: {} })) === '{"pixi":{"version":null,"renderer":null},"cpu":{"cores":null,"memoryGB":null}}', 'ENV_EXPR reads PIXI.VERSION, the PixiJS renderer name and navigator (missing: null)');
+        ok(cl.MEASURE_LABELS.toLowerCase() === MEASURE_LABELS.toLowerCase() + '.', 'bench.js and lib/bench-client.js label the numbers the same way');
         ok(cl.displayText({ refreshHz: 144, vsync: true }) === '144 Hz (declared)' && /unknown \(headless, unthrottled\)/.test(cl.displayText({ vsync: false })) && /virtual vsync/.test(cl.displayText({ refreshHz: null, vsync: true })), 'display line: declared rate or unknown');
         const runMeta = { label: 'l', repo: 'r', head: 'h', version: B.VERSION, backend: 'pixi', query: null, browser: '150', gpu: 'G', canvas: '1x1', dpr: 1, scale: 1, warm: 1, measure: 1, repeat: 1, vsync: false, compare: null, setup: null, errors: [],
             date: '', calibrationMs: 1, calibrationGpuMs: 1, calibrationBeforeMs: 1, calibrationAfterMs: 1, adapter: null, settings: null, aa: null, refreshHz: null, pixi: em.pixi, cpu: em.cpu, profiler: { hud: true, net: false } };
