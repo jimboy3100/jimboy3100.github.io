@@ -1041,6 +1041,8 @@ message userRewards{
 /* without protobuf only the error above is logged: root and AwesomeMessage stay undefined */
 var root = typeof protobuf !== "undefined" ? protobuf.parse(proto, { keepCase: true }).root : undefined;
 var AwesomeMessage = root ? root.lookupType("Data") : undefined;
+/* the one parse of the schema: native-proto.js takes its message types from it */
+window._lmProtoRoot = root;
 //var buffer = AwesomeMessage.encode(message).finish();
 //console.log(`buffer `,buffer);
 /** @param {Uint8Array} data */

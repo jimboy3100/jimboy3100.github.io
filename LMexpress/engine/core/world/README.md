@@ -64,9 +64,18 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `this._lmUiNotice`, and the raw 102 login sends the agar.io UID or the Expanding Land fallback UID as
   `accountChanged`. Left in it: two box reads, `#clantag` (once per chat line, opcode 99) and `#server-token`
   (the Expanding Land capability reply).
-- `native-proto.js`: the agar.io protobuf envelope decoders (`decodeMobileData`, `decodeCompressedMobileData`,
-  `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,
-  `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.
+- `byte-reader.js` (DEP-DECODE): `LmByteReader`, a `Uint8Array` over a packet's bytes with the readers the
+  parsers call (`readUInt8`, `readUInt16LE`, `readUInt32LE`, `readInt32LE`, `readDoubleLE`, `writeUInt8`), every
+  read through a `DataView` (a `RangeError` past the end); `decompressMessage` returns one and the opcode 16
+  updates of `_lmOp16` and spect.js wrap their bytes in one (no copy). It replaced `utils/buffer.js` on
+  play.html (the file stays served; `LMexpress/LMexpress.html` still loads it). Loaded right before native-proto.js.
+- `native-proto.js`: the agar.io protobuf message types (`mesega`, the compressed request decoder
+  `decodeCompressedMobileData`) taken from the one schema parse of `LMexpress/proto.decoder.js`
+  (`window._lmProtoRoot`; its `window.decodeMobileData` is the one envelope decoder), the pending opcode-130
+  league requests, `encodeProtoVarint`, the native ping (`ReqPing`, `lmNativePongRtt`) and `LmPbNode`
+  (`window._lmPbNode`), the opcode 102 message reader with the strict uint32 varint (`readU32Varint`: at
+  most 5 bytes, the 5th at most 15) that the envelope walk of `_lmOp102Raw` shares; loaded with the early
+  core scripts, right after `../agar-config/agar-actions.js` and `byte-reader.js`.
 - `world-cell-updates.js`: world updates of every protocol family, Rotate Map flip, death detection, `LM.init`.
   Slices in load order (#80 C1): `world-cell-updates.js` (Rotate Map `translateX/Y`, waves),
   `private-world-updates.js` (Garix / Sigmally), `cell-identity-scan.js`, `agar-world-updates.js`

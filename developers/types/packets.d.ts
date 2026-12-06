@@ -404,6 +404,26 @@ interface Window {
     _lmCore_proto_arena?: boolean; /* engine/core/world/proto-arena.js */
     /* the loaded flag of engine/core/protocols/opcode-readers.js (ARCH-A13) */
     _lmCore_opcode_readers?: boolean;
+    /* engine/core/world/native-proto.js: the opcode 102 message reader (a class: packet-dispatcher.js calls it with new) */
+    _lmPbNode: new (view: DataView, offset: number) => LmPbNode;
+}
+/* native-proto.js LmPbNode (window._lmPbNode, packet-dispatcher.js): a protobuf varint reader over a
+ * DataView from offset (moved on by each read); readU32Varint is the strict uint32 varint (at most 5
+ * bytes, the 5th at most 15; -1 for a longer, larger or cut one before end), readUint32 throws a
+ * RangeError where it gives -1 */
+interface LmPbNode {
+    view: DataView;
+    offset: number;
+    contentType: number;
+    uncompressedSize: number;
+    setContentType(): void;
+    setUncompressedSize(): void;
+    compareBytesGt(bytes1: number, bytes2: number): boolean;
+    skipByte(): void;
+    readByte(): number;
+    readU32Varint(end: number): number;
+    readUint32(): number;
+    readFlag(): number;
 }
 /* String.prototype.replace turns a replacement that is not a function into text (ToString): the
  * dispatcher fills '{0}' of a translation with a number of minutes */

@@ -1043,6 +1043,8 @@ message userRewards{
 /* without protobuf only the error above is logged: root and AwesomeMessage stay undefined */
 var root: ReturnType<typeof protobuf.parse>["root"] | undefined = typeof protobuf !== "undefined" ? protobuf.parse(proto, { keepCase: true }).root : undefined;
 var AwesomeMessage: LmProtobufType<LmProtoEnvelope> | undefined = root ? root.lookupType("Data") : undefined;
+/* the one parse of the schema: native-proto.js takes its message types from it */
+window._lmProtoRoot = root;
 
 
   //var buffer = AwesomeMessage.encode(message).finish();

@@ -61,12 +61,12 @@ All tags are parser-blocking classic scripts, in this order:
    few early modules, `LMexpress/i18n.js`, `LMexpress/proto.decoder.js`.
 3. Master: `engine/ogario.v4.master.regionobj.js`, `engine/master/master-config.js`, `master-client.js`,
    `master-oauth.js`, `engine/ogario.v4.master.js`.
-4. Emoji and animation vendors, `utils/buffer.js`, `modules/boot/launch-params.js`, `engine/quadtree.js`,
+4. Emoji and animation vendors, `modules/boot/launch-params.js`, `engine/quadtree.js`,
    `engine/wasm_quadtree.js`, `engine/skinregistry.js`, `engine/skinresolver.js`.
 5. Engine core: `boot/lib-guard.js`, `multibox/mb-players.js`, `stats/`, `rooms/`, `multibox/mb-ghosts.js`,
    the reconciliation family `mb-feed-match.js` .. `mb-food-dedup.js` (see the multibox README),
    `mb-camera-hud.js`, `agar-config/agar-identity.js`, `agar-auth.js`,
-   `boot/runtime-globals.js`, `agar-config/agar-actions.js`, `world/native-proto.js`, `app/xp-panel.js`,
+   `boot/runtime-globals.js`, `agar-config/agar-actions.js`, `world/byte-reader.js`, `world/native-proto.js`, `app/xp-panel.js`,
    `app/video-skins.js`, `agar-config/config-*.js` (index, values, catalog, evaluators, party, challenges,
    products, events, economy), `settings/theme-presets.js`, `world/el-teams.js`,
    `map-settings.js`, `render-backend-pref.js`, `settings-theme.js`, `app/*` (theme-controls, theme-apply, helpers, core, menu, skins, ppv7, chat-upload),

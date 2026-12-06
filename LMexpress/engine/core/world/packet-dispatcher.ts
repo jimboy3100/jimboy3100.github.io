@@ -1291,58 +1291,43 @@
              */
             var _lm102Type = -1;
             try {
-                var _b = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-                var _p = 1;
-                /** @param {number} end @returns {number} */
-                var _readU32Varint = function (end: number): number {
-                    var v = 0, shift = 0, n = 0;
-                    while (_p < end) {
-                        var byte = _b[_p++];
-                        if (n === 4) {
-                            if ((byte & 128) || byte > 15) return -1;
-                        }
-                        v += (byte & 127) * Math.pow(2, shift);
-                        if (!(byte & 128)) return v;
-                        shift += 7;
-                        n++;
-                    }
-                    return -1;
-                };
+                /* the strict varint reader of native-proto.js (LmPbNode.readU32Varint); _n.offset the position */
+                var _n = new window._lmPbNode(data, 1), _len = data.byteLength;
                 /** @param {number} wire @param {number} end @returns {boolean} */
                 var _skipPbField = function (wire: number, end: number): boolean {
-                    if (wire === 0) return _readU32Varint(end) >= 0;
-                    if (wire === 1) { _p += 8; return _p <= end; }
+                    if (wire === 0) return _n.readU32Varint(end) >= 0;
+                    if (wire === 1) { _n.offset += 8; return _n.offset <= end; }
                     if (wire === 2) {
-                        var _fl = _readU32Varint(end);
-                        if (_fl < 0 || _p + _fl > end) return false;
-                        _p += _fl;
+                        var _fl = _n.readU32Varint(end);
+                        if (_fl < 0 || _n.offset + _fl > end) return false;
+                        _n.offset += _fl;
                         return true;
                     }
-                    if (wire === 5) { _p += 4; return _p <= end; }
+                    if (wire === 5) { _n.offset += 4; return _n.offset <= end; }
                     return false;
                 };
                 var _envCt = 1, _envType = -1;
-                while (_p < _b.length) {
-                    var _oTag = _readU32Varint(_b.length);
+                while (_n.offset < _len) {
+                    var _oTag = _n.readU32Varint(_len);
                     if (_oTag <= 0) { _envType = -1; break; }
                     var _oField = _oTag >>> 3, _oWire = _oTag & 7;
                     if (_oField === 0) { _envType = -1; break; }
                     if (_oField === 1 && _oWire === 0) {
-                        var _ctVal = _readU32Varint(_b.length);
+                        var _ctVal = _n.readU32Varint(_len);
                         if (_ctVal < 0) { _envType = -1; break; }
                         _envCt = _ctVal;
                     } else if (_oField === 2 && _oWire === 2) {
-                        var _nLen = _readU32Varint(_b.length);
-                        var _nEnd = _p + _nLen;
-                        if (_nLen < 0 || _nEnd > _b.length) { _envType = -1; break; }
+                        var _nLen = _n.readU32Varint(_len);
+                        var _nEnd = _n.offset + _nLen;
+                        if (_nLen < 0 || _nEnd > _len) { _envType = -1; break; }
                         var _nFound = -1, _nBad = false;
-                        while (_p < _nEnd) {
-                            var _iTag = _readU32Varint(_nEnd);
+                        while (_n.offset < _nEnd) {
+                            var _iTag = _n.readU32Varint(_nEnd);
                             if (_iTag <= 0) { _nBad = true; break; }
                             var _iField = _iTag >>> 3, _iWire = _iTag & 7;
                             if (_iField === 0) { _nBad = true; break; }
                             if (_iField === 1 && _iWire === 0) {
-                                var _iVal = _readU32Varint(_nEnd);
+                                var _iVal = _n.readU32Varint(_nEnd);
                                 if (_iVal < 0) { _nBad = true; break; }
                                 _nFound = _iVal;
                             } else if (!_skipPbField(_iWire, _nEnd)) {
@@ -1352,7 +1337,7 @@
                         }
                         if (_nBad) { _envType = -1; break; }
                         _envType = _nFound;
-                    } else if (!_skipPbField(_oWire, _b.length)) {
+                    } else if (!_skipPbField(_oWire, _len)) {
                         _envType = -1;
                         break;
                     }

@@ -230,22 +230,6 @@ interface LmMenuFitState {
 /* an element whose inline style is written by property name (ogarhusettings) */
 type LmStyleByName = HTMLElement & { style: CSSStyleDeclaration & Record<string, string> };
 
-/* input-handlers.js Node (window._lmPbNode, packet-dispatcher.js): a protobuf varint reader over a
- * DataView from offset (moved on by each read) */
-interface LmPbNode {
-    view: DataView;
-    offset: number;
-    contentType: number;
-    uncompressedSize: number;
-    setContentType(): void;
-    setUncompressedSize(): void;
-    compareBytesGt(bytes1: number, bytes2: number): boolean;
-    skipByte(): void;
-    readByte(): number;
-    readUint32(): number;
-    readFlag(): number;
-}
-
 /* ---- TYPE-W2: the window names engine/core/input and engine/hotkeysCommand.js read or write ---- */
 interface Window {
     /* engine/gamepad.js: the file has run (a second copy returns) */
@@ -256,16 +240,12 @@ interface Window {
     /* app/app-menu.js (input-handlers.js, gui-context-chat.js read it): the hotkeys (see hotkeys above) */
     hotkeys: Record<string, string>;
     /* input-handlers.js: a hotkey command is held, the held feed macro, the input setup (and its done
-     * flag), the main menu fit (window.LMMenuFit), the protobuf reader of world/packet-dispatcher.js,
-     * the old key listener hook and the blind spectate */
+     * flag), the main menu fit (window.LMMenuFit), the old key listener hook and the blind spectate */
     _lmHotkeyHeld: (command: string) => boolean;
     _lmMacroFeedHeld: () => boolean;
     _lmInitInputHandlers: () => void;
     _lmInputHandlersBound: boolean;
     _lmMenuFitPlan: (o: LmMenuFitInput) => LmMenuFitPlan;
-    /* the reader is a function constructor (input-handlers.js Node): packet-dispatcher.js calls it with new */
-    get _lmPbNode(): new (view: DataView, offset: number) => LmPbNode;
-    set _lmPbNode(v: (this: LmPbNode, view: DataView, offset: number) => void);
     addKeyListeners?: ((...args: unknown[]) => void) | undefined;   /* (the browser probes read it too) */
     spectateBlind: () => void;
 }

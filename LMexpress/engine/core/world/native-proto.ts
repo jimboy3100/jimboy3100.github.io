@@ -1,23 +1,16 @@
 // @ts-check
-/* native-proto.js — agar.io native (protobuf) messages: the Data envelope decoder (mesega), the compressed request
+/* native-proto.js — agar.io native (protobuf) messages: the Data envelope type (mesega), the compressed request
  * decoder, the pending opcode-130 league requests, the protobuf varint encoder and the native ping
- * (ReqPing and its round trip). Moved unchanged from agar-config/agar-actions.js (#80 G9).
+ * (ReqPing and its round trip). Moved unchanged from agar-config/agar-actions.js (#80 G9). At its end
+ * LmPbNode, the reader of the opcode 102 messages (DEP-DECODE).
  */
 
-/* protobuf.min.js did not load: proto.decoder.js already logged it. The agar.io messages cannot be
- * read or sent then (mesega stays undefined), but everything after this line must still be defined. */
-var root = typeof protobuf !== "undefined" ? protobuf.parse(proto, { keepCase: true }).root : undefined;
-window.mesega = root ? root.lookupType("Data") : undefined;
-var compressed = root ? root.lookupType("uncompressedData") : undefined;
-/** @param {Uint8Array} data @returns {LmProtoEnvelope} */
-function decodeMobileData(data: Uint8Array): LmProtoEnvelope {
-    /*
-     * Decode exactly what was received.
-     * Never hide a malformed packet by
-     * deleting bytes from its tail.
-     */
-    return ((window.mesega as LmProtobufType<LmProtoEnvelope>)).decode(data);
-}
+/* The schema is parsed once, by proto.decoder.js (window._lmProtoRoot), whose window.decodeMobileData
+ * is the one envelope decoder (it decodes exactly what was received). protobuf.min.js did not load:
+ * proto.decoder.js already logged it. The agar.io messages cannot be read or sent then (mesega stays
+ * undefined), but everything after this line must still be defined. */
+window.mesega = window._lmProtoRoot ? window._lmProtoRoot.lookupType("Data") : undefined;
+var compressed = window._lmProtoRoot ? window._lmProtoRoot.lookupType("uncompressedData") : undefined;
 
 /*
  * Envelopes with contentType != 1 carry the Req zlib-compressed in compressedData
@@ -247,6 +240,73 @@ function lmNativePongRtt(lm: LmConnection, pong: { pingId?: number } | null | un
     return rtt;
 }
 window.lmNativePongRtt = lmNativePongRtt;
+
+/* LmPbNode (window._lmPbNode; moved from input-handlers.js, where it was Node): the protobuf reader of
+ * an opcode 102 message for packet-dispatcher.js, over a DataView from offset (moved on by each read).
+ * Its varints are read strictly (readU32Varint, also the envelope walk of _lmOp102Raw): at most 5
+ * bytes and the 5th at most 15, a uint32; -1 for a longer, larger or cut one, on which readUint32
+ * throws a RangeError (packet-dispatcher.js skips the message). */
+(function () {
+    class LmPbNode {
+        view: DataView;
+        offset: number;
+        contentType: number;
+        uncompressedSize: number;
+        /** @param {DataView} view @param {number} offset the read position */
+        constructor(view: DataView, offset: number) {
+            this.view = view;
+            this.offset = offset;
+            this.contentType = 1;
+            this.uncompressedSize = 0;
+        }
+        setContentType(): void {
+            this.contentType = this.readUint32();
+        }
+        setUncompressedSize(): void {
+            this.uncompressedSize = this.readUint32();
+        }
+        /** @param {number} bytes1 @param {number} bytes2 @returns {boolean} */
+        compareBytesGt(bytes1: number, bytes2: number): boolean {
+            const byte_1 = bytes1 < 0;
+            const byte_2 = bytes2 < 0;
+            if (byte_1 != byte_2) {
+                return byte_1;
+            }
+            return bytes1 > bytes2;
+        }
+        /* the rest of a varint */
+        skipByte(): void {
+            while (this.readByte() >= 128) { }
+        }
+        readByte(): number {
+            return this.view.getUint8(this.offset++);
+        }
+        /** a uint32 varint ending before end, or -1 @param {number} end @returns {number} */
+        readU32Varint(end: number): number {
+            var v = 0, shift = 0, n = 0;
+            while (this.offset < end) {
+                var byte = this.view.getUint8(this.offset++);
+                if (n === 4) {
+                    if ((byte & 128) || byte > 15) return -1;
+                }
+                v += (byte & 127) * Math.pow(2, shift);
+                if (!(byte & 128)) return v;
+                shift += 7;
+                n++;
+            }
+            return -1;
+        }
+        readUint32(): number {
+            var v = this.readU32Varint(this.view.byteLength);
+            if (v < 0) throw new RangeError('opcode 102: a protobuf varint is malformed or cut short');
+            return v;
+        }
+        readFlag(): number {
+            return this.readUint32() >>> 3;
+        }
+    }
+    window._lmPbNode = LmPbNode;
+})();
 
 
         /*const pingId = ~~(Math.random()*1000);const ping = Date.now();

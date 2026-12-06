@@ -236,4 +236,9 @@ interface Window {
     i18n_lang: string;
     i18n_dict: Record<string, Record<string, string>>;
     i18_list: Record<string, string>;
+    /* LMexpress/proto.decoder.js: the one parse of the protobuf schema (undefined without protobuf.min.js;
+     * native-proto.js takes mesega and the compressed message type from it) and the envelope decoder
+     * (proto-account.js, spect.js) */
+    _lmProtoRoot: LmProtobufRoot | undefined;
+    decodeMobileData: (data: Uint8Array) => LmProtoEnvelope;
 }
