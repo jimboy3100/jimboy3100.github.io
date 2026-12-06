@@ -1011,6 +1011,28 @@ for (const [name, c] of [['core', core], ['extended UI', ext]] as const)
     walk(path.join(root, 'LMexpress')); walk(path.join(root, 'LMmobile'));
     check('one object test: no new local isObj (take LM.utils.isObject)' + (others.length ? ': ' + others.join(', ') : ''), others.length === 0);
 }
+/* One checked DOM cast (TYPE-CASTS): LM.utils.asType (utils/object.js) gives the node when it is
+ * an instance of the type, else null (also for a missing type: no DOM, an old WebView). The phone
+ * script runs by itself and keeps a copy, mmAsType (LMmobile/LMmobile.js): it must answer as the
+ * owner for every kind of value and type. */
+{
+    const ac: { window?: unknown; LM?: { utils?: { asType?: (n: unknown, t: unknown) => unknown } } } = {};
+    ac.window = ac;
+    vm.createContext(ac);
+    vm.runInContext(rd('LMexpress/modules/utils/object.js'), ac);
+    const owner = ac.LM && ac.LM.utils && ac.LM.utils.asType;
+    const fn = /\n( *)function mmAsType\(node, type\) \{\n[\s\S]*?\n\1\}\n/.exec(rd('LMmobile/LMmobile.js'));
+    const copy: ((n: unknown, t: unknown) => unknown) | null = fn ? vm.runInContext('(' + fn[0].trim() + ')', ac) : null;
+    const cases: { a: unknown; b: unknown; A: unknown; B: unknown; values: unknown[]; types: unknown[] } = vm.runInContext('(function () { class A {} class B extends A {} var a = new A(), b = new B();' +
+        ' return { a: a, b: b, A: A, B: B, values: [null, undefined, 0, "x", {}, [], a, b, Object.create(B.prototype), function () {}],' +
+        ' types: [A, B, Object, Array, Function, undefined, null, 1] }; })()', ac);
+    let n = 0, diff = 0;
+    if (typeof owner === 'function' && copy) for (const t of cases.types) for (const v of cases.values) { n++; if (copy(v, t) !== owner(v, t)) diff++; }
+    check('one checked DOM cast: LM.utils.asType gives the node of the type (or a subtype), else null', typeof owner === 'function' &&
+        owner(cases.a, cases.A) === cases.a && owner(cases.b, cases.A) === cases.b && owner(cases.a, cases.B) === null &&
+        owner({}, cases.A) === null && owner(cases.a, undefined) === null && owner(null, cases.A) === null);
+    check('one checked DOM cast: the phone script\'s copy (mmAsType) answers as LM.utils.asType (' + n + ' cases)', !!copy && n > 0 && diff === 0);
+}
 /* LM.utils.joint (utils/object.js, #114 AI1): typed without `any`, it keeps the legacy behaviour:
  * it consumes its input array, the result is callable and constructible, constructors run before
  * the receivers' apply (custom apply kept, no forwarded arguments), a too-short array fails only

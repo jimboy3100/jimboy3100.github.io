@@ -66,6 +66,7 @@ interface LmUtils {
     hexToRgb?: (hex: number | string) => string; /* modules/utils/css-color.js */
     inject?: (type: string, code: string) => void; /* modules/utils/inject.js: a script ('javascript') or style ('stylesheet') */
     copyText?: (text: string, done?: (ok: boolean) => void) => boolean; /* modules/utils/clipboard.js: the one clipboard write */
+    asType?: <T>(node: unknown, type: (abstract new (...args: never[]) => T) | undefined) => T | null; /* modules/utils/object.js: node when an instance of type, else null (the checked DOM cast) */
 }
 /* LM.ui shared panel/control helpers (modules/theme/ui-kit.js; modal chrome in theme/modal-chrome.js) */
 interface LmUiLocalizedControls {

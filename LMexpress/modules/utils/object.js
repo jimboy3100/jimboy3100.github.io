@@ -12,6 +12,7 @@
  * Exposes:
  *   LM.utils.isEquivalent(a, b)
  *   LM.utils.isObject(val)
+ *   LM.utils.asType(node, type)  — the instanceof-checked form of a DOM cast (node or null)
  */
 (function () {
     'use strict';
@@ -42,6 +43,13 @@
     function isObject(val) {
         return val !== null && typeof val === 'object' && !Array.isArray(val);
     }
+    /* The checked form of a DOM cast: node when it is an instance of type (the page's constructor:
+     * window.HTMLInputElement, window.Element, ...), else null. A missing constructor (no DOM, an
+     * old WebView) gives null too. A script that can run without this file (the phone script,
+     * LMmobile.js mmAsType) keeps a copy that answers the same (helperowners.js). */
+    function asType(node, type) {
+        return typeof type === 'function' && node instanceof type ? node : null;
+    }
     /* The original helper consumes its input array and returns an ordinary
      * function which is also constructible. Preserve its legacy apply/new
      * ordering and its deferred errors for too-short arrays. */
@@ -57,6 +65,7 @@
     LM.utils.isEquivalent = isEquivalent;
     LM.utils.isObject = isObject;
     LM.utils.joint = joint;
+    LM.utils.asType = asType;
     if (typeof window.isEquivalent !== 'function')
         window.isEquivalent = isEquivalent;
     if (typeof window.isObject !== 'function')
