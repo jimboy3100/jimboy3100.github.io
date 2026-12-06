@@ -864,7 +864,6 @@ interface Window {
     /* modules/boot/init.js */
     _lmBootInitLoaded?: boolean;
     _lmImmediateStartupDone?: boolean;
-    _lmPendingInitArgs?: [string, string | undefined] | null;
     initializeLM?: (modVersion: string) => void;
     legendModFromWebsite?: boolean;
     LMstarted?: boolean;

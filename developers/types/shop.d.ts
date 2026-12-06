@@ -757,7 +757,6 @@ interface Window {
     /* modules/shop/shop-modal.js, modules/shop/skin-shop-core.js */
     _skinSearchTimer?: ReturnType<typeof setTimeout> | null;
     /* modules/shop/shop-modal.js, skinsAndDeals.js */
-    _lmShopAutoOpenOnLoad?: boolean;
     closeSpecialShopModal: () => void;
     /* modules/shop/skin-config-resolver.js (its backward-compatible globals, by name) */
     findSkinInConfig?: (productId: unknown) => LmShopSkinEntry | null;
