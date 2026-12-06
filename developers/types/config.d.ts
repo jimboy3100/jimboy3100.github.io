@@ -842,8 +842,6 @@ interface LmBotBuffers {
 }
 /* world/economy-handlers.js window._lmTimedEventState: event id -> its timer (raw: the server's event) */
 interface LmTimedEventState { eventId: string; nextAvailableInSeconds: number; receivedAt: number; readyAt: number; raw: unknown; }
-/* stats/history-badges.js window._lmServerMatchHistory: the account's games the server keeps (type 1081) */
-interface LmServerMatchHistory { state: 'loading' | 'noreply' | 'done'; askedAt: number; at?: number; games: LmServerGame[]; }
 interface Window {
     /* engine/core/agar-config/agar-actions.js */
     _lmApplyDailyChallenges(msg: unknown): void;
