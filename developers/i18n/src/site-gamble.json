@@ -35,24 +35,6 @@
     "ja": "名前（全100個）：",
     "it": "I nomi (100 in tutto) sono:"
   },
-  "site.gamble.clickHere": {
-    "en": "click <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">here</a>",
-    "el": "πάτα <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">εδώ</a>",
-    "es": "haz clic <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">aquí</a>",
-    "bg": "кликни <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">тук</a>",
-    "fr": "clique <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">ici</a>",
-    "ar": "انقر <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">هنا</a>",
-    "zh": "點擊<a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">這裡</a>",
-    "ru": "нажми <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">здесь</a>",
-    "de": "klick <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">hier</a>",
-    "tr": "<a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">buraya</a> tıkla",
-    "pl": "kliknij <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">tutaj</a>",
-    "nl": "klik <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">hier</a>",
-    "pt": "clique <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">aqui</a>",
-    "id": "klik <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">di sini</a>",
-    "ja": "<a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">ここ</a>をクリック",
-    "it": "clicca <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">qui</a>"
-  },
   "site.gamble.ate": {
     "en": "{0} ate {1}",
     "el": "{0} έφαγε {1}",

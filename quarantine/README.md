@@ -1,7 +1,7 @@
 # quarantine/
 
-Legacy files moved out of the live paths of the site by the 2026-11-29 reorganisation: live legacy content,
-dead content and server source. The difference matters before anything here is moved or deleted.
+Legacy files moved out of the live paths of the site by the 2026-11-29 reorganisation. Only live legacy
+content is left: the dead content was retired and the server source moved to `server/`.
 
 - References inside these files are not checked: the `quarantine/**` rule of
   `developers/audit/exceptions.json`, which `developers/tests/repo-integrity.js` applies (they point at
@@ -32,19 +32,18 @@ A file found to be live and still at its quarantine address goes in this table a
 compatibility. A file that should be served from a proper address moves back out and its references are
 checked again: `extras/legendffa.html` (help.expanding.land shows it) moved back on 2026-11-30.
 
-## Dead content
+## Retired dead content
 
-Nothing live uses these; they are kept for reference and the Git history until they are retired with a
-`developers/audit/manifest.json` record:
+The dead content that nothing live used was retired on 2026-12-06 and stays in the Git history (records in
+`developers/audit/manifest.json`): the other legacy pages of `extras-old/` (`banneranimated2c.html`,
+`banneranimated3c.html`, `banneranimated4b.html`, `banneranimated5.html`, `banneranimated7.html`,
+`gamble.html`, `game.html`, `ring.html`, `LMmobile.html`, `index.html`, `index2.html`, `index3.html` and
+`LcHistory/LcHistoryWebsite.html`), the icon of the 2017 userscripts (`agarscripts-old/`), the notes of the
+old `ogario/` folder (`ogario-legacy/`), two patch files (`old-misc/`), and two older variants of the PHP
+settings store and a screenshot (`server-side/`).
 
-| Folder | What it holds |
-| --- | --- |
-| `extras-old/` | The other legacy pages that sat in `extras/`: `banneranimated2c.html`, `banneranimated3c.html`, `banneranimated4b.html`, `banneranimated5.html`, `banneranimated7.html`, `bannermembers.html`, `gamble.html` and `game.html` (only the `site-gamble` translations name them), `ring.html`, `LMmobile.html`, `index.html`, `index2.html`, `index3.html` and `LcHistory/LcHistoryWebsite.html`. |
-
-The other dead content (the icon of the 2017 userscripts in `agarscripts-old/`, the notes of the old
-`ogario/` folder in `ogario-legacy/`, two patch files in `old-misc/`, and two older variants of the PHP
-settings store and a screenshot in `server-side/`) was retired on 2026-12-06 and stays in the Git history
-(records in `developers/audit/manifest.json`).
+Still kept for reference until it is retired with a `developers/audit/manifest.json` record:
+`extras-old/bannermembers.html`.
 
 ## Server source
 

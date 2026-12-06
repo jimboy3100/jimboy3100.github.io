@@ -796,18 +796,6 @@
       "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); public-url-contract.js fails when a live page names an extras-old/ file outside the README list."
     },
     {
-      "path": "quarantine/extras-old/LMmobile.html",
-      "pageBlob": "692fc6e72cc3a5f098c3298653ce8f3c466420f0",
-      "kind": "inline-script",
-      "start": 465,
-      "end": 544,
-      "sha256": "81b3c6912eb745af36c7b1e3cbdbdeb06e897c0c90baf223d719dc73700edc33",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
       "path": "quarantine/extras-old/LcHistory/LcSlideshow.html",
       "pageBlob": "7e68059be19f20da21e225e8c85cc6a3956c4130",
       "kind": "inline-script",
@@ -842,30 +830,6 @@
       "owner": "quarantine/ (quarantine/README.md)",
       "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: live legacy content that a live page still frames or links by its quarantine address (the quarantine/README.md table; developers/audit/public-urls.json compatibility entry). Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
       "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); public-url-contract.js fails when a live page names an extras-old/ file outside the README list."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated2c.html",
-      "pageBlob": "d2c648bf3307e8496af755ac01b707bc0aee76f9",
-      "kind": "inline-script",
-      "start": 1502,
-      "end": 1562,
-      "sha256": "c2f04730a448ad831084227134c52cc469d637c2a852e3bbcec2ce59b761d743",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated2c.html",
-      "pageBlob": "d2c648bf3307e8496af755ac01b707bc0aee76f9",
-      "kind": "inline-script",
-      "start": 1585,
-      "end": 1700,
-      "sha256": "a41f36d999dc943d2a119bccb122e9dc31b5ed4d81534f3a238b637ecd7c5875",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
     },
     {
       "path": "quarantine/extras-old/banneranimated3.html",
@@ -904,42 +868,6 @@
       "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); public-url-contract.js fails when a live page names an extras-old/ file outside the README list."
     },
     {
-      "path": "quarantine/extras-old/banneranimated3c.html",
-      "pageBlob": "dda7b613ec520884a19f7ee04e0304020bad782e",
-      "kind": "inline-script",
-      "start": 11114,
-      "end": 11168,
-      "sha256": "8334da34dcef04476de0878985931460067e53da56914b523ab7ccbe87760afd",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated3c.html",
-      "pageBlob": "dda7b613ec520884a19f7ee04e0304020bad782e",
-      "kind": "inline-script",
-      "start": 11195,
-      "end": 11302,
-      "sha256": "b20a4ee6fff9768b8fb567585844b2915905fe11ffdd50422e0d0d12beb5c704",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated3c.html",
-      "pageBlob": "dda7b613ec520884a19f7ee04e0304020bad782e",
-      "kind": "inline-script",
-      "start": 16900,
-      "end": 27457,
-      "sha256": "c6ef8d26cfde6ea7779bfc3bea4ed7d1c3ac228a801e0b36dbc1d7864168c93a",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
       "path": "quarantine/extras-old/banneranimated4.html",
       "pageBlob": "4bb63a269bd559c28ea86ecfd4208710a279b0e9",
       "kind": "inline-script",
@@ -962,90 +890,6 @@
       "owner": "quarantine/ (quarantine/README.md)",
       "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: live legacy content that a live page still frames or links by its quarantine address (the quarantine/README.md table; developers/audit/public-urls.json compatibility entry). Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
       "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); public-url-contract.js fails when a live page names an extras-old/ file outside the README list."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated4b.html",
-      "pageBlob": "c0500c3e6aafce5c8bdbbf01c408a37d8fd7fcfc",
-      "kind": "inline-script",
-      "start": 1682,
-      "end": 1736,
-      "sha256": "8334da34dcef04476de0878985931460067e53da56914b523ab7ccbe87760afd",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated4b.html",
-      "pageBlob": "c0500c3e6aafce5c8bdbbf01c408a37d8fd7fcfc",
-      "kind": "inline-script",
-      "start": 1763,
-      "end": 1870,
-      "sha256": "b20a4ee6fff9768b8fb567585844b2915905fe11ffdd50422e0d0d12beb5c704",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated5.html",
-      "pageBlob": "cabce929384eb90fab68eb0eb9e35f6234f4c1f2",
-      "kind": "inline-script",
-      "start": 5664,
-      "end": 5718,
-      "sha256": "8334da34dcef04476de0878985931460067e53da56914b523ab7ccbe87760afd",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated5.html",
-      "pageBlob": "cabce929384eb90fab68eb0eb9e35f6234f4c1f2",
-      "kind": "inline-script",
-      "start": 5745,
-      "end": 5852,
-      "sha256": "b20a4ee6fff9768b8fb567585844b2915905fe11ffdd50422e0d0d12beb5c704",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated7.html",
-      "pageBlob": "57423fba6a2d182a9cc4aafba456dc19805c9dc1",
-      "kind": "inline-script",
-      "start": 2337,
-      "end": 2391,
-      "sha256": "8334da34dcef04476de0878985931460067e53da56914b523ab7ccbe87760afd",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated7.html",
-      "pageBlob": "57423fba6a2d182a9cc4aafba456dc19805c9dc1",
-      "kind": "inline-script",
-      "start": 2418,
-      "end": 2525,
-      "sha256": "b20a4ee6fff9768b8fb567585844b2915905fe11ffdd50422e0d0d12beb5c704",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/banneranimated7.html",
-      "pageBlob": "57423fba6a2d182a9cc4aafba456dc19805c9dc1",
-      "kind": "inline-script",
-      "start": 6108,
-      "end": 6300,
-      "sha256": "6d7e628aa616b7f0f8d6659247dc585de7f2597ac7fe9a582f33dc1ace4a069a",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
     },
     {
       "path": "quarantine/extras-old/banneranimated9.html",
@@ -1178,66 +1022,6 @@
       "owner": "quarantine/ (quarantine/README.md)",
       "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: live legacy content that a live page still frames or links by its quarantine address (the quarantine/README.md table; developers/audit/public-urls.json compatibility entry). Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
       "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); public-url-contract.js fails when a live page names an extras-old/ file outside the README list."
-    },
-    {
-      "path": "quarantine/extras-old/gamble.html",
-      "pageBlob": "df71f7bd52fbe072d2ecf23b59cf061c80e5174b",
-      "kind": "inline-script",
-      "start": 4923,
-      "end": 5324,
-      "sha256": "558e83d63d0013d02921e4caccd28994b98dc8dda0821008d459a5ed4fe101ca",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/game.html",
-      "pageBlob": "a37e7087a2ae4dbe167072763c0e90470b02e46a",
-      "kind": "inline-script",
-      "start": 3069,
-      "end": 12484,
-      "sha256": "4c36365dbb1eb47f1e51ef6fcf385453acf7bc1b1bf1778ecd4e04a6fee68b16",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/index.html",
-      "pageBlob": "0bcc22cd9fc34e52c6db9b969ff1f66220340e6e",
-      "kind": "inline-script",
-      "start": 438,
-      "end": 508,
-      "sha256": "3bcb4469f56aab152aef1f9a44226712aea03ad2163c796fbd252ea0fa295eb4",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/index2.html",
-      "pageBlob": "0bcc22cd9fc34e52c6db9b969ff1f66220340e6e",
-      "kind": "inline-script",
-      "start": 438,
-      "end": 508,
-      "sha256": "3bcb4469f56aab152aef1f9a44226712aea03ad2163c796fbd252ea0fa295eb4",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
-    },
-    {
-      "path": "quarantine/extras-old/index3.html",
-      "pageBlob": "0bcc22cd9fc34e52c6db9b969ff1f66220340e6e",
-      "kind": "inline-script",
-      "start": 438,
-      "end": 508,
-      "sha256": "3bcb4469f56aab152aef1f9a44226712aea03ad2163c796fbd252ea0fa295eb4",
-      "decision": "historical-execution",
-      "owner": "quarantine/ (quarantine/README.md)",
-      "reason": "Inline script of a legacy page moved out of the live paths by the 2026-11-29 reorganisation and kept as it was: dead content that no live page loads. Its scripts (old analytics stubs, banner and slideshow animation) are historical and are not migrated to TypeScript.",
-      "evidence": "quarantine/README.md; developers/audit/exceptions.json quarantine/** rule (repo-integrity.js); repo-integrity.js and the audit find no live referrer."
     },
     {
       "path": "skinrotator.html",

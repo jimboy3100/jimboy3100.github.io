@@ -18,12 +18,12 @@ removed has no tracked file (`node developers/tests/docs.js` checks both, throug
 | Game configuration | agario/live/ | Active, data-driven |
 | Upstream client references | agario/mc/agario.js, agario/agario.core.js, agario/agario.core.wasm, agario/bundle_*.js, agario/environment.js, agario/css/styles.css | Maintained research/reference; one bundle is a test fixture |
 | Public clan site | Lc/Lc.html, Lc/index.html, Lc/articles/, Lc/auth/ | Active and external compatibility |
-| Clan history | LMexpress/utils/LcHistory/ (old website copy in quarantine/extras-old/LcHistory/) | Historical public content |
+| Clan history | LMexpress/utils/LcHistory/ (slideshow and video kept at quarantine/extras-old/LcHistory/) | Historical public content |
 | Gameplay extras | LMexpress/utils/ (dyinglight.js, legendhelper.js, buffer.js) and other feature entry points | Active/compatibility; inspect individually |
 | Legacy website | extras/website/ | Public legacy redirects and pages; inspect individually |
 | Userscript integrations | ExampleScripts/, LMexpress/addons/ (the 2017 agarscripts userscripts were retired on 2026-12-04; Git history) | Active and compatibility; installed clients may update directly |
 | Server deployment source | server/ (at server-side/server-side/ until 2026-11-29, then in quarantine until 2026-12-06) | Source of the deployed relay and monitor backend (lm-server/) and the older PHP settings store; still published. The host runs its own copy (npm start in lm-server/); no page, script, package or test loads these files by URL. The archived map server, Legend Clan server and extension and the settings example client were deleted on 2026-12-05 (Git history) |
-| Legacy pages and dead content | quarantine/ | Not loaded by the game. Legacy pages (a few that live pages still use keep their address as compatibility entries); listed in quarantine/README.md. The other dead content was retired on 2026-12-06 (Git history, manifest records). repo-integrity.js does not check references inside it |
+| Legacy pages | quarantine/ | Not loaded by the game. Legacy pages that live pages still use keep their address as compatibility entries; listed in quarantine/README.md. The dead content was retired on 2026-12-06 (Git history, manifest records). repo-integrity.js does not check references inside it |
 | Release notes | releases/ | Public, permanent: one page per released build (releases/vNNNN.html), written with changelog.html, rss.xml and the sitemap by `node developers/tools/changelog-releases.js` after a version commit |
 | News articles | news/ | Public, permanent: editorial articles at /news/&lt;slug&gt;.html, sources in developers/news/articles.json (developers/tools/site/editorial-news.js) |
 | Player monitor | monitor/ | Active, public: the live and history pages and their city table; scripts lib/lm-monitor-live.js, lib/lm-monitor-history.js and lib/lm-monitor-common.js; backend server/lm-server/ |

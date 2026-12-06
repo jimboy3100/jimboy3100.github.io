@@ -368,22 +368,14 @@
     "LMexpress/shop/shopscript.js",
     "extras/legendffa.html",
     "quarantine/extras-old/banneranimated3.html",
-    "quarantine/extras-old/banneranimated3c.html",
     "quarantine/extras-old/banneranimated4.html",
-    "quarantine/extras-old/banneranimated4b.html",
-    "quarantine/extras-old/banneranimated5.html",
-    "quarantine/extras-old/banneranimated7.html",
     "LMexpress/pages/helper.html",
     "quarantine/extras-old/2020.html",
     "quarantine/extras-old/banneranimatedLegendmod2020.html",
     "quarantine/extras-old/bannermembers.html",
-    "quarantine/extras-old/banneranimated2c.html",
     "quarantine/extras-old/banneranimated9.html",
     "quarantine/extras-old/LcHistory/LcSlideshow.html",
     "LMexpress/utils/LcHistory/LcHistory.html",
-    "quarantine/extras-old/LcHistory/LcHistoryWebsite.html",
-    "quarantine/extras-old/gamble.html",
-    "quarantine/extras-old/game.html",
     "LMexpress/addons/expanding-land-description.html",
     "monitor/index.html",
     "monitor/history.html",
@@ -543,7 +535,20 @@
     "extras/AN.html": "a hidden frame on every Play click loaded it to send a Universal Analytics pageview (Google stopped UA in July 2023)",
     "Lc/PROJETOX.HTML/index.html": "Owner retired abandoned clan design on 2026-11-29",
     "Lc/PROJETOX.HTML/original/lc.html": "Owner retired abandoned clan design on 2026-11-29",
-    "Lc/legend-clan-redesign/index.html": "Owner retired abandoned clan design on 2026-11-29"
+    "Lc/legend-clan-redesign/index.html": "Owner retired abandoned clan design on 2026-11-29",
+    "quarantine/extras-old/banneranimated2c.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/banneranimated3c.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/banneranimated4b.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/banneranimated5.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/banneranimated7.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/gamble.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/game.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/ring.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/LMmobile.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/index.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/index2.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/index3.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/LcHistory/LcHistoryWebsite.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)"
   },
   "deletedAssets": {
     "banners/legendpromo2.jpg": "extras/banneranimated5Lc.html",
@@ -747,12 +752,6 @@
       "♋ 69 Clan",
       "❶LEGEND"
     ],
-    "extras/website/gamble.html": [
-      "/^'℄🌀Jimboy3100', /"
-    ],
-    "extras/banneranimated4b.html": [
-      "title=\"℄ Legend Clan\""
-    ],
     "LMexpress/engine/ogario.v4.js": [
       "👑 Expanding Land FFA",
       "👑 Expanding Land Teams",
@@ -776,9 +775,6 @@
       "Crazy Style 2",
       "Crazy Style 1",
       "LM express"
-    ],
-    "quarantine/extras-old/banneranimated4b.html": [
-      "title=\"℄ Legend Clan\""
     ],
     "quarantine/extras-old/2020.html": [
       "Legend, Delta, imsolo.pro",
@@ -848,9 +844,6 @@
       "PZA - Agar,Pizza&Fun",
       "♋ 69 Clan",
       "❶LEGEND"
-    ],
-    "quarantine/extras-old/gamble.html": [
-      "/^'℄🌀Jimboy3100', /"
     ],
     "LMexpress/modules/shop/shop-deals-grid.js": [
       "4px 14px"
