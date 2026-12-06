@@ -261,7 +261,6 @@
       "license": "LicenseRef-GreenSock-Standard-No-Charge",
       "notice": "header (terms at http://greensock.com/standard-license)",
       "consumers": [
-        "play.html",
         "LMexpress/LMexpress.html"
       ]
     },
