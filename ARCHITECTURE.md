@@ -162,6 +162,28 @@ domain's counter and refused, or applied with `apply` or its `lenient()` escape.
 | Diagnostics | `core/world/profiler.js`: `window.clientProfiler`, `window.lmCounters` (`inc`, `report`), `window.lmProtocolAudit` | counts only; the protocol audit is off unless `window._lmProtocolAuditEnabled` |
 | Script events | `core/boot/lib-guard.js`: `window.LMEvents` | non-writable; emit only while a script listens (`_has`) |
 
+## Resource lifecycle
+
+Every resource that is made again and again (a socket, a worker, a cache, a GPU object) has one owner that
+makes it and one release path, and a test that proves the release. Write the owner as in the State
+ownership table (`` `file`: `symbol`, ... ``, several separated by `;`) and the test by its file name (`reconnect.js`,
+a file under `developers/tests`; its `.ts` source counts), or `none` for a known gap:
+`node developers/tools/architecture-inventory.js` fails when an owner file does not define a symbol named
+with it, or a row names a test that does not exist or no test, and `--write` records each resource in
+[developers/ARCHITECTURE-INVENTORY.md](developers/ARCHITECTURE-INVENTORY.md#resource-lifecycle).
+
+| Resource | Owner (file: symbol) | Release path | Proving test |
+| --- | --- | --- | --- |
+| Main socket | `core/world/ws-client.js`: `connect`, `_finishConnect`; `ws-close.js`: `closeConnection` | `connect` closes the socket before it (`closeConnection`) and bumps `_connectSeq`, so the callbacks of a replaced socket are dropped; `closeConnection` also stops the reconnect, watchdog, keepalive and login timers of the connection | `reconnect.js` |
+| Multibox and spectator sockets | `spect.js`: `Spect.connect`, `closeConnection`; `core/world/world-session.js`: `_lmMbStop`, `flushSpecsData` | each `Spect` closes its own socket (`closeConnection`); `_lmMbStop` closes the multibox units, `flushSpecsData` every unit, spectator and Full Map tile (server change, lost main connection) | `fullmaplifecycle.js`, `ingamespect.js` |
+| Bots worker | `core/agar-config/agar-actions.js`: `LMBotsWorkerSocket`, `close`, `_end`, `_stopWorker` | Stop (`close`), the page's `pagehide` and a worker error end the socket through `_end`: the `pagehide` listener is removed, the worker stopped (`_stopWorker`: terminated, after its bots are closed when Stop asked for it) and the blob URL revoked; the end of a bots session stops the worker alone | `bots.js` |
+| PNG8 encoder worker | `LMexpress/modules/shop/shop-uploader.js`: `getOrCreatePNG8Worker`, `terminatePNG8Worker` | `terminatePNG8Worker` drops the handlers, terminates the worker and clears its idle timer: 30 s after the last job, or at once on a worker or message error (the pending jobs are rejected); the one blob URL is reused by the next worker | `helperowners.js` |
+| Video skins | `core/app/video-skins.js`: `lmVideoSkinRegistry`, `pauseVideos` | the registry's tick pauses a video not drawn for a while and frees one not drawn for longer (the skin of one of our players stays): its frame clock is stopped, the element emptied and taken out of `window.videoSkinPlayer`; the tick stops itself when no video is left | `videoskins.js` |
+| Skin cache | `core/app/app-skin-lookup.js`: `_lmTrimSkinCache`, `_lmSkinTrimLater`; `core/app/app-helpers.js`: `lmSkinCachePickEvict` | `_lmTrimSkinCache` drops the skins not used lately once the cache holds more URLs or bytes than its limits (the skins our players are assigned count as used), at most once a second during a burst of loads (`_lmSkinTrimLater` runs the skipped pass) | `skincache.js` |
+| IndexedDB skin and audio stores | `core/agar-config/agar-identity.js`: `LMSkinStorage`, `evictIfNeeded`, `clear` | each write evicts the oldest entries (by timestamp) over 1,000 skins or 100 sounds, down to 600 or 60 when a write was aborted (a full store); one eviction per store at a time; `clear` empties both | none (no test proves the eviction yet) |
+| Replay memory | `core/boot/runtime-globals.js`: `_lmRecBudgetCheck`, `_lmRecKeepLatest`, `lmRecDrop`, `lmRecCanEvict` | `_lmRecBudgetCheck` (every MiB of a recording) frees older recordings over the device's byte budget and stops the current one at it; `_lmRecKeepLatest` (the 11th packet of a recording) frees every other one; `lmRecCanEvict` keeps the current recording, a replay that is playing and one being saved | `replaymemory.js` |
+| PixiJS resources | `core/render/render-pixi-init.js`: `_lmPixiDrop`, `_lmPixiWaitEnd`, `_lmPixiDisposeInit`, `_lmPixiFreeOwnedDraws` | `_lmPixiDrop` (another backend chosen, a failure) frees the skin arrays, label atlas and caches, the owned draws (`_lmPixiFreeOwnedDraws`, each once, no shared buffer or foreign texture), the big textures, stage, renderer and canvas; `_lmPixiWaitEnd` and `_lmPixiDisposeInit` free a PixiJS that was never adopted | `pixiscene.js` (headless Chrome) |
+
 ## Known debts
 
 - **Shared globals.** Modules still read and write each other's state on `window` (`legendmod`,

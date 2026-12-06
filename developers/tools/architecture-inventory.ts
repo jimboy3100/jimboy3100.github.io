@@ -5,7 +5,7 @@
  * timers, listeners and sockets of the owner files, their place in the script order of play.html and
  * LMexpress/LMexpress.html and the tests that name them.
  *
- *   node developers/tools/architecture-inventory.js            check: every owner segment of the table
+ *   node developers/tools/architecture-inventory.js            check: every owner segment of the tables
  *                                                               (`file`: `symbol`, ...) names a file that
  *                                                               exists and symbols defined in it; exit 1 if not
  *   node developers/tools/architecture-inventory.js --write    also writes developers/ARCHITECTURE-INVENTORY.md
@@ -29,7 +29,17 @@
  *                                                               200-line function: exit 0) and checks --update; and
  *                                                               proves --check: two renders give the same bytes,
  *                                                               --check passes on them and fails after a one-line
- *                                                               engine .ts change (--docs-input, --render-to)
+ *                                                               engine .ts change (--docs-input, --render-to);
+ *                                                               and proves the owner check: --owners-only fails on a
+ *                                                               Resource lifecycle row that names a missing symbol, a
+ *                                                               missing test or no test, and on a missing table
+ *   node developers/tools/architecture-inventory.js --owners-only   only the owner check (both tables), no size ratchet
+ *
+ * Resource lifecycle (LC-10): the Resource lifecycle table of ARCHITECTURE.md (Resource | Owner (file:
+ * symbol) | Release path | Proving test) is read like the State ownership table: its owner cell must name
+ * files that exist and define the symbols named with them, and its test cell must name at least one test
+ * (`name.js`, a file under developers/tests, its .ts source counting) that exists, or say `none` (a gap,
+ * listed as such in the inventory). A missing table, symbol or test fails the check.
  *
  * Size ratchet (ARCH-A1): every TypeScript source of developers/typescript.sources.json (monitor excluded)
  * is parsed with the pinned TypeScript (the one build-typescript.js loads); files over 1,000 lines and
@@ -68,6 +78,7 @@ interface Manifest { sources: ManifestEntry[]; }
 interface ScriptFile { rel: string; source: string; code: string; names: Set<string>; }
 interface Claim { file: string; resolved: string | null; symbols: string[]; text: string; }
 interface Row { domain: string; owner: string; invariants: string; claims: Claim[]; prose: string[]; state: string[]; }
+interface ResourceRow { resource: string; owner: string; release: string; claims: Claim[]; prose: string[]; tests: string[]; untested: boolean; }
 interface SymbolInfo { name: string; definedIn: string[]; callers: string[]; ambiguous: boolean; }
 
 const jsscan = require('../tests/lib/jsscan.js') as JsScanModule;
@@ -343,7 +354,48 @@ function docsSelfTest(): number {
     console.log(bad ? 'FAIL architecture docs self-test: ' + bad + ' case(s)' : 'architecture docs self-test ok');
     return bad ? 1 : 0;
 }
-if (process.argv.indexOf('--self-test') !== -1) process.exit(sizeSelfTest() | docsSelfTest());
+/* --self-test, third part: the owner check (--owners-only) reads the Resource lifecycle table and fails on a row
+ * that names a symbol its file does not define, a test that does not exist or no test, and on a missing table
+ * (children with --docs-input: ARCHITECTURE.md with its first resource row replaced) */
+const RESOURCE_HEADING = /^## Resource lifecycle\s*$/;
+function lifecycleSelfTest(): number {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-lifecycle-'));
+    let bad = 0;
+    const arch = rd(ARCH);
+    const lines = arch.split('\n');
+    const start = lines.findIndex((l) => RESOURCE_HEADING.test(l));
+    let first = -1;
+    for (let i = start + 1, header = true; start !== -1 && i < lines.length && !/^## /.test(lines[i]); i++) {
+        if (!/^\|/.test(lines[i]) || /^\|\s*-/.test(lines[i])) continue;
+        if (header) { header = false; continue; }
+        first = i;
+        break;
+    }
+    if (first === -1) { console.log('FAIL resource lifecycle self-test: ' + ARCH + ' has no Resource lifecycle table with a row'); return 1; }
+    const withRow = (row: string): string => lines.map((l, i) => i === first ? row : l).join('\n');
+    const OWNER = '`core/world/ws-close.js`: `closeConnection`';
+    const cases: [string, string, number, RegExp][] = [
+        ['the table as it is', arch, 0, /every owner file the table names exists/],
+        ['a row naming a symbol its file does not define', withRow('| Self-test | ' + OWNER + ', `lmNoSuchLifecycleSymbol` | closed | `reconnect.js` |'), 1, /`lmNoSuchLifecycleSymbol` is not defined in /],
+        ['a row naming a test that does not exist', withRow('| Self-test | ' + OWNER + ' | closed | `no-such-lifecycle-test.js` |'), 1, /`no-such-lifecycle-test\.js` names no test file/],
+        ['a row naming no test', withRow('| Self-test | ' + OWNER + ' | closed | the reconnect test |'), 1, /names no proving test/],
+        ['no Resource lifecycle table', arch.replace(/^## Resource lifecycle\s*$/m, '## Resource list'), 1, /has no Resource lifecycle table/]
+    ];
+    try {
+        cases.forEach(([what, text, want, finding], i) => {
+            const file = path.join(tmp, 'arch-' + i + '.json');
+            fs.writeFileSync(file, JSON.stringify({ add: { [ARCH]: text } }));
+            const r = cp.spawnSync(process.execPath, [__filename, '--owners-only', '--docs-input', file], { encoding: 'utf8', maxBuffer: 1 << 26 });
+            /* the exit code counts only with the check's own words, not from a crash */
+            const ok = r.status === want && finding.test(r.stdout || '');
+            if (!ok) bad++;
+            console.log((ok ? 'ok   ' : 'FAIL ') + what + ': exit ' + r.status + (ok ? '' : ', expected ' + want + ' with ' + finding + '\n' + (r.stdout || '') + (r.stderr || '')));
+        });
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    console.log(bad ? 'FAIL resource lifecycle self-test: ' + bad + ' case(s)' : 'resource lifecycle self-test ok');
+    return bad ? 1 : 0;
+}
+if (process.argv.indexOf('--self-test') !== -1) process.exit(sizeSelfTest() | docsSelfTest() | lifecycleSelfTest());
 if (process.argv.indexOf('--size-only') !== -1) {
     const at = process.argv.indexOf('--size-input');
     process.exit(sizeRun(at !== -1 ? JSON.parse(fs.readFileSync(process.argv[at + 1] || '', 'utf8')) as SizeInput : {}, UPDATE));
@@ -435,29 +487,65 @@ function resolve(file: string): string | null {
     const base = engineFiles.filter((x) => x.endsWith('/' + f));
     return base.length === 1 ? base[0] : null;
 }
-function readTable(): Row[] {
+/* the cells of each body row of the first table under a heading of ARCHITECTURE.md (header and separator
+ * rows left out), or null when there is no such heading */
+function tableRows(heading: RegExp, header: RegExp): string[][] | null {
     const lines = rd(ARCH).split('\n');
-    const start = lines.findIndex((l) => /^## State ownership/.test(l));
-    const rows: Row[] = [];
+    const start = lines.findIndex((l) => heading.test(l));
+    if (start === -1) return null;
+    const rows: string[][] = [];
     for (let i = start + 1; i < lines.length && !/^## /.test(lines[i]); i++) {
         const l = lines[i];
-        if (!/^\|/.test(l) || /^\|\s*-/.test(l) || /^\|\s*Domain\s*\|/.test(l)) continue;
-        const cells = l.replace(/^\|/, '').replace(/\|\s*$/, '').split(' | ').map((c) => c.trim());
+        if (!/^\|/.test(l) || /^\|\s*-/.test(l) || header.test(l)) continue;
+        rows.push(l.replace(/^\|/, '').replace(/\|\s*$/, '').split(' | ').map((c) => c.trim()));
+    }
+    return rows;
+}
+/* an owner cell: `file`: `symbol`, ... segments (checked) and prose segments, separated by ; */
+function ownerClaims(owner: string): { claims: Claim[]; prose: string[] } {
+    const claims: Claim[] = [], prose: string[] = [];
+    for (const seg of splitTop(owner, ';')) {
+        const m = /^`([^`]+\.(?:js|ts))`\s*:\s*([\s\S]*)$/.exec(seg);
+        if (!m) { prose.push(seg); continue; }
+        const symbols = [...new Set(ticks(stripParens(m[2])).flatMap(symbolNames))];
+        claims.push({ file: m[1], resolved: resolve(m[1]), symbols, text: seg });
+    }
+    return { claims, prose };
+}
+function readTable(): Row[] {
+    const rows: Row[] = [];
+    for (const cells of tableRows(/^## State ownership/, /^\|\s*Domain\s*\|/) || []) {
         if (cells.length < 3) continue;
         const [domain, owner] = cells;
         const invariants = cells.slice(2).join(' | ');
-        const claims: Claim[] = [], prose: string[] = [];
-        for (const seg of splitTop(owner, ';')) {
-            const m = /^`([^`]+\.(?:js|ts))`\s*:\s*([\s\S]*)$/.exec(seg);
-            if (!m) { prose.push(seg); continue; }
-            const symbols = [...new Set(ticks(stripParens(m[2])).flatMap(symbolNames))];
-            claims.push({ file: m[1], resolved: resolve(m[1]), symbols, text: seg });
-        }
+        const { claims, prose } = ownerClaims(owner);
         const state = [...new Set(ticks(invariants).filter((t) => /^(?:window\.)?[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*$/.test(t) || /^window\.[A-Za-z_$][\w$]*$/.test(t))
             .map((t) => t.split('.').pop() || t).filter((f) => f.length >= 4))];
         rows.push({ domain: domain.replace(/\*/g, ''), owner, invariants, claims, prose, state });
     }
     return rows;
+}
+/* the Resource lifecycle table (LC-10): Resource | Owner (file: symbol) | Release path | Proving test; null
+ * when ARCHITECTURE.md has none. A test is a backticked name.js / name.cjs outside parentheses. */
+function readResources(): ResourceRow[] | null {
+    const cells = tableRows(/^## Resource lifecycle\s*$/, /^\|\s*Resource\s*\|/);
+    if (!cells) return null;
+    const rows: ResourceRow[] = [];
+    for (const c of cells) {
+        if (c.length < 4) continue;
+        const [resource, owner, release] = c;
+        const testCell = c.slice(3).join(' | ');
+        const { claims, prose } = ownerClaims(owner);
+        const tests = [...new Set(ticks(stripParens(testCell)).filter((t) => /^[\w./-]+\.c?js$/.test(t)))];
+        rows.push({ resource: resource.replace(/\*/g, ''), owner, release, claims, prose, tests, untested: !tests.length && /^none\b/i.test(testCell) });
+    }
+    return rows;
+}
+/* a test a Resource lifecycle row names: its TypeScript source under developers/tests, else the file itself, else null */
+function testFile(name: string): string | null {
+    const rel = 'developers/tests/' + name.replace(/^(?:developers\/)?tests\//, '');
+    for (const c of [rel.replace(/\.js$/, '.ts').replace(/\.cjs$/, '.cts'), rel]) if (exists(c) && (OVERLAY.has(c) || fs.statSync(path.join(ROOT, c)).isFile())) return c;
+    return null;
 }
 
 /* ---- per symbol: definers and callers ---- */
@@ -533,27 +621,43 @@ function testsFor(names: string[], files: string[]): string[] {
 
 /* ---- run ---- */
 const rows = readTable();
+const resourceTable = readResources();
+const resources = resourceTable || [];
 const problems: string[] = [];
 let claimCount = 0, symbolCount = 0;
-for (const r of rows) for (const c of r.claims) {
-    claimCount++;
-    if (!c.resolved) { problems.push(r.domain + ': `' + c.file + '` names no file (relative to LMexpress/engine/, or one engine file of that name)'); continue; }
-    const s = scripts.get(c.resolved);
-    if (!s) { problems.push(r.domain + ': ' + c.resolved + ' is not a registered TypeScript output (developers/typescript.sources.json)'); continue; }
-    for (const n of expand(c)) {
-        symbolCount++;
-        if (!defines(s, n)) {
-            const at = symbolInfo(n).definedIn;
-            problems.push(r.domain + ': `' + n + '` is not defined in ' + c.resolved + (at.length ? ' (defined in ' + at.join(', ') + ')' : ' (defined in no scanned file)'));
+function checkClaims(label: string, claims: Claim[]): void {
+    for (const c of claims) {
+        claimCount++;
+        if (!c.resolved) { problems.push(label + ': `' + c.file + '` names no file (relative to LMexpress/engine/, or one engine file of that name)'); continue; }
+        const s = scripts.get(c.resolved);
+        if (!s) { problems.push(label + ': ' + c.resolved + ' is not a registered TypeScript output (developers/typescript.sources.json)'); continue; }
+        for (const n of expand(c)) {
+            symbolCount++;
+            if (!defines(s, n)) {
+                const at = symbolInfo(n).definedIn;
+                problems.push(label + ': `' + n + '` is not defined in ' + c.resolved + (at.length ? ' (defined in ' + at.join(', ') + ')' : ' (defined in no scanned file)'));
+            }
         }
+        if (!c.symbols.length) problems.push(label + ': the segment for `' + c.file + '` names no symbol');
     }
-    if (!c.symbols.length) problems.push(r.domain + ': the segment for `' + c.file + '` names no symbol');
+}
+for (const r of rows) checkClaims(r.domain, r.claims);
+if (!resourceTable) problems.push(ARCH + ' has no Resource lifecycle table (## Resource lifecycle: Resource | Owner (file: symbol) | Release path | Proving test)');
+for (const r of resources) {
+    const label = 'Resource lifecycle, ' + r.resource;
+    checkClaims(label, r.claims);
+    if (!r.claims.length) problems.push(label + ': the owner cell names no `file`: `symbol` segment');
+    for (const t of r.tests) if (!testFile(t)) problems.push(label + ': `' + t + '` names no test file under developers/tests (nor its .ts source)');
+    if (!r.tests.length && !r.untested) problems.push(label + ': names no proving test (a `name.js` under developers/tests, or `none` for a known gap)');
 }
 if (!DOCS_ONLY) {
-    console.log('architecture inventory: ' + rows.length + ' domains in the ' + ARCH + ' State ownership table, ' + claimCount + ' owner segments, ' + symbolCount + ' symbols, ' + scripts.size + ' classic scripts scanned');
+    console.log('architecture inventory: ' + rows.length + ' domains in the ' + ARCH + ' State ownership table, ' + resources.length + ' resources in its Resource lifecycle table, ' +
+        claimCount + ' owner segments, ' + symbolCount + ' symbols, ' + scripts.size + ' classic scripts scanned');
     if (problems.length) console.log('FAIL ' + problems.length + ' owner claim(s) do not match the code:\n       ' + problems.join('\n       '));
-    else console.log('ok   every owner file the table names exists and defines the symbols named with it');
+    else console.log('ok   every owner file the table names exists and defines the symbols named with it; every resource names tests that exist' +
+        (resources.some((r) => r.untested) ? ' (no test yet: ' + resources.filter((r) => r.untested).map((r) => r.resource).join(', ') + ')' : ''));
 }
+if (process.argv.indexOf('--owners-only') !== -1) process.exit(problems.length ? 1 : 0);
 
 function inventory(): string {
     const src = (rel: string): string => (scripts.get(rel) || { source: rel }).source;
@@ -566,11 +670,13 @@ function inventory(): string {
     L.push('# Architecture inventory: owners, callers, state, timers and load order');
     L.push('');
     L.push('<!-- Generated by node developers/tools/architecture-inventory.js --write; do not edit by hand. -->');
-    L.push('Recorded baseline of the owners in the State ownership table of [ARCHITECTURE.md](../ARCHITECTURE.md) (#80 A0),');
+    L.push('Recorded baseline of the owners in the State ownership table of [ARCHITECTURE.md](../ARCHITECTURE.md) (#80 A0)');
+    L.push('and of the resources in its Resource lifecycle table (LC-10, [below](#resource-lifecycle)),');
     L.push('generated from the code by `node developers/tools/architecture-inventory.js --write`. Do not edit it:');
     L.push('change the table or the code and generate it again (`--check`, run by `node developers/tests/generated.js`');
     L.push('as the architecture-docs generator, fails while it differs from what the code gives). Without `--write`');
-    L.push('the tool checks that every owner file the table names exists and defines the symbols named with it (exit 1 if not).');
+    L.push('the tool checks that every owner file the tables name exists and defines the symbols named with it, and');
+    L.push('that every resource names a proving test that exists (exit 1 if not).');
     L.push('');
     L.push('How to read it: **defined** is where the symbol is declared (function, var, class), assigned as a');
     L.push('member or written as a method or key; **callers** are the other first-party classic scripts that name');
@@ -594,23 +700,25 @@ function inventory(): string {
         L.push('| ' + r.domain + ' | ' + (files.length ? files.map((f) => '`' + f.replace(/^LMexpress\/engine\//, '') + '`').join(', ') : 'none (prose)') + ' | ' + syms.length + ' | ' + callers.size + ' | ' +
             testsFor(syms, r.claims.map((c) => c.resolved || c.file)).slice(0, 3).join(', ') + ' |');
     }
+    /* one owner segment: its file (order, timers) and each symbol (where defined, callers) */
+    const claimLines = (c: Claim): void => {
+        const rel = c.resolved;
+        L.push('- `' + (rel ? src(rel) : c.file) + '`' + (rel ? '' : ' (not found)'));
+        if (!rel) return;
+        L.push('  - order: ' + loadedBy(rel) + '; timers: ' + timers(rel));
+        for (const n of expand(c)) {
+            const i = symbolInfo(n);
+            const here = i.definedIn.indexOf(rel) !== -1;
+            const other = i.definedIn.filter((x) => x !== rel).map((x) => src(x).replace(/^LMexpress\//, '')).sort();
+            const callers = i.ambiguous ? 'not traced (defined in ' + i.definedIn.length + ' files)' : i.callers.length ? i.callers.length + ': ' + short(i.callers, 10) : 'none outside its definers';
+            L.push('  - `' + n + '`: defined ' + (here ? 'here' : 'NOT here') + (other.length && !i.ambiguous ? ' (also ' + other.join(', ') + ')' : '') + '; callers ' + callers);
+        }
+    };
     for (const r of rows) {
         L.push('');
         L.push('## ' + r.domain);
         L.push('');
-        for (const c of r.claims) {
-            const rel = c.resolved;
-            L.push('- `' + (rel ? src(rel) : c.file) + '`' + (rel ? '' : ' (not found)'));
-            if (!rel) continue;
-            L.push('  - order: ' + loadedBy(rel) + '; timers: ' + timers(rel));
-            for (const n of expand(c)) {
-                const i = symbolInfo(n);
-                const here = i.definedIn.indexOf(rel) !== -1;
-                const other = i.definedIn.filter((x) => x !== rel).map((x) => src(x).replace(/^LMexpress\//, '')).sort();
-                const callers = i.ambiguous ? 'not traced (defined in ' + i.definedIn.length + ' files)' : i.callers.length ? i.callers.length + ': ' + short(i.callers, 10) : 'none outside its definers';
-                L.push('  - `' + n + '`: defined ' + (here ? 'here' : 'NOT here') + (other.length && !i.ambiguous ? ' (also ' + other.join(', ') + ')' : '') + '; callers ' + callers);
-            }
-        }
+        for (const c of r.claims) claimLines(c);
         for (const p of r.prose) L.push('- prose, not checked: ' + p.replace(/\s+/g, ' '));
         if (r.state.length) {
             L.push('- state named by the invariants:');
@@ -621,6 +729,31 @@ function inventory(): string {
         }
         const t = testsFor(r.claims.flatMap(expand), r.claims.map((c) => c.resolved || c.file));
         L.push('- tests: ' + (t.length ? t.join(', ') : 'none name it'));
+    }
+    /* the Resource lifecycle table (LC-10): owners as above, and the proving tests the row names */
+    L.push('');
+    L.push('## Resource lifecycle');
+    L.push('');
+    L.push('The repeatable resources of the Resource lifecycle table of [ARCHITECTURE.md](../ARCHITECTURE.md#resource-lifecycle):');
+    L.push('the owner files and symbols as above, and the proving tests the row names (checked to exist; `none` is a');
+    L.push('known gap).');
+    L.push('');
+    L.push('| Resource | Owner files | Symbols | Callers (files) | Proving tests |');
+    L.push('| --- | --- | ---: | ---: | --- |');
+    for (const r of resources) {
+        const syms = r.claims.flatMap(expand);
+        const callers = new Set(syms.flatMap((n) => { const i = symbolInfo(n); return i.ambiguous ? [] : i.callers; }));
+        const files = [...new Set(r.claims.map((c) => c.resolved ? src(c.resolved) : c.file))];
+        L.push('| ' + r.resource + ' | ' + files.map((f) => '`' + f.replace(/^LMexpress\/engine\//, '') + '`').join(', ') + ' | ' + syms.length + ' | ' + callers.size + ' | ' +
+            (r.tests.length ? r.tests.join(', ') : 'none yet') + ' |');
+    }
+    for (const r of resources) {
+        L.push('');
+        L.push('### ' + r.resource);
+        L.push('');
+        for (const c of r.claims) claimLines(c);
+        for (const p of r.prose) L.push('- prose, not checked: ' + p.replace(/\s+/g, ' '));
+        L.push('- proving tests: ' + (r.tests.length ? r.tests.map((t) => '`' + t + '` (' + (testFile(t) || 'missing') + ')').join(', ') : 'none yet'));
     }
     L.push('');
     return L.join('\n');
