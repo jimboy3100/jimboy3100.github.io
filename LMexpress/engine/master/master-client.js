@@ -967,9 +967,10 @@
         /* AUTH-REALM11, a token the realm refused is never sent again. 1st refusal: dropped and refreshed
          * silently (as for 14/15), one reconnect with the fresh one; a logout / login meanwhile
          * (authGeneration) or a connection the user started (connectionGeneration) ends it; no answer in
-         * 15 s is no token. No fresh token, or refused again: _lmRealmGuest. */
+         * 15 s, or the refused token again (FB.getLoginStatus keeps it until it expires), is no token.
+         * No fresh token, or refused again: _lmRealmGuest. */
         _lmRealmRefresh() {
-            var m = this, settled = false, gen = ++this.connectionGeneration, authGen = this.authGeneration || 0;
+            var m = this, settled = false, gen = ++this.connectionGeneration, authGen = this.authGeneration || 0, refused = this.accessToken;
             console.warn("[Master] Realm rejected the login token (reason 11), refreshing it once");
             this._lmRealmAuthStep = 1;
             this._lmRealmTries = 1;
@@ -989,7 +990,7 @@
                 }
                 if ((m.authGeneration || 0) !== authGen || m.connectionGeneration !== gen)
                     return;
-                if (ok && m.accessToken)
+                if (ok && m.accessToken && m.accessToken !== refused)
                     m._lmRealmRecover();
                 else
                     m._lmRealmGuest();

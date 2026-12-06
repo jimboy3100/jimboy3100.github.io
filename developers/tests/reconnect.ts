@@ -1276,6 +1276,11 @@ pending.push((async () => {
         b.fbRefresh('too-late-fb');
         check('AUTH-REALM11: the refresh fails -> one quiet logout, one toast, one guest reconnect; an SDK that never answers -> the same after 15 s (a late answer changes nothing)',
             guestNow(a) && waiting && guestNow(b) && b.m.accessToken === null, JSON.stringify({ a: a.toasts, b: b.toasts, bx: b.xhrs.length, bt: b.m.accessToken }));
+        /* FB.getLoginStatus answers with the token it holds until it expires: the refused one again is no fresh token */
+        const same = mk();
+        same.fbRefresh('refused-fb');
+        check('AUTH-REALM11: the refresh answers with the refused token itself -> it is never sent again: the quiet logout and one guest reconnect at once',
+            guestNow(same), JSON.stringify({ toasts: same.toasts, xhrs: same.xhrs.length, tok: same.m.accessToken }));
         const u = createMasterHarness();
         u.m.region = 'EU-London'; u.m.context = 'facebook'; u.m.accessToken = 'p1-fb'; u.s.loggedIn = true;
         u.s._lmLastDisconnect = { reason: 11, time: u.now(), ws: 'wss://unit.agar.io', socket: { id: 'unit' }, connectSeq: 7 };
