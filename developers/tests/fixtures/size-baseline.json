@@ -42,7 +42,7 @@
   "LMexpress/modules/leagues/leagues-core.ts": 1503,
   "LMexpress/modules/leagues/leagues-modal.ts": 1045,
   "LMexpress/modules/plugins.ts": 1082,
-  "LMexpress/modules/practice-sim.ts": 1391,
+  "LMexpress/modules/practice-sim.ts": 1352,
   "LMexpress/modules/replaystudio.ts": 2801,
   "LMexpress/modules/shop/shop-payment.ts": 1522,
   "LMexpress/modules/shop/skin-shop-core.ts": 1183,
@@ -52,7 +52,7 @@
   "LMexpress/utils/dyinglight.ts": 2381,
   "LMmobile/LMmobile-editor.ts": 1069,
   "LMmobile/LMmobile.ts": 3788,
-  "developers/bench/pixi-mesh-page.ts": 1161,
+  "developers/bench/pixi-mesh-page.ts": 1153,
   "developers/tests/lib/bench-scene.ts": 1713,
   "nicks/nick-generator.ts": 1857
  },
@@ -239,7 +239,7 @@
    "(iife) > renderLeaguesContent": 290
   },
   "LMexpress/modules/leagues/leagues-views.ts": {
-   "(iife) > showMorePrizesModal": 331
+   "(iife) > showMorePrizesModal": 330
   },
   "LMexpress/modules/notifications.ts": {
    "(iife)": 302
@@ -248,7 +248,7 @@
    "(iife)": 226
   },
   "LMexpress/modules/practice-sim.ts": {
-   "(iife)": 284
+   "(iife)": 245
   },
   "LMexpress/modules/replaystudio.ts": {
    "(iife)": 526

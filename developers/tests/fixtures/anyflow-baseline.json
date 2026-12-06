@@ -47,12 +47,12 @@
    "anyReceiver": 4
   },
   "LMexpress/engine/core/agar-config/agar-actions.ts": {
-   "window": 3,
+   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 37
   },
   "LMexpress/engine/core/agar-config/agar-auth.ts": {
-   "window": 4,
+   "window": 2,
    "lmIndex": 0,
    "anyReceiver": 9
   },
@@ -207,9 +207,9 @@
    "anyReceiver": 40
   },
   "LMexpress/engine/core/app/app-skins.ts": {
-   "window": 4,
+   "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 7
+   "anyReceiver": 3
   },
   "LMexpress/engine/core/app/app-ui-bindings.ts": {
    "window": 0,
@@ -262,9 +262,9 @@
    "anyReceiver": 1
   },
   "LMexpress/engine/core/loader/feature-loaders.ts": {
-   "window": 5,
+   "window": 2,
    "lmIndex": 0,
-   "anyReceiver": 3
+   "anyReceiver": 1
   },
   "LMexpress/engine/core/multibox/mb-camera-hud.ts": {
    "window": 0,
@@ -442,7 +442,7 @@
    "anyReceiver": 26
   },
   "LMexpress/engine/core/world/cell-model.ts": {
-   "window": 2,
+   "window": 1,
    "lmIndex": 0,
    "anyReceiver": 26
   },
@@ -456,11 +456,6 @@
    "lmIndex": 0,
    "anyReceiver": 3
   },
-  "LMexpress/engine/core/world/native-proto.ts": {
-   "window": 1,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
    "window": 0,
    "lmIndex": 0,
@@ -470,11 +465,6 @@
    "window": 0,
    "lmIndex": 0,
    "anyReceiver": 13
-  },
-  "LMexpress/engine/core/world/proto-account.ts": {
-   "window": 1,
-   "lmIndex": 0,
-   "anyReceiver": 2
   },
   "LMexpress/engine/core/world/proto-skins.ts": {
    "window": 0,
@@ -492,7 +482,7 @@
    "anyReceiver": 2
   },
   "LMexpress/engine/core/world/ws-client.ts": {
-   "window": 1,
+   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 6
   },
@@ -552,9 +542,9 @@
    "anyReceiver": 5
   },
   "LMexpress/engine/spect.ts": {
-   "window": 4,
+   "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 70
+   "anyReceiver": 6
   },
   "LMexpress/engine/spect/factories.ts": {
    "window": 0,
@@ -732,12 +722,12 @@
    "anyReceiver": 39
   },
   "LMexpress/modules/practice-sim.ts": {
-   "window": 2,
+   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 8
   },
   "LMexpress/modules/practice.ts": {
-   "window": 1,
+   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 1
   },
@@ -757,9 +747,9 @@
    "anyReceiver": 1
   },
   "LMexpress/modules/replaystudio.ts": {
-   "window": 2,
+   "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 44
+   "anyReceiver": 42
   },
   "LMexpress/modules/server/auto-join.ts": {
    "window": 2,
