@@ -931,10 +931,10 @@ try {
         return !(a.eol === 'lf' || a.binary === 'set' || a.text === 'unset');
     });
     check('generated outputs, sources and region hosts resolve eol=lf (' + list.length + ' paths)', offenders.length === 0, offenders.join('\n       ') + '\n       Add a "text eol=lf" rule to .gitattributes for each (binary files stay binary).');
-    /* Merges (BUILD-FAST): the outputs the TypeScript builders write whole, the hash ledger and the architecture
-     * inventory resolve merge=ours (a merge keeps one side; the post-merge build writes them again from the merged
+    /* Merges (BUILD-FAST): the outputs the TypeScript builders write whole and the hash ledger
+     * resolve merge=ours (a merge keeps one side; the post-merge build writes them again from the merged
      * .ts), and nothing else does: no source, page with generated regions, inventory or other generator output. */
-    const mergeOurs = new Set([classicLedger.LEDGER, 'developers/ARCHITECTURE-INVENTORY.md']);
+    const mergeOurs = new Set([classicLedger.LEDGER]);
     for (const row of classicApi.manifest())
         mergeOurs.add(row.output);
     for (const m of classicApi.compatibilityMirrorMappings())
