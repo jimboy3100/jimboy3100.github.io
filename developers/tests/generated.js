@@ -1082,6 +1082,7 @@ function assertAnyFlowContracts() {
     const counted = tc.countAnyFlow(ts, programOf(body), [file]);
     assert.deepEqual(counted.files, { [rel]: { window: 3, lmIndex: 3, anyReceiver: 3 } });
     assert.deepEqual(counted.owners, { Window: 3, LmConnection: 1, LmCell: 1, LmProtoMessage: 1 });
+    assert.deepEqual(counted.dynamic, [rel + ':1 window[key]'], 'the dynamic Window access (a key not a known string), by file and line');
     const baseline = counted.files;
     const candidate = tc.countAnyFlow(ts, programOf(body + '\nwindow.__lmNoSuch.x;\n'), [file]).files;
     assert.deepEqual(tc.compareAnyFlow(candidate, baseline).rises, [rel + ': window 4 > baseline 3', rel + ': anyReceiver 4 > baseline 3'], 'a new access fails, naming the file');

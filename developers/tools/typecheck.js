@@ -35,6 +35,9 @@
  *   --update           lowers that baseline (drops deleted files; never raises a count).
  * In the same pass the typed renderer contract (MI-03, typedWindowContract): window.drawRender.noSuch() and
  * window.legendmod2.noSuch() must each give a "no such property" error (the renderer is DrawRender, not any).
+ * No Window access may resolve through the index with a key that is not a known string (window[name], WF-5a):
+ * each one fails, named by file and line (window.lmWinGet / lmWinSet of modules/utils/_namespace.js are the
+ * one dynamic access); dynamicWindowContract proves it on a candidate with window[String(0)] appended.
  * The check is incremental: tsc keeps what it learned (errors included) in
  * developers/node_modules/.cache/typecheck.tsbuildinfo (not committed) and on the next run reads
  * again only the files that changed and those that depend on them (a .d.ts change: most of them).
@@ -533,7 +536,7 @@ function accessNames(ts, checker, node, receiver) {
 /* the counts of the given files of a program: per file (repository-relative path), totals and per index owner */
 function countAnyFlow(ts, program, files) {
     const checker = program.getTypeChecker();
-    const perFile = {}, totals = zeroCounts(), owners = {};
+    const perFile = {}, totals = zeroCounts(), owners = {}, dynamic = [];
     for (const file of files) {
         const sf = program.getSourceFile(file);
         if (!sf)
@@ -553,6 +556,10 @@ function countAnyFlow(ts, program, files) {
                             c[ANY_INDEX_OWNERS[owner]]++;
                             const label = ANY_INDEX_LABEL[owner] || owner;
                             owners[label] = (owners[label] || 0) + 1;
+                            if (names === null && owner === 'Window') {
+                                dynamic.push(relPath(file) + ':' + (sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1) + ' ' +
+                                    n.getText(sf).replace(/\s+/g, ' ').slice(0, 80));
+                            }
                         }
                     }
                 }
@@ -564,7 +571,7 @@ function countAnyFlow(ts, program, files) {
             totals[k] += c[k];
         perFile[relPath(file)] = c;
     }
-    return { files: perFile, totals, owners };
+    return { files: perFile, totals, owners, dynamic };
 }
 /* the baseline file: { about, files: { path: { window, lmIndex, anyReceiver } } }; throws on a malformed one */
 function readAnyFlowBaseline(file = ANYFLOW_BASELINE) {
@@ -683,6 +690,22 @@ function anyFlowContract(ts, base, current, file) {
     }
     return [];
 }
+/* the dynamic window contract (WF-5a): in a candidate where `file` gets `window[String(0)]` appended, the pass
+ * finds exactly one more dynamic Window access than in `file` now, on that file */
+function dynamicWindowContract(ts, base, current, file) {
+    const name = relPath(file);
+    const original = base.program.getSourceFile(file);
+    if (!original)
+        return ['dynamic window contract: ' + name + ' is not in the program'];
+    const candidate = candidateProgram(ts, base, file, original.text + '\n;window[String(0)];\n');
+    const found = countAnyFlow(ts, candidate, [file]).dynamic;
+    const before = current.filter((d) => d.startsWith(name + ':')).length;
+    if (found.length !== before + 1 || !found.every((d) => d.startsWith(name + ':'))) {
+        return ['dynamic window contract: appending window[String(0)] to ' + name + ' gave ' + found.length +
+                ' dynamic Window accesses (expected ' + (before + 1) + ', on that file)'];
+    }
+    return [];
+}
 function anyFlow() {
     const t0 = Date.now();
     const ts = anyFlowCompiler();
@@ -691,6 +714,10 @@ function anyFlow() {
     const problems = base.roots.length ? anyFlowContract(ts, base, result.files, base.roots[0]) : ['any-flow: no implementation roots'];
     if (base.roots.length)
         problems.push(...typedWindowContract(ts, base, base.roots[0]));
+    if (base.roots.length)
+        problems.push(...dynamicWindowContract(ts, base, result.dynamic, base.roots[0]));
+    problems.push(...result.dynamic.map((d) => 'any-flow dynamic window access (read or write it with window.lmWinGet / ' +
+        'window.lmWinSet of modules/utils/_namespace.js, or declare its fixed names on Window): ' + d));
     let baseline;
     try {
         baseline = readAnyFlowBaseline();
@@ -717,7 +744,7 @@ const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, CONFI
     validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects,
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
     ANYFLOW_BASELINE, anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, compareAnyFlow, lowerAnyFlowBaseline,
-    readAnyFlowBaseline, writeAnyFlowBaseline, anyFlowContract, typedWindowContract, TYPED_WINDOW_PROBES };
+    readAnyFlowBaseline, writeAnyFlowBaseline, anyFlowContract, typedWindowContract, dynamicWindowContract, TYPED_WINDOW_PROBES };
 Object.assign(module.exports, api);
 if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmAnyFlow === true) {
     let report;
@@ -783,7 +810,7 @@ else if (require.main === module) {
             process.exit(1);
         }
         const { totals, owners, files } = flow.result;
-        console.log('any-flow: Window index ' + totals.window + ', LmConnection/LmCell/LmProtoMessage index ' + totals.lmIndex +
+        console.log('any-flow: Window index ' + totals.window + ' (dynamic ' + flow.result.dynamic.length + '), LmConnection/LmCell/LmProtoMessage index ' + totals.lmIndex +
             ' (' + ['LmConnection', 'LmCell', 'LmProtoMessage'].map((o) => o + ' ' + (owners[o] || 0)).join(', ') + '), any receivers ' +
             totals.anyReceiver + ' (' + Object.keys(files).length + ' files, ' + flow.ms + ' ms)');
         if (flow.problems.length || !flow.lowered) {

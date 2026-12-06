@@ -206,7 +206,7 @@
   "LMexpress/modules/chat/chat-emphasis.ts": {"as":2},
   "LMexpress/modules/deathrecap.ts": {"as":21},
   "LMexpress/modules/director.ts": {"as":7,"unknownAs":2},
-  "LMexpress/modules/discovery.ts": {"as":26},
+  "LMexpress/modules/discovery.ts": {"as":25},
   "LMexpress/modules/dyinglight/dyinglight.ts": {"as":5},
   "LMexpress/modules/economy/challenges.ts": {"as":1},
   "LMexpress/modules/economy/economy-panel.ts": {"as":3},
