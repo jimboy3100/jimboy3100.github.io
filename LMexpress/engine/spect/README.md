@@ -20,7 +20,7 @@ the committed classic `.js` that the pages load.
 | `viewport-plan.js` | the server view of a connection (`lmServerViewSize`, `lmPlayerViewScale`) and the Full Map viewport planner (`lmFullMapAxis`, `lmFullMapPlan`) |
 | `net-tick.js` | `lmNetTick`: one 40 ms timer for the periodic sends of every connection (the main connection's cursor, each unit's and free spectator's cursor, each tile's camera tick every 100 ms) |
 | `mb-login.js` | the ownership of a multibox login popup (`lmMbLoginReq`, `lmMbLoginOwns`, `lmMbLoginDone`, `lmMbLoginCancelled`) and the token a unit logs in with (`MultiTokenReady`) |
-| `factories.js` | the factories: `addBox` (a player in the lowest free slot), `addSpectator` (the in-game spectator), `addFullSpectator` with the tile plan cache `lmFullMapTilePlan` / `window.lmFullMapLastPlan` |
+| `factories.js` | the factories: `addBox` (a player in the lowest free slot) and `Spect#rejoin` (a player opened again in its slot: Quick Respawn's refresh of a unit while P1 lives, a new connection and a spawn asked on it), `addSpectator` (the in-game spectator), `addFullSpectator` with the tile plan cache `lmFullMapTilePlan` / `window.lmFullMapLastPlan` |
 | `fullmap-health.js` | `window.lmFullMapHealth` (the tile states for the console and the HUD) and `window.lmFullMapRetry` (reconnects the spectators that gave up) |
 
 `../spect.js` keeps the class, its prototype and its static state: the socket and the Full Map tile

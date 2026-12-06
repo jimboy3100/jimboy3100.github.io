@@ -30,7 +30,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   connection's cursor, then each unit's in slot order, the free spectators' and each tile's tick every
   100 ms by its own phase; none while no unit or tile and no main connection holds an entry), then
   `spect.js` (the class and its static state), `mb-login.js` (login
-  popup ownership, `MultiTokenReady`), `factories.js` (`addBox` adds a player, `addSpectator`,
+  popup ownership, `MultiTokenReady`), `factories.js` (`addBox` adds a player, `Spect#rejoin` opens it again, `addSpectator`,
   `lmFullMapTilePlan`, `addFullSpectator`) and `fullmap-health.js` (`lmFullMapHealth`, `lmFullMapRetry`).
   The factories come after the class, so no unit or tile exists before Spect is complete. Tests read the
   whole unit as `readSource('ogario/spect.js')` (`developers/tests/lib/source-paths.js`). Against the
