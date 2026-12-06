@@ -8,7 +8,9 @@
   "scroll"
  ],
  "helpers": {
-  "_lmDispatchConfigPopupEvent": "LMexpress/modules/ui/popup-queue.js"
+  "_lmDispatchConfigPopupEvent": "LMexpress/modules/ui/popup-queue.js",
+  "_lmUiDocEvent": "LMexpress/engine/core/world/proto-economy.js",
+  "_lmUiDocEventDispatch": "LMexpress/engine/core/ui/match-results.js"
  },
  "events": {
   "accountDomainRuntimeReset": {

@@ -610,7 +610,7 @@
             var t: LmToastr = toastr;
             t[n.kind](n.message, n.title, n.options);
         });
-        uiHooks.on('uiDocEvent', function (e) {
+        uiHooks.on('uiDocEvent', function _lmUiDocEventDispatch(e) {
             document.dispatchEvent(new CustomEvent(e.name, { detail: e.detail }));
         });
         uiHooks.on('accountChanged', function (a) {
