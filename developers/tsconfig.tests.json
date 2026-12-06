@@ -235,6 +235,7 @@
     "tests/lib/cell-proto.ts",
     "tests/release-gate.test.cts",
     "tests/fixtures/public-api-usage.ts",
-    "tests/domevents.ts"
+    "tests/domevents.ts",
+    "tests/release-bump.test.cts"
   ]
 }

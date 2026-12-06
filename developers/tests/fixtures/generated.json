@@ -1514,7 +1514,8 @@
         "developers/tests/cspchrome.js",
         "developers/tests/release-gate.test.cjs",
         "developers/tests/fixtures/public-api-usage.js",
-        "developers/tests/domevents.js"
+        "developers/tests/domevents.js",
+        "developers/tests/release-bump.test.cjs"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1741,7 +1742,8 @@
         "developers/tests/cspchrome.ts",
         "developers/tests/release-gate.test.cts",
         "developers/tests/fixtures/public-api-usage.ts",
-        "developers/tests/domevents.ts"
+        "developers/tests/domevents.ts",
+        "developers/tests/release-bump.test.cts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
