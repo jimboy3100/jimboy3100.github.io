@@ -18,8 +18,6 @@
 /* this: read only where there is no window (never: browsers and the tests' vm context have one) */
 ( /** @this {unknown} */function () {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
     function heNeed(v) {
         if (v == null)
             throw new TypeError('hudeditor: a needed value is not set');

@@ -16,9 +16,7 @@ declare var module: { exports: unknown } | undefined;
  * to 16 pieces and split after being fed 7 times. */
 (function (root: Window | null) {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
-    function simNeed<T>(v: T | null | undefined): T {
+    function simNeed<T>(v: T | null | undefined): T { /* the checked non-null cast: a missing value throws, as the cast did */
         if (v == null) throw new TypeError('practice-sim: a needed value is not set');
         return v;
     }
@@ -86,7 +84,6 @@ declare var module: { exports: unknown } | undefined;
     /* ------------------------------------------------------------------ */
     /* Random numbers (mulberry32): the only source of randomness          */
     /* ------------------------------------------------------------------ */
-    /** @param {number} seed @returns {() => number} */
     function rng(seed: number): () => number {
         var a = (seed >>> 0) || 1;
         return function () {
@@ -97,13 +94,9 @@ declare var module: { exports: unknown } | undefined;
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
     }
-    /** @param {number} m */
     function radius(m: number) { return Math.sqrt(m * 100); }
-    /** @param {number} r */
     function speedOf(r: number) { return 2.2 * Math.pow(Math.max(r, 1), -0.439) * 40; }
-    /** @param {number} v @param {number} a @param {number} b */
     function clamp(v: number, a: number, b: number) { return v < a ? a : v > b ? b : v; }
-    /** @param {unknown} v */
     function isNum(v: unknown): v is number { return typeof v === 'number' && isFinite(v); }
 
     /* ------------------------------------------------------------------ */
@@ -125,7 +118,6 @@ declare var module: { exports: unknown } | undefined;
     };
 
     /* exercises: the settings each one uses (others keep its defaults) and its defaults */
-    /** @type {Record<string, SimExerciseDef>} */
     var EXERCISES: Record<string, SimExerciseDef> = {
         free: { uses: ['startMass', 'oppMass', 'bots', 'difficulty', 'viruses', 'mapSize', 'duration', 'mergeSecs'], defaults: { startMass: 150, oppMass: 150, bots: 10, difficulty: 2, viruses: 2, mapSize: 6000, duration: 180, mergeSecs: 30 }, decay: true },
         split: { uses: ['splitMode', 'startMass', 'rounds', 'difficulty'], defaults: { startMass: 1000, rounds: 10, difficulty: 2, bots: 0, viruses: 0, mapSize: 5000, mergeSecs: 30, splitMode: 'single' } },
@@ -158,7 +150,6 @@ declare var module: { exports: unknown } | undefined;
         return out;
     }
     /* the exercise's defaults over the current settings (when another exercise is chosen) */
-    /** @param {Record<string, unknown>} c @param {string} ex */
     function withDefaults(c: Record<string, unknown>, ex: string) {
         var o: Record<string, unknown> = {}, k;
         for (k in c) if (Object.prototype.hasOwnProperty.call(c, k)) o[k] = c[k];
@@ -181,9 +172,7 @@ declare var module: { exports: unknown } | undefined;
     /* World                                                               */
     /* ------------------------------------------------------------------ */
     var PALETTE = [[255, 80, 80], [255, 160, 60], [255, 230, 70], [120, 230, 90], [60, 220, 200], [80, 150, 255], [170, 110, 255], [255, 100, 200]];
-    /** @param {SimWorld} w @param {{ human?: boolean, name?: string, color?: number[], ai?: SimAi, passive?: boolean, shield?: boolean, noLb?: boolean, respawnMass?: number }} opts @returns {SimPlayer} */
     function newPlayer(w: SimWorld, opts: { human?: boolean, name?: string, color?: number[], ai?: SimAi, passive?: boolean, shield?: boolean, noLb?: boolean, respawnMass?: number }): SimPlayer {
-        /** @type {SimPlayer} */
         var p: SimPlayer = {
             idx: w.players.length, human: !!opts.human, name: opts.name || '', color: opts.color || PALETTE[w.players.length % PALETTE.length],
             cells: [], mx: 0, my: 0, splitQ: 0, ejectQ: 0, ejectCd: 0, ai: opts.ai || null, passive: !!opts.passive, shield: !!opts.shield,
@@ -194,7 +183,6 @@ declare var module: { exports: unknown } | undefined;
     }
     /** @param {SimWorld} w @param {number} kind @param {SimPlayer | null} owner @param {number} x @param {number} y @param {number} m @param {Record<string, unknown>} [extra] the cell's own fields (color, src, pellet, shot, shooter) @returns {SimCell} */
     function addCell(w: SimWorld, kind: number, owner: SimPlayer | null, x: number, y: number, m: number, extra?: Record<string, unknown>): SimCell {
-        /** @type {SimCell} */
         var c: SimCell = {
             id: w.nextId++, k: kind, o: owner ? owner.idx : -1, x: x, y: y, m: m, r: radius(m),
             bx: 0, by: 0, bd: 0, born: w.tick, mergeAt: 0, fed: 0, ldx: 1, ldy: 0, dead: false, pellet: false,
@@ -210,7 +198,6 @@ declare var module: { exports: unknown } | undefined;
         w.cells.push(c);
         return c;
     }
-    /** @param {SimWorld} w @param {SimCell} c @param {SimCell | null} eater */
     function kill(w: SimWorld, c: SimCell, eater: SimCell | null) {
         if (c.dead) return;
         c.dead = true;
@@ -218,9 +205,7 @@ declare var module: { exports: unknown } | undefined;
         if (c.k === K_FOOD && !c.pellet) w.foodN--;
         if (c.k === K_VIRUS) w.virusN--;
     }
-    /** @param {SimCell} c @param {number} m */
     function setMass(c: SimCell, m: number) { c.m = clamp(m, 1, MAX_MASS); c.r = radius(c.m); }
-    /** @param {SimWorld} w @param {number} m */
     function mergeTicks(w: SimWorld, m: number) { return Math.round(w.cfg.mergeSecs * (1 + 0.000777 * m) * 1000 / TICK_MS); }
 
     /** @param {unknown} cfg settings in any state, e.g. from storage (sanitized on the first line) @param {{ bare?: boolean }} [opts] @returns {SimWorld} */
@@ -228,7 +213,6 @@ declare var module: { exports: unknown } | undefined;
         var conf = sanitizeConfig(cfg);
         opts = opts || {};
         var half = conf.mapSize / 2;
-        /** @type {SimWorld} */
         var w: SimWorld = {
             cfg: conf, rnd: rng(conf.seed), tick: 0, nextId: 1, cells: [], players: [], half: half,
             inQ: [], ev: { eats: [], own: [] }, foodN: 0, virusN: 0, foodMax: 0, virusMax: 0,
@@ -246,9 +230,7 @@ declare var module: { exports: unknown } | undefined;
         }
         return w;
     }
-    /** @param {SimWorld} w */
     function human(w: SimWorld) { return w.players[HUMAN]; }
-    /** @param {SimPlayer} p */
     function centre(p: SimPlayer) {
         var x = 0, y = 0, m = 0;
         for (var i = 0; i < p.cells.length; i++) { var c = p.cells[i]; if (c.dead) continue; x += c.x * c.m; y += c.y * c.m; m += c.m; }

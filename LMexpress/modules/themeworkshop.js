@@ -22,8 +22,6 @@
  */
 (function () {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
     function twNeed(v) {
         if (v == null)
             throw new TypeError('themeworkshop: a needed value is not set');
@@ -45,12 +43,10 @@
     var NAME_MAX = 40, AUTHOR_MAX = 40, DESC_MAX = 200, LAYOUT_MAX = 40, URL_MAX = 400;
     var CATALOGUE_URL = 'https://www.legendmod.ml/LMexpress/themes/catalogue.json';
     var own = Object.prototype.hasOwnProperty;
-    /** @param {unknown} o @param {string} k @returns {o is Record<string, unknown>} */
     function has(o, k) { return !!o && own.call(o, k); }
     /* v: a plain object; its values are unchecked (stored or downloaded JSON). The test of
      * LM.utils.isObject (utils/object.js), kept here: like esc below, this feature script can run
      * before the utils modules (helperowners.js keeps them equal) */
-    /** @param {unknown} v @returns {v is Record<string, unknown>} */
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
     /** @template T @param {T} v @returns {T} */
     function clone(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
@@ -58,7 +54,6 @@
      * engine's feature loader loads) */
     var same = W.lmThemeValueEqual;
     /* JSON with sorted keys, to compare two themes */
-    /** @param {unknown} v @returns {string} */
     function stable(v) {
         if (Array.isArray(v))
             return '[' + v.map(stable).join(',') + ']';
@@ -76,7 +71,6 @@
     function dir() { return W.LMi18n && typeof W.LMi18n.dir === 'function' ? W.LMi18n.dir() : 'ltr'; }
     /* the one HTML escaper (utils/html-escape.js); this feature script can run before it loads: same output */
     var esc = (window.LM && window.LM.utils && window.LM.utils.escapeHtml) || function (/** @type {unknown} */ s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
-    /** @param {unknown} s */
     function stripTags(s) { return String(s == null ? '' : s).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(); }
     /* ── Validation ── */
     var COLOR_DEFAULT = /^(#|rgba?\()/i;

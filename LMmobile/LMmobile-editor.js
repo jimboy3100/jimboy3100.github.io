@@ -19,8 +19,6 @@
  */
 (function () {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
     function edNeed(v) {
         if (v == null)
             throw new TypeError('LMmobile-editor: a needed value is not set');
@@ -634,7 +632,6 @@
             work = { landscape: copy(store.current.landscape), portrait: copy(store.current.portrait) };
             /* the handles stand in for the real controls while editing */
             var els = H.controls();
-            /* (the casts: checked just before) */
             for (var k in els)
                 if (els[k])
                     edNeed(els[k]).style.visibility = 'hidden';
@@ -717,7 +714,6 @@
         }, 250);
     }
     var ui = ({}); /* filled by buildUI */
-    /* (the casts in the handlers: they only run while the editor is open) */
     function buildUI() {
         ov = el('div');
         ov.id = 'lm-ed';
@@ -1061,7 +1057,6 @@
         setRect(drag.id, out);
         render();
     }
-    /* (the casts: ov is there while its touches come) */
     function onEnd(e) {
         if (!drag)
             return;
@@ -1174,7 +1169,6 @@
         });
         edNeed(ov).appendChild(layDlg);
     }
-    /* (the casts: only called while the editor is open, with work) */
     function saveNamed(name) {
         var n = cleanName(name);
         if (!n) {
@@ -1263,7 +1257,6 @@
                 return;
             if (ui.sel)
                 ui.sel._ids = null;
-            /* (the cast: checked just before) */
             for (var k in px)
                 if (px[k] && px[k]._tab)
                     edNeed(px[k]._tab).textContent = lab(CTL[k]);

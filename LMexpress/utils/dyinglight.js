@@ -43,7 +43,6 @@
      * name, so all of its cells and its copies from other connections (Full Map, multibox) look
      * the same and nothing changes with its mass; a design says nothing about how dangerous a
      * player is. */
-    /** @param {string} id @param {string} file @returns {LmDlVariant} */
     function design(id, file) {
         return Object.freeze({ id: id, key: IMG + 'dyinglight/skins/' + file + '-512.webp', small: IMG + 'dyinglight/skins/' + file + '-256.webp' });
     }
@@ -55,7 +54,6 @@
     var PARTICLES = Object.freeze(['#a12b30', '#6e1a1d', '#3b0d10']);
     var SPAWN_COLOUR = '#a12b30';
     /* each effect can be suppressed on its own (setEffect); none of them does any work while off */
-    /** @type {Record<string, boolean>} */
     var FX = { variants: true, particles: true, spawn: true, gameOver: true, threat: true, virus: true };
     /* the infected virus picture (manifest effects: virus, 150 px), drawn by the renderers
      * inside the virus body over its colour; the virus shape, colour, mass and ranges stay */
@@ -65,14 +63,12 @@
     var MINIMAP_URL = IMG + 'dyinglight/interface/teamboard-323.webp';
     /* a picture that does not come is skipped, it never holds the theme back */
     var ASSET_WAIT_MS = 8000;
-    /** @type {Record<string, number>} */
     var INTENSITIES = { competitive: 1, immersive: 1, nightmare: 1 };
     var state = 'off', generation = 0, intensityV = 'immersive', /** @type {string | undefined} */ intensityFrom;
     /* the player's choice (setting dyingLightIntensity, changed by its control under the banner,
      * an import or Undo preset): followed when the setting changes, at the start, at each enable
      * and while on; setIntensity alone (a script) holds until the setting changes again */
     function syncIntensity() {
-        /** @type {string} */
         var si;
         try {
             si = W.defaultmapsettings && W.defaultmapsettings.dyingLightIntensity;
@@ -1118,8 +1114,6 @@
 (function () {
     'use strict';
     var W = window, /** @type {LmDyingLight} */ DL = W.LMDyingLight;
-    /* a value this code needs set at that point (the audio context once made, a node of the bus):
-     * the checked form of a non-null cast; a missing one throws, as the cast did on its first use */
     function dlNeed(v) {
         if (v == null)
             throw new TypeError('dyinglight: a needed value is not set');

@@ -23,8 +23,6 @@
  * (the packets only say what changed, so they cannot be undone one by one); it is not continuous. */
 (function () {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
     function rsNeed(v) {
         if (v == null)
             throw new TypeError('replaystudio: a needed value is not set');
@@ -52,14 +50,10 @@
         bytes: 256 * 1048576, /* all packets of one replay together */
         fileBytes: 512 * 1048576 /* a .lm file, or a link's download, as text */
     };
-    /** @param {string} what @returns {RsErr} */
     function limitErr(what) { var e = new Error('replay too large: ' + what); e.lmBig = true; return e; }
-    /** @returns {RsErr} */
     function staleErr() { var e = new Error('replaced by a newer request'); e.lmStale = true; return e; }
-    /** @param {unknown} v @returns {v is number} */
     function isNum(v) { return typeof v === 'number' && isFinite(v); }
     /* absolute times -> whole-ms deltas (smaller in JSON) */
-    /** @param {number[]} t @param {number} [n] @returns {number[]} */
     function encodeTimes(t, n) {
         n = n == null ? t.length : Math.min(n, t.length);
         var out = new Array(n), prev = 0;
@@ -92,7 +86,6 @@
     }
     /* live times (may lag the packets by one while a packet is handled): non-decreasing copy
      * of the first n entries, or null when too many are missing (then estimate). */
-    /** @param {ArrayLike<number | undefined> | null | undefined} t @param {number} n @returns {number[] | null} */
     function cleanTimes(t, n) {
         if (!t || !n)
             return null;
@@ -110,7 +103,6 @@
         }
         return bad > Math.max(2, n * 0.02) ? null : out;
     }
-    /** @param {number} n @returns {number[]} */
     function estTimes(n) {
         var out = new Array(n);
         for (var i = 0; i < n; i++)
@@ -118,7 +110,6 @@
         return out;
     }
     /* number of packets whose time is <= ms (the playback position for that time) */
-    /** @param {number[]} t @param {number} n @param {number} ms */
     function posAtTime(t, n, ms) {
         var lo = 0, hi = n;
         while (lo < hi) {
@@ -131,7 +122,6 @@
         return lo;
     }
     /* first packet index whose time is >= ms */
-    /** @param {number[]} t @param {number} n @param {number} ms */
     function firstAtOrAfter(t, n, ms) {
         var lo = 0, hi = n;
         while (lo < hi) {
@@ -144,7 +134,6 @@
         return lo;
     }
     /* newest checkpoint index <= i (cps sorted, starts with 0) */
-    /** @param {number[]} cps @param {number} i */
     function checkpointBefore(cps, i) {
         var lo = 0, hi = cps.length - 1, best = 0;
         while (lo <= hi) {

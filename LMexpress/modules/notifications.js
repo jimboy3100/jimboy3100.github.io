@@ -17,8 +17,6 @@
  */
 ( /** @param {Window} root */function (root) {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
     function ntNeed(v) {
         if (v == null)
             throw new TypeError('notifications: a needed value is not set');

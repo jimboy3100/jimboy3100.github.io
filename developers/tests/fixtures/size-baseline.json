@@ -50,7 +50,7 @@
   "LMexpress/modules/themeworkshop.ts": 1370,
   "LMexpress/proto.decoder.ts": 1054,
   "LMexpress/utils/dyinglight.ts": 2381,
-  "LMmobile/LMmobile-editor.ts": 1070,
+  "LMmobile/LMmobile-editor.ts": 1069,
   "LMmobile/LMmobile.ts": 3790,
   "developers/bench/pixi-mesh-page.ts": 1161,
   "developers/tests/lib/bench-scene.ts": 1713,
@@ -245,13 +245,13 @@
    "(iife)": 302
   },
   "LMexpress/modules/plugins.ts": {
-   "(iife)": 233
+   "(iife)": 229
   },
   "LMexpress/modules/practice-sim.ts": {
-   "(iife)": 297
+   "(iife)": 284
   },
   "LMexpress/modules/replaystudio.ts": {
-   "(iife)": 535
+   "(iife)": 526
   },
   "LMexpress/modules/shop/shop-auth-state.ts": {
    "(iife) > updateShopLoginState": 201
@@ -279,21 +279,21 @@
    "(iife) > openDailyDealsModal": 204
   },
   "LMexpress/modules/themeworkshop.ts": {
-   "(iife)": 271
+   "(iife)": 267
   },
   "LMexpress/utils/LanguagePackHandler.ts": {
    "window.lmApplyLanguagePack": 419
   },
   "LMexpress/utils/dyinglight.ts": {
-   "(iife)": 214,
+   "(iife)": 211,
    "(iife) #2": 367
   },
   "LMmobile/LMmobile-editor.ts": {
-   "(iife)": 225
+   "(iife)": 222
   },
   "LMmobile/LMmobile.ts": {
-   "(iife)": 348,
-   "(iife) > boot": 679
+   "(iife)": 346,
+   "(iife) > boot": 673
   },
   "developers/i18n/runtime.ts": {
    "(iife)": 204

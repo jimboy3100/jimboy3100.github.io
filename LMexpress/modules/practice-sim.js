@@ -16,8 +16,6 @@
  * to 16 pieces and split after being fed 7 times. */
 (function (root) {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
     function simNeed(v) {
         if (v == null)
             throw new TypeError('practice-sim: a needed value is not set');
@@ -44,7 +42,6 @@
     /* ------------------------------------------------------------------ */
     /* Random numbers (mulberry32): the only source of randomness          */
     /* ------------------------------------------------------------------ */
-    /** @param {number} seed @returns {() => number} */
     function rng(seed) {
         var a = (seed >>> 0) || 1;
         return function () {
@@ -55,13 +52,9 @@
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
     }
-    /** @param {number} m */
     function radius(m) { return Math.sqrt(m * 100); }
-    /** @param {number} r */
     function speedOf(r) { return 2.2 * Math.pow(Math.max(r, 1), -0.439) * 40; }
-    /** @param {number} v @param {number} a @param {number} b */
     function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-    /** @param {unknown} v */
     function isNum(v) { return typeof v === 'number' && isFinite(v); }
     /* ------------------------------------------------------------------ */
     /* Settings                                                            */
@@ -81,7 +74,6 @@
         rounds: { min: 3, max: 20, def: 10 }
     };
     /* exercises: the settings each one uses (others keep its defaults) and its defaults */
-    /** @type {Record<string, SimExerciseDef>} */
     var EXERCISES = {
         free: { uses: ['startMass', 'oppMass', 'bots', 'difficulty', 'viruses', 'mapSize', 'duration', 'mergeSecs'], defaults: { startMass: 150, oppMass: 150, bots: 10, difficulty: 2, viruses: 2, mapSize: 6000, duration: 180, mergeSecs: 30 }, decay: true },
         split: { uses: ['splitMode', 'startMass', 'rounds', 'difficulty'], defaults: { startMass: 1000, rounds: 10, difficulty: 2, bots: 0, viruses: 0, mapSize: 5000, mergeSecs: 30, splitMode: 'single' } },
@@ -114,7 +106,6 @@
         return out;
     }
     /* the exercise's defaults over the current settings (when another exercise is chosen) */
-    /** @param {Record<string, unknown>} c @param {string} ex */
     function withDefaults(c, ex) {
         var o = {}, k;
         for (k in c)
@@ -139,9 +130,7 @@
     /* World                                                               */
     /* ------------------------------------------------------------------ */
     var PALETTE = [[255, 80, 80], [255, 160, 60], [255, 230, 70], [120, 230, 90], [60, 220, 200], [80, 150, 255], [170, 110, 255], [255, 100, 200]];
-    /** @param {SimWorld} w @param {{ human?: boolean, name?: string, color?: number[], ai?: SimAi, passive?: boolean, shield?: boolean, noLb?: boolean, respawnMass?: number }} opts @returns {SimPlayer} */
     function newPlayer(w, opts) {
-        /** @type {SimPlayer} */
         var p = {
             idx: w.players.length, human: !!opts.human, name: opts.name || '', color: opts.color || PALETTE[w.players.length % PALETTE.length],
             cells: [], mx: 0, my: 0, splitQ: 0, ejectQ: 0, ejectCd: 0, ai: opts.ai || null, passive: !!opts.passive, shield: !!opts.shield,
@@ -152,7 +141,6 @@
     }
     /** @param {SimWorld} w @param {number} kind @param {SimPlayer | null} owner @param {number} x @param {number} y @param {number} m @param {Record<string, unknown>} [extra] the cell's own fields (color, src, pellet, shot, shooter) @returns {SimCell} */
     function addCell(w, kind, owner, x, y, m, extra) {
-        /** @type {SimCell} */
         var c = {
             id: w.nextId++, k: kind, o: owner ? owner.idx : -1, x: x, y: y, m: m, r: radius(m),
             bx: 0, by: 0, bd: 0, born: w.tick, mergeAt: 0, fed: 0, ldx: 1, ldy: 0, dead: false, pellet: false,
@@ -171,7 +159,6 @@
         w.cells.push(c);
         return c;
     }
-    /** @param {SimWorld} w @param {SimCell} c @param {SimCell | null} eater */
     function kill(w, c, eater) {
         if (c.dead)
             return;
@@ -183,16 +170,13 @@
         if (c.k === K_VIRUS)
             w.virusN--;
     }
-    /** @param {SimCell} c @param {number} m */
     function setMass(c, m) { c.m = clamp(m, 1, MAX_MASS); c.r = radius(c.m); }
-    /** @param {SimWorld} w @param {number} m */
     function mergeTicks(w, m) { return Math.round(w.cfg.mergeSecs * (1 + 0.000777 * m) * 1000 / TICK_MS); }
     /** @param {unknown} cfg settings in any state, e.g. from storage (sanitized on the first line) @param {{ bare?: boolean }} [opts] @returns {SimWorld} */
     function createWorld(cfg, opts) {
         var conf = sanitizeConfig(cfg);
         opts = opts || {};
         var half = conf.mapSize / 2;
-        /** @type {SimWorld} */
         var w = {
             cfg: conf, rnd: rng(conf.seed), tick: 0, nextId: 1, cells: [], players: [], half: half,
             inQ: [], ev: { eats: [], own: [] }, foodN: 0, virusN: 0, foodMax: 0, virusMax: 0,
@@ -210,9 +194,7 @@
         }
         return w;
     }
-    /** @param {SimWorld} w */
     function human(w) { return w.players[HUMAN]; }
-    /** @param {SimPlayer} p */
     function centre(p) {
         var x = 0, y = 0, m = 0;
         for (var i = 0; i < p.cells.length; i++) {

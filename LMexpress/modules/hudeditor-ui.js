@@ -9,8 +9,6 @@
  */
 (function () {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
     function heUiNeed(v) {
         if (v == null)
             throw new TypeError('hudeditor-ui: a needed value is not set');

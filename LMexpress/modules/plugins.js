@@ -32,8 +32,6 @@
  */
 (function () {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
     function plNeed(v) {
         if (v == null)
             throw new TypeError('plugins: a needed value is not set');
@@ -49,7 +47,6 @@
     var OFFICIAL_HOSTS = ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io'];
     /* a header may use a permission id or one of the plain words */
     /* known permissions -> the key of their label (modules.plugins.<key>) */
-    /** @type {Record<string, string>} */
     var PERMS = {
         'game.read': 'permGameRead',
         'chat.read': 'permChatRead',
@@ -60,7 +57,6 @@
         'storage': 'permStorage',
         'controls': 'permControls'
     };
-    /** @type {Record<string, string>} */
     var PERM_WORDS = {
         'reads game': 'game.read', 'reads game state': 'game.read', 'reads the game': 'game.read', 'game': 'game.read',
         'reads chat': 'chat.read', 'read chat': 'chat.read', 'chat': 'chat.read',
@@ -71,10 +67,8 @@
         'stores data': 'storage', 'localstorage': 'storage',
         'presses keys': 'controls', 'game keys': 'controls', 'input': 'controls'
     };
-    /** @param {object} o @param {string} k */
     function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
     /* one line of plain text: no control or direction-changing characters, single spaces */
-    /** @param {unknown} v @param {number} [max] @returns {string} */
     function cleanText(v, max) {
         if (v == null)
             return '';

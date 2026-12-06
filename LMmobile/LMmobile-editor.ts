@@ -18,9 +18,7 @@
  */
 ( function (this: unknown) {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
-    function edNeed<T>(v: T | null | undefined): T {
+    function edNeed<T>(v: T | null | undefined): T { /* the checked non-null cast: a missing value throws, as the cast did */
         if (v == null) throw new TypeError('LMmobile-editor: a needed value is not set');
         return v;
     }
@@ -97,7 +95,7 @@
     }
     function cleanLayout(l: unknown): LmMobileLayout | null {
         if (!isObj(l) || !isObj(l.controls)) return null;
-        var out: LmMobileLayout =  { controls: {} }, n = 0;
+        var out: LmMobileLayout = { controls: {} }, n = 0;
         CONTROLS.forEach(function (c) {
             if (!own(l.controls, c.id)) return;
             /* l.controls: an object (isObj above) */
@@ -201,8 +199,8 @@
     /* (casts: a zone entry has both w and h, a button's has s and comes with its size nat; cleanEntry) */
     function entryRect(e: LmMobileControlPos, nat: LmMobileSize | null, vw: number, vh: number) {
         var w, h;
-        if (e.w !== undefined) { w = e.w * vw; h =  ((e.h) as number) * vh; }
-        else { var s = fitScale(((e.s) as number), nat, vw, vh); w =  edNeed(nat).w * s; h =  edNeed(nat).h * s; }
+        if (e.w !== undefined) { w = e.w * vw; h = ((e.h) as number) * vh; }
+        else { var s = fitScale(((e.s) as number), nat, vw, vh); w = edNeed(nat).w * s; h = edNeed(nat).h * s; }
         return clampRect({ x: e.cx * vw - w / 2, y: e.cy * vh - h / 2, w: w, h: h }, vw, vh, 0);
     }
     /* on-screen rectangle -> layout entry (keeps the size factor, opacity and hide of base) */
@@ -228,7 +226,7 @@
         ready: false
     };
     /* the host LMmobile.js puts on window (checked just below) */
-    var H =  ((W._lmMobileHost) as LmMobileEditorHost), D = W.document;
+    var H = ((W._lmMobileHost) as LmMobileEditorHost), D = W.document;
     if (!H || !D || typeof D.createElement !== 'function') return;
     /* ═══ Storage ═══ */
     function load() {
@@ -313,7 +311,7 @@
      * 82.4 px, and a 2.5x one then reached 1 px over the screen edge) */
     function boxSize(el: HTMLElement): LmMobileSize {
         if (!el || !el.offsetWidth) return { w: 0, h: 0 };
-        var cs = W.getComputedStyle(el), f =  function (p: LmMobileBoxProp) { return parseFloat(cs[p]) || 0; };
+        var cs = W.getComputedStyle(el), f = function (p: LmMobileBoxProp) { return parseFloat(cs[p]) || 0; };
         var w = f('width'), h = f('height');
         if (cs.boxSizing !== 'border-box') {
             w += f('paddingLeft') + f('paddingRight') + f('borderLeftWidth') + f('borderRightWidth');
@@ -395,7 +393,7 @@
     /* ═══ Editor ═══ */
     /* the overlay, its bar and the named layouts dialog: there only while the editor is open
      * (the casts to HTMLElement below: places that only run inside the open editor) */
-    var ov: HTMLElement | null =  null, bar: HTMLElement | null =  null, layDlg: HTMLElement | null =  null;
+    var ov: HTMLElement | null = null, bar: HTMLElement | null = null, layDlg: HTMLElement | null = null;
     var work: LmMobileLayoutPair | null = null;      /* { landscape, portrait } being edited */
     var orient: LmMobileOrient = 'landscape';
     var defs: { [id: string]: LmMobileRect } = {};        /* id -> default rectangle (where LMmobile.js puts it) in this orientation */
@@ -405,7 +403,7 @@
     var sel: string | null = null;
     var drag: LmMobileDrag | null = null;
     function present(): LmMobileControlDef[] {
-        var els = H.controls(), out: LmMobileControlDef[] =  [];
+        var els = H.controls(), out: LmMobileControlDef[] = [];
         CONTROLS.forEach(function (c) { if (c.zone || els[c.id]) out.push(c); });
         return out;
     }
@@ -414,7 +412,7 @@
         return { x: r.left, y: r.top, w: r.width, h: r.height };
     }
     function measure() {
-        var v = vwh(), els = H.controls(), off: string[] =  [];
+        var v = vwh(), els = H.controls(), off: string[] = [];
         defs = {};
         fixedRects = [];
         ctxOff = {};
@@ -453,7 +451,7 @@
             }
             if (lr.w >= 10 && lr.h >= 10 && lr.x < v.w && lr.y < v.h) fixedRects.push({ id: 'leaderboard', lk: 'modules.hudeditor.comp.leaderboard', x: lr.x, y: lr.y, w: lr.w, h: lr.h, fixed: true });
         }
-        var mine: (Element | null)[] =  [];
+        var mine: (Element | null)[] = [];
         for (var k in els) if (els[k]) mine.push(els[k]);
         var left = H.root && H.root.drawer ? H.root.drawer.children : [];
         for (var i = 0; i < left.length; i++) {
@@ -464,8 +462,8 @@
         }
     }
     /* (work: the layouts being edited, there while the editor is open) */
-    function layoutOf(o: LmMobileOrient): LmMobileLayout { return  edNeed(work)[o] || (edNeed(work)[o] = { controls: {} }); }
-    function entryOf(id: string): LmMobileControlPos | null { var l =  edNeed(work)[orient]; return l && l.controls[id] ? l.controls[id] : null; }
+    function layoutOf(o: LmMobileOrient): LmMobileLayout { return edNeed(work)[o] || (edNeed(work)[o] = { controls: {} }); }
+    function entryOf(id: string): LmMobileControlPos | null { var l = edNeed(work)[orient]; return l && l.controls[id] ? l.controls[id] : null; }
     function rectFor(id: string): LmMobileRect {
         var v = vwh(), e = entryOf(id);
         if (!e) return defs[id];
@@ -482,7 +480,7 @@
          * would make cleanEntry return null and the .o / .hide / .s writes throw */
         if (!r || !r.w || !isFinite(r.x + r.y + r.w + r.h)) r ={ x: v.w / 2 - 26, y: v.h / 2 - 26, w: 52, h: 52 };
         var nat = natCache[id] || { w: r.w, h: r.h };
-        e =  ((rectEntry(id, r, v.w, v.h, CTL[id].zone ? null : { s: r.w / nat.w })) as LmMobileControlPos);
+        e = ((rectEntry(id, r, v.w, v.h, CTL[id].zone ? null : { s: r.w / nat.w })) as LmMobileControlPos);
         layoutOf(orient).controls[id] = e;
         return e;
     }
@@ -526,8 +524,7 @@
             work = { landscape: copy(store.current.landscape), portrait: copy(store.current.portrait) };
             /* the handles stand in for the real controls while editing */
             var els = H.controls();
-            /* (the casts: checked just before) */
-            for (var k in els) if (els[k])  edNeed(els[k]).style.visibility = 'hidden';
+            for (var k in els) if (els[k]) edNeed(els[k]).style.visibility = 'hidden';
             buildUI();
             render();
             W.addEventListener('resize', onResize);
@@ -563,7 +560,7 @@
         editing = false;
         D.body.classList.remove('lm-ed-on');
         var els = H.controls();
-        for (var k in els) if (els[k])  edNeed(els[k]).style.visibility = '';
+        for (var k in els) if (els[k]) edNeed(els[k]).style.visibility = '';
         syncHook();
         try { if (H.syncMultibox) H.syncMultibox(); } catch (e) { }
         try { H.reposition(); } catch (e) { }
@@ -584,8 +581,7 @@
             render();
         }, 250);
     }
-    var ui =  (({}) as LmMobileEditorUi);  /* filled by buildUI */
-    /* (the casts in the handlers: they only run while the editor is open) */
+    var ui = (({}) as LmMobileEditorUi);  /* filled by buildUI */
     function buildUI() {
         ov = el('div');
         ov.id = 'lm-ed';
@@ -641,7 +637,7 @@
         r2.appendChild(ui.hide);
         ui.def = btn('misc.editor.def', 'misc.editor.defTitle', function () {
             if (!sel || ! edNeed(work)[orient]) return;
-            delete  edNeed(edNeed(work)[orient]).controls[sel];
+            delete edNeed(edNeed(work)[orient]).controls[sel];
             render();
         });
         r2.appendChild(ui.def);
@@ -666,8 +662,8 @@
         for (var k in px) {
             if (!list.some(function (c) { return c.id === k; })) {
                 if (px[k].parentNode)  ((px[k].parentNode) as Node).removeChild(px[k]);
-                if (px[k]._tab &&  edNeed(px[k]._tab).parentNode)  ((edNeed(px[k]._tab).parentNode) as Node).removeChild(((px[k]._tab) as HTMLDivElement));
-                if (px[k]._h &&  edNeed(px[k]._h).parentNode)  ((edNeed(px[k]._h).parentNode) as Node).removeChild(((px[k]._h) as HTMLDivElement));
+                if (px[k]._tab && edNeed(px[k]._tab).parentNode)  ((edNeed(px[k]._tab).parentNode) as Node).removeChild(((px[k]._tab) as HTMLDivElement));
+                if (px[k]._h && edNeed(px[k]._h).parentNode)  ((edNeed(px[k]._h).parentNode) as Node).removeChild(((px[k]._h) as HTMLDivElement));
                 delete px[k];
             }
         }
@@ -679,7 +675,7 @@
             if (f.round) d.style.borderRadius = '50%';
              edNeed(ov).insertBefore(d, edNeed(ov).firstChild);
         });
-        var items: LmMobileOverlapItem[] =  [];
+        var items: LmMobileOverlapItem[] = [];
         var mbSmall = false;
         list.forEach(function (c) {
             var r = rectFor(c.id), e = entryOf(c.id), p = px[c.id];
@@ -729,7 +725,7 @@
         var bad: { [id: string]: number } = {};
         pairs.forEach(function (pr) { bad[pr[0]] = 1; bad[pr[1]] = 1; });
         list.forEach(function (c) { if (px[c.id] && !c.zone) px[c.id].classList.toggle('bad', !!bad[c.id] || (c.id === 'multibox' && mbSmall)); });
-        var names =  function (id: string) { return CTL[id] ? lab(CTL[id]) : lab(fixedRects.filter(function (f) { return f.id === id; })[0] || { id: id }); };
+        var names = function (id: string) { return CTL[id] ? lab(CTL[id]) : lab(fixedRects.filter(function (f) { return f.id === id; })[0] || { id: id }); };
         var warning = pairs.length ? '⚠ ' + pairs.slice(0, 2).map(function (pr) { return T('misc.editor.overlaps', [names(pr[0]), names(pr[1])]); }).join(', ') +
             (pairs.length > 2 ? ' (+' + (pairs.length - 2) + ')' : '') : '';
         if (mbSmall) warning += (warning ? ' | ' : '⚠ ') + T('misc.editor.mbSmallTarget', [44]);
@@ -751,7 +747,7 @@
         ui.sel.value = sel || '';
         var se = sel ? entryOf(sel) : null, isZone = sel && CTL[sel].zone;
         ui.minus.disabled = ui.plus.disabled = !sel;
-        ui.op.disabled =  ((!sel || isZone) as boolean);  /* undefined (a button): false */
+        ui.op.disabled = ((!sel || isZone) as boolean);  /* undefined (a button): false */
         ui.op.value = String(Math.round(100 * (se && se.o !== undefined ? se.o : H.prefs.btnOpacity)));
         ui.hide.disabled = !sel || !CTL[sel].hide;
         ui.hide.textContent = T(se && se.hide ? 'misc.editor.show' : 'misc.editor.hide');
@@ -783,7 +779,7 @@
     /* ── touch: one finger drags, a second finger pinches the dragged control ── */
     /* (the cast: a node with getAttribute is an element) */
     function target(e: { target: EventTarget | null }): Element | null {
-        var t =  ((e.target) as LmMobileHitNode | null);
+        var t = ((e.target) as LmMobileHitNode | null);
         while (t && t !== ov) {
             if (t.getAttribute && t.getAttribute('data-ed')) return  ((t) as Element);
             t = t.parentNode;
@@ -791,7 +787,7 @@
         return null;
     }
     function inUi(e: TouchEvent) {
-        var t =  ((e.target) as Node | null);  /* a touch on the overlay: a node */
+        var t = ((e.target) as Node | null);  /* a touch on the overlay: a node */
         return (bar && bar.contains(t)) || (layDlg && layDlg.contains(t));
     }
     function tDist(a: Touch, b: Touch) { var dx = a.clientX - b.clientX, dy = a.clientY - b.clientY; return Math.sqrt(dx * dx + dy * dy); }
@@ -820,7 +816,7 @@
             var hit0 = target({ target: document.elementFromPoint(t0.clientX, t0.clientY) || e.target });
             var hit1 = target({ target: document.elementFromPoint(t1.clientX, t1.clientY) || e.target });
             if (hit0 && hit1 && hit0.getAttribute('data-ed') === hit1.getAttribute('data-ed')) {
-                var id =  ((hit0.getAttribute('data-ed')) as string);
+                var id = ((hit0.getAttribute('data-ed')) as string);
                 sel = id;
                 drag = { id: id, act: hit0.getAttribute('data-ed-act'), tid: t0.identifier, sx: t0.clientX, sy: t0.clientY, r0: rectFor(id), pinch: null, moved: false };
                 var en2 = ensureEntry(id);
@@ -833,7 +829,7 @@
         if (drag) return;
         var hit = target(e);
         if (!hit) { select(null); return; }
-        var id =  ((hit.getAttribute('data-ed')) as string);
+        var id = ((hit.getAttribute('data-ed')) as string);
         sel = id;
         drag = { id: id, act: hit.getAttribute('data-ed-act'), tid: t.identifier, sx: t.clientX, sy: t.clientY, r0: rectFor(id), pinch: null, moved: false };
          edNeed(ov).classList.add('drag');
@@ -882,7 +878,6 @@
         setRect(drag.id, out);
         render();
     }
-    /* (the casts: ov is there while its touches come) */
     function onEnd(e: TouchEvent) {
         if (!drag) return;
         if (drag.pinch && touchById(e.changedTouches, drag.pinch.tid2)) {
@@ -972,7 +967,7 @@
                 var orient: LmMobileOrient = window.innerWidth >= window.innerHeight ? 'landscape' : 'portrait';
                 var other: LmMobileOrient = orient === 'landscape' ? 'portrait' : 'landscape';
                  edNeed(work)[orient] = copy(p[orient]);
-                if (edNeed(work)[other] === undefined)  edNeed(work)[other] = null;
+                if (edNeed(work)[other] === undefined) edNeed(work)[other] = null;
                 showLayouts();
                 render();
             }));
@@ -980,7 +975,6 @@
         });
          edNeed(ov).appendChild(layDlg);
     }
-    /* (the casts: only called while the editor is open, with work) */
     function saveNamed(name: string) {
         var n = cleanName(name);
         if (!n) { toast('warning', T('misc.editor.nameNeeded', [NAME_MAX])); return null; }
@@ -1052,8 +1046,7 @@
     if (W.LMi18n && typeof W.LMi18n.onChange === 'function') W.LMi18n.onChange(function () {
         if (!ov) return;
         if (ui.sel) ui.sel._ids = null;
-        /* (the cast: checked just before) */
-        for (var k in px) if (px[k] && px[k]._tab)  edNeed(px[k]._tab).textContent = lab(CTL[k]);
+        for (var k in px) if (px[k] && px[k]._tab) edNeed(px[k]._tab).textContent = lab(CTL[k]);
         if (layDlg) { showLayouts(); showLayouts(); }
         render();
     });

@@ -17,18 +17,14 @@
  */
 (function () {
     'use strict';
-    /* the checked form of a non-null cast: a value this code needs set at that point; a missing one
-     * throws, as the cast did on its first use */
     function mmNeed(v) {
         if (v == null)
             throw new TypeError('LMmobile: a needed value is not set');
         return v;
     }
-    /* node when it is a type (the page's constructor, window.HTMLInputElement, window.Element, ...),
-     * else null: the checked form of a DOM cast. The test of LM.utils.asType (utils/object.js),
-     * kept here: the phone script runs by itself, also where the LMexpress modules are not there
-     * (helperowners.js keeps them equal) */
     function mmAsType(node, type) {
+        /* the checked DOM cast (node of type window.HTMLInputElement, ..., else null): LM.utils.asType of
+         * utils/object.js, copied as the phone script runs by itself (helperowners.js keeps them equal) */
         return typeof type === 'function' && node instanceof type ? node : null;
     }
     /* Touch-only devices: Windows touch laptops (mouse + touchscreen) keep the desktop UI.
@@ -52,7 +48,6 @@
     window.addEventListener('touchmove', _lmTouchSeen, { capture: true, passive: true });
     window.addEventListener('touchend', _lmTouchSeen, { capture: true, passive: true });
     window.addEventListener('touchcancel', _lmTouchSeen, { capture: true, passive: true });
-    /** @param {MouseEvent} e @returns {boolean} */
     window.lmIsEmulatedMouse = function (e) {
         if (!e || !e.isTrusted)
             return false;
@@ -450,7 +445,6 @@
          *  Only runs on mobile (this file is gated by touch check).
          * ═══════════════════════════════════════════════════════ */
         (function mobileInputFix() {
-            /** @param {Element & { _lmFixed?: boolean }} el */
             function fixInput(el) {
                 if (!el || el._lmFixed)
                     return;
@@ -513,7 +507,6 @@
         }
         /* ── Auto-fullscreen on Play button tap ── */
         (function hookPlayButtons() {
-            /** @param {Element & { _lmHooked?: boolean }} btn */
             function hook(btn) {
                 if (!btn || btn._lmHooked)
                     return;
@@ -577,7 +570,6 @@
          *  USER PREFERENCES (localStorage)
          * ═══════════════════════════════════════════════════════ */
         var PREF_KEY = 'lm-mobile-prefs';
-        /** @type {LmMobilePrefs} */
         var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false };
         /* removed option (a saved value is skipped): the joystick dead zone (always 8 px) */
         /* the built-in values; readPrefs() starts from them, so a key missing in storage (a
@@ -656,7 +648,6 @@
         /* drawer: secondary buttons (hidden by default, opens right) */
         var drawer = mk('div');
         drawer.id = 'lm-drawer';
-        /** @param {string} label */
         function mkd(label) {
             var b = mk('div');
             b.className = 'lm-d lm-b';
@@ -735,11 +726,9 @@
         /* stable insertion point for drawer controls: drawerEnd (a comment node) is never moved
          * by the editor and never acts as a flex item. When the editor moves bCfg to a slot,
          * insertBefore(el, bCfg) would throw — this helper avoids that everywhere. */
-        /** @param {Node} el */
         function drawerInsert(el) {
             drawer.insertBefore(el, drawerEnd);
         }
-        /** @param {boolean} open */
         function setSettingsOpen(open) {
             if (open === sp.classList.contains('on'))
                 return;
@@ -860,7 +849,6 @@
         }
         /* slider handlers — M6: save on 'change' (slider release) not every 'input' tick */
         /* the panel's inputs, made by sp.innerHTML above (one that is missing or of another kind throws) */
-        /** @param {string} sel */
         var ctl = function (sel) { return mmNeed(mmAsType(sp.querySelector(sel), window.HTMLInputElement)); };
         ctl('#lm-js').addEventListener('input', function () {
             prefs.jsSensitivity = parseInt(this.value, 10);
@@ -903,7 +891,6 @@
         ctl('#lm-taphap').addEventListener('change', function () { prefs.tapHaptic = this.checked; savePrefs(); });
         /* Quick chat: chat commands 1-4 (Hotkeys > command texts) with one tap instead of the
          * keyboard; sent like the desktop command hotkeys (Expanding Land 2 s window included) */
-        /** @type {HTMLElement[]} */
         var quickBtns = [];
         function buildQuickCmds() {
             quickBtns.forEach(function (b) { if (b.parentNode)
@@ -1022,7 +1009,6 @@
             }
             return 2;
         }
-        /** @param {number} slot @returns {LmConnection | LmMbUnit | null} */
         function mbPlayer(slot) {
             var r = mbRegistry();
             if (!r || slot < 1 || slot > 6 || slot % 1)
