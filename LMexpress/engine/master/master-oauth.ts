@@ -47,17 +47,16 @@
                     if (res && res.status === "connected") {
                         init(res, false, null, statusAuthGen);
                     } else {
-                        /* FB cookies expired or blocked by browser —
-                         * DON'T call self.logout(), that would delete
-                         * storeObjectInfo and prevent future auto-login.
-                         * Just log a warning and let the user click
-                         * the Facebook button to re-authenticate. */
-                        console.log("[Master] FB session expired on page load. Click Facebook button to re-login.");
-                        /* Restore saved profile picture and name from localStorage
-                         * so the UI doesn't reset to Guest while session is stale */
+                        /* Not connected (unknown, not_authorized: third-party cookies blocked, or the
+                         * Facebook session ended). DON'T call self.logout(): it would delete
+                         * storeObjectInfo and prevent future auto-login. The saved picture and name stay
+                         * as a hint, but the player is a guest: the login buttons come back (earlyRestore
+                         * hid them), the session is not marked logged in. One console line, no toast. */
+                        console.log("[Master] Facebook session not available at load (" + ((res && res.status) || "no answer") + "); click Facebook to log in again.");
                         if (options.userInfo && options.userInfo.picture) {
                             $(".agario-profile-picture").attr("src", options.userInfo.picture);
                         }
+                        if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
                     }
                 });
             }

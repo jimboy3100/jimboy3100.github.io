@@ -4,7 +4,8 @@
  *   1. the SDK was in the page before master-oauth.js (a userscript that started late on agar.io): our
  *      init runs once and the Facebook button logs in, instead of "blocked" on every click;
  *   2. before the SDK is ready a click says "still loading"; "blocked" only once its script failed;
- *   3. a cancelled popup keeps the previous loginIntent / context, the login buttons visible.
+ *   3. a cancelled popup keeps the previous loginIntent / context, the login buttons visible;
+ *   4. getLoginStatus not connected at load (third-party cookies blocked): the login buttons again.
  * node developers/tests/fblogin.js */
 import fs = require('fs');
 import path = require('path');
@@ -216,6 +217,23 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     g.fb.logins[1]!.cb(ok('fb-ok'));
     check('    ... the popup answers with a token: Facebook is saved then', g.stored().context === 'facebook' && g.stored().loginIntent === '1' && g.s.master.accessToken === 'fb-ok',
         JSON.stringify(g.stored()));
+}
+
+/* 4. A returning player whose browser blocks third-party cookies: getLoginStatus answers unknown /
+ * not_authorized on every load. The login buttons come back (data-logged-in 0), the saved picture stays as
+ * a hint, the session is not marked logged in; one console line, no toast. */
+{
+    for (const status of ['unknown', 'not_authorized']) {
+        const p = page({ fb: 'before', stored: { loginIntent: '1', context: 'facebook', userInfo: { picture: 'https://pic/me.png' } } });
+        const shown = hello(p);
+        const logs0 = p.logs.length;
+        p.fb.statuses[0]!.cb({ status, authResponse: null });
+        const lines = p.logs.slice(logs0).filter((l) => /facebook/i.test(l));
+        check('4. getLoginStatus ' + status + ' at load: the login buttons again (data-logged-in 0), not logged in, the saved picture kept, one console line and no toast',
+            shown === '1' && hello(p) === '0' && !p.s.loggedIn && !p.s.master.accessToken && p.attrs['.agario-profile-picture:src'] === 'https://pic/me.png' &&
+            lines.length === 1 && !p.toasts.length && p.stored().context === 'facebook',
+            JSON.stringify({ shown, hello: hello(p), lines, toasts: p.toasts }));
+    }
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');
