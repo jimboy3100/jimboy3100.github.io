@@ -228,6 +228,10 @@
    "paths": ["developers/hooks/*", "developers/tools/hooks.ts", "developers/tools/hooks.js", "developers/tests/hooks.test.cts", "developers/tests/hooks.test.cjs"],
    "tests": ["hooks.test"]
   },
+  "tools-readme": {
+   "paths": ["developers/tools/**", "developers/loader/build.ts", "developers/tests/docs-tools.ts", "developers/tests/docs-tools.js"],
+   "tests": ["docs-tools"]
+  },
   "release": {
    "paths": ["developers/tools/release.ts", "developers/tools/release.js", "developers/tests/release-gate.test.cts", "developers/tests/release-gate.test.cjs", "developers/tests/release-bump.test.cts", "developers/tests/release-bump.test.cjs"],
    "tests": ["release-gate.test", "release-bump.test"]

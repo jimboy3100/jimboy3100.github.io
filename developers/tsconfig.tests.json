@@ -239,6 +239,7 @@
     "tests/release-bump.test.cts",
     "tests/docs.ts",
     "tests/docs-hub.ts",
-    "tests/lib/folder-map.ts"
+    "tests/lib/folder-map.ts",
+    "tests/docs-tools.ts"
   ]
 }
