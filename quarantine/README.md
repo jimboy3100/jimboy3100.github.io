@@ -25,7 +25,6 @@ They stay where they are (no copy at a new address: the video alone is 17 MB).
 | `extras-old/banneranimated4.html` | Social links iframe of `developers/videoskins.html` |
 | `extras-old/banneranimated9.html` | Banner iframe of `Lc/articles/announcement-29-12-2025.html` and `announcement-29a-12-2025.html` |
 | `extras-old/banneranimatedLegendmod2020.html` | "Legend Mod upcoming updates" link of `Lc/Lc.html` (and its translations in `developers/i18n/src/site-lc.json`) |
-| `extras-old/bannermembers.html` | Friendship link of `Lc/Lc.html` |
 | `extras-old/2020.html` | Historical Mega FFA promotion iframe of `index.html` |
 | `extras-old/jim.lm` | Demo recording of the home page replay (`lib/home/lm-home-replay.ts`) and of the replay link and iframe examples of `index.html`; the tests read their own copy, `developers/tests/fixtures/jim.lm` |
 
@@ -40,7 +39,7 @@ Nothing live uses these; they are kept for reference and the Git history until t
 
 | Folder | What it holds |
 | --- | --- |
-| `extras-old/` | The other legacy pages that sat in `extras/`: `banneranimated2c.html`, `banneranimated3c.html`, `banneranimated4b.html`, `banneranimated5.html`, `banneranimated7.html`, `gamble.html` and `game.html` (only the `site-gamble` translations name them), `ring.html`, `LMmobile.html`, `index.html`, `index2.html`, `index3.html` and `LcHistory/LcHistoryWebsite.html`. |
+| `extras-old/` | The other legacy pages that sat in `extras/`: `banneranimated2c.html`, `banneranimated3c.html`, `banneranimated4b.html`, `banneranimated5.html`, `banneranimated7.html`, `bannermembers.html`, `gamble.html` and `game.html` (only the `site-gamble` translations name them), `ring.html`, `LMmobile.html`, `index.html`, `index2.html`, `index3.html` and `LcHistory/LcHistoryWebsite.html`. |
 | `agarscripts-old/` | The icon of the 2017 userscripts; the two userscripts (`legendmod.user.js`, `goodoldlegendmod.user.js`) were retired on 2026-12-04 and stay in the Git history (`developers/audit/manifest.json`). |
 | `ogario-legacy/` | Notes of the old `ogario/` folder. |
 | `old-misc/` | Two old patch files. |

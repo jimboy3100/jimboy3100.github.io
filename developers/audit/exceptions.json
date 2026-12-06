@@ -43,7 +43,6 @@
         { "glob": "quarantine/extras-old/banneranimated4.html", "class": "COMPATIBILITY", "why": "live legacy content kept at its quarantine address (quarantine/README.md); developers/audit/public-urls.json compatibility names the live page that uses it" },
         { "glob": "quarantine/extras-old/banneranimated9.html", "class": "COMPATIBILITY", "why": "live legacy content kept at its quarantine address (quarantine/README.md); developers/audit/public-urls.json compatibility names the live page that uses it" },
         { "glob": "quarantine/extras-old/banneranimatedLegendmod2020.html", "class": "COMPATIBILITY", "why": "live legacy content kept at its quarantine address (quarantine/README.md); developers/audit/public-urls.json compatibility names the live page that uses it" },
-        { "glob": "quarantine/extras-old/bannermembers.html", "class": "COMPATIBILITY", "why": "live legacy content kept at its quarantine address (quarantine/README.md); developers/audit/public-urls.json compatibility names the live page that uses it" },
         { "glob": "quarantine/extras-old/2020.html", "class": "COMPATIBILITY", "why": "live legacy content kept at its quarantine address (quarantine/README.md); developers/audit/public-urls.json compatibility names the live page that uses it" },
         { "glob": "quarantine/extras-old/jim.lm", "class": "COMPATIBILITY", "why": "live legacy content kept at its quarantine address (quarantine/README.md); developers/audit/public-urls.json compatibility names the live page that uses it" }
     ],

@@ -81,7 +81,6 @@ check('live quarantine/extras-old files are compatibility URLs with a live refer
         'quarantine/extras-old/banneranimated4.html',
         'quarantine/extras-old/banneranimated9.html',
         'quarantine/extras-old/banneranimatedLegendmod2020.html',
-        'quarantine/extras-old/bannermembers.html',
         'quarantine/extras-old/jim.lm'
     ], 'the live files name other quarantine/extras-old files: register them in public-urls.json compatibility and quarantine/README.md');
     for (const p of live) {
@@ -1386,7 +1385,8 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
         const galleryLink = mini('a', { href: '/img/one.jpg', class: 'lc-gallery-link' });
         const videoFrame = mini('iframe', {});
         const galleryImg = mini('img', {});
-        const body = mini('body', {}, nav, panel('Clan', slideshow), panel('Members', mini('img', { 'data-portrait': '/p/1.png' })), panel('Policies', rulesFrame), panel('Videos', videoLink, badVideo), panel('Gallery', galleryLink), panel('Friendship2'), mini('dialog', { id: 'video-lightbox' }, mini('button', { class: 'close-btn' }), videoFrame), mini('dialog', { id: 'gallery-lightbox' }, mini('button', { class: 'close-btn' }), galleryImg));
+        const hoverImg = mini('img', { src: '/img/still.jpg', 'data-hover-src': '/img/move.gif' });
+        const body = mini('body', {}, nav, panel('Clan', slideshow, hoverImg), panel('Members', mini('img', { 'data-portrait': '/p/1.png' })), panel('Policies', rulesFrame), panel('Videos', videoLink, badVideo), panel('Gallery', galleryLink), panel('Friendship'), mini('dialog', { id: 'video-lightbox' }, mini('button', { class: 'close-btn' }), videoFrame), mini('dialog', { id: 'gallery-lightbox' }, mini('button', { class: 'close-btn' }), galleryImg));
         const root = mini('html', {}, body);
         const u = new URL(href);
         const calls = [];
@@ -1427,16 +1427,16 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
         const current = () => nav.querySelectorAll('a[href^="#"]').filter(a => a.attrs.get('aria-current') === 'page').map(a => a.name);
         const activeTabs = () => nav.querySelectorAll('a[href^="#"]').filter(a => a.classList.contains('active')).map(a => a.name);
         const click = (el, init = {}) => { const ev = new MiniEvent('click', el, init); el.dispatch(ev); return ev; };
-        return { root, body, nav, u, calls, intervals, winListeners, themeListeners, langListeners, childLang, rulesFrame, slideshow, pauseUse,
+        return { root, body, nav, u, calls, intervals, winListeners, themeListeners, langListeners, childLang, rulesFrame, slideshow, pauseUse, hoverImg,
             videoLink, badVideo, galleryLink, videoFrame, galleryImg, shown, current, activeTabs, click };
     };
-    // Initial routing: hash, ?nav, the stored url, the default and Friendship2's parent tab
+    // Initial routing: hash, ?nav, the stored url and the default
     for (const [href, stored, expected, tabs, aria] of [
         ['https://lc.example/Lc/Lc.html#Members', undefined, 'Members', ['Members'], ['Members']],
         ['https://lc.example/Lc/Lc.html?nav=Videos#nope', undefined, 'Videos', ['Videos'], ['Videos']],
         ['https://lc.example/Lc/Lc.html', 'https://lc.example/Lc/Lc.html?nav=Gallery', 'Gallery', ['Gallery'], ['Gallery']],
         ['https://lc.example/Lc/Lc.html#%E0%A4%A', undefined, 'Clan', ['Clan'], ['Clan']],
-        ['https://lc.example/Lc/Lc.html#Friendship2', undefined, 'Friendship2', ['Clan', 'Friendship'], ['Clan']]
+        ['https://lc.example/Lc/Lc.html#Friendship', undefined, 'Friendship', ['Clan', 'Friendship'], ['Clan']]
     ]) {
         const t = start(href, stored ? { storedUrl: stored } : {});
         assert.deepEqual(t.shown(), [expected], href);
@@ -1533,6 +1533,18 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
     t.winListeners.pagehide.forEach(fn => fn());
     assert(!videoDialog.open);
     assert.deepEqual(t.calls.slice(-2), ['unload video', 'unload video']);
+    // Hover previews stay static until a non-touch pointer enters and reset on leave or pagehide
+    assert.equal(t.hoverImg.src, '/img/still.jpg');
+    t.hoverImg.dispatch(new MiniEvent('pointerenter', t.hoverImg, { pointerType: 'touch' }));
+    assert.equal(t.hoverImg.src, '/img/still.jpg');
+    t.hoverImg.dispatch(new MiniEvent('pointerenter', t.hoverImg, { pointerType: 'mouse' }));
+    assert.equal(t.hoverImg.src, '/img/move.gif');
+    t.hoverImg.dispatch(new MiniEvent('pointerleave', t.hoverImg));
+    assert.equal(t.hoverImg.src, '/img/still.jpg');
+    t.hoverImg.dispatch(new MiniEvent('pointerenter', t.hoverImg, { pointerType: 'mouse' }));
+    assert.equal(t.hoverImg.src, '/img/move.gif');
+    t.winListeners.pagehide.forEach(fn => fn());
+    assert.equal(t.hoverImg.src, '/img/still.jpg');
 });
 check('shared public inline scripts preserve legacy entrypoint ownership', () => {
     const read = (rel) => fs.readFileSync(path.join(redirectRoot, rel), 'utf8');

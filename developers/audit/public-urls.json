@@ -132,7 +132,6 @@
         { "path": "quarantine/extras-old/banneranimated4.html", "why": "live legacy content at its quarantine address: the social links iframe of developers/videoskins.html (data-src)" },
         { "path": "quarantine/extras-old/banneranimated9.html", "why": "live legacy content at its quarantine address: the banner iframe of Lc/articles/announcement-29-12-2025.html and Lc/articles/announcement-29a-12-2025.html (by the jimboy3100.github.io address)" },
         { "path": "quarantine/extras-old/banneranimatedLegendmod2020.html", "why": "live legacy content at its quarantine address: the 'Legend Mod upcoming updates' link of Lc/Lc.html and its translations (developers/i18n/src/site-lc.json, by the jimboy3100.github.io address)" },
-        { "path": "quarantine/extras-old/bannermembers.html", "why": "live legacy content at its quarantine address: the Friendship link of Lc/Lc.html" },
         { "path": "quarantine/extras-old/2020.html", "why": "live legacy content at its quarantine address: the historical Mega FFA promotion iframe of index.html (data-src)" },
         { "path": "quarantine/extras-old/jim.lm", "why": "live legacy content at its quarantine address: the demo recording of the home page replay (lib/home/lm-home-replay.ts, index.html) and of the replay link and iframe examples of index.html, which people copy; the tests read their own copy, developers/tests/fixtures/jim.lm" }
     ],

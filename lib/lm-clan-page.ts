@@ -7,6 +7,10 @@
         _lcResizeRaf?: number;
         _lcResize?: () => void;
     }
+    interface HoverPreview {
+        img: HTMLImageElement;
+        stillSrc: string;
+    }
     interface ClanLanguageApi {
         lang(): string;
         onChange(listener: (code: string) => void): unknown;
@@ -104,6 +108,26 @@
     function currentHash(): string {
         try { return decodeURIComponent(location.hash.slice(1)); } catch (_) { return ''; }
     }
+    const hoverPreviews: HoverPreview[] = [];
+    function resetHoverPreviews(): void {
+        hoverPreviews.forEach(({ img, stillSrc }) => {
+            if (img.getAttribute('src') !== stillSrc) img.src = stillSrc;
+        });
+    }
+    function bindHoverPreviews(): void {
+        doc.querySelectorAll<HTMLImageElement>('img[data-hover-src]').forEach(img => {
+            const stillSrc = img.getAttribute('src');
+            const hoverSrc = img.getAttribute('data-hover-src');
+            if (!stillSrc || !hoverSrc) return;
+            hoverPreviews.push({ img, stillSrc });
+            const showHover = (e: PointerEvent): void => { if (e.pointerType !== 'touch') img.src = hoverSrc; };
+            const showStill = (): void => { if (img.getAttribute('src') !== stillSrc) img.src = stillSrc; };
+            img.addEventListener('pointerenter', showHover);
+            img.addEventListener('pointerleave', showStill);
+            img.addEventListener('pointercancel', showStill);
+        });
+    }
+    bindHoverPreviews();
     function loadPortraits(panel: HTMLElement): void {
         panel.querySelectorAll<HTMLImageElement>('img[data-portrait]').forEach(img => {
             if (img.hasAttribute('src')) return;
@@ -115,6 +139,7 @@
     }
     function showPanel(id: string, scroll: boolean): void {
         if (!validPanel(id)) id = 'Clan';
+        if (id !== 'Clan') resetHoverPreviews();
         for (const p of panels) {
             p.style.display = p.id === id ? 'block' : 'none';
             if (p.id === id) {
@@ -124,7 +149,7 @@
                 });
             }
         }
-        const parentTab = id === 'Friendship2' ? 'Friendship' : id;
+        const parentTab = id;
         tabs.forEach(a => {
             const active = a.hash === '#' + parentTab || (a.name === 'Clan' &&
                 !['Clan', 'Members', 'Policies', 'Videos', 'Gallery'].includes(parentTab));
@@ -208,6 +233,7 @@
     }
     bindDialog(videoDialog, () => { LMPublicMedia.unload(frameElement); });
     window.addEventListener('pagehide', () => {
+        resetHoverPreviews();
         if (videoDialog.open) { LMPublicMedia.unload(frameElement); videoDialog.close(); }
     });
     bindDialog(galleryDialog, () => imageElement.removeAttribute('src'));

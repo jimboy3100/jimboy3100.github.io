@@ -710,7 +710,7 @@
 	</script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
 
-    <script src="/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-lc site-banners site-lc-articles" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-banners:e8546fc3de53 site-lc:d30a07f3e5e3 site-lc-articles:7c18190ce7c8"></script>
+    <script src="/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-lc site-banners site-lc-articles" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-banners:e8546fc3de53 site-lc:c184f14c2e8c site-lc-articles:7c18190ce7c8"></script>
 	<link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
 <style>
 /* Clan-specific layout using the public-site.css design tokens. */
@@ -721,7 +721,6 @@
 .lm-web-clan .close-btn i{display:inline-flex;font-size:1.15rem}
 .lm-web-clan #nav .lm-nav-icon{display:inline-flex;font-size:1em}
 .lm-web-clan #nav .theme-toggle i{line-height:1}
-.lm-web-clan .lc-person-avatar i{font-size:1.4rem}
 
 .lm-web-clan .page-header{width:min(var(--max-w),calc(100% - 24px));margin:0 auto!important;padding:14px 0 11px!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
 .lm-web-clan .hero-banner-lc{background:none!important;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;width:100%;max-width:none!important;padding:0!important}
@@ -769,16 +768,11 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 .lm-web-clan .iframe-wrap--policies{padding:0;height:auto;min-height:0}
 .lm-web-clan .iframe-wrap--policies iframe{position:static;width:100%;height:650px;display:block}
 .lm-web-clan .lc-embed-fallback{text-align:end;font-size:.85rem;margin:8px 0}
-.lm-web-clan .lc-friendship-detail{text-align:center;color:var(--text)}
-.lm-web-clan .lc-people-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;text-align:start}
-.lm-web-clan .lc-person{display:flex;align-items:center;gap:12px;padding:12px;min-width:0;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;color:var(--text);text-decoration:none}
-.lm-web-clan .lc-person:hover{border-color:var(--accent)}
-.lm-web-clan .lc-person-avatar{width:56px;height:56px;flex:0 0 56px;position:relative;display:grid;place-items:center;overflow:hidden;border-radius:12px;background:var(--lmweb-button,var(--bg-subtle));color:var(--accent)}
-.lm-web-clan .lc-person-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
-.lm-web-clan .lc-person-avatar img.is-loaded{opacity:1}
-.lm-web-clan .lc-person-copy{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere;line-height:1.35}
-.lm-web-clan .lc-person-copy strong{font-size:.92rem}
-.lm-web-clan .lc-person-copy small{color:var(--text-muted);font-size:.8rem}
+.lm-web-clan .lc-roster li.lc-roster-linked{padding:0}
+.lm-web-clan .lc-roster li.lc-roster-linked:hover{border-color:var(--accent)}
+.lm-web-clan .lc-member-link{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;color:inherit;text-decoration:none}
+.lm-web-clan .lc-admin-link{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none}
+.lm-web-clan .lc-member-link:hover,.lm-web-clan .lc-admin-link:hover{color:var(--accent)}
 .lm-web-clan .lc-person-link{flex:none;color:var(--accent);font-size:.75rem}
 
 .lm-web-clan .custom,.lm-web-clan .content-body{min-width:0;overflow-wrap:anywhere}
@@ -945,7 +939,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 				style="width: 100%; margin-top: 64px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px;">
 				<div class="custom span6"
 					style="padding: 0; background: none; border: none; overflow: hidden; border-radius: var(--radius-sm);">
-					<img data-i18n-alt="site.lc.clanGathering" src="/LMexpress/assets/icons/iconLc1Moving.gif"
+					<img data-i18n-alt="site.lc.clanGathering" src="/LMexpress/assets/icons/iconLc1.jpg" data-hover-src="/LMexpress/assets/icons/iconLc1Moving.gif"
 						alt="Clan Gathering"
 						style="width: 100%; height: 280px; object-fit: cover; border-radius: var(--radius-sm); box-shadow: var(--shadow-md); transition: transform 0.3s ease;">
 					<p data-i18n="site.lc.legendClanGathering" style="text-align: center; font-size: 0.8rem; color: var(--text-muted); margin-top: 8px;">Legend
@@ -953,7 +947,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 				</div>
 				<div class="custom span6"
 					style="padding: 0; background: none; border: none; overflow: hidden; border-radius: var(--radius-sm);">
-					<img data-i18n-alt="site.lc.legendTakeover" src="/LMexpress/assets/icons/iconLc2Moving.gif"
+					<img data-i18n-alt="site.lc.legendTakeover" src="/LMexpress/assets/icons/iconLc2.jpg" data-hover-src="/LMexpress/assets/icons/iconLc2Moving.gif"
 						alt="Legend TakeOver"
 						style="width: 100%; height: 280px; object-fit: cover; border-radius: var(--radius-sm); box-shadow: var(--shadow-md); transition: transform 0.3s ease;">
 					<p data-i18n="site.lc.legendaryTakeover" style="text-align: center; font-size: 0.8rem; color: var(--text-muted); margin-top: 8px;">
@@ -1257,15 +1251,15 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 				<div id="LegendClanIframe1" class="lc-roster">
 					<div class="lc-roster-heading"><img src="/LMexpress/assets/icons/iconLc32.png" alt="" width="32" height="32"><h3><span data-i18n="site.lc.articles.members">MEMBERS</span> <span>℄ Legend Clan</span></h3></div>
 					<ul><li data-i18n="site.lc.articles.proudLcMember">℄🌀Proud Lc Member</li>
-<li data-i18n="site.lc.articles.freePalestineHano">℄🌀Free Palestine (Hano)</li>
+<li class="lc-roster-linked"><a class="lc-member-link" href="https://facebook.com/profile.php?id=100015220959528" target="_blank" rel="noopener noreferrer"><span data-i18n="site.lc.articles.freePalestineHano">℄🌀Free Palestine (Hano)</span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a></li>
 <li data-i18n="site.lc.articles.anotherzone">℄🌀Anotherzone</li>
-<li>℄🌀ᒎᑌᑎᛕƳ</li>
+<li class="lc-roster-linked"><a class="lc-member-link" href="https://facebook.com/profile.php?id=100001725566846" target="_blank" rel="noopener noreferrer"><span>℄🌀ᒎᑌᑎᛕƳ</span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a></li>
 <li data-i18n="site.lc.articles.andrea">℄🌀Andrea</li>
 <li data-i18n="site.lc.articles.wsizproturk">℄🌀WSIZPROTURK🇹🇷</li>
 <li>℄🌀"007"</li>
 <li data-i18n="site.lc.articles.guard">℄🌀GUARD</li>
 <li data-i18n="site.lc.articles.andy">℄🌀ANDY</li>
-<li data-i18n="site.lc.articles.snez">℄🌀snez</li></ul>
+<li class="lc-roster-linked"><a class="lc-member-link" href="https://facebook.com/profile.php?id=100013814771460" target="_blank" rel="noopener noreferrer"><span data-i18n="site.lc.articles.snez">℄🌀snez</span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a></li></ul>
 				</div>
 			</div>
 
@@ -1283,17 +1277,17 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 					<h3 data-i18n="site.lc.admins">Admins</h3>
 					<ul
 						style="list-style: none; padding: 0; margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; text-align: center;">
-						<li><strong style="font-size: 1.125rem; font-weight: 600;">Jimboy3100</strong><br>
+						<li><a class="lc-admin-link" href="https://facebook.com/profile.php?id=1343284330" target="_blank" rel="noopener noreferrer"><strong style="font-size: 1.125rem; font-weight: 600;">Jimboy3100</strong><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a><br>
 							<span data-i18n="site.lc.founderPeripheralSupport" style="font-size: 0.9rem; color: var(--text-muted);">Founder, Peripheral
 								support</span>
 						</li>
-						<li><strong data-i18n="site.lc.hanyElgohary" style="font-size: 1.125rem; font-weight: 600;">Hany ElGohary</strong><br>
+						<li><a class="lc-admin-link" href="https://facebook.com/profile.php?id=100015220959528" target="_blank" rel="noopener noreferrer"><strong data-i18n="site.lc.hanyElgohary" style="font-size: 1.125rem; font-weight: 600;">Hany ElGohary</strong><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a><br>
 							<span data-i18n="site.lc.counselorDiplomat" style="font-size: 0.9rem; color: var(--text-muted);">Counselor, Diplomat</span>
 						</li>
 						<li><strong data-i18n="site.lc.anotherzone" style="font-size: 1.125rem; font-weight: 600;">AnotherZone</strong><br>
 							<span data-i18n="site.lc.adminOfMembers" style="font-size: 0.9rem; color: var(--text-muted);">Admin of Members</span>
 						</li>
-						<li><strong data-i18n="site.lc.junky" style="font-size: 1.125rem; font-weight: 600;">Junky</strong><br>
+						<li><a class="lc-admin-link" href="https://facebook.com/profile.php?id=100001725566846" target="_blank" rel="noopener noreferrer"><strong data-i18n="site.lc.junky" style="font-size: 1.125rem; font-weight: 600;">Junky</strong><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a><br>
 							<span data-i18n="site.lc.adminOfCandidates" style="font-size: 0.9rem; color: var(--text-muted);">Admin of Candidates</span>
 						</li>
 						<li><strong data-i18n="site.lc.andrea" style="font-size: 1.125rem; font-weight: 600;">Andrea</strong><br>
@@ -1345,7 +1339,6 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 						"egos" between elite players. We respect friendship for particular members and we respect
 						allies.</p>
 					<p data-i18n="site.lc.weAreUnitedAnd">We are united, and we all know that clan goes first. This means we support family more than other friends.</p>
-					<p><a href="#Friendship2" data-i18n-html="site.lc.readMore"><strong>Read</strong> More</a></p>
 				</div>
 			</div>
 		</section>
@@ -1578,49 +1571,6 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 			</div>
 		</section>
 	</div>
-	<div id="Friendship2" class="skins-wrapper" style="display: none;">
-		<section class="lc-friendship-detail">
-			<strong data-i18n="site.lc.lcIsAGroup">Lc is a group of friends</strong>
-			<br>
-			<br>
-			<div id="LegendClanIframe1b" class="lc-people-grid"><a class="lc-person" href="https://facebook.com/profile.php?id=1343284330" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/1343284330/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Jimboy</strong><small data-i18n="site.banners.countryGreece">Greece</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100015220959528" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100015220959528/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Hano</strong><small data-i18n="site.banners.countryEgypt">Egypt</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100001725566846" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100001725566846/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>JunkyXL</strong><small data-i18n="site.banners.countryBelgium">Belgium</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=516694683" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/516694683/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Dabous</strong><small data-i18n="site.banners.countryLibanon">Libanon</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100005226630465" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100005226630465/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Hilde</strong><small data-i18n="site.banners.countryAustria">Austria</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=583075097" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/583075097/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Yeti</strong><small data-i18n="site.banners.countryUK">UK</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100006497620435" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100006497620435/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>NoSoup</strong><small data-i18n="site.banners.countryHolland">Holland</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100002170580256" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100002170580256/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Zen</strong><small data-i18n="site.banners.countryPoland">Poland</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100027894948025" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100027894948025/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Ilyes</strong><small data-i18n="site.banners.countryAlgeria">Algeria</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100022749948724" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100022749948724/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>ThèoXL</strong><small data-i18n="site.banners.countryBelgium">Belgium</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100005114171159" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100005114171159/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Auto</strong><small data-i18n="site.banners.countryFrance">France</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100005059118731" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100005059118731/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Farid</strong><small data-i18n="site.banners.countryAlgeria">Algeria</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100027998204205" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100027998204205/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>‎Ali</strong><small data-i18n="site.banners.countryAlgeria">Algeria</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100013814771460" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100013814771460/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Snez</strong><small data-i18n="site.banners.countryCyprus">Cyprus</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100003501631638" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100003501631638/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Efros</strong><small data-i18n="site.banners.countryMoldova">Moldova</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100012358088788" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100012358088788/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Zinou</strong><small data-i18n="site.banners.countryAlgeria">Algeria</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100050644747711" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100050644747711/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Zebu</strong><small data-i18n="site.banners.countryBrazil">Brazil</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100004173181223" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100004173181223/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>ᑭEᑎᑫᑌINL</strong><small data-i18n="site.banners.countryHolland">Holland</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100006039460431" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100006039460431/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Younes</strong><small data-i18n="site.banners.countryAlgeria">Algeria</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100012909616462" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100012909616462/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Rogulz</strong><small data-i18n="site.banners.countryGermany">Germany</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a>
-<a class="lc-person" href="https://facebook.com/profile.php?id=100003367555711" target="_blank" rel="noopener noreferrer"><span class="lc-person-avatar"><i class="fas fa-user" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-user"></use></svg></i><img data-portrait="https://graph.facebook.com/100003367555711/picture?width=720&amp;height=720" alt="" width="56" height="56" loading="lazy" referrerpolicy="no-referrer"></span><span class="lc-person-copy"><strong>Hunter</strong><small data-i18n="site.banners.countryEgypt">Egypt</small></span><i class="fas fa-external-link-alt lc-person-link" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></a></div>
-			<p class="lc-embed-fallback"><a href="/quarantine/extras-old/bannermembers.html" target="_blank" rel="noopener" data-i18n="site.lc.friendship">Friendship</a> <i class="fas fa-external-link-alt" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></p>
-			<img style="display: block; margin-left: auto; margin-right: auto;"
-				src="/LMexpress/assets/icons/Lcclan21.jpg" alt="" width="305" height="244">
-			<h3 data-i18n="site.lc.friendship" class="project-tagline">Friendship</h3>
-			<span data-i18n="site.lc.clanForUsMeans2">Clan for us means friendship, we are like a family, we support each other and help.</span>
-			<br><span data-i18n="site.lc.thereAreNoEgos">There are no "egos" between elite players. We respect friendship for particular members (not as a clan)
-			and we respect allies.</span>
-			<br><span data-i18n="site.lc.weAreUnitedAnd">We are united, and we all know that clan goes first. This means we support family more than other
-			friends.</span>
-			<br><span data-i18n="site.lc.weOfferOurBest">We offer our best to all players, but if a person leaves us after our offer to him/her, he will always
-			be a betrayer.</span>
-			<br><span data-i18n="site.lc.despiteBeingAnElite">Despite being an elite clan, recruits and members have to be reasonable and understand the reasons we do
-			this.</span>
-			<br><span data-i18n="site.lc.onTheOtherHand">On the other hand, clan is more than simply a game for us, we are real friends to each other. Many are
-			the members that have met to each other.</span>
-		</section>
-	</div>
 	<div id="BasicStrategy" class="skins-wrapper" style="display: none;">
 		<section>
 			<h2 data-i18n="site.lc.strategicGuides">Strategic Guides</h2>
@@ -1654,7 +1604,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 			<h2 data-i18n="site.lc.diplomacy">Diplomacy</h2>
 			<div class="strategy-card" style="text-align: left;">
 				<h3 data-i18n="site.lc.brotherClans">Brother Clans</h3>
-				<p data-i18n="site.lc.cocaineEuropeExperimental">ঌۣۜ💮COCAINE (Europe Experimental)</p>
+				<p data-i18n="site.lc.noBrotherClans">No brother clans.</p>
 				<h3 data-i18n="site.lc.status">Status</h3>
 				<p data-i18n-html="site.lc.newFriendsAcceptanceClosed">New friends acceptance: <strong>CLOSED</strong></p>
 				<h3 data-i18n="site.lc.enemies">Enemies</h3>
@@ -1826,6 +1776,30 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
             return '';
         }
     }
+    const hoverPreviews = [];
+    function resetHoverPreviews() {
+        hoverPreviews.forEach(({ img, stillSrc }) => {
+            if (img.getAttribute('src') !== stillSrc)
+                img.src = stillSrc;
+        });
+    }
+    function bindHoverPreviews() {
+        doc.querySelectorAll('img[data-hover-src]').forEach(img => {
+            const stillSrc = img.getAttribute('src');
+            const hoverSrc = img.getAttribute('data-hover-src');
+            if (!stillSrc || !hoverSrc)
+                return;
+            hoverPreviews.push({ img, stillSrc });
+            const showHover = (e) => { if (e.pointerType !== 'touch')
+                img.src = hoverSrc; };
+            const showStill = () => { if (img.getAttribute('src') !== stillSrc)
+                img.src = stillSrc; };
+            img.addEventListener('pointerenter', showHover);
+            img.addEventListener('pointerleave', showStill);
+            img.addEventListener('pointercancel', showStill);
+        });
+    }
+    bindHoverPreviews();
     function loadPortraits(panel) {
         panel.querySelectorAll('img[data-portrait]').forEach(img => {
             if (img.hasAttribute('src'))
@@ -1840,6 +1814,8 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
     function showPanel(id, scroll) {
         if (!validPanel(id))
             id = 'Clan';
+        if (id !== 'Clan')
+            resetHoverPreviews();
         for (const p of panels) {
             p.style.display = p.id === id ? 'block' : 'none';
             if (p.id === id) {
@@ -1850,7 +1826,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
                 });
             }
         }
-        const parentTab = id === 'Friendship2' ? 'Friendship' : id;
+        const parentTab = id;
         tabs.forEach(a => {
             const active = a.hash === '#' + parentTab || (a.name === 'Clan' &&
                 !['Clan', 'Members', 'Policies', 'Videos', 'Gallery'].includes(parentTab));
@@ -1969,6 +1945,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
     }
     bindDialog(videoDialog, () => { LMPublicMedia.unload(frameElement); });
     window.addEventListener('pagehide', () => {
+        resetHoverPreviews();
         if (videoDialog.open) {
             LMPublicMedia.unload(frameElement);
             videoDialog.close();
