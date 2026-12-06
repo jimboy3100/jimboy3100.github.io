@@ -362,6 +362,9 @@ async function runNodeTests(n) {
         const rd = res.render;
         if (rd)
             log('  renderer: ' + ((rd.atProbe && rd.atProbe.backend) || '?') + ' at the probes, ' + ((rd.atEnd && rd.atEnd.backend) || '?') + ' at the end, PixiJS failures ' + (rd.pixiFails || 0));
+        /* the render overlay is never a page layer: PixiJS shows it, or #canvas without PixiJS (POSTR-RETIRE-B) */
+        if (rd && ((rd.atProbe && rd.atProbe.overlayOnPage) || (rd.atEnd && rd.atEnd.overlayOnPage)))
+            probeProblems.push('the render overlay canvas is on the page (overlayOnPage)');
         log('  page errors: ' + res.errorCount);
         res.errors.forEach(e => log('    ' + e));
         probeProblems.forEach(e => log('    PROBE ' + e));
