@@ -85,9 +85,9 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
   (`LmUnrecordedServerType`, which `node developers/tools/typecheck.js` compares with
   `LM_REPLAY_PROTOCOLS` in `../replay/replay-runtime.js`). Their parsers use the same guard: a message cut
   short is counted by `LM._lmBadPacket` (`invalidPackets`) and dropped.
-- The domain boundaries hold here (`developers/tests/fixtures/boundaries.json`): no DOM, toast or UI
+- The domain boundaries hold here: no DOM, toast or UI
   calls, no calls into `engine/core/app` or `engine/core/ui`, no application quick-respawn internals
-  (`._lmQuick*`). The Senpa and Sigmally adapters still have counted debts there, which only go down.
+  (`._lmQuick*`). The Senpa and Sigmally adapters still break some of these; none is added.
 
 ### Delta and LegendWorld compatibility
 
@@ -102,8 +102,7 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
   the agar.io layout either way (`_lmWuLegacy` leaves `expandingland` out). New data is added without
   changing what an older client or server reads; an existing opcode or record layout is never changed.
 - Relay packets of Legend Mod and Delta keep their own formats. Relay sockets are not game connections and
-  have no adapter here (Delta's side: `LMexpress/addons/LmAddonForDelta.user.js`, checked by
-  `deltaaddon.js`).
+  have no adapter here (Delta's side: `LMexpress/addons/LmAddonForDelta.user.js`).
 
 ## Entry points
 
@@ -117,12 +116,8 @@ waits for.
 
 ## Verification
 
-`node developers/tests/<name>.js`: `sendbounds.js` (the agar.io and Garix handshakes byte for byte),
-`reconnect.js` (the server type of each address, every family's keepalives cleared on close), `packets.js`,
-`malformed.js`, `cellparsers.js` (Garix and Sigmally world updates), `privatepackets.js` (Senpa, Imsolo /
-Agar2 and delt.io packets), `mapborder.js` (opcode 64, the Expanding Land beacon 240), `elidentity.js` (Expanding Land cell identities),
-`mainflush.js`, `mbdeath.js`, `ingamespect.js` (the readers on Spect connections), `soak.js`,
-`boundaries.js`, `loadorder.js`, `loader-contract.js`; `node developers/tools/typecheck.js` and
+`node developers/tests/<name>.js`: `reconnect.js` (the server type of each address, every family's
+keepalives cleared on close), `malformed.js`, `loader-contract.js`; `node developers/tools/typecheck.js` and
 `node developers/loader/build.js --core --check` after a file is added or moved. No feature in
-`developers/tests/fixtures/features.json` lists this folder yet, so `node developers/tools/verify.js world`
-runs most, not all, of these tests.
+`developers/tests/fixtures/features.json` lists this folder yet; `node developers/tools/verify.js world`
+runs `reconnect.js` and `malformed.js`.

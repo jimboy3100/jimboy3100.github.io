@@ -78,10 +78,7 @@ The player-facing operations (Add Player, select a player, Full Map on and off) 
 ## Verification
 
 Edit the `.ts`, then `node developers/tools/build-typescript.js --write` and `--check`.
-`node developers/tests/<name>.js`: `spectcoords.js` (the coordinate contract, orientation, anchors, the
-viewport plan), `debugviewports.js` (the server view model and the Full Map plan), `ingamespect.js`
-(units, login popups, tiles, `lmNetTick`), `fullmaplifecycle.js` (tile states, `lmFullMapHealth`,
-`lmFullMapRetry`), `fullmapfood.js` (reference food), `mbdeath.js`, `mbswap.js`; the page order:
-`loader-contract.js`. `node developers/tools/verify.js multibox fullmap` plans them. Timing:
+`node developers/tests/<name>.js`: `mbswap.js`; the page order:
+`loader-contract.js`. `node developers/tools/verify.js multibox` plans `mbswap.js`. Timing:
 `developers/bench/calibbench.js` (calibration checks per frame) and `developers/bench/netbench.js`
 (packet cost per connection role).

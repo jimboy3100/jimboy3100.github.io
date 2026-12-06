@@ -215,9 +215,5 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 
 ## Verification
 
-`node developers/tests/<name>.js`: `packets.js`, `malformed.js`, `cellparsers.js`, `privatepackets.js`,
-`sendbounds.js`, `reconnect.js`, `mapborder.js`, `nativeproto.js`, `elidentity.js`, `cellindex.js`,
-`playgate.js`, `chatunnamed.js`, `teamscale.js`, `waves.js`, `potionquest.js` (potions and quests),
-`debugreport.js`, `gameovershare.js` (Game Over card);
-leaderboard: `lbbots.js`, `teamskins.js`, `director.js`; world flush and Full Map mode: `mainflush.js`,
-`fullmaplifecycle.js`, `ingamespect.js`, `spectcoords.js`.
+`node developers/tests/<name>.js`: `malformed.js`, `reconnect.js`, `fblogin.js`, `chatunnamed.js`
+(`node developers/tools/verify.js world` runs them).

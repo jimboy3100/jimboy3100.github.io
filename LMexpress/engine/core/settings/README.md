@@ -74,6 +74,5 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 ## Verification
 
-`node developers/tests/<name>.js`: `settings.js` (schema, S9, change path, profile count),
-`settingsmerge.js`, `themesettings.js`, `importlive.js`, `cloudsettings.js`, `profiles.js`, `toolstab.js`,
-`massformat.js`, `themebridge.js`, `frametime.js` (`node developers/tools/verify.js settings`).
+`node developers/tests/settings.js` (schema, S9, change path, profile count;
+`node developers/tools/verify.js settings` runs it).

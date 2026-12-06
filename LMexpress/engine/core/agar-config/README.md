@@ -75,8 +75,7 @@ load as classic core scripts, in this order in `play.html`, `LMexpress/LMexpress
 - The configuration is read, never written: nothing here creates, claims or credits a reward, changes
   league prizes (the official league API decides) or overrides server physics. Every index map has a null
   prototype and keeps the whole source row, so a later configuration may add fields without a migration.
-  The index equals the one the single function before the split built (`economypanel.js`,
-  `developers/tests/fixtures/diff-configindex.json`).
+  The index equals the one the single function before the split built.
 - One init per configuration object. `../../master/master-config.js` resolves
   `window.LMGameConfigurationReady` and sends `lm-game-configuration-ready`; `_initGameConfigSections`
   listens to both and also runs when the
@@ -88,24 +87,20 @@ load as classic core scripts, in this order in `play.html`, `LMexpress/LMexpress
 - Sections are looked up in `window.GameConfiguration`, then `LMAgarGameConfiguration`, then
   `LMGameConfiguration` (`getAgarConfigSection`). Only the literal value `"undefined"` means missing;
   `"na"` is a real configured value in several sections.
-- `window.loggedIn` and `window.agarioUID` are written by `agar-identity.js` only (boundaries rules
-  `state-loggedIn` and `state-agarioUID`; the writes left in `agar-auth.js` and other files are counted
-  debts that only go down). The account ids (`agarioUID`, `agarioEncodedUID`) are never stored in
+- `window.loggedIn` and `window.agarioUID` are written by `agar-identity.js` only (the writes left in
+  `agar-auth.js` and other files are old ones; none is added). The account ids (`agarioUID`, `agarioEncodedUID`) are never stored in
   `localStorage`: they come from the live login and the server's answers. A `localStorage` read that the
   browser refuses is not taken as missing data, so it deletes nothing.
 - One login attempt at a time per tab: every login click starts a fresh `_lwAuth` attempt, and each
   asynchronous callback checks the attempt id, provider, state, the done flag, the tab id and its age. Only
   the server's confirmation (its protobuf login message, `LM._lmProtoLogin` in `../world/proto-account.js`)
   shows the login as done. The login token goes only to an Expanding Land host (`_lw_authServerGate`,
-  `legendmod._lmElTokenHost`); the Discord result must carry the state's nonce (`origins.js`).
+  `legendmod._lmElTokenHost`); the Discord result must carry the state's nonce.
 - One owner per action: a boost is used through `useConfiguredBoost` (it refuses a second activation while
-  the first waits for the server; `helperowners.js`), a soft purchase is registered before it is sent and
+  the first waits for the server), a soft purchase is registered before it is sent and
   taken off the pending list when the server answers (`../world/proto-skins.js`) or the send fails, and
   the potion digger runs once at a time.
-- No new DOM or toast use and no new read of feature-module globals here: the existing ones are counted
-  debts in `developers/tests/fixtures/boundaries.json` that only go down. Their call edges to
-  other folders are in `developers/tests/fixtures/coupling-baseline.json` (`coupling.js`); a new edge
-  fails.
+- No new DOM or toast use and no new read of feature-module globals here.
 - A core script is added or moved in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modules`
   list together; `node developers/loader/build.js --core` writes the required-core list of
   `../loader/feature-loaders.js` from it.
@@ -123,10 +118,8 @@ file sets a `window._lmCore_*` flag that the compatibility loader waits for.
 
 ## Verification
 
-`node developers/tests/<name>.js`: `economypanel.js` (the index against its fixture), `shopentry.js` (a late
-GameConfiguration init or `getAgarConfigIndex()` call), `leagues.js` (`_clearAccountDomainRuntime`),
-`reconnect.js` (`_lwBeginLogin`, `_lw_authServerGate`), `origins.js` (the Discord nonce), `nativeproto.js`
-(`_lmNormalizeOfficialUID` and the login paths), `importlive.js` and `settings.js` (`readLocalStorageJSON`),
-`helperowners.js` (the boost owner, the escaping of the party and product toasts), `libguard.js` (the
-account actions script runs to its end without protobuf), `boundaries.js`, `coupling.js`, `loadorder.js`, `loader-contract.js`; `node developers/tools/verify.js world` runs the
+`node developers/tests/<name>.js`: `shopentry.js` (a late
+GameConfiguration init or `getAgarConfigIndex()` call),
+`reconnect.js` (`_lwBeginLogin`, `_lw_authServerGate`), `settings.js` (`readLocalStorageJSON`),
+`loader-contract.js`; `node developers/tools/verify.js world` runs the
 world set, which `developers/tests/fixtures/features.json` gives this folder.

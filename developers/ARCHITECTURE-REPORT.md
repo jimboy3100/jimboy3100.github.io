@@ -3,20 +3,16 @@
 The final report of #80 (A12) and the per-appendix mapping the integration audit 5d470190ac0e asked for
 before closing (comment 7321384892): file sizes, load-time dependency graph and cycles, the
 implementations removed, the wrappers kept, test results, performance and remaining debt, then every
-implementation appendix A-I with its files, contract, commits and targeted tests. The owner inventory
-(A0) is [ARCHITECTURE-INVENTORY.md](ARCHITECTURE-INVENTORY.md); the owners themselves are in
+implementation appendix A-I with its files, contract, commits and targeted tests. The owners are in
 [ARCHITECTURE.md](../ARCHITECTURE.md#state-ownership).
 
-The regions between `architecture-inventory` markers are generated from the code by
-`node developers/tools/architecture-inventory.js --write` (do not edit them by hand; they name no
-commit, and `--check`, the architecture-docs generator of `node developers/tests/generated.js`, fails
-while they differ from what the code gives); the rest was checked against the source and `git log`
-when it was written. Measurements are of the same scope as #80 section 1 (Legend Mod's own engine
+This is a record of #80, not kept current: the file sizes and the load-time graph were generated from
+the code by an inventory tool that was retired with the test prune, and the rest was checked against the
+source and `git log` when it was written; the tests and checks it names may have been retired since. Measurements are of the same scope as #80 section 1 (Legend Mod's own engine
 at `99bc69d72`), not a comparison with another client.
 
 ## 1. File sizes
 
-<!-- architecture-inventory:sizes -->
 Same scope as #80 section 1: every script under `LMexpress/engine/`, counted once (its `.ts` source,
 or the `.js` file where there is no source: `senpa_module.js` (vendor) and `skinregistry.js` (generated)),
 physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c` of its `.js` files), now the sources it was generated from.
@@ -68,7 +64,6 @@ Files above 2,000 lines today:
 | `core/render/render-pixi-cell-pack.ts` (renamed) | 2,552 | 4,328 |
 | `core/world/packet-dispatcher.ts` | 2,461 | 4,644 |
 | `core/world/cell-model.ts` | 2,183 | 3,906 |
-<!-- /architecture-inventory:sizes -->
 
 Reading: the acceptance asked for a meaningful reduction of the 24 engine files above 2,000 lines,
 not a line quota. The splits of #80 were mechanical, by owner, with every method moved whole in its
@@ -83,7 +78,6 @@ switch), so the file is now navigable by method but not smaller.
 
 ## 2. Load-time dependency graph and cycles
 
-<!-- architecture-inventory:graph -->
 From `node developers/tests/loadorder.js --report` (218 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 314 files scanned, 2032 globals defined, 881 load-time needs): 855 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
@@ -113,7 +107,6 @@ From `node developers/tests/loadorder.js --report` (218 play.html scripts, 47 LM
 | `modules/userscripts` | `modules/utils` 1 |
 
 Load-time cycles: none.
-<!-- /architecture-inventory:graph -->
 
 Reading: the edge counts are high because the check counts every file that assigns a global as its
 definer; a count is not a number of calls. The render files no longer create `window.drawRender`

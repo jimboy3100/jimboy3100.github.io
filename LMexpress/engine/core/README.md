@@ -22,14 +22,14 @@ Edit the `.ts`, then `node developers/tools/build-typescript.js --write` and `--
 | Folder | Owning doc | Contents |
 | --- | --- | --- |
 | [account](account/) | [this index](#account) | account profile, stats and settings packets |
-| [agar-config](agar-config/) | this row | the agar.io identity (`agar-config/agar-identity.js`), website login (`agar-config/agar-auth.js`) and account actions (`agar-config/agar-actions.js`); the GameConfiguration index (`agar-config/config-index.js`) and its section builders (`agar-config/config-values.js`, `agar-config/config-catalog.js`, `agar-config/config-evaluators.js`, `agar-config/config-party.js`, `agar-config/config-challenges.js`, `agar-config/config-products.js`, `agar-config/config-events.js`, `agar-config/config-economy.js`). Tests: `nativeproto.js`, `shopentry.js`, `origins.js`; feature `world` |
+| [agar-config](agar-config/) | this row | the agar.io identity (`agar-config/agar-identity.js`), website login (`agar-config/agar-auth.js`) and account actions (`agar-config/agar-actions.js`); the GameConfiguration index (`agar-config/config-index.js`) and its section builders (`agar-config/config-values.js`, `agar-config/config-catalog.js`, `agar-config/config-evaluators.js`, `agar-config/config-party.js`, `agar-config/config-challenges.js`, `agar-config/config-products.js`, `agar-config/config-events.js`, `agar-config/config-economy.js`). Tests: `shopentry.js`; feature `world` |
 | [app](app/) | [app README](app/README.md) | `window.application`: menus, skins, profiles, minimap, HUD |
 | [boot](boot/) | [this index](#boot) | the shared objects, guards and event bus, runtime helpers, `window.core` and the boot pipeline |
 | [economy](economy/) | [this index](#economy) | potions, boosts and quests of the account |
 | [input](input/) | [this index](#input) | the Hotkeys window and the keyboard and mouse handlers |
 | [loader](loader/) | [loader README](loader/README.md) | `window._lmLoader` and the features loaded with `L.load` |
 | [multibox](multibox/) | [multibox README](multibox/README.md) | players P1-P6, focus, Full Map reconciliation |
-| [protocols](protocols/) | this row | the protocol families of the main connection: the world update reader (`protocols/world-reader.js`), the opcode readers shared with every `Spect` connection (`protocols/opcode-readers.js`), the adapter registry (`protocols/registry.js`) and the families `protocols/agario.js`, `protocols/garix.js`, `protocols/sigmally.js`, `protocols/senpa.js`. Tests: `packets.js`, `cellparsers.js`, `malformed.js`; feature `world` |
+| [protocols](protocols/) | this row | the protocol families of the main connection: the world update reader (`protocols/world-reader.js`), the opcode readers shared with every `Spect` connection (`protocols/opcode-readers.js`), the adapter registry (`protocols/registry.js`) and the families `protocols/agario.js`, `protocols/garix.js`, `protocols/sigmally.js`, `protocols/senpa.js`. Tests: `malformed.js`; feature `world` |
 | [render](render/) | [render README](render/README.md) | `window.drawRender`: PixiJS and the Canvas2D painters it takes as inputs, the frame |
 | [replay](replay/) | [this index](#replay) | Replay playback |
 | [rooms](rooms/) | [this index](#rooms) | Expanding Land private rooms and the debug report |
@@ -54,7 +54,6 @@ position in the core list in parentheses when it is apart from the rest of the f
 
 Both load among the economy files, after `ui/match-results.js` and before `world/leaderboard.js`. The
 packet handlers of `world/` call them with decoded messages (`world/proto-account.js`, `world/proto-arena.js`).
-Tests: `nativeproto.js`.
 
 ## boot
 
@@ -77,9 +76,7 @@ Tests: `nativeproto.js`.
   `loader/feature-loaders.js` and `../ogario.v4.master.js` start it again once their scripts are ready.
 
 The shared objects are created only in `boot/lib-guard.js`: a later file takes them (`var LM = window.legendmod`) and
-never creates them again (`developers/tests/globals.js`, `developers/tests/loadorder.js`). Tests:
-`libguard.js`, `lmhooks.js`, `statehooks.js`, `loader-contract.js`, `reconnect.js`; the boot in Chrome:
-`agarloader.js` (a release test).
+never creates them again. Tests: `loader-contract.js`, `reconnect.js`.
 
 ## economy
 
@@ -90,8 +87,7 @@ never creates them again (`developers/tests/globals.js`, `developers/tests/loado
 
 They load after `ui/match-results.js`, interleaved with `account/` (potions, user-settings, boosts,
 quests, user-info). The wallet and event packets stay in `world/economy-handlers.js`; the shop and
-economy windows are feature modules (`LMexpress/modules/economy/`). Tests: `potionquest.js`,
-`nativeproto.js`.
+economy windows are feature modules (`LMexpress/modules/economy/`).
 
 ## input
 
@@ -103,8 +99,7 @@ economy windows are feature modules (`LMexpress/modules/economy/`). Tests: `poti
   the menu fit (`window.lmMenuFit`) and the HUD scale (`window.lmHudScale`).
 
 Every input binding lives in the Hotkeys window only; the commands themselves are
-`hotkeysCommand` (`../hotkeysCommand.js`). Tests: `hotkeysautosave.js`, `hotkeysrestore.js`, `deadhotkeys.js`,
-`scantrick.js`, `menufit.js`, `hudscale.js`; `node developers/tools/verify.js hotkeys`.
+`hotkeysCommand` (`../hotkeysCommand.js`). Checks: `node developers/tools/verify.js hotkeys`.
 
 ## replay
 
@@ -115,8 +110,8 @@ Every input binding lives in the Hotkeys window only; the commands themselves ar
   `lmReplayGuessType`, `lmReplaySourceType`).
 
 Recording budgets are in `boot/runtime-globals.js`; Replay Studio is the lazy feature
-`LMexpress/modules/replaystudio.js` ([loader README](loader/README.md)). Tests: `replayload.js`,
-`replaystudio.js`, `replayviews.js`; `node developers/tools/verify.js replay`.
+`LMexpress/modules/replaystudio.js` ([loader README](loader/README.md)). Tests:
+`replaystudio.js`; `node developers/tools/verify.js replay`.
 
 ## rooms
 
@@ -125,7 +120,7 @@ Recording budgets are in `boot/runtime-globals.js`; Replay Studio is the lazy fe
   vanilla preview, chat toast trimming, the failed-purchase toast and the debug report
   (`lmDebugReport`, `lmCopyDebugInfo`, `_lmRecentErrors`).
 
-Tests: `reconnect.js`, `debugreport.js`, `ingamespect.js`.
+Tests: `reconnect.js`.
 
 ## spectator
 
@@ -139,8 +134,7 @@ Tests: `reconnect.js`, `debugreport.js`, `ingamespect.js`.
   `_lmSpecEligible`).
 
 The connections themselves are `Spect` objects ([Spect README](../spect/README.md)); free spectate is
-`lmSetFreeSpectate` (`boot/lib-guard.js`). Tests: `ingamespect.js`, `fullmaplifecycle.js`,
-`clickfollow.js`, `mainflush.js`; `node developers/tools/verify.js multibox fullmap`.
+`lmSetFreeSpectate` (`boot/lib-guard.js`). Checks: `node developers/tools/verify.js multibox`.
 
 ## stats
 
@@ -151,8 +145,7 @@ The connections themselves are `Spect` objects ([Spect README](../spect/README.m
   (`window._lmPersonalBests`), the match history (`window._lmMatchHistory`, with the server history)
   and the badges.
 
-Tests: `timealive.js`, `replayviews.js`, `clickfollow.js`, `htmlsinks.js`; the version stamp:
-`node --test developers/tests/release-bump.test.cjs`.
+The version stamp: `node --test developers/tests/release-bump.test.cjs`.
 
 ## ui
 
@@ -165,5 +158,4 @@ Tests: `timealive.js`, `replayviews.js`, `clickfollow.js`, `htmlsinks.js`; the v
   minimap sector rotation, full screen.
 - `ui/server-browser.js`: the live server browser and its latency scanner (`window.LMServerBrowser`).
 
-Tests: `deathrecap.js`, `mbdeath.js` (Game Over card), `chatunnamed.js`, `teamskins.js`,
-`serverlist.js`, `bots.js`.
+Tests: `chatunnamed.js`.

@@ -91,18 +91,16 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 ## Invariants
 
 - `drawRender.render` always schedules the next frame, also when `renderFrame` throws.
-- No file of `LMexpress/engine` but `render-pixi-gl.js` calls `gl.*` (developers/tests/boundaries.js
-  `raw-gl`; the GPU name probes of `world/profiler.js` and `rooms/private-rooms.js` excepted, and the
+- No file of `LMexpress/engine` but `render-pixi-gl.js` calls `gl.*` (the GPU name probes of `world/profiler.js` and `rooms/private-rooms.js` excepted, and the
   WebGL2 capability probe `_lmGl2Ok` of `render-pixi-init.js`, which lets go of a scratch context of its
   own before PixiJS exists and draws nothing). Each
   upload outside a PixiJS pass takes the context from `_lmSkinGl` / `_lmTextGl`, which set `P.rawGl`
   (PixiJS resets its state cache before it draws again); a draw callback uses its own `r.gl`.
-- The renderer and the rest of the engine use each other's private members (`._name`) only where
-  `developers/tests/fixtures/boundaries.json` allows the name with its reason (rules
-  `render-engine-privates` and `engine-render-privates`, no debt): the declared Pixi-renderer contract of
+- The renderer and the rest of the engine use each other's private members (`._name`) only for
+  the declared Pixi-renderer contract of
   the cell painter (`_lmPixiSuffix*`, `_lmRemoved*`, the shared paint rules on `DrawRender`) and typed
   state reads (`LmCell`, `LmConnection`, the skin cache, `Spect` getters). A new name across this line
-  fails until it is declared and allowed with a reason.
+  is declared first, with its reason.
 - The skin and label uploads on the PixiJS raw context set the program only through `_lmGlProgram`
   (cache `_lmGlSt`); the cache is forgotten (`_lmGlStReset`) after an upload that saves and puts back
   the state itself (`_lmSkinGpuPut`, the label atlas) and when PixiJS is adopted.
@@ -117,9 +115,9 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   The GLW numbers never change (`bench-scene` reads them); the ids only the retired custom WebGL
   renderer gave stay, documented as retired where `GLW` is defined.
 - Parity: a frame drawn by PixiJS plus the overlay must equal the same scene drawn in Canvas2D order
-  (`overlayfx.js` checks it pixel by pixel, `glbatch.js` on the GPU). A visual change goes into the
+  (`glbatch.js` checks it on the GPU). A visual change goes into the
   PixiJS path and the Canvas2D painters.
-- A skin layer drawn in this or the previous frame is never reused (see `skincache.js`).
+- A skin layer drawn in this or the previous frame is never reused.
 - Labels made in the text pass are drawn on the atlas's staging canvas and reach their slots together
   (`_lmTextStageFlush`: one canvas upload, one GPU copy each); every path that draws from the atlas or
   puts a label there directly flushes the stage first.
@@ -132,15 +130,9 @@ the backend: `_lmPixiBoot()`, `_lmPixiChain()`, `lmRenderBackendPref()` (setting
 
 ## Verification
 
-`node developers/tests/<name>.js`: `renderbatch.js`, `overlayfx.js`, `gltextstate.js`, `textskin.js`,
-`viewbounds.js`, `hotpaths.js`, `jelly.js`, `jellycadence.js`, `gridclear.js`, `spawnburst.js`,
-`frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`,
-`pixiscene.js` (stage, adoption, context loss; 30 renderer rounds with a counting stand-in PixiJS
-leave no live PixiJS object above baseline: `_lmPixiFreeOwnedDraws` frees them all), `pixibackend.js` (backend chain, `?renderer=`, the
-canvas backend), `fullmapfood.js`, `mapborder.js`. They check the PixiJS path and the Canvas2D
-painters; none needs the retired custom WebGL renderer (#74 R). Headless Chrome checks
-(`glbatch.js`: PixiJS against Canvas2D and the PNG goldens, `glbatch.js --pixi`, `skinbanks.js`,
-`skinqueue.js`, `bench.js`) are for releases only.
+The headless Chrome check `node developers/tests/glbatch.js` (PixiJS against Canvas2D and the PNG
+goldens; also `--pixi`) is the render feature's test (`node developers/tools/verify.js render --chrome`);
+it does not need the retired custom WebGL renderer (#74 R).
 
 ## PixiJS (the game renderer)
 
@@ -190,7 +182,7 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   (HUD hide) are left out of the stage (`_lmPixiExtras`). The setting changed on the page applies at
   the next frame without a reload (`_lmPixiSettingChanged`, `_lmPixiRechain`): a PixiJS of another
   backend than the new chain's first is let go (`_lmPixiDrop`) and that backend loads. Frames PixiJS
-  cannot draw yet are Canvas2D. Tests: `node developers/tests/pixibackend.js` (quick).
+  cannot draw yet are Canvas2D.
 - The canvas backend (#74 B6; `renderBackend` `canvas`, `?renderer=canvas` or `=pixi-canvas`, the end
   of every chain, and every device without WebGL2: WebGL1 only or none): PixiJS's `CanvasRenderer` on a 2D context of its own canvas at glCanvas's place (`P.kind` and
   `P.backend` `canvas`). The Canvas2D painters draw the whole frame on `#canvas` in the Canvas2D order
@@ -203,7 +195,7 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   is made again once as on the other backends; after it the Canvas2D painters draw without PixiJS.
   The WebGL2 context of PixiJS WebGL2 keeps `failIfMajorPerformanceCaveat` unset (false): a software GL
   still runs PixiJS WebGL2. Measured against direct Canvas2D (B6a, before #74 R, when `canvas` was
-  still the Canvas2D page: `bench.js --compare-renderers --backends pixi-canvas,canvas --disable-webgl`): frame p95 0.97x to 1.06x (the
+  still the Canvas2D page): frame p95 0.97x to 1.06x (the
   skins-and-labels scene's 0.75x was noise: re-measured 1.06x), pixel difference 0
   ([developers/bench/README.md](../../../../developers/bench/README.md#pixijs-canvas-backend-against-direct-canvas2d-74-b6a)).
   The present costs the main thread what the browser otherwise rasterises later (the bridge
@@ -481,13 +473,12 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
 - `canUseWebGLScene` keeps its rules; `_lmPixiCan` gives what PixiJS cannot draw yet: `pixiLoading`,
   and `pixiTodo` while a part is not made (label meshes, skin arrays, jelly meshes) (those frames are Canvas2D on `#canvas`, seen through the
   bridge). PixiJS frames count as `pixi` in `_lmGlWhyN`.
-- Tests: `node developers/tests/pixiscene.js` (quick), `node developers/tests/glbatch.js --pixi`
+- Tests: `node developers/tests/glbatch.js --pixi`
   (Chrome: bodies, grid, food and the Expanding Land land against the custom WebGL renderer of a
   frozen reference read from git (`PIXI_REF`; the working copy has none), the stand-in context's
   layers against Canvas2D, the ordered mode, Full Map rounds: no GL object, PixiJS texture, mesh or
   atlas page more from round to round; `--only TEXT` for some cases), `node developers/tests/glbatch.js`
-  (PixiJS against Canvas2D and the PNG goldens), `node developers/tests/fullmapgpu.js --pixi` (those
-  Full Map rounds). Play it locally: `node developers/tests/lib/bench-client.js --visible`
+  (PixiJS against Canvas2D and the PNG goldens). Play it locally: `node developers/tests/lib/bench-client.js --visible`
   (another backend: `--query renderer=webgpu` or `renderer=canvas`).
 
 ### WebGPU measurement (#74, D9)
@@ -497,15 +488,7 @@ backend is not changed by a measurement. Measured 2026-12-04/05 with the bench o
 first run, Intel desktop with anti-aliasing on, at 5823137fa: without the page-screenshot timeout) in
 Chrome 158 (headless,
 real adapters: `meta.adapter` gave `fallback: false`, so no SwiftShader and no `--visible` run was
-needed) with
-
-```
-node developers/tests/bench.js --compare-renderers --backends pixi,pixi-webgpu,canvas --rotate 3 --repeat 3 \
-  --scenes b100-f2000-s1,b1000-f10000-s2,b400-f10000-s16-fullmap-ids,b150-f2000-s1-bots0.0001 \
-  [--size 915x412 --dpr 2] [--high-performance-gpu]
-node developers/tests/bench.js --compare-renderers --backends pixi,pixi-webgpu --rotate 3 --repeat 3 \
-  --scenes ... --settings '{"glAntialias":false}' [--size 915x412 --dpr 2] [--high-performance-gpu]
-```
+needed).
 
 Scenes: the three COMPARE_DEFAULTS, the skins-plus-labels scene of the `bots` preset (150 players,
 each with its own skin image and name) and the phone view (915x412 at DPR 2) of all four; anti-aliasing
@@ -585,8 +568,7 @@ texture-upload layer, limits and compile errors; then this measurement again (pl
 Canvas2D baseline for B6: the Canvas2D column is direct Canvas2D (`?renderer=canvas`, which before
 #74 R drew with the Canvas2D painters alone; now it is the PixiJS canvas backend) in the same
 runs. B6's CanvasRenderer passes when `pixi-canvas` p95 <= 1.10x direct Canvas2D on these scenes;
-compare both in one run (`--backends canvas,pixi-canvas`, same adapter and view), not against the
+compare both in one run (same adapter and view), not against the
 numbers above, which a busy machine made noisy (Intel's Canvas2D rows above all). The plan's pass
-condition is with WebGL off in Chrome (`--disable-webgl`); these runs had WebGL available, and the
-bench has no switch for that Chrome flag yet, so B6 adds one before it measures. PixiJS WebGL2 was
+condition is with WebGL off in Chrome (`--disable-webgl`); these runs had WebGL available. PixiJS WebGL2 was
 0.03-1.21x direct Canvas2D's p95 here (0.34-0.92x on NVIDIA).

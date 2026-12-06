@@ -1,8 +1,8 @@
 # Legend Mod benchmarks
 
 `developers/bench/` holds the plain-Node timing benches of the multibox / Full Map paths and a PixiJS
-prototype. The other benchmarks are canonical tests of `developers/tests/` (`bench.js`, `bench-dense.js`,
-`ghostbench.js`) and are described in the [tests README](../tests/README.md). No benchmark runs for each
+prototype. The dense-scene jelly benchmark `bench-dense.js` is a release-only test of `developers/tests/`,
+described in the [tests README](../tests/README.md). No benchmark runs for each
 change ([AGENTS.md](../../AGENTS.md#verification)): run one when a change is meant to alter its numbers, and
 before a release. Each `.js` here is generated from the `.ts` next to it (`node developers/tools/build-node-typescript.js --write`).
 
@@ -31,8 +31,8 @@ Tests and benches name the engine by its old one-file paths, for example `ogario
   under `LMexpress/` (`LEGACY_MAP` and `resolvePath`).
 
 The options that take another version of the engine read through `readSource` too: `--src` and `--spect`
-of `ghostbench.js`, `mbframe.js` and `bench-dense.js` (with `--qt` for `wasm_quadtree.js`), `--spect` of
-`calibbench.js`, the first argument of `overlayfx.js`, `cellcolors.js` and `malformed.js` and its `--old`.
+of `mbframe.js` and `bench-dense.js` (with `--qt` for `wasm_quadtree.js`), `--spect` of
+`calibbench.js`, the first argument of `malformed.js` and its `--old`.
 A virtual path gives the current tree; any other file is read as it is, so it must hold the whole engine
 (or the whole Spect unit) in one file. The engine was split into core modules at d5dc7a474, so
 `git show <commit>:LMexpress/engine/ogario.v4.js` (`ogario/ogario.v4.js` before the move into `LMexpress/`
@@ -42,12 +42,12 @@ that commit's own `source-paths.js` (present from a5da14d8f on):
 ```
 git worktree add --detach ../lm-old <commit>
 node -e "const s = require('../lm-old/developers/tests/lib/source-paths.js'), fs = require('fs'); fs.writeFileSync('old.js', s.readSource('ogario/ogario.v4.js')); fs.writeFileSync('old-spect.js', s.readSource('ogario/spect.js'))"
-node developers/tests/ghostbench.js --bench --src old.js --spect old-spect.js
+node developers/bench/mbframe.js --src old.js --spect old-spect.js
 git worktree remove ../lm-old
 ```
 
-The whole-client benchmark `bench.js` (headless Chrome) takes `--repo DIR` instead: it serves another
-checkout, such as that worktree.
+The whole-client driver `developers/tests/lib/bench-client.js` (headless Chrome) takes `--repo DIR` instead:
+it serves another checkout, such as that worktree.
 
 ## Measurement protocol (issue 115)
 
@@ -58,19 +58,15 @@ are recorded, but a verdict waits for an idle rerun.
 The automated core, each with a fixed list of scenes:
 
 ```
-node developers/tests/bench.js --compare-repos <base>,<candidate> --pairs 3 --preset protocol --repeat 3 --query renderer=pixi
-node developers/tests/bench.js --compare-repos <base>,<candidate> --pairs 3 --preset protocol --repeat 3 --query renderer=canvas
 node developers/bench/netbench.js --check
 node developers/bench/mbframe.js --check
-node developers/tests/ghostbench.js --bench
 ```
 
-`<base>` and `<candidate>` are two checkouts (`git worktree add --detach`); the harness is always the
-checkout `bench.js` runs from, so both sides are measured by the same code. Pairs run in ABAB order
-(pair 0 base first, pair 1 candidate first, ...): the second run of two is often faster (up to 2x on a
-shared machine, see the B6a measurement below), so the report gives the geometric mean of the
-candidate/base ratios of frame p95 and render p50 over the VALID pairs and the same mean for each
-order. It gives no verdict: the admission threshold belongs to the package that consumes it. PixiJS
+The whole client: `node developers/tests/lib/bench-client.js --repo <checkout> --preset protocol --repeat 3`
+with `--query renderer=pixi` or `--query renderer=canvas` (`--compare LABEL`: against an earlier run).
+`<base>` and `<candidate>` are two checkouts (`git worktree add --detach`), both served by the same
+driver, so both sides are measured by the same code. The second run of two is often faster (up to 2x on a
+shared machine, see the B6a measurement below), so alternate which side runs first. PixiJS
 WebGL2 (`pixi`) and the PixiJS canvas backend (`pixi-canvas`, `?renderer=canvas`) are separate runs and
 never compared with each other.
 
@@ -110,20 +106,15 @@ budgets, not FPS claims.
 ## Measurements
 
 Dated results kept for reference. They were taken on one machine and are not baselines: the gates read
-`developers/tests/bench-baseline.json` and `perf-budgets.json`.
+`perf-budgets.json`.
 
 ### PixiJS canvas backend against direct Canvas2D (#74 B6a)
 
 Measured before #74 R, when `?renderer=canvas` was still the direct Canvas2D page (now it is the PixiJS
-canvas backend, so this comparison can no longer be run from the working tree):
-
-```
-node developers/tests/bench.js --compare-renderers --backends pixi-canvas,canvas --disable-webgl --repeat 3   --scenes b100-f2000-s1,b1000-f10000-s2,b400-f10000-s16-fullmap-ids,b150-f2000-s1-bots0.004 [--rotate 1]
-```
+canvas backend, so this comparison can no longer be run from the working tree).
 
 Measured 2026-12-05 on 4d46ca903 plus the B6a change (Chrome 158, headless, `--disable-webgl`, 1600x900 at
-DPR 1, a shared Windows machine under other load). Four compare runs, two in each order (`--rotate 0` and
-`1`): whichever backend ran second was faster by up to 2x, so the ratio is the geometric mean of the four
+DPR 1, a shared Windows machine under other load). Four compare runs, two in each order: whichever backend ran second was faster by up to 2x, so the ratio is the geometric mean of the four
 per-run ratios of frame p95 (pixi-canvas / canvas). Pass condition (D3): p95 at most 1.10x and the world
 frame at most 2 apart. Every run: backend `pixi-canvas` / `canvas2d`, every frame `off`, 0 failed presents.
 The compare table marks the rows INVALID only because Chrome without WebGL logs `WebGL2 unavailable`

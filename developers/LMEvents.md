@@ -153,8 +153,7 @@ LMEvents.on('dyingLightChange', function (e) {
 Besides LMEvents, Legend Mod sends custom events on `document` for its own panels. Scripts may
 listen to the ones below with document.addEventListener; the data is the event's `detail`, it is not
 frozen and has no `context`. These are kept for scripts even though Legend Mod itself does not listen
-to them (the registry of every page event, with its owner and listeners, is
-`developers/tests/fixtures/dom-events.json`; its types are `developers/types/dom-events.d.ts`):
+to them (their types are `developers/types/dom-events.d.ts`):
 
 - `lm-vip-status-updated`: the VIP status changed; `detail` has `current` and `previous` (null the
   first time), each with `known`, `active`, `source` and `subscription`.
@@ -279,11 +278,10 @@ User scripts and plugins run inside Legend Mod with full access to the page. Onl
 
 The `window` names that code outside Legend Mod uses (addons, the examples, this document, the mobile app, the
 extension, the loaders), with their type as the type check declares it (`developers/types/public-api.d.ts` and the
-domain files of `developers/types/`). `developers/tests/fixtures/public-api.json` is the list, and
-`node developers/tests/publicapi.js --write` writes the table again; renaming or removing one of these names
+domain files of `developers/types/`). Renaming or removing one of these names
 breaks the scripts that use it.
 
-<!-- public-window-api:begin (node developers/tests/publicapi.js --write) -->
+<!-- public-window-api:begin -->
 | Global | Type | Declared in (developers/types/) | Used by |
 | --- | --- | --- | --- |
 | `window.LM` | `LmModules` | config.d.ts, lm-globals.d.ts | extension, loaders |

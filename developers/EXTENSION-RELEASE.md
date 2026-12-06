@@ -25,7 +25,7 @@ The indexed public listing and a fresh public CRX download from Google on 2026-1
 
 ## Focused release checks
 
-- Syntax check changed JavaScript and run node developers/tests/extension.js. Use the existing loader-contract test only when relevant shared loader or version-notice code changes. Check the original icon files against master; inspect the archive manifests and verify all packaged file contents.
+- Syntax check changed JavaScript. Use the existing loader-contract test only when relevant shared loader or version-notice code changes. Check the original icon files against master; inspect the archive manifests and verify all packaged file contents.
 - In an isolated test browser profile, load the unpacked candidate; confirm the popup version, logo, toggle, localization and links. Verify a fresh agar.io load, query/hash launch links, disabling and re-enabling, reloads, concurrent tabs, extension + userscript ownership, and an extension update with an existing game tab.
 - With browser devtools, inspect sessionStorage lmx-boot, verify no duplicate game runtime and no unexpected extension errors. Simulate an unavailable public page, slow download, valid cache, corrupt cache, storage denial, missing callbacks and failed initialization. Confirm that late callbacks do not overwrite a completed page and that cache recovery is bounded. READY means the initializer signal was received, not that every gameplay feature is validated.
 - Smoke-test normal supported gameplay, authentication, settings persistence, Multibox and Full Map only as appropriate for the supported environment. Do not claim real-browser verification based solely on VM mocks.

@@ -11,7 +11,6 @@ use the one here; before removing one, search every page, script, test and the o
 Every third-party file (the ones below, `skins/jquery.lazyload.min.js`, `LMexpress/utils/buffer.js`,
 `LMexpress/engine/senpa_module.js`, the socket.io copies, and the Twemoji CDN script with its SRI) is recorded in
 `developers/audit/vendor.json`: version, upstream file, sha256, SPDX licence, licence notice and consumers.
-`node developers/tests/vendor.js` checks it and checks that this table names the same files and versions.
 Licence notices that the minified files lack are next to them as `LMexpress/vendor/*.LICENSE.txt`.
 
 | Library | File | Version | Loaded by |
@@ -55,23 +54,23 @@ hand. A page uses a script in one of two ways:
   reference copy the region must equal.
 
 Every row is also covered by `node developers/tests/generated.js` (`build-typescript.js --check`: each output and
-each region equals its source), `node developers/tools/typecheck.js` (all of them are in
-`developers/tsconfig.check.json`), `node developers/tests/htmlsinks.js` and `node developers/tests/messaging.js`. The Test column names the checks beyond
+each region equals its source) and `node developers/tools/typecheck.js` (all of them are in
+`developers/tsconfig.check.json`). The Test column names the checks beyond
 those; "none" means no behaviour test yet. `lib/lm-monitor-*.ts` belong to the monitor pages (`monitor/`) and are
 not listed.
 
 | Source | Purpose | Page that uses it | Test |
 | --- | --- | --- | --- |
-| `lib/lm-public-site.ts` | Shared site theme preference (`LMPublicTheme`) and the theme toolbar of the documentation pages | src on 18 pages: `index.html`, `404.html`, `changelog.html`, `compare.html`, `privacy.html`, `terms.html`, `skinrotator.html`, `knowledge/index.html`, `skins/index.html`, `skins/skinchecker.html`, `themes/index.html`, `nicks/index.html`, `Lc/Lc.html`, `extras/legendffa.html`, `LMexpress/olddeals.html`, `LMmobile/index.html`, `monitor/index.html`, `monitor/history.html` | `developers/tests/public-theme.test.cjs`, `developers/tests/csp.js`, `developers/tests/cspchrome.js`, `developers/tests/public-url-contract.js` |
-| `lib/lm-theme-bridge.ts` | The game's theme names on Legend web pages (also expanding.land and help.expanding.land; see the library table) | src on 17 pages: those of `lib/lm-public-site.ts` except `404.html`, `Lc/Lc.html` and `LMmobile/index.html`, plus `LMexpress/pages/helper.html` and `releases/v3659.html` | `developers/tests/themebridge.js`, `developers/tests/origins.js`, `developers/tests/cspchrome.js` |
+| `lib/lm-public-site.ts` | Shared site theme preference (`LMPublicTheme`) and the theme toolbar of the documentation pages | src on 18 pages: `index.html`, `404.html`, `changelog.html`, `compare.html`, `privacy.html`, `terms.html`, `skinrotator.html`, `knowledge/index.html`, `skins/index.html`, `skins/skinchecker.html`, `themes/index.html`, `nicks/index.html`, `Lc/Lc.html`, `extras/legendffa.html`, `LMexpress/olddeals.html`, `LMmobile/index.html`, `monitor/index.html`, `monitor/history.html` | `developers/tests/public-theme.test.cjs`, `developers/tests/csp.js`, `developers/tests/public-url-contract.js` |
+| `lib/lm-theme-bridge.ts` | The game's theme names on Legend web pages (also expanding.land and help.expanding.land; see the library table) | src on 17 pages: those of `lib/lm-public-site.ts` except `404.html`, `Lc/Lc.html` and `LMmobile/index.html`, plus `LMexpress/pages/helper.html` and `releases/v3659.html` | none |
 | `lib/lm-public-media.ts` | Iframe lifecycle of the site pages (`LMPublicMedia`) | src on `index.html`, `Lc/Lc.html`, `developers/videoskins.html` | `developers/tests/public-media.test.cjs`, `developers/tests/public-url-contract.js` |
 | `lib/lm-server-status.ts` | Expanding Land server status (`LMServerStatus`) | src on `index.html`, `extras/legendffa.html` | `developers/tests/public-server-status.test.cjs`, `developers/tests/public-url-contract.js` |
 | `lib/lm-public-utilities.ts` | Shared presentation of the skin utility pages | src on `skinrotator.html`, `skins/skinchecker.html`, `LMexpress/olddeals.html` | `developers/tests/public-url-contract.js` (Skin Rotator catalogue) |
 | `lib/lm-public-galleries.ts` | The skin and theme galleries | src on `skins/index.html`, `themes/index.html` | none |
 | `lib/lm-public-monitor.ts` | Theme button of the monitor pages (presentation only) | src on `monitor/index.html`, `monitor/history.html` | none |
 | `lib/lm-news-changelog.ts` | Loads the release archive (`changelog.html`) when News opens | src on `index.html` | none |
-| `lib/lm-knowledge-assistant.ts` | Site knowledge assistant (local retrieval, no external requests) | src on `index.html` | `developers/tests/knowledge-assistant.js` |
-| `lib/lm-public-redirects.ts` | Compatibility redirects of old addresses | region `lm-redirect` in `faq.html`, `features.html`, `Lc/index.html`, `developers/index.html`, `extras/website/index.html`, `extras/website/index2.html`, `extras/website/index3.html`, `skins/skins.html`, `skins/skins3.html`, `skins/skinsworking.html` | `developers/tests/public-url-contract.js`, `developers/tests/cspchrome.js` (faq, features) |
+| `lib/lm-knowledge-assistant.ts` | Site knowledge assistant (local retrieval, no external requests) | src on `index.html` | none |
+| `lib/lm-public-redirects.ts` | Compatibility redirects of old addresses | region `lm-redirect` in `faq.html`, `features.html`, `Lc/index.html`, `developers/index.html`, `extras/website/index.html`, `extras/website/index2.html`, `extras/website/index3.html`, `skins/skins.html`, `skins/skins3.html`, `skins/skinsworking.html` | `developers/tests/public-url-contract.js` |
 | `lib/lm-public-console-compat.ts` | The old no-op `console` fallback | regions `lm-members-console` in `Lc/members.html`, `lm-rules-console` in `Lc/rules.html`, `lm-ffa-console` in `extras/legendffa.html` | `developers/tests/public-url-contract.js` |
 | `lib/lm-public-ffa-status.ts` | Expanding Land status badge | region `lm-ffa-status` in `extras/legendffa.html` | `developers/tests/public-url-contract.js` |
 | `lib/lm-videoskins-page.ts` | Registers the video tutorial media with `LMPublicMedia` | region `lm-videoskins-media` in `developers/videoskins.html` | `developers/tests/public-url-contract.js` |
@@ -81,7 +80,7 @@ not listed.
 | `lib/lm-clan-party-page.ts` | Clan Party title and icon timer | region `lm-clan-party` in `Lc/LcPartyMode.html` | `developers/tests/public-url-contract.js` |
 | `lib/lm-themes-page.ts` | Download Theme of the theme submission form (`SNEZOgarDownload`, through `getSNEZ` of `LMexpress/modules/server/snez-api.js`, which the page loads first) | region `lm-themes-page` in `themes/index.html` | none |
 | `lib/lm-nick-embedded.ts` | The compact embedded style of the nickname page shown in a frame | region `lm-nick-embedded` in `nicks/index.html` | none |
-| `lib/lm-discord-relay.ts` | The Discord login relay: hands the one-time OAuth code to the game and closes (its policy pins the region's script hash) | region `lm-discord-relay` in `Lc/auth/discord/relay.html` | `developers/tests/csp.js`, `developers/tests/cspchrome.js`, `developers/tests/origins.js` |
+| `lib/lm-discord-relay.ts` | The Discord login relay: hands the one-time OAuth code to the game and closes (its policy pins the region's script hash) | region `lm-discord-relay` in `Lc/auth/discord/relay.html` | `developers/tests/csp.js` |
 | `lib/lm-captcha-page.ts` | The bots' captcha helper page (reCAPTCHA v2 / v3 tokens for the extension and the bots; not the game's captcha) | region `lm-captcha-page` in `LMexpress/engine/captcha.html` | none |
 | `lib/lm-p2p-proxy.ts` | Game page: `hash://` server addresses go through delt.io's `P2PWebSocket` (the helper itself is loaded by `LMexpress/modules/boot/inline/p2p-helper.ts`) | region `lm-p2p-proxy` in `play.html` | `developers/tests/loader-contract.js` (the optional P2P helper failing) |
 | `lib/home/lm-home-manifest.ts` | Adds the web app manifest on legendmod.ml | region `lm-home-manifest` in `index.html` | `developers/tests/public-url-contract.js` |

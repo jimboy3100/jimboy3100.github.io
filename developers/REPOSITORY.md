@@ -217,8 +217,8 @@ window first opens.
 })();
 ```
 
-**Same-name helpers that are not clones (#80 A9 audit).** `developers/tests/duplication.js` lists these
-names in several modules; compared by behaviour, they stay separate (merging them would change a contract):
+**Same-name helpers that are not clones (#80 A9 audit).** These names appear
+in several modules; compared by behaviour, they stay separate (merging them would change a contract):
 
 - Practice and Replay Studio `overlayOn` / `overlayClear` / `drawOverlay`: only the canvas setup is shared
   (`LM.ui.ensureOverlayCanvas` / `prepareOverlayCanvas`, `theme/ui-kit.js`). Practice starts its frame loop
@@ -234,10 +234,10 @@ names in several modules; compared by behaviour, they stay separate (merging the
 - `clone`: the HUD editor's window (`hudeditor-ui.js`) takes `LMHudEditor.core.clone`; the Theme workshop's
   keeps `null` / `undefined` as they are (the HUD editor's throws on `undefined`), so it stays separate.
 - `isObj` (smalltools, Theme workshop, phone control editor): the test of `LM.utils.isObject`, kept where the
-  file can run before or without `utils/object.js` (`helperowners.js` keeps them equal).
+  file can run before or without `utils/object.js`.
 - `mmAsType` (phone script): the copy of `LM.utils.asType` (`utils/object.js`), the instanceof-checked form of a
   DOM cast (the node when it is an instance of `window.HTMLInputElement`, `window.Element`, ..., else null), kept
-  because `LMmobile.js` runs by itself (`helperowners.js` keeps it equal). A value a script needs set at that point
+  because `LMmobile.js` runs by itself. A value a script needs set at that point
   is read through its own small `xxNeed(v)` (`rsNeed`, `mmNeed`, `dlNeed`, ...), which throws when it is missing:
   the checked form of a non-null cast; each is one generic function of its own file, with its own name.
 - `mainColor` (Director, Discover features, #80 F6): the same saved-theme colour (`menuMainColor`, checked as hex or
@@ -271,11 +271,9 @@ code unchanged first, in its own commit, and keep the order in which it runs.
      (`developers/loader/build.js` refuses another order; `feature-loaders.js` stays last), and the
      `window._lmCore_<flag> = true;` line at the end of the file. `node developers/tools/build-typescript.js
      --write` then regenerates the `lm-required-core` copy of the list in `feature-loaders.js`;
-   - the `_lmCore_<flag>` global: an entry in `developers/tests/fixtures/globals-allowlist.json` and a
-     declaration in `developers/types/config.d.ts` (`globals.js`);
+   - the `_lmCore_<flag>` global: a declaration in `developers/types/config.d.ts`;
    - for a `LMexpress/modules/` script instead: its row in the module list of `LMexpress/LMexpress.ts` and its
-     tag at the same place in `LMexpress/LMexpress.html` (`loadorder.js` checks the load-time globals in the
-     list's order);
+     tag at the same place in `LMexpress/LMexpress.html`;
    - the `"strict"` list of `developers/i18n/scan-config.json` when the file it came from is in it.
 2. **Merge call in the first 1,000 characters.** An engine core file adds its members inside
    `window._lmMergeDescriptors(<obj>, {` (`<obj>` one of `Settings`, `application`, `LM`, `drawRender`,
@@ -290,13 +288,10 @@ code unchanged first, in its own commit, and keep the order in which it runs.
    (`world/cell-model.js`), `MB_FOOD_FAMILY` (`multibox/mb-food-dedup.js`) and `RENDER_2D_FAMILY`
    (`render/render-2d-overlays.js`). Spect helpers in `LMexpress/engine/spect/` whose tags sit next to the
    `spect.js` tag in `play.html` join the Spect unit without a list edit.
-4. **Baselines and documents.** No new file over 1,000 lines and no function over 200 own lines
-   (`architecture-inventory.js` size ratchet); the per-file baselines (`assertions-baseline.json`,
-   `anyflow-baseline.json`, `size-baseline.json`, ...) move with the code and their totals do not grow. Name the
-   file in the README of its area and, when a State ownership owner moved, in `ARCHITECTURE.md` (then
-   `node developers/tools/architecture-inventory.js --write`).
+4. **Size and documents.** No new file over 1,000 lines and no function over 200 own lines. Name the
+   file in the README of its area and, when a State ownership owner moved, in `ARCHITECTURE.md`.
 5. **Checks:** `build-typescript.js --write` and `--check`, `node --check` on the new `.js`, `typecheck.js`,
-   `generated.js`, `loader-contract.js`, `loadorder.js`, `globals.js` and the area tests.
+   `generated.js`, `loader-contract.js` and the area tests.
 
 ### Development layout
 

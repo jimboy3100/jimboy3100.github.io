@@ -11,8 +11,8 @@ The `.ts` files here are the scripts of the public skin pages. Each is registere
 which writes the `.js` next to it and, for the page scripts, the same code into the page's inline region (between
 its `<!-- name:start -->` and `<!-- name:end -->` markers). Never edit either copy by hand. The pages run the inline
 region; the `.js` file is the reference copy the region must equal. Every row is also covered by
-`node developers/tests/generated.js` (`build-typescript.js --check`), `node developers/tools/typecheck.js`,
-`node developers/tests/htmlsinks.js` and `node developers/tests/messaging.js`; the Test column names the checks beyond those. The shared presentation of these
+`node developers/tests/generated.js` (`build-typescript.js --check`) and `node developers/tools/typecheck.js`;
+the Test column names the checks beyond those. The shared presentation of these
 pages is `lib/lm-public-utilities.ts` (see [lib/README.md](../lib/README.md#first-party-page-scripts)).
 
 | Source | Purpose | Page that uses it | Test |

@@ -59,8 +59,8 @@ loaded), `window._lmAnalyticsLoad`.
 
 ## Verification
 
-`node developers/tests/<name>.js`: `loader-contract.js`, `loadorder.js`, `public-url-contract.js`,
-`extension.js`, `helperowners.js` (update notice checks are in `loader-contract.js`); `node developers/loader/build.js --check`.
-`node developers/tools/verify.js loaders` runs the feature's set (with `repo-integrity.js`, `libguard.js`,
-`publicapi.js`, `auditmedia.js`; `helperowners.js` runs with the architecture checks).
-The feature modules have their own tests ([developers/tests/README.md](../../../../developers/tests/README.md)).
+`node developers/tests/<name>.js`: `loader-contract.js`, `public-url-contract.js` (update notice checks
+are in `loader-contract.js`); `node developers/loader/build.js --check`.
+`node developers/tools/verify.js loaders` runs the feature's set (with `repo-integrity.js` and
+`release-identity.js`).
+Some feature modules have their own tests ([developers/tests/README.md](../../../../developers/tests/README.md)).

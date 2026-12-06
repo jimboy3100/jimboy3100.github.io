@@ -12,7 +12,7 @@ and, for an inline region, the same code between the page's `<!-- name:start -->
 Never edit either copy by hand. A page loads a script by src (`/nicks/....js?v=<hash>`, restamped by
 `node developers/website/build-public-versions.cjs`) or runs its inline region, whose `.js` file is then only the
 reference copy the region must equal. Every row is also covered by `node developers/tests/generated.js`
-(`build-typescript.js --check`), `node developers/tools/typecheck.js`, `node developers/tests/htmlsinks.js` and `node developers/tests/messaging.js`; the
+(`build-typescript.js --check`) and `node developers/tools/typecheck.js`; the
 Test column names the checks beyond those.
 
 | Source | Purpose | Page that uses it | Test |

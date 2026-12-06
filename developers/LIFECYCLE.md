@@ -4,7 +4,7 @@ This map separates current runtime, compatibility entry points, generated files,
 development references and retirement candidates. It is not a deletion manifest.
 All paths are relative to the repository root. Every top-level folder that git tracks has a row
 here: the paths of the second column outside parentheses exist in the tree, and a folder said to be
-removed has no tracked file (`node developers/tests/docs.js` checks both, through `developers/tests/lib/folder-map.js`).
+removed has no tracked file.
 
 | Area | Canonical location / responsibility | Lifecycle |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ removed has no tracked file (`node developers/tests/docs.js` checks both, throug
 | Skins, images, themes, cursors, audio | LMexpress/skins/ (vanilla/, lowres/), LMexpress/assets/ (icons/, cursors/, sounds/, img/, fonts/, dyinglight/), skins/, themes/, css/ | Active and legacy URL compatibility |
 | Kept copies at old addresses | banners/, cursors/ | Compatibility only: copies that Delta, Expanding Land (site and app) and help.expanding.land load by these addresses (rule 7 of REPOSITORY.md); the game uses LMexpress/assets/ |
 | Game configuration | agario/live/ | Active, data-driven |
-| Upstream client references | agario/mc/agario.js, agario/agario.core.js, agario/agario.core.wasm, agario/bundle_*.js, agario/environment.js, agario/css/styles.css | Maintained research/reference; one bundle is a test fixture |
+| Upstream client references | agario/mc/agario.js, agario/agario.core.js, agario/agario.core.wasm, agario/bundle_*.js, agario/environment.js, agario/css/styles.css | Maintained research/reference |
 | Public clan site | Lc/Lc.html, Lc/index.html, Lc/articles/, Lc/auth/ | Active and external compatibility |
 | Clan history | LMexpress/utils/LcHistory/ (slideshow and video kept at quarantine/extras-old/LcHistory/) | Historical public content |
 | Gameplay extras | LMexpress/utils/ (dyinglight.js, legendhelper.js, buffer.js) and other feature entry points | Active/compatibility; inspect individually |
@@ -46,7 +46,7 @@ removed has no tracked file (`node developers/tests/docs.js` checks both, throug
 
 ## Next migrations
 
-1. Keep the upstream reference client until its research and test consumers have been migrated.
+1. Keep the upstream reference client until its research consumers have been migrated.
 2. Preserve Dying Light source assets, the video-skin example, the clan animation and history video
    until their public contract and media quality are verified. Optimisation is not a directory move.
 3. Retain the licence table and replay example: current runtime and test references exist.

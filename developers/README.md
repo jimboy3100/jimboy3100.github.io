@@ -50,12 +50,12 @@ The commands below run from the repository root unless they start with `cd devel
    touches, their quick tests and the architecture checks. Run 1-3 of them
    (`node developers/tests/<name>.js`), or the ranked plan with `node developers/tools/verify.js --changed --run`.
 8. Install the opt-in git hooks once: `node developers/tools/hooks.js install`. pre-commit runs
-   `node --check` on the staged scripts, the TypeScript output check, `unsafetypes.js` and
+   `node --check` on the staged scripts, the TypeScript output check and
    `generated.js --base HEAD`; commit-msg refuses attribution trailers and checks the `Version <OgVer>`
    title of a version change; pre-push runs the local gate (about 3-5 min; `hooks.js pre-push --dry`
    lists its steps).
 
-A documentation-only change needs no runtime tests: `npm --prefix developers run check:docs` checks this hub.
+A documentation-only change needs no runtime tests.
 
 ## Command cheat sheet
 
@@ -70,10 +70,7 @@ A documentation-only change needs no runtime tests: `npm --prefix developers run
 | Run that plan, ranked | `node developers/tools/verify.js --changed --run` |
 | One feature's tests; the feature map | `node developers/tools/verify.js multibox`; `node developers/tools/verify.js --list` |
 | Architecture checks | `npm --prefix developers run check:arch` (`node developers/tools/verify.js architecture`) |
-| The documents: links, paths, commands, this hub, the tools README, the folder map | `npm --prefix developers run check:docs` (`node developers/tests/docs.js`) |
-| No unsafe types | `node developers/tests/unsafetypes.js` |
 | Deleting or moving files | `node developers/tests/repo-integrity.js` |
-| Ownership table and size ratchet | `node developers/tools/architecture-inventory.js` |
 | Git hooks | `node developers/tools/hooks.js install` / `status` / `uninstall` |
 | New user-visible text | `node developers/i18n/add.js`, then `node developers/i18n/scan.js --strict` |
 | Line endings back to HEAD's | `node developers/tests/crlf.js <repoDir>` |
@@ -83,7 +80,7 @@ A documentation-only change needs no runtime tests: `npm --prefix developers run
 
 The npm scripts of [package.json](package.json) run the same tools (`npm --prefix developers run <name>`):
 `doctor`, `typecheck`, `build:ts`, `check:ts-output`, `build:node-ts`, `check:node-ts-output`, `generated`,
-`verify:plan`, `check:arch`, `check:docs`, `build:loader`, `check:loader`, `package:extension`,
+`verify:plan`, `check:arch`, `build:loader`, `check:loader`, `package:extension`,
 `package:bots`, `knowledge-mcp`.
 
 ## Developer documents

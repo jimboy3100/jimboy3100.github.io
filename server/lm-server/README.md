@@ -21,5 +21,4 @@ and `/history`, behind the key.
 `server.ts` is the source; `server.js` is generated from it and is the file the host runs. Edit
 `server.ts`, then run `node developers/tools/build-node-typescript.js --write` (its own strict project
 `developers/tsconfig.lm-server.json`; the npm modules it uses are declared in
-`developers/types/node-lm-server.d.ts`). `node developers/tests/lmserver.js` runs the generated script
-with stand-ins for its modules, process, timers and clock (no database, network or listening port).
+`developers/types/node-lm-server.d.ts`).

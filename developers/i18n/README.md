@@ -5,8 +5,7 @@ Every text a player sees comes from the language packs, in the language chosen i
 5 French, 6 Arabic, 7 Traditional Chinese, 8 Russian, 9 German, 10 Turkish, 11 Polish, 12 Dutch, 13 Brazilian Portuguese, 14 Indonesian, 15 Japanese, 16 Italian).
 All 16 are released, and a browser in any of them gets its language on the first visit.
 **New and changed texts are written in English only.** A text another language does not have yet shows
-in English there (the runtime, the extension and the userscript loader all fall back to English), and
-`node developers/tests/i18n.js` passes; it only prints how many texts each language still lacks.
+in English there (the runtime, the extension and the userscript loader all fall back to English).
 A translation pass fills them later, all at once (`todo.js` / `merge.js` below).
 The numbers are append-only: a new language gets the next number, existing ones never move.
 The web pages on www.legendmod.ml use the same packs.
@@ -43,7 +42,7 @@ and look for English that is left.
   `modules.notif.title` in `modules.json`. Only `core.json` also holds the old un-prefixed lmT keys
   (`leagues`, `gameOver`...); do not add new bare keys.
 - One area file per work package (feature, module group, page): parallel work then never touches the
-  same file. A key must exist in one area only (the test checks it).
+  same file. A key must exist in one area only.
 - Name keys after their meaning, not their position (`modules.notif.markAllRead`, not `text12`).
 - Fields other than the 16 languages: `"global"` (old global variable kept in sync, packs only),
   `"note"` (context for translators), `"allowEmpty": true` (empty on purpose in every language).
@@ -53,7 +52,7 @@ and look for English that is left.
 - `{0} {1}` (array or single value) and `{name}` (object): `lmT('core.x', [5])`, `lmT('core.y', { name: nick })`.
 - agar.io's own texts keep their `%@`, `%mode%`.
 - HTML tags may appear in a text that is shown as HTML (toasts, `data-i18n-html`). Every language
-  must have the same placeholders and the same tags (the test compares them).
+  must have the same placeholders and the same tags (`merge.js` checks them).
 - Never put player or server text into a pack text; pass it as a placeholder value, escaped when the
   result is used as HTML.
 
@@ -88,10 +87,8 @@ Attributes: `data-i18n` (text), `data-i18n-html` (pack HTML, trusted texts only)
 (also updates Bootstrap's `data-original-title`), `data-i18n-placeholder`, `data-i18n-aria-label`,
 `data-i18n-alt`, `data-i18n-value`, `data-i18n-data-original-title`, and `data-i18n-vars='{"0":"5"}'`.
 
-LanguagePackHandler.ts (the old by-id writes) only shrinks: `developers/tests/i18n.js` counts its
-`.text` / `.html` / `.val` / `.attr` writes outside comments against
-`developers/tests/fixtures/i18n-legacy-baseline.json`; a new write fails, a removed one is lowered
-with `node developers/tests/i18n.js --update`. Give the element a `data-i18n*` attribute instead.
+LanguagePackHandler.ts (the old by-id writes) only shrinks: add no new `.text` / `.html` / `.val` /
+`.attr` write there. Give the element a `data-i18n*` attribute instead.
 
 ## Adding or changing texts
 
@@ -99,10 +96,10 @@ with `node developers/tests/i18n.js --update`. Give the element a `data-i18n*` a
 # 1. English texts into your area (creates src/<area>.json); or edit the JSON directly ("en" only)
 node developers/i18n/add.js modules modules.notif.title "Notifications"
 node developers/i18n/add.js modules --file new.json        # { "key": "English", ... } or full rows
-# 2. build the language files (also the extension's), run the tests
+# 2. build the language files (also the extension's), run the checks
 node developers/i18n/build.js
 node developers/i18n/extension.js
-node developers/tests/i18n.js
+node developers/tools/verify.js i18n
 # 3. replace the hard-coded text in the code with lmT('key') / data-i18n, then check the file
 node developers/i18n/scan.js LMexpress/modules/notifications.js
 ```
@@ -118,7 +115,7 @@ The translation pass (once in a while, all languages at once):
 node developers/i18n/todo.js                               # per area: how many texts each language lacks
 node developers/i18n/todo.js --lang el --area modules --out el.json   # the English texts el lacks, to translate
 node developers/i18n/merge.js el el.json                   # back into src (checks placeholders/tags)
-node developers/i18n/build.js && node developers/i18n/extension.js && node developers/tests/i18n.js
+node developers/i18n/build.js && node developers/i18n/extension.js && node developers/tools/verify.js i18n
 ```
 
 ## Web pages
@@ -166,11 +163,8 @@ and nothing else (no theme, no login data):
 
 ## Tests
 
-- `node developers/tests/i18n.js`: English present for every key, a translation that exists has the
-  same placeholders/tags as the English, texts not translated yet left out of the generated files (so
-  English shows; their count per language is printed, not a failure), key names, generated files up to date, old globals, lmT fallbacks, apply(), switching, the page runtime, the
-  scanner (strict files must have 0 findings).
-- `developers/tests/probes/zzzz-i18n.js` (in `run.js`): live switch to Greek and Arabic in the game page.
+- `node developers/tools/verify.js i18n` (`generated.js`): the generated files are up to date.
+- `node developers/i18n/scan.js --strict`: the strict files have 0 findings.
 - The smoke test pins the browser to English and hides the first-visit window (`SMOKE_LANG`, `SMOKE_FIRSTRUN`,
   `SMOKE_STORAGE`).
 
@@ -188,7 +182,7 @@ or data-i18n key the packs do not have). Not user-visible or meant to stay: add 
 reason on the line (or on a comment line just above), or an entry in `scan-config.json` `"allow"`
 (per file or `"*"`, exact text or `"/regex/"`). Brand names, numbers and key names are ignored.
 `scan-config.json` `"strict"` lists the files that must stay at 0: add each file you finish
-(the test `developers/tests/i18n.js` enforces it). The goal is every file in the list.
+(`node developers/i18n/scan.js --strict` enforces it). The goal is every file in the list.
 
 ## Design notes
 

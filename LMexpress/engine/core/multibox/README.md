@@ -150,10 +150,10 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   hand-over gated by `_lmMbHandSafe`). Its one reader is Dying Light's design cache (utils/dyinglight.js
   `byCell`, one design per key); the developer trace `developers/tools/mb-tab-trace.js` only prints it. No renderer (PixiJS, WebGL2, Canvas2D), body colour, position, skin
   cache or Replay reads it, so a key shared by two distinct cells shows only as one Dying Light design
-  on both (`dyinglightdirector.js`). Replay records packets and builds its world again: the keys are
+  on both. Replay records packets and builds its world again: the keys are
   runtime-only and never recorded. `LM._lmCellIdentity` (`_lmCellIdentityScan` of cell-identity-scan.js,
   cleared by Replay, the session flush and the packet dispatcher) is a different thing: per-connection
-  packet metadata by raw id. A new reader of the key is added to this list and to the #112 tests
+  packet metadata by raw id. A new reader of the key is added to this list
   (consumer audit FM-C02, 2026-12-04).
 
 ## Lifecycle
@@ -196,8 +196,7 @@ Its own spectator state `_lmTileState` (`lmFullMapHealth`: connecting / stalled 
 live / failed / refused / captcha) has one writer, `Spect#_lmTileTo(next, why, reason)`, with the table
 `Spect._lmTileTable` (`new`, `connect`, `view`: `_lmTileStateNow`, `retries over`, `stop`: 114 / 85;
 failed / refused / captcha leave only by `connect`); an illegal step is counted (`lmCounters`
-`illegalTileSteps`, `Spect._lmTileIllegal`, `_lmTileIllegalLast`) and still applied. Test:
-`ingamespect.js` 35 (every step of section 11's tile scenes is a row).
+`illegalTileSteps`, `Spect._lmTileIllegal`, `_lmTileIllegalLast`) and still applied.
 
 | # | State | Unit (P2-P6) read from |
 |---|---|---|
@@ -238,8 +237,7 @@ default; 0 stops) and adds what they find to `lmCounters` `mbInvariantViolations
 
 Event invariants (checked against the transition table, not a state): a world update the parser
 rejected and a game over of an older life or socket change nothing (no row has them). Both were
-broken on 0e2bc9166 (handoff 2026-11-30 sections 2-3, P0-A / P0-B) and are closed by HP0 (46bc751dd):
-`mbdeath.js` section 10c (`LC_P0_OPEN` false) requires the step refused and no invariant broken.
+broken on 0e2bc9166 (handoff 2026-11-30 sections 2-3, P0-A / P0-B) and are closed by HP0 (46bc751dd).
 
 Transitions: `lmMbPlayers.unitTable`, rows `[from, why, to]` (-1: any state), the shape of
 ws-lifecycle.js `_lmConnTable`; `unitStepOk(from, why, to)` reads it. A step from a state to itself is
@@ -256,16 +254,9 @@ RECONNECTING / FAILED; RECONNECTING `retry timer` -> CONNECTING, `retries over` 
 `remove` -> REMOVED. Not in the table (refused and counted): a spawn nobody asked for (DEAD_IDLE ->
 ALIVE), any change on `world rejected`, `game over (old life)`, `game over (old socket)`.
 
-Tests: `mbdeath.js` 10c (real spect.js: respawn / drop / ClearAll / ClearOwned scenarios, the P0
-reproductions; the written state equals the derived one after every step, no illegal step),
-`mbswap.js` "LC" / "SM" (the multibox scene: switches, deaths, respawn, reconnect, removal, Add
-Player, Full Map off / on; every selection through `selectPlayer`; the operation itself),
-`ingamespect.js` 27 (real spect.js and multibox start: socket, login popup, give-up, guest unit,
-Full Map tiles, removal; written equals derived, no illegal step).
-The lifecycle matrix: `ingamespect.js` 36 (reconnect,
-spawn, death, respawn, auto-respawn, 18 / 20, server and mode change, private server, Practice,
-replay, multibox off, Full Map beside units, Add Player and the maximum, captcha 85 / 87),
-`mbdeath.js` 10d, `mbswap.js` "AUTH-1" (profile swaps, the maximum changed): after every step the
+Tests: `mbswap.js` "LC" / "SM" (the multibox scene: switches, deaths, respawn, reconnect, removal, Add
+Player, Full Map off / on; every selection through `selectPlayer`; the operation itself) and
+"AUTH-1" (profile swaps, the maximum changed): after every step the
 written state equals the derived one, no illegal unit or tile step, no invariant broken
 (`developers/tests/lib/lifecycle-cover.js`, which also prints the rows of `unitTable` /
 `Spect._lmTileTable` used; `LM_LC_COVER=<file>` collects them across suites). A tile's live states
@@ -276,33 +267,29 @@ time changes, a view or camera getting old, the stall); `lmFullMapHealth` still 
 A camera (17) alone, or a spectator's ClearAll (18), is written by the next world update or tick;
 the in-game spectator has no tick, so a view that only gets old is written at its next world update
 or socket event. `lib/lifecycle-cover.js` fails any tile whose written state is not the derived one
-after a step (on 99fe09582 one step of section 36 lagged: a tile's socket closing). The same suites also run the L1
-reproduction (`ingamespect.js` 36: a respawn whose socket dropped, the reconnect's login answer
-within 2 s of that request; and the respawn asked for while that socket connects): the login answer
+after a step. In the L1 case (a respawn whose socket dropped, the reconnect's login answer
+within 2 s of that request; and the respawn asked for while that socket connects) the login answer
 is a socket's first spawn as its hello is (`_lmSpawn`, `_lmSpawnGen`), not refused by the 2 s limit
 of the last socket's request. Who may spawn is unchanged (MB-R12: dead with Background auto-respawn
 off and nothing asked for, or asked for on an earlier socket: nothing).
-Enforcement: every vm context of `mbdeath.js`, `mbswap.js` and `ingamespect.js` ends with 0 illegal
+Enforcement: every vm context of `mbswap.js` ends with 0 illegal
 unit steps and 0 drift ("LC end", `lib/lifecycle-cover.js` `watch` / `end`; a fixture that sets a
-unit's flags by hand writes the state they give, `put`); `ingamespect.js` ENF-1 (refused, the state
-kept; `_lmMbLenient` applies), ENF-2 (a removed unit: stray respawn / spawns / game over / late own
-cell send nothing and change no flag), ENF-3 (a failed unit: the same, and its respawn connects and
-spawns at that socket's hello).
+unit's flags by hand writes the state they give, `put`).
 
 ### Authority
 
 The machines become the source of decisions one read at a time (owner plan "authoritative
 lifecycle"); an illegal step is refused and counted (`window._lmMbLenient`: applied), and the
 revive gates above (`unitCan`) decide before the flags change. Every read switched
-keeps a test that the old flag test and the written state agree after every step of the matrix
-above (`lib/lifecycle-cover.js` and `mbdeath.js` 10c / 10d: a drift fails); a read inside a handler is
+keeps a test that the old flag test and the written state agree after every step of the tests
+above (`lib/lifecycle-cover.js`: a drift fails); a read inside a handler is
 also compared with the flags at that moment (`lmMbStatus(u, true)`; the entry of `_lmSpawn` 'hello' /
 'login' and `respawn`), so its state is written before it runs.
 
 | Read | Source | Since |
 |---|---|---|
 | roster chip "offline" (`application._lmMbRosterHtml`, `lmMbStatus(p, true)`) | written: `_lmUnitState` FAILED or REMOVED (a unit not written yet: its flags) | AUTH-2 |
-| `lmSetMbUnit`'s `takes` (a focus to an offline unit refused) | written: `lmMbStatus(s, true)`, FAILED or REMOVED. `Spect#onclose` writes the state without a socket (FAILED: no reconnect timer yet) before its focus move and `playerDisconnected`, then RECONNECTING once the timer is armed; compared with the flags at every read (`ingamespect.js` 36 "focus", `mbdeath.js` 10d) | AUTH-3 |
+| `lmSetMbUnit`'s `takes` (a focus to an offline unit refused) | written: `lmMbStatus(s, true)`, FAILED or REMOVED. `Spect#onclose` writes the state without a socket (FAILED: no reconnect timer yet) before its focus move and `playerDisconnected`, then RECONNECTING once the timer is armed; compared with the flags at every read | AUTH-3 |
 | `lmMbStatus(p)` (no second argument) | flags (no socket, no reconnect timer) | - |
 | `_lmDeadIdle` (`_lmSpawn` 'hello' / 'login', `respawn`), spawn eligibility, the 2 s limit | flags; the state is written before them (AUTH-3: the hello, case 242, writes its step before its spawn or login), checked at their entry. Not switched: `_lmDeadIdle` is an input of the state, not a state (DEAD_IDLE is also "nothing pending, socket ready": the flag stays true through CONNECTING / HANDSHAKE / LOGIN_WAIT of a reconnect) | - |
 | `_lmSpawn` / `respawn` / `_lmAdoptOwn` (the life start): may it be revived | `lmMbPlayers.unitCan`: `_lmRemoved`, the slot (`isCurrent`), the written and the derived state REMOVED / FAILED against `unitTable`; no: the action is not taken, no flag changes | ENF |
@@ -395,22 +382,19 @@ F 6p, G 6p-fm, H spect (the main connection spectating + the in-game spectator),
   frames.
 - #112 FM-C04-C durable proof (the hidden copy's `_lmMbPhysicalEvidence`, mb-twins.js
   `_lmMbPhysicalNote` / `_lmMbPhysicalHeld`), measured before it was added: of a stable pair proven 1, 2,
-  10 or 100 frames before its drawn copy's source stalled, with one or three hidden copies
-  (`fullmaptwin.js` "FM-C04-C durable proof"), only 1 frame / 1 copy eased, the 7 others jumped; with
+  10 or 100 frames before its drawn copy's source stalled, with one or three hidden copies,
+  only 1 frame / 1 copy eased, the 7 others jumped; with
   the record all 8 ease and the refusals hold (a transform change at the stall, a replaced socket, a
   rival near the drawn copy, an ambiguous pair, a link that cannot be proven again after a gap). It
   adds no search per stable pair (the record is carried while the link holds; a gap or a transform
   change proves the same pair again once). `mbframe.js` 6P+FM hide p50 / p95, the same machine back to
   back (other load on it): before 2.80-2.98 / 3.87-4.62 ms, after (with FM-C01's account check) 2.94-3.33
   / 4.24-5.95 ms; single+FM 1.10 / 2.22 -> 1.01 / 1.88 ms: within the run-to-run spread.
-- #112 FM-C07 T14 baseline (`fullmaptwin.js`, 15 tiles on a 5 x 3 grid, 180 players, a player of 16 pieces,
+- #112 FM-C07 T14 measurement (15 tiles on a 5 x 3 grid, 180 players, a player of 16 pieces,
   the main socket; Node, this machine): the hide step with the identity reads 2.7-5.2 ms a frame (max
   5-20 ms), at most 2.1 index searches per copy a frame (an all-pairs pass would be ~65000 for its 360
   copies), the look registry at most 340 keys, at most one durable proof record per copy (checked).
 
 ## Verification
 
-`node developers/tests/<name>.js`: `mbswap.js`, `mbring.js`, `mbdeath.js`, `mbtwin.js`, `linesplit.js`,
-`mainflush.js`, `playgate.js`, `x16sound.js`, `mboffscreen.js` (off-screen arrows), `profiles.js`; Full Map and spectators: `fullmaplifecycle.js`,
-`fullmapfood.js`, `fullmaptwin.js`, `fullmapgpu.js`, `ingamespect.js`, `spectcoords.js`, `debugviewports.js`.
-`node developers/tools/verify.js multibox fullmap` runs all of these except `profiles.js` (feature `settings`).
+`node developers/tests/mbswap.js`; `node developers/tools/verify.js multibox` runs it.
