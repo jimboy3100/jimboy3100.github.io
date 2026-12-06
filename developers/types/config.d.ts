@@ -547,11 +547,9 @@ declare var master: LmMaster;
 interface LmChallengeContext { gameEnded?: boolean; finalLevel?: unknown; [key: string]: unknown; }
 /* agar-config/agar-actions.js (checked): a GameConfiguration section by name (server JSON) */
 declare function getAgarConfigSection(name: string): unknown;
-/* agar-actions.js defines these on window; called bare inside autoRandomPotionDigger and initTilt / stopTilt (agar-actions.js) / getOfficialAgarXpState (app/xp-panel.js) (`let` keeps window.* typed as before for other files) */
+/* agar-actions.js defines these on window; called bare inside autoRandomPotionDigger (agar-actions.js) / getOfficialAgarXpState (app/xp-panel.js) (`let` keeps window.* typed as before for other files) */
 declare let openPotion: (slot: number | string, isUserAction?: boolean) => boolean | void;
 declare let brewPotion: (slot: number | string) => boolean | void;
-declare let TweenMax: { to(target: unknown, duration: number, vars: { rotationY?: number; rotationX?: number; transformPerspective?: number; transformOrigin?: string; ease?: unknown }): unknown } | undefined;
-declare let Expo: { easeOut?: unknown };
 interface LmAgarApp {
     storageInfo?: { userInfo?: { xpNeeded?: unknown } | null; context?: unknown } | null;
     API?: LmMiniclipApi | null;

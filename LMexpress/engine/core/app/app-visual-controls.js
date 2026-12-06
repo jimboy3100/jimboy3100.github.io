@@ -102,5 +102,88 @@
             }
         },
     });
+    /* The 3D HUD tilt (setTweenMaxEffect; below the merge call, which must open the file). The
+     * mousemove listener is added once and throttled to one tween per animation frame; the canvas fills the window, so the window size is used instead of
+     * reading the canvas size (a forced layout) on every mousemove. Web Animations API with the values
+     * of the former TweenMax calls: perspective 500, origin "center center -400", 2 s Expo.easeOut
+     * toward the mouse and 0.5 s back to flat (TweenLite's default ease, Power1.easeOut). The rotation
+     * is added on top of the HUD's own transform (its hudScale scale); the origin is a second, replacing
+     * animation, since added origins would sum. The stop tween cancels both at its end, so the HUD's own
+     * transform and origin come back. Without element.animate there is no tilt and nothing throws. */
+    var TILT_SEL = '#leaderboard-hud, #top5-hud, #minimap-hud, #time-hud, #stats-hud';
+    var TILT_ORIGIN = '50% 50% -400px';
+    var EXPO_OUT = 'cubic-bezier(0.19, 1, 0.22, 1)', QUAD_OUT = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+    var tiltState = new WeakMap();
+    var tiltRaf = 0, tiltX = 0, tiltY = 0, tiltOn = false;
+    function tiltTransform(ry, rx) {
+        return 'perspective(500px) rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
+    }
+    function tiltTo(ry, rx, ms, easing, clear) {
+        var els = document.querySelectorAll(TILT_SEL);
+        for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (!el || typeof el.animate !== 'function')
+                return;
+            tiltOne(el, ry, rx, ms, easing, clear);
+        }
+    }
+    function tiltOne(el, ry, rx, ms, easing, clear) {
+        var prev = tiltState.get(el), ry0 = 0, rx0 = 0;
+        if (prev) {
+            /* start where the running tween is now (its eased progress) */
+            var p = prev.anim.effect ? prev.anim.effect.getComputedTiming().progress : null;
+            if (p === null || p === undefined)
+                p = 1;
+            ry0 = prev.ry0 + (prev.ry1 - prev.ry0) * p;
+            rx0 = prev.rx0 + (prev.rx1 - prev.rx0) * p;
+            prev.anim.cancel();
+            prev.origin.cancel();
+        }
+        var anim = el.animate([{ transform: tiltTransform(ry0, rx0) }, { transform: tiltTransform(ry, rx) }], { duration: ms, easing: easing, fill: 'forwards', composite: 'add' });
+        var origin = el.animate([{ transformOrigin: TILT_ORIGIN }, { transformOrigin: TILT_ORIGIN }], { duration: ms, fill: 'forwards' });
+        tiltState.set(el, { ry0: ry0, rx0: rx0, ry1: ry, rx1: rx, anim: anim, origin: origin });
+        if (clear) {
+            anim.onfinish = function () {
+                var cur = tiltState.get(el);
+                if (!cur || cur.anim !== anim)
+                    return;
+                anim.cancel();
+                origin.cancel();
+                tiltState.delete(el);
+            };
+        }
+    }
+    function onTiltMove(e) {
+        tiltX = e.pageX;
+        tiltY = e.pageY;
+        if (tiltRaf)
+            return;
+        tiltRaf = requestAnimationFrame(function () {
+            tiltRaf = 0;
+            var w = window.innerWidth || 1, h = window.innerHeight || 1;
+            var sxPos = tiltX / w * 100 - 100;
+            var syPos = tiltY / h * 100 - 100;
+            tiltTo(0.03 * sxPos, -0.03 * syPos, 2000, EXPO_OUT, false);
+        });
+    }
+    function initTilt() {
+        tiltOn = true;
+        document.body.removeEventListener('mousemove', onTiltMove);
+        document.body.addEventListener('mousemove', onTiltMove);
+    }
+    function stopTilt() {
+        if (!tiltOn)
+            return; /* never touch the HUD transforms if tilt was not on */
+        tiltOn = false;
+        document.body.removeEventListener('mousemove', onTiltMove);
+        if (tiltRaf) {
+            cancelAnimationFrame(tiltRaf);
+            tiltRaf = 0;
+        }
+        try {
+            tiltTo(0, 0, 500, QUAD_OUT, true);
+        }
+        catch (e) { }
+    }
     window._lmCore_app_visual_controls = true;
 })();

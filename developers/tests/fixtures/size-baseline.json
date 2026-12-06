@@ -5,7 +5,7 @@
  "files": {
   "LMexpress/addons/LmAddonForDelta.user.ts": 2150,
   "LMexpress/bots/botcore.ts": 1518,
-  "LMexpress/engine/core/agar-config/agar-actions.ts": 2030,
+  "LMexpress/engine/core/agar-config/agar-actions.ts": 1986,
   "LMexpress/engine/core/agar-config/agar-auth.ts": 1557,
   "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,

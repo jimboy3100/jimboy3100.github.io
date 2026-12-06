@@ -646,7 +646,7 @@ known gap).
 ### Bots worker
 
 - `LMexpress/engine/core/agar-config/agar-actions.ts`
-  - order: play.html #53, LMexpress.html #53; timers: setTimeout 8, requestAnimationFrame 1, addEventListener 5, jQuery .on 1
+  - order: play.html #53, LMexpress.html #53; timers: setTimeout 8, addEventListener 5
   - `LMBotsWorkerSocket`: defined here; callers none outside its definers
   - `close`: defined here; callers not traced (defined in 21 files)
   - `_end`: defined here; callers none outside its definers

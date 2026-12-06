@@ -8,6 +8,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const fs = require("fs");
 const vm = require("vm");
+const fakedom = require("./lib/fakedom");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const src = _lmReadSource('ogario/ogario.v4.js');
 const start = src.indexOf('/* Library guard.');
@@ -124,10 +125,9 @@ function make(present) {
     t.appended.find(s => /perfect-scrollbar/.test(s.src || '')).onload({ type: 'error' });
     check('perfect-scrollbar never loads: the box keeps scrolling natively', c.has('lm-ps-native') && c.has('lm-ps-native-y'));
 }
-/* protobuf.min.js or TweenMax.min.js did not load: world/native-proto.js (with proto.decoder.js before it)
+/* protobuf.min.js did not load: world/native-proto.js (with proto.decoder.js before it)
  * and the core scripts around it (agar-actions.js before, app/xp-panel.js and app/video-skins.js after)
- * still run to their end, so what they define exists (buffers, video skins, boosts...), and the menu tilt
- * does nothing instead of throwing */
+ * still run to their end, so what they define exists (buffers, video skins, boosts...) */
 {
     const anyFn = () => { const f = function () { return p; }; const p = new Proxy(f, { get: (_t, k) => k === Symbol.toPrimitive ? () => '' : (k === 'then' ? undefined : p), apply: () => p, construct: () => p }); return p; };
     const ctx = { console: { log() { }, warn() { }, error() { }, info() { } }, setTimeout() { }, setInterval() { }, clearTimeout() { }, atob: (x) => Buffer.from(x, 'base64').toString('binary'), Uint8Array, DataView, ArrayBuffer, Float32Array, Math, JSON, Date, Promise, Object, Array, String, Number, Error, RegExp, Map, Set, WeakMap };
@@ -137,7 +137,6 @@ function make(present) {
     ctx.$ = anyFn();
     ctx.jQuery = ctx.$;
     ctx.document = anyFn();
-    ctx.Expo = anyFn();
     ctx.localStorage = { getItem: () => null, setItem() { } };
     ctx.navigator = { userAgent: '' };
     ctx.location = { href: 'https://www.legendmod.ml/play.html', hostname: 'www.legendmod.ml' };
@@ -157,14 +156,74 @@ function make(present) {
         check('no protobuf: ' + rel + ' runs to its end' + (err ? ' (' + err.message + ')' : ''), !err);
     }
     check('no protobuf: what follows the schema is defined, mesega is not', ctx.mesega === undefined && ['buffers', 'connectionBots', 'getOfficialAgarXpState', 'buyConfiguredBoost', 'videoSkinPlayer'].every((n) => ctx[n] !== undefined));
-    let tilt = null;
+}
+/* The 3D HUD tilt (app/app-visual-controls.js, setTweenMaxEffect) runs without TweenMax.min.js: the
+ * Web Animations API rotates the five HUD boxes toward the mouse (2 s Expo.easeOut, perspective 500,
+ * origin center center -400) and back to flat (0.5 s), with one body mousemove listener */
+{
+    const tiltEnv = (on, withAnimate) => {
+        const settings = { tweenMaxEffect: on };
+        const app = {};
+        const rafs = [];
+        const env = fakedom.makeEnv({}, {
+            application: app, defaultmapsettings: settings,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            requestAnimationFrame: (f) => { rafs.push(f); return rafs.length; }, cancelAnimationFrame() { }
+        });
+        const calls = [];
+        const hud = [0, 1, 2, 3, 4].map(i => {
+            const el = fakedom.makeEl(env.doc);
+            calls[i] = [];
+            if (withAnimate) {
+                el.animate = (kf, opt) => {
+                    const anim = { cancelled: 0, onfinish: null, cancel() { anim.cancelled++; }, effect: { getComputedTiming: () => ({ progress: 1 }) } };
+                    calls[i].push({ kf, opt, anim });
+                    return anim;
+                };
+            }
+            return el;
+        });
+        env.doc.querySelectorAll = () => hud;
+        env.run(fs.readFileSync(_lmResolvePath('LMexpress/engine/core/app/app-visual-controls.js'), 'utf8'));
+        const toggle = () => { const f = app.setTweenMaxEffect; if (typeof f !== 'function')
+            throw new Error('no setTweenMaxEffect'); f.call(app); };
+        const move = (pageX, pageY) => { (env.doc.body._ls.mousemove || []).slice().forEach(f => f({ pageX, pageY })); rafs.splice(0).forEach(f => f()); };
+        return { env, settings, calls, toggle, move };
+    };
+    const tf = (ry, rx) => 'perspective(500px) rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
+    const t = tiltEnv(true, true);
+    t.toggle();
+    t.toggle();
+    check('tilt on: one body mousemove listener', t.env.doc.body.listenerCount('mousemove') === 1);
+    t.move(640, 360);
+    const ry = 0.03 * (640 / 1280 * 100 - 100), rx = -0.03 * (360 / 720 * 100 - 100);
+    check('tilt without TweenMax: each HUD box gets the rotation (2 s Expo.easeOut, added to its own transform)', t.calls.every(c => c.length === 2 && c[0].kf.length === 2 && c[0].kf[0].transform === tf(0, 0) && c[0].kf[1].transform === tf(ry, rx) &&
+        c[0].opt.duration === 2000 && c[0].opt.easing === 'cubic-bezier(0.19, 1, 0.22, 1)' && c[0].opt.composite === 'add' && c[0].opt.fill === 'forwards'));
+    check('tilt: origin center center -400 for the same 2 s, replacing', t.calls.every(c => c[1].kf.every(k => k.transformOrigin === '50% 50% -400px') && c[1].opt.duration === 2000 && c[1].opt.fill === 'forwards' && c[1].opt.composite === undefined));
+    t.settings.tweenMaxEffect = false;
+    t.toggle();
+    check('tilt off: 0.5 s back to flat from the current rotation, listener removed', t.env.doc.body.listenerCount('mousemove') === 0 && t.calls.every(c => c.length === 4 && c[0].anim.cancelled === 1 && c[1].anim.cancelled === 1 &&
+        c[2].kf[0].transform === tf(ry, rx) && c[2].kf[1].transform === tf(0, 0) && c[2].opt.duration === 500 && c[2].opt.easing === 'cubic-bezier(0.25, 0.46, 0.45, 0.94)' && c[3].opt.duration === 500));
+    t.calls.forEach(c => { const f = c[2].anim.onfinish; if (f)
+        f(); });
+    check('tilt off: at its end the HUD gets its own transform and origin back', t.calls.every(c => c[2].anim.cancelled === 1 && c[3].anim.cancelled === 1));
+    t.move(100, 100);
+    check('tilt off: mouse moves animate nothing', t.calls.every(c => c.length === 4));
+    const n = tiltEnv(true, false);
+    let threw = null;
     try {
-        vm.runInContext('TweenMaxLM({}, 1, 1)', ctx);
+        n.toggle();
+        n.move(640, 360);
+        n.settings.tweenMaxEffect = false;
+        n.toggle();
     }
     catch (e) {
-        tilt = e;
+        threw = e;
     }
-    check('no TweenMax: TweenMaxLM does nothing', !tilt);
+    check('no element.animate: the tilt does nothing and does not throw', !threw);
+    const g = tiltEnv(false, true);
+    g.toggle();
+    check('tilt never on: turning it off touches no HUD box', g.calls.every(c => c.length === 0));
 }
 /* Shared fallback completion is terminal and releases all waiters. */
 {

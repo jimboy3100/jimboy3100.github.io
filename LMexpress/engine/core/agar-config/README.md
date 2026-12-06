@@ -128,5 +128,5 @@ GameConfiguration init or `getAgarConfigIndex()` call), `leagues.js` (`_clearAcc
 `reconnect.js` (`_lwBeginLogin`, `_lw_authServerGate`), `origins.js` (the Discord nonce), `nativeproto.js`
 (`_lmNormalizeOfficialUID` and the login paths), `importlive.js` and `settings.js` (`readLocalStorageJSON`),
 `helperowners.js` (the boost owner, the escaping of the party and product toasts), `libguard.js` (the
-account actions script runs to its end without protobuf or TweenMax), `boundaries.js`, `coupling.js`, `loadorder.js`, `loader-contract.js`; `node developers/tools/verify.js world` runs the
+account actions script runs to its end without protobuf), `boundaries.js`, `coupling.js`, `loadorder.js`, `loader-contract.js`; `node developers/tools/verify.js world` runs the
 world set, which `developers/tests/fixtures/features.json` gives this folder.

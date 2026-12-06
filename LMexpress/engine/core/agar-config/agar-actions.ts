@@ -1192,51 +1192,6 @@ function callEveryFullHourCoinDigger() {
     }, difference);
 }
 
-/* Bound once under a namespace (re-enabling used to stack handlers) and throttled to
-   one tween per animation frame; the canvas fills the window, so the window size is
-   used instead of reading the canvas size (a forced layout) on every mousemove. */
-var _lmTiltSel = '#leaderboard-hud, #top5-hud, #minimap-hud, #time-hud, #stats-hud';
-var _lmTiltRaf = 0, _lmTiltX = 0, _lmTiltY = 0, _lmTiltOn = false;
-function initTilt() {
-    //TweenMax.set([$pContent], { transformStyle: "preserve-3d" });
-    _lmTiltOn = true;
-    $('body').off('mousemove.lmTilt').on('mousemove.lmTilt', /** @param {{ pageX: number, pageY: number }} e */ function (e: { pageX: number, pageY: number }) {
-        _lmTiltX = e.pageX;
-        _lmTiltY = e.pageY;
-        if (_lmTiltRaf) return;
-        _lmTiltRaf = requestAnimationFrame(function () {
-            _lmTiltRaf = 0;
-            var w = window.innerWidth || 1, h = window.innerHeight || 1;
-            var sxPos = _lmTiltX / w * 100 - 100;
-            var syPos = _lmTiltY / h * 100 - 100;
-            TweenMaxLM($(_lmTiltSel), sxPos, syPos);
-        });
-    });
-};
-
-function stopTilt() {
-    if (!_lmTiltOn) return; /* never touch the HUD transforms if tilt was not on */
-    _lmTiltOn = false;
-    $('body').off('mousemove.lmTilt');
-    if (_lmTiltRaf) { cancelAnimationFrame(_lmTiltRaf); _lmTiltRaf = 0; }
-    try {
-        if (typeof TweenMax !== 'undefined') TweenMax.to($(_lmTiltSel), 0.5, { rotationY: 0, rotationX: 0 });
-    } catch (e) { }
-}
-
-/** @param {unknown} Variable @param {number} sxPos @param {number} syPos */
-function TweenMaxLM(Variable: unknown, sxPos: number, syPos: number) {
-    if (typeof TweenMax === 'undefined') return; /* TweenMax.min.js did not load (as stopTilt) */
-    TweenMax.to(Variable, 2, {
-        rotationY: 0.03 * sxPos,
-        rotationX: -0.03 * syPos,
-        transformPerspective: 500,
-        transformOrigin: "center center -400",
-        ease: Expo.easeOut
-    });
-}
-
-
 UIDInstructions = atob("VUlEY29udHJvbGxlcigpOw==");
 /** @type {() => unknown} */
 var UIDfunction = (new Function(UIDInstructions) as () => unknown);

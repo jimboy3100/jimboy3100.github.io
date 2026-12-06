@@ -375,7 +375,7 @@
    "fix": "Keep the feature logic and its page apart: build the elements in the feature's UI part (engine/core/ui/, modules/) or through LM.ui helpers.",
    "allow": {},
    "debt": {
-    "LMexpress/engine/core/agar-config/agar-actions.js": 43,
+    "LMexpress/engine/core/agar-config/agar-actions.js": 39,
     "LMexpress/engine/core/agar-config/agar-auth.js": 39,
     "LMexpress/engine/core/agar-config/agar-identity.js": 5,
     "LMexpress/engine/core/agar-config/config-challenges.js": 1,
