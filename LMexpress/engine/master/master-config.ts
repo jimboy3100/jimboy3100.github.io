@@ -272,7 +272,7 @@ window.LMGameConfigurationReady = (function() {
     var primaryUrl = window.LM_CONFIG_CDN + "/" + version + "GameConfiguration.json";
     var fallbackUrl = window.LM_CONFIG_URL();
     var settled = false;
-    var ready = new Promise(function(resolve) {
+    var ready = new Promise<LmGameConfiguration | null>(function(resolve) {
         function finish(configuration?: unknown, sourceUrl?: string) {
             if (settled) return;
             settled = true;

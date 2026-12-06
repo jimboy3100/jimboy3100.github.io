@@ -744,6 +744,111 @@ interface LmGisPromptNote { isNotDisplayed?: () => boolean; isSkippedMoment?: ()
 /* gapi.auth2: a sign-in error and the GoogleUser currentUser.listen passes (Google's library) */
 interface LmGapiError { error?: string; }
 interface LmGapiUser { getAuthResponse(): { id_token: string }; getBasicProfile(): { getImageUrl(): string }; }
+/* gapi.auth2's GoogleUser as currentUser.get() gives it (doGl reads the profile, master-client.js
+ * refreshSocialToken reloads the token when the library has reloadAuthResponse) */
+interface LmGapiGoogleUser extends LmGapiUser {
+    getBasicProfile(): { getImageUrl(): string; getGivenName(): string; getFamilyName(): string };
+    getId(): string;
+    reloadAuthResponse?: () => Promise<{ id_token?: string } | null | undefined>;
+}
+/* gapi.auth2.GoogleAuth (init / getAuthInstance) */
+interface LmGapiAuth {
+    attachClickHandler(el: HTMLElement, opts: object, ok: () => void, fail: (err: LmGapiError | null | undefined) => void): unknown;
+    currentUser: { listen(fn: (user: LmGapiUser | null | undefined) => void): unknown; get(): LmGapiGoogleUser };
+    isSignedIn: { get(): boolean };
+    signIn(): unknown;
+    signOut(): unknown;
+}
+/* window.gapi: Google's platform.js (apis.google.com, loaded by modules/boot/inline/google-sdk.js; no
+ * writer in the program): what master-oauth.js, master-client.js and agar-auth.js call */
+interface LmGapi {
+    load(api: string, done: () => void): void;
+    auth2: { init(params: Record<string, string>): LmGapiAuth; getAuthInstance(): LmGapiAuth };
+}
+/* window.google: Google Identity Services (accounts.google.com/gsi/client, loaded by master-oauth.js;
+ * no writer in the program): the google.accounts.id calls master-oauth.js makes */
+interface LmGisInitConfig {
+    client_id: string;
+    callback: (answer: LmGisCredential | null | undefined) => void;
+    auto_select?: boolean;
+    cancel_on_tap_outside?: boolean;
+    itp_support?: boolean;
+}
+interface LmGis {
+    accounts: {
+        id: {
+            initialize(config: LmGisInitConfig): void;
+            prompt(notify?: (n: LmGisPromptNote | null | undefined) => void): void;
+            renderButton(parent: HTMLElement, options: Record<string, string>): void;
+            disableAutoSelect(): void;
+        };
+    };
+}
+/* master-config.js window.EnvConfig: the agar.io client settings it copies from localStorage (null:
+ * not stored). custom_skins_url / xsolla_endpoint are fields of agar.io's own EnvConfig, which
+ * master-config.js replaces (world/proto-skins.js and shop/shop-payment.js check them) */
+interface LmEnvConfig {
+    fb_app_id?: string | null;
+    google_client_id?: string | null;
+    master_url?: string | null;
+    configVersion?: string | null;
+    custom_skins_url?: string;
+    xsolla_endpoint?: unknown;
+}
+
+
+/* the window names engine/master/*.js write, under the file that writes them, and the Google
+ * libraries they read */
+interface Window {
+    /* engine/master/master-config.js: the CDN of the configuration files and of the uploaded skins,
+     * the version path kept in localStorage ('' when none), the version folder and its
+     * GameConfiguration.json address */
+    LM_CONFIG_CDN: string;
+    LM_CUSTOM_SKINS_CDN: string;
+    LM_STORED_AGARVERSION: () => string;
+    LM_CDN_BASE: () => string;
+    LM_CONFIG_URL: () => string;
+    EnvConfig: LmEnvConfig;
+    LMagarioheaders: LmAgarHeaders;
+    /* the GameConfiguration: written as $.ajax parsed it (null: none came), read as the raw envelope */
+    get LMGameConfiguration(): LmGameConfiguration | null;
+    set LMGameConfiguration(v: {} | null);
+    /* the GameConfiguration load: resolves with window.LMGameConfiguration */
+    LMGameConfigurationReady: Promise<LmGameConfiguration | null>;
+    _lmMaster_config?: boolean;
+    /* engine/master/master-client.js: the social login box toggle, the Facebook friends and their ids */
+    _lmMaster_client?: boolean;
+    toggleSocialLogin: () => void;
+    facebookFriends: LmFbFriend[];
+    friends: unknown[];
+    /* engine/master/master-oauth.js: the login generation without a master, the stored login
+     * (storeObjectInfo), the SDK callbacks, the Google Identity Services reset and silent refresh, the
+     * last 'Logged out!' toast, and the profile functions of the login */
+    _lmMaster_oauth?: boolean;
+    _lmAuthGen?: number;
+    getStorage: () => void;
+    updateStorage: () => void;
+    /* the login popup (master-oauth.js clear) once the Facebook SDK is there, else the blocked notice */
+    facebookLogin: () => boolean | void;
+    facebookRelogin: (_nbToClear?: unknown) => boolean;
+    fbAsyncInit: () => void;
+    gapiAsyncInit: () => void;
+    _lmGisReset?: () => void;
+    _lmGisRefresh?: (cb: (token: string | null) => void) => void;
+    _lmLogoutToastAt?: number;
+    continuelogout: () => void;
+    doFB: (expectedAuthGen?: number) => void;
+    doGl: () => string | null;
+    _lmApplyGoogleProfile: (p: LmGoogleIdProfile | null | undefined) => void;
+    /* engine/core/agar-config/config-economy.js: the "Gameplay - Equippable Skins" section of the
+     * GameConfiguration (boot/runtime-globals.js builds VanillaSkinUrlMap from it; as
+     * tests/probes/probes.d.ts declares it) */
+    EquippableSkins?: unknown;
+    /* no writer in the program: Google's libraries (see LmGapi, LmGis; unset until they have loaded:
+     * the readers check them) */
+    gapi: LmGapi;
+    google: LmGis;
+}
 
 /* engine/core/agar-config/agar-actions.ts contracts on window */
 type LmDailyChallengeItem = { slot: number, type: string, goal: number, progress: number, lowerIsBetter: boolean, rewardCoins: number, rewardDna: number, completed: boolean, claimed: boolean };
