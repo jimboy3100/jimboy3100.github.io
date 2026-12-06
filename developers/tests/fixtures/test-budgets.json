@@ -5,6 +5,7 @@
   "slow": {
     "generated": { "seconds": 160, "why": "runs every generator check (TypeScript builds, i18n, loaders, hashes): 106 s alone, 130 s under run.js --jobs 4 (TEST-T7, 2026-12)" },
     "release-bump.test": { "seconds": 140, "why": "copies the repository and runs the release bump end to end: 94 s alone, 128 s under run.js --jobs 4 (TEST-T7, 2026-12)" },
+    "incremental-build": { "seconds": 90, "why": "copies the checkout and runs full, incremental and --changed builds of both TypeScript builders: 59 s alone, 75 s under run.js --jobs 4 (BUILD-FAST, 2026-12)" },
     "hooks.test": { "seconds": 36, "why": "runs the Git hooks against temporary repositories: 24 s alone, 32 s under run.js --jobs 4 (TEST-T7, 2026-12)" },
     "glbatch": { "seconds": 50, "why": "the headless Chrome PixiJS batch check, the one browser test of run.js --node: 33.8 s under run.js --node (test prune, 2026-12); it had no entry before" },
     "tools/typecheck": { "seconds": 30, "why": "strict type check of every tsconfig: 13.6 s alone warm, 14.8-18.5 s in the TEST-T7 brief" }
