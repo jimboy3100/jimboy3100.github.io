@@ -219,8 +219,8 @@ window.getAgarRushBoostCatalog =
             return [];
         }
 
-        /** @type {{ position: string, addition: unknown }[]} */
-        var result: { position: string, addition: unknown }[] =
+        /** @type {LmRushBoostInfo[]} */
+        var result: LmRushBoostInfo[] =
             [];
 
         Object
@@ -348,7 +348,7 @@ window.buyAgarRushBoost =
             return false;
         }
 
-        var info =
+        const info =
             window
                 .getAgarRushBoostInfo(
                     productId
@@ -605,7 +605,7 @@ window.getAgarSubscription =
  */
 window.getAgarSubscriptions =
     function () {
-        var index =
+        const index =
             window
                 .getAgarConfigIndex();
 

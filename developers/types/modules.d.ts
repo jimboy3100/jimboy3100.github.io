@@ -629,8 +629,8 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
  * Still on the any index, for the change that types their readers:
  *   - a reader breaks on the precise type: realmode (server-search.js returns it from a void callback),
  *     proLicenceUID, previousnickname, commandMsg, otherMsg (null where a string is passed on),
- *     temporaryRecordedProtocol (an index that may be null), getLiveTimedEventSecondsRemaining (number |
- *     null used as a number), _lmConfigPopupQueue (closures over its shift()), _lmRewardPresentation,
+ *     temporaryRecordedProtocol (an index that may be null), _lmConfigPopupQueue (closures over its
+ *     shift()), _lmRewardPresentation (a label no entry has),
  *     the leagues responses (_leagueCurrentUserIdentity, currentLeaguesResponse, lastLeaguesResponse,
  *     lastWeekLeaguesResponse, _captureLeagueCurrentUserIdentity, _resolveOfficialLeaguePrizeData,
  *     renderLeaguesContent, _renderLastWeekContent: each writer has its own shape), LMNotifications
@@ -956,6 +956,7 @@ interface Window {
     _lmSkipBrewTokenForSlot?: (slot: unknown) => string;
     getHourlyBonusTimeLeftString?: () => string;
     getLivePotionSecondsRemaining: (potion: LmPotionTiming | null | undefined) => number | null;
+    getLiveTimedEventSecondsRemaining: (eventId: string) => number | null;
     /* modules/economy/economy-panel.js */
     _lmEconomyPanelLoaded?: boolean;
     _lmEconomyPanelRefreshTimer?: number;

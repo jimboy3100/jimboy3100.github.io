@@ -207,7 +207,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * The server's fallback parser scans for the longest printable ASCII run
      * in the opcode 102 payload, so we just embed the token as raw bytes.
      * Format: [102][token ASCII bytes] — server hashes this into a UID. */
-    /** @param {string} key @param {number | undefined} attemptId @param {string | undefined} provider @param {number} initialDelay @param {() => boolean} sendWhenOpen true: sent or nothing to send */
+    /** @param {string} key @param {number | undefined} attemptId @param {string | null | undefined} provider @param {number} initialDelay @param {() => boolean} sendWhenOpen true: sent or nothing to send */
     function _lwScheduleAuthSocketSend(key, attemptId, provider, initialDelay, sendWhenOpen) {
         var auth = window._lwAuth;
         if (!auth || auth.attemptId !== attemptId || auth.provider !== provider)
@@ -272,7 +272,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             return 'wait';
         return 'skip';
     }
-    /** @param {string} token @param {string} [socialId] @param {string} [displayName] @param {number} [attemptId] @param {string} [provider] */
+    /** @param {string} token @param {string} [socialId] @param {string} [displayName] @param {number} [attemptId] @param {string | null} [provider] */
     function _lw_sendLogin102(token, socialId, displayName, attemptId, provider) {
         attemptId = attemptId || (window._lwAuth && window._lwAuth.attemptId);
         provider = provider || (window._lwAuth && window._lwAuth.provider);

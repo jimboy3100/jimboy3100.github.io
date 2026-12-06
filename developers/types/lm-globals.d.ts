@@ -186,7 +186,7 @@ interface LmModules {
     user?: { potionsStatus?: Record<string, LmPotionSlot | null | undefined>; boosts?: Record<string, number>; rushBoosts?: Record<string, number> };
     gameMode?: string;                            /* read by config-evaluators.js before legendmod.gameMode */
     safeAreaRing?: { x: number; y: number; radius: number }; /* app-minimap.js minimap ring */
-    lastGameOver?: unknown;                       /* challenges.js, before window._lmLastGameOverField */
+    lastGameOver?: LmProtoFields;                 /* challenges.js, before window._lmLastGameOverField (the same Game Over message) */
     playerCells?: LmCell[];                       /* LMmobile.js, after legendmod.playerCells */
 }
 interface Window {

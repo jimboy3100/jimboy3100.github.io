@@ -198,6 +198,8 @@ interface Window {
     _adRewardTimeout?: number | null;
     /* proto-arena.js: the Game Over stats asked for */
     _forceGameOverStats?: boolean;
+    /* proto-arena.js: the last Game Over message (economy/challenges.js evaluates its gameSessionStats) */
+    _lmLastGameOverField?: LmProtoFields;
     /* packet-dispatcher.js: Date.now() of the Expanding Land Game Over packet */
     _elGameOverPacketAt?: number;
     /* packet-dispatcher.js / ws-codec.js: the keys of the connection */

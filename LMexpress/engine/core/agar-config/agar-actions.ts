@@ -876,7 +876,7 @@ window.sendAbTestGroupsUpdate = function (groups?: Record<string, unknown>): boo
 function buyBoost(
     productId: string
 ): boolean {
-    var info =
+    const info =
         typeof window
             .getAgarBoostInfo ===
             'function'
@@ -1038,7 +1038,7 @@ function useBoost(
 
     var boostId =
         info
-            ? info.productId
+            ? String(info.productId)
             : (opts && opts.unlisted && typeof productId === 'string' ? productId : '');
 
     if (!boostId) {
@@ -1535,7 +1535,7 @@ window.connectionBots = {
     },
     /* run a Start / Fill lobby that waited for the connection or for the previous bots to stop */
     runAction(action: 'start' | 'fill' | null): void {
-        var run = action === 'start' ? window._lmBotsStart : action === 'fill' ? window._lmBrFill : null
+        const run = action === 'start' ? window._lmBotsStart : action === 'fill' ? window._lmBrFill : null
         if (typeof run === 'function') setTimeout(function () { run() }, 0)
     },
     connect() {

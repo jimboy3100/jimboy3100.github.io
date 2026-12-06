@@ -41,7 +41,7 @@
             var _hourlySecs = _secs('hourlyBonus');
             if (_hourlySecs === 0) {
                 if (window.application.activateTimedEvent('hourlyBonus')) _claimed.push(_lmUE('itemHourly'));
-            } else if (_hourlySecs > 0) {
+            } else if (_hourlySecs !== null && _hourlySecs > 0) {
                 _waiting.push(_lmUE('itemIn').replace('{0}', _lmUE('itemHourly')).replace('{1}', _fmtLeft(_hourlySecs)));
             }
             var _dailySecs = _secs('dailyQuest');
@@ -50,7 +50,7 @@
                 if (window.questActivationReq() !== false) _claimed.push(_lmUE('itemDaily'));
             } else if (!_noQuest) {
                 _waiting.push(_lmUE('dailyRunning'));
-            } else if (_dailySecs > 0) {
+            } else if (_dailySecs !== null && _dailySecs > 0) {
                 _waiting.push(_lmUE('itemIn').replace('{0}', _lmUE('nextDaily')).replace('{1}', _fmtLeft(_dailySecs)));
             }
         }
@@ -117,7 +117,7 @@
                 var dchReady = !!(window.legendmod && window.legendmod.isLegendWorld && window._lmDailyChallenges && Array.isArray(window._lmDailyChallenges.challenges) &&
                     window._lmDailyChallenges.challenges.some(/** @param {LmDailyChallenge | null} c */ function (c: LmDailyChallenge | null) { return c && c.completed && !c.claimed; }));
                 if (h === 0 || (noQuest && d === 0) || dchReady) extra = ' \u25CF';
-                else if (h > 0) { var mins = Math.ceil(h / 60); extra = ' \u00B7 ' + (mins >= 60 ? _lmUR('lmx.ui.durHM', [Math.floor(mins / 60), mins % 60]) : _lmUR('lmx.ui.durM', [mins])); }
+                else if (h !== null && h > 0) { var mins = Math.ceil(h / 60); extra = ' \u00B7 ' + (mins >= 60 ? _lmUR('lmx.ui.durHM', [Math.floor(mins / 60), mins % 60]) : _lmUR('lmx.ui.durM', [mins])); }
             }
         } catch (e) { }
         if (force) { btn.innerHTML = base; btn.disabled = false; }

@@ -740,6 +740,7 @@ interface Window {
     tempAnimatedCool: string;
     tempModeratorSkin: string;
     /* shop/shopscript.js */
+    _lmShopLazyHandlers: { type: string; handler: LmJqHandler }[];   /* the scroll / resize handlers its lazyload calls added */
     _lmShopUnbindLazy: () => void;
     /* modules/shop/shop-auth-state.js, modules/shop/shop-modal.js */
     _shopLoginCheckInterval?: ReturnType<typeof setInterval> | null;

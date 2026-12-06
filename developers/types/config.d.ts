@@ -947,6 +947,27 @@ interface LmBotBuffers {
 }
 /* world/economy-handlers.js window._lmTimedEventState: event id -> its timer (raw: the server's event) */
 interface LmTimedEventState { eventId: string; nextAvailableInSeconds: number; receivedAt: number; readyAt: number; raw: unknown; }
+/* agar-auth.js window._lwAuth: the login attempt (attemptId: its number; state: idle | waiting_oauth |
+ * processing_oauth | waiting_server | logged_in; tabId: the tab that started it; googleAttemptId /
+ * discordAttemptId: the attempt a Google / Discord callback was armed for) */
+interface LmLwAuth {
+    attemptId: number; provider: string | null; state: string; startedAt: number; oauthHandled: boolean; done: boolean;
+    tabId: string; googleAttemptId: number; discordAttemptId: number;
+}
+/* config-products.js window.getAgarBoostInfo: one boost from its gameplay, shop and purchase rows
+ * (productId: the id it was asked for; the rows: server JSON) */
+type LmAgarBoostDetail = {
+    productId: string | number; purchaseId: LmGcField; type: LmGcField; multiplier: number; durationMins: number;
+    price: number | null; currency: LmGcField; bestDeal: boolean;
+    categoryTitle: LmGcField; categoryDescription: LmGcField; categoryImage: LmGcField; categoryPosition: number | null;
+    rawGameplay: LmGcField; rawShop: LmGcField; rawPurchase: LmGcField; rawCategory: LmGcField;
+};
+/* config-evaluators.js window.getAgarRushBoostInfo: one Rush boost from its gameplay, shop and purchase
+ * rows (an LmRushBoostInfo of getAgarRushBoostCatalog) */
+type LmAgarRushBoostDetail = {
+    productId: string; addition: number; purchaseId: string; price: number | null; currency: string; family: string;
+    position: string; visibility: string; rawGameplay: LmGcField; rawShop: LmGcField; rawPurchase: LmGcField;
+};
 interface Window {
     /* engine/core/agar-config/agar-actions.js */
     _lmApplyDailyChallenges(msg: unknown): void;
@@ -1029,13 +1050,14 @@ interface Window {
     _lmQuietLogout?: boolean;
     _loginRetryCount: number;
     _lwArmLoginTimeout: (attemptId: number, ms?: number) => void;
+    _lwAuth: LmLwAuth;
     _lwAuthRetrying?: boolean;
     _lwBeginLogin: (provider: string, relogin?: boolean) => number;
     _lwCancelAuthAsync: (keepRetryKeys?: string[]) => void;
     _lwDiscordBroadcastChannel: BroadcastChannel;
     _lwDiscordMessageListenerInstalled?: boolean;
-    _lwFailAuthAttempt(attemptId: number | undefined, provider: string | undefined, message?: string): void;
-    _lwIsCurrentAuthAttempt(attemptId: number | undefined, provider: string | undefined): boolean;
+    _lwFailAuthAttempt(attemptId: number | undefined, provider: string | null | undefined, message?: string): void;
+    _lwIsCurrentAuthAttempt(attemptId: number | undefined, provider: string | null | undefined): boolean;
     _lwLoginRetryGeneration?: number;
     _lwResetAuthState: () => void;
     _lwShowLoginFailure: (devMsg?: unknown) => void;
@@ -1108,6 +1130,7 @@ interface Window {
     };
     getAgarLastChallengeEvaluation: () => LmAgarChallengeEvaluation | null;
     /* engine/core/agar-config/config-economy.js */
+    EquippableSkins: LmGcField;
     FreeSkins: LmGcField;
     FreskinsMap: unknown[];
     LMAgarGameConfiguration: LmGcField;
@@ -1141,6 +1164,8 @@ interface Window {
         rawValue: LmGcField;
         raw: LmGcField;
     } | null;
+    getAgarRushBoostCatalog: () => LmRushBoostInfo[];
+    getAgarRushBoostInfo: (productId: unknown) => LmAgarRushBoostDetail | null;
     getAgarSubscriptions: () => LmGcField[];
     getAgarVipInfo: (type: unknown) => {
         type: string;
@@ -1195,6 +1220,7 @@ interface Window {
     /* engine/core/agar-config/config-index.js */
     _agarConfigIndexSource: unknown;
     _lmCore_config_index?: boolean;
+    getAgarConfigIndex: () => LmAgarConfigIndex | null;
     rebuildAgarConfigIndex: () => LmAgarConfigIndex | null;
     /* engine/core/agar-config/config-party.js */
     _lmLastPartyTokenMobile?: boolean;
@@ -1212,6 +1238,9 @@ interface Window {
     formatAgarReward: (bonusId: unknown) => string;
     getAgarBoostCatalog: () => LmGcField[];
     getAgarBoostCategories: (boostType: unknown) => LmGcField;
+    /* a method: its callers pass a configuration field or a caller's argument (unknown), it takes a
+     * string or number id */
+    getAgarBoostInfo(productId: unknown): LmAgarBoostDetail | null;
     getAgarBundleProducts: (bundleId: string | number) => LmGcField;
     getAgarCustomSkinPurchaseId: () => LmGcField;
     getAgarPotionInfo: (potionId: string | number, slot: unknown, secondsRemaining: unknown) => {
@@ -1230,6 +1259,7 @@ interface Window {
         rawVariablePrice: LmGcField;
     } | null;
     getAgarPremiumPotionCatalog: () => LmPremiumPotionInfo[];
+    getAgarPremiumPotionInfo: (potionId: unknown) => LmPremiumPotionInfo | null;
     getAgarRewardInfo(bonusId: unknown): {
         bonusId: LmGcField;
         bundleId: LmGcField;
@@ -1367,4 +1397,58 @@ interface Window {
     /* no writer in the program: agar.io's page (its Vue app; agar-config/*, auth/auth.js, leagues/*, store/*
      * read it) */
     agarApp?: LmAgarApp;
+}
+
+/* WF-2: the window globals engine/master writes that engine/core/agar-config, modules/shop,
+ * modules/store, modules/economy or shop/ read. The fixed names those folders still reach through the
+ * any index of Window, for the change that types their readers (a declaration alone fails the check):
+ *   - another folder's reader or writer breaks on the precise type: LMGameConfiguration and
+ *     LMGameConfigurationReady (master-config.js stores an unknown {} and a Promise<unknown>),
+ *     _leagueCurrentUserIdentity (leagues-modal.js reads it || {}), proLicenceUID (boot/init.js,
+ *     premium.js pass it on as a string), agarversionDestinations (agar-versions.js indexes it by text;
+ *     skins/skinrotator-page.ts declares it optional), bots and _lmBotsMax (gui-context-chat.js keeps
+ *     the number in a string variable), mesega (native-proto.js writes it possibly undefined,
+ *     app-skin-upload.js calls encode unguarded), LMSkinStorage (app-skins.js tests put()'s result as
+ *     a promise);
+ *   - a reader in these folders calls or writes through a value that may be null and relies on its
+ *     try/catch: _lmOfficialPromotion (skin-grid-helpers.js, skin-shop-core.js call its callback;
+ *     agar-actions.js stores an unchecked Function), _lmUserGifts (rewards.js writes claimable),
+ *     _lmOfficialAgarUPNG (shop-uploader.js resolves window.UPNG, which may be undefined);
+ *   - logout: agar-auth.js passes arguments on with apply(this, arguments). */
+/* master-config.js window.EnvConfig: agar.io's environment (its page's EnvConfig, or the values
+ * localStorage kept from it: a string, null when not kept) */
+interface LmEnvConfig {
+    fb_app_id?: string | null; google_client_id?: string | null; gplus_client_id?: string | null;
+    master_url?: string | null; configVersion?: string | null; custom_skins_url?: string | null;
+    xsolla_endpoint?: unknown;
+}
+/* Google's api.js (window.gapi): auth2 and the GoogleAuth instance master-oauth.js and agar-auth.js use */
+interface LmGapiGoogleUser {
+    getBasicProfile(): { getImageUrl(): string; getGivenName(): string; getFamilyName(): string };
+    getId(): string;
+    getAuthResponse(): { id_token: string };
+    reloadAuthResponse(): Promise<{ id_token?: string } | null | undefined>;
+}
+interface LmGapiAuthInstance {
+    attachClickHandler(el: HTMLElement, opts: object, ok: () => void, fail: (err: LmGapiError | null | undefined) => void): unknown;
+    currentUser: { listen(fn: (user: LmGapiUser | null | undefined) => void): unknown; get(): LmGapiGoogleUser };
+    isSignedIn: { get(): boolean };
+    signIn(): unknown;
+    signOut(): unknown;
+}
+interface LmGapi {
+    load(api: string, callback: () => void): void;
+    auth2: { init(params: object): LmGapiAuthInstance; getAuthInstance(): LmGapiAuthInstance };
+}
+interface Window {
+    /* engine/master/master-config.js */
+    EnvConfig: LmEnvConfig;
+    LM_CDN_BASE: () => string;
+    LM_CONFIG_CDN: string;
+    LM_CONFIG_URL: () => string;
+    LM_CUSTOM_SKINS_CDN: string;
+    /* engine/master/master-oauth.js */
+    facebookRelogin: (_nbToClear?: unknown) => boolean;
+    /* no writer in the program: Google's api.js (master-oauth.js loads it and tests it before use) */
+    gapi: LmGapi;
 }

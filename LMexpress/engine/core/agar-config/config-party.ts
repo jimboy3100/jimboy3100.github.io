@@ -62,7 +62,7 @@ window.getAgarPartySetting =
  */
 window.getAgarPartySettings =
     function () {
-        var index =
+        const index =
             window
                 .getAgarConfigIndex();
 

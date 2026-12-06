@@ -12,9 +12,9 @@ window._lmShopUnbindLazy = function () {
 };
 function _lmShopWindowHandlers() {
     var events = jQuery._data(window, "events") || {};
-    var found: { type: string, handler: Function }[] = [];
+    var found: { type: string, handler: LmJqHandler }[] = [];
     ["scroll", "resize"].forEach(function (type) {
-        (events[type] || []).forEach(/* a jQuery handler record */ function (h: { handler: Function }) { found.push({ type: type, handler: h.handler }); });
+        (events[type] || []).forEach(/* a jQuery handler record */ function (h: { handler: LmJqHandler }) { found.push({ type: type, handler: h.handler }); });
     });
     return found;
 }

@@ -40,7 +40,7 @@ window.getAgarPartySetting =
  */
 window.getAgarPartySettings =
     function () {
-        var index = window
+        const index = window
             .getAgarConfigIndex();
         var output = Object.create(null);
         if (!index ||

@@ -739,7 +739,7 @@ window.sendAbTestGroupsUpdate = function (groups) { if (window.application)
  */
 /** @param {string} productId @returns {boolean} */
 function buyBoost(productId) {
-    var info = typeof window
+    const info = typeof window
         .getAgarBoostInfo ===
         'function'
         ? window
@@ -822,7 +822,7 @@ function useBoost(productId, opts) {
             .getAgarBoostInfo(productId)
         : null;
     var boostId = info
-        ? info.productId
+        ? String(info.productId)
         : (opts && opts.unlisted && typeof productId === 'string' ? productId : '');
     if (!boostId) {
         console.error('[BOOST] Unknown configured boost:', productId);
@@ -1261,7 +1261,7 @@ window.connectionBots = {
     },
     /* run a Start / Fill lobby that waited for the connection or for the previous bots to stop */
     runAction(action) {
-        var run = action === 'start' ? window._lmBotsStart : action === 'fill' ? window._lmBrFill : null;
+        const run = action === 'start' ? window._lmBotsStart : action === 'fill' ? window._lmBrFill : null;
         if (typeof run === 'function')
             setTimeout(function () { run(); }, 0);
     },

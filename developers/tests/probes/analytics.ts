@@ -68,9 +68,9 @@
       try {
         lm.isLegendWorld = true;
         lm.isSocketOpen = () => true;
-        window._lwAuth = { state: 'logged_in' };
+        window._lwAuth = { ...lwSaved, state: 'logged_in' };
         /* asked just now: no request is sent (at most one per 2 s) */
-        window._lmServerMatchHistory = { state: 'done', askedAt: Date.now(), games: [{ time: Math.floor(now / 1000) - 50, aliveSecs: 70, highestMass: 777, finalMass: 700, topPosition: 3, playersEaten: 2, virusesEaten: 1, killerKnown: false }] };
+        window._lmServerMatchHistory = { state: 'done', askedAt: Date.now(), games: [{ time: Math.floor(now / 1000) - 50, aliveSecs: 70, highestMass: 777, finalMass: 700, topPosition: 3, playersEaten: 2, virusesEaten: 1, killerNick: '', killerMass: 0, killerVirus: false, killerBot: false, killerKnown: false }] };
         if (gamesTab) gamesTab.click();
         const st = $id('lm-mh-tab-server');
         need('account tab on Expanding Land while logged in', !!st);
@@ -83,7 +83,7 @@
         await openStudio();
         need('account list stays chosen when opened again', document.querySelectorAll('#lm-mh-view .lm-mh-srow').length === 1);
         /* logout: the previous account's list goes */
-        window._lwAuth = { state: 'logged_out' };
+        window._lwAuth = { ...lwSaved, state: 'logged_out' };
         window._lmServerMatchHistory = null;
         if (window._lmMatchHistoryRefreshOpen) window._lmMatchHistoryRefreshOpen();
         need('after a logout the open list shows this device, not the account list', !$id('lm-mh-tab-server') && document.querySelectorAll('#lm-mh-view .lm-mh-srow').length === 0 &&
@@ -91,8 +91,8 @@
       } finally {
         if (elOwn) lm.isLegendWorld = elSaved; else delete lm.isLegendWorld;
         if (sockOwn) lm.isSocketOpen = sockSaved; else delete lm.isSocketOpen;
-        if (lwSaved === undefined) delete window._lwAuth; else window._lwAuth = lwSaved;
-        if (smhSaved !== undefined) window._lmServerMatchHistory = smhSaved; else delete window._lmServerMatchHistory;
+        if (lwSaved === undefined) Reflect.deleteProperty(window, '_lwAuth'); else window._lwAuth = lwSaved;
+        if (smhSaved !== undefined) window._lmServerMatchHistory = smhSaved; else Reflect.deleteProperty(window, '_lmServerMatchHistory');
       }
     }
     window.confirm = () => true;

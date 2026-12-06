@@ -157,9 +157,7 @@ interface Window {
     LM_IS_MOBILE?: boolean;
     _lmDROn?: boolean;
     _lmMatchHistoryRefreshOpen?: () => void;
-    _lmServerMatchHistory?: { state: string; askedAt: number; games: Array<Record<string, unknown>> } | null;
     _lmUsGate?: (slot: number, src: string, quiet?: boolean) => boolean;
-    _lwAuth?: { state: string };
     _lmRoomOpen?: () => void;
     _skinMemoryCache?: Set<string>;
     LMAnalytics?: LmProbeAnalytics;
@@ -173,7 +171,6 @@ interface Window {
     LMAccessibility?: { sync(): void };
     LM_THEME_SCHEMA?: Record<string, readonly number[]>;
     VanillaSkinUrlMap?: Record<string, string>;
-    EquippableSkins?: unknown;
     BeforeReplay?: unknown;
     loadReplayFromWeb?: unknown;
     RecordedProtocolArenas: string[];

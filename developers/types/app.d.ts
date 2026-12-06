@@ -1006,6 +1006,10 @@ interface Window {
     _brUpdateSection: () => void;
     _lmBotsServerPlayersRefresh: () => void;
     _lmBotsServerPlayersText: () => string;
+    /* ui/gui-context-chat.js: the Bots panel's Start and Fill lobby (agar-actions.js connectionBots runs
+     * the one that waited for the connection) */
+    _lmBotsStart: () => void;
+    _lmBrFill: () => void;
     /* ui/gui-context-chat.js: the map point the context menu opened at */
     _lmContextMenuX: number;
     _lmContextMenuY: number;
@@ -1042,6 +1046,9 @@ interface Window {
     _lmPurchaseFailToast: (what: string, reason: unknown) => void;
     _lmTrimChatToasts: () => void;
     _lmRecentErrors: string[];
+    /* stats/history-badges.js (agar-config/agar-auth.js clears it): the server match history of the
+     * account (102 type 1081; askedAt: Date.now() of the request, at: of the reply), null: not asked */
+    _lmServerMatchHistory: { state: string; askedAt: number; at?: number; games: LmServerGame[] } | null;
     /* stats/history-badges.js */
     _lmLoginHint: () => string;
     _lmSplitDelay: (n?: number) => number;

@@ -126,7 +126,7 @@ window.getAgarRushBoostCatalog =
                 .rushGameplayByProductId) {
             return [];
         }
-        /** @type {{ position: string, addition: unknown }[]} */
+        /** @type {LmRushBoostInfo[]} */
         var result = [];
         Object
             .keys(index
@@ -193,7 +193,7 @@ window.buyAgarRushBoost =
                 .validateShopIntegrity('buy rush boost')) {
             return false;
         }
-        var info = window
+        const info = window
             .getAgarRushBoostInfo(productId);
         if (!info ||
             !info.purchaseId) {
@@ -314,7 +314,7 @@ window.getAgarSubscription =
  */
 window.getAgarSubscriptions =
     function () {
-        var index = window
+        const index = window
             .getAgarConfigIndex();
         if (!index ||
             !index

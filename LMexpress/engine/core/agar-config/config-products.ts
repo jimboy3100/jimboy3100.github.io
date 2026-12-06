@@ -1348,7 +1348,7 @@ window.buyAgarPremiumPotion =
             return false;
         }
 
-        var info = window.getAgarPremiumPotionInfo(productId);
+        const info = window.getAgarPremiumPotionInfo(productId);
 
         if (!info || info.type !== 'premium' || !info.purchaseId) {
             console.error('[LM POTION] Premium potion purchase configuration unavailable:', productId);
