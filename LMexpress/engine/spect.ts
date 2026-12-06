@@ -222,9 +222,7 @@ class Spect {
         this._lmServerType = null
         this._lmElBeacon = false
         this._lmElSpawnNotice = null
-        /* this unit's own EL decay stats belong to the socket that sent them (opcode 203) */
-        this._lmElDecay = { active: false }
-        this._lmElDecayAt = 0
+        this._lmElDecay = { active: false }; this._lmElDecayAt = 0 // this unit's own EL decay (opcode 203)
         this.protocolKey = null
         this.clientKey = null
         this.clientVersion = null
@@ -2469,8 +2467,9 @@ class Spect {
             case 99:
                 this._lmOnElNotice99(view);
                 break;
-            case 203:
-                this._lmOnElStats203(view);
+            case 203: /* EL: this living unit's own decay stats, Section 2 after the 8-byte shared header */
+                if (this.player && this.active && this._lmServerType === 'expandingland' && view.byteLength >= 39 &&
+                    legendmod._lmReadElDecay(view, 8, this._lmElDecay)) this._lmElDecayAt = Date.now();
                 break;
             case 240:
                 this._lmOnElBeacon240(view);
@@ -2781,15 +2780,7 @@ class Spect {
         if (this.player && !this.active && this._lmServerType === 'expandingland' &&
             this._lmSpawnGen === this.connectionGeneration && this._lmLastSpawnReq &&
             Date.now() - this._lmLastSpawnReq <= 10000 && view.byteLength >= 7 && view.byteLength <= 1024 && (view.getUint8(1) & 128)) {
-            const readZero = (at: number) => {
-                let text = '';
-                while (at < view.byteLength) {
-                    const c = view.getUint8(at++);
-                    if (!c) return { text, at };
-                    text += String.fromCharCode(c);
-                }
-                return null;
-            };
+            const readZero = (at: number) => { const end = lmOpcodeReaders.zEnd(view, at); return end < 0 ? null : { text: lmOpcodeReaders.latin1(lmOpcodeReaders.bytes(view, at, end)), at: end + 1 }; };
             const from = readZero(5), msg = from && from.text === 'SERVER' ? readZero(from.at) : null;
             if (msg) {
                 /** @type {'capacity' | 'entity-pool' | null} */
@@ -2797,15 +2788,6 @@ class Spect {
                     msg.text === 'Too many entities! Try again in a moment.' ? 'entity-pool' : null;
                 if (kind) this._lmElSpawnNotice = { kind, at: Date.now() };
             }
-        }
-    }
-
-    /* opcode 203 on Expanding Land: this living unit's own decay stats (Section 2 after the 8-byte
-     * header of shared stats), read by the main connection's decoder into _lmElDecay. The shared
-     * population and LM.decayInfo stay the main connection's. */
-    _lmOnElStats203(view: DataView) {
-        if (this.player && this.active && this._lmServerType === 'expandingland' && view.byteLength >= 39) {
-            if (legendmod._lmReadElDecay(view, 8, this._lmElDecay)) this._lmElDecayAt = Date.now();
         }
     }
 
@@ -3559,9 +3541,7 @@ class Spect {
         var wasAlive = this.player === true && this.active === true, wasActive = window.multiboxPlayerEnabled === this.number;
         var died = wasAlive && reason === 'death';
         this.active = false;
-        /* its decay stats were this life's */
-        this._lmElDecay = { active: false };
-        this._lmElDecayAt = 0;
+        this._lmElDecay = { active: false }; this._lmElDecayAt = 0; /* its decay stats were this life's */
         /* a focus it waited for ends with the life (a choice of it too) */
         this._lmFocusOnSpawn = false;
         this._lmFocusWait = 0;

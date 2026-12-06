@@ -14,19 +14,13 @@
     window._lmMergeDescriptors(LM, {
         /* Opcode 203 Section 2 (old 0xCA), a player's own decay stats, read at s into di: the main
          * connection's LM.decayInfo and each multibox unit's _lmElDecay (spect.ts), one decoder for
-         * both; the shared population and the HUD are not touched here. 31 bytes, then an optional
-         * 4-byte danger tail: a cut tail (32-34 bytes) reads nothing, only clears the stale danger
-         * fields, and is false; a 31-byte body without the tail clears them too. */
+         * both. 31 bytes, then an optional 4-byte danger tail: without it (31 bytes) or with a cut one
+         * (32-34: nothing read, false) the stale danger and interval fields are cleared. */
         _lmReadElDecay(data: DataView, s: number, di: LmElDecayInfo): boolean {
-            var rem = data.byteLength - s;
-            if (!(s >= 0) || rem < 31) return false;
-            var tail = rem - 31;
-            if (tail > 0 && tail < 4) {
-                delete di.inDangerZone;
-                delete di.dangerPhaseSecs;
-                delete di.decayIntervalSecs;
-                return false;
-            }
+            var tail = data.byteLength - s - 31;
+            if (!(s >= 0) || tail < 0) return false;
+            if (tail < 4) { delete di.inDangerZone; delete di.dangerPhaseSecs; delete di.decayIntervalSecs; }
+            if (tail > 0 && tail < 4) return false;
             di.totalScore = data.getUint16(s, true); s += 2;
             di.threshold = data.getUint16(s, true); s += 2;
             di.multiplier = data.getUint16(s, true); s += 2;
@@ -39,11 +33,6 @@
                 di.inDangerZone = data.getUint8(s++) === 1;
                 di.dangerPhaseSecs = data.getUint16(s, true); s += 2;
                 di.decayIntervalSecs = data.getUint8(s++);
-            } else {
-                /* Legacy 31-byte Section 2 without the tail: no stale danger / interval fields */
-                delete di.inDangerZone;
-                delete di.dangerPhaseSecs;
-                delete di.decayIntervalSecs;
             }
             di.active = true;
             return true;
@@ -906,8 +895,7 @@
                         /* Section 2: Per-player decay info (old 0xCA) */
                         var _decayRem = data.byteLength - s;
                         if (_decayRem >= 31) {
-                            /* Incomplete 4-byte danger tail (32-34 byte Section 2): the decoder rejects it
-                             * and clears the stale danger fields */
+                            /* a cut 4-byte danger tail (32-34 bytes): the decoder rejects it, clears the stale fields */
                             if (_decayRem > 31 && _decayRem < 35) console.warn('[EL Stats] Ignoring truncated opcode 203 danger tail:', _decayRem);
                             LM._lmReadElDecay(data, s, LM.decayInfo);
                         }
