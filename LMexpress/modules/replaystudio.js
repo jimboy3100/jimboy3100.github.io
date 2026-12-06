@@ -266,10 +266,8 @@
             var e = dl[i];
             if (e.t <= fromT || e.t > toT)
                 continue;
-            var c = /** @type {RsDlLook} */ ({});
-            /* a copy field by field (the fields cleanDl kept) */
-            for (var k in e) /** @type {Record<string, unknown>} */
-                (c)[k] = /** @type {Record<string, unknown>} */ (e)[k];
+            /* a copy field by field (the fields cleanDl kept: plain objects, own fields only) */
+            var c = Object.assign({}, e);
             c.t = e.t - base;
             out.push(c);
         }
@@ -291,21 +289,25 @@
     function readSidecar(o, n) {
         /** @type {RsSide} */
         var r = { t: null, est: true, s: [], e: [], c: [], start: 0, p: '', dl: [] };
-        if (!o || typeof o !== 'object' || Array.isArray(o) || o.lmrs !== 1)
+        if (!o || typeof o !== 'object' || Array.isArray(o))
             return r;
-        var t = decodeTimes(o.t, n);
+        /* a plain object: each field is read as unknown and checked */
+        var f = o, start = f.start, p = f.p;
+        if (f.lmrs !== 1)
+            return r;
+        var t = decodeTimes(f.t, n);
         if (t) {
             r.t = t;
             r.est = false;
         }
-        r.s = cleanFlat(o.s, 4, 100000);
-        r.e = cleanFlat(o.e, 3, 60000, 1);
-        r.c = cleanFlat(o.c, 3, 150000);
-        if (Number.isInteger(o.start) && o.start > 0 && o.start < n)
-            r.start = o.start;
-        if (protoOk(o.p))
-            r.p = o.p;
-        r.dl = cleanDl(o.dl);
+        r.s = cleanFlat(f.s, 4, 100000);
+        r.e = cleanFlat(f.e, 3, 60000, 1);
+        r.c = cleanFlat(f.c, 3, 150000);
+        if (isNum(start) && Number.isInteger(start) && start > 0 && start < n)
+            r.start = start;
+        if (protoOk(p))
+            r.p = p;
+        r.dl = cleanDl(f.dl);
         return r;
     }
     /* readSidecar's form (an in-memory recording) back to the stored form */
@@ -344,8 +346,8 @@
         var ev = function (type) {
             var out = [];
             for (var i = 0; i + 2 < e.length; i += 3)
-                if (e[i + 1] === type && e[i] <= endT)
-                    out.push([e[i], e[i + 2]]);
+                if (e[i + 1] === type && (+e[i]) <= endT)
+                    out.push([+e[i], +e[i + 2]]);
             /* recorded in order; a file may not be */
             return out.sort(function (a, b) { return a[0] - b[0]; });
         };
@@ -450,8 +452,8 @@
             if (s[i] > p)
                 p = s[i];
         for (i = 0; i + 2 < e.length; i += 3)
-            if (e[i + 1] === 'd' && e[i + 2] > p)
-                p = e[i + 2];
+            if (e[i + 1] === 'd' && (+e[i + 2]) > p)
+                p = +e[i + 2];
         return Math.round(p);
     }
     /* What a packet (a DataView, opened if compressed) gives a clip that starts later (cutInterval
@@ -516,10 +518,10 @@
         /* cy: null only when the loop below does not run (i starts at -1) */
         var cy = /** @type {RsFlat} */ (p > 0 && Array.isArray(opts.carry) ? opts.carry : null), seen = {};
         for (i = cy ? cy.length - 2 : -1; i >= 0; i -= 2) {
-            if (!(cy[i] < p) || !cy[i + 1] || seen[cy[i + 1]])
+            if (!((+cy[i]) < p) || !cy[i + 1] || seen[cy[i + 1]])
                 continue;
             seen[cy[i + 1]] = 1;
-            idx.push(cy[i]);
+            idx.push(+cy[i]);
         }
         if (p > 0 && Array.isArray(opts.own)) {
             for (i = 0; i < opts.own.length; i++)
@@ -547,9 +549,9 @@
         var f = function (a, stride) {
             var out = [];
             for (var i = 0; i + stride <= (a || []).length; i += stride) {
-                if (a[i] < fromT || a[i] > toT)
+                if ((+a[i]) < fromT || (+a[i]) > toT)
                     continue;
-                out.push(a[i] - base);
+                out.push((+a[i]) - base);
                 for (var j = 1; j < stride; j++)
                     out.push(a[i + j]);
             }
@@ -566,30 +568,33 @@
     function validateRecord(r) {
         if (!r || typeof r !== 'object' || Array.isArray(r))
             return null;
-        if (typeof r.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(r.id))
+        /* a plain object: each field is read as unknown and checked */
+        var f = r;
+        var id = f.id, date = f.date, packets = f.packets, duration = f.duration, peak = f.peakMass, bytes = f.bytes, marks = f.marks;
+        if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id))
             return null;
-        if (!isNum(r.date) || r.date <= 0)
+        if (!isNum(date) || date <= 0)
             return null;
-        if (!Number.isInteger(r.packets) || r.packets < 1 || r.packets > MAX_PACKETS)
+        if (!isNum(packets) || !Number.isInteger(packets) || packets < 1 || packets > MAX_PACKETS)
             return null;
-        var tags = Array.isArray(r.tags) ? r.tags : [];
+        var tags = Array.isArray(f.tags) ? f.tags : [];
         /** @type {RsRecord} */
         var out = {
-            id: r.id,
+            id: id,
             v: 1,
-            name: cleanText(r.name, 80) || 'Replay', // i18n-ok: stored default name of a library entry (data, not UI)
+            name: cleanText(f.name, 80) || 'Replay', // i18n-ok: stored default name of a library entry (data, not UI)
             tags: [],
-            date: r.date,
-            server: cleanText(r.server, 200),
-            key: cleanText(r.key, 300),
-            nick: cleanText(r.nick, 60),
-            duration: isNum(r.duration) && r.duration >= 0 ? Math.min(r.duration, MAX_SPAN) : 0,
-            peakMass: isNum(r.peakMass) && r.peakMass >= 0 ? Math.round(Math.min(r.peakMass, 1e9)) : 0,
-            packets: r.packets,
-            bytes: isNum(r.bytes) && r.bytes >= 0 ? r.bytes : 0,
-            marks: Number.isInteger(r.marks) && r.marks >= 0 ? r.marks : 0,
-            est: !!r.est,
-            clip: !!r.clip
+            date: date,
+            server: cleanText(f.server, 200),
+            key: cleanText(f.key, 300),
+            nick: cleanText(f.nick, 60),
+            duration: isNum(duration) && duration >= 0 ? Math.min(duration, MAX_SPAN) : 0,
+            peakMass: isNum(peak) && peak >= 0 ? Math.round(Math.min(peak, 1e9)) : 0,
+            packets: packets,
+            bytes: isNum(bytes) && bytes >= 0 ? bytes : 0,
+            marks: isNum(marks) && Number.isInteger(marks) && marks >= 0 ? marks : 0,
+            est: !!f.est,
+            clip: !!f.clip
         };
         for (var i = 0; i < tags.length && out.tags.length < 10; i++) {
             var tg = cleanText(tags[i], 24).toLowerCase();
@@ -1803,12 +1808,12 @@
             return true;
         }
         if (cmd === 'seek') {
-            seekTo(shownPos() + (arg | 0));
+            seekTo(shownPos() + (Number(arg) | 0));
             return true;
         }
         /* to a packet (the replay bar's click): where it was clicked, also while a seek still runs */
         if (cmd === 'seekTo') {
-            seekTo(arg | 0);
+            seekTo(Number(arg) | 0);
             return true;
         }
         return false;
@@ -1909,7 +1914,7 @@
         var lo = 0, hi = Math.floor(a.length / stride) - 1, best = -1;
         while (lo <= hi) {
             var mid = (lo + hi) >> 1;
-            if (a[mid * stride] <= t) {
+            if ((+a[mid * stride]) <= t) {
                 best = mid;
                 lo = mid + 1;
             }
@@ -1983,10 +1988,10 @@
         }
         if (OPT.spl && cn && side.e && side.e.length) {
             var j = lastIdx(side.e, 3, vt);
-            for (; j >= 0 && vt - side.e[j * 3] < 700; j--) {
+            for (; j >= 0 && vt - (+side.e[j * 3]) < 700; j--) {
                 if (side.e[j * 3 + 1] !== 'p')
                     continue;
-                var age = (vt - side.e[j * 3]) / 700;
+                var age = (vt - (+side.e[j * 3])) / 700;
                 ctx.globalAlpha = 1 - age;
                 ctx.strokeStyle = KIND.split.c;
                 ctx.lineWidth = 4 * dpr;
@@ -1996,7 +2001,7 @@
                 ctx.font = 'bold ' + Math.round(16 * dpr) + 'px sans-serif';
                 ctx.fillStyle = KIND.split.c;
                 ctx.textAlign = 'center';
-                ctx.fillText(T('splitOv') + (side.e[j * 3 + 2] > 1 ? ' \u00d7' + side.e[j * 3 + 2] : ''), sx(cx), sy(cy) - (cs * dr.scale * k) - 28 * dpr);
+                ctx.fillText(T('splitOv') + ((+side.e[j * 3 + 2]) > 1 ? ' \u00d7' + side.e[j * 3 + 2] : ''), sx(cx), sy(cy) - (cs * dr.scale * k) - 28 * dpr);
                 ctx.globalAlpha = 1;
                 break;
             }
@@ -2194,7 +2199,7 @@
         var rs = readSidecar(side, n);
         var spec = Array.isArray(o.spec) ? o.spec.filter(function (v) { return !(v && typeof v === 'object'); }) : [];
         var meta = {
-            id: newId(), name: o.name, tags: o.tags || [], date: +spec[0] > 0 ? +spec[0] : Date.now(),
+            id: newId(), name: o.name, tags: o.tags || [], date: Number(spec[0]) > 0 ? Number(spec[0]) : Date.now(),
             server: serverLabel(o.key), key: o.key, nick: typeof spec[3] === 'string' ? spec[3] : '',
             duration: t ? t[n - 1] : n * EST_MS, peakMass: peakMass(rs), packets: n,
             bytes: packed.buf.byteLength + packed.lens.byteLength, marks: detectBookmarks(rs, {}).length, est: !t, clip: !!o.clip
@@ -2203,7 +2208,7 @@
     }
     /** @param {string} key @param {RsSpec} spec */
     function defaultName(key, spec) {
-        var d = new Date(+spec[0] > 0 ? +spec[0] : Date.now());
+        var d = new Date(Number(spec[0]) > 0 ? Number(spec[0]) : Date.now());
         /** @param {number} v */
         var p = function (v) { return (v < 10 ? '0' : '') + v; };
         var nick = typeof spec[3] === 'string' && spec[3] ? ' ' + spec[3] : '';
@@ -2670,8 +2675,8 @@
             side.p = recProto(REC);
         var packets = cut.idx.map(function (i) { return rsNeed(REC).arr[i]; });
         var spec = savedSpec(REC.key, REC.spec).filter(function (v) { return !(v && typeof v === 'object'); }).slice();
-        if (+spec[0] > 0)
-            spec[0] = +spec[0] + Math.round(P.inMs);
+        if (Number(spec[0]) > 0)
+            spec[0] = Number(spec[0]) + Math.round(P.inMs);
         return { packets: packets, spec: spec, side: side, name: defaultName(REC.key, REC.spec) + ' ' + T('clip') + ' ' + fmtTime(P.inMs) + '-' + fmtTime(P.outMs) };
     }
     /* ------------------------------------------------------------------ */
@@ -3220,7 +3225,7 @@
             while (W.sel.firstChild)
                 W.sel.removeChild(W.sel.firstChild);
             keys.forEach(function (k) {
-                var /** @type {RsSpec} */ sp = (window.RecordedArenasSpecifications || {})[k] || [], d0 = +sp[0] > 0 ? new Date(+sp[0]) : null;
+                var /** @type {RsSpec} */ sp = (window.RecordedArenasSpecifications || {})[k] || [], d0 = Number(sp[0]) > 0 ? new Date(Number(sp[0])) : null;
                 var hm = d0 ? d0.getHours() + ':' + (d0.getMinutes() < 10 ? '0' : '') + d0.getMinutes() + ' ' : '';
                 var o = el('option', '', hm + serverLabel(k) + (k === liveKey() ? ' \u25cf' : ''));
                 o.value = k;
@@ -3247,7 +3252,7 @@
         refreshRec();
         W.playB.disabled = false;
         W.revB.disabled = false;
-        var spec = REC.spec, d = +spec[0] > 0 ? new Date(+spec[0]) : null;
+        var spec = REC.spec, d = Number(spec[0]) > 0 ? new Date(Number(spec[0])) : null;
         /* game info of the recording: region and mode as the old replay window showed them, then the nick */
         /** @param {unknown} v */
         var si = function (v) { return typeof v === 'string' && v ? ' \u00b7 ' + v.slice(0, 40) : ''; };

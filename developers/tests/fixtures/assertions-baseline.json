@@ -231,7 +231,7 @@
   "LMexpress/modules/profile/profile-stats.ts": {"as":5},
   "LMexpress/modules/profile/profile-sync.ts": {"as":17},
   "LMexpress/modules/profile/promo-banner.ts": {"as":1},
-  "LMexpress/modules/replaystudio.ts": {"as":132,"unknownAs":1},
+  "LMexpress/modules/replaystudio.ts": {"as":43,"unknownAs":1},
   "LMexpress/modules/server/agar-versions.ts": {"as":1},
   "LMexpress/modules/server/auto-join.ts": {"as":2},
   "LMexpress/modules/server/server-search.ts": {"as":7,"unknownAs":2},
