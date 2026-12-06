@@ -40,10 +40,11 @@ Nothing live uses these; they are kept for reference and the Git history until t
 | Folder | What it holds |
 | --- | --- |
 | `extras-old/` | The other legacy pages that sat in `extras/`: `banneranimated2c.html`, `banneranimated3c.html`, `banneranimated4b.html`, `banneranimated5.html`, `banneranimated7.html`, `bannermembers.html`, `gamble.html` and `game.html` (only the `site-gamble` translations name them), `ring.html`, `LMmobile.html`, `index.html`, `index2.html`, `index3.html` and `LcHistory/LcHistoryWebsite.html`. |
-| `agarscripts-old/` | The icon of the 2017 userscripts; the two userscripts (`legendmod.user.js`, `goodoldlegendmod.user.js`) were retired on 2026-12-04 and stay in the Git history (`developers/audit/manifest.json`). |
-| `ogario-legacy/` | Notes of the old `ogario/` folder. |
-| `old-misc/` | Two old patch files. |
-| `server-side/` | `server-side/server-side/lmsettings-master/indexLM.php`, `indexLM2.php` (two older variants of the PHP settings store) and `server-side/server-side/website-settings.png`. |
+
+The other dead content (the icon of the 2017 userscripts in `agarscripts-old/`, the notes of the old
+`ogario/` folder in `ogario-legacy/`, two patch files in `old-misc/`, and two older variants of the PHP
+settings store and a screenshot in `server-side/`) was retired on 2026-12-06 and stays in the Git history
+(records in `developers/audit/manifest.json`).
 
 ## Server source
 
