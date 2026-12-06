@@ -23,11 +23,16 @@
  * name). A name only the tests use is never public. The public loader and asset URLs are not repeated here:
  * developers/audit/public-urls.json is their contract (developers/audit/deletion-guard.js,
  * developers/tests/repo-integrity.js).
- * node developers/tests/publicapi.js [--update] */
+ * Every public name is also declared (developers/types/public-api.d.ts or its domain .d.ts: window.<name> must not
+ * resolve through Window's any index) and documented (the generated 'Public window API' table of LMEvents.md);
+ * --write writes that table again.
+ * node developers/tests/publicapi.js [--update] [--write] */
 'use strict';
 import fs = require('fs');
 import path = require('path');
+import tsApi = require('typescript');
 import jsscan = require('./lib/jsscan');
+import sourceAst = require('./lib/source-ast');
 import globalsMod = require('./globals');
 const { collect } = globalsMod;
 
@@ -39,6 +44,15 @@ interface LiteralKey {
 interface ResolvedAcc {
     lits: number[];
     vars: string[];
+}
+/* a public name as the type check sees window.<name>: declared (a property of Window or typeof globalThis,
+ * not Window's any index), its type, the files that declare it */
+interface PublicDecl {
+    name: string;
+    declared: boolean;
+    any: boolean;
+    type: string;
+    files: string[];
 }
 interface PublicApiSnap {
     about?: string;
@@ -98,8 +112,17 @@ for (const [who, list] of Object.entries(SOURCES)) for (const f of list) {
     if (PAGE_CODE_IN_STRINGS.has(who)) for (const m of r.code.matchAll(/(['"`])[ \n]*\1/g)) texts.push(r.src.slice((m.index ?? 0) + 1, (m.index ?? 0) + m[0].length - 1));
     for (const t of texts) for (const m of t.matchAll(RE_USE)) use(m[1], who, f);
 }
-/* LMEvents.md: the names in its code (`...` spans and ``` blocks) that start a span or are followed by . or ( */
-const doc = rd(DOC);
+/* LMEvents.md: the names in its code (`...` spans and ``` blocks) that start a span or are followed by . or (
+ * (not in the generated Public window API table: it lists every public name, it is not a use) */
+const TABLE_BEGIN = '<!-- public-window-api:begin (node developers/tests/publicapi.js --write) -->';
+const TABLE_END = '<!-- public-window-api:end -->';
+/* [start, end) of the generated table region of the document (its markers included), null when it has none */
+const tableRegion = (text: string): [number, number] | null => {
+    const b = text.indexOf(TABLE_BEGIN), e = text.indexOf(TABLE_END);
+    return b !== -1 && e > b ? [b, e + TABLE_END.length] : null;
+};
+const withoutTable = (text: string): string => { const r = tableRegion(text); return r ? text.slice(0, r[0]) + text.slice(r[1]) : text; };
+const doc = withoutTable(rd(DOC));
 const docCode = [...doc.matchAll(/```[\s\S]*?```|`[^`\n]+`/g)].map((m) => m[0].replace(/^`+|`+$/g, ''));
 for (const c of docCode) for (const m of c.matchAll(new RegExp('(?:^|[^.\\w$])(?:window\\.)?(' + ID + ')(?=\\s*[.(]|$)', 'gm'))) use(m[1], 'docs');
 
@@ -321,6 +344,91 @@ const goneEvents = snapEvents.filter((e) => !emitted.has(e));
 check('every LMEvents event is still sent (' + snapEvents.length + ')', goneEvents.length === 0, goneEvents.join(', ') + ' (no LMEvents.emit, lmMbPlayerEvent or replay event sends it)' + HOW);
 const undocumented = [...emitted].filter((e) => docEvents.indexOf(e) === -1);
 if (undocumented.length) console.log('sent but not in ' + DOC + ': ' + undocumented.join(', '));
+/* The public window API declared and documented (MI-04c). Each public name must be a property of the type of
+ * window (Window & typeof globalThis) as developers/types/lm-globals.d.ts and the .d.ts files it references
+ * declare it (developers/types/public-api.d.ts for the names no domain file declares); a name only Window's any
+ * index gives fails. developers/LMEvents.md has the generated 'Public window API' table (between TABLE_BEGIN and
+ * TABLE_END, written by --write): a public name without its row, or a row of a name that is not public, fails. */
+const TYPES_ROOT = path.join(ROOT, 'developers', 'types', 'lm-globals.d.ts');
+function publicDecls(names: string[]): PublicDecl[] {
+    const ts = sourceAst.loadCompiler();
+    const cfg = ts.getParsedCommandLineOfConfigFile(path.join(ROOT, 'developers', 'tsconfig.check.json'), {}, {
+        ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, ' ')); }
+    });
+    if (!cfg) throw new Error('developers/tsconfig.check.json not read');
+    const options: tsApi.CompilerOptions = { ...cfg.options, noEmit: true, incremental: false };
+    delete options.tsBuildInfoFile;
+    /* the declarations alone, with the options of the type check (some of their types come from the .ts sources:
+     * typecheck.js checks them together; here only the Window members are read) */
+    const program = ts.createProgram([TYPES_ROOT], options);
+    const checker = program.getTypeChecker();
+    const sf = program.getSourceFiles().find((f) => path.resolve(f.fileName) === TYPES_ROOT);
+    const win = sf && checker.resolveName('window', sf, ts.SymbolFlags.Value, false);
+    if (!sf || !win) throw new Error('window is not declared');
+    const winType = checker.getTypeOfSymbolAtLocation(win, sf);
+    const TYPES_DIR = path.dirname(TYPES_ROOT);
+    return names.map((name) => {
+        /* a property only: getPropertyOfType does not answer through an index signature */
+        const p = checker.getPropertyOfType(winType, name);
+        if (!p) return { name: name, declared: false, any: false, type: '', files: [] };
+        const t = checker.getTypeOfSymbolAtLocation(p, sf);
+        const files = [...new Set((p.declarations || []).map((d) => {
+            const f = path.resolve(d.getSourceFile().fileName);
+            return path.dirname(f) === TYPES_DIR ? path.basename(f) : path.basename(f) + ' (TypeScript)';
+        }))].sort();
+        return {
+            name: name, declared: true, any: (t.flags & ts.TypeFlags.Any) !== 0, files: files,
+            type: checker.typeToString(t, sf, ts.TypeFormatFlags.NoTruncation).replace(/\s+/g, ' ')
+        };
+    });
+}
+/* the generated table (its markers included) */
+const cell = (s: string): string => s.replace(/\|/g, '\\|');
+function publicTable(decls: PublicDecl[]): string {
+    const rows = decls.map((d) => '| `window.' + d.name + '` | ' + (d.declared ? '`' + cell(d.type) + '`' : 'not declared') + ' | ' +
+        (d.files.join(', ') || '-') + ' | ' + (snapPublic[d.name] || []).join(', ') +
+        (addonGlobals[d.name] ? '; made by ' + addonGlobals[d.name].map((f) => f.replace(/^LMexpress\//, '')).join(', ') : '') + ' |');
+    return [TABLE_BEGIN, '| Global | Type | Declared in (developers/types/) | Used by |', '| --- | --- | --- | --- |'].concat(rows, TABLE_END).join('\n');
+}
+const TABLE_SECTION = '## Public window API\n\n' +
+    'The `window` names that code outside Legend Mod uses (addons, the examples, this document, the mobile app, the\n' +
+    'extension, the loaders), with their type as the type check declares it (`developers/types/public-api.d.ts` and the\n' +
+    'domain files of `developers/types/`). `developers/tests/fixtures/public-api.json` is the list, and\n' +
+    '`node developers/tests/publicapi.js --write` writes the table again; renaming or removing one of these names\n' +
+    'breaks the scripts that use it.\n\n';
+const names = Object.keys(snapPublic).sort();
+let decls: PublicDecl[] = [];
+try {
+    decls = publicDecls(names);
+} catch (e: unknown) {
+    check('the public window API declarations compiled', false, e instanceof Error ? e.message : String(e));
+}
+if (decls.length) {
+    const undeclared = decls.filter((d) => !d.declared).map((d) => d.name);
+    check('every public global is declared (' + (decls.length - undeclared.length) + ' of ' + decls.length + ', ' + undeclared.length + ' missing)', undeclared.length === 0,
+        'resolved only through Window\'s any index: ' + undeclared.join(', ') +
+        '\n       Declare each on Window with its type and the file that creates it (developers/types/public-api.d.ts, or its domain .d.ts).');
+    const anyTyped = decls.filter((d) => d.any).map((d) => d.name);
+    if (anyTyped.length) console.log('public globals declared as any: ' + anyTyped.join(', '));
+    const table = publicTable(decls);
+    const DOC_PATH = path.join(ROOT, DOC);
+    if (args.has('--write')) {
+        const raw = fs.readFileSync(DOC_PATH, 'utf8'), eol = raw.indexOf('\r\n') !== -1 ? '\r\n' : '\n';
+        const text = raw.replace(/\r\n/g, '\n'), r = tableRegion(text);
+        const next = r ? text.slice(0, r[0]) + table + text.slice(r[1]) : text.replace(/\n*$/, '\n\n') + TABLE_SECTION + table + '\n';
+        if (next !== text) fs.writeFileSync(DOC_PATH, next.replace(/\n/g, eol));
+        console.log((next !== text ? 'wrote' : 'up to date:') + ' the Public window API table of ' + DOC + ' (' + decls.length + ' globals)');
+    }
+    const docNow = rd(DOC), region = tableRegion(docNow);
+    const rowNames = region ? [...docNow.slice(region[0], region[1]).matchAll(/^\| `window\.([A-Za-z_$][\w$]*)` \|/gm)].map((m) => m[1]) : [];
+    const noRow = names.filter((n) => rowNames.indexOf(n) === -1), notPublic = rowNames.filter((n) => !snapPublic[n]);
+    check('every public global is documented (' + (names.length - noRow.length) + ' of ' + names.length + ', ' + noRow.length + ' missing)', !!region && !noRow.length && !notPublic.length,
+        (region ? '' : 'no Public window API table in ' + DOC + '\n       ') +
+        (noRow.length ? 'no row in the Public window API table of ' + DOC + ': ' + noRow.join(', ') + '\n       ' : '') +
+        (notPublic.length ? 'a row of a name that is not public: ' + notPublic.join(', ') + '\n       ' : '') +
+        'Write the table again: node developers/tests/publicapi.js --write');
+    if (region && docNow.slice(region[0], region[1]) !== table) console.log('the Public window API table of ' + DOC + ' differs from the declarations now (a type changed): node developers/tests/publicapi.js --write');
+}
 /* new names: outside code uses a name not public yet, or only the tests use a name in neither tier */
 const fresh = [...used.keys()].filter((n) => !snapPublic[n] && (outsideUse([...(used.get(n) || [])]) || snapHooks.indexOf(n) === -1));
 if (fresh.length) console.log('used from outside but not in the snapshot yet (add: node developers/tests/publicapi.js --update): ' + fresh.slice(0, 12).join(', ') + (fresh.length > 12 ? ', ...' : ''));

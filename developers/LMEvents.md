@@ -274,3 +274,91 @@ LMLab.register({
 `LMLab.open()` opens the User Scripts window at the experiments.
 
 User scripts and plugins run inside Legend Mod with full access to the page. Only load scripts from people you trust.
+
+## Public window API
+
+The `window` names that code outside Legend Mod uses (addons, the examples, this document, the mobile app, the
+extension, the loaders), with their type as the type check declares it (`developers/types/public-api.d.ts` and the
+domain files of `developers/types/`). `developers/tests/fixtures/public-api.json` is the list, and
+`node developers/tests/publicapi.js --write` writes the table again; renaming or removing one of these names
+breaks the scripts that use it.
+
+<!-- public-window-api:begin (node developers/tests/publicapi.js --write) -->
+| Global | Type | Declared in (developers/types/) | Used by |
+| --- | --- | --- | --- |
+| `window.LM` | `LmModules` | config.d.ts, lm-globals.d.ts | extension, loaders |
+| `window.LMDyingLight` | `LmDyingLight` | public-api.d.ts | docs, tests |
+| `window.LMDyingLightDirector` | `LmDyingLightDirector` | public-api.d.ts | docs |
+| `window.LMEvents` | `LmEvents` | modules.d.ts | docs, mobile, tests |
+| `window.LMLab` | `LmLab` | public-api.d.ts | docs, tests |
+| `window.LMPlugins` | `LmPlugins` | public-api.d.ts | docs, tests |
+| `window.LMPractice` | `LmPractice` | public-api.d.ts | mobile, tests |
+| `window.LM_IS_MOBILE` | `boolean` | public-api.d.ts | mobile, tests |
+| `window.OgVer` | `number` | public-api.d.ts | docs, loaders, mobile |
+| `window.Settings` | `LmSettingsTheme` | settings.d.ts | addons, mobile, tests |
+| `window.WebSocket` | `{ new (url: string \| URL, protocols?: string \| string[] \| undefined): WebSocket; prototype: WebSocket; readonly CONNECTING: 0; readonly OPEN: 1; readonly CLOSING: 2; readonly CLOSED: 3; }` | lib.dom.d.ts (TypeScript), ws-client.d.ts | addons, examples |
+| `window.__WS_send` | `(data: string \| ArrayBufferLike \| Blob \| ArrayBufferView) => void` | public-api.d.ts | addons |
+| `window._lmBootStatus` | `LmBootStatus` | runtime-globals.d.ts | extension, loaders, tests |
+| `window._lmEvReplayOn` | `boolean` | public-api.d.ts | mobile |
+| `window._lmExtendedUiInitDone` | `boolean` | public-api.d.ts | loaders |
+| `window._lmHudScaleLimit` | `(screenH?: number \| undefined) => number` | config.d.ts | mobile |
+| `window._lmLaunchParamsLoaded` | `boolean` | public-api.d.ts | loaders |
+| `window._lmLegendSniff2Loaded` | `boolean` | public-api.d.ts | loaders |
+| `window._lmLoader` | `LmLoader` | lm-globals.d.ts | loaders |
+| `window._lmMobileFeedHeld` | `() => boolean` | public-api.d.ts | mobile |
+| `window._lmMobileFeedStop` | `() => void` | public-api.d.ts | mobile |
+| `window._lmMobileHost` | `LmMobileHost` | public-api.d.ts | mobile, tests |
+| `window._lmPhoneVis` | `(on: boolean) => void` | public-api.d.ts | mobile |
+| `window._lmReplayPaused` | `boolean` | public-api.d.ts | mobile |
+| `window._lmStaticInitPending` | `boolean` | public-api.d.ts | extension, loaders |
+| `window._lmWakeLock` | `WakeLockSentinel \| null` | public-api.d.ts | mobile |
+| `window._lm_fitHC` | `() => void` | public-api.d.ts | mobile |
+| `window.addBox` | `() => Spect \| null` | public-api.d.ts | docs, tests |
+| `window.application` | `LmApplication` | config.d.ts, lm-globals.d.ts, render.d.ts | docs, mobile, tests |
+| `window.autoPlay` | `boolean` | engine.d.ts | mobile |
+| `window.decryptPacket` | `(data: Uint8Array) => Uint8Array` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
+| `window.decryptionKey` | `number` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
+| `window.drawRender` | `DrawRender` | public-api.d.ts | mobile, tests |
+| `window.dyinglight1load` | `string \| null` | public-api.d.ts | docs |
+| `window.encryptionKey` | `number` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
+| `window.holdOffSpawn` | `boolean` | addons.d.ts | addons; made by addons/LMTiny.user.js |
+| `window.iAgar` | `LmIAgarState` | addons.d.ts | addons; made by addons/LMTiny.user.js |
+| `window.init` | `LmInit` | public-api.d.ts | extension, loaders |
+| `window.isLegendExpress` | `() => string` | addons.d.ts | examples |
+| `window.isMobile` | `boolean` | public-api.d.ts | addons |
+| `window.key254` | `Uint8Array \| null` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
+| `window.key255` | `Uint8Array \| null` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
+| `window.keyDown` | `(this: string \| number \| null, code?: unknown) => void` | addons.d.ts | addons; made by addons/gamepad.user.js |
+| `window.keyUp` | `(this: string \| number \| null, code?: unknown) => void` | addons.d.ts | addons; made by addons/gamepad.user.js |
+| `window.legendmod` | `LmConnection` | config.d.ts, lm-globals.d.ts | addons, docs, mobile, tests |
+| `window.lmActiveUnit` | `LmActiveUnitFn` | public-api.d.ts | mobile |
+| `window.lmHudScale` | `() => number` | public-api.d.ts | mobile, tests |
+| `window.lmIsEmulatedMouse` | `(e: MouseEvent) => boolean` | public-api.d.ts | mobile |
+| `window.lmMbCanSteer` | `(p: LmConnection \| Spect \| null \| undefined) => boolean` | public-api.d.ts | mobile |
+| `window.lmMbPendingUnit` | `() => Spect \| null` | public-api.d.ts | mobile |
+| `window.lmMbPlayers` | `LmMbPlayers` | lm-globals.d.ts | docs, mobile |
+| `window.lmMbSlotColor` | `(slot: number) => string` | public-api.d.ts | mobile |
+| `window.lmMbStatus` | `(p: LmConnection \| Spect \| null \| undefined, written?: boolean \| undefined) => LmMbStatusName` | public-api.d.ts | mobile |
+| `window.lmMbUnitValid` | `(sp: LmConnection \| Spect \| null \| undefined) => boolean` | public-api.d.ts | mobile |
+| `window.lmMenuFit` | `LmMenuFit` | public-api.d.ts | mobile |
+| `window.lmPlayerPoint` | `<T extends { x?: number; y?: number; mass?: number; }>(mainOnly: boolean, screen: boolean, out: T) => (T & LmPlayerPoint) \| null` | public-api.d.ts | mobile |
+| `window.lmReplaySeek` | `(delta: number) => void` | public-api.d.ts | mobile |
+| `window.lmReplayTogglePause` | `() => void` | public-api.d.ts | mobile |
+| `window.lmT` | `(key: string, vars?: unknown) => string` | lm-globals.d.ts | mobile, tests |
+| `window.messageone` | `string \| number` | public-api.d.ts | addons |
+| `window.multiboxPlayerEnabled` | `number \| null` | lm-globals.d.ts | mobile, tests |
+| `window.ogario` | `LmConnection` | public-api.d.ts | addons, examples, tests |
+| `window.ogarioWS` | `LmOgarioWs \| null` | public-api.d.ts | addons, examples |
+| `window.opendyinglight` | `(startup?: boolean \| undefined) => void` | public-api.d.ts | docs |
+| `window.prevBg` | `string` | addons.d.ts | addons, examples; made by addons/LmAddonForDelta.user.js |
+| `window.replayStart` | `string \| null` | lm-globals.d.ts | docs |
+| `window.rotateKey` | `(key: number) => number` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
+| `window.scver` | `string \| undefined` | public-api.d.ts | addons, examples; made by addons/compatibility/Neoprivate.js |
+| `window.showstatsphp` | `() => void` | public-api.d.ts | loaders |
+| `window.showstatsphp2` | `() => void` | public-api.d.ts | loaders |
+| `window.spects` | `Spect[]` | spect.d.ts | mobile, tests |
+| `window.stat` | `LibLmApi` | addons.d.ts | addons, examples; made by addons/compatibility/libLM.user.js |
+| `window.stopdyinglight` | `() => void` | public-api.d.ts | docs |
+| `window.toastr` | `any` | lm-globals.d.ts | mobile |
+| `window.xorBuf` | `(data: Uint8Array, key: number) => Uint8Array` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
+<!-- public-window-api:end -->
