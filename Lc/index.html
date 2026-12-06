@@ -23,6 +23,11 @@
         case 'clan':
             location.replace('https://www.legendmod.ml/Lc/Lc.html');
             return;
+        case 'extension-privacy':
+            /* LMexpress/privacy.html: keeps what the address carried (#lm= language and theme from the game
+             * or another Legend site, ?lm=) after #extension */
+            location.replace('https://www.legendmod.ml/privacy.html' + location.search + '#' + ['extension'].concat(location.hash.replace(/^#/, '').split('&').filter(function (p) { return p && p !== 'extension'; })).join('&'));
+            return;
         case 'features':
         case 'developers':
         case 'faq':

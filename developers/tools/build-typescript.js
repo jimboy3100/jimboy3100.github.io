@@ -562,7 +562,8 @@ const REDIRECT_REGIONS = [
     { output: 'skins/skins.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="skins">' },
     { output: 'skins/skins3.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="skins">' },
     { output: 'skins/skinsworking.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="skins">' },
-    { output: 'Lc/index.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="clan">' }
+    { output: 'Lc/index.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="clan">' },
+    { output: 'LMexpress/privacy.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="extension-privacy">' }
 ];
 const NICK_REGIONS = [
     { output: 'nicks/index.html', source: 'nicks/nick-generator.ts', scriptOutput: 'nicks/nick-generator.js', start: '<!-- lm-nick-generator:start -->', end: '<!-- lm-nick-generator:end -->', opening: '<script type="text/javascript" charset="utf-8" data-lm-nick-mode="modern">' },

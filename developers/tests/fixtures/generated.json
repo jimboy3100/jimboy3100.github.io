@@ -1803,7 +1803,8 @@
         "skins/skins.html",
         "skins/skins3.html",
         "skins/skinsworking.html",
-        "Lc/index.html"
+        "Lc/index.html",
+        "LMexpress/privacy.html"
       ],
       "check": [
         "developers/tools/build-typescript.js",

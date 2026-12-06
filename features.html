@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- scripts: only the redirect below (developers/tests/csp.js) -->
-<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src 'sha256-tbqshrk1Trvss2LuMbSfTG0EadOyuUfEaPiMI/QX8ss='">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src 'sha256-9xmrbtqnne87Ax50O1e2RC6fSZQNWMOoGC9FSrAa/ss='">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Legend Mod</title>
 <link rel="canonical" href="https://www.legendmod.ml/#Features">
@@ -28,6 +28,11 @@
             return;
         case 'clan':
             location.replace('https://www.legendmod.ml/Lc/Lc.html');
+            return;
+        case 'extension-privacy':
+            /* LMexpress/privacy.html: keeps what the address carried (#lm= language and theme from the game
+             * or another Legend site, ?lm=) after #extension */
+            location.replace('https://www.legendmod.ml/privacy.html' + location.search + '#' + ['extension'].concat(location.hash.replace(/^#/, '').split('&').filter(function (p) { return p && p !== 'extension'; })).join('&'));
             return;
         case 'features':
         case 'developers':
