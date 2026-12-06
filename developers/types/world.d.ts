@@ -259,6 +259,11 @@ interface Window {
     /* native-proto.js: the protobuf envelope type (Data) of the official messages; undefined when the
      * page has no protobufjs (the readers check it) */
     mesega: LmProtobufType<LmProtoEnvelope> | undefined;
+    /* native-proto.js: inflates an envelope's compressedData and decodes the message under it (spect.js
+     * tests it, as native-proto.js may not have run; proto-account.js calls it once a reply came) */
+    decodeCompressedMobileData: (bytes: Uint8Array | ArrayBuffer) => Promise<LmProtoMessage>;
+    /* cell-model.js: the cell constructor (ogarbasicassembly); spect.js makes its cells with it */
+    legendmod1: LmCellConstructor;
     /* sigmally.js, packet-dispatcher.js, private-world-updates.js: the shared UTF-8 decoder */
     _textDecoderSIMD?: TextDecoder;
     /* ws-client.js: the protocol and client version a custom server asks (0: default) */

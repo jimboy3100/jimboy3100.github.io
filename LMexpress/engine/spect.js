@@ -420,7 +420,7 @@ class Spect {
         }
         if (this.socket !== socket || this.connectionGeneration !== gen)
             return;
-        if (!sendHandshake(255, this.integrity ? /** @type {number} window.master's, set above */ (this.clientVersion) : 1) && el) {
+        if (!sendHandshake(255, this.integrity ? this.clientVersion /* window.master's, set above */ : 1) && el) {
             failedHandshake();
             return;
         }
@@ -3014,7 +3014,7 @@ class Spect {
             var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration, _lm102Epoch = this.slotEpoch;
             var _lm102Audit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
             var _lm102At = { life: this._lmLife || 0, active: this.active === true };
-            window.decodeCompressedMobileData(/** @type {LmProtoEnvelope} decoded (_lm102Z) */ (_lm102).compressedData).then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
+            window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData).then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
                 /* AP-01: counted as the main connection's stale inflate (no replay here: these
                  * sockets never open for a replay, so no protocol epoch to compare) */
                 if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) {
@@ -3042,7 +3042,7 @@ class Spect {
                 else {
                     var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null, _lm102AAudit = window.lmProtocolAudit.epoch;
                     try {
-                        _lm102AP = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope} decoded (_lm102Z) */ (_lm102).compressedData);
+                        _lm102AP = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData);
                     }
                     catch (eZ) {
                         _lm102AP = null;
@@ -4531,7 +4531,7 @@ class Spect {
             }
             /* only a cell this unit owns now (_lmAdoptOwn): a flag left over is no own cell */
             if (cell.isPlayerCell && cell._lmOwner === this) {
-                cell.targetNick = this.nick;
+                cell.targetNick = /** @type {string} its own cell: the unit spawned with the nick it sent (handleSendNick) */ (this.nick);
                 cell.isPlayerCellMulti = true;
             }
             /*
