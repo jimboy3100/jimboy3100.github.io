@@ -381,9 +381,10 @@ any entry in `fail` (or a thrown error) fails the run.
 
 ## Expanding Land local integration (opt-in, manual)
 
-Canonical current commands (the dated `temp/expanding-land-*-2026-12-02.js` scripts they replaced were retired on
-2026-12-04 and stay in the Git history at ae53ecf83; `temp/expanding-land-integration-README-2026-12-02.md` keeps their
-commands as archived evidence). They need a separately built
+Canonical current commands (the dated `expanding-land-*-2026-12-02.js` scripts of the former root `temp/` folder
+that they replaced were retired on 2026-12-04 and stay in the Git history at ae53ecf83;
+`developers/handoffs/expanding-land/expanding-land-integration-README-2026-12-02.md`, moved there from `temp/` in
+REPO-O1, keeps their commands as archived evidence). They need a separately built
 LegendWorld candidate (check its revision and clean state first: the generator only checks that the anchor is
 unique), a new directory for each fixture mode, and run only on 127.0.0.1. Never part of `run.js` or a default suite:
 
