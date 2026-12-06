@@ -524,6 +524,7 @@
         "lib/lm-server-status.js",
         "lib/lm-theme-bridge.js",
         "lib/lm-videoskins-page.js",
+        "lib/lm-captcha-page.js",
         "nicks/nick-generator.js",
         "nicks/nick-ui.js",
         "nicks/nicknamechars.js",
@@ -1013,6 +1014,7 @@
         "lib/lm-server-status.ts",
         "lib/lm-theme-bridge.ts",
         "lib/lm-videoskins-page.ts",
+        "lib/lm-captcha-page.ts",
         "nicks/nick-generator.ts",
         "nicks/nick-ui.ts",
         "nicks/nicknamechars.ts",
@@ -1953,6 +1955,7 @@
         "lib/lm-clan-party-page.ts",
         "lib/lm-public-ffa-status.ts",
         "lib/lm-videoskins-page.ts",
+        "lib/lm-captcha-page.ts",
         "lib/home/lm-home-embed.ts",
         "lib/home/lm-home-analytics-compat.ts",
         "developers/tools/build-typescript.ts",
@@ -1966,7 +1969,8 @@
         "Lc/LcPartyMode.html",
         "extras/legendffa.html",
         "developers/videoskins.html",
-        "skins/index.html"
+        "skins/index.html",
+        "LMexpress/engine/captcha.html"
       ],
       "check": [
         "developers/tools/build-typescript.js",

@@ -447,7 +447,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/render/render-2d-overlays.ts`
   - order: play.html #185, LMexpress.html #185; timers: requestAnimationFrame 4, addEventListener 1
-  - `render`: defined here; callers not traced (defined in 12 files)
+  - `render`: defined here; callers not traced (defined in 13 files)
 - `LMexpress/engine/core/render/render-frame.ts`
   - order: play.html #174, LMexpress.html #174; timers: none
   - `renderFrame`: defined here; callers 1: engine/core/render/render-2d-overlays.ts
@@ -464,7 +464,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/loader/feature-loaders.ts`
   - order: play.html #194, LMexpress.html #194; timers: none
   - `_lmLoader`: defined here; callers not traced (defined in 8 files)
-  - `load`: defined here; callers not traced (defined in 18 files)
+  - `load`: defined here; callers not traced (defined in 19 files)
   - `isLoaded`: defined here; callers 1: modules/shop/shop-loader.ts
   - `retry`: defined here; callers not traced (defined in 5 files)
   - `lazy`: defined here; callers none outside its definers

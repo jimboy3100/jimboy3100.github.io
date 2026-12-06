@@ -640,7 +640,9 @@ const PUBLIC_PAGE_REGIONS: readonly InlineClassicRegion[] = [
     publicRegion('extras/legendffa.html', 'lm-ffa-embed', 'lib/home/lm-home-embed.ts'),
     publicRegion('extras/legendffa.html', 'lm-ffa-status', 'lib/lm-public-ffa-status.ts'),
     publicRegion('developers/videoskins.html', 'lm-videoskins-media', 'lib/lm-videoskins-page.ts'),
-    publicRegion('skins/index.html', 'lm-skins-analytics', 'lib/home/lm-home-analytics-compat.ts')
+    publicRegion('skins/index.html', 'lm-skins-analytics', 'lib/home/lm-home-analytics-compat.ts'),
+    /* the bots' captcha helper page (not the game's engine/captcha.js) */
+    publicRegion('LMexpress/engine/captcha.html', 'lm-captcha-page', 'lib/lm-captcha-page.ts')
 ];
 /* play.html's loading screen: the generated translation table (its source is written by
  * developers/i18n/build.js) and then the controller that reads it, two consecutive classic scripts */

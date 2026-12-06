@@ -399,6 +399,7 @@
     "../lib/lm-server-status.ts",
     "../lib/lm-theme-bridge.ts",
     "../lib/lm-videoskins-page.ts",
+    "../lib/lm-captcha-page.ts",
     "../nicks/nick-generator.ts",
     "../nicks/nick-ui.ts",
     "../nicks/nicknamechars.ts",
