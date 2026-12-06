@@ -14,10 +14,9 @@
     if (window._lmPotionsStoreLoaded) return;
     window._lmPotionsStoreLoaded = true;
 
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ ((window.LM = window.LM || {}) as LmShopModules);
-    LM.store = LM.store || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.store present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { store: window.LM.store || {} });
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
@@ -39,6 +38,7 @@
 
     /** @param {string} potionType a potion product id @returns {boolean} false: no config for it yet */
     function showPotionDetailModal(potionType: string): boolean {
+        if (!LM.theme || !LM.theme.getModalTheme || !LM.theme.formatPrice || !LM.ui || !LM.ui.createModalOverlay) throw new Error('potions-store.js: theme/modal-chrome.js loads first');
         var t = LM.theme.getModalTheme();
 
         /** @type {LmPremiumPotionInfo | null} */
@@ -90,6 +90,8 @@
     /** @returns {false | void} false: the room has the shop off */
     function showPremiumPotionsModal(): false | void {
         if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
+        if (!LM.theme || !LM.theme.getModalTheme || !LM.theme.formatPrice || !LM.ui || !LM.ui.createModalOverlay || !LM.ui.createStoreHeader) throw new Error('potions-store.js: theme/modal-chrome.js loads first');
+        var formatPrice = LM.theme.formatPrice;
         var t = LM.theme.getModalTheme();
 
         var modal = LM.ui.createModalOverlay('lm-premium-potions-modal', 1000000);
@@ -127,7 +129,7 @@
             catalog.forEach(/** @param {LmPremiumPotionInfo} info */ function (info: LmPremiumPotionInfo) {
                 var pid = info.productId;
                 var colors = TIER_COLORS[pid] || { bg: 'rgba(150,150,150,0.1)', border: '#999', gradient: 'linear-gradient(180deg,#bbb,#888)' };
-                var priceText = LM.theme.formatPrice(info.price, info.currency, _ue('lmx.ui.unavailable'));
+                var priceText = formatPrice(info.price, info.currency, _ue('lmx.ui.unavailable'));
                 var baseName = formatPotionBaseName(pid);
 
                 var canAfford = info.purchaseId && info.price != null && typeof window._lmGetCurrencyBalance === 'function'
@@ -194,7 +196,8 @@
                 /** @type {HTMLButtonElement} */ ((btn) as HTMLButtonElement).innerHTML = originalHtml;
             };
 
-            if (!window.buyAgarPremiumPotion(productId)) {
+            /* the settle poller of modal-chrome.js; without it the button comes back at once */
+            if (!window.buyAgarPremiumPotion(productId) || !LM.ui || !LM.ui.restoreWhenPurchaseSettled) {
                 restorePotionBtn();
             } else {
                 LM.ui.restoreWhenPurchaseSettled(purchaseId, restorePotionBtn);

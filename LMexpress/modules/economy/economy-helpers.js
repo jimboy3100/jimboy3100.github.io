@@ -17,10 +17,9 @@
     if (window._lmEconomyHelpersLoaded)
         return;
     window._lmEconomyHelpersLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
-    LM.economy = LM.economy || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.economy present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { economy: window.LM.economy || {} });
     var _ur = window._lmUR;
     function getHourlyBonusTimeLeftString() {
         /* the economy handlers put freeCoinTimeLeft on legendmod (economy-handlers.js); application never
@@ -58,6 +57,7 @@
     }
     /** @param {unknown} slot a potion slot number @returns {string} the skip_brew_slot_<n> item id, '' none */
     function getSkipBrewTokenForSlot(slot) {
+        /* auth.js getAppUser: application.user, else legendmod.user, else {} */
         var u = (LM.auth && typeof LM.auth.getAppUser === 'function' && LM.auth.getAppUser()) ||
             (window.application && window.application.user) ||
             (window.legendmod && window.legendmod.user) || null;
@@ -113,6 +113,8 @@
             parts.push(_ur('lmx.ui.durS', [secs]));
         return parts.join(' ');
     }
+    if (!LM.utils || !LM.utils.escapeHtml)
+        throw new Error('economy-helpers.js: utils/html-escape.js loads first');
     var economyEscape = LM.utils.escapeHtml;
     /** @param {unknown} currencyId 'coin' or 'dna' @returns {number} */
     function getCurrencyBalance(currencyId) {

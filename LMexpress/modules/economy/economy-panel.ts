@@ -17,11 +17,11 @@
     'use strict';
     if (window._lmEconomyPanelLoaded) return;
     window._lmEconomyPanelLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM =  ((window.LM = window.LM || {}) as LmShopModules);
-    LM.economy = LM.economy || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.economy present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { economy: window.LM.economy || {} });
     /* Canonical owners (modal-chrome.js loads before economy-panel.js in lm_extended_ui.js) */
+    if (!LM.theme || !LM.theme.getModalTheme) throw new Error('economy-panel.js: theme/modal-chrome.js loads first');
     var getTheme = LM.theme.getModalTheme;
     var _lmUR = window._lmUR;
     var _lmUE = window._lmUE;

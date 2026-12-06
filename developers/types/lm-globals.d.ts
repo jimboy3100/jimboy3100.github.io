@@ -129,17 +129,17 @@ interface LmBoot {
 }
 interface LmModules {
     utils?: LmUtils; auth?: LmAuth; chat?: Record<string, unknown>;
-    skins?: Record<string, unknown>; theme?: Record<string, unknown>; ui?: LmUi;
+    skins?: LmSkins; theme?: LmTheme; ui?: LmUi;
     i18n?: Record<string, unknown>; dl?: LmDl; server?: LmServer;
-    admin?: LmAdmin; settings?: Record<string, unknown>; shop?: Record<string, unknown>;
-    leagues?: Record<string, unknown>; social?: LmSocial; economy?: Record<string, unknown>;
-    store?: Record<string, unknown>; profile?: LmProfile; userscripts?: LmUserscripts;
+    admin?: LmAdmin; settings?: Record<string, unknown>; shop?: LmShop;
+    leagues?: LmLeagues; social?: LmSocial; economy?: LmEconomy;
+    store?: LmStore; profile?: LmProfile; userscripts?: LmUserscripts;
     voice?: LmVoice; boot?: LmBoot; launch?: LmLaunch;
     VERSION?: string;
     /* the namespace's copy of the Expanding Land flag: written only by lmSetLegendWorld (world-state.js) */
     readonly isLegendWorld?: boolean;
     /* a stand-in account (the real one: application.user / legendmod.user); product id -> count */
-    user?: { potionsStatus?: Record<string, LmPotionSlot | null | undefined>; boosts?: Record<string, number>; rushBoosts?: Record<string, unknown> };
+    user?: { potionsStatus?: Record<string, LmPotionSlot | null | undefined>; boosts?: Record<string, number>; rushBoosts?: Record<string, number> };
     gameMode?: string;                            /* read by config-evaluators.js before legendmod.gameMode */
     safeAreaRing?: { x: number; y: number; radius: number }; /* app-minimap.js minimap ring */
     lastGameOver?: unknown;                       /* challenges.js, before window._lmLastGameOverField */

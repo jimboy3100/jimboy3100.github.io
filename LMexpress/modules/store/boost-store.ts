@@ -13,10 +13,9 @@
     if (window._lmBoostStoreLoaded) return;
     window._lmBoostStoreLoaded = true;
 
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ ((window.LM = window.LM || {}) as LmShopModules);
-    LM.store = LM.store || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.store present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { store: window.LM.store || {} });
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
@@ -67,7 +66,8 @@
                 btn.textContent = idleLabel;
             };
 
-            if (!onBuy()) {
+            /* the settle poller of modal-chrome.js; without it the button comes back at once */
+            if (!onBuy() || !LM.ui || !LM.ui.restoreWhenPurchaseSettled) {
                 restore();
             } else {
                 LM.ui.restoreWhenPurchaseSettled(purchaseId, restore);
@@ -86,6 +86,8 @@
             return false;
         }
 
+        if (!LM.theme || !LM.theme.getModalTheme || !LM.theme.formatPrice || !LM.ui || !LM.ui.createModalOverlay || !LM.ui.createStoreHeader) throw new Error('boost-store.js: theme/modal-chrome.js loads first');
+        var formatPrice = LM.theme.formatPrice;
         var t = LM.theme.getModalTheme();
         var modalId = boostType === 'xp' ? 'lm-xp-boost-modal' : 'lm-mass-boost-modal';
         var modal = LM.ui.createModalOverlay(modalId, 1000000);
@@ -136,7 +138,7 @@
                 var duration = typeof window.formatAgarDurationSeconds === 'function'
                     ? window.formatAgarDurationSeconds((Number(info.durationMins) || 0) * 60, true)
                     : _ur('lmx.ui.durM', [info.durationMins]);
-                var priceText = LM.theme.formatPrice(info.price, info.currency, _ur('lmx.ui.unavailable'));
+                var priceText = formatPrice(info.price, info.currency, _ur('lmx.ui.unavailable'));
 
                 var card = document.createElement('div');
                 card.style.cssText =
@@ -250,6 +252,8 @@
 
     /** @returns {boolean} */
     function showRushBoostModal(): boolean {
+        if (!LM.theme || !LM.theme.getModalTheme || !LM.theme.formatPrice || !LM.ui || !LM.ui.createModalOverlay || !LM.ui.createStoreHeader) throw new Error('boost-store.js: theme/modal-chrome.js loads first');
+        var formatPrice = LM.theme.formatPrice;
         var t = LM.theme.getModalTheme();
         var modal = LM.ui.createModalOverlay('lm-rush-boost-modal', 1000000);
 
@@ -293,7 +297,7 @@
 
             catalog.forEach(/** @param {LmRushBoostInfo} info */ function (info: LmRushBoostInfo) {
                 var owned = getRushBoostOwnedCount(info.productId);
-                var priceText = LM.theme.formatPrice(info.price, info.currency, _ur('lmx.ui.unavailable'));
+                var priceText = formatPrice(info.price, info.currency, _ur('lmx.ui.unavailable'));
 
                 var card = document.createElement('div');
                 card.style.cssText =

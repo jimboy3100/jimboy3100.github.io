@@ -14,10 +14,9 @@
     if (window._lmShopHubLoaded)
         return;
     window._lmShopHubLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
-    LM.store = LM.store || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.store present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { store: window.LM.store || {} });
     var _ue = window._lmUE || String;
     /** @type {LmStoreCategory[]} the tiles of the open shop hub */
     var activeCategories = [];
@@ -49,6 +48,8 @@
     function showShopModal() {
         if (window._lmRoomShopOff && window._lmRoomShopOff())
             return false;
+        if (!LM.theme || !LM.theme.getModalTheme || !LM.theme.getWalletBalances || !LM.ui || !LM.ui.createModalOverlay)
+            throw new Error('shop-hub.js: theme/modal-chrome.js loads first');
         var t = LM.theme.getModalTheme();
         var bal = LM.theme.getWalletBalances();
         var modal = LM.ui.createModalOverlay('lm-main-shop-modal', 100000);

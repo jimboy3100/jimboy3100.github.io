@@ -14,10 +14,9 @@
     if (window._lmRewardsModuleLoaded)
         return;
     window._lmRewardsModuleLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
-    LM.economy = LM.economy || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.economy present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { economy: window.LM.economy || {} });
     /* ─── Component 4: "Claim All Rewards" Menu Button ─── */
     window.claimAllRewardsAndGifts = function () {
         /* a private room keeps no economy: its notice instead of claims nobody answers */
@@ -229,6 +228,8 @@
                 toastr.success('<b>[' + _lmUE('lmx.ui.tagPotion') + ']:</b> ' + _lmUE('lmx.ui.openedNoRewards'));
             return;
         }
+        if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.createModalOverlay)
+            throw new Error('rewards.js: theme/modal-chrome.js loads first');
         var t = LM.theme.getModalTheme();
         var modal = LM.ui.createModalOverlay('lm-potion-reward-modal', 1000001);
         var shell = document.createElement('div');

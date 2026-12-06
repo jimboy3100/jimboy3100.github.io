@@ -13,10 +13,9 @@
     if (window._lmShopModalLoaded) return;
     window._lmShopModalLoaded = true;
 
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ ((window.LM = window.LM || {}) as LmShopModules);
-    LM.shop = LM.shop || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.shop present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { shop: window.LM.shop || {} });
 
     /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
     function _t(key: string, vars?: LmShopI18nVars): string {
@@ -39,6 +38,7 @@
     }
 
     /* plain text for HTML (text or a quoted attribute value; html-escape.js loads before shop-modal.js) */
+    if (!LM.utils || !LM.utils.escapeHtml) throw new Error('shop-modal.js: utils/html-escape.js loads first');
     var _h = LM.utils.escapeHtml;
 
     /** @param {string} tag @param {string} key @param {LmShopI18nVars} [vars] @param {boolean} [html] @returns {string} */

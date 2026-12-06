@@ -14,10 +14,9 @@
     if (window._lmShopBuySkinLoaded)
         return;
     window._lmShopBuySkinLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
-    LM.shop = LM.shop || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.shop present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM || (window.LM = {}), { shop: window.LM.shop || {} });
     /* ───── helpers ───── */
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */

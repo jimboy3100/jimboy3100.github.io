@@ -306,7 +306,7 @@ const CONTRACT_FIXTURES = [{
         valid: [
             "const literal: LmGameConfiguration = { gameConfig: { 'Gameplay - Free Skins': [] }, clientVersion: 1 }; void literal;",
             'const empty: LmGameConfiguration = {}; void empty;',
-            'declare const shopLM: LmShopModules;',
+            'declare const shopLM: LmModules;',
             'function envelopeOf(info: unknown): LmGameConfiguration | null { return info && typeof info === \'object\' ? Object(info) : null; }',
             'function iapMap(config: LmGameConfiguration | null | undefined): Record<string, string> | null {',
             '    const map: Record<string, string> = {};',
@@ -325,7 +325,7 @@ const CONTRACT_FIXTURES = [{
             '    }',
             '    return map;',
             '}',
-            "const shown = envelopeOf(JSON.parse('{}')); if (shown && shown.gameConfig) { window.GameConfiguration = shown; shopLM.shop._lmTagConfigProvenance?.(shown, 'u', true); void iapMap(shown); void shopLM.shop._lmIAPBundleMap?.(shown); }",
+            "const shown = envelopeOf(JSON.parse('{}')); if (shown && shown.gameConfig) { window.GameConfiguration = shown; shopLM.shop?._lmTagConfigProvenance?.(shown, 'u', true); void iapMap(shown); void shopLM.shop?._lmIAPBundleMap?.(shown); }",
             'function freeSkinIds(gc: LmGameConfiguration): unknown[] { const freeRows: Record<string, unknown> = Object(Object(gc.gameConfig)[\'Gameplay - Free Skins\']); const ids: unknown[] = []; for (let p = 0; p < Number(freeRows.length); p++) ids.push(Object(freeRows[p]).id); return ids; }',
             'void freeSkinIds;'
         ],

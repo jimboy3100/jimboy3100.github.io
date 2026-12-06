@@ -13,10 +13,9 @@
     if (window._lmDealSkinHelpersLoaded) return;
     window._lmDealSkinHelpersLoaded = true;
 
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ ((window.LM || (window.LM = {})) as LmShopModules);
-    LM.shop = LM.shop || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.shop present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM || (window.LM = {}), { shop: window.LM.shop || {} });
 
     /* ---- Helpers ---- */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */

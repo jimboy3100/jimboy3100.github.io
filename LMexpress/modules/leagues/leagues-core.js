@@ -20,12 +20,16 @@
     if (window._lmLeaguesCoreLoaded)
         return;
     window._lmLeaguesCoreLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
-    LM.leagues = LM.leagues || {};
-    /* Canonical owners (modal-chrome.js loads before leagues-core.js in lm_extended_ui.js) */
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.leagues present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { leagues: window.LM.leagues || {} });
+    /* Canonical owners (modal-chrome.js and html-escape.js load before leagues-core.js in lm_extended_ui.js) */
+    if (!LM.theme || !LM.theme.getModalTheme)
+        throw new Error('leagues-core.js: theme/modal-chrome.js loads first');
     var getTheme = LM.theme.getModalTheme;
+    if (!LM.utils || !LM.utils.escapeHtml)
+        throw new Error('leagues-core.js: utils/html-escape.js loads first');
+    var escapeLeagueText = LM.utils.escapeHtml;
     var _lmUR = window._lmUR;
     // ─── Component 1: 🏆 Leaderboards & Weekly Leagues Modal ───
     if (window.currentLeagueTab === undefined) {
@@ -192,7 +196,7 @@
     function _escapeLeagueHtmlText(value) {
         if (typeof value !== 'string' && typeof value !== 'number')
             return '';
-        return LM.utils.escapeHtml(value);
+        return escapeLeagueText(value);
     }
     /** @param {unknown} value @returns {string} */
     function _normalizeLeagueCountryCode(value) {

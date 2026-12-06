@@ -43,7 +43,7 @@
      * @returns {string} full image URL, '' without a skin or before the shop resolver is loaded
      */
     function assetUrlOfSkin(skin: { productId: string, image?: string }): string {
-        var shop = (LM as LmShopModules).shop;
+        var shop = LM.shop;
         if (!skin || !shop || typeof shop.resolveSkinAssetUrl !== 'function') return '';
         return shop.resolveSkinAssetUrl(skin.productId, skin.image);
     }

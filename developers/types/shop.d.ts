@@ -5,9 +5,9 @@
  * shop-theme.js (getShopTheme), deal-utils.js (escHtml); the other modules take them with one
  * line, `var _lmsdT = (LM.shop && LM.shop._lmsdT) || function ...`.
  *
- * The namespaces' members are optional: a module adds its own when it loads, so a module that
- * calls another module's member checks it first (or the loader order guarantees it, see
- * LmShopModules). The agar.io GameConfiguration and the shop's server replies are server JSON:
+ * The namespaces (LM.shop, economy, leagues, store, skins: LmModules) and their members are optional:
+ * a module adds its own when it loads, so a module that calls another module's member checks it
+ * first. The agar.io GameConfiguration and the shop's server replies are server JSON:
  * they are typed below only by the fields the code reads, the rest stays unknown / any (marked). */
 
 /* lmT's vars (languages/lm-i18n.js): an array of positional values or an object of named ones,
@@ -25,42 +25,34 @@ interface LmModalTheme extends LmShopTheme {
     bg: string; panelBg: string; cardBg: string; tc1: string; border: string;
 }
 
-/* ---- what the area calls on other areas' namespaces (their owners load first) ---- */
-/* theme/modal-chrome.js */
-interface LmShopUsesTheme {
-    getModalTheme(): LmModalTheme;
-    getWalletBalances(): { dna: number; coins: number; trophies: number };
-    formatPrice(price: unknown, currency?: unknown, fallbackText?: string): string;
+/* ---- the modal chrome the area calls (theme/modal-chrome.js, loaded first) ---- */
+/* LM.theme: modal-chrome.js's members; the other theme modules (theme-data.js, theme-sync.js,
+ * ui-kit.js, hud-bg.js) still add theirs untyped */
+interface LmTheme {
+    [key: string]: unknown;
+    getModalTheme?: () => LmModalTheme;
+    getWalletBalances?: () => { dna: number; coins: number; trophies: number };
+    formatPrice?: (price: unknown, currency?: string, fallbackText?: string) => string;
 }
 interface LmShopStoreHeaderOptions {
     theme?: LmModalTheme; title?: string; onBack?: () => void; backTitle?: string; backColor?: string;
     showDna?: boolean; showCoins?: boolean; onClose?: () => void;
 }
-interface LmShopUsesUi {
-    ensureModalCSS(): void;
-    createModalOverlay(id: string, zIndex?: number | null): HTMLDivElement;
-    createStoreHeader(opts: LmShopStoreHeaderOptions): HTMLDivElement;
-    restoreWhenPurchaseSettled(purchaseId: string | number, restore: () => void): void;
-}
-/* auth/auth.js; getAppUser: application.user / legendmod.user (LmAppUser) or {} */
-interface LmShopUsesAuth {
-    getAppUser(): LmAppUser;
-    isLoggedIn(): boolean;
-    hasValidUID(): boolean;
-}
-/* utils/html-escape.js */
-interface LmShopUsesUtils {
-    escapeHtml(value: unknown): string;
+/* LM.ui: modal-chrome.js's members (the rest of LmUi: lm-globals.d.ts) */
+interface LmUi {
+    ensureModalCSS?: () => void;
+    createModalOverlay?: (id: string, zIndex?: number | string | null) => HTMLDivElement;
+    createStoreHeader?: (opts: LmShopStoreHeaderOptions) => HTMLDivElement;
+    /* restore() once the soft purchase is no longer pending (or after 30 s) */
+    restoreWhenPurchaseSettled?: (purchaseId: unknown, restore: () => void) => void;
 }
 
-/* window.LM as the area's modules see it: each makes its own namespace at load (LM.shop =
- * LM.shop || {} ...), and theme / ui / auth / utils are filled by modal-chrome.js, auth.js and
- * html-escape.js, which every loader list loads before these modules (lm_extended_ui.js,
- * skinsAndDeals.js, LMexpress.js; developers/tests/loadorder.js). */
-type LmShopModules = LmModules & {
-    shop: LmShop; economy: LmEconomy; leagues: LmLeagues; store: LmStore;
-    theme: LmShopUsesTheme; ui: LmShopUsesUi; auth: LmShopUsesAuth; utils: LmShopUsesUtils;
-};
+/* The area's modules make their own namespace at load and take it typed as present:
+ * `var LM = Object.assign(window.LM || (window.LM = {}), { shop: window.LM.shop || {} })` (LmModules
+ * with LM.shop required; developers/tests/loadorder.js reads the form). A member of another module, and
+ * the theme / ui / auth / utils owners (modal-chrome.js, auth.js, html-escape.js, which every loader
+ * list loads before these modules: lm_extended_ui.js, skinsAndDeals.js, LMexpress.js;
+ * developers/tests/loadorder.js), is checked before it is called. */
 
 /* ---- the agar.io GameConfiguration (window.GameConfiguration, shop-config-loader.js) ----
  * Server JSON. A row field is the value itself or { _value: value } (the code reads
@@ -286,6 +278,8 @@ interface LmShop {
     refreshSkinGrid?: () => void;
     /* skin-shop-core.js: the grid's paging state (accessors on its closure; updatePaginationUI reads them) */
     populateSkins?: () => void;
+    /* appendNextPage: add the next page, else rebuild the grid (also window.renderSkinPage) */
+    renderSkinPage?: (appendNextPage?: boolean) => void;
     _skinShopFiltered?: LmShopSkinEntry[];
     _skinShopLoadedPages?: number;
     _skinShopPerPage?: number;
@@ -397,7 +391,9 @@ interface LmLeaguePrizeData {
     entries: LmLeagueEntry[]; prizes: LmLeaguePrize[]; error?: unknown;
 }
 interface LmLeagues {
-    /* leagues-core.js */
+    /* leagues-core.js; currentLeagueTab: the open tab as switchLeagueTab (leagues-modal.js) last set it
+     * (also window.currentLeagueTab): 1 my league, 2 country, 3 world, 4 friends */
+    currentLeagueTab?: number;
     getLeagueTierFromLevel?: (level: unknown) => unknown;
     getLeagueTierFromName?: (leagueName: unknown) => { name: unknown; gradient: string; [field: string]: unknown } | null;
     _escapeLeagueHtmlText?: (value: unknown) => string;
@@ -470,6 +466,18 @@ interface LmStore {
     /* daily-deals.js: opens agar.io's own offer */
     openDailyDealsModal?: () => boolean;
     showDailyDealsCarouselModal?: () => boolean;
+}
+
+/* ---- LM.skins ---- */
+interface LmSkins {
+    /* skins/skin-utils.js: "skin_fire_dragon" -> "Fire Dragon" */
+    formatName?: (productId: string) => string;
+    /* skins/skin-utils.js: LM.shop.resolveSkinAssetUrl(skin.productId, skin.image); '' before the shop resolver loads */
+    resolveSkinAssetUrl?: (skin: { productId: string, image?: string }) => string;
+    /* skins/skin-utils.js: 0xRRGGBB or its hex string -> "rgb(r,g,b)"; '' for no value or an invalid one */
+    parseCellColor?: (cellColor: number | string) => string;
+    /* skins/animated-skins.js: the legacy animated skin table (also window.animatedskins) */
+    animatedSkins?: Record<string, LmAnimatedSkin | null>;
 }
 
 /* ---- page globals the area uses by bare name ---- */

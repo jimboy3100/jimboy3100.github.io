@@ -17,11 +17,12 @@
     if (window._lmLeaguesViewsLoaded)
         return;
     window._lmLeaguesViewsLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = (window.LM = window.LM || {});
-    LM.leagues = LM.leagues || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.leagues present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { leagues: window.LM.leagues || {} });
     /* Canonical owners (modal-chrome.js loads before leagues-views.js in lm_extended_ui.js) */
+    if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.ensureModalCSS)
+        throw new Error('leagues-views.js: theme/modal-chrome.js loads first');
     var getTheme = LM.theme.getModalTheme;
     var injectStyles = LM.ui.ensureModalCSS;
     var _lmUR = window._lmUR;

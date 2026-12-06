@@ -11,10 +11,9 @@
     if (window._lmPotionsHelpLoaded) return;
     window._lmPotionsHelpLoaded = true;
 
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ ((window.LM = window.LM || {}) as LmShopModules);
-    LM.economy = LM.economy || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.economy present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { economy: window.LM.economy || {} });
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
@@ -22,6 +21,7 @@
 
     /** @param {string} [activeTabName] 'howto', 'rewards' (default) or 'mystery' */
     function showPotionsHelpModal(activeTabName?: string) {
+        if (!LM.theme || !LM.theme.getModalTheme || !LM.theme.getWalletBalances || !LM.ui || !LM.ui.createModalOverlay) throw new Error('potions-help.js: theme/modal-chrome.js loads first');
         var t = LM.theme.getModalTheme();
         var bal = LM.theme.getWalletBalances();
         var currentTab = activeTabName || 'rewards';

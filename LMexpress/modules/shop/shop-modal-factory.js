@@ -30,10 +30,9 @@
     if (window._lmShopModalFactoryLoaded)
         return;
     window._lmShopModalFactoryLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
-    LM.shop = LM.shop || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.shop present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { shop: window.LM.shop || {} });
     /* ---- overlay CSS (shared by every modal) ---- */
     var OVERLAY_BASE = 'position:fixed;inset:0;display:flex;align-items:center;' +
         'justify-content:center;pointer-events:auto;';

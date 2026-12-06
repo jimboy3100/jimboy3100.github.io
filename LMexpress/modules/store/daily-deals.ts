@@ -14,10 +14,9 @@
     'use strict';
     if (window._lmDailyDealsLoaded) return;
     window._lmDailyDealsLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM =  ((window.LM = window.LM || {}) as LmShopModules);
-    LM.store = LM.store || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.store present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM = window.LM || {}, { store: window.LM.store || {} });
     var _ue = window._lmUE || String;
     function playClickSound() {
         if (window.agarApp && window.agarApp.API && typeof window.agarApp.API.playSound === 'function') {
@@ -113,7 +112,7 @@
     }
     /* : an offer was opened */
     function openDailyDealsModal(): boolean {
-        if (!LM.auth.isLoggedIn()) {
+        if (!(LM.auth && typeof LM.auth.isLoggedIn === 'function' && LM.auth.isLoggedIn())) {
             if (window.toastr) {
                 toastr.error('<b>[' + _ue('lmx.ui.tagOffer') + ']:</b> ' + _ue('lmx.ui.offerLogin'));
             }

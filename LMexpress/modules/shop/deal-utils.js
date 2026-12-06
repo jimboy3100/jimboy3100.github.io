@@ -15,16 +15,17 @@
     if (window._lmDealUtilsLoaded)
         return;
     window._lmDealUtilsLoaded = true;
-    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it */
-    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
-    LM.shop = LM.shop || {};
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.shop present); the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    var LM = Object.assign(window.LM || (window.LM = {}), { shop: window.LM.shop || {} });
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
     /* the fallback has 5 of the 12 slots, so a slot may be missing */
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     /* ---- _sdEscHtml: the one HTML escaper (utils/html-escape.js loads before this file in every list
      * that has it, developers/tests/helperowners.js); LM.shop.escHtml is that same function ---- */
+    if (!LM.utils || !LM.utils.escapeHtml)
+        throw new Error('deal-utils.js: utils/html-escape.js loads first');
     var _sdEscHtml = LM.utils.escapeHtml;
     /* ---- letterCount ---- */
     /** @param {string} string @param {string} letter @param {boolean} [caseSensitive] @returns {number} */
