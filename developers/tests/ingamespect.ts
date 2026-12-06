@@ -4367,9 +4367,15 @@ function sec26h() {
         spy(p2);
         open(p2); hello(p2);
         const sent1 = p2.tokens.join();
+        /* AUTH-REALM11: the main player's session (P1) beside it: a unit's refusal is the unit's alone */
+        const p1Calls: string[] = [];
+        Object.assign(c.master, { accessToken: 'p1-google', onDisconnect() { p1Calls.push('onDisconnect'); }, logout() { p1Calls.push('master.logout'); }, refreshSocialToken() { p1Calls.push('refresh'); } });
+        c.logout = () => { p1Calls.push('logout'); };
         p2._lm102(20);
         check('26h. the cached token refused (102 type 20 before its login answer): dropped from the cache', sent1 === 'revoked-fb' && c.master.accessTokenFB === null, sent1 + ' ' + c.master.accessTokenFB);
         drop(e, p2); open(p2); hello(p2);
+        check('    ... AUTH-REALM11: the unit\'s refusal and drop leave P1 logged in: no logout, no token refresh, no master.onDisconnect, P1\'s token and provider kept',
+            !p1Calls.length && c.master.accessToken === 'p1-google' && c.master.context === 'google', p1Calls.join() + ' ' + c.master.accessToken + ' ' + c.master.context);
         check('    ... the next hello plays as guest: one spawn, no token, no popup', p2.nicks === 1 && p2.tokens.length === 1 && !c.popups, [p2.nicks, p2.tokens.length, c.popups].join());
         for (let i = 0; i < 7; i++) { p2._lm102(20); drop(e, p2); open(p2); hello(p2); }
         check('    ... later reconnects never resend the refused token', p2.tokens.join() === 'revoked-fb', p2.tokens.join());

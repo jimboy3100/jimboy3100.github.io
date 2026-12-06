@@ -30,6 +30,7 @@
         _lmRealmTries: 0,
         _lmRealmToasted: false,
         _lmRealmTimer: null,
+        _lmRealmAuthStep: 0,
         regionNames: {},
         context: "",
         accessToken: null,
@@ -248,9 +249,7 @@
             if (this.region === items && this.connectionActive) {
                 return;
             }
-            if (typeof this._lmResetRealmRecovery === "function") {
-                this._lmResetRealmRecovery(true);
-            }
+            this._lmResetRealmRecovery(true);
             if (typeof LM !== "undefined" && LM)
                 lmSetLegendWorld(false, "region", LM);
             if (typeof ogario !== "undefined" && ogario)
@@ -371,9 +370,8 @@
                 this.applyGameMode(val);
                 return;
             }
-            if (opt_validate && typeof this._lmResetRealmRecovery === "function") {
+            if (opt_validate)
                 this._lmResetRealmRecovery(true);
-            }
             if (typeof LM !== "undefined" && LM)
                 lmSetLegendWorld(false, "mode", LM);
             if (typeof ogario !== "undefined" && ogario)
@@ -614,9 +612,7 @@
             });
         },
         createParty() {
-            if (typeof this._lmResetRealmRecovery === "function") {
-                this._lmResetRealmRecovery(true);
-            }
+            this._lmResetRealmRecovery(true);
             this.setPartyState("3");
             /*
              * Already connected in party mode: setGameMode() returns early, so no
@@ -687,18 +683,8 @@
                     }
                     scopeHeaderOverrides.setPartyState("6");
                     if (joinOptions._lmRealmRecovery) {
-                        if (scopeHeaderOverrides._lmRealmTimer) {
-                            clearTimeout(scopeHeaderOverrides._lmRealmTimer);
-                            scopeHeaderOverrides._lmRealmTimer = null;
-                        }
-                        scopeHeaderOverrides._lmFindGaveUp = true;
-                        if (self.legendmod && typeof self.legendmod._lmConnTo === "function")
-                            self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
-                        if (window.toastr)
-                            scopeHeaderOverrides._lmRealmToasted = true;
-                        else if (typeof scopeHeaderOverrides._lmShowRealmStopToast === "function") {
-                            scopeHeaderOverrides._lmShowRealmStopToast(!!(scopeHeaderOverrides.accessToken || scopeHeaderOverrides.context || window.loggedIn));
-                        }
+                        scopeHeaderOverrides._lmRealmToasted = true; /* the refusal's toast above is the one */
+                        scopeHeaderOverrides._lmRealmStop();
                         return;
                     }
                     scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
@@ -713,16 +699,7 @@
                     scopeHeaderOverrides
                         .setPartyState("6");
                     if (joinOptions._lmRealmRecovery) {
-                        if (scopeHeaderOverrides._lmRealmTimer) {
-                            clearTimeout(scopeHeaderOverrides._lmRealmTimer);
-                            scopeHeaderOverrides._lmRealmTimer = null;
-                        }
-                        scopeHeaderOverrides._lmFindGaveUp = true;
-                        if (self.legendmod && typeof self.legendmod._lmConnTo === "function")
-                            self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
-                        if (typeof scopeHeaderOverrides._lmShowRealmStopToast === "function") {
-                            scopeHeaderOverrides._lmShowRealmStopToast(!!(scopeHeaderOverrides.accessToken || scopeHeaderOverrides.context || window.loggedIn));
-                        }
+                        scopeHeaderOverrides._lmRealmStop();
                         return;
                     }
                     scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
@@ -760,16 +737,7 @@
                 scopeHeaderOverrides
                     .setPartyState("6");
                 if (joinOptions._lmRealmRecovery) {
-                    if (scopeHeaderOverrides._lmRealmTimer) {
-                        clearTimeout(scopeHeaderOverrides._lmRealmTimer);
-                        scopeHeaderOverrides._lmRealmTimer = null;
-                    }
-                    scopeHeaderOverrides._lmFindGaveUp = true;
-                    if (self.legendmod && typeof self.legendmod._lmConnTo === "function")
-                        self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
-                    if (typeof scopeHeaderOverrides._lmShowRealmStopToast === "function") {
-                        scopeHeaderOverrides._lmShowRealmStopToast(!!(scopeHeaderOverrides.accessToken || scopeHeaderOverrides.context || window.loggedIn));
-                    }
+                    scopeHeaderOverrides._lmRealmStop();
                     return;
                 }
                 scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
@@ -922,6 +890,7 @@
         _lmResetRealmRecovery(clearGiveUp) {
             this._lmRealmTries = 0;
             this._lmRealmToasted = false;
+            this._lmRealmAuthStep = 0;
             this._lmFindGen = null;
             if (this._lmRealmTimer) {
                 clearTimeout(this._lmRealmTimer);
@@ -951,12 +920,112 @@
             if (this._lmRealmToasted || typeof toastr === "undefined")
                 return;
             this._lmRealmToasted = true;
-            if (hasAuth) {
-                toastr.error(_lmMTag('server') + _lmMT("game2.disc.realmAuth", "Not authorized by realm") + ". " + _lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again."));
+            toastr.error(_lmMTag('server') + _lmMT("game2.disc.realmAuth", "Not authorized by realm") + ". " + (hasAuth
+                ? _lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again.")
+                : _lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again.")));
+        },
+        /* Realm refusal (reason 11) recovery stops (refused again, the party gone, the watchdog): gave up,
+         * Play or a pick connects again; one toast per episode */
+        _lmRealmStop() {
+            if (this._lmRealmTimer) {
+                clearTimeout(this._lmRealmTimer);
+                this._lmRealmTimer = null;
+            }
+            clearTimeout(this.findServerTimer);
+            this.findServerTimer = null;
+            this._lmFindGen = null;
+            this._lmFindGaveUp = true;
+            if (self.legendmod && typeof self.legendmod._lmConnTo === "function")
+                self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
+            ++this.connectionGeneration;
+            this._lmShowRealmStopToast(!!(this.accessToken || this.context || window.loggedIn));
+        },
+        /* Its one reconnect (the caller set _lmRealmTries): a new arena of the region and mode, or the
+         * party; stopped by the watchdog after 45 s without a connection (findServer's own budget is
+         * 3 x 10 s + backoff, plus the socket open) */
+        _lmRealmRecover() {
+            var realmMaster = this, realmGeneration;
+            clearTimeout(this.findServerTimer);
+            this.findServerTimer = null;
+            this._lmFindGen = null;
+            if (window.legendmod)
+                window.legendmod.accessTokenSent = false;
+            if (this.gameMode === ":party" && this.partyToken) {
+                this.joinParty(this.partyToken, { rejoin: true, _lmRealmRecovery: true });
+                realmGeneration = this.connectionGeneration;
             }
             else {
-                toastr.error(_lmMTag('server') + _lmMT("game2.disc.realmAuth", "Not authorized by realm") + ". " + _lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again."));
+                realmGeneration = ++this.connectionGeneration;
+                this.findServer(this.region, this.gameMode, realmGeneration);
             }
+            this._lmRealmTimer = setTimeout(function () {
+                realmMaster._lmRealmTimer = null;
+                if (realmMaster.connectionGeneration === realmGeneration && !realmMaster.connectionActive)
+                    realmMaster._lmRealmStop();
+            }, 45000);
+        },
+        /* AUTH-REALM11, a token the realm refused is never sent again. 1st refusal: dropped and refreshed
+         * silently (as for 14/15), one reconnect with the fresh one; a logout / login meanwhile
+         * (authGeneration) or a connection the user started (connectionGeneration) ends it; no answer in
+         * 15 s is no token. No fresh token, or refused again: _lmRealmGuest. */
+        _lmRealmRefresh() {
+            var m = this, settled = false, gen = ++this.connectionGeneration, authGen = this.authGeneration || 0;
+            console.warn("[Master] Realm rejected the login token (reason 11), refreshing it once");
+            this._lmRealmAuthStep = 1;
+            this._lmRealmTries = 1;
+            clearTimeout(this.findServerTimer);
+            this.findServerTimer = null;
+            this._lmFindGen = null;
+            this.accessToken = null;
+            if (window.legendmod)
+                window.legendmod.accessTokenSent = false;
+            var finish = function (ok) {
+                if (settled)
+                    return;
+                settled = true;
+                if (m._lmRealmTimer === waitTimer) {
+                    clearTimeout(waitTimer);
+                    m._lmRealmTimer = null;
+                }
+                if ((m.authGeneration || 0) !== authGen || m.connectionGeneration !== gen)
+                    return;
+                if (ok && m.accessToken)
+                    m._lmRealmRecover();
+                else
+                    m._lmRealmGuest();
+            };
+            var waitTimer = m._lmRealmTimer = setTimeout(function () { finish(false); }, 15000);
+            this.refreshSocialToken(true, finish);
+        },
+        /* The full logout (agar-auth's account reset, master-oauth's, logout()), quiet: this toast is the
+         * one; then one guest reconnect (a guest refusal after it stops: _lmRealmTries 1). lmIntended: the
+         * Logout button's handling (_isUserManualLogout) without writing agar-auth's flags: it runs during
+         * a reconnect or an auto-login retry (that guard is for the SDKs' spurious logouts) and is no
+         * "unexpected logout" to retry with the refused account. The token goes first, so agar-auth's own
+         * guest reconnect does not run. */
+        _lmRealmGuest() {
+            var lm = window.legendmod;
+            console.warn("[Master] Realm refused the account again (reason 11): logging out, joining as guest");
+            this.accessToken = null;
+            if (lm) {
+                lm.accessTokenSent = false;
+                lm.loginConfirmed = false;
+            }
+            try {
+                if (typeof window.logout === "function")
+                    window.logout({ lmIntended: true, lmQuiet: true });
+                else
+                    this.logout();
+            }
+            catch (logoutErr) {
+                console.warn("[Master] Logout after the realm refusal failed:", logoutErr);
+            }
+            this._lmRealmAuthStep = 2; /* logout() reset the episode: it goes on as a guest one */
+            this._lmRealmTries = 1;
+            var realmToast = window.toastr ? toastr : undefined;
+            if (realmToast)
+                realmToast.warning(_lmMTag('server') + _lmMT("pkg.realm11.guest", "Not authorized by realm: logged out and joined as guest. Log in again to play with your account."));
+            this._lmRealmRecover();
         },
         onConnect() {
             /* a server is joined (also by token or a private server): Play no longer reconnects */
@@ -1039,70 +1108,28 @@
                 console.log("[Master] Not reconnecting: client version rejected by the server");
                 return;
             }
-            /* AUTH-01 fix: reason 11 (not authorized by realm) means the realm
-             * rejected this connection/session. Try AT MOST ONE fresh arena (or
-             * party rejoin); if rejected again, stop in a recoverable UI state
-             * instead of looping forever. Keep valid social identity distinct from
-             * expired-token (14/15) logout. */
+            /* AUTH-01 / AUTH-REALM11: reason 11 (not authorized by realm). With a token (refused, so
+             * never sent again): refresh and one reconnect, refused again a quiet logout and one guest
+             * reconnect (before, the same token went to every arena of the region). A guest: AT MOST
+             * ONE fresh arena (or party rejoin), then a recoverable stop instead of a loop. */
             if (serverReason === 11) {
-                var hasAuth = !!(this.accessToken || this.context || window.loggedIn);
                 window._lwReconnecting = false;
                 this._unexpectedFails = 0;
                 if (this._lmRealmTimer) {
                     clearTimeout(this._lmRealmTimer);
                     this._lmRealmTimer = null;
                 }
-                if ((this._lmRealmTries || 0) >= 1) {
-                    console.warn("[Master] Realm rejected again (reason 11), stopping recovery (" + (hasAuth ? "auth denial" : "guest refusal") + ")");
-                    clearTimeout(this.findServerTimer);
-                    this.findServerTimer = null;
-                    this._lmFindGen = null;
-                    this._lmFindGaveUp = true;
-                    ++this.connectionGeneration;
-                    if (window.legendmod)
-                        window.legendmod.accessTokenSent = false;
-                    if (typeof this._lmShowRealmStopToast === "function") {
-                        this._lmShowRealmStopToast(hasAuth);
-                    }
-                    return;
-                }
-                this._lmRealmTries = 1;
-                console.warn("[Master] Realm rejected connection (reason 11), trying one recovery server (" + (hasAuth ? "authenticated" : "guest") + ")");
-                var realmMaster = this;
-                var realmGeneration;
-                clearTimeout(this.findServerTimer);
-                this.findServerTimer = null;
-                this._lmFindGen = null;
+                if (this._lmRealmAuthStep === 1)
+                    return this._lmRealmGuest();
+                if (this.accessToken && !this._lmRealmAuthStep)
+                    return this._lmRealmRefresh();
                 if (window.legendmod)
                     window.legendmod.accessTokenSent = false;
-                if (this.gameMode === ":party" && this.partyToken) {
-                    this.joinParty(this.partyToken, { rejoin: true, _lmRealmRecovery: true });
-                    realmGeneration = this.connectionGeneration;
-                }
-                else {
-                    realmGeneration = ++this.connectionGeneration;
-                    this.findServer(this.region, this.gameMode, realmGeneration);
-                }
-                this._lmRealmTimer = setTimeout(function () {
-                    realmMaster._lmRealmTimer = null;
-                    if (realmMaster.connectionGeneration !== realmGeneration)
-                        return;
-                    if (!realmMaster.connectionActive) {
-                        clearTimeout(realmMaster.findServerTimer);
-                        realmMaster.findServerTimer = null;
-                        realmMaster._lmFindGen = null;
-                        realmMaster._lmFindGaveUp = true;
-                        if (self.legendmod && typeof self.legendmod._lmConnTo === "function")
-                            self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
-                        ++realmMaster.connectionGeneration;
-                        var stillHasAuth = !!(realmMaster.accessToken || realmMaster.context || window.loggedIn);
-                        if (typeof realmMaster._lmShowRealmStopToast === "function") {
-                            realmMaster._lmShowRealmStopToast(stillHasAuth);
-                        }
-                    }
-                    /* longer than findServer's own budget (3 tries x 10 s request timeout + 1 s and 2 s
-                     * backoff) plus the socket open: 20 s cut off a slow 2nd/3rd try that was working */
-                }, 45000);
+                console.warn("[Master] Realm rejected the connection (reason 11), " + (this._lmRealmTries ? "stopping recovery" : "trying one recovery server"));
+                if (this._lmRealmTries)
+                    return this._lmRealmStop();
+                this._lmRealmTries = 1;
+                this._lmRealmRecover();
                 return;
             }
             var dropToken = serverReason === 14 || serverReason === 15;

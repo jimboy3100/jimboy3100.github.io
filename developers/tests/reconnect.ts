@@ -862,6 +862,8 @@ pending.push((async () => {
         reconnect(force?: boolean, reason?: string): boolean;
         refreshSocialToken(force: boolean, cb: (ok: boolean) => void): void;
         doLoginWithGPlus(tok: string): void;
+        login(): void;
+        setNick(): boolean;
     }
     interface HarnessSelf {
         _lmMaster_config: boolean;
@@ -899,7 +901,7 @@ pending.push((async () => {
         setLevelProgressBar(): void; potionsLogout(): void; fancyCount2: (s: string) => number;
         regionobj: Record<string, unknown>; profiles: unknown[];
         legendmod: Record<string, unknown> & { ws: string; serverType: string; socket: { readyState: number }; accessTokenSent: boolean; loginConfirmed: boolean; connect(u: string): void; _lmLastWorldUpdate?: number; _reconnAttempts?: number; _reconnStartTime?: number; _lmClearWorldSpectatePending?: () => void };
-        core: { connect(u: string): void; sendNick(): void; sendSpectate(): void; sendFbToken(): void; sendGplusToken(): void };
+        core: { connect(u: string): void; sendNick(): void; sendSpectate(): void; sendFbToken(t?: string): void; sendGplusToken(): void };
         FB: Record<string, unknown>;
         google: Record<string, unknown>;
         gapi: Record<string, unknown>;
@@ -1079,6 +1081,11 @@ pending.push((async () => {
                 now = end;
             },
             now: () => now,
+            /* answers the last Facebook token refresh (FB.getLoginStatus): a fresh token, or none */
+            fbRefresh: (tok?: string) => {
+                const c = fbGetLoginCalls[fbGetLoginCalls.length - 1];
+                c.cb(tok ? { status: 'connected', authResponse: { accessToken: tok } } : { status: 'unknown' });
+            },
             setNow: (t: number) => { now = t; },
             playBlock: (lm?: unknown) => lmPlayBlockReason(lm || selfObj.legendmod, 0, master)
         };
@@ -1165,31 +1172,62 @@ pending.push((async () => {
             one && same && copies && quiet && again && colon && copyOnly && lwOn && lwConn, JSON.stringify({ one, same, copies, quiet, again, colon, copyOnly, lwOn, lwConn, sent }));
     }
 
-    /* 6. AUTH-01: Five consecutive reason-11 rejections issue ONLY 1 findServer, stop in recoverable state, keep valid identity, deduplicate toast */
+    /* 6. AUTH-01 / AUTH-REALM11: the realm refuses a logged-in player (reason 11; owner report: Facebook,
+     * EU-London FFA, every server of the region refused it until a logout). A token the realm refused is
+     * never sent again: 1st refusal -> silent refresh and one reconnect with the fresh token; refused again
+     * -> exactly one quiet logout (one toast) and one guest reconnect; a guest refusal after it stops (no
+     * loop). Before, the same token went to the one recovery arena and to every later Join. */
     {
         const h = createMasterHarness();
         h.m.region = 'EU-London';
         h.m.gameMode = ':ffa';
         h.m.context = 'facebook';
-        h.m.accessToken = 'valid-fb-token';
+        h.m.accessToken = 'refused-fb';
         h.s.loggedIn = true;
-        for (let i = 0; i < 5; i++) {
+        h.storage.set('storeObjectInfo', JSON.stringify({ loginIntent: '1', context: 'facebook', userInfo: {} }));
+        const sentTokens: string[] = [];
+        h.s.core.sendFbToken = (t?: string) => { if (t) sentTokens.push(t); };
+        const dc = () => {
+            h.advance(600);   /* findServer runs at most every 500 ms */
             h.s._lmLastDisconnect = { reason: 11, time: h.now(), ws: h.s.legendmod.ws, socket: h.s.legendmod.socket, connectSeq: 1 };
             h.m.onDisconnect({ ws: h.s.legendmod.ws, socket: h.s.legendmod.socket, connectSeq: 1 });
-            /* Simulate replacement socket opening briefly before next reason 11 (must NOT reset realm episode) */
-            if (i === 0 && h.xhrs[0]) {
-                h.xhrs[0].okCb({ endpoints: { https: 'arena-2.agar.io:443' } });
-                h.m.onConnect();
-            }
-        }
-        h.advance(25000);
-        check('AUTH-01: 5 consecutive reason-11 rejections trigger only 1 findServer (no loop)',
-            h.xhrs.length === 1 && h.m._lmFindGaveUp === true, 'xhrs=' + h.xhrs.length + ' gaveUp=' + h.m._lmFindGaveUp);
-        check('AUTH-01: Play is unlocked in recoverable UI state and preserves valid social identity',
-            h.playBlock() === '' && h.m.accessToken === 'valid-fb-token' && h.m.context === 'facebook' && h.s.loggedIn === true);
-        check('AUTH-01: toast deduplicated per episode and distinguishes realm refusal from loginExpired',
-            h.toasts.length === 1 && h.toasts[0].msg.indexOf('Not authorized by realm') >= 0 && h.toasts[0].msg.indexOf('Your login expired') < 0,
-            JSON.stringify(h.toasts));
+        };
+        dc();
+        const refreshAsked = h.fbGetLoginCalls.length === 1 && h.fbGetLoginCalls[0].force === true;
+        h.m.login();
+        check('AUTH-REALM11: 1st reason 11 with a token: the refused token is dropped (never sent again), one silent refresh, no reconnect and no toast yet',
+            refreshAsked && h.m.accessToken === null && !sentTokens.length && h.xhrs.length === 0 && h.toasts.length === 0,
+            JSON.stringify({ refreshAsked, tok: h.m.accessToken, sentTokens, xhrs: h.xhrs.length, toasts: h.toasts }));
+        h.fbRefresh('fresh-fb');
+        const oneFind = h.xhrs.length === 1 && h.xhrs[0].key === 'v4/findServer';
+        h.xhrs[0].okCb({ endpoints: { https: 'arena-2.agar.io:443' } });
+        h.m.onConnect();
+        h.m.login();
+        check('AUTH-REALM11: the refresh brings a fresh token: one reconnect (findServer, same region and mode) whose login sends the fresh token',
+            oneFind && h.coreConnects.indexOf('wss://arena-2.agar.io:443') >= 0 && sentTokens.join() === 'fresh-fb' && h.s.loggedIn === true && h.toasts.length === 0,
+            JSON.stringify({ xhrs: h.xhrs.map((x) => x.key), connects: h.coreConnects, sentTokens, toasts: h.toasts }));
+        /* refused again, while an auto-login retry chain runs (that guard blocks the SDK's logouts) */
+        h.s._lwAuthRetrying = true;
+        dc();
+        h.s._lwAuthRetrying = false;
+        const guestToasts = h.toasts.filter((t) => t.msg.indexOf('logged out and joined as guest') >= 0);
+        check('AUTH-REALM11: 2nd reason 11 (the fresh token refused too): exactly one quiet logout (no "Logged out!"), one toast, one guest reconnect, no 2nd refresh',
+            h.m.accessToken === null && h.m.context === '' && !h.s.loggedIn && !h.storage.has('storeObjectInfo') &&
+            h.toasts.length === 1 && guestToasts.length === 1 && guestToasts[0].kind === 'warning' &&
+            h.xhrs.length === 2 && h.xhrs[1].key === 'v4/findServer' && h.fbGetLoginCalls.length === 1,
+            JSON.stringify({ tok: h.m.accessToken, ctx: h.m.context, toasts: h.toasts, xhrs: h.xhrs.length, refreshes: h.fbGetLoginCalls.length }));
+        h.xhrs[1].okCb({ endpoints: { https: 'arena-3.agar.io:443' } });
+        h.m.onConnect();
+        h.m.login();
+        const guestLogin = sentTokens.join() === 'fresh-fb' && h.coreConnects.indexOf('wss://arena-3.agar.io:443') >= 0;
+        for (let i = 0; i < 4; i++) dc();
+        h.advance(60000);
+        check('AUTH-REALM11: the guest join sends no token; refused again it stops (one stop toast; no further findServer, refresh or logout: no loop)',
+            guestLogin && h.xhrs.length === 2 && h.fbGetLoginCalls.length === 1 && h.m._lmFindGaveUp === true &&
+            h.toasts.length === 2 && h.toasts[1].msg.indexOf('Not authorized by realm') >= 0 && h.toasts[1].msg.indexOf('Could not find a server') >= 0,
+            JSON.stringify({ sentTokens, xhrs: h.xhrs.length, toasts: h.toasts }));
+        check('AUTH-01: Play is unlocked in a recoverable UI state after the stop', h.playBlock() === '');
+        h.toasts.length = 0;
 
         /* Spectate retry after give-up works once and clears _lmFindGaveUp; explicit setRegion resets episode */
         const x0 = h.xhrs.length;
@@ -1214,6 +1252,67 @@ pending.push((async () => {
         check('AUTH-01: setRegion resets episode; guest reason-11 tries once then stops with guest noServer toast',
             h.xhrs.length === gx0 + 1 && h.m._lmFindGaveUp === true && h.toasts.length === 1 && h.toasts[0].msg.indexOf('Could not find a server') >= 0,
             JSON.stringify({ xhrs: h.xhrs.length - gx0, toasts: h.toasts }));
+    }
+
+    /* 6b. AUTH-REALM11: no fresh token (the refresh fails, or the SDK never answers: 15 s) -> the quiet
+     * logout and one guest reconnect at once; a refusal recorded for another socket (a multibox unit's, or
+     * an older one) neither refreshes nor logs out the main player. */
+    {
+        const mk = () => {
+            const h = createMasterHarness();
+            h.m.region = 'EU-London'; h.m.gameMode = ':ffa'; h.m.context = 'facebook'; h.m.accessToken = 'refused-fb'; h.s.loggedIn = true;
+            h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+            h.m.onDisconnect();
+            return h;
+        };
+        const guestNow = (h: ReturnType<typeof createMasterHarness>) => h.m.accessToken === null && h.m.context === '' && h.s.loggedIn === false &&
+            h.toasts.length === 1 && h.toasts[0].msg.indexOf('logged out and joined as guest') >= 0 && h.xhrs.length === 1 && h.xhrs[0].key === 'v4/findServer';
+        const a = mk();
+        a.fbRefresh();
+        const b = mk();
+        b.advance(14000);
+        const waiting = b.xhrs.length === 0 && b.toasts.length === 0;
+        b.advance(1500);
+        b.fbRefresh('too-late-fb');
+        check('AUTH-REALM11: the refresh fails -> one quiet logout, one toast, one guest reconnect; an SDK that never answers -> the same after 15 s (a late answer changes nothing)',
+            guestNow(a) && waiting && guestNow(b) && b.m.accessToken === null, JSON.stringify({ a: a.toasts, b: b.toasts, bx: b.xhrs.length, bt: b.m.accessToken }));
+        const u = createMasterHarness();
+        u.m.region = 'EU-London'; u.m.context = 'facebook'; u.m.accessToken = 'p1-fb'; u.s.loggedIn = true;
+        u.s._lmLastDisconnect = { reason: 11, time: u.now(), ws: 'wss://unit.agar.io', socket: { id: 'unit' }, connectSeq: 7 };
+        u.m.onDisconnect({ ws: 'wss://main.agar.io', socket: { id: 'main' }, connectSeq: 3 });
+        check('AUTH-REALM11: a reason 11 recorded for another socket (a unit\'s) does not refresh or log out P1',
+            u.fbGetLoginCalls.length === 0 && u.m.accessToken === 'p1-fb' && u.m.context === 'facebook' && u.s.loggedIn === true &&
+            !u.toasts.some((t) => t.msg.indexOf('joined as guest') >= 0), JSON.stringify({ refreshes: u.fbGetLoginCalls.length, tok: u.m.accessToken, toasts: u.toasts }));
+    }
+
+    /* 6d. AUTH-REALM11 through the page's real logout: agar-auth.js wraps window.logout (account reset,
+     * its own guest reconnect, its "unexpected logout" retry chain). The realm logout goes through it as
+     * an intended one although an auto-login retry runs, keeps the caller's _lmQuietLogout (one toast:
+     * the realm one, no "Logged out!") and makes no reconnect of its own: master's guest findServer is
+     * the only one. */
+    {
+        const authJs = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+        const piece = (from: string) => { const a = authJs.indexOf(from), b = authJs.indexOf('\n    };', a); if (a < 0 || b < 0) throw new Error('agar-auth.js: ' + from + ' not found'); return authJs.slice(a, b + '\n    };'.length); };
+        const wrapSrc = piece('    window._lmHasLoginSession = function') + '\n' + piece('    var _origLogout = window.logout;');
+        const h = createMasterHarness();
+        h.m.region = 'EU-London'; h.m.gameMode = ':ffa'; h.m.context = 'facebook'; h.m.accessToken = 'refused-fb'; h.s.loggedIn = true;
+        const doc = { getElementById: () => null, dispatchEvent() { } };
+        h.s._lwResetAuthState = () => { };
+        vm.runInNewContext(wrapSrc, { window: h.s, document: doc, localStorage: h.s.localStorage, legendmod: h.s.legendmod, console: h.s.console,
+            toastr: h.s.toastr, setTimeout: h.s.setTimeout, MAX_LOGIN_RETRIES: 3, _lmG1tag: () => '', CustomEvent: function CustomEvent() { } });
+        const dc = () => { h.advance(600); h.s._lmLastDisconnect = { reason: 11, time: h.now() }; h.m.onDisconnect(); };
+        dc();
+        h.fbRefresh('fresh-fb');
+        h.xhrs[0].okCb({ endpoints: { https: 'arena-w1.agar.io:443' } });
+        h.m.onConnect();
+        const connects0 = h.coreConnects.length;
+        h.s._lwAuthRetrying = true;
+        dc();
+        check('AUTH-REALM11: through agar-auth\'s logout wrapper: an intended logout during an auto-login retry, one toast (no "Logged out!"), master\'s one guest findServer and no reconnect of the wrapper',
+            h.m.accessToken === null && h.m.context === '' && !h.s.loggedIn && h.s._lwAuthRetrying === false &&
+            h.toasts.length === 1 && h.toasts[0].msg.indexOf('joined as guest') >= 0 &&
+            h.xhrs.length === 2 && h.coreConnects.length === connects0 && h.s._isUserManualLogout === false && h.s._lmQuietLogout === false,
+            JSON.stringify({ tok: h.m.accessToken, ctx: h.m.context, retrying: h.s._lwAuthRetrying, toasts: h.toasts, xhrs: h.xhrs.length, connects: h.coreConnects.slice(connects0) }));
     }
 
     /* 7. Direct join regression: logout() + reconnect(true) returns to current direct arena instead of stale serverIP */
@@ -1404,6 +1503,8 @@ pending.push((async () => {
         h.m.accessToken = 'valid-fb';
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
+        /* AUTH-REALM11: the refused token is refreshed first; the recovery server comes with the fresh one */
+        h.fbRefresh('fresh-fb');
         h.xhrs[0].errCb();
         h.advance(1500);
         h.xhrs[1].errCb();
@@ -1425,6 +1526,7 @@ pending.push((async () => {
         h.m.context = 'facebook';
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
+        h.fbRefresh('fresh-fb');   /* AUTH-REALM11: the watchdog arms with the reconnect that follows the refresh */
         h.advance(30000);
         const notYet = h.m._lmFindGaveUp !== true && h.toasts.filter((t) => t.kind === 'error').length === 0;
         h.advance(15000);
@@ -1659,6 +1761,7 @@ pending.push((async () => {
         /* 18a: Account socket stays open 6s with loginConfirmed=false (even with world updates): recovery budget stays armed */
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
+        h.fbRefresh('fresh-fb');   /* AUTH-REALM11: refreshed token, then the one reconnect */
         h.xhrs[0].okCb({ endpoints: { https: 'arena-r01-auth.agar.io:443' } });
         (h.s.legendmod.onOpen as () => void)();
         h.m.onConnect();
@@ -1669,8 +1772,9 @@ pending.push((async () => {
             h.s.legendmod._reconnAttempts === 0 && h.m._lmRealmTries === 1 && h.m._lmRealmTimer !== null);
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
-        check('AUTH-R01 (account): delayed reason-11 after 6s stops without a second findServer',
-            h.xhrs.length === 1 && h.m._lmFindGaveUp === true && h.toasts.length === 1);
+        check('AUTH-R01 (account): delayed reason-11 after 6s continues the episode: no 2nd refresh, the quiet logout and one guest findServer (AUTH-REALM11)',
+            h.xhrs.length === 2 && h.fbGetLoginCalls.length === 1 && h.m.accessToken === null && h.toasts.length === 1 &&
+            h.toasts[0].msg.indexOf('logged out and joined as guest') >= 0, JSON.stringify({ xhrs: h.xhrs.length, toasts: h.toasts }));
 
         /* 18b: Guest socket stays open 6s with NO world update (_lmLastWorldUpdate=0): recovery budget stays armed */
         h.m.setRegion('US-Atlanta', false);
@@ -1678,6 +1782,7 @@ pending.push((async () => {
         h.m.accessToken = null;
         h.s.loggedIn = false;
         h.toasts.length = 0;
+        h.advance(600);   /* findServer runs at most every 500 ms: the guest one of 18a just ran */
         const gx0 = h.xhrs.length;
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
@@ -1736,15 +1841,17 @@ pending.push((async () => {
         hAuth.m.onDisconnect({ ws: hAuth.s.legendmod.ws, socket: hAuth.s.legendmod.socket, connectSeq: 1 });
         check('AUTH-R02 (auth): 1st packet-20 reason 11 during active recovery produces 0 premature error toasts',
             hAuth.toasts.length === 0 && hAuth.m._lmRealmTries === 1);
+        hAuth.fbRefresh('fresh-fb');   /* AUTH-REALM11: refreshed token, then the one reconnect */
         hAuth.xhrs[0].okCb({ endpoints: { https: 'arena-r02-auth.agar.io:443' } });
         hAuth.m.onConnect();
+        hAuth.advance(600);
         pdAuth.handle20({ uncompressedData: { disconnectField: { reason: 11 } } });
         hAuth.m.onDisconnect({ ws: hAuth.s.legendmod.ws, socket: hAuth.s.legendmod.socket, connectSeq: 1 });
-        check('AUTH-R02 (auth): 1st + 2nd packet-20 episode emits exactly 1 combined realmAuth + actionable toast',
+        check('AUTH-R02 (auth): 1st + 2nd packet-20 episode emits exactly 1 toast: realm refusal, logged out, joined as guest, log in again (AUTH-REALM11)',
             hAuth.toasts.length === 1 &&
             hAuth.toasts[0].msg.indexOf('Not authorized by realm') >= 0 &&
-            hAuth.toasts[0].msg.indexOf('Press Play') >= 0 &&
-            hAuth.m._lmFindGaveUp === true,
+            hAuth.toasts[0].msg.indexOf('Log in again') >= 0 &&
+            hAuth.m._lmFindGaveUp !== true && hAuth.xhrs.length === 2,
             JSON.stringify(hAuth.toasts));
 
         /* 19b: Guest: 1st packet-20 + onDisconnect + 2nd packet-20 + onDisconnect -> 1 actionable toast retaining realmAuth */

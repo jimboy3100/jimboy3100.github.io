@@ -734,14 +734,17 @@
     self.updateStorage = function() {
         self.localStorage.setItem("storeObjectInfo", JSON.stringify(options));
     };
-    self.logout = function() {
+    self.logout = function(logoutOpts?: LmLogoutOptions) {
         /* Don't nuke login state during game server reconnect —
          * reconnect() can trigger FB.getLoginStatus which calls logout
          * when FB cookies expire, killing the Google session too.
          * AUTH-04 fix: a manual logout (window._isUserManualLogout) must
          * always go through, even while reconnecting. Only block the
-         * spurious logouts triggered by FB/Google SDK callbacks. */
-        if (!window._isUserManualLogout && (window._lwReconnecting || window._lwAuthRetrying)) {
+         * spurious logouts triggered by FB/Google SDK callbacks.
+         * AUTH-REALM11: so must a logout its caller asked for (lmIntended: master,
+         * after the realm refused the account). */
+        var askedQuiet = !!logoutOpts && logoutOpts.lmQuiet === true;   /* lmQuiet: the caller shows its own toast */
+        if (!window._isUserManualLogout && !(logoutOpts && logoutOpts.lmIntended === true) && (window._lwReconnecting || window._lwAuthRetrying)) {
             console.log("[Master] logout() blocked — reconnecting");
             return;
         }
@@ -779,7 +782,7 @@
         $("#login-google").attr("class", "menu-bar-button");
         /* No toast when nothing was logged in (server switch cleanup), and one toast
          * for a burst of logout() calls. */
-        if (!window._lmQuietLogout && !(Date.now() - (self._lmLogoutToastAt || 0) < 3000)) {
+        if (!window._lmQuietLogout && !askedQuiet && !(Date.now() - (self._lmLogoutToastAt || 0) < 3000)) {
             self._lmLogoutToastAt = Date.now();
             toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedOut", "Logged out!"));
         }

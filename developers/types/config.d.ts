@@ -442,6 +442,8 @@ interface LmMaster {
     _lmRealmTries: number;
     _lmRealmToasted: boolean;
     _lmRealmTimer: number | null;
+    /** AUTH-REALM11 realm refusal of a login: 0 none, 1 token refreshed (one reconnect with it), 2 logged out (guest) */
+    _lmRealmAuthStep: number;
     regionNames: Record<string, string>;
     context: string | null;
     accessToken: string | null;
@@ -502,6 +504,10 @@ interface LmMaster {
     _lmResetRealmRecovery(clearGiveUp?: boolean): void;
     _lmSupersede(url?: string): void;
     _lmShowRealmStopToast(hasAuth?: boolean): void;
+    _lmRealmStop(): void;
+    _lmRealmRecover(): void;
+    _lmRealmRefresh(): void;
+    _lmRealmGuest(): void;
     onConnect(): void;
     onDisconnect(info?: LmMasterDisconnectContext | null): void;
     recaptchaRequested(): void;
@@ -934,10 +940,15 @@ interface LmUserBots {
 /* agar-actions.js window.bots: the bots' settings (gui-context-chat.js fills nameLM and amount from
  * localStorage and the Bots tab; ai: the bots play by themselves, _lmBotsAiToggle) */
 interface LmBotsSettings { nameLM: string; amount: number; ai: boolean; remoteIP: string; }
+/* AUTH-REALM11: what a caller of window.logout asks for (master's logout after a realm refusal).
+ * lmIntended: handled as the player's Logout button (_isUserManualLogout): not blocked by a reconnect or
+ * an auto-login retry, not taken for an unexpected logout; lmQuiet: no "Logged out!" toast (the caller
+ * shows its own). Any other argument (a click event) asks for neither. */
+interface LmLogoutOptions { lmIntended?: boolean; lmQuiet?: boolean; }
 /* agar-auth.js window.logout: master-oauth.js's logout, which agar-auth.js wraps; the wrapper passes
  * its own arguments on (apply(this, arguments)) */
 interface LmLogout {
-    (): void;
+    (options?: LmLogoutOptions): void;
     apply(receiver: unknown, args: IArguments): void;
 }
 /* agar-identity.js window.LMSkinStorage: the IndexedDB skin and audio cache (LegendModSkinCache;

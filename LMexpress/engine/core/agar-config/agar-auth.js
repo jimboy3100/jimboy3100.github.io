@@ -941,7 +941,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     };
     /* Reset ALL login state on logout so provider switching works */
     var _origLogout = window.logout;
-    window.logout = function () {
+    window.logout = function (logoutOpts) {
         /* who keeps logging out (the 'Logged out!' toast comes from here): the stack is
          * printed on every call with localStorage.lmDebugLogout = '1', otherwise once
          * when logout() runs more than 2 times within 10 s */
@@ -963,8 +963,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 console.warn('[LM LOGOUT] logout() called' + (_lmLoBurst ? ' (' + _lmLoTimes.length + ' times in 10 s)' : ''), { manual: !!window._isUserManualLogout, privateSwitch: !!window._isChangingToPrivateServer, reconnecting: !!window._lwReconnecting, authRetrying: !!window._lwAuthRetrying, server: window.legendmod && window.legendmod.ws }, new Error('logout caller').stack);
         }
         catch (e) { }
-        var intendedLogout = !!(window._isUserManualLogout ||
-            window._isChangingToPrivateServer);
+        /* lmIntended (AUTH-REALM11, master after a realm refusal): as the Logout button, flags left alone */
+        var intendedLogout = !!(window._isUserManualLogout || window._isChangingToPrivateServer || (logoutOpts && logoutOpts.lmIntended === true));
         var _lmHadSession = window._lmHasLoginSession();
         /* Nothing logged in: an unexpected logout() (official client, SDK callback, a
          * repeating disconnect) started an auto-login retry chain that ended in a
@@ -973,8 +973,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             console.log('[LW AUTH] logout() ignored, nothing is logged in');
             return;
         }
-        /* A server switch still clears the cached account data, without a toast. */
-        var _lmQuietLogout = intendedLogout && !_lmHadSession && !window._isUserManualLogout;
+        /* A server switch (or lmQuiet: the caller shows its own toast) clears the account data without one. */
+        var _lmQuietLogout = (!!logoutOpts && logoutOpts.lmQuiet === true) || (intendedLogout && !_lmHadSession && !window._isUserManualLogout);
         if (!intendedLogout && (window._lwReconnecting || window._lwAuthRetrying)) {
             console.log('[LW AUTH] Duplicate unexpected logout ignored while reconnecting');
             return;
