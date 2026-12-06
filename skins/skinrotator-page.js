@@ -25,6 +25,18 @@
         return typeof value === 'object' && value !== null ? value : null;
     }
     function parseJson(text) { return JSON.parse(text); }
+    function isVerId(f) { return typeof f === 'function'; }
+    function isMergeVersions(f) { return typeof f === 'function'; }
+    function isVersionLists(f) { return typeof f === 'function'; }
+    function agarVersions() {
+        const server = runtime.LM && runtime.LM.server;
+        const verId = server && server.verId, merge = server && server.mergeVersions, lists = server && server.requestVersionLists;
+        if (!isVerId(verId) || !isMergeVersions(merge) || !isVersionLists(lists)) {
+            throw Error('Skin Rotator: LMexpress/modules/server/agar-versions.js is not loaded');
+        }
+        return { verId: verId, mergeVersions: merge, requestVersionLists: lists };
+    }
+    const shared = agarVersions();
     var loading = image('preview').src;
     var cookies = document.cookie.split(";");
     for (var i = 0; i < cookies.length; i++) {
@@ -50,87 +62,43 @@
     var nbPage = 0;
     var sc = "", ec = "";
     var xmlhttp = new XMLHttpRequest();
-    var xhttp = new XMLHttpRequest();
     var nc = 6;
     var _verServer = null;
     var _verRepo = [];
     var _verPending = 2, _verMerged = false;
     // Keep the baseline XHR/version merge semantics; lifecycle changes are
     // listed separately in the issue, not bundled silently into migration.
-    function getSNEZ(server, username, password) {
-        xhttp.open("GET", server, true);
-        xhttp.onerror = function () {
-            console.log("** An error occurred during the transaction");
-        };
-        xhttp.setRequestHeader("username", username);
-        xhttp.setRequestHeader("password", password);
-        xhttp.send();
-        xhttp.onreadystatechange = function () {
-            if (xhttp.readyState === XMLHttpRequest.DONE) {
-                try {
-                    if (xhttp.status === 200 && xhttp.response) {
-                        var parsed = record(parseJson(String(xhttp.response)));
-                        if (parsed)
-                            _verServer = parsed;
-                    }
-                }
-                catch (e) { }
-                _verMerge();
-            }
-        };
-    }
     /*
      * Version list = shared LMConfigVersion record on api.legendmod.ml
-     * + agario/live/versions.json in this repo, sorted, newest last.
+     * + agario/live/versions.json in this repo, sorted, newest last (agar-versions.js).
      */
-    function _verId(v) {
-        var m = /^v(\d+)\/(\d+)\/$/.exec(String(v || ''));
-        return m ? Number(m[1]) * 1e7 + Number(m[2]) : -1;
-    }
     function _verMerge(force) {
         if (!force && --_verPending > 0)
             return;
         if (_verMerged)
             return;
         _verMerged = true;
-        var seen = new Set(), versions = [];
-        var add = function (v) {
-            if (typeof v === 'string' && _verId(v) >= 0 && !seen.has(v)) {
-                seen.add(v);
-                versions.push(v);
-            }
-        };
-        const server = _verServer;
+        const server = _verServer, serverList = [];
         if (server)
-            Object.keys(server).forEach(function (k) { add(server[k]); });
-        _verRepo.forEach(add);
-        versions.sort(function (a, c) { return _verId(a) - _verId(c); });
+            Object.keys(server).forEach(function (k) { serverList.push(server[k]); });
         const dests = {};
-        versions.forEach(function (v, i) { dests[i] = v; });
+        shared.mergeVersions([serverList, _verRepo]).forEach(function (v, i) { dests[i] = v; });
         runtime.agarversionDestinations = dests;
         AgarVersionDestinations2();
     }
     function AgarVersionDestinations() {
         runtime.agarversionDestinations = {};
-        getSNEZ("https://api.legendmod.ml/lm-settings", "LMConfigVersion", "LMConfigVersionPass");
-        try {
-            var vx = new XMLHttpRequest();
-            vx.open("GET", "agario/live/versions.json", true);
-            vx.onload = function () {
-                try {
-                    var list = parseJson(vx.responseText);
-                    if (Array.isArray(list))
-                        _verRepo = list;
-                }
-                catch (e) { }
-                _verMerge();
-            };
-            vx.onerror = function () { _verMerge(); };
-            vx.send();
-        }
-        catch (e) {
+        shared.requestVersionLists("agario/live/versions.json", function (stored, status) {
+            if (stored)
+                _verServer = stored;
             _verMerge();
-        }
+            if (status === 0)
+                console.log("** An error occurred during the transaction");
+        }, function (list) {
+            if (list)
+                _verRepo = list;
+            _verMerge();
+        });
     }
     function AgarVersionDestinations2(custom) {
         const dests = runtime.agarversionDestinations;
@@ -500,7 +468,6 @@ var init = setInterval(function() {
     // Review external consumers of historical implicit globals before merging.
     runtime.AgarVersionDestinations = AgarVersionDestinations;
     runtime.AgarVersionDestinations2 = AgarVersionDestinations2;
-    runtime.getSNEZ = getSNEZ;
     runtime.startProject = startProject;
     runtime.changeFunction = changeFunction;
     runtime.populateLibConfig = populateLibConfig;
@@ -513,7 +480,7 @@ var init = setInterval(function() {
     runtime.imgLoadedEvent = imgLoadedEvent;
     runtime.lmSkinName = lmSkinName;
     runtime.isObject = isObject;
-    runtime._verId = _verId;
+    runtime._verId = shared.verId;
     runtime._verMerge = _verMerge;
     // Original version requests start once during inline execution.
     AgarVersionDestinations();

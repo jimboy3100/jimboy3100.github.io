@@ -84,7 +84,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (214 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 309 files scanned, 2041 globals defined, 1012 load-time needs): 1230 load-time edges
+From `node developers/tests/loadorder.js --report` (214 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 309 files scanned, 2041 globals defined, 1014 load-time needs): 1230 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |

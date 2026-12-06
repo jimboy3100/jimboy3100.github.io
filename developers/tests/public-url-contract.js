@@ -2421,16 +2421,17 @@ function rotatorEnv(sources, opts = {}) {
     };
 }
 function compareRotator(label, opts, steps) {
-    // lm-public-utilities.js (deferred on the page) adds keyboard activation of the catalogue tiles
-    const run = (main, year) => {
-        const e = rotatorEnv([main, year, readRepo('lib/lm-public-utilities.js')], opts);
+    // lm-public-utilities.js (deferred on the page) adds keyboard activation of the catalogue tiles; the page
+    // now loads snez-api.js and agar-versions.js (the version lists) before its controller
+    const run = (shared, main, year) => {
+        const e = rotatorEnv([...shared, main, year, readRepo('lib/lm-public-utilities.js')], opts);
         e.mark();
         steps(e);
         e.mark();
         return e;
     };
-    const old = run(rotatorPinned.scripts.main, rotatorPinned.scripts.year);
-    const fresh = run(readRepo('skins/skinrotator-page.js'), readRepo('skins/skinrotator-year.js'));
+    const old = run([], rotatorPinned.scripts.main, rotatorPinned.scripts.year);
+    const fresh = run([readRepo('LMexpress/modules/server/snez-api.js'), readRepo('LMexpress/modules/server/agar-versions.js')], readRepo('skins/skinrotator-page.js'), readRepo('skins/skinrotator-year.js'));
     assert.equal(fresh.marks.length, old.marks.length, label);
     fresh.marks.forEach((m, i) => assert.deepEqual(m, old.marks[i], label + ' step ' + i));
     return [old, fresh];

@@ -13,7 +13,6 @@
         test?: string;
         AgarVersionDestinations?: () => void;
         AgarVersionDestinations2?: (custom?: number | null) => void;
-        getSNEZ?: (server: string, username: string, password: string) => void;
         startProject?: () => void;
         changeFunction?: () => void;
         populateLibConfig?: () => void;
@@ -49,6 +48,27 @@
         return typeof value === 'object' && value !== null ? value as RemoteRecord : null;
     }
     function parseJson(text: string): unknown { return JSON.parse(text) as unknown; }
+    /* The version list helpers of LMexpress/modules/server/agar-versions.js (LM.server; its requests go
+     * through snez-api.js's getSNEZ), both loaded by the page before this script */
+    type VersionLists = (repoUrl: string, onServer: (record: RemoteRecord | null, status: number) => void,
+        onRepo: (list: unknown[] | null) => void) => void;
+    interface AgarVersions {
+        verId: (v: unknown) => number;
+        mergeVersions: (lists: readonly (readonly unknown[])[]) => string[];
+        requestVersionLists: VersionLists;
+    }
+    function isVerId(f: unknown): f is AgarVersions['verId'] { return typeof f === 'function'; }
+    function isMergeVersions(f: unknown): f is AgarVersions['mergeVersions'] { return typeof f === 'function'; }
+    function isVersionLists(f: unknown): f is VersionLists { return typeof f === 'function'; }
+    function agarVersions(): AgarVersions {
+        const server = runtime.LM && runtime.LM.server;
+        const verId = server && server.verId, merge = server && server.mergeVersions, lists = server && server.requestVersionLists;
+        if (!isVerId(verId) || !isMergeVersions(merge) || !isVersionLists(lists)) {
+            throw Error('Skin Rotator: LMexpress/modules/server/agar-versions.js is not loaded');
+        }
+        return { verId: verId, mergeVersions: merge, requestVersionLists: lists };
+    }
+    const shared = agarVersions();
     var loading = image('preview').src;
     var cookies = document.cookie.split(";");
     for (var i = 0; i < cookies.length; i++) {
@@ -74,7 +94,6 @@
     var nbPage = 0;
     var sc = "", ec = "";
     var xmlhttp = new XMLHttpRequest();
-    var xhttp = new XMLHttpRequest();
     var nc = 6;
     var _verServer: RemoteRecord | null = null;
     var _verRepo: unknown[] = [];
@@ -83,69 +102,32 @@
     // Keep the baseline XHR/version merge semantics; lifecycle changes are
     // listed separately in the issue, not bundled silently into migration.
 
-function getSNEZ(server: string, username: string, password: string): void {
-    xhttp.open("GET", server, true);
-	xhttp.onerror = function () {
-		console.log("** An error occurred during the transaction");
-	};		
-    xhttp.setRequestHeader("username", username);
-    xhttp.setRequestHeader("password", password);
-    xhttp.send();
-xhttp.onreadystatechange = function () {
-  if(xhttp.readyState === XMLHttpRequest.DONE) {
-    try {
-      if (xhttp.status === 200 && xhttp.response) {
-        var parsed = record(parseJson(String(xhttp.response)));
-        if (parsed) _verServer = parsed;
-      }
-    } catch (e) { }
-    _verMerge();
-  }
-};	
-	
-}
 /*
  * Version list = shared LMConfigVersion record on api.legendmod.ml
- * + agario/live/versions.json in this repo, sorted, newest last.
+ * + agario/live/versions.json in this repo, sorted, newest last (agar-versions.js).
  */
-function _verId(v: unknown): number {
-    var m = /^v(\d+)\/(\d+)\/$/.exec(String(v || ''));
-    return m ? Number(m[1]) * 1e7 + Number(m[2]) : -1;
-}
 function _verMerge(force?: boolean): void {
     if (!force && --_verPending > 0) return;
     if (_verMerged) return;
     _verMerged = true;
-    var seen = new Set<string>(), versions: string[] = [];
-    var add = function (v: unknown): void {
-        if (typeof v === 'string' && _verId(v) >= 0 && !seen.has(v)) { seen.add(v); versions.push(v); }
-    };
-    const server = _verServer;
-    if (server) Object.keys(server).forEach(function (k) { add(server[k]); });
-    _verRepo.forEach(add);
-    versions.sort(function (a, c) { return _verId(a) - _verId(c); });
+    const server = _verServer, serverList: unknown[] = [];
+    if (server) Object.keys(server).forEach(function (k) { serverList.push(server[k]); });
     const dests: VersionMap = {};
-    versions.forEach(function (v, i) { dests[i] = v; });
+    shared.mergeVersions([serverList, _verRepo]).forEach(function (v, i) { dests[i] = v; });
     runtime.agarversionDestinations = dests;
     AgarVersionDestinations2();
 }
 function AgarVersionDestinations() {
 
     runtime.agarversionDestinations = {};
-    getSNEZ("https://api.legendmod.ml/lm-settings", "LMConfigVersion", "LMConfigVersionPass");
-    try {
-        var vx = new XMLHttpRequest();
-        vx.open("GET", "agario/live/versions.json", true);
-        vx.onload = function () {
-            try {
-                var list = parseJson(vx.responseText);
-                if (Array.isArray(list)) _verRepo = list;
-            } catch (e) { }
-            _verMerge();
-        };
-        vx.onerror = function () { _verMerge(); };
-        vx.send();
-    } catch (e) { _verMerge(); }
+    shared.requestVersionLists("agario/live/versions.json", function (stored, status) {
+        if (stored) _verServer = stored;
+        _verMerge();
+        if (status === 0) console.log("** An error occurred during the transaction");
+    }, function (list) {
+        if (list) _verRepo = list;
+        _verMerge();
+    });
 }
 
 function AgarVersionDestinations2(custom?: number | null): void {
@@ -508,7 +490,6 @@ image(i).src= 'https://www.legendmod.ml/LMexpress/skins/vanilla/iconImageNotFoun
     // Review external consumers of historical implicit globals before merging.
     runtime.AgarVersionDestinations = AgarVersionDestinations;
     runtime.AgarVersionDestinations2 = AgarVersionDestinations2;
-    runtime.getSNEZ = getSNEZ;
     runtime.startProject = startProject;
     runtime.changeFunction = changeFunction;
     runtime.populateLibConfig = populateLibConfig;
@@ -521,7 +502,7 @@ image(i).src= 'https://www.legendmod.ml/LMexpress/skins/vanilla/iconImageNotFoun
     runtime.imgLoadedEvent = imgLoadedEvent;
     runtime.lmSkinName = lmSkinName;
     runtime.isObject = isObject;
-    runtime._verId = _verId;
+    runtime._verId = shared.verId;
     runtime._verMerge = _verMerge;
 
     // Original version requests start once during inline execution.

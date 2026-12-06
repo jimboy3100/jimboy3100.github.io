@@ -26,6 +26,62 @@
         var m = /^v(\d+)\/(\d+)\/$/.exec(String(v || ''));
         return m ? Number(m[1]) * 1e7 + Number(m[2]) : -1;
     }
+    /* the version strings ("v<major>/<build>/") of the lists, each once, oldest first */
+    function mergeVersions(lists) {
+        var /** @type {Record<string, boolean>} */ seen = {}, /** @type {string[]} */ versions = [];
+        lists.forEach(function (list) {
+            list.forEach(function (v) {
+                if (typeof v === 'string' && _lmVerId(v) >= 0 && !seen[v]) {
+                    seen[v] = true;
+                    versions.push(v);
+                }
+            });
+        });
+        versions.sort(function (a, c) { return _lmVerId(a) - _lmVerId(c); });
+        return versions;
+    }
+    /* The two version lists, each answered on its own: onServer gets the stored LMConfigVersion record of
+     * api.legendmod.ml (null when missing or unreadable) and the answer's status (0: no answer), onRepo the
+     * versions.json array at repoUrl (null when missing or unreadable). Also used by the Skin Rotator page. */
+    function requestVersionLists(repoUrl, onServer, onRepo) {
+        try {
+            getSNEZ("https://api.legendmod.ml/lm-settings", "LMConfigVersion", "LMConfigVersionPass", function (xhttp) {
+                var status = 0, /** @type {Record<string, unknown> | null} */ record = null;
+                try {
+                    status = xhttp ? xhttp.status : 0;
+                    if (xhttp && xhttp.status === 200 && xhttp.response) {
+                        var parsed = JSON.parse(xhttp.response);
+                        if (typeof parsed === 'object' && parsed !== null)
+                            record = parsed;
+                    }
+                }
+                catch (e) { }
+                onServer(record, status);
+            });
+        }
+        catch (e) {
+            onServer(null, 0);
+        }
+        try {
+            var _lmVerXhr = new XMLHttpRequest();
+            _lmVerXhr.open("GET", repoUrl, true);
+            _lmVerXhr.onload = function () {
+                var /** @type {unknown[] | null} */ repo = null;
+                try {
+                    var list = JSON.parse(_lmVerXhr.responseText);
+                    if (Array.isArray(list))
+                        repo = list;
+                }
+                catch (e) { }
+                onRepo(repo);
+            };
+            _lmVerXhr.onerror = function () { onRepo(null); };
+            _lmVerXhr.send();
+        }
+        catch (e) {
+            onRepo(null);
+        }
+    }
     function AgarVersionDestinations() {
         window.agarversionDestinationFound = false;
         window.agarversionDestinations = { 0: window.agarversion };
@@ -40,21 +96,11 @@
             if (--_lmVerPending > 0)
                 return;
             try {
-                var /** @type {Record<string, boolean>} */ seen = {}, /** @type {string[]} */ versions = [];
-                var add = /** @param {unknown} v */ function (v) {
-                    if (typeof v === 'string' && _lmVerId(v) >= 0 && !seen[v]) {
-                        seen[v] = true;
-                        versions.push(v);
-                    }
-                };
                 /** @type {unknown[]} */
                 var serverList = [];
                 if (_lmVerServer)
                     Object.keys(_lmVerServer).forEach(function (k) { serverList.push(/** @type {Record<string, unknown>} */ (_lmVerServer)[k]); }); /* checked just before */
-                serverList.forEach(add);
-                _lmVerRepo.forEach(add);
-                add(window.agarversion);
-                versions.sort(function (a, c) { return _lmVerId(a) - _lmVerId(c); });
+                var versions = mergeVersions([serverList, _lmVerRepo, [window.agarversion]]);
                 window.agarversionDestinations = {};
                 versions.forEach(function (value, index) {
                     window.agarversionDestinations[index] = value;
@@ -67,41 +113,16 @@
             }
             catch (e) { }
         }
-        try {
-            getSNEZ("https://api.legendmod.ml/lm-settings", "LMConfigVersion", "LMConfigVersionPass", function (xhttp) {
-                try {
-                    _lmVerServerStatus = xhttp ? xhttp.status : 0;
-                    if (xhttp && xhttp.status === 200 && xhttp.response) {
-                        var parsed = JSON.parse(xhttp.response);
-                        if (typeof parsed === 'object' && parsed !== null)
-                            _lmVerServer = parsed;
-                    }
-                }
-                catch (e) { }
-                _lmVerMerge();
-            });
-        }
-        catch (e) {
+        requestVersionLists("https://www.legendmod.ml/agario/live/versions.json", function (record, status) {
+            _lmVerServerStatus = status;
+            if (record)
+                _lmVerServer = record;
             _lmVerMerge();
-        }
-        try {
-            var _lmVerXhr = new XMLHttpRequest();
-            _lmVerXhr.open("GET", "https://www.legendmod.ml/agario/live/versions.json", true);
-            _lmVerXhr.onload = function () {
-                try {
-                    var list = JSON.parse(_lmVerXhr.responseText);
-                    if (Array.isArray(list))
-                        _lmVerRepo = list;
-                }
-                catch (e) { }
-                _lmVerMerge();
-            };
-            _lmVerXhr.onerror = function () { _lmVerMerge(); };
-            _lmVerXhr.send();
-        }
-        catch (e) {
+        }, function (list) {
+            if (list)
+                _lmVerRepo = list;
             _lmVerMerge();
-        }
+        });
         window._lmAddAgarVersion = /** @param {string} version */ function (version) {
             if (_lmVerPending > 0 || _lmVerId(version) < 0)
                 return;
@@ -123,6 +144,8 @@
     /* ---- Register on namespace ---- */
     LM.server.AgarVersionDestinations = AgarVersionDestinations;
     LM.server.verId = _lmVerId;
+    LM.server.mergeVersions = mergeVersions;
+    LM.server.requestVersionLists = requestVersionLists;
     /* Backward-compat window globals */
     if (typeof window.AgarVersionDestinations === 'undefined') {
         window.AgarVersionDestinations = AgarVersionDestinations;

@@ -216,6 +216,11 @@ interface LmServer {
     /* server/agar-versions.js: the agar.io version destinations; verId: 'v<major>/<minor>/' as a sortable number, -1 if not one */
     AgarVersionDestinations?: () => void;
     verId?: (v: unknown) => number;
+    /* the server's and the repository's version lists merged (verId order, no duplicates, no non-versions);
+     * requestVersionLists fetches both (the Skin Rotator page uses these two as well) */
+    mergeVersions?: (lists: readonly (readonly unknown[])[]) => string[];
+    requestVersionLists?: (repoUrl: string, onServer: (record: Record<string, unknown> | null, status: number) => void,
+        onRepo: (list: unknown[] | null) => void) => void;
     /* server/auto-join.js: the launch link joins (sip=, player=, room=, replay=, autoplayer=), room share
      * links and the server region / mode lookup */
     roomShareFor?: () => string;
