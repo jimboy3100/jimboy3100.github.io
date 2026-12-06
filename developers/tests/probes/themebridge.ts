@@ -21,7 +21,7 @@
   let f: HTMLIFrameElement | null = null;
   try {
     defaultSettings.menuBg = 'https://www.legendmod.ml/LMexpress/assets/icons/smallbannerlegendclan.png?token=SECRET9&w=32';
-    need('query token not exported', window.lmThemeData!().bg === 'https://www.legendmod.ml/LMexpress/assets/icons/smallbannerlegendclan.png?w=32');
+    need('query token not exported', window.lmThemeData().bg === 'https://www.legendmod.ml/LMexpress/assets/icons/smallbannerlegendclan.png?w=32');
     defaultSettings.menuBg = bg0;
     f = document.createElement('iframe');
     f.src = 'https://www.legendmod.ml/faq.html';
