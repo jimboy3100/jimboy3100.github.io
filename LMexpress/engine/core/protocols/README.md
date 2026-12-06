@@ -54,13 +54,16 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
 
 ## Invariants
 
-- Family separation. One adapter per family; a family's handshake, keepalive and message reading live in
-  its own file and nowhere else. `lmProtocolAdapterFor(conn)` decides from the connection's own
+- Family separation. One adapter per family; a family's handshake and message step are in its own file,
+  and its `onClose` stops every keepalive the family has, also those started elsewhere on the connection
+  (the Garix ping `LM._startGarixPing` in `../world/ws-close.js`, also restarted from DualInfo 161; the
+  delt.io and Imsolo / Agar2 0xFE heartbeats of `LM._finishConnect`). `lmProtocolAdapterFor(conn)` decides from the connection's own
   `serverType` and `connectionIntegrity` at every call: Sigmally, Senpa, Garix by `serverType`, else
   `agario` with integrity and `legacy` without. Both are set in `../world/ws-client.js` (`serverType` by
   `connect()` from the host name, `connectionIntegrity` by `_finishConnect`), not here. Families share
   only code that is the same: `lmProtocolStreamMessage`, `lmWalkWorldLayout` and `lmOpcodeReaders`. A new family adds an adapter and,
-  for opcode 16, a layout in `LM._lmWuLay`, never a second walker or a branch in another family's file. No
+  for opcode 16, a layout in `LM._lmWuLay`, never a second walker (Senpa's counted records, with
+  `_lmSenpaWorldWalk`, are the one older exception) or a branch in another family's file. No
   Senpa- or Garix-specific features (AGENTS.md); their adapters are kept working as they are.
 - Adapters are stable objects made once at load. They keep no connection, cipher, timer or user state
   (that stays on the connection). Each family file adds itself to `window.lmProtocolAdapters`, so only
@@ -69,7 +72,8 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
 - `_clearKeepalives` calls every family's `onClose` (at each `connect()`, `closeConnection()` and
   `onClose`), whatever the server type is now: `connect()` may already have set the next server's.
 - The readers read bytes only: no connection, world or page state, no translation and no counter.
-  `lmOpcodeReaders` returns what the packet holds or null when it is too short; `lmWalkWorldLayout`
+  `lmOpcodeReaders` returns what the packet holds or null when it is too short (`board53` returns the rows
+  read and where the board was cut, `ghosts69` the count with `ghosts` null); `lmWalkWorldLayout`
   returns -1 when any section, record, string or end marker does not fit, and changes nothing. Callers
   that change state walk first without `onRec` and apply only after the walk passed (world updates are all
   or nothing: [core/world](../world/README.md)).
