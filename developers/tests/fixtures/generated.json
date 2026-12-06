@@ -2177,7 +2177,8 @@
         "knowledge/graph.jsonld",
         "knowledge/graph.ttl",
         "knowledge/graph.rdf",
-        "llms-full.txt"
+        "llms-full.txt",
+        "README.md"
       ],
       "inputs": [
         "developers/tools/changelog-releases.ts",

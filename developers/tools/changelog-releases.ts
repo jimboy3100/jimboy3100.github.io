@@ -6,9 +6,10 @@
  * are the subjects of the commits since the build before it (commits that change only developer
  * files, such as tests, tools and notes, are left out). The project facts (knowledge graph in its
  * three formats, llms-full.txt, the home page's structured data) then give the newest build of the
- * page as Legend Mod's softwareVersion. Run it after a "Version 3.xxx" commit:
- *   node developers/tools/changelog-releases.js          (writes changelog, RSS, pages and sitemap)
- *   node developers/tools/changelog-releases.js --check  (exit 1 when they are not up to date)
+ * page as Legend Mod's softwareVersion, and README.md's version badge gives the same build.
+ * Run it after a "Version 3.xxx" commit:
+ *   node developers/tools/changelog-releases.js [--write]  (writes changelog, RSS, pages, sitemap, facts and badge)
+ *   node developers/tools/changelog-releases.js --check    (exit 1 when they are not up to date)
  * The functions are exported for focused release verification. */
 'use strict';
 import fs = require('fs');
@@ -358,11 +359,30 @@ function updateBuildFacts(repo: string, v: string, day: string): Record<string, 
     return out;
 }
 
-const api = { releases, devOnly, noteOf, notesOf, titleOf, anchors, versionOf, anchorOf, changelogEntries, updateChangelog, updateRss, rfc822, linkReleasePages, releasePages, indexableRelease, updateSitemap, BUILD_FACTS, buildFacts, updateBuildFacts };
+/* README.md's version badge (img.shields.io/badge/version-3.xxx-purple) gives the newest build of
+ * the changelog too: readmeBadge is the badge's build, updateReadmeBadge README.md with the build v.
+ * Both throw unless README.md has exactly one version badge. */
+const README_BADGE = /(https:\/\/img\.shields\.io\/badge\/version-)([^-?"\s]*)(-)/g;
+function readmeBadge(md: string): string {
+    const all = [...md.matchAll(README_BADGE)];
+    if (all.length !== 1) throw new Error('README.md must have exactly one version badge (https://img.shields.io/badge/version-<build>-...), found ' + all.length);
+    return all[0][2];
+}
+function updateReadmeBadge(md: string, v: string): string {
+    readmeBadge(md);
+    return md.replace(README_BADGE, (_all: string, p: string, _old: string, s: string) => p + v + s);
+}
+
+const api = { releases, devOnly, noteOf, notesOf, titleOf, anchors, versionOf, anchorOf, changelogEntries, updateChangelog, updateRss, rfc822, linkReleasePages, releasePages, indexableRelease, updateSitemap, BUILD_FACTS, buildFacts, updateBuildFacts, readmeBadge, updateReadmeBadge };
 Object.assign(module.exports, api);
 
 if (require.main === module) {
-    const check = process.argv.indexOf('--check') >= 0;
+    const args = process.argv.slice(2), check = args.includes('--check');
+    const unknown = args.filter((a) => a !== '--check' && a !== '--write');
+    if (unknown.length || (check && args.includes('--write'))) {
+        console.error('usage: node developers/tools/changelog-releases.js [--write | --check]');
+        process.exit(2);
+    }
     if (git(REPO, ['rev-parse', '--is-shallow-repository']).trim() === 'true') {
         console.error('Release generation requires full Git history (unshallow the checkout first).');
         process.exit(1);
@@ -375,6 +395,9 @@ if (require.main === module) {
     const pages = releasePages(entries, releases(REPO));
     const sitemap = lf(fs.readFileSync(path.join(REPO, 'sitemap.xml'), 'utf8'));
     const facts = newest && newest.v ? updateBuildFacts(REPO, newest.v, newest.date) : {};
+    const readme = fs.readFileSync(path.join(REPO, 'README.md'), 'utf8');
+    const readme2 = newest && newest.v ? updateReadmeBadge(readme, newest.v) : readme;
+    if (readme2 !== readme) facts['README.md'] = readme2;
     const homepageOriginal = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
     const homepage = facts['index.html'] || homepageOriginal;
     const editorialPlan = planEditorial(REPO, entries, lf(homepage), updateSitemap(sitemap, entries));
@@ -394,7 +417,7 @@ if (require.main === module) {
     const changedPages = Object.keys(pages).filter((f) => !fs.existsSync(path.join(REPO, f)) || lf(fs.readFileSync(path.join(REPO, f), 'utf8')) !== pages[f]);
     const stale = [html2 !== html && 'changelog.html', rss2 !== rss && 'rss.xml', sitemap2 !== sitemap && 'sitemap.xml', changedPages.length && changedPages.length + ' release/editorial pages'].concat(Object.keys(facts)).filter((x): x is string => typeof x === 'string' && !!x);
     if (check) {
-        console.log(stale.length ? 'not up to date: ' + stale.join(', ') : 'changelog.html, rss.xml, release/editorial pages, sitemap and project facts are up to date');
+        console.log(stale.length ? 'not up to date: ' + stale.join(', ') : 'changelog.html, rss.xml, release/editorial pages, sitemap, project facts and README badge are up to date');
         process.exit(stale.length ? 1 : 0);
     }
     Object.keys(facts).forEach((f) => fs.writeFileSync(path.join(REPO, f), facts[f]));

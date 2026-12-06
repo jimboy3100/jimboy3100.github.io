@@ -111,3 +111,13 @@ for (let i = 0; i < entries.length; i++) {
     assert.equal(meta.about.softwareVersion, e.v);
 }
 console.log('Release archive checks passed: ' + entries.length + ' entries, ' + locs.length + ' sitemap URLs, canonical links and index directives');
+// README.md's version badge is owned by changelog-releases.js: it gives the newest build of the changelog.
+const { readmeBadge, updateReadmeBadge } = archive;
+const readme = read('README.md');
+assert.equal(readmeBadge(readme), entries[0].v, 'README.md version badge = newest changelog build (run changelog-releases.js --write)');
+const staleBadge = '<img src="https://img.shields.io/badge/version-3.628-purple?style=flat-square" alt="Version">\r\n';
+assert.equal(updateReadmeBadge(staleBadge, '3.709'), staleBadge.replace('3.628', '3.709'));
+assert.equal(updateReadmeBadge(readme, entries[0].v), readme);
+assert.throws(() => updateReadmeBadge('no badge', '3.709'), /exactly one version badge/);
+assert.throws(() => readmeBadge(staleBadge + staleBadge), /found 2/);
+console.log('README badge checks passed: v' + entries[0].v);

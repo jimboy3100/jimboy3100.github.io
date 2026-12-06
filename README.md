@@ -18,7 +18,7 @@
   <a href="https://github.com/jimboy3100/jimboy3100.github.io/stargazers"><img src="https://img.shields.io/github/stars/jimboy3100/jimboy3100.github.io?style=flat-square&color=yellow" alt="Stars"></a>
   <a href="https://github.com/jimboy3100/jimboy3100.github.io/network/members"><img src="https://img.shields.io/github/forks/jimboy3100/jimboy3100.github.io?style=flat-square&color=blue" alt="Forks"></a>
   <a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/MITlicence.txt"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"></a>
-  <img src="https://img.shields.io/badge/version-3.628-purple?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/version-3.709-purple?style=flat-square" alt="Version">
 </p>
 
 ---
