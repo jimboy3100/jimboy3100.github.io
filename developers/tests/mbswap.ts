@@ -161,7 +161,7 @@ interface SwapCtx extends vm.Context {
     _now?: number;
     _lmMacroFeedHeld?: () => boolean;
     _lmMobileFeedHeld?: () => boolean;
-    _lmMobileFeedStop?: () => void;
+    _lmHooks?: { on(n: string, f: (d: { lost?: boolean }) => void): unknown };
     _lmLifeStartAt?: number;
     Date: typeof Date | { now(): number };
 }
@@ -1562,11 +1562,12 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
                 'focus ' + t.c.multiboxPlayerEnabled + ', after: ' + t.sent.slice(at).join());
         }
         {
-            /* the phone's held Feed (LMmobile.js feedStart / feedStop: _lmMobileFeedHeld, _lmMobileFeedStop) */
+            /* the phone's held Feed (LMmobile.js feedStart / feedStop: _lmMobileFeedHeld; while held its feedLost
+             * listens to the lifeInputEnd hook and stops it on lost) */
             const t = make();
             let held = true;
             t.c._lmMobileFeedHeld = () => held;
-            t.c._lmMobileFeedStop = () => { held = false; t.app.macroFeed!(false); };
+            t.c._lmHooks!.on('lifeInputEnd', (d) => { if (d.lost && held) { held = false; t.app.macroFeed!(false); } });
             t.app.macroFeed!(true); t.run(100);
             const fed = t.n('P1');
             t.tab();

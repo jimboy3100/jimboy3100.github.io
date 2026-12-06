@@ -214,6 +214,11 @@ interface LmHookMap {
      * Quick Respawn is connecting now), then around the delayed connect 'begin' and 'end' (the
      * listener turns the flag on and off), sent only when the capture said quick */
     quickConnectScope: { readonly conn: LmConnection; readonly phase: 'capture' | 'begin' | 'end'; quick: boolean };
+    /* lifeInputEnd: app/app-life-events.js _lmLifeInputEnd, the life of the player you control ended
+     * (Pause, permanent feed and the aim lock end with it); lost: it ended without a death (socket
+     * closed, removed, Multibox off, server change). Listener: LMmobile.js feedLost (a held phone Feed
+     * ends on lost), subscribed only while the Feed is held (event-driven EV-12) */
+    lifeInputEnd: { readonly lost: boolean };
 }
 /* a uiNotice hook: the toastr kind, its HTML message (escaped by the sender) and toastr's own title and
  * options when the sender gives them */

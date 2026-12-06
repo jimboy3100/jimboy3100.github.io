@@ -1459,11 +1459,15 @@ for (const how of ['terminate', 'beforecalculation']) {
             check('macro feed held on P1, switched to P2 and back before the next feed: it does not go on (a new press needed)', t.c.multiboxPlayerEnabled == null && t.sent.length === at && !t.app.macroFeedActive, 'focus ' + t.c.multiboxPlayerEnabled + ', after: ' + t.sent.slice(at).join());
         }
         {
-            /* the phone's held Feed (LMmobile.js feedStart / feedStop: _lmMobileFeedHeld, _lmMobileFeedStop) */
+            /* the phone's held Feed (LMmobile.js feedStart / feedStop: _lmMobileFeedHeld; while held its feedLost
+             * listens to the lifeInputEnd hook and stops it on lost) */
             const t = make();
             let held = true;
             t.c._lmMobileFeedHeld = () => held;
-            t.c._lmMobileFeedStop = () => { held = false; t.app.macroFeed(false); };
+            t.c._lmHooks.on('lifeInputEnd', (d) => { if (d.lost && held) {
+                held = false;
+                t.app.macroFeed(false);
+            } });
             t.app.macroFeed(true);
             t.run(100);
             const fed = t.n('P1');

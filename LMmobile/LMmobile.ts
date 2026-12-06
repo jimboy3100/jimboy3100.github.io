@@ -1520,13 +1520,16 @@
              * death while you steer a living one keeps it */
             if (!e || e.active || e.scope === 'all') feedStop();
         }
+        /* the life of the player you control ended without a death (lost: _lmLifeInputEnd's lifeInputEnd hook) */
+        function feedLost(d: LmHookMap['lifeInputEnd']) { if (d.lost && feedMacroOn) feedStop(); }
         /** @param {boolean} on */
         function feedWatch(on: boolean) {
             var E = window.LMEvents;
             if (on === feedWatched || !E || typeof E.on !== 'function') return;
             feedWatched = on;
-            E[on ? 'on' : 'off']('playerDied', feedDeath);
-            E[on ? 'on' : 'off']('serverChange', feedStop);
+            E[on ? 'on' : 'off']('playerDied', feedDeath); E[on ? 'on' : 'off']('serverChange', feedStop);
+            var H = window._lmHooks;
+            if (H && on) H.on('lifeInputEnd', feedLost); else if (H) H.off('lifeInputEnd', feedLost);
         }
         /* true while the Feed button holds the game's macro feed: letting E go must not stop it */
         window._lmMobileFeedHeld = function () { return feedMacroOn; };

@@ -390,8 +390,8 @@
          * a death (lost: its socket closed, it was removed, Multibox turned off or the server
          * changed, spect.js terminate / LM._lmMbStop / LM.flushSpecsData): the player the focus
          * moved to does not take them over. A crazy double split's aim lock goes too, and with
-         * lost the phone's held Feed (a death ends that one itself, LMmobile.js feedDeath; it
-         * would have followed the focus to that player). Held keys and buttons stay held: their
+         * lost the phone's held Feed follows the lifeInputEnd hook (LMmobile.js feedLost; a death
+         * ends it itself, feedDeath; it would have followed the focus to that player). Held keys and buttons stay held: their
          * actions are bound to the player they started on (window.core.act). */
         _lmLifeInputEnd(lost) {
             /* Pause (R) ends with the life: after a respawn the new cell was still
@@ -408,12 +408,8 @@
                 window._lmLockBy = null;
                 window.lockPosition = false;
             }
-            if (lost === true && typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld() && typeof window._lmMobileFeedStop === 'function') {
-                try {
-                    window._lmMobileFeedStop();
-                }
-                catch (e) { }
-            }
+            if (window._lmHooks)
+                window._lmHooks.emit('lifeInputEnd', { lost: lost === true });
             resetonkeydown();
         },
         /* The player you control changed (lmSetMbUnit: the switch keys, a roster choice, the switch
