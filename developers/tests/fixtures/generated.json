@@ -1528,7 +1528,8 @@
         "developers/tests/fixtures/public-api-usage.js",
         "developers/tests/domevents.js",
         "developers/tests/release-bump.test.cjs",
-        "developers/tests/docs.js"
+        "developers/tests/docs.js",
+        "developers/tests/docs-hub.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1757,7 +1758,8 @@
         "developers/tests/fixtures/public-api-usage.ts",
         "developers/tests/domevents.ts",
         "developers/tests/release-bump.test.cts",
-        "developers/tests/docs.ts"
+        "developers/tests/docs.ts",
+        "developers/tests/docs-hub.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

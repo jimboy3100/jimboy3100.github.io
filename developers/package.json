@@ -12,6 +12,8 @@
     "doctor": "node tools/doctor.js",
     "generated": "node tests/generated.js",
     "verify:plan": "node tools/verify.js --changed --dry",
+    "check:arch": "node tools/verify.js architecture",
+    "check:docs": "node tests/docs-hub.js",
     "build:loader": "node loader/build.js",
     "check:loader": "node loader/build.js --check",
     "package:extension": "node tools/packaging/extension-zip.js",

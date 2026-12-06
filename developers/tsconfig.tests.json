@@ -237,6 +237,7 @@
     "tests/fixtures/public-api-usage.ts",
     "tests/domevents.ts",
     "tests/release-bump.test.cts",
-    "tests/docs.ts"
+    "tests/docs.ts",
+    "tests/docs-hub.ts"
   ]
 }
