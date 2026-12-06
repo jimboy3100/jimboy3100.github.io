@@ -495,7 +495,7 @@
   "developers/tests/probes/smalltools.ts": {"as":13,"unknownAs":4,"nonNull":4},
   "developers/tests/probes/textskin.ts": {"as":9,"unknownAs":3,"nonNull":3},
   "developers/tests/probes/theme-schema.ts": {"as":2},
-  "developers/tests/probes/themebridge.ts": {"as":3,"unknownAs":1,"nonNull":7},
+  "developers/tests/probes/themebridge.ts": {"as":3,"unknownAs":1,"nonNull":6},
   "developers/tests/probes/themeworkshop.ts": {"as":8,"nonNull":4},
   "developers/tests/probes/tools-tab.ts": {"as":9,"unknownAs":3,"nonNull":3},
   "developers/tests/probes/videoskins.ts": {"as":1},

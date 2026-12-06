@@ -47,7 +47,7 @@
    "anyReceiver": 4
   },
   "LMexpress/engine/core/agar-config/agar-actions.ts": {
-   "window": 21,
+   "window": 17,
    "lmIndex": 0,
    "anyReceiver": 46
   },
@@ -87,7 +87,7 @@
    "anyReceiver": 3
   },
   "LMexpress/engine/core/agar-config/config-index.ts": {
-   "window": 1,
+   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 2
   },
@@ -152,9 +152,9 @@
    "anyReceiver": 1
   },
   "LMexpress/engine/core/app/app-menu.ts": {
-   "window": 2,
+   "window": 1,
    "lmIndex": 0,
-   "anyReceiver": 23
+   "anyReceiver": 21
   },
   "LMexpress/engine/core/app/app-minimap.ts": {
    "window": 0,
@@ -247,7 +247,7 @@
    "anyReceiver": 1
   },
   "LMexpress/engine/core/boot/runtime-globals.ts": {
-   "window": 12,
+   "window": 11,
    "lmIndex": 0,
    "anyReceiver": 65
   },
@@ -417,7 +417,7 @@
    "anyReceiver": 44
   },
   "LMexpress/engine/core/ui/gui-context-chat.ts": {
-   "window": 14,
+   "window": 13,
    "lmIndex": 0,
    "anyReceiver": 51
   },
@@ -467,9 +467,9 @@
    "anyReceiver": 0
   },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
-   "window": 16,
+   "window": 14,
    "lmIndex": 0,
-   "anyReceiver": 56
+   "anyReceiver": 54
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "window": 0,
@@ -522,9 +522,9 @@
    "anyReceiver": 2
   },
   "LMexpress/engine/master/master-client.ts": {
-   "window": 1,
+   "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 13
+   "anyReceiver": 10
   },
   "LMexpress/engine/master/master-config.ts": {
    "window": 0,
@@ -552,7 +552,7 @@
    "anyReceiver": 2
   },
   "LMexpress/engine/skinresolver.ts": {
-   "window": 2,
+   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 5
   },
@@ -962,7 +962,7 @@
    "anyReceiver": 3
   },
   "LMexpress/modules/themeworkshop.ts": {
-   "window": 4,
+   "window": 3,
    "lmIndex": 0,
    "anyReceiver": 217
   },
