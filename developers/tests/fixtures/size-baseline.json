@@ -20,18 +20,18 @@
   "LMexpress/engine/core/multibox/mb-twins.ts": 1406,
   "LMexpress/engine/core/render/render-el-map.ts": 2992,
   "LMexpress/engine/core/render/render-frame.ts": 1566,
-  "LMexpress/engine/core/render/render-pixi-cell-pack.ts": 2556,
+  "LMexpress/engine/core/render/render-pixi-cell-pack.ts": 2552,
   "LMexpress/engine/core/render/render-pixi-cells.ts": 3550,
-  "LMexpress/engine/core/render/render-pixi-glsl.ts": 1488,
+  "LMexpress/engine/core/render/render-pixi-glsl.ts": 1484,
   "LMexpress/engine/core/render/render-pixi-init.ts": 1897,
-  "LMexpress/engine/core/render/render-pixi-label-atlas.ts": 1663,
-  "LMexpress/engine/core/render/render-pixi-land-pack.ts": 2701,
+  "LMexpress/engine/core/render/render-pixi-label-atlas.ts": 1659,
+  "LMexpress/engine/core/render/render-pixi-land-pack.ts": 2685,
   "LMexpress/engine/core/render/render-scene-gate.ts": 1917,
   "LMexpress/engine/core/settings/map-settings.ts": 1316,
   "LMexpress/engine/core/settings/theme-presets.ts": 1206,
   "LMexpress/engine/core/ui/server-browser.ts": 1245,
   "LMexpress/engine/core/world/agar-world-updates.ts": 1335,
-  "LMexpress/engine/core/world/cell-model.ts": 2184,
+  "LMexpress/engine/core/world/cell-model.ts": 2183,
   "LMexpress/engine/core/world/packet-dispatcher.ts": 2475,
   "LMexpress/engine/core/world/ws-client.ts": 1143,
   "LMexpress/engine/master/master-client.ts": 1587,
@@ -156,7 +156,7 @@
   },
   "LMexpress/engine/core/render/render-pixi-land-pack.ts": {
    "(iife) > drawPixiLegendWorldMapFood": 329,
-   "(iife) > drawPixiLegendWorldMapMaterial": 941
+   "(iife) > drawPixiLegendWorldMapMaterial": 929
   },
   "LMexpress/engine/core/render/render-scene-gate.ts": {
    "(iife) > _lmGlslGrid": 288,
