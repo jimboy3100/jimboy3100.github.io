@@ -175,6 +175,10 @@
                 _lmMaster.curValidFindServer++;
                 clearTimeout(_lmMaster.findServerTimer);
                 _lmMaster.findServerTimer = null;
+                /* AUTH-REALM11: a join the user asked for starts a new realm episode (tries, toast);
+                 * core.connect's supersede skips it for the address master.ws already names, and a
+                 * refusal there stopped at once without a word (the toast had been shown) */
+                if (typeof _lmMaster._lmResetRealmRecovery === 'function') _lmMaster._lmResetRealmRecovery(true);
             }
             window.core && window.core.connect && window.core.connect(ws);
         },
@@ -201,6 +205,8 @@
                 }
                 //$('#gamemode option[value=34]').prop('selected', 'selected').change();
             } else if (legendmod.integrity) {
+                /* AUTH-REALM11: the Reconnect button starts a new realm episode, as Play does after a stop */
+                if (window.master && typeof window.master._lmResetRealmRecovery === 'function') window.master._lmResetRealmRecovery(true);
                 if (window.master && window.master.reconnect) window.master.reconnect();
             }
         },

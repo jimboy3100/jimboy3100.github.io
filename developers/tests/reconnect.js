@@ -1254,6 +1254,54 @@ pending.push((async () => {
             h.toasts.length === 1 && h.toasts[0].msg.indexOf('joined as guest') >= 0 &&
             h.xhrs.length === 2 && h.coreConnects.length === connects0 && h.s._isUserManualLogout === false && h.s._lmQuietLogout === false, JSON.stringify({ tok: h.m.accessToken, ctx: h.m.context, retrying: h.s._lwAuthRetrying, toasts: h.toasts, xhrs: h.xhrs.length, connects: h.coreConnects.slice(connects0) }));
     }
+    /* 6c. AUTH-REALM11: after a realm stop every Join the player makes starts a new episode (tries and
+     * toast reset): its refusal gets its one recovery server and is reported again, never silently. The
+     * Reconnect button (gameServerReconnect) and a token / address Join of the arena master.ws already
+     * names (core.connect does not supersede that one) did not reset it: the next refusal stopped at once
+     * and its toast was skipped as already shown. A new login after the logout gets the refresh again. */
+    {
+        const sessSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-server-session.js'), 'utf8').replace(/\r\n/g, '\n');
+        const joinSrc = sourceAst.symbols(sessSrc, 'app-server-session.js').through('gameServerConnect', 'gameServerReconnect');
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.gameMode = ':ffa';
+        h.s.legendmod.integrity = true;
+        const app = vm.runInNewContext('({' + joinSrc + '})', { window: h.s, legendmod: h.s.legendmod, $: h.s.$, console: h.s.console, clearTimeout: h.s.clearTimeout, _lmTokenBoxDone() { } });
+        /* findServer runs at most every 500 ms (else it waits on a timer): each step 600 ms apart */
+        const dc = () => { h.advance(600); h.s._lmLastDisconnect = { reason: 11, time: h.now() }; h.m.onDisconnect(); };
+        const answer = (host) => { const x = h.xhrs[h.xhrs.length - 1]; x.okCb({ endpoints: { https: host } }); h.m.onConnect(); h.advance(600); };
+        /* a guest stop: one recovery server, refused again -> one toast */
+        dc();
+        answer('arena-a.agar.io:443');
+        dc();
+        const stopped = h.m._lmFindGaveUp === true && h.toasts.length === 1;
+        const episode = (join, host) => {
+            const t0 = h.toasts.length, x0 = h.xhrs.length;
+            h.advance(600);
+            join();
+            if (h.xhrs.length > x0)
+                answer(host);
+            dc();
+            const recovered = h.xhrs.length > x0 && h.m._lmFindGaveUp !== true;
+            if (h.xhrs.length > x0 && h.m._lmFindGaveUp !== true)
+                answer('recovery-' + host);
+            dc();
+            return { recovered, toast: h.toasts.length === t0 + 1 && h.toasts[h.toasts.length - 1].msg.indexOf('Not authorized by realm') >= 0, gaveUp: h.m._lmFindGaveUp === true };
+        };
+        const play = episode(() => { h.m.setNick(); }, 'arena-play.agar.io:443');
+        const button = episode(() => { app.gameServerReconnect(); }, 'arena-button.agar.io:443');
+        const sameWs = String(h.m.ws);
+        const sameJoin = episode(() => { app.gameServerConnect(sameWs); }, 'arena-same.agar.io:443');
+        check('AUTH-REALM11: after a stop, Play, the Reconnect button and a Join of the same arena (master.ws) each start fresh: the refusal gets one recovery server and its own toast', stopped && play.recovered && play.toast && play.gaveUp && button.recovered && button.toast && button.gaveUp && sameJoin.recovered && sameJoin.toast && sameJoin.gaveUp, JSON.stringify({ stopped, play, button, sameJoin, toasts: h.toasts.map((t) => t.msg) }));
+        /* logged in again after the realm logout: a Join refused starts with the refresh again */
+        h.m.context = 'facebook';
+        h.m.accessToken = 'new-login-fb';
+        h.s.loggedIn = true;
+        const r0 = h.fbGetLoginCalls.length;
+        app.gameServerConnect(String(h.m.ws));
+        dc();
+        check('    ... a new login after the realm logout: its refusal is refreshed again (new episode), the refused token dropped', h.fbGetLoginCalls.length === r0 + 1 && h.m.accessToken === null, JSON.stringify({ refreshes: h.fbGetLoginCalls.length - r0, tok: h.m.accessToken }));
+    }
     /* 7. Direct join regression: logout() + reconnect(true) returns to current direct arena instead of stale serverIP */
     {
         const h = createMasterHarness();

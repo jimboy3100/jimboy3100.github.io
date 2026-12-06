@@ -49,6 +49,13 @@ translations and before the engine core. `thelegendmodproject()` (`core/boot/cor
 - A reply of an older connection or login is dropped: `findServer` and the region refresh compare
   `master.connectionGeneration`, the social token refresh and the reconnect after a drop
   `master.authGeneration`.
+- A login token the realm refused (server disconnect reason 11) is never sent again: `onDisconnect`
+  drops it and refreshes it silently once (`_lmRealmRefresh`), one reconnect with the fresh token;
+  refused again, or no fresh token, the full logout quietly (`window.logout({ lmIntended, lmQuiet })`)
+  and one guest reconnect with one toast (`_lmRealmGuest`). A guest refusal gets one recovery arena, then
+  a stop with one toast (`_lmRealmStop`). Every Join the player makes (Play, Spectate, region / mode,
+  server list, token or address, the Reconnect button) starts a new episode (`_lmResetRealmRecovery`).
+  A multibox unit's refusal stays the unit's (`spect.js` `_lm102`).
 - The social profile used for the optional Player Monitor name report is never restored from
   `localStorage`; its token is checked in memory only.
 - A multibox unit's login popup belongs to the unit that asked for it (`spect/mb-login.js`,
