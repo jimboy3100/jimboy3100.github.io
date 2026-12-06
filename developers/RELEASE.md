@@ -17,7 +17,7 @@ deploy branch, GitHub Pages serves master as pushed. The extension's store relea
    `changelog.html`, `rss.xml`, `releases/`, `sitemap.xml` and the project facts it rewrote, then commit them.
 4. **Extension (only when `LMexpress/extension` changed).** Follow the release identity and focused release
    checks of [EXTENSION-RELEASE.md](EXTENSION-RELEASE.md), rebuild both zips with
-   `node developers/extension-zip.js` and commit them.
+   `node developers/tools/packaging/extension-zip.js` and commit them.
 5. **Gate.** On the final commit with a clean working tree: `node developers/tools/release.js --gate --dry`
    lists the steps, `node developers/tools/release.js --gate` runs them in this order and stops at the first
    failure:
@@ -28,8 +28,8 @@ deploy branch, GitHub Pages serves master as pushed. The extension's store relea
    5. `node developers/tests/run.js --node`
    6. `node developers/tests/run.js --full`, offline (`LM_TEST_ONLINE` unset)
    7. `node developers/tools/changelog-releases.js --check` (blocked in a shallow clone)
-   8. `node developers/extension-zip.js --check` (blocked while the packager has no `--check`: it would
-      rebuild the zips instead of comparing them, so the gate never runs it without one)
+   8. `node developers/tools/packaging/extension-zip.js --check` (blocked while the packager has no
+      `--check`: it would rebuild the zips instead of comparing them, so the gate never runs it without one)
    9. `python developers/indexnow.py --all --dry-run` (the local sitemap's URL list; nothing is sent;
       `PYTHON` names another interpreter)
 

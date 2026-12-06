@@ -28,7 +28,8 @@ const STUB = "'use strict';\nconst fs = require('fs'), path = require('path');\n
     "const cmd = [path.relative(process.cwd(), __filename).split(path.sep).join('/')].concat(process.argv.slice(2)).join(' ');\n" +
     "fs.appendFileSync(path.join(process.cwd(), 'calls.log'), JSON.stringify({ cmd: cmd, online: process.env.LM_TEST_ONLINE === undefined ? null : process.env.LM_TEST_ONLINE }) + '\\n');\n" +
     "if (process.env.LM_STUB_FAIL === cmd) process.exit(Number(process.env.LM_STUB_CODE));\n";
-const ZIP_WITH_CHECK = "/* stub packager that knows '--check' */\n";
+/* the zip step runs the packager itself: its stub also logs the call */
+const ZIP_WITH_CHECK = STUB + "/* stub packager that knows '--check' */\n";
 function put(file, text) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
@@ -87,7 +88,7 @@ nodeTest.test('the nine steps, in order', () => {
     assert.deepEqual(CMDS, ['developers/tools/doctor.js', 'developers/tests/generated.js --all',
         'developers/tools/verify.js --changed --integration', 'developers/tests/release-identity.js',
         'developers/tests/run.js --node', 'developers/tests/run.js --full', 'developers/tools/changelog-releases.js --check',
-        'developers/extension-zip.js --check', 'developers/indexnow.py --all --dry-run']);
+        'developers/tools/packaging/extension-zip.js --check', 'developers/indexnow.py --all --dry-run']);
 });
 nodeTest.test('--gate --dry lists the nine steps with their commands and exits 0', () => {
     const r = cp.spawnSync(process.execPath, [path.join(DEV, 'tools', 'release.js'), '--gate', '--dry'], { encoding: 'utf8', timeout: 60000 });

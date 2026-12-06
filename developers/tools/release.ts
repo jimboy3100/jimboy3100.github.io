@@ -84,7 +84,7 @@ const STEPS: readonly Step[] = [
         what: 'every headless Chrome probe, desktop and mobile, behind the offline guard (LM_TEST_ONLINE unset)' },
     { id: 'changelog-check', argv: ['node', 'developers/tools/changelog-releases.js', '--check'], unset: [], blocked: shallowNote,
         what: 'changelog, RSS, release pages and sitemap are up to date (full Git history only)' },
-    { id: 'extension-zip-check', argv: ['node', 'developers/extension-zip.js', '--check'], unset: [], blocked: zipCheckNote,
+    { id: 'extension-zip-check', argv: ['node', 'developers/tools/packaging/extension-zip.js', '--check'], unset: [], blocked: zipCheckNote,
         what: 'the committed extension zips equal a rebuild' },
     /* --all reads the local sitemap.xml under --dry-run; nothing is sent */
     { id: 'indexnow-dry-run', argv: ['python', 'developers/indexnow.py', '--all', '--dry-run'], unset: [], blocked: null,
