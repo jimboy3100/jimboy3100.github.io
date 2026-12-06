@@ -247,13 +247,20 @@ check('slider: a call cannot widen the hudScale range', /min="0.3"/.test(el('#t5
     document: { getElementById: (id: string) => { value?: unknown; textContent?: string } | null };
     zP: { textContent?: string }; T: (k: string, a?: unknown) => string;
     defaultSettings: { hudScale: number }; Settings: { setHudScale(): void; saveThemeSettings?: () => void };
-    window?: unknown; hudPinch?: (delta: number) => void; _lmHudScaleLimit?: () => number; lmHudScale?: () => number;
+    window?: unknown; HTMLInputElement?: unknown; hudPinch?: (delta: number) => void; _lmHudScaleLimit?: () => number; lmHudScale?: () => number;
   } = {
     Math, String, clearTimeout() { }, setTimeout() { }, hudSaveT: 0, document: { getElementById: () => null }, zP: {}, T: k => k,
     defaultSettings: { hudScale: 0.6 }, Settings: { setHudScale() { } }
   };
   pc.window = pc;
   vm.createContext(pc);
+  /* hudPinch reads the slider through the phone script's checked DOM cast mmAsType (TYPE-CASTS): run that
+   * helper too, with a stand-in HTMLInputElement the fake slider below is an instance of */
+  const cast = /\n( *)function mmAsType\(node, type\) \{\n[\s\S]*?\n\1\}\n/.exec(mob);
+  if (!cast) throw new Error('mmAsType not found in LMmobile.js');
+  class FakeInput { value?: unknown; textContent?: string; }
+  pc.HTMLInputElement = FakeInput;
+  vm.runInContext(cast[0], pc);
   vm.runInContext(mob.slice(a, b + 10), pc);
   pc.hudPinch!(-1000);
   (vm.runInContext('(function (hudScaleLimit) { ' + call[0] + ' })', ctx) as { call(thisArg: unknown, lim: number): void })
@@ -271,7 +278,7 @@ check('slider: a call cannot widen the hudScale range', /min="0.3"/.test(el('#t5
   let saves = 0;
   pc.Settings.saveThemeSettings = () => { saves++; }; pc.setTimeout = f => { f(); };
   pc._lmHudScaleLimit = () => 0.9; pc.defaultSettings.hudScale = 1.1;
-  const ui: Record<string, { value?: unknown; textContent?: string }> = { 'hudScale-slider': { value: '' }, 'hudScale-value': { textContent: '' } };
+  const ui: Record<string, { value?: unknown; textContent?: string }> = { 'hudScale-slider': Object.assign(new FakeInput(), { value: '' }), 'hudScale-value': { textContent: '' } };
   pc.document.getElementById = id => ui[id] || null; pc.T = (k, arg) => k + ':' + arg;
   pc.hudPinch!(30);
   const spread = pc.defaultSettings.hudScale, spreadSaves = saves;

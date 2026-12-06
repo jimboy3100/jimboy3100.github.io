@@ -221,6 +221,15 @@ check('slider: a call cannot widen the hudScale range', /min="0.3"/.test(el('#t5
     };
     pc.window = pc;
     vm.createContext(pc);
+    /* hudPinch reads the slider through the phone script's checked DOM cast mmAsType (TYPE-CASTS): run that
+     * helper too, with a stand-in HTMLInputElement the fake slider below is an instance of */
+    const cast = /\n( *)function mmAsType\(node, type\) \{\n[\s\S]*?\n\1\}\n/.exec(mob);
+    if (!cast)
+        throw new Error('mmAsType not found in LMmobile.js');
+    class FakeInput {
+    }
+    pc.HTMLInputElement = FakeInput;
+    vm.runInContext(cast[0], pc);
     vm.runInContext(mob.slice(a, b + 10), pc);
     pc.hudPinch(-1000);
     vm.runInContext('(function (hudScaleLimit) { ' + call[0] + ' })', ctx)
@@ -240,7 +249,7 @@ check('slider: a call cannot widen the hudScale range', /min="0.3"/.test(el('#t5
     pc.setTimeout = f => { f(); };
     pc._lmHudScaleLimit = () => 0.9;
     pc.defaultSettings.hudScale = 1.1;
-    const ui = { 'hudScale-slider': { value: '' }, 'hudScale-value': { textContent: '' } };
+    const ui = { 'hudScale-slider': Object.assign(new FakeInput(), { value: '' }), 'hudScale-value': { textContent: '' } };
     pc.document.getElementById = id => ui[id] || null;
     pc.T = (k, arg) => k + ':' + arg;
     pc.hudPinch(30);
