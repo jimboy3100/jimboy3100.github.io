@@ -1105,6 +1105,41 @@ function assertAnyFlowContracts() {
     }
     assert.ok(Object.keys(tc.readAnyFlowBaseline()).length > 0, 'the committed baseline reads');
 }
+/* the strict-flag candidates ratchet of typecheck.js --candidates (TS-21): a rise names the file and flag, a file
+ * not in the baseline is locked at 0, --update never raises a count, a promoted flag may keep no count */
+function assertCandidatesContracts() {
+    const cand = require('../tools/typecheck-candidates.js');
+    const c = (u, p) => ({ noUncheckedIndexedAccess: u, noPropertyAccessFromIndexSignature: p });
+    assert.deepEqual(cand.CANDIDATE_FLAGS, ['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature']);
+    const merged = cand.mergeCounts(['b.ts', 'a.ts'], ['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature'], { noUncheckedIndexedAccess: { 'a.ts': 2, 'x.d.ts': 1 }, noPropertyAccessFromIndexSignature: { '(global)': 1 } });
+    assert.deepEqual(merged.files, { 'a.ts': c(2, 0), 'b.ts': c(0, 0), 'x.d.ts': c(1, 0), '(global)': c(0, 1) }, 'every root, and errors outside the roots');
+    assert.deepEqual([merged.totals, merged.zeroRoots, merged.roots], [c(3, 1), c(1, 2), ['a.ts', 'b.ts']]);
+    const baseline = { 'a.ts': c(2, 3), 'gone.ts': c(1, 0) };
+    const current = { 'a.ts': c(3, 1), 'new.ts': c(0, 1) };
+    assert.deepEqual(cand.compareCandidates(current, baseline), {
+        rises: ['a.ts: noUncheckedIndexedAccess 3 > baseline 2', 'new.ts: noPropertyAccessFromIndexSignature 1 > baseline 0'],
+        falls: ['a.ts: noPropertyAccessFromIndexSignature 1 < baseline 3'], stale: ['gone.ts']
+    }, 'a rise names its file and flag; a new file is locked at 0');
+    assert.throws(() => cand.lowerCandidatesBaseline(current, baseline), /never raises a count/);
+    const lower = { 'a.ts': c(1, 3), 'zero.ts': c(0, 0) };
+    assert.deepEqual(cand.lowerCandidatesBaseline(lower, baseline), { 'a.ts': c(1, 3) }, 'lowered; deleted and all-zero entries dropped');
+    assert.deepEqual(cand.activeFlags({ noPropertyAccessFromIndexSignature: true }), ['noUncheckedIndexedAccess'], 'an enabled flag is promoted');
+    assert.deepEqual(cand.promotedProblems({}, baseline), []);
+    assert.match(cand.promotedProblems({ noUncheckedIndexedAccess: true }, baseline).join('\n'), /noUncheckedIndexedAccess is enabled .*promoted.* 2 files/);
+    assert.deepEqual(cand.promotedProblems({ noPropertyAccessFromIndexSignature: true }, { 'a.ts': c(2, 0) }), [], 'a promoted flag with no count is fine');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-candidates-'));
+    try {
+        const put = (data) => { const f = path.join(tmp, 'b.json'); fs.writeFileSync(f, JSON.stringify(data)); return f; };
+        assert.deepEqual(cand.readCandidatesBaseline(put({ files: { 'a.ts': { noUncheckedIndexedAccess: 4 } } })), { 'a.ts': c(4, 0) }, 'a missing flag is 0');
+        assert.throws(() => cand.readCandidatesBaseline(put({ files: { 'a.ts': { noUncheckedIndexedAccess: -1 } } })), /not a count/);
+        assert.throws(() => cand.readCandidatesBaseline(put({ files: { 'a.ts': { strictNullChecks: 1 } } })), /not a candidate flag/);
+        assert.throws(() => cand.readCandidatesBaseline(put({})), /expected object/);
+    }
+    finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    assert.ok(Object.keys(cand.readCandidatesBaseline()).length > 0, 'the committed baseline exists and reads (it is never deleted to reset it)');
+}
 /* the Window index contract of typecheck.js (WF-5b) on two throw-away configs: one without a Window, one with
  * Window's number index only; a string index (template literal keys too) fails naming its config and file */
 function assertWindowIndexContracts() {
@@ -1148,6 +1183,13 @@ try {
 }
 catch (err) {
     check('any-flow ratchet contracts pass', false, err instanceof Error ? err.message : String(err));
+}
+try {
+    assertCandidatesContracts();
+    check('strict-flag candidates ratchet contracts pass (a rise names its file and flag, new files locked at 0, the baseline only falls)', true);
+}
+catch (err) {
+    check('strict-flag candidates ratchet contracts pass', false, err instanceof Error ? err.message : String(err));
 }
 try {
     assertBrowserConfigContracts();

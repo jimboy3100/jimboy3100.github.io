@@ -74,6 +74,7 @@
     "bench/pixi-mesh.ts",
     "tools/doctor.ts",
     "tools/hooks.ts",
-    "tools/release.ts"
+    "tools/release.ts",
+    "tools/typecheck-candidates.ts"
   ]
 }

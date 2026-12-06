@@ -33,6 +33,10 @@
  * accesses through Window's any index, through the any index of LmConnection / LmCell / LmProtoMessage and on an
  * any receiver, prints the three totals and fails when a file has more than developers/tests/fixtures/anyflow-baseline.json.
  *   --update           lowers that baseline (drops deleted files; never raises a count).
+ *   --candidates       instead of the checks above: the strict-flag candidates ratchet (TS-21, typecheck-candidates.js):
+ *                      noUncheckedIndexedAccess and noPropertyAccessFromIndexSignature errors per file against the
+ *                      lower-only developers/tests/fixtures/strict-candidates-baseline.json (a file not listed is
+ *                      locked at 0); --candidates --update lowers only that baseline.
  * In the same pass the typed renderer contract (MI-03, typedWindowContract): window.drawRender.noSuch() and
  * window.legendmod2.noSuch() must each give a "no such property" error (the renderer is DrawRender, not any).
  * No Window access may resolve through the index with a key that is not a known string (window[name], WF-5a):
@@ -497,7 +501,7 @@ function anyFlowCompiler() {
 }
 /* the program of a browser project (default tsconfig.check.json) without its incremental cache; host and
  * oldProgram let a candidate reuse an existing program */
-function anyFlowProgram(ts, config = CONFIG, host, oldProgram) {
+function anyFlowProgram(ts, config = CONFIG, host, oldProgram, extra) {
     const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, {
         ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, ' ')); }
     });
@@ -505,7 +509,7 @@ function anyFlowProgram(ts, config = CONFIG, host, oldProgram) {
         throw new Error('any-flow: ' + config + ' not read');
     if (parsed.errors.length)
         throw new Error('any-flow: ' + ts.flattenDiagnosticMessageText(parsed.errors[0].messageText, ' '));
-    const options = { ...parsed.options, noEmit: true, incremental: false };
+    const options = { ...parsed.options, ...extra, noEmit: true, incremental: false };
     delete options.tsBuildInfoFile;
     const roots = parsed.fileNames.filter((f) => !DECLARATION_ROOT.test(f));
     const program = ts.createProgram({ rootNames: parsed.fileNames, options, ...(host ? { host } : {}), ...(oldProgram ? { oldProgram } : {}) });
@@ -634,15 +638,15 @@ function writeAnyFlowBaseline(files, file = ANYFLOW_BASELINE) {
     };
     fs.writeFileSync(file, JSON.stringify(data, null, 1) + '\n');
 }
-/* the program of tsconfig.check.json with `file` read as `text` (the other files reused from base) */
-function candidateProgram(ts, base, file, text) {
+/* the program of tsconfig.check.json with `file` read as `text` (the other files reused from base; extra options on top) */
+function candidateProgram(ts, base, file, text, extra) {
     const host = ts.createCompilerHost(base.options);
     const same = (f) => rootKey(path.resolve(f)) === rootKey(path.resolve(file));
     const getSourceFile = host.getSourceFile.bind(host), readFile = host.readFile.bind(host);
     host.getSourceFile = (f, lang, ...rest) => same(f) ? ts.createSourceFile(f, text, lang)
         : base.program.getSourceFile(f) || getSourceFile(f, lang, ...rest);
     host.readFile = (f) => same(f) ? text : readFile(f);
-    return anyFlowProgram(ts, CONFIG, host, base.program).program;
+    return anyFlowProgram(ts, CONFIG, host, base.program, extra).program;
 }
 /* The typed renderer contract (MI-03): window.drawRender and its old name window.legendmod2 are the PixiJS
  * renderer, DrawRender (developers/types/render.d.ts), so a member it does not declare is a type error. In a
@@ -840,7 +844,7 @@ const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, CONFI
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
     ANYFLOW_BASELINE, anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, compareAnyFlow, lowerAnyFlowBaseline,
     readAnyFlowBaseline, writeAnyFlowBaseline, anyFlowContract, typedWindowContract, dynamicWindowContract, TYPED_WINDOW_PROBES,
-    allConfigs, windowStringIndexes, windowIndexContract };
+    allConfigs, windowStringIndexes, windowIndexContract, relPath, configObject, candidateProgram };
 Object.assign(module.exports, api);
 if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmAnyFlow === true) {
     let report;
@@ -851,6 +855,11 @@ if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmAnyFlow === true) {
         report = { error: e instanceof Error ? e.message : String(e) };
     }
     wt.parentPort.postMessage(report);
+}
+else if (require.main === module && process.argv.indexOf('--candidates') !== -1 && process.argv.indexOf('--contracts-only') === -1) {
+    /* lazy: typecheck-candidates.js requires this script */
+    const candidates = require('./typecheck-candidates');
+    void candidates.main(process.argv).then((code) => process.exit(code));
 }
 else if (require.main === module) {
     const t0 = Date.now();

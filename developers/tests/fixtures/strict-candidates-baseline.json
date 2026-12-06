@@ -1,0 +1,1177 @@
+{
+ "about": "Strict-flag candidate errors (TS-21) of each file of developers/tsconfig.check.json compiled again with one more flag (node developers/tools/typecheck.js --candidates). A file with more fails (a file not listed has 0, locked). Lower it when a candidate error is fixed: node developers/tools/typecheck.js --candidates --update (it never raises a count). Never add to it to make new code pass.",
+ "flags": [
+  "noUncheckedIndexedAccess",
+  "noPropertyAccessFromIndexSignature"
+ ],
+ "files": {
+  "LMexpress/LMexpress.sniff.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/LMexpress.sniff2.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/LMexpress.sniff3.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/LMexpress.ts": {
+   "noUncheckedIndexedAccess": 7,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/addons/BleedingMod.user.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/addons/LMTiny.user.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 7
+  },
+  "LMexpress/addons/LmAddonForDelta.user.ts": {
+   "noUncheckedIndexedAccess": 30,
+   "noPropertyAccessFromIndexSignature": 5
+  },
+  "LMexpress/addons/VidMod.user.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/addons/Voicechat.user.ts": {
+   "noUncheckedIndexedAccess": 9,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/addons/compatibility/LMAgartool.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/addons/compatibility/LMtoAgartool.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/addons/compatibility/libLM.user.ts": {
+   "noUncheckedIndexedAccess": 18,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/addons/expanding-land.user.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/addons/gamepad.user.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts": {
+   "noUncheckedIndexedAccess": 19,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/bots/botcore.ts": {
+   "noUncheckedIndexedAccess": 20,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/anti.ts": {
+   "noUncheckedIndexedAccess": 14,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/autoplay.ts": {
+   "noUncheckedIndexedAccess": 107,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/account/user-info.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 13
+  },
+  "LMexpress/engine/core/account/user-settings.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/agar-config/agar-actions.ts": {
+   "noUncheckedIndexedAccess": 9,
+   "noPropertyAccessFromIndexSignature": 9
+  },
+  "LMexpress/engine/core/agar-config/agar-auth.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/agar-config/agar-identity.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/agar-config/config-catalog.ts": {
+   "noUncheckedIndexedAccess": 12,
+   "noPropertyAccessFromIndexSignature": 7
+  },
+  "LMexpress/engine/core/agar-config/config-challenges.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/agar-config/config-economy.ts": {
+   "noUncheckedIndexedAccess": 12,
+   "noPropertyAccessFromIndexSignature": 8
+  },
+  "LMexpress/engine/core/agar-config/config-evaluators.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 16
+  },
+  "LMexpress/engine/core/agar-config/config-events.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 19
+  },
+  "LMexpress/engine/core/agar-config/config-index.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 58
+  },
+  "LMexpress/engine/core/agar-config/config-party.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 4
+  },
+  "LMexpress/engine/core/agar-config/config-products.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 64
+  },
+  "LMexpress/engine/core/agar-config/config-values.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 7
+  },
+  "LMexpress/engine/core/app/app-chat-state.ts": {
+   "noUncheckedIndexedAccess": 11,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-chat-upload.ts": {
+   "noUncheckedIndexedAccess": 12,
+   "noPropertyAccessFromIndexSignature": 8
+  },
+  "LMexpress/engine/core/app/app-core.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-helpers.ts": {
+   "noUncheckedIndexedAccess": 47,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-hud.ts": {
+   "noUncheckedIndexedAccess": 61,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-input-actions.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-life-events.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-menu-build.ts": {
+   "noUncheckedIndexedAccess": 29,
+   "noPropertyAccessFromIndexSignature": 35
+  },
+  "LMexpress/engine/core/app/app-menu-controls.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/app/app-menu-panels.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/engine/core/app/app-menu.ts": {
+   "noUncheckedIndexedAccess": 13,
+   "noPropertyAccessFromIndexSignature": 25
+  },
+  "LMexpress/engine/core/app/app-minimap.ts": {
+   "noUncheckedIndexedAccess": 13,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-multibox-roster.ts": {
+   "noUncheckedIndexedAccess": 15,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-multibox.ts": {
+   "noUncheckedIndexedAccess": 11,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-party-state.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-ppv7.ts": {
+   "noUncheckedIndexedAccess": 110,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-profile-identity.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-profiles.ts": {
+   "noUncheckedIndexedAccess": 45,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-respawn.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-server-session.ts": {
+   "noUncheckedIndexedAccess": 9,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-settings-storage.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 5
+  },
+  "LMexpress/engine/core/app/app-skin-jobs.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-skin-lookup.ts": {
+   "noUncheckedIndexedAccess": 19,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-skin-upload.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-skins.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-spectator-controls.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/app/app-targeting.ts": {
+   "noUncheckedIndexedAccess": 13,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/engine/core/app/app-ui-bindings.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/app/app-visibility.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/engine/core/app/video-skins.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/app/xp-panel.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/boot/core-init.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/boot/lib-guard.ts": {
+   "noUncheckedIndexedAccess": 21,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/boot/runtime-globals.ts": {
+   "noUncheckedIndexedAccess": 36,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/economy/boosts.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/economy/potions.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/economy/quests.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/input/hotkeys-setup.ts": {
+   "noUncheckedIndexedAccess": 37,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/input/input-handlers.ts": {
+   "noUncheckedIndexedAccess": 23,
+   "noPropertyAccessFromIndexSignature": 4
+  },
+  "LMexpress/engine/core/loader/feature-loaders.ts": {
+   "noUncheckedIndexedAccess": 7,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/multibox/mb-camera-hud.ts": {
+   "noUncheckedIndexedAccess": 18,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/multibox/mb-feed-match.ts": {
+   "noUncheckedIndexedAccess": 37,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/multibox/mb-food-dedup.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/multibox/mb-food-frame.ts": {
+   "noUncheckedIndexedAccess": 33,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/multibox/mb-food-store.ts": {
+   "noUncheckedIndexedAccess": 114,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/multibox/mb-ghosts.ts": {
+   "noUncheckedIndexedAccess": 299,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/multibox/mb-looks.ts": {
+   "noUncheckedIndexedAccess": 53,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/multibox/mb-players.ts": {
+   "noUncheckedIndexedAccess": 28,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/multibox/mb-twins.ts": {
+   "noUncheckedIndexedAccess": 132,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/protocols/opcode-readers.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/protocols/senpa.ts": {
+   "noUncheckedIndexedAccess": 10,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/protocols/sigmally.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/protocols/world-reader.ts": {
+   "noUncheckedIndexedAccess": 27,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-2d-areas.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-2d-borders-food.ts": {
+   "noUncheckedIndexedAccess": 12,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-2d-guides.ts": {
+   "noUncheckedIndexedAccess": 17,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-2d-map.ts": {
+   "noUncheckedIndexedAccess": 60,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-2d-overlays.ts": {
+   "noUncheckedIndexedAccess": 42,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-2d-pixi-ctx.ts": {
+   "noUncheckedIndexedAccess": 66,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/render/render-2d-pixi-draw.ts": {
+   "noUncheckedIndexedAccess": 269,
+   "noPropertyAccessFromIndexSignature": 27
+  },
+  "LMexpress/engine/core/render/render-2d-pixi-path.ts": {
+   "noUncheckedIndexedAccess": 110,
+   "noPropertyAccessFromIndexSignature": 4
+  },
+  "LMexpress/engine/core/render/render-2d-pixi-removed.ts": {
+   "noUncheckedIndexedAccess": 42,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-el-map.ts": {
+   "noUncheckedIndexedAccess": 17,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-frame-layers.ts": {
+   "noUncheckedIndexedAccess": 17,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-frame.ts": {
+   "noUncheckedIndexedAccess": 53,
+   "noPropertyAccessFromIndexSignature": 13
+  },
+  "LMexpress/engine/core/render/render-pixi-cell-pack.ts": {
+   "noUncheckedIndexedAccess": 62,
+   "noPropertyAccessFromIndexSignature": 9
+  },
+  "LMexpress/engine/core/render/render-pixi-cells.ts": {
+   "noUncheckedIndexedAccess": 377,
+   "noPropertyAccessFromIndexSignature": 82
+  },
+  "LMexpress/engine/core/render/render-pixi-deathfx.ts": {
+   "noUncheckedIndexedAccess": 9,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-pixi-fx.ts": {
+   "noUncheckedIndexedAccess": 72,
+   "noPropertyAccessFromIndexSignature": 47
+  },
+  "LMexpress/engine/core/render/render-pixi-gl.ts": {
+   "noUncheckedIndexedAccess": 13,
+   "noPropertyAccessFromIndexSignature": 6
+  },
+  "LMexpress/engine/core/render/render-pixi-init.ts": {
+   "noUncheckedIndexedAccess": 34,
+   "noPropertyAccessFromIndexSignature": 8
+  },
+  "LMexpress/engine/core/render/render-pixi-label-atlas.ts": {
+   "noUncheckedIndexedAccess": 36,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/render/render-pixi-land-pack.ts": {
+   "noUncheckedIndexedAccess": 84,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/engine/core/render/render-pixi-shape-pack.ts": {
+   "noUncheckedIndexedAccess": 19,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/render/render-pixi-skin-gpu.ts": {
+   "noUncheckedIndexedAccess": 25,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/render/render-pixi-skin-upload.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-pixi-text.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/engine/core/render/render-pixi-world.ts": {
+   "noUncheckedIndexedAccess": 27,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/render/render-scene-gate.ts": {
+   "noUncheckedIndexedAccess": 75,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/replay/replay-runtime.ts": {
+   "noUncheckedIndexedAccess": 12,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/rooms/private-rooms.ts": {
+   "noUncheckedIndexedAccess": 29,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/engine/core/settings/map-settings.ts": {
+   "noUncheckedIndexedAccess": 59,
+   "noPropertyAccessFromIndexSignature": 116
+  },
+  "LMexpress/engine/core/settings/render-backend-pref.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 14
+  },
+  "LMexpress/engine/core/settings/settings-theme.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 9
+  },
+  "LMexpress/engine/core/settings/theme-presets.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/spectator/follow-target.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/spectator/spect-controller.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/stats/history-badges.ts": {
+   "noUncheckedIndexedAccess": 25,
+   "noPropertyAccessFromIndexSignature": 4
+  },
+  "LMexpress/engine/core/ui/gui-context-chat.ts": {
+   "noUncheckedIndexedAccess": 18,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/ui/match-results.ts": {
+   "noUncheckedIndexedAccess": 16,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/ui/server-browser.ts": {
+   "noUncheckedIndexedAccess": 25,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/ui/team-panels.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/agar-world-updates.ts": {
+   "noUncheckedIndexedAccess": 22,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/world/cell-identity-scan.ts": {
+   "noUncheckedIndexedAccess": 7,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/cell-index.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/cell-jelly.ts": {
+   "noUncheckedIndexedAccess": 51,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/cell-labels.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/world/cell-model.ts": {
+   "noUncheckedIndexedAccess": 10,
+   "noPropertyAccessFromIndexSignature": 4
+  },
+  "LMexpress/engine/core/world/economy-handlers.ts": {
+   "noUncheckedIndexedAccess": 36,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/world/el-teams.ts": {
+   "noUncheckedIndexedAccess": 13,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/frame-step.ts": {
+   "noUncheckedIndexedAccess": 17,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/leaderboard.ts": {
+   "noUncheckedIndexedAccess": 18,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/map-bounds.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/native-proto.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/own-cell-lifecycle.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/packet-dispatcher.ts": {
+   "noUncheckedIndexedAccess": 66,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/core/world/player-metrics.ts": {
+   "noUncheckedIndexedAccess": 32,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/private-world-updates.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/profiler.ts": {
+   "noUncheckedIndexedAccess": 44,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/proto-account.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 7
+  },
+  "LMexpress/engine/core/world/proto-arena.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/engine/core/world/proto-economy.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/proto-skins.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/engine/core/world/world-cell-updates.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/world-session.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/world-state.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/ws-actions.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/ws-aim-auth.ts": {
+   "noUncheckedIndexedAccess": 21,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/ws-codec.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/ws-receive.ts": {
+   "noUncheckedIndexedAccess": 18,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/ws-replay.ts": {
+   "noUncheckedIndexedAccess": 10,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/core/world/ws-spawn.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/gamepad.ts": {
+   "noUncheckedIndexedAccess": 17,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/hotkeysCommand.ts": {
+   "noUncheckedIndexedAccess": 32,
+   "noPropertyAccessFromIndexSignature": 6
+  },
+  "LMexpress/engine/master/master-client.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/master/master-config.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/master/master-oauth.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/mergetimer.ts": {
+   "noUncheckedIndexedAccess": 55,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/ogario.v4.master.ts": {
+   "noUncheckedIndexedAccess": 9,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/ogario.v4.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/quadtree.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/skinresolver.ts": {
+   "noUncheckedIndexedAccess": 18,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/spect.ts": {
+   "noUncheckedIndexedAccess": 104,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/engine/spect/anchors.ts": {
+   "noUncheckedIndexedAccess": 61,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/spect/factories.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/spect/net-tick.ts": {
+   "noUncheckedIndexedAccess": 10,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/spect/orientation.ts": {
+   "noUncheckedIndexedAccess": 19,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/engine/wasm_quadtree.ts": {
+   "noUncheckedIndexedAccess": 69,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/extension/background.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/extension/popup.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 7
+  },
+  "LMexpress/i18n.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/legend.sniff2.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/lm_extended_ui.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/agartool.ts": {
+   "noUncheckedIndexedAccess": 7,
+   "noPropertyAccessFromIndexSignature": 8
+  },
+  "LMexpress/modules/analytics.ts": {
+   "noUncheckedIndexedAccess": 106,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/auth/auth.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 7
+  },
+  "LMexpress/modules/boot/dom-setup.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/boot/event-bindings.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/boot/init.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/boot/inline/boot-screen.ts": {
+   "noUncheckedIndexedAccess": 12,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/modules/boot/inline/popover-video.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/modules/boot/launch-params.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/boot/premium.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/boot/version.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/chat/chat-embeds.ts": {
+   "noUncheckedIndexedAccess": 26,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/chat/chat-media.ts": {
+   "noUncheckedIndexedAccess": 12,
+   "noPropertyAccessFromIndexSignature": 12
+  },
+  "LMexpress/modules/deathrecap.ts": {
+   "noUncheckedIndexedAccess": 106,
+   "noPropertyAccessFromIndexSignature": 4
+  },
+  "LMexpress/modules/director.ts": {
+   "noUncheckedIndexedAccess": 163,
+   "noPropertyAccessFromIndexSignature": 13
+  },
+  "LMexpress/modules/discovery.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 6
+  },
+  "LMexpress/modules/economy/challenges.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/economy/economy-helpers.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/economy/economy-panel.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/modules/economy/potions-help.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/economy/rewards.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 5
+  },
+  "LMexpress/modules/gamepad-ui.ts": {
+   "noUncheckedIndexedAccess": 10,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/hudeditor-ui.ts": {
+   "noUncheckedIndexedAccess": 12,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/hudeditor.ts": {
+   "noUncheckedIndexedAccess": 36,
+   "noPropertyAccessFromIndexSignature": 19
+  },
+  "LMexpress/modules/hudhelpers.ts": {
+   "noUncheckedIndexedAccess": 95,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/i18n/chat-translation.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/lab.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 12
+  },
+  "LMexpress/modules/leagues/leagues-core.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 13
+  },
+  "LMexpress/modules/leagues/leagues-modal.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 8
+  },
+  "LMexpress/modules/leagues/leagues-views.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/modules/notifications.ts": {
+   "noUncheckedIndexedAccess": 41,
+   "noPropertyAccessFromIndexSignature": 12
+  },
+  "LMexpress/modules/plugins.ts": {
+   "noUncheckedIndexedAccess": 65,
+   "noPropertyAccessFromIndexSignature": 21
+  },
+  "LMexpress/modules/practice-sim.ts": {
+   "noUncheckedIndexedAccess": 398,
+   "noPropertyAccessFromIndexSignature": 35
+  },
+  "LMexpress/modules/practice.ts": {
+   "noUncheckedIndexedAccess": 14,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/modules/profile/boost-dropdown.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/modules/profile/profile-stats.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 12
+  },
+  "LMexpress/modules/profile/profile-sync.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 4
+  },
+  "LMexpress/modules/profile/promo-banner.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/modules/replaystudio.ts": {
+   "noUncheckedIndexedAccess": 174,
+   "noPropertyAccessFromIndexSignature": 30
+  },
+  "LMexpress/modules/server/agar-versions.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/server/auto-join.ts": {
+   "noUncheckedIndexedAccess": 24,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/server/server-search.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/server/snez-relay.ts": {
+   "noUncheckedIndexedAccess": 6,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/modules/settings/cloud-settings.ts": {
+   "noUncheckedIndexedAccess": 7,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/settings/settings-io.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/modules/shop/deal-skin-helpers.ts": {
+   "noUncheckedIndexedAccess": 9,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/shop/deal-utils.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/shop/shop-balance.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/shop/shop-button-helpers.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/shop/shop-config-validation.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 10
+  },
+  "LMexpress/modules/shop/shop-deals-grid.ts": {
+   "noUncheckedIndexedAccess": 11,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/shop/shop-i18n.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/modules/shop/shop-image-loader.ts": {
+   "noUncheckedIndexedAccess": 11,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/shop/shop-modal-factory.ts": {
+   "noUncheckedIndexedAccess": 10,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/shop/shop-modal.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/modules/shop/shop-promo.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/shop/shop-uploader.ts": {
+   "noUncheckedIndexedAccess": 22,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/shop/skin-config-resolver.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "LMexpress/modules/shop/skin-discovery.ts": {
+   "noUncheckedIndexedAccess": 9,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "LMexpress/modules/shop/skin-grid-helpers.ts": {
+   "noUncheckedIndexedAccess": 7,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/smalltools.ts": {
+   "noUncheckedIndexedAccess": 34,
+   "noPropertyAccessFromIndexSignature": 23
+  },
+  "LMexpress/modules/social/friends.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 35
+  },
+  "LMexpress/modules/store/boost-store.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 8
+  },
+  "LMexpress/modules/store/daily-deals.ts": {
+   "noUncheckedIndexedAccess": 8,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/store/potions-store.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/store/shop-hub.ts": {
+   "noUncheckedIndexedAccess": 3,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/theme/modal-chrome.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/modules/theme/theme-data.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 5
+  },
+  "LMexpress/modules/theme/theme-sync.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/theme/ui-kit.ts": {
+   "noUncheckedIndexedAccess": 14,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/themeworkshop.ts": {
+   "noUncheckedIndexedAccess": 35,
+   "noPropertyAccessFromIndexSignature": 63
+  },
+  "LMexpress/modules/ui/copy-tools.ts": {
+   "noUncheckedIndexedAccess": 18,
+   "noPropertyAccessFromIndexSignature": 6
+  },
+  "LMexpress/modules/ui/menu.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/modules/ui/panel-toggles.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/ui/popup-queue.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/ui/skin-changer.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/userscripts/userscripts.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/modules/utils/css-color.ts": {
+   "noUncheckedIndexedAccess": 17,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/utils/html-escape.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/utils/object.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/modules/winstack.ts": {
+   "noUncheckedIndexedAccess": 14,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/shop/shop.ts": {
+   "noUncheckedIndexedAccess": 18,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "LMexpress/shop/shopscript.ts": {
+   "noUncheckedIndexedAccess": 24,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/skinsAndDeals.ts": {
+   "noUncheckedIndexedAccess": 4,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/standby-server.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/utils/BleedingMod.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/utils/dyinglight.ts": {
+   "noUncheckedIndexedAccess": 163,
+   "noPropertyAccessFromIndexSignature": 7
+  },
+  "LMexpress/utils/foggy.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/utils/key-event.ts": {
+   "noUncheckedIndexedAccess": 14,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMexpress/utils/rotating500images.ts": {
+   "noUncheckedIndexedAccess": 15,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "LMmobile/LMmobile-editor.ts": {
+   "noUncheckedIndexedAccess": 72,
+   "noPropertyAccessFromIndexSignature": 25
+  },
+  "LMmobile/LMmobile.ts": {
+   "noUncheckedIndexedAccess": 120,
+   "noPropertyAccessFromIndexSignature": 10
+  },
+  "developers/bench/pixi-mesh-page.ts": {
+   "noUncheckedIndexedAccess": 56,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "developers/i18n/generated/extension-texts.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "developers/i18n/runtime.ts": {
+   "noUncheckedIndexedAccess": 46,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "developers/tests/lib/bench-scene.ts": {
+   "noUncheckedIndexedAccess": 124,
+   "noPropertyAccessFromIndexSignature": 8
+  },
+  "lib/home/lm-home-navigation.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "lib/home/lm-home-status.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "lib/lm-clan-page.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 7
+  },
+  "lib/lm-clan-party-page.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "lib/lm-clan-quote.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 5
+  },
+  "lib/lm-discord-relay.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "lib/lm-knowledge-assistant.ts": {
+   "noUncheckedIndexedAccess": 79,
+   "noPropertyAccessFromIndexSignature": 33
+  },
+  "lib/lm-monitor-common.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "lib/lm-monitor-history.ts": {
+   "noUncheckedIndexedAccess": 44,
+   "noPropertyAccessFromIndexSignature": 140
+  },
+  "lib/lm-monitor-live.ts": {
+   "noUncheckedIndexedAccess": 11,
+   "noPropertyAccessFromIndexSignature": 56
+  },
+  "lib/lm-news-changelog.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 3
+  },
+  "lib/lm-public-ffa-status.ts": {
+   "noUncheckedIndexedAccess": 0,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "lib/lm-public-galleries.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 12
+  },
+  "lib/lm-public-monitor.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  },
+  "lib/lm-theme-bridge.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 13
+  },
+  "nicks/nick-generator.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 2
+  },
+  "nicks/nick-ui.ts": {
+   "noUncheckedIndexedAccess": 2,
+   "noPropertyAccessFromIndexSignature": 4
+  },
+  "skins/skinchecker-page.ts": {
+   "noUncheckedIndexedAccess": 5,
+   "noPropertyAccessFromIndexSignature": 7
+  },
+  "skins/skinrotator-page.ts": {
+   "noUncheckedIndexedAccess": 21,
+   "noPropertyAccessFromIndexSignature": 1
+  },
+  "skins/skinrotator-year.ts": {
+   "noUncheckedIndexedAccess": 1,
+   "noPropertyAccessFromIndexSignature": 0
+  }
+ }
+}

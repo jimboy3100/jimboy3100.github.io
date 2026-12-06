@@ -1208,7 +1208,8 @@
         "developers/tools/doctor.js",
         "developers/tools/hooks.js",
         "developers/bench/perf-budget.js",
-        "developers/tools/release.js"
+        "developers/tools/release.js",
+        "developers/tools/typecheck-candidates.js"
       ],
       "inputs": [
         "developers/loader/build.ts",
@@ -1264,7 +1265,8 @@
         "developers/tools/doctor.ts",
         "developers/tools/hooks.ts",
         "developers/bench/perf-budget.ts",
-        "developers/tools/release.ts"
+        "developers/tools/release.ts",
+        "developers/tools/typecheck-candidates.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
