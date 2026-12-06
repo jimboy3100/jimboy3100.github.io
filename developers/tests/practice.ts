@@ -748,7 +748,7 @@ S.SPLIT_MODES.forEach(mode => {
     let r2: unknown;
     /* entering with Full Map tiles of the live server open: the live connection is closed and the
      * world flushed as a connection change (flushCellsData() without an argument: it closes every
-     * spectator, flushSpecsData; fullmaplifecycle.js / ingamespect.js), before the session's
+     * spectator, flushSpecsData), before the session's
      * stand-in URL is set; the session is then local (LM._lmSpecLocal: no spectator opens) */
     const calls: string[] = [];
     w.legendmod.closeConnection = function (this: PracticeLM) { calls.push('close:' + this.ws); };

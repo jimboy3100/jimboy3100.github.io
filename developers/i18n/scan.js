@@ -28,7 +28,7 @@
  * Archived pages (scan-config.json "archived": { "<file>": "why" }, files nothing live links to) and
  * compatibility redirects ("redirects") are left out of the group counts; --report lists them with
  * their count and reason. Pages removed together with their own assets are recorded in "deleted"
- * and "deletedAssets" (developers/tests/i18n-archived.js checks that nothing refers to them).
+ * and "deletedAssets".
  */
 'use strict';
 const fs = require("fs");

@@ -3,14 +3,6 @@
  * by the one-off recording of the old implementation's outputs. The old code is read once with
  * git show <commit>^:<file> and its outputs are kept in developers/tests/fixtures/diff-*.json; the
  * tests run only the current code against those fixtures (no git at test time, no old code kept).
- *   mergetimer.js  diff-mergetime.json   DUP-12 merge time (49de81f1a)
- *   renderbatch.js diff-ringbatch.json   DUP-07 gridGl ring batch instance data (39dab0b86)
- *   sendbounds.js  diff-sendbuffer.json  DUP-02/NET-01 sendBuffer / sendMessage bytes (1bed4d57f)
- *   skinresolver.js diff-skinkinds.json  DUP-06 skin kinds (dd11c2e1c)
- *   jelly.js       diff-jelly.json       PERF-JELLY packed jelly point storage (0e2bc9166)
- *   cellparsers.js / fullmapfood.js diff-worldwalk.json DUP-03/NET-03 spect.js lmWorldUpdateEnd ends and
- *                  Spect.updateCells worlds (the parent of the commit that removed lmWorldUpdateEnd)
- *   economypanel.js diff-configindex.json ARCH-A9 rebuildAgarConfigIndex split into section builders (cf79cd21a)
  * A fixture records what the old code did; where a consolidation corrected a defect on purpose,
  * the test names the case and checks the corrected value instead. */
 'use strict';

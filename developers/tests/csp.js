@@ -13,7 +13,6 @@
  * A self-test first proves that a missing or late policy, a missing object-src or base-uri, an unsafe or extra
  * source, a script the policy does not allow, an edited inline script, a handler, a javascript: URL and a wrong
  * referrer policy fail, and that --update refuses a raised count or a new page.
- * The pages in headless Chrome: cspchrome.js.
  * node developers/tests/csp.js [--update] */
 'use strict';
 const cp = require("node:child_process");

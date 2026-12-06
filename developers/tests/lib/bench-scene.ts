@@ -11,7 +11,7 @@
  *       LMBenchDense.runAll('quick').then(function (r) { console.log(LMBenchDense.summary(r)); });
  *   });
  * It leaves the current server like a replay or the Practice arena does.
- * node developers/tests/bench.js drives the same code in headless Chrome (lib/bench-client.js).
+ * node developers/tests/lib/bench-client.js drives the same code in headless Chrome.
  * In Node (require) only the pure parts load: scenes, world, packets, statistics. */
 interface SceneInput {
     bodies: number;
@@ -698,8 +698,7 @@ interface BenchWindowRoot {
      * name on the global object, so the wrapper is called), or 'Spect' / 'Spect.prototype' for the
      * class of spect.js (a script-level class, not a window property). PERF-01: the multibox hide
      * step and Dying Light's per-frame check (inside render), and the Full Map tiles' packets and
-     * tile queue slices (a MessageChannel task outside the frame). The Node self-check of bench.js
-     * resolves every entry against the engine sources. */
+     * tile queue slices (a MessageChannel task outside the frame). */
     var WRAPS: readonly (readonly [string, string, string])[] = [
         ['legendmod', 'handleMessage', 'packets'], ['legendmod', 'updateCells', 'cells update'], ['legendmod', 'sortCells', 'cell sort'],
         ['legendmod', 'compareCells', 'cell compare'], ['legendmod', 'prepareJellyCells', 'jelly prepare'], ['legendmod', 'updateQuadtree', 'jelly build'],

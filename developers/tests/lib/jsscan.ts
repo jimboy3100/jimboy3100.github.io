@@ -1,5 +1,4 @@
-/* A small one-pass JavaScript scanner for the structure tests (duplication.js, loadorder.js,
- * globals.js, boundaries.js, publicapi.js): no
+/* A small one-pass JavaScript scanner for structure checks: no
  * parser and no dependency. It skips strings, template literals, comments and regex literals,
  * matches every brace that opens a function body to its closing brace and returns
  *   fns   [{ name, kind, top, line, start, end, iife }]  start/end: the body's braces.

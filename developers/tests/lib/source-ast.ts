@@ -31,7 +31,7 @@ function sourceAst(ts: TsCompiler, text: string, file: string = 'actual.js'): ts
     return sf;
 }
 
-/* a faster parse for whole-repository scans (lifecycle.js): no parent pointers and no JSDoc nodes,
+/* a faster parse for whole-repository scans: no parent pointers and no JSDoc nodes,
  * so walkers keep their own ancestor stack and pass sf to getStart / getText */
 function scanAst(ts: TsCompiler, text: string, file: string = 'actual.js'): tsApi.SourceFile {
     const kind = /\.[cm]?ts$/.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
@@ -135,7 +135,7 @@ function variableSource(ts: TsCompiler, sf: tsApi.SourceFile, name: string): str
  * gives 'LM/connect'. A leading '/' asks for exactly these owners ('/foo': a foo without owners).
  * A selector must match exactly one declaration; the error lists the candidates.
  * LM_AST_REFORMAT=1 parses a reformatted temporary copy of each source instead (halved indentation,
- * other spacing around function parentheses): anchorratchet.js --reformat runs the migrated tests so. */
+ * other spacing around function parentheses). */
 type Node = tsApi.Node;
 interface Entry {
     names: string[];

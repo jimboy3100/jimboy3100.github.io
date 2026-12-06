@@ -6,7 +6,7 @@
  *   developers/tests/out/bench-<label>.md     a short summary table
  *   developers/tests/out/bench-<label>/       per scene: <scene>.png (deterministic world frame)
  *                                             and <scene>-page.png (the whole page)
- * Started by node developers/tests/bench.js (see there) with these options:
+ * Run as node developers/tests/lib/bench-client.js with these options:
  *   --preset quick|default|full|bots|protocol   scene list (default: default; protocol: the scenes of the
  *                                 measurement protocol, developers/bench/README.md)
  *   --scenes a,b                  only these scene names (from the preset)
@@ -27,7 +27,7 @@
  *                                 scene's rafIntervalsMs (and in each repeat's); never stored in a baseline
  * Every scene records the page's clientProfiler state before and after it (profiler: hud, net): the
  * bench's own stage timing and the live profiler histograms never measure together, so a repeat with
- * either on is not valid and bench.js fails the scene (timings INVALID). meta also keeps PixiJS's
+ * either on is not valid (timings INVALID). meta also keeps PixiJS's
  * version and renderer, the CPU threads and device memory (information; not part of the same-machine
  * check).
  *   --profile                     also a CPU profile of each scene: the 25 functions with the most
@@ -280,7 +280,7 @@ function fmtRow(r: BenchResultRow, prev?: BenchResultRow | null): string {
         r.diff ? (r.diff.sizeDiffers ? 'size' : r.diff.max + ' / ' + r.diff.differingPct + '%') : ''].join(' | ') + ' |';
 }
 
-/* what the numbers are (the reports of bench.js --run, --compare-renderers and --compare-repos) */
+/* what the numbers are (the reports of the benchmark runs) */
 const MEASURE_LABELS = 'Frame ms are RAF callback intervals (frame-begin times), not presentation intervals; presentation-to-display is UNKNOWN; unthrottled headless runs have no display rate; byte counters are payload estimates, not VRAM.';
 
 function summaryMd(meta: BenchMeta, results: readonly BenchResultRow[], prevByName?: Record<string, BenchResultRow> | null): string {

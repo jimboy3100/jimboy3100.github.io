@@ -1,9 +1,9 @@
 /* Frame-start cost of Multibox / Full Map observations (plain Node, no browser, no server).
  *
  * Loads the real code (the multibox block with lmMbFrameHide, the cell class with moveCell, LM's
- * sortCells and the whole of spect.js) into one function scope with a simulated clock, as
- * developers/tests/ghostbench.js does, and runs the start of drawRender's frame over seeded worlds:
- * every cell's moveCell, sortCells, lmMbFrameHide (core/world/frame-step.js), each part timed alone. Every
+ * sortCells and the whole of spect.js) into one function scope with a simulated clock and runs the start of
+ * drawRender's frame over seeded worlds: every cell's moveCell, sortCells, lmMbFrameHide (core/world/frame-step.js),
+ * each part timed alone. Every
  * connection sends a world update every 40 ms (phases spread); a copy of one entity on two
  * connections gets the same server position. Reports per part median / p95 ms per frame and the
  * observations: all cells (n), drawn after the hide step (vis), hidden copies (hid), cells of the

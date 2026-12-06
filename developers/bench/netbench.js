@@ -5,7 +5,7 @@
  *
  * Loads the multibox block and the cell class of ogario/ogario.v4.js, the whole of
  * ogario/spect.js and core/world/profiler.js (clientProfiler.net, the role timing) into one
- * function scope (as ghostbench.js: vm contexts time 10-15x high) with a simulated clock for
+ * function scope (vm contexts time 10-15x high) with a simulated clock for
  * Date (throttles behave as live) and the real performance.now() for every duration. Each
  * connection is a real Spect fed through its real socket path, onmessage: protocol shift,
  * opcode 255 (LZ4 block, JS decoder), updateCells (check + apply), own-cell handling and the
@@ -256,7 +256,7 @@ function rng(seed) {
     return () => { s = (Math.imul(s, 48271) % 2147483647 + 2147483647) % 2147483647; return (s - 1) / 2147483646; };
 }
 const KEY = 0x5a17c3e1;
-/* one agar.io world update body (fullmapfood.js layout): eats, records, 0, removes */
+/* one agar.io world update body: eats, records, 0, removes */
 function body(eats, recs, removes) {
     let n = 2 + eats.length * 8 + 4 + 2 + removes.length * 4;
     for (const r of recs)

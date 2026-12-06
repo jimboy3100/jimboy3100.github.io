@@ -4,8 +4,7 @@
  *    its reason); an ALLOWED path that is no longer tracked-and-ignored is reported as stale.
  * Only the committed .gitignore files count (--exclude-per-directory=.gitignore, not --exclude-standard,
  * which also reads .git/info/exclude and the user's global excludes file and so depends on the machine).
- * The top-level folder rule is not here: it lives in lib/folder-map.js (developers/LIFECYCLE.md), run by
- * docs.js. The self-test builds a temporary git repository: a force-added ignored file must fail, an
+ * The self-test builds a temporary git repository: a force-added ignored file must fail, an
  * allowed one must not, and an allowed path that is not tracked must be stale. */
 'use strict';
 import fs = require('node:fs');

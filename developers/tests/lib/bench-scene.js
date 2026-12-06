@@ -532,8 +532,7 @@
      * name on the global object, so the wrapper is called), or 'Spect' / 'Spect.prototype' for the
      * class of spect.js (a script-level class, not a window property). PERF-01: the multibox hide
      * step and Dying Light's per-frame check (inside render), and the Full Map tiles' packets and
-     * tile queue slices (a MessageChannel task outside the frame). The Node self-check of bench.js
-     * resolves every entry against the engine sources. */
+     * tile queue slices (a MessageChannel task outside the frame). */
     var WRAPS = [
         ['legendmod', 'handleMessage', 'packets'], ['legendmod', 'updateCells', 'cells update'], ['legendmod', 'sortCells', 'cell sort'],
         ['legendmod', 'compareCells', 'cell compare'], ['legendmod', 'prepareJellyCells', 'jelly prepare'], ['legendmod', 'updateQuadtree', 'jelly build'],

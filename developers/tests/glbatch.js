@@ -18,7 +18,7 @@
  *   - the label atlas (texels of every slot, a dense world, a full atlas), the virus colours, the
  *     Simplified cell colours and the skin layer uploads (against the WebGL upload of a reference
  *     version, --ref, default c677d1ba) on PixiJS.
- * The frame time of the renderer is measured by developers/tests/bench.js.
+ * The frame time of the renderer is measured by developers/tests/lib/bench-client.js.
  *
  * Usage:
  *   node developers/tests/glbatch.js              PixiJS against Canvas2D and the goldens (quick)
@@ -3732,7 +3732,7 @@ function pageLib() {
                 host.remove();
             }
         },
-        /* --pixi (P9, the Chrome counterpart of fullmapgpu.js): Full Map on and off in rounds on the PixiJS
+        /* --pixi (P9): Full Map on and off in rounds on the PixiJS
          * scene: on, 1500 new cells over the whole map (600 nicks and 300 skins never seen before, mass
          * texts changing) and 10000 food for 30 frames, every other round in the ordered mode (transparent
          * cells); off, the 30 own cells for 60 frames. After every round the live GL objects of PixiJS's
@@ -4663,7 +4663,7 @@ function pageLib() {
             B.host.remove();
             return res;
         },
-        /* for other page tests (developers/tests/skinbanks.js): setup the WebGL batch of a reference
+        /* for other page tests: setup the WebGL batch of a reference
          * version, pxSetup the working copy's PixiJS scene */
         setup: setup,
         pxSetup: pxSetup,
@@ -5857,7 +5857,7 @@ async function main() {
         await evaluate('window.__glbSkinned = ' + JSON.stringify(SKINNED) + '; window.__glb = (' + pageLib.toString() + ')(); ' +
             'window.__glbSpecialFactory = (' + specialFactory + '); window.__glbOld = ' + JSON.stringify(OLD.factory) + '; window.__glbNew = ' + JSON.stringify(NEW.factory) + '; ' +
             'window.__glbDefaults = ' + NEW.defaults + '; ' +
-            /* (TEST-GOLDENS2: the real Cell prototype, and the page globals its draw reads, as cellcolors.js) */
+            /* (TEST-GOLDENS2: the real Cell prototype, and the page globals its draw reads) */
             'window.dyinglight1load = "no"; window.checkVideos = function () { }; ' + CELL.grad + 'window._getFallbackGradient = _getFallbackGradient; ' +
             'window.__glbProto = ' + JSON.stringify(CELL.proto) + '; true');
         /* nick and mass where Cell.draw's Canvas2D puts them (c2d: cellLabels of the working copy): the
@@ -8207,7 +8207,7 @@ async function main() {
         /* "Simplified cell colors" (setting oneColoredSpectator): another player's cell seen through
          * another connection in the food colour, jelly on and off; the main connection's cells, a
          * unit's own cells, viruses, teammates and Teams keep their colour, and the cell's colour is
-         * not changed (Canvas2D: cellcolors.js) */
+         * not changed */
         const FOODC = [0x50, 0x00, 0xff], REDC = [255, 59, 59], VIRC = [0x33, 0xff, 0x33], OWNC = [0x01, 0xd9, 0xcc];
         const SCOL = [
             ['another player\'s cell of a unit', true, ':ffa', { spectator: 2, targetNick: 'Foe' }, FOODC],

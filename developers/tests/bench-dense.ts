@@ -20,7 +20,7 @@
  *     --src FILE      another copy of ogario.v4.js (for example an older version from git)
  *     --qt FILE       another copy of wasm_quadtree.js
  *     --json          also print the results as JSON
- * Also used as a library by developers/tests/jelly.js (require: nothing runs). */
+ * Also used as a library by developers/tests/glbatch.js (require: nothing runs). */
 'use strict';
 import fs = require('fs');
 import path = require('path');

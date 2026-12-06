@@ -1,5 +1,5 @@
 /* Benchmark prototype: Legend Mod's jelly body geometry against a PixiJS 7 custom mesh on the
- * same frozen bench.js world (developers/bench/pixi-mesh-page.js does the work in the page).
+ * same frozen bench scene world (developers/bench/pixi-mesh-page.js does the work in the page).
  * Nothing of this is part of the game: play.html loads neither this nor PixiJS.
  *
  *   node developers/bench/pixi-mesh.js [options]
@@ -13,8 +13,8 @@
  *     --label NAME     output name (default: date and time)
  *     --no-images      no PNG pictures
  * Writes developers/tests/out/pixi-mesh-<label>.json, .md and pixi-mesh-<label>/<scene>-*.png
- * (the LM and Pixi pictures of bodies and food and their differences). Uses the Chrome driver of
- * bench.js (developers/tests/lib/bench-client.js); Node 22+ and Chrome. */
+ * (the LM and Pixi pictures of bodies and food and their differences). Uses the Chrome driver
+ * developers/tests/lib/bench-client.js; Node 22+ and Chrome. */
 'use strict';
 import fs = require('fs');
 import path = require('path');

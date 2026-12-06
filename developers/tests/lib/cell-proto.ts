@@ -1,5 +1,5 @@
 /* The real Canvas2D cell painter of ogario/ogario.v4.js as page code, for the Chrome tests that draw
- * cells the way the game does (cellcolors.js, glbatch.js): Cell's prototype (draw with its labels,
+ * cells the way the game does (glbatch.js): Cell's prototype (draw with its labels,
  * skins and rings; older versions: draw alone) with the helpers it calls, and the gradient avatar of a
  * cell without a valid colour (runtime-globals.js: its cache, hash and painter, a page global as in
  * the game).

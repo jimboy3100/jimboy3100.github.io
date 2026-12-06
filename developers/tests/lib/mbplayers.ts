@@ -1,8 +1,7 @@
 /* Multibox scene for the Node tests: the main player (source 0) and K - 1 playing spect.js units
  * (player: true, sparse source numbers 1, 2, 18, 5, 9 by default), optionally Full Map tiles
  * (player: false, numbers 3, 4, 20, 21, each with its own raw -> world transform), over the real
- * code cut out of ogario/ogario.v4.js and ogario/spect.js and run in one vm context, as
- * mbtwin.js / mbdeath.js do. */
+ * code cut out of ogario/ogario.v4.js and ogario/spect.js and run in one vm context. */
 'use strict';
 import fs = require('fs');
 import path = require('path');

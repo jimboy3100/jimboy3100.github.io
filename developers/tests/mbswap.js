@@ -757,7 +757,7 @@ for (const how of ['terminate', 'beforecalculation']) {
             press(81, { ctrlKey: true });
             check('auto-repeat, ALT+Q, CTRL+Q: no free spectate', sent.length === 0, sent.join());
             /* Q shared with Double split: while playing the window handler sends no free spectate
-             * (document.onkeydown runs Double split: deadhotkeys.js) */
+             * (document.onkeydown runs Double split) */
             ctx.legendmod.play = true;
             press(81);
             check('Q shared with Double split, playing: no free spectate', sent.length === 0, sent.join());

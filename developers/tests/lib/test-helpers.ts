@@ -1,5 +1,4 @@
-/* Small helpers the Node tests share (one copy each; duplication.js keeps the developers/tests
- * section free of clones):
+/* Small helpers the Node tests share (one copy each):
  *   braceBlock(src, start, from?)   the code from `start` to the brace that closes its first block,
  *                                   every brace counted (also those in strings and comments)
  *   codeBlock(src, head, from?)     the same, braces in comments and strings skipped

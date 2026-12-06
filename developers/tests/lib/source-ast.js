@@ -23,7 +23,7 @@ function sourceAst(ts, text, file = 'actual.js') {
     }
     return sf;
 }
-/* a faster parse for whole-repository scans (lifecycle.js): no parent pointers and no JSDoc nodes,
+/* a faster parse for whole-repository scans: no parent pointers and no JSDoc nodes,
  * so walkers keep their own ancestor stack and pass sf to getStart / getText */
 function scanAst(ts, text, file = 'actual.js') {
     const kind = /\.[cm]?ts$/.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS;

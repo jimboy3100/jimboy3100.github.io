@@ -1,7 +1,7 @@
 /* Full Map calibration timing (GP-09, gameplay-quality handoff 2026-11-30 section 9): how the tiles'
  * food calibration checks (Spect._lmCalibrate) and the shared food reference (lmFoodReference) fall
  * into frames. Plain Node, no browser: the real spect.js in one function scope (new Function, not a vm
- * context: vm timings read 10-15x high), the 3 x 5 tile world of spectcoords.js 11h (6000 pellets,
+ * context: vm timings read 10-15x high), a 3 x 5 tile world (6000 pellets,
  * every tile its own border, scale and mirror, the main view in a corner). All tiles open at one
  * time, each gets a world update every 40 ms at its own phase, and each update runs the check as
  * updateCells does. Reported over the steady part (after the tiles verified d: the 15 s watch):
@@ -107,7 +107,7 @@ function mainClient(l: number, t: number, w: number, h: number): SimMainClient {
     LM.translateY = (y) => LM.mapMaxY - (y - LM.mapMinY);
     return LM;
 }
-/* spect.js in one function scope with the stand-ins spectcoords.js gives it */
+/* spect.js in one function scope with its stand-ins */
 function load(src: string, LM: SimMainClient, clock: { t: number }): LoadedSpectApi {
     function Cell(this: SimCell, id: number, x: number, y: number, size: number, color: string, isFood: boolean, isVirus: boolean): void {
         Object.assign(this, { id, x, y, size, color, isFood, isVirus, targetX: x, targetY: y, startX: x, startY: y, removed: false });

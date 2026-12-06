@@ -1885,7 +1885,7 @@ pending.push((async () => {
         function makePd(h: ReturnType<typeof createMasterHarness>): { handle20(r: { uncompressedData: { disconnectField: { reason: number } } }): void } {
             /* disconnectMessage's toast goes out as the uiNotice hook (proto-economy.js _lmUiNotice, EV-8) that
              * core/ui/match-results.js shows with toastr[kind](message): here both as one call
-             * (nativeproto.js runs the real hook and subscriber) */
+             */
             const notice = '_lmUiNotice(kind, message) { toastr[kind](message); }';
             const code = 'return { handle20(r) { switch (20) {\n' + case20Body + '\n} }, ' + disconnectSrc + ', ' + discMsgSrc + ', ' + notice + ' };';
             return (new Function('window', 'LM', 'toastr', 'Premadeletter123', 'lmT', 'Date', 'console', code) as (...a: unknown[]) => { handle20(r: { uncompressedData: { disconnectField: { reason: number } } }): void })(

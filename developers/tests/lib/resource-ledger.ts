@@ -1,4 +1,4 @@
-/* Resource ledgers for leak tests (developers/tests/soak.js and others): fakes that keep every
+/* Resource ledgers for leak tests: fakes that keep every
  * resource a module takes until it gives it back, so a test can count what is left after a round.
  * - clock(): pending setTimeout / setInterval, run in time order by advance(ms);
  * - listeners(): added event listeners per type (addEventListener / removeEventListener);

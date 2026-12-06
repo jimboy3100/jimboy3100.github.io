@@ -1,5 +1,5 @@
 /* Declarations for browser verification probes (developers/tsconfig.probes.json only).
- * All types here avoid `any` and `Function` so unsafetypes.js remains at zero additions. */
+ * All types here avoid `any` and `Function`. */
 
 interface LmEventMap {
     _probe: LmEventBase & { v?: number };

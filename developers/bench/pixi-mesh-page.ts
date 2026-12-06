@@ -1,5 +1,5 @@
 /* Benchmark prototype: a PixiJS 7 custom-mesh renderer next to Legend Mod's own jelly body
- * geometry, on the frozen world of a bench.js scene (developers/tests/lib/bench-scene.js).
+ * geometry, on the frozen world of a bench scene (developers/tests/lib/bench-scene.js).
  * Not part of the game: play.html never loads this file or PixiJS. developers/bench/pixi-mesh.js
  * evaluates PixiJS and this file in the bench page after a scene is set up.
  *

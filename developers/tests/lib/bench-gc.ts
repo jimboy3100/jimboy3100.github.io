@@ -1,6 +1,6 @@
 'use strict';
-/* The V8 garbage collection and the settled heap growth of a bench scene (lib/bench-client.js; gated
- * by bench.js against a baseline of the same GPU and Chrome). After the scene's measured run, while
+/* The V8 garbage collection and the settled heap growth of a bench scene (lib/bench-client.js).
+ * After the scene's measured run, while
  * the scene is still live (packets flowing, frames drawing), a separate window of --measure ms:
  *   HeapProfiler.collectGarbage, Runtime.getHeapUsage (settled heap before),
  *   CDP Tracing of the devtools.timeline and v8 categories (the MinorGC and MajorGC events),
@@ -118,7 +118,7 @@ async function gcWindow(send: CdpSend, trace: GcTrace, ms: number, scene: string
     return gcSample(events, secs, h0, h1);
 }
 
-/* the self-check of bench.js (gate, slim): the gc limits gated only on the same GPU and Chrome and an
+/* the self-check of the benchmark gate (gate, slim): the gc limits gated only on the same GPU and Chrome and an
  * idle machine, the baseline keeps gc, gcSummary of synthetic trace events */
 interface GcCheckRow {
     name: string; errors: number; missingStages: string[]; renderMs: { p50: number }; frameMs: { p50: number; p95: number }; glShare: number;

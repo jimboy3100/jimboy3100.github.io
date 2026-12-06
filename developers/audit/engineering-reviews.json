@@ -219,7 +219,7 @@
     }
   ],
   "performance": {
-    "about": "Hot-path owner files and their bench or test evidence (developers/tools/engineering-coverage.cts gates.performance). owners: globs of the registered sources that are hot-path owners; each needs an entry in files. evidence: path (an existing bench or test), names (functions of the file that the evidence exercises; each must be in both files) or stage (a bench.js stage of developers/tests/lib/bench-scene.ts STAGES whose timed method the file defines), what (what it measures). An entry with no evidence is debt and states why (reason). A missing evidence file, unknown stage or stale name fails the tool.",
+    "about": "Hot-path owner files and their bench or test evidence. owners: globs of the registered sources that are hot-path owners; each needs an entry in files. evidence: path (an existing bench or test), names (functions of the file that the evidence exercises; each must be in both files) or stage (a stage of developers/tests/lib/bench-scene.ts STAGES whose timed method the file defines), what (what it measures). An entry with no evidence is debt and states why (reason). A missing evidence file, unknown stage or stale name fails the tool.",
     "owners": [
       "LMexpress/engine/core/world/ws-*.ts",
       "LMexpress/engine/core/world/agar-world-updates.ts",
@@ -236,12 +236,12 @@
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "teamboard",
-            "what": "bench.js times application.displayTop5 per frame"
+            "what": "the bench scene times application.displayTop5 per frame"
           },
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "stats HUD",
-            "what": "bench.js times application.displayStats per frame"
+            "what": "the bench scene times application.displayStats per frame"
           }
         ]
       },
@@ -251,7 +251,7 @@
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "minimap",
-            "what": "bench.js times application.drawMiniMap per frame"
+            "what": "the bench scene times application.drawMiniMap per frame"
           }
         ]
       },
@@ -261,7 +261,7 @@
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "cells update",
-            "what": "bench.js times legendmod.updateCells per world update"
+            "what": "the bench scene times legendmod.updateCells per world update"
           }
         ]
       },
@@ -279,12 +279,12 @@
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "cell sort",
-            "what": "bench.js times legendmod.sortCells per frame"
+            "what": "the bench scene times legendmod.sortCells per frame"
           },
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "cell compare",
-            "what": "bench.js times legendmod.compareCells per frame"
+            "what": "the bench scene times legendmod.compareCells per frame"
           }
         ]
       },
@@ -306,19 +306,19 @@
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "packets",
-            "what": "bench.js times legendmod.handleMessage per message"
+            "what": "the bench scene times legendmod.handleMessage per message"
           }
         ]
       },
       {
         "path": "LMexpress/engine/core/world/ws-client.ts",
         "evidence": [],
-        "reason": "netbench.js stands in a playing Spect for the main socket (its handler is outside the harness) and bench.js feeds legendmod.handleMessage directly: no bench times connect / onmessage of ws-client"
+        "reason": "netbench.js stands in a playing Spect for the main socket (its handler is outside the harness) and the bench scene feeds legendmod.handleMessage directly: no bench times connect / onmessage of ws-client"
       },
       {
         "path": "LMexpress/engine/core/world/ws-receive.ts",
         "evidence": [],
-        "reason": "the main socket onMessage is outside netbench.js (Spect stand-in) and bench.js (handleMessage fed directly): no bench names it"
+        "reason": "the main socket onMessage is outside netbench.js (Spect stand-in) and the bench scene (handleMessage fed directly): no bench names it"
       },
       {
         "path": "LMexpress/engine/core/world/ws-lifecycle.ts",
@@ -363,12 +363,12 @@
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "tile packets",
-            "what": "bench.js times Spect.prototype.handleMessage of the Full Map tiles"
+            "what": "the bench scene times Spect.prototype.handleMessage of the Full Map tiles"
           },
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "tile queue",
-            "what": "bench.js times Spect._lmTQRun, the tile queue slices"
+            "what": "the bench scene times Spect._lmTQRun, the tile queue slices"
           }
         ]
       },
@@ -385,7 +385,7 @@
           {
             "path": "developers/tests/lib/bench-scene.ts",
             "stage": "mb hide",
-            "what": "bench.js times window.lmMbFrameHide per frame"
+            "what": "the bench scene times window.lmMbFrameHide per frame"
           }
         ]
       },
@@ -470,7 +470,7 @@
       {
         "path": "LMexpress/engine/core/multibox/mb-motion-conf.ts",
         "evidence": [],
-        "reason": "motion trust of the threat level: dlthreat.js tests the values, no bench times it"
+        "reason": "motion trust of the threat level: no bench times it"
       },
       {
         "path": "LMexpress/engine/core/multibox/mb-food-dedup.ts",

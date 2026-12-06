@@ -39,10 +39,8 @@
  *              is KNOWN but takes longer than its limit is printed as OVER BUDGET and fails the run (exit 1).
  *              Not the same as --budget S, which only stops starting tests and is no failure.
  *
- * Changed *.md files select no runtime tests of the code they describe (a README-only change runs only
- * the docs check): a deleted or renamed one still selects repo-integrity, a feature path ending in .md
- * selects its feature (the docs feature's glob of every *.md: developers/tests/docs.js; an exact path such as
- * developers/LMEvents.md, which publicapi checks: that feature), and *.md under developers/tests/fixtures/
+ * Changed *.md files select no runtime tests of the code they describe: a deleted or renamed one still
+ * selects repo-integrity, a feature path ending in .md selects its feature, and *.md under developers/tests/fixtures/
  * count as fixtures.
  * Each executed run writes developers/tests/out/verify-last.json (untracked): HEAD sha, base and merge
  * base, the ranked tests, each result with its time and time limit, the skipped tests, the tests over
@@ -54,7 +52,7 @@
  * failure), one run after its expiry or one failing outside its listed FAIL lines. No benchmark is
  * started here, and the test runner (developers/tests/run.js, for full runs) only with --chrome for the
  * page probes of the plan (run.js --probes a,b: its desktop and mobile smoke with those probes only).
- * A test name is a test of developers/tests (`loadorder`, `public-theme.test`: its .js or registered .cjs
+ * A test name is a test of developers/tests (`settings`, `public-theme.test`: its .js or registered .cjs
  * runtime file, developers/tests/lib/test-entrypoints.ts) or, with a slash, a .js file of developers/
  * (`tools/typecheck`). A feature's "tsconfig" also selects it for the files that tsconfig checks,
  * but that does not count as covering them (the type check says nothing about what the file does).
@@ -184,7 +182,7 @@ function testIndex(): string {
         const src = [id + '.ts', id + '.cts', file].find((n) => fs.existsSync(path.join(TESTS, n))) || file;
         const where = owners.get(id) || [];
         const text = fs.readFileSync(path.join(TESTS, src), 'utf8');
-        /* a test in no "chrome" list that starts its own Chrome (the release-only bench.js) */
+        /* a test in no "chrome" list that starts its own Chrome (a release-only benchmark) */
         if (/require\(\s*['"]\.\/lib\/(?:testchrome|bench-client)(?:\.js)?['"]\s*\)/.test(text)) chrome.add(id);
         /* a node:test file without a header comment: its first case's title */
         const first = /\btest\(\s*(['"`])(.*?)\1/.exec(text);
@@ -310,7 +308,7 @@ if (flag('--changed')) {
     const addExtra = (t: string): void => { if (extra.indexOf(t) === -1) extra.push(t); };
     let gone = 0;
     let docs = 0, listedDocs = 0;
-    /* a document a feature lists by a path ending in .md (exact, or a glob: the docs feature's) is checked by that feature's tests */
+    /* a document a feature lists by a path ending in .md (exact, or a glob) is checked by that feature's tests */
     const docOwners = Object.entries(features).map(([n, f]) => ({ n, glob: globMatcher(f.paths.filter((g) => /\.md$/i.test(g))) }));
     for (const p of changed) {
         if (isDoc(p)) {

@@ -55,7 +55,7 @@ function areaFiles(): string[] {
 function readAll(): TranslationAreas {
     const all: TranslationAreas = {};
     areaFiles().forEach((f) => {
-        /* The existing canonical JSON schema is checked by tests/i18n.js. Keep its parse behaviour. */
+        /* Keep the parse behaviour of the existing canonical JSON schema. */
         all[f.replace(/\.json$/, '')] = JSON.parse(fs.readFileSync(path.join(SRC, f), 'utf8'));
     });
     return all;

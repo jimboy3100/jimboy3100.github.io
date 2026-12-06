@@ -1,5 +1,5 @@
 /* The runtime identity of the top-level node tests of developers/tests, shared by run.js --node and
- * developers/tools/verify.js. A test is named by its file name without the extension (`loadorder`,
+ * developers/tools/verify.js. A test is named by its file name without the extension (`settings`,
  * `public-theme.test`); its runtime file is the generated `.js` or `.cjs` next to it. Classic `.js`
  * tests are found as before; a `.cjs` test must be an output of the native-typescript-tests generator
  * (fixtures/generated.json), and every such registered top-level output must be present. Two runtime

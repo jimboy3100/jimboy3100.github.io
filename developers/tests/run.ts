@@ -13,7 +13,7 @@
 // Usage: node developers/tests/run.js [--secs N] [--only desktop|mobile] [--probes a,b] [--limit N] [--keep]
 //                                     [--full] [--jobs N] [--prune DAYS] [--node] [--tests a,b] [--node-only]
 //                                     [--known-failures FILE] [--test-budgets FILE|off]
-// Default: the fast set, without the slow probes (the SLOW list in run.js), desktop and mobile side by side.
+// Default: the fast set, without the slow probes (the SLOW list in run.js; empty now, so it equals --full), desktop and mobile side by side.
 // --full: every probe (the coordinator's check before a version bump). --quick is the default and still accepted.
 // --node: run the canonical node tests (the .js tests and the .cjs outputs of the native test generator,
 //   excluding tools and retired aliases; lib/test-entrypoints.js) instead of the browser runs,
