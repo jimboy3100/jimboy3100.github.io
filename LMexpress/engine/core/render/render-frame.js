@@ -1098,9 +1098,9 @@
                             console.error("[JELLY PHYSICS] movePoints failed:", jellyMoveCell.id, jellyMoveError);
                         }
                     }
+                    if (_lmScMove >= 0 && window._lmScope)
+                        window._lmScope.e(_lmScMove);
                 }
-                if (_lmScMove >= 0 && window._lmScope)
-                    window._lmScope.e(_lmScMove);
                 if (window
                     .clientProfiler) {
                     window

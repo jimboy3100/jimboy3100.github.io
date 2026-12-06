@@ -62,7 +62,7 @@
       await sleep(20);
     }
     info.frameMs = Math.round(performance.now() - t0);
-    if (!(window.MergeTimerController && window.MergeTimerController.remaining(own[0] as unknown as LmCell) > 0)) fail.push('merge timing not armed after a split');
+    if (!(window.MergeTimerController && (window.MergeTimerController.remaining(own[0] as unknown as LmCell) || 0) > 0)) fail.push('merge timing not armed after a split');
     if (H.massText(700, { isPlayerCell: false }) === '700') fail.push('relative mass not applied');
     if (!document.getElementById('lm-hh-edge')) fail.push('edge arrows canvas not made');
     if (document.getElementById('lm-hh-cells')) fail.push('cell panel still made');

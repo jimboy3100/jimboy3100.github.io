@@ -107,6 +107,7 @@ interface Window {
     _lmCore_app_audio?: boolean;              /* engine/core/app/app-audio.js */
     _lmCore_app_cell_style?: boolean;         /* engine/core/app/app-cell-style.js */
     _lmCore_app_chat_state?: boolean;         /* engine/core/app/app-chat-state.js */
+    _lmCore_app_core?: boolean;               /* engine/core/app/app-core.js */
     _lmCore_app_hud?: boolean;                /* engine/core/app/app-hud.js */
     _lmCore_app_input_actions?: boolean;      /* engine/core/app/app-input-actions.js */
     _lmCore_app_life_events?: boolean;        /* engine/core/app/app-life-events.js */
@@ -156,6 +157,15 @@ interface Window {
     _lmCore_render_pixi_init?: boolean;       /* engine/core/render/render-pixi-init.js */
     _lmCore_render_pixi_text?: boolean;       /* engine/core/render/render-pixi-text.js */
     _lmCore_render_pixi_world?: boolean;      /* engine/core/render/render-pixi-world.js */
+    _lmCore_render_2d_overlays?: boolean;     /* engine/core/render/render-2d-overlays.js */
+    _lmCore_render_el_map?: boolean;          /* engine/core/render/render-el-map.js */
+    _lmCore_render_frame?: boolean;           /* engine/core/render/render-frame.js */
+    _lmCore_render_pixi_cell_pack?: boolean;  /* engine/core/render/render-pixi-cell-pack.js */
+    _lmCore_render_pixi_glsl?: boolean;       /* engine/core/render/render-pixi-glsl.js */
+    _lmCore_render_pixi_label_atlas?: boolean; /* engine/core/render/render-pixi-label-atlas.js */
+    _lmCore_render_pixi_land_pack?: boolean;  /* engine/core/render/render-pixi-land-pack.js */
+    _lmCore_render_pixi_shape_pack?: boolean; /* engine/core/render/render-pixi-shape-pack.js */
+    _lmCore_render_scene_gate?: boolean;      /* engine/core/render/render-scene-gate.js */
     _lmCore_follow_target?: boolean;          /* engine/core/spectator/follow-target.js */
     _lmCore_spect_controller?: boolean;       /* engine/core/spectator/spect-controller.js */
     _lmCore_match_results?: boolean;          /* engine/core/ui/match-results.js */

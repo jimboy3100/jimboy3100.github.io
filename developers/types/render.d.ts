@@ -27,6 +27,39 @@ interface Window {
      * and the FontFaceSet whose loadingdone listener counts it (added once per page) */
     _lmFontRev?: number;
     _lmFontWatch?: FontFaceSet;
+    /* the PixiJS renderer object: engine/core/boot/lib-guard.js creates it, the render files merge
+     * their parts into it; legendmod2 is the old name scripts read, the same object */
+    drawRender: DrawRender;
+    legendmod2: DrawRender;
+    /* the part timers of the bench (developers/tests/lib/bench-scene.js; the page leaves it unset):
+     * renderFrame times its grid, jelly and rings/HUD parts with b(name) -> id (-1: not timed), e(id) */
+    _lmScope?: LmRenderScope | null;
+    /* render-2d-overlays.js: Date.now() when the tab was last hidden (the cell snap on return) */
+    _tabHiddenAt?: number;
+    /* modules/replaystudio.js: performance.now() until which drawRender.render keeps the last frame
+     * (a seek rebuilds the world in slices); 0 when no rebuild runs */
+    _lmReplayHoldUntil?: number;
+    /* modules/smalltools.js afterFrame: run by drawRender.render right after the next frame */
+    _lmAfterFrame?: (() => void) | undefined;
+    /* world/cell-model.js: true once the animated WhiteArrow special skin has drawn (its reach drops) */
+    testAnimatCells?: boolean;
+    /* render-scene-gate.js: the device pixel ratio the text sprites are rasterized at */
+    LM_DPR?: number;
+    /* modules/replaystudio.js applyFx: the colour effect of a replay (at most one is true) */
+    replayGreyScale?: boolean;
+    replaySepia?: boolean;
+    replayHueRotate?: boolean;
+    /* world/leaderboard.js: window.teammatenicks as a Set for the label colour lookups */
+    _lmTeammateNickSet?: Set<string>;
+    /* spectator/follow-target.js and modules/chat/chat-embeds.js: the map point of the targeting line
+     * (render-2d-borders-food.js draws it) */
+    targetingLeadX?: number;
+    targetingLeadY?: number;
+}
+/* window._lmScope: the bench's part timers */
+interface LmRenderScope {
+    b(name: string): number;
+    e(id: number): void;
 }
 
 type LmSpecialSkinPreview = (name: string | null, source: LmSkinPic | null | undefined, width: number, height: number, filter: string) => void;

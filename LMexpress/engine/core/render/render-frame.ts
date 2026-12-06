@@ -1146,8 +1146,8 @@
                             );
                         }
                     }
+                    if (_lmScMove >= 0 && window._lmScope) window._lmScope.e(_lmScMove);
                 }
-                if (_lmScMove >= 0 && window._lmScope) window._lmScope.e(_lmScMove);
                 if (
                     window
                         .clientProfiler

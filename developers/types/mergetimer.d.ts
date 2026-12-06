@@ -29,7 +29,7 @@ interface LmMergeOwnCell extends LmMassCell {
     targetX?: number | null;
     targetY?: number | null;
     isPlayerCell?: boolean;
-    isPlayerCellMulti?: boolean;
+    isPlayerCellMulti?: boolean | undefined;
     /* the multibox unit (a Spect) that owns the cell, null when none (spect.js _lmAdoptOwn / _lmOwnDrop) */
     _lmOwner?: unknown;
 }
@@ -153,4 +153,9 @@ interface LmMergeTimerApi {
     seconds(cell: LmMergeOwnCell | null | undefined, now?: number): number | null;
     armSeq(cell: LmMergeOwnCell | null | undefined): number;
     kind(cell: LmMergeOwnCell | null | undefined): LmMergeKind | null;
+}
+interface Window {
+    /* engine/mergetimer.js, once loaded: the merge timer and its loaded flag (the merge rings give way to it) */
+    MergeTimerController?: LmMergeTimerApi;
+    ExternalScripts?: boolean;
 }

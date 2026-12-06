@@ -76,7 +76,7 @@
             await sleep(20);
         }
         info.frameMs = Math.round(performance.now() - t0);
-        if (!(window.MergeTimerController && window.MergeTimerController.remaining(own[0]) > 0))
+        if (!(window.MergeTimerController && (window.MergeTimerController.remaining(own[0]) || 0) > 0))
             fail.push('merge timing not armed after a split');
         if (H.massText(700, { isPlayerCell: false }) === '700')
             fail.push('relative mass not applied');
