@@ -53,7 +53,8 @@ const shared = [
 const pages: Record<string, string[]> = {
     'nicks/index.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'css/website/public-utilities.css', 'css/website/public-nicks.css', 'lib/lm-public-site.js', 'nicks/symbols.js', 'nicks/nick-ui.js'],
     'skins/skinchecker.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'css/website/public-utilities.css', 'lib/lm-public-site.js', 'lib/lm-public-utilities.js'],
-    'skinrotator.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'css/website/public-utilities.css', 'lib/lm-public-site.js', 'lib/lm-public-utilities.js'],
+    'skinrotator.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'css/website/public-utilities.css', 'lib/lm-public-site.js', 'lib/lm-public-utilities.js',
+        'LMexpress/modules/server/snez-api.js', 'LMexpress/modules/server/agar-versions.js'],
     'index.html': [...shared, 'css/website/home-refresh.css', 'lib/lm-news-changelog.js',
         'lib/lm-server-status.js', 'lib/lm-knowledge-assistant.js', 'css/website/knowledge-assistant.css'],
     'Lc/Lc.html': [...shared, 'lib/lm-clan-quote.js'],
@@ -72,7 +73,8 @@ const pages: Record<string, string[]> = {
     'extras/legendffa.html': ['css/website/help-normalize.css', 'css/website/public-help-fonts.css', 'css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-server-status.js'],
     'changelog.html': ['css/website/public-site.css', 'lib/lm-public-site.js'],
     'skins/index.html': ['css/website/public-site.css', 'css/website/public-fonts.css', 'css/website/public-galleries.css', 'lib/lm-public-site.js', 'lib/lm-public-galleries.js'],
-    'themes/index.html': ['css/website/public-site.css', 'css/website/public-fonts.css', 'css/website/public-galleries.css', 'lib/lm-public-site.js', 'lib/lm-public-galleries.js']
+    'themes/index.html': ['css/website/public-site.css', 'css/website/public-fonts.css', 'css/website/public-galleries.css', 'lib/lm-public-site.js', 'lib/lm-public-galleries.js',
+        'LMexpress/modules/server/snez-api.js']
 };
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* the page with each listed asset reference carrying the content hash of that asset: the text and the

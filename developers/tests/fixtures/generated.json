@@ -2088,6 +2088,8 @@
         "lib/lm-*.js",
         "nicks/symbols.js",
         "nicks/nick-ui.js",
+        "LMexpress/modules/server/snez-api.js",
+        "LMexpress/modules/server/agar-versions.js",
         "languages/lm-*.js"
       ],
       "check": [
