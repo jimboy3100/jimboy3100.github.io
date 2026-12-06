@@ -79,6 +79,7 @@ interface LmProtocolAdapter {
     onClose(conn: LmConnection): void;
 }
 type LmProtocolAdapters = Record<LmProtocolFamily, LmProtocolAdapter>;
+/* engine/core/protocols/registry.js (each family's file adds its adapter: agario.js, garix.js, senpa.js, sigmally.js) */
 interface Window {
     lmProtocolAdapters: LmProtocolAdapters;
     /* the adapter of the connection's serverType (and connectionIntegrity: agario or legacy), at each call */

@@ -523,7 +523,7 @@
             if (!L.load)
                 return Promise.reject(new Error('[LM] loader missing'));
             return L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
-        }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; }, function (action) { return window.LMDiscovery[action](); }, 'game2.discoveryFailed');
+        }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; }, function () { var d = window.LMDiscovery; return d && d.open ? d.open() : undefined; }, 'game2.discoveryFailed'); /* the stand-in has open() only */
         if (!window._lmDiscoveryLoaded)
             window.LMDiscovery = { open: function () { _lmDcRun('open'); } };
         /* Theme workshop window (its button at the top of the Theme tab, app-menu.js): loaded the

@@ -158,7 +158,7 @@ interface Window {
      * is not in unitTable (counted), as before enforcement; unset: it is refused */
     _lmMbLenient?: boolean;
     _lmLoader: LmLoader;                          /* the lm-loader bootstrap of every loader */
-    LMLegendHelper?: { _open?: boolean; open(): void; close(event?: Event): boolean; openDiscover?(event?: Event): boolean; templates?: () => void };
+    LMLegendHelper?: { _open?: boolean; open(): void; close(event?: Event): boolean; openDiscover?(event?: Event): boolean; templates?: () => void }; /* utils/legendhelper.js */
     lmSpecAccessRefresh?: () => void;             /* engine/core/boot/runtime-globals.js */
     getParameterByName2?: (name: string | null | undefined) => string; /* modules/boot/launch-params.js */
     /* the launch state aliases (modules/boot/boot-state.js, LMVersion: boot/init.js); modules read them

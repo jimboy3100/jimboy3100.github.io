@@ -1,7 +1,6 @@
 /* Native owner of the synchronous game boot screen. Preserve startup barriers and timers. */
 (function (): void {
     type ScriptState = 'pending' | 'load' | 'error' | 'execution-error';
-    type BootStage = 'loading' | 'initializing' | 'ready' | 'failed' | 'stalled';
     interface ScriptObservation {
         required: boolean;
         state: ScriptState;
@@ -9,40 +8,10 @@
         /* the state an acknowledged recovery (_lmBootRecover) replaced: kept for the diagnostics */
         originalFailure?: 'pending' | 'error';
     }
-    interface BootRecovery {
-        path: string;
-        originalFailure: 'pending' | 'error';
-    }
-    interface BootCounts {
-        stage: BootStage;
-        parsed: boolean;
-        required: number;
-        loaded: number;
-        failed: number;
-        executionFailed: number;
-        pending: number;
-        /* ordered-runner steps (developers/loader/shared.ts) not inserted yet: their scripts are not discovered */
-        queued: number;
-        optionalFailed: number;
-        failures: string[];
-        executionFailures: string[];
-        waiting: string[];
-        optionalFailures: string[];
-        /* files a supported fallback recovered (counted as loaded) and what had happened to them first */
-        recovered: number;
-        recoveries: BootRecovery[];
-        elapsedMs: number;
-        initState: string;
-        menuPresent: boolean;
-        reason: string;
-    }
+    /* the barrier's counts and the _lmBoot* hooks are page globals (LmBootStatus, runtime-globals.d.ts) */
     interface BootScreenRuntime {
         LM?: {boot?: {initState?: string; requiredFailed?: string}};
         init?: {_lmStubFailed?: boolean};
-        _lmBootLang?: number;
-        _lmBootStatus?: BootCounts;
-        _lmBootHide?: () => void;
-        _lmBootRecover?: (srcPath: string) => boolean;
         lmT?: (key: string, vars?: unknown) => string;
     }
     const w = window as Window & BootScreenRuntime;
@@ -136,14 +105,14 @@
         } catch (e) { path = 'unknown'; }
         scripts.set(t, { required: isRequiredBootScript(t), state: 'pending', path: path });
     };
-    var snapshot = function (stage?: BootStage): BootCounts {
+    var snapshot = function (stage?: LmBootStage): LmBootStatus {
         var all = document.scripts || [], queued = 0;
         for (var i = 0; i < all.length; i++) {
             observe(all[i]);
             /* a placeholder the ordered runner still has to replace: later batches are not discovered yet */
             if (!all[i].src && all[i].type === 'application/x-lmx-pending' && all[i].hasAttribute('data-lmx-script')) queued++;
         }
-        var counts: BootCounts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, queued: queued, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], recovered: 0, recoveries: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
+        var counts: LmBootStatus = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, queued: queued, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], recovered: 0, recoveries: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
         scripts.forEach(function (r) {
             if (r.originalFailure) { counts.recovered++; if (counts.recoveries.length < 20) counts.recoveries.push({ path: r.path, originalFailure: r.originalFailure }); }
             if (!r.required) {
@@ -164,11 +133,11 @@
         w._lmBootStatus = counts;
         return counts;
     };
-    var ready = function (counts: BootCounts): boolean {
+    var ready = function (counts: LmBootStatus): boolean {
         var state = bootState();
         return !counts.failed && !counts.executionFailed && !counts.pending && !bootInitFailed() && !!state && state.initState === 'ready' && counts.menuPresent;
     };
-    var showProgress = function (counts: BootCounts): void {
+    var showProgress = function (counts: LmBootStatus): void {
         /* The denominator grows as dependencies are discovered. This is not a byte estimate. */
         if (!parsed || counts.queued) bar.style.width = '25%'; // indeterminate: never claim a percentage before discovery
         else {

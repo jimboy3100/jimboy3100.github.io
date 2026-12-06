@@ -86,16 +86,6 @@ interface LmProbeDeathRecapTest {
     feed?: unknown;
 }
 
-interface LmProbeBootStatus {
-    stage?: string;
-    initState?: string;
-    pending?: number;
-    failed?: number;
-    executionFailed?: number;
-    loaded?: number;
-    required?: number;
-}
-
 interface LmProbeVideoSkinState {
     video: HTMLVideoElement;
     nicks: Set<string>;
@@ -167,9 +157,6 @@ interface Window {
     __lmInput?: (payload: string) => void;
     __lmInputDone?: ((id: string) => void) | null;
     LM_IS_MOBILE?: boolean;
-    _lmBootHide?: (...args: never[]) => unknown;
-    _lmBootLang?: number;
-    _lmBootStatus?: LmProbeBootStatus;
     _lmDROn?: boolean;
     _lmMatchHistoryRefreshOpen?: () => void;
     _lmServerMatchHistory?: { state: string; askedAt: number; games: Array<Record<string, unknown>> } | null;
@@ -181,7 +168,6 @@ interface Window {
     LMBotsWorkerSocket?: new (url: string) => LmProbeBotsWorkerSocket;
     LMCommandCentre?: unknown;
     LMDirector?: LmProbeDirector;
-    LMDiscovery?: LmProbeDiscovery;
     LMLab?: { register(exp: { id: string; name: string; onEnable(): void; onDisable(): void }): void; isEnabled(id: string): boolean };
     LMMyThemes?: unknown;
     LMPerf?: unknown;

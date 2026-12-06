@@ -310,10 +310,10 @@ declare var UIDInstructions: string;                 /* agar-config/agar-actions
 
 /* the loaded flags of the protobuf handler files split out of packet-dispatcher.js (ARCH-A5) */
 interface Window {
-    _lmCore_proto_economy?: boolean;
-    _lmCore_proto_account?: boolean;
-    _lmCore_proto_skins?: boolean;
-    _lmCore_proto_arena?: boolean;
+    _lmCore_proto_economy?: boolean; /* engine/core/world/proto-economy.js */
+    _lmCore_proto_account?: boolean; /* engine/core/world/proto-account.js */
+    _lmCore_proto_skins?: boolean; /* engine/core/world/proto-skins.js */
+    _lmCore_proto_arena?: boolean; /* engine/core/world/proto-arena.js */
     /* the loaded flag of engine/core/protocols/opcode-readers.js (ARCH-A13) */
     _lmCore_opcode_readers?: boolean;
 }

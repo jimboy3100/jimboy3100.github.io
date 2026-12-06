@@ -26,13 +26,13 @@ interface LmViewGridEntry { name: string; r: number[]; d: number[]; }
 interface Performance { readonly memory?: { usedJSHeapSize: number; totalJSHeapSize: number; jsHeapSizeLimit: number }; }
 /* the loaded flags of the render-2d-*.js files split out of render-2d-overlays.js (ARCH-OVERLAYS-SPLIT) */
 interface Window {
-    _lmCore_render_2d_pixi_ctx?: boolean;
-    _lmCore_render_2d_pixi_draw?: boolean;
-    _lmCore_render_2d_pixi_path?: boolean;
-    _lmCore_render_2d_pixi_removed?: boolean;
-    _lmCore_render_2d_guides?: boolean;
-    _lmCore_render_2d_map?: boolean;
-    _lmCore_render_2d_borders_food?: boolean;
-    _lmCore_render_2d_rings?: boolean;
-    _lmCore_render_2d_areas?: boolean;
+    _lmCore_render_2d_pixi_ctx?: boolean; /* render-2d-pixi-ctx.js */
+    _lmCore_render_2d_pixi_draw?: boolean; /* render-2d-pixi-draw.js */
+    _lmCore_render_2d_pixi_path?: boolean; /* render-2d-pixi-path.js */
+    _lmCore_render_2d_pixi_removed?: boolean; /* render-2d-pixi-removed.js */
+    _lmCore_render_2d_guides?: boolean; /* render-2d-guides.js */
+    _lmCore_render_2d_map?: boolean; /* render-2d-map.js */
+    _lmCore_render_2d_borders_food?: boolean; /* render-2d-borders-food.js */
+    _lmCore_render_2d_rings?: boolean; /* render-2d-rings.js */
+    _lmCore_render_2d_areas?: boolean; /* render-2d-areas.js */
 }
