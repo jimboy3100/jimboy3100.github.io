@@ -240,6 +240,8 @@
     "../LMexpress/modules/boot/inline/mobile-loader.ts",
     "../LMexpress/modules/boot/inline/apply-language.ts",
     "../LMexpress/modules/boot/inline/popover-video.ts",
+    "../LMexpress/modules/boot/inline/p2p-helper.ts",
+    "../lib/lm-p2p-proxy.ts",
     "../LMexpress/modules/boot/inline/referral-compat.ts",
     "../LMexpress/modules/chat/chat-commands.ts",
     "../LMexpress/modules/chat/chat-embeds.ts",

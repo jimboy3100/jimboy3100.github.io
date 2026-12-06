@@ -643,6 +643,9 @@ const GAME_STARTUP_REGIONS = [
     startupRegion('play.html', 'retire-old-service-worker', '<script id="lm-sw-retire">'),
     startupRegion('play.html', 'storage-reset', '<script data-lm-startup="current">'),
     startupRegion('play.html', 'popover-video'),
+    /* delt.io's optional P2P helper, then the WebSocket proxy that uses it */
+    startupRegion('play.html', 'p2p-helper'),
+    { output: 'play.html', source: 'lib/lm-p2p-proxy.ts', scriptOutput: 'lib/lm-p2p-proxy.js', start: '<!-- lm-p2p-proxy:start -->', end: '<!-- lm-p2p-proxy:end -->', opening: '<script>' },
     startupRegion('play.html', 'language-recovery', '<script data-lm-startup="current">'),
     startupRegion('play.html', 'facebook-sdk', '<script data-lm-startup="current">'),
     startupRegion('play.html', 'captcha-callback'),

@@ -134,6 +134,14 @@
       "output": "LMexpress/modules/boot/inline/popover-video.js"
     },
     {
+      "source": "LMexpress/modules/boot/inline/p2p-helper.ts",
+      "output": "LMexpress/modules/boot/inline/p2p-helper.js"
+    },
+    {
+      "source": "lib/lm-p2p-proxy.ts",
+      "output": "lib/lm-p2p-proxy.js"
+    },
+    {
       "source": "LMexpress/modules/boot/inline/referral-compat.ts",
       "output": "LMexpress/modules/boot/inline/referral-compat.js"
     },
