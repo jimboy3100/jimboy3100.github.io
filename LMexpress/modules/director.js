@@ -51,15 +51,10 @@
     function fin(v) { return typeof v === 'number' && isFinite(v); }
     /** @param {string} a @param {string} b @returns {number} */
     function cmpStr(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
-    function drNeed(v) {
-        if (v == null)
-            throw new TypeError('director: a needed value is not set');
-        return v;
-    }
-    /* k is an own key of the fixed table o (EASE, NUM_CFG, BOOL_CFG, a config's hide) */
-    function isKey(o, k) { return own(o, k); }
-    /* untrusted input (stored settings, API arguments): an object whose fields are read as unknown */
-    function isRec(v) { return !!v && typeof v === 'object'; }
+    function drNeed(v) { if (v == null)
+        throw new TypeError('director: a needed value is not set'); return v; } /* the checked non-null cast: a missing value throws, as the cast did */
+    function isKey(o, k) { return own(o, k); } /* k is an own key of the fixed table o (EASE, NUM_CFG, BOOL_CFG, a config's hide) */
+    function isRec(v) { return !!v && typeof v === 'object'; } /* untrusted input (stored settings, API arguments): an object whose fields are read as unknown */
     /** @type {Record<DirectorEasing, (t: number) => number>} */
     var EASE = {
         linear: function (t) { return t; },
@@ -79,8 +74,7 @@
             return 1;
         return (isKey(EASE, name) ? EASE[name] : EASE.smooth)(t);
     }
-    /** @param {unknown} v @returns {DirectorEasing} the easing named v, else 'smooth' */
-    function easingOf(v) { return typeof v === 'string' && isKey(EASE, v) ? v : 'smooth'; }
+    function easingOf(v) { return typeof v === 'string' && isKey(EASE, v) ? v : 'smooth'; } /* the easing named v, else 'smooth' */
     /** @param {DirectorCell | null | undefined} c @returns {c is DirectorCell} */
     function isPlayerCell(c) {
         return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0 && fin(c.x) && fin(c.y));
@@ -110,8 +104,7 @@
             var key = groupKey(nick, c.color);
             a = map[key];
             if (!a) {
-                /* the group and its sums: the weight and the cells stay out of the group itself */
-                a = map[key] = { g: { key: key, nick: nick, color: c.color, mass: 0, count: 0, x: 0, y: 0, r: 0 }, w: 0, cells: [] };
+                a = map[key] = { g: { key: key, nick: nick, color: c.color, mass: 0, count: 0, x: 0, y: 0, r: 0 }, w: 0, cells: [] }; /* the weight and the cells stay out of the group */
                 list.push(a);
             }
             var w = c.size * c.size;
@@ -253,8 +246,7 @@
     /** @param {DirectorSel} sel @param {DirectorCandidate[] | null | undefined} ranked @param {number} now @param {{ dwellMs?: number, hyst?: number, minGap?: number, graceMs?: number }} [o] @returns {DirectorSel} */
     function pickFocus(sel, ranked, now, o) {
         o = o || {};
-        /* v when v >= 0, else def (not set, NaN and negatives give def) */
-        function orDef(v, def) { return v !== undefined && v >= 0 ? v : def; }
+        function orDef(v, def) { return v !== undefined && v >= 0 ? v : def; } /* v when v >= 0, else def (not set, NaN and negatives give def) */
         var dwell = orDef(o.dwellMs, 6000);
         var hyst = orDef(o.hyst, 0.25);
         var minGap = orDef(o.minGap, 3);
@@ -426,15 +418,9 @@
         var v = typeof raw === 'string' ? parseJSON(raw) : raw;
         /* each field is read once as unknown and checked, in the order of the config's keys */
         var o = isRec(v) && !Array.isArray(v) ? v : {};
-        /** @param {DirectorNumKey} k @returns {number} */
         function num(k) { var x = o[k], d = NUM_CFG[k]; return fin(x) ? clamp(Math.round(x), d[1], d[2]) : d[0]; }
-        /** @param {DirectorBoolKey} k @returns {boolean} */
         function bool(k) { var x = o[k]; return typeof x === 'boolean' ? x : BOOL_CFG[k]; }
-        /** @param {unknown} hv @returns {DirectorHideCfg} */
-        function hide(hv) {
-            var h = isRec(hv) ? hv : {};
-            return { hudButtons: h.hudButtons === true, bell: h.bell === true, follow: h.follow === true, netGraph: h.netGraph === true };
-        }
+        function hide(hv) { var h = isRec(hv) ? hv : {}; return { hudButtons: h.hudButtons === true, bell: h.bell === true, follow: h.follow === true, netGraph: h.netGraph === true }; }
         return {
             transitionMs: num('transitionMs'), followMs: num('followMs'), dwellSec: num('dwellSec'), hystPct: num('hystPct'), overrideSec: num('overrideSec'),
             easing: easingOf(o.easing),
@@ -728,10 +714,8 @@
     }
     /** @param {LmConnection | null} LM @param {string} nick @returns {{ x: number, y: number, mass?: number } | null} */
     function ghostOf(LM, nick) {
-        if (!nick || !LM || ghostsOld(LM))
-            return null;
-        var k = W.lmGhostOfName(LM, ghostSpelling(LM, nick));
-        return k >= 0 ? placed(LM.ghostCells[k]) : null;
+        var k = nick && LM && !ghostsOld(LM) ? W.lmGhostOfName(LM, ghostSpelling(LM, nick)) : -1;
+        return k >= 0 && LM ? placed(LM.ghostCells[k]) : null;
     }
     /* centre and mass of one group (nick + colour: the raw nick of groupCells' key) or, with
      * color === undefined, of the biggest group with that nick's key (nickKey: a watched or followed
@@ -858,9 +842,7 @@
             _tgt.id = 'g:' + top;
             /* rowPlaced checks LM_OBS_RESOLVED, which gives finite _obs.x / _obs.y */
             var ox = _obs.x, oy = _obs.y;
-            if (ox === null || oy === null)
-                return null;
-            return hold(ox, oy, tm);
+            return ox === null || oy === null ? null : hold(ox, oy, tm);
         }
         var sk = st.sel.key, cut = sk.indexOf('\u0001');
         var nick = sk.slice(0, cut), col = sk.slice(cut + 1), cur = null;
@@ -1029,9 +1011,7 @@
     var lastPX = null;
     /** @type {number | null} */
     var lastPY = null;
-    /* the tag name of an event target, read as before: undefined for a target without one */
-    /** @param {EventTarget | null} t @returns {unknown} */
-    function tagOf(t) { return t && 'tagName' in t ? t.tagName : undefined; }
+    function tagOf(t) { return t && 'tagName' in t ? t.tagName : undefined; } /* the tag name of an event target, read as before: undefined for a target without one */
     /** @returns {boolean} */
     function directorHasCamera() { return st.enabled && st.has && now() - st.lastHeld < 500; }
     /** @param {PointerEvent} e */
@@ -1543,19 +1523,10 @@
         s.textContent = CSS;
         (D.head || D.body).appendChild(s);
     }
-    /** @type {Array<[DirectorTab, string]>} the panel's tabs and the keys of their labels */
-    var TABS = [['camera', 'tCamera'], ['watch', 'tWatch'], ['marks', 'tMarks'], ['broadcast', 'tBroadcast'], ['history', 'tHistory']];
-    /** @param {unknown} v @returns {v is DirectorTab} */
+    var TABS = [['camera', 'tCamera'], ['watch', 'tWatch'], ['marks', 'tMarks'], ['broadcast', 'tBroadcast'], ['history', 'tHistory']]; /* the panel's tabs and the keys of their labels */
     function isTab(v) { return TABS.some(function (p) { return p[0] === v; }); }
-    /* an event target with closest() (an element of the panel), tested as before */
-    /** @param {EventTarget | null} t @returns {t is Element} */
-    function hasClosest(t) { return !!t && 'closest' in t && !!t.closest; }
-    /* the checked DOM cast of modules/utils (LM.utils.asType, utils/object.js, loaded before this file) */
-    /** @template T @param {unknown} node @param {(abstract new (...args: never[]) => T) | undefined} type @returns {T | null} */
-    function domAs(node, type) {
-        var u = W.LM && W.LM.utils;
-        return u && u.asType ? u.asType(node, type) : null;
-    }
+    function hasClosest(t) { return !!t && 'closest' in t && !!t.closest; } /* an event target with closest() (an element of the panel), tested as before */
+    function domAs(node, type) { var u = W.LM && W.LM.utils; return u && u.asType ? u.asType(node, type) : null; } /* the checked DOM cast of modules/utils (LM.utils.asType, utils/object.js, loaded first) */
     var ui = {
         /** @type {DirectorRoot | null} */
         root: null,
@@ -1614,8 +1585,7 @@
                     self.close();
                     return;
                 }
-                var tg = e.target;
-                if (e.key === 'Enter' && tagOf(tg) === 'INPUT' && tg && 'type' in tg && tg.type === 'text') {
+                if (e.key === 'Enter' && tagOf(e.target) === 'INPUT' && e.target && 'type' in e.target && e.target.type === 'text') {
                     e.preventDefault();
                     if (e.target === self.els.nick)
                         self.addNick();
@@ -1808,10 +1778,9 @@
             ensureEnabled();
             this.build();
             /* build() creates this.root */
-            var root = drNeed(this.root);
-            root.style.display = '';
+            drNeed(this.root).style.display = '';
             this.open = true;
-            root.style.setProperty('--lmd-mc', mainColor());
+            drNeed(this.root).style.setProperty('--lmd-mc', mainColor());
             this.showTab(this.tab);
         },
         close: function () {
@@ -1860,8 +1829,7 @@
         },
         /** @param {MouseEvent} e */
         onClick: function (e) {
-            var tg = e.target;
-            var b = hasClosest(tg) ? tg.closest('[data-act]') : null;
+            var tg = e.target, b = hasClosest(tg) ? tg.closest('[data-act]') : null;
             /* panel click handler is registered on this.root */
             if (!b || !drNeed(this.root).contains(b))
                 return;
@@ -1949,8 +1917,7 @@
         },
         /** @param {Event} e */
         onInput: function (e) {
-            /* the panel's inputs (sliders, checkboxes) and its easing select */
-            var inp = domAs(e.target, W.HTMLInputElement), el = inp || domAs(e.target, W.HTMLSelectElement);
+            var inp = domAs(e.target, W.HTMLInputElement), el = inp || domAs(e.target, W.HTMLSelectElement); /* the sliders and checkboxes, the easing select */
             if (!el)
                 return;
             var k = el.getAttribute('data-cfg'), h = el.getAttribute('data-hide');
@@ -2376,8 +2343,7 @@
     else
         ui.openPanel(); }
     /**
-     * @template {unknown[]} A
-     * @template R
+     * @template {unknown[]} A @template R
      * @param {(...args: A) => R} fn
      * @returns {(...args: A) => R | undefined}
      */

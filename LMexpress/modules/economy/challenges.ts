@@ -160,7 +160,6 @@
         if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.createModalOverlay) throw new Error('challenges.js: theme/modal-chrome.js loads first');
         var t = LM.theme.getModalTheme();
         var dailySection = window._lmBuildDailyChallengesSection(t);
-
         var modal = LM.ui.createModalOverlay('lm-challenges-modal', 1000000);
 
         var challengeTypes = typeof window.getAgarAchievementTypes === 'function'

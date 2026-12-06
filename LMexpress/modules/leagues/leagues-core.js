@@ -20,10 +20,9 @@
     if (window._lmLeaguesCoreLoaded)
         return;
     window._lmLeaguesCoreLoaded = true;
-    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.leagues present); the
-     * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
+    /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.leagues present) */
     var LM = Object.assign(window.LM = window.LM || {}, { leagues: window.LM.leagues || {} });
-    /* Canonical owners (modal-chrome.js and html-escape.js load before leagues-core.js in lm_extended_ui.js) */
+    /* Canonical owners, checked: theme/ui/auth/utils (modal-chrome.js, html-escape.js) load before leagues-core.js */
     if (!LM.theme || !LM.theme.getModalTheme)
         throw new Error('leagues-core.js: theme/modal-chrome.js loads first');
     var getTheme = LM.theme.getModalTheme;
