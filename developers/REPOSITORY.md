@@ -25,13 +25,17 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 | `server/` | Source of the deployed player relay and monitor backend (`lm-server/`; `server.ts` is the source, `server.js` the generated file the host runs), the older PHP settings store (`lmsettings-master/`) and notes on the private servers (`private-servers/`); the site never loads them, and `robots.txt` keeps the folder out of search. They moved out of `quarantine/` on 2026-12-06; two older variants of the PHP store and a screenshot stay there as dead content (`quarantine/README.md`). The archived map server (`socket-master/`), the Legend Clan server and extension (`lc/`) and the settings-store example client were deleted on 2026-12-05 (Git history, records in `developers/audit/manifest.json`). |
 | `knowledge/`, `.well-known/` | Facts for search engines and assistants, app links, security contact, certificate validation. |
 | `developers/` | The developers page, `i18n/` (language sources, scanner, build), `tests/` (local test suite, see `tests/README.md`), `tools/` (`typecheck.js`, `build-typescript.js`, `verify.js`, etc.), `typescript.sources.json` (manifest of native classic `.ts` modules compiled to sibling `.js`), `types/` (contracts and page globals of the strict checker `tsconfig.check.json`, whose TypeScript version `package.json` pins), `bench/`, `audit/manifest.json`. |
+| `releases/`, `news/` | Permanent public pages: one release note per released build (`releases/vNNNN.html`, written with `changelog.html`, `rss.xml` and `sitemap.xml` by `node developers/tools/changelog-releases.js`) and the editorial articles (sources in `developers/news/articles.json`, `developers/tools/site/editorial-news.js`). |
+| `ogario/` | Only `ogario/protocols/botsAllowed.txt`, which installed bot installers read (a compatibility entry of `developers/audit/public-urls.json`); the old engine paths under `ogario/` are now in `LMexpress/engine/`. |
+| `.github/` | The Tests workflow (`.github/workflows/tests.yml`, started by hand only) and the Discord push notification; no new workflows. |
 | `wasm/`, `monitor/`, `nicks/` | The kept WebAssembly builds `cell_parser.wasm` and `quadtree.wasm` (not loaded by the game; `developers/tests/bench-dense.js` reads `quadtree.wasm`; their C sources, `build.sh` and the `engine/wasm_cells.js` glue are in the Git history, records in `developers/audit/manifest.json`), the player monitor pages, nickname tools. |
 
 ## Deletion rules
 
 1. Deleting or moving a file is a dependency migration. Fix every consumer in the same change: the game
    (`LMexpress/engine/`), `LMexpress/`, `LMmobile/`, the extension, the userscript, `skins/`, shop and rotator, the
-   site pages, `knowledge/`, the language sources and generated packs, the tests and `scripts/`.
+   site pages, `knowledge/`, the language sources and generated packs, the tests and the developer tools
+   (`developers/tools/`, `developers/loader/`).
 2. Search before deleting: every tracked text file here, also built paths (string concatenation, templates,
    maps, JSON), and the other repositories that load this site by URL (expandingland, legendworld-help,
    LegendWorld, deltav4). Search the git history too: an old installed userscript, extension zip or app may
@@ -133,8 +137,9 @@ of repository cleanup. Do not remove any public path based on this topology alon
 
 ### Cleanup order and implementation constraints
 
-Retain existing temp handoffs until the work they describe is verified; keep new private working
-notes outside the published repository unless an explicit public handoff is requested.
+Retain the handoffs in `developers/handoffs/` until the work they describe is verified; keep new private
+working notes outside the published repository (or in the git-ignored `developers/handoffs/temp/`) unless an
+explicit public handoff is requested.
 The old Agar.io snapshots may be used for protocol research and fixtures. Keep them pending the
 fixture/history review. Do not remove the licence table or example replay: both have live consumers.
 The Dying Light videos and large historical clan media have known references. Optimise in place
@@ -158,9 +163,13 @@ for the legacy page. The lightweight loader-contract.js check protects these inv
 The `LMexpress/modules/` directory contains extracted, deduplicated domain modules that power
 `LMexpress.js`, `lm_extended_ui.js`, `skinsAndDeals.js`, and `LMexpress.sniff*.js`. Each module is a plain IIFE with a
 load guard, registers its exports on the shared `window.LM` namespace, and sets backward-compatible
-`window` globals. Registered modules in `developers/typescript.sources.json` are authored in classic `.ts` and compiled locally to their sibling `.js` scripts via `node developers/tools/build-typescript.js --write`; there is no on-site build or bundler, and all modules are loaded statically via `<script>` tags
-in `LMexpress.html` (and dynamically in strict dependency order by the thin `LMexpress.js`,
-`lm_extended_ui.js`, `skinsAndDeals.js`, and `LMexpress.sniff*.js` bootloaders on `play.html`).
+`window` globals. Registered modules in `developers/typescript.sources.json` are authored in classic `.ts` and compiled locally to their sibling `.js` scripts via `node developers/tools/build-typescript.js --write`; there is no on-site build or bundler. The legacy page `LMexpress/LMexpress.html`
+loads the module list of `LMexpress.js` with static `<script>` tags. On `play.html` (a few early modules,
+such as `utils/_namespace.js`, have their own tags) the thin loaders queue their lists in strict order
+through `window._lmLoader`: `LMexpress.js` (its tag on the page), `lm_extended_ui.js` (started at boot by
+`engine/core/loader/feature-loaders.js`) and `skinsAndDeals.js` (loaded on demand by `shop/shop-loader.js`);
+`LMexpress.sniff*.js` and `legend.sniff2.js` are compatibility loaders that no page of this repository loads;
+they keep their URLs for older installations (ARCHITECTURE.md, compatibility layer).
 
 | Subdirectory | Modules | Purpose |
 | --- | --- | --- |
@@ -236,15 +245,70 @@ names in several modules; compared by behaviour, they stay separate (merging the
   effective and shop theme without the check; Practice and Replay `accent` differ again), so each feature keeps
   its copy. Text direction: Practice, Replay Studio and the death recap call `LMi18n.dir()` directly
   (`languages/lm-i18n.js` is required before `feature-loaders.js`); the other modules keep their checked calls.
+- `el` (phone control editor, `LMmobile/LMmobile-editor.ts`): not replaced by `LM.ui.el` (`theme/ui-kit.js`).
+  `LMmobile.js` adds the editor with its own `<script>` tag (`loadEditor`), at start when a saved layout exists,
+  and `LMmobile.js` itself comes through `_lmLoader.load('mobile', ...)`: neither is ordered after the module
+  list that brings `theme/ui-kit.js`, so `LM.ui` may not exist yet when the editor builds its controls (its
+  `toast` checks `LM.ui` at each call and shows nothing without it; `el` cannot). The contracts differ too:
+  the editor's second argument is a class name, `LM.ui.el`'s is inline CSS. The local `el` builders of the
+  modules that load after `ui-kit.js` are not covered by this exception.
+
+### Splitting a file (recipe)
+
+Moving part of a classic script into a new file is a load-order change on every page that loads it. Move the
+code unchanged first, in its own commit, and keep the order in which it runs.
+
+1. **Registration sites** of the new `<dir>/<name>.ts` (`developers/tests/loader-contract.js` reports a missing
+   one for every `engine/core` and Spect script of `play.html`; `build-typescript.js` refuses to build while
+   the three files of the first item disagree):
+   - `developers/typescript.sources.json` (its `source` / `output` row), `developers/tsconfig.check.json`
+     (`files`), and the outputs and inputs of the `native-typescript-classic` entry of
+     `developers/tests/fixtures/generated.json`;
+   - two `text eol=lf` lines (the `.ts` and the `.js`) in `.gitattributes`;
+   - its `<script>` tag (with the `?v=` of its neighbours) in `play.html` and in `LMexpress/LMexpress.html`,
+     right where the moved code ran; for `engine/core`, its `['_lmCore_<flag>', '<dir>/<name>.js']` row
+     in the `lm-core-modules` list of `LMexpress/engine/ogario.v4.ts`, in the same order as the two pages
+     (`developers/loader/build.js` refuses another order; `feature-loaders.js` stays last), and the
+     `window._lmCore_<flag> = true;` line at the end of the file. `node developers/tools/build-typescript.js
+     --write` then regenerates the `lm-required-core` copy of the list in `feature-loaders.js`;
+   - the `_lmCore_<flag>` global: an entry in `developers/tests/fixtures/globals-allowlist.json` and a
+     declaration in `developers/types/config.d.ts` (`globals.js`);
+   - for a `LMexpress/modules/` script instead: its row in the module list of `LMexpress/LMexpress.ts` and its
+     tag at the same place in `LMexpress/LMexpress.html` (`loadorder.js` checks the load-time globals in the
+     list's order);
+   - the `"strict"` list of `developers/i18n/scan-config.json` when the file it came from is in it.
+2. **Merge call in the first 1,000 characters.** An engine core file adds its members inside
+   `window._lmMergeDescriptors(<obj>, {` (`<obj>` one of `Settings`, `application`, `LM`, `drawRender`,
+   `hotkeysSetup`, `core`), and that call starts within the first 1,000 characters of the file: only the
+   header comment, `// @ts-check` and the typed head variables come before it. The call closes with a line
+   `    });` and the file ends with its `_lmCore_` flag. `readEngineCore` of `developers/tests/lib/source-paths.js`
+   stops with an error naming the file otherwise.
+3. **Source-paths rules.** Tests read the engine as the old monolith (`readSource('ogario/ogario.v4.js')`,
+   rebuilt from the files in `lm-core-modules` order by joining the merge blocks of each object), so a split
+   inside one object needs no test change. Code split out of a family owner that tests slice by text joins
+   back through its family list in `developers/tests/lib/source-paths.ts`, in load order: `CELL_FAMILY`
+   (`world/cell-model.js`), `MB_FOOD_FAMILY` (`multibox/mb-food-dedup.js`) and `RENDER_2D_FAMILY`
+   (`render/render-2d-overlays.js`). Spect helpers in `LMexpress/engine/spect/` whose tags sit next to the
+   `spect.js` tag in `play.html` join the Spect unit without a list edit.
+4. **Baselines and documents.** No new file over 1,000 lines and no function over 200 own lines
+   (`architecture-inventory.js` size ratchet); the per-file baselines (`assertions-baseline.json`,
+   `anyflow-baseline.json`, `size-baseline.json`, ...) move with the code and their totals do not grow. Name the
+   file in the README of its area and, when a State ownership owner moved, in `ARCHITECTURE.md` (then
+   `node developers/tools/architecture-inventory.js --write`).
+5. **Checks:** `build-typescript.js --write` and `--check`, `node --check` on the new `.js`, `typecheck.js`,
+   `generated.js`, `loader-contract.js`, `loadorder.js`, `globals.js` and the area tests.
 
 ### Development layout
 
 Packaging implementations are now under developers/tools/packaging/, the bootstrap generator
-is beside its shared source in developers/loader/, and local knowledge and manual site tools
+(`build.js`) is beside its shared source in developers/loader/, and local knowledge and manual site tools
 are in developers/tools/knowledge/ and developers/tools/site/. Run and import them there (or
 through the developers/package.json scripts); the former root adapters of developers/ are retired
 (REPO-O14) and only developers/indexnow.py remains as a compatibility entry point.
-No runtime or generated download URL has moved. Unpublished handoffs stay local in
-developers/handoffs/temp/ (temp/ was removed); new explicitly public handoffs belong in developers/handoffs/ by feature/date.
+No runtime or generated download URL has moved. Unpublished handoffs stay local in the git-ignored
+developers/handoffs/temp/; explicitly public handoffs belong in developers/handoffs/ by feature (such as
+developers/handoffs/expanding-land/). The root temp/ and handoff/ folders were removed on 2026-12-05
+(REPO-O1): their stale patches, results and notes are in the Git history with records in
+developers/audit/manifest.json, the live server patches moved to developers/handoffs/expanding-land/.
 
 The owner explicitly retired the 118 paths recorded in the manifest on 2026-11-29. Their prior public URLs are discontinued, and external use was not fully verified. This is a single owner-authorised retirement, not a general relaxation of the deletion rules. Historical copies remain in Git.
