@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 187 | 124,300 | 9 | 32 | 4,800 |
+| now | 187 | 124,262 | 9 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -36,7 +36,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/render/render-webgl-cells.js` | 4,328 | gone |
 | `core/app/app-menu.js` | 4,269 | 1,042 |
 | `core/world/ws-client.js` | 3,996 | 1,143 |
-| `core/world/cell-model.js` | 3,906 | 2,184 |
+| `core/world/cell-model.js` | 3,906 | 2,183 |
 | `core/world/world-cell-updates.js` | 3,857 | 242 |
 | `core/render/render-webgl-land.js` | 3,796 | gone |
 | `core/render/render-2d-overlays.js` | 3,780 | 762 |
@@ -52,7 +52,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/render/render-frame.js` | 2,757 | 1,566 |
 | `core/app/app-skins.js` | 2,536 | 1,030 |
 | `core/settings/theme-presets.js` | 2,425 | 1,206 |
-| `core/app/app-core.js` | 2,422 | 155 |
+| `core/app/app-core.js` | 2,422 | 150 |
 | `core/app/app-chat-upload.js` | 2,351 | 522 |
 
 Files above 2,000 lines today:
@@ -63,10 +63,10 @@ Files above 2,000 lines today:
 | `core/render/render-pixi-cells.ts` | 3,550 | 816 |
 | `core/render/render-el-map.ts` | 2,992 | 2,983 |
 | `core/app/app-ppv7.ts` | 2,905 | 2,881 |
-| `core/render/render-pixi-land-pack.ts` | 2,701 | new file |
-| `core/render/render-pixi-cell-pack.ts` | 2,556 | new file |
+| `core/render/render-pixi-land-pack.ts` | 2,685 | new file |
+| `core/render/render-pixi-cell-pack.ts` | 2,552 | new file |
 | `core/world/packet-dispatcher.ts` | 2,475 | 4,644 |
-| `core/world/cell-model.ts` | 2,184 | 3,906 |
+| `core/world/cell-model.ts` | 2,183 | 3,906 |
 | `core/agar-config/agar-actions.ts` | 2,031 | 3,203 |
 <!-- /architecture-inventory:sizes -->
 
@@ -84,7 +84,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (214 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 309 files scanned, 2041 globals defined, 871 load-time needs): 1090 load-time edges
+From `node developers/tests/loadorder.js --report` (214 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 309 files scanned, 2041 globals defined, 845 load-time needs): 1075 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
@@ -92,7 +92,7 @@ From `node developers/tests/loadorder.js --report` (214 play.html scripts, 47 LM
 | `LMexpress.js` | `modules/boot` 8, `modules/utils` 1 |
 | `engine/core/account` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/agar-config` | `engine/master` 1 |
-| `engine/core/app` | `engine/core/render` 179, `engine/core/boot` 34, `engine/core/settings` 15 |
+| `engine/core/app` | `engine/core/render` 165, `engine/core/boot` 34, `engine/core/settings` 14 |
 | `engine/core/boot` | `engine/core/render` 14, `engine/core/settings` 1 |
 | `engine/core/economy` | `engine/core/render` 27, `engine/core/boot` 3, `engine/core/settings` 3 |
 | `engine/core/input` | `engine/core/render` 14, `engine/core/boot` 2, `engine/core/settings` 1 |
