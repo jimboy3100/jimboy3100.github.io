@@ -63,6 +63,10 @@
  *                                 labels against a renderer made after the load
  *     --pixi --standalone-labels  B4: labels from textures of their own, forced direct and staged, from
  *                                 cold entries, against the atlas frame
+ *     --pixi --overlay-top        POSTR-RETIRE-B2: the overlay in the PixiJS top layer: the death
+ *                                 cinematic in the join entrance's fade stays opaque over the faded
+ *                                 cells (erase sprite), a present that throws draws it on #canvas in
+ *                                 that frame, without PixiJS #canvas is faded under it
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608, the skin uploads;
  *                    --pixi: PIXI_REF), with
  *                    the old ogario/ogario.v4.js or the split LMexpress/engine
@@ -5680,10 +5684,76 @@ const VIDEO_PAGE = String.raw `
         }
         return { checks: C.list };
     }
+    /* --overlay-top (POSTR-RETIRE-B2): the overlay (a 2D canvas off the page) in the PixiJS top layer.
+     * The death cinematic in the first 15% of the join entrance (_lmOvFade < 1): the layers under the
+     * overlay faded by the erase sprite (each cell byte times the fade), the overlay opaque; a present
+     * that throws: the overlay drawn on #canvas in that frame; without PixiJS: #canvas faded, the
+     * overlay opaque on it */
+    async function overlayTop(newSrc, defaults) {
+        var C = Checks(), w = null;
+        /* the overlay's red square, in its pixels (= the screen's: W x H, dpr 1) */
+        var SQ = [60, 60, 120, 120];
+        var at = function (px, sx, sy) { var i = ((H - 1 - sy) * W + sx) * 4; return [px[i], px[i + 1], px[i + 2], px[i + 3]]; };
+        try {
+            w = await pixiWorld(newSrc, defaults, { scale: 1, map: { showGrid: false, noNames: true, showMass: false, showCellShadows: false, cellContours: false, virusGlow: false, customSkins: false } });
+            var R = w.R, P = w.P, ov = R.overlayCanvas, ox = R.overlayCtx;
+            R._lmOvRot = 0; R._lmOvScale = 1; R._lmOvX = W / 2; R._lmOvY = H / 2;
+            var cells = w.cells([sceneCell(1, 0, 0, 200, '#20c040', '', false)]);
+            var showOverlay = function (on) {
+                ox.setTransform(1, 0, 0, 1, 0, 0);
+                ox.clearRect(0, 0, ov.width, ov.height);
+                if (on) { ox.fillStyle = '#ff0000'; ox.fillRect(SQ[0], SQ[1], SQ[2], SQ[3]); }
+                ov.style.display = on ? 'block' : 'none';
+            };
+            /* 1: no fade, the overlay hidden: the cell as drawn */
+            R._lmOvFade = 1; showOverlay(false);
+            var r1 = await w.settle(cells, 4), cell1 = w.at(r1.px, 0, 0), sq1 = at(r1.px, SQ[0] + 10, SQ[1] + 10);
+            /* 2: died 10% into the entrance: fade (0.1 / 0.15)^2, the overlay shown */
+            var fade = (0.1 / 0.15) * (0.1 / 0.15);
+            R._lmOvFade = fade; showOverlay(true);
+            var r2 = await w.settle(cells, 4), cell2 = w.at(r2.px, 0, 0), sq2 = at(r2.px, SQ[0] + 10, SQ[1] + 10), empty2 = at(r2.px, W - 5, H - 5);
+            var want = cell1.map(function (v) { return v * fade; });
+            C.add('the entrance\'s fade with the death cinematic: the cell under the overlay times the fade (each premultiplied byte within 2), the overlay\'s square opaque red, empty canvas still empty',
+                r1.presented && r2.presented && r1.glError === 0 && r2.glError === 0 && cell1[3] === 255 && near(cell2, want, 2) && sq2.join() === '255,0,0,255' && sq1[3] === 0 && empty2.join() === '0,0,0,0',
+                { cell1: cell1, cell2: cell2, want: want.map(Math.round), sq1: sq1, sq2: sq2, empty2: empty2 });
+            /* 3: the fade over: the cell as in 1, the square still opaque */
+            R._lmOvFade = 1;
+            var r3 = await w.settle(cells, 2), cell3 = w.at(r3.px, 0, 0), sq3 = at(r3.px, SQ[0] + 10, SQ[1] + 10);
+            C.add('the fade over: the cell as without it, the overlay opaque', r3.presented && near(cell3, cell1, 1) && sq3.join() === '255,0,0,255', { cell3: cell3, sq3: sq3 });
+            /* 4: a present that throws: renderFrame left the overlay to PixiJS (its last phase), the
+             * present draws it on #canvas, which this frame shows */
+            var mc = R.canvas.getContext('2d', { willReadFrequently: true });
+            mc.setTransform(1, 0, 0, 1, 0, 0); mc.clearRect(0, 0, W, H);
+            var render0 = P.renderer.render, threw = 0;
+            P.renderer.render = function () { threw++; throw Error('present boom (test)'); };
+            var r4 = w.frame(cells, { before: function () { R._lmFrameOverlayOut(); } });
+            /* (PixiJS let go: its renderer destroyed) */
+            if (P.renderer) P.renderer.render = render0;
+            var m4 = mc.getImageData(SQ[0] + 10, SQ[1] + 10, 1, 1).data, m4o = mc.getImageData(W - 5, H - 5, 1, 1).data;
+            C.add('a present that throws: that frame\'s overlay drawn once on #canvas (shown: no filter), PixiJS let go',
+                threw === 1 && !r4.presented && Array.prototype.join.call(m4) === '255,0,0,255' && m4o[3] === 0 && R.canvas.style.filter === '' && R._lmPixi !== P && !R._lmOvPend,
+                { threw: threw, presented: r4.presented, m4: Array.from(m4), filter: R.canvas.style.filter });
+            /* 5: without PixiJS, the death cinematic in the entrance's fade: #canvas times the fade, the
+             * overlay opaque on it (renderFrame's last phase) */
+            mc.setTransform(1, 0, 0, 1, 0, 0); mc.clearRect(0, 0, W, H);
+            mc.fillStyle = '#2040ff'; mc.fillRect(0, 0, W, H);
+            R._lmOvFade = fade;
+            R._lmFrameOverlayOut();
+            var m5 = mc.getImageData(SQ[0] + 10, SQ[1] + 10, 1, 1).data, m5b = mc.getImageData(W - 5, H - 5, 1, 1).data;
+            C.add('without PixiJS in the fade: #canvas times the fade (alpha ' + Math.round(255 * fade) + ' within 1, colour kept), the overlay\'s square opaque red over it',
+                Array.prototype.join.call(m5) === '255,0,0,255' && Math.abs(m5b[3] - 255 * fade) <= 1 && near([m5b[0], m5b[1], m5b[2]], [32, 64, 255], 2),
+                { m5: Array.from(m5), m5b: Array.from(m5b) });
+        } catch (e) {
+            C.add('the case ran to its end', false, String(e && e.stack || e));
+        } finally {
+            if (w) w.close();
+        }
+        return { checks: C.list };
+    }
 
     return { wait: wait, within: within, Checks: Checks, filtered: filtered, streamSource: streamSource, sources: sources, stopAll: stopAll,
         pixiWorld: pixiWorld, sceneCell: sceneCell, jellyPts: jellyPts, sampleCells: sampleCells, hexRgb: hexRgb, near: near, css: css,
-        videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, videoReconcile: videoReconcile, freshnessControlled: freshnessControlled, fontFace: fontFace, refPicture: refPicture, cmpInside: cmpInside };
+        videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, videoReconcile: videoReconcile, freshnessControlled: freshnessControlled, fontFace: fontFace, overlayTop: overlayTop, refPicture: refPicture, cmpInside: cmpInside };
 })()
 `;
 async function main() {
@@ -6393,7 +6463,7 @@ async function main() {
                 return { cells, units, nicks, proxy: iMain, owner: iOwn, slot: 2 };
             };
             /* the opt-in cases (each flag runs only its own; several flags run each of them) */
-            const optFlags = ['--video-modes', '--video-reconcile', '--video-el', '--video-combined', '--standalone-labels', '--freshness-controlled', '--font-face'];
+            const optFlags = ['--video-modes', '--video-reconcile', '--video-el', '--video-combined', '--standalone-labels', '--freshness-controlled', '--font-face', '--overlay-top'];
             const optOn = optFlags.filter(f => args.includes(f));
             if (optOn.length) {
                 await evaluate('window.__glbV = ' + VIDEO_PAGE + '; true');
@@ -6473,6 +6543,9 @@ async function main() {
                         const watcher = block(core, wi) + ')();';
                         const ttf = fs.readFileSync(path.join(root, 'LMexpress', 'assets', 'fonts', 'OpenSans-Regular-webfont.ttf')).toString('base64');
                         pf2 += await pageCase('PX-69..71 font faces and the label rasters:', '__glbV.fontFace(__glbNew, __glbDefaults, ' + JSON.stringify({ watcher: watcher, ttf: ttf }) + ')');
+                    }
+                    else if (flag === '--overlay-top') {
+                        pf2 += await pageCase('POSTR-RETIRE-B2 the overlay in the PixiJS top layer:', '__glbV.overlayTop(__glbNew, __glbDefaults)');
                     }
                     else if (flag === '--standalone-labels')
                         pf2 += await standaloneLabels();
