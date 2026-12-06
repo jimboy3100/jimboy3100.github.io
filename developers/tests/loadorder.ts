@@ -22,7 +22,8 @@
  *     and LMexpress.js's modules.
  * What counts as a need (conservative, so it is not noisy): window.X / window.LM.X used as an
  * object or called (window.X.y, window.X(...), window.X[...]), LM.X used so in a file that took LM
- * from window.LM, and a local alias taken without a fallback (var a = window.X; also the typed
+ * from window.LM (var LM = window.LM ..., or var LM = Object.assign(window.LM ..., { shop: ... }),
+ * which also defines LM.shop), and a local alias taken without a fallback (var a = window.X; also the typed
  * var a = (window.X);). Definitions: window.X = and, as the globals check reads
  * them (jsscan windowAssignments), W.X = through var W = window, window['X'] = and
  * Object.defineProperty(window, 'X'), in the code run at load time. Not counted:
@@ -117,7 +118,9 @@ for (const f of files) {
     const defs = new Set<string>();
     for (const m of load.matchAll(new RegExp('\\bwindow\\.(' + ID + ')\\s*=(?!=)', 'g'))) defs.add(m[1]);
     for (const m of load.matchAll(new RegExp('\\bwindow\\.LM\\.(' + ID + ')\\s*=(?!=)', 'g'))) defs.add('LM.' + m[1]);
-    const lmAlias = new RegExp('\\b(?:var|let|const)\\s+LM\\s*=\\s*(?:window\\.LM\\b|\\(?\\s*window\\.LM\\s*=)').test(r.code);
+    const lmAlias = new RegExp('\\b(?:var|let|const)\\s+LM\\s*=\\s*(?:Object\\.assign\\(\\s*)?(?:window\\.LM\\b|\\(?\\s*window\\.LM\\s*=)').test(r.code);
+    /* the namespace a file makes with LM: var LM = Object.assign(window.LM ..., { shop: window.LM.shop || {} }) */
+    for (const m of load.matchAll(new RegExp('\\b(?:var|let|const)\\s+LM\\s*=\\s*Object\\.assign\\([^\\n]*?\\{\\s*(' + ID + ')\\s*:', 'g'))) defs.add('LM.' + m[1]);
     if (lmAlias) for (const m of load.matchAll(new RegExp('(?:^|[^.\\w$])LM\\.(' + ID + ')\\s*=(?!=)', 'g'))) defs.add('LM.' + m[1]);
     for (const d of topDeclarations(top)) defs.add(d.name);
     /* W.X = through a local alias of window (var W = window), window['X'] =, Object.defineProperty(window, 'X'):
