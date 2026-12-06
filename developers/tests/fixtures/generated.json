@@ -525,6 +525,7 @@
         "lib/lm-theme-bridge.js",
         "lib/lm-videoskins-page.js",
         "lib/lm-captcha-page.js",
+        "lib/lm-discord-relay.js",
         "nicks/nick-generator.js",
         "nicks/nick-ui.js",
         "nicks/nicknamechars.js",
@@ -1015,6 +1016,7 @@
         "lib/lm-theme-bridge.ts",
         "lib/lm-videoskins-page.ts",
         "lib/lm-captcha-page.ts",
+        "lib/lm-discord-relay.ts",
         "nicks/nick-generator.ts",
         "nicks/nick-ui.ts",
         "nicks/nicknamechars.ts",
@@ -1956,6 +1958,7 @@
         "lib/lm-public-ffa-status.ts",
         "lib/lm-videoskins-page.ts",
         "lib/lm-captcha-page.ts",
+        "lib/lm-discord-relay.ts",
         "lib/home/lm-home-embed.ts",
         "lib/home/lm-home-analytics-compat.ts",
         "developers/tools/build-typescript.ts",
@@ -1970,7 +1973,8 @@
         "extras/legendffa.html",
         "developers/videoskins.html",
         "skins/index.html",
-        "LMexpress/engine/captcha.html"
+        "LMexpress/engine/captcha.html",
+        "Lc/auth/discord/relay.html"
       ],
       "check": [
         "developers/tools/build-typescript.js",

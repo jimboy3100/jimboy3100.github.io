@@ -1506,6 +1506,10 @@
       "output": "lib/lm-captcha-page.js"
     },
     {
+      "source": "lib/lm-discord-relay.ts",
+      "output": "lib/lm-discord-relay.js"
+    },
+    {
       "source": "nicks/nick-generator.ts",
       "output": "nicks/nick-generator.js"
     },

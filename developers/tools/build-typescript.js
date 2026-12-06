@@ -621,7 +621,9 @@ const PUBLIC_PAGE_REGIONS = [
     publicRegion('developers/videoskins.html', 'lm-videoskins-media', 'lib/lm-videoskins-page.ts'),
     publicRegion('skins/index.html', 'lm-skins-analytics', 'lib/home/lm-home-analytics-compat.ts'),
     /* the bots' captcha helper page (not the game's engine/captcha.js) */
-    publicRegion('LMexpress/engine/captcha.html', 'lm-captcha-page', 'lib/lm-captcha-page.ts')
+    publicRegion('LMexpress/engine/captcha.html', 'lm-captcha-page', 'lib/lm-captcha-page.ts'),
+    /* the Discord login relay; its CSP pins the sha256 of this region's script */
+    publicRegion('Lc/auth/discord/relay.html', 'lm-discord-relay', 'lib/lm-discord-relay.ts')
 ];
 /* play.html's loading screen: the generated translation table (its source is written by
  * developers/i18n/build.js) and then the controller that reads it, two consecutive classic scripts */

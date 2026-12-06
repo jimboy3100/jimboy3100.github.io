@@ -400,6 +400,7 @@
     "../lib/lm-theme-bridge.ts",
     "../lib/lm-videoskins-page.ts",
     "../lib/lm-captcha-page.ts",
+    "../lib/lm-discord-relay.ts",
     "../nicks/nick-generator.ts",
     "../nicks/nick-ui.ts",
     "../nicks/nicknamechars.ts",
