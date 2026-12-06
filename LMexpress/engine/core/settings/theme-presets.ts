@@ -1001,7 +1001,7 @@ function lmThemeValue(key: string, value: unknown): unknown {
                 function (m: string, cur: string) { return 'https://www.legendmod.ml/LMexpress/assets/' + (cur ? 'cursors/' + cur : 'icons/static/img/pattern.png'); })
             /* duplicate pictures removed from assets/icons/ (REPO-O9; a banners/ address moved above too): the byte-identical copy that stays */
             .replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io)\/)LMexpress\/assets\/icons\/(iconJustWatchPro\.png|iconexpanding-land\.png|expanding-land-50bots\.png|Lcclan33\.jpg)$/, function (m: string, site: string, n: string) {
-                return site + (n === 'iconJustWatchPro.png' ? 'LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png' : n === 'Lcclan33.jpg' ? 'Lc/articles/images/indonesia-inggris.jpg' : 'banners/' + n); });
+                return site + (n === 'iconJustWatchPro.png' ? 'LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png' : n === 'Lcclan33.jpg' ? 'Lc/articles/images/indonesia-inggris.jpg' : n === 'iconexpanding-land.png' ? 'banners/iconexpanding-land.png' : 'banners/expanding-land-50bots.png'); });
         if (rule && rule.choices) return rule.choices.indexOf(s) >= 0 ? s : undefined;
         if (rule && rule.color) return LM_THEME_COLOR.test(s) ? s : undefined;
         if (/^(?:menuBg|customBackground|customCursor|commanderImage.*)$/.test(key) && s && _lmCssUrl(s) === 'none') return undefined;
