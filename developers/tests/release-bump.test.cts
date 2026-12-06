@@ -71,6 +71,8 @@ function snapshot(root: string): Map<string, string> {
         for (const ent of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
             const child = rel ? rel + '/' + ent.name : ent.name;
             if (ent.isSymbolicLink()) continue;
+            // the builds' local, git-ignored cache (BUILD-FAST) is not a file of the checkout
+            if (child === 'developers/.cache') continue;
             if (ent.isDirectory()) walk(child);
             else if (ent.isFile()) {
                 const st = fs.statSync(path.join(root, child), { bigint: true });

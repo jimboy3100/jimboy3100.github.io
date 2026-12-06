@@ -86,6 +86,9 @@ function snapshot(root) {
             const child = rel ? rel + '/' + ent.name : ent.name;
             if (ent.isSymbolicLink())
                 continue;
+            // the builds' local, git-ignored cache (BUILD-FAST) is not a file of the checkout
+            if (child === 'developers/.cache')
+                continue;
             if (ent.isDirectory())
                 walk(child);
             else if (ent.isFile()) {
