@@ -769,7 +769,7 @@
                         console.log('%c[Senpa]%c Loading WASM module...', 'color:#fa3', 'color:inherit');
                         window._senpaModuleLoad = /** @type {Promise<void>} */ (new Promise(function (resolve, reject) {
                             var script = document.createElement('script');
-                            script.src = 'https://www.legendmod.ml/LMexpress/engine/senpa_module.js';
+                            script.src = 'https://www.legendmod.ml/LMexpress/engine/senpa_module.js?v=' + (window.OgVer || '');
                             script.onload = function () {
                                 // WASM module needs time to initialize (onRuntimeInitialized)
                                 var _waitStart = Date.now();
