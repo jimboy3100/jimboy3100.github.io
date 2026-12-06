@@ -1469,7 +1469,7 @@
                             if (window._lmHooks)
                                 window._lmHooks.emit('profileDataChanged', undefined);
                             if (_lmRawAgario)
-                                window.agarioID = window.testobjects2.split('$')[1].split('')[1].split('')[0].replace(/\s/g, "");
+                                window.lmIdentitySet({ agarioID: window.testobjects2.split('$')[1].split('')[1].split('')[0].replace(/\s/g, "") }, 'raw-102');
                             if (_lmRawAgario)
                                 LM._lmSetAgarioLevel(window.testobjects2.split('$')[1].split("(")[0].slice(-1).charCodeAt(0));
                             if (_lmRawAgario)
@@ -1498,8 +1498,7 @@
                                 try {
                                     var uidMatch = rawText.match(/(?:google|discord|facebook)\$([0-9a-f-]{8,})/i); // literal "$" separator
                                     if (uidMatch) {
-                                        window.expandingLandUID =
-                                            uidMatch[1].substr(0, 36);
+                                        window.lmIdentitySet({ expandingLandUID: uidMatch[1].substr(0, 36) }, 'raw-102');
                                         if (window._lmHooks)
                                             window._lmHooks.emit('accountChanged', { uid: window.expandingLandUID });
                                         console.log('[LW 102 DBG] Fallback extracted Expanding Land UID:', window.expandingLandUID);

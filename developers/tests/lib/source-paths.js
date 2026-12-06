@@ -591,6 +591,17 @@ function readIdentityOwner(root = ROOT) {
         throw new Error('agar-identity.js: lmIdentitySet not found');
     return '\n' + src.slice(a, b) + '\nwindow.lmIdentitySet = lmIdentitySet;\n';
 }
+/* lmSetRecLive of world/ws-replay.js and lmSetReplayPaused / lmSetReplayQuiet of replay/replay-runtime.js
+ * (STATE-14: the one writers of the replay flags), for a test that runs ws-close.js, ws-replay.js,
+ * practice.js or replaystudio.js without the engine core: run it in that scope */
+function readReplaySetters(root = ROOT) {
+    const ws = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-replay.js'), 'utf8').replace(/\r\n/g, '\n');
+    const rt = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'replay', 'replay-runtime.js'), 'utf8').replace(/\r\n/g, '\n');
+    const a = ws.indexOf('/* lmSetRecLive:'), b = rt.indexOf('/* lmSetReplayPaused / lmSetReplayQuiet:'), c = b < 0 ? -1 : rt.indexOf('window._lmEvReplay = _lmEvReplay;', b);
+    if (a < 0 || c < 0)
+        throw new Error('ws-replay.js / replay-runtime.js: lmSetRecLive / lmSetReplayPaused / lmSetReplayQuiet not found');
+    return '\n' + ws.slice(a) + '\n' + rt.slice(b, c) + '\n';
+}
 /* PERF-09: lmNetTick (engine/spect/net-tick.js, the one 40 ms run of every connection's cursor and
  * Full Map tile tick) as one setInterval per entry of the scope it runs in (looked up at each call),
  * with its period and ranks: for a test that runs single Spect or LM methods (sendCursor,
@@ -609,6 +620,7 @@ const api = {
     readMergeDescriptors,
     readWorldSetters,
     readIdentityOwner,
+    readReplaySetters,
     stateTableOf,
     readMasterBundle,
     readModulesBundle,
