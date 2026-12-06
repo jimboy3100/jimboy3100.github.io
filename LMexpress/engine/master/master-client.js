@@ -40,8 +40,7 @@
         protocolVersion: headers.protocolVersion,
         master_url_http: "https://" + headers.master_url,
         getClientVersion() {
-            if (null !==
-                self.localStorage.getItem("ogarioClientVersionString")) {
+            if (null !== self.localStorage.getItem("ogarioClientVersionString")) {
                 var storedVersionString = self.localStorage.getItem("ogarioClientVersionString");
                 var parsedStoredVersion = this.parseClientVersion(storedVersionString);
                 /* a version saved by an older build must not override a newer default */
@@ -49,10 +48,8 @@
                     console.log("[Master] Saved client version " + storedVersionString + " is older than " + this.clientVersionString + ", using the newer one");
                 }
                 else if (storedVersionString !== null && parsedStoredVersion != null) {
-                    this.clientVersionString =
-                        storedVersionString;
-                    this.clientVersion =
-                        parsedStoredVersion;
+                    this.clientVersionString = storedVersionString;
+                    this.clientVersion = parsedStoredVersion;
                 }
                 else {
                     console.warn("[Master] Invalid saved client version was removed:", storedVersionString);
@@ -100,11 +97,7 @@
         setClientVersion(clientVersion, serverVersion) {
             var parsedClientVersion = Number(clientVersion);
             var parsedServerVersion = this.parseClientVersion(serverVersion);
-            if (!Number.isInteger(parsedClientVersion) ||
-                parsedClientVersion <= 0 ||
-                parsedServerVersion == null ||
-                parsedClientVersion !==
-                    parsedServerVersion) {
+            if (!Number.isInteger(parsedClientVersion) || parsedClientVersion <= 0 || parsedServerVersion == null || parsedClientVersion !== parsedServerVersion) {
                 console.warn("[Master] Rejected invalid client version:", clientVersion, serverVersion);
                 return;
             }
@@ -1263,18 +1256,6 @@
             }
             return false;
         },
-        /*
-                setNick() {
-                    this.login();
-                    var result = $("#nick").val();
-                    if (result && result.length > 15) {
-                        result = result.substring(0, 15);
-                    }
-                    if (self.core) {
-                        self.core.sendNick(result);
-                    }
-                },
-        */
         spectate() {
             this._lmPlayReconnect("spectate-after-no-server");
             if (self.core) {

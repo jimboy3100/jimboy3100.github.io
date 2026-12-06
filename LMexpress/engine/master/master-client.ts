@@ -38,36 +38,18 @@
 		protocolVersion: headers.protocolVersion,
 		master_url_http: "https://" + headers.master_url,
         getClientVersion() {
-            if (
-                null !==
-                self.localStorage.getItem(
-                    "ogarioClientVersionString"
-                )
-            ) {
-                var storedVersionString =
-                    self.localStorage.getItem(
-                        "ogarioClientVersionString"
-                    );
-                var parsedStoredVersion =
-                    this.parseClientVersion(
-                        storedVersionString
-                    );
+            if (null !== self.localStorage.getItem("ogarioClientVersionString")) {
+                var storedVersionString = self.localStorage.getItem("ogarioClientVersionString");
+                var parsedStoredVersion = this.parseClientVersion(storedVersionString);
                 /* a version saved by an older build must not override a newer default */
                 if (parsedStoredVersion != null && parsedStoredVersion < this.clientVersion) {
                     console.log("[Master] Saved client version " + storedVersionString + " is older than " + this.clientVersionString + ", using the newer one");
                 } else if (storedVersionString !== null && parsedStoredVersion != null) {
-                    this.clientVersionString =
-                        storedVersionString;
-                    this.clientVersion =
-                        parsedStoredVersion;
+                    this.clientVersionString = storedVersionString;
+                    this.clientVersion = parsedStoredVersion;
                 } else {
-                    console.warn(
-                        "[Master] Invalid saved client version was removed:",
-                        storedVersionString
-                    );
-                    self.localStorage.removeItem(
-                        "ogarioClientVersionString"
-                    );
+                    console.warn("[Master] Invalid saved client version was removed:", storedVersionString);
+                    self.localStorage.removeItem("ogarioClientVersionString");
                 }
             }
             /* saved values go into a request header and the handshake: only a version
@@ -105,24 +87,10 @@
 		}
         },
         setClientVersion(clientVersion: unknown, serverVersion: string) {
-            var parsedClientVersion =
-                Number(clientVersion);
-            var parsedServerVersion =
-                this.parseClientVersion(
-                    serverVersion
-                );
-            if (
-                !Number.isInteger(parsedClientVersion) ||
-                parsedClientVersion <= 0 ||
-                parsedServerVersion == null ||
-                parsedClientVersion !==
-                    parsedServerVersion
-            ) {
-                console.warn(
-                    "[Master] Rejected invalid client version:",
-                    clientVersion,
-                    serverVersion
-                );
+            var parsedClientVersion = Number(clientVersion);
+            var parsedServerVersion = this.parseClientVersion(serverVersion);
+            if (!Number.isInteger(parsedClientVersion) || parsedClientVersion <= 0 || parsedServerVersion == null || parsedClientVersion !== parsedServerVersion) {
+                console.warn("[Master] Rejected invalid client version:", clientVersion, serverVersion);
                 return;
             }
             if (this.clientVersion != parsedClientVersion) {
@@ -1277,18 +1245,6 @@
             }
             return false;
         },
-/*
-        setNick() {
-            this.login();
-            var result = $("#nick").val();
-            if (result && result.length > 15) {
-                result = result.substring(0, 15);
-            }
-            if (self.core) {
-                self.core.sendNick(result);
-            }
-        },
-*/
         spectate() {
             this._lmPlayReconnect("spectate-after-no-server");
             if (self.core) {
