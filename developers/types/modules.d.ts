@@ -635,7 +635,7 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
  *     lastWeekLeaguesResponse, _captureLeagueCurrentUserIdentity, _resolveOfficialLeaguePrizeData,
  *     renderLeaguesContent, _renderLastWeekContent: each writer has its own shape), LMNotifications
  *     (app-chat-upload.js apply(N, arguments)), LMDirector (ws-aim-auth.js), LMReplayStudio (written as
- *     { lib } first, command() called unguarded), LMPracticeSim, LMThemeWorkshop (called by action name);
+ *     { lib } first, command() called unguarded), LMPracticeSim (practice.js reads it as its own PrSim);
  *   - another Window view declares it otherwise: LMi18n, lmT (the public site pages, i18n/runtime.ts,
  *     nicks/), agarversionDestinations (skins/skinrotator-page.ts), LMWinStack, LMAccessibility,
  *     LMAnalytics, lmThemeData (developers/tests/probes/probes.d.ts);
@@ -643,6 +643,16 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
  *     toastr, ogarcopythelb, LMSkinResolver (LmSkinResolver);
  *   - the window[name] = globals[name] export loops and the computed names (chat-media.js pic<n>urlimg,
  *     userscripts.js Userscript<n>, panel-toggles.js flags): a typed export needs a code change. */
+/* window.LMThemeWorkshop: the stand-in of engine/core/loader/feature-loaders.js (open and toggle load
+ * modules/themeworkshop.js and run the action), then the API that file puts in its place: its window
+ * actions, which feature-loaders.js runs by name, and settle() (themeworkshop.js only: ends a theme
+ * preview, true when one ran) */
+interface LmThemeWorkshopApi {
+    [action: string]: (...args: never[]) => unknown;
+    open(): void;
+    toggle(): void;
+    settle?: () => boolean;
+}
 /* window.LegendJSON (settings/settings-ui.js): a Legend settings file being imported (parsed JSON) */
 interface LmLegendJSON {
     legendSettings?: Record<string, unknown> | null;
@@ -1140,6 +1150,10 @@ interface Window {
     lmUiKit?: () => void;
     /* modules/themeworkshop.js */
     _lmThemeWorkshopLoaded?: boolean;
+    /* modules/themeworkshop.js; engine/core/loader/feature-loaders.js writes the stand-in it replaces
+     * (unset until one has run: the readers check it) */
+    get LMThemeWorkshop(): LmThemeWorkshopApi;
+    set LMThemeWorkshop(v: Record<string, unknown>);
     /* modules/ui/button-hover.js */
     _lmBlueBtnsLoaded?: boolean;
     bluebtns?: () => void;

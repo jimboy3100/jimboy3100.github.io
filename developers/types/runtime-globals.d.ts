@@ -248,7 +248,7 @@ interface LmSkinResolverLive extends LmSkinResolver {
     /* the two skin hosts (site, mirror) */
     origins: { site: string; mirror: string };
     onChange(fn: (() => unknown) | null | undefined): void;
-    setRegistry(r: { lr?: string; a?: Record<string, string>; x?: string; j?: string; src?: string } | null | undefined): void;
+    setRegistry(r: LmSkinRegistryData | null | undefined): void;
     registryLoaded(): boolean;
     cacheSize(): number;
     /* the next place to try after netUrl failed */
@@ -260,6 +260,9 @@ interface LmSkinResolverLive extends LmSkinResolver {
 }
 /* what skinresolver.js puts there: its key gives the URL back when it resolves nothing */
 type LmSkinResolverBuilt = Omit<LmSkinResolverLive, 'key'> & { key(url: unknown): unknown };
+/* the skin registry (engine/skinregistry.js, generated): its lists as '|'-joined names, the alias map
+ * and the source it came from */
+interface LmSkinRegistryData { v?: number; lr?: string; a?: Record<string, string>; x?: string; j?: string; src?: string; }
 interface Window {
     /* boot/runtime-globals.js: the keys of window.RecordedProtocol in recording order (world/ws-replay.js
      * pushes each new one) */
@@ -277,6 +280,8 @@ interface Window {
     _lmRecDl(at?: number): void;
     /* boot/runtime-globals.js: the rebuild of window.VanillaSkinUrlMap skinresolver.js calls once it is there */
     _lmOnSkinResolver: () => void;
+    /* engine/skinresolver.js setRegistry, engine/skinregistry.js (when the resolver is not there yet) */
+    LMSkinRegistry?: LmSkinRegistryData;
     /* engine/skinresolver.js (unset until it has run: the readers check it) */
     get LMSkinResolver(): LmSkinResolverLive;
     set LMSkinResolver(v: LmSkinResolverBuilt);
@@ -320,6 +325,10 @@ interface Window {
     /* (as tests/probes/probes.d.ts declares it: both projects read one Window) the lazy opener of the
      * practice arena: the first call loads the module, then runs the action */
     lmPractice?: (action: string) => void;
+    /* the lazy opener of Replay Studio: the first call loads modules/replaystudio.js, then runs the
+     * action ('open' opens the window; arg: the action's own, e.g. [key, at] for 'watch'; as
+     * tests/probes/probes.d.ts declares it) */
+    lmReplayStudio?: (action: string, arg?: unknown) => unknown;
     /* the loaded flags of the files of this area (see the list above) */
     _lmCore_app_chat_upload?: boolean;        /* engine/core/app/app-chat-upload.js */
     _lmCore_app_helpers?: boolean;            /* engine/core/app/app-helpers.js */

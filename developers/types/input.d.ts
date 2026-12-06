@@ -248,6 +248,8 @@ interface LmPbNode {
 
 /* ---- TYPE-W2: the window names engine/core/input and engine/hotkeysCommand.js read or write ---- */
 interface Window {
+    /* engine/gamepad.js: the file has run (a second copy returns) */
+    _lmGamepadLoaded?: boolean;
     /* app/app-menu.js (input-handlers.js, gui-context-chat.js read it): the hotkeys (see hotkeys above) */
     hotkeys: Record<string, string>;
     /* input-handlers.js: a hotkey command is held, the held feed macro, the input setup (and its done

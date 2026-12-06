@@ -20,6 +20,41 @@ type LmCaptchaCallback = (token: string) => void;
 interface LmCaptchaOwner { alive(): boolean; quiet?: boolean; failed?(): void; }
 /* Google reCAPTCHA (www.google.com/recaptcha/api.js): untyped vendor API (compatibility boundary) */
 declare var grecaptcha: any;
+/* window.grecaptchaV3: the reCAPTCHA v3 client (the page sets it): the calls requestCaptchaV3 makes */
+interface LmRecaptchaV3 {
+    render(container: string, params: Record<string, unknown>): number;
+    reset(id?: number | null): void;
+    execute(id: number | null | undefined, params: { action: string }): PromiseLike<string>;
+}
+/* window.myCaptcha: the reCAPTCHA v2 window (new Recaptcha(...) of engine/captcha.js) */
+interface LmRecaptchaV2 {
+    id: string; curtin: string; widget: number | null; ready: boolean; sessionExpired?: boolean;
+    init(): void; show(): void; hide(): void; reset(): void; onRender(token: string): void;
+    validateExpire(): void; onExpire(): void; render(): boolean;
+}
+/* window.agarCaptcha: what CaptchaRouter() of engine/captcha.js returns */
+interface LmCaptchaRouter {
+    load(): void;
+    validateExpire(): void;
+    /* onFail: called when v2 does not load (only a function is: master-client.js passes true) */
+    requestCaptcha(onFail?: (() => void) | boolean): boolean;
+    requestCaptchaV3(t: string, e: LmCaptchaCallback, _tries?: number, _retried?: boolean, owner?: LmCaptchaOwner): void;
+    onloadCallback(): void;
+    onloadCallbackV3(): void;
+}
+interface Window {
+    /* engine/captcha.js: the captcha router, the v2 window, the v3 widget id (null: not rendered yet),
+     * the bots' captcha delay in seconds (#captchaSpeed's value, 0 when empty) and their v2 token,
+     * and the bots' token was sent */
+    agarCaptcha: LmCaptchaRouter;
+    myCaptcha: LmRecaptchaV2;
+    recaptchaClientId: number | null;
+    tempol: number;
+    tempo2: string;
+    sendTimeOutTokenBots: boolean;
+    /* no writer in the program: the page's reCAPTCHA v3 client (engine/captcha.js waits for it) */
+    grecaptchaV3?: LmRecaptchaV3;
+}
 
 /* ---- the window names the root LMexpress files, utils/, lib/ and languages/ write ---- */
 /* window.KeyEvent (utils/key-event.js): the key event maker (new KeyEvent(data, type)); simulate fires
