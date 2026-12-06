@@ -225,7 +225,7 @@
   "LMexpress/modules/leagues/leagues-views.ts": {"as":3},
   "LMexpress/modules/notifications.ts": {"as":24,"unknownAs":1},
   "LMexpress/modules/plugins.ts": {"as":38},
-  "LMexpress/modules/practice-sim.ts": {"as":77},
+  "LMexpress/modules/practice-sim.ts": {"as":32},
   "LMexpress/modules/practice.ts": {"as":20},
   "LMexpress/modules/profile/boost-dropdown.ts": {"as":2},
   "LMexpress/modules/profile/profile-stats.ts": {"as":5},

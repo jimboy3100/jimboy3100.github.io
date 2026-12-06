@@ -96,18 +96,20 @@
     /* a complete, valid settings object (untrusted input: storage, the window) */
     /** @param {unknown} c untrusted settings (storage, the window): every field is checked below @returns {SimConfig} */
     function sanitizeConfig(c) {
-        c = c && typeof c === 'object' ? c : {};
-        var ex = EX_IDS.indexOf(c.exercise) !== -1 ? c.exercise : 'free';
+        /* a plain object: each field is read as unknown and checked */
+        var o = (c && typeof c === 'object' ? c : {});
+        var exercise = o.exercise, splitMode = o.splitMode, name = o.name;
+        var ex = typeof exercise === 'string' && EX_IDS.indexOf(exercise) !== -1 ? exercise : 'free';
         var d = EXERCISES[ex].defaults, out = /** @type {SimConfig} */ ({ exercise: ex }); /* the other fields are set below */
         /** @type {SimField[]} */ (Object.keys(FIELDS)).forEach(function (k) {
-            var f = FIELDS[k], v = Number(c[k]);
+            var f = FIELDS[k], v = Number(o[k]);
             if (!isNum(v))
                 v = d[k] != null ? /** @type {number} */ (d[k]) : f.def;
             out[k] = Math.round(clamp(v, f.min, f.max));
         });
-        out.splitMode = SPLIT_MODES.indexOf(c.splitMode) !== -1 ? c.splitMode : (d.splitMode || 'single');
-        out.name = typeof c.name === 'string' ? c.name.replace(/[\u0000-\u001f}{]/g, '').slice(0, 30) : '';
-        var col = c.color;
+        out.splitMode = typeof splitMode === 'string' && SPLIT_MODES.indexOf(splitMode) !== -1 ? splitMode : (d.splitMode || 'single');
+        out.name = typeof name === 'string' ? name.replace(/[\u0000-\u001f}{]/g, '').slice(0, 30) : '';
+        var col = o.color;
         out.color = Array.isArray(col) && col.length === 3 && col.every(function (v) { return isNum(v) && v >= 0 && v <= 255; }) ? col.map(Math.round) : [80, 170, 255];
         return out;
     }
@@ -127,9 +129,9 @@
     /* the personal best key: exercise, seed, latency and the settings it uses */
     /** @param {unknown} c settings in any state, e.g. from storage (sanitized on the first line) */
     function bestKey(c) {
-        c = sanitizeConfig(c);
-        var parts = [c.exercise, c.seed, c.latency];
-        EXERCISES[c.exercise].uses.forEach(function (k) { parts.push(c[k]); });
+        var s = sanitizeConfig(c);
+        var parts = [s.exercise, s.seed, s.latency];
+        EXERCISES[s.exercise].uses.forEach(function (k) { parts.push(s[k]); });
         return parts.join('|');
     }
     var KEY_RE = /^[a-z]{3,8}\|[0-9]{1,6}\|[0-9]{1,3}(\|[0-9a-z]{1,6}){0,10}$/;
@@ -187,22 +189,22 @@
     function mergeTicks(w, m) { return Math.round(w.cfg.mergeSecs * (1 + 0.000777 * m) * 1000 / TICK_MS); }
     /** @param {unknown} cfg settings in any state, e.g. from storage (sanitized on the first line) @param {{ bare?: boolean }} [opts] @returns {SimWorld} */
     function createWorld(cfg, opts) {
-        cfg = sanitizeConfig(cfg);
+        var conf = sanitizeConfig(cfg);
         opts = opts || {};
-        var half = cfg.mapSize / 2;
+        var half = conf.mapSize / 2;
         /** @type {SimWorld} */
         var w = {
-            cfg: cfg, rnd: rng(cfg.seed), tick: 0, nextId: 1, cells: [], players: [], half: half,
+            cfg: conf, rnd: rng(conf.seed), tick: 0, nextId: 1, cells: [], players: [], half: half,
             inQ: [], ev: { eats: [], own: [] }, foodN: 0, virusN: 0, foodMax: 0, virusMax: 0,
-            over: false, result: null, reason: '', ex: {}, samples: [], noSpawn: !!opts.bare, decay: !opts.bare && !!EXERCISES[cfg.exercise].decay,
-            latTicks: Math.round(cfg.latency / TICK_MS), lastSample: -999, peak: 0, msg: ''
+            over: false, result: null, reason: '', ex: {}, samples: [], noSpawn: !!opts.bare, decay: !opts.bare && !!EXERCISES[conf.exercise].decay,
+            latTicks: Math.round(conf.latency / TICK_MS), lastSample: -999, peak: 0, msg: ''
         };
-        var area = cfg.mapSize * cfg.mapSize;
+        var area = conf.mapSize * conf.mapSize;
         w.foodMax = opts.bare ? 0 : Math.round(clamp(area / 64e6 * 1200, 100, 2400));
-        w.virusMax = opts.bare ? 0 : Math.round(area / 36e6 * 15 * [0, 0.5, 1, 2, 4][cfg.viruses]);
-        newPlayer(w, { human: true, name: cfg.name || nameT('you'), color: cfg.color });
+        w.virusMax = opts.bare ? 0 : Math.round(area / 36e6 * 15 * [0, 0.5, 1, 2, 4][conf.viruses]);
+        newPlayer(w, { human: true, name: conf.name || nameT('you'), color: conf.color });
         if (!opts.bare) {
-            (EXERCISE_IMPL[cfg.exercise] || EXERCISE_IMPL.free).setup(w);
+            (EXERCISE_IMPL[conf.exercise] || EXERCISE_IMPL.free).setup(w);
             spawnFood(w, w.foodMax);
             spawnViruses(w, w.virusMax);
         }
@@ -1695,26 +1697,38 @@
     /** @param {unknown} o parsed localStorage JSON (untrusted, checked field by field) @returns {SimStore} */
     function validateStore(o) {
         var s = emptyStore();
-        if (!o || typeof o !== 'object' || o.v !== 1)
+        if (!o || typeof o !== 'object')
             return s;
-        if (o.best && typeof o.best === 'object' && !Array.isArray(o.best)) {
-            Object.keys(o.best).forEach(function (k) {
-                var b = o.best[k];
-                if (!KEY_RE.test(k) || !b || typeof b !== 'object')
+        /* plain objects: each field is read as unknown and checked */
+        var f = o, best = f.best, hist = f.hist;
+        if (f.v !== 1)
+            return s;
+        if (best && typeof best === 'object' && !Array.isArray(best)) {
+            var bests = best;
+            Object.keys(bests).forEach(function (k) {
+                var e = bests[k];
+                if (!KEY_RE.test(k) || !e || typeof e !== 'object')
                     return;
+                var b = e, d = b.d;
                 if (!isNum(b.s) || b.s < 0 || b.s > 1e7 || !isNum(b.t) || b.t < 0)
                     return;
                 var g = b.g == null ? [] : cleanGhost(b.g);
                 if (!g)
                     return;
-                s.best[k] = { s: Math.round(b.s), t: b.t, ok: !!b.ok, d: Number.isInteger(b.d) && b.d >= 0 ? b.d : 0, g: g };
+                s.best[k] = { s: Math.round(b.s), t: b.t, ok: !!b.ok, d: isNum(d) && Number.isInteger(d) && d >= 0 ? d : 0, g: g };
             });
             var keys = Object.keys(s.best);
             if (keys.length > MAX_BESTS)
                 keys.sort(function (a, b) { return s.best[b].t - s.best[a].t; }).slice(MAX_BESTS).forEach(function (k) { delete s.best[k]; });
         }
-        if (Array.isArray(o.hist)) {
-            s.hist = o.hist.filter(function (h) { return !!h && typeof h === 'object' && typeof h.k === 'string' && KEY_RE.test(h.k) && isNum(h.s) && h.s >= 0 && h.s <= 1e7 && isNum(h.t); })
+        if (Array.isArray(hist)) {
+            var list = hist;
+            s.hist = list.filter(function (h) {
+                if (!h || typeof h !== 'object')
+                    return false;
+                var r = h, k = r.k, hs = r.s;
+                return typeof k === 'string' && KEY_RE.test(k) && isNum(hs) && hs >= 0 && hs <= 1e7 && isNum(r.t);
+            })
                 .slice(-MAX_HIST).map(function (h) { return { k: h.k, s: Math.round(h.s), t: h.t, ok: !!h.ok }; });
         }
         return s;
