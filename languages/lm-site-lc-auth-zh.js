@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ Discord 已連結！",
 "site.lc.auth.closingThisWindow": "正在關閉此視窗……",
-"site.lc.auth.ifThisWindowDoesn": "如果此視窗沒有自動關閉，<a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">關閉視窗</a>",
+"site.lc.auth.ifThisWindowDoesn": "如果此視窗沒有自動關閉，<a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">關閉視窗</a>",
 "site.lc.auth.loginFailed": "登入失敗",
 "site.lc.auth.backToGame": "返回遊戲",
 "site.lc.auth.noCode": "未收到授權碼。"

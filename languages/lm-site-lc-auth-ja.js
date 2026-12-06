@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ Discordとの連携が完了しました！",
 "site.lc.auth.closingThisWindow": "このウィンドウを閉じています…",
-"site.lc.auth.ifThisWindowDoesn": "このウィンドウが閉じない場合は、こちらをクリックしてください：<a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">ウィンドウを閉じる</a>",
+"site.lc.auth.ifThisWindowDoesn": "このウィンドウが閉じない場合は、こちらをクリックしてください：<a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">ウィンドウを閉じる</a>",
 "site.lc.auth.loginFailed": "ログインに失敗しました",
 "site.lc.auth.backToGame": "ゲームに戻る",
 "site.lc.auth.noCode": "認証コードを受け取れませんでした。"

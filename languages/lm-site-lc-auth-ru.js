@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ Discord привязан!",
 "site.lc.auth.closingThisWindow": "Закрываем это окно...",
-"site.lc.auth.ifThisWindowDoesn": "Если окно не закрылось, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Закрыть окно</a>",
+"site.lc.auth.ifThisWindowDoesn": "Если окно не закрылось, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Закрыть окно</a>",
 "site.lc.auth.loginFailed": "Не удалось войти",
 "site.lc.auth.backToGame": "Вернуться в игру",
 "site.lc.auth.noCode": "Код авторизации не получен."

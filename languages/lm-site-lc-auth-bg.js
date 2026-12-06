@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ Discord е свързан!",
 "site.lc.auth.closingThisWindow": "Прозорецът се затваря...",
-"site.lc.auth.ifThisWindowDoesn": "Ако прозорецът не се затвори, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Затвори прозореца</a>",
+"site.lc.auth.ifThisWindowDoesn": "Ако прозорецът не се затвори, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Затвори прозореца</a>",
 "site.lc.auth.loginFailed": "Неуспешен вход",
 "site.lc.auth.backToGame": "Обратно към играта",
 "site.lc.auth.noCode": "Не е получен код за оторизация."

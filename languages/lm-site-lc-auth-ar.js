@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ تم ربط Discord!",
 "site.lc.auth.closingThisWindow": "جارٍ إغلاق هذه النافذة...",
-"site.lc.auth.ifThisWindowDoesn": "إذا لم تُغلق هذه النافذة، <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">أغلق النافذة</a>",
+"site.lc.auth.ifThisWindowDoesn": "إذا لم تُغلق هذه النافذة، <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">أغلق النافذة</a>",
 "site.lc.auth.loginFailed": "فشل تسجيل الدخول",
 "site.lc.auth.backToGame": "العودة إلى اللعبة",
 "site.lc.auth.noCode": "لم يتم استلام رمز التفويض."

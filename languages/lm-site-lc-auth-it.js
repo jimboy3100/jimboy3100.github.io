@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ Discord collegato!",
 "site.lc.auth.closingThisWindow": "Chiusura della finestra in corso...",
-"site.lc.auth.ifThisWindowDoesn": "Se questa finestra non si chiude, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Chiudi finestra</a>",
+"site.lc.auth.ifThisWindowDoesn": "Se questa finestra non si chiude, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Chiudi finestra</a>",
 "site.lc.auth.loginFailed": "Accesso non riuscito",
 "site.lc.auth.backToGame": "Torna al gioco",
 "site.lc.auth.noCode": "Nessun codice di autorizzazione ricevuto."

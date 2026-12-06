@@ -3,6 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- scripts: the texts runtime and its language packs, and this page's own script (developers/tests/csp.js) -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src https://www.legendmod.ml https://cdn.jsdelivr.net/gh/jimboy3100/jimboy3100.github.io@master/ 'sha256-dYIXl8R1RJdc9vasTh61bLhyrCCiiu4dzMMMB58PQnI='">
+  <!-- the address carries the one-time Discord code: never sent on as a referrer -->
+  <meta name="referrer" content="no-referrer">
   <title>Discord Login - Completing...</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -68,7 +72,7 @@
     <div id="success">
       <h2 data-i18n="site.lc.auth.discordLinked">✅ Discord Linked!</h2>
       <p data-i18n="site.lc.auth.closingThisWindow" class="status">Closing this window...</p>
-      <p data-i18n-html="site.lc.auth.ifThisWindowDoesn" class="info">If this window doesn't close, <a href="javascript:window.close()" class="btn" style="padding:8px 16px;font-size:0.9em">Close Window</a></p>
+      <p data-i18n-html="site.lc.auth.ifThisWindowDoesn" class="info">If this window doesn't close, <a href="#" data-lm-close-window class="btn" style="padding:8px 16px;font-size:0.9em">Close Window</a></p>
     </div>
     <div id="error-msg" style="display:none">
       <h2 data-i18n="site.lc.auth.loginFailed" class="error">Login Failed</h2>
@@ -80,6 +84,15 @@
   </div>
 
   <script>
+    /* Close Window: a listener (the CSP runs no javascript: URL); on the document, since the
+     * language pack rewrites the link (data-i18n-html) */
+    document.addEventListener('click', function (ev) {
+      var link = ev.target && ev.target.closest ? ev.target.closest('[data-lm-close-window]') : null;
+      if (!link) return;
+      ev.preventDefault();
+      window.close();
+    });
+
     var debugEl = document.getElementById('debug');
     function dbg(msg) {
       console.log('[RELAY] ' + msg);

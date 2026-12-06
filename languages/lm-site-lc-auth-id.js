@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ Discord berhasil terhubung!",
 "site.lc.auth.closingThisWindow": "Menutup jendela ini...",
-"site.lc.auth.ifThisWindowDoesn": "Kalau jendela ini tidak tertutup sendiri, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Tutup Jendela</a>",
+"site.lc.auth.ifThisWindowDoesn": "Kalau jendela ini tidak tertutup sendiri, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Tutup Jendela</a>",
 "site.lc.auth.loginFailed": "Gagal masuk",
 "site.lc.auth.backToGame": "Kembali ke Game",
 "site.lc.auth.noCode": "Kode otorisasi tidak diterima."

@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ ¡Discord vinculado!",
 "site.lc.auth.closingThisWindow": "Cerrando esta ventana...",
-"site.lc.auth.ifThisWindowDoesn": "Si esta ventana no se cierra, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Cerrar ventana</a>",
+"site.lc.auth.ifThisWindowDoesn": "Si esta ventana no se cierra, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Cerrar ventana</a>",
 "site.lc.auth.loginFailed": "Error al iniciar sesión",
 "site.lc.auth.backToGame": "Volver al juego",
 "site.lc.auth.noCode": "No se recibió ningún código de autorización."

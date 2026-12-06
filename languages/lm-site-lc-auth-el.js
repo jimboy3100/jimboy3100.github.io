@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ Το Discord συνδέθηκε!",
 "site.lc.auth.closingThisWindow": "Αυτό το παράθυρο κλείνει...",
-"site.lc.auth.ifThisWindowDoesn": "Αν αυτό το παράθυρο δεν κλείσει, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Κλείσιμο παραθύρου</a>",
+"site.lc.auth.ifThisWindowDoesn": "Αν αυτό το παράθυρο δεν κλείσει, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Κλείσιμο παραθύρου</a>",
 "site.lc.auth.loginFailed": "Η σύνδεση απέτυχε",
 "site.lc.auth.backToGame": "Πίσω στο παιχνίδι",
 "site.lc.auth.noCode": "Δεν ελήφθη κωδικός εξουσιοδότησης."

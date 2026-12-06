@@ -5,7 +5,7 @@
 "site.lc.auth.legendmod": "LegendMod",
 "site.lc.auth.discordLinked": "✅ Discord Bağlandı!",
 "site.lc.auth.closingThisWindow": "Bu pencere kapatılıyor...",
-"site.lc.auth.ifThisWindowDoesn": "Bu pencere kapanmazsa: <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Pencereyi Kapat</a>",
+"site.lc.auth.ifThisWindowDoesn": "Bu pencere kapanmazsa: <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Pencereyi Kapat</a>",
 "site.lc.auth.loginFailed": "Giriş Başarısız",
 "site.lc.auth.backToGame": "Oyuna Dön",
 "site.lc.auth.noCode": "Yetkilendirme kodu alınmadı."

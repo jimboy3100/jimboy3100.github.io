@@ -105,7 +105,7 @@ function runRelay(search, withOpener) {
         getItem(k) { run.storage.push('get ' + k); return null; }, clear() { run.storage.push('clear'); } };
     const ctx = {
         location: { search, origin: 'https://www.legendmod.ml' }, opener,
-        document: { getElementById: el }, console: { log() { } },
+        document: { getElementById: el, addEventListener() { } }, console: { log() { } },
         URLSearchParams, BroadcastChannel: BroadcastChannelStub, localStorage: storageRecorder,
         setTimeout() { return 0; }, close() { }
     };
