@@ -540,8 +540,18 @@ declare let brewPotion: (slot: number | string) => boolean | void;
 declare let TweenMax: { to(target: unknown, duration: number, vars: { rotationY?: number; rotationX?: number; transformPerspective?: number; transformOrigin?: string; ease?: unknown }): unknown } | undefined;
 declare let Expo: { easeOut?: unknown };
 interface LmAgarApp {
-    storageInfo?: { userInfo?: { xpNeeded?: unknown } | null } | null;
+    storageInfo?: { userInfo?: { xpNeeded?: unknown } | null; context?: unknown } | null;
     API?: LmMiniclipApi | null;
+    /* the app's event bus (agar-identity.js binds user_login on it) */
+    core?: { bind?: (event: string, handler: (...args: never[]) => unknown) => unknown } | null;
+}
+/* agarApp.API.getUserInfo() / MC.getUserInfo(): the signed-in user as agar.io's page reports it
+ * (fields the code checks; userInfo: the profile it nests) */
+interface LmAgarOfficialUser {
+    id?: unknown; userId?: unknown; displayName?: unknown; name?: unknown;
+    loggedIn?: boolean; isGuest?: boolean; hasVIPSubscription?: unknown;
+    userInfo?: { id?: unknown; userId?: unknown; displayName?: unknown; name?: unknown; [field: string]: unknown } | null;
+    [field: string]: unknown;
 }
 declare let agarApp: LmAgarApp;
 
@@ -563,8 +573,16 @@ interface LmMiniclipApi {
     doLoginWithGPlus?: (payload: LmMiniclipLegacyLogin) => unknown;
     getCachedDataLeague?: () => unknown;
     getLeaguesPrizes?: (league: string, total: number) => unknown;
-    getUserInfo?: () => unknown;
+    getUserInfo?: () => LmAgarOfficialUser | null | undefined;
     getPriceForPotionSkip?: (secs: number, productId: string, slot: number) => unknown;
+    /* the agar.io app's API (window.agarApp.API) also has these: party codes (agar-config/config-party.js),
+     * the official purchase (shop/shop-payment.js), sounds (store/daily-deals.js), the login kind (auth/auth.js) */
+    showMobilePartyCodeDialog?: () => unknown;
+    joinParty?: (token: string, onSuccess?: (...args: never[]) => unknown, onError?: (...args: never[]) => unknown) => unknown;
+    setPartyToken?: (token: string) => unknown;
+    makePurchase?: (purchaseId: string, a: boolean, b: boolean) => unknown;
+    playSound?: (name: string) => unknown;
+    isLoggedWithFacebook?: () => boolean;
     _server?: { status: string } | null;
     onConnect?: () => void;
     onConnect2?: () => void;
@@ -730,7 +748,9 @@ interface LmGapiUser { getAuthResponse(): { id_token: string }; getBasicProfile(
 /* engine/core/agar-config/agar-actions.ts contracts on window */
 type LmDailyChallengeItem = { slot: number, type: string, goal: number, progress: number, lowerIsBetter: boolean, rewardCoins: number, rewardDna: number, completed: boolean, claimed: boolean };
 type LmDailyChallengesState = { day: number, secondsLeft: number, receivedAt: number, resetAt: number, challenges: LmDailyChallengeItem[] };
-type LmSoftPurchaseContext = { onTimeout?: (entry: LmSoftPurchaseEntry) => void, onFailure?: (reason: string, entry: LmSoftPurchaseEntry) => void, [key: string]: unknown };
+/* onFailure: agar-actions.js calls it with (reason, entry), world/proto-skins.js with the server's result,
+ * the purchase and the pending one (methods: each caller's own parameter types) */
+type LmSoftPurchaseContext = { onTimeout?(entry: LmSoftPurchaseEntry): void, onFailure?(result: unknown, response?: unknown, pendingPurchase?: unknown): void, [key: string]: unknown };
 type LmSoftPurchaseEntry = { purchaseId: string, context: LmSoftPurchaseContext | null, createdAt: number, timeoutId: number | null, tombstoneUntil?: number };
 interface Window {
     /* the agar.io master client (master-client.js; the bare global master) */
@@ -749,4 +769,583 @@ interface Window {
     _lmCore_render_pixi_skin_gpu?: boolean;             /* the loaded flag of engine/core/render/render-pixi-skin-gpu.js */
     _lmCore_render_pixi_deathfx?: boolean;        /* the loaded flag of engine/core/render/render-pixi-deathfx.js */
     _lmCore_render_frame_layers?: boolean;        /* the loaded flag of engine/core/render/render-frame-layers.js */
+}
+
+/* TYPE-W3: the window globals engine/core/agar-config reads or writes, under the file(s) that write
+ * them (paths under LMexpress/; "no writer": a library or page sets it, the program only reads it) */
+/* agar-config/config-index.js rebuildAgarConfigIndex (window.getAgarConfigIndex): the GameConfiguration
+ * index; a row is the server's JSON as it came (LmGcField: that boundary, shop.d.ts). rows: an array;
+ * byKey / groups / byAction / values: null-prototype maps (config-index.js INDEX_FIELDS, in its order) */
+type LmAgarConfigRow = Record<string, LmGcField>;
+type LmAgarConfigRows = LmAgarConfigRow[];
+type LmAgarConfigByKey = Record<string, LmAgarConfigRow>;
+type LmAgarConfigGroups = Record<string, LmAgarConfigRow[]>;
+interface LmAgarConfigIndex {
+    softPurchaseById: LmAgarConfigByKey; bonusRewardById: LmAgarConfigByKey; bundleProductsById: LmAgarConfigGroups;
+    walletProductById: LmAgarConfigByKey; visualProductById: LmAgarConfigByKey;
+    shopSkinByProductId: LmAgarConfigByKey; gameplaySkinByProductId: LmAgarConfigByKey;
+    shopSkinGroups: LmAgarConfigRows; shopSkinGroupsByGroupingId: LmAgarConfigGroups; shopSkinGroupsByEndpointProductId: LmAgarConfigGroups;
+    skinTabs: LmAgarConfigRows; skinTabByDescription: LmAgarConfigByKey; skinTabAssociationsBySkinType: LmAgarConfigGroups;
+    bundleConditionsByBundleId: LmAgarConfigGroups; customSkinSettingByKey: LmAgarConfigByKey;
+    skinEditorColors: LmAgarConfigRows; skinEditorColorByPositionId: LmAgarConfigByKey;
+    visualLeagueRows: LmAgarConfigRows; visualLeagueByName: LmAgarConfigByKey; visualMinimapSettingByKey: LmAgarConfigByKey;
+    rewardPopupByKey: LmAgarConfigByKey;
+    popupPriorityRows: LmAgarConfigRows; popupPriorityByCompositeKey: LmAgarConfigGroups;
+    popupPrioritiesByPopupId: LmAgarConfigGroups; popupPrioritiesByStateId: LmAgarConfigGroups;
+    helpSettingByKey: LmAgarConfigByKey;
+    spineAnimationsByProductId: LmAgarConfigGroups; spineAnimationByProductAndAction: Record<string, LmAgarConfigByKey>;
+    spineFileByProductId: Record<string, unknown>;
+    gameplaySettingByKey: LmAgarConfigByKey; userSettingByKey: LmAgarConfigByKey; controlSettingByKey: LmAgarConfigByKey;
+    cellColorRows: LmAgarConfigRows; battleRoyaleSettingByKey: LmAgarConfigByKey; leagueSettingByKey: LmAgarConfigByKey;
+    commSettingByKey: LmAgarConfigByKey;
+    freeSkinRows: LmAgarConfigRows; freeSkinById: LmAgarConfigByKey;
+    mysterySkinTypeRows: LmAgarConfigRows; mysterySkinTypeByGroupingProductId: LmAgarConfigByKey; mysterySkinRowsByType: LmAgarConfigGroups;
+    gameplayBoostByProductId: LmAgarConfigByKey; shopBoostByProductId: LmAgarConfigByKey; boostCategoryByShopId: LmAgarConfigGroups;
+    rushGameplayByProductId: LmAgarConfigByKey; rushShopByProductId: LmAgarConfigByKey;
+    potionTimerByProductId: LmAgarConfigByKey; potionPurchaseByKey: LmAgarConfigByKey; potionTypeByProductId: LmAgarConfigByKey;
+    shopPotionByProductId: LmAgarConfigByKey; visualPotionHelpByProductId: LmAgarConfigByKey;
+    timeVariablePriceByPurchaseId: LmAgarConfigByKey; timeVariablePriceByEventId: LmAgarConfigGroups;
+    timedEventById: LmAgarConfigByKey; amountVariablePricesByRef: LmAgarConfigGroups;
+    visualQuestByType: LmAgarConfigByKey;
+    subscriptionByType: LmAgarConfigByKey; subscriptionRuleById: LmAgarConfigByKey;
+    partySettingByKey: LmAgarConfigByKey;
+    achievementsByType: LmAgarConfigGroups; battleRoyaleKillReasonsByReason: LmAgarConfigGroups;
+    leagueTiers: LmAgarConfigRows;
+    localizationOverrideByOrigin: Record<string, unknown>;
+}
+/* agar-config/config-challenges.js evaluateAgarChallenges (window._lmLastChallengeEvaluation): the
+ * challenges of a game session; byType: per challenge type (rows from the configuration) */
+interface LmAgarChallengeEvaluation {
+    evaluatedAt: number; source: string; persistentUnlockKnown: boolean; gameSessionStats: unknown;
+    context: { gameEnded: boolean; finalLevel: number | null };
+    types: object[]; byType: LmGcField; metThresholds: object[]; knownThresholdCount: number; metThresholdCount: number;
+}
+/* agar-config/config-evaluators.js getAgarVipStatus (window._lmVipStatusCache): the VIP subscription */
+interface LmAgarVipStatus { known: boolean; active: boolean; source: string; subscription: LmGcField; raw: unknown; }
+/* agar-actions.js window.userBots: the bot session (gui-context-chat.js starts it; world/map-bounds.js
+ * fixes the map offset and scale the bot server's coordinates use) */
+interface LmUserBots {
+    startedBots: boolean; isAlive: boolean; mouseX: number; mouseY: number; offsetX: number; offsetY: number;
+    scaleX: number; scaleY: number; macroFeedInterval: number | null;
+    startSent?: boolean; stopSentAt?: number; spawned?: number; sessionAmount?: number;
+    offsetFixed?: boolean; offsetSeq?: number;
+}
+/* agar-actions.js window.buffers: the bot server's messages (a method: ghostRef reads rawX / rawY,
+ * which a ghost cell may lack) */
+interface LmBotBuffers {
+    startBots(url: string, protocolVersion: number, clientVersion: number, userStatus: string | number | boolean, botsName: string, botsAmount: number): ArrayBuffer;
+    sendMode(nick: string): ArrayBuffer;
+    captchatoken(x: string): ArrayBuffer;
+    mousePosition(x: number, y: number): ArrayBuffer;
+    ghostRef(cells: ReadonlyArray<{ rawX?: number; rawY?: number; mass: number }>, offsetX: number, offsetY: number, scaleX?: number, scaleY?: number): ArrayBuffer;
+    captchabots(x: number): ArrayBuffer;
+}
+/* economy/boosts.js window._lmActiveBoosts: product id -> its running boost (server state) */
+interface LmActiveBoost { productId?: string; type?: string | null; expiresAt?: number; [field: string]: unknown; }
+/* world/economy-handlers.js window._lmTimedEventState: event id -> its timer (raw: the server's event) */
+interface LmTimedEventState { eventId: string; nextAvailableInSeconds: number; receivedAt: number; readyAt: number; raw: unknown; }
+/* stats/history-badges.js window._lmServerMatchHistory: the account's games the server keeps (type 1081) */
+interface LmServerMatchHistory { state: 'loading' | 'noreply' | 'done'; askedAt: number; at?: number; games: LmServerGame[]; }
+interface Window {
+    /* engine/core/agar-config/agar-actions.js */
+    _lmApplyDailyChallenges(msg: unknown): void;
+    _lmBotsAiShow: () => void;
+    _lmBotsAiToggle: () => boolean;
+    _lmBotsCannotFollow: () => void;
+    _lmBotsClampAmount(n: number | string | null): number;
+    _lmBotsForget: () => void;
+    _lmBotsServerMax: number;
+    _lmBotsStop: (serverChange?: boolean) => void;
+    _lmBotsTryResume: () => boolean;
+    _lmCancelSoftPurchase: (purchaseId: unknown, reason?: string) => LmSoftPurchaseEntry | null;
+    _lmClearSkinCreatePending: () => Record<string, unknown> | null;
+    _lmCore_agar_actions?: boolean;
+    _lmDailyChallengeProgress(c: LmDailyChallenge | null | undefined): { ratio: number; text: string };
+    _lmDailyChallengeRewardText(c: LmDailyChallenge | null | undefined): string;
+    _lmDailyChallengeText(c: LmDailyChallenge | null | undefined): string;
+    _lmFinishSkinUploadUi: (success?: boolean, message?: string) => void;
+    _lmHasPendingSoftPurchase: (purchaseId: unknown) => boolean;
+    _lmLiveSoftPurchaseEntry: (key: string) => LmSoftPurchaseEntry | null;
+    _lmOfficialPromotionListenerInstalled?: boolean;
+    _lmPotionDiggerRunning?: boolean;
+    _lmRegisterSoftPurchase: (purchaseId: unknown, context?: LmSoftPurchaseContext | null) => boolean;
+    _lmSetSkinUploadBusy: (message?: string) => void;
+    _lmSyncOfficialPotionSlots: (userPotions: ArrayLike<{
+        productId?: string;
+        status?: string | number;
+        secondsRemaining?: string | number;
+        slot?: string | number;
+    } | null | undefined> | null | undefined) => void;
+    _lmTakeSoftPurchase: (purchaseId: unknown) => LmSoftPurchaseEntry | null;
+    activateQuest: () => boolean | void;
+    activateRewardLink: (token: string) => boolean | void;
+    activateTimedEvent: (eventId: string) => boolean | void;
+    activateUserRewards: (rewardIds?: unknown) => boolean | void;
+    brewPotion: (slot: string | number) => boolean | void;
+    buffers: LmBotBuffers;
+    buyConfiguredBoost: (productId: string) => boolean;
+    changeSkin: (productID: string | null | undefined) => void;
+    claimDailyChallenge(slot: unknown): boolean;
+    claimGifts: (giftIds: string[]) => boolean | void;
+    consumeGiftRequests: (ids: string[]) => boolean | void;
+    gameBots: { url: string; protocolVersion: number; clientVersion: number; };
+    getAgarXpEntry: (level: string | number) => LmAgarConfigRow | null;
+    getLatestconfigVersion: string | null;
+    getSkinUploadButtonLabel: () => string;
+    inspectUserStats: (userId: string) => boolean | void;
+    openPotion: (slot: string | number, isUserAction?: boolean) => boolean | void;
+    openPotionForProduct: (productId: string) => boolean | void;
+    questActivationReq: () => boolean | void;
+    requestAdRewardToken: () => boolean | void;
+    requestFriendListUpdate: () => boolean | void;
+    requestGifts: (giftIds: string[]) => boolean | void;
+    requestLeaguesInfo: (type?: number) => boolean | void;
+    sendAbTestGroupsUpdate: (groups?: Record<string, unknown> | undefined) => boolean | void;
+    sendActionCountersUpdate: (counters?: Record<string, unknown> | undefined) => boolean | void;
+    sendAutomationUpdate: (eventFinished?: string) => boolean | void;
+    sendFacebookInvite: (friendIds: string[]) => boolean | void;
+    sendGifts: (giftIds: string[]) => boolean | void;
+    socket3NumberTries: number;
+    softPurchase(purchaseId: string, context?: LmSoftPurchaseContext | null): boolean;
+    updateLeaguesPass: (data?: Record<string, unknown> | undefined) => boolean | void;
+    useConfiguredBoost: (productId: string, opts?: { unlisted?: boolean; failMsg?: string; } | undefined) => boolean;
+    userBots: LmUserBots;
+    /* engine/core/agar-config/agar-auth.js */
+    _clearAccountDomainRuntime: (previousDomain?: unknown) => void;
+    _discordLoginDone?: boolean;
+    _friendRequestId: number;
+    _friendRequestToken: unknown;
+    _friendsRequestToken: unknown;
+    _isUserManualLogout?: boolean;
+    _leagueRequestId: number;
+    _leagueRequestToken: unknown;
+    _leaguesRequestToken: unknown;
+    _lmCore_agar_auth?: boolean;
+    _lmDispatchingLogout?: boolean;
+    _lmHasLoginSession: () => boolean;
+    _lmLogoutBurstLogged?: boolean;
+    _lmLogoutTimes?: number[];
+    _lmQuietLogout?: boolean;
+    _loginRetryCount: number;
+    _lwArmLoginTimeout: (attemptId: number, ms?: number) => void;
+    _lwAuthRetrying?: boolean;
+    _lwBeginLogin: (provider: string, relogin?: boolean) => number;
+    _lwCancelAuthAsync: (keepRetryKeys?: string[]) => void;
+    _lwDiscordBroadcastChannel: BroadcastChannel;
+    _lwDiscordMessageListenerInstalled?: boolean;
+    _lwFailAuthAttempt(attemptId: number | undefined, provider: string | undefined, message?: string): void;
+    _lwIsCurrentAuthAttempt(attemptId: number | undefined, provider: string | undefined): boolean;
+    _lwLoginRetryGeneration?: number;
+    _lwResetAuthState: () => void;
+    _lwShowLoginFailure: (devMsg?: unknown) => void;
+    _lwTryConsume: (attemptId: number, provider: string) => boolean;
+    _lw_applyDiscordLogin: (discordUser: LmDiscordUser | null | undefined) => void;
+    _lw_loginNotifShown?: boolean;
+    _lw_showLoginSuccess: (provider: string, displayName?: string) => void;
+    agarioFriends: unknown[];
+    expandingLand?: boolean;
+    facebookUser?: unknown;
+    fbLoggedIn?: boolean;
+    gplusRelogin: (callback?: ((attempted: boolean) => void) | undefined) => boolean;
+    legendmod_discordUser: LmDiscordUser | null;
+    /* engine/core/agar-config/agar-identity.js */
+    _lmAgarAppUserLoginBound?: boolean;
+    _lmCore_agar_identity?: boolean;
+    _lmNativeUserLoggedBound?: boolean;
+    _lmOfficialIdentityCaptureInstallerStarted?: boolean;
+    _lmRefreshIdentityUI: () => void;
+    /* engine/core/agar-config/config-catalog.js */
+    _readAgarBalanceContainer(container: unknown, productId: string): LmGcField;
+    _readAgarBalanceRecord(record: unknown, productId: string): number | null;
+    evaluateAgarBundleConditions: (bundleId: unknown, balanceResolver: unknown) => {
+        bundleId: string;
+        hasConditions: boolean;
+        known: boolean;
+        eligible: boolean | null;
+        conditions: {
+            productId: string;
+            requiredQuantity: number;
+            balance: number | null;
+            known: boolean;
+            met: boolean | null;
+            product: LmGcField;
+            raw: LmGcField;
+        }[];
+    } | null;
+    getAgarBundleConditions: (bundleId: unknown) => LmGcField;
+    getAgarLiveProductBalance: (productId: unknown) => LmGcField;
+    getAgarProductCatalog: () => LmGcField[];
+    getAgarProductInfo: (productId: unknown) => {
+        productId: string;
+        type: LmGcField;
+        productFamily: LmGcField;
+        localizedName: LmGcField;
+        walletVisualKey: string;
+        imageType: LmGcField;
+        visualSource: LmGcField;
+        visualUrl: LmGcField;
+        rawWallet: LmGcField;
+        rawVisual: LmGcField;
+    } | null;
+    getAgarVisualProductInfo: (productId: unknown) => LmGcField;
+    getAgarWalletProductInfo: (productId: unknown) => LmGcField;
+    /* engine/core/agar-config/config-challenges.js */
+    _lmLastChallengeEvaluation: LmAgarChallengeEvaluation | null;
+    _lmReadChallengeNumber: (object: unknown, fieldNames: string | string[], positiveOnly?: boolean) => { known: boolean; value: null; field: string; } | { known: boolean; value: number; field: string; };
+    evaluateAgarChallenges: (gameSessionStats: unknown, context?: LmChallengeContext | null) => LmAgarChallengeEvaluation;
+    getAgarAchievementTypes: () => string[];
+    getAgarAchievements: (type: unknown) => LmGcField;
+    getAgarBRKillReasonMessages: (reason: unknown) => LmGcField;
+    getAgarBRKillReasonTypes: () => string[];
+    getAgarChallengeDirection: (type: unknown) => "lower" | "higher";
+    getAgarChallengeMetric: (type: string, gameSessionStats: unknown, context?: LmChallengeContext | null) => {
+        type: string;
+        known: boolean;
+        rawValue: LmGcField;
+        sourceField: LmGcField;
+        direction: LmGcField;
+    };
+    getAgarLastChallengeEvaluation: () => LmAgarChallengeEvaluation | null;
+    /* engine/core/agar-config/config-economy.js */
+    FreeSkins: LmGcField;
+    FreskinsMap: unknown[];
+    LMAgarGameConfiguration: LmGcField;
+    LeaguesPrizesConfig: unknown;
+    LeaguesTiersConfig: unknown;
+    MysterySkinTypesConfig: unknown;
+    OfferableBundlesConfig: unknown;
+    PotionHelpConfig: LmGcField;
+    PricesMatrixConfig: unknown;
+    SpineSkinMap: Record<string, LmGcField>;
+    VisualBundlesConfig: unknown;
+    WalletProductBundlesConfig: unknown;
+    WalletSoftPurchasesConfig: unknown;
+    _lmCore_config_economy?: boolean;
+    _lmGameConfigInitFailed?: LmGameConfiguration | null;
+    _lmGameConfigInitSource: LmGameConfiguration | null;
+    /* engine/core/agar-config/config-evaluators.js */
+    _lmCore_config_evaluators?: boolean;
+    _lmVipRuntimeListenersInstalled?: boolean;
+    _lmVipStatusCache: LmAgarVipStatus | null;
+    buyAgarRushBoost: (productId: unknown) => LmGcField;
+    buyAgarSubscription: (type: unknown) => LmGcField;
+    getAgarSubscription: (type: unknown) => LmGcField;
+    getAgarSubscriptionRule: (ruleId: unknown, type: unknown) => {
+        ruleId: string;
+        subscriptionType: string;
+        value: LmGcField;
+        configDefault: LmGcField;
+        isExperiment: boolean;
+        experimentName: string;
+        rawValue: LmGcField;
+        raw: LmGcField;
+    } | null;
+    getAgarSubscriptions: () => LmGcField[];
+    getAgarVipInfo: (type: unknown) => {
+        type: string;
+        configured: boolean;
+        purchaseId: string;
+        customSkinPurchaseId: string;
+        availability: { android: string; ios: string; };
+        status: LmGcField;
+        dailyEvent: LmGcField;
+        weeklyEvent: LmGcField;
+        rules: LmGcField;
+        raw: LmGcField;
+    };
+    getAgarVipStatus: () => {
+        known: boolean;
+        active: LmGcField;
+        source: string;
+        subscription: LmGcField;
+        raw: LmGcField;
+    };
+    refreshAgarVipStatus: (force: unknown) => LmGcField;
+    /* engine/core/agar-config/config-events.js */
+    getAgarLeagueTierFromLevel: (level: unknown) => {
+        id: string;
+        configName: string;
+        name: string;
+        levelFrom: number;
+        levelTo: number;
+        spread: number;
+        topSize: number;
+        raw: LmGcField;
+    } | null;
+    getAgarTimedEventInfo(eventId: unknown, secondsRemaining?: unknown): {
+        eventId: string | number;
+        type: LmGcField;
+        action: LmGcField;
+        intervalMins: LmGcField;
+        resetStrategy: LmGcField;
+        bonusId: LmGcField;
+        reward: LmGcField;
+        purchaseId: LmGcField;
+        basePrice: number | null;
+        currentPrice: number | null;
+        currency: LmGcField;
+        priceDecreaseEveryMins: number;
+        priceDecreaseAmount: number;
+        raw: LmGcField;
+        rawVariablePrice: LmGcField;
+        rawPurchase: LmGcField;
+    } | null;
+    getAgarVisualQuest: (type: string) => LmGcField;
+    /* engine/core/agar-config/config-index.js */
+    _agarConfigIndexSource: unknown;
+    _lmCore_config_index?: boolean;
+    rebuildAgarConfigIndex: () => LmAgarConfigIndex | null;
+    /* engine/core/agar-config/config-party.js */
+    _lmLastPartyTokenMobile?: boolean;
+    buildAgarPartyDirectUrl: (partyToken: unknown) => string;
+    buildAgarPartyInviteUrl: (partyToken: unknown) => string;
+    getAgarPartySetting: (key: string, fallbackValue: unknown) => LmGcField;
+    getAgarPartySettings: () => LmGcField;
+    joinAgarPartyToken: (partyToken: unknown, onSuccess?: ((token: string) => void) | undefined, onError?: ((reason: unknown) => void) | undefined) => boolean;
+    normalizeAgarPartyToken: (partyToken: unknown) => string;
+    /* engine/core/agar-config/config-products.js */
+    buyAgarPremiumPotion: (productId: unknown) => LmGcField;
+    formatAgarCurrency: (amount: unknown, currency: unknown) => string;
+    formatAgarDurationSeconds: (seconds: unknown, compact: unknown) => string;
+    formatAgarProduct: (productId: unknown, quantity: unknown) => string;
+    formatAgarReward: (bonusId: unknown) => string;
+    getAgarBoostCatalog: () => LmGcField[];
+    getAgarBoostCategories: (boostType: unknown) => LmGcField;
+    getAgarBundleProducts: (bundleId: string | number) => LmGcField;
+    getAgarCustomSkinPurchaseId: () => LmGcField;
+    getAgarPotionInfo: (potionId: string | number, slot: unknown, secondsRemaining: unknown) => {
+        potionId: string | number;
+        slot: LmGcField;
+        totalBrewSeconds: number;
+        purchaseId: LmGcField;
+        basePrice: number | null;
+        currentPrice: number | null;
+        currency: LmGcField;
+        priceDecreaseEveryMins: number;
+        priceDecreaseAmount: number;
+        rawTimer: LmGcField;
+        rawSlotPurchase: LmGcField;
+        rawPurchase: LmGcField;
+        rawVariablePrice: LmGcField;
+    } | null;
+    getAgarPremiumPotionCatalog: () => LmPremiumPotionInfo[];
+    getAgarRewardInfo(bonusId: unknown): {
+        bonusId: LmGcField;
+        bundleId: LmGcField;
+        productUpdateOrigin: LmGcField;
+        products: LmGcField;
+        raw: LmGcField;
+    } | null;
+    getAgarSoftPurchaseInfo: (purchaseId: string | number) => LmGcField;
+    normalizeAgarPotionSlot(slot: unknown): string;
+    resolveAmountVariablePrice: (referencePurchaseId: string | number) => string | number;
+    resolveLocalizationKey: (key: string) => LmGcField;
+    /* engine/core/agar-config/config-values.js */
+    canAgarConfigShootMass: (mass: unknown, mode: unknown) => boolean | null;
+    canAgarConfigSplitMass: (mass: unknown, mode: unknown) => boolean | null;
+    getAgarBattleRoyaleMinimapStyle: () => {
+        dangerFillCss: LmGcField;
+        dangerFillAlpha: number;
+        dangerOutlineCss: LmGcField;
+        safeOutlineCss: LmGcField;
+        configured: boolean;
+        rawDangerFill: LmGcField;
+        rawDangerOutline: LmGcField;
+        rawSafeOutline: LmGcField;
+        rawMinimapVisuals: LmGcField;
+    };
+    getAgarBattleRoyaleSetting: (key: string, fallback: unknown) => LmGcField;
+    getAgarCommSetting: (key: string, fallback: unknown) => LmGcField;
+    getAgarControlSetting: (key: string, fallback: unknown) => LmGcField;
+    getAgarGameplayCapabilities: (mode: unknown) => {
+        mode: LmGcField;
+        baseMass: number | null;
+        minMassToShoot: number | null;
+        minMassToSplit: number | null;
+        maxPlayerCells: number | null;
+        timeToSendDirection: number | null;
+        angleToSendDirection: number | null;
+        levelLock: number | null;
+        respawnTimer: number | null;
+        gameTimeMins: number | null;
+        pressurePeriod: number | null;
+        stressPeriod: number | null;
+        timeBeforeStartSecs: number | null;
+        zoomMultiplier: number | null;
+        mysterySkinGlowInterval: number | null;
+        mysterySkinEatInterval: number | null;
+        mysterySkinAnimationFramesToSkip: number | null;
+        spineTextureCacheCapacity: number | null;
+    };
+    getAgarGameplaySetting: (key: string, mode: string | undefined) => LmGcField;
+    getAgarHelpSetting: (key: string, fallback: unknown) => LmGcField;
+    getAgarLeagueDefaultSetting: (key: string, fallback: unknown) => LmGcField;
+    getAgarMinimapSetting: (key: string, fallback: unknown) => LmGcField;
+    getAgarMinimapVisuals: () => {
+        minimapFillColor: LmGcField;
+        minimapOutlineColor: LmGcField;
+        dangerAreaFillColor: LmGcField;
+        dangerAreaOutlineColor: LmGcField;
+        safeAreaOutlineColor: LmGcField;
+        playerDotColor: LmGcField;
+        playerDotRadius: number;
+    } | null;
+    getAgarPopupPriority: (popupId: unknown, stateId: unknown) => LmGcField;
+    getAgarSpineAnimation: (productId: string, action: string) => LmGcField;
+    getAgarSpineAnimations: (productId: string) => LmGcField;
+    getAgarSpineFile: (productId: string) => LmGcField;
+    getAgarUserSetting: (key: string, fallback: unknown) => LmGcField;
+    getAgarVisualLeague: (leagueName: unknown) => {
+        leagueName: LmGcField;
+        localeTag: LmGcField;
+        icon: LmGcField;
+        isTiered: LmGcField;
+        outlineColor: LmGcField;
+        css: LmGcField;
+        raw: LmGcField;
+    } | null;
+    getAgarVisualSourceValue: (visualProduct: { visualSource?: string | { source?: unknown; } | null; } | null | undefined) => string;
+    isAgarUnavailableConfigValue: (value: unknown) => boolean;
+    normalizeAgarGameplayConfigMode: (mode: unknown) => string;
+    parseAgarConfigBoolean: (value: unknown, fallback: unknown) => unknown;
+    parseAgarLeagueColor: (value: unknown) => {
+        valid: boolean;
+        raw: unknown;
+        css: null;
+        r: null;
+        g: null;
+        b: null;
+        hex?: never;
+    } | {
+        valid: boolean;
+        raw: unknown;
+        hex: string;
+        css: string;
+        r: number;
+        g: number;
+        b: number;
+    };
+    parseAgarRgbaColor: (value: unknown) => {
+        valid: boolean;
+        raw: unknown;
+        css: null;
+        r?: never;
+        g?: never;
+        b?: never;
+        a?: never;
+        hex?: never;
+    } | {
+        valid: boolean;
+        raw: unknown;
+        r: number;
+        g: number;
+        b: number;
+        a: number;
+        hex: string;
+        css: string;
+    };
+    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js */
+    _lastAllTimeScore: number;
+    /* engine/core/account/user-settings.js, engine/core/agar-config/agar-actions.js */
+    _lmSkinEquipId: string | null;
+    _lmSkinEquipTime: number;
+    /* engine/core/agar-config/agar-actions.js, engine/core/boot/runtime-globals.js */
+    autoRandomPotion: number;
+    /* engine/core/agar-config/agar-actions.js, engine/core/ui/gui-context-chat.js */
+    anualTop: number;
+    /* engine/core/agar-config/agar-actions.js, engine/core/ui/team-panels.js */
+    socket3Opened?: boolean;
+    /* engine/core/agar-config/agar-actions.js, engine/core/world/proto-account.js */
+    agarversion: string;
+    /* engine/core/agar-config/agar-actions.js, engine/core/world/proto-economy.js */
+    _lmBoostPending?: Record<string, number>;
+    /* engine/core/agar-config/agar-actions.js, engine/master/master-config.js */
+    getLatestID: string | null;
+    /* engine/core/agar-config/agar-auth.js, engine/core/app/app-skin-upload.js */
+    _leaguesRequestType: number;
+    /* engine/core/agar-config/agar-auth.js, engine/core/economy/boosts.js */
+    _lmActiveBoosts: Record<string, LmActiveBoost>;
+    _lmBoostTicker: number | null;
+    /* engine/core/agar-config/agar-auth.js, engine/core/economy/quests.js */
+    _lmActiveQuests: LmActiveQuest[];
+    _lmQuestTicker: number | null;
+    /* engine/core/agar-config/agar-auth.js, engine/core/rooms/private-rooms.js */
+    _lmLeaguesResetAt: number;
+    /* engine/core/agar-config/agar-auth.js, engine/core/world/economy-handlers.js */
+    dailyQuestTimer: number | null;
+    /* engine/core/agar-config/agar-auth.js, engine/core/world/proto-account.js */
+    _lmLoginHasLeaguesInfo?: boolean | undefined;
+    _lw_protobuf102Received?: boolean;
+    lastLeaguesPassUpdate: LmProtoFields | null;
+    /* engine/core/agar-config/agar-auth.js, engine/core/world/ws-client.js */
+    _isChangingToPrivateServer?: boolean;
+    /* engine/core/agar-config/agar-auth.js, engine/master/master-client.js */
+    _lwReconnecting?: boolean;
+    /* engine/core/agar-config/agar-auth.js, modules/boot/init.js */
+    legendModFromWebsite?: boolean;
+    /* engine/core/agar-config/agar-identity.js, modules/shop/shop-auth-state.js */
+    checkUserLoggedIn: () => boolean;
+    checkUserUID: () => boolean;
+    /* engine/anti.js, engine/core/agar-config/agar-actions.js, engine/core/boot/core-init.js */
+    lastejected?: boolean;
+    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js,
+     * engine/core/agar-config/agar-identity.js */
+    agarioProfileName: string;
+    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js,
+     * engine/core/boot/runtime-globals.js */
+    LMscore: number;
+    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js,
+     * engine/core/world/packet-dispatcher.js */
+    agarioID: string;
+    googlePic: string;
+    /* engine/core/agar-config/agar-actions.js, engine/core/agar-config/config-economy.js,
+     * engine/core/agar-config/config-index.js */
+    _agarConfigIndex: LmAgarConfigIndex | null;
+    /* engine/core/agar-config/agar-actions.js, engine/core/app/app-skin-upload.js,
+     * engine/core/world/proto-economy.js */
+    _userInitiatedPotionOpen?: boolean;
+    /* engine/core/agar-config/agar-actions.js, engine/core/app/app-skin-upload.js,
+     * engine/core/world/proto-skins.js */
+    _lmSkinCreatePending: { createdAt: number; skinName: string; timeoutId: number | null } | null;
+    /* engine/core/agar-config/agar-actions.js, engine/core/app/app-visual-controls.js,
+     * engine/core/ui/gui-context-chat.js */
+    preSetanimateSkincheck: number;
+    /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/agar-identity.js,
+     * engine/core/world/proto-account.js */
+    agarioEncodedUID: string;
+    agarioUID: string;
+    /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/config-evaluators.js,
+     * engine/core/world/proto-account.js */
+    _lmHasVIPSubscription?: boolean | undefined;
+    /* engine/core/agar-config/agar-auth.js, engine/core/world/economy-handlers.js,
+     * engine/core/world/proto-account.js */
+    _lmTimedEventState: Record<string, LmTimedEventState>;
+    coinsTimer: number | null;
+    hourlyBonusFinalTimer: number;
+    /* engine/core/agar-config/agar-auth.js, engine/core/world/proto-account.js, modules/social/friends.js */
+    _friendListData: { friends: LmProtoFields[]; totalOnline: number; } | null;
+    /* engine/core/agar-config/agar-auth.js, modules/shop/shop-loader.js, modules/shop/shop-modal.js */
+    _pendingShopTab: string | null;
+    /* engine/core/agar-config/agar-auth.js, modules/shop/shop-modal.js, modules/shop/shop-uploader.js */
+    _lmSkinEncodeJobId?: number;
+    /* engine/core/account/user-info.js, engine/core/agar-config/agar-auth.js,
+     * engine/core/world/packet-dispatcher.js, engine/core/world/ws-client.js */
+    expandingLandUID: string;
+    /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/config-economy.js,
+     * engine/core/world/ws-client.js, modules/leagues/leagues-modal.js */
+    currentLeaguesResponse: LmLeaguesInfoDetail | null;
+    /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/config-economy.js,
+     * engine/core/world/proto-account.js, engine/core/world/ws-client.js, modules/leagues/leagues-modal.js */
+    lastLeaguesResponse: LmLeaguesInfoDetail | null;
+    lastWeekLeaguesResponse: LmLeaguesInfoDetail | null;
+    /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/agar-identity.js,
+     * engine/core/world/proto-account.js, engine/master/master-client.js, engine/master/master-config.js,
+     * engine/master/master-oauth.js */
+    loggedIn?: boolean;
+    /* no writer in the program: the legacy leagues parser of agar.io's page (config-economy.js,
+     * leagues/leagues-modal.js read it) */
+    RecordPlayers?: LmGcField[];
+    /* no writer in the program: agar.io's page (its Vue app; agar-config/*, auth/auth.js, leagues/*, store/*
+     * read it) */
+    agarApp?: LmAgarApp;
 }
