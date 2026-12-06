@@ -195,13 +195,13 @@
          * Jelly (cell-jelly.js) and the point grid's slot (wasm_quadtree.js): */
         this._jellyFrameId = this._jellyFrameId; this._lmJellyTouching = this._lmJellyTouching;
         this._lmJellyQtBuild = this._lmJellyQtBuild; this._lmJellyQtOrd = this._lmJellyQtOrd;
-        /* the PixiJS packers' colour caches, index and depth (render-webgl-cells.js) */
+        /* the PixiJS packers' colour caches, index and depth (render-pixi-cell-pack.js) */
         this._jellyBodyRGB = this._jellyBodyRGB; this._jellyBodyHex = this._jellyBodyHex; this._jellyBodyFb = this._jellyBodyFb;
         this._jellyStrokeRGB = this._jellyStrokeRGB; this._jellyStrokeHex = this._jellyStrokeHex; this._jellyStrokeFb = this._jellyStrokeFb;
         this._lmJellyI = this._lmJellyI; this._webglZ = this._webglZ; this._webglCellIdx = this._webglCellIdx; this._lmGpuR = this._lmGpuR; this._lmGpuI = this._lmGpuI;
         this._gpuColorRaw = this._gpuColorRaw; this._gpuColorValid = this._gpuColorValid; this._gpuColorFb = this._gpuColorFb;
         this._colorBad = this._colorBad; this._colorInt = this._colorInt; this._colorStr = this._colorStr;
-        /* the overlay / label frames and the PixiJS slot (render-webgl-init.js, -text.js, render-pixi-cells.js) */
+        /* the overlay / label frames and the PixiJS slot (render-scene-gate.js, render-pixi-cell-pack.js, render-pixi-label-atlas.js, render-pixi-cells.js) */
         this._lmFgLab = this._lmFgLab; this._lmFgOk = this._lmFgOk; this._lmFgAt = this._lmFgAt; this._lmMkOk = this._lmMkOk; this._lmMkAt = this._lmMkAt;
         this._lmMgOk = this._lmMgOk; this._lmMgAt = this._lmMgAt; this._lmPxSlotF = this._lmPxSlotF; this._lmPxSlotK = this._lmPxSlotK;
         /* label caches (nick key, em widths, the merge label box of drawMerge, a removed cell without text) */

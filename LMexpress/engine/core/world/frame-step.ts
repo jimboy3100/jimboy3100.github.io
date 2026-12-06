@@ -57,7 +57,7 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
      * indexedCells does not have (main and unit packet handlers), and every removal
      * or reset takes a cell out of both. The pass went over the whole world (a Map entry per
      * cell) after every packet once it held 2500 cells, and found nothing.
-     * Test developers/tests/worldloops.js. */
+     * Test developers/tests/cellindex.js. */
     LM.time = now;
     for (i = 0; i < cells.length; i++) {
         cell = cells[i];
