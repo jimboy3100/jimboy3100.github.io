@@ -329,7 +329,7 @@ nodeTest.test('pre-push --dry lists the gate of this checkout and runs none of i
     const r = cp.spawnSync(process.execPath, [TOOL, 'pre-push', '--dry'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.ok(Date.now() - t < 5000, 'took ' + (Date.now() - t) + ' ms');
-    for (const re of [/node developers\/tests\/generated\.js --base \S+/, /node developers\/tests\/duplication\.js/, /node developers\/tools\/typecheck\.js/,
+    for (const re of [/node developers\/tests\/generated\.js --base \S+/, /node developers\/tests\/settings\.js/, /node developers\/tests\/secrets\.js/,/node developers\/tools\/typecheck\.js/,
         /node developers\/audit\/deletion-guard\.js \S+ HEAD/, /node developers\/tests\/public-url-contract\.js/, /node developers\/tests\/loader-contract\.js/,
         /node developers\/tests\/release-identity\.js/, /node developers\/tools\/verify\.js --changed --run --base \S+ --budget 120/,
         /^pre-push --dry: \d+ step\(s\), nothing run$/m]) assert.match(r.stdout, re);
