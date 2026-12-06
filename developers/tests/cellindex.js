@@ -23,6 +23,7 @@ const fs = require("fs");
 const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
 const src = read(process.env.LM_SRC || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 const spectSrc = read(process.env.LM_SPECT || _lmResolvePath('ogario/' + ('spect.js')));
+const frameStepSrc = read(_lmResolvePath('LMexpress/engine/core/world/frame-step.js'));
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
     fail++; };
@@ -64,7 +65,8 @@ vm.runInContext([
     'this.compact = function () { var i, cell;', compaction(), '};',
     'this.virusRangeOn = function () {', block('if (!this._virusesRangeWasOn && LM.cells && LM.viruses) {'), '};',
     'this.removedLoop = function () {', (src.includes('var _removedCtx =') ? slice('var _removedCtx =', 'for (var i = LM.removedCells.length - 1; i >= 0; i--) {') : '') + block('for (var i = LM.removedCells.length - 1; i >= 0; i--) {'), '};',
-    'this.stallSnap = function (_now) { var i;', block('if (LM.time && (_now - LM.time) > 1000) {'), '};',
+    /* the stall snap of the world frame step (core/world/frame-step.js lmWorldFrameStep): its cells are LM.cells, its view the test's global (camX, camY) */
+    'this.stallSnap = function (now) { var i, cell, cells = LM.cells, view = this;', needBlock(frameStepSrc, 'if (LM.time && (now - LM.time) > 1000) {', 'frame-step.js'), '};',
     'this.LM = LM;'
 ].join('\n'), gObj);
 /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's and a unit's state steps */
