@@ -1,6 +1,6 @@
 # Spect unit
 
-The `Spect` class (`../spect.js`) and the nine classic scripts of this folder that were split out of it
+The `Spect` class (`../spect.js`) and the eleven classic scripts of this folder that were split out of it
 (#80, `net-tick.js` added by PERF-09). A `Spect` object is one extra game connection with its own
 socket: a multibox player P2-P6 (`player === true`), the in-game spectator or a Full Map tile. What
 those connections mean for the player (slots, focus, lifecycle, source ranking, the tile queue) is
@@ -19,12 +19,14 @@ the committed classic `.js` that the pages load.
 | `anchors.js` | the food anchor index of the calibration (`lmAnchorGrid`, `lmAnchorPut`, `lmAnchorResiduals`, `lmAnchorLive`), its robust offset (`lmMedian`, `lmRobustOffset`) and the shared reference food (`lmFoodReference`, `lmFoodRefInvalidate`) |
 | `viewport-plan.js` | the server view of a connection (`lmServerViewSize`, `lmPlayerViewScale`) and the Full Map viewport planner (`lmFullMapAxis`, `lmFullMapPlan`) |
 | `net-tick.js` | `lmNetTick`: one 40 ms timer for the periodic sends of every connection (the main connection's cursor, each unit's and free spectator's cursor, each tile's camera tick every 100 ms) |
+| `unit-transform.js` | the orientation, calibration and transform members of `Spect` (merged into `Spect.prototype`, ARCH-A11): the orientation vote and state (`Spect#detectOrientation`, `_lmOriVote`, `_lmOwnCellVote`), the raw / world transform (`Spect#_lmXf`, `_lmApplyTransform`, `_lmReproject`, `getX` / `getY`), the food-anchor calibration (`Spect#_lmCalibrate`) and the map border (`Spect#setMapOffset`) |
+| `unit-own.js` | the own-cell bookkeeping of `Spect` (merged into `Spect.prototype`, ARCH-A11): `Spect#getOwnPlayerCells`, `_lmOwnsId`, `_lmAdoptOwn`, `_lmOwnDrop`, `_lmOwnClear`, the unit's mass and position (`calculatePlayerMassAndPosition`, `recalculatePlayerMass`) |
 | `mb-login.js` | the ownership of a multibox login popup (`lmMbLoginReq`, `lmMbLoginOwns`, `lmMbLoginDone`, `lmMbLoginCancelled`) and the token a unit logs in with (`MultiTokenReady`) |
 | `factories.js` | the factories: `addBox` (a player in the lowest free slot) and `Spect#rejoin` (a player opened again in its slot: Quick Respawn's refresh of a unit while P1 lives, a new connection and a spawn asked on it), `addSpectator` (the in-game spectator), `addFullSpectator` with the tile plan cache `lmFullMapTilePlan` / `window.lmFullMapLastPlan` |
 | `fullmap-health.js` | `window.lmFullMapHealth` (the tile states for the console and the HUD) and `window.lmFullMapRetry` (reconnects the spectators that gave up) |
 
 `../spect.js` keeps the class, its prototype and its static state: the socket and the Full Map tile
-message queue (`Spect#_lmTQPut`), the calibration, the tile state machine (`Spect#_lmTileTo`,
+message queue (`Spect#_lmTQPut`), the `playerCellIDs` accessors, the tile state machine (`Spect#_lmTileTo`,
 `Spect._lmTileTable`), the server view scratch arrays (`_lmSvSize`, `_lmSvWorld`), the population
 thresholds and the tile and spawn timers.
 
@@ -34,7 +36,7 @@ thresholds and the tile and spawn timers.
 `../captcha.js` and before `LMexpress/LMexpress.js`:
 
 1. `unit-profile.js`, `coords.js`, `orientation.js`, `anchors.js`, `viewport-plan.js`, `net-tick.js`;
-2. `../spect.js`;
+2. `../spect.js`, then `unit-transform.js`, `unit-own.js` (the prototype merges, before any unit or tile exists);
 3. `mb-login.js`, `factories.js`, `fullmap-health.js`.
 
 ## Invariants
@@ -42,6 +44,8 @@ thresholds and the tile and spawn timers.
 - The files before `spect.js` read `Spect`, the connections (`window.spects`), the main client and the
   application only when a function is called, never while the file loads; `orientation.js` and
   `viewport-plan.js` are pure functions of their arguments and their constants.
+- The `unit-*.js` files only merge methods into `Spect.prototype` at load (`window._lmMergeDescriptors`
+  of `core/boot/lib-guard.js`); they create no connection and read no state.
 - The factories come after the class and the login helpers, so no unit or tile exists before `Spect`
   and its static state are complete; `fullmap-health.js` comes after the tile plan it reads. Callers
   test them before they open a unit or a tile: `core/app/app-multibox.js` (`window.addBox`) and
