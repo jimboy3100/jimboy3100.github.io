@@ -325,10 +325,9 @@
             var _lmDp = (typeof lmPlayerPoint === 'function' && lmPlayerPoint(true, false, { x: 0, y: 0, mass: 0 })) || { x: ogario.playerX, y: ogario.playerY };
             this.updateDeathLocations(_lmDp.x, _lmDp.y);
             this.unlockButtons();
-            if (typeof celltimerstop === 'function')
-                celltimerstop();
-            if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function')
-                window.MergeTimerController.reset();
+            /* the merge timer and the cell timer stop with the life (mergetimer.js, anti.js) */
+            if (window._lmHooks)
+                window._lmHooks.emit('lifeEnded', { conn: window.legendmod });
             // Auto-switch to surviving multibox spect if any (only when "Auto-switch focus after death" is on)
             /* also with it off while you already steer a living unit (lmMbSteersLiving: a background
              * death of the main player): that unit keeps the focus and the dead main viewport is

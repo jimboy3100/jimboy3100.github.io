@@ -696,4 +696,10 @@ window.ExternalScripts = true;
         if (mt) mt.settingsChanged();
     }
     if (window._lmHooks) window._lmHooks.on('settingApplied', settingApplied);
+    /* the core's lifecycle steps end the main client's merge timing (EV-3): the own cells cleared, a
+     * world flush, the connection closed, the life ended, the replay world reset. reset() resets
+     * window.legendmod's state whatever the payload, as the core's direct calls did */
+    function resetHook() { var mt = window.MergeTimerController; if (mt) mt.reset(); }
+    var resetOn: LmHookName[] = ['ownCellsCleared', 'worldFlush', 'connectionClosed', 'lifeEnded', 'replayWorldReset'];
+    resetOn.forEach(function (n) { if (window._lmHooks) window._lmHooks.on(n, resetHook); });
 })();

@@ -15,7 +15,7 @@ function lmReplayResetWorld() {
     legendmod._lmWorldReset('replay', 'replay world reset')
     /* the merge timing of the world before (a seek, also to the same time, rebuilds it quietly
      * from the packets; the readers already see the new epoch as unknown) */
-    if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
+    if (window._lmHooks) window._lmHooks.emit('replayWorldReset', {});
     /* AP-04: the opcode-242 server clock was the world before's (a seek handles the recording's
      * 242 again; readers treat null as no anchor and the 242 handler makes a new one) */
     legendmod._lmServerClock = null;

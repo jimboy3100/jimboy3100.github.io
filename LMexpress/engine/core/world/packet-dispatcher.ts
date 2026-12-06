@@ -53,7 +53,7 @@
             this.playerCellIDs = [];
             if (this._playerCellIDSet) this._playerCellIDSet.clear();
             /* no own cell left: no merge countdown either (the units keep theirs) */
-            if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
+            if (window._lmHooks) window._lmHooks.emit('ownCellsCleared', { conn: this });
             lmTimeAlive(this, 0); /* no own cell left: the time alive stops */
         },
         /* Opcode 178 (Battle Royale state) read into a new object; null when the packet is cut

@@ -28,6 +28,8 @@ function celltimerstop() {
         _antiTimerInterval = null;
     }
 }
+/* the cell timer stops when the life ends or the connection closes (the core's lifecycle hooks, EV-3) */
+if (window._lmHooks) { window._lmHooks.on('lifeEnded', celltimerstop); window._lmHooks.on('connectionClosed', celltimerstop); }
 
 function celltimer() {
     // Stop polling if setting changed

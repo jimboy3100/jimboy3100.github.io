@@ -164,6 +164,23 @@ interface LmHookMap {
      * LMmobile.js (_syncMenuState), profile-sync.js and economy-panel.js (their 5 s timers run only while
      * the menu is shown) and i18n-bridge.js (the first-visit language chooser) (EVT-5) */
     menuVisibility: { readonly visible: boolean };
+    /* the lifecycle steps the merge timer and the cell timer follow (event-driven EV-3); each is sent
+     * where the core called MergeTimerController.reset / celltimerstop before, at the same position.
+     * Listeners: mergetimer.js (MergeTimerController.reset: window.legendmod's merge timing, whatever
+     * the payload) and, for lifeEnded and connectionClosed, anti.js (celltimerstop).
+     * ownCellsCleared: world/packet-dispatcher.js, the server cleared the own cells (ClearOwned) */
+    ownCellsCleared: { readonly conn: LmConnection };
+    /* worldFlush: world/world-session.js flushCellsData, the world collections were reset;
+     * connectionLevel: a connection-level flush (it drops the multibox and spectator cells too) */
+    worldFlush: { readonly conn: LmConnection; readonly connectionLevel: boolean };
+    /* connectionClosed: world/ws-lifecycle.js onClose, after its flushCellsData, before the menu and
+     * the reconnect logic */
+    connectionClosed: { readonly conn: LmConnection };
+    /* lifeEnded: app/app-life-events.js, the main player's death; conn is window.legendmod */
+    lifeEnded: { readonly conn: LmConnection };
+    /* replayWorldReset: replay/replay-runtime.js lmReplayResetWorld, the empty world before a replay
+     * starts or a seek rebuilds it (delivered during the quiet rebuild too) */
+    replayWorldReset: Record<string, never>;
 }
 /* a uiNotice hook: the toastr kind, its HTML message (escaped by the sender) and toastr's own title and
  * options when the sender gives them */

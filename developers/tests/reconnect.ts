@@ -2984,7 +2984,6 @@ pending.push((async () => {
     const base: Record<string, unknown> = {
         window: win, WebSocket: WS, ogario, LM: winRaw.LM,
         application: new Proxy({}, { get: () => stub }),
-        MergeTimerController: { reset() { } },
         setTimeout: () => ++nextTimer,
         clearTimeout: (id: number) => { clearedTimeouts.push(id); },
         setInterval: () => ++nextTimer,
@@ -2996,7 +2995,6 @@ pending.push((async () => {
         _lmAddrHostIs: HOST._lmAddrHostIs,
         _lmHostOnly: (u: string) => String(u || '').replace(/^wss?:\/\//, ''),
         _lmConnIs: () => false,
-        celltimerstop: () => { },
         lmT: (k: string) => k
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
@@ -3065,7 +3063,7 @@ pending.push((async () => {
         DataView, ArrayBuffer, Object, Array, String, Number, Boolean, Math, undefined,
         ogario: { serverHz: 0 }, application: {}, LM: { isLegendWorld: false, loginConfirmed: false },
         console: { log: (...a: unknown[]) => logs.push(a.join(' ')), warn() { }, error() { } }, consoleMsgLM: '[LM]',
-        ReqPing() { }, celltimerstop() { }, _lmHostOnly: () => '', _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
+        ReqPing() { }, _lmHostOnly: () => '', _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     win.lmProtocolAdapters = undefined; /* own key: the adapters make their own (onOpen: the agar.io handshake) */

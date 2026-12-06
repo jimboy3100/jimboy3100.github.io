@@ -149,10 +149,9 @@
             if (this === window.legendmod && this._lmND)
                 this._lmNetDiagEnd();
             this.flushCellsData();
-            if (typeof celltimerstop === 'function')
-                celltimerstop();
-            if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function')
-                window.MergeTimerController.reset();
+            /* the merge timer and the cell timer stop with it (mergetimer.js, anti.js) */
+            if (window._lmHooks)
+                window._lmHooks.emit('connectionClosed', { conn: this });
             /* the closed socket's border must not outlive it (beacon / tab-return restore) */
             this._lmServerBorder = null;
             /* A dropped connection ends the life (the server forgets the player): the menu comes

@@ -67,7 +67,7 @@
             if (this === window.legendmod) this.selected = null;
             /* the merge timing of the cells that left ends here, also when no accepted update
              * follows (ClearAll, a respawn flush, a connection change; the units: their own flush) */
-            if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
+            if (window._lmHooks) window._lmHooks.emit('worldFlush', { conn: this, connectionLevel: _connectionLevelFlush });
             /* Clear stale server-color → team-color mappings to prevent
              * colors from a previous server leaking into a new one */
             if (this._colorByRawMap) this._colorByRawMap.clear();
