@@ -36,6 +36,15 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   refresh), `profileDataChanged` (`packet-dispatcher.js`: the raw 102 login, 101, 118; `proto-account.js`:
   login 11 when `_lmRefreshIdentityUI` is absent; `modules/profile/profile-sync.js` syncs). The window
   functions (`refreshSkinGrid`, `refreshDealsTab`, `syncProfileTabUI`) stay for the public API.
+  The four files show nothing themselves (event-driven EV-8, ARCH-A7): a toast is `this._lmUiNotice(kind,
+  message[, title, options])` and a DOM event of the page's contract `this._lmUiDocEvent(name, detail)`
+  (`proto-economy.js`), the `uiNotice` and `uiDocEvent` hooks; the login 11 announces the agar.io UID as
+  `accountChanged`. `../ui/match-results.js` subscribes: `toastr[kind](...)`, `document.dispatchEvent(new
+  CustomEvent(name, { detail }))` (noProperResponse, friendListUpdate, leaguesInfoUpdate, leaguesPassUpdate,
+  partyMembershipUpdate, userRewardsActivated, lm-potion-reward, lm-potions-updated, battleRoyalePhaseUpdate:
+  same names, details and order as before) and the profile tab's `#UserProfileUUID1`. Left in them: the
+  ad reward button reset (`proto-economy.js`), the skin uploader fade (`proto-skins.js`) and the Expanding Land
+  Game Over panels (`proto-arena.js`).
 - `native-proto.js`: the agar.io protobuf envelope decoders (`decodeMobileData`, `decodeCompressedMobileData`,
   `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,
   `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.
