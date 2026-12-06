@@ -11,7 +11,7 @@
  *                                                     --preset quick|default|full, --scenes a,b,
  *                                                     --compare LABEL, --repeat N, --profile,
  *                                                     --alloc-profile, --refresh-hz N,
- *                                                     --raw-intervals, ...)
+ *                                                     --raw-intervals, --no-gc, ...)
  *   node developers/tests/bench.js --compare-renderers [--backends pixi,canvas] [--rotate N]
  *                                                     the same scenes on several backends
  *   node developers/tests/bench.js --compare-repos A,B [--pairs N] [run options]
@@ -35,6 +35,7 @@ import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
 import path = require('path');
 import type BenchClientMod = require('./lib/bench-client');
+import benchGc = require('./lib/bench-gc');
 const { readSource: _lmReadSource } = sourcePaths;
 
 interface BenchBody { id: number; x: number; y: number; r: number; virus: boolean; name: string }
@@ -121,6 +122,8 @@ interface BenchSceneResult {
     /* the page's clientProfiler during the scene (lib/bench-client.js); --raw-intervals samples */
     profiler?: { hud: boolean; net: boolean } | null;
     rafIntervalsMs?: number[];
+    /* V8 GC and settled heap growth of the live window after the measured run (lib/bench-gc.js) */
+    gc?: { count?: number; ms?: number; msPerSec: number; heapGrowthMBps: number } | undefined;
 }
 interface AdapterIdentity { vendor?: string; architecture?: string; device?: string; description?: string; fallback?: boolean; source?: string }
 interface BenchMeta {
@@ -160,7 +163,9 @@ const LIMITS = {
     busy: 1.4,                                   /* speed check this much slower than the baseline's: timings not judged */
     longTaskMax: (b: number) => b * 3 + 150,     /* longest long task ms: a new stall */
     longTaskShare: (b: number) => b * 2 + 150,   /* long task ms per second */
-    foodExtra: (u: number) => u * 0.02 + 10      /* pellets drawn minus unique pellets, against the baseline's: duplicates or lost pellets */
+    foodExtra: (u: number) => u * 0.02 + 10,     /* pellets drawn minus unique pellets, against the baseline's: duplicates or lost pellets */
+    gcMsPerS: (b: number) => b * 2.5 + 20,       /* V8 GC ms per second of the live scene */
+    heapGrowthMBps: (b: number) => Math.max(0, b) * 2 + 2   /* settled heap growth MB/s: a leak */
 };
 
 /* the numbers the baseline keeps of a scene */
@@ -178,7 +183,8 @@ function slim(r: BenchSceneResult) {
         whyCounts: r.whyCounts,
         world: { cells: r.world!.cells, food: r.world!.food },
         longTasks: r.longTasks ? { count: r.longTasks.count, msPerSec: r.longTasks.msPerSec, max: r.longTasks.max } : undefined,
-        foodObs: r.foodObs ? { observations: r.foodObs.observations, drawn: r.foodObs.drawn, unique: r.foodObs.unique, extra: r.foodObs.extra } : undefined
+        foodObs: r.foodObs ? { observations: r.foodObs.observations, drawn: r.foodObs.drawn, unique: r.foodObs.unique, extra: r.foodObs.extra } : undefined,
+        gc: r.gc ? { count: r.gc.count, ms: r.gc.ms, msPerSec: r.gc.msPerSec, heapGrowthMBps: r.gc.heapGrowthMBps } : undefined
     };
 }
 
@@ -255,6 +261,12 @@ function gate(base: BenchRun, cur: BenchRun): { fail: string[]; info: string[] }
         if (lt && lt.supported !== false && blt) {
             t(lt.max > LIMITS.longTaskMax(blt.max), 'longest long task ' + lt.max + ' ms, baseline ' + blt.max + ' ms');
             t(lt.msPerSec > LIMITS.longTaskShare(blt.msPerSec), 'long tasks ' + lt.msPerSec + ' ms/s, baseline ' + blt.msPerSec + ' ms/s');
+        }
+        /* GC and heap growth: timings (same GPU, Chrome, view and an idle machine); a baseline without gc is not compared */
+        const g = r.gc, bg = b.gc;
+        if (g && bg) {
+            t(g.msPerSec > LIMITS.gcMsPerS(bg.msPerSec), 'GC ' + g.msPerSec + ' ms/s, baseline ' + bg.msPerSec + ' ms/s');
+            t(g.heapGrowthMBps > LIMITS.heapGrowthMBps(bg.heapGrowthMBps), 'heap growth ' + g.heapGrowthMBps + ' MB/s, baseline ' + bg.heapGrowthMBps + ' MB/s');
         }
         /* food: one pellet seen by several connections is drawn once, adjacent pellets stay two */
         const fo = r.foodObs, bfo = b.foodObs;
@@ -707,6 +719,8 @@ async function selfCheck(): Promise<number> {
     ok(gate(base, old).fail.length === 0, 'gate fails against a baseline without the new counters');
     const sl = slim(Object.assign({}, old.results[0], { version: B.VERSION, backend: 'pixi', fps: 1, frameMs: { p50: 1, p95: 2, p99: 4 }, renderMs: { p50: 1, p95: 2, p99: 3 }, glShare: 1, whyCounts: { pixi: 10 }, counts: { draws: 1, uploadBytes: 400, bufferAllocBytes: 128 }, world: { cells: 1, food: 1 } }));
     ok(!!(sl.longTasks && sl.longTasks.max === 80 && sl.foodObs && sl.foodObs.extra === 5 && sl.frameMs!.p99 === 4 && sl.renderMs!.p99 === 3 && sl.backend === 'pixi' && sl.whyCounts && sl.whyCounts.pixi === 10 && sl.counts.uploadBytes === 400), 'baseline keeps p99, backend, whyCounts, uploadBytes, long tasks and food counters');
+    /* GC ms/s and heap growth MB/s: over the limit flagged, within it passes, only on the same GPU and Chrome (lib/bench-gc.js) */
+    fails.push(...benchGc.gcSelfCheck(gate, slim));
     /* WebGL2 buffer & RGBA8 texture byte accounting + schema/backend gating */
     const u32 = new Uint32Array(100);
     const dv = new DataView(new ArrayBuffer(100), 20, 60);

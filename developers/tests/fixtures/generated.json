@@ -1537,7 +1537,8 @@
         "developers/tests/fblogin.js",
         "developers/tests/opprings-state.js",
         "developers/tests/indexeddb-stores.test.cjs",
-        "developers/tests/lib/tracked-ignored.js"
+        "developers/tests/lib/tracked-ignored.js",
+        "developers/tests/lib/bench-gc.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1773,7 +1774,8 @@
         "developers/tests/fblogin.ts",
         "developers/tests/opprings-state.ts",
         "developers/tests/indexeddb-stores.test.cts",
-        "developers/tests/lib/tracked-ignored.ts"
+        "developers/tests/lib/tracked-ignored.ts",
+        "developers/tests/lib/bench-gc.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

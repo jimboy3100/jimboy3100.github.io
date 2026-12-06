@@ -513,6 +513,11 @@ labels and packets.
 `--warm MS` / `--measure MS`, `--repeat N`, `--profile` (top functions by CPU self time),
 `--alloc-profile` (the frozen world's allocation: the packets stop after the measured run and a sampling
 heap profile gives kB/s in all, per frame and per function, in each scene's `alloc`),
+`--no-gc` (no `gc`: by default, after the measured run, a separate live window of `--measure` ms traces
+V8's MinorGC / MajorGC through CDP between two forced collections, so each scene's
+`gc {count, minor, major, ms, msPerSec, heapGrowthMBps}` has the GC time per second and the settled heap
+growth in MB/s; `bench.js` gates both only against a baseline from the same GPU and Chrome on an idle
+machine; `--gc-dump FILE` appends the raw GC trace events of each scene),
 `--eval FILE` (an expression evaluated in the page after each scene), `--vsync`, `--no-capture`,
 `--size WxH` / `--dpr N` (a phone in landscape: `--size 915x412 --dpr 2`), `--settings JSON` (game
 settings stored before the page starts, for those read only at start: `'{"glAntialias":false}'` is

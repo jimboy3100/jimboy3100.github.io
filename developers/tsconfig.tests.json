@@ -246,6 +246,7 @@
     "tests/fblogin.ts",
     "tests/opprings-state.ts",
     "tests/indexeddb-stores.test.cts",
-    "tests/lib/tracked-ignored.ts"
+    "tests/lib/tracked-ignored.ts",
+    "tests/lib/bench-gc.ts"
   ]
 }

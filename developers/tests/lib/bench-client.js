@@ -39,6 +39,12 @@
  *                                 CDP sampling heap profile (objects collected since included) runs for
  *                                 --measure ms: kB/s in all and per frame, and the 25 functions that
  *                                 allocate most (kB/s), in the scene's alloc
+ * Every scene also gets gc (lib/bench-gc.js): after the measured run (and --eval / --profile, before
+ * --alloc-profile), a separate live window of --measure ms traces V8's MinorGC / MajorGC (count and
+ * ms, ms/s) between two forced collections whose settled heaps give heapGrowthMBps; with --repeat it
+ * runs once per scene, on the reported row (scene-level, not per repeat).
+ *   --no-gc                       no gc window (each scene is --measure ms shorter)
+ *   --gc-dump FILE                append each scene's raw GC-named trace events to FILE (JSON lines)
  *   --query Q                     a query for play.html (for example renderer=pixi: the PixiJS renderer;
  *                                 renderer=pixi-webgpu or =webgpu also starts Chrome with WebGPU, as --webgpu)
  *   --webgpu                      Chrome with WebGPU (--enable-unsafe-webgpu; on Linux Vulkan too) and the
@@ -71,6 +77,7 @@ const os = require("os");
 const path = require("path");
 const offline = require("./offline");
 const glbatch = require("../glbatch");
+const benchGc = require("./bench-gc");
 const { spawn } = cp;
 const here = path.join(__dirname, '..');
 /* Chrome's path (CHROME_PATH or the usual install locations): the one findChrome of the Chrome tests,
@@ -106,7 +113,7 @@ function fmtRow(r, prev) {
         Math.round((g('text pass') + g('text raster')) * 1000) / 1000, g('mb hide') + '/' + g('dl sync') + '/' + g('tile packets') + '/' + g('tile queue'), na(c.uploadMs) + ' / ' + na(c.textRasters),
         na(c.draws), na(c.gpuMs) + (c.gpuDrainMs != null ? ' (drain ' + c.gpuDrainMs + ')' : ''), na(c.pointsSubmitted) + '/' + na(c.pointsIndexed), r.world.cells + '/' + r.world.food,
         lt ? (lt.supported === false ? 'n/a' : lt.count + ' / ' + lt.msPerSec + ' / ' + lt.max) : '',
-        fo ? fo.observations + ' / ' + fo.drawn + ' / ' + fo.unique : '', r.heapMB.after,
+        fo ? fo.observations + ' / ' + fo.drawn + ' / ' + fo.unique : '', r.heapMB.after, benchGc.gcCell(r.gc),
         r.diff ? (r.diff.sizeDiffers ? 'size' : r.diff.max + ' / ' + r.diff.differingPct + '%') : ''].join(' | ') + ' |';
 }
 /* what the numbers are (the reports of bench.js --run, --compare-renderers and --compare-repos) */
@@ -130,8 +137,8 @@ function summaryMd(meta, results, prevByName) {
     if (meta.adapter)
         L.push('- WebGPU adapter: ' + [meta.adapter.vendor, meta.adapter.architecture, meta.adapter.device, meta.adapter.description].filter(Boolean).join(' / ') + (meta.adapter.fallback ? ' (fallback adapter: numbers void)' : '') + ' (' + meta.adapter.source + ')');
     L.push('- page errors: ' + meta.errors.length, '');
-    L.push('| scene | FPS | frame p50/p95/p99 ms | render p50/p95 ms | GL share | packets ms/s | jelly prep/build/move ms | food ms | text ms | mb hide / dl sync / tile packets / tile queue ms | GL upload ms / label rasters | GL draws | GPU ms (info) | jelly points sub/idx | cells/food | long tasks n / ms/s / max ms | food seen / drawn / unique | heap MB | frame diff max / px |');
-    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    L.push('| scene | FPS | frame p50/p95/p99 ms | render p50/p95 ms | GL share | packets ms/s | jelly prep/build/move ms | food ms | text ms | mb hide / dl sync / tile packets / tile queue ms | GL upload ms / label rasters | GL draws | GPU ms (info) | jelly points sub/idx | cells/food | long tasks n / ms/s / max ms | food seen / drawn / unique | heap MB | GC n / ms/s / heap MB/s | frame diff max / px |');
+    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     results.forEach((r) => L.push(fmtRow(r, prevByName ? prevByName[r.name] : null)));
     L.push('', 'Stage times are CPU self time per frame (ms) on the main thread (jelly move: the movePoints loop; mb hide: lmMbFrameHide, dl sync: lmDlSync, tile packets: Spect#handleMessage of the Full Map tiles, tile queue: the slices of Spect._lmTQRun outside the frame, as ms per frame); GL share: frames drawn by the WebGL scene (the rest fell back to Canvas2D).', 'GL upload ms, label rasters, GL draws and jelly points are per frame from a separate untimed pass (WebGPU: queue uploads and render pass draws); n/a: the backend cannot measure it.', 'GPU ms: GPU time per frame from timer queries in that pass (WebGPU: drain, the time the queue takes to finish its work); information only, never gated or ranked.', 'Long tasks: main-thread tasks of 50 ms or more while measuring. Food: copies of pellets on every connection, pellets the food pass draws, pellets of the world one of the connections sees (drawn above unique: drawn twice; below: lost).');
     L.push('A frame diff compares the deterministic world frame of each scene with the compared run (max channel difference / share of pixels that differ).');
@@ -365,6 +372,7 @@ async function main(argv) {
     const proc = spawn(chrome, flags, { stdio: 'ignore' });
     let ws = null;
     let id = 0;
+    const gcTrace = new benchGc.GcTrace();
     const pending = new Map(), errors = [];
     const cleanup = () => { if (ws)
         console.log('bench: ' + guard.summary()); try {
@@ -403,6 +411,8 @@ async function main(argv) {
                 return;
             }
             guard.event(m);
+            if (gcTrace.event(m))
+                return;
             if (m.method === 'Fetch.requestPaused' && m.params && m.params.request && m.params.request.url && m.params.requestId) {
                 const u = new URL(m.params.request.url);
                 let rel = decodeURIComponent(u.pathname.replace(/^\//, ''));
@@ -541,6 +551,10 @@ async function main(argv) {
             if (hot) {
                 r.profile = hot;
                 hot.slice(0, 12).forEach((h) => console.log('    ' + h.ms + ' ms  ' + h.fn + '  ' + h.at));
+            }
+            if (!has('--no-gc')) {
+                r.gc = await benchGc.gcWindow(send, gcTrace, measure, spec.name, opt('--gc-dump', '') || undefined);
+                console.log(benchGc.gcText(r.gc));
             }
             if (has('--alloc-profile')) {
                 /* frozen world: no packets, the same cells keep drawing (jelly included) */
