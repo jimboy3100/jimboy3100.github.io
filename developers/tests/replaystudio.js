@@ -452,8 +452,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 get: (_tgt, k) => k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : stub,
                 set: () => true, apply: () => stub, construct: () => stub
             });
+            /* connect's own steps (ARCH-A8: _lmConnResolve ... _lmConnAfterSocket, cut with it) run for real */
+            let steps = {};
             const self = new Proxy(l, {
-                get: (tgt, k) => k in tgt ? Reflect.get(tgt, k) : k === 'flushCellsData' ? () => g.lmReplayResetWorld() : k === '_finishConnect' ? () => rf.call(l) : stub
+                get: (tgt, k) => k in tgt ? Reflect.get(tgt, k) : k === 'flushCellsData' ? () => g.lmReplayResetWorld() : k === '_finishConnect' ? () => rf.call(l) : typeof k === 'string' && k in steps ? steps[k] : stub
             });
             const win = new Proxy(g, { get: (tgt, k) => k in tgt ? Reflect.get(tgt, k) : stub });
             const base = {
@@ -462,8 +464,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
             };
             const scope = new Proxy(base, { has: () => true, get: (tgt, k) => k === Symbol.unscopables ? undefined : typeof k === 'string' && k in tgt ? tgt[k] : stub });
-            const makeConnect = new Function('scope', 'with (scope) { return ({' + connSrc.replace(/,\s*$/, '') + '}).connect; }');
-            makeConnect(scope).call(self, url);
+            const makeClient = new Function('scope', 'with (scope) { return ({' + connSrc.replace(/,\s*$/, '') + '}); }');
+            const client = makeClient(scope);
+            steps = client;
+            client.connect.call(self, url);
         };
         const connect = (t2) => {
             token = t2;
