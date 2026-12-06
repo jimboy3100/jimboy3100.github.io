@@ -221,3 +221,25 @@ declare function clearInterval(id: number | null | undefined): void;
 interface Video { referrer?: string }
 
 /* checkVideos3, pauseVideos: engine/core/app/video-skins.js; buyBoost, useBoost, LegendModSpawn: engine/core/agar-config/agar-actions.js (checked) */
+
+/* ---- TYPE-W2: the window names engine/core/app/app-menu*.js and engine/core/settings read or write,
+ * each with the file that writes it ---- */
+interface Window {
+    /* app/app-menu.js (modules/settings/settings-ui.js starts it): the settings an import changed that
+     * need a reload (null: no import runs); a reload is on its way */
+    _lmImportReload: string[] | null;
+    _lmSettingsReload: boolean;
+    /* agar.io's page (index.html): its offerwall and video windows (app-menu-visibility.js closes them
+     * when they are open) */
+    closeOfferwall: () => void;
+    closeVideoContainer: () => void;
+    /* settings/settings-theme.js: defaultmapsettings under its old name (the old readers index it by name) */
+    get legendmod5(): LmSettingsByName;
+    set legendmod5(v: LmSettingsValues);
+    /* settings/theme-presets.js: the main player's cells by id (merge timer history; world/cell-labels.js
+     * fills it, engine/mergetimer.js and anti.js read it), made as an empty array */
+    get playerCellsId(): Record<string, LmMergeCellData>;
+    set playerCellsId(v: Record<string, LmMergeCellData> | never[]);
+    /* settings/theme-presets.js (LMexpress/shop/shop.js fills it): the animated skins' URLs */
+    tempAnimatedCoolArray: string[];
+}
