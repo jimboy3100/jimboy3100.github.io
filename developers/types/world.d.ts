@@ -120,3 +120,198 @@ interface Window {
     /* the loaded flag of engine/core/world/el-teams.js */
     _lmCore_world_el_teams?: boolean;
 }
+
+/* ---- the page globals engine/core/world, protocols and replay write (TYPE-W1), with their writer ---- */
+/* window._lmJellyTrig (cell-jelly.js): the cos/sin table of a jelly outline, by its point count */
+interface LmWorldJellyTrig { c: Float64Array; s: Float64Array; }
+/* window._lmTimedEventState (economy-handlers.js, agar-auth.js resets it): a timed event of the
+ * official servers (hourly bonus, daily quest ...) by its id: when it was received and is ready */
+interface LmTimedEventEntry {
+    eventId: string; nextAvailableInSeconds: number; receivedAt: number; readyAt: number; raw: unknown;
+}
+/* window._lmVanillaSkinResolverCache (world-cell-updates.js): the flag and free-skin lookups, built
+ * again when their source arrays change */
+interface LmVanillaSkinResolverCache {
+    flagSource: unknown; freeSource: unknown; flagsLength: number; freeLength: number;
+    flags: Record<string, boolean>; free: Record<string, string>;
+}
+/* window._lz4wasm (ws-codec.js): the LZ4 WebAssembly decoder (LmLz4Exports) and its buffers */
+interface LmLz4Wasm { decode(compressedSize: number, outputSize: number): number; srcPtr: number; dstPtr: number; mem: Uint8Array; }
+/* window._friendListData (proto-account.js): the friend list of the official account */
+interface LmFriendListData { friends: LmProtoFields[]; totalOnline: number; }
+/* window._SenpaModule (the Senpa WASM client script ws-client.js loads): its socket and buffers */
+interface LmSenpaModule {
+    create?(url: string, onOpen: (a: unknown) => void, onClose: (a: LmSocketClose) => void,
+        onMessage: (a: ArrayBuffer) => void, onError: (a: unknown) => void): WebSocket;
+    _alloc?(slot: number, data: unknown): void;
+}
+/* window.buffer (LMexpress/vendor/buffer.js): Buffer over the bytes of a packet */
+interface LmBufferModule {
+    Buffer: new (buffer: ArrayBufferLike, byteOffset?: number, length?: number) => LmPacketBuffer;
+}
+interface Window {
+    /* the loaded flags of their files */
+    _lmCore_cell_model?: boolean;
+    _lmCore_economy_handlers?: boolean;
+    _lmCore_packet_dispatcher?: boolean;
+    _lmCore_profiler?: boolean;
+    _lmCore_world_cell_updates?: boolean;
+    _lmCore_world_state?: boolean;
+    _lmCore_ws_client?: boolean;
+    _lmCore_replay_runtime?: boolean;
+    /* packet-dispatcher.js: the packets in the current recording (ws-replay.js and runtime-globals.js
+     * set 0), its bytes and the byte count of the next budget check */
+    catholicCalculator: number;
+    _lmRecSlotBytes: number;
+    _lmRecChkAt: number;
+    /* the official account (proto-account.js, packet-dispatcher.js; agar-auth.js and agar-identity.js
+     * set and clear it too): UID, payment UID, social id, avatar, level, XP, the Expanding Land UID */
+    agarioUID: string;
+    agarioEncodedUID: string;
+    agarioID?: string;
+    googlePic?: string;
+    agarioLEVEL?: number;
+    agarioXP?: number;
+    agarioNextXP?: number;
+    expandingLandUID: string;
+    /* proto-account.js: logged in on the realm (agar-auth.js, master-client.js clear it) */
+    loggedIn?: boolean;
+    /* proto-account.js: the account's VIP subscription (agar-auth.js deletes it) */
+    _lmHasVIPSubscription?: boolean | null | undefined;
+    /* proto-account.js: the login response came, when, with leagues info, from the official servers */
+    _lw_protobuf102Received?: boolean;
+    _lmLoginResponseAt?: number;
+    _lmLoginHasLeaguesInfo?: boolean | undefined;
+    _wasLoggedInOfficial?: boolean;
+    /* proto-account.js: the league responses (config-economy.js and leagues-modal.js store theirs too) and the pass */
+    lastLeaguesResponse?: LmLeagueResponse | LmLeaguesInfoDetail | null;
+    lastWeekLeaguesResponse?: LmLeagueResponse | LmLeaguesInfoDetail | null;
+    lastLeaguesPassUpdate?: LmProtoFields | null;
+    _friendListData?: LmFriendListData | null;
+    /* proto-account.js: the last server disconnect (#80 C4), read by master.onDisconnect */
+    _lmLastDisconnect?: LmLastDisconnect | null;
+    /* proto-account.js / packet-dispatcher.js: the agar.io config version path ('v15/<id>/') */
+    agarversion?: string;
+    /* economy-handlers.js and proto-account.js: the timed events and their timers */
+    _lmTimedEventState: Record<string, LmTimedEventEntry>;
+    hourlyBonusFinalTimer?: number;
+    coinsTimer?: number | null;
+    dailyQuestTimer?: number | null;
+    /* proto-economy.js: the potions not ready (by slot), the video ad reward token and its timeout */
+    _lmPotionNotReady?: Record<string, number>;
+    videoAdRewardToken?: string;
+    _adRewardTimeout?: number | null;
+    /* proto-arena.js: the Game Over stats asked for */
+    _forceGameOverStats?: boolean;
+    /* packet-dispatcher.js: the official login's skin (user-settings.js resets it) */
+    UserVanillaSkin?: string | null;
+    /* packet-dispatcher.js: Date.now() of the Expanding Land Game Over packet */
+    _elGameOverPacketAt?: number;
+    /* packet-dispatcher.js / ws-codec.js: the keys of the connection */
+    generatedProtocolKey?: number;
+    generatedClientKey?: number;
+    /* packet-dispatcher.js: the hourly coin dig and the UID check ran once */
+    callEveryFullHourCoinDig?: boolean;
+    checkOneTheUID?: boolean;
+    /* packet-dispatcher.js: the last packet of each opcode, kept for the console (debugging) */
+    testobjects?: DataView;
+    testobjectsOpcode5?: DataView; testobjectsOpcode17?: DataView; testobjectsOpcode18?: DataView;
+    testobjectsOpcode32?: DataView; testobjectsOpcode49?: DataView; testobjectsOpcode50?: DataView;
+    testobjectsOpcode53?: DataView; testobjectsOpcode54?: DataView; testobjectsOpcode65?: DataView;
+    testobjectsOpcode85?: DataView; testobjectsOpcode87?: DataView; testobjectsOpcode99?: DataView;
+    testobjectsOpcode101?: DataView; testobjectsOpcode103?: DataView; testobjectsOpcode104?: DataView;
+    testobjectsOpcode112?: DataView; testobjectsOpcode114?: DataView; testobjectsOpcode118?: DataView;
+    testobjectsOpcode131?: DataView; testobjectsOpcode160?: DataView; testobjectsOpcode161?: DataView;
+    testobjectsOpcode176?: DataView; testobjectsOpcode177?: DataView; testobjectsOpcode178?: DataView;
+    testobjectsOpcode179?: DataView; testobjectsOpcode180?: DataView; testobjectsOpcode226?: DataView;
+    testobjectsOpcode241?: DataView; testobjectsOpcode242?: DataView; testobjectsOpcode253?: DataView;
+    testobjectsOpcode254?: DataView; testobjectsOpcode255?: DataView;
+    /* packet-dispatcher.js: the last opcode 102 message of each type (window._lmPbNode's reader) */
+    testobjects1021?: unknown; testobjects10210?: unknown; testobjects10211?: unknown; testobjects10212?: unknown;
+    testobjects10213?: unknown; testobjects10214?: unknown; testobjects10215?: unknown; testobjects10216?: unknown;
+    testobjects10220?: unknown; testobjects10221?: unknown; testobjects10222?: unknown; testobjects10230?: unknown;
+    testobjects10231?: unknown; testobjects10232?: unknown; testobjects10233?: unknown; testobjects10234?: unknown;
+    testobjects10240?: unknown; testobjects10241?: unknown; testobjects10242?: unknown; testobjects10244?: unknown;
+    testobjects10245?: unknown; testobjects10247?: unknown; testobjects10250?: unknown; testobjects10254?: unknown;
+    testobjects10255?: unknown; testobjects10260?: unknown; testobjects10261?: unknown; testobjects10262?: unknown;
+    testobjects10263?: unknown; testobjects10264?: unknown; testobjects10265?: unknown; testobjects10266?: unknown;
+    testobjects10267?: unknown; testobjects10268?: unknown; testobjects10269?: unknown; testobjects10270?: unknown;
+    testobjects10271?: unknown; testobjects10272?: unknown; testobjects10273?: unknown; testobjects10274?: unknown;
+    testobjects10275?: unknown; testobjects10276?: unknown; testobjects10277?: unknown; testobjects10278?: unknown;
+    testobjects10279?: unknown; testobjects10280?: unknown; testobjects10281?: unknown; testobjects10282?: unknown;
+    testobjects10283?: unknown; testobjects10290?: unknown; testobjects102100?: unknown; testobjects102101?: unknown;
+    testobjects102102?: unknown; testobjects102103?: unknown; testobjects102104?: unknown; testobjects102105?: unknown;
+    testobjects102110?: unknown; testobjects102111?: unknown; testobjects102112?: unknown; testobjects102113?: unknown;
+    testobjects102114?: unknown; testobjects102115?: unknown; testobjects102116?: unknown; testobjects102117?: unknown;
+    testobjects102118?: unknown; testobjects102120?: unknown; testobjects102121?: unknown; testobjects102122?: unknown;
+    testobjects102123?: unknown; testobjects102124?: unknown; testobjects102125?: unknown; testobjects102130?: unknown;
+    testobjects102132?: unknown; testobjects102141?: unknown; testobjects102142?: unknown; testobjects102143?: unknown;
+    testobjects102145?: unknown; testobjects102146?: unknown; testobjects102147?: unknown; testobjects102150?: unknown;
+    testobjects102151?: unknown; testobjects102152?: unknown; testobjects102160?: unknown; testobjects102170?: unknown;
+    testobjects102171?: unknown; testobjects102180?: unknown; testobjects102181?: unknown; testobjects102182?: unknown;
+    testobjects102183?: unknown; testobjects102184?: unknown; testobjects102185?: unknown; testobjects102186?: unknown;
+    testobjects102default?: unknown;
+    /* native-proto.js: takes the oldest pending league request of a type (league-modal.js asks) */
+    _lmTakePendingLeagueRequest: (type?: number, queueType?: number) => number;
+    /* native-proto.js: Date.now() when the agar.io ping started */
+    agarpingstarted?: number;
+    /* sigmally.js, packet-dispatcher.js, private-world-updates.js: the shared UTF-8 decoder */
+    _textDecoderSIMD?: TextDecoder;
+    /* ws-client.js: the protocol and client version a custom server asks (0: default) */
+    customProtol: number;
+    customClient: number;
+    /* ws-client.js: a change to a private server runs (agar-auth.js clears it) */
+    _isChangingToPrivateServer?: boolean;
+    /* ws-client.js: the spectate notification shows once per connection */
+    announceSpectNotifOnce?: boolean;
+    /* ws-client.js: the Senpa WASM client (its script sets _SenpaModule), its load and the tab id */
+    _SenpaModule?: LmSenpaModule;
+    _senpaModuleLoad?: Promise<void> | null;
+    _senpaTid?: string;
+    /* ws-codec.js: the LZ4 WebAssembly decoder and its load */
+    _lz4wasm?: LmLz4Wasm;
+    _lz4wasmLoading?: boolean;
+    /* LMexpress/vendor/buffer.js */
+    buffer: LmBufferModule;
+    /* ws-codec.js, runtime-globals.js: integrity off (set from the console or a userscript) */
+    disableIntegrity?: boolean;
+    /* the protocol inventory (profiler.js) records (set from the console or a test) */
+    _lmProtocolAuditEnabled?: boolean;
+    /* ws-spawn.js: the nick of the last join */
+    Bufferdata?: string;
+    /* engine/captcha.js: the reCAPTCHA v2 widget and the cookie check passed (ws-spawn.js reads it) */
+    captchawidget?: number;
+    cookieCaptchaOK?: boolean;
+    /* the smart bots answer limited (set from a userscript) */
+    smartbotslimited?: boolean;
+    /* world-init.js: the target distance of the connection */
+    targetDistance?: number;
+    /* world-cell-updates.js: the vanilla skin lookups and the last nick with a skin */
+    _lmVanillaSkinResolverCache?: LmVanillaSkinResolverCache;
+    lastusednameforskin?: string;
+    /* cell-model.js: the cell index helpers (spect.js uses them) */
+    lmCellIdx?: LmSpectIdx;
+    /* cell-model.js: the virus outline tables (made at the first virus drawn), the animated-cell timing (Date.now() / 1000, the
+     * frame hour) and the video skins known */
+    _virusSinTable: Float32Array;
+    _virusCosTable: Float32Array;
+    abam?: number;
+    abah?: number;
+    testAnimCell?: boolean;
+    _lmVideoUrlCache?: Map<string, boolean>;
+    /* cell-jelly.js: the outline tables by point count and the point pool */
+    _lmJellyTrig?: Record<number, LmWorldJellyTrig>;
+    _lmJellyPointPool?: LmJellyView[];
+    /* leaderboard.js: the Legend Mod team nicks and their skins (app-skin-lookup.js) */
+    teammatelegendmodnicks?: string[];
+    _lmTeamSkins?: LmTeamSkins;
+    /* profiler.js: the defaults of the settings, put on the top window */
+    defaultSettings?: Record<string, unknown>;
+    /* profiler.js (and spect.js): an action of the console (feed, split ...) */
+    sendAction?: (action: number) => void;
+    /* profiler.js: the client profiler's console commands */
+    toggleClientProfilerHUD?: () => void;
+    printClientProfile?: () => void;
+    startProfile?: (label?: string) => void;
+    stopProfile?: (label?: string) => void;
+}
