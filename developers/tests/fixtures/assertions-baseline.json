@@ -249,7 +249,7 @@
   "LMexpress/modules/shop/shop-modal.ts": {"as":3},
   "LMexpress/modules/shop/shop-payment.ts": {"as":7},
   "LMexpress/modules/shop/shop-promo.ts": {"as":7},
-  "LMexpress/modules/shop/shop-uploader.ts": {"as":24,"unknownAs":3},
+  "LMexpress/modules/shop/shop-uploader.ts": {"as":20},
   "LMexpress/modules/shop/skin-config-resolver.ts": {"as":2},
   "LMexpress/modules/shop/skin-discovery.ts": {"as":1},
   "LMexpress/modules/shop/skin-grid-helpers.ts": {"as":9},

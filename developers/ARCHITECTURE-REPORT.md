@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 187 | 124,262 | 9 | 32 | 4,800 |
+| now | 187 | 124,265 | 9 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now; a renamed file
 under its current path, from the rename records of `developers/audit/manifest.json`):
@@ -51,7 +51,7 @@ under its current path, from the rename records of `developers/audit/manifest.js
 | `core/render/render-scene-gate.js` (renamed) | 2,908 | 1,917 |
 | `core/app/app-ppv7.js` | 2,881 | 2,905 |
 | `core/render/render-frame.js` | 2,757 | 1,566 |
-| `core/app/app-skins.js` | 2,536 | 1,030 |
+| `core/app/app-skins.js` | 2,536 | 1,029 |
 | `core/settings/theme-presets.js` | 2,425 | 1,206 |
 | `core/app/app-core.js` | 2,422 | 150 |
 | `core/app/app-chat-upload.js` | 2,351 | 522 |
