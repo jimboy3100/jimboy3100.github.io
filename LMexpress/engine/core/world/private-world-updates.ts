@@ -372,9 +372,9 @@
                 if (size <= 30 && !isVirus && !name) isFood = 1;
                 if (ext_flags & 1) isFood = 1;
 
-                // ext_flags & 4 → accountID (u32, not used here)
+                // ext_flags & 4 → accountID (u32, not used here; read so a truncated packet still throws here)
                 if (ext_flags & 4) {
-                    offset += 4;
+                    data.getUint32(offset, true); offset += 4;
                 }
 
                 if (skin || namePresent) {
