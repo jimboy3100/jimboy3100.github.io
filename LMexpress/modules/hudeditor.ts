@@ -65,9 +65,9 @@
 
     /** @param {unknown} v untrusted (storage, scripts): a number or a number as text, else def @param {number} min @param {number} max @param {number} def @returns {number} */
     function num(v: unknown, min: number, max: number, def: number): number {
-        v = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
-        if (!isFinite(v as number)) return def;
-        return Math.min(max, Math.max(min, v as number));
+        var n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+        if (!isFinite(n)) return def;
+        return Math.min(max, Math.max(min, n));
     }
     /** @param {unknown} s */
     function cleanName(s: unknown) {
@@ -81,16 +81,18 @@
         if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
         /** @type {{ h?: HePlaced['h'], x?: number, v?: HePlaced['v'], y?: number, s?: number, lock?: boolean, hide?: boolean }} */
         var out: { h?: HePlaced['h'], x?: number, v?: HePlaced['v'], y?: number, s?: number, lock?: boolean, hide?: boolean } = {};
-        if (((e as Record<string, unknown>).h === 'l' || (e as Record<string, unknown>).h === 'r' || (e as Record<string, unknown>).h === 'c') && ((e as Record<string, unknown>).v === 't' || (e as Record<string, unknown>).v === 'b' || (e as Record<string, unknown>).v === 'c')) {
-            var x = num((e as Record<string, unknown>).x, -OFF_MAX, OFF_MAX, NaN), y = num((e as Record<string, unknown>).y, -OFF_MAX, OFF_MAX, NaN);
+        /* a plain object: each field is read as unknown and checked */
+        var f = e as Record<string, unknown>, h = f.h, v = f.v;
+        if ((h === 'l' || h === 'r' || h === 'c') && (v === 't' || v === 'b' || v === 'c')) {
+            var x = num(f.x, -OFF_MAX, OFF_MAX, NaN), y = num(f.y, -OFF_MAX, OFF_MAX, NaN);
             if (isFinite(x) && isFinite(y)) {
-                out.h = (e as Record<string, unknown>).h as HePlaced['h']; out.x = Math.round(x);
-                out.v = (e as Record<string, unknown>).v as HePlaced['v']; out.y = Math.round(y);
-                out.s = Math.round(num((e as Record<string, unknown>).s, S_MIN, S_MAX, 1) * 1000) / 1000;
+                out.h = h; out.x = Math.round(x);
+                out.v = v; out.y = Math.round(y);
+                out.s = Math.round(num(f.s, S_MIN, S_MAX, 1) * 1000) / 1000;
             }
         }
-        if ((e as Record<string, unknown>).lock === true) out.lock = true;
-        if ((e as Record<string, unknown>).hide === true) out.hide = true;
+        if (f.lock === true) out.lock = true;
+        if (f.hide === true) out.hide = true;
         /* h, x, v, y and s are set together */
         return out.h || out.lock || out.hide ? out : null;
     }
@@ -121,20 +123,22 @@
         /** @type {HeStore} */
         var st: HeStore = { v: 1, active: '', list: [], prefs: { snap: true, grid: 0 } };
         if (!o || typeof o !== 'object' || Array.isArray(o)) return st;
-        if (Array.isArray((o as Record<string, unknown>).list)) {
-            for (var i = 0; i < ((o as Record<string, unknown>).list as unknown[]).length && st.list.length < MAX_LAYOUTS; i++) {
-                var l = ((o as Record<string, unknown>).list as unknown[])[i];
-                if (!l || typeof l !== 'object') continue;
-                var name = cleanName((l as Record<string, unknown>).name);
-                if (!name || findIndex(st.list, name) >= 0) continue;
-                st.list.push({ name: name, c: cleanComps((l as Record<string, unknown>).c) });
-            }
+        /* a plain object: each field is read as unknown and checked */
+        var f = o as Record<string, unknown>, prefs = f.prefs;
+        var list: unknown[] = Array.isArray(f.list) ? f.list : [];
+        for (var i = 0; i < list.length && st.list.length < MAX_LAYOUTS; i++) {
+            var l = list[i];
+            if (!l || typeof l !== 'object') continue;
+            var name = cleanName('name' in l ? l.name : undefined);
+            if (!name || findIndex(st.list, name) >= 0) continue;
+            st.list.push({ name: name, c: cleanComps('c' in l ? l.c : undefined) });
         }
-        var a = findIndex(st.list, (o as Record<string, unknown>).active);
+        var a = findIndex(st.list, f.active);
         st.active = a >= 0 ? st.list[a].name : '';
-        if ((o as Record<string, unknown>).prefs && typeof (o as Record<string, unknown>).prefs === 'object') {
-            st.prefs.snap = ((o as Record<string, unknown>).prefs as Record<string, unknown>).snap !== false;
-            st.prefs.grid = (GRIDS as readonly unknown[]).indexOf(((o as Record<string, unknown>).prefs as Record<string, unknown>).grid) >= 0 ? ((o as Record<string, unknown>).prefs as Record<string, unknown>).grid as number : 0;
+        if (prefs && typeof prefs === 'object') {
+            var grid = 'grid' in prefs ? prefs.grid : undefined;
+            st.prefs.snap = !('snap' in prefs) || prefs.snap !== false;
+            st.prefs.grid = typeof grid === 'number' && GRIDS.indexOf(grid) >= 0 ? grid : 0;
         }
         /* the links to settings profiles of older versions (removed) are dropped */
         return st;
@@ -152,16 +156,14 @@
     /** @param {HeRect} r @param {HeView} view @param {unknown} s @returns {HePlaced} */
     function entryFromRect(r: HeRect, view: HeView, s: unknown): HePlaced {
         /* every field is set below */
-        var cx = r.left + r.width / 2, cy = r.top + r.height / 2, e = /** @type {HePlaced} */ (({}) as HePlaced);
-        if (cx < view.w / 3) { e.h = 'l'; e.x = r.left; }
-        else if (cx > view.w * 2 / 3) { e.h = 'r'; e.x = view.w - r.left - r.width; }
-        else { e.h = 'c'; e.x = cx - view.w / 2; }
-        if (cy < view.h / 3) { e.v = 't'; e.y = r.top; }
-        else if (cy > view.h * 2 / 3) { e.v = 'b'; e.y = view.h - r.top - r.height; }
-        else { e.v = 'c'; e.y = cy - view.h / 2; }
-        e.x = Math.round(e.x); e.y = Math.round(e.y);
-        e.s = Math.round(num(s, S_MIN, S_MAX, 1) * 1000) / 1000;
-        return e;
+        var cx = r.left + r.width / 2, cy = r.top + r.height / 2, h: HePlaced['h'], x: number, v: HePlaced['v'], y: number;
+        if (cx < view.w / 3) { h = 'l'; x = r.left; }
+        else if (cx > view.w * 2 / 3) { h = 'r'; x = view.w - r.left - r.width; }
+        else { h = 'c'; x = cx - view.w / 2; }
+        if (cy < view.h / 3) { v = 't'; y = r.top; }
+        else if (cy > view.h * 2 / 3) { v = 'b'; y = view.h - r.top - r.height; }
+        else { v = 'c'; y = cy - view.h / 2; }
+        return { h: h, x: Math.round(x), v: v, y: Math.round(y), s: Math.round(num(s, S_MIN, S_MAX, 1) * 1000) / 1000 };
     }
     /** @param {string} anchor @param {number} pos @param {number} size @param {number} full */
     function offsetFor(anchor: string, pos: number, size: number, full: number) {
@@ -183,11 +185,11 @@
         var left = maxL < minL ? minL : Math.min(maxL, Math.max(minL, p.left));
         var top = maxT < minT ? minT : Math.min(maxT, Math.max(minT, p.top));
         /* a copy of e; s, x and y are set below */
-        var out = /** @type {HePlaced} */ (({}) as HePlaced);
-        for (var k in e) if (own.call(e, k)) /** @type {Record<string, unknown>} */ ((out) as Record<string, unknown>)[k] = /** @type {Record<string, unknown>} */ ((e) as Record<string, unknown>)[k];
-        out.s = Math.round(s * 1000) / 1000;
-        out.x = Math.round(offsetFor(e.h, left, w, view.w));
-        out.y = Math.round(offsetFor(e.v, top, h, view.h));
+        var out: HePlaced = Object.assign({}, e, {
+            s: Math.round(s * 1000) / 1000,
+            x: Math.round(offsetFor(e.h, left, w, view.w)),
+            y: Math.round(offsetFor(e.v, top, h, view.h))
+        });
         return out;
     }
     /** @param {HeRect} r @param {HeView} view @param {number} [tol] */
@@ -538,8 +540,11 @@
     api.prefs = function () { return clone(load().prefs); };
     api.setPrefs = function (p) {
         var st = load();
-        if (p && typeof (p as { snap?: unknown }).snap === 'boolean') st.prefs.snap = (p as { snap: boolean }).snap;
-        if (p && (GRIDS as readonly unknown[]).indexOf((p as { grid?: unknown }).grid) >= 0) st.prefs.grid = (p as { grid: number }).grid;
+        if (p && (typeof p === 'object' || typeof p === 'function')) {
+            var snap = 'snap' in p ? p.snap : undefined, grid = 'grid' in p ? p.grid : undefined;
+            if (typeof snap === 'boolean') st.prefs.snap = snap;
+            if (typeof grid === 'number' && GRIDS.indexOf(grid) >= 0) st.prefs.grid = grid;
+        }
         return save();
     };
     /* Applies a saved layout by name; '' or null: the normal HUD. For scripts.

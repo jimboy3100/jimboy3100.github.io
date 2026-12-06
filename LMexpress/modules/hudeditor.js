@@ -64,10 +64,10 @@
     /* ═══ Pure parts (developers/tests/hudeditor.js) ═══ */
     /** @param {unknown} v untrusted (storage, scripts): a number or a number as text, else def @param {number} min @param {number} max @param {number} def @returns {number} */
     function num(v, min, max, def) {
-        v = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
-        if (!isFinite(v))
+        var n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+        if (!isFinite(n))
             return def;
-        return Math.min(max, Math.max(min, v));
+        return Math.min(max, Math.max(min, n));
     }
     /** @param {unknown} s */
     function cleanName(s) {
@@ -83,19 +83,21 @@
             return null;
         /** @type {{ h?: HePlaced['h'], x?: number, v?: HePlaced['v'], y?: number, s?: number, lock?: boolean, hide?: boolean }} */
         var out = {};
-        if ((e.h === 'l' || e.h === 'r' || e.h === 'c') && (e.v === 't' || e.v === 'b' || e.v === 'c')) {
-            var x = num(e.x, -OFF_MAX, OFF_MAX, NaN), y = num(e.y, -OFF_MAX, OFF_MAX, NaN);
+        /* a plain object: each field is read as unknown and checked */
+        var f = e, h = f.h, v = f.v;
+        if ((h === 'l' || h === 'r' || h === 'c') && (v === 't' || v === 'b' || v === 'c')) {
+            var x = num(f.x, -OFF_MAX, OFF_MAX, NaN), y = num(f.y, -OFF_MAX, OFF_MAX, NaN);
             if (isFinite(x) && isFinite(y)) {
-                out.h = e.h;
+                out.h = h;
                 out.x = Math.round(x);
-                out.v = e.v;
+                out.v = v;
                 out.y = Math.round(y);
-                out.s = Math.round(num(e.s, S_MIN, S_MAX, 1) * 1000) / 1000;
+                out.s = Math.round(num(f.s, S_MIN, S_MAX, 1) * 1000) / 1000;
             }
         }
-        if (e.lock === true)
+        if (f.lock === true)
             out.lock = true;
-        if (e.hide === true)
+        if (f.hide === true)
             out.hide = true;
         /* h, x, v, y and s are set together */
         return out.h || out.lock || out.hide ? out : null;
@@ -141,22 +143,24 @@
         var st = { v: 1, active: '', list: [], prefs: { snap: true, grid: 0 } };
         if (!o || typeof o !== 'object' || Array.isArray(o))
             return st;
-        if (Array.isArray(o.list)) {
-            for (var i = 0; i < o.list.length && st.list.length < MAX_LAYOUTS; i++) {
-                var l = o.list[i];
-                if (!l || typeof l !== 'object')
-                    continue;
-                var name = cleanName(l.name);
-                if (!name || findIndex(st.list, name) >= 0)
-                    continue;
-                st.list.push({ name: name, c: cleanComps(l.c) });
-            }
+        /* a plain object: each field is read as unknown and checked */
+        var f = o, prefs = f.prefs;
+        var list = Array.isArray(f.list) ? f.list : [];
+        for (var i = 0; i < list.length && st.list.length < MAX_LAYOUTS; i++) {
+            var l = list[i];
+            if (!l || typeof l !== 'object')
+                continue;
+            var name = cleanName('name' in l ? l.name : undefined);
+            if (!name || findIndex(st.list, name) >= 0)
+                continue;
+            st.list.push({ name: name, c: cleanComps('c' in l ? l.c : undefined) });
         }
-        var a = findIndex(st.list, o.active);
+        var a = findIndex(st.list, f.active);
         st.active = a >= 0 ? st.list[a].name : '';
-        if (o.prefs && typeof o.prefs === 'object') {
-            st.prefs.snap = o.prefs.snap !== false;
-            st.prefs.grid = GRIDS.indexOf(o.prefs.grid) >= 0 ? o.prefs.grid : 0;
+        if (prefs && typeof prefs === 'object') {
+            var grid = 'grid' in prefs ? prefs.grid : undefined;
+            st.prefs.snap = !('snap' in prefs) || prefs.snap !== false;
+            st.prefs.grid = typeof grid === 'number' && GRIDS.indexOf(grid) >= 0 ? grid : 0;
         }
         /* the links to settings profiles of older versions (removed) are dropped */
         return st;
@@ -173,35 +177,32 @@
     /** @param {HeRect} r @param {HeView} view @param {unknown} s @returns {HePlaced} */
     function entryFromRect(r, view, s) {
         /* every field is set below */
-        var cx = r.left + r.width / 2, cy = r.top + r.height / 2, e = /** @type {HePlaced} */ ({});
+        var cx = r.left + r.width / 2, cy = r.top + r.height / 2, h, x, v, y;
         if (cx < view.w / 3) {
-            e.h = 'l';
-            e.x = r.left;
+            h = 'l';
+            x = r.left;
         }
         else if (cx > view.w * 2 / 3) {
-            e.h = 'r';
-            e.x = view.w - r.left - r.width;
+            h = 'r';
+            x = view.w - r.left - r.width;
         }
         else {
-            e.h = 'c';
-            e.x = cx - view.w / 2;
+            h = 'c';
+            x = cx - view.w / 2;
         }
         if (cy < view.h / 3) {
-            e.v = 't';
-            e.y = r.top;
+            v = 't';
+            y = r.top;
         }
         else if (cy > view.h * 2 / 3) {
-            e.v = 'b';
-            e.y = view.h - r.top - r.height;
+            v = 'b';
+            y = view.h - r.top - r.height;
         }
         else {
-            e.v = 'c';
-            e.y = cy - view.h / 2;
+            v = 'c';
+            y = cy - view.h / 2;
         }
-        e.x = Math.round(e.x);
-        e.y = Math.round(e.y);
-        e.s = Math.round(num(s, S_MIN, S_MAX, 1) * 1000) / 1000;
-        return e;
+        return { h: h, x: Math.round(x), v: v, y: Math.round(y), s: Math.round(num(s, S_MIN, S_MAX, 1) * 1000) / 1000 };
     }
     /** @param {string} anchor @param {number} pos @param {number} size @param {number} full */
     function offsetFor(anchor, pos, size, full) {
@@ -225,13 +226,11 @@
         var left = maxL < minL ? minL : Math.min(maxL, Math.max(minL, p.left));
         var top = maxT < minT ? minT : Math.min(maxT, Math.max(minT, p.top));
         /* a copy of e; s, x and y are set below */
-        var out = /** @type {HePlaced} */ ({});
-        for (var k in e)
-            if (own.call(e, k)) /** @type {Record<string, unknown>} */
-                (out)[k] = /** @type {Record<string, unknown>} */ (e)[k];
-        out.s = Math.round(s * 1000) / 1000;
-        out.x = Math.round(offsetFor(e.h, left, w, view.w));
-        out.y = Math.round(offsetFor(e.v, top, h, view.h));
+        var out = Object.assign({}, e, {
+            s: Math.round(s * 1000) / 1000,
+            x: Math.round(offsetFor(e.h, left, w, view.w)),
+            y: Math.round(offsetFor(e.v, top, h, view.h))
+        });
         return out;
     }
     /** @param {HeRect} r @param {HeView} view @param {number} [tol] */
@@ -657,10 +656,13 @@
     api.prefs = function () { return clone(load().prefs); };
     api.setPrefs = function (p) {
         var st = load();
-        if (p && typeof p.snap === 'boolean')
-            st.prefs.snap = p.snap;
-        if (p && GRIDS.indexOf(p.grid) >= 0)
-            st.prefs.grid = p.grid;
+        if (p && (typeof p === 'object' || typeof p === 'function')) {
+            var snap = 'snap' in p ? p.snap : undefined, grid = 'grid' in p ? p.grid : undefined;
+            if (typeof snap === 'boolean')
+                st.prefs.snap = snap;
+            if (typeof grid === 'number' && GRIDS.indexOf(grid) >= 0)
+                st.prefs.grid = grid;
+        }
         return save();
     };
     /* Applies a saved layout by name; '' or null: the normal HUD. For scripts.

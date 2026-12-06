@@ -215,7 +215,7 @@
   "LMexpress/modules/economy/rewards.ts": {"as":6},
   "LMexpress/modules/gamepad-ui.ts": {"as":11},
   "LMexpress/modules/hudeditor-ui.ts": {"as":21},
-  "LMexpress/modules/hudeditor.ts": {"as":50},
+  "LMexpress/modules/hudeditor.ts": {"as":8},
   "LMexpress/modules/hudhelpers.ts": {"as":16},
   "LMexpress/modules/i18n/chat-translation.ts": {"as":6,"nonNull":2},
   "LMexpress/modules/i18n/i18n-bridge.ts": {"as":3},
