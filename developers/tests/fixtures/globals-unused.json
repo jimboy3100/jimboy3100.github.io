@@ -36,6 +36,7 @@
   "_lmSkinMoreObsEl": "public: element of the skin shop more-observer (skin-shop-core.ts), cleared with window._lmSkinMoreObs",
   "_lmThemeColor": "public: theme colour helper exported by the theme-data.ts export loop with the theme page API",
   "_lmUtf8ToBase64": "public: UTF-8 to base64 helper exported by the theme-data.ts export loop with the theme page API",
+  "_refreshFriendsList": "public: friends list refresh of friends.ts (LM.social.refreshFriendsList), exported with the friends list functions for userscripts and the console",
   "_renderFriendsList": "public: friends list renderer of friends.ts, exported next to window._refreshFriendsList for the friends panel",
   "_requestedLeagueTab": "public: requested league tab of profile-sync.ts, set with window.currentLeagueTab for the league panel",
   "_skinPriceCache": "public: skin price cache reset of skin-shop-core.ts; the shop rebuilds it from fresh config",
