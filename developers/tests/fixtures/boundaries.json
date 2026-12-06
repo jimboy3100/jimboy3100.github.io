@@ -142,7 +142,7 @@
     "LMexpress/engine/core/world/aim-controller.js": 3,
     "LMexpress/engine/core/world/cell-labels.js": 1,
     "LMexpress/engine/core/world/own-cell-lifecycle.js": 8,
-    "LMexpress/engine/core/world/packet-dispatcher.js": 14,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 6,
     "LMexpress/engine/core/world/proto-arena.js": 2,
     "LMexpress/engine/core/world/proto-economy.js": 1,
     "LMexpress/engine/core/world/proto-skins.js": 1,

@@ -1006,12 +1006,7 @@
                             var toastMsg = encode();
                             if (toastMsg) {
                                 console.log('%c[ADMIN NOTICE]%c ' + toastMsg, 'color:#fa0;font-weight:bold;', 'color:inherit;');
-                                if (window.toastr) {
-                                    var toastMsgSafe = application.escapeHTML(toastMsg);
-                                    if (toastType === 1) toastr.warning(toastMsgSafe, lmT('game2.adminNotice'));
-                                    else if (toastType === 2) toastr.error(toastMsgSafe, lmT('game2.adminNotice'));
-                                    else toastr.info(toastMsgSafe, lmT('game2.adminNotice'));
-                                }
+                                this._lmUiNotice(toastType === 1 ? 'warning' : toastType === 2 ? 'error' : 'info', application.escapeHTML(toastMsg), lmT('game2.adminNotice'));
                             }
                         }
                     } else {
@@ -1046,11 +1041,7 @@
                             var adminMsg = encode();
                             if (adminMsg) {
                                 console.log('%c[ADMIN RESPONSE]%c ' + adminMsg, 'color:#0f0;font-weight:bold;', 'color:inherit;');
-                                if (window.toastr) {
-                                    var adminMsgSafe = application.escapeHTML(adminMsg);
-                                    if (adminStatus === 0) toastr.success(adminMsgSafe, lmT('game2.adminCommand'));
-                                    else toastr.error(adminMsgSafe, lmT('game2.adminCommand'));
-                                }
+                                this._lmUiNotice(adminStatus === 0 ? 'success' : 'error', application.escapeHTML(adminMsg), lmT('game2.adminCommand'));
                             }
                         }
                     }
@@ -2010,9 +2001,7 @@
                     console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' client outdated');
                     if (this._lmClientOutdated !== (this._connectSeq || 0)) {
                         this._lmClientOutdated = this._connectSeq || 0;
-                        if (this === window.legendmod && !window._lmReplayQuiet && window.toastr) {
-                            toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disc.incompatible'));
-                        }
+                        if (this === window.legendmod && !window._lmReplayQuiet) this._lmUiNotice('error', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disc.incompatible'));
                     }
                     break;
                 case 176:
@@ -2118,7 +2107,7 @@
                         temp += '<br>' + legendmod.battleRoyale.rank[i].place + ". " + application.escapeHTML(String(legendmod.battleRoyale.rank[i].name || ''));
                     }
                     temp += '<br>' + lmT('game2.brYourRank') + ' <b class="main-color">' + legendmod.battleRoyale.playerRank + '</b>';
-                    toastr.info(temp);
+                    this._lmUiNotice('info', temp);
                     if (this === window.legendmod && window._brUpdateSection) window._brUpdateSection();
                     break;
                 case 226: //227
@@ -2288,7 +2277,7 @@
                             for (var gci = 0; gci < gcLen && 2 + gci < data.byteLength; gci++) gcProvider += String.fromCharCode(data.getUint8(2 + gci));
                             console.warn('%c[Garix]%c Captcha requested (provider=' + gcProvider + '), not supported', 'color:#f8a', 'color:inherit');
                             /* The provider string comes from the server: escape it, toastr renders HTML. */
-                            if (window.toastr) toastr.warning(lmT('game2.garixCaptcha', [application.escapeHTML(gcProvider)]));
+                            this._lmUiNotice('warning', lmT('game2.garixCaptcha', [application.escapeHTML(gcProvider)]));
                         }
                         break;
                     }

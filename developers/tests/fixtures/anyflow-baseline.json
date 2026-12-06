@@ -439,7 +439,7 @@
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 13
+   "anyReceiver": 5
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "window": 0,

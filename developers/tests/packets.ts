@@ -15,6 +15,7 @@ const end = src.indexOf('        countPps() {', start);
 if (start < 0 || end < 0) { console.log('handler not found'); process.exit(1); }
 const body = src.slice(start, end).replace(/,\s*$/, '');
 const warns: string[] = [];
+type LmTestToastKind = 'info' | 'error' | 'warning' | 'success';
 
 interface LbRow {
     nick: string;
@@ -165,7 +166,9 @@ interface PacketsContext extends vm.Context {
     LM: PacketHandler | { fbOnline: Array<{ id: number; fbId?: string }> };
     agarCaptcha?: { requestCaptchaV3(k: unknown, cb: (tok: string) => void): void } | undefined;
     lmCounters?: { inc(k: string): void } | undefined;
-    toastr?: { info(t: string): void; error?(t: string): void } | undefined;
+    toastr?: Partial<Record<LmTestToastKind, (t: string, title?: string) => void>> & { info(t: string, title?: string): void } | undefined;
+    _lmHooks?: { emit(name: string, n: { kind: LmTestToastKind; message: string; title?: string }): void } | undefined;
+    _lmReplayQuiet?: boolean | undefined;
     lmT?: ((k: string) => string) | undefined;
     Premadeletter123?: string | undefined;
     legendmod?: PacketHandler | Record<string, unknown> | undefined;
@@ -232,6 +235,12 @@ const wrA = src.indexOf('        _lmWorldReset(scope, why) {'), wrB = src.indexO
 check('the world reset (_lmWorldReset) found', () => wrA > 0 && wrB > wrA);
 const worldReset: unknown = wrA > 0 && wrB > wrA ? vm.runInContext('({' + src.slice(wrA, wrB).replace(/,\s*$/, '') + '})', ctx)._lmWorldReset : null;
 Object.assign(h, { _lmWorldReset: worldReset });
+/* the handler's toasts go out as the uiNotice hook (proto-economy.js _lmUiNotice, ARCH-A7a); the
+ * hook shows them on the toastr stub as core/ui/match-results.js does (nothing while toastr is absent) */
+const unA = src.indexOf('        _lmUiNotice(kind, message, title, options) {'), unB = src.indexOf('        _lmUiDocEvent(name, detail) {', unA);
+check('the uiNotice emitter (_lmUiNotice) found', () => unA > 0 && unB > unA);
+if (unA > 0 && unB > unA) Object.assign(h, { _lmUiNotice: vm.runInContext('({' + src.slice(unA, unB).replace(/,\s*$/, '') + '})', ctx)._lmUiNotice });
+ctx._lmHooks = { emit(name, n) { const show = ctx.toastr && ctx.toastr[n.kind]; if (name === 'uiNotice' && show) show(n.message, n.title); } };
 check('empty packet', () => (h.handleMessage(pkt([])), true));
 /* opcode 87 (captcha v3): the token goes as 88 to the connection that asked; one that returns after a
  * server change or reconnect is dropped and counted (obsoleteAsyncProto) */
@@ -485,6 +494,24 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
     check('128: client outdated recorded on this connection, one toast', () => (h.handleMessage(pkt([128])), h.handleMessage(pkt([128])),
         h._lmClientOutdated === 70 && errs.length === 1 && errs[0].indexOf('game2.disc.incompatible') > 0 && ctx.testobjectsOpcode128 === undefined));
     check('128 on the next connection: shown again', () => (h._connectSeq = 71, h.handleMessage(pkt([128])), h._lmClientOutdated === 71 && errs.length === 2));
+    check('128 while a replay plays quietly: recorded, no toast', () => (ctx._lmReplayQuiet = true, h._connectSeq = 72, h.handleMessage(pkt([128])), delete ctx._lmReplayQuiet,
+        h._lmClientOutdated === 72 && errs.length === 2));
+}
+/* ARCH-A7a: the Expanding Land admin notice (250) and command reply (251) go out as uiNotice: same kind, escaped text, title */
+{
+    const shown: string[] = [], type0 = h.serverType;
+    const tst = ctx.toastr!;
+    for (const k of ['info', 'error', 'warning', 'success'] as const) tst[k] = (t: string, title?: string) => shown.push(k + '|' + t + '|' + title);
+    const msg = (op: number, kind: number, t: string): DataView => pkt([op, kind, ...Buffer.from(t, 'utf8'), 0]);
+    h.serverType = 'expandingland';
+    check('250 EL notice kinds 0/1/2: info, warning, error, escaped, adminNotice title', () => (shown.length = 0,
+        h.handleMessage(msg(250, 0, '<i>a')), h.handleMessage(msg(250, 1, 'b')), h.handleMessage(msg(250, 2, 'c')),
+        shown.join(',') === 'info|&lt;i>a|game2.adminNotice,warning|b|game2.adminNotice,error|c|game2.adminNotice'));
+    check('251 command reply status 0/1: success, error, adminCommand title', () => (shown.length = 0,
+        h.handleMessage(msg(251, 0, 'ok')), h.handleMessage(msg(251, 1, '<b>no')),
+        shown.join(',') === 'success|ok|game2.adminCommand,error|&lt;b>no|game2.adminCommand'));
+    check('250 with an empty text: no notice', () => (shown.length = 0, h.handleMessage(pkt([250, 1, 0])), shown.length === 0));
+    h.serverType = type0;
 }
 /* AP-17: opcode 160 */
 {

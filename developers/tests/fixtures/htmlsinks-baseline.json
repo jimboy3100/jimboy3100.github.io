@@ -22,7 +22,6 @@
   "LMexpress/engine/core/ui/server-browser.ts": 2,
   "LMexpress/engine/core/world/economy-handlers.ts": 3,
   "LMexpress/engine/core/world/leaderboard.ts": 1,
-  "LMexpress/engine/core/world/packet-dispatcher.ts": 1,
   "LMexpress/engine/core/world/profiler.ts": 1,
   "LMexpress/engine/gamepad.ts": 1,
   "LMexpress/engine/master/master-config.ts": 1,
