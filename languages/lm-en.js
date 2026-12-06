@@ -1573,6 +1573,7 @@
 "misc.mobile.mbPending": "P{0} pending",
 "misc.mobile.mbEnableAction": "Enable Multibox",
 "misc.editor.mbSmallTarget": "Multibox touch target is smaller than {0} px",
+"misc.login.fbLoading": "Facebook is still loading. Please try again in a moment.",
 "modules.discovery.title": "Discover features",
 "modules.discovery.intro": "Everything here is optional and off until you turn it on.",
 "modules.discovery.open": "Open",

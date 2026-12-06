@@ -27,6 +27,10 @@
      * once (also when the SDK was in the page before this script: a userscript that started late on
      * agar.io). */
     var fbInitDone = false;
+    /* fbSdkFailed: its script failed (its error event, or _lmFbSdkCheck saw it fail): only then a click says
+     * "blocked", before that "still loading". fbSdkLoaded: its script's load event came. */
+    var fbSdkFailed = false, fbSdkLoaded = false;
+    var FB_SDK_RE = /^https:\/\/connect\.facebook\.net\/[^/]+\/sdk\.js/;
     /** @type {LmGapiAuthView | null} gapi.auth2 GoogleAuth (Google's library, untyped: compatibility boundary); null before setup */
     interface LmGapiAuthView { attachClickHandler(el: HTMLElement, opts: object, ok: () => void, fail: (err: LmGapiError | null | undefined) => void): unknown; currentUser: {listen(fn: (user: LmGapiUser | null | undefined) => void): unknown; get(): unknown}; isSignedIn: {get(): boolean}; signIn(): unknown; signOut(): unknown; }
     var api: LmGapiAuthView | null = null;
@@ -238,12 +242,34 @@
             _lmMT("misc.login.googleLoading", "Google sign-in is still loading. Please try again in a moment."));
     }, true);
     /* the SDK's own script failed: at once (a black-holed host: the 10 s checks of earlyRestore). GIS has
-     * its own onerror (_lmSetupGis); gapi.auth2 (agar.io) is the tag play.html adds */
-    document.addEventListener("error", function (e) {
-        var src = String(/** @type {HTMLScriptElement} */ ((e.target) as HTMLScriptElement).src || "");
-        if (/^https:\/\/connect\.facebook\.net\/[^/]+\/sdk\.js/.test(src)) _lmLoginSdkMissing("facebook");
-        else if (/^https:\/\/apis\.google\.com\/js\/client:platform\.js/.test(src)) _lmGoogleSdkFailed();
-    }, true);
+     * its own onerror (_lmSetupGis); gapi.auth2 (agar.io) is the tag play.html adds; the Facebook SDK's load
+     * is noted for _lmFbSdkCheck */
+    var _lmSdkScriptEvent = function (e: Event) {
+        var t = (e.target) as HTMLScriptElement | null, src = String((t && t.src) || "");
+        if (FB_SDK_RE.test(src)) { if (e.type === "load") fbSdkLoaded = true; else _lmFbSdkFailed(); }
+        else if (e.type !== "load" && /^https:\/\/apis\.google\.com\/js\/client:platform\.js/.test(src)) _lmGoogleSdkFailed();
+    };
+    document.addEventListener("error", _lmSdkScriptEvent, true);
+    document.addEventListener("load", _lmSdkScriptEvent, true);
+    function _lmFbSdkFailed() {
+        if (l) return;
+        fbSdkFailed = true;
+        _lmLoginSdkMissing("facebook");
+    }
+    /* 10 s after the page's scripts ran, on every page: the SDK there without our init runs it (_lmFbLateInit);
+     * its script not in the page, or loaded without window.FB (replaced by a blocker): failed. Still loading (a
+     * slow network) is not "blocked": checked again, up to 1 min (its error event says so at once). */
+    function _lmFbSdkCheck(round: number) {
+        setTimeout(function () {
+            if (l || fbSdkFailed || _lmFbLateInit()) return;
+            var list = typeof document.getElementsByTagName === "function" ? document.getElementsByTagName("script") : [], script = null;
+            for (var i = 0; i < list.length; i++) if (FB_SDK_RE.test(list[i].src || "")) script = list[i];
+            var perf = window.performance;
+            var done = fbSdkLoaded || !!(script && perf && typeof perf.getEntriesByName === "function" && perf.getEntriesByName(script.src).length);
+            if (script && !done && round < 5) _lmFbSdkCheck(round + 1);
+            else _lmFbSdkFailed();
+        }, 10000);
+    }
     var _LM_GIS_CLIENT_ID = "477064688096-0kjji8rrd64i0nla19c460mhhm8e7eh7.apps.googleusercontent.com";
     function _lmUseGis() {
         return /(^|\.)(legendmod\.ml|expanding\.land|jimboy3100\.github\.io)$/i.test(location.hostname || "");
@@ -758,8 +784,9 @@
 		continuelogout();
     };
     self.facebookLogin = function() {
-        /* alert() takes one argument: the console colour codes were shown as "[31m%s[34m%s[0m" */
-        var _lmFbMsg = _lmMT("misc.login.fbBlocked", "Facebook login is blocked in your browser. Please check your extensions (ad/tracker blockers) and try again.");
+        /* before the SDK is ready: "still loading" until its script has been seen to fail (fbSdkFailed) */
+        var _lmFbMsg = fbSdkFailed ? _lmMT("misc.login.fbBlocked", "Facebook login is blocked in your browser. Please check your extensions (ad/tracker blockers) and try again.")
+            : _lmMT("misc.login.fbLoading", "Facebook is still loading. Please try again in a moment.");
         if (window.toastr) toastr.warning(_lmFbMsg); else alert(_lmFbMsg);
     };
 	
@@ -803,7 +830,8 @@
      * flashing "Guest" until the SDK callback fires. */
     (function earlyRestore() {
         self.getStorage();
-        if (options.loginIntent === "1" && options.context) {
+        var restored = options.loginIntent === "1" && !!options.context;
+        if (restored) {
             /* User was logged in last session — restore UI */
             if (options.userInfo && options.userInfo.picture) {
                 $(".agario-profile-picture").attr("src", options.userInfo.picture);
@@ -813,18 +841,18 @@
                 _lmSetProfileName(savedName);
             }
             $("#helloContainer").attr("data-logged-in", "1");
-            /* 10 s after the page's scripts ran (the SDKs load from then on): no Facebook SDK (fbAsyncInit
-             * sets l), no Google library (GIS on our sites, gapi.auth2 on agar.io): the saved login is not
-             * real; a late SDK still logs in and sets "1" again */
-            var sdkCheck = function () {
-                setTimeout(function () {
-                    if (options.context === "facebook" && !l && !_lmFbLateInit()) _lmLoginSdkMissing("facebook");
-                    if (options.context === "google" && !(_lmUseGis() ? (self.google && self.google.accounts && self.google.accounts.id) : api)) _lmLoginSdkMissing("google");
-                }, 10000);
-            };
-            if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sdkCheck);
-            else sdkCheck();
         }
+        /* 10 s after the page's scripts ran (the SDKs load from then on): no Facebook SDK (_lmFbSdkCheck, on
+         * every page), no Google library (GIS on our sites, gapi.auth2 on agar.io): the saved login is not
+         * real; a late SDK still logs in and sets "1" again */
+        var sdkCheck = function () {
+            if (!l) _lmFbSdkCheck(0);
+            if (restored) setTimeout(function () {
+                if (options.context === "google" && !(_lmUseGis() ? (self.google && self.google.accounts && self.google.accounts.id) : api)) _lmLoginSdkMissing("google");
+            }, 10000);
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sdkCheck);
+        else sdkCheck();
     })();
 	
 
