@@ -169,14 +169,12 @@ interface Window {
     LMReplayStudio?: LmProbeReplayStudioApi;
     LMAccessibility?: { sync(): void };
     LM_THEME_SCHEMA?: Record<string, readonly number[]>;
-    VanillaSkinUrlMap?: Record<string, string>;
     BeforeReplay?: unknown;
     loadReplayFromWeb?: unknown;
     RecordedProtocolArenas: string[];
     connectionBots?: { connect: (...args: unknown[]) => void };
     addKeyListeners?: ((...args: unknown[]) => void) | undefined;
     createLegendWebSocket?: ((url: string) => unknown) | undefined;
-    fullSpectator?: boolean;
     mainPlayerDeadMbActive?: boolean;
     temporaryRecordedProtocol?: string | null;
     languagemod?: string | null;
