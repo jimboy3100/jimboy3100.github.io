@@ -34,7 +34,8 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   canvas before the cell pass `_lmFrameFgPrep`, the Canvas2D cell pass `_lmFrameCells`,
   `_lmFrameOverCells` (overlays, HUD helpers, spawn burst, death particles, rings, pings), `_lmFrameDebug`,
   then after the scene the pie `_lmFramePie`, the top overlay pass `_lmFrameTopOverlay` and, in a frame
-  without PixiJS, the overlay on `#canvas` `_lmFrameOverlayOut`. The page layer phases (shake, entrance,
+  without PixiJS, the overlay on `#canvas` `_lmFrameOverlayOut` (with PixiJS it is left pending, `_lmOvPend`,
+  for a present that fails). The page layer phases (shake, entrance,
   layer CSS and the overlay's place, background canvas, overlay preparation, pie, top overlay pass,
   overlay out) are in `render-frame-layers.js`, loaded right after `render-frame.js`; the others in
   `render-frame.js`. A phase takes what an earlier one decided as arguments and returns what a later one
@@ -251,9 +252,15 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   fixed nothing; it put them under those marks). PixiJS shows the whole overlay in the top layer of its
   stage, above all the others (`_lmPixiOverlay`, uploaded only in a frame it is shown: its
   `style.display` 'block'); a frame PixiJS does not draw (not adopted yet, lost, failed) draws it on
-  `#canvas` last (`_lmFrameOverlayOut`). Both take the CSS of the world layers (shake, join entrance); while
-  the death cinematic plays during the entrance its turn and scale are taken back around the map centre
-  (`_lmFrameOverlayCss`: `_lmOvRot`, `_lmOvScale`; the canvas's fade in the first 15% of the entrance stays). Text over 256 raster pixels, and a label the atlas
+  `#canvas` last (`_lmFrameOverlayOut`). So does the frame whose present throws or first finds the context
+  lost: renderFrame left the overlay to PixiJS (`_lmOvPend`), `_lmPixiPresent` draws it on `#canvas`, which
+  that frame shows (POSTR-RETIRE-B2); a normal frame draws it once. Both take the CSS of the world layers
+  (shake, join entrance); while the death cinematic plays during the entrance its turn and scale are
+  taken back around the map centre (`_lmFrameOverlayCss`: `_lmOvRot`, `_lmOvScale`), and it stays opaque in
+  the entrance's fade (the first 15%) as its own layer did: `#canvas` and the PixiJS canvas keep CSS
+  opacity 1 and fade what is under it themselves (`_lmOvFade`: a black sprite with blend 'erase' at
+  alpha 1 - fade first in the top layer, `_lmPixiOverlayFade`; on `#canvas` a destination-out fill before
+  the overlay); the background canvas keeps the entrance's opacity. Text over 256 raster pixels, and a label the atlas
   cannot take (the text pass unavailable, the atlas full), is drawn from a raster of its own (up to
   2048 px, in the atlas quad's box; only text that can be on the canvas; the rasters of the frame stay
   cached) as a picture sprite, not scaled up or dropped (#74 O1/O2); the ghost
@@ -399,7 +406,9 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   under the cells; PixiJS shows it in the stage right above the `#canvas` bridge (`_lmPixiExtras`,
   its element `opacity(0)` meanwhile), so the order is the same. The background picture cannot be a
   layer of the PixiJS canvas: Dying Light's side figures (DOM elements, `utils/dyinglight.js` `mount`) stand
-  between it and the grid, which one canvas cannot keep.
+  between it and the grid, which one canvas cannot keep. `backgroundCanvas` (`#legendmod-render-background`)
+  therefore stays a DOM canvas by decision (POSTR-RETIRE-B; issue 115 keeps Dying Light's background
+  outside PixiJS too); only the overlay canvas left the page.
 - Ordered mode (P7, `render-pixi-cells.js`): a frame `canUseWebGLScene` hands to Canvas2D for the order of what is
   drawn (`alpha`, `cellShadows`, `replay`, the `covered*` marks, `mbShadow`, `merge`, `chatNew`,
   `ownLabel`, `cinematic`) is checked again as an ordered one (`_lmPixiCanScene`, `_lmPxOrd`) and drawn

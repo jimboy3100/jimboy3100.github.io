@@ -924,6 +924,8 @@ interface LmPixiSlotTexture { destroyed?: boolean; destroy(source?: boolean): vo
 interface LmPixiSlotSprite extends LmPixiWorldNode {
     texture: LmPixiSlotTexture; destroyed?: boolean; destroy(): void;
     x: number; y: number; width: number; height: number;
+    /* the entrance's fade under the overlay (_lmPixiOverlayFade) */
+    alpha?: number; blendMode?: string;
 }
 interface LmPixiRasterSlot {
     canvas: HTMLCanvasElement | null; ctx: LmPixiSlotContext | null; src: LmPixiSlotSource | null;
@@ -1278,6 +1280,8 @@ interface LmPixiInitState extends LmPixiState {
     bridge: LmPixiBridgeLive | null; extras?: Map<HTMLCanvasElement, LmPixiBridgeLive> | null;
     /* the overlay (overlayCanvas, off the page) in the top layer (_lmPixiOverlay) */
     overlay?: LmPixiBridgeLive | null;
+    /* under it, the entrance's fade of the layers below while it stays opaque (_lmPixiOverlayFade) */
+    ovFade?: LmPixiBridgeLive | null;
     gl?: (WebGL2RenderingContext & { _lmPxLink?: boolean }) | null;
     w: number; h: number; res: number; err: string;
     lostAt?: number; tickAt?: number; loadTimer?: number; initTimer?: number;
@@ -1814,6 +1818,9 @@ interface DrawRender {
     _lmPixiInkOff(P: LmPixiInitState): void; _lmPixiInkOut(ctx: LmPixiInkContext, a: ArrayLike<unknown>): boolean;
     _lmPixiExtras(P: LmPixiInitState, on: boolean): void;
     _lmPixiOverlay(P: LmPixiInitState): void;
+    _lmPixiOverlayFade(P: LmPixiInitState, L: LmPixiInitContainer): boolean;
+    _lmPixiOverlayFree(P: LmPixiInitState): void;
+    _lmPixiOverlayMissed(shown: boolean): void;
     _lmPixiExtrasList(main: HTMLCanvasElement): HTMLCanvasElement[];
     /* its computed visibility is hidden (such a canvas is not shown in the stage) */
     _lmPixiElHidden(c: HTMLCanvasElement): boolean;
@@ -2416,13 +2423,17 @@ interface DrawRender {
     _lmFrameDebug(sceneOK: boolean): void;
     _lmFramePie(): boolean;
     _lmFrameTopOverlay(pieOnOverlay: boolean): void;
-    _lmFrameOverlayOut(): void;
+    _lmFrameOverlayOut(force?: boolean): void;
     /* the overlay's place over the world layers (_lmFrameOverlayCss): the entrance's turn and scale taken
      * back around (_lmOvX, _lmOvY), CSS pixels, while the death cinematic plays */
     _lmOvRot?: number;
     _lmOvScale?: number;
     _lmOvX?: number;
     _lmOvY?: number;
+    /* the entrance's fade of what is under the overlay while it stays opaque (the death cinematic), 1 when none */
+    _lmOvFade?: number;
+    /* the frame's overlay left to PixiJS: drawn on #canvas by a present that fails (_lmPixiOverlayMissed) */
+    _lmOvPend?: boolean;
     /* a Canvas2D fallback under the cells painted into the PixiJS stand-in layer k (render-frame.js) */
     _lmPxRasterIn(k: number, paint: (ctx: CanvasRenderingContext2D) => void, sc?: LmFxAdapterContext | null): boolean;
     _lmOuterTiming?: boolean;

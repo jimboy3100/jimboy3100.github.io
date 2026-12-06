@@ -1920,30 +1920,93 @@ reset(); SEP.hatter2 = 'Gladiator';
     const outSrc = framePhase('_lmFrameOverlayOut');
     check('overlay out lines found', outSrc.indexOf('x.drawImage(c, 0, 0, W, H);') > 0);
     if (outSrc.indexOf('x.drawImage(c, 0, 0, W, H);') > 0) {
-        const out = new Function(outSrc);
+        const out = new Function('force', outSrc);
         const ops: string[] = [];
         const ov = { width: 200, height: 100, style: { display: 'none' } };
         const x = {
-            canvas: { width: 400, height: 200 }, globalAlpha: 0.5, globalCompositeOperation: 'lighter',
+            canvas: { width: 400, height: 200 }, globalAlpha: 0.5, globalCompositeOperation: 'lighter', fillStyle: '',
             save() { ops.push('save'); }, restore() { ops.push('restore'); },
             setTransform(...a: number[]) { ops.push('set ' + a.join(' ')); }, translate(a: number, b: number) { ops.push('tr ' + a + ' ' + b); },
             rotate(a: number) { ops.push('rot ' + a); }, scale(a: number, b: number) { ops.push('sc ' + a + ' ' + b); },
+            fillRect(...a: number[]) { ops.push('fill ' + x.fillStyle + ' ' + a.join(' ') + ' ' + x.globalAlpha + ' ' + x.globalCompositeOperation); },
             drawImage(c: unknown, ...a: number[]) { ops.push('draw ' + (c === ov) + ' ' + a.join(' ') + ' ' + x.globalAlpha + ' ' + x.globalCompositeOperation); }
         };
         let pixi = false;
-        const D = { overlayCanvas: ov, ctx: x, canvasWidth: 200, _lmOvRot: 0, _lmOvScale: 1, _lmOvX: 50, _lmOvY: 25, _lmPixiActive: () => pixi };
-        const run = (): string => { ops.length = 0; out.call(D); return ops.join(';'); };
+        const D: { overlayCanvas: typeof ov; ctx: typeof x; canvasWidth: number; _lmOvRot: number; _lmOvScale: number; _lmOvX: number; _lmOvY: number; _lmOvFade?: number; _lmOvPend?: boolean; _lmPixiActive: () => boolean } =
+            { overlayCanvas: ov, ctx: x, canvasWidth: 200, _lmOvRot: 0, _lmOvScale: 1, _lmOvX: 50, _lmOvY: 25, _lmPixiActive: () => pixi };
+        const run = (force?: boolean): string => { ops.length = 0; out.call(D, force); return ops.join(';'); };
         const hidden = run();
         ov.style.display = 'block';
         const shown = run();
+        const notPending = D._lmOvPend === false;
         D._lmOvRot = -0.1; D._lmOvScale = 2;
         const back = run();
         pixi = true;
         const withPixi = run();
+        const pending = D._lmOvPend === true;
         check('  hidden: nothing; shown without PixiJS: drawn over #canvas at its pixel size, opaque, source-over; the entrance taken back around the origin in #canvas pixels; PixiJS draws: nothing',
             hidden === '' && shown === 'save;set 1 0 0 1 0 0;draw true 0 0 400 200 1 source-over;restore' &&
             back === 'save;set 1 0 0 1 0 0;tr 100 50;rot -0.1;sc 2 2;tr -100 -50;draw true 0 0 400 200 1 source-over;restore' && withPixi === '',
             [hidden, shown, back, withPixi].join(' | '));
+        /* POSTR-RETIRE-B2: with PixiJS on, the frame's overlay is pending (_lmOvPend); the present that fails
+         * draws it (force) as a frame without PixiJS does */
+        const forced = run(true);
+        const forcedKeeps = D._lmOvPend === true;
+        check('  POSTR-RETIRE-B2: with PixiJS the overlay left pending (none without); forced (a present that failed): drawn on #canvas as without PixiJS',
+            notPending && pending && forcedKeeps && forced === back, [notPending, pending, forcedKeeps, forced].join(' | '));
+        /* POSTR-RETIRE-B2: the death cinematic during the entrance's fade (_lmOvFade): #canvas faded first
+         * (destination-out at 1 - fade over all of it; its CSS opacity stays 1), then the overlay opaque on
+         * it; the fade alone while the overlay is hidden */
+        pixi = false;
+        D._lmOvFade = 0.25;
+        const fadeShown = run();
+        ov.style.display = 'none';
+        const fadeHidden = run();
+        check('  POSTR-RETIRE-B2: in the entrance\'s fade with the death cinematic, #canvas times the fade (destination-out 0.75), then the overlay at alpha 1, source-over; hidden overlay: the fade alone',
+            fadeShown === 'save;set 1 0 0 1 0 0;fill #000 0 0 400 200 0.75 destination-out;tr 100 50;rot -0.1;sc 2 2;tr -100 -50;draw true 0 0 400 200 1 source-over;restore' &&
+            fadeHidden === 'save;set 1 0 0 1 0 0;fill #000 0 0 400 200 0.75 destination-out;restore', [fadeShown, fadeHidden].join(' | '));
+    }
+    /* POSTR-RETIRE-B2: renderFrame's world layer CSS (_lmFrameLayerCss with its _lmFrameOverlayCss) when the
+     * player dies in the first 15% of the join entrance: as at 7b7c60618 (overlay a layer of its own at
+     * opacity 1 over #canvas, the PixiJS canvas and the background at the entrance's opacity), the
+     * background keeps the entrance's opacity, #canvas and the PixiJS canvas (the overlay drawn in them)
+     * stay opaque and fade what is under the overlay themselves (_lmOvFade, the entrance's alpha) */
+    const layerSrc = framePhase('_lmFrameLayerCss');
+    check('layer CSS lines found', layerSrc.indexOf('this._lmFrameOverlayCss(_elEntranceRunning, _elOriginX, _elOriginY);') > 0);
+    if (layerSrc.indexOf('this._lmFrameOverlayCss(_elEntranceRunning, _elOriginX, _elOriginY);') > 0 && cssSrc.indexOf('var _elOverlayBack =') > 0) {
+        const layerCss = new Function('LM', '_shakeCssTransform', '_elEntranceRunning', layerSrc);
+        const ovCss = new Function('_elEntranceRunning', '_elDeathVisual', '_elOriginX', '_elOriginY', cssSrc);
+        let dv: { active: boolean } | null = null;
+        const st = (): { transform: string; transformOrigin: string; opacity: string } => ({ transform: '', transformOrigin: '', opacity: '1' });
+        type LcSt = ReturnType<typeof st>;
+        const L: { backgroundCanvas: { style: LcSt }; canvas: { style: LcSt }; glCanvas: { style: LcSt }; canvasWidth: number; canvasHeight: number; camX: number; camY: number; scale: number;
+            _elEntranceRotation: number; _elEntranceScale: number; _elEntranceAlpha: number; _lmOvFade?: number; _lmOvRot?: number; _lmFrameOverlayCss(e: boolean, x: number, y: number): void } = {
+            backgroundCanvas: { style: st() }, canvas: { style: st() }, glCanvas: { style: st() },
+            canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0, scale: 1, _elEntranceRotation: 0.1, _elEntranceScale: 0.5, _elEntranceAlpha: 1,
+            _lmFrameOverlayCss(e: boolean, x: number, y: number) { ovCss.call(this, e, dv, x, y); } };
+        const LMm = { mapMinX: -7000, mapMaxX: 7000, mapMinY: -7000, mapMaxY: 7000 };
+        const at = (): string => [L.backgroundCanvas.style.opacity, L.canvas.style.opacity, L.glCanvas.style.opacity, L._lmOvFade].join(',');
+        /* 10% into the entrance: alpha (0.1 / 0.15)^2 */
+        const a10 = (0.1 / 0.15) ** 2;
+        L._elEntranceAlpha = a10;
+        layerCss.call(L, LMm, '', true);
+        const alive = at();
+        dv = { active: true };
+        layerCss.call(L, LMm, '', true);
+        const died = at(), diedRot = L._lmOvRot, diedTr = L.glCanvas.style.transform;
+        /* past 15%: alpha 1, nothing to keep */
+        L._elEntranceAlpha = 1;
+        layerCss.call(L, LMm, '', true);
+        const late = at();
+        /* the cinematic over while the entrance still fades: the fade with the world again */
+        dv = null;
+        L._elEntranceAlpha = a10;
+        layerCss.call(L, LMm, '', true);
+        const over = at();
+        const s = String(a10);
+        check('  POSTR-RETIRE-B2: died in the first 15% of the entrance: the background at the entrance\'s opacity, #canvas and the PixiJS canvas opaque, the fade under the overlay (_lmOvFade = the entrance\'s alpha), the overlay\'s turn taken back; alive, past 15% or the cinematic over: as before',
+            alive === [s, s, s, 1].join(',') && died === [s, '1', '1', a10].join(',') && diedRot === -0.1 && /rotate\(0\.100000rad\) scale\(0\.500000\)/.test(diedTr) &&
+            late === '1,1,1,1' && over === alive, [alive, died, diedRot, diedTr, late, over].join(' | '));
     }
 }
 

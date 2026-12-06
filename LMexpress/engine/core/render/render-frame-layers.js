@@ -336,11 +336,19 @@
             var _worldOpacity = String(this
                 ._elEntranceAlpha);
             /*
+             * The overlay is drawn inside #canvas / the PixiJS canvas: while
+             * it stays opaque (the death cinematic in the entrance's fade)
+             * they stay opaque and fade what is under the overlay themselves
+             * (_lmOvFade: _lmPixiOverlayFade, _lmFrameOverlayOut).
+             */
+            this._lmFrameOverlayCss(_elEntranceRunning, _elOriginX, _elOriginY);
+            var _fgOpacity = this._lmOvFade !== undefined && this._lmOvFade < 1 ? '1' : _worldOpacity;
+            /*
              * ============================================================
              * ONE APPLICATION FUNCTION FOR THE COMPLETE WORLD STACK
              * ============================================================
              */
-            var _applyEntranceToWorldLayer = function (layer) {
+            var _applyEntranceToWorldLayer = function (layer, opacity) {
                 if (!layer) {
                     return;
                 }
@@ -371,26 +379,25 @@
                 if (layer
                     .style
                     .opacity !==
-                    _worldOpacity) {
+                    opacity) {
                     layer
                         .style
                         .opacity =
-                        _worldOpacity;
+                        opacity;
                 }
             };
             /*
              * Lowest custom-background layer.
              */
-            _applyEntranceToWorldLayer(this.backgroundCanvas);
+            _applyEntranceToWorldLayer(this.backgroundCanvas, _worldOpacity);
             /*
              * Canvas world fallback / labels / helpers.
              */
-            _applyEntranceToWorldLayer(this.canvas);
+            _applyEntranceToWorldLayer(this.canvas, _fgOpacity);
             /*
              * Main WebGL cell / virus / skin world.
              */
-            _applyEntranceToWorldLayer(this.glCanvas);
-            this._lmFrameOverlayCss(_elEntranceRunning, _elOriginX, _elOriginY);
+            _applyEntranceToWorldLayer(this.glCanvas, _fgOpacity);
         },
         /* The overlay's place of _lmFrameLayerCss: with the world layers during the entrance, its shake
          * alone while the death cinematic plays. */
@@ -408,8 +415,10 @@
              * While the death cinematic is on it, it keeps only the shake: the
              * entrance's turn and scale around the map centre are taken back
              * (_lmOvRot, _lmOvScale around _lmOvX/_lmOvY, CSS pixels; read by
-             * _lmPixiOverlay and _lmFrameOverlayOut). Its fade stays that of
-             * the canvas (the first 15% of the entrance).
+             * _lmPixiOverlay and _lmFrameOverlayOut), and it stays opaque as
+             * its own layer did in the entrance's fade (the first 15%):
+             * _lmOvFade, the fade of what is under it (#canvas and the PixiJS
+             * canvas stay opaque, _lmFrameLayerCss), 1 when none.
              */
             var _elOverlayBack = _elEntranceRunning &&
                 !!(_elDeathVisual && _elDeathVisual.active);
@@ -419,6 +428,8 @@
                 _elOverlayBack ? 1 / this._elEntranceScale : 1;
             this._lmOvX = _elOriginX;
             this._lmOvY = _elOriginY;
+            this._lmOvFade =
+                _elOverlayBack && this._elEntranceAlpha < 1 ? Math.max(0, this._elEntranceAlpha) : 1;
         },
         /* renderFrame's backgroundCanvas phase: the custom background or Dying Light's scene, cleared once after the last. */
         _lmFrameBackground() {
@@ -671,23 +682,30 @@
          * over everything of its stage, in the top layer, while it is shown (style.display 'block': the
          * marks of the cell pass, the teams pie of a GPU frame, the death cinematic): uploaded in each
          * such frame, else not drawn. Its place over the world layers (_lmFrameOverlayCss): the
-         * entrance taken back around the map centre while the death cinematic plays. */
+         * entrance taken back around the map centre while the death cinematic plays; under it the
+         * entrance's fade of the layers below while it stays opaque (_lmPixiOverlayFade). */
         _lmPixiOverlay(P) {
             var c = this.overlayCanvas, L = P.layers && P.layers.top;
             if (!L)
                 return;
-            if (!c || c.style.display !== 'block' || !(c.width > 0 && c.height > 0)) {
+            var on = !!c && c.style.display === 'block' && c.width > 0 && c.height > 0;
+            var fade = this._lmPixiOverlayFade(P, L);
+            if (!on && !fade) {
                 L.visible = false;
                 return;
             }
             var B = P.overlay;
-            if (!B || B.canvas !== c) {
-                if (B)
-                    this._lmPixiBridgeFree(B);
-                B = P.overlay = this._lmPixiBridge(c);
-                L.addChild(B.sprite);
+            if (on && c) {
+                if (!B || B.canvas !== c) {
+                    if (B)
+                        this._lmPixiBridgeFree(B);
+                    B = P.overlay = this._lmPixiBridge(c);
+                    L.addChild(B.sprite);
+                }
+                this._lmPixiBridgeSync(B);
             }
-            this._lmPixiBridgeSync(B);
+            if (B)
+                B.sprite.visible = on;
             var r = this._lmOvRot || 0, s = this._lmOvScale || 1;
             if (r || s !== 1 || L.rotation || L.scale.x !== 1) {
                 var back = !!(r || s !== 1), ox = back ? this._lmOvX || 0 : 0, oy = back ? this._lmOvY || 0 : 0;
@@ -698,19 +716,90 @@
             }
             L.visible = true;
         },
+        /* _lmPixiOverlay: while the overlay stays opaque in the entrance's fade (_lmOvFade < 1, the
+         * PixiJS canvas opaque: _lmFrameLayerCss), the layers under it are faded in the stage as its
+         * CSS opacity did: a black sprite under the overlay, blend 'erase' at alpha 1 - fade (what is
+         * drawn there times the fade), over the whole canvas wherever the top layer's place puts it.
+         * Returns whether it is drawn. */
+        _lmPixiOverlayFade(P, L) {
+            var f = this._lmOvFade === undefined ? 1 : this._lmOvFade, F = P.ovFade;
+            if (!(f < 1)) {
+                if (F)
+                    F.sprite.visible = false;
+                return false;
+            }
+            if (!F) {
+                var k = document.createElement('canvas');
+                k.width = k.height = 1;
+                var kx = k.getContext('2d');
+                if (kx) {
+                    kx.fillStyle = '#000';
+                    kx.fillRect(0, 0, 1, 1);
+                }
+                F = P.ovFade = this._lmPixiBridge(k);
+                F.sprite.blendMode = 'erase';
+                L.addChild(F.sprite);
+                L.setChildIndex(F.sprite, 0);
+            }
+            /* a square around the top layer's pivot that covers the canvas once turned and scaled */
+            var sp = F.sprite, W = this.canvasWidth || 1, H = this.canvasHeight || 1, ox = this._lmOvX || 0, oy = this._lmOvY || 0;
+            var d = Math.max(Math.hypot(ox, oy), Math.hypot(W - ox, oy), Math.hypot(ox, H - oy), Math.hypot(W - ox, H - oy)) / (this._lmOvScale || 1) + 1;
+            sp.x = ox - d;
+            sp.y = oy - d;
+            sp.width = sp.height = 2 * d;
+            sp.alpha = 1 - Math.max(0, f);
+            sp.visible = true;
+            return true;
+        },
+        /* _lmPixiDrop: the overlay's sprites let go (the overlay, the entrance's fade under it) */
+        _lmPixiOverlayFree(P) {
+            this._lmPixiBridgeFree(P.overlay);
+            this._lmPixiBridgeFree(P.ovFade);
+            P.overlay = P.ovFade = null;
+        },
+        /* _lmPixiPresent, once it knows whether PixiJS shows the frame (shown): the overlay renderFrame left
+         * to PixiJS (_lmOvPend) is drawn on #canvas when not (a present that threw or found the context
+         * lost: #canvas shows that frame), as in a frame without PixiJS (_lmFrameOverlayOut) */
+        _lmPixiOverlayMissed(shown) {
+            var pend = !!this._lmOvPend;
+            this._lmOvPend = false;
+            if (shown || !pend)
+                return;
+            try {
+                this._lmFrameOverlayOut(true);
+            }
+            catch (e) { }
+        },
         /* renderFrame's last phase: the overlay is off the page (render-scene-gate.js). PixiJS shows it in
          * the top layer of its stage (_lmPixiOverlay); a frame PixiJS does not draw (not adopted yet,
-         * lost, failed) draws it on #canvas last, while it is shown, in its place (_lmFrameOverlayCss). */
-        _lmFrameOverlayOut() {
-            var c = this.overlayCanvas, x = this.ctx;
-            if (!c || c.style.display !== 'block' || !(c.width > 0 && c.height > 0) || !x)
+         * lost, failed) draws it on #canvas last, while it is shown, in its place (_lmFrameOverlayCss),
+         * after the entrance's fade of #canvas while the overlay stays opaque (_lmOvFade). With PixiJS
+         * on, the frame's overlay is pending (_lmOvPend): a present that fails or finds the context lost
+         * draws it here then (force, _lmPixiOverlayMissed), so that frame shows it too. */
+        _lmFrameOverlayOut(force) {
+            if (!force)
+                this._lmOvPend = false;
+            var c = this.overlayCanvas, x = this.ctx, f = this._lmOvFade === undefined ? 1 : this._lmOvFade;
+            var on = !!c && c.style.display === 'block' && c.width > 0 && c.height > 0, fade = f < 1;
+            if (!x || !(on || fade))
                 return;
-            if (typeof this._lmPixiActive === 'function' && this._lmPixiActive())
+            if (!force && typeof this._lmPixiActive === 'function' && this._lmPixiActive()) {
+                this._lmOvPend = true;
                 return;
+            }
             var W = x.canvas.width, H = x.canvas.height, r = this._lmOvRot || 0, s = this._lmOvScale || 1;
             x.save();
             try {
                 x.setTransform(1, 0, 0, 1, 0, 0);
+                if (fade) {
+                    /* what is drawn on #canvas times the fade (its CSS opacity stays 1) */
+                    x.globalAlpha = 1 - Math.max(0, f);
+                    x.globalCompositeOperation = 'destination-out';
+                    x.fillStyle = '#000';
+                    x.fillRect(0, 0, W, H);
+                }
+                if (!on || !c)
+                    return;
                 if (r || s !== 1) {
                     /* the origin in #canvas's pixels */
                     var k = W / (this.canvasWidth || W), ox = (this._lmOvX || 0) * k, oy = (this._lmOvY || 0) * k;

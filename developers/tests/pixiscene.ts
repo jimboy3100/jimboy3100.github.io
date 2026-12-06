@@ -2144,7 +2144,9 @@ check('renderFrame: the callers of #canvas under the cells and over the cells (P
     check('POSTR-RETIRE-B: the top layer is the last of the stage; _lmPixiPresent shows the overlay there after the #canvas overlays, _lmPixiDrop frees it; renderFrame draws it on #canvas last without PixiJS',
         /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over', 'top'\]/.test(pinit) &&
         /\/\*[^\n]*the overlay on top \*\/\s+this\._lmPixiExtras\(P, true\);\s+if \(typeof this\._lmPixiOverlay === 'function'\)\s+this\._lmPixiOverlay\(P\);/.test(pinit) &&
-        /this\._lmPixiBridgeFree\(P\.overlay\);\s+P\.bridge = P\.overlay = null;/.test(pinit) &&
+        /this\._lmPixiBridgeFree\(P\.bridge\);\s+if \(typeof this\._lmPixiOverlayFree === 'function'\)\s+this\._lmPixiOverlayFree\(P\);\s+P\.bridge = null;/.test(pinit) &&
+        /_lmPixiOverlayFree\(P\) \{\s+this\._lmPixiBridgeFree\(P\.overlay\);\s+this\._lmPixiBridgeFree\(P\.ovFade\);\s+P\.overlay = P\.ovFade = null;/.test(frameSrc) &&
+        /if \(typeof this\._lmPixiOverlayMissed === 'function'\)\s+this\._lmPixiOverlayMissed\(on\);\s+if \(failed && this\._lmPixi === P/.test(pinit) &&
         /this\._lmFrameTopOverlay\(this\._lmFramePie\(\)\);\s+this\._lmFrameOverlayOut\(\);/.test(frameSrc));
     interface OvPt { x: number; y: number; set(x: number, y: number): void }
     const pt = (): OvPt => { const p: OvPt = { x: 0, y: 0, set(x: number, y: number) { p.x = x; p.y = y; } }; return p; };
@@ -2161,8 +2163,8 @@ check('renderFrame: the callers of #canvas under the cells and over the cells (P
         _lmPixiBridgeSync() { syncs++; },
         _lmPixiBridgeFree() { }
     };
-    /* the real method over the stand-in */
-    const ovM: object = vm.runInNewContext('({' + method(frameSrc, '_lmPixiOverlay') + '})');
+    /* the real methods over the stand-in */
+    const ovM: object = vm.runInNewContext('({' + method(frameSrc, '_lmPixiOverlay') + ',' + method(frameSrc, '_lmPixiOverlayFade') + '})');
     Object.assign(D, ovM);
     const P = { layers: { top } };
     const at = (): string => [top.visible, made, syncs, top.kids.length, +top.rotation.toFixed(3), +top.scale.x.toFixed(3), top.pivot.x, top.pivot.y, top.position.x, top.position.y].join(',');
@@ -2180,6 +2182,61 @@ check('renderFrame: the callers of #canvas under the cells and over the cells (P
     check('POSTR-RETIRE-B: _lmPixiOverlay: hidden overlay not drawn (no upload); shown: one sprite made once and uploaded each frame; the entrance taken back around the map centre while the death cinematic plays, then the layer in place again',
         seen.join(' | ') === 'false,0,0,0,0,1,0,0,0,0 | true,1,1,1,0,1,0,0,0,0 | true,1,2,1,0,1,0,0,0,0 | true,1,3,1,-0.1,1.25,300,200,300,200 | true,1,4,1,0,1,0,0,0,0 | false,1,4,1,0,1,0,0,0,0',
         seen.join(' | '));
+}
+/* POSTR-RETIRE-B2: the death cinematic during the first 15% of the join entrance stays opaque (as its
+ * own layer at 7b7c60618): the PixiJS canvas stays opaque and the layers under the top layer are faded
+ * in the stage, a black 'erase' sprite at alpha 1 - fade under the overlay, over the whole canvas */
+{
+    interface FdPt { x: number; y: number; set(x: number, y: number): void }
+    const pt = (): FdPt => { const p: FdPt = { x: 0, y: 0, set(x: number, y: number) { p.x = x; p.y = y; } }; return p; };
+    type FdSprite = { n: number; visible: boolean; blendMode: string; alpha: number; x: number; y: number; width: number; height: number };
+    const sprite = (n: number): FdSprite => ({ n, visible: false, blendMode: 'normal', alpha: 1, x: 0, y: 0, width: 0, height: 0 });
+    const kids: FdSprite[] = [];
+    const top = { visible: false, rotation: 0, scale: pt(), pivot: pt(), position: pt(), kids,
+        addChild(s: FdSprite) { kids.push(s); }, setChildIndex(s: FdSprite, i: number) { kids.splice(kids.indexOf(s), 1); kids.splice(i, 0, s); } };
+    top.scale.set(1, 1);
+    const cv = { width: 800, height: 600, style: { display: 'block' } };
+    let made = 0;
+    const fills: string[] = [];
+    type FdD = { overlayCanvas: typeof cv; canvasWidth: number; canvasHeight: number; _lmOvRot?: number; _lmOvScale?: number; _lmOvX?: number; _lmOvY?: number; _lmOvFade?: number;
+        _lmPixiOverlay(P: unknown): void; _lmPixiBridge(c: unknown): { canvas: unknown; sprite: FdSprite }; _lmPixiBridgeSync(): void; _lmPixiBridgeFree(): void };
+    const D: FdD = {
+        overlayCanvas: cv, canvasWidth: 800, canvasHeight: 600, _lmPixiOverlay() { },
+        _lmPixiBridge(c: unknown) { made++; return { canvas: c, sprite: sprite(made) }; },
+        _lmPixiBridgeSync() { },
+        _lmPixiBridgeFree() { }
+    };
+    const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => ({ set fillStyle(v: string) { fills.push(v); }, fillRect(...a: number[]) { fills.push(a.join(' ')); } }) }) };
+    Object.assign(D, vm.runInNewContext('({' + method(frameSrc, '_lmPixiOverlay') + ',' + method(frameSrc, '_lmPixiOverlayFade') + '})', { document: doc }));
+    const P: { layers: { top: typeof top }; ovFade?: { sprite: FdSprite } } = { layers: { top } };
+    /* the entrance at 10% (fade 0.444), turned 0.12 rad and scaled 0.6 around (300, 200); the death cinematic on */
+    const fade = (0.1 / 0.15) ** 2, rot = 0.12, sc = 0.6, Ox = 300, Oy = 200;
+    D._lmOvFade = fade; D._lmOvRot = -rot; D._lmOvScale = 1 / sc; D._lmOvX = Ox; D._lmOvY = Oy;
+    D._lmPixiOverlay(P);
+    const F = P.ovFade ? P.ovFade.sprite : sprite(0);
+    /* every canvas corner, through the inverse of the top layer's place (pivot = position = O), falls in the sprite */
+    const covers = !!P.ovFade && [[0, 0], [800, 0], [0, 600], [800, 600]].every(([px, py]) => {
+        const s = top.scale.x, r = top.rotation, qx = (px - Ox) / s, qy = (py - Oy) / s;
+        const lx = Ox + Math.cos(-r) * qx - Math.sin(-r) * qy, ly = Oy + Math.sin(-r) * qx + Math.cos(-r) * qy;
+        return lx >= F.x && ly >= F.y && lx <= F.x + F.width && ly <= F.y + F.height;
+    });
+    const on = !!P.ovFade && F.visible === true && F.blendMode === 'erase' && Math.abs(F.alpha - (1 - fade)) < 1e-12 && kids.length === 2 && kids[0] === F && kids[1].n === 2 &&
+        kids[1].visible === true && top.visible && Math.abs(top.rotation + rot) < 1e-12 && fills.join(';') === '#000;0 0 1 1';
+    D._lmPixiOverlay(P);
+    const once = made === 2 && kids.length === 2;
+    /* the overlay hidden (between the cinematic's frames): the fade still drawn, the overlay sprite not */
+    cv.style.display = 'none';
+    D._lmPixiOverlay(P);
+    const fadeOnly = top.visible && F.visible === true && kids[1].visible === false;
+    /* the entrance's fade over (or no cinematic): no fade sprite; a hidden overlay hides the layer */
+    D._lmOvFade = 1;
+    D._lmPixiOverlay(P);
+    const off = !top.visible && F.visible === false;
+    cv.style.display = 'block';
+    D._lmPixiOverlay(P);
+    const back = top.visible && F.visible === false && kids[1].visible === true;
+    check('POSTR-RETIRE-B2: _lmPixiOverlayFade: during the entrance\'s fade with the death cinematic, one black 1x1 sprite (made once) with blend erase at alpha 1 - fade, first in the top layer (under the overlay), covering every canvas corner through the layer\'s place; the overlay hidden: the fade alone; fade over: hidden',
+        on && covers && once && fadeOnly && off && back, JSON.stringify({ on, covers, once, fadeOnly, off, back, F, fills }));
 }
 /* PX-3: the background picture is never moved into the PixiJS canvas (it would cover Dying Light's side
  * figures above backgroundCanvas and the overlays at #canvas's place, Practice and Replay Studio) */
@@ -4348,6 +4405,77 @@ b = adopted();
     check('PX-PRESENT-LOSS: _lmPixiPresent discards prepared GPU/cell ownership on known loss, mid-present loss, and throw while preserving Canvas fallback',
         knownLossOk && canvasFallbackOk && midLossOk && throwOk,
         JSON.stringify({ knownLossOk, canvasFallbackOk, midLossOk, throwOk }));
+}
+
+/* POSTR-RETIRE-B2: renderFrame's last phase (_lmFrameOverlayOut) leaves the overlay to PixiJS while it is
+ * active; a present that throws, or finds the context lost (before or during the render), shows #canvas
+ * for that frame and draws the overlay on it there. Exactly once per frame: a normal frame only in the
+ * top layer, a frame without PixiJS only on #canvas (not again by the present) */
+{
+    const bo = adopted(), Do = bo.D, P = Do._lmPixi, Pr = P && P.renderer;
+    if (!P || !Pr) throw new Error('POSTR-RETIRE-B2: PixiJS not adopted');
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
+        ['_lmPixiOverlay', '_lmPixiOverlayFade', '_lmPixiOverlayMissed'].map((n) => method(frameSrc, n)).join(',\n') + ',\n' +
+        /* (the last method of render-frame-layers.js: it ends without a comma) */
+        frameSrc.slice(frameSrc.indexOf('        _lmFrameOverlayOut(') + 8, frameSrc.indexOf('\n        }\n', frameSrc.indexOf('        _lmFrameOverlayOut(')) + 10) + '});', bo.pg.ctx);
+    let lostFlag = false, fails = 0, render: () => void = () => {};
+    P.gl = { isContextLost: () => lostFlag };
+    P.bridge = { sprite: { visible: false } };
+    Pr.render = () => render();
+    Do._lmPixiExtras = () => {};
+    Do._lmPxSettle = () => {};
+    Do._lmPixiOwnRetire = () => {};
+    const origFail = Do._lmPixiFail;
+    Do._lmPixiFail = function (e: unknown) { fails++; return origFail.call(this, e); };
+    interface OtPt { set(x: number, y: number): void; x: number }
+    const pt = (): OtPt => { const p: OtPt = { x: 1, set(x: number) { p.x = x; } }; return p; };
+    const topKids: unknown[] = [];
+    const top = { visible: false, rotation: 0, scale: pt(), pivot: pt(), position: pt(), children: topKids,
+        addChild(s: unknown) { topKids.push(s); }, setChildIndex() { } };
+    P.layers = { top };
+    /* the overlay (shown: the death cinematic) and #canvas's context */
+    const ov = el('canvas');
+    ov.width = 800; ov.height = 600; ov.style.display = 'block';
+    let onCanvas = 0, inTop = 0;
+    const x = { canvas: { width: 800, height: 600 }, globalAlpha: 1, globalCompositeOperation: 'source-over', fillStyle: '',
+        save() { }, restore() { }, setTransform() { }, translate() { }, rotate() { }, scale() { }, fillRect() { },
+        drawImage(c: unknown) { if (c === ov) onCanvas++; } };
+    Object.assign(Do, { overlayCanvas: ov, ctx: x, canvasWidth: 800, canvasHeight: 600, _lmOvRot: 0, _lmOvScale: 1, _lmOvFade: 1 });
+    Do._lmPixiBridge = (c: unknown) => ({ canvas: c, sprite: { visible: false } });
+    Do._lmPixiBridgeSync = (...a: unknown[]) => { const B = a[0]; if (typeof B === 'object' && B !== null && 'canvas' in B && B.canvas === ov) inTop++; };
+    /* one frame as render() runs it: renderFrame (its last phase), then the present */
+    const frame = (): string => {
+        onCanvas = inTop = 0;
+        const out = Do._lmFrameOverlayOut;
+        if (typeof out === 'function') out.call(Do);
+        const res = Do._lmPixiPresent();
+        return [onCanvas, inTop, res, (bo.pg.main.style.filter || 'none')].join(',');
+    };
+    const seen: Record<string, string> = {};
+    seen.normal = frame();
+    /* the context found lost when the present starts (renderFrame still saw PixiJS active) */
+    render = () => {};
+    const lostOnce = (): string => { lostFlag = true; return frame(); };
+    seen.lostAtStart = lostOnce();
+    P.lost = false; lostFlag = false;
+    seen.normal2 = frame();
+    /* lost during the render */
+    render = () => { lostFlag = true; };
+    seen.lostDuring = frame();
+    P.lost = false; lostFlag = false; render = () => {};
+    seen.normal3 = frame();
+    /* the presentation throws: PixiJS let go after that frame */
+    render = () => { throw new Error('present submit boom'); };
+    seen.thrown = frame();
+    const dropped = Do._lmPixi === null && fails === 1;
+    /* the next frame without PixiJS: drawn once on #canvas by renderFrame */
+    seen.noPixi = frame();
+    check('POSTR-RETIRE-B2: the overlay of a frame whose present throws or finds the context lost (at its start or during the render) is drawn on #canvas in that frame (#canvas shown); a normal frame draws it once, in the top layer only; a frame without PixiJS once, on #canvas only',
+        seen.normal === '0,1,true,opacity(0)' && seen.normal2 === seen.normal && seen.normal3 === seen.normal &&
+        seen.lostAtStart.startsWith('1,0,') && seen.lostAtStart.endsWith(',none') &&
+        seen.lostDuring.startsWith('1,1,false') && seen.lostDuring.endsWith(',none') &&
+        seen.thrown.startsWith('1,1,false') && seen.thrown.endsWith(',none') && dropped &&
+        seen.noPixi === '1,0,true,none' && !Do._lmOvPend, JSON.stringify({ seen, dropped, fails }));
 }
 
 /* PX-LABEL-ATOMIC (C97/C98/C99): thrown or required-null labels abort Pixi text pass while preserving legacy best effort and mass budget deferrals */

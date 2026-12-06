@@ -678,8 +678,8 @@
                 P.extras = null;
             }
             this._lmPixiBridgeFree(P.bridge);
-            this._lmPixiBridgeFree(P.overlay);
-            P.bridge = P.overlay = null;
+            if (typeof this._lmPixiOverlayFree === 'function') this._lmPixiOverlayFree(P);
+            P.bridge = null;
             if (P.slots) {
                 for (var si = 0; si < P.slots.length; si++) this._lmPixiSlotFree!(P.slots[si]);
                 P.slots = null;
@@ -1441,9 +1441,8 @@
             if (P.bigTex) this._lmPixiBigTexSweep(P);
             P.ringPx = 0;
         },
-        /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge. Non-loss
-         * submission failures fall back immediately to the WebGL/Canvas renderer (_lmPixiFail); context
-         * loss preserves the 5 s active-frame restore timeout in _lmPixiTick */
+        /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge; a failure
+         * other than a loss goes to _lmPixiFail at once, a loss keeps _lmPixiTick's 5 s restore wait */
         _lmPixiPresent() {
             var P = this._lmPixi as LmPixiInitState | null | undefined;
             if (!P) return true;
@@ -1554,6 +1553,7 @@
                 }
             }
             if (!on && this._lmPixi === P) this._lmPixiExtras(P, false);
+            if (typeof this._lmPixiOverlayMissed === 'function') this._lmPixiOverlayMissed(on);
             if (failed && this._lmPixi === P && !this._lmPixiPollLost(P)) this._lmPixiFail(failure);
             return !failed && !discarded;
         },
