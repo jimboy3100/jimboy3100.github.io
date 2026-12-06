@@ -27,6 +27,7 @@ const path = require("path");
 const vm = require("node:vm");
 const generatedPlan = require("./lib/generated-plan");
 const inlineOwner = require("./lib/inline-owner");
+const GATE_KEYS = ['moduleBoundaries', 'publicApi', 'lifecycle', 'performance'];
 function assertMirrorRegistryContracts(api) {
     const pairs = [{ from: 'a.js', to: 'copy/a.js' }, { from: 'b.js', to: 'copy/b.js' }];
     const valid = { id: 'compatibility-mirrors', inputs: ['b.js', 'a.js'], outputs: ['copy/a.js', 'copy/b.js'] };
@@ -242,6 +243,80 @@ function assertCoverageContracts(coverageApi) {
     assert.throws(() => coverageApi.repoPath('../escape.js'));
     assert.throws(() => coverageApi.repoPath('C:\\outside.js'));
     assert.throws(() => coverageApi.parseReviews({ reviews: [{ kind: 'unknown' }] }));
+    assertGateContracts(coverageApi);
+}
+/* ENG-COV: the per-file gates of the registered sources (moduleBoundaries, publicApi, lifecycle, performance) */
+function assertGateContracts(api) {
+    const row = (p, kind = 'registered-ts') => ({ path: p, kind, owner: null, source: p, explicitTypecheckRoot: true,
+        typecheckProjects: ['native-typescript-classic'], review: null });
+    const rows = [row('LMexpress/demo.ts'), row('LMexpress/hot.ts'), row('LMexpress/pool/p.ts'), row('developers/tests/probes/x.ts'),
+        row('LMexpress/demo.js', 'registered-generated-js')];
+    const scene = 'developers/tests/lib/bench-scene.ts';
+    const texts = new Map([
+        ['LMexpress/hot.ts', 'function hotFn() {}\nLM.handleMessage = function () {};\n'],
+        ['developers/bench/b.ts', 'hotFn();\n'],
+        [scene, "var STAGES = ['packets', 'render'];\nvar WRAPS: X = [\n    ['legendmod', 'handleMessage', 'packets'], ['drawRender', 'renderFrame', 'render']\n];\n"]
+    ]);
+    const perf = (files, owners = ['LMexpress/hot*.ts']) => api.parsePerformance({ performance: { owners, files } });
+    const hot = { path: 'LMexpress/hot.ts', evidence: [{ path: 'developers/bench/b.ts', names: ['hotFn'], what: 'bench' },
+            { path: scene, stage: 'packets', what: 'stage' }] };
+    const inputs = (over = {}) => ({
+        boundaries: { pool: ['LMexpress/pool/'], rules: [{ id: 'r1', debt: { 'LMexpress/demo.js': 2, 'LMexpress/pool/': 3 } }, { id: 'r2' }] },
+        globalsScanned: new Set(['LMexpress/demo.js', 'LMexpress/hot.js', 'LMexpress/pool/p.js']),
+        globalsCreated: new Map([['LMexpress/demo.js', new Set(['PubA', 'local'])], ['LMexpress/hot.js', new Set(['PubB'])]]),
+        publicGlobals: new Set(['PubA', 'PubB']),
+        addonGlobals: new Map(),
+        declared: () => new Map([['PubA', false], ['PubB', true]]),
+        documented: () => false,
+        lifecycleScanned: new Set(['LMexpress/demo.ts', 'LMexpress/hot.ts']),
+        lifecycleBaseline: { 'LMexpress/demo.ts': { listener: 1, interval: 0 } },
+        performance: perf([hot]),
+        benchStages: api.parseBenchStages(texts.get(scene) || ''),
+        exists: (p) => texts.has(p),
+        text: (p) => texts.get(p) || '',
+        ...over
+    });
+    const good = api.fileGates(rows, inputs());
+    assert.deepEqual(good.errors, []);
+    const g = (p) => { const x = good.gates.get(p); assert(x, 'gates of ' + p); return x; };
+    assert.equal(good.gates.size, 4, 'only registered sources have gates');
+    assert.deepEqual([g('LMexpress/demo.ts').moduleBoundaries.status, g('LMexpress/demo.ts').moduleBoundaries.count], ['debt', 2]);
+    assert.deepEqual([g('LMexpress/pool/p.ts').moduleBoundaries.status, g('LMexpress/pool/p.ts').moduleBoundaries.count], ['debt', 3], 'a pooled folder file carries the pool debt');
+    assert.equal(g('LMexpress/hot.ts').moduleBoundaries.status, 'pass');
+    assert.deepEqual([g('LMexpress/demo.ts').publicApi.status, g('LMexpress/demo.ts').publicApi.count], ['debt', 1], 'PubA is declared but documented nowhere');
+    assert.equal(g('LMexpress/hot.ts').publicApi.status, 'pass', 'a commented declaration documents PubB');
+    assert.deepEqual([g('LMexpress/demo.ts').lifecycle.status, g('LMexpress/demo.ts').lifecycle.count], ['debt', 1]);
+    assert.equal(g('LMexpress/hot.ts').lifecycle.status, 'pass');
+    assert.equal(g('LMexpress/hot.ts').performance.status, 'pass');
+    assert.equal(g('LMexpress/demo.ts').performance.status, 'n/a');
+    for (const p of ['developers/tests/probes/x.ts', 'LMexpress/pool/p.ts'])
+        for (const k of GATE_KEYS) {
+            const gate = g(p)[k];
+            if (gate.status === 'n/a')
+                assert(gate.reason && gate.reason.trim(), p + ' ' + k + ' n/a has a reason');
+        }
+    const withGates = rows.map(r => ({ ...r, gates: good.gates.get(r.path) }));
+    assert.deepEqual(api.validateGates(withGates), []);
+    assert(api.validateGates(rows).length === 16, 'a registered source without gates fails');
+    const bare = { status: 'n/a' };
+    const noReason = withGates.map(r => r.path === 'LMexpress/demo.ts' && r.gates ? { ...r, gates: { ...r.gates, performance: bare } } : r);
+    assert(api.validateGates(noReason).some(e => e.includes('n/a without a reason')));
+    const fails = (over, re) => {
+        const r = api.fileGates(rows, inputs(over));
+        assert(r.errors.some(e => re.test(e)), re + ' in ' + JSON.stringify(r.errors));
+    };
+    fails({ exists: (p) => p !== 'developers/bench/b.ts' && texts.has(p) }, /Missing performance evidence: developers\/bench\/b\.ts/);
+    fails({ performance: perf([{ ...hot, evidence: [{ path: scene, stage: 'nope', what: 'x' }] }]) }, /unknown bench\.js stage/);
+    fails({ performance: perf([{ ...hot, evidence: [{ path: scene, stage: 'render', what: 'x' }] }]) }, /methods bench\.js times as render/);
+    fails({ performance: perf([{ ...hot, evidence: [{ path: 'developers/bench/b.ts', names: ['goneFn'], what: 'x' }] }]) }, /goneFn is not in/);
+    fails({ performance: perf([{ path: 'LMexpress/hot.ts', evidence: [] }]) }, /names no evidence and no reason/);
+    fails({ performance: perf([]) }, /Hot-path owner file has no performance entry: LMexpress\/hot\.ts/);
+    fails({ performance: perf([hot, hot]) }, /listed twice/);
+    const owed = api.fileGates(rows, inputs({ performance: perf([{ path: 'LMexpress/hot.ts', evidence: [], reason: 'no bench yet' }]) }));
+    assert.deepEqual(owed.errors, []);
+    assert.deepEqual([owed.gates.get('LMexpress/hot.ts')?.performance.status, owed.gates.get('LMexpress/hot.ts')?.performance.count], ['debt', 1]);
+    assert.equal(api.parseBenchStages('no stages here'), null);
+    assert.throws(() => api.parsePerformance({ performance: { owners: [], files: [{ path: 'a.ts', evidence: [{ path: 'b.ts' }] }] } }));
 }
 const { inventory, globMatcher, changedFiles } = require('../audit/inventory');
 const { planGeneratedChecks, commandKey } = generatedPlan;

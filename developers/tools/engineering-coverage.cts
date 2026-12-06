@@ -34,6 +34,8 @@ interface Row {
     explicitTypecheckRoot: boolean;
     typecheckProjects: string[];
     review: Review | null;
+    /* registered classic sources only: the per-file gates (fileGates) */
+    gates?: FileGates;
 }
 interface Ownership {
     kind: Kind;
@@ -627,6 +629,397 @@ function coverage(
     };
 }
 
+/* ---- Per-file gates of the registered classic sources (--json: files[].gates) ----
+ * moduleBoundaries  boundaries.js debt of the file's output (developers/tests/fixtures/boundaries.json; a file
+ *                   of a pooled folder carries the pool's debt too, since boundaries.js counts it together);
+ * publicApi         the public globals (developers/tests/fixtures/public-api.json public / addonGlobals) the
+ *                   output creates (globals.js collect), each declared in the d.ts files its compile project
+ *                   reads (interface Window member, declare var / function / class) and documented (a comment on
+ *                   that declaration, a "docs" user in public-api.json, a reason in globals-allowlist.json "allow", or
+ *                   named by the README.md of the file's folder or a parent folder);
+ * lifecycle         lifecycle.js baseline counts (developers/tests/fixtures/lifecycle-baseline.json);
+ * performance       hot-path owner files (ledger "performance": owners globs, files) name their bench or test
+ *                   evidence (an owner with none yet is debt with its reason); a missing evidence file, an unknown
+ *                   bench.js stage, an evidence name no longer in the file or in the evidence, or an owner file
+ *                   without an entry fails the tool.
+ * Each gate is { status: 'pass' }, { status: 'debt', count } or { status: 'n/a', reason }. */
+type GateStatus = 'pass' | 'debt' | 'n/a';
+interface Gate {
+    status: GateStatus;
+    count?: number;
+    reason?: string;
+    detail?: Record<string, unknown>;
+}
+interface FileGates {
+    moduleBoundaries: Gate;
+    publicApi: Gate;
+    lifecycle: Gate;
+    performance: Gate;
+}
+interface BoundaryDebt {
+    pool?: string[];
+    rules: { id: string; debt?: Record<string, number> }[];
+}
+interface PerfEvidence {
+    path: string;
+    stage?: string;
+    names?: string[];
+    what: string;
+}
+interface PerfEntry {
+    path: string;
+    evidence: PerfEvidence[];
+    reason?: string;
+}
+interface PerfRegistry {
+    owners: string[];
+    files: PerfEntry[];
+}
+interface BenchStages {
+    stages: ReadonlySet<string>;
+    /* stage -> the method names bench.js times for it (bench-scene.ts WRAPS) */
+    wraps: ReadonlyMap<string, readonly string[]>;
+}
+interface GateInputs {
+    boundaries: BoundaryDebt;
+    /* outputs globals.js scans, and the globals each creates */
+    globalsScanned: ReadonlySet<string>;
+    globalsCreated: ReadonlyMap<string, ReadonlySet<string>>;
+    publicGlobals: ReadonlySet<string>;
+    /* addon file -> the public globals it creates for itself */
+    addonGlobals: ReadonlyMap<string, ReadonlySet<string>>;
+    /* name -> its declaration carries a comment */
+    declared(projects: readonly string[]): ReadonlyMap<string, boolean>;
+    documented(name: string, source: string): boolean;
+    lifecycleScanned: ReadonlySet<string>;
+    lifecycleBaseline: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    performance: PerfRegistry;
+    benchStages: BenchStages | null;
+    exists(p: string): boolean;
+    text(p: string): string;
+}
+
+const GATE_NAMES: readonly (keyof FileGates)[] = ['moduleBoundaries', 'publicApi', 'lifecycle', 'performance'];
+const GATE_STATUSES = new Set<string>(['pass', 'debt', 'n/a']);
+const BENCH_SCENE = 'developers/tests/lib/bench-scene.ts';
+/* boundaries.js SKIP (developers/tests/boundaries.ts), over LMexpress/ and LMmobile/ */
+const BOUNDARY_SKIP = /^LMexpress\/(vendor|addons|bots\/agario-bots2|extension)\/|\.min\.js$|^LMexpress\/engine\/skinregistry\.js$/;
+const LIFECYCLE_RENDER = 'LMexpress/engine/core/render/';
+
+const pass = (detail?: Record<string, unknown>): Gate => detail ? { status: 'pass', detail } : { status: 'pass' };
+const debt = (count: number, detail: Record<string, unknown>, reason?: string): Gate =>
+    reason ? { status: 'debt', count, reason, detail } : { status: 'debt', count, detail };
+const na = (reason: string): Gate => ({ status: 'n/a', reason });
+
+function globRegex(glob: string): RegExp {
+    const body = glob.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*');
+    return new RegExp('^' + body + '$');
+}
+function word(name: string): RegExp {
+    return new RegExp('(?:^|[^\\w$])' + name.replace(/[$]/g, '\\$') + '(?![\\w$])');
+}
+
+function counts(x: unknown, where: string): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(obj(x, where))) {
+        if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw new Error(where + ' ' + k + ': expected a count');
+        out[k] = v;
+    }
+    return out;
+}
+function parseBoundaryDebt(raw: unknown): BoundaryDebt {
+    const r = obj(raw, 'boundaries.json');
+    return {
+        pool: r.pool === undefined ? [] : strings(r.pool, 'boundaries.json pool'),
+        rules: list(r.rules, 'boundaries.json rules').map((x, i) => {
+            const o = obj(x, 'boundaries.json rules[' + i + ']'), id = str(o.id, 'boundaries.json rule id');
+            return { id, debt: o.debt === undefined ? {} : counts(o.debt, 'boundaries.json ' + id + ' debt') };
+        })
+    };
+}
+
+function parsePerformance(raw: unknown): PerfRegistry {
+    const ledger = obj(raw, 'review ledger');
+    if (ledger.performance === undefined) return { owners: [], files: [] };
+    const r = obj(ledger.performance, 'performance');
+    return {
+        owners: strings(r.owners, 'performance owners').map(repoPath),
+        files: list(r.files, 'performance files').map((item, i) => {
+            const e = obj(item, 'performance files[' + i + ']');
+            const at = 'performance ' + str(e.path, 'performance path');
+            const entry: PerfEntry = {
+                path: repoPath(str(e.path, at)),
+                evidence: list(e.evidence, at + ' evidence').map((x, j) => {
+                    const v = obj(x, at + ' evidence[' + j + ']');
+                    const ev: PerfEvidence = { path: repoPath(str(v.path, at + ' evidence path')), what: str(v.what, at + ' evidence what') };
+                    if (v.stage !== undefined) ev.stage = str(v.stage, at + ' evidence stage');
+                    if (v.names !== undefined) ev.names = strings(v.names, at + ' evidence names');
+                    return ev;
+                })
+            };
+            if (e.reason !== undefined) entry.reason = str(e.reason, at + ' reason');
+            return entry;
+        })
+    };
+}
+
+/* bench.js stages and the methods it times (developers/tests/lib/bench-scene.ts STAGES and WRAPS) */
+function parseBenchStages(text: string): BenchStages | null {
+    const s = /\bvar STAGES = \[([^\]]*)\]/.exec(text), w = /\bvar WRAPS\b[^=]*=\s*\[([\s\S]*?)\n\s*\];/.exec(text);
+    if (!s || !w) return null;
+    const stages = new Set([...(s[1] || '').matchAll(/'([^']+)'/g)].map(m => m[1] || ''));
+    const wraps = new Map<string, string[]>();
+    for (const m of (w[1] || '').matchAll(/\[\s*'([^']+)',\s*'([^']+)',\s*'([^']+)'\s*\]/g)) {
+        const stage = m[3] || '', names = wraps.get(stage) || [];
+        names.push(m[2] || '');
+        wraps.set(stage, names);
+    }
+    return stages.size && wraps.size ? { stages, wraps } : null;
+}
+
+function boundaryGate(output: string, inp: GateInputs): Gate {
+    if (!/^(?:LMexpress|LMmobile)\//.test(output) || BOUNDARY_SKIP.test(output))
+        return na('boundaries.js scans LMexpress/ and LMmobile/ outside vendor/, addons/, bots/agario-bots2/ and extension/');
+    const pool = (inp.boundaries.pool || []).find(p => output.startsWith(p)) || null;
+    const rules: Record<string, number> = {};
+    let own = 0, pooled = 0;
+    for (const r of inp.boundaries.rules) {
+        const d = r.debt || {};
+        const n = d[output] !== undefined ? d[output] || 0 : pool && d[pool] !== undefined ? d[pool] || 0 : 0;
+        if (!n) continue;
+        rules[r.id] = n;
+        if (d[output] !== undefined) own += n; else pooled += n;
+    }
+    if (!own && !pooled) return pass();
+    return debt(own + pooled, pooled ? { rules, pool } : { rules },
+        pooled ? 'includes the debt boundaries.js counts for the whole pooled folder ' + pool : undefined);
+}
+
+function publicApiGate(row: Row, output: string, inp: GateInputs): Gate {
+    const addon = inp.addonGlobals.get(output) || inp.addonGlobals.get(row.path);
+    if (!inp.globalsScanned.has(output) && !addon)
+        return na('globals.js scans LMexpress/ and LMmobile/ outside vendor/, bots/agario-bots2/ and extension/');
+    const created = inp.globalsCreated.get(output) || new Set<string>();
+    const names = [...new Set([...created].filter(n => inp.publicGlobals.has(n)).concat([...(addon || [])]))].sort();
+    if (!names.length) return na('creates no public global (developers/tests/fixtures/public-api.json)');
+    const declared = inp.declared(row.typecheckProjects);
+    const undeclared = names.filter(n => !declared.has(n));
+    const undocumented = names.filter(n => declared.get(n) !== true && !inp.documented(n, row.path));
+    const missing = new Set([...undeclared, ...undocumented]);
+    return missing.size ? debt(missing.size, { globals: names, undeclared, undocumented }) : pass({ globals: names });
+}
+
+function lifecycleGate(source: string, inp: GateInputs): Gate {
+    if (!inp.lifecycleScanned.has(source))
+        return na(source.startsWith(LIFECYCLE_RENDER)
+            ? 'lifecycle.js does not scan ' + LIFECYCLE_RENDER + ' yet (developers/tests/lifecycle.ts)'
+            : 'not a runtime source lifecycle.js scans (LMexpress/, LMmobile/, lib/ and the loader / i18n runtime sources; vendor, generated, monitor files excluded)');
+    const counts = inp.lifecycleBaseline[source] || {};
+    const rules: Record<string, number> = {};
+    let total = 0;
+    for (const k of Object.keys(counts).sort()) {
+        const n = counts[k] || 0;
+        if (n) { rules[k] = n; total += n; }
+    }
+    return total ? debt(total, { rules }) : pass();
+}
+
+function performanceGates(sources: ReadonlySet<string>, inp: GateInputs, errors: string[]): Map<string, Gate> {
+    const gates = new Map<string, Gate>();
+    const owners = inp.performance.owners.map(globRegex);
+    for (const e of inp.performance.files) {
+        const where = 'Performance entry ' + e.path;
+        if (gates.has(e.path)) { errors.push(where + ' is listed twice'); continue; }
+        if (!sources.has(e.path)) { errors.push(where + ' is not a registered source'); continue; }
+        if (!owners.some(re => re.test(e.path))) errors.push(where + ' matches no performance owner glob');
+        const fileText = inp.text(e.path);
+        const evidence: string[] = [];
+        for (const ev of e.evidence) {
+            const at = where + ' evidence ' + ev.path;
+            if (!inp.exists(ev.path)) { errors.push('Missing performance evidence: ' + ev.path + ' (' + e.path + ')'); continue; }
+            if (!ev.stage && !(ev.names && ev.names.length)) { errors.push(at + ' names neither a bench.js stage nor what it exercises'); continue; }
+            if (ev.stage) {
+                if (ev.path !== BENCH_SCENE) errors.push(at + ': a bench.js stage is evidence of ' + BENCH_SCENE);
+                else if (!inp.benchStages) errors.push(at + ': no STAGES / WRAPS found in ' + BENCH_SCENE);
+                else if (!inp.benchStages.stages.has(ev.stage)) errors.push(at + ': unknown bench.js stage ' + ev.stage);
+                else if (!(inp.benchStages.wraps.get(ev.stage) || []).some(n => word(n).test(fileText)))
+                    errors.push(at + ': the methods bench.js times as ' + ev.stage + ' are not in ' + e.path);
+            }
+            const evText = ev.names && ev.names.length ? inp.text(ev.path) : '';
+            for (const n of ev.names || []) {
+                if (!word(n).test(fileText)) errors.push(at + ': ' + n + ' is not in ' + e.path);
+                if (!word(n).test(evText)) errors.push(at + ': ' + n + ' is not in ' + ev.path);
+            }
+            evidence.push(ev.stage ? ev.path + ' (bench.js stage ' + ev.stage + ')' : ev.path);
+        }
+        if (evidence.length) gates.set(e.path, pass({ evidence }));
+        else if (e.evidence.length) gates.set(e.path, debt(e.evidence.length, { evidence: [] }, 'its evidence is missing or invalid'));
+        else if (!e.reason) errors.push(where + ' names no evidence and no reason');
+        else gates.set(e.path, debt(1, { evidence: [] }, e.reason));
+    }
+    for (const s of sources)
+        if (!gates.has(s) && owners.some(re => re.test(s)) && !inp.performance.files.some(e => e.path === s))
+            errors.push('Hot-path owner file has no performance entry: ' + s);
+    return gates;
+}
+
+/* The four gates of every registered classic source (rows of kind registered-ts). */
+function fileGates(rows: readonly Row[], inp: GateInputs): { gates: Map<string, FileGates>; errors: string[] } {
+    const errors: string[] = [], gates = new Map<string, FileGates>();
+    const registered = rows.filter(r => r.kind === 'registered-ts');
+    const perf = performanceGates(new Set(registered.map(r => r.path)), inp, errors);
+    for (const row of registered) {
+        const output = row.path.replace(/\.ts$/, '.js');
+        gates.set(row.path, {
+            moduleBoundaries: boundaryGate(output, inp),
+            publicApi: publicApiGate(row, output, inp),
+            lifecycle: lifecycleGate(row.path, inp),
+            performance: perf.get(row.path) || na('not a hot-path owner file (' + LEDGER_PATH + ' performance)')
+        });
+    }
+    return { gates, errors };
+}
+
+/* Every registered source has the four gates with a valid status; debt has a count, n/a a reason. */
+function validateGates(rows: readonly Row[]): string[] {
+    const errors: string[] = [];
+    for (const row of rows) {
+        if (row.kind !== 'registered-ts') continue;
+        for (const g of GATE_NAMES) {
+            const gate = row.gates ? row.gates[g] : undefined;
+            if (!gate || !GATE_STATUSES.has(gate.status)) errors.push('Gate ' + g + ' missing or invalid: ' + row.path);
+            else if (gate.status === 'n/a' && !(gate.reason && gate.reason.trim())) errors.push('Gate ' + g + ' n/a without a reason: ' + row.path);
+            else if (gate.status === 'debt' && !(typeof gate.count === 'number' && gate.count > 0)) errors.push('Gate ' + g + ' debt without a count: ' + row.path);
+        }
+    }
+    return errors;
+}
+
+interface GlobalsApi { collect(): { found: Map<string, string[]>; files: string[] } }
+interface LifecycleApi { listSources(root?: string): string[] }
+
+/* The names a compile project's declaration files declare as globals: interface Window members and declare
+   var / let / const / function / class (also inside declare global), following /// <reference path>.
+   The value is true when a declaration of the name carries a comment (its contract is written down there). */
+function declaredGlobals(roots: readonly CheckedRoot[]): (projects: readonly string[]) => ReadonlyMap<string, boolean> {
+    const cache = new Map<string, Map<string, boolean>>();
+    let ts: ReturnType<typeof classic.loadCompiler> | null = null;
+    return (projects) => {
+        const key = [...projects].sort().join(' ');
+        const hit = cache.get(key);
+        if (hit) return hit;
+        ts = ts || classic.loadCompiler();
+        const T = ts, K = T.SyntaxKind, names = new Map<string, boolean>(), seen = new Set<string>();
+        let text = '';
+        const add = (name: string, node: import('typescript').Node): void => {
+            const commented = !!(T.getLeadingCommentRanges(text, node.pos) || []).length ||
+                !!(T.getTrailingCommentRanges(text, node.end) || []).length;
+            names.set(name, names.get(name) === true || commented);
+        };
+        const visit = (statements: readonly import('typescript').Statement[]): void => {
+            for (const s of statements) {
+                if (T.isInterfaceDeclaration(s) && s.name.text === 'Window') {
+                    for (const m of s.members) if (m.name && (T.isIdentifier(m.name) || T.isStringLiteral(m.name))) add(m.name.text, m);
+                } else if (T.isVariableStatement(s)) {
+                    for (const d of s.declarationList.declarations) if (T.isIdentifier(d.name)) add(d.name.text, s);
+                } else if ((T.isFunctionDeclaration(s) || T.isClassDeclaration(s)) && s.name) {
+                    add(s.name.text, s);
+                } else if (T.isModuleDeclaration(s) && s.name.kind === K.Identifier && s.name.text === 'global' && s.body && T.isModuleBlock(s.body)) {
+                    visit(s.body.statements);
+                }
+            }
+        };
+        const queue = roots.filter(r => projects.includes(r.project) && DECL.test(r.path)).map(r => r.path);
+        while (queue.length) {
+            const rel = queue.shift() || '';
+            if (seen.has(rel)) continue;
+            seen.add(rel);
+            try { text = fs.readFileSync(path.join(ROOT, rel), 'utf8'); } catch { continue; }
+            const sf = T.createSourceFile(rel, text, T.ScriptTarget.Latest, false);
+            visit(sf.statements);
+            for (const ref of sf.referencedFiles) queue.push(path.posix.normalize(path.posix.join(path.posix.dirname(rel), ref.fileName.replace(/\\/g, '/'))));
+        }
+        cache.set(key, names);
+        return names;
+    };
+}
+
+function gateInputs(roots: readonly CheckedRoot[], rawLedger: unknown, exist: ReadonlySet<string>): GateInputs {
+    const globalsApi: GlobalsApi = require('../tests/globals.js'), lifecycle: LifecycleApi = require('../tests/lifecycle.js');
+    const globals = globalsApi.collect();
+    const created = new Map<string, Set<string>>();
+    for (const [name, where] of globals.found) for (const w of where) {
+        const file = w.replace(/:\d+$/, '');
+        let set = created.get(file);
+        if (!set) created.set(file, set = new Set<string>());
+        set.add(name);
+    }
+    const api = obj(read('developers/tests/fixtures/public-api.json'), 'public-api.json');
+    const publicUsers = obj(api.public, 'public-api.json public');
+    const addonGlobals = new Map<string, Set<string>>();
+    for (const [name, files] of Object.entries(obj(api.addonGlobals || {}, 'public-api.json addonGlobals')))
+        for (const f of strings(files, 'addonGlobals ' + name)) {
+            let set = addonGlobals.get(f);
+            if (!set) addonGlobals.set(f, set = new Set<string>());
+            set.add(name);
+        }
+    const allow = obj(obj(read('developers/tests/fixtures/globals-allowlist.json'), 'globals-allowlist.json').allow || {}, 'globals-allowlist.json allow');
+    const readmes = new Map<string, string>();
+    const readme = (dir: string): string => {
+        let t = readmes.get(dir);
+        if (t === undefined) {
+            const rel = (dir ? dir + '/' : '') + 'README.md';
+            t = exist.has(rel) ? fs.readFileSync(path.join(ROOT, rel), 'utf8') : '';
+            readmes.set(dir, t);
+        }
+        return t;
+    };
+    const documented = (name: string, source: string): boolean => {
+        const users = publicUsers[name];
+        if (Array.isArray(users) && users.includes('docs')) return true;
+        const reason = allow[name];
+        if (typeof reason === 'string' && reason.trim()) return true;
+        return inReadme(name, path.posix.dirname(source));
+    };
+    /* the README.md of dir or of a parent folder names the global (memoised per name and folder) */
+    const named = new Map<string, boolean>();
+    const inReadme = (name: string, dir: string): boolean => {
+        const key = name + '\0' + dir;
+        let hit = named.get(key);
+        if (hit === undefined) {
+            const top = dir === '.' || dir === '';
+            hit = word(name).test(readme(top ? '' : dir)) || (!top && inReadme(name, path.posix.dirname(dir)));
+            named.set(key, hit);
+        }
+        return hit;
+    };
+    const base = obj(read('developers/tests/fixtures/lifecycle-baseline.json'), 'lifecycle-baseline.json');
+    const texts = new Map<string, string>();
+    const text = (p: string): string => {
+        let t = texts.get(p);
+        if (t === undefined) {
+            try { t = fs.readFileSync(path.join(ROOT, repoPath(p)), 'utf8'); } catch { t = ''; }
+            texts.set(p, t);
+        }
+        return t;
+    };
+    return {
+        boundaries: parseBoundaryDebt(read('developers/tests/fixtures/boundaries.json')),
+        globalsScanned: new Set(globals.files),
+        globalsCreated: created,
+        publicGlobals: new Set(Object.keys(publicUsers)),
+        addonGlobals,
+        declared: declaredGlobals(roots),
+        documented,
+        lifecycleScanned: new Set(lifecycle.listSources(ROOT)),
+        lifecycleBaseline: Object.fromEntries(Object.entries(obj(base.files, 'lifecycle-baseline.json files')).map(([k, v]) => [k, counts(v, k)])),
+        performance: parsePerformance(rawLedger),
+        benchStages: exist.has(BENCH_SCENE) ? parseBenchStages(text(BENCH_SCENE)) : null,
+        exists: (p: string): boolean => exist.has(p) && fs.existsSync(path.join(ROOT, p)),
+        text
+    };
+}
+
 function main(): void {
     const snapshot = inv.inventory(ROOT, { sizes: false });
     const rawLedger = read(LEDGER_PATH);
@@ -634,10 +1027,11 @@ function main(): void {
         throw new Error('Review ledger requires version: 1');
     const dirty = changedAgainstHead(ROOT, snapshot.changed || new Set());
     const mirrors = classic.compatibilityMirrorMappings();
+    const roots = readRoots();
     const result = coverage(
         snapshot.exist,
         parseManifest(read('developers/typescript.sources.json')),
-        readRoots(),
+        roots,
         parseGenerators(read('developers/tests/fixtures/generated.json')),
         parseReviews(rawLedger),
         new Map(snapshot.files.map(f => [f.path, f.blob])),
@@ -671,7 +1065,23 @@ function main(): void {
         html.errors.push(e instanceof Error ? e.message : String(e));
     }
     result.errors.push(...html.errors.map(e => 'HTML execution: ' + e));
-    const report = { ...result, html };
+    const gateTotals: Record<string, Record<string, number>> = {};
+    try {
+        const g = fileGates(result.files, gateInputs(roots, rawLedger, snapshot.exist));
+        for (const row of result.files) {
+            const gates = g.gates.get(row.path);
+            if (!gates) continue;
+            row.gates = gates;
+            for (const k of GATE_NAMES) {
+                const t = gateTotals[k] || (gateTotals[k] = { pass: 0, debt: 0, 'n/a': 0 });
+                t[gates[k].status] = (t[gates[k].status] || 0) + 1;
+            }
+        }
+        result.errors.push(...g.errors.map(e => 'Gates: ' + e), ...validateGates(result.files).map(e => 'Gates: ' + e));
+    } catch (e: unknown) {
+        result.errors.push('Gates: ' + (e instanceof Error ? e.message : String(e)));
+    }
+    const report = { ...result, gates: gateTotals, html };
     if (process.argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
     else {
         console.log('Engineering inventory: ' + result.total + ' files');
@@ -684,6 +1094,10 @@ function main(): void {
         console.log('Executable HTML sites: ' + html.sites.length + ' in ' + html.pages + ' pages (generated ' + by('generated') +
             ', reviewed ' + by('reviewed') + ', script dependencies to review ' + html.dependencies + ', unresolved ' + html.unresolved + ')' +
             (verified ? '' : '; inline regions are claimed only with --verify-generated'));
+        for (const k of GATE_NAMES) {
+            const t = gateTotals[k];
+            if (t) console.log('Gate ' + k + ' (registered sources): pass ' + (t.pass || 0) + ', debt ' + (t.debt || 0) + ', n/a ' + (t['n/a'] || 0));
+        }
         console.log('Classification only; successful compilation, ownership approval and runtime parity require separate evidence.');
         for (const e of result.errors) console.error(e);
     }
@@ -694,7 +1108,7 @@ function main(): void {
 const api = {
     coverage, parseManifest, parseGenerators, parseReviews, repoPath, languageProducts, claimLanguageProducts,
     validateMirrorRegistry, mirrorEvidence, claimMirrorProducts, parseHtmlReviews, inlineRegionSpans, htmlExecutionInventory,
-    changedAgainstHead, policyKind
+    changedAgainstHead, policyKind, fileGates, validateGates, parsePerformance, parseBenchStages
 };
 export = api;
 if (require.main === module) main();
