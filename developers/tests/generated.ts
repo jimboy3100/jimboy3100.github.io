@@ -820,6 +820,13 @@ function assertGeneratedPlanContracts(): void {
     assert(p([g('x', [])], []).errors.some(e => e.includes('Empty outputs')));
     assert(p([g('x', ['x.js', 'x.js'])], ['x.js']).errors.some(e => e.includes('Duplicate output')));
     assert(p([g('x', ['x.js'], [], [])], ['x.js']).errors.some(e => e.includes('Missing compare')));
+    /* the test index (verify.js --check-docs, a region of tests/README.md): a new top-level test, added
+     * without node developers/tools/verify.js --write-docs, starts the check that then fails */
+    const index = cfg.generators.find(e => e.id === 'test-index');
+    assert(index && !index.outputs.length && (index.edits || []).join() === 'developers/tests/README.md', 'test-index edits only developers/tests/README.md');
+    for (const added of ['developers/tests/zzdummy.js', 'developers/tests/zzdummy.ts', 'developers/tests/zzdummy.test.cts'])
+        assert.deepEqual(p([index], ['developers/tests/README.md'], [], [added]).checks.map(r => r.owner.id), ['test-index'], added);
+    assert.deepEqual(p([index], ['developers/tests/README.md'], [], ['developers/tests/lib/zzdummy.ts']).checks, []);
     assert.equal(commandKey(x.check || []), commandKey(y.check || []));
     assert.notEqual(commandKey(['x', '--check']), commandKey(['x', '--check', '--foo']));
     assert.throws(() => commandKey([]));

@@ -2233,6 +2233,30 @@
       ],
       "history": "full",
       "fix": "change the State ownership table of ARCHITECTURE.md or the code, then run: node developers/tools/architecture-inventory.js --write (it rewrites developers/ARCHITECTURE-INVENTORY.md and the generated regions of developers/ARCHITECTURE-REPORT.md; the size table reads the #80 baseline commit, so it needs the full Git history)"
+    },
+    {
+      "id": "test-index",
+      "outputs": [],
+      "edits": [
+        "developers/tests/README.md"
+      ],
+      "inputs": [
+        "developers/tests/*.ts",
+        "developers/tests/*.cts",
+        "developers/tests/*.js",
+        "developers/tests/*.cjs",
+        "developers/tests/fixtures/features.json",
+        "developers/tests/fixtures/generated.json",
+        "developers/tests/lib/test-entrypoints.ts",
+        "developers/tests/lib/test-entrypoints.js",
+        "developers/tools/verify.ts",
+        "developers/tools/verify.js"
+      ],
+      "check": [
+        "developers/tools/verify.js",
+        "--check-docs"
+      ],
+      "fix": "add or rename tests, their header comments or features.json, then run: node developers/tools/verify.js --write-docs (it rewrites only the generated 'Test index' region of developers/tests/README.md)"
     }
   ]
 }

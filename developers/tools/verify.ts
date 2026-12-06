@@ -18,6 +18,10 @@
  *                                                                the feature tests, then repo-integrity and
  *                                                                the architecture checks
  *   node developers/tools/verify.js --list                       the features and their tests
+ *   node developers/tools/verify.js --write-docs                 rewrite the generated 'Test index' region of
+ *                                                                developers/tests/README.md (--check-docs: exit 1
+ *                                                                while it differs; the test-index generator of
+ *                                                                developers/tests/generated.js)
  *   --chrome   also the feature's headless Chrome tests (never without it) and its page probes ("probes":
  *              developers/tests/probes, run after the node tests in one developers/tests/run.js --probes a,b;
  *              --changed --chrome: the probes of the planned features, architecture's boot-screen
@@ -82,6 +86,7 @@ interface KnownFailures {
 }
 interface FeaturesFixture {
     features: Record<string, FeatureSpec>;
+    releaseOnly?: string[];
     legacyTestAliases?: Record<string, string[]>;
 }
 
@@ -101,7 +106,7 @@ const knownFailures = require('../tests/lib/known-failures.js') as KnownFailures
 const nodeRun = require('../tests/lib/node-run.js') as NodeRunModule;
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(ROOT, 'developers', 'tests');
-const { features, legacyTestAliases = {} } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8')) as FeaturesFixture;
+const { features, releaseOnly = [], legacyTestAliases = {} } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8')) as FeaturesFixture;
 const ALWAYS = 'architecture'; /* broad integration plan includes its checks */
 const HUB = 15; /* a file of a feature that more quick tests name is a hub: --changed runs its feature's tests, not every one naming it */
 /* the repository paths a tsconfig checks (its "files", relative to the tsconfig) */
@@ -124,12 +129,90 @@ const budget = budgetRaw === undefined ? null : Number(budgetRaw);
 if (budget !== null && !(budget > 0)) { console.log('--budget needs a number of seconds above 0'); process.exit(1); }
 const execute = flag('--run') || flag('--integration');
 
+/* The 'Test index' region of developers/tests/README.md (--write-docs writes it, --check-docs compares, the
+ * test-index generator of generated.js): one row per canonical test (test-entrypoints) with its features,
+ * Node or Chrome (a "chrome" list of features.json) and the first line of its header comment, then the
+ * retired aliases. The rest of the README is written by hand. */
+const INDEX_START = '<!-- test-index:start -->', INDEX_END = '<!-- test-index:end -->';
+/* the first line of the comment a test source opens with ('use strict' and imports before it allowed) */
+function headerLine(text: string): string {
+    const lines = text.replace(/^﻿/, '').replace(/\r\n/g, '\n').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+        const l = (lines[i] || '').trim();
+        if (!l || /^#!/.test(l) || /^['"]use strict['"];?$/.test(l) || /^import\s/.test(l)) continue;
+        const block = /^\/\*+(.*)$/.exec(l);
+        if (block) {
+            for (let j = i; j < lines.length; j++) {
+                const raw = j === i ? block[1] || '' : (lines[j] || '').trim().replace(/^\*+(?!\/)/, '');
+                const t = raw.replace(/\*+\/.*$/, '').trim();
+                if (t) return t;
+                if (/\*\//.test(raw)) break;
+            }
+            return '';
+        }
+        const line = /^\/\/+(.*)$/.exec(l);
+        return line ? (line[1] || '').trim() : '';
+    }
+    return '';
+}
+/* table cell text: the Markdown specials as literals, so a header line never opens a link, code or emphasis */
+const cell = (s: string): string => s.replace(/[\\`*_[\]<>|]/g, '\\$&');
+function testIndex(): string {
+    const entries = testEntries.discoverTestEntries(TESTS, legacyTestAliases);
+    const owners = new Map<string, string[]>(), chrome = new Set<string>();
+    for (const [n, f] of Object.entries(features)) {
+        for (const t of f.tests.concat(f.chrome || [])) if (!t.includes('/')) owners.set(t, (owners.get(t) || []).concat(n));
+        for (const t of f.chrome || []) chrome.add(t);
+    }
+    const rows: string[] = [];
+    for (const [id, file] of entries) {
+        const src = [id + '.ts', id + '.cts', file].find((n) => fs.existsSync(path.join(TESTS, n))) || file;
+        const where = owners.get(id) || [];
+        const text = fs.readFileSync(path.join(TESTS, src), 'utf8');
+        /* a node:test file without a header comment: its first case's title */
+        const first = /\btest\(\s*(['"`])(.*?)\1/.exec(text);
+        const feats = where.length ? where.join(', ') : releaseOnly.indexOf(id) !== -1 ? 'release only (no feature)' : 'none';
+        rows.push('| [' + id + '](' + src + ') | ' + feats + ' | ' + (chrome.has(id) ? 'Chrome' : 'Node') + ' | ' +
+            cell(headerLine(text) || (first ? 'node:test, first case: ' + first[2] : '(no header comment)')) + ' |');
+    }
+    for (const [alias, targets] of Object.entries(legacyTestAliases)) rows.push('| ' + alias + ' | retired alias of ' + targets.join(', ') + ' | | |');
+    const nChrome = [...entries.keys()].filter((id) => chrome.has(id)).length;
+    return [INDEX_START,
+        '<!-- Generated by node developers/tools/verify.js --write-docs; do not edit by hand. -->',
+        '',
+        entries.size + ' canonical tests (' + (entries.size - nChrome) + ' Node, ' + nChrome + ' headless Chrome), from',
+        '`lib/test-entrypoints.ts` and `fixtures/features.json`. A test is named by its file name without the extension;',
+        'the link opens its source. "Chrome" tests run only with `verify.js --chrome` and in the release runs.',
+        '',
+        '| Test | Features | Runs in | Header |',
+        '| --- | --- | --- | --- |']
+        .concat(rows, [INDEX_END]).join('\n');
+}
+/* --write-docs / --check-docs: 0 when the region is (now) current */
+function writeTestIndex(write: boolean): number {
+    const file = path.join(TESTS, 'README.md');
+    const text = fs.readFileSync(file, 'utf8');
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    const norm = text.replace(/\r\n/g, '\n');
+    const a = norm.indexOf(INDEX_START), b = norm.indexOf(INDEX_END);
+    if (a === -1 || b < a) { console.log('developers/tests/README.md has no ' + INDEX_START + ' ... ' + INDEX_END + ' region'); return 1; }
+    const next = norm.slice(0, a) + testIndex() + norm.slice(b + INDEX_END.length);
+    if (next === norm) { console.log('ok   test index of developers/tests/README.md is current'); return 0; }
+    if (write) { fs.writeFileSync(file, next.replace(/\n/g, eol)); console.log('wrote the test index of developers/tests/README.md'); return 0; }
+    console.log('FAIL test index of developers/tests/README.md differs from the tests: run node developers/tools/verify.js --write-docs');
+    return 1;
+}
+if (flag('--write-docs') || flag('--check-docs')) {
+    try { process.exit(writeTestIndex(flag('--write-docs'))); }
+    catch (e: unknown) { console.log(e instanceof Error ? e.message : String(e)); process.exit(1); }
+}
+
 if (flag('--list') || (!names.length && !flag('--changed'))) {
     for (const [n, f] of Object.entries(features)) {
         const chromeAll = (f.chrome || []).concat((f.probes || []).map((p) => 'probe ' + p));
         console.log(n + ': ' + f.tests.join(', ') + (chromeAll.length ? '  [--chrome: ' + chromeAll.join(', ') + ']' : ''));
     }
-    if (!flag('--list')) { console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry] [--run | --integration] [--jobs N] [--budget S]'); process.exit(1); }
+    if (!flag('--list')) { console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry] [--run | --integration] [--jobs N] [--budget S] | --write-docs | --check-docs'); process.exit(1); }
     process.exit(0);
 }
 let entries: ReadonlyMap<string, string>;
