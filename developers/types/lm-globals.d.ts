@@ -128,13 +128,13 @@ interface LmBoot {
     snapshotThemeInputs?: () => void;
 }
 interface LmModules {
-    utils?: LmUtils; auth?: Record<string, unknown>; chat?: Record<string, unknown>;
+    utils?: LmUtils; auth?: LmAuth; chat?: Record<string, unknown>;
     skins?: Record<string, unknown>; theme?: Record<string, unknown>; ui?: LmUi;
-    i18n?: Record<string, unknown>; dl?: Record<string, unknown>; server?: Record<string, unknown>;
-    admin?: Record<string, unknown>; settings?: Record<string, unknown>; shop?: Record<string, unknown>;
-    leagues?: Record<string, unknown>; social?: Record<string, unknown>; economy?: Record<string, unknown>;
-    store?: Record<string, unknown>; profile?: Record<string, unknown>; userscripts?: Record<string, unknown>;
-    voice?: Record<string, unknown>; boot?: LmBoot; launch?: LmLaunch;
+    i18n?: Record<string, unknown>; dl?: Record<string, unknown>; server?: LmServer;
+    admin?: LmAdmin; settings?: Record<string, unknown>; shop?: Record<string, unknown>;
+    leagues?: Record<string, unknown>; social?: LmSocial; economy?: Record<string, unknown>;
+    store?: Record<string, unknown>; profile?: LmProfile; userscripts?: LmUserscripts;
+    voice?: LmVoice; boot?: LmBoot; launch?: LmLaunch;
     VERSION?: string;
     /* the namespace's copy of the Expanding Land flag: written only by lmSetLegendWorld (world-state.js) */
     readonly isLegendWorld?: boolean;

@@ -195,19 +195,136 @@ declare var ProLicenceUsersTable: { ProLicenceUsers?: Record<string, { reason: s
 declare var Switchery: any;                          /* vendor/switchery.min.js: untyped library */
 
 /* ------------------------------------------------------------------ shared module APIs */
-/* window.LM.auth (modules/auth/auth.js). A type literal (not an interface), so a cast from
- * LmModules['auth'] (Record<string, unknown> | undefined) is allowed: `/** @type {LmAuthApi} *\/ (LM.auth)` */
-type LmAuthApi = {
+/* The LmModules namespaces below are seeded empty by utils/_namespace.js and filled by their owner
+ * modules as these load, so each member is optional; the comment names the owner file. */
+/* window.LM.auth (modules/auth/auth.js) */
+interface LmAuth {
     /* application.user, else legendmod.user, else {} (untyped engine objects) */
-    getAppUser(): LmAppUser;
-    getNormalizedUID(): string;
-    isLoggedIn(): boolean;
-    hasValidUID(): boolean;
-    isFacebookAccount(): boolean;
-    hasServerConnection(): boolean;
+    getAppUser?: () => LmAppUser;
+    getNormalizedUID?: () => string;
+    isLoggedIn?: () => boolean;
+    hasValidUID?: () => boolean;
+    isFacebookAccount?: () => boolean;
+    hasServerConnection?: () => boolean;
     /* false (and a toast) unless logged in with a valid UID */
-    requireExtendedMenuAccess(): boolean;
-};
+    requireExtendedMenuAccess?: () => boolean;
+}
+/* LM.auth once auth.js has loaded: `/** @type {LmAuthApi} *\/ (LM.auth)` in the modules loaded after it */
+type LmAuthApi = Required<LmAuth>;
+/* window.LM.server */
+interface LmServer {
+    /* server/agar-versions.js: the agar.io version destinations; verId: 'v<major>/<minor>/' as a sortable number, -1 if not one */
+    AgarVersionDestinations?: () => void;
+    verId?: (v: unknown) => number;
+    /* server/auto-join.js: the launch link joins (sip=, player=, room=, replay=, autoplayer=), room share
+     * links and the server region / mode lookup */
+    roomShareFor?: () => string;
+    roomCopyLink?: () => boolean;
+    joinSIPonstart?: () => void;
+    joinPLAYERonstart?: () => void;
+    joinROOMonstart?: () => void;
+    joinreplayURLonstart?: () => void;
+    autoplayplaying?: () => void;
+    joinSERVERfindinfo?: () => void;
+    ModeRegionregion?: () => string | null | undefined;
+    /* cancels the pending launch joins (boot/init.js on a failed start) */
+    cancelLaunchWork?: () => void;
+    /* server/server-search.js: the server box, search and connect */
+    enableshortcuts?: () => void;
+    selectHasValue?: (sel: string, value: unknown) => boolean;
+    /* calls back once with the next server token; returns the cancel */
+    whenServerTokenReady?: (callback: (token: string) => void, options?: { previousToken?: unknown, allowCurrentToken?: boolean }) => () => void;
+    cancelAddressWaits?: () => void;
+    adres?: (info: unknown, thismode?: string | null, thisregion?: string | null) => void;
+    serverBox?: () => void;
+    urlIpWhenOpened?: () => void;
+    play?: () => void;
+    changeServer?: (fromSearchTimer?: boolean) => void;
+    searchHandler?: (str: string) => void;
+    connectTo?: (message2: string, origin?: 'lm-launch') => void;
+    /* server/snez-api.js: the SNEZ relay HTTP API */
+    postSNEZ?: (server: string, username: string, password: string, data: string) => void;
+    getSNEZ?: (server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void) => void;
+    /* server/snez-relay.js: the presence relay and the player search client */
+    presenceSkinURL?: () => string;
+    startRelay?: () => void;
+    searchRelay?: (ifcalled?: string, term?: string) => LmSnezClient;
+    parseServer?: (serverValue: string | null | undefined) => { token: string, region: string, mode: string } | null;
+    /* player: a search result row (server JSON) */
+    parsePlayerRecord?: (player: unknown) => LmSnezRecord | null;
+    appendSafeLog?: (record: LmSnezRecord | null) => void;
+}
+/* window.LM.admin */
+interface LmAdmin {
+    /* admin/admin.js: the administration panel */
+    adminStuff?: () => void;
+    adminClose?: () => void;
+    banList?: () => void;
+    disconnect2min?: () => void;
+    disconnectnow?: () => void;
+    showStats?: () => void;
+    sendAdminCommand?: () => void;
+    /* admin/ban-system.js: the banned UID list (bannedUserUIDs) */
+    UIDcontroller?: () => void;
+    checkBannedUID?: () => void;
+    loadBannedUIDs?: (onLoaded?: () => void) => void;
+    banAdminKey?: (forcePrompt?: boolean) => string;
+    postBanList?: () => void;
+    resyncBanList?: () => void;
+    addBannedUID?: (UID: string) => void;
+    removeBannedUID?: (UID: string | null) => void;
+    showBannedUIDsModal?: () => void;
+    populateBanList?: () => void;
+}
+/* window.LM.social (social/friends.js): the friends list */
+interface LmSocial {
+    showFriendsModal?: () => void;
+    refreshFriendsList?: () => void;
+    /* data: the friends reply (server JSON) */
+    renderFriendsList?: (data: unknown) => void;
+    spectateFriend?: (realmId: string) => void;
+}
+/* the account stats of profile/profile-stats.js showUserStatsModal (server JSON) */
+interface LmProfileUserStats {
+    gamesPlayed?: number | string;
+    allTimeScore?: unknown;
+    level?: number | string;
+    highestMass?: number | string;
+    mostCellsEaten?: number | string;
+    cellsEaten?: number | string;
+    longestTimeAlive?: unknown;
+    massConsumed?: unknown;
+}
+/* window.LM.profile */
+interface LmProfile {
+    /* profile/boost-dropdown.js */
+    initBoostDropdown?: (force?: boolean) => void;
+    /* profile/profile-stats.js */
+    showUserStatsModal?: (stats: LmProfileUserStats | null | undefined) => void;
+    /* profile/profile-sync.js: the profile tab and menu buttons */
+    initMenuButtons?: () => boolean | undefined;
+    syncProfileTabUI?: (skipEconomy?: boolean) => void;
+    /* profile/promo-banner.js */
+    parseRewardToken?: (href: string) => string;
+    renderPromoRewardBanner?: () => void;
+    claimPromoBannerReward?: () => void;
+}
+/* window.LM.userscripts (userscripts/userscripts.js): the userscript slots (n: the slot number) */
+interface LmUserscripts {
+    setup?: () => void;
+    close?: () => void;
+    selectSlot?: () => void;
+    eraseSlot?: () => void;
+    isSlotEnabled?: (n: number) => boolean;
+    setSlotEnabled?: (n: number, on: boolean) => void;
+    /* runs run when the check of slot n allows it (e: the click, a jQuery event, or the wait marker) */
+    gateRun?: (n: number, e: { isTrigger?: boolean, _lmWaited?: boolean } | undefined, run: () => void) => void;
+    fixTooltips?: () => void;
+}
+/* window.LM.voice (voice/voice-chat.js) */
+interface LmVoice {
+    init?: () => void;
+}
 /* modules/ui/effects.js preventcanvasimagecrash(): the original drawImage, kept on the prototype
  * before the zero-size guard replaces it (absent until the guard is installed) */
 interface CanvasRenderingContext2D {
