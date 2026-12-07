@@ -616,8 +616,6 @@ interface LmFoodFlat {
     n?: number;
     /* a colour of alpha < 1 among cols (the instances have alpha 1: _lmPixiFoodRuns) */
     tr?: boolean;
-    /* a boxed rainbow flatten: the pellets of each colour group (cols order); else empty */
-    flatCounts?: number[];
     visibleOnly?: boolean;
     bx0?: number; by0?: number; bx1?: number; by1?: number;
     /* an unboxed flatten (LM.food): the extrema of its drawn pellets (+/-Infinity: none); NaN for a boxed list */

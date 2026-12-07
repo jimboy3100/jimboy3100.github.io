@@ -1501,9 +1501,6 @@
             var map = T.map || (T.map = new Map()), cols = T.cols || (T.cols = []);
             map.clear();
             cols.length = 0;
-            /* a boxed rainbow list: the pellets of each colour group (cols order) for _lmFoodInst */
-            var cg = !!box && rb, fcn = T.flatCounts || (T.flatCounts = []);
-            fcn.length = 0;
             var x0 = -Infinity, y0 = -Infinity, x1 = Infinity, y1 = Infinity, ents = null, ex0, ey0, ex1, ey1;
             if (box) {
                 x0 = box[0];
@@ -1546,14 +1543,10 @@
                         g = cols.length;
                         cols.push(rgb);
                         map.set(col, g);
-                        if (cg)
-                            fcn.push(0);
                     }
                     r = (f.size || 10) + fs;
                     if (!(r > 0) || !Number.isFinite(r))
                         return false;
-                    if (cg)
-                        fcn[g]++;
                 }
                 else
                     g = 0;
@@ -1661,35 +1654,17 @@
             }
             /* at and ord are made with cnt */
             var cnt = S.cnt, at = (S.at), ord = (S.ord);
-            /* a boxed flatten at this box counted its colours (T.flatCounts: groups in first-seen
-             * order, none empty, every pellet in the box): the count pass's cnt and ord, no cull */
-            var fcs = T.flatCounts, pre = false;
-            if (T.visibleOnly && fcs && fcs.length === G && T.bx0 === x0 && T.by0 === y0 && T.bx1 === x1 && T.by1 === y1) {
-                for (g = 0; g < G && fcs[g] > 0; g++) {
-                    cnt[g] = fcs[g];
-                    ord[g] = g;
-                    v += fcs[g];
-                }
-                if (g === G && v === n) {
-                    k = G;
-                    pre = true;
-                }
-                else
-                    v = 0;
-            }
-            if (!pre) {
-                for (g = 0; g < G; g++)
-                    cnt[g] = 0;
-                for (i = 0; i < n; i++) {
-                    x = px[i];
-                    y = py[i];
-                    if (x < x0 || x > x1 || y < y0 || y > y1)
-                        continue;
-                    g = pg[i];
-                    if (cnt[g]++ === 0)
-                        ord[k++] = g;
-                    v++;
-                }
+            for (g = 0; g < G; g++)
+                cnt[g] = 0;
+            for (i = 0; i < n; i++) {
+                x = px[i];
+                y = py[i];
+                if (x < x0 || x > x1 || y < y0 || y > y1)
+                    continue;
+                g = pg[i];
+                if (cnt[g]++ === 0)
+                    ord[k++] = g;
+                v++;
             }
             S.gk = k;
             if (!S.data || S.data.length < v * 7)
@@ -1703,7 +1678,7 @@
             for (i = 0; i < n; i++) {
                 x = px[i];
                 y = py[i];
-                if (!pre && (x < x0 || x > x1 || y < y0 || y > y1))
+                if (x < x0 || x > x1 || y < y0 || y > y1)
                     continue;
                 g = pg[i];
                 var o = at[g]++ * 7, c = cols[g];
