@@ -1,7 +1,8 @@
 /* Connection drops and replays (ogario/ogario.v4.js, ogario/ogario.v4.master.js):
  * 1. a server picked while a private-server auto-reconnect is pending (account-domain logout
  *    wait of 500 ms) is the one joined, not the old server;
- * 2. after agar.io reconnects give up, Play is enabled and reconnects;
+ * 2. after agar.io reconnects give up, Play is enabled and reconnects; a dead main player on a
+ *    working socket whose world stream stalled is not locked out of Play / Spectate (#117);
  * 3. private-server retries last about 2 minutes, and the network coming back ('online')
  *    reopens the server after the retries gave up;
  * 4. the late error/close of the replay URL socket does not wipe a playing replay;
@@ -698,6 +699,65 @@ pending.push((async () => {
     for (let i = 0; i < 9; i++) { master.onDisconnect(); timers.sort((a, b) => a.at - b.at); while (timers.length) { const t = timers.shift()!; now = t.at; t.f(); } }
     master.onConnect(); const r1 = reconnects; master.setNick();
     check('a server joined after the give-up: Play does not reconnect', reconnects === r1 && !master._lmFindGaveUp);
+})();
+
+/* 2a. #117: the real play gate (lmPlayBlockReason, lmMenuPlayReason, lmPlayGate) and unlockButtons
+ * of the death path, with fake menu buttons: P1 dead on an open, handshaken agar.io socket whose
+ * last world update is old but whose other traffic is current gets Play / Spectate back; the
+ * automatic respawn's guard (lmPlayGate's return) stays strict; a silent, older, unready, closed or
+ * connecting main connection and a living player keep the buttons off; toast buttons are left alone */
+(() => {
+    interface Btn { toast: boolean; disabled: boolean; title: string; attrs: Record<string, string>; setAttribute(k: string, v: string): void; removeAttribute(k: string): void; hasAttribute(k: string): boolean }
+    const mk = (toast: boolean): Btn => ({ toast, disabled: true, title: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; if (k === 'title') this.title = v; }, removeAttribute(k) { delete this.attrs[k]; if (k === 'title') this.title = ''; }, hasAttribute(k) { return k in this.attrs; } });
+    const btns = [mk(false), mk(false), mk(false), mk(false), mk(true)];
+    const $ = (sel: unknown): unknown => typeof sel === 'string'
+        ? { each(f: (this: Btn) => void) { btns.forEach((b) => f.call(b)); }, prop(k: 'disabled', v: boolean) { btns.forEach((b) => { b[k] = v; }); } }
+        : { closest: () => ({ length: (sel as Btn).toast ? 1 : 0 }) };
+    let now = 14000, ready = true;
+    const LM = {
+        play: false, serverType: 'agario', gameMode: ':ffa', ws: 'wss://live-arena-x.agar.io', _lmConnState: 'open', _connectSeq: 3,
+        socket: { readyState: 1 }, _lmND: { live: true, t0: 1000, hidden: false, visAt: 0, msgAt: 13900, wMsgAt: 10000, seq: 3 },
+        _lmSpawnReady: () => ready
+    };
+    const logs: unknown[] = [];
+    const win: Record<string, unknown> = { legendmod: LM, master: { _lmFindGaveUp: false }, LMPractice: null };
+    const gate = (new Function('window', '$', 'lmT', 'performance', 'console',
+        srcAst.members('lmPlayBlockReason') + '\n' + srcAst.members('lmMenuPlayReason') + '\n' + srcAst.members('/_lmPlayOff') + '\n' + srcAst.members('lmPlayGate') +
+        '\nwindow.lmPlayGate = lmPlayGate; return lmPlayGate;') as (...a: unknown[]) => (force?: boolean) => string)(
+        win, $, (k: string) => k, { now: () => now }, { log: (...a: unknown[]) => { logs.push(a); } });
+    const app = (new Function('lmPlayGate', '$', 'return ({' + srcAst.members('unlockButtons') + '});') as (...a: unknown[]) => { unlockButtons(): void })(gate, $);
+    const menuOff = (): string => btns.slice(0, 4).map((b) => (b.disabled ? 'D' : 'e') + (b.attrs['data-i18n-title'] ? ':' + b.attrs['data-i18n-title'] : '')).join(' ');
+    const allOn = (): boolean => btns.slice(0, 4).every((b) => !b.disabled && !b.hasAttribute('data-lm-play-off') && !b.title);
+    const allOff = (r: string): boolean => btns.slice(0, 4).every((b) => b.disabled && b.attrs['data-i18n-title'] === 'pkg.playdis.' + r);
+    app.unlockButtons();
+    check('#117 death unlock: P1 dead, socket open and spawn-ready, world update 4 s old, a message 100 ms ago: Play / Spectate enabled', allOn(), menuOff());
+    check('#117 unlockButtons leaves a toast button of these classes alone', btns[4]!.disabled === true);
+    check('#117 the automatic respawn guard (lmPlayGate return) stays strict: stalled', gate(false) === 'stalled');
+    for (let i = 0; i < 900; i++) { now += 16.7; LM._lmND.msgAt = now - 50; gate(false); }
+    check('#117 15 s of frames with control traffic and no world update: still enabled (no permanent lock)', allOn(), menuOff());
+    LM._lmND.msgAt = now - 3000; gate(false);
+    check('#117 last message exactly 3000 ms ago: enabled', allOn(), menuOff());
+    LM._lmND.msgAt = now - 3001; gate(false);
+    check('#117 genuinely silent main socket (3001 ms): disabled, "not responding"', allOff('stalled'), menuOff());
+    check('#117 a change of what the menu shows is logged once, with no address', logs.length === 1 && !JSON.stringify(logs).includes('agar.io'), JSON.stringify(logs));
+    gate(false);
+    check('#117 the same reason: nothing logged again', logs.length === 1);
+    LM._lmND.msgAt = now - 10; LM._lmND.seq = 2; gate(false);
+    check('#117 diagnostics of an older connection: disabled', allOff('stalled'), menuOff());
+    LM._lmND.seq = 3; ready = false; gate(false);
+    check('#117 socket not ready to spawn (no key / handshake): disabled', allOff('stalled'), menuOff());
+    ready = true; LM.play = true; gate(false);
+    check('#117 a living main player with a stalled world: disabled (strict)', allOff('stalled'), menuOff());
+    LM.play = false; gate(false);
+    check('#117 dead again with current traffic: enabled', allOn(), menuOff());
+    LM.socket.readyState = 3; gate(false);
+    check('#117 closed socket: disabled, "not connected"', allOff('closed') && gate(false) === 'closed', menuOff());
+    LM.socket.readyState = 0; gate(false);
+    check('#117 connecting socket: disabled, "connecting"', allOff('connecting'), menuOff());
+    LM.socket.readyState = 1; LM._lmND.wMsgAt = now - 10; gate(false);
+    check('#117 world updates resume: enabled and the strict reason clears', allOn() && gate(false) === '', menuOff());
+    btns.forEach((b) => { if (!b.toast) b.disabled = true; }); app.unlockButtons();
+    check('#117 buttons rebuilt disabled: unlockButtons (forced gate) enables them', allOn(), menuOff());
 })();
 
 /* 2b. AP-18: a connection the server rejected as an outdated client (opcode 128,

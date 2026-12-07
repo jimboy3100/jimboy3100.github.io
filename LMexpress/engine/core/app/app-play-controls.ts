@@ -19,9 +19,13 @@
             }
         },
         unlockButtons() {
+            /* one writer of the menu's play buttons (#117): the play gate enables them, not while the
+             * server does not work (lmMenuPlayReason), and leaves toast buttons of these classes alone */
+            if (typeof lmPlayGate === 'function') {
+                lmPlayGate(true);
+                return;
+            }
             $('.btn-play, .btn-play-guest, .btn-login-play, .btn-spectate').prop('disabled', false);
-            /* not while the server does not work */
-            if (typeof lmPlayGate === 'function') lmPlayGate(true);
         },
         setMainButtons() {
             var app = this;

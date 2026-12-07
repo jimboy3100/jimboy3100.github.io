@@ -275,25 +275,63 @@ function lmPlayBlockReason(LM: LmConnection | null | undefined, now: number, mas
     if (d.hidden || now - d.visAt < 3000) return '';
     return now - (d.wMsgAt || d.t0) > 3000 ? 'stalled' : '';
 }
-/* Applies lmPlayBlockReason to the menu's play buttons when it changes (each drawn frame asks;
+/** What the menu's Play and Spectate buttons say, from lmPlayBlockReason's reason (#117): the same,
+ * except a world stall ('stalled') while the main player is dead on a socket that still works: the
+ * current connection's (its _lmND record is this connect's), open, its last message (of any kind)
+ * at most 3 s old and ready to send a spawn (LM._lmSpawnReady: handshake, key, protocol). A dead
+ * player is not kept from pressing Play or Spectate there; a server silent for 3 s, a closed or
+ * connecting socket and a living player keep the reason. Never from the spectators (Full Map,
+ * multibox units): only the main connection's own clock. The automatic respawn keeps the strict
+ * reason (lmPlayGate returns it).
+ * @param {LmConnection | null | undefined} LM
+ * @param {number} now performance.now() (_lmND's clock)
+ * @param {'' | 'connecting' | 'closed' | 'stalled'} reason lmPlayBlockReason(LM, now, ...)
+ * @returns {'' | 'connecting' | 'closed' | 'stalled'} */
+function lmMenuPlayReason(LM: LmConnection | null | undefined, now: number, reason: '' | 'connecting' | 'closed' | 'stalled'): '' | 'connecting' | 'closed' | 'stalled' {
+    if (reason !== 'stalled' || !LM || LM.play) return reason;
+    var d = LM._lmND;
+    if (!d || !d.live || !LM.socket || LM.socket.readyState !== 1) return reason;
+    if ((d.seq || 0) !== (LM._connectSeq || 0)) return reason;
+    if (!(d.msgAt > 0 && now >= d.msgAt && now - d.msgAt <= 3000)) return reason;
+    if (typeof LM._lmSpawnReady !== 'function' || !LM._lmSpawnReady()) return reason;
+    return '';
+}
+/* Applies lmMenuPlayReason to the menu's play buttons when it changes (each drawn frame asks;
  * nothing is done or allocated while it stays the same); force: apply again (buttons rebuilt or
- * unlocked). The buttons stay visible, disabled with the reason as their title. Toast buttons
- * that reuse these classes are left alone. Returns the reason. */
-/** @type {string | null} the reason applied last (null: none yet) */
+ * unlocked: unlockButtons, the one writer of their disabled state). The buttons stay visible,
+ * disabled with the reason as their title. Toast buttons that reuse these classes are left alone.
+ * Returns the strict reason (lmPlayBlockReason): the automatic respawn waits on it
+ * (_lmQuickDispatchPlayOnce), whatever the menu allows. A change of what the menu shows is logged
+ * once with the main connection's timings (no address, token or account). */
+/** @type {string | null} the menu reason applied last (null: none yet) */
 var _lmPlayOff: string | null = null;
 /** @param {boolean} [force]
  * @returns {string} */
 function lmPlayGate(force?: boolean): string {
-    var r = '';
-    try { r = lmPlayBlockReason(window.legendmod, performance.now(), window.master); } catch (e) { }
-    if (r === _lmPlayOff && !force) return r;
-    _lmPlayOff = r;
+    var r: '' | 'connecting' | 'closed' | 'stalled' = '', m = '', LM = window.legendmod, now = performance.now();
+    try {
+        r = lmPlayBlockReason(LM, now, window.master);
+        m = lmMenuPlayReason(LM, now, r);
+    } catch (e) { m = r; }
+    if (m === _lmPlayOff && !force) return r;
+    if (m !== _lmPlayOff && _lmPlayOff !== null && LM) {
+        var d = LM._lmND;
+        console.log('[LM PlayGate]', {
+            menu: m, strict: r, connectSeq: LM._connectSeq || 0, diagSeq: d ? d.seq || 0 : null, state: LM._lmConnState || null,
+            socketState: LM.socket ? LM.socket.readyState : null, mainPlaying: !!LM.play,
+            lastMessageAge: d && d.msgAt ? Math.round(now - d.msgAt) : null, worldPacketAge: d && d.wMsgAt ? Math.round(now - d.wMsgAt) : null,
+            /* Date.now() clock, not performance.now() */
+            worldAppliedAt: LM.lastSuccessfulWorldUpdate || null,
+            mainHeld: !!window.mainPlayerDeadMbActive, spawnGate: !!LM._spawnTransitGate
+        });
+    }
+    _lmPlayOff = m;
     if (typeof $ !== 'function') return r;
-    var key = r ? 'pkg.playdis.' + r : '';
+    var key = m ? 'pkg.playdis.' + m : '';
     $('.btn-play, .btn-play-guest, .btn-login-play, .btn-spectate').each(/** @this {HTMLButtonElement} */ function (this: HTMLButtonElement) {
         if ($(this).closest('#toast-container, .toast').length) return;
-        this.disabled = !!r;
-        if (r) {
+        this.disabled = !!m;
+        if (m) {
             this.setAttribute('data-lm-play-off', '1');
             this.setAttribute('data-i18n-title', key);
             this.title = lmT(key);
