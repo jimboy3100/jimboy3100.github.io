@@ -231,12 +231,12 @@
                      * (they read e.g. 31349 ms); AP-03: ~ when the main ping is approximate (a pong
                      * without an id, matched to the only ping waiting); ? when the main ping is stale:
                      * ReqPing goes out every 3000 ms (pingInterval), so no pong for 9000 ms (pingAt)
-                     * is three missed in a row and the value is an old one; #125 NET-04: ±jitter of the
-                     * main connection's last round trips (native-proto.js lmRttJitter), from two on */
+                     * is three missed in a row and the value is an old one. (The ±jitter of the last
+                     * round trips still feeds the server browser's ping column; it is not shown here.) */
                     if (currentPing && !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(LM) : !!(LM.ws && String(LM.ws).indexOf('replay') !== -1))) {
                         if (t && !t.endsWith(' | '))
                             t += ' | ';
-                        t += 'PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && typeof drawRender.pingJitter === 'number' ? ' ±' + Math.round(drawRender.pingJitter) : '') + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
+                        t += 'PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
                     }
                 }
                 if ((defaultmapsettings.showStatsFPS || defaultmapsettings.showStatsPING) && (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists)) {
