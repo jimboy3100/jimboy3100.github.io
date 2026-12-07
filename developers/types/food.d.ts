@@ -65,10 +65,11 @@ interface LmMbEase {
  * 'src.gen|raw|\u0001id'): c its colour, t when first shown, ep the registry epoch it was last
  * seen in (0: taken out), f set by a profile or team colour, r that colour's revision, l its live
  * pieces (each with _lmMbLookE / _lmMbLookI) and ln the length that list is cleaned at, k its key,
- * n the player's server name ('' none); ks / kg / kr / kn the parts of a named look's key (ks -1:
- * not noted), nk the nick key of those parts (lmMbNickOwns); a the account of its first piece with
+ * n the player's server name ('' none); ks / kg / kr / kn the parts of a named look's key, or of a
+ * split group's with kn '' (ks -1: not noted), nk the nick key of those parts (lmMbNickOwns); a the account of its first piece with
  * one (0 none), ka the account of an account look (key + '\u0003' + account; 0 a plain look:
- * _lmMbLookAccount, #112 FM-C01). */
+ * _lmMbLookAccount, #112 FM-C01); rk the raw colour key of those parts (lmMbRawNote, '' not noted). Every
+ * record: qi the index of its last noted reorder (_lmMbLookTouch, -1 none). */
 interface LmMbLook {
     c: string;
     t: number;
@@ -84,8 +85,10 @@ interface LmMbLook {
     kr: string;
     kn: string;
     nk: string;
+    rk: string;
     a: number;
     ka: number;
+    qi: number;
 }
 /* FM-C04-C durable proof (#112 FM-PATCH-04 sec. 5; mb-twins.js _lmMbPhysicalNote): a hidden copy proven
  * one physical cell with the copy drawn instead of it (rep, its id rid) at frame f0 by the hide step's
@@ -106,12 +109,12 @@ interface LmMbPhysicalEvidence {
 }
 /* the nameless split groups of one server colour on one connection (key 'src.gen|raw|' + '\u0002'):
  * their looks and the last group number given */
-interface LmMbLookGroups { g: LmMbLook[]; id: number; ep: number; l?: undefined; }
+interface LmMbLookGroups { g: LmMbLook[]; id: number; ep: number; qi: number; l?: undefined; }
 /* the one named player of an exact server colour on one connection (key 'src.gen|raw'); n null: two
  * names, none can be told */
-interface LmMbRawRec { n: string | null; ep: number; l?: undefined; }
+interface LmMbRawRec { n: string | null; ep: number; qi: number; l?: undefined; }
 /* the exact server colour of a nick's player on one connection (key 'src.gen#name') */
-interface LmMbNickRec { r: string; ep: number; l?: undefined; }
+interface LmMbNickRec { r: string; ep: number; qi: number; l?: undefined; }
 type LmMbLookRec = LmMbLook | LmMbLookGroups | LmMbRawRec | LmMbNickRec;
 
 /* one connection's tracked cells (lmObsTrack) and its raw id -> cell map (lmObsIds) */
