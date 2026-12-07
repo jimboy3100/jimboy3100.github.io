@@ -2354,7 +2354,8 @@ interface DrawRender {
     /* the screen cull of a cell (the Canvas2D cell pass, the GL jelly batch): this frame part, and
      * whether nothing of the cell reaches that screen */
     _lmCellCullFrame(): LmCellCull;
-    _lmCellOffScreen(cell: LmCell, st: LmCellCull): boolean;
+    _lmCellOffScreen(cell: LmCell, st: LmCellCull, rs?: number, mv?: number): boolean;
+    _lmRemovedOffScreen(cell: LmCell, st: LmCellCull): boolean;
     /* the reach of the labels of a cell whose nick was never laid out (world units), -1 without the text canvas */
     _lmCullNickReach(cell: LmCell): number;
     _lmCcSt?: LmCellCull;

@@ -484,9 +484,11 @@
          * scale since), for a nick not laid out yet the reach of its labels (_lmCullNickReach).
          * A blanket 600 screen pixels for every cell kept ~120 off-screen cells of the map in
          * the Canvas2D pass each frame. A cell with a chat bubble is never left out (the bubble
-         * can be wide), nor a top-5 teammate with video skin music while he is in the grown box. */
-        _lmCellOffScreen(cell, st) {
-            var s = cell.size, r = s + 160, nw = cell._lmNickW, nk = cell.targetNick;
+         * can be wide), nor a top-5 teammate with video skin music while he is in the grown box.
+         * rs: the radius to take instead of cell.size; mv: how far the centre can still move this
+         * frame (both for a fading removed cell, _lmRemovedOffScreen). */
+        _lmCellOffScreen(cell, st, rs?: number, mv?: number) {
+            var s = rs === undefined ? cell.size : rs, r = s + 160, nw = cell._lmNickW, nk = cell.targetNick, m = mv || 0;
             if (4 * s > r) r = 4 * s;
             /* special effects (cell.drawSpecialSkin, with the eat pulse): the images lie within
              * 2.5 radii, inside the 4; the White Arrow grows to 11.5 radii in the first 5 s after
@@ -510,13 +512,14 @@
                     /* names scale raised since */
                     if (nq !== undefined && st.ns > nq) nw *= st.ns / nq;
                     if (nw > r) r = nw;
-                } else if (cell.x + r < st.minX || cell.x - r > st.maxX || cell.y + r < st.minY || cell.y - r > st.maxY) {
+                } else if (cell.x + r + m < st.minX || cell.x - r - m > st.maxX || cell.y + r + m < st.minY || cell.y - r - m > st.maxY) {
                     /* (measured only for a cell whose body and rings are off screen) */
                     nw = this._lmCullNickReach(cell);
                     if (nw < 0) r += st.noNick;
                     else if (nw > r) r = nw;
                 }
             }
+            r += m;
             if (!(cell.x + r < st.minX || cell.x - r > st.maxX || cell.y + r < st.minY || cell.y - r > st.maxY)) return false;
             if (cell.lmChatLine()) return false;
             var pad = st.pad;
@@ -526,6 +529,31 @@
             return !(st.vid.has(cell._lmCcNn!) && (!st.wide ||
                 !(cell.x + r < LM.camMinX - pad || cell.x - r > LM.camMaxX + pad ||
                     cell.y + r < LM.camMinY - pad || cell.y - r > LM.camMaxY + pad)));
+        },
+        /* Whether nothing of a fading removed cell reaches the screen of st this frame: the one
+         * test of its draw (_lmFrameRemoved) and of the PixiJS removed planner (_lmPixiRemovedCtx),
+         * so a cell is never planned and left undrawn, or drawn unplanned. Both ask it before the
+         * cell's moveCell() of this frame, by the bound the planner admits it with: the radius the
+         * largest of size, startSize and targetSize (moveCell takes it between them), the centre
+         * anywhere it can move to (between x, startX and targetX: moveCell's interpolation), then
+         * the margins of the screen cull (_lmCellOffScreen: rings, hats, indicator, effects, labels,
+         * the deformation pad, chat bubble, video music). A cell with a value that is no finite
+         * number, or without the cell methods (a test's plain object), is never left out. */
+        _lmRemovedOffScreen(cell: LmCell, st: LmCellCull): boolean {
+            if (!st.on || typeof cell.lmChatLine !== 'function') return false;
+            var s = cell.size, a = cell.startSize, b = cell.targetSize, x = cell.x, y = cell.y, m = 0, d = 0;
+            if (a != null && a > s) s = a;
+            if (b != null && b > s) s = b;
+            if (cell.startX != null) {
+                d = Math.abs(cell.startX - x); if (d > m) m = d;
+                d = Math.abs((cell.startY == null ? y : cell.startY) - y); if (d > m) m = d;
+            }
+            if (cell.targetX != null) {
+                d = Math.abs(cell.targetX - x); if (d > m) m = d;
+                d = Math.abs((cell.targetY == null ? y : cell.targetY) - y); if (d > m) m = d;
+            }
+            if (!(s >= 0 && Number.isFinite(s) && Number.isFinite(m) && Number.isFinite(x) && Number.isFinite(y))) return false;
+            return this._lmCellOffScreen(cell, st, s, m);
         },
         /* The reach (world units from the cell centre) of the labels of a cell whose nick was
          * never laid out: the GPU cells (and the jelly bodies) lay it out only for a chat
@@ -967,11 +995,18 @@
         },
         /* renderFrame's removed cells: their fade, drawn before the live cells. */
         _lmFrameRemoved(this: DrawRender2D) {
+            /* the screen of the frame: a fade nothing of which reaches it is moved and ended as
+             * the others but not drawn (_lmRemovedOffScreen; the PixiJS planner leaves out the same
+             * cells: no request, sprite or budget for them) */
+            var _rmSt = this._lmCellCullFrame();
             var _removedCtx = (typeof this._lmPixiRemovedCtx === 'function' && this._lmPixiRemovedCtx(LM.removedCells)) || this.ctx;
             for (var i = LM.removedCells.length - 1; i >= 0; i--) {
                 var rCell = LM.removedCells[i];
                 if (!rCell) continue;
                 var priorNoText = rCell._lmDrawNoText;
+                /* asked before its moveCell(), as the planner asked it */
+                var _rmOff = false;
+                try { _rmOff = this._lmRemovedOffScreen(rCell, _rmSt); } catch (eROff) { _rmOff = false; }
                 try {
                     /* Drawn here by Canvas2D only: the GL ownership the last GL frame left
                      * on it (reset below only for LM.cells) made cell.draw skip its body in
@@ -990,8 +1025,10 @@
                      * cellMoved used to be true here, which also hid the nick/mass of
                      * eaten cells; the move now happens above, so hide the text with
                      * its own flag, only for this draw. */
-                    rCell._lmDrawNoText = true;
-                    this.drawLegendWorldDeformedCanvasCell(rCell, _removedCtx, false);
+                    if (!_rmOff) {
+                        rCell._lmDrawNoText = true;
+                        this.drawLegendWorldDeformedCanvasCell(rCell, _removedCtx, false);
+                    }
                 } catch (eRCell) {
                 } finally {
                     rCell._lmDrawNoText = priorNoText;
