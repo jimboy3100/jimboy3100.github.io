@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.6
+// @version      1.7
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -956,7 +956,9 @@
                             server: `live-arena-${sip}.agar.io&?r=${document.querySelector('select[name="region"]')?.value}&?m=${document.querySelector('select[name="gamemode"]')?.value}`,
                             tag: lmTagHash(document.querySelector('input[name="clantag"]')?.value || ""),
                             tagPlain: document.querySelector('input[name="clantag"]')?.value || "",
-                            agarioLEVEL: win.agarioLEVEL || 0, country: win.LM_MASTER.myCountryCode.toUpperCase()
+                            agarioLEVEL: win.agarioLEVEL || 0, country: win.LM_MASTER.myCountryCode.toUpperCase(),
+                            /* presence feature bit 32: Legend Mod for Delta (lm-server normalizeFeatures; an older server drops it) */
+                            features: 32
                         }
                     };
                     win.LM_MASTER.socket.send(JSON.stringify(payload));
