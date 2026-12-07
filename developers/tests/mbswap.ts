@@ -12,6 +12,7 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import testHelpers = require('./lib/test-helpers');
+import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 /* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */
@@ -1815,6 +1816,28 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
             check('macro feed held on P1, switched to P2 and back before the next feed: it does not go on (a new press needed)', t.c.multiboxPlayerEnabled == null && t.sent.length === at && !t.app.macroFeedActive,
                 'focus ' + t.c.multiboxPlayerEnabled + ', after: ' + t.sent.slice(at).join());
         }
+        /* #120: the life or the socket the held feed started on ends while E stays held (a death and its
+         * respawn, a reconnect): the feed loop ends at its next tick without a feed, and the new life or
+         * socket gets none until E is pressed again; the keyup's stop then changes nothing */
+        for (const how of ['death and respawn', 'reconnect'] as const) {
+            const t = make();
+            t.c._lmMacroFeedHeld = () => true;
+            t.app.macroFeed!(true); t.run(100);
+            const lm = t.c.legendmod as SwapCtx['legendmod'] & { _lmLife?: number };
+            if (how === 'death and respawn') {
+                lm.play = false; t.run(50);
+                lm.play = true; t.app._lmLifeStartAt = 2; lm._lmLife = (+(lm._lmLife || 0)) + 1;
+            } else {
+                lm.socket = {};
+            }
+            const at = t.sent.length;
+            t.run(300);
+            const quiet = t.sent.length === at && !t.app.macroFeedActive;
+            t.c._lmMacroFeedHeld = () => false; t.app.macroFeed!(false);
+            t.app.macroFeed!(true); t.run(300);
+            check('#120 macro feed held on P1 (E down), ' + how + ' while held: no feed to the new ' + (how === 'reconnect' ? 'socket' : 'life') + ', the loop ended; E pressed again feeds it',
+                quiet && t.n('P1', at) >= 5 && t.n('P2', at) === 0, 'quiet ' + quiet + ', after: ' + t.sent.slice(at).join());
+        }
         {
             /* the phone's held Feed (LMmobile.js feedStart / feedStop: _lmMobileFeedHeld; while held its feedLost
              * listens to the lifeInputEnd hook and stops it on lost) */
@@ -2205,6 +2228,78 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             askPick === '[[0,1,5],0,0,3]' && JSON.stringify(al.mbSlots) === JSON.stringify(app.mbSlots),
             JSON.stringify({ prom2, a2Slots: a2.mbSlots, askPick, loaded: al.mbSlots, expected: app.mbSlots }));
     }
+}
+
+/* #120: the release of held keys and mouse buttons, with the real input-handlers.js (document.onkeydown /
+ * onkeyup, window.onmousedown / onmouseup and the listeners _lmInitInputHandlers adds) and stand-in
+ * commands: a held command gets one keyUp whatever ends it (focus lost, the tab hidden, Cmd let go, a
+ * keyup or mouseup kept from the document, a rebind while held), the late real release runs none
+ * again, and the switch key neither releases a held feed nor switches again on its auto-repeat. */
+{
+    const ihSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
+    interface IhEv { keyCode?: number; which?: number; key?: string; repeat?: boolean; shiftKey?: boolean; metaKey?: boolean; target?: { tagName: string; className?: string }; preventDefault?(): void }
+    interface IhCtx extends vm.Context {
+        window: IhCtx;
+        document: { hidden: boolean; onkeydown?: (e: IhEv) => void; onkeyup?: (e: IhEv) => void };
+        onmousedown?: (e: IhEv) => void;
+        onmouseup?: (e: IhEv) => void;
+        keyBlind: Record<string, boolean>;
+        hotkeys: Record<string, string>;
+        _lmInitInputHandlers(): void;
+    }
+    const ih = () => {
+        const on: Record<string, Array<(e: IhEv) => void>> = {}, log: string[] = [], later: Array<() => void> = [];
+        const add = (p: string) => (t: string, f: (e: IhEv) => void) => { (on[p + t] = on[p + t] || []).push(f); };
+        const names: Record<number, string> = { 69: 'E', 9: 'TAB', 16: 'SHIFT', 91: 'META' };
+        const cmd = (n: string, hold: boolean) => ({ keyDown() { log.push(n + ':down'); }, keyUp: hold ? () => { log.push(n + ':up'); } : null });
+        const c = {
+            console, Object, Number, String, Math, isFinite, parseFloat, log,
+            setTimeout: (f: () => void) => { later.push(f); return later.length; },
+            document: { hidden: false, addEventListener: add('doc:'), activeElement: null, getElementById: () => null },
+            addEventListener: add('win:'), location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
+            keyBlind: {}, hotkeys: { E: 'hk-macroFeed', TAB: 'hk-multiboxswap', 'MOUSE 4': 'hk-macroFeed' },
+            hotkeysCommand: { 'hk-macroFeed': cmd('feed', true), 'hk-multiboxswap': cmd('tab', false), 'hk-other': cmd('other', true) },
+            hotkeysSetup: {
+                inputClassName: 'custom-key-in',
+                getPressedKey: (e: IhEv) => { const n = names[e.keyCode || 0] || ''; return !n || (e.metaKey && n !== 'META') ? '' : (e.shiftKey && n !== 'SHIFT' ? 'SHIFT+' : '') + n; },
+                mouseKey: (w: number) => (w === 4 ? 'MOUSE 4' : '')
+            },
+            legendmod: { play: true }, application: { protocolMode: true, showMenu() { } }, drawRender: { resizeCanvas() { } },
+            $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
+        } as unknown as IhCtx;
+        c.window = c;
+        vm.createContext(c);
+        vm.runInContext(ihSrc, c);
+        c._lmInitInputHandlers();
+        const tgt = { tagName: 'CANVAS', className: '' };
+        const ev = (o: IhEv): IhEv => Object.assign({ target: tgt, preventDefault() { } }, o);
+        return {
+            c, log,
+            down: (k: number, o?: IhEv) => c.document.onkeydown!(ev(Object.assign({ keyCode: k }, o))),
+            up: (k: number, o?: IhEv) => c.document.onkeyup!(ev(Object.assign({ keyCode: k }, o))),
+            fire: (name: string, e?: IhEv) => (on[name] || []).forEach((f) => f(e || {})),
+            flush: () => { while (later.length) later.shift()!(); },
+            held: () => Object.keys(c.keyBlind).filter((k) => c.keyBlind[k]).join()
+        };
+    };
+    const cases: Array<[string, (h: ReturnType<typeof ih>) => void, string]> = [
+        ['E held, the window loses focus (Alt+Tab): one feed up; the late keyup none', (h) => { h.down(69); h.fire('win:blur'); h.up(69); }, 'feed:down,feed:up'],
+        ['E held, the tab hidden: one feed up; the late keyup none', (h) => { h.down(69); h.c.document.hidden = true; h.fire('doc:visibilitychange'); h.up(69); }, 'feed:down,feed:up'],
+        ['E held, Cmd pressed and let go (macOS sends no E keyup): released at the Cmd keyup', (h) => { h.down(69); h.down(91, { metaKey: true }); h.up(91, { key: 'Meta' }); h.up(69); }, 'feed:down,feed:up'],
+        ['E held and rebound meanwhile: its keyup ends the feed, not the new command', (h) => { h.down(69); h.c.hotkeys.E = 'hk-other'; h.up(69); }, 'feed:down,feed:up'],
+        ['E held, Shift pressed, E let go with Shift down: the feed ends once', (h) => { h.down(69); h.down(16, { shiftKey: true }); h.up(69, { shiftKey: true }); h.up(16); }, 'feed:down,feed:up'],
+        ['E held, its keyup kept from the document (a dialog): the capture listener releases it once', (h) => { h.down(69); h.fire('win:keyup', { keyCode: 69 }); h.flush(); h.up(69); }, 'feed:down,feed:up'],
+        ['E held, the switch key pressed and auto-repeating: one switch, the feed stays held until E goes', (h) => { h.down(69); h.down(9); h.down(9, { repeat: true }); h.up(9); h.log.push(h.held()); h.up(69); }, 'feed:down,tab:down,E,feed:up'],
+        ['mouse 4 on macro feed held, focus lost: one feed up; the late mouseup none', (h) => { h.c.onmousedown!({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.fire('win:blur'); h.c.onmouseup!({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }, 'feed:down,feed:up'],
+        ['mouse 4 on macro feed held, its mouseup kept from the window: the capture listener releases it once', (h) => { h.c.onmousedown!({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.fire('win:mouseup', { which: 4 }); h.flush(); h.fire('win:blur'); }, 'feed:down,feed:up']
+    ];
+    const bad: string[] = [];
+    for (const [name, run, want] of cases) {
+        const h = ih();
+        run(h);
+        if (h.log.join() !== want || h.held()) bad.push(name + ' [' + h.log.join() + ' held ' + h.held() + ']');
+    }
+    check('#120 held keys and mouse buttons (real input-handlers.js): ' + cases.length + ' release paths each end the held command once, nothing left held', bad.length === 0, bad.join('; '));
 }
 
 {
