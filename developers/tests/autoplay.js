@@ -177,5 +177,22 @@ function perms(a) {
     w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Gone', { removed: true }), cell(-100, 50, 600, 'NaN', { x: NaN })], [cell(50, 0, 1, '', { isFood: true }), cell(20, 0, 1, '', { isFood: true, removed: true })]);
     check('AP-11 removed cells and cells without a place: not read', w.calc() === 'aim 50,0', w.log.join('; '));
 }
+// ── AP-05 / AP-06: the virus shot at a top-5 danger
+{
+    const virus = (x, y) => cell(x, y, 100, '', { isVirus: true });
+    let w = world([own(0, 0, 300)], [virus(300, 300), cell(450, 450, 1000, 'Top')], [], { leaderboard: ['Top'] });
+    const ticks = [];
+    for (let i = 0; i < 4; i++) {
+        ticks.push(w.calc());
+        w.clock.t += 40;
+    }
+    check('AP-05 the virus shot: one eject per 100 ms, the aim stays on the virus (ticks 40 ms apart)', ticks.join(' | ') === 'aim 300,300; act 21 | aim 300,300 | aim 300,300 | aim 300,300; act 21', ticks.join(' | '));
+    w = world([own(0, 0, 150), own(10, 0, 100)], [virus(300, 300), cell(450, 450, 1000, 'Top')], [], { leaderboard: ['Top'] });
+    check('AP-05 the virus shot keeps 200 mass: a 150 biggest cell aims, does not eject', w.calc() === 'aim 300,300', w.log.join('; '));
+    w = world([own(0, 0, 300)], [virus(300, 300), cell(-450, -450, 1000, 'Top')], [], { leaderboard: ['Top'] });
+    check('AP-06 the top player on the opposite side of the virus: no shot, the escape', w.calc() === 'aim 7000,7000', w.log.join('; '));
+    w = world([own(0, 0, 300)], [virus(300, -300), cell(450, -450, 1000, 'Top')], [], { leaderboard: ['Top'] });
+    check('AP-06 virus and top player in the same lower-right quadrant: the shot', w.calc() === 'aim 300,-300; act 21', w.log.join('; '));
+}
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');
 process.exitCode = failed ? 1 : 0;

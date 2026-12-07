@@ -203,7 +203,9 @@ function calcTarget() {
     }
     /* #129 AP-01: one aim and only its own action */
     if (shot) {
-        _apCommit(_apAim, 21, 0);
+        /* #129 AP-05: the same eject rules as the teammate feed: at least 200 mass kept, at most
+         * one eject every 100 ms (it ejected on every world update: 3 in 80 ms); the aim goes on */
+        _apCommit(_apAim, biggercell.mass > 200 && now >= (window._lmTeamFeedUntil || 0) ? 21 : 0, 0);
     }
     else if (danger) {
         PlayerCell = danger;
@@ -332,33 +334,18 @@ function DefineVirusshootCaseAndShoot(target2, _doFeed, _VirusCellDontDoTheRest)
     if (window.FlagVirusCells.length > 0 && window.BadCellsDistanceName.length > 0) {
         for (var i = 0; i < window.FlagVirusCells.length; i++) {
             for (var j = 0; j < window.FlagDangerCells.length; j++) {
-                if (Math.abs(window.VirusDistanceX[window.FlagVirusCells[i]]) < 700 && Math.abs(window.VirusDistanceX[window.FlagVirusCells[i]]) > 20 && Math.abs(window.BadCellsDistanceX[window.FlagDangerCells[j]]) < 760) {
+                var vx = window.VirusDistanceX[window.FlagVirusCells[i]], vy = window.VirusDistanceY[window.FlagVirusCells[i]];
+                var bx = window.BadCellsDistanceX[window.FlagDangerCells[j]], by = window.BadCellsDistanceY[window.FlagDangerCells[j]];
+                if (Math.abs(vx) < 700 && Math.abs(vx) > 20 && Math.abs(bx) < 760) {
                     if (application.lastSentClanTag != "" || !window.teammatenicks.includes(window.BadCellsDistanceName[window.FlagDangerCells[j]])) {
-                        if (Math.abs(window.VirusDistanceX[window.FlagVirusCells[i]]) < Math.abs(window.BadCellsDistanceX[window.FlagDangerCells[j]]) && Math.abs(window.VirusDistanceY[window.FlagVirusCells[i]]) < Math.abs(window.BadCellsDistanceY[window.FlagDangerCells[j]])) {
-                            if (window.VirusDistanceX[window.FlagVirusCells[i]] > 0 && window.BadCellsDistanceX[window.FlagDangerCells[j]] > 0 && window.VirusDistanceY[window.FlagVirusCells[i]] > 0 && window.BadCellsDistanceY[window.FlagDangerCells[j]] > 0) {
-                                AnnounceBadCellShooting(window.VirusDistanceX[window.FlagVirusCells[i]], window.VirusDistanceY[window.FlagVirusCells[i]], window.BadCellsDistanceName[window.FlagDangerCells[j]], window.BadCellsDistanceX[window.FlagDangerCells[j]], window.BadCellsDistanceY[window.FlagDangerCells[j]]);
-                                target2.x = _apMe.x + window.VirusDistanceX[window.FlagVirusCells[i]];
-                                target2.y = _apMe.y + window.VirusDistanceY[window.FlagVirusCells[i]];
-                                return true;
-                            }
-                            else if (window.VirusDistanceX[window.FlagVirusCells[i]] > 0 && window.BadCellsDistanceX[window.FlagDangerCells[j]] < 0 && window.VirusDistanceY[window.FlagVirusCells[i]] > 0 && window.BadCellsDistanceY[window.FlagDangerCells[j]] < 0) {
-                                AnnounceBadCellShooting(window.VirusDistanceX[window.FlagVirusCells[i]], window.VirusDistanceY[window.FlagVirusCells[i]], window.BadCellsDistanceName[window.FlagDangerCells[j]], window.BadCellsDistanceX[window.FlagDangerCells[j]], window.BadCellsDistanceY[window.FlagDangerCells[j]]);
-                                target2.x = _apMe.x + window.VirusDistanceX[window.FlagVirusCells[i]];
-                                target2.y = _apMe.y + window.VirusDistanceY[window.FlagVirusCells[i]];
-                                return true;
-                            }
-                            else if (window.VirusDistanceX[window.FlagVirusCells[i]] < 0 && window.BadCellsDistanceX[window.FlagDangerCells[j]] > 0 && window.VirusDistanceY[window.FlagVirusCells[i]] < 0 && window.BadCellsDistanceY[window.FlagDangerCells[j]] > 0) {
-                                AnnounceBadCellShooting(window.VirusDistanceX[window.FlagVirusCells[i]], window.VirusDistanceY[window.FlagVirusCells[i]], window.BadCellsDistanceName[window.FlagDangerCells[j]], window.BadCellsDistanceX[window.FlagDangerCells[j]], window.BadCellsDistanceY[window.FlagDangerCells[j]]);
-                                target2.x = _apMe.x + window.VirusDistanceX[window.FlagVirusCells[i]];
-                                target2.y = _apMe.y + window.VirusDistanceY[window.FlagVirusCells[i]];
-                                return true;
-                            }
-                            else if (window.VirusDistanceX[window.FlagVirusCells[i]] < 0 && window.BadCellsDistanceX[window.FlagDangerCells[j]] < 0 && window.VirusDistanceY[window.FlagVirusCells[i]] < 0 && window.BadCellsDistanceY[window.FlagDangerCells[j]] < 0) {
-                                AnnounceBadCellShooting(window.VirusDistanceX[window.FlagVirusCells[i]], window.VirusDistanceY[window.FlagVirusCells[i]], window.BadCellsDistanceName[window.FlagDangerCells[j]], window.BadCellsDistanceX[window.FlagDangerCells[j]], window.BadCellsDistanceY[window.FlagDangerCells[j]]);
-                                target2.x = _apMe.x + window.VirusDistanceX[window.FlagVirusCells[i]];
-                                target2.y = _apMe.y + window.VirusDistanceY[window.FlagVirusCells[i]];
-                                return true;
-                            }
+                        /* #129 AP-06: the virus between us and the top player, on the same side (same
+                         * quadrant around us): two of its four cases took the OPPOSITE quadrant, a shot
+                         * away from him, and two quadrants were missing */
+                        if (Math.abs(vx) < Math.abs(bx) && Math.abs(vy) < Math.abs(by) && vx * bx > 0 && vy * by > 0) {
+                            AnnounceBadCellShooting(vx, vy, window.BadCellsDistanceName[window.FlagDangerCells[j]], bx, by);
+                            target2.x = _apMe.x + vx;
+                            target2.y = _apMe.y + vy;
+                            return true;
                         }
                     }
                 }
