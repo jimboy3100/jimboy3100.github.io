@@ -566,6 +566,12 @@
             return;
         sbCurrent.rtt = dr.ping;
         sbCurrent.rttAt = at;
+        /* this visit's history sample takes its first round trip (one write per visit) */
+        if (sbCurrent.sample) {
+            sbCurrent.sample.rtt = Math.round(dr.ping);
+            sbCurrent.sample = null;
+            sbPrefsSave();
+        }
     }
     /** @param {LmSbContext} ctx @returns {number | null} */
     function sbCurrentCount(ctx) {
@@ -574,6 +580,263 @@
         /* The FFA minimap list leaves out your own player (the Piccolo mod's rule); the
          * leaderboard already has you */
         return sbCurrent.raw + (!sbCurrent.fromLb && ctx.mode === ':ffa' && ctx.mainAlive ? 1 : 0);
+    }
+    /* ---------- favourites, recent arenas, history (#123) ---------- */
+    /* localStorage lmServerBrowser, version 1: public arena keys ('agario:' + host key: no scheme, query,
+     * party code or token), their region and mode, your label, and per arena its join outcomes and first
+     * round trips. Never nicknames, chat, IPs of players, login data or a place. Bounded: 50 favourites,
+     * 30 recent arenas, 20 samples of at most 100 arenas. Not in the settings export (owner decision
+     * pending, #123); the old Servers window's lmServerFavs is not read. */
+    var SB_PREFS_KEY = 'lmServerBrowser';
+    var SB_LIMITS = Object.freeze({ favs: 50, recent: 30, histArenas: 100, samples: 20, label: 32 });
+    /** @type {LmSbPrefs | null} */
+    var sbPrefs = null;
+    /** @param {string} host @returns {string} */
+    function sbArenaKey(host) {
+        return 'agario:' + sbHostKey(host);
+    }
+    /* host[:port][/path]: letters, digits, dots and dashes only (no query, credentials or spaces) */
+    /** @param {unknown} k @returns {k is string} */
+    function sbValidKey(k) {
+        return typeof k === 'string' && k.length <= 200 && /^agario:[a-z0-9.-]+(:\d{1,5})?(\/[a-z0-9._-]+)*$/.test(k);
+    }
+    /** @param {unknown} r @returns {r is string} */
+    function sbValidRegion(r) {
+        return typeof r === 'string' && /^[A-Za-z]{2}-[A-Za-z]{1,24}$/.test(r);
+    }
+    /* every scanned mode (not Party: its arenas are private) */
+    /** @param {unknown} m @returns {m is string} */
+    function sbValidMode(m) {
+        return typeof m === 'string' && m !== ':party' && Object.prototype.hasOwnProperty.call(SB_MODE_LABELS, m);
+    }
+    /** @param {unknown} t @returns {t is number} */
+    function sbValidTime(t) {
+        return typeof t === 'number' && Number.isFinite(t) && t > 0 && t <= Date.now() + 86400000;
+    }
+    /* A label you typed: no control or direction characters, one space between words, at most 32 */
+    /** @param {unknown} value @returns {string} */
+    function sbCleanLabel(value) {
+        return String(value == null ? '' : value)
+            .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '')
+            .replace(/\s+/g, ' ').trim().slice(0, SB_LIMITS.label).trim();
+    }
+    /* What a stored value may hold: anything else is dropped, a wrong version or shape is a new start */
+    /** @param {unknown} raw @returns {LmSbPrefs} */
+    function sbPrefsSanitize(raw) {
+        /** @type {LmSbPrefs} */
+        var out = { v: 1, favs: [], recent: [], hist: {} };
+        /* stored JSON: each field is checked below */
+        var data = raw;
+        if (!data || typeof data !== 'object' || data.v !== 1)
+            return out;
+        var seen = new Set();
+        if (Array.isArray(data.favs))
+            data.favs.forEach(function (f) {
+                var x = f;
+                if (out.favs.length >= SB_LIMITS.favs || !x || !sbValidKey(x.k) || seen.has(x.k) || !sbValidRegion(x.r) || !sbValidMode(x.m))
+                    return;
+                seen.add(x.k);
+                out.favs.push({ k: x.k, r: x.r, m: x.m, l: sbCleanLabel(x.l), t: sbValidTime(x.t) ? x.t : 0 });
+            });
+        seen.clear();
+        if (Array.isArray(data.recent))
+            data.recent.forEach(function (f) {
+                var x = f;
+                if (out.recent.length >= SB_LIMITS.recent || !x || !sbValidKey(x.k) || seen.has(x.k) || !sbValidRegion(x.r) || !sbValidMode(x.m) || !sbValidTime(x.t))
+                    return;
+                seen.add(x.k);
+                out.recent.push({ k: x.k, r: x.r, m: x.m, t: x.t });
+            });
+        var hist = data.hist;
+        if (hist && typeof hist === 'object' && !Array.isArray(hist)) {
+            var keys = Object.keys(hist).filter(sbValidKey);
+            keys.forEach(function (k) {
+                var list = hist[k];
+                if (!Array.isArray(list))
+                    return;
+                /** @type {LmSbSample[]} */
+                var samples = [];
+                list.forEach(function (e) {
+                    var x = e;
+                    if (!x || !sbValidTime(x.t) || (x.o !== 'ok' && x.o !== 'timeout' && x.o !== 'fail'))
+                        return;
+                    /** @type {LmSbSample} */
+                    var sample = { t: x.t, o: x.o };
+                    if (typeof x.rtt === 'number' && Number.isFinite(x.rtt) && x.rtt >= 0 && x.rtt <= 30000)
+                        sample.rtt = x.rtt;
+                    samples.push(sample);
+                });
+                if (samples.length)
+                    out.hist[k] = samples.slice(-SB_LIMITS.samples);
+            });
+            sbTrimHistory(out);
+        }
+        return out;
+    }
+    /* at most 100 arenas: the ones visited longest ago go first */
+    /** @param {LmSbPrefs} prefs */
+    function sbTrimHistory(prefs) {
+        var keys = Object.keys(prefs.hist);
+        if (keys.length <= SB_LIMITS.histArenas)
+            return;
+        /** @param {string} k @returns {number} */
+        var last = function (k) {
+            var list = prefs.hist[k];
+            return list[list.length - 1].t;
+        };
+        keys.sort(function (a, b) { return last(a) - last(b) || (a < b ? -1 : a > b ? 1 : 0); });
+        keys.slice(0, keys.length - SB_LIMITS.histArenas).forEach(function (k) { delete prefs.hist[k]; });
+    }
+    /* read once; a value that is not JSON or not this shape is removed (a new start) */
+    /** @returns {LmSbPrefs} */
+    function sbPrefsLoad() {
+        if (sbPrefs)
+            return sbPrefs;
+        var text = null;
+        try {
+            text = window.localStorage ? window.localStorage.getItem(SB_PREFS_KEY) : null;
+        }
+        catch (e) {
+            text = null;
+        }
+        /** @type {unknown} */
+        var raw = null;
+        if (text) {
+            try {
+                raw = JSON.parse(text);
+            }
+            catch (e) {
+                raw = null;
+            }
+        }
+        sbPrefs = sbPrefsSanitize(raw);
+        if (text && (!raw || raw.v !== 1)) {
+            console.warn('[Servers] The saved favourites and recent arenas could not be read: starting again');
+            try {
+                window.localStorage.removeItem(SB_PREFS_KEY);
+            }
+            catch (e) { }
+        }
+        return sbPrefs;
+    }
+    function sbPrefsSave() {
+        if (!sbPrefs)
+            return;
+        try {
+            window.localStorage.setItem(SB_PREFS_KEY, JSON.stringify(sbPrefs));
+        }
+        catch (e) { }
+    }
+    /** @param {string} key @returns {LmSbFav | null} */
+    function sbFindFav(key) {
+        var favs = sbPrefsLoad().favs;
+        for (var i = 0; i < favs.length; i++)
+            if (favs[i].k === key)
+                return favs[i];
+        return null;
+    }
+    /* star or unstar an arena; false when it cannot be kept (not a public arena, or 50 already) */
+    /** @param {string} host @param {string} region @param {string} mode @returns {boolean} */
+    function sbToggleFav(host, region, mode) {
+        var key = sbArenaKey(host), prefs = sbPrefsLoad();
+        var fav = sbFindFav(key);
+        if (fav) {
+            prefs.favs.splice(prefs.favs.indexOf(fav), 1);
+        }
+        else {
+            if (!sbValidKey(key) || !sbValidRegion(region) || !sbValidMode(mode) || prefs.favs.length >= SB_LIMITS.favs)
+                return false;
+            prefs.favs.push({ k: key, r: region, m: mode, l: '', t: Date.now() });
+        }
+        sbPrefsSave();
+        return true;
+    }
+    /** @param {string} key @param {unknown} label @returns {boolean} */
+    function sbSetLabel(key, label) {
+        var fav = sbFindFav(key);
+        if (!fav)
+            return false;
+        fav.l = sbCleanLabel(label);
+        sbPrefsSave();
+        return true;
+    }
+    /** @param {LmSbPrefs} prefs @param {string} key @param {LmSbSample} sample */
+    function sbAddSample(prefs, key, sample) {
+        var list = prefs.hist[key] || (prefs.hist[key] = []);
+        list.push(sample);
+        if (list.length > SB_LIMITS.samples)
+            list.splice(0, list.length - SB_LIMITS.samples);
+        sbTrimHistory(prefs);
+    }
+    /* A confirmed connection (connectionReady) to an arena of a scanned list: it is the newest recent
+     * arena (moved to the top only while the Browse window is closed: an open list keeps its order) and
+     * gets an ok sample, whose round trip sbTrackRtt fills in once. */
+    /** @param {LmSbContext} ctx */
+    function sbRecordVisit(ctx) {
+        if (!ctx.scannable || !ctx.currentHost || sbCurrent.key !== ctx.key)
+            return;
+        var key = sbArenaKey(ctx.currentHost);
+        if (!sbValidKey(key) || !sbValidRegion(ctx.region) || !sbValidMode(ctx.mode))
+            return;
+        var prefs = sbPrefsLoad(), now = Date.now(), at = -1;
+        for (var i = 0; i < prefs.recent.length; i++)
+            if (prefs.recent[i].k === key)
+                at = i;
+        if (at >= 0 && sbViewIsOpen()) {
+            prefs.recent[at].t = now;
+        }
+        else {
+            if (at >= 0)
+                prefs.recent.splice(at, 1);
+            prefs.recent.unshift({ k: key, r: ctx.region, m: ctx.mode, t: now });
+            if (prefs.recent.length > SB_LIMITS.recent)
+                prefs.recent.length = SB_LIMITS.recent;
+        }
+        /** @type {LmSbSample} */
+        var sample = { t: now, o: 'ok' };
+        sbAddSample(prefs, key, sample);
+        sbCurrent.sample = sbCurrent.rtt !== null ? null : sample;
+        if (sbCurrent.rtt !== null)
+            sample.rtt = Math.round(sbCurrent.rtt);
+        sbPrefsSave();
+    }
+    /* a join that did not reach its arena: a timeout sample (only what was seen) */
+    /** @param {LmSbJoin} join @param {'timeout' | 'fail'} outcome */
+    function sbRecordFailure(join, outcome) {
+        var list = sbLists.get(join.key);
+        var key = sbArenaKey(join.host);
+        if (!list || !sbValidKey(key) || !sbValidRegion(list.region) || !sbValidMode(list.mode))
+            return;
+        var prefs = sbPrefsLoad();
+        sbAddSample(prefs, key, { t: Date.now(), o: outcome });
+        sbPrefsSave();
+    }
+    /* the median of the round trips of your past visits, and how many there are */
+    /** @param {string} key @returns {{ rtt: LmSbMetric | null, samples: number, visits: number, fails: number }} */
+    function sbHistory(key) {
+        var list = sbPrefsLoad().hist[key] || [];
+        var rtts = [], at = 0, visits = 0, fails = 0;
+        list.forEach(function (s) {
+            if (s.o === 'ok')
+                visits++;
+            else
+                fails++;
+            if (s.o === 'ok' && typeof s.rtt === 'number') {
+                rtts.push(s.rtt);
+                at = Math.max(at, s.t);
+            }
+        });
+        if (!rtts.length)
+            return { rtt: null, samples: 0, visits: visits, fails: fails };
+        rtts.sort(function (a, b) { return a - b; });
+        var mid = rtts.length >> 1;
+        var median = rtts.length & 1 ? rtts[mid] : (rtts[mid - 1] + rtts[mid]) / 2;
+        return { rtt: { value: Math.round(median), observedAt: at, source: 'history', kind: 'measured' }, samples: rtts.length, visits: visits, fails: fails };
+    }
+    /* the Browse servers window is open (#123; it is added with the window) */
+    /** @returns {boolean} */
+    function sbViewIsOpen() {
+        return false;
     }
     /* ---------- finding servers ---------- */
     function sbCancelScan() {
@@ -1051,6 +1314,7 @@
         }
         else if (Date.now() - sbJoin.startedAt > SB.joinTimeoutMs) {
             sbWarn(lmT('game2.sbJoinFailed', [sbJoin.alias]));
+            sbRecordFailure(sbJoin, m && m.connectionGeneration !== sbJoin.generation ? 'fail' : 'timeout');
             sbJoin = null;
         }
     }
@@ -1063,6 +1327,9 @@
             return;
         if (sbJoin && !sbJoin.ready && sbJoin.host === ctx.currentHost && sbJoin.key === ctx.key)
             sbJoin.ready = true;
+        /* the arena becomes current here when the tick has not seen it yet */
+        sbTrackCurrent(ctx);
+        sbRecordVisit(ctx);
     }
     /* ---------- dropdown ---------- */
     function sbInstallStyles() {
@@ -1380,6 +1647,15 @@
             xor: sbXor,
             parseKeyPacket: sbParseKeyPacket,
             metricValid: sbMetricValid,
+            arenaKey: sbArenaKey,
+            cleanLabel: sbCleanLabel,
+            prefsSanitize: sbPrefsSanitize,
+            prefsLoad: sbPrefsLoad,
+            toggleFav: sbToggleFav,
+            setLabel: sbSetLabel,
+            history: sbHistory,
+            /* the saved favourites and recent arenas are read again (a test changed localStorage) */
+            prefsReset: function () { sbPrefs = null; },
             compareMetric: sbCompareMetric,
             expand: sbExpand,
             readPopulation: sbReadPopulation,
