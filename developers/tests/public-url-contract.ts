@@ -809,7 +809,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         server: servers[i % servers.length], agario_level: i % 6 === 0 ? 'x' : i % 2 ? String(i % 30) : i % 30,
         country: i % 10 === 0 ? '' : i % 9 === 0 ? 'zz9' : ['GR', 'de', 'US'][i % 3],
         updated: NOW / 1000 - (i % 17) * 61, isPlaying: i % 3 === 0, hidecountry: i % 5 === 1,
-        ip: '192.0.2.' + (i % 250), playerId: 'pid' + i, features: i % 32
+        ip: '192.0.2.' + (i % 250), playerId: 'pid' + i, features: i % 64
     });
     // The pinned comparator: enriched server fields, lower-case text, parseInt for level and time, stable ties
     const oracle = (rows: Array<Record<string, unknown>>, col: string, asc: boolean, parse: (s: string) => { id: string; region: string; mode: string }): string[] => {
@@ -857,15 +857,17 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         body.includes('class="lm-mon-feat lm-mon-feat-bot" title="Bots"') &&
         body.includes('class="lm-mon-feat lm-mon-feat-mb" title="Multibox"') &&
         body.includes('class="lm-mon-feat lm-mon-feat-ap" title="Autoplay" aria-label="Autoplay">AP</span>') &&
-        body.includes('class="lm-mon-feat lm-mon-feat-app" title="Legend Mod app" aria-label="Legend Mod app">APP</span>'), 'discrete feature badges rendered');
+        body.includes('class="lm-mon-feat lm-mon-feat-app" title="Legend Mod app" aria-label="Legend Mod app">APP</span>') &&
+        body.includes('class="lm-mon-feat lm-mon-feat-delta" title="Legend Mod for Delta" aria-label="Legend Mod for Delta">DELTA</span>'), 'discrete feature badges rendered');
     assert(body.includes('href="history.html?player=pid') && body.includes('3.7091') && body.includes('aid1'), 'history links, builds, and aid rendered');
     assert(t.box.el('lm-live-feat-totals').innerHTML.includes('Full Map:') &&
         t.box.el('lm-live-feat-totals').innerHTML.includes('Bots:') &&
         t.box.el('lm-live-feat-totals').innerHTML.includes('Multibox:') &&
         t.box.el('lm-live-feat-totals').innerHTML.includes('Autoplay: <strong>' + rows.filter(r => (Number(r.features) & 8) !== 0).length + '</strong>') &&
-        t.box.el('lm-live-feat-totals').innerHTML.includes('App: <strong>' + rows.filter(r => (Number(r.features) & 16) !== 0).length + '</strong>'), 'live feature totals rendered');
+        t.box.el('lm-live-feat-totals').innerHTML.includes('App: <strong>' + rows.filter(r => (Number(r.features) & 16) !== 0).length + '</strong>') &&
+        t.box.el('lm-live-feat-totals').innerHTML.includes('Delta: <strong>' + rows.filter(r => (Number(r.features) & 32) !== 0).length + '</strong>'), 'live feature totals rendered');
     const actFilter = t.box.el('lm-live-activity');
-    for (const [val, bit] of [['fullmap', 1], ['bots', 2], ['multibox', 4], ['autoplay', 8], ['app', 16]] as const) {
+    for (const [val, bit] of [['fullmap', 1], ['bots', 2], ['multibox', 4], ['autoplay', 8], ['app', 16], ['delta', 32]] as const) {
         actFilter.value = val; actFilter.fire('change');
         assert.equal(t.nicks().length, Math.min(rows.filter(r => (Number(r.features) & bit) !== 0).length, 50), 'filter ' + val);
     }

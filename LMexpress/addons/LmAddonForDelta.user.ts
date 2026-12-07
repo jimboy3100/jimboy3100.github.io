@@ -981,7 +981,9 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                         server: `live-arena-${sip}.agar.io&?r=${(document.querySelector('select[name="region"]') as HTMLSelectElement | null)?.value}&?m=${(document.querySelector('select[name="gamemode"]') as HTMLSelectElement | null)?.value}`,
                         tag: lmTagHash((document.querySelector('input[name="clantag"]') as HTMLInputElement | null)?.value || ""),
                         tagPlain: (document.querySelector('input[name="clantag"]') as HTMLInputElement | null)?.value || "",
-                        agarioLEVEL: win.agarioLEVEL || 0, country: win.LM_MASTER.myCountryCode.toUpperCase()
+                        agarioLEVEL: win.agarioLEVEL || 0, country: win.LM_MASTER.myCountryCode.toUpperCase(),
+                        /* presence feature bit 32: Legend Mod for Delta (lm-server normalizeFeatures; an older server drops it) */
+                        features: 32
                     }
                 };
                 win.LM_MASTER.socket.send(JSON.stringify(payload));

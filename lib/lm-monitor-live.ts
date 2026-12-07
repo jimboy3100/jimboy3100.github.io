@@ -64,10 +64,10 @@
     function featureMask(value: unknown): number {
         if (typeof value !== 'number' && typeof value !== 'string') return 0;
         const n = Number(value);
-        return Number.isSafeInteger(n) && n >= 0 ? (n & 31) : 0;
+        return Number.isSafeInteger(n) && n >= 0 ? (n & 63) : 0;
     }
     function renderFeatureBadges(mask: number): string {
-        const m = mask & 31;
+        const m = mask & 63;
         if (!m) return '';
         const out: string[] = [];
         if (m & 1) {
@@ -89,6 +89,10 @@
         if (m & 16) {
             const label = _lmMonT('site.monitor.app', 'Legend Mod app');
             out.push('<span class="lm-mon-feat lm-mon-feat-app" title="' + esc(label) + '" aria-label="' + esc(label) + '">APP</span>'); // i18n-ok: compact technical abbreviation on monitor badge
+        }
+        if (m & 32) {
+            const label = _lmMonT('site.monitor.delta', 'Legend Mod for Delta');
+            out.push('<span class="lm-mon-feat lm-mon-feat-delta" title="' + esc(label) + '" aria-label="' + esc(label) + '">DELTA</span>'); // i18n-ok: compact technical abbreviation on monitor badge
         }
         return '<span class="lm-mon-feats">' + out.join('') + '</span>';
     }
@@ -892,6 +896,8 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 return false;
             if (filter.activity === 'app' && !(row.features & 16))
                 return false;
+            if (filter.activity === 'delta' && !(row.features & 32))
+                return false;
             if (filter.server && row.server !== filter.server)
                 return false;
             return !terms.length || terms.every(term => liveSearchText(row).includes(term));
@@ -954,11 +960,13 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         const mbCount = rows.filter(r => (r.features & 4) !== 0).length;
         const apCount = rows.filter(r => (r.features & 8) !== 0).length;
         const appCount = rows.filter(r => (r.features & 16) !== 0).length;
+        const deltaCount = rows.filter(r => (r.features & 32) !== 0).length;
         const fmLabel = _lmMonT('site.monitor.fullMap', 'Full Map');
         const botLabel = _lmMonT('site.monitor.bots', 'Bots');
         const mbLabel = _lmMonT('site.monitor.multibox', 'Multibox');
         const apLabel = _lmMonT('site.monitor.autoplay', 'Autoplay');
         const appLabel = _lmMonT('site.monitor.appShort', 'App');
+        const deltaLabel = _lmMonT('site.monitor.deltaShort', 'Delta');
         const actEl = document.getElementById('lm-live-activity');
         if (actEl instanceof HTMLSelectElement && actEl.options) {
             const counts: Record<string, string> = {
@@ -966,7 +974,8 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 bots: botLabel + ' (' + botCount + ')',
                 multibox: mbLabel + ' (' + mbCount + ')',
                 autoplay: apLabel + ' (' + apCount + ')',
-                app: appLabel + ' (' + appCount + ')'
+                app: appLabel + ' (' + appCount + ')',
+                delta: deltaLabel + ' (' + deltaCount + ')'
             };
             for (let i = 0; i < actEl.options.length; i++) {
                 const opt = actEl.options[i];
@@ -980,7 +989,8 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 '<span><span class="lm-mon-feat lm-mon-feat-bot" aria-hidden="true">BOT</span> ' + esc(botLabel) + ': <strong>' + botCount + '</strong></span>' +
                 '<span><span class="lm-mon-feat lm-mon-feat-mb" aria-hidden="true">MB</span> ' + esc(mbLabel) + ': <strong>' + mbCount + '</strong></span>' +
                 '<span><span class="lm-mon-feat lm-mon-feat-ap" aria-hidden="true">AP</span> ' + esc(apLabel) + ': <strong>' + apCount + '</strong></span>' +
-                '<span><span class="lm-mon-feat lm-mon-feat-app" aria-hidden="true">APP</span> ' + esc(appLabel) + ': <strong>' + appCount + '</strong></span>';
+                '<span><span class="lm-mon-feat lm-mon-feat-app" aria-hidden="true">APP</span> ' + esc(appLabel) + ': <strong>' + appCount + '</strong></span>' +
+                '<span><span class="lm-mon-feat lm-mon-feat-delta" aria-hidden="true">DELTA</span> ' + esc(deltaLabel) + ': <strong>' + deltaCount + '</strong></span>';
         }
         required('lm-live-results').textContent = fmtMon(_lmMonT('site.monitor.resultsCount', '{filtered} / {total} online'), { filtered: filteredCount, total: rows.length });
         const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';

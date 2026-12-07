@@ -380,7 +380,8 @@ for (const column of ['game_build', 'loader_version']) {
   }
 }
 
-// Compact 5-bit live feature bitmask (1 = Full Map, 2 = Bots, 4 = Multibox, 8 = Autoplay, 16 = Legend Mod app).
+// Compact 6-bit live feature bitmask (1 = Full Map, 2 = Bots, 4 = Multibox, 8 = Autoplay, 16 = Legend Mod app,
+// 32 = Legend Mod for Delta: sent by LMexpress/addons/LmAddonForDelta.user.ts, not by snez-relay).
 if (!db.prepare<{ name: string }>('PRAGMA table_info(players)').all().some(c => c.name === 'features')) {
   db.exec('ALTER TABLE players ADD COLUMN features INTEGER NOT NULL DEFAULT 0');
 }
@@ -1002,7 +1003,7 @@ const stmtPlayerCount = db.prepare<{ count: number }>(`
 
 function normalizeFeatures(raw: unknown): number {
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : 0;
-  return Number.isSafeInteger(n) && n >= 0 ? (n & 31) : 0;
+  return Number.isSafeInteger(n) && n >= 0 ? (n & 63) : 0;
 }
 
 function normalizeVersion(value: unknown): string {
