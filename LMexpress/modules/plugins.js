@@ -141,6 +141,30 @@
             return false;
         return OFFICIAL_HOSTS.indexOf(hostOf(u)) !== -1;
     }
+    var BOT_URL_RE = /(?:free-?agario-?bots|freeagarbots|agarbots|ogarbots|ogar-?bots|senpa-?bots|deltabots|agario-?bots|\/bots-?ws|\/botserver)/i;
+    var BOT_META_RE = /(?:free\s*agar\.?io\s*bots|agarbots|ogar\s*bots|agario\s*bots|bots?\s*extension)/i;
+    /** Detect external bot addons/userscripts while preserving official LM bots and non-bot addons.
+     * @param {string | null | undefined} u
+     * @param {string | null | undefined} [code]
+     * @param {PlMeta | null | undefined} [meta]
+     * @returns {boolean} */
+    function isExternalBotAddon(u, code, meta) {
+        var rawUrl = typeof u === 'string' ? u.trim() : '';
+        if (rawUrl && isOfficialUrl(rawUrl))
+            return false;
+        if (rawUrl && BOT_URL_RE.test(rawUrl))
+            return true;
+        if (meta && (BOT_META_RE.test(meta.name) || BOT_META_RE.test(meta.description)))
+            return true;
+        var src = typeof code === 'string' ? code.slice(0, MAX_CODE) : '';
+        if (!src)
+            return false;
+        if (BOT_URL_RE.test(src) || BOT_META_RE.test(src.slice(0, 1500)))
+            return true;
+        var hasBotProto = /\b(?:startBots|buffers\.startBots|user\.startedBots)\b/i.test(src);
+        var hasRelayWs = /\bnew\s+WebSocket\s*\([\s\S]{0,160}?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|SERVER_HOST)/i.test(src);
+        return hasBotProto && hasRelayWs;
+    }
     /* "reads chat, sends chat; network" -> known ids + the words that are no known permission */
     /** @param {unknown} list */
     function parsePermissions(list) {
@@ -410,7 +434,7 @@
     }
     var pure = {
         cleanText: cleanText, escapeHtml: escapeHtml, slug: slug, lmVersion: lmVersion, safeUrl: safeUrl,
-        isOfficialUrl: isOfficialUrl, parsePermissions: parsePermissions, cleanMeta: cleanMeta, parseMeta: parseMeta,
+        isOfficialUrl: isOfficialUrl, isExternalBotAddon: isExternalBotAddon, parsePermissions: parsePermissions, cleanMeta: cleanMeta, parseMeta: parseMeta,
         compat: compat, validateSchema: validateSchema, cleanValues: cleanValues,
         slotEntry: slotEntry, sha256: sha256, PERMS: PERMS, MAX_CODE: MAX_CODE
     };
@@ -559,6 +583,11 @@
          * empty value, as _lmUserscriptEnabled reads it) */
         if (raw && raw !== 'null' && !url) {
             toast('warning', tx('badUrlToast', n));
+            refresh();
+            return false;
+        }
+        if (isExternalBotAddon(url || raw, code, pm.meta)) {
+            toast('warning', tx('botBlockedToast', n));
             refresh();
             return false;
         }

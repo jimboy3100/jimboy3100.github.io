@@ -11321,6 +11321,9 @@
     "ja": "ユーザースクリプト{0}は実行されませんでした：URL が通常の http(s) アドレスではありません。",
     "it": "Lo script utente {0} non è stato eseguito: il suo URL non è un semplice indirizzo http(s)."
   },
+  "modules.plugins.botBlockedToast": {
+    "en": "User Script {0} was blocked: external bot addons are not allowed in Legend Mod."
+  },
   "modules.practice.assisted": {
     "en": "Autoplay was on: not counted as a personal best",
     "el": "",

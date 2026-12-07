@@ -1596,4 +1596,87 @@ window.lmAccountReady = function () {
     return lm.loginConfirmed === true && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen();
 };
 
+/*
+ * Selective External-Bot Relay Guard:
+ * Blocks only external bot daemon WebSockets (e.g. third-party localhost bot panels or known
+ * external bot relay domains) on the main page without affecting Legend Mod's own isolated
+ * Web Worker bots (LMBotsWorkerSocket), official/private game servers, or non-bot addons.
+ */
+(function () {
+    if (typeof window === 'undefined' || typeof window.WebSocket !== 'function') return;
+    var OrigWS = window.WebSocket;
+    if ((OrigWS as unknown as { _lmBotGuard?: boolean })._lmBotGuard) return;
+
+    var PAGE_HOST = (typeof location !== 'undefined' && location.hostname ? location.hostname : '').toLowerCase();
+    var ENFORCE = PAGE_HOST === 'agar.io' || PAGE_HOST === 'www.agar.io'
+        || PAGE_HOST === 'www.legendmod.ml' || PAGE_HOST === 'legendmod.ml'
+        || PAGE_HOST === 'jimboy3100.github.io' || PAGE_HOST === 'expanding.land';
+    if (!ENFORCE) return;
+
+    function isAllowedHost(h: string): boolean {
+        return h === 'agar.io' || h.slice(-8) === '.agar.io'
+            || h === 'miniclippt.com' || h.slice(-15) === '.miniclippt.com'
+            || h === 'miniclip.com' || h.slice(-11) === '.miniclip.com'
+            || h === 'legendmod.ml' || h.slice(-13) === '.legendmod.ml'
+            || h === 'expanding.land' || h.slice(-15) === '.expanding.land'
+            || h === 'jimboy3100.github.io'
+            || h === 'agartool.io' || h.slice(-11) === '.agartool.io'
+            || h === 'hslo.io' || h.slice(-8) === '.hslo.io'
+            || h === 'sigmally.com' || h.slice(-13) === '.sigmally.com'
+            || h === 'senpa.io' || h.slice(-9) === '.senpa.io'
+            || h === 'discord.com' || h.slice(-12) === '.discord.com'
+            || h === 'discordapp.com' || h.slice(-15) === '.discordapp.com';
+    }
+
+    function isCurrentMainGameUrl(raw: string): boolean {
+        try {
+            var norm = raw.replace(/\/+$/, '').toLowerCase();
+            var lm = window.legendmod;
+            if (lm && typeof lm.ws === 'string' && lm.ws.replace(/\/+$/, '').toLowerCase() === norm) return true;
+            var sw = typeof document !== 'undefined' ? (document.getElementById('server-ws') as HTMLInputElement | null) : null;
+            if (sw && typeof sw.value === 'string' && sw.value.trim().replace(/\/+$/, '').toLowerCase() === norm) return true;
+        } catch (e) { }
+        return false;
+    }
+
+    function isExternalBotRelayUrl(rawUrl: string): boolean {
+        try {
+            var u = new URL(rawUrl, typeof location !== 'undefined' ? location.href : undefined);
+            if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return false;
+            var h = (u.hostname || '').toLowerCase();
+            if (!h || isAllowedHost(h)) return false;
+            if (isCurrentMainGameUrl(u.href)) return false;
+            if (h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '[::1]' || h === '::1') return true;
+            if (/(?:free-?agario-?bots|freeagarbots|agarbots|ogarbots|ogar-?bots|senpa-?bots|deltabots|agario-?bots|\/bots-?ws|\/botserver)/i.test(u.hostname + u.pathname)) {
+                return true;
+            }
+            return false;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    var warnShown = false;
+    var GuardWS = function (url: string | URL, protocols?: string | string[]) {
+        var raw = String(url);
+        if (isExternalBotRelayUrl(raw)) {
+            if (!warnShown) {
+                warnShown = true;
+                try { console.warn('[Legend Mod] Blocked external bot relay WebSocket:', raw); } catch (e) { }
+            }
+            throw new Error('[Legend Mod] External bot relay WebSocket blocked');
+        }
+        return protocols !== undefined ? new OrigWS(raw, protocols) : new OrigWS(raw);
+    };
+    GuardWS.prototype = OrigWS.prototype;
+    Object.defineProperty(GuardWS, '_lmBotGuard', { value: true });
+    Object.defineProperty(GuardWS, 'CONNECTING', { value: OrigWS.CONNECTING });
+    Object.defineProperty(GuardWS, 'OPEN', { value: OrigWS.OPEN });
+    Object.defineProperty(GuardWS, 'CLOSING', { value: OrigWS.CLOSING });
+    Object.defineProperty(GuardWS, 'CLOSED', { value: OrigWS.CLOSED });
+    try {
+        window.WebSocket = GuardWS as unknown as typeof WebSocket;
+    } catch (e) { }
+})();
+
 window._lmCore_runtime_globals = true;
