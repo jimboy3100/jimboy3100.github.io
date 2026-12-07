@@ -853,15 +853,13 @@
                         return;
                     var now = Date.now();
                     var hiddenMs = window._tabHiddenAt ? (now - window._tabHiddenAt) : 0;
-                    /* Snap all cells to target positions */
+                    /* Snap all cells to target positions (their segments settle there: cell-motion.js
+                     * lmMotionSettleAt, else the next frame's moveCell undid the snap) */
                     for (var i = 0; i < LM.cells.length; i++) {
                         var c = LM.cells[i];
                         if (!c)
                             continue;
-                        c.x = c.targetX;
-                        c.y = c.targetY;
-                        c.size = c.targetSize;
-                        c.time = now;
+                        lmMotionSettleAt(c, now);
                     }
                     /* Snap all food to target positions */
                     if (typeof _lmFoodBox !== 'undefined') {
@@ -872,10 +870,7 @@
                         var f = LM.food[j];
                         if (!f)
                             continue;
-                        f.x = f.targetX;
-                        f.y = f.targetY;
-                        f.size = f.targetSize;
-                        f.time = now;
+                        lmMotionSettleAt(f, now);
                     }
                     /* Clear removed cells — they've had time to fade */
                     LM.removedCells = lmIdxClear(LM.removedCells, '_removedIdx');

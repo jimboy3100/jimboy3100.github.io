@@ -130,6 +130,17 @@ function lmMotionCaptureEatAt(c: LmCell, at: number): void {
     lmMotionCaptureAt(c, at);
     lmMotionRetireHandoff(c);
 }
+/* RP-SNAP: a recovery snap (the background-tab return: frame-step and the visibilitychange
+ * handler) settles the segment at its target, start included, so the next moveCell does not undo
+ * it; the hand-over displacement retires with it. updateTime, the speed, the raw observation, the
+ * size-lag stamp and alpha are left as they are (they feed velocity, fade, identity and matching). */
+function lmMotionSettleAt(c: LmCell, now: number): void {
+    c.x = c.startX = c.targetX;
+    c.y = c.startY = c.targetY;
+    c.size = c.startSize = c.targetSize;
+    c.time = now;
+    lmMotionRetireHandoff(c);
+}
 /* LM_MOTION_HELPERS_END */
 (function () {
     var LM = window.legendmod;
