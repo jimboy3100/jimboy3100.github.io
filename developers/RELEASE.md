@@ -29,15 +29,24 @@ deploy branch, GitHub Pages serves master as pushed. The extension's store relea
    failure:
    1. `node developers/tools/doctor.js`
    2. `node developers/tests/generated.js --all`
-   3. `node developers/tools/verify.js --changed --integration`
-   4. `node developers/tests/release-identity.js`
-   5. `node developers/tests/run.js --node`
-   6. `node developers/tests/run.js --full`, offline (`LM_TEST_ONLINE` unset)
-   7. `node developers/tools/changelog-releases.js --check` (blocked in a shallow clone)
-   8. `node developers/tools/packaging/extension-zip.js --check` (blocked while the packager has no
+   3. `node developers/tests/release-identity.js`
+   4. `node developers/tools/changelog-releases.js --check` (blocked in a shallow clone)
+   5. `node developers/tools/packaging/extension-zip.js --check` (blocked while the packager has no
       `--check`: it would rebuild the zips instead of comparing them, so the gate never runs it without one)
-   9. `python developers/indexnow.py --all --dry-run` (the local sitemap's URL list; nothing is sent;
+   6. `python developers/indexnow.py --all --dry-run` (the local sitemap's URL list; nothing is sent;
       `PYTHON` names another interpreter)
+   7. `node developers/tools/verify.js --changed --integration`
+   8. `node developers/tests/run.js --node`
+   9. `node developers/tests/bench-dense.js` (the quick self-check of the dense-scene benchmark; the render
+      milestone steps 9-13 are #115 P23 and run only here, never for each change)
+   10. `node developers/bench/mbframe.js --check --strict-budget` (the release admission against
+       `developers/bench/perf-budgets.json`: every scene and every run's evidence; [bench/README.md](bench/README.md))
+   11. `node developers/bench/netbench.js --check --strict-budget` (the same for each connection role)
+   12. `node developers/tests/run.js --full`, offline (`LM_TEST_ONLINE` unset)
+   13. `node developers/tests/glbatch.js --pixi --require-browser`, offline (`LM_TEST_ONLINE` unset): a
+       missing or non-starting Chrome or a missing reference fails instead of skipping
+
+   Fast checks run first, then the Node suite and the Node benches, the headless Chrome steps last.
 
    The evidence is `developers/tests/out/release-<sha>.json` (git-ignored): the HEAD sha, whether the working
    tree had changes, and per step the command, status (`passed`, `failed`, `blocked`, `not-run`), exit code and

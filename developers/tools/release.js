@@ -3,7 +3,7 @@
 /* Release gate, release-notes and version step (build-release G6, G5). Local only: no CI, nothing is published,
  * committed or pushed.
  *   node developers/tools/release.js --gate [--dry]
- *       runs the nine release steps of STEPS in order and stops at the first failure. The HEAD sha, whether
+ *       runs the thirteen release steps of STEPS in order and stops at the first failure. The HEAD sha, whether
  *       the working tree had changes, and per step its command, exit code and seconds are written to
  *       developers/tests/out/release-<sha>.json (git-ignored), rewritten after every step, so a stopped or
  *       killed gate still leaves its evidence. --dry lists the steps with their exact commands and runs and
@@ -53,26 +53,36 @@ function zipCheckNote(root) {
         ? null
         : 'developers/tools/packaging/extension-zip.js has no --check (it would rebuild the zips, so it is not run; build-release G7)';
 }
+/* fast checks first, then the Node suite and the Node benches, the headless Chrome steps last */
 const STEPS = [
     { id: 'doctor', argv: ['node', 'developers/tools/doctor.js'], unset: [], blocked: null,
         what: 'toolchain: Node, the pinned TypeScript and @types/node, dev dependency contract' },
     { id: 'generated', argv: ['node', 'developers/tests/generated.js', '--all'], unset: [], blocked: null,
         what: 'every generated file equals its generator, the full-history generators included' },
-    { id: 'verify-integration', argv: ['node', 'developers/tools/verify.js', '--changed', '--integration'], unset: [], blocked: null,
-        what: 'the broad plan of the changes since origin/master' },
     { id: 'release-identity', argv: ['node', 'developers/tests/release-identity.js'], unset: [], blocked: null,
         what: 'the version strings of the release agree (OgVer, play.html ?v=, vendor hashes)' },
-    { id: 'node-suite', argv: ['node', 'developers/tests/run.js', '--node'], unset: [], blocked: null,
-        what: 'every node test' },
-    { id: 'browser-full', argv: ['node', 'developers/tests/run.js', '--full'], unset: ['LM_TEST_ONLINE'], blocked: null,
-        what: 'every headless Chrome probe, desktop and mobile, behind the offline guard (LM_TEST_ONLINE unset)' },
     { id: 'changelog-check', argv: ['node', 'developers/tools/changelog-releases.js', '--check'], unset: [], blocked: shallowNote,
         what: 'changelog, RSS, release pages and sitemap are up to date (full Git history only)' },
     { id: 'extension-zip-check', argv: ['node', 'developers/tools/packaging/extension-zip.js', '--check'], unset: [], blocked: zipCheckNote,
         what: 'the committed extension zips equal a rebuild' },
     /* --all reads the local sitemap.xml under --dry-run; nothing is sent */
     { id: 'indexnow-dry-run', argv: ['python', 'developers/indexnow.py', '--all', '--dry-run'], unset: [], blocked: null,
-        what: 'the IndexNow URL list of the sitemap, offline (no submission)' }
+        what: 'the IndexNow URL list of the sitemap, offline (no submission)' },
+    { id: 'verify-integration', argv: ['node', 'developers/tools/verify.js', '--changed', '--integration'], unset: [], blocked: null,
+        what: 'the broad plan of the changes since origin/master' },
+    { id: 'node-suite', argv: ['node', 'developers/tests/run.js', '--node'], unset: [], blocked: null,
+        what: 'every node test' },
+    /* the render milestone gates (#115 P23); bench-dense.js without arguments is its quick self-check */
+    { id: 'bench-dense', argv: ['node', 'developers/tests/bench-dense.js'], unset: [], blocked: null,
+        what: 'the dense-scene jelly benchmark loads the real code and runs a small dense frame' },
+    { id: 'mbframe-budget', argv: ['node', 'developers/bench/mbframe.js', '--check', '--strict-budget'], unset: [], blocked: null,
+        what: 'the multibox / Full Map frame start within perf-budgets.json, every run valid (release admission)' },
+    { id: 'netbench-budget', argv: ['node', 'developers/bench/netbench.js', '--check', '--strict-budget'], unset: [], blocked: null,
+        what: 'each connection role\'s world update cost within perf-budgets.json, every run valid (release admission)' },
+    { id: 'browser-full', argv: ['node', 'developers/tests/run.js', '--full'], unset: ['LM_TEST_ONLINE'], blocked: null,
+        what: 'every headless Chrome probe, desktop and mobile, behind the offline guard (LM_TEST_ONLINE unset)' },
+    { id: 'glbatch-pixi', argv: ['node', 'developers/tests/glbatch.js', '--pixi', '--require-browser'], unset: ['LM_TEST_ONLINE'], blocked: null,
+        what: 'the PixiJS scene against its references in headless Chrome; a missing Chrome or reference fails (offline guard)' }
 ];
 const CHANGELOG = [
     { id: 'changelog-write', argv: ['node', 'developers/tools/changelog-releases.js'], unset: [], blocked: shallowNote,
