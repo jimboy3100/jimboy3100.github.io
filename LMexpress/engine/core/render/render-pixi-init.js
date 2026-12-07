@@ -868,11 +868,19 @@
             }
             catch (e1) { }
             P.stage = null;
+            /* a destroy that threw may keep its WebGL context: let it go (on success Pixi already did; P.gl: WebGL only) */
+            var dropGl = P.gl;
             try {
                 if (P.renderer)
                     P.renderer.destroy();
             }
-            catch (e2) { }
+            catch (e2) {
+                try {
+                    if (dropGl && !this._lmRawGlLost(dropGl))
+                        this._lmRawGlRelease(dropGl);
+                }
+                catch (e3) { }
+            }
             P.renderer = null;
             P.specialMaxTextureSize = 0;
             P.layers = P.gl = P.promise = null;
