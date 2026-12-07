@@ -246,12 +246,15 @@
                 }
             }
             if (!deep.length) return;
-            if (deep.length === 1) { deep[0].querySelectorAll(_elRewriteSelector).forEach(_rewriteElement); return; }
-            /* Several subtrees: one query over the page, kept to descendants of this batch's roots.
-             * A root no longer in the page (added and removed in the same batch) is scanned on its own. */
+            /* A root no longer in the page (added and removed in the same batch) is scanned on its own,
+             * and so is each root of a batch with few of them (a leaderboard or teamboard rebuild, 1-3
+             * a second): a query of the whole page would cost more. The roots themselves were checked
+             * above. Many roots (a long burst of chat lines): one query over the page, kept to
+             * descendants of this batch's roots. The same elements are rewritten either way. */
             var live: Element[] = [];
             deep.forEach(function (r) { if (r.isConnected) live.push(r); else r.querySelectorAll(_elRewriteSelector).forEach(_rewriteElement); });
-            if (live.length) document.documentElement.querySelectorAll(_elRewriteSelector).forEach(function (match) {
+            if (live.length <= 64) { live.forEach(function (r) { r.querySelectorAll(_elRewriteSelector).forEach(_rewriteElement); }); return; }
+            document.documentElement.querySelectorAll(_elRewriteSelector).forEach(function (match) {
                 for (var ri = 0; ri < live.length; ri++) if (live[ri] !== match && live[ri].contains(match)) { _rewriteElement(match); return; }
             });
         }).observe(document.documentElement, { childList: true, subtree: true });
