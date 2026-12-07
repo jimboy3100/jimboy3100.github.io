@@ -517,25 +517,18 @@
              * end time, so it can never hold the picture for good) */
             var _lmHold = window._lmReplayHoldUntil;
             if (_lmHold && performance.now() < _lmHold) {
+                drawRender._lmNextDrawAt = null; /* the FPS limit starts again from the next drawn frame */
                 drawRender._lmRendering = false;
                 drawRender._lmScheduleFrame();
                 return;
             }
-            /* Optional FPS limit (setting "FPS limit", 0 = off): skip this display refresh
-             * when the previous frame was drawn too recently. Camera and zoom use the real
-             * frame time, so movement speed does not change. */
-            var _lmLim = +defaultmapsettings.fpsLimit;
-            if (_lmLim > 0) {
-                var _lmNowF = performance.now();
-                var _lmIv = 1000 / _lmLim, _lmLast = drawRender._lmLastDrawAt;
-                if (_lmLast && _lmNowF - _lmLast < _lmIv - 1) {
-                    drawRender._lmRendering = false;
-                    drawRender._lmScheduleFrame();
-                    return;
-                }
-                /* step the reference by one interval (resetting it to now snapped the rate to
-                 * refresh/N: 60 became 48 on 144 Hz); after a long gap start again from now */
-                drawRender._lmLastDrawAt = (_lmLast && _lmNowF - _lmLast < 2 * _lmIv) ? _lmLast + _lmIv : _lmNowF;
+            /* Optional FPS limit (setting "FPS limit", 0 = off; _lmFrameDue): skip this display
+             * refresh when it is not due yet. Camera and zoom use the real frame time, so movement
+             * speed does not change. */
+            if (!drawRender._lmFrameDue(drawRender._lmRafTs)) {
+                drawRender._lmRendering = false;
+                drawRender._lmScheduleFrame();
+                return;
             }
             /* Always schedule the next frame (the finally below): one exception in renderFrame()
              * used to stop rendering permanently (frozen game). */
@@ -707,6 +700,30 @@
                 }
             }
         },
+        /* the FPS limit (D-01) on the requestAnimationFrame time (performance.now only for a missing
+         * one): true when this refresh is due. The deadline steps by whole intervals (no catch-up
+         * frames) and starts again from now when the cap changes, the time goes backwards, after a
+         * gap of max(250 ms, 2 intervals), and after a hold or a hidden tab (they clear it). */
+        _lmFrameDue(ts) {
+            var cap = +defaultmapsettings.fpsLimit;
+            if (!(cap > 0)) {
+                drawRender._lmFpsCap = 0;
+                drawRender._lmNextDrawAt = null;
+                return true;
+            }
+            var t = +ts;
+            if (!(t >= 0) || !isFinite(t))
+                t = performance.now();
+            var iv = 1000 / cap, tol = Math.min(1, 0.2 * iv), due = drawRender._lmNextDrawAt;
+            if (cap !== drawRender._lmFpsCap || due == null || !isFinite(due) || t < due - iv || t - due > Math.max(250, 2 * iv)) {
+                drawRender._lmFpsCap = cap;
+                due = t;
+            }
+            if (t + tol < due)
+                return false;
+            drawRender._lmNextDrawAt = due + (Math.floor((t + tol - due) / iv) + 1) * iv;
+            return true;
+        },
         init() {
             if (this._lmRenderInitState === 'scheduled' || this._lmRenderInitState === 'starting')
                 return;
@@ -807,6 +824,7 @@
                     if (typeof drawRender !== 'undefined') {
                         drawRender.resizeCanvas();
                         drawRender.fpsLastRequest = null;
+                        drawRender._lmNextDrawAt = null;
                     }
                     if (typeof ogarhusettings === 'function') {
                         ogarhusettings();

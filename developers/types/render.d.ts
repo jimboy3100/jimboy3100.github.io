@@ -2591,6 +2591,8 @@ interface DrawRender {
     /* the game loop's only requestAnimationFrame, one pending at a time, and its callback */
     _lmScheduleFrame(): void;
     _lmRafTick(ts: number): void;
+    /* the FPS limit: is the frame of this requestAnimationFrame time due (D-01) */
+    _lmFrameDue(ts: number): boolean;
     init(): void;
     /* assigned only */
     _cellsColoredKeys: string[];
@@ -2636,7 +2638,9 @@ interface DrawRender {
     _lmRafPending?: boolean;
     _lmRendering?: boolean;
     _lmRenderInitState?: 'starting' | 'scheduled' | 'failed';
-    _lmLastDrawAt: number;
+    /* the FPS limit: the cap its deadline is for (0: off) and the next due time (null: start again) */
+    _lmFpsCap?: number;
+    _lmNextDrawAt?: number | null;
     _lastRenderErrorLog: number;
     _lastRenderErrorMsg: string;
     _lmStallCount: number;

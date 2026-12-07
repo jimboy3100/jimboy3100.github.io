@@ -1813,14 +1813,16 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 interface LoopDr {
                     renderFrame(): void; countFps(): void; render(ts?: number): void; _lmScheduleFrame(): void;
                     _lmRafPending?: boolean; _lmFinishRenderTiming(t?: number): void;
+                    _lmFrameDue(ts: number): boolean; _lmFpsCap?: number; _lmNextDrawAt?: number | null;
                 }
                 const loopEnv = () => {
                     const L = { clock: 5000, frames: 0, rafs: 0, q: [] as Array<(ts: number) => void>, log: [] as string[] };
+                    const dms: { fpsLimit?: number } = {};
                     const g2: Record<string, unknown> = {
                         Math, Date, JSON, Object, Array, String, Number, Error, isFinite, console: { log() { }, warn() { }, error() { } },
                         performance: { now: () => L.clock },
                         requestAnimationFrame: (cb: (ts: number) => void) => { L.q.push(cb); L.rafs++; return 0; },
-                        defaultmapsettings: {}, application: {},
+                        defaultmapsettings: dms, application: {},
                         document: { getElementById: () => null, hidden: false }
                     };
                     g2.window = g2;
@@ -1832,7 +1834,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     dr._lmFinishRenderTiming = () => { };
                     /* fire the pending frame at the clock (or at ts) */
                     const fire = (ts?: number): void => { const cb = L.q.shift(); if (cb) cb(ts === undefined ? L.clock : ts); };
-                    return { L, g2, dr, fire };
+                    return { L, g2, dr, fire, dms };
                 };
                 {
                     const { L, g2, dr, fire } = loopEnv();
@@ -1876,6 +1878,39 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     delete g2.lmPlayGate;
                     step('drawn again');
                     check('game loop: one frame pending at a time; direct / reentrant render() dropped; one next frame after a frame, a throwing frame and a throwing play gate' + (bad.length ? ' (' + bad.join(', ') + ')' : ''), !bad.length);
+                }
+                {
+                    /* the FPS limit (D-01) on the requestAnimationFrame time: the rate at a few refresh
+                     * rates (fake clock, +-0.3 ms jitter), then its exact sequences */
+                    const { L, g2, dr, fire, dms } = loopEnv();
+                    dr._lmScheduleFrame();
+                    /* one tick at time t: drawn or not (a skipped tick still asks for the next frame) */
+                    const tick = (t: number): boolean => { const f0 = L.frames, r0 = L.rafs; L.clock = t; fire(t); if (L.rafs !== r0 + 1) rates.push('no next frame at ' + t); return L.frames > f0; };
+                    const rates: string[] = [];
+                    for (const [hz, cap] of [[60, 0], [60, 30], [144, 60], [240, 144]]) {
+                        dms.fpsLimit = cap;
+                        const t0 = L.clock + 1000, f0 = L.frames;
+                        for (let i = 0; i < hz * 2; i++) tick(t0 + i * 1000 / hz + ((i * 7) % 7 - 3) / 10);
+                        const want = Math.min(hz, cap || hz) * 2, got = L.frames - f0;
+                        if (Math.abs(got - want) > 1) rates.push(hz + ' Hz cap ' + cap + ': ' + got + ' of ' + want);
+                    }
+                    const seq: string[] = [];
+                    const T = L.clock + 1000;
+                    dms.fpsLimit = 60;
+                    seq.push('cap ' + [tick(T), tick(T + 8), (dms.fpsLimit = 30, tick(T + 9))].join());
+                    seq.push('back ' + [tick(T + 50), tick(T + 20)].join());
+                    seq.push('gap ' + [tick(T + 320), tick(T + 328), tick(T + 354)].join());
+                    seq.push('vis ' + [tick(T + 400), tick(T + 405), (dr._lmNextDrawAt = null, tick(T + 406))].join());
+                    seq.push('hold ' + [tick(T + 440), (g2._lmReplayHoldUntil = T + 455, tick(T + 450))].join());
+                    g2._lmReplayHoldUntil = 0;
+                    seq.push(String(tick(T + 456)));
+                    dms.fpsLimit = 0;
+                    seq.push('off ' + [tick(T + 457), dr._lmFpsCap, dr._lmNextDrawAt].join());
+                    dms.fpsLimit = 60; dr._lmNextDrawAt = null; L.clock = 9000;
+                    seq.push('nan ' + [dr._lmFrameDue(NaN), Math.abs((dr._lmNextDrawAt || 0) - 9000 - 1000 / 60) < 1e-6].join());
+                    const want = 'cap true,false,true|back true,true|gap true,false,true|vis true,false,true|hold true,false|true|off true,0,|nan true,true';
+                    check('FPS limit: the rate at 60 / 144 / 240 Hz (' + (rates.join(', ') || 'ok') + '); a new cap, time going back, a long gap (no catch-up), a cleared deadline and a hold draw at once (' + seq.join('|') + ')',
+                        !rates.length && seq.join('|') === want);
                 }
             }
         }
