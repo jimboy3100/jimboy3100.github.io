@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.9.2
+// @version      1.9.3
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -1114,7 +1114,10 @@
             const m = lmDeltaMode(document, win.app);
             if (!t || t.length < 3 || win.LM_MASTER.joinInProgress)
                 return;
-            const u = win.location.origin + win.location.pathname + "?sip=live-arena-" + t + ".agar.io" + (g ? "&pass=" + g : "") + (r ? "&?r=" + r : "") + (m ? "&?m=" + m : "");
+            /* Delta 8.8 shows a private server's full address in the field (wss://arctida.ws.imsolo.pro): keep an
+               address as it is, as the Discord join link does; only a bare agar.io token becomes live-arena-<token> */
+            const sip = t.indexOf(".") >= 0 ? t : "live-arena-" + t + ".agar.io";
+            const u = win.location.origin + win.location.pathname + "?sip=" + sip + (g ? "&pass=" + g : "") + (r ? "&?r=" + r : "") + (m ? "&?m=" + m : "");
             if (win.location.href !== u)
                 win.history.replaceState(null, "", u);
         };

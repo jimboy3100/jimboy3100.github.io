@@ -2731,7 +2731,10 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.9\.2\n/);
+    assert.match(src, /\/\/ @version\s+1\.9\.3\n/);
+    // the address bar keeps a private server's full address (no "live-arena-wss://….agar.io")
+    assert.match(src, /const sip = t\.indexOf\("\."\) >= 0 \? t : "live-arena-" \+ t \+ "\.agar\.io";/, 'syncAdres keeps a full address');
+    assert(!src.includes('"?sip=live-arena-" + t'), 'syncAdres does not wrap every address in live-arena-…agar.io');
     // the timer reports through the builder, guarded, with the Delta feature bit
     assert.match(src, /lmDeltaPresence\(document, win\.app, win\.LM_MASTER\.myCountryCode, win\.ServerSelectorModel\)/);
     // Delta 8.8 has no <select name="region">: boot (presence socket, search window, Backspace) waits only for
