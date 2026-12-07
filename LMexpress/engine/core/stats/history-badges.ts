@@ -208,7 +208,9 @@ function _lmEventBanner(data?: LmElEventBannerInput | null) {
         }
         var srvNow = Number(data && data.serverTime) || 0;
         window._lmEventState = list.length ? { off: srvNow ? Date.now() / 1000 - srvNow : 0, events: list, socket: (data && data.socket) || null } : null;
-        if (window._lmEventState && !window._lmEventTimer) window._lmEventTimer = setInterval(function () { _lmEventBanner(); }, 1000);
+        /* the 1 s countdown rests in a hidden tab (nothing to see); the first second shown
+         * writes it, or drops a state that ended (another socket) */
+        if (window._lmEventState && !window._lmEventTimer) window._lmEventTimer = setInterval(function () { if (!document.hidden) _lmEventBanner(); }, 1000);
     }
     var st = window._lmEventState;
     var lm = window.legendmod;
