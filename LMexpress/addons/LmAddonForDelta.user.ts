@@ -28,7 +28,7 @@ function lmEsc(v: unknown): string {
 }
 win.FALLBACK_ICON = "https://deltav4.gitlab.io/v7/assets/map-logo-old.png";
 win.SNEZ_WS_URL = "wss://api.legendmod.ml/lm-ws";
-win.FLAG_CSS_LIB = "https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.2.1/css/flag-icon.min.css";
+win.FLAG_CSS_LIB = "https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.5.0/css/flag-icon.min.css";
 // 1. Initializer (Put this near the top of your script)
 win.LM_Session = {
     current: { nick: "", tag: "", server: "", region: "", mode: "" },
