@@ -151,6 +151,9 @@
             clearTimeout(window._skinSearchTimer);
             window._skinSearchTimer = null;
         }
+        if (LM.shop && typeof LM.shop.stopLibrarySearch === 'function') {
+            LM.shop.stopLibrarySearch();
+        }
         if (typeof window._lmStopPromoRefresh === 'function') {
             window._lmStopPromoRefresh();
         } else if (LM.shop && typeof LM.shop._lmStopPromoRefresh === 'function') {

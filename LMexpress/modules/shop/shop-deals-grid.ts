@@ -39,10 +39,20 @@
             grid._lmDealBuyBound = true;
             grid.addEventListener('click', function (ev) {
                 /* a click lands on an element (closest is tested); grid: tested above, a var the listener does not see narrowed */
-                var btn = ev.target && /** @type {Element} */ ((ev.target) as Element).closest ? /** @type {Element} */ ((ev.target) as Element).closest('.deal-buy-btn[data-deal-id]') : null;
-                if (!btn || !/** @type {HTMLElement} */ ((grid) as HTMLElement).contains(btn)) return;
-                ev.preventDefault();
-                if (LM.shop && typeof LM.shop.buyDealIAP === 'function') LM.shop.buyDealIAP(btn.getAttribute('data-deal-id') || '', btn.getAttribute('data-deal-desc') || '');
+                var tgt = ev.target && /** @type {Element} */ ((ev.target) as Element);
+                var btn = tgt && tgt.closest ? tgt.closest('.deal-buy-btn[data-deal-id]') : null;
+                if (btn && /** @type {HTMLElement} */ ((grid) as HTMLElement).contains(btn)) {
+                    ev.preventDefault();
+                    if (LM.shop && typeof LM.shop.buyDealIAP === 'function') LM.shop.buyDealIAP(btn.getAttribute('data-deal-id') || '', btn.getAttribute('data-deal-desc') || '');
+                    return;
+                }
+                var loadBtn = tgt && tgt.closest ? tgt.closest('.deal-lib-load-btn[data-lib-ver]') : null;
+                if (loadBtn && /** @type {HTMLElement} */ ((grid) as HTMLElement).contains(loadBtn)) {
+                    ev.preventDefault();
+                    if (LM.shop && typeof LM.shop.switchLibraryVersion === 'function') {
+                        LM.shop.switchLibraryVersion(loadBtn.getAttribute('data-lib-ver') || '');
+                    }
+                }
             });
         }
 
@@ -349,6 +359,129 @@
      * holds the query, folded as the skins search (LM.shop.foldSkinName, skin-shop-core.js: accents
      * and case ignored); the section headings show only without a query, and a query no card holds
      * says so. A grid with no card (loading, no deals) is left as it is. */
+    function _libDealImageUrl(img: string): string {
+        if (!img) return '';
+        if (img.indexOf('http://') === 0 || img.indexOf('https://') === 0) return img;
+        var base = typeof window.LM_CDN_BASE === 'function' ? window.LM_CDN_BASE() : '';
+        return base ? base + img : '';
+    }
+
+    function _currentLibVerFromDest(): string {
+        var dest = String(window.MiniclipConfigDestination || (typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '') || '');
+        var m = /\/(v\d+\/\d+\/)GameConfiguration\.json/i.exec(dest);
+        return m ? m[1] : '';
+    }
+
+    function _renderLibDealsBox(grid: HTMLElement, raw: string, state: LmLibSearchState, localShown: number) {
+        var t = getShopTheme();
+        var curGc: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+        var activeKeys: Record<string, boolean> = Object.create(null);
+        var curIaps = curGc['Wallet - In-App Purchases'] || [];
+        for (var i = 0; i < curIaps.length; i++) {
+            var ci = curIaps[i];
+            if (ci && ci.id) activeKeys['iap|' + ci.id + '|' + (ci.bundleId || '')] = true;
+        }
+        var curSoft = curGc['Wallet - Soft Purchases'] || [];
+        for (var j = 0; j < curSoft.length; j++) {
+            var cs = curSoft[j];
+            var csId = cs && (cs.purchaseId || cs.id);
+            if (csId) activeKeys['soft|' + csId + '|'] = true;
+        }
+
+        var extraDeals = state.deals.filter(function (d) {
+            return !activeKeys[d.kind + '|' + d.id + '|' + (d.bundleId || '')];
+        });
+
+        var box = document.getElementById('lmDealsLibBox');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'lmDealsLibBox';
+            grid.appendChild(box);
+        }
+
+        var note = grid.querySelector('.lm-deals-nomatch');
+        if (!localShown && extraDeals.length > 0 && note && note.parentNode) {
+            note.parentNode.removeChild(note);
+        } else if (!localShown && extraDeals.length === 0 && state.finished && !note) {
+            var noEl = document.createElement('div');
+            noEl.className = 'lm-deals-nomatch';
+            noEl.style.cssText = 'text-align:center;padding:20px;font-size:13px;color:' + (t.tc2 || '#888') + ';';
+            noEl.textContent = _lmsdT('lmx.sd.nomatch', [raw]);
+            grid.appendChild(noEl);
+        }
+
+        var statusText = !state.finished
+            ? _lmsdT('lmx.sd.libSearching', [state.done, state.total])
+            : _lmsdT('lmx.sd.libSearchedN', [state.total]);
+
+        var _dc = LM.shop.dealCard;
+        var _dic = LM.shop.dealIconCircle;
+        var _dbb = LM.shop.dealBuyButton;
+        if (!_dc || !_dic || !_dbb) return;
+
+        var cardsHtml = '';
+        var cap = Math.min(extraDeals.length, 40);
+        for (var k = 0; k < cap; k++) {
+            var item = extraDeals[k];
+            var iconHtml = '';
+            if (item.skins && item.skins.length > 0) {
+                var img0 = _libDealImageUrl(item.skins[0].image);
+                if (img0) {
+                    iconHtml = '<div style="min-width:50px;width:50px;height:50px;border-radius:50%;overflow:hidden;border:2px solid ' + t.mc + ';"><img loading="lazy" decoding="async" src="' + _sdEscHtml(img0) + '" style="width:100%;height:100%;object-fit:cover;" onerror="this.parentElement.innerHTML=\'💎\'"></div>';
+                }
+            }
+            if (!iconHtml) iconHtml = _dic(item.kind === 'soft' ? '🛒' : '💎', t);
+
+            var subParts = '';
+            for (var si = 0; si < (item.skins || []).length; si++) {
+                subParts += '<span style="font-size:10px;display:inline-block;background:rgba(255,255,255,0.08);padding:1px 6px;border-radius:var(--lm-radius-s,4px);margin:1px;" title="' + _sdEscHtml(item.skins[si].name) + '">🎨 ' + _sdEscHtml(item.skins[si].name) + '</span> ';
+            }
+            if (item.summary) {
+                subParts += '<span style="font-size:10px;color:' + (t.tc2 || '#aaa') + ';">' + _sdEscHtml(item.summary) + '</span>';
+            }
+
+            var priceLabel = '';
+            if (item.kind === 'iap' && typeof LM.shop._sdDealPriceLabel === 'function') {
+                priceLabel = LM.shop._sdDealPriceLabel(item.priceTier);
+            } else if (item.kind === 'soft') {
+                priceLabel = _sdEscHtml(String(item.summary || ''));
+            }
+
+            var btnsHtml = _dbb({
+                label: _lmsdE('lmx.sd.libLoadVer', [item.ver]),
+                bg: t.b2 || t.b1,
+                color: t.btc,
+                classes: 'deal-lib-load-btn',
+                padding: '4px 14px',
+                attrs: 'data-lib-ver="' + _sdEscHtml(item.ver) + '"'
+            });
+            if (item.kind === 'iap' && window._lmLiveIAPMap && Object.prototype.hasOwnProperty.call(window._lmLiveIAPMap, item.id)) {
+                btnsHtml = '<div style="display:flex;flex-direction:column;gap:4px;">' +
+                    _dbb({ label: _lmsdE('lmx.sd.buy'), bg: t.b1, color: t.btc, classes: 'deal-buy-btn', padding: '4px 14px', attrs: 'data-deal-id="' + _sdEscHtml(item.id) + '" data-deal-desc="' + _sdEscHtml(item.desc) + '"' }) +
+                    btnsHtml + '</div>';
+            }
+
+            cardsHtml += _dc({
+                theme: t,
+                borderColor: t.pc2,
+                iconHtml: iconHtml,
+                titleHtml: _sdEscHtml(item.desc) + ' <span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.12);color:' + (t.mc || '#fff') + ';margin-left:4px;">' + _sdEscHtml(item.ver) + '</span>',
+                subtitleHtml: subParts ? '<div style="line-height:1.4;margin-top:2px;">' + subParts + '</div>' : '',
+                priceHtml: priceLabel ? '<div style="font-size:13px;font-weight:700;color:' + t.mc + ';">' + priceLabel + '</div>' : '',
+                buttonHtml: btnsHtml
+            });
+        }
+
+        box.style.marginTop = '10px';
+        box.style.paddingTop = '8px';
+        box.style.borderTop = '1px solid ' + (t.pc2 || '#333');
+        box.innerHTML =
+            '<div style="font-size:11px;font-weight:700;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;color:' + (t.mc || '#fff') + ';">' +
+            '<span>📚 ' + _lmsdE('lmx.sd.libResults', [extraDeals.length]) + '</span>' +
+            '<span style="font-weight:400;color:' + (t.tc2 || '#888') + ';">' + _sdEscHtml(statusText) + '</span>' +
+            '</div>' + cardsHtml;
+    }
+
     function filterDealsGrid() {
         var grid = document.getElementById('dealsGrid');
         if (!grid) return;
@@ -360,6 +493,7 @@
         var q = raw && fold && cards ? fold(raw) : '';
         for (k = 0; k < kids.length; k++) {
             var el = /** @type {HTMLElement} */ ((kids[k]) as HTMLElement);
+            if (el.id === 'lmDealsLibBox') continue;
             if (el.classList.contains('lm-deals-nomatch')) { note = el; continue; }
             if (!el.classList.contains('deal-card')) { el.style.display = q ? 'none' : ''; continue; }
             var hay = el.textContent || '';
@@ -369,7 +503,16 @@
             el.style.display = hit ? '' : 'none';
             if (hit) shown++;
         }
-        if (q && !shown) {
+
+        var canLibSearch = !!(q && cards && LM.shop && typeof LM.shop.searchLibraryVersions === 'function' &&
+            window.agarversionDestinations && Object.keys(window.agarversionDestinations).length > 1);
+        if (!canLibSearch) {
+            if (LM.shop && typeof LM.shop.stopLibrarySearch === 'function') LM.shop.stopLibrarySearch();
+            var staleLib = document.getElementById('lmDealsLibBox');
+            if (staleLib && staleLib.parentNode) staleLib.parentNode.removeChild(staleLib);
+        }
+
+        if (q && !shown && !canLibSearch) {
             if (!note) {
                 note = document.createElement('div');
                 note.className = 'lm-deals-nomatch';
@@ -377,8 +520,21 @@
                 grid.appendChild(note);
             }
             note.textContent = _lmsdT('lmx.sd.nomatch', [raw]);
-        } else if (note) {
+        } else if (note && (shown || !q)) {
             grid.removeChild(note);
+        }
+
+        if (canLibSearch && LM.shop && typeof LM.shop.searchLibraryVersions === 'function') {
+            LM.shop.searchLibraryVersions(raw, {
+                skipVer: _currentLibVerFromDest(),
+                needDeals: true,
+                onUpdate: function (state) {
+                    var activeGrid = document.getElementById('dealsGrid');
+                    var activeInput = /** @type {HTMLInputElement | null} */ ((document.getElementById('dealsSearchBar')) as HTMLInputElement | null);
+                    if (!activeGrid || !activeInput || String(activeInput.value || '').trim() !== raw) return;
+                    _renderLibDealsBox(activeGrid, raw, state, shown);
+                }
+            });
         }
     }
 
