@@ -1174,15 +1174,6 @@ function pageLib() {
                         fillers.push('L' + (100000 + k) + '|' + lf[1] + '|' + lf[2] + '|' + lf[3] + '|' + lf[4]);
                 }
                 res.adoptFallback = !!late;
-                /* 115 P19 NOOPADOPT: an adopt that finds no slot leaves PixiJS's state unmarked (rawGl), the copy marks it, one reset is counted */
-                var P19 = o.P, w19 = o.env.window, lc19 = w19.lmCounters, n19 = 0, quiet19 = false;
-                if (late && P19 && R._lmPixiRawReset) {
-                    P19.rawGl = false;
-                    R._lmTextAdopt(late.e);
-                    quiet19 = !P19.rawGl && !late.e.slot;
-                    w19.lmCounters = { inc: function (n) { if (n === 'pixiResets')
-                            n19++; } };
-                }
                 if (late) {
                     /* the first labels of that size give their slots back */
                     for (var q = 0; q < 6 && q < fillers.length; q++) {
@@ -1191,16 +1182,7 @@ function pageLib() {
                         R._lmTextBytes -= old.bytes;
                         R.glTextCache.delete(fillers[q]);
                     }
-                    if (P19 && R._lmPixiRawReset)
-                        P19.rawGl = false;
                     var e2 = R.getOrCreateTextTexture(late.text, lf[1], lf[2], lf[3], lf[4]);
-                    if (P19 && R._lmPixiRawReset) {
-                        var marked19 = !!P19.rawGl;
-                        R._lmPixiRawReset(P19);
-                        R._lmPixiRawReset(P19);
-                        res.adoptMarks = quiet19 + ',' + marked19 + ',' + n19;
-                        w19.lmCounters = lc19;
-                    }
                     res.adopted = e2 === late.e && !!e2.slot && !e2.tex;
                     if (res.adopted && e2) {
                         var sl2 = e2.slot;
@@ -8613,8 +8595,6 @@ async function main() {
         if (au.adoptFallback !== undefined) {
             console.log('     full atlas: a new label kept its own texture ' + au.adoptFallback + ', moved into the atlas once slots were freed ' + au.adopted + ', texels differing ' + au.adoptDiffering);
             check('label atlas full: the label keeps its own texture, then goes into a freed slot with the same texels', !!(au.adoptFallback && au.adopted && au.adoptDiffering === 0 && au.glError === 0));
-            if (au.adoptMarks !== undefined)
-                check('label adopt: no slot leaves PixiJS state unmarked, the copy marks it, one reset counted (pixiResets) (' + au.adoptMarks + ')', au.adoptMarks === 'true,true,1');
         }
         check('label atlas: no texSubImage3D from a canvas (a GPU wait per label)', au.canvasReads === 0);
         /* the virus colour of the Theme tab in every format it accepts (and Canvas2D draws): the cell

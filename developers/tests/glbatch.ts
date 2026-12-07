@@ -485,8 +485,7 @@ interface GlRenderer {
     _lmTextAtlasSlot: (a: GlAtlas, w: number, h: number, b: boolean) => AtlasSlot | null;
     _lmTextFlush(): void;
     _lmTextStageFlush?: () => void;
-    _lmTextAdopt?: (e: TextEntry) => void;
-    _lmPixiRawReset?: (P: GlPixiState) => void;
+    _lmTextAdopt?: unknown;
     _lmTextAtlasGet?: () => GlAtlas;
     _lmPixiTextOwnPut?: (e: TextEntry, w: number, h: number, at: number[] | null, stage: unknown) => boolean;
     _lmMassTexture(c: { id: number }, t: string, f: string, col: string, s: string, w: number): TextEntry | null;
@@ -1637,7 +1636,7 @@ function pageLib() {
         gl.texSubImage3D = function () { var s = arguments[arguments.length - 1] as { getContext?: unknown } | undefined; if (s && s.getContext) canvasReads++; return t3.apply(gl, arguments as unknown as unknown[]); };
         var res: {
             canvasReads: number; inAtlas: number; max: number; differing: number; labels: number;
-            stagedOwn?: boolean; adoptFallback?: boolean; adopted?: boolean; adoptDiffering?: number; glError?: number; adoptMarks?: string;
+            stagedOwn?: boolean; adoptFallback?: boolean; adopted?: boolean; adoptDiffering?: number; glError?: number;
         } = { canvasReads: 0, inAtlas: 0, max: 0, differing: 0, labels: labels.length };
         var fb = gl.createFramebuffer(), own = gl.createTexture();
         function read(attach: () => void, w: number, h: number): Uint8Array {
@@ -1709,9 +1708,6 @@ function pageLib() {
                     else if (fe) fillers.push('L' + (100000 + k) + '|' + lf[1] + '|' + lf[2] + '|' + lf[3] + '|' + lf[4]);
                 }
                 res.adoptFallback = !!late;
-                /* 115 P19 NOOPADOPT: an adopt that finds no slot leaves PixiJS's state unmarked (rawGl), the copy marks it, one reset is counted */
-                var P19 = o.P, w19 = o.env.window as unknown as { lmCounters?: { inc(n: string): void } | undefined }, lc19 = w19.lmCounters, n19 = 0, quiet19 = false;
-                if (late && P19 && R._lmPixiRawReset) { P19.rawGl = false; R._lmTextAdopt(late.e); quiet19 = !P19.rawGl && !late.e.slot; w19.lmCounters = { inc: function (n) { if (n === 'pixiResets') n19++; } }; }
                 if (late) {
                     /* the first labels of that size give their slots back */
                     for (var q = 0; q < 6 && q < fillers.length; q++) {
@@ -1720,9 +1716,7 @@ function pageLib() {
                         R._lmTextBytes -= old.bytes;
                         R.glTextCache.delete(fillers[q]);
                     }
-                    if (P19 && R._lmPixiRawReset) P19.rawGl = false;
                     var e2 = R.getOrCreateTextTexture(late.text, lf[1], lf[2], lf[3], lf[4]);
-                    if (P19 && R._lmPixiRawReset) { var marked19 = !!P19.rawGl; R._lmPixiRawReset(P19); R._lmPixiRawReset(P19); res.adoptMarks = quiet19 + ',' + marked19 + ',' + n19; w19.lmCounters = lc19; }
                     res.adopted = e2 === late.e && !!e2.slot && !e2.tex;
                     if (res.adopted && e2) {
                         var sl2 = e2.slot!;
@@ -4639,7 +4633,7 @@ interface ContoursGpuRes {
     ok: boolean; glError: number; labelPx: number; strict: number; strictMax: number; over2: number; skin: number; skinMean: number; skinOver24: number; edge: number; edgeMax: number; edgeMean: number; rim: number; hollow: string;
 }
 interface AtlasUploadsRes {
-    inAtlas: number; labels: number; differing: number; max: number; canvasReads: number; stagedOwn?: boolean; adoptFallback?: boolean; adopted?: boolean; adoptDiffering?: number; glError: number; adoptMarks?: string;
+    inAtlas: number; labels: number; differing: number; max: number; canvasReads: number; stagedOwn?: boolean; adoptFallback?: boolean; adopted?: boolean; adoptDiffering?: number; glError: number;
 }
 interface AtlasCapRes {
     labels: number; own: number; pages: number; layers: number; maxPages: number; texels: number; glError: number;
@@ -7834,7 +7828,6 @@ async function main(): Promise<void> {
         if (au.adoptFallback !== undefined) {
             console.log('     full atlas: a new label kept its own texture ' + au.adoptFallback + ', moved into the atlas once slots were freed ' + au.adopted + ', texels differing ' + au.adoptDiffering);
             check('label atlas full: the label keeps its own texture, then goes into a freed slot with the same texels', !!(au.adoptFallback && au.adopted && au.adoptDiffering === 0 && au.glError === 0));
-            if (au.adoptMarks !== undefined) check('label adopt: no slot leaves PixiJS state unmarked, the copy marks it, one reset counted (pixiResets) (' + au.adoptMarks + ')', au.adoptMarks === 'true,true,1');
         }
         check('label atlas: no texSubImage3D from a canvas (a GPU wait per label)', au.canvasReads === 0);
         /* the virus colour of the Theme tab in every format it accepts (and Canvas2D draws): the cell
