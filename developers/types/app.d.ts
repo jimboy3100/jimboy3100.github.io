@@ -53,6 +53,8 @@ interface LmApplication {
     isChatUserMuted(id: LmChatUserId | null): boolean;
     /* the chat text as HTML (escaped; an image / video tag or emoticons) */
     parseMessage(string: string): string;
+    /* imgurProxy: the capture listener that gives a chat picture its own URL back when the proxy fails (added once) */
+    _lmChatImgFallback(): void;
     parseEmoticons(string: string): string;
     /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none; null: our own line before the
      * relay gave us an id, equal to playerID); unnamed / srvName: see the method */
@@ -147,6 +149,7 @@ interface LmApplication {
     _lmMutedSrvIds?: Map<string, number>;
     _lmSrvChatNext?: number;
     _lmMentionNotifAt?: number;
+    _lmChatImgFb?: boolean;
     _lmIntervalsSet?: boolean;
     _lmAppInitState?: 'starting' | 'complete' | 'failed';
     _lmSecPt?: { x?: number; y?: number };

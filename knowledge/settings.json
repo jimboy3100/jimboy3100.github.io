@@ -657,7 +657,7 @@
       "default": true
     },
     "imgurProxy": {
-      "label": "Load Imgur skins through a proxy (where Imgur is blocked, e.g. the UK)",
+      "label": "Load Imgur skins and chat pictures through a proxy (where Imgur is blocked, e.g. the UK)",
       "owner": "skins",
       "default": false
     },

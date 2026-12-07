@@ -3548,7 +3548,7 @@
 "settings.renderBackendWebgl": "WebGL",
 "settings.renderBackendCanvas": "Canvas 2D (no GPU)",
 "settings.renderBackendNote": "The renderer switch is now the Renderer choice (Settings > Animation) and is set to Automatic. You can choose another renderer there.",
-"settings.imgurProxy": "Load Imgur skins through a proxy (where Imgur is blocked, e.g. the UK)",
+"settings.imgurProxy": "Load Imgur skins and chat pictures through a proxy (where Imgur is blocked, e.g. the UK)",
 "settings.fitLongNames": "Fit long names",
 "settings.mbMultiSplitRange": "Multibox split ranges",
 "settings.mbMultiCursorTracking": "Multibox cursor lines",

@@ -314,8 +314,19 @@
         },
         parseMessage(string) {
             var isImage = /\[img\](https?:\/\/i\.(?:imgur|hizliresim)\.com\/\w{6,8}\.(?:jpg|jpeg|png|gif)\??\d*)\[\/img\]/i;
-            if (isImage.test(string))
-                return defaultmapsettings.showChatImages ? '<img src=\"' + /** @type {RegExpMatchArray} */ (string.match(isImage))[1].replace('http:', 'https:') + '\" style=\"width:100%;border:none;\">' : '';
+            if (isImage.test(string)) {
+                if (!defaultmapsettings.showChatImages)
+                    return '';
+                var imgSrc = /** @type {RegExpMatchArray} */ (string.match(isImage))[1].replace('http:', 'https:');
+                /* imgurProxy: an Imgur picture through the skin resolver's proxy (kind 'proxy'), Imgur
+                 * itself when the proxy fails (_lmChatImgFallback); off: the picture's own URL as before */
+                var imgPv = defaultmapsettings.imgurProxy ? _lmSkinRes().resolve(imgSrc) : null;
+                if (imgPv && imgPv.kind === 'proxy' && imgPv.cands[0]) {
+                    this._lmChatImgFallback();
+                    return '<img src=\"' + this.escapeHTML(imgPv.cands[0]) + '\" data-lm-fallback-src=\"' + this.escapeHTML(imgSrc) + '\" style=\"width:100%;border:none;\">';
+                }
+                return '<img src=\"' + imgSrc + '\" style=\"width:100%;border:none;\">';
+            }
             var url = /\[yt\]([\w-]{11})\[\/yt\]/i;
             if (url.test(string))
                 return defaultmapsettings.showChatVideos ? '<iframe type=\"text/html\" width=\"100%\" height=\"auto\" src=\"https://www.youtube.com/embed/' + /** @type {RegExpMatchArray} */ (string.match(url))[1] + '?vq=tiny\" loading=\"lazy\" frameborder=\"0\"></iframe>' : '';
@@ -324,6 +335,24 @@
                 escapedHtml = this.parseEmoticons(escapedHtml);
             }
             return escapedHtml;
+        },
+        /* a chat picture shown through the Imgur proxy goes back to its own URL (data-lm-fallback-src)
+         * when the proxy fails: one capture listener on the document (error events do not bubble),
+         * added with the first such picture */
+        _lmChatImgFallback() {
+            if (this._lmChatImgFb)
+                return;
+            this._lmChatImgFb = true;
+            document.addEventListener('error', function (e) {
+                var img = e.target;
+                if (!(img instanceof HTMLImageElement))
+                    return;
+                var orig = img.getAttribute('data-lm-fallback-src');
+                if (!orig)
+                    return;
+                img.removeAttribute('data-lm-fallback-src');
+                img.src = orig;
+            }, true);
         },
         parseEmoticons(string) {
             /*return String(string).replace(/\&lt\;3/g, '<3').replace(/(O\:\)|3\:\)|8\=\)|\:\)|\;\)|\=\)|\:D|X\-D|\=D|\:\(|\;\(|\:P|\;P|\:\*|\$\)|\<3|\:o|\(\:\||\:\||\:\\|\:\@|\|\-\)|\^\_\^|\-\_\-|\$\_\$|\(poop\)|\(fuck\)|\(clap\)|\(ok\)|\(victory\)|\(y\)|\(n\))/g, function(string) {
