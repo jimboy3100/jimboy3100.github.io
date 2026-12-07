@@ -38,13 +38,15 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
     var prof = window.clientProfiler && window.clientProfiler.isEnabled() ? window.clientProfiler : null;
     var t0 = prof ? performance.now() : 0, t = t0;
     /* Background-tab recovery: if >1s since last render, the tab was hidden.
-     * Snap all cells to their target positions instantly to avoid stale ghosts (the segment
-     * settles there too: cell-motion.js lmMotionSettleAt, else the moves below undid the snap). */
+     * Snap all cells to their target positions instantly to avoid stale ghosts. */
     if (LM.time && (now - LM.time) > 1000) {
         for (i = 0; i < cells.length; i++) {
             cell = cells[i];
             if (!cell) continue; // a sparse list must not abort recovery after a stall
-            lmMotionSettleAt(cell, now);
+            cell.x = cell.targetX;
+            cell.y = cell.targetY;
+            cell.size = cell.targetSize;
+            cell.time = now;
         }
         /* Also snap camera to current view to avoid drifting from old position */
         view.camX = LM.viewX;

@@ -406,14 +406,15 @@
                                 if (victim) {
                                     if (victim.isVirus && eater && eater.isPlayerCell)
                                         senpaPop = true;
-                                    // moveCell() interpolates start -> target from updateTime: the start is
-                                    // the segment sampled at this packet's time, before any target write.
-                                    lmMotionCaptureEatAt(victim, self.time);
                                     if (eater) {
                                         victim.targetX = eater.x;
                                         victim.targetY = eater.y;
-                                        victim.targetSize = Number(victim.startSize);
+                                        victim.targetSize = victim.size;
                                     }
+                                    // moveCell() interpolates start -> target from updateTime.
+                                    victim.startX = victim.x;
+                                    victim.startY = victim.y;
+                                    victim.startSize = victim.size;
                                     victim.time = victim.updateTime = self.time;
                                     victim.removeCell(true);
                                 }
@@ -534,7 +535,13 @@
                                     cellName = self.playerNick;
                                 if (cellName)
                                     cell.targetNick = cellName;
-                                lmMotionRetargetAt(cell, cx, cy, cSize, self.time, false);
+                                cell.startX = cell.x;
+                                cell.startY = cell.y;
+                                cell.startSize = cell.size;
+                                cell.targetX = cx;
+                                cell.targetY = cy;
+                                cell.targetSize = cSize;
+                                cell.updateTime = self.time;
                             },
                             // Updated cells
                             move: function (cellID, cx, cy, cSize) {
@@ -543,8 +550,15 @@
                                 if (senpaFlipY)
                                     cy = self.translateY(cy);
                                 var cell = self.indexedCells[cellID];
-                                if (cell)
-                                    lmMotionRetargetAt(cell, cx, cy, cSize, self.time, false);
+                                if (cell) {
+                                    cell.startX = cell.x;
+                                    cell.startY = cell.y;
+                                    cell.startSize = cell.size;
+                                    cell.targetX = cx;
+                                    cell.targetY = cy;
+                                    cell.targetSize = cSize;
+                                    cell.updateTime = self.time;
+                                }
                             },
                             // Removed cells
                             rem: function (cellID) {

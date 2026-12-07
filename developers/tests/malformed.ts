@@ -196,8 +196,6 @@ function client(src: string): MalformedClient {
     /* the packet reader the source wraps its bytes in: LmByteReader, or window.buffer.Buffer before it */
     vm.runInContext(/window\.buffer\.Buffer\b/.test(src) ? bufferSrc : byteReaderSrc, gObj);
     vm.runInContext(p.helpers! + '\n' + p.helperFns!.map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + p.isEl! + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
-    /* the shared motion helpers the parsers call (cell-motion.js, #115 P11; '' in a source from before them) */
-    vm.runInContext('var _DEATH_SLOWMO_ANIM = 600;\n' + sourcePaths.readCellMotionHelpers(src), gObj);
     gObj.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t: Record<string, unknown>, k: string) => k in t ? t[k] : noop });
     if (p.rd) vm.runInContext(p.rd, gObj);
     if (p.or) vm.runInContext(p.or + ';', gObj);
@@ -426,24 +424,6 @@ const run = (kind: string, pkts: number[][]) => { reset(L, kind); const out: str
     reset(L, 'private'); feed(LEG[0]); out.push(seq.splice(0).join('.'));
     delete L.g.clientProfiler; delete L.g._lmHooks;
     check('115 P07: an accepted world update reports net.commit before worldCommitted (agar.io, legacy); a refused one nothing (' + out.join('|') + ')', out.join('|') === 'net.mt||net.mt');
-}
-
-/* 115 P11: the main parser's packets start a cell's segment from the old one sampled at the packet
- * time (the stub cells are never drawn, so x stays where the cell was made), never write the drawn
- * pose, and an eat with the eater out of view keeps the victim at that sampled pose */
-if (vm.runInContext('typeof lmMotionRetargetAt', L.g) === 'function') {
-    const realDate = L.g.Date, at = (t: number): void => { L.g.Date = { now: () => t }; };
-    reset(L, 'agario');
-    at(1000); feed(AG[0]);
-    const c = L.indexedCells[11] as MalformedCell & { startX?: number; startSize?: number; updateTime?: number; _lmMatchStartSize?: number };
-    at(1060); feed(world([], [{ id: 11, x: 220, y: 200, size: 120 }], []));
-    at(1090); feed(world([], [{ id: 11, x: 300, y: 200, size: 120 }], []));
-    const r: Record<string, unknown> = { x: c.x, startX: c.startX, targetX: c.targetX, updateTime: c.updateTime, stamp: c._lmMatchStartSize };
-    at(1120); feed(world([[99, 11]], [], []));
-    Object.assign(r, { eatX: c.targetX, eatSize: c.targetSize, eatTime: c.updateTime, removed: !!c.removed });
-    L.g.Date = realDate;
-    check('115 P11: a packet starts the segment from the old one at its time (130, not the drawn 100), the drawn pose stays; an eat with the eater out of view holds the victim at the sampled pose (172.5) (' + JSON.stringify(r) + ')',
-        r.x === 100 && r.startX === 130 && r.targetX === 300 && r.updateTime === 1090 && r.stamp === 120 && r.eatX === 172.5 && r.eatSize === 120 && r.eatTime === 1120 && r.removed === true);
 }
 
 /* ---- 1. golden packets: the same world as the parser before these checks ---- */
@@ -952,8 +932,6 @@ interface FmCtx {
         ].join('\n'), ctx);
         for (const rel of ['LMexpress/engine/core/world/byte-reader.js', 'LMexpress/engine/core/protocols/world-reader.js', 'LMexpress/engine/core/protocols/opcode-readers.js',
             'LMexpress/engine/core/multibox/mb-observations.js', 'LMexpress/engine/core/multibox/mb-feed-match.js']) vm.runInContext(R(rel), ctx, { filename: rel });
-        /* the shared motion helpers Spect.updateCells calls (cell-motion.js, #115 P11) */
-        vm.runInContext('var _DEATH_SLOWMO_ANIM = 600;\n' + sourcePaths.readCellMotionHelpers(R('LMexpress/engine/core/world/cell-motion.js')), ctx);
         vm.runInContext('var _lmMbTile = [], _lmMbSrcGen = [];', ctx);
         /* LM's walker and layouts (agar-world-updates.js): the one walk Spect.updateCells calls */
         const awu = R('LMexpress/engine/core/world/agar-world-updates.js');

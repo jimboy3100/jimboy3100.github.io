@@ -252,15 +252,18 @@
          * victim's removal */
         _lmWuEat(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _isExpandingLandEatFx: boolean) {
             /*
-             * Capture the victim's CURRENT segment (sampled at this packet's
-             * time, lmMotionCaptureEatAt) BEFORE changing any target, time or
-             * cinematic value: the eat animation and the 600 ms player
-             * absorption start from it, never from a stale start. The eat events
-             * and the death recap keep the displayed size (presentation only).
+             * Capture the CURRENT interpolated/rendered victim state
+             * BEFORE changing any target values.
+             *
+             * This is especially important for the 600 ms player
+             * absorption animation. Starting from stale startX/startY
+             * would make the dying cell visibly jump backwards first.
              */
-            var _victimShownSize = victimID.size;
-            lmMotionCaptureEatAt(victimID, this.time);
-            var _victimStartX = Number(victimID.startX), _victimStartY = Number(victimID.startY), _victimStartSize = Number(victimID.startSize);
+            var _victimStartX = victimID.x;
+
+            var _victimStartY = victimID.y;
+
+            var _victimStartSize = victimID.size;
 
             /*
              * ========================================================
@@ -290,6 +293,17 @@
 
             victimID.updateTime = this.time;
 
+            /*
+             * moveCell() interpolates start -> target from updateTime, so the
+             * start must be the current rendered state; otherwise the victim
+             * snaps back to the previous packet's position first.
+             */
+            victimID.startX = _victimStartX;
+
+            victimID.startY = _victimStartY;
+
+            victimID.startSize = _victimStartSize;
+
 
             /*
              * Normal eat destination.
@@ -297,13 +311,21 @@
              * When the eater is unavailable, keep the victim at its
              * current position instead of throwing away the death FX.
              */
-            victimID.targetX = eaterID ? eaterID.x : _victimStartX;
+            if (eaterID) {
+                victimID.targetX = eaterID.x;
 
-            victimID.targetY = eaterID ? eaterID.y : _victimStartY;
+                victimID.targetY = eaterID.y;
 
-            victimID.targetSize = _victimStartSize;
+                victimID.targetSize = victimID.size;
+            } else {
+                victimID.targetX = victimID.x;
 
-            this._lmWuEatEvents(eaterRawID, eaterID, victimRawID, victimID, _victimWasPlayer, _victimShownSize);
+                victimID.targetY = victimID.y;
+
+                victimID.targetSize = victimID.size;
+            }
+
+            this._lmWuEatEvents(eaterRawID, eaterID, victimRawID, victimID, _victimWasPlayer, _victimStartSize);
             /*
              * ========================================================
              * EXPANDING LAND CINEMATIC EAT EFFECTS
@@ -473,9 +495,14 @@
                 victimID._deathSlowMo = true;
 
                 /*
-                 * It starts from the segment captured at this packet's time
-                 * (_lmWuEat: lmMotionCaptureEatAt).
+                 * Start from the CURRENT rendered state.
                  */
+                victimID.startX = _victimStartX;
+
+                victimID.startY = _victimStartY;
+
+                victimID.startSize = _victimStartSize;
+
 
                 /*
                  * Eat-pair packets give us the real eater, so use it.
@@ -902,9 +929,13 @@
             if (rawServerColor) cellUpdateCells._lmRawColor = rawServerColor;
             /* and the server's own RGB, unscaled; a record without colour keeps the last one */
             if (serverColor) cellUpdateCells._lmServerColor = serverColor;
-            /* the new segment from the old one sampled at the packet time, the speed, the targets and
-             * updateTime (cell-motion.js) */
-            lmMotionRetargetAt(cellUpdateCells, x, y, size, this.time || Date.now(), !isFood);
+            if (!isFood && typeof lmObsVelocity === 'function') lmObsVelocity(cellUpdateCells, x, y, this.time || Date.now());
+            cellUpdateCells.startX = cellUpdateCells.x;
+            cellUpdateCells.startY = cellUpdateCells.y;
+            cellUpdateCells.startSize = cellUpdateCells.size;
+            cellUpdateCells.targetX = x;
+            cellUpdateCells.targetY = y;
+            cellUpdateCells.targetSize = size;
             /* the observation as the main connection sent it (spect.js does the same for
              * its connections): source 0, socket generation, raw id and raw position,
              * never Rotate Map'd; world = raw - LM._lmBorderCX/CY */
@@ -913,6 +944,7 @@
             cellUpdateCells._lmRawId = id;
             cellUpdateCells._lmRawX = rec.rawX;
             cellUpdateCells._lmRawY = rec.rawY;
+            cellUpdateCells.updateTime = this.time || Date.now();
             cellUpdateCells.isFood = isFood;
             cellUpdateCells.isVirus = isVirus;
             cellUpdateCells.isEjected = isEjected;
@@ -1079,10 +1111,6 @@
 
 
             var _fallbackEater = this._lmWuNearestEater(cell, _removeStartX, _removeStartY, _removeStartSize);
-            /* the eater was chosen by the drawn pose; the burst and the absorption start from the
-             * segment captured at this packet's time, before _deathSlowMo */
-            lmMotionCaptureEatAt(cell, this.time);
-            _removeStartX = Number(cell.startX); _removeStartY = Number(cell.startY); _removeStartSize = Number(cell.startSize);
 
 
             /*
@@ -1128,6 +1156,13 @@
              * ----------------------------------------------------
              */
             cell._deathSlowMo = true;
+
+
+            cell.startX = _removeStartX;
+
+            cell.startY = _removeStartY;
+
+            cell.startSize = _removeStartSize;
 
 
             cell.targetX = _fallbackEater ? _fallbackEater.x : _removeStartX;

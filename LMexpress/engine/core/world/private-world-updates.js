@@ -49,15 +49,23 @@
                 /* an eater out of view: the victim still goes (it stayed frozen in the world),
                  * as in the other parsers */
                 if (eaten) {
-                    // moveCell() interpolates start -> target from updateTime: the start
-                    // is the segment sampled at this packet's time, before any target write.
-                    lmMotionCaptureEatAt(eaten, this.time);
                     if (eater) {
-                        eaten.targetX = eater.x;
-                        eaten.targetY = eater.y;
-                        eaten.targetSize = Number(eaten.startSize);
+                        eaten.targetX =
+                            eater.x;
+                        eaten.targetY =
+                            eater.y;
+                        eaten.targetSize =
+                            eaten.size;
                     }
-                    eaten.time = eaten.updateTime = this.time;
+                    eaten.time =
+                        this.time;
+                    eaten.updateTime =
+                        this.time;
+                    // moveCell() interpolates start -> target from updateTime:
+                    // start from the rendered state, not the previous packet.
+                    eaten.startX = eaten.x;
+                    eaten.startY = eaten.y;
+                    eaten.startSize = eaten.size;
                     eaten.removeCell(true);
                 }
             }
@@ -183,7 +191,13 @@
                     cellObj.targetNick = name;
                 if (skin)
                     cellObj.skin = skin;
-                lmMotionRetargetAt(cellObj, x, y, size, this.time || Date.now(), false);
+                cellObj.startX = cellObj.x;
+                cellObj.startY = cellObj.y;
+                cellObj.startSize = cellObj.size;
+                cellObj.targetX = x;
+                cellObj.targetY = y;
+                cellObj.targetSize = size;
+                cellObj.updateTime = this.time || Date.now();
             }
             // 3. Remove list (UInt16 count, an id 0 ends it early: the count may then be
             // bigger than the packet, the walk found that 0 inside it)
@@ -309,14 +323,16 @@
                 /** @type {LmCell | undefined} */
                 var victim = this.indexedCells[victimID];
                 if (victim) {
-                    // moveCell() interpolates start -> target from updateTime: the start
-                    // is the segment sampled at this packet's time, before any target write.
-                    lmMotionCaptureEatAt(victim, this.time);
                     if (eater) {
                         victim.targetX = eater.x;
                         victim.targetY = eater.y;
-                        victim.targetSize = Number(victim.startSize);
+                        victim.targetSize = victim.size;
                     }
+                    // moveCell() interpolates start -> target from updateTime:
+                    // start from the rendered state, not the previous packet.
+                    victim.startX = victim.x;
+                    victim.startY = victim.y;
+                    victim.startSize = victim.size;
                     victim.time = victim.updateTime = this.time;
                     victim.removeCell(true);
                 }
@@ -435,7 +451,13 @@
                 if (name || namePresent) {
                     cellObj.targetNick = name;
                 }
-                lmMotionRetargetAt(cellObj, x, y, size, this.time || Date.now(), false);
+                cellObj.startX = cellObj.x;
+                cellObj.startY = cellObj.y;
+                cellObj.startSize = cellObj.size;
+                cellObj.targetX = x;
+                cellObj.targetY = y;
+                cellObj.targetSize = size;
+                cellObj.updateTime = this.time || Date.now();
                 cellObj.isFood = isFood;
                 cellObj.isVirus = isVirus;
                 cellObj.isEjected = isEjected;

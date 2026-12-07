@@ -185,15 +185,12 @@ function load(file, spectFile, phases) {
     const mb = between(core, 'var LM_UNIT_ID_STEP', '\n(function installOfficialAgarIdentityCapture');
     const cls = between(core, '    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true);
     const sort = between(core, '        sortCells() {', '        calculatePlayerMassAndPosition() {');
-    /* the world frame step and its chat lookup (frame-step.js; '' in a source without it) */
-    const step = between(core, 'function lmWorldFrameStep(', '\nwindow._lmCore_world_frame_step') || '';
     if (!mb || !cls || !sort || mb.indexOf('function lmMbFrameHide(') < 0)
         throw new Error('code not found in ' + file);
     /* lmStateTable of lib-guard.js (STATE-2): the body of a tile's and a unit's state steps */
     const body = PRELUDE + '\n' + stateTableOf(core) + (phases ? instrumentHide(mb) : mb) + '\n' + cls + '\nwindow.legendmod1 = ogarbasicassembly;\n' +
         'var _lmSortOwner = {\n' + sort + '};\nLM.sortCells = _lmSortOwner.sortCells; LM._lmCellOrder = _lmSortOwner._lmCellOrder; LM._lmRebuildCellsIdx = _lmSortOwner._lmRebuildCellsIdx;\n' +
-        spect + '\n' + step + '\nreturn { hide: lmMbFrameHide, frameStep: typeof lmWorldFrameStep === "function" ? lmWorldFrameStep : null, packet: typeof lmMbWorldPacket === "function" ? lmMbWorldPacket : function () { }, feed: _lmMbFeed,' +
-        ' retarget: typeof lmMotionRetargetAt === "function" ? lmMotionRetargetAt : null, matchStart: typeof lmMotionMatchStartSize === "function" ? lmMotionMatchStartSize : null,' +
+        spect + '\nreturn { hide: lmMbFrameHide, packet: typeof lmMbWorldPacket === "function" ? lmMbWorldPacket : function () { }, feed: _lmMbFeed,' +
         /* --food: the food list's entry points; the stale sweep wrapped from inside (timed apart) */
         ' food: typeof lmFoodDrawList === "function" ? { draw: lmFoodDrawList, add: lmFoodAdd, remove: lmFoodRemove, track: lmObsTrack, untrack: lmObsUntrack, state: _lmFood,' +
         ' wrapSweep: function (w) { _lmFoodStaleSweep = w(_lmFoodStaleSweep); } } : null };';
@@ -433,21 +430,15 @@ function run(o, name, gcRec) {
             for (const c of e.copies) {
                 if (c.spectator !== k)
                     continue;
-                const size = e.r + 2 * Math.sin((t - T0) / 900 + e.ph);
-                /* as the parsers do: the new segment from the old one sampled at t (a source from before it: the drawn pose) */
-                if (api.retarget)
-                    api.retarget(c, P.x, P.y, size, t, false);
-                else {
-                    c.startX = c.x;
-                    c.startY = c.y;
-                    c.startSize = c.size;
-                    c.targetX = P.x;
-                    c.targetY = P.y;
-                    c.targetSize = size;
-                    c.updateTime = t;
-                }
+                c.startX = c.x;
+                c.startY = c.y;
+                c.startSize = c.size;
+                c.targetX = P.x;
+                c.targetY = P.y;
+                c.targetSize = e.r + 2 * Math.sin((t - T0) / 900 + e.ph);
                 c._lmVX = (P.x - Q.x) / 40;
                 c._lmVY = (P.y - Q.y) / 40;
+                c.updateTime = t;
             }
         }
         if (k === 0)
@@ -579,60 +570,6 @@ function phaseSummary(prs, rs, plainHideMean, median) {
         ' (within 10%: ' + (Math.abs(phaseRatio - 1) <= 0.1 ? 'yes' : 'no') + ')');
     return { json: { phases, phaseSumMean, plainHideMean, phaseRatio }, lines };
 }
-/* --check's self-test of the shared motion (#115 P11) on the bench's own copy of the code (the real cell
- * class): a cell made and a cell reused by reset start without a size-lag stamp, so a stale stamp of
- * the object's last cell is never read for a new segment of the same time; RP-SNAP: the frame step's
- * background-tab recovery (more than 1 s since LM.time) settles a segment at its target, so the
- * next moveCell does not undo the snap (before: x 18.333 of 10 -> 110 at 10 of 120 ms), and keeps
- * updateTime, the speed and the size-lag stamp. Returns the failures. */
-function motionCheck(o) {
-    const clock = { t: T0 }, quiet = { log() { }, warn() { }, info() { }, debug() { }, error() { } };
-    const LM = { cells: [], removedCells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], indexedCells: {}, time: T0, gameMode: ':ffa', integrity: true,
-        serverType: 'agario', ws: 'wss://bench.invalid', ghostCells: [], leaderboard: [], play: true, _lmLastWorldUpdate: 0, camMinX: NaN, camMinY: NaN, camMaxX: NaN, camMaxY: NaN };
-    const W = { legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: null, LMEvents: { _has: () => false, emit() { } },
-        application: { mbSlots: [0], teamPlayers: [], customSkinsCache: {} }, defaultmapsettings: { animation: 120, suckAnimation: false, showGhostCells: true, middleMultiViewWhenClose: true },
-        defaultSettings: {} };
-    W.window = W;
-    const api = load(o.src || _lmResolvePath('ogario/ogario.v4.js'), o.spect || _lmResolvePath('ogario/spect.js'), false)(W, Date, { now: () => clock.t - T0 }, quiet, () => { }, (f) => f);
-    if (!api.retarget || !api.matchStart) {
-        console.log('note motion: no lmMotionRetargetAt in this source (from before #115 P11)');
-        return [];
-    }
-    const fails = [];
-    const c = new W.legendmod1(1, 0, 0, 40, '#33aa66', false, false, false, false, false);
-    const fresh = c._lmMatchStartSize === undefined && c._lmMatchStartAt === undefined;
-    api.retarget(c, 10, 0, 60, T0, false);
-    const stamped = api.matchStart(c);
-    c.reset(2, 5, 5, 50, '#33aa66', false, false, false, false, false);
-    c.updateTime = T0; /* the stale stamp's time, written without a capture */
-    const reused = api.matchStart(c);
-    const ok = fresh && stamped === 40 && reused === 50;
-    console.log((ok ? 'ok   ' : 'FAIL ') + 'motion: a made cell has no size-lag stamp, a packet stamps the drawn radius (40), reset clears it (startSize 50, not the stale 40)' +
-        (ok ? '' : '  [' + [fresh, stamped, reused].join(', ') + ']'));
-    if (!ok)
-        fails.push('motion stamp');
-    if (!api.frameStep) {
-        console.log('note motion: no lmWorldFrameStep in this source');
-        return fails;
-    }
-    const L = LM;
-    L.getCursorPosition = L.compareCells = () => { };
-    const s = new W.legendmod1(3, 10, 0, 40, '#33aa66', false, false, false, false, false);
-    api.retarget(s, 110, 0, 40, T0 + 4990, false);
-    s.startX = 10;
-    s.x = 10;
-    s._lmVX = 0.5;
-    const stamp = s._lmMatchStartSize;
-    LM.cells.push(s);
-    LM.time = T0 + 1000;
-    api.frameStep(T0 + 5000, LM.cells, { camX: 0, camY: 0, scale: 1, canvasWidth: 1920, canvasHeight: 1080, setView() { }, _chatLookup: new Map() }, null);
-    const snap = { x: s.x, updateTime: s.updateTime - T0, vx: s._lmVX, stamp: s._lmMatchStartSize };
-    const settled = snap.x === 110 && snap.updateTime === 4990 && snap.vx === 0.5 && snap.stamp === stamp;
-    console.log((settled ? 'ok   ' : 'FAIL ') + 'motion RP-SNAP: the background-tab snap settles the segment (x 110 after the next moveCell, not 18.333), updateTime, speed and stamp kept  [' + JSON.stringify(snap) + ']');
-    if (!settled)
-        fails.push('motion RP-SNAP');
-    return fails;
-}
 function main() {
     const o = parseArgs(process.argv.slice(2));
     if (o.child) {
@@ -644,8 +581,6 @@ function main() {
     for (const name of names)
         if (!SCENES[name])
             throw new Error('unknown scene ' + name);
-    /* --check: the motion self-test first (no timing) */
-    const motionFails = o.check ? motionCheck(o) : [];
     /* the machine's speed, before the scenes (each runs in its own process) */
     const calibrationMs = perfBudget.calibrate();
     console.log('mbframe' + (o.food ? ' --food' : '') + ': ' + o.runs + ' runs x ' + o.frames + ' frames, median of per-run p50/p95, calibrationMs ' + calibrationMs + (o.injectMs ? ', inject ' + o.injectMs + ' ms a frame' : '') +
@@ -735,7 +670,7 @@ function main() {
     const check = o.check ? perfBudget.checkBudgets('mbframe', budgetRows, calibrationMs, o.budgetFile || undefined, undefined, o.strictBudget) : null;
     if (o.json)
         fs.writeFileSync(o.json, JSON.stringify({ bench: 'mbframe', node: process.version, stat: 'median of per-run p50/p95', strict: o.strictBudget, calibrationMs, gc: gcAll, injectMs: o.injectMs, runs: o.runs, frames: o.frames, rows: results, evidence, check }, null, 1));
-    if ((check && !check.ok) || (o.strictBudget && evidence.length) || motionFails.length)
+    if ((check && !check.ok) || (o.strictBudget && evidence.length))
         process.exitCode = 1;
 }
 main();
