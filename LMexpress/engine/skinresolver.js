@@ -222,8 +222,11 @@
         if (r)
             return r;
         r = compute(url);
-        if (cache.size >= CACHE_MAX)
-            cache.delete(cache.keys().next().value);
+        if (cache.size >= CACHE_MAX) {
+            var oldest = cache.keys().next();
+            if (!oldest.done)
+                cache.delete(oldest.value);
+        }
         cache.set(url, r);
         return r;
     }
