@@ -296,11 +296,16 @@ class Spect {
                 Q.late += late;
                 if (window.lmCounters) window.lmCounters.inc('tileQOverdue', late);
             }
-            if (P) P.tileQSlice(depth, now - t0, late);
-            if (Q.head >= q.length) { q.length = 0; Q.head = 0; }
-            else {
-                if (Q.head >= 4096) { q.splice(0, Q.head); Q.head = 0; }
-                if (!Q.posted && Q.port) { Q.posted = true; Q.port.postMessage(0); }
+            /* the slice's report comes last: its ms holds the shed, a handler that threw, the compaction
+             * and the repost (one clock read, only with the timing on) */
+            try {
+                if (Q.head >= q.length) { q.length = 0; Q.head = 0; }
+                else {
+                    if (Q.head >= 4096) { q.splice(0, Q.head); Q.head = 0; }
+                    if (!Q.posted && Q.port) { Q.posted = true; Q.port.postMessage(0); }
+                }
+            } finally {
+                if (P) P.tileQSlice(depth, performance.now() - t0, late);
             }
         }
     }

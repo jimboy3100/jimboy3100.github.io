@@ -1072,9 +1072,9 @@ interface FmCtx {
         clock += 1100; shedCost = 7; posted = 0;
         const sockB = b.socket!, shed = Q.shed, renewed = Q.renewed;
         pump(1);
-        check('P06 NET-TQRUN A: after a 7 ms age shed (tile 4 renewed, 3 shed) the first message waited 1107 ms (wait, lagMax, receive time), one handled, the slice 10 ms',
+        check('P06 NET-TQRUN A: after a 7 ms age shed (tile 4 renewed, 3 shed) the first message waited 1107 ms (wait, lagMax, receive time), one handled, the slice 10 ms, reported after its repost',
             sockB.closed === 1 && Q.renewed - renewed === 1 && Q.shed - shed === 3 && waits[0] === 1107 && Q.lagMax === 1107 && ages.join() === '1107' &&
-            handled.join() === 'k0' && sl.length === 1 && sl[0].join() === '5,10,0');
+            handled.join() === 'k0' && sl.length === 1 && sl[0].join() === '5,10,0' && snap[0].join() === '5,10,1');
         pump();
         /* B: a shed that only purges stale messages (their socket generation gone) still counts its 4 ms */
         waits.length = sl.length = snap.length = 0;
@@ -1086,6 +1086,36 @@ interface FmCtx {
         c.connectionGeneration--; shedCost = 0;
         check('P06 NET-TQRUN B: an all-stale purge drops 2, renews nothing, and its slice reports 4 ms on an empty, unposted queue',
             Q.dropped - dropped === 2 && Q.renewed === renewed2 && sl.length === 1 && sl[0].join() === '2,4,0' && snap[0].join() === '0,0,0' && posted === 0);
+        /* C: a partial drain (1 ms a message, a 2 ms slice) is reported after its repost */
+        const reset = () => { waits.length = sl.length = snap.length = handled.length = 0; posted = 0; };
+        reset();
+        a.onmessage = (m) => { handled.push(m.data); clock += 1; };
+        send(a, 'p0', 'p1', 'p2');
+        posted = 0;
+        pump(1);
+        check('P06 NET-TQRUN C: a partial drain handles 2 of 3 and reports [3 queued, 2 ms] after the rest was reposted',
+            handled.join() === 'p0,p1' && sl.length === 1 && sl[0].join() === '3,2,0' && snap[0].join() === '10,15,1');
+        pump();
+        /* D: a handler that throws: the report still comes, with the 3 ms the handler took, after the repost */
+        reset();
+        a.onmessage = (m) => { handled.push(m.data); clock += 3; throw new Error('P06'); };
+        send(a, 't0', 't1');
+        posted = 0;
+        let threw = false;
+        try { pump(1); } catch (_e) { threw = true; }
+        check('P06 NET-TQRUN D: a thrown handler leaves _lmMsgRx 0, reports [2 queued, 3 ms] and the rest is reposted',
+            threw && a._lmMsgRx === 0 && handled.join() === 't0' && sl.length === 1 && sl[0].join() === '2,3,0' && snap[0][2] === 1);
+        a.onmessage = (m) => { handled.push(m.data); if (m.data === 'slow') clock += 3; };
+        pump();
+        /* E: 822 messages handled in a slice (Q.head 4110): the compaction runs before the report */
+        reset();
+        for (let k = 0; k < 821; k++) send(a, 'z' + k);
+        send(a, 'slow', 'tail');
+        posted = 0;
+        pump(1);
+        check('P06 NET-TQRUN E: 822 of 823 handled, the queue compacted (head 0, 1 left) and reposted before the slice reports [823, 3 ms]',
+            handled.length === 822 && handled[821] === 'slow' && sl.length === 1 && sl[0].join() === '823,3,0' && snap[0].join() === '0,5,1');
+        pump();
     }
 }
 
