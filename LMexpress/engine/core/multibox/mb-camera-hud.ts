@@ -496,7 +496,7 @@ function lmMbCameraBox(p: LmConnection | LmMbUnit | null | undefined, out: LmMbB
     };
     if (p === LM) {
         if (!LM.playerCells || !LM.playerCells.length || !Number.isFinite(LM.viewXTrue) || !Number.isFinite(LM.viewYTrue) ||
-            !Number.isFinite(out.size) || !hasValidCell(LM.playerCells)) return null;
+            !Number.isFinite(out.size) || out.size < 0 || !hasValidCell(LM.playerCells)) return null;
         out.x = LM.viewXTrue;
         out.y = LM.viewYTrue;
         return lmMbBoxCells(LM.playerCells, out);

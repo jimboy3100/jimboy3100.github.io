@@ -1057,7 +1057,8 @@
         var z = st.zoomTr;
         if (!z) return;
         var k = ease(cfg.easing, (tm - z.start) / z.dur);
-        LM.zoomValue = z.from + (z.to - z.from) * k;
+        var zv = z.from + (z.to - z.from) * k;
+        if (Number.isFinite(zv)) LM.zoomValue = Math.min(40, Math.max(0.01, zv));
         if (k >= 1) st.zoomTr = null;
     }
 

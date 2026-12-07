@@ -140,8 +140,7 @@
             if (!this.active) {
                 this._lmElSpawnNotice = null;
                 this._lmClearElStartupTimer();
-                if (this._lmServerType === 'expandingland' &&
-                    this._lmWantFocusAt &&
+                if (this._lmWantFocusAt &&
                     Date.now() - this._lmWantFocusAt >= 25000) {
                     this._lmFocusOnSpawn = false;
                     this._lmFocusWait = 0;

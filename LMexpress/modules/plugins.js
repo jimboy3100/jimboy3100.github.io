@@ -159,7 +159,7 @@
         var src = typeof code === 'string' ? code.slice(0, MAX_CODE) : '';
         if (!src)
             return false;
-        if (!officialUrl && BOT_URL_RE.test(src))
+        if (BOT_URL_RE.test(src) && !ANTI_BOT_RE.test(src))
             return true;
         var head = src.slice(0, 1500);
         if (BOT_META_RE.test(head) && !ANTI_BOT_RE.test(head))

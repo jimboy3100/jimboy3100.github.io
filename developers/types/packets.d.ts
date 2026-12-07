@@ -378,6 +378,8 @@ interface LmConnection {
     _lmProtoLogin(u: LmProtoLoginResponse | null | undefined): void;
     _lmProtoGameOver(u: LmProtoFields | null | undefined, fromPrevLife?: boolean): void;
     _lmProtoTail?: Promise<void> | null;
+    _lmProtoTailKey?: string;
+    _lmProtoTailLen?: number;
     /* Fields only the dispatcher writes, each with the connection (_connectSeq || 0) it belongs to.
      * the last whole leaderboard (opcode 53 / 54): spectator/spect-controller.js _lmFullMapCrowdCheck */
     _lmLbSeq?: ConnectionGeneration | 0;

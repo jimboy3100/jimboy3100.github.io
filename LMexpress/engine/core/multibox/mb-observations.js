@@ -155,6 +155,41 @@ function lmFmInspectLiveIndexes(limit) {
                 add('raw-index', c);
         }
     }
+    var auxLists = [
+        [LM.food, '_foodIdx', true],
+        [LM.foodMulti, '_foodMultiIdx', true],
+        [LM.viruses, '_virusIdx', false],
+        [LM.playerCells, '_playerIdx', false],
+        [LM.playerCellsMulti, '_playerMultiIdx', false]
+    ];
+    for (var li = 0; li < auxLists.length && out.length < cap; li++) {
+        var list = auxLists[li][0], idxKey = auxLists[li][1], isFoodList = auxLists[li][2];
+        if (!list)
+            continue;
+        for (var j = 0; j < list.length && out.length < cap; j++) {
+            var ac = list[j];
+            if (!ac)
+                continue;
+            if (ac.removed)
+                add('removed-in-live', ac);
+            if (ac[idxKey] !== undefined && ac[idxKey] !== j)
+                add('wrong-slot', ac);
+            if (isFoodList && LM.indexedCells && LM.indexedCells[ac.id] !== ac)
+                add('global-index', ac);
+        }
+    }
+    if (LM.indexedCells && out.length < cap) {
+        var idxKeys = Object.keys(LM.indexedCells);
+        for (var ki = 0; ki < idxKeys.length && out.length < cap; ki++) {
+            var ic = LM.indexedCells[idxKeys[ki]];
+            if (!ic)
+                continue;
+            if (ic.removed)
+                add('removed-in-live', ic);
+            else if (!ic.isFood && !seen.has(ic))
+                add('global-index', ic);
+        }
+    }
     return out;
 }
 window._lmCore_mb_observations = true;

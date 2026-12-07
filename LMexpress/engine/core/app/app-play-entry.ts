@@ -47,8 +47,10 @@
             if (this.isSocketOpen()) this.sendPartyData();
             else {
                 this.connect();
-                var app = this;
+                var app = this, _playSeq = legendmod ? (legendmod._connectSeq || 0) : 0, _playWs = this.ws;
                 setTimeout(function () {
+                    if (legendmod && ((legendmod._connectSeq || 0) !== _playSeq || legendmod._lmConnState === 'idle' || legendmod._lmConnState === 'practice')) return;
+                    if (_playWs && app.ws !== _playWs) return;
                     app.sendPartyData();
                 }, 1000);
             }
@@ -109,6 +111,7 @@
              * way: the switch keys press no second one for it before P1 spawns (lmMbPlayers.noteP1Play,
              * #120); not a Play while P1 plays (back to the game) nor in a replay */
             if (!_lmInReplay && !legendmod.play && legendmod.socket && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.noteP1Play === 'function') lmMbPlayers.noteP1Play();
+            if (legendmod) legendmod._lmLastSpawnDispatch = null;
             this.play();
             if (!this._lmBackgroundPlayDispatch) this.hideMenu();
             /* agar.io's own key handler is not installed (window.addKeyListeners below spectateBlind) */
@@ -142,8 +145,10 @@
             if (this.isSocketOpen()) this.join();
             else {
                 this.connect();
-                var app = this;
+                var app = this, _joinSeq = legendmod ? (legendmod._connectSeq || 0) : 0, _joinWs = this.ws;
                 setTimeout(function () {
+                    if (legendmod && ((legendmod._connectSeq || 0) !== _joinSeq || legendmod._lmConnState === 'idle' || legendmod._lmConnState === 'practice')) return;
+                    if (_joinWs && app.ws !== _joinWs) return;
                     app.join();
                     app.sendPlayerJoin();
                 }, 1000);
@@ -161,9 +166,11 @@
                 this._lmCreateTries = 0;
                 return;
             }
-            var app = this;
+            var app = this, _crSeq = legendmod ? (legendmod._connectSeq || 0) : 0, _crWs = this.ws;
             clearTimeout(this._lmCreateTimer);
             this._lmCreateTimer = setTimeout(function () {
+                if (legendmod && (legendmod._connectSeq || 0) !== _crSeq) return;
+                if (_crWs && app.ws !== _crWs) return;
                 app.create();
             }, 100);
         },

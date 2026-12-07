@@ -325,8 +325,8 @@ var wheelZoom = function(){
 document.getElementById('zoomOut').ontouchstart=wheelZoom.bind(-120)
 document.getElementById('zoomIn').ontouchstart=wheelZoom.bind(120)
 */
-document.getElementById('zoomOut')!.addEventListener("touchstart", function(){legendmod.zoomValue=legendmod.zoomValue/1.5}, false)
-document.getElementById('zoomIn')!.addEventListener("touchstart", function(){legendmod.zoomValue=legendmod.zoomValue*1.5;}, false)
+document.getElementById('zoomOut')!.addEventListener("touchstart", function(){var z = Number(legendmod.zoomValue); legendmod.zoomValue = Math.min(40, Math.max(0.01, (Number.isFinite(z) && z > 0 ? z : 1) / 1.5));}, false)
+document.getElementById('zoomIn')!.addEventListener("touchstart", function(){var z = Number(legendmod.zoomValue); legendmod.zoomValue = Math.min(40, Math.max(0.01, (Number.isFinite(z) && z > 0 ? z : 1) * 1.5));}, false)
 /* The #fullscrn button (and toggleFullScreen) are commented out above: its listener threw here
  * on every start. A second pair of jQuery zoom handlers followed (only that throw kept them from
  * running): with both, each tap zoomed twice (1.5 x 1.5). */

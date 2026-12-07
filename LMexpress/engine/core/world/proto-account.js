@@ -29,22 +29,40 @@
                 }
                 return;
             }
-            /* Compressed envelope: inflate first, then handle it like an uncompressed one. */
-            if (response && !response.uncompressedData && response.compressedData && response.compressedData.length) {
-                var selfLM = this;
-                /* Inflation is asynchronous: remember which connection the message
-                 * belongs to, so a reply of an old socket never changes the new one.
-                 * AP-01: nor one started before a replay world reset (lmReplayResetWorld). */
-                var inflateSeq = this._connectSeq || 0;
+            /* Compressed and queued uncompressed 102 messages share a per-session FIFO chain so
+             * async inflation never reorders causal responses and one exception never poisons the chain. */
+            var compData = response && !response.uncompressedData && response.compressedData && response.compressedData.length ? response.compressedData : null;
+            var isCompressed = !!compData;
+            if (!compData && (!response || !response.uncompressedData))
+                return;
+            var selfLM = this;
+            var curSeq = this._connectSeq || 0;
+            var curEpoch = this._lmProtoEpoch || 0;
+            var curKey = curSeq + ':' + curEpoch;
+            if (selfLM._lmProtoTailKey !== curKey) {
+                selfLM._lmProtoTail = null;
+                selfLM._lmProtoTailLen = 0;
+                selfLM._lmProtoTailKey = curKey;
+            }
+            if (compData || (selfLM._lmProtoTail && response.uncompressedData && response.uncompressedData.type !== 31)) {
+                var inflateSeq = curSeq;
                 var inflateSock = this.socket;
-                var inflateEpoch = this._lmProtoEpoch || 0;
+                var inflateEpoch = curEpoch;
                 var inflateLife = +this._lmLife || 0;
                 var accountStillCurrent = this._lmAccountResponseContext();
-                /* the protocol inventory's session when the inflation began (undefined: off) */
                 var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
-                var decPromise = window.decodeCompressedMobileData(response.compressedData).then(function (req) { return { ok: true, req: req }; }, function (inflateErr) { return { ok: false, err: inflateErr }; });
+                if ((selfLM._lmProtoTailLen || 0) >= 256) {
+                    window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                    return;
+                }
+                selfLM._lmProtoTailLen = (selfLM._lmProtoTailLen || 0) + 1;
+                var decPromise = compData
+                    ? window.decodeCompressedMobileData(compData).then(function (req) { return { ok: true, req: req }; }, function (inflateErr) { return { ok: false, err: inflateErr }; })
+                    : Promise.resolve({ ok: true, req: response.uncompressedData });
                 var prevTail = selfLM._lmProtoTail || Promise.resolve();
-                var nextTail = prevTail.then(function () { return decPromise; }).then(function (res) {
+                var nextTail = prevTail.catch(function () { }).then(function () { return decPromise; }).then(function (res) {
+                    if (selfLM._lmProtoTailKey === curKey && selfLM._lmProtoTailLen)
+                        selfLM._lmProtoTailLen--;
                     if (selfLM._lmProtoTail === nextTail)
                         selfLM._lmProtoTail = null;
                     if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch))
@@ -59,19 +77,24 @@
                     /* Mixed gameplay packets (e.g. game over) still belong to the
                      * live connection. Only the account-only responses below are
                      * invalidated by an account transition on the same socket. */
-                    if (!accountStillCurrent(req.type === 11) && [11, 22, 71, 74, 75, 76, 78, 81, 83,
+                    if (isCompressed && !accountStillCurrent(req.type === 11) && [11, 22, 71, 74, 75, 76, 78, 81, 83,
                         101, 103, 104, 105, 111, 113, 115, 116, 118, 121, 123, 125,
                         131, 132, 147, 151, 152, 170, 184, 186, 220, 1081].includes(req.type)) {
                         window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                         return;
                     }
-                    selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit, _lmFromLife: inflateLife });
+                    try {
+                        if (LM.isLegendWorld && !isCompressed)
+                            console.log('[LW 102 TRACE] onMobileData decoded, type=' + req.type);
+                        selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit, _lmFromLife: inflateLife });
+                    }
+                    catch (unpErr) {
+                        console.error('[LM] Error handling protobuf 102 message:', unpErr);
+                    }
                 });
                 selfLM._lmProtoTail = nextTail;
                 return;
             }
-            if (!response || !response.uncompressedData)
-                return;
             if (LM.isLegendWorld)
                 console.log('[LW 102 TRACE] onMobileData decoded, type=' + response.uncompressedData.type);
             this.unpackageMessage(response);

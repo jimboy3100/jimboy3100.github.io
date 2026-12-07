@@ -215,7 +215,7 @@
 
             /* ═══ CHALLENGES ═══ */
             /* Cache for lazy modal evaluation */
-            window._lmLastGameOverField = u;
+            if (!fromPrevLife) window._lmLastGameOverField = u;
             try {
                 if (typeof window.evaluateAgarChallenges === 'function') {
                     window.evaluateAgarChallenges(

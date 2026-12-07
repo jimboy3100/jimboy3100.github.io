@@ -44,6 +44,9 @@
                 clearTimeout(this._lmLoginTimer);
                 this._lmLoginTimer = null;
             }
+            this._lmProtoTail = null;
+            this._lmProtoTailLen = 0;
+            this._lmProtoTailKey = '';
             if (this._lmCloseWaitTimer) {
                 clearTimeout(this._lmCloseWaitTimer);
                 this._lmCloseWaitTimer = null;

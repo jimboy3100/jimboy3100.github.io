@@ -225,7 +225,9 @@
             }
         },
         setZoom(value) {
-            ogario.zoomValue = value;
+            var v = Number(value);
+            if (!Number.isFinite(v)) return;
+            ogario.zoomValue = Math.min(40, Math.max(0.01, v));
         },
         toggleDeath() {
             this.lastDeath--;

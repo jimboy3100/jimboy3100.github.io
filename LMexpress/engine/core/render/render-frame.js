@@ -292,7 +292,7 @@
              * factor (0: no zoom; none yet, a direct call before any setView, or NaN: one 60 fps step) */
             var f = this._lmFrameF, k = 1 - Math.pow(fit < 1 && target < prev ? 1 / 3 : 0.9, Number.isFinite(f) && f >= 0 ? f : 1);
             var next = prev + (target - prev) * k;
-            this.scale = next > 0 && next < Infinity ? next : prev;
+            this.scale = next > 0 && next <= 25 ? next : prev;
             LM.viewScale = this.scale;
             /* #116 B4: in the developer mode a sudden valid change is noted (_lmCamJumpNote) */
             if (typeof lmFmDevOn === 'function' && lmFmDevOn())
@@ -399,7 +399,7 @@
             /* #116 B3: no fit without a valid zoom for the controlled player's size (it fitted with
              * a scale of 1): the camera stays on that player and setScale keeps the scale */
             var baseScale = mode && f.n > 1 ? this.getTargetScale(act.size, true) : NaN;
-            if (baseScale > 0 && baseScale < Infinity) {
+            if (baseScale > 0 && baseScale <= 25) {
                 var cw = (this.canvasWidth || 1) * 0.9, ch = (this.canvasHeight || 1) * 0.9, bs = baseScale > 0 ? baseScale : 1;
                 var b, x0, x1, y0, y1, fit, w;
                 /* each other player's weight with the controlled one alone: no slot order */

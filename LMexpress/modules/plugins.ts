@@ -162,7 +162,7 @@ declare var module: { exports: unknown } | undefined;
         if (meta && ((BOT_META_RE.test(meta.name) && !ANTI_BOT_RE.test(meta.name)) || (BOT_META_RE.test(meta.description) && !ANTI_BOT_RE.test(meta.description)))) return true;
         var src = typeof code === 'string' ? code.slice(0, MAX_CODE) : '';
         if (!src) return false;
-        if (!officialUrl && BOT_URL_RE.test(src)) return true;
+        if (BOT_URL_RE.test(src) && !ANTI_BOT_RE.test(src)) return true;
         var head = src.slice(0, 1500);
         if (BOT_META_RE.test(head) && !ANTI_BOT_RE.test(head)) return true;
         var hasBotProto = /\b(?:startBots|buffers\.startBots|user\.startedBots)\b/i.test(src);
