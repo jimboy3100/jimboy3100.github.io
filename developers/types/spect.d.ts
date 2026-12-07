@@ -246,10 +246,11 @@ interface Spect {
     /* #119: 1 once the eats of the world update being applied are (_lmWuFaultDrops reads it) */
     _lmWuStep?: number;
     /* GQ-R02: when its last world update was applied; the receive time of the queued message being
-     * handled (0: none); its queued count while Spect._lmTQShed counts (set there first) */
+     * handled (0: none); its queued count and bytes while Spect._lmTQShed counts (set there first) */
     _lmWorldApplyAt: number;
     _lmMsgRx: number;
     _lmTQN: number;
+    _lmTQB: number;
     /* the packets it could not read, the last warning, the faults logged (_lmDecodeError) */
     _lmDecodeErrors?: number;
     _lmDecodeWarnAt?: number;

@@ -1190,6 +1190,48 @@ interface FmCtx {
         pump(); mark();
         check('115 P20 T1-B005B: queued bytes ' + B.join() + ' (put 310, slice -10, stale drop -40 and -20 -80, purge -320 after +320, +1920, renewal -1920, quarantined +0, drain 0), peak ' + Q.peakBytes,
             pk0 === 0 && B.join() === '310,300,160,160,2080,160,160,0' && Q.peakBytes === 2080 && Q.renewed - ren === 1 && Q.shed - shedN === 2 && handled.join() === '10,20,80,160');
+        /* #125 NET-06: the memory backstop by bytes (LM_TILE_Q_MAX_BYTES, 1000 here) as well as by count
+         * (LM_TILE_Q_MAX, 4 here): over by bytes only, the tile with the most queued bytes is renewed (not
+         * the one with the most messages); over by count, the one with the most messages; one message
+         * over the cap alone renews its own tile; a close that throws still latches; Q.bytes is the sum
+         * of the live queued payloads after each step, and only the untouched tile's messages are handled */
+        {
+            const Sx = Sp as unknown as { LM_TILE_Q_MAX_BYTES: number; LM_TILE_Q_MAX: number };
+            const cap0 = Sx.LM_TILE_Q_MAX_BYTES, max0 = Sx.LM_TILE_Q_MAX;
+            const d = mk(ctx, { tile: 6 }), e = mk(ctx, { tile: 7 }), f = mk(ctx, { tile: 8 }), g = mk(ctx, { tile: 9 });
+            const sum = (): number => { let n = 0; for (let i = Q.head; i < Q.q.length; i += 5) { const m = Q.q[i + 3] as { data?: unknown } | null; n += m && m.data instanceof ArrayBuffer ? m.data.byteLength : 0; } return n; };
+            const res: string[] = [];
+            const step = (tag: string): void => { res.push(tag + ':' + Q.renewed + '/' + Q.bytes + '/' + (Q.bytes === sum() ? 'ok' : 'sum ' + sum())); };
+            Sx.LM_TILE_Q_MAX_BYTES = 1000; Sx.LM_TILE_Q_MAX = 1e6;
+            handled.length = 0; Q.shedAt = clock;
+            const r0 = Q.renewed;
+            a.onmessage = (m) => { const dd = m.data; handled.push(dd instanceof ArrayBuffer ? dd.byteLength : String(dd)); };
+            for (let k = 0; k < 5; k++) a.socket!.onmessage!(buf(10));
+            d.socket!.onmessage!(buf(400)); d.socket!.onmessage!(buf(400));
+            step('below');
+            const sockD = d.socket!;
+            d.socket!.onmessage!(buf(200));
+            step('bytes');
+            const byBytes = sockD.closed === 1 && d._lmTQShut === sockD && a._lmTQShut !== a.socket;
+            e.socket!.onmessage!(buf(5000));
+            step('huge');
+            const huge = e.socket!.closed === 1 && e._lmTQShut === e.socket;
+            g.socket!.close = () => { throw new Error('close'); };
+            g.socket!.onmessage!(buf(600)); g.socket!.onmessage!(buf(600));
+            step('throw');
+            const thrown = g._lmTQShut === g.socket;
+            Sx.LM_TILE_Q_MAX_BYTES = cap0; Sx.LM_TILE_Q_MAX = 4;
+            for (let k = 0; k < 2; k++) f.socket!.onmessage!({ data: 'f' + k });
+            a.socket!.onmessage!(buf(10)); a.socket!.onmessage!({ data: 'a6' });
+            step('count');
+            const byCount = a._lmTQShut === a.socket && f._lmTQShut !== f.socket;
+            Sx.LM_TILE_Q_MAX = max0;
+            f.onmessage = (m) => { handled.push(String(m.data)); };
+            pump(); step('drain');
+            check('#125 NET-06: tile queue backstop by bytes and by count (' + res.join(' ') + '; handled ' + handled.join() + ')',
+                byBytes && huge && thrown && byCount && Q.renewed - r0 === 4 && res.every((x) => /ok$/.test(x)) && Q.bytes === 0 &&
+                res.join(' ').replace(/:\d+\//g, ':') === 'below:850/ok bytes:50/ok huge:50/ok throw:50/ok count:0/ok drain:0/ok' && handled.join() === 'f0,f1');
+        }
     }
     /* 115 P16 L1: the tile queue over rounds through its MessageChannel (a slice runs when its posted
      * port message is delivered: pump; each clock read 0.5 ms, so a round takes many slices). Each
