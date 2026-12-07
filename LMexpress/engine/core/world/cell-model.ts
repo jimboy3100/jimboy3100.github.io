@@ -42,6 +42,8 @@ interface LmJellyCellMethods {
 interface LmCellMotionMethods {
     update(x: number, y: number, mass: number, isVirus: boolean, isPlayer: boolean, nick: string): void;
     removeCell(eaten?: boolean): void;
+    _lmRemoveRun(eaten?: boolean): void;
+    _lmLeaveLists(eaten: boolean | undefined, from: number, to: number): void;
     moveCell(): void;
     _lmDropRemoved(): void;
     _lmFadeDone(): boolean;

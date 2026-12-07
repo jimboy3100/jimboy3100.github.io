@@ -9,6 +9,8 @@
 (function () {
     var LM = window.legendmod;
     (/** @this {LmCell} */ function (this: LmCell) {
+        /* the last step of removeCell's memberships (_lmLeaveLists) */
+        var LM_LEAVE_LAST = 8;
 
         /** @this {LmCell} @param {number} x @param {number} y @param {number} mass @param {boolean} isVirus
          * @param {boolean} isPlayer @param {string} nick */
@@ -23,7 +25,25 @@
         /* eaten: an eat record (the cell itself is gone), not a removal record (it left this
          * connection's view) */
         /** @this {LmCell} @param {boolean} [eaten] */
+        /* #119 F2: a step that throws (a callback of another module) stops the removal half way: the
+         * cell, marked removed, stayed in LM.cells, playerCells, playerCellIDs and indexedCells (a
+         * removed own cell kept the camera, mass and life going). Its memberships are then left anyway,
+         * each step on its own (_lmLeaveLists), and the first error is thrown; it plays no fade. */
         this.removeCell = function (this: LmCell, eaten?: boolean): void {
+            try {
+                this._lmRemoveRun(eaten);
+            } catch (e) {
+                for (var k = 0; k <= LM_LEAVE_LAST; k++) {
+                    try { this._lmLeaveLists(eaten, k, k); } catch (e2) { /* the first error is the one thrown */ }
+                }
+                if (this._lmOwnProxy) this._lmOwnProxy = null;
+                if (LM.indexedCells[this.id] === this) delete LM.indexedCells[this.id];
+                throw e;
+            }
+        };
+        /* removeCell's steps */
+        /** @this {LmCell} @param {boolean} [eaten] */
+        this._lmRemoveRun = function (this: LmCell, eaten?: boolean): void {
             this.removed = true;
             /* off its player's look's list (mb-food-dedup.js: a list kept its gone pieces) */
             if (this._lmMbLookE && typeof lmMbLookLeave === 'function') lmMbLookLeave(this);
@@ -100,32 +120,7 @@
              * lists they were never in (no scan of LM.cells, the virus list or either
              * player list).
              */
-            /* a cell that can be a player gone: the ghosts held near it are judged again (mb-ghosts.js) */
-            if (lmIdxRemove(LM.cells, this, '_cellsIdx') && typeof _lmGhostHold !== 'undefined') _lmGhostHold.mark(this);
-            lmIdxRemove(LM.viruses, this, '_virusIdx');
-            lmIdxRemove(LM.food, this, '_foodIdx');
-            lmIdxRemove(LM.foodMulti, this, '_foodMultiIdx');
-            lmIdxRemove(LM.playerCellsMulti, this, '_playerMultiIdx');
-            /* a multibox unit's own cell leaves that unit's own index and ids (spect.js
-             * _lmOwnDrop; nothing when spect.js took it out already) */
-            if (this._lmOwner && typeof this._lmOwner._lmOwnDrop === 'function') this._lmOwner._lmOwnDrop(this);
-            /* the reconciled food list (another connection's copy is drawn from now on; not
-             * after an eat: the pellet is gone, its other copies leave the list with it) and
-             * the per-connection index of spect.js cells */
-            if (this._lmFoodEnt && typeof lmFoodRemove === 'function') lmFoodRemove(this, eaten);
-            if (this._lmObsSet) lmObsUntrack(this);
-
-            /* Main player's cells. */
-            if (lmIdxRemove(LM.playerCells, this, '_playerIdx')) {
-                LM.removePlayerCell = true;
-                /* the last own cell gone: the time alive stops here (not at the later death handling) */
-                if (!LM.playerCells.length) lmTimeAlive(LM, 0);
-                var cells = LM.playerCellIDs.indexOf(this.id);
-                if (cells !== -1) {
-                    quickSwapDelete(LM.playerCellIDs, cells);
-                    if (LM._playerCellIDSet) LM._playerCellIDSet.delete(this.id);
-                }
-            }
+            this._lmLeaveLists(eaten, 0, LM_LEAVE_LAST);
 
 
             /*
@@ -193,6 +188,38 @@
             if (LM.indexedCells[this.id] === this) delete LM.indexedCells[
                 this.id
             ];
+        };
+        /* The memberships removeCell leaves, steps from..to (0..LM_LEAVE_LAST; each can run again:
+         * a list it already left, an owner or index it already dropped changes nothing): removeCell
+         * runs them all at once, and after a fault one at a time. */
+        /** @this {LmCell} @param {boolean | undefined} eaten @param {number} from @param {number} to */
+        this._lmLeaveLists = function (this: LmCell, eaten: boolean | undefined, from: number, to: number): void {
+            /* a cell that can be a player gone: the ghosts held near it are judged again (mb-ghosts.js) */
+            if (from <= 0 && 0 <= to && lmIdxRemove(LM.cells, this, '_cellsIdx') && typeof _lmGhostHold !== 'undefined') _lmGhostHold.mark(this);
+            if (from <= 1 && 1 <= to) lmIdxRemove(LM.viruses, this, '_virusIdx');
+            if (from <= 2 && 2 <= to) lmIdxRemove(LM.food, this, '_foodIdx');
+            if (from <= 3 && 3 <= to) lmIdxRemove(LM.foodMulti, this, '_foodMultiIdx');
+            if (from <= 4 && 4 <= to) lmIdxRemove(LM.playerCellsMulti, this, '_playerMultiIdx');
+            /* a multibox unit's own cell leaves that unit's own index and ids (spect.js
+             * _lmOwnDrop; nothing when spect.js took it out already) */
+            if (from <= 5 && 5 <= to && this._lmOwner && typeof this._lmOwner._lmOwnDrop === 'function') this._lmOwner._lmOwnDrop(this);
+            /* the reconciled food list (another connection's copy is drawn from now on; not
+             * after an eat: the pellet is gone, its other copies leave the list with it) and
+             * the per-connection index of spect.js cells */
+            if (from <= 6 && 6 <= to && this._lmFoodEnt && typeof lmFoodRemove === 'function') lmFoodRemove(this, eaten);
+            if (from <= 7 && 7 <= to && this._lmObsSet) lmObsUntrack(this);
+
+            /* Main player's cells. */
+            if (from <= 8 && 8 <= to && lmIdxRemove(LM.playerCells, this, '_playerIdx')) {
+                LM.removePlayerCell = true;
+                var cells = LM.playerCellIDs.indexOf(this.id);
+                if (cells !== -1) {
+                    quickSwapDelete(LM.playerCellIDs, cells);
+                    if (LM._playerCellIDSet) LM._playerCellIDSet.delete(this.id);
+                }
+                /* the last own cell gone: the time alive stops here (not at the later death handling) */
+                if (!LM.playerCells.length) lmTimeAlive(LM, 0);
+            }
         };
         /** @this {LmCell} */
         this.moveCell = function (this: LmCell): void {

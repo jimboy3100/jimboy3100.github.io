@@ -1546,5 +1546,41 @@ interface PoolCtx {
     check('#119 F1: Sigmally: a fault while a walked cell update is applied still applies its eats and removals (also past an eat that throws), commits nothing and throws; the next one commits (' + res + ')', res === '111111');
 }
 
+/* ---- 12. #119 F2: removeCell with a callback that always throws (the real cell class) ----
+ * A step of removeCell that throws (injected: the look leave of a player's piece, the food list, the
+ * observation index) after the cell is marked removed left it in LM.cells, playerCells, the id lists
+ * and indexedCells: a removed own cell kept the camera, mass and life going. The memberships are left
+ * anyway and the first error is thrown. */
+interface RcCell extends Record<string, unknown> { id: number; removed: boolean }
+{
+    const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n'), END = '    }).call(ogarbasicassembly.prototype);\n';
+    const P = client(src), g = P.g as unknown as vm.Context & Record<string, unknown>;
+    vm.runInContext('var _lmMbFrame = 0;\n' + src.slice(src.indexOf('    function quickSwapDelete('), src.indexOf(END) + END.length), g);
+    let alive = -1;
+    g.lmTimeAlive = (_c: unknown, n: number) => { alive = n; };
+    const out: string[] = [];
+    for (const [what, set] of [
+        ['look', (c: RcCell) => { c._lmMbLookE = true; g.lmMbLookLeave = () => { throw new Error('injected leave fault'); }; }],
+        ['food list', (c: RcCell) => { c._lmFoodEnt = {}; g.lmFoodRemove = () => { throw new Error('injected leave fault'); }; }],
+        ['observation', (c: RcCell) => { c._lmObsSet = {}; g.lmObsUntrack = () => { throw new Error('injected leave fault'); }; }]
+    ] as [string, (c: RcCell) => void][]) {
+        reset(P, 'agario');
+        delete g.lmMbLookLeave; delete g.lmFoodRemove; delete g.lmObsUntrack;
+        P.playerCellIDs.push(61);
+        P.handleMessage(view(world([], [{ id: 61, x: 10, y: 10, size: 100, color: [9, 1, 1], name: 'Me' }, { id: 62, x: 90, y: 90, size: 100, color: [1, 9, 1], name: 'Other' }], [])));
+        const own = P.indexedCells[61] as unknown as RcCell, other = P.indexedCells[62] as unknown as RcCell;
+        const was = !!own && P.playerCells.includes(own as unknown as MalformedCell) && P.cells.length === 2;
+        set(own); set(other);
+        let threw = '';
+        try { P.handleMessage(view(world([], [], [61, 62]))); } catch (e) { threw = (e as Error).message; }
+        const gone = (c: RcCell): boolean => c.removed && !P.cells.includes(c as unknown as MalformedCell) && !P.playerCells.includes(c as unknown as MalformedCell) && P.indexedCells[c.id] !== (c as unknown as MalformedCell);
+        out.push(what + ':' + [was, threw === 'injected leave fault', gone(own), gone(other), !P.playerCellIDs.includes(61), alive === 0, P.removePlayerCell === true].map((v) => v ? 1 : 0).join(''));
+        alive = -1;
+    }
+    delete g.lmMbLookLeave; delete g.lmFoodRemove; delete g.lmObsUntrack;
+    check('#119 F2: a removeCell callback that always throws (' + out.join(', ') + ') still takes the cell out of LM.cells, playerCells, playerCellIDs and indexedCells (the life ends) and throws',
+        out.every((s) => /:1111111$/.test(s)));
+}
+
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

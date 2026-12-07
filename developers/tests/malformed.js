@@ -1586,5 +1586,43 @@ function timeIt(LL) {
     }
     check('#119 F1: Sigmally: a fault while a walked cell update is applied still applies its eats and removals (also past an eat that throws), commits nothing and throws; the next one commits (' + res + ')', res === '111111');
 }
+{
+    const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n'), END = '    }).call(ogarbasicassembly.prototype);\n';
+    const P = client(src), g = P.g;
+    vm.runInContext('var _lmMbFrame = 0;\n' + src.slice(src.indexOf('    function quickSwapDelete('), src.indexOf(END) + END.length), g);
+    let alive = -1;
+    g.lmTimeAlive = (_c, n) => { alive = n; };
+    const out = [];
+    for (const [what, set] of [
+        ['look', (c) => { c._lmMbLookE = true; g.lmMbLookLeave = () => { throw new Error('injected leave fault'); }; }],
+        ['food list', (c) => { c._lmFoodEnt = {}; g.lmFoodRemove = () => { throw new Error('injected leave fault'); }; }],
+        ['observation', (c) => { c._lmObsSet = {}; g.lmObsUntrack = () => { throw new Error('injected leave fault'); }; }]
+    ]) {
+        reset(P, 'agario');
+        delete g.lmMbLookLeave;
+        delete g.lmFoodRemove;
+        delete g.lmObsUntrack;
+        P.playerCellIDs.push(61);
+        P.handleMessage(view(world([], [{ id: 61, x: 10, y: 10, size: 100, color: [9, 1, 1], name: 'Me' }, { id: 62, x: 90, y: 90, size: 100, color: [1, 9, 1], name: 'Other' }], [])));
+        const own = P.indexedCells[61], other = P.indexedCells[62];
+        const was = !!own && P.playerCells.includes(own) && P.cells.length === 2;
+        set(own);
+        set(other);
+        let threw = '';
+        try {
+            P.handleMessage(view(world([], [], [61, 62])));
+        }
+        catch (e) {
+            threw = e.message;
+        }
+        const gone = (c) => c.removed && !P.cells.includes(c) && !P.playerCells.includes(c) && P.indexedCells[c.id] !== c;
+        out.push(what + ':' + [was, threw === 'injected leave fault', gone(own), gone(other), !P.playerCellIDs.includes(61), alive === 0, P.removePlayerCell === true].map((v) => v ? 1 : 0).join(''));
+        alive = -1;
+    }
+    delete g.lmMbLookLeave;
+    delete g.lmFoodRemove;
+    delete g.lmObsUntrack;
+    check('#119 F2: a removeCell callback that always throws (' + out.join(', ') + ') still takes the cell out of LM.cells, playerCells, playerCellIDs and indexedCells (the life ends) and throws', out.every((s) => /:1111111$/.test(s)));
+}
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);
