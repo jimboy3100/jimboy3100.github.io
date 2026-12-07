@@ -59,7 +59,8 @@
          *   mbRemovePlayer(slot)  that unit closes; the others keep their slots and the slot is
          *                         free for the next Add (with a new slotEpoch)
          *   mbSelectPlayer(slot)  the focus to that player; a dead one spawns again
-         *   mbSelectAdjacent(dir) the next (1) or previous (-1) player in slot order (the switch keys)
+         *   mbSelectAdjacent(dir) the next (1) or previous (-1) living player in slot order (the
+         *                         switch keys); a dead one respawns only when no other lives (#118)
          * Nothing here opens a connection unless asked: enable and Add Player only. */
         mbEnable() {
             var u = lmMbUnits();
@@ -133,11 +134,20 @@
         mbSelectPlayer(slot) {
             return lmMbPlayers.selectPlayer(+slot || 1, 'roster');
         },
-        /* Switch keys advance only to another living player; with no alternative living target
-         * they leave the current focus (or death/roster UI) untouched without sending a respawn. */
+        /* The switch keys (#118, owner 2026-12-07): the next living player in slot order in the
+         * direction asked ('switch', never a spawn); only when no other player lives (with two
+         * players: the other one is dead), the first dead one in that direction confirmed dead on
+         * a socket that takes a spawn (lmMbPlayers.switchRecoverable) is chosen and respawns
+         * ('switch-respawn'). Connecting, logging in, already asked to spawn, reconnecting,
+         * offline, removed players and spectators (Full Map tiles: no units) are passed; the
+         * roster chip still chooses any of them. They go on from the player chosen last: the one
+         * waiting to take the focus (lmMbPendingUnit) while there is one, so P1 -> P2 (spawning)
+         * -> P1 ends that choice. false: nothing to switch to (focus, menu untouched), or the
+         * choice refused. */
         mbSelectAdjacent(dir) {
             dir = dir < 0 ? -1 : 1;
-            var units = lmMbUnits(), n = 1 + units.length, cur = 0, i, k, pend = lmMbPendingUnit();
+            var reg = lmMbPlayers, units = lmMbUnits().filter(function (u) { return lmMbUnitValid(u); });
+            var n = 1 + units.length, cur = 0, i, k, p, pend = lmMbPendingUnit(), dead = -1;
             var at = pend ? +pend.number : +(window.multiboxPlayerEnabled) || 0;
             if (n < 2)
                 return false;
@@ -149,18 +159,17 @@
                     }
                 }
             }
-            var next = -1;
             for (k = 1; k < n; k++) {
                 i = (cur + dir * k + n * k) % n;
-                if (lmMbAlive(i ? units[i - 1] : window.legendmod)) {
-                    next = i;
-                    break;
-                }
+                p = i ? units[i - 1] : window.legendmod;
+                if (lmMbAlive(p))
+                    return reg.selectPlayer(i ? p : null, 'switch');
+                if (dead < 0 && reg.switchRecoverable(p))
+                    dead = i;
             }
-            if (next < 0)
+            if (dead < 0)
                 return false;
-            lmMbPlayers.selectPlayer(next ? units[next - 1] : null, 'switch');
-            return true;
+            return reg.selectPlayer(dead ? units[dead - 1] : null, 'switch-respawn');
         },
         /* The user's choice of lmMbPlayers.selectPlayer (its 'roster' / 'switch' / 'api' branch: call
          * that, not this): the focus to a unit (sp) or to the main player (null); the one chosen spawns when dead.
@@ -227,6 +236,9 @@
                     return true;
                 /* a listener of the swap that chose another player meanwhile keeps its choice */
                 if (!legendmod.play && !window.multiboxPlayerEnabled) {
+                    /* #118: this Play, on this socket and life: the switch keys press no second one for it */
+                    if (selOrigin)
+                        lmMbPlayers._lmP1Play = { socket: legendmod.socket || null, gen: +(legendmod._connectSeq || 0) || 0, life: +legendmod._lmLife || 0, at: Date.now() };
                     play();
                 }
                 return true;
@@ -250,6 +262,8 @@
                     if (selOrigin)
                         sp._lmPendingSelAuth = { origin: selOrigin, selectionSeq: selSeq, slotEpoch: sp.slotEpoch, connectionGeneration: sp.connectionGeneration, life: +sp._lmLife || 0 };
                     sp.respawn();
+                    /* a respawn refused before it took the authorization: none left for a later one (#118) */
+                    sp._lmPendingSelAuth = null;
                 }
                 return true;
             }
@@ -259,13 +273,17 @@
                 if (selOrigin)
                     sp._lmPendingSelAuth = { origin: selOrigin, selectionSeq: selSeq, slotEpoch: sp.slotEpoch, connectionGeneration: sp.connectionGeneration, life: +sp._lmLife || 0 };
                 sp.respawn();
+                sp._lmPendingSelAuth = null;
             }
             lmMbPlayers.selectPlayer(sp, 'chosen');
             return true;
         },
         /* the switch keys: no unit yet (Full Map tiles do not count) starts multibox, else the
-         * next / previous living player (mbSelectAdjacent). The menu goes on switch; a no-op
-         * leaves focus and the death/roster menu intact. */
+         * next / previous player (mbSelectAdjacent). The menu goes on switch, except the death
+         * menu (nothing of ours alive) when the player chosen is dead and spawning again: a unit's
+         * spawn hides it (the latch of beforecalculation), P1's Play does (onPlay), and when it
+         * never spawns (a captcha, a refused Play) it stays. A no-op leaves focus and the
+         * death/roster menu intact. */
         multiboxchange() {
             if (!lmMbUnits().length) {
                 this.hideMenu();
@@ -275,7 +293,7 @@
             var dead = !lmMbLiving();
             if (!this.mbSelectAdjacent(1))
                 return false;
-            var t = window.multiboxPlayerEnabled ? lmMbFocused() : null;
+            var t = lmMbFocused();
             if (dead && t && !lmMbAlive(t))
                 lmMbPlayers.setDeathMenuAt(Date.now());
             else
@@ -291,7 +309,7 @@
             var dead = !lmMbLiving();
             if (!this.mbSelectAdjacent(-1))
                 return false;
-            var t = window.multiboxPlayerEnabled ? lmMbFocused() : null;
+            var t = lmMbFocused();
             if (dead && t && !lmMbAlive(t))
                 lmMbPlayers.setDeathMenuAt(Date.now());
             else

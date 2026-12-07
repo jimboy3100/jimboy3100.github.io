@@ -73,6 +73,8 @@ interface SwapUnit {
     connectionOpened?: boolean;
     _lmIdleReq?: number;
     _lmDeadIdle?: boolean;
+    _lmSpawnGen?: number;
+    _lmResetGen?: number;
     _lmCtlSeq?: number;
     _lmSpawn?: (kind: string) => boolean;
     terminate(reason?: string): void;
@@ -105,6 +107,9 @@ interface SwapCtx extends vm.Context {
         vector?: number[][];
         vnr?: number;
         pause?: boolean;
+        socket?: { readyState?: number } | null;
+        _lmConnState?: string;
+        _isWorldSpectating?: boolean;
         _lmLife?: number | undefined;
         _connectSeq?: number | undefined;
         _lmAimPt?: { x: number; y: number } | null;
@@ -128,6 +133,7 @@ interface SwapCtx extends vm.Context {
         showMenu?(): void;
         quickResp?(): void;
         _lmQuickReq?: unknown;
+        _lmQuickValid?: (r: unknown) => boolean;
         macroFeed?(on: boolean): void;
         macroFeedActive?: boolean;
         setPause?(): void;
@@ -141,6 +147,10 @@ interface SwapCtx extends vm.Context {
         focusSeq?: number;
         reserve(): { slotId: number; slotEpoch: number };
         attach(u: SwapUnit): void;
+        /* #118: the Play of a user's choice of the dead P1 and the switch keys' respawn test */
+        _lmP1Play?: { at: number } | null;
+        switchRecoverable?(p: unknown): boolean;
+        selectWhy?: string;
     } & Parameters<typeof LCW.put>[0];
     LMEvents: { on(ev: string, fn: (d: SwapEvent) => void): void };
     Unit: new (n: number | { number: number; player: boolean }) => SwapUnit;
@@ -151,6 +161,8 @@ interface SwapCtx extends vm.Context {
     lmMbSteersLiving?: () => boolean;
     lmMbAutoFocusOk(u: SwapUnit): boolean;
     _lmMbDeathMenuAt?: number;
+    MultiPending?: unknown;
+    play?: () => void;
     sent?: string[];
     tick?: () => void;
     followStraight?: boolean;
@@ -637,41 +649,77 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
     l.ctx.lmSetMbUnit(1);
     check('a unit without a slot is P2, as before', d && (d as SwapEvent).slot === 2 && (d as SwapEvent).unit === 1, d && JSON.stringify(d));
 }
-/* two players (main + one unit): the switch keys skip dead targets (#106: no respawn(), no play());
- * explicit roster selection of a dead unit spawns it and waits while P1 plays (handoff 2026-11-28
- * section 2): P1 keeps the control until the unit spawns, then the unit takes it once; choosing P1
- * again ends that choice. */
+/* #118 (owner 2026-12-07): a player confirmed dead on a socket that takes a spawn, as the real flags
+ * give it (lmMbPlayers.unitState, never a stub of switchRecoverable): a unit DEAD_IDLE after a life on
+ * its open socket, P1 in its lobby on an open socket. P1's Play is counted (play(), the menu button),
+ * not taken for a spawn: the spawn comes with LM.play. */
+const deadOn = (c: SwapCtx, u: SwapUnit): SwapUnit => {
+    u.active = false; u.cells = 0; u.socket = { readyState: 1 }; u.connectionOpened = true; u._lmLife = 1; u._lmDeadIdle = true;
+    LCW.put(c.lmMbPlayers, u);
+    return u;
+};
+const p1Lobby = (c: SwapCtx): { n: number } => {
+    const plays = { n: 0 };
+    c.legendmod.play = false; c.legendmod.socket = { readyState: 1 }; c.legendmod._lmLife = 1;
+    c.play = () => { plays.n++; };
+    return plays;
+};
+/* two players (main + one unit), #118: the switch key goes to the other player, and a dead one
+ * confirmed dead on its socket spawns again (it replaced #106's no-spawn rule). The unit's respawn
+ * waits while P1 plays (handoff 2026-11-28 section 2): P1 keeps the control until it spawns, then the
+ * unit takes it once; the switch back to P1 meanwhile ends that choice. A dead unit not on a socket
+ * that takes a spawn (reconnecting here) is not spawned by the key; the roster chip still chooses it. */
 {
     const e = env({ focus: null, mainAlive: true, units: 1, slots: true });
-    const u = e.unit(1);
-    u.active = false;
-    LCW.put(e.ctx.lmMbPlayers, u);
+    const u = deadOn(e.ctx, e.unit(1));
     const swDead = e.ctx.application.multiboxchange();
-    check('two players, P1 alive, P2 dead (#106): switch key returns false, zero respawns, focus stays P1',
-        swDead === false && !e.ctx.multiboxPlayerEnabled && u.respawns === 0 && !pendOf(e.ctx) && e.got.length === 0,
-        e.ctx.multiboxPlayerEnabled + ' ' + u.respawns);
-    e.ctx.application.mbSelectPlayer(2);
-    check('    ... explicit roster selection of dead P2 spawns it, P1 keeps the control meanwhile (no swap event)',
-        !e.ctx.multiboxPlayerEnabled && u.respawns === 1 && pendOf(e.ctx) === u && e.got.length === 0,
-        e.ctx.multiboxPlayerEnabled + ' ' + u.respawns);
-    u.active = true; u.cells = 2; u.openSecond = false; u.beforecalculation();
+    check('#118 two players, P1 alive, P2 dead: the switch key respawns P2 once, P1 keeps the control meanwhile (no swap event)',
+        swDead === true && !e.ctx.multiboxPlayerEnabled && u.respawns === 1 && pendOf(e.ctx) === u && e.got.length === 0 && e.ctx.lmMbPlayers.selectWhy === 'switch-respawn',
+        swDead + ' ' + e.ctx.multiboxPlayerEnabled + ' ' + u.respawns);
+    u.active = true; u.cells = 2; u.openSecond = false; u.beforecalculation(); LCW.put(e.ctx.lmMbPlayers, u);
     check('    ... its spawn: the unit controlled, one event', e.ctx.multiboxPlayerEnabled === 1 && e.got.join() === '1<0' && !pendOf(e.ctx), e.got.join());
     {
+        const t = env({ focus: null, mainAlive: true, units: 1, slots: true }), w = deadOn(t.ctx, t.unit(1));
+        const ok1 = t.ctx.application.multiboxchange(), ok2 = t.ctx.application.multiboxchange();
+        w.active = true; w.cells = 2; w.openSecond = false; w.beforecalculation(); LCW.put(t.ctx.lmMbPlayers, w);
+        check('    ... switch key to the dead P2, then back to P1 before it spawns: the choice ended, its spawn takes nothing, one respawn',
+            ok1 && ok2 && !t.ctx.multiboxPlayerEnabled && t.got.length === 0 && !pendOf(t.ctx) && w.respawns === 1, t.got.join() + ' ' + w.respawns);
+    }
+    {
         const t = env({ focus: null, mainAlive: true, units: 1, slots: true }), w = t.unit(1);
-        w.active = false;
+        w.active = false; w.socket = { readyState: 3 }; w._lmLife = 1; w._lmDeadIdle = true;
         LCW.put(t.ctx.lmMbPlayers, w);
-        t.ctx.application.mbSelectPlayer(2); t.ctx.application.mbSelectPlayer(1);
-        w.active = true; w.cells = 2; w.openSecond = false; w.beforecalculation();
-        check('    ... roster choice to P2 then back to P1 while dead: the choice ended, its spawn takes nothing', !t.ctx.multiboxPlayerEnabled && t.got.length === 0 && !pendOf(t.ctx), t.got.join());
+        const sw = t.ctx.application.multiboxchange();
+        check('    ... P2 dead on a socket that is closing (reconnecting): the switch key returns false, zero respawns, focus stays P1',
+            sw === false && !t.ctx.multiboxPlayerEnabled && w.respawns === 0 && !pendOf(t.ctx) && t.got.length === 0, sw + ' ' + w.respawns);
+        t.ctx.application.mbSelectPlayer(2);
+        check('    ... the roster chip still chooses it (its respawn asked, P1 keeps the control)', w.respawns === 1 && pendOf(t.ctx) === w && !t.ctx.multiboxPlayerEnabled, w.respawns);
+        w.socket = { readyState: 1 }; w.connectionOpened = true; LCW.put(t.ctx.lmMbPlayers, w);
+        t.ctx.application.mbSelectPlayer(1);
     }
     e.ctx.legendmod.play = false;
-    const swMainDead = e.ctx.application.multiboxback();
-    check('two players (#106): switch key with dead main player stays on living P2 and never calls play()',
-        swMainDead === false && e.ctx.multiboxPlayerEnabled === 1 && e.ctx.legendmod.play === false,
-        swMainDead + ' ' + e.ctx.multiboxPlayerEnabled);
+    const swNoSock = e.ctx.application.multiboxback();
+    check('    ... P1 dead without a socket: the switch key stays on the living P2 and never calls play()',
+        swNoSock === false && e.ctx.multiboxPlayerEnabled === 1 && e.ctx.legendmod.play === false, swNoSock + ' ' + e.ctx.multiboxPlayerEnabled);
+    const plays = p1Lobby(e.ctx);
+    e.got.length = 0;
+    const swP1 = e.ctx.application.multiboxback();
+    check('#118 two players, P1 dead in its lobby on an open socket, P2 alive: the switch key chooses P1 and presses Play once',
+        swP1 === true && !e.ctx.multiboxPlayerEnabled && plays.n === 1 && e.got.join() === '0<1' && u.respawns === 1, swP1 + ' ' + plays.n + ' ' + e.got.join());
+    const swBack = e.ctx.application.multiboxchange(), swAgain = e.ctx.application.multiboxchange();
+    check('    ... before its spawn: the key goes back to the living P2, then not to P1 again (its Play on the way: no second Play)',
+        swBack === true && swAgain === false && e.ctx.multiboxPlayerEnabled === 1 && plays.n === 1, swBack + ' ' + swAgain + ' ' + plays.n);
+    e.ctx.lmMbPlayers._lmP1Play!.at -= 15000;
+    const swLate = e.ctx.application.multiboxchange();
+    check('    ... 15 s later, still dead on the same socket: the key may press Play again', swLate === true && !e.ctx.multiboxPlayerEnabled && plays.n === 2, swLate + ' ' + plays.n);
+    e.ctx.legendmod._lmLife = 2; e.ctx.multiboxPlayerEnabled = 1;
+    e.ctx.lmMbPlayers._lmP1Play!.at = Date.now();
+    const swLife = e.ctx.application.multiboxchange();
+    check('    ... a new life since (spawned and died again): the Play of the old life holds nothing back', swLife === true && plays.n === 3, swLife + ' ' + plays.n);
 }
-/* more players: the switch keys pass dead (and connecting) ones and do not spawn when nobody else is
- * alive (#106); choosing a dead slot explicitly via roster spawns it. */
+/* more players: the switch keys pass dead (and connecting) ones; with nobody else alive they spawn
+ * only a player confirmed dead on a socket that takes a spawn (#118: none here, their sockets are not
+ * open); choosing a dead slot explicitly via roster spawns it. */
 {
     const e = env({ focus: null, mainAlive: true, units: 4, slots: true });
     e.unit(2).active = false; e.unit(3).active = null;
@@ -689,7 +737,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
     e.ctx.application.mbSelectPlayer(1);
     e.ctx.legendmod.play = false;
     const swAllDead = e.ctx.application.multiboxchange();
-    check('    ... nobody alive (#106): switch key causes zero respawns and leaves focus on P1; explicit roster picks P2',
+    check('    ... nobody alive, none on a socket that takes a spawn (#118): switch key causes zero respawns and leaves focus on P1; explicit roster picks P2',
         swAllDead === false && !e.ctx.multiboxPlayerEnabled && e.unit(1).respawns === 0 && e.ctx.application.mbSelectPlayer(2) === true && e.ctx.multiboxPlayerEnabled === 1 && e.unit(1).respawns === 1,
         swAllDead + ' ' + e.ctx.multiboxPlayerEnabled + ' ' + e.unit(1).respawns);
 }
@@ -721,10 +769,13 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
     check('    ... nobody alive, the player chooses the offline P3: respawn opens its socket, it is taken and spawned',
         e.ctx.application.mbSelectPlayer(3) === true && f() === 2 && u.respawns === 1, f() + ' / ' + u.respawns);
 }
-/* the switch keys with nothing alive (#106): no dead unit is chosen or spawned and the death
- * menu stays untouched; explicit selection (mbSelectPlayer) picks and spawns the dead unit while a
- * captcha (lmMbRemoveUnit) shows the menu again, and the switch key to another living unit hides the
- * menu. */
+/* the switch keys with nothing alive and no player on a socket that takes a spawn (#118: their
+ * sockets not open, P1 without one): no dead unit is chosen or spawned and the death menu stays
+ * untouched; explicit selection (mbSelectPlayer) picks and spawns the dead unit while a captcha
+ * (lmMbRemoveUnit) shows the menu again, and the switch key to another living unit hides the menu.
+ * The same with the units confirmed dead on their open sockets: the key respawns the first one in its
+ * direction (only that one), it takes the focus at once (nothing of ours to steer) and the death menu
+ * stays latched for its spawn (setDeathMenuAt), not hidden. */
 {
     for (const key of ['multiboxchange', 'multiboxback'] as const) {
         const e = env({ focus: null, mainAlive: false, units: 2, slots: true });
@@ -734,7 +785,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
         LCW.put(e.ctx.lmMbPlayers, e.unit(1)); LCW.put(e.ctx.lmMbPlayers, e.unit(2));
         e.ctx._lmMbDeathMenuAt = 123;
         const sw = e.ctx.application[key]();
-        check(key + ', nothing alive (#106): zero respawns, focus stays P1, death menu untouched',
+        check(key + ', nothing alive, none recoverable (#118): zero respawns, focus stays P1, death menu untouched',
             sw === false && hidden === 0 && !e.ctx.multiboxPlayerEnabled && e.unit(1).respawns === 0 && e.unit(2).respawns === 0 && !!e.ctx._lmMbDeathMenuAt,
             hidden + ' hidden, focus ' + e.ctx.multiboxPlayerEnabled);
         const u1 = e.unit(1);
@@ -746,6 +797,18 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             t === u1 && u1.respawns === 1 && e.ctx.menuShown === shown + 1 && !e.ctx.multiboxPlayerEnabled,
             [t === u1, u1.respawns, e.ctx.menuShown - shown, e.ctx.multiboxPlayerEnabled].join('/'));
     }
+    for (const key of ['multiboxchange', 'multiboxback'] as const) {
+        const e = env({ focus: null, mainAlive: false, units: 2, slots: true });
+        let hidden = 0;
+        e.ctx.application.hideMenu = () => { hidden++; };
+        deadOn(e.ctx, e.unit(1)); deadOn(e.ctx, e.unit(2));
+        e.ctx._lmMbDeathMenuAt = 0;
+        const want = key === 'multiboxchange' ? e.unit(1) : e.unit(2), other = want === e.unit(1) ? e.unit(2) : e.unit(1);
+        const sw = e.ctx.application[key]();
+        check('#118 ' + key + ', nothing alive, P2 and P3 confirmed dead: one respawn of ' + (want === e.unit(1) ? 'P2' : 'P3') + ', the focus on it, the death menu latched (not hidden)',
+            sw === true && want.respawns === 1 && other.respawns === 0 && e.ctx.multiboxPlayerEnabled === want.number && hidden === 0 && !!e.ctx._lmMbDeathMenuAt,
+            [sw, want.respawns, other.respawns, e.ctx.multiboxPlayerEnabled, hidden, e.ctx._lmMbDeathMenuAt].join('/'));
+    }
     const e = env({ focus: null, mainAlive: true, units: 2, slots: true });
     let hidden = 0;
     e.ctx.application.hideMenu = () => { hidden++; };
@@ -754,6 +817,148 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
     const shown = e.ctx.menuShown;
     e.ctx.lmMbRemoveUnit(e.unit(1), 'removed');
     check('switch key to a dead unit while the main player lives: the menu goes; its removal shows none', hidden === 1 && e.ctx.menuShown === shown, hidden + ' / ' + (e.ctx.menuShown - shown));
+}
+/* #118 switch matrix: 2 to 6 players (P1 and 1-5 units in their slots), every alive / dead mix, every
+ * player in focus, both directions (multiboxchange / multiboxback): the key goes to the next living
+ * player in that direction ('switch', no spawn); only with no other one alive (the other of two dead,
+ * only the focused one alive, nobody alive) it chooses the first dead one in that direction and asks
+ * exactly one spawn (a unit's respawn, P1's Play); it waits (focus kept) while the focused player
+ * lives, else takes the focus at once. One context per player count, the flags set again per case. */
+{
+    let cases = 0, recoveries = 0, live = 0;
+    const bad: string[] = [];
+    for (let n = 2; n <= 6; n++) {
+        const e = env({ focus: null, mainAlive: true, units: n - 1, slots: true });
+        const c = e.ctx, R = c.lmMbPlayers, us = c.spects.slice();
+        let plays = 0;
+        c.play = () => { plays++; };
+        for (let mask = 0; mask < (1 << n); mask++) {
+            for (let cur = 0; cur < n; cur++) {
+                for (const dir of [1, -1]) {
+                    const alive = (i: number): boolean => !!(mask & (1 << i));
+                    c.legendmod.play = alive(0); c.legendmod.socket = { readyState: 1 }; c.legendmod._lmLife = 1;
+                    us.forEach((u, j) => {
+                        u.active = alive(j + 1); u.cells = alive(j + 1) ? 1 : 0; u.socket = { readyState: 1 }; u.connectionOpened = true;
+                        u._lmLife = 1; u._lmDeadIdle = !alive(j + 1); u.respawns = 0; u._lmWantFocusAt = 0; u._lmFocusOnSpawn = false; u._lmFocusWait = 0;
+                        LCW.put(R, u);
+                    });
+                    R._lmP1Play = null; plays = 0;
+                    c.multiboxPlayerEnabled = cur ? us[cur - 1].number : null;
+                    let want = -1, wantLive = false;
+                    for (let k = 1; k < n && want < 0; k++) { const i = (cur + dir * k + n * k) % n; if (alive(i)) { want = i; wantLive = true; } }
+                    for (let k = 1; k < n && want < 0; k++) want = (cur + dir * k + n * k) % n;
+                    const ret = dir > 0 ? c.application.multiboxchange() : c.application.multiboxback();
+                    const focus = c.multiboxPlayerEnabled || 0, sends = us.map((u) => u.respawns);
+                    const totalResp = sends.reduce((a, b) => a + b, 0);
+                    let ok: boolean;
+                    if (wantLive) ok = ret === true && focus === (want ? us[want - 1].number : 0) && totalResp === 0 && plays === 0;
+                    else if (want === 0) ok = ret === true && focus === 0 && plays === 1 && totalResp === 0;
+                    else {
+                        const t = us[want - 1], keep = alive(cur);
+                        ok = ret === true && t.respawns === 1 && totalResp === 1 && plays === 0 &&
+                            (keep ? focus === (cur ? us[cur - 1].number : 0) && pendOf(c) === t : focus === t.number);
+                    }
+                    cases++;
+                    if (wantLive) live++; else recoveries++;
+                    if (!ok && bad.length < 5) bad.push(n + 'p mask ' + mask.toString(2) + ' focus P' + (cur + 1) + ' dir ' + dir + ': want P' + (want + 1) + (wantLive ? ' live' : ' dead') +
+                        ', got ' + ret + ' focus ' + focus + ' resp ' + sends.join('') + ' plays ' + plays);
+                }
+            }
+        }
+        us.forEach((u) => LCW.put(R, u));
+    }
+    check('#118 switch matrix 2-6 players (' + cases + ' cases: ' + live + ' to a living player without a spawn, ' + recoveries + ' recoveries with exactly one spawn request)',
+        !bad.length && cases === 1280 && recoveries === 80, bad.join(' | '));
+}
+/* #118 not recoverable by the key: a unit connecting, in its handshake or login, before its first life,
+ * its first spawn or a respawn already asked for (manual or Background auto-respawn: joined, not sent
+ * again), reconnecting, offline, removed, or no longer in its slot; P1 without a socket, connecting,
+ * reconnecting, spectating, not ready for a spawn, or with a Play on the way (Quick Respawn's request).
+ * Two players: the key does nothing (false, no spawn, the focus kept); three: it passes that one to the
+ * next dead unit that is recoverable. */
+{
+    const unitStates: Array<[string, (c: SwapCtx, u: SwapUnit) => void]> = [
+        ['connecting', (_c, u) => { u.socket = { readyState: 0 }; }],
+        ['handshake', (_c, u) => { u.connectionOpened = false; }],
+        ['login', (c, u) => { c.MultiPending = u; }],
+        ['never spawned (lobby, no life)', (_c, u) => { u._lmLife = 0; u._lmDeadIdle = false; }],
+        ['first spawn sent', (_c, u) => { u._lmLife = 0; u._lmDeadIdle = false; u.connectionGeneration = 1; u._lmSpawnGen = 1; }],
+        ['respawn asked', (_c, u) => { u._lmIdleReq = -1; u._lmDeadIdle = false; }],
+        ['auto-respawn armed', (_c, u) => { u._lmAutoRespTimer = 5; }],
+        ['reconnecting', (_c, u) => { u.socket = { readyState: 3 }; }],
+        ['offline', (_c, u) => { u.socket = null; u.reconnectTimer = null; }],
+        ['removed', (_c, u) => { u._lmRemoved = true; }],
+        ['no longer in its slot', (c, u) => { (c.lmMbPlayers as unknown as { release(s: unknown, e: unknown): boolean }).release(u.slotId, u.slotEpoch); }]
+    ];
+    const bad: string[] = [];
+    for (const [name, set] of unitStates) {
+        for (const n of [2, 3]) {
+            const e = env({ focus: null, mainAlive: true, units: n - 1, slots: true });
+            const u = deadOn(e.ctx, e.unit(1)), v = n === 3 ? deadOn(e.ctx, e.unit(2)) : null;
+            set(e.ctx, u);
+            LCW.put(e.ctx.lmMbPlayers, u);
+            const ret = e.ctx.application.multiboxchange();
+            const ok = n === 2 ? ret === false && u.respawns === 0 && !e.ctx.multiboxPlayerEnabled && !pendOf(e.ctx)
+                : ret === true && u.respawns === 0 && !!v && v.respawns === 1 && pendOf(e.ctx) === v && !e.ctx.multiboxPlayerEnabled;
+            if (!ok) bad.push(name + ' (' + n + 'p): ' + ret + ' ' + u.respawns + (v ? '/' + v.respawns : ''));
+            if (u._lmRemoved) u._lmRemoved = false;
+            e.ctx.MultiPending = null;
+            LCW.put(e.ctx.lmMbPlayers, u);
+        }
+    }
+    const p1States: Array<[string, (c: SwapCtx) => void]> = [
+        ['no socket', (c) => { c.legendmod.socket = null; }],
+        ['connecting', (c) => { c.legendmod.socket = { readyState: 0 }; c.legendmod._lmConnState = 'connecting'; }],
+        ['reconnect wait', (c) => { c.legendmod._lmConnState = 'reconnect-wait'; }],
+        ['spectating', (c) => { c.legendmod.isSpectateEnabled = true; }],
+        ['World Spectate', (c) => { c.legendmod._isWorldSpectating = true; }],
+        ['not ready for a spawn', (c) => { (c.legendmod as unknown as { _lmSpawnReady(): boolean })._lmSpawnReady = () => false; }],
+        ['Quick Respawn on the way', (c) => { c.application._lmQuickReq = { target: c.legendmod }; c.application._lmQuickValid = () => true; }]
+    ];
+    for (const [name, set] of p1States) {
+        const e = env({ focus: 1, mainAlive: true, units: 1, slots: true });
+        const plays = p1Lobby(e.ctx);
+        set(e.ctx);
+        const ret = e.ctx.application.multiboxback();
+        if (!(ret === false && plays.n === 0 && e.ctx.multiboxPlayerEnabled === 1)) bad.push('P1 ' + name + ': ' + ret + ' ' + plays.n);
+    }
+    check('#118 not recoverable by the key (' + unitStates.length + ' unit states with two and three players, ' + p1States.length + ' P1 states): no spawn; passed to the next recoverable one',
+        !bad.length, bad.join(' | '));
+}
+/* #118 Full Map on: the tiles (player false) are no players and the units keep their sources (16+)
+ * and slots; the key respawns the unit by its slot, never a tile, and leaves the tile alone */
+{
+    const e = env({ focus: null, mainAlive: true, units: 1 });
+    const c = e.ctx, R = c.lmMbPlayers;
+    c.spects.length = 0;
+    const tile = new c.Unit(1); tile.player = false; tile.tile = 0;
+    c.spects.push(tile);
+    const mk = (n: number): SwapUnit => { const u = new c.Unit(n), r = R.reserve(); u.slotId = r.slotId; u.slotEpoch = r.slotEpoch; R.attach(u); c.spects.push(u); return u; };
+    const u16 = deadOn(c, mk(16)), u17 = mk(17);
+    const seen: number[] = [];
+    for (let i = 0; i < 3; i++) { c.application.multiboxchange(); seen.push(c.multiboxPlayerEnabled || 0); }
+    deadOn(c, u17);
+    c.multiboxPlayerEnabled = null;
+    const ret = c.application.multiboxchange();
+    check('#118 Full Map on (tile 1, units 16 in P2 and 17 in P3): the key cycles the living P1 <-> P3 (' + seen.join() + '), then with only P1 alive respawns P2 (source 16), the tile untouched',
+        seen.join() === '17,0,17' && ret === true && u16.respawns === 1 && u17.respawns === 0 && tile.respawns === 0 && pendOf(c) === u16 && u16.slotId === 2 && !c.multiboxPlayerEnabled,
+        seen.join() + ' ' + ret + ' ' + u16.respawns + '/' + u17.respawns + '/' + tile.respawns);
+}
+/* #118 the selection operation itself: 'switch-respawn' of a player the key may not spawn is refused
+ * (false, nothing counted, no spawn); 'select' never spawns a dead unit, with a living player in focus
+ * or none (the select-only branch of application._lmMbFocus does not fall through to a respawn) */
+{
+    const e = env({ focus: null, mainAlive: true, units: 2, slots: true });
+    const c = e.ctx, R = c.lmMbPlayers as SwapCtx['lmMbPlayers'] & { selectPlayer(t: unknown, w: string): boolean; selectCount: number };
+    const u = e.unit(1), v = deadOn(c, e.unit(2));
+    u.active = false; u.socket = { readyState: 3 }; u._lmLife = 1; LCW.put(R, u);
+    const n0 = R.selectCount, refused = R.selectPlayer(u, 'switch-respawn');
+    const sel1 = R.selectPlayer(v, 'select'), r1 = v.respawns;
+    c.legendmod.play = false; c.multiboxPlayerEnabled = null;
+    const sel2 = R.selectPlayer(v, 'select'), r2 = v.respawns;
+    check('#118 selectPlayer: switch-respawn of a unit not recoverable refused (' + refused + ', nothing counted); select never spawns (P1 alive: ' + r1 + ', nobody alive: ' + r2 + ')',
+        refused === false && R.selectCount === n0 + 2 && u.respawns === 0 && sel1 === true && sel2 === true && r1 === 0 && r2 === 0,
+        [refused, R.selectCount - n0, sel1, sel2, r1, r2].join('/'));
 }
 /* Q free spectate (spectateBlind) while the main player is dead and a unit has the focus: Q
  * double splits the unit and must not also toggle free spectate on the main connection */

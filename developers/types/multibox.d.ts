@@ -3,7 +3,7 @@
  * spectator, the same class Spect, LmMbUnit below), no index signature.
  * Selection (no other writer):
  *  - lmMbPlayers.selectPlayer(target, why) is the one selection operation: the user's kinds
- *    ('roster', 'switch', 'api', 'user') go to application._lmMbFocus (a dead unit chosen respawns
+ *    ('roster', 'switch', 'switch-respawn', 'api', 'user') go to application._lmMbFocus (a dead unit chosen respawns
  *    first and takes the focus at its spawn, lmMbPendingUnit); every other why is automatic and
  *    never spawns (lmSetMbUnit). mbSelectPlayer / mbSelectAdjacent are its thin wrappers. Every
  *    focus change goes through it but lmSetMbUnit's own check, lmMbFocusCheck.
@@ -145,8 +145,9 @@ interface Spect {
 /* LM_MB_RESET_MS, LM_TILE_STALE_MS ...: engine/spect.js (checked), typed by its JSDoc */
 /* the registry as mb-players.js fills it: its read-only members are set there once */
 type LmMbPlayersOwn = { -readonly [K in keyof LmMbPlayers]: LmMbPlayers[K] };
-/* lmMbPlayers.selectPlayer why: the user's choice (may respawn a dead unit, or 'select' without spawning) or an automatic change (never spawns) */
-type LmMbSelectWhy = 'roster' | 'switch' | 'select' | 'api' | 'user' | 'death' | 'lost' | 'disconnect' | 'removed' | 'later' | 'stop' | 'session' | 'play' | 'practice' | 'chosen' | string;
+/* lmMbPlayers.selectPlayer why: the user's choice (may respawn a dead unit; 'switch' and 'select' never spawn, 'switch-respawn'
+ * only a player lmMbPlayers.switchRecoverable accepts) or an automatic change (never spawns) */
+type LmMbSelectWhy = 'roster' | 'switch' | 'switch-respawn' | 'select' | 'api' | 'user' | 'death' | 'lost' | 'disconnect' | 'removed' | 'later' | 'stop' | 'session' | 'play' | 'practice' | 'chosen' | string;
 /* the registry itself (the object literal of mb-players.js) */
 interface LmMbPlayersCore {
     readonly _lm: 1;
@@ -169,6 +170,9 @@ interface LmMbPlayersCore {
     _epoch: number;
     _busy: boolean;
     _lmFocusCtx?: { origin: LmRespawnOrigin | 'select-only'; selectionSeq: number } | null;
+    /* #118: the Play pressed for a user's choice of the dead P1 (application._lmMbFocus): its socket, connection
+     * generation (_connectSeq), life and time; switchRecoverable sends no second one for it within 15 s */
+    _lmP1Play?: { socket: WebSocket | null; gen: number; life: number; at: number } | null;
     /* ordered and revision made again from slots (attach / release / releaseAll) */
     _rebuild(): void;
     get(slot: number): LmConnection | LmMbUnit | null;
@@ -208,6 +212,9 @@ interface LmMbPlayers extends LmMbPlayersCore {
     illegalLast?: string;
     /* the one selection operation: target a slot id (1 = P1), a player or null (P1) */
     selectPlayer(target: number | LmConnection | LmMbUnit | null, why?: LmMbSelectWhy): boolean;
+    /* #118: may the switch keys respawn this dead player ('switch-respawn'): a unit confirmed dead on its
+     * open socket after a life, or P1 in its lobby on an open socket ready for a spawn with no Play on the way */
+    switchRecoverable(p: LmConnection | LmMbUnit | null | undefined): boolean;
     /* the why of the last selection and how many there were */
     selectWhy: string;
     selectCount: number;

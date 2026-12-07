@@ -1034,10 +1034,41 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     /* selectPlayer: the kinds of a user's choice (application._lmMbFocus: a dead player chosen
      * spawns again); every other why is an automatic focus change (lmSetMbUnit: never a spawn) */
     /** @type {Object<string, boolean>} */
-    var USER_WHY = { user: true, roster: true, 'switch': true, select: true, api: true };
+    var USER_WHY = { user: true, roster: true, 'switch': true, 'switch-respawn': true, select: true, api: true };
+    /** #118: may the switch keys (application.mbSelectAdjacent) respawn this dead player? Only one
+     * confirmed dead on a socket that takes a spawn now: a unit of ours in its slot after a life
+     * (DEAD_IDLE, or LOBBY with a life before: a respawn refused), never one connecting, in its
+     * handshake or login, a first spawn or a respawn already asked for (an automatic one included:
+     * it is joined, not sent again), its reset waiting, reconnecting, failed or removed; P1 in its
+     * lobby on an open socket ready for a spawn, not spectating, with no Play of its own on the way
+     * (a Quick Respawn request of application, or the Play of a user's choice of P1 on this socket
+     * and life in the last 15 s, _lmP1Play). The roster's choice does not ask this: it recovers an
+     * offline unit too. Reads only; cold path (a switch key press).
+     * @param {LmConnection | LmMbUnit | null | undefined} p @returns {boolean} */
+    function switchRecoverable(p) {
+        if (!p || lmMbAlive(p))
+            return false;
+        var lm = window.legendmod, st = unitState(p);
+        if (p === lm) {
+            if (st !== ST.LOBBY || !sockOpen(p) || p.isSpectateEnabled || p._isWorldSpectating)
+                return false;
+            if (typeof p._lmSpawnReady === 'function' && !p._lmSpawnReady())
+                return false;
+            var app = window.application, q = app ? app._lmQuickReq : null;
+            if (app && q && q.target === p && (typeof app._lmQuickValid !== 'function' || app._lmQuickValid(q)))
+                return false;
+            var m = reg._lmP1Play;
+            return !(m && m.socket === p.socket && m.gen === (+(p._connectSeq || 0) || 0) && m.life === (+p._lmLife || 0) && Date.now() - m.at < 15000);
+        }
+        if (p.player !== true || !lmMbUnitValid(p))
+            return false;
+        return st === ST.DEAD_IDLE || (st === ST.LOBBY && (+p._lmLife || 0) > 0);
+    }
     /** The one selection operation. target: a slot id (1 = P1, 2-6), a player object (a unit or
      * window.legendmod), or null (P1). why: 'roster' (the roster chip, mbSelectPlayer), 'switch'
-     * (Tab, middle click, the pad: mbSelectAdjacent), 'api' / 'user' (scripts): the user's choice,
+     * (Tab, middle click, the pad: mbSelectAdjacent, to a living player: never a spawn),
+     * 'switch-respawn' (the switch keys to a dead player when no other one lives, or the other of
+     * two: refused unless switchRecoverable), 'api' / 'user' (scripts): the user's choice,
      * application._lmMbFocus (a dead unit chosen respawns; the choice may wait for its spawn or its
      * place on the map). Any other why is automatic and never spawns: 'death' / 'lost' (the switch
      * after a death), 'disconnect' / 'removed' (the camera fallback of a lost or removed unit),
@@ -1062,6 +1093,9 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         }
         else if (target && target !== lm)
             p = /** @type {LmMbUnit} a player other than window.legendmod: a unit */ (target);
+        /* #118: the switch keys spawn only a player confirmed dead on a socket that takes it (nothing counted) */
+        if (why === 'switch-respawn' && !switchRecoverable(p || lm))
+            return false;
         if (why !== 'chosen') {
             reg.selectWhy = why;
             reg.selectCount++;
@@ -1147,6 +1181,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.selectWhy = reg.selectWhy || '';
     reg.selectCount = reg.selectCount || 0;
     reg.selectPlayer = selectPlayer;
+    reg.switchRecoverable = switchRecoverable;
     reg.setMainHeld = setMainHeld;
     reg.mainHeldWhy = reg.mainHeldWhy || '';
     reg.setDeathMenuAt = setDeathMenuAt;
