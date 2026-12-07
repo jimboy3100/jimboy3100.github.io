@@ -3572,7 +3572,11 @@ pending.push((async () => {
      * raw playerX / playerY are not reflected */
     const VEC = [[0, 0], [1, 0], [1, 1], [0, 1]];
     const app = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-    const flipWin: { legendmod: CamLM; spects: Unit[] } = { legendmod: LM, spects: [] };
+    const emits: string[] = [];
+    const flipWin: { legendmod: CamLM; spects: Unit[]; _lmHooks: { has(n: string): boolean; emit(n: string, d: { conn: CamLM; x: boolean; y: boolean }): void } } = {
+        legendmod: LM, spects: [], _lmHooks: { has: (n: string) => n === 'mapFlip', emit: (n: string, d: { conn: CamLM; x: boolean; y: boolean }) => { emits.push(n + (d.conn === LM ? ':' : '?') + +d.x + +d.y); } }
+    };
+    const wantEmits: string[] = [];
     const flipper = (new Function('window', 'lmMbCameraHoldFlip', 'return ({' + app.symbol('_retranslateAllOnFlip') + '});') as
         (w: unknown, hf: CamApi['holdFlip']) => { _retranslateAllOnFlip(this: unknown, ox: number, oy: number, nm: number[]): void })(flipWin, api.holdFlip);
     const B0: Box = { x: -750, y: -650, size: 100, minX: -895, maxX: -645, minY: -780, maxY: -595, mainSeq: 4, slotEpoch: 6 };
@@ -3580,6 +3584,7 @@ pending.push((async () => {
     const pairBad: string[] = [];
     for (let o = 0; o < 4; o++) for (let n = 0; n < 4; n++) {
         const fx = VEC[o][0] !== VEC[n][0], fy = VEC[o][1] !== VEC[n][1];
+        if (fx || fy) wantEmits.push('mapFlip:' + +fx + +fy);
         const want: Box = fx || fy ? {
             x: fx ? LM.translateX(B0.x) : B0.x, y: fy ? LM.translateY(B0.y) : B0.y, size: B0.size,
             minX: fx ? LM.translateX(B0.maxX) : B0.minX, maxX: fx ? LM.translateX(B0.minX) : B0.maxX,
@@ -3596,6 +3601,8 @@ pending.push((async () => {
     }
     check('115 P13 B007 Rotate Map: the held box follows the map for all 16 old/new orientations (centre reflected, min/max swapped, size kept, round trip), an unplaced unit\'s playerX/Y kept',
         pairBad.length === 0, pairBad.slice(0, 3).join(' '));
+    check('115 P13 B008 Rotate Map sends mapFlip once per changed orientation (12 of the 16 pairs, x / y = old XOR new), none for the 4 same pairs',
+        emits.length === 12 && emits.join() === wantEmits.join(), emits.join());
     const r = mkUnit(); r.slotEpoch = 6; unplace(r); r._lmCamLast = Object.assign({}, B0);
     flipWin.spects = [r];
     flipper._retranslateAllOnFlip.call({}, 0, 0, VEC[1]);
@@ -3796,6 +3803,52 @@ pending.push((async () => {
         D.addWatch('A'); D.watchNext();
         check('115 P13 B008 setManual in follow mode clears _lmSpecLb, _lmSpecLbRow, _lmSpecLbPt and _lmSpecCell',
             LM._lmSpecLb === null && LM._lmSpecLbRow === null && LM._lmSpecLbPt === null && LM._lmSpecCell === null);
+    }
+    /* Rotate Map (mapFlip, as _retranslateAllOnFlip sends it): for all 16 old / new orientations at 0 / 25 / 50 / 75 / 100 %
+     * of the glide, the output, follow, glide start and manual point are reflected, the glide does not restart (it
+     * arrives on time at the reflected point), and flipping back gives the same point; no localStorage write */
+    {
+        const r = mk(), { LM, D, rt } = r;
+        const VEC = [[0, 0], [1, 0], [1, 1], [0, 1]];
+        const dur = D.config().transitionMs;
+        D.addBookmark({ name: 'f', x: 1500, y: -2500, zoom: 0 });
+        const flip = (x: boolean, y: boolean): void => { const f = rt.hooks.get('mapFlip'); if (f) f({ conn: LM, x, y }); };
+        const bad: string[] = [];
+        const w0 = rt.writes;
+        for (let o = 0; o < 4; o++) for (let n = 0; n < 4; n++) for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
+            const fx = VEC[o][0] !== VEC[n][0], fy = VEC[o][1] !== VEC[n][1];
+            const rx = (v: number): number => fx ? LM.translateX(v) : v, ry = (v: number): number => fy ? LM.translateY(v) : v;
+            D.recallBookmark(0); r.rt.clock += 16;
+            const t0 = r.rt.clock; r.cam(LM);
+            r.rt.clock = t0 + Math.round(dur * frac);
+            const before = r.cam(LM);
+            flip(fx, fy);
+            const after = r.cam(LM); /* the same millisecond: the reflected output */
+            r.rt.clock = t0 + dur;
+            const end = r.cam(LM);
+            flip(fx, fy);
+            const back = r.cam(LM);
+            if (!before || !near(after, rx(before.x), ry(before.y), 1e-6) || !near(end, rx(1500), ry(-2500), 1e-6) || !near(back, 1500, -2500, 1e-6))
+                bad.push(o + '>' + n + '@' + frac + ':' + JSON.stringify([before, after, end, back]));
+        }
+        check('115 P13 B008 Rotate Map: 16 old/new orientations x 0/25/50/75/100 % of the glide: output, follow, glide start and manual point reflected, no restart, round trip',
+            bad.length === 0 && rt.writes === w0, bad.slice(0, 2).join(' ') + ' writes ' + (rt.writes - w0));
+        /* the hold follows the map too; an out-of-scope connection (another _connectSeq) only drops the transient camera */
+        LM.cells = [cell('A', 1, 100, 0)]; D.addWatch('A'); D.watchNext(); r.run(200); LM.cells = [];
+        flip(true, false); r.rt.clock += 16;
+        const heldP = r.run(200);
+        const R = r.ctx.drawRender || { camX: 0, camY: 0 }; R.camX = -4000; R.camY = 0;
+        D.recallBookmark(0); r.run(200);
+        LM._connectSeq = 9; flip(true, true); r.rt.clock += 16;
+        const scoped = r.cam(LM);
+        const ended = r.run(200);
+        const other: DLM = Object.assign({}, LM); const f2 = rt.hooks.get('mapFlip'); if (f2) f2({ conn: other, x: true, y: false });
+        const ignored = r.cam(LM);
+        check('115 P13 B008 Rotate Map: the hold is reflected; another _connectSeq only drops the transient camera (the manual point still follows); another connection is ignored',
+            near(heldP, LM.translateX(100), 0, 1e-6) && near(scoped, -4000, 0, 1e-6) && near(ended, LM.translateX(1500), LM.translateY(-2500), 1e-6) && near(ignored, LM.translateX(1500), LM.translateY(-2500), 1e-6),
+            JSON.stringify([heldP, scoped, ended, ignored]));
+        D.disable();
+        check('115 P13 B008 the Director listens to mapFlip only while enabled', !rt.hooks.has('mapFlip'));
     }
     /* D-16 (characterised, unchanged): a watched nick in two colour groups, the preferred colour missing: the largest group */
     {

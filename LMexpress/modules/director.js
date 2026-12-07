@@ -305,6 +305,16 @@
         out.y = tr.fy + (target.y - tr.fy) * e;
         return t >= 1;
     }
+    /* Rotate Map: a point of the main connection's local frame reflected on the changed axes (translateX/Y: the map bounds) */
+    /** @param {LmConnection} LM @param {DirectorPoint | null} p @param {boolean} x @param {boolean} y */
+    function flipPt(LM, p, x, y) {
+        if (!p)
+            return;
+        if (x && Number.isFinite(p.x))
+            p.x = LM.translateX(p.x);
+        if (y && Number.isFinite(p.y))
+            p.y = LM.translateY(p.y);
+    }
     /** @param {unknown} s @param {number} max @returns {string} */
     function cleanText(s, max) {
         if (typeof s !== 'string')
@@ -542,7 +552,7 @@
     var pure = {
         ease: ease, EASINGS: EASINGS, isPlayerCell: isPlayerCell, groupKey: groupKey, groupCells: groupCells,
         updateTracks: updateTracks, scoreGroups: scoreGroups, pickFocus: pickFocus, followStep: followStep,
-        transitionPoint: transitionPoint, validBookmark: validBookmark, parseBookmarks: parseBookmarks,
+        transitionPoint: transitionPoint, flipPt: flipPt, validBookmark: validBookmark, parseBookmarks: parseBookmarks,
         validNick: validNick, nickKey: nickKey, parseWatch: parseWatch, parseConfig: parseConfig, lbSnapshot: lbSnapshot,
         diffLeaderboard: diffLeaderboard, pushHistory: pushHistory, rankSeries: rankSeries, pickSpot: pickSpot,
         LIMITS: { MAX_BOOKMARKS: MAX_BOOKMARKS, MAX_WATCH: MAX_WATCH, MAX_HISTORY: MAX_HISTORY, COORD_MAX: COORD_MAX }
@@ -909,6 +919,32 @@
         st.camSeq = seq;
         st.camWatching = w;
     }
+    /* Rotate Map (the mapFlip hook of _retranslateAllOnFlip, once per changed orientation): the manual point always,
+     * the transient camera of this scope (hold, glide start, follow and output points) with the map; no glide restarts */
+    /** @param {LmHookMap['mapFlip']} d */
+    function onMapFlip(d) {
+        var LM = d.conn, m = st.manual;
+        if (LM !== LMo())
+            return;
+        if (m && m.type === 'point')
+            flipPt(LM, m, d.x, d.y);
+        if (LM !== st.camLM || +(LM._connectSeq || 0) !== st.camSeq) {
+            clearCameraTransient();
+            return;
+        }
+        flipPt(LM, st.hold, d.x, d.y);
+        if (st.has) {
+            flipPt(LM, st.out, d.x, d.y);
+            flipPt(LM, st.follow, d.x, d.y);
+        }
+        if (st.tr) {
+            if (d.x)
+                st.tr.fx = LM.translateX(st.tr.fx);
+            if (d.y)
+                st.tr.fy = LM.translateY(st.tr.fy);
+        }
+    }
+    api.onMapFlip = onMapFlip;
     /*
      * Called by the game: sendCursor (free spectate, every cursor packet) and setView (World Spectate,
      * every frame). Returns the point to look at in the game's local coordinates, or null when the
@@ -1285,6 +1321,8 @@
         hookLb(true);
         if (!listening) {
             listening = true;
+            if (W._lmHooks)
+                W._lmHooks.on('mapFlip', onMapFlip);
             W.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
             W.addEventListener('pointerdown', onPointerDown, true);
         }
@@ -1306,6 +1344,8 @@
         clearHistory(); /* boards are not seen while off: on again, the history starts fresh */
         if (listening) {
             listening = false;
+            if (W._lmHooks)
+                W._lmHooks.off('mapFlip', onMapFlip);
             W.removeEventListener('pointermove', onPointerMove, { capture: true });
             W.removeEventListener('pointerdown', onPointerDown, true);
         }

@@ -1836,6 +1836,9 @@
                 if (sp.mapOffsetFixed && yFlipped && Number.isFinite(sp.playerY))
                     sp.playerY = legendmod.translateY(sp.playerY);
             }
+            var H = window._lmHooks;
+            if (H && H.has('mapFlip'))
+                H.emit('mapFlip', { conn: legendmod, x: xFlipped, y: yFlipped }); /* B008: the Director's own points */
             /* 5c. the minimap trails (drawn positions of the last minute): P1's and each unit's */
             /** @param {{ x: number, y: number }[] | null | undefined} trail */
             var flipTrail = function (trail) {

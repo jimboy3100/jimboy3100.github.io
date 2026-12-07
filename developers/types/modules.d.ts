@@ -219,6 +219,10 @@ interface LmHookMap {
      * closed, removed, Multibox off, server change). Listener: LMmobile.js feedLost (a held phone Feed
      * ends on lost), subscribed only while the Feed is held (event-driven EV-12) */
     lifeInputEnd: { readonly lost: boolean };
+    /* app-ppv7.js _retranslateAllOnFlip: Rotate Map changed one or both axes of the main connection's local
+     * frame (once per changed orientation, after the sent points and the units' held boxes (5b) were reflected,
+     * before legendmod.vnr is committed; synchronous); x / y: the axis was reflected. Listener: modules/director.js */
+    mapFlip: { readonly conn: LmConnection; readonly x: boolean; readonly y: boolean };
 }
 /* a uiNotice hook: the toastr kind, its HTML message (escaped by the sender) and toastr's own title and
  * options when the sender gives them */
