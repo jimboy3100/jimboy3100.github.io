@@ -2595,7 +2595,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.8\n/);
+    assert.match(src, /\/\/ @version\s+1\.9\n/);
     // the timer reports through the builder, guarded, with the Delta feature bit
     assert.match(src, /lmDeltaPresence\(document, win\.app, win\.LM_MASTER\.myCountryCode\)/);
     assert.match(src, /features: 32/);
@@ -2638,6 +2638,39 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     assert.equal(report(menu(''), { server: { connected: false, ws: '' } }, 'gr'), null);
     assert.equal(report(menu(''), undefined, 'gr'), null);
     assert.equal(report(menu('3qvqyb5'), { server: { connected: false, ws: '' } }, 'gr'), null);
+});
+
+check('Legend Mod for Delta rebuilds its search window after a Preact re-render', () => {
+    // Delta (Preact) re-renders the menu and drops our #lm-over-root; the window must be rebuilt live
+    // and the Backspace handler must not throw on the missing nodes. Reads the built .js (types erased).
+    const js = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
+    // injectHUD is idempotent: it early-returns when the window already exists.
+    assert.match(js, /function injectHUD\(\)\s*\{\s*if \(document\.getElementById\('lm-over-root'\)\)\s*return;/,
+        'injectHUD early-returns when #lm-over-root exists');
+    // The HUD IIFE exposes the builder so the cloud buttons' body observer/poll (a different closure) can reuse it.
+    assert.match(js, /win\.injectHUD = injectHUD;/, 'injectHUD is exposed on win for reuse');
+    // One re-inject helper, guarded on the live DOM, wired into the EXISTING observer + poll (no new loop).
+    assert.match(js, /function reinjectHudIfMissing\(\)\s*\{\s*if \(typeof win\.injectHUD === 'function' && !document\.getElementById\('lm-over-root'\)\)\s*win\.injectHUD\(\);/,
+        'reinjectHudIfMissing rebuilds only when the window is gone');
+    assert.equal((js.match(/reinjectHudIfMissing\(\)/g) || []).length, 3,
+        'one definition plus exactly the two existing mechanisms (body observer + settings poll)');
+    assert.match(js, /settingsObserver = new MutationObserver[\s\S]{0,200}?reinjectHudIfMissing\(\);\s*injectSettingsButtons\(\);/,
+        'the cloud-button body observer re-injects the window');
+    assert.match(js, /settingsPoll = setInterval\(\(\) => \{\s*reinjectHudIfMissing\(\);/,
+        'the cloud-button poll re-injects the window');
+    // The Backspace handler rebuilds the window when missing and null-guards every lookup (no crash on null).
+    const back = js.slice(js.indexOf('e.keyCode === 8'));
+    assert(back.length > 0, 'the Backspace handler exists');
+    const handler = back.slice(0, back.indexOf('});'));
+    assert.match(handler, /if \(!document\.getElementById\('lm-shade'\) \|\| !document\.getElementById\('lm-main-win'\) \|\| !document\.getElementById\('lm-search-in'\)\)\s*injectHUD\(\);/,
+        'Backspace rebuilds the window before opening when any node is missing');
+    assert.match(handler, /const shade = document\.getElementById\('lm-shade'\);[\s\S]*?if \(shade\)\s*shade\.style\.display = 'block';/,
+        'Backspace guards the shade node');
+    assert.match(handler, /const input = document\.getElementById\('lm-search-in'\);[\s\S]*?if \(input\)\s*input\.focus\(\);/,
+        'Backspace guards the input node');
+    // Search still talks to lm-server unchanged: the SEARCH path sends { type: "search" } over LM_MASTER's socket.
+    assert.match(js, /win\.LM_MASTER\.socket\.send\(JSON\.stringify\(\{ type: "search", data: "" \}\)\)/,
+        'the search request to lm-server is unchanged');
 });
 
 check('conservative HTML execution source inventory', () => {

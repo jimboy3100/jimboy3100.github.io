@@ -212,6 +212,9 @@ interface LmDeltaAddonWindow {
     rejoinLastServer: () => void;
     startSovereignJoin: (region: string, mode: string, token: string) => Promise<void>;
     injectHistoryButton: () => void;
+    /* The search window builder, exposed by the HUD IIFE so the cloud buttons' body observer/poll
+       can rebuild the window after Delta (Preact) re-renders the menu and drops #lm-over-root. */
+    injectHUD?: () => void;
     connectPrivateServer: (rawUrl: string) => void;
     sendServerToDiscord: (customToken?: string | null, customRegion?: string | null, customMode?: string | null) => void;
     SNEZDeltaUpload: () => Promise<void>;

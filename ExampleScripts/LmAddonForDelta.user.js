@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.8
+// @version      1.9
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -1087,6 +1087,10 @@
             if (win.location.href !== u)
                 win.history.replaceState(null, "", u);
         };
+        /* Expose the window builder so the cloud buttons' body observer/poll (a separate IIFE) can rebuild
+           it after Delta (Preact) re-renders the menu and drops #lm-over-root. injectHUD early-returns when
+           the window already exists, so re-running it is a no-op. */
+        win.injectHUD = injectHUD;
         const boot = setInterval(() => {
             if (document.querySelector('select[name="region"]') && document.querySelector('input[name="serverToken"]')) {
                 clearInterval(boot);
@@ -1113,9 +1117,18 @@
                         document.addEventListener('keydown', (e) => {
                             if (e.keyCode === 8 && (!document.activeElement || !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName))) {
                                 e.preventDefault();
-                                document.getElementById('lm-shade').style.display = 'block';
-                                document.getElementById('lm-main-win').style.display = 'block';
-                                document.getElementById('lm-search-in').focus();
+                                /* Delta re-renders the menu and can drop #lm-over-root; rebuild before opening. */
+                                if (!document.getElementById('lm-shade') || !document.getElementById('lm-main-win') || !document.getElementById('lm-search-in'))
+                                    injectHUD();
+                                const shade = document.getElementById('lm-shade');
+                                const winEl = document.getElementById('lm-main-win');
+                                const input = document.getElementById('lm-search-in');
+                                if (shade)
+                                    shade.style.display = 'block';
+                                if (winEl)
+                                    winEl.style.display = 'block';
+                                if (input)
+                                    input.focus();
                             }
                         });
                         // THE PLAY BUTTON TRIGGER
@@ -1547,9 +1560,17 @@
                 return false;
             }
         }
+        /* Rebuild the Legend search window if a Delta (Preact) re-render dropped #lm-over-root. Reuses the
+           cloud buttons' body observer/poll (below) rather than adding a second loop; injectHUD is a no-op
+           when the window already exists. */
+        function reinjectHudIfMissing() {
+            if (typeof win.injectHUD === 'function' && !document.getElementById('lm-over-root'))
+                win.injectHUD();
+        }
         const settingsObserver = new MutationObserver((mutations) => {
             for (const m of mutations) {
                 if (m.addedNodes && m.addedNodes.length > 0) {
+                    reinjectHudIfMissing();
                     injectSettingsButtons();
                     break;
                 }
@@ -1615,6 +1636,7 @@
         settingsObserver.observe(document.body, { childList: true, subtree: true });
         /* until the cloud buttons exist; the body observer above re-injects them when Delta re-renders the form */
         const settingsPoll = setInterval(() => {
+            reinjectHudIfMissing();
             injectSettingsButtons();
             if (document.getElementById("lm-cloud-upload-btn") && document.getElementById("lm-cloud-download-btn"))
                 clearInterval(settingsPoll);
