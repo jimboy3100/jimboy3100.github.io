@@ -106,7 +106,9 @@ function world(ownCells: TCell[], others: TCell[], food?: TCell[], o?: TOpts): T
         console: { log: (...a: unknown[]) => { logs.push(a.join(' ')); }, warn: () => { }, error: () => { } },
         performance: { now: () => clock.t },
         $, lmT: (k: string, a: unknown) => k + ' ' + JSON.stringify(a), _lmG1e: (s: unknown) => String(s),
-        application: { lastSentClanTag: opt.clanTag || '' }
+        application: { lastSentClanTag: opt.clanTag || '' },
+        /* the log of the real transport (sendPosition of ws-aim-auth.js, the manual-input checks) */
+        _tLog: (s: string) => { log.push(s); }
     };
     if (opt.maxPlayerCells !== undefined) ctx.getAgarGameplayCapabilities = () => ({ maxPlayerCells: opt.maxPlayerCells });
     ctx.window = ctx;
@@ -282,6 +284,51 @@ function perms<T>(a: T[]): T[][] {
     w.clock.t += 40;
     w.run('window.autoPlay = true;');
     check('AP-19 the same life, still on: the 2 s split cooldown holds', w.calc() === 'aim 200,30', w.log.join('; '));
+}
+
+// ── your own input first (the issue's user input priority, AP-B11): the real transport (sendPosition of
+// ws-aim-auth.js) with autoplay on; a crazy double split holds autoplay's aim, your held feed its actions
+{
+    const aimSrc = _lmReadSource('LMexpress/engine/core/world/ws-aim-auth.js');
+    const head = '        sendPosition(cell, target2, specialcommand, periodic) {';
+    const st = aimSrc.indexOf(head);
+    const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(aimSrc.slice(st + head.length));
+    const sendPos = mm ? aimSrc.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
+    if (!sendPos) check('sendPosition found in ws-aim-auth.js', false);
+    else {
+        /* autoplay on, the agar.io family's aim (opcode 16 through sendMessage), no rotation */
+        const real = (setup: string): TWorld => {
+            const w = world([own(0, 0, 200)], [cell(200, 30, 50, 'Prey')]);
+            w.run('var LM = legendmod; window.userBots = {}; window.autoPlay = true;\n' +
+                'Object.assign(legendmod, { ' + sendPos + ',\n' +
+                ' isSocketOpen() { return true; }, _lmConnIs() { return true; }, clientKey: 1, integrity: false, protocolKey: 0,\n' +
+                ' cursorX: 4000, cursorY: 1000, createView(n) { return new DataView(new ArrayBuffer(n)); },\n' +
+                ' sendMessage(v) { _tLog("aim " + v.getInt32(1, true) + "," + v.getInt32(5, true)); return true; } });\n' + setup);
+            return w;
+        };
+        let w = real('');
+        check('manual first: the real transport, nothing held: the aim and its split', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
+        w = real('window.lockPosition = true; window._lmLockBy = { to: legendmod };');
+        check('manual first: a crazy double split held for this player: no autoplay aim between its splits, no split after it', w.calc() === '', w.log.join('; '));
+        w = real('window.lockPosition = true; window._lmLockBy = { to: {} };');
+        check('manual first: a crazy double split held for another of your players: autoplay goes on', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
+        /* without autoplay: the hold and the cursor as before */
+        w = real('window.autoPlay = false; window.lockPosition = true; window._lmLockBy = { to: legendmod };');
+        w.log.length = 0;
+        w.run('legendmod.sendPosition()');
+        const held = w.log.join('; ');
+        w.run('window.lockPosition = false; window._lmLockBy = null; legendmod.sendPosition()');
+        check('manual first: autoplay off, the hold and then the cursor as before', held === '' && w.log.join('; ') === 'aim 4000,1000', held + ' | ' + w.log.join('; '));
+    }
+    let w = world([own(0, 0, 200)], [cell(200, 30, 50, 'Prey')]);
+    w.run('application.macroFeedActive = true;');
+    check('manual first: your held feed runs: the aim, no autoplay split', w.calc() === 'aim 200,30', w.log.join('; '));
+    w = world([own(0, 0, 300)], [cell(100, -300, 100, 'Mate')], [], { clanTag: 'T', mates: ['Mate'] });
+    w.run('application.feedIntervalPerm = 5;');
+    check('manual first: your permanent feed runs: no autoplay teammate eject on top of it', w.calc() === 'aim 100,-300', w.log.join('; '));
+    w.run('application.feedIntervalPerm = null;');
+    w.clock.t += 200;
+    check('manual first: the feed ended: autoplay feeds again', w.calc() === 'aim 100,-300; act 21', w.log.join('; '));
 }
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');

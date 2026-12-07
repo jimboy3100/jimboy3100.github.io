@@ -363,7 +363,8 @@ function _apThreat(c, cx, cy, cr, cm, dist, ownSize, bigMass) {
  * (as the role timing of world-init.js reads it), and _lmLastCursorX / Y must be this aim (a dance,
  * a straight line or a held aim sends another point). Only then, on the same connection and life,
  * the action: 17 split (cooldown splitMs) or 21 eject (the teammate feed cooldown of 100 ms). A
- * refused aim or action consumes no cooldown and nothing is queued or retried.
+ * refused aim or action consumes no cooldown and nothing is queued or retried; none while your own
+ * feed runs.
  * @param {LmApTarget} aim @param {0 | 17 | 21} action @param {number} splitMs */
 function _apCommit(aim, action, splitMs) {
     var LM = window.legendmod;
@@ -372,7 +373,10 @@ function _apCommit(aim, action, splitMs) {
         return;
     var at = LM._lmLastCursorAt, gen = LM._connectSeq, life = LM._lmLife;
     LM.sendPosition(undefined, aim);
-    if (!action)
+    /* your own input first (#129): while your held or permanent feed runs (application.macroFeedActive,
+     * feedIntervalPerm) autoplay adds no split or eject of its own; the aim goes on. A crazy double
+     * split holds the aim itself (sendPosition), so nothing follows it either. */
+    if (!action || application.macroFeedActive || application.feedIntervalPerm)
         return;
     var v = LM.vector && LM.vector[LM.vnr];
     var cx = v && v[0] ? LM.translateX(x) : x, cy = v && v[1] ? LM.translateY(y) : y;
