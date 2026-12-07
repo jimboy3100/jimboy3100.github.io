@@ -14,6 +14,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const testHelpers = require("./lib/test-helpers");
+const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 /* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */
@@ -666,6 +667,68 @@ const p1Lobby = (c) => {
     e.ctx.lmMbPlayers._lmP1Play.at = Date.now();
     const swLife = e.ctx.application.multiboxchange();
     check('    ... a new life since (spawned and died again): the Play of the old life holds nothing back', swLife === true && plays.n === 3, swLife + ' ' + plays.n);
+}
+/* #120: the owner's sequence with "Background auto-respawn" on (the Multibox preset): P1 dies while
+ * P2 lives, the focus is on P2 and P1's auto-respawn presses Play at its death (the real
+ * application.autoResp). That Play is on the way like the one of a user's choice: the switch key
+ * pressed before P1 spawns sends no second one (it stays on the living P2). An auto-respawn that
+ * pressed nothing (no enabled Play button) holds nothing back. */
+{
+    const ar = block(v4, '        autoResp() {');
+    for (const clicked of [true, false]) {
+        const e = env({ focus: 1, mainAlive: true, units: 1, slots: true });
+        const plays = p1Lobby(e.ctx);
+        e.ctx.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
+        if (ar)
+            vm.runInContext('Object.assign(application, {\n' + ar + ',\nsetAutoResp() { },\n_lmTriggerMenuPlay() { if (!' + clicked + ') return false; window.play(); return true; } });', e.ctx);
+        const app = e.ctx.application;
+        if (app.autoResp)
+            app.autoResp();
+        const afterAuto = plays.n;
+        const sw = e.ctx.application.multiboxchange();
+        if (clicked) {
+            check('#120 two players, P1 dead beside the living, focused P2: its auto-respawn Play (one), then the switch key before P1 spawns: no second Play, P2 keeps the focus', !!ar && afterAuto === 1 && sw === false && plays.n === 1 && e.ctx.multiboxPlayerEnabled === 1 && e.got.length === 0, afterAuto + ' ' + sw + ' ' + plays.n + ' ' + e.ctx.multiboxPlayerEnabled + ' ' + e.got.join());
+            e.ctx.lmMbPlayers._lmP1Play.at -= 15000;
+            const swLate = e.ctx.application.multiboxchange();
+            check('    ... 15 s later, still dead on the same socket: the key chooses P1 and presses Play once', swLate === true && plays.n === 2 && !e.ctx.multiboxPlayerEnabled, swLate + ' ' + plays.n);
+        }
+        else {
+            check('    ... an auto-respawn that pressed no Play: the switch key chooses P1 and presses Play once', afterAuto === 0 && sw === true && plays.n === 1 && !e.ctx.multiboxPlayerEnabled, afterAuto + ' ' + sw + ' ' + plays.n);
+        }
+    }
+}
+/* #120: the user's own Play from the menu (the real application.onPlay, run once per menu Play) for the
+ * dead P1 in focus ("Auto-switch focus after death" off), P2 alive: the switch key goes to the living P2,
+ * and the switch key again before P1 spawns presses no second Play (it stays on P2); 15 s later it may.
+ * Play pressed while P1 lives (back to the game from the menu) holds nothing back. */
+{
+    const op = block(v4, '        onPlay() {');
+    const load = (c) => {
+        if (op)
+            vm.runInContext('var _lmAddrHostIs = function () { return false; }, ogario = legendmod;\nObject.assign(application, {\n' + op + ',\nplay() { window.play(); } });', c);
+    };
+    const e = env({ focus: null, mainAlive: true, units: 1, slots: true });
+    const plays = p1Lobby(e.ctx);
+    e.ctx.defaultmapsettings = { mbSwitchAfterDeath: false };
+    load(e.ctx);
+    const app = e.ctx.application;
+    if (app.onPlay)
+        app.onPlay();
+    const afterPlay = plays.n;
+    const sw1 = e.ctx.application.multiboxchange(), f1 = e.ctx.multiboxPlayerEnabled;
+    const sw2 = e.ctx.application.multiboxchange();
+    check('#120 two players, the dead P1 in focus, P2 alive: Play from the menu (one), the switch key to P2, the switch key again before P1 spawns: no second Play, P2 keeps the focus', !!op && afterPlay === 1 && sw1 === true && f1 === 1 && sw2 === false && plays.n === 1 && e.ctx.multiboxPlayerEnabled === 1, afterPlay + ' ' + sw1 + ' ' + f1 + ' ' + sw2 + ' ' + plays.n + ' ' + e.ctx.multiboxPlayerEnabled);
+    if (e.ctx.lmMbPlayers._lmP1Play)
+        e.ctx.lmMbPlayers._lmP1Play.at -= 15000;
+    const swLate = e.ctx.application.multiboxchange();
+    check('    ... 15 s later, still dead on the same socket: the key chooses P1 and presses Play once', swLate === true && plays.n === 2 && !e.ctx.multiboxPlayerEnabled, swLate + ' ' + plays.n);
+    const a = env({ focus: null, mainAlive: true, units: 1, slots: true });
+    a.ctx.defaultmapsettings = {};
+    load(a.ctx);
+    const aApp = a.ctx.application;
+    if (aApp.onPlay)
+        aApp.onPlay();
+    check('    ... Play from the menu while P1 lives: no Play stamped', !!op && !a.ctx.lmMbPlayers._lmP1Play, JSON.stringify(a.ctx.lmMbPlayers._lmP1Play));
 }
 /* more players: the switch keys pass dead (and connecting) ones; with nobody else alive they spawn
  * only a player confirmed dead on a socket that takes a spawn (#118: none here, their sockets are not
@@ -1722,6 +1785,34 @@ const p1Lobby = (c) => {
             t.run(300);
             check('macro feed held on P1, switched to P2 and back before the next feed: it does not go on (a new press needed)', t.c.multiboxPlayerEnabled == null && t.sent.length === at && !t.app.macroFeedActive, 'focus ' + t.c.multiboxPlayerEnabled + ', after: ' + t.sent.slice(at).join());
         }
+        /* #120: the life or the socket the held feed started on ends while E stays held (a death and its
+         * respawn, a reconnect): the feed loop ends at its next tick without a feed, and the new life or
+         * socket gets none until E is pressed again; the keyup's stop then changes nothing */
+        for (const how of ['death and respawn', 'reconnect']) {
+            const t = make();
+            t.c._lmMacroFeedHeld = () => true;
+            t.app.macroFeed(true);
+            t.run(100);
+            const lm = t.c.legendmod;
+            if (how === 'death and respawn') {
+                lm.play = false;
+                t.run(50);
+                lm.play = true;
+                t.app._lmLifeStartAt = 2;
+                lm._lmLife = (+(lm._lmLife || 0)) + 1;
+            }
+            else {
+                lm.socket = {};
+            }
+            const at = t.sent.length;
+            t.run(300);
+            const quiet = t.sent.length === at && !t.app.macroFeedActive;
+            t.c._lmMacroFeedHeld = () => false;
+            t.app.macroFeed(false);
+            t.app.macroFeed(true);
+            t.run(300);
+            check('#120 macro feed held on P1 (E down), ' + how + ' while held: no feed to the new ' + (how === 'reconnect' ? 'socket' : 'life') + ', the loop ended; E pressed again feeds it', quiet && t.n('P1', at) >= 5 && t.n('P2', at) === 0, 'quiet ' + quiet + ', after: ' + t.sent.slice(at).join());
+        }
         {
             /* the phone's held Feed (LMmobile.js feedStart / feedStop: _lmMobileFeedHeld; while held its feedLost
              * listens to the lifeInputEnd hook and stops it on lost) */
@@ -2112,6 +2203,69 @@ const p1Lobby = (c) => {
         check('promotion default 2 / Add Player / pending picker / reload' + tag, prom2 === '[4,0,1]' && !!u3 && u3.slotId === 3 && c2.lmMbProfileIdx(u3) === 1 && JSON.stringify(a2.mbSlots) === '[4,0,1]' &&
             askPick === '[[0,1,5],0,0,3]' && JSON.stringify(al.mbSlots) === JSON.stringify(app.mbSlots), JSON.stringify({ prom2, a2Slots: a2.mbSlots, askPick, loaded: al.mbSlots, expected: app.mbSlots }));
     }
+}
+/* #120: the release of held keys and mouse buttons, with the real input-handlers.js (document.onkeydown /
+ * onkeyup, window.onmousedown / onmouseup and the listeners _lmInitInputHandlers adds) and stand-in
+ * commands: a held command gets one keyUp whatever ends it (focus lost, the tab hidden, Cmd let go, a
+ * keyup or mouseup kept from the document, a rebind while held), the late real release runs none
+ * again, and the switch key neither releases a held feed nor switches again on its auto-repeat. */
+{
+    const ihSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
+    const ih = () => {
+        const on = {}, log = [], later = [];
+        const add = (p) => (t, f) => { (on[p + t] = on[p + t] || []).push(f); };
+        const names = { 69: 'E', 9: 'TAB', 16: 'SHIFT', 91: 'META' };
+        const cmd = (n, hold) => ({ keyDown() { log.push(n + ':down'); }, keyUp: hold ? () => { log.push(n + ':up'); } : null });
+        const c = {
+            console, Object, Number, String, Math, isFinite, parseFloat, log,
+            setTimeout: (f) => { later.push(f); return later.length; },
+            document: { hidden: false, addEventListener: add('doc:'), activeElement: null, getElementById: () => null },
+            addEventListener: add('win:'), location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
+            keyBlind: {}, hotkeys: { E: 'hk-macroFeed', TAB: 'hk-multiboxswap', 'MOUSE 4': 'hk-macroFeed' },
+            hotkeysCommand: { 'hk-macroFeed': cmd('feed', true), 'hk-multiboxswap': cmd('tab', false), 'hk-other': cmd('other', true) },
+            hotkeysSetup: {
+                inputClassName: 'custom-key-in',
+                getPressedKey: (e) => { const n = names[e.keyCode || 0] || ''; return !n || (e.metaKey && n !== 'META') ? '' : (e.shiftKey && n !== 'SHIFT' ? 'SHIFT+' : '') + n; },
+                mouseKey: (w) => (w === 4 ? 'MOUSE 4' : '')
+            },
+            legendmod: { play: true }, application: { protocolMode: true, showMenu() { } }, drawRender: { resizeCanvas() { } },
+            $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
+        };
+        c.window = c;
+        vm.createContext(c);
+        vm.runInContext(ihSrc, c);
+        c._lmInitInputHandlers();
+        const tgt = { tagName: 'CANVAS', className: '' };
+        const ev = (o) => Object.assign({ target: tgt, preventDefault() { } }, o);
+        return {
+            c, log,
+            down: (k, o) => c.document.onkeydown(ev(Object.assign({ keyCode: k }, o))),
+            up: (k, o) => c.document.onkeyup(ev(Object.assign({ keyCode: k }, o))),
+            fire: (name, e) => (on[name] || []).forEach((f) => f(e || {})),
+            flush: () => { while (later.length)
+                later.shift()(); },
+            held: () => Object.keys(c.keyBlind).filter((k) => c.keyBlind[k]).join()
+        };
+    };
+    const cases = [
+        ['E held, the window loses focus (Alt+Tab): one feed up; the late keyup none', (h) => { h.down(69); h.fire('win:blur'); h.up(69); }, 'feed:down,feed:up'],
+        ['E held, the tab hidden: one feed up; the late keyup none', (h) => { h.down(69); h.c.document.hidden = true; h.fire('doc:visibilitychange'); h.up(69); }, 'feed:down,feed:up'],
+        ['E held, Cmd pressed and let go (macOS sends no E keyup): released at the Cmd keyup', (h) => { h.down(69); h.down(91, { metaKey: true }); h.up(91, { key: 'Meta' }); h.up(69); }, 'feed:down,feed:up'],
+        ['E held and rebound meanwhile: its keyup ends the feed, not the new command', (h) => { h.down(69); h.c.hotkeys.E = 'hk-other'; h.up(69); }, 'feed:down,feed:up'],
+        ['E held, Shift pressed, E let go with Shift down: the feed ends once', (h) => { h.down(69); h.down(16, { shiftKey: true }); h.up(69, { shiftKey: true }); h.up(16); }, 'feed:down,feed:up'],
+        ['E held, its keyup kept from the document (a dialog): the capture listener releases it once', (h) => { h.down(69); h.fire('win:keyup', { keyCode: 69 }); h.flush(); h.up(69); }, 'feed:down,feed:up'],
+        ['E held, the switch key pressed and auto-repeating: one switch, the feed stays held until E goes', (h) => { h.down(69); h.down(9); h.down(9, { repeat: true }); h.up(9); h.log.push(h.held()); h.up(69); }, 'feed:down,tab:down,E,feed:up'],
+        ['mouse 4 on macro feed held, focus lost: one feed up; the late mouseup none', (h) => { h.c.onmousedown({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.fire('win:blur'); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }, 'feed:down,feed:up'],
+        ['mouse 4 on macro feed held, its mouseup kept from the window: the capture listener releases it once', (h) => { h.c.onmousedown({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.fire('win:mouseup', { which: 4 }); h.flush(); h.fire('win:blur'); }, 'feed:down,feed:up']
+    ];
+    const bad = [];
+    for (const [name, run, want] of cases) {
+        const h = ih();
+        run(h);
+        if (h.log.join() !== want || h.held())
+            bad.push(name + ' [' + h.log.join() + ' held ' + h.held() + ']');
+    }
+    check('#120 held keys and mouse buttons (real input-handlers.js): ' + cases.length + ' release paths each end the held command once, nothing left held', bad.length === 0, bad.join('; '));
 }
 {
     const e = LCW.end();
