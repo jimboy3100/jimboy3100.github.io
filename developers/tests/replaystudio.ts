@@ -126,6 +126,7 @@ interface RsApi {
     acceptJoin(k: string, t: unknown): boolean;
     committedPosition(lm: unknown): number | null;
     close(): void;
+    dispose(reason: string): void;
     command(cmd: string, arg?: unknown): void;
     run(cmd: string, arg?: unknown): void;
     drive: {
@@ -592,6 +593,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         ref: (pos: number) => string;
         start: (key: string, pos: number, autoplay: boolean) => void;
         st: () => RsDriveState;
+        /* 115 P16 L3: the timers pending on the fake clock; the sizes of LMEvents' listener lists (JSON) */
+        pending: () => number;
+        lmListeners: () => string;
         /* the app's replay join in this stand-in (app-server-session.js): Replay Studio's offer, the request of the 500 ms timer */
         offer: { token: string; ticket: unknown } | null;
         joinReq: { ticket: unknown; live: boolean } | null;
@@ -797,6 +801,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 clock = Math.max(clock, end);
             },
             now: () => clock,
+            pending: () => timers.length,
+            lmListeners: () => {
+                const lists = (g as unknown as { _lmEvLists?: Record<string, unknown[]> })._lmEvLists || {};
+                return JSON.stringify(Object.keys(lists).sort().map((k) => k + ':' + lists[k].length));
+            },
             ref: (pos) => { const w = cloneWorld(env.base!); const list = g.RecordedProtocol![env.key!]; for (let i = 0; i < pos; i++) applyPk(w, list[i], null); return sig(w); },
             start: (key, pos, autoplay) => {
                 env.key = key;
@@ -817,7 +826,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         vm.createContext(g);
         /* the game mode's writer a rebuild puts the carried mode back through (world-state.js, EV-10a) */
         vm.runInContext(sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), g);
-        vm.runInContext(coreSrc.eviction + '\n' + coreSrc.tbv + '\n' + coreSrc.events + '\n' + coreSrc.reset + '\nwindow.lmReplayResetWorld = lmReplayResetWorld;\n' + coreSrc.ev + '\nwindow._lmEvReplay = _lmEvReplay;\n' + coreSrc.types + '\n' + coreSrc.play + '\nwindow.playReplayLM = playReplayLM;\n/* the replay bar (replay-runtime.js) is not loaded here: its on-demand tick start is a no-op */ function lmReplayBarTick() { } lmReplayBarTick.run = function () { };', g);
+        /* (LMEvents' private listener lists, read by lmListeners) */
+        vm.runInContext(coreSrc.eviction + '\n' + coreSrc.tbv + '\n' + coreSrc.events!.replace('function _has(name) {', 'window._lmEvLists = L; function _has(name) {') + '\n' + coreSrc.reset + '\nwindow.lmReplayResetWorld = lmReplayResetWorld;\n' + coreSrc.ev + '\nwindow._lmEvReplay = _lmEvReplay;\n' + coreSrc.types + '\n' + coreSrc.play + '\nwindow.playReplayLM = playReplayLM;\n/* the replay bar (replay-runtime.js) is not loaded here: its on-demand tick start is a no-op */ function lmReplayBarTick() { } lmReplayBarTick.run = function () { };', g);
         Object.assign(l, vm.runInContext('({' + (coreSrc.wreset || '').replace(/,\s*$/, '') + '})', g));
         if (mevSrc && rcSrc) {
             g.LM = l;
@@ -1532,6 +1542,79 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check('paused replay -> live: session ended, skins and pause flag back, replayStop left (' + e.log.join(' ') + ')', !s.driving && !s.playing && e.g._lmReplayPaused === false && e.g.application.customSkinsMap.bob === 'https://own.example/bob.png' && e.g._lmEvReplayOn === false && e.log.join() === 'replayStart,replayStop:left');
             e.l.play = true; e.advance(300); e.frame();
             check('paused replay -> live: the live game is live again', /massUpdate:live$/.test(e.ctxLog[e.ctxLog.length - 1]));
+        }
+        /* 115 P16 L3: 20 Replay entry / seek / exit cycles on one page: a recording added, played or
+         * opened at a position, seeked forward and back, paused, speed 4, then left for a live server
+         * (every second cycle the Studio is disposed first, as lmReplayLeave does). After each cycle
+         * and a second on the clock: no timer pending, LMEvents' lists as before, no session driving,
+         * not a replay, one replayStart and one replayStop per cycle */
+        {
+            const e = driverEnv();
+            const base = e.pending() + ' ' + e.lmListeners(), bad: string[] = [];
+            const count = (re: RegExp): number => e.log.filter((x) => re.test(x)).length;
+            for (let i = 0; i < 20; i++) {
+                try {
+                    e.start(e.add('wss://p16.example/' + i, small), 2, i % 2 === 0);
+                    e.RS.drive.seek(9, true); e.advance(100);
+                    e.RS.drive.seek(3, false); e.advance(100);
+                    e.RS.drive.pause(); e.RS.drive.speed(4); e.advance(100);
+                    if (i % 2) e.RS.dispose('left');
+                    e.connect('wss://live.example:443');
+                    /* in the live server's menu, not playing (a playing one makes the next Play ask first) */
+                    e.l.play = false;
+                    e.advance(1000);
+                } catch (err) { bad.push(i + ' threw ' + String(err)); }
+                const at = e.pending() + ' ' + e.lmListeners();
+                if (at !== base || e.st().driving || e.g._lmEvReplayOn !== false || count(/^replayStart/) !== i + 1 || count(/^replayStop:left$/) !== i + 1 || e.log.length !== 2 * (i + 1))
+                    bad.push(i + ': ' + at + ' ' + e.st().driving + ' ' + e.g._lmEvReplayOn + ' ' + e.log.slice(-3).join());
+            }
+            check('115 P16 L3: 20 Replay entry / seek / pause / speed / exit cycles: timers and LMEvents lists at base (' + base + '), not driving, not a replay, start / stop paired' + (bad.length ? ' (' + bad.slice(0, 3).join(' | ') + ')' : ''), !bad.length);
+        }
+        /* 115 P16 L4: live -> Replay -> Practice -> live, 10 cycles on one page (practice-sim.js and
+         * practice.js loaded into it, a document the Practice bar is built in, intervals kept in a
+         * set). Practice's first start leaves the Replay once (P15 lmReplayLeave: replayStop 'left'),
+         * Back to game, then a live join. After each cycle: no interval, timer or Practice session,
+         * LMEvents' lists as before, one replayStart and one replayStop per cycle */
+        {
+            const e = driverEnv();
+            const g = e.g as unknown as Record<string, unknown>;
+            const live = new Set<number>();
+            let iid = 0;
+            g.setInterval = (): number => { live.add(++iid); return iid; };
+            g.clearInterval = (id: number): void => { live.delete(id); };
+            const el = (): Record<string, unknown> => ({ style: { setProperty() { }, getPropertyValue: () => '' }, classList: { add() { }, remove() { }, toggle() { }, contains: () => false }, dataset: {}, attrs: {},
+                appendChild<T>(c: T): T { return c; }, removeChild() { }, addEventListener() { }, removeEventListener() { }, setAttribute() { }, getAttribute: () => null,
+                querySelector: () => null, querySelectorAll: () => [], insertBefore() { }, focus() { }, offsetWidth: 0, parentNode: null });
+            g.document = Object.assign({}, g.document, { createElement: el, createTextNode: el, head: el(), body: el(), documentElement: el(), activeElement: null, querySelector: () => null, getElementById: () => null, addEventListener() { }, removeEventListener() { } });
+            Object.assign(g, { addEventListener() { }, removeEventListener() { }, getComputedStyle: () => ({ getPropertyValue: () => '' }) });
+            i18n(g as unknown as Parameters<typeof i18n>[0]);
+            vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + 'practice-sim.js')), g);
+            vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js')), g);
+            const LP = g.LMPractice as { start(c: object, o?: { confirm?: boolean }): boolean; stop(rejoin?: boolean): void; state(): { on: boolean } };
+            const lm = e.l as unknown as Record<string, unknown>;
+            Object.assign(lm, { closeConnection() { }, flushCellsData() { }, _lmConnTo(s: string) { lm._lmConnState = s; } });
+            const base = e.pending() + ' ' + e.lmListeners() + ' ' + live.size, bad: string[] = [];
+            const count = (re: RegExp): number => e.log.filter((x) => re.test(x)).length;
+            let inUse = -1;
+            for (let i = 0; i < 10; i++) {
+                let started = false;
+                try {
+                    e.start(e.add('wss://p16x.example/' + i, small), 0, true);
+                    e.advance(200);
+                    started = LP.start({}, { confirm: true });
+                    if (i === 0) inUse = live.size;
+                    e.advance(100);
+                    LP.stop(true);
+                    e.connect('wss://live.example:443');
+                    e.advance(1000);
+                } catch (err) { bad.push(i + ' threw ' + String(err)); }
+                const at = e.pending() + ' ' + e.lmListeners() + ' ' + live.size;
+                if (!started || at !== base || LP.state().on || e.st().driving || e.g._lmEvReplayOn !== false || e.l.ws !== 'wss://live.example:443' ||
+                    count(/^replayStart/) !== i + 1 || count(/^replayStop:left$/) !== i + 1 || e.log.length !== 2 * (i + 1))
+                    bad.push(i + ': ' + started + ' ' + at + ' ' + LP.state().on + ' ' + e.st().driving + ' ' + e.g._lmEvReplayOn + ' ' + e.log.slice(-3).join());
+            }
+            check('115 P16 L4: 10 live -> Replay -> Practice -> live cycles: Practice took ' + inUse + ' intervals and gave them back; timers, LMEvents lists and Practice session at base (' + base + '), one replayStart and one replayStop per cycle' + (bad.length ? ' (' + bad.slice(0, 3).join(' | ') + ')' : ''),
+                !bad.length && inUse === 2);
         }
         {
             /* #46: replayfunctions uses authoritative application.ws/application.serverToken and strips room tickets, never DOM #server-token */
