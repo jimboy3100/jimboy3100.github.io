@@ -39,6 +39,13 @@ function blockOf(src, from) {
     return null;
 }
 /* a top-level function of the source by name ('' when the version has none) */
+/* a top-level function up to its closing brace at the line start (blockOf reads no regular
+ * expression literals: lmFontFamilyName's has quotes in it); '' when absent */
+function topFnOf(src, name) {
+    const a = src.indexOf('\nfunction ' + name + '(');
+    const b = a < 0 ? -1 : src.indexOf('\n}', a + 1);
+    return b < 0 ? '' : src.slice(a + 1, b + 2) + '\n';
+}
 function fnOf(src, name) {
     return src.includes('\nfunction ' + name + '(') ? (blockOf(src, '\nfunction ' + name + '(') || '').slice(1) + '\n' : '';
 }
@@ -78,6 +85,8 @@ function sources(text) {
         skins.slice(1) + '\n' + lmc.slice(1) + '\nvar _lmColorIntCache = new Map(), _lmColorCtx = null;\n' +
         /* the own colour and "Player 1 & 2" glow rules (absent in older versions) */
         ['lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', '_lmMbOwnLive', 'lmMbUnitValid', 'lmLabelFamily'].map((n) => fnOf(src, n)).join('') +
+        /* the font revision's family helpers lmLabelFamily calls, with their Set (absent in older versions) */
+        (src.includes('\nfunction lmFontFamiliesUse(') ? 'var _lmFontSeen;\n' + ['lmFontFamilyName', 'lmFontFamiliesUse', 'lmFontUse'].map((n) => topFnOf(src, n)).join('') : '') +
         /* the world skin key, Dying Light off: the cell's own key, no virus picture (absent in older versions) */
         (src.includes('\nfunction lmWorldSkinKey(') ? fnOf(src, 'lmWorldSkinKey') + 'var _lmDl = false, _lmDlVirus = null;\n' : '') +
         /* the multibox ring of the cell you control (unit 1 while multiboxPlayerEnabled is set) */
