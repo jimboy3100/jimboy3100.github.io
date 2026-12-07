@@ -29,6 +29,9 @@ interface Window {
      * and the FontFaceSet whose loadingdone listener counts it (added once per page) */
     _lmFontRev?: number;
     _lmFontWatch?: FontFaceSet;
+    /* runtime-globals.js: the families (lower case, unquoted) of the canvas text the revision
+     * matters for; only a load with a face of one of them counts */
+    _lmFontFams?: Set<string>;
     /* the PixiJS renderer object: engine/core/boot/lib-guard.js creates it, the render files merge
      * their parts into it; legendmod2 is the old name scripts read, the same object */
     drawRender: DrawRender;

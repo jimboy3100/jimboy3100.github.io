@@ -289,6 +289,8 @@
                 /* premultiplied texels (as Canvas2D keeps them): the edges filtered towards
                  * transparent, not towards black (the straight texels of the cell labels) */
                 var fill = stroke ? 'rgba(0,0,0,0)' : style, sc = stroke ? style : null, sw = stroke ? (+this.lineWidth || 1) * k / ratio : 0;
+                /* its family counts for the font revision (runtime-globals.js) */
+                lmFontUse(this.font);
                 var key = (window._lmFontRev ? window._lmFontRev + '\u0000' : '') + '\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw;
                 var e: LmTextEntry | null = null, bt: { cv: HTMLCanvasElement; w: number; h: number } | null = null;
                 if (!big) {
