@@ -57,6 +57,8 @@ interface JellyCell {
     targetSize?: number;
     _jellyFrameId?: number;
     _lmLq?: LiquidSlotView | null;
+    spectator?: number;
+    _lmGen?: number;
     updateNumPoints(): void;
     isInView?(): boolean;
     movePoints(): void;
@@ -108,7 +110,7 @@ interface JellyLm {
     hideSmallBots: boolean;
     prepareJellyCells(cells: JellyCell[], scratch: JellyCell[]): JellyCell[];
     updateQuadtree(cells: JellyCell[]): void;
-    _lmLqRt?: { slots: LiquidSlotView[]; live: LiquidSlotView[] } | null;
+    _lmLqRt?: { slots: LiquidSlotView[]; live: LiquidSlotView[]; free: LiquidSlotView[] } | null;
     _lmLqK: { membraneLimit: number; splitAmp: number; splitLife: number; feedAmp: number; feedLife: number; reactMinDiameter: number };
     prepareLiquidCells(cells: JellyCell[], out: JellyCell[], now: number, pad: number): JellyCell[];
     clearLiquid(cells: JellyCell[]): void;
@@ -236,6 +238,10 @@ function loadJelly(opts: { src?: string | null; qt?: string | null; physicsSeed?
         /* the replay clock (replay-runtime.js) the Liquid checks set through window._tReplay */
         'function lmIsReplayConn() { return !!window._tReplay; }\n' +
         'function lmReplayClockMs() { return window._tReplay ? window._tReplay.ms : null; }\n' +
+        /* the frame's source proof (mb-feed-match.js, mb-twins.js): window._tNoFeed names a source
+         * that does not contribute, window._tOldGen a socket generation that is not current */
+        'function _lmMbFeeds(c) { return !(window._tNoFeed && c.spectator === window._tNoFeed); }\n' +
+        'function _lmMbGenCurrent(c) { return !(window._tOldGen && c._lmGen === window._tOldGen); }\n' +
         pqtSrc + '\n' + qtSrc + '\n' +
         'var LM = ({ quadtree: null,\n' + lmBody + '});\n' +
         'LM.cells = []; LM.viewX = 0; LM.viewY = 0; LM.camMinX = 0; LM.camMinY = 0; LM.camMaxX = 0; LM.camMaxY = 0; LM.hideSmallBots = false;\n' +
@@ -707,6 +713,55 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
     LM.clearLiquid(LM.cells);
     replayChecks();
     LM.clearLiquid(LM.cells);
+    slotChecks();
+    LM.clearLiquid(LM.cells);
+
+    /* #126 A24 slot rules: only a current observation of its source holds a slot (a source that
+     * does not contribute or an older socket generation: drawn round, no slot); with every slot
+     * taken, a new cell clearly larger than the smallest one holding a slot takes it (bounded,
+     * with a margin: one only a little larger does not) */
+    function slotChecks(): void {
+        const near = makeScene(J, 60, 0, 99);
+        t = 1000;
+        for (let f = 0; f < 3; f++) frame();
+        const held = near.filter((c) => !c.isFood && !!c._lmLq);
+        const a = held[0], b = held[1];
+        let feedOut = false, genOut = false, back = false;
+        if (a && b) {
+            a.spectator = 3; win._tNoFeed = 3;
+            b._lmGen = 77; win._tOldGen = 77;
+            frame();
+            feedOut = !a._lmLq && out.indexOf(a) >= 0;
+            genOut = !b._lmLq && out.indexOf(b) >= 0;
+            win._tNoFeed = undefined; win._tOldGen = undefined;
+            frame();
+            back = !!a._lmLq && !!b._lmLq;
+            delete a.spectator; delete b._lmGen;
+        }
+        check('liquid: a cell of a source that does not contribute or of an older socket holds no slot (drawn round), and one again when current',
+            feedOut && genOut && back);
+        LM.clearLiquid(LM.cells);
+        const cells = makeScene(J, 900, 0, 4321);
+        t = 1000;
+        for (let f = 0; f < 3; f++) frame();
+        const rt = LM._lmLqRt;
+        const full = !!rt && rt.slots.length === 256 && rt.free.length === 0;
+        let min = Infinity;
+        for (const x of rt ? rt.live : []) if (x.cell && x.cell.size < min) min = x.cell.size;
+        const add = (size: number, x: number): JellyCell => {
+            const c = new J.Cell();
+            c.id = 1e6 + cells.length; c.x = x; c.y = 0; c.size = size; c.isVirus = false; c.isFood = false;
+            c.removed = false; c.invisible = false; c.points = []; c.pointsVel = []; c.maxPointRad = 0; c.vx = 0; c.vy = 0;
+            cells.push(c);
+            return c;
+        };
+        const big = add(min * 1.6, 0), little = add(min * 1.1, 50);
+        frame();
+        const swapped = !!big._lmLq && !little._lmLq && out.indexOf(little) >= 0;
+        for (let f = 0; f < 5; f++) frame();
+        check('liquid: with every slot taken, a new cell clearly larger than the smallest holding one takes its slot; one only a little larger does not',
+            full && swapped && !!big._lmLq && !!rt && rt.slots.length === 256);
+    }
 
     /* #126 A25: a replay runs on the recording's clock (lmReplayClockMs), never the frame time: the
      * accepted target positions on that clock move the material; a recording clock that stands

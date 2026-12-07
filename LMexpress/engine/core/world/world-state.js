@@ -536,8 +536,10 @@
          * clip and the labels draw it as they draw a jelly perimeter. Nothing of Jelly
          * runs: no movePoints, point grid, random wave or copied donor shapes.
          *
-         * Up to 256 drawn cells at least 20 px across on the screen hold a slot (own cells
-         * first, then the cells that held one last frame, then the largest): a damped
+         * Up to 256 drawn cells at least 20 px across on the screen, each a current observation
+         * of its source (liquidProven), hold a slot (own cells first, then the cells that held
+         * one last frame, then the largest; a new cell 1.25 times the radius of the smallest
+         * other one holding a slot takes it, at most 8 a frame): a damped
          * oscillator of one internal displacement q, a second harmonic, pressure, spin
          * and four impulses, stepped at a fixed 1/60 s (at most 3 steps a frame; a frame
          * over 100 ms is dropped; the contour is interpolated between two steps). Its
@@ -583,6 +585,11 @@
             maxSlots: 256,
             pairCap: 4096,
             minDiameter: 20,
+            /* the admission swap (#126 A24): with every slot taken, a new cell at least swapRatio
+             * times the radius of the smallest other cell holding one takes its slot, at most
+             * swapCap a frame (own cells take one from any other cell, as before) */
+            swapRatio: 1.25,
+            swapCap: 8,
             /* An own split and an own feed (owner: "very slight", a professional game): a short
              * membrane bulge only, no interior push, spin or pressure, so the cell's place, size
              * (the contour keeps pi R^2), mass text and skin read as before. 0.06 and 0.04 are 6 %
@@ -669,6 +676,17 @@
             s.xf = typeof _lmMbXfEp !== 'undefined' ? (_lmMbXfEp[s.src] || 0) : 0;
             s.xv = typeof _lmMbXfEpV !== 'undefined' ? _lmMbXfEpV : 0;
         },
+        /* Is the cell a current observation of its source (#126 A24)? The frame's hide step says
+         * its source contributes (_lmMbFeeds: verified, not stale or stalled, a whole world update on
+         * its socket; not a draw-only or unverified unit, nor a passive tile's cell of an older
+         * socket; the main connection always) and it is of its source's current socket generation
+         * (_lmMbGenCurrent). Only such a cell holds a slot (samples, eats, the contact sweep); any
+         * other is drawn round. */
+        /** @param {LmCell} cell @returns {boolean} */
+        liquidProven: function (cell) {
+            return (typeof _lmMbFeeds !== 'function' || _lmMbFeeds(cell)) &&
+                (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(cell, this));
+        },
         /* own cells first, then the larger (the admission order when slots run short) */
         /** @param {LmCell} a @param {LmCell} b @returns {number} */
         liquidRank: function (a, b) {
@@ -699,11 +717,11 @@
             s.cell = null;
             rt.free.push(s);
         },
-        /* An own cell finds every slot taken: the smallest other cell of this frame gives its
-         * slot up (it is drawn round). Returns the freed slot or null. */
-        /** @param {LmLiquidRuntime} rt @returns {LmLiquidSlot | null} */
-        liquidEvict: function (rt) {
-            var live = rt.live, at = -1, min = Infinity;
+        /* A cell finds every slot taken: the smallest other cell of this frame (smaller than below,
+         * when given) gives its slot up (it is drawn round). Returns the freed slot or null. */
+        /** @param {LmLiquidRuntime} rt @param {number} [below] @returns {LmLiquidSlot | null} */
+        liquidEvict: function (rt, below) {
+            var live = rt.live, at = -1, min = below === undefined ? Infinity : below;
             for (var i = 0; i < live.length; i++) {
                 var c = live[i].cell;
                 if (c && !c.isPlayerCell && c.size < min) {
@@ -1380,7 +1398,7 @@
                     continue;
                 s = cell._lmLq;
                 /* ejected mass has no material (LP-R2): drawn round, it takes no slot from a body */
-                var big = detail && !cell.isEjected && 2 * cell.size * scale >= K.minDiameter;
+                var big = detail && !cell.isEjected && 2 * cell.size * scale >= K.minDiameter && this.liquidProven(cell);
                 if (s && s.cell === cell) {
                     if (big)
                         s.seen = frame;
@@ -1408,11 +1426,17 @@
             if (cand.length) {
                 if (cand.length > rt.free.length + K.maxSlots - rt.slots.length)
                     cand.sort(this.liquidRank);
+                var swaps = 0;
                 for (i = 0; i < cand.length; i++) {
                     cell = cand[i];
                     s = rt.free.pop() || (rt.slots.length < K.maxSlots ? this.liquidSlotNew(rt) : null);
-                    if (!s && cell.isPlayerCell)
-                        s = this.liquidEvict(rt);
+                    if (!s) {
+                        if (cell.isPlayerCell)
+                            s = this.liquidEvict(rt);
+                        /* the candidates are sorted: once none is clearly larger, the rest are not */
+                        else if (swaps < K.swapCap && (s = this.liquidEvict(rt, cell.size / K.swapRatio)))
+                            swaps++;
+                    }
                     if (!s)
                         break;
                     this.liquidAdmit(rt, s, cell);

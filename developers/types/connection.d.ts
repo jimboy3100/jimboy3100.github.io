@@ -402,7 +402,7 @@ interface LmLiquidConstants {
     omega: number; zeta: number; accelerationGain: number; maxOffset: number; maxInternalSpeed: number;
     maxSpin: number; spinResponse: number; spinDecay: number; pressureDecay: number; maxPressure: number;
     membraneLimit: number; membraneTau: number; contactTau: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
-    maxSlots: number; pairCap: number; minDiameter: number;
+    maxSlots: number; pairCap: number; minDiameter: number; swapRatio: number; swapCap: number;
     splitAmp: number; splitLife: number; feedAmp: number; feedLife: number; reactMinDiameter: number; feedCap: number;
 }
 /* one impulse of a slot: direction (x, y) in cell radii, strength -1..1, age and life in seconds */
@@ -800,7 +800,8 @@ interface LmConnection {
     liquidRank(a: LmCell, b: LmCell): number;
     liquidAdmit(rt: LmLiquidRuntime, s: LmLiquidSlot, cell: LmCell): void;
     liquidRelease(rt: LmLiquidRuntime, s: LmLiquidSlot): void;
-    liquidEvict(rt: LmLiquidRuntime): LmLiquidSlot | null;
+    liquidEvict(rt: LmLiquidRuntime, below?: number): LmLiquidSlot | null;
+    liquidProven(cell: LmCell): boolean;
     liquidObserve(s: LmLiquidSlot, cell: LmCell): void;
     liquidTrack(s: LmLiquidSlot, cell: LmCell, at: number): void;
     liquidSample(s: LmLiquidSlot, cell: LmCell, at: number, wx: number, wy: number): void;
