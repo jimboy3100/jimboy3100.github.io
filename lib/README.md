@@ -22,7 +22,7 @@ Licence notices that the minified files lack are next to them as `LMexpress/vend
 | perfect-scrollbar | `LMexpress/vendor/perfect-scrollbar.jquery.min.js`, `LMexpress/vendor/perfect-scrollbar.min.css` | 0.6.12 | play.html, LMexpress/LMexpress.html, library guard |
 | rangeslider.js | `LMexpress/vendor/rangeslider.min.js`, `LMexpress/vendor/rangeslider.css` | 2.2.1 | play.html, LMexpress/LMexpress.html, library guard |
 | Switchery | `LMexpress/vendor/switchery.min.js`, `LMexpress/vendor/switchery.min.css` (notice: `LMexpress/vendor/switchery.LICENSE.txt`) | 0.8.1 | play.html, LMexpress/LMexpress.html, library guard |
-| toastr | `LMexpress/vendor/toastr.min.js`, `LMexpress/vendor/toastr.min.css` (notice: `LMexpress/vendor/toastr.LICENSE.txt`) | 2.1.2 | play.html, LMexpress/LMexpress.html, library guard |
+| toastr | `LMexpress/vendor/toastr.min.js`, `LMexpress/vendor/toastr.min.css` (notice: `LMexpress/vendor/toastr.LICENSE.txt`) | 2.1.4 | play.html, LMexpress/LMexpress.html, library guard |
 | protobuf.js | `LMexpress/vendor/protobuf.min.js` (notice: `LMexpress/vendor/protobuf.LICENSE.txt`) | 7.6.5 | play.html, LMexpress/LMexpress.html |
 | GSAP TweenMax | `LMexpress/vendor/TweenMax.min.js` | 1.20.2 | LMexpress/LMexpress.html (legacy page only; no Legend Mod code calls it since the HUD tilt uses the Web Animations API) |
 | context-menu | `LMexpress/vendor/context-menu.min.js`, `LMexpress/vendor/context-menu.min.css` (notice: `LMexpress/vendor/context-menu.LICENSE.txt`) | unversioned: a plain ES `class ContextMenu` (no jQuery) from a 2019 CodePen | play.html, LMexpress/LMexpress.html (the chat context menu of core/ui/gui-context-chat.ts) |

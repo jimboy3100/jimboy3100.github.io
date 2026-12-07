@@ -94,10 +94,10 @@
     {
       "path": "LMexpress/vendor/toastr.min.js",
       "name": "toastr",
-      "version": "2.1.2",
-      "upstream": "npm:toastr@2.1.2/build/toastr.min.js",
+      "version": "2.1.4",
+      "upstream": "npm:toastr@2.1.4/build/toastr.min.js",
       "match": "final-newline",
-      "sha256": "06143bff7e781943320c874b864169b091cbbe81e34a0af34a02df933cfafe61",
+      "sha256": "1e0c2ad4e069276efa1d43fd1f7549912bfd64219119037e26574f27ca4d7143",
       "license": "MIT",
       "notice": "LMexpress/vendor/toastr.LICENSE.txt",
       "consumers": [
@@ -109,11 +109,10 @@
     {
       "path": "LMexpress/vendor/toastr.min.css",
       "name": "toastr",
-      "version": "2.1.2",
-      "upstream": "npm:toastr@2.1.2/build/toastr.min.css",
-      "match": "modified",
-      "changes": "9 bytes inside the base64 icon images differ from the published file (2017 copy), plus a final newline.",
-      "sha256": "88005aab867858ac35eb34378606aa4a674fcdb6aba71acd97fda4f3efbb856e",
+      "version": "2.1.4",
+      "upstream": "npm:toastr@2.1.4/build/toastr.min.css",
+      "match": "final-newline",
+      "sha256": "22a2bfe2ec2620a63a9209a56bada2c25084a9d888baa4d7ac98d99f95bacd23",
       "license": "MIT",
       "notice": "LMexpress/vendor/toastr.LICENSE.txt",
       "consumers": [
@@ -124,11 +123,10 @@
     {
       "path": "LMexpress/vendor/toastr.js.map",
       "name": "toastr source map",
-      "version": "2.1.2",
-      "upstream": "npm:toastr@2.1.2/build/toastr.js.map",
-      "match": "unverified",
-      "changes": "Not byte-identical to any published toastr.js.map (2.1.2: 23830 bytes; 2.1.3 and 2.1.4: 25657 bytes); only developer tools read it.",
-      "sha256": "9efd2cffc72c18f6cd1dbcd4e01cbdc7e2b97a57a22b76721785931c324a3c5b",
+      "version": "2.1.4",
+      "upstream": "npm:toastr@2.1.4/build/toastr.js.map",
+      "match": "exact",
+      "sha256": "9d16f16d3d8e311fa9558d05d584d338dead7bef3f6c344b34d1055ed9166db3",
       "license": "MIT",
       "notice": "LMexpress/vendor/toastr.LICENSE.txt",
       "consumers": [
