@@ -134,6 +134,28 @@
             .col-right { min-width: 0; width: 100%; }
         }
     </style>
+    <style>
+        .app { max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 20px; }
+        .app .col-left, .app .col-right { min-width: 0; width: 100%; }
+        .studio-heading { font-size: clamp(20px, 3vw, 29px); text-align: center; }
+        .studio-hint { font-size: 12px; line-height: 1.5; opacity: .8; }
+        .studio-toolbar { justify-content: center; width: 100%; }
+        .studio-preview-options label { display: flex; align-items: center; gap: 5px; }
+        .studio-diagnostics { white-space: pre-line; font-size: 13px; line-height: 1.6; margin: 8px 0; overflow-wrap: anywhere; }
+        .studio-saved-card { display: flex; flex-direction: column; align-items: center; gap: 5px; background: rgba(127,127,127,.09); border-radius: 6px; padding: 8px; width: min(100%, 150px); }
+        .studio-saved-card img { object-fit: cover; border-radius: 50%; }
+        .studio-saved-card > span { max-width: 100%; overflow-wrap: anywhere; font-size: 13px; }
+        .studio-saved-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+        .studio-saved-actions .studio-saved-action { font-size: 11px; padding: 2px 6px; min-height: 28px; }
+        .saved-open { border: 0; background: transparent; padding: 3px; cursor: pointer; border-radius: 50%; }
+        .lm-checker :focus-visible { outline: 2px solid var(--lm-mc, #01d9cc); outline-offset: 3px; }
+        #editor-canvas { max-width: 100%; }
+        #video-controls { width: 100%; }
+        #video-controls:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+        #preview-custom-mass { width: 92px; background: var(--lm-pc2, #111b24); color: var(--lm-tc, #eee); border: 1px solid rgba(127,127,127,.5); border-radius: 4px; padding: 6px; }
+        .lm-checker .btn { min-height: 38px; white-space: normal; }
+        @media (max-width: 760px) { .app { grid-template-columns: minmax(0, 1fr); } .lm-checker .btn { min-height: 44px; } }
+    </style>
     <!-- opened from Legend Mod: the page follows the player's menu theme (#lm=...); direct visitors keep this design -->
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8" data-lm-css="site"></script>
     <style>
@@ -157,7 +179,7 @@
 <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
 <script src="/lib/lm-public-utilities.js?v=b22522ba6483" defer></script>
         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:c3354eaf83fd"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:b01fa1efcd7d"></script>
 </head>
     <body class="lm-public-utility lm-checker">
         <div class="topbar lm-utility-nav">
@@ -168,8 +190,25 @@
         </div>
 
         <main class="app">
-            <div class="col-left">
-                <canvas id="editor-canvas"></canvas>
+            <div class="col-left" id="skin-drop-zone">
+                <h1 class="studio-heading" data-i18n="site.skins.skinchecker.studioTitle">Legend Skin Studio</h1>
+                <p class="studio-hint" data-i18n="site.skins.skinchecker.importHint">Open an image or video, drop a file here, or paste an image from your clipboard.</p>
+                <canvas id="editor-canvas" tabindex="0" aria-label="Circular crop editor. Drag, zoom, or use arrow keys to position the skin." data-i18n-aria-label="site.skins.skinchecker.editorDescription"></canvas>
+                <div class="row studio-toolbar" role="group" aria-label="Editing history and positioning" data-i18n-aria-label="site.skins.skinchecker.editingGroup">
+                    <button class="btn" type="button" id="undo-btn" disabled data-i18n="site.skins.skinchecker.undo">Undo</button>
+                    <button class="btn" type="button" id="redo-btn" disabled data-i18n="site.skins.skinchecker.redo">Redo</button>
+                    <button class="btn" type="button" id="centre-btn" data-i18n="site.skins.skinchecker.centre">Centre</button>
+                    <button class="btn" type="button" id="fit-btn" data-i18n="site.skins.skinchecker.fillCrop">Fill crop</button>
+                    <button class="btn" type="button" id="flip-x" data-i18n="site.skins.skinchecker.flipX">Flip H</button>
+                    <button class="btn" type="button" id="flip-y" data-i18n="site.skins.skinchecker.flipY">Flip V</button>
+                </div>
+                <label class="studio-hint"><input type="checkbox" id="editor-before"> <span data-i18n="site.skins.skinchecker.before">Before edits</span></label>
+                <label class="studio-hint"><input type="checkbox" id="editor-transparency"> <span data-i18n="site.skins.skinchecker.transparencyGrid">Show transparency grid</span></label>
+                <div id="video-controls" hidden>
+                    <button class="btn" type="button" id="video-play" data-i18n="site.skins.skinchecker.play">Play</button>
+                    <label for="video-seek" data-i18n="site.skins.skinchecker.framePosition">Frame position</label>
+                    <input type="range" id="video-seek" min="0" max="0" value="0" step="0.05">
+                </div>
                 <div data-i18n="site.skins.skinchecker.loadAnImageUrl" id="status" class="status" role="status">Load an image (URL or file) to get started</div>
             </div>
             <div class="col-right">
@@ -181,9 +220,10 @@
                     <div class="row">
                         <input data-i18n-placeholder="site.skins.skinchecker.imageUrlHttps" type="url" id="url-input" aria-label="Image URL (https://...)" data-i18n-aria-label="site.skins.skinchecker.imageUrlHttps" placeholder="Image URL (https://...)" autocomplete="off">
                         <button data-i18n="site.skins.skinchecker.load" class="btn" id="load-btn">Load</button>
-                        <input type="file" id="file-input" aria-label="Image file" data-i18n-aria-label="site.skins.skinchecker.file" accept="image/*">
+                        <input type="file" id="file-input" aria-label="Image or video file" data-i18n-aria-label="site.skins.skinchecker.fileMedia" accept="image/*,video/*">
                         <button data-i18n="site.skins.skinchecker.file" class="btn" id="file-btn">File…</button>
                     </div>
+                    <div class="row"><label for="source-mode" data-i18n="site.skins.skinchecker.mediaType">Media type</label><select id="source-mode"><option value="image" data-i18n="site.skins.skinchecker.image">Image</option><option value="video" data-i18n="site.skins.skinchecker.video">Video</option></select><button class="btn" type="button" id="cancel-load" disabled data-i18n="site.skins.skinchecker.cancelLoad">Cancel load</button></div>
                     <div class="row">
                         <label for="zoom-range" data-i18n="site.skins.skinchecker.zoom">Zoom</label>
                         <input type="range" id="zoom-range" min="20" max="800" value="100" step="1"><output id="lm-zoom-value" for="zoom-range">100%</output>
@@ -199,6 +239,12 @@
 
                 <div class="card">
                     <div data-i18n="site.skins.skinchecker.preview" class="sub">Preview</div>
+                    <div class="row studio-preview-options">
+                        <label><input id="preview-name" type="checkbox" checked> <span data-i18n="site.skins.skinchecker.nickname">Nickname</span></label>
+                        <label><input id="preview-mass" type="checkbox" checked> <span data-i18n="site.skins.skinchecker.mass">Mass</span></label>
+                        <label><input id="preview-light" type="checkbox"> <span data-i18n="site.skins.skinchecker.lightBackground">Light background</span></label>
+                    </div>
+                    <div class="row"><label for="preview-custom-mass" data-i18n="site.skins.skinchecker.customMass">Custom mass</label><input id="preview-custom-mass" type="number" min="0" max="100000" step="1" value="0" title="0 = three sample sizes" data-i18n-title="site.skins.skinchecker.sampleSizes"><span class="studio-hint" data-i18n="site.skins.skinchecker.sampleSizes">0 = three sample sizes</span></div>
                     <div class="row">
                         <input data-i18n-placeholder="site.skins.skinchecker.cellName" type="text" id="name-input" aria-label="Cell name" data-i18n-aria-label="site.skins.skinchecker.cellName" placeholder="Cell name" value="Skinchecker" maxlength="30">
                     </div>
@@ -214,12 +260,42 @@
                             <option data-i18n="site.skins.skinchecker.colorOrange" value="#ff8c00">Orange</option>
                         </select>
                     </div>
-                    <canvas id="preview-canvas"></canvas>
+                    <div class="row"><label for="preview-split" data-i18n="site.skins.skinchecker.splitCells">Split cells</label><select id="preview-split"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16">16</option></select></div>
+                    <div class="row studio-preview-options">
+                        <label><input id="preview-grid" type="checkbox"> <span data-i18n="site.skins.skinchecker.grid">Grid</span></label>
+                        <label><input id="preview-food" type="checkbox"> <span data-i18n="site.skins.skinchecker.food">Food</span></label>
+                        <label><input id="preview-ring" type="checkbox"> <span data-i18n="site.skins.skinchecker.ring">Opponent ring</span></label>
+                    </div>
+                    <div class="row"><label for="preview-opacity" data-i18n="site.skins.skinchecker.opacity">Skin opacity</label><input type="range" id="preview-opacity" min="0" max="100" step="1" value="100"></div>
+                    <canvas id="preview-canvas" role="img" aria-label="Preview of the skin on game cells" data-i18n-aria-label="site.skins.skinchecker.previewDescription"></canvas>
                 </div>
 
                 <div class="card">
+                    <h2 class="sub" data-i18n="site.skins.skinchecker.adjustments">Image adjustments</h2>
+                    <div class="row"><label for="brightness-range" data-i18n="site.skins.skinchecker.brightness">Brightness</label><input id="brightness-range" type="range" min="0" max="200" value="100" step="1"></div>
+                    <div class="row"><label for="contrast-range" data-i18n="site.skins.skinchecker.contrast">Contrast</label><input id="contrast-range" type="range" min="0" max="200" value="100" step="1"></div>
+                    <div class="row"><label for="saturation-range" data-i18n="site.skins.skinchecker.saturation">Saturation</label><input id="saturation-range" type="range" min="0" max="200" value="100" step="1"></div>
+                </div>
+                <div class="card">
+                    <h2 class="sub" data-i18n="site.skins.skinchecker.artwork">Artwork</h2>
+                    <div class="row"><label><input type="checkbox" id="skin-background-enabled"> <span data-i18n="site.skins.skinchecker.background">Background</span></label><input type="color" id="skin-background-color" value="#111b24" aria-label="Background" data-i18n-aria-label="site.skins.skinchecker.background"></div>
+                    <div class="row"><label for="skin-border-width" data-i18n="site.skins.skinchecker.border">Border width</label><input type="range" id="skin-border-width" min="0" max="12" value="0" step="0.5"><input type="color" id="skin-border-color" value="#ffffff" aria-label="Border color" data-i18n-aria-label="site.skins.skinchecker.borderColor"></div>
+                    <div class="row"><label for="skin-overlay-text" data-i18n="site.skins.skinchecker.overlay">Text on skin</label><input type="text" id="skin-overlay-text" maxlength="80" autocomplete="off"><input type="color" id="skin-overlay-color" value="#ffffff" aria-label="Text color" data-i18n-aria-label="site.skins.skinchecker.overlayColor"></div>
+                    <div class="row"><label for="skin-overlay-size" data-i18n="site.skins.skinchecker.overlaySize">Text size</label><input type="range" id="skin-overlay-size" min="5" max="40" value="16" step="1"></div>
+                    <div class="row"><label for="skin-overlay-y" data-i18n="site.skins.skinchecker.overlayPosition">Text position</label><input type="range" id="skin-overlay-y" min="-35" max="35" value="20" step="1"></div>
+                </div>
+                <div class="card">
+                    <h2 class="sub" data-i18n="site.skins.skinchecker.compatibility">Compatibility</h2>
+                    <div id="skin-diagnostics" class="studio-diagnostics" role="status" data-i18n="site.skins.skinchecker.noSource">No source loaded.</div>
+                    <div class="row"><button class="btn" type="button" id="webgl-test" data-i18n="site.skins.skinchecker.testWebgl">Test WebGL texture</button><button class="btn" type="button" id="copy-source-url" disabled data-i18n="site.skins.skinchecker.copyOriginal">Copy original URL</button></div>
+                    <p class="studio-hint" data-i18n="site.skins.skinchecker.compatibilityHint">This tests the current browser, not the live game or other players' devices.</p>
+                </div>
+                <div class="card">
+                    <h2 class="sub" data-i18n="site.skins.skinchecker.exportStatic">Export static skin</h2>
+                    <div class="row"><label for="export-size" data-i18n="site.skins.skinchecker.resolution">Resolution</label><select id="export-size"><option value="128">128 × 128</option><option value="256">256 × 256</option><option value="512" selected>512 × 512</option><option value="1024">1024 × 1024</option></select></div>
+                    <div class="row"><label for="export-format" data-i18n="site.skins.skinchecker.format">Format</label><select id="export-format"><option value="png" data-i18n="site.skins.skinchecker.pngRecommended">PNG (recommended)</option><option value="webp" data-i18n="site.skins.skinchecker.webpSupport">WebP (check game support)</option></select></div>
                     <div class="row">
-                        <button data-i18n="site.skins.skinchecker.downloadPng" class="btn primary" id="download-btn" disabled>Download PNG</button>
+                        <button class="btn primary" id="download-btn" disabled data-i18n="site.skins.skinchecker.downloadSkin">Download skin</button>
                         <button data-i18n="site.skins.skinchecker.keepInBrowser" class="btn" id="keep-btn" disabled>Keep in browser</button>
                         <button data-i18n="site.skins.skinchecker.copyDataUrl" class="btn" id="copy-btn" disabled>Copy data URL</button>
                     </div>
@@ -227,6 +303,9 @@
 
                 <div class="card">
                     <div data-i18n="site.skins.skinchecker.keptInThisBrowser" class="sub">Kept in this browser (local only)</div>
+                    <p class="studio-hint" data-i18n="site.skins.skinchecker.collectionHelp">Saved skins stay in this browser. Supported browsers retain editable projects and full-size exported crops.</p>
+                    <div class="row"><label><input id="save-editable" type="checkbox" checked> <span data-i18n="site.skins.skinchecker.saveEditable">Keep editable source</span></label><span id="collection-budget" class="studio-hint" role="status"></span></div>
+                    <div class="row"><label for="saved-search" data-i18n="site.skins.skinchecker.search">Search</label><input id="saved-search" type="text" placeholder="Search" data-i18n-placeholder="site.skins.skinchecker.search" autocomplete="off"></div>
                     <div id="saved-list" class="saved-list">
                         <div data-i18n="site.skins.skinchecker.nothingKeptYet" class="status">Nothing kept yet.</div>
                     </div>
@@ -234,6 +313,8 @@
             </div>
         </main>
 
+<script src="/LMexpress/engine/skinregistry.js" charset="utf-8"></script>
+<script src="/LMexpress/engine/skinresolver.js" charset="utf-8"></script>
 <!-- lm-skinchecker:start -->
 <script>
 // GENERATED by developers/tools/build-typescript.js from skins/skinchecker-page.ts
@@ -251,6 +332,11 @@
     var SAVE_SIZES = [256, 192, 128];
     var EXPORT_SIZE = 512;
     var MAX_FILE = 20 * 1024 * 1024;
+    var MAX_PIXELS = 24 * 1024 * 1024;
+    var MAX_SIDE = 8192;
+    var LOAD_TIMEOUT = 15000;
+    var MAX_HISTORY = 30;
+    var MAX_COPY_CHARS = 8 * 1024 * 1024;
     var ZOOM_MIN = 0.2, ZOOM_MAX = 8;
     var PREVIEW = [{ size: 60, r: 24 }, { size: 160, r: 44 }, { size: 500, r: 68 }];
     /* ═══ Pure helpers ═══ */
@@ -263,14 +349,26 @@
         r = ((r + 180) % 360 + 360) % 360 - 180;
         return Math.round(r * 10) / 10;
     }
+    function hexColor(value, fallback) {
+        return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+    }
     function cleanState(raw) {
         var s = record(raw);
-        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0) };
+        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20) };
     }
     function transform(state, iw, ih, out) {
         var s = cleanState(state);
         var side = Math.max(1, Math.min(iw || 1, ih || 1));
         return { tx: out / 2 + s.x * out, ty: out / 2 + s.y * out, rad: s.rot * Math.PI / 180, scale: s.zoom * out / side };
+    }
+    function previewCells(rawMass, rawSplit) {
+        var chosen = clamp(rawMass, 0, 100000, 0), split = Number(rawSplit);
+        if (split !== 2 && split !== 4 && split !== 8 && split !== 16)
+            split = 1;
+        if (split === 1)
+            return chosen > 0 ? [{ size: Math.sqrt(chosen * 100), r: 68 }] : PREVIEW;
+        var total = chosen > 0 ? chosen : 2500;
+        return Array.from({ length: split }, function () { return { size: Math.sqrt(total * 100 / split), r: split >= 8 ? 25 : split === 4 ? 34 : 50 }; });
     }
     function massText(size, shortMass) {
         var m = ~~(size * size / 100);
@@ -295,7 +393,7 @@
     }
     var PNG_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
     function isPngDataUrl(s) { return typeof s === 'string' && s.length <= MAX_ITEM && PNG_RE.test(s); }
-    function cleanName(n) { return String(n == null ? '' : n).replace(/[\^@-\^_\u007f<>]/g, '').trim().slice(0, 40); }
+    function cleanName(n) { return Array.from(String(n == null ? '' : n).replace(/[\u0000-\u001f\u007f<>]/g, '').trim()).slice(0, 40).join(''); }
     function cleanList(raw) {
         var arr = raw;
         if (typeof raw === 'string') {
@@ -328,11 +426,19 @@
     }
     function validSrc(raw) {
         var u = String(raw == null ? '' : raw).trim();
+        if (u.length > Math.ceil(MAX_FILE * 4 / 3) + 128)
+            return '';
         if (/^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(u))
             return u;
-        if (u.length > 2048 || /\s/.test(u))
+        if (u.length > 8192 || /\s/.test(u))
             return '';
-        return /^https?:\/\/[^/?#]+\.[^/?#]+/i.test(u) ? u : '';
+        try {
+            var parsed = new URL(u);
+            return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password && !!parsed.hostname ? parsed.href : '';
+        }
+        catch (_) {
+            return '';
+        }
     }
     function fileName(nick, now) {
         var n = cleanName(nick).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
@@ -370,16 +476,155 @@
     var copyBtn = requiredElement('copy-btn', HTMLButtonElement);
     /* ═══ State ═══ */
     var img = null;
+    var loading = false;
+    var activeCleanup = null;
+    var activeObjectUrl = null;
+    var activeOriginal = null;
+    var activeProjectKind = null;
+    var currentSource = '';
+    var loadStarted = 0;
+    var history = [];
+    var future = [];
+    var gestureStart = null;
+    var dirtyEditor = true;
+    var motionFrame = 0;
+    var webglResult = 'notTested';
+    var resolvedSource = '';
+    var resolverKind = '';
+    var loadDuration = 0;
+    var dbReady = null;
+    var listGeneration = 0;
+    var thumbnailUrls = [];
+    var saving = false;
     var tainted = false, state = cleanState();
     var outCache = null;
+    var cropDirty = true;
+    var lastMotionTime = -1;
+    var frameOwner = null;
+    var frameCallbackId = null;
     var drawQueued = false;
     var pointers = {};
     var pinch = null;
     var loadSeq = 0;
-    var objUrl = null;
+    var resolutionIn = requiredElement('export-size', HTMLSelectElement);
+    var formatIn = requiredElement('export-format', HTMLSelectElement);
+    var modeIn = requiredElement('source-mode', HTMLSelectElement);
+    var diagnostics = requiredElement('skin-diagnostics', HTMLElement);
+    var cancelBtn = requiredElement('cancel-load', HTMLButtonElement);
+    var undoBtn = requiredElement('undo-btn', HTMLButtonElement);
+    var redoBtn = requiredElement('redo-btn', HTMLButtonElement);
+    var videoControls = requiredElement('video-controls', HTMLElement);
+    var seekIn = requiredElement('video-seek', HTMLInputElement);
+    var videoBtn = requiredElement('video-play', HTMLButtonElement);
+    var nameToggle = requiredElement('preview-name', HTMLInputElement);
+    var massToggle = requiredElement('preview-mass', HTMLInputElement);
+    var lightToggle = requiredElement('preview-light', HTMLInputElement);
+    var customMass = requiredElement('preview-custom-mass', HTMLInputElement);
+    var brightnessIn = requiredElement('brightness-range', HTMLInputElement);
+    var contrastIn = requiredElement('contrast-range', HTMLInputElement);
+    var saturationIn = requiredElement('saturation-range', HTMLInputElement);
+    var searchIn = requiredElement('saved-search', HTMLInputElement);
+    var editableIn = requiredElement('save-editable', HTMLInputElement);
+    var budgetEl = requiredElement('collection-budget', HTMLElement);
+    var copyLinkBtn = requiredElement('copy-source-url', HTMLButtonElement);
+    var transparencyToggle = requiredElement('editor-transparency', HTMLInputElement);
+    var backgroundToggle = requiredElement('skin-background-enabled', HTMLInputElement);
+    var backgroundIn = requiredElement('skin-background-color', HTMLInputElement);
+    var borderIn = requiredElement('skin-border-width', HTMLInputElement);
+    var borderColorIn = requiredElement('skin-border-color', HTMLInputElement);
+    var overlayIn = requiredElement('skin-overlay-text', HTMLInputElement);
+    var overlayColorIn = requiredElement('skin-overlay-color', HTMLInputElement);
+    var overlaySizeIn = requiredElement('skin-overlay-size', HTMLInputElement);
+    var overlayYIn = requiredElement('skin-overlay-y', HTMLInputElement);
+    var previewSplit = requiredElement('preview-split', HTMLSelectElement);
+    var previewGrid = requiredElement('preview-grid', HTMLInputElement);
+    var previewFood = requiredElement('preview-food', HTMLInputElement);
+    var previewRing = requiredElement('preview-ring', HTMLInputElement);
+    var previewOpacity = requiredElement('preview-opacity', HTMLInputElement);
+    var beforeToggle = requiredElement('editor-before', HTMLInputElement);
+    var beforeState = null;
+    var MAX_SNAPSHOT_SIDE = 2048;
+    function dimensions(source) {
+        return source instanceof HTMLVideoElement ? { x: source.videoWidth, y: source.videoHeight } : { x: source.naturalWidth, y: source.naturalHeight };
+    }
+    function sourceWithinBudget(source) {
+        var d = dimensions(source);
+        return d.x > 0 && d.y > 0 && d.x <= MAX_SIDE && d.y <= MAX_SIDE && d.x * d.y <= MAX_PIXELS;
+    }
+    function note(message, warning = false) { setStatus('', warning); statusEl.textContent = message; }
+    function studioText(key, vars) { return lmT('site.skins.skinchecker.' + key, vars); } /* i18n-ok: local keys defined in site-skins-skinchecker.json */
+    function videoLabel(key) { videoBtn.setAttribute('data-i18n', 'site.skins.skinchecker.' + key); videoBtn.textContent = studioText(key); }
+    function showDiagnostics() {
+        if (!img) {
+            var key = loading ? 'loading' : 'noSource';
+            diagnostics.setAttribute('data-i18n', 'site.skins.skinchecker.' + key);
+            diagnostics.textContent = studioText(key);
+            return;
+        }
+        diagnostics.removeAttribute('data-i18n');
+        var d = dimensions(img);
+        var mode = studioText(img instanceof HTMLVideoElement ? 'video' : 'image');
+        diagnostics.textContent = [mode + ' · ' + d.x + ' × ' + d.y,
+            studioText(/^(blob|data):/.test(currentSource) ? 'localSource' : 'remoteSource'),
+            studioText('resolver', [resolverKind || 'direct']) + (resolvedSource && resolvedSource !== currentSource ? ' · ' + studioText('alternative') : ''),
+            studioText('cors', [studioText(tainted ? 'blocked' : 'available')]),
+            studioText('webgl', [studioText(webglResult)]), studioText('loadTime', [loadDuration]), studioText('gameUnverified')].join('\n');
+    }
+    function releaseSource(source) {
+        if (source instanceof HTMLVideoElement) {
+            source.pause();
+            source.removeAttribute('src');
+            source.load();
+        }
+    }
+    function revoke(url) { if (url)
+        URL.revokeObjectURL(url); }
+    function stopMotion() {
+        if (motionFrame)
+            cancelAnimationFrame(motionFrame);
+        if (frameOwner && frameCallbackId !== null && typeof frameOwner.cancelVideoFrameCallback === 'function')
+            frameOwner.cancelVideoFrameCallback(frameCallbackId);
+        motionFrame = 0;
+        frameOwner = null;
+        frameCallbackId = null;
+        lastMotionTime = -1;
+    }
+    function scheduleMotion() {
+        if (motionFrame || frameCallbackId !== null || document.hidden || !(img instanceof HTMLVideoElement) || img.paused)
+            return;
+        var video = img;
+        function tick(time) {
+            if (img !== video || video.paused || document.hidden)
+                return;
+            if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && time !== lastMotionTime) {
+                lastMotionTime = time;
+                seekIn.value = String(video.currentTime);
+                redraw(true);
+            }
+            scheduleMotion();
+        }
+        if (typeof video.requestVideoFrameCallback === 'function') {
+            frameOwner = video;
+            frameCallbackId = video.requestVideoFrameCallback(function (_now, meta) {
+                if (frameOwner !== video)
+                    return;
+                frameOwner = null;
+                frameCallbackId = null;
+                tick(meta.mediaTime);
+            });
+        }
+        else {
+            motionFrame = requestAnimationFrame(function () { motionFrame = 0; tick(video.currentTime); });
+        }
+    }
+    function frameAvailable(source) {
+        return !!source && (!(source instanceof HTMLVideoElement) || (!source.seeking && source.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA));
+    }
+    function canExport() { return !loading && !tainted && frameAvailable(img); }
+    function exportSize() { var n = Number(resolutionIn.value); return [128, 256, 512, 1024].includes(n) ? n : EXPORT_SIZE; }
     function edSize() {
-        var h = window.innerHeight || 500, w = window.innerWidth || 920;
-        return Math.max(180, Math.min(340, h - 160, w - 40));
+        var w = edCv.parentElement?.clientWidth || window.innerWidth || 920;
+        return Math.max(120, Math.min(540, w, (window.innerWidth || 920) - 32));
     }
     /* key: a text of the language packs (site.skins.skinchecker.<key>); it stays on the element, so a
      * language switch (LMi18n.apply) shows the same message in the new language */
@@ -400,34 +645,82 @@
         statusEl.className = 'status' + (warn ? ' warn' : '');
     }
     /* ═══ Rendering ═══ */
-    function drawImageAt(ctx, out) {
+    function drawImageAt(ctx, out, editState = state) {
         var source = img;
-        if (!source)
+        if (!source || (source instanceof HTMLVideoElement && source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA))
             return;
-        var tr = transform(state, source.naturalWidth || source.width, source.naturalHeight || source.height, out);
+        var dim = dimensions(source);
+        var tr = transform(editState, dim.x, dim.y, out);
         ctx.save();
         ctx.translate(tr.tx, tr.ty);
         ctx.rotate(tr.rad);
-        ctx.scale(tr.scale, tr.scale);
+        ctx.scale(tr.scale * (editState.flipX ? -1 : 1), tr.scale * (editState.flipY ? -1 : 1));
+        if ('filter' in ctx)
+            ctx.filter = 'brightness(' + editState.brightness + '%) contrast(' + editState.contrast + '%) saturate(' + editState.saturation + '%)';
         ctx.imageSmoothingEnabled = true;
         if ('imageSmoothingQuality' in ctx)
             ctx.imageSmoothingQuality = 'high';
-        var w = source.naturalWidth || source.width, h = source.naturalHeight || source.height;
-        ctx.drawImage(source, -w / 2, -h / 2, w, h);
-        ctx.restore();
+        var w = dim.x, h = dim.y;
+        try {
+            ctx.drawImage(source, -w / 2, -h / 2, w, h);
+        }
+        finally {
+            ctx.restore();
+        }
     }
-    function renderOut(size) {
-        var c = document.createElement('canvas');
-        c.width = c.height = size;
+    // Artwork effects use normalized crop coordinates and are shared by editor, preview,
+    // saved crops and export. The preview-only game decorations never enter this path.
+    function drawArtwork(ctx, out, editState = state) {
+        if (!img)
+            return;
+        ctx.save();
+        try {
+            ctx.beginPath();
+            ctx.arc(out / 2, out / 2, out / 2, 0, Math.PI * 2);
+            ctx.clip();
+            if (editState.background) {
+                ctx.fillStyle = editState.background;
+                ctx.fillRect(0, 0, out, out);
+            }
+            drawImageAt(ctx, out, editState);
+            var border = clamp(editState.borderWidth, 0, 12, 0) * out / 100;
+            if (border > 0) {
+                ctx.beginPath();
+                ctx.arc(out / 2, out / 2, (out - border) / 2, 0, Math.PI * 2);
+                ctx.lineWidth = border;
+                ctx.strokeStyle = editState.borderColor || '#ffffff';
+                ctx.stroke();
+            }
+            if (editState.overlayText) {
+                var fs = clamp(editState.overlaySize, 5, 40, 16) * out / 100;
+                var baseline = out * (0.5 + clamp(editState.overlayY, -35, 35, 20) / 100);
+                ctx.font = '700 ' + fs + 'px Segoe UI, Ubuntu, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.lineJoin = 'round';
+                ctx.lineWidth = Math.max(1, fs * 0.12);
+                ctx.strokeStyle = '#000000';
+                ctx.fillStyle = editState.overlayColor || '#ffffff';
+                var half = out / 2, edge = Math.abs(baseline - half) + fs * 0.65;
+                var width = Math.max(1, 2 * Math.sqrt(Math.max(0, half * half - edge * edge)) - border * 2 - fs * 0.15);
+                ctx.strokeText(editState.overlayText, half, baseline, width);
+                ctx.fillText(editState.overlayText, half, baseline, width);
+            }
+        }
+        finally {
+            ctx.restore();
+        }
+    }
+    function renderOut(size, reusable) {
+        var c = reusable || document.createElement('canvas');
+        if (c.width !== size || c.height !== size)
+            c.width = c.height = size;
         var ctx = context2d(c);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, size, size);
         if (!img)
             return c;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-        ctx.clip();
-        drawImageAt(ctx, size);
-        ctx.restore();
+        drawArtwork(ctx, size);
         return c;
     }
     function drawEditor() {
@@ -441,17 +734,28 @@
         ctx.clearRect(0, 0, css, css);
         ctx.fillStyle = '#111b24';
         ctx.fillRect(0, 0, css, css);
+        if (transparencyToggle.checked) {
+            var step = 12;
+            for (var y = 0; y < css; y += step)
+                for (var x = 0; x < css; x += step) {
+                    ctx.fillStyle = (Math.floor(x / step) + Math.floor(y / step)) % 2 ? '#999' : '#ddd';
+                    ctx.fillRect(x, y, step, step);
+                }
+        }
         var dia = css * 0.82, off = (css - dia) / 2;
         if (img) {
             ctx.save();
             ctx.translate(off, off);
-            ctx.globalAlpha = 0.35;
-            drawImageAt(ctx, dia);
-            ctx.globalAlpha = 1;
+            var shownState = beforeToggle.checked ? (beforeState || cleanState()) : state;
+            ctx.save();
             ctx.beginPath();
+            ctx.rect(-off, -off, css, css);
             ctx.arc(dia / 2, dia / 2, dia / 2, 0, Math.PI * 2);
-            ctx.clip();
-            drawImageAt(ctx, dia);
+            ctx.clip('evenodd');
+            ctx.globalAlpha = 0.35;
+            drawImageAt(ctx, dia, shownState);
+            ctx.restore();
+            drawArtwork(ctx, dia, shownState);
             ctx.restore();
         }
         else {
@@ -483,34 +787,83 @@
     }
     function drawPreview() {
         var nick = nameIn.value.slice(0, 30) || 'Skinchecker';
-        var cellColor = colorSel.value || '#01d9cc';
+        var cellColor = colorSel.value;
+        var previews = previewCells(customMass.value, previewSplit.value);
         var gap = 14, w = gap, h = 0;
-        PREVIEW.forEach(function (p) { w += p.r * 2 + gap; h = Math.max(h, p.r * 2); });
-        h += 20;
+        var columns = Math.min(previews.length, 4);
+        var rowHeight = Math.max(...previews.map(function (p) { return p.r * 2; })) + gap;
+        previews.slice(0, columns).forEach(function (p) { w += p.r * 2 + gap; });
+        h = Math.ceil(previews.length / columns) * rowHeight + gap;
         var dpr = Math.min(3, window.devicePixelRatio || 1);
-        pvCv.width = Math.round(w * dpr);
-        pvCv.height = Math.round(h * dpr);
+        if (pvCv.width !== Math.round(w * dpr) || pvCv.height !== Math.round(h * dpr)) {
+            pvCv.width = Math.round(w * dpr);
+            pvCv.height = Math.round(h * dpr);
+        }
         pvCv.style.width = w + 'px';
-        pvCv.style.height = h + 'px';
+        pvCv.style.height = 'auto';
+        pvCv.style.aspectRatio = w + ' / ' + h;
         var ctx = context2d(pvCv);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = '#000a11';
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = lightToggle.checked ? '#e5e7eb' : '#000a11';
         ctx.fillRect(0, 0, w, h);
-        if (img && !outCache)
-            outCache = renderOut(256);
+        if (previewGrid.checked) {
+            ctx.strokeStyle = lightToggle.checked ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.09)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (var gx = 0; gx < w; gx += 24) {
+                ctx.moveTo(gx + 0.5, 0);
+                ctx.lineTo(gx + 0.5, h);
+            }
+            for (var gy = 0; gy < h; gy += 24) {
+                ctx.moveTo(0, gy + 0.5);
+                ctx.lineTo(w, gy + 0.5);
+            }
+            ctx.stroke();
+        }
+        if (previewFood.checked) {
+            var foodColors = ['#e87983', '#5bc0eb', '#75c979', '#e7c356'];
+            for (var fi = 0; fi < 60; fi++) {
+                ctx.beginPath();
+                ctx.arc((fi * 67 + 13) % w, (fi * 41 + 17) % h, 1.8, 0, Math.PI * 2);
+                ctx.fillStyle = foodColors[fi % foodColors.length];
+                ctx.fill();
+            }
+        }
+        if (frameAvailable(img) && (cropDirty || !outCache)) {
+            outCache = renderOut(256, outCache);
+            cropDirty = false;
+        }
+        if (!img)
+            outCache = null;
         var x = gap;
-        PREVIEW.forEach(function (p) {
-            var k = p.r / p.size, cx = x + p.r, cy = h / 2;
+        previews.forEach(function (p, index) {
+            if (index % columns === 0)
+                x = gap;
+            var k = p.r / p.size, cx = x + p.r, cy = gap / 2 + rowHeight * (Math.floor(index / columns) + 0.5);
             ctx.save();
             ctx.translate(cx, cy);
             ctx.scale(k, k);
             ctx.beginPath();
             ctx.arc(0, 0, p.size, 0, Math.PI * 2);
-            ctx.fillStyle = cellColor;
-            ctx.fill();
-            if (outCache)
+            if (cellColor) {
+                ctx.fillStyle = cellColor;
+                ctx.fill();
+            }
+            if (outCache) {
+                ctx.save();
+                ctx.globalAlpha = clamp(previewOpacity.value, 0, 100, 100) / 100;
                 ctx.drawImage(outCache, -p.size, -p.size, p.size * 2, p.size * 2);
-            var lay = textLayout(p.size, { showName: true, showMass: true, shortMass: true, nick: nick });
+                ctx.restore();
+            }
+            if (previewRing.checked) {
+                ctx.beginPath();
+                ctx.arc(0, 0, p.size + 3 / k, 0, Math.PI * 2);
+                ctx.lineWidth = 1.5 / k;
+                ctx.strokeStyle = '#ff6565';
+                ctx.stroke();
+            }
+            var lay = textLayout(p.size, { showName: nameToggle.checked, showMass: massToggle.checked, shortMass: true, nick: nick });
             if (lay.name)
                 drawText(ctx, nick, lay.name, '#ffffff', '#000000');
             if (lay.massT)
@@ -519,13 +872,15 @@
             x += p.r * 2 + gap;
         });
     }
-    function redraw(full) {
+    function redraw(full, editor = full) {
         if (full)
-            outCache = null;
+            cropDirty = true;
+        dirtyEditor = dirtyEditor || editor;
         if (drawQueued)
             return;
         drawQueued = true;
-        var go = function () { drawQueued = false; drawEditor(); drawPreview(); };
+        var go = function () { drawQueued = false; var ed = dirtyEditor; dirtyEditor = false; if (ed)
+            drawEditor(); drawPreview(); };
         if (window.requestAnimationFrame)
             window.requestAnimationFrame(go);
         else
@@ -536,12 +891,64 @@
         rotIn.value = String(Math.round(state.rot));
         requiredElement("lm-zoom-value", HTMLOutputElement).value = zoomIn.value + "%";
         requiredElement("lm-rotation-value", HTMLOutputElement).value = rotIn.value + "\u00b0";
-        var dis = !img || tainted;
+        brightnessIn.value = String(state.brightness);
+        contrastIn.value = String(state.contrast);
+        saturationIn.value = String(state.saturation);
+        backgroundToggle.checked = !!state.background;
+        if (state.background)
+            backgroundIn.value = state.background;
+        borderIn.value = String(state.borderWidth);
+        borderColorIn.value = state.borderColor || '#ffffff';
+        overlayIn.value = state.overlayText || '';
+        overlayColorIn.value = state.overlayColor || '#ffffff';
+        overlaySizeIn.value = String(state.overlaySize);
+        overlayYIn.value = String(state.overlayY);
+        undoBtn.disabled = loading || !history.length;
+        redoBtn.disabled = loading || !future.length;
+        cancelBtn.disabled = !loading;
+        var dis = !canExport();
         dlBtn.disabled = dis;
-        keepBtn.disabled = dis;
+        keepBtn.disabled = dis || saving;
         copyBtn.disabled = dis;
+        copyLinkBtn.disabled = loading || !/^https:\/\//i.test(currentSource);
     }
-    function setState(s) { state = cleanState(s); syncControls(); redraw(true); }
+    function remember(previous) {
+        if (JSON.stringify(previous) === JSON.stringify(state))
+            return;
+        history.push(previous);
+        if (history.length > MAX_HISTORY)
+            history.shift();
+        future = [];
+        syncControls();
+    }
+    function setState(s, track = true) {
+        if (loading || !img)
+            return;
+        var previous = state;
+        state = cleanState(s);
+        if (track)
+            remember(previous);
+        syncControls();
+        redraw(true);
+    }
+    function edit(patch, track = true) { setState({ ...state, ...patch }, track); }
+    function undo() { if (loading)
+        return; var prior = history.pop(); if (!prior)
+        return; future.push(state); setState(prior, false); }
+    function redo() { if (loading)
+        return; var next = future.pop(); if (!next)
+        return; history.push(state); setState(next, false); }
+    function finishGesture() { if (gestureStart)
+        remember(gestureStart); gestureStart = null; }
+    function normalizedPoint(x, y) {
+        var r = edCv.getBoundingClientRect();
+        var dia = r.width * 0.82 || 1;
+        return { x: (x - r.left - r.width / 2) / dia, y: (y - r.top - r.height / 2) / dia };
+    }
+    function anchoredZoom(start, targetZoom, anchor, next) {
+        var zoom = clamp(targetZoom, ZOOM_MIN, ZOOM_MAX, 1), ratio = zoom / start.zoom;
+        setState({ ...start, zoom, x: next.x - (anchor.x - start.x) * ratio, y: next.y - (anchor.y - start.y) * ratio }, false);
+    }
     /* ═══ Storage ═══ */
     function loadList() { try {
         return cleanList(localStorage.getItem(KEY));
@@ -571,55 +978,196 @@
             ctx.getImageData(0, 0, 1, 1);
             return false;
         }
-        catch (e) {
+        catch (_) {
             return true;
         }
     }
-    function useImage(im) {
+    function cancelLoad(show = true) {
+        ++loadSeq;
+        if (activeCleanup)
+            activeCleanup();
+        activeCleanup = null;
+        loading = false;
+        syncControls();
+        showDiagnostics();
+        if (show)
+            setStatus('cancelled');
+    }
+    function useImage(im, src, ownedUrl, networkUrl, kind, original, project) {
+        var previous = img;
+        img = null;
+        stopMotion();
+        releaseSource(previous);
+        revoke(activeObjectUrl);
         img = im;
+        activeObjectUrl = ownedUrl;
+        currentSource = src;
+        resolvedSource = networkUrl;
+        resolverKind = kind;
+        loadDuration = Math.round(performance.now() - loadStarted);
+        activeOriginal = original;
+        activeProjectKind = project?.kind || (original ? 'media' : null);
+        outCache = null;
+        cropDirty = true;
+        // A tainted canvas remains tainted after clearRect. Reset backing stores on source replacement.
+        edCv.width = edCv.width;
+        pvCv.width = pvCv.width;
         tainted = checkTaint(im);
-        state = cleanState();
+        state = cleanState(project?.state);
+        history = [];
+        future = [];
+        gestureStart = null;
+        pointers = {};
+        pinch = null;
+        loading = false;
+        webglResult = 'notTested';
+        beforeState = cleanState();
+        beforeToggle.checked = false;
+        if (project) {
+            nameIn.value = project.nick;
+            colorSel.value = project.color;
+            resolutionIn.value = String(project.resolution);
+        }
+        var d = dimensions(im);
+        videoControls.hidden = !(im instanceof HTMLVideoElement);
+        if (im instanceof HTMLVideoElement) {
+            seekIn.max = String(Number.isFinite(im.duration) ? im.duration : 0);
+            seekIn.value = '0';
+            videoLabel('play');
+            if (project && Number.isFinite(im.duration)) {
+                im.currentTime = clamp(project.time, 0, im.duration, 0);
+                seekIn.value = String(im.currentTime);
+            }
+            im.addEventListener('play', function () { if (img === im) {
+                videoLabel('pause');
+                scheduleMotion();
+            } });
+            im.addEventListener('pause', function () { if (img === im) {
+                videoLabel('play');
+                stopMotion();
+                redraw(true);
+            } });
+            im.addEventListener('seeking', function () { if (img === im)
+                syncControls(); });
+            im.addEventListener('seeked', function () { if (img === im) {
+                syncControls();
+                redraw(true);
+            } });
+            im.addEventListener('loadeddata', function () { if (img === im) {
+                syncControls();
+                redraw(true);
+            } });
+        }
         syncControls();
         if (tainted)
             setStatus('tainted', true);
         else
-            setStatus('loaded', false, [(im.naturalWidth || im.width) + ' × ' + (im.naturalHeight || im.height)]);
+            setStatus('loaded', false, [d.x + ' × ' + d.y]);
+        showDiagnostics();
         redraw(true);
     }
-    function loadSrc(src) {
+    function loadSrc(src, mode = 'image', ownedUrl = null, onCommit, original = null, project = null) {
+        cancelLoad(false);
         var seq = ++loadSeq;
+        loading = true;
+        loadStarted = performance.now();
+        syncControls();
+        setStatus('loading');
+        showDiagnostics();
         var local = /^(data|blob):/i.test(src);
-        var tryLoad = function (cors) {
-            var im = new Image();
+        var entry = local ? null : window.LMSkinResolver?.resolve(src);
+        var urls = entry?.cands?.filter(function (u) { return /^https?:\/\//i.test(u); }) || [];
+        if (!urls.length)
+            urls = [src];
+        urls = Array.from(new Set(urls)).slice(0, 3);
+        var index = 0;
+        var candidate = null;
+        var timer = window.setTimeout(function () { if (seq === loadSeq) {
+            cancelLoad(false);
+            note(studioText('timeout'), true);
+        } }, LOAD_TIMEOUT);
+        function detach(source) {
+            if (!source)
+                return;
+            source.onload = null;
+            source.onerror = null;
+            if (source instanceof HTMLVideoElement)
+                source.onloadeddata = null;
+        }
+        activeCleanup = function () { clearTimeout(timer); detach(candidate); releaseSource(candidate); if (candidate instanceof HTMLImageElement)
+            candidate.removeAttribute('src'); revoke(ownedUrl); };
+        function attempt(cors) {
+            if (seq !== loadSeq)
+                return;
+            var networkUrl = urls[index];
+            var im = mode === 'video' ? document.createElement('video') : new Image();
+            candidate = im;
             if (cors)
                 im.crossOrigin = 'anonymous';
-            im.onload = function () { if (seq === loadSeq)
-                useImage(im); };
-            im.onerror = function () {
-                if (seq !== loadSeq)
+            if (im instanceof HTMLVideoElement) {
+                im.muted = true;
+                im.loop = true;
+                im.playsInline = true;
+                im.preload = 'auto';
+            }
+            function ready() {
+                if (seq !== loadSeq || candidate !== im)
                     return;
-                if (cors)
-                    tryLoad(false);
+                if (!sourceWithinBudget(im)) {
+                    cancelLoad(false);
+                    note(studioText('dimensionLimit'), true);
+                    return;
+                }
+                clearTimeout(timer);
+                detach(im);
+                activeCleanup = null;
+                if (onCommit)
+                    onCommit();
+                useImage(im, src, ownedUrl, networkUrl, entry?.kind || 'direct', original, project);
+            }
+            if (im instanceof HTMLVideoElement)
+                im.onloadeddata = ready;
+            else
+                im.onload = ready;
+            im.onerror = function () {
+                if (seq !== loadSeq || candidate !== im)
+                    return;
+                detach(im);
+                releaseSource(im);
+                if (index + 1 < urls.length) {
+                    index++;
+                    attempt(cors);
+                }
+                else if (cors) {
+                    index = 0;
+                    attempt(false);
+                }
                 else {
+                    cancelLoad(false);
                     setStatus('loadFailed', true);
                 }
             };
-            im.src = src;
-        };
-        tryLoad(!local);
+            im.src = networkUrl;
+        }
+        attempt(!local);
     }
     function loadUrl() {
         var u = validSrc(urlIn.value);
         if (!u) {
+            cancelLoad(false);
             setStatus('needHttps', true);
             return;
         }
-        loadSrc(u);
+        var mode = window.LMSkinResolver?.classify(u) === 'video' || modeIn.value === 'video' ? 'video' : 'image';
+        modeIn.value = mode;
+        loadSrc(u, mode);
     }
     function loadFile(f) {
         if (!f)
             return;
-        if (!/^image\//.test(f.type || '')) {
+        var video = /^video\//.test(f.type || '') || /\.(mp4|webm|mov|ogv)$/i.test(f.name);
+        var image = /^image\//.test(f.type || '') || /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(f.name);
+        if (!video && !image) {
             setStatus('notAnImage', true);
             return;
         }
@@ -628,22 +1176,64 @@
             return;
         }
         try {
-            if (objUrl)
-                URL.revokeObjectURL(objUrl);
+            var objectUrl = URL.createObjectURL(f);
+            modeIn.value = video ? 'video' : 'image';
+            loadSrc(objectUrl, video ? 'video' : 'image', objectUrl, function () { urlIn.value = ''; }, f);
         }
-        catch (e) { }
-        objUrl = URL.createObjectURL(f);
-        loadSrc(objUrl);
+        catch (_) {
+            setStatus('loadFailed', true);
+        }
+    }
+    function checkWebGL() {
+        if (!img || loading)
+            return;
+        if (tainted) {
+            webglResult = 'corsBlocked';
+            showDiagnostics();
+            return;
+        }
+        var c = document.createElement('canvas');
+        c.width = c.height = 2;
+        var gl = c.getContext('webgl');
+        if (!gl) {
+            webglResult = 'unavailable';
+            showDiagnostics();
+            return;
+        }
+        var texture = gl.createTexture();
+        try {
+            if (!texture)
+                throw new Error('Texture allocation failed');
+            var d = dimensions(img);
+            if (Math.max(d.x, d.y) > Number(gl.getParameter(gl.MAX_TEXTURE_SIZE))) {
+                webglResult = 'textureLimit';
+                return;
+            }
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+            webglResult = gl.getError() === gl.NO_ERROR ? 'texturePassed' : 'textureFailed';
+        }
+        catch (_) {
+            webglResult = 'textureFailed';
+        }
+        finally {
+            if (texture)
+                gl.deleteTexture(texture);
+            gl.getExtension('WEBGL_lose_context')?.loseContext();
+            showDiagnostics();
+        }
     }
     /* ═══ Export ═══ */
     function download() {
-        if (!img || tainted)
+        if (!canExport())
             return;
-        var c = renderOut(EXPORT_SIZE), name = fileName(nameIn.value || 'Skinchecker');
-        var save = function (href, revoke) {
+        var size = exportSize();
+        var mime = formatIn.value === 'webp' ? 'image/webp' : 'image/png';
+        var c = renderOut(size), name = fileName(nameIn.value || 'Skinchecker'), seq = loadSeq;
+        var save = function (href, revoke, actualType = 'image/png') {
             var a = document.createElement('a');
             a.href = href;
-            a.download = name;
+            a.download = actualType === 'image/webp' ? name.replace(/\.png$/, '.webp') : name;
             a.rel = 'noopener';
             a.style.display = 'none';
             document.body.appendChild(a);
@@ -656,10 +1246,13 @@
         };
         try {
             if (c.toBlob)
-                c.toBlob(function (b) { if (b)
-                    save(URL.createObjectURL(b), true);
+                c.toBlob(function (b) { if (b) {
+                    save(URL.createObjectURL(b), true, b.type);
+                    if (seq === loadSeq)
+                        note(studioText('exported', [size, Math.round(b.size / 1024), b.type]));
+                }
                 else
-                    save(c.toDataURL('image/png')); }, 'image/png');
+                    setStatus('exportFailed', true); }, mime, 0.9);
             else
                 save(c.toDataURL('image/png'));
         }
@@ -675,8 +1268,8 @@
         }
         return '';
     }
-    function keep() {
-        if (!img || tainted)
+    function keepLegacy() {
+        if (!img || tainted || loading)
             return;
         var d = '';
         try {
@@ -690,7 +1283,12 @@
             setStatus('storageFull', true);
             return;
         }
-        var list = addToList(loadList(), { n: nameIn.value || lmT('site.skins.skinchecker.defaultName'), d: d, t: Date.now() });
+        var old = loadList();
+        if (old.length >= MAX_SAVED && !old.some(function (item) { return item.d === d; })) {
+            note(studioText('collectionFull'), true);
+            return;
+        }
+        var list = addToList(old, { n: nameIn.value || lmT('site.skins.skinchecker.defaultName'), d: d, t: Date.now() });
         if (storeList(list)) {
             setStatus('kept');
         }
@@ -700,13 +1298,22 @@
         renderList();
     }
     function copyDataUrl() {
-        if (!img || tainted)
+        if (!canExport())
             return;
         var d = '';
+        var size = exportSize();
         try {
-            d = smallDataUrl();
+            d = renderOut(size).toDataURL('image/png');
         }
         catch (e) {
+            setStatus('exportFailed', true);
+            return;
+        }
+        if (d.length > MAX_COPY_CHARS || !d.startsWith('data:image/png;base64,')) {
+            setStatus('exportFailed', true);
+            return;
+        }
+        if (!d) {
             setStatus('exportFailed', true);
             return;
         }
@@ -723,7 +1330,7 @@
         }
     }
     /* ═══ Saved list ═══ */
-    function renderList() {
+    function renderLegacyList() {
         listEl.innerHTML = '';
         var list = loadList();
         if (!list.length) {
@@ -734,7 +1341,7 @@
             listEl.appendChild(empty);
             return;
         }
-        list.forEach(function (e, i) {
+        list.forEach(function (e) {
             var it = document.createElement('div');
             it.className = 'saved-item';
             var im = document.createElement('img');
@@ -742,8 +1349,13 @@
             im.setAttribute('data-i18n-title', 'site.skins.skinchecker.openInEditor');
             im.title = lmT('site.skins.skinchecker.openInEditor');
             im.src = e.d;
-            im.addEventListener('click', function () { nameIn.value = e.n; loadSrc(e.d); });
-            it.appendChild(im);
+            var open = document.createElement('button');
+            open.type = 'button';
+            open.className = 'saved-open';
+            open.setAttribute('aria-label', e.n);
+            open.addEventListener('click', function () { loadSrc(e.d, 'image', null, function () { nameIn.value = e.n; urlIn.value = ''; modeIn.value = 'image'; }); });
+            open.appendChild(im);
+            it.appendChild(open);
             var sp = document.createElement('span');
             sp.textContent = e.n;
             it.appendChild(sp);
@@ -755,19 +1367,419 @@
             del.style.padding = '2px 6px';
             del.style.minHeight = '24px';
             del.addEventListener('click', function () {
-                var l = loadList();
-                l.splice(i, 1);
-                storeList(l);
+                var l = loadList().filter(function (item) { return item.d !== e.d; });
+                if (!storeList(l))
+                    setStatus('storageFull', true);
                 renderList();
             });
             it.appendChild(del);
             listEl.appendChild(it);
         });
     }
+    function recordBytes(item) {
+        return item.image.size + item.thumbnail.size + (item.project?.source instanceof Blob ? item.project.source.size : 0);
+    }
+    function validProject(item) {
+        var p = item.project;
+        if (!p || p.v !== 1 || !(p.source instanceof Blob) || p.source.size <= 0 || p.source.size > MAX_FILE || (p.mode !== 'image' && p.mode !== 'video') || (p.kind !== 'media' && p.kind !== 'snapshot'))
+            return null;
+        return { v: 1, source: p.source, kind: p.kind, mode: p.mode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: [128, 256, 512, 1024].includes(p.resolution) ? p.resolution : EXPORT_SIZE };
+    }
+    var DB_COUNT = 50;
+    var DB_BYTES = 50 * 1024 * 1024;
+    function openCollection() {
+        if (dbReady)
+            return dbReady;
+        dbReady = new Promise(function (resolve) {
+            var settled = false;
+            var timer = window.setTimeout(function () { if (!settled) {
+                settled = true;
+                resolve(null);
+            } }, 3000);
+            function finish(db) {
+                if (settled) {
+                    if (db)
+                        db.close();
+                    return;
+                }
+                settled = true;
+                clearTimeout(timer);
+                resolve(db);
+            }
+            try {
+                var request = indexedDB.open('lmSkinStudio', 1);
+                request.onupgradeneeded = function () {
+                    var db = request.result;
+                    if (!db.objectStoreNames.contains('skins'))
+                        db.createObjectStore('skins', { keyPath: 'id' });
+                    if (!db.objectStoreNames.contains('meta'))
+                        db.createObjectStore('meta');
+                };
+                request.onerror = function () { finish(null); };
+                request.onblocked = function () { finish(null); };
+                request.onsuccess = function () {
+                    var db = request.result;
+                    db.onversionchange = function () { db.close(); dbReady = null; };
+                    migrateLegacy(db).then(function () { finish(db); }, function () { db.close(); finish(null); });
+                };
+            }
+            catch (_) {
+                finish(null);
+            }
+        });
+        return dbReady;
+    }
+    function dataBlob(value) {
+        var encoded = value.slice(value.indexOf(',') + 1);
+        var bytes = atob(encoded), data = new Uint8Array(bytes.length);
+        for (var i = 0; i < bytes.length; i++)
+            data[i] = bytes.charCodeAt(i);
+        return new Blob([data], { type: 'image/png' });
+    }
+    async function migrateLegacy(db) {
+        var raw;
+        try {
+            raw = localStorage.getItem(KEY);
+        }
+        catch (_) {
+            return;
+        }
+        if (!raw)
+            return;
+        var list = cleanList(raw);
+        if (!list.length)
+            return;
+        var records = await Promise.all(list.map(async function (item) {
+            var bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(item.d));
+            var hash = Array.from(new Uint8Array(bytes)).map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+            var blob = dataBlob(item.d);
+            return { id: 'legacy-' + hash, n: item.n, image: blob, thumbnail: blob, t: item.t, favorite: false };
+        }));
+        await new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction('skins', 'readwrite'), store = tx.objectStore('skins');
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = tx.onabort = function () { reject(new Error('Skin collection migration failed')); };
+                var request = store.getAll();
+                request.onsuccess = function () {
+                    var existing = request.result;
+                    var ids = new Set(existing.map(function (item) { return item.id; }));
+                    var fresh = records.filter(function (item) { return !ids.has(item.id); });
+                    var bytes = existing.concat(fresh).reduce(function (n, item) { return n + recordBytes(item); }, 0);
+                    if (existing.length + fresh.length > DB_COUNT || bytes > DB_BYTES) {
+                        tx.abort();
+                        return;
+                    }
+                    fresh.forEach(function (item) { store.put(item); });
+                };
+            }
+            catch (e) {
+                reject(e);
+            }
+        });
+        // Do not discard the old list until the durable transaction completed, and
+        // never remove a concurrent edit made by an older tab.
+        try {
+            if (localStorage.getItem(KEY) === raw)
+                localStorage.removeItem(KEY);
+        }
+        catch (_) { }
+    }
+    function readCollection(db) {
+        return new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction('skins', 'readonly'), req = tx.objectStore('skins').getAll();
+                req.onsuccess = function () { resolve(req.result.filter(function (r) { return typeof r.id === 'string' && typeof r.n === 'string' && r.image instanceof Blob && r.thumbnail instanceof Blob; })); };
+                req.onerror = function () { reject(req.error); };
+            }
+            catch (e) {
+                reject(e);
+            }
+        });
+    }
+    function putCollection(db, item) {
+        return new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction('skins', 'readwrite'), store = tx.objectStore('skins');
+                var reason = 'Skin collection write failed';
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = tx.onabort = function () { reject(new Error(reason)); };
+                var request = store.getAll();
+                request.onsuccess = function () {
+                    var rest = request.result.filter(function (r) { return r.id !== item.id; });
+                    var bytes = rest.reduce(function (n, r) { return n + recordBytes(r); }, recordBytes(item));
+                    if (rest.length >= DB_COUNT || bytes > DB_BYTES) {
+                        reason = 'Skin collection is full. Delete a skin first.';
+                        tx.abort();
+                        return;
+                    }
+                    store.put(item);
+                };
+            }
+            catch (e) {
+                reject(e);
+            }
+        });
+    }
+    function mutateCollection(db, id, change) {
+        return new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction('skins', 'readwrite'), store = tx.objectStore('skins');
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = tx.onabort = function () { reject(tx.error || new Error('Skin collection update failed')); };
+                var request = store.get(id);
+                request.onsuccess = function () {
+                    var current = request.result;
+                    if (!current) {
+                        tx.abort();
+                        return;
+                    }
+                    // Metadata edits cannot change the image or the byte budget.
+                    var next = change(current);
+                    store.put({ ...current, n: cleanName(next.n), favorite: next.favorite === true });
+                };
+            }
+            catch (e) {
+                reject(e);
+            }
+        });
+    }
+    function removeCollection(db, id) {
+        return new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction('skins', 'readwrite');
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = tx.onabort = function () { reject(tx.error); };
+                tx.objectStore('skins').delete(id);
+            }
+            catch (e) {
+                reject(e);
+            }
+        });
+    }
+    function encodePng(canvas) {
+        return new Promise(function (resolve, reject) {
+            try {
+                canvas.toBlob(function (blob) { if (blob)
+                    resolve(blob);
+                else
+                    reject(new Error('Image encoding failed')); }, 'image/png');
+            }
+            catch (e) {
+                reject(e);
+            }
+        });
+    }
+    function newSkinId() {
+        if (typeof crypto.randomUUID === 'function')
+            return crypto.randomUUID();
+        var bytes = crypto.getRandomValues(new Uint8Array(16));
+        return Array.from(bytes).map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+    }
+    async function makeProject(source, editState, nick, color, resolution, original) {
+        var mode = source instanceof HTMLVideoElement ? 'video' : 'image';
+        var time = source instanceof HTMLVideoElement ? source.currentTime : 0;
+        var kind = activeProjectKind || 'media';
+        var blob = original;
+        if (!blob) {
+            var d = dimensions(source);
+            var ratio = Math.min(1, MAX_SNAPSHOT_SIDE / Math.max(d.x, d.y));
+            var c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(d.x * ratio));
+            c.height = Math.max(1, Math.round(d.y * ratio));
+            context2d(c).drawImage(source, 0, 0, c.width, c.height);
+            blob = await encodePng(c);
+            kind = 'snapshot';
+            mode = 'image';
+            time = 0;
+        }
+        if (!blob.size || blob.size > MAX_FILE)
+            throw new Error('editable source size');
+        return { v: 1, source: blob, kind: kind, mode: mode, state: cleanState(editState), nick: nick, color: color, time: time, resolution: resolution };
+    }
+    async function keep() {
+        if (!img || !canExport() || saving)
+            return;
+        saving = true;
+        syncControls();
+        var requestSeq = loadSeq;
+        try {
+            var db = await openCollection();
+            if (requestSeq !== loadSeq) {
+                note(studioText('sourceChanged'), true);
+                return;
+            }
+            if (!db) {
+                if (editableIn.checked) {
+                    note(studioText('originalUnavailable'), true);
+                    return;
+                }
+                keepLegacy();
+                return;
+            }
+            if (!img || !canExport())
+                return;
+            var seq = loadSeq, nick = cleanName(nameIn.value) || lmT('site.skins.skinchecker.defaultName');
+            var size = exportSize();
+            var canvas = renderOut(size), thumb = document.createElement('canvas');
+            thumb.width = thumb.height = 96;
+            context2d(thumb).drawImage(canvas, 0, 0, 96, 96);
+            var project = null;
+            if (editableIn.checked) {
+                try {
+                    project = await makeProject(img, state, nick, colorSel.value, size, activeOriginal);
+                }
+                catch (_) {
+                    note(studioText('originalUnavailable'), true);
+                    return;
+                }
+            }
+            if (seq !== loadSeq) {
+                note(studioText('sourceChanged'), true);
+                return;
+            }
+            var results = await Promise.all([encodePng(canvas), encodePng(thumb)]);
+            var item = { id: newSkinId(), n: nick, image: results[0], thumbnail: results[1], t: Date.now(), favorite: false };
+            if (project)
+                item.project = project;
+            if (seq !== loadSeq) {
+                note(studioText('sourceChanged'), true);
+                return;
+            }
+            await putCollection(db, item);
+            if (seq === loadSeq)
+                setStatus('kept');
+            renderList();
+        }
+        catch (_) {
+            setStatus('storageFull', true);
+        }
+        finally {
+            saving = false;
+            syncControls();
+        }
+    }
+    function clearThumbnailUrls() {
+        thumbnailUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+        thumbnailUrls = [];
+    }
+    function itemAction(parent, label, run) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn studio-saved-action';
+        button.textContent = label;
+        button.addEventListener('click', run);
+        parent.appendChild(button);
+    }
+    function downloadSaved(item) {
+        var url = URL.createObjectURL(item.image), link = document.createElement('a');
+        link.href = url;
+        link.download = fileName(item.n);
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    }
+    function renderList() {
+        var gen = ++listGeneration;
+        openCollection().then(async function (db) {
+            if (gen !== listGeneration)
+                return;
+            if (!db) {
+                budgetEl.textContent = studioText('fallbackCollection');
+                clearThumbnailUrls();
+                renderLegacyList();
+                return;
+            }
+            var items;
+            try {
+                items = await readCollection(db);
+            }
+            catch (_) {
+                if (gen === listGeneration) {
+                    clearThumbnailUrls();
+                    renderLegacyList();
+                }
+                return;
+            }
+            if (gen !== listGeneration)
+                return;
+            clearThumbnailUrls();
+            listEl.textContent = '';
+            budgetEl.textContent = studioText('budget', [items.length, DB_COUNT, (items.reduce(function (n, item) { return n + recordBytes(item); }, 0) / 1048576).toFixed(1), DB_BYTES / 1048576]);
+            var query = searchIn.value.trim().toLocaleLowerCase();
+            items = items.filter(function (r) { return !query || r.n.toLocaleLowerCase().includes(query); });
+            items.sort(function (a, b) { return Number(b.favorite) - Number(a.favorite) || b.t - a.t; });
+            if (!items.length) {
+                listEl.textContent = query ? studioText('noMatches') : lmT('site.skins.skinchecker.nothingKeptYet');
+                return;
+            }
+            items.forEach(function (item) {
+                var card = document.createElement('div');
+                card.className = 'studio-saved-card';
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'saved-open';
+                button.setAttribute('aria-label', item.n);
+                var preview = document.createElement('img');
+                preview.alt = item.n;
+                preview.width = preview.height = 56;
+                var url = URL.createObjectURL(item.thumbnail);
+                thumbnailUrls.push(url);
+                preview.src = url;
+                button.appendChild(preview);
+                card.appendChild(button);
+                button.addEventListener('click', function () {
+                    var project = validProject(item);
+                    if (project)
+                        project.nick = item.n;
+                    var original = project?.source || item.image, mode = project?.mode || 'image';
+                    var src = URL.createObjectURL(original);
+                    loadSrc(src, mode, src, function () { nameIn.value = item.n; urlIn.value = ''; modeIn.value = mode; }, original, project);
+                });
+                var title = document.createElement('span');
+                title.textContent = item.n;
+                card.appendChild(title);
+                var savedProject = validProject(item);
+                var badge = document.createElement('span');
+                badge.className = 'studio-hint';
+                badge.textContent = studioText(savedProject ? 'editable' : 'flat');
+                if (savedProject)
+                    badge.title = studioText(savedProject.kind === 'media' ? 'sourceMedia' : 'sourceSnapshot');
+                card.appendChild(badge);
+                var actions = document.createElement('div');
+                actions.className = 'studio-saved-actions';
+                card.appendChild(actions);
+                function reportFailure() { setStatus('storageFull', true); }
+                itemAction(actions, studioText(item.favorite ? 'unfavorite' : 'favorite'), function () { mutateCollection(db, item.id, function (current) { return { ...current, favorite: !current.favorite }; }).then(renderList, reportFailure); });
+                itemAction(actions, studioText('rename'), function () {
+                    var result = window.prompt(studioText('skinName'), item.n);
+                    if (result === null)
+                        return;
+                    var name = cleanName(result);
+                    if (name)
+                        mutateCollection(db, item.id, function (current) { return { ...current, n: name }; }).then(renderList, reportFailure);
+                });
+                itemAction(actions, studioText('duplicate'), function () { putCollection(db, { ...item, id: newSkinId(), t: Date.now() }).then(renderList, reportFailure); });
+                itemAction(actions, studioText('downloadSkin'), function () { downloadSaved(item); });
+                itemAction(actions, lmT('site.skins.skinchecker.delete'), function () {
+                    if (window.confirm(studioText('deleteConfirm')))
+                        removeCollection(db, item.id).then(renderList, reportFailure);
+                });
+                listEl.appendChild(card);
+            });
+        }).catch(function () { if (gen === listGeneration) {
+            clearThumbnailUrls();
+            renderLegacyList();
+        } });
+    }
     /* ═══ Pointer: drag to move, wheel / pinch to zoom ═══ */
     function onDown(e) {
-        if (!img)
+        if (!img || loading || (e.pointerType === 'mouse' && e.button !== 0) || Object.keys(pointers).length >= 2)
             return;
+        if (!Object.keys(pointers).length)
+            gestureStart = state;
         pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
         try {
             edCv.setPointerCapture(e.pointerId);
@@ -778,13 +1790,13 @@
             var a = pointers[ids[0]], b = pointers[ids[1]];
             if (!a || !b)
                 return;
-            pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: state.zoom };
+            pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, start: state, anchor: normalizedPoint((a.x + b.x) / 2, (a.y + b.y) / 2) };
         }
         e.preventDefault();
     }
     function onMove(e) {
         var p = pointers[e.pointerId];
-        if (!p || !img)
+        if (!p || !img || loading)
             return;
         var ids = Object.keys(pointers);
         if (ids.length >= 2 && pinch) {
@@ -794,14 +1806,14 @@
             if (!a || !b)
                 return;
             var d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-            setState({ x: state.x, y: state.y, rot: state.rot, zoom: pinch.zoom * d / pinch.d });
+            anchoredZoom(pinch.start, pinch.start.zoom * d / pinch.d, pinch.anchor, normalizedPoint((a.x + b.x) / 2, (a.y + b.y) / 2));
         }
         else {
-            var dia = edSize() * 0.82;
+            var dia = (edCv.getBoundingClientRect().width || edSize()) * 0.82;
             var nx = state.x + (e.clientX - p.x) / dia, ny = state.y + (e.clientY - p.y) / dia;
             p.x = e.clientX;
             p.y = e.clientY;
-            setState({ x: nx, y: ny, rot: state.rot, zoom: state.zoom });
+            edit({ x: nx, y: ny }, false);
         }
         e.preventDefault();
     }
@@ -809,45 +1821,157 @@
         delete pointers[e.pointerId];
         if (Object.keys(pointers).length < 2)
             pinch = null;
+        if (!Object.keys(pointers).length)
+            finishGesture();
     }
     function onWheel(e) {
-        if (!img)
+        if (!img || loading)
             return;
         e.preventDefault();
-        setState({ x: state.x, y: state.y, rot: state.rot, zoom: state.zoom * Math.exp(-clamp(e.deltaY, -200, 200, 0) * 0.0015) });
+        var previous = state, point = normalizedPoint(e.clientX, e.clientY);
+        var delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1);
+        anchoredZoom(state, state.zoom * Math.exp(-clamp(delta, -200, 200, 0) * 0.0015), point, point);
+        remember(previous);
     }
     /* ═══ Events ═══ */
     edCv.addEventListener('pointerdown', onDown);
     edCv.addEventListener('pointermove', onMove);
     edCv.addEventListener('pointerup', onUp);
     edCv.addEventListener('pointercancel', onUp);
+    edCv.addEventListener('lostpointercapture', onUp);
     edCv.addEventListener('wheel', onWheel, { passive: false });
     urlIn.addEventListener('keydown', function (e) { if (e.key === 'Enter')
         loadUrl(); });
     requiredElement('load-btn', HTMLButtonElement).addEventListener('click', loadUrl);
     requiredElement('file-btn', HTMLButtonElement).addEventListener('click', function () { fileIn.click(); });
     fileIn.addEventListener('change', function () { loadFile(fileIn.files && fileIn.files[0]); fileIn.value = ''; });
-    zoomIn.addEventListener('input', function () { setState({ x: state.x, y: state.y, rot: state.rot, zoom: Number(zoomIn.value) / 100 }); });
-    rotIn.addEventListener('input', function () { setState({ x: state.x, y: state.y, zoom: state.zoom, rot: Number(rotIn.value) }); });
-    requiredElement('rot-left', HTMLButtonElement).addEventListener('click', function () { setState({ x: state.x, y: state.y, zoom: state.zoom, rot: state.rot - 90 }); });
-    requiredElement('rot-right', HTMLButtonElement).addEventListener('click', function () { setState({ x: state.x, y: state.y, zoom: state.zoom, rot: state.rot + 90 }); });
+    zoomIn.addEventListener('input', function () { edit({ zoom: Number(zoomIn.value) / 100 }, false); });
+    rotIn.addEventListener('input', function () { edit({ rot: Number(rotIn.value) }, false); });
+    requiredElement('rot-left', HTMLButtonElement).addEventListener('click', function () { edit({ rot: state.rot - 90 }); });
+    requiredElement('rot-right', HTMLButtonElement).addEventListener('click', function () { edit({ rot: state.rot + 90 }); });
     requiredElement('reset-btn', HTMLButtonElement).addEventListener('click', function () { setState(null); });
     nameIn.addEventListener('input', function () { redraw(false); });
     colorSel.addEventListener('change', function () { redraw(false); });
     dlBtn.addEventListener('click', download);
     keepBtn.addEventListener('click', keep);
     copyBtn.addEventListener('click', copyDataUrl);
-    window.addEventListener('resize', function () { redraw(false); });
+    window.addEventListener('resize', function () { redraw(false, true); });
     /* the hint drawn on the empty editor follows the language */
     if (window.LMi18n)
-        LMi18n.onChange(function () { redraw(false); });
+        LMi18n.onChange(function () { redraw(false, true); showDiagnostics(); renderList(); });
+    cancelBtn.addEventListener('click', function () { cancelLoad(); });
+    undoBtn.addEventListener('click', undo);
+    redoBtn.addEventListener('click', redo);
+    requiredElement('flip-x', HTMLButtonElement).addEventListener('click', function () { edit({ flipX: !state.flipX }); });
+    requiredElement('flip-y', HTMLButtonElement).addEventListener('click', function () { edit({ flipY: !state.flipY }); });
+    requiredElement('centre-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0 }); });
+    requiredElement('fit-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0, zoom: 1 }); });
+    requiredElement('webgl-test', HTMLButtonElement).addEventListener('click', checkWebGL);
+    videoBtn.addEventListener('click', function () { if (img instanceof HTMLVideoElement) {
+        if (img.paused)
+            img.play().catch(function () { note(studioText('playBlocked'), true); });
+        else
+            img.pause();
+    } });
+    seekIn.addEventListener('input', function () { if (img instanceof HTMLVideoElement && Number.isFinite(img.duration)) {
+        img.currentTime = Number(seekIn.value);
+        redraw(true);
+    } });
+    document.addEventListener('visibilitychange', function () { if (document.hidden && img instanceof HTMLVideoElement)
+        img.pause();
+    else
+        scheduleMotion(); });
+    [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
+    beforeToggle.addEventListener('change', function () { redraw(false, true); });
+    backgroundToggle.addEventListener('change', function () { edit({ background: backgroundToggle.checked ? backgroundIn.value : '' }); });
+    backgroundIn.addEventListener('change', function () { edit({ background: backgroundIn.value }); });
+    borderIn.addEventListener('input', function () { edit({ borderWidth: Number(borderIn.value) }, false); });
+    borderColorIn.addEventListener('change', function () { edit({ borderColor: borderColorIn.value }); });
+    overlayIn.addEventListener('change', function () { edit({ overlayText: overlayIn.value }); });
+    overlayColorIn.addEventListener('change', function () { edit({ overlayColor: overlayColorIn.value }); });
+    overlaySizeIn.addEventListener('input', function () { edit({ overlaySize: Number(overlaySizeIn.value) }, false); });
+    overlayYIn.addEventListener('input', function () { edit({ overlayY: Number(overlayYIn.value) }, false); });
+    [brightnessIn, contrastIn, saturationIn].forEach(function (control) {
+        control.addEventListener('input', function () { edit({ brightness: Number(brightnessIn.value), contrast: Number(contrastIn.value), saturation: Number(saturationIn.value) }, false); });
+    });
+    [zoomIn, rotIn, brightnessIn, contrastIn, saturationIn, borderIn, overlaySizeIn, overlayYIn].forEach(function (control) {
+        var previous = null;
+        control.addEventListener('pointerdown', function () { previous = state; });
+        control.addEventListener('keydown', function () { if (!previous)
+            previous = state; });
+        control.addEventListener('change', function () { if (previous)
+            remember(previous); previous = null; });
+        control.addEventListener('blur', function () { if (previous)
+            remember(previous); previous = null; });
+    });
+    edCv.addEventListener('keydown', function (e) {
+        if (!img || loading)
+            return;
+        var offsets = { ArrowLeft: { x: -0.01, y: 0 }, ArrowRight: { x: 0.01, y: 0 }, ArrowUp: { x: 0, y: -0.01 }, ArrowDown: { x: 0, y: 0.01 } };
+        var offset = offsets[e.key];
+        if (offset) {
+            e.preventDefault();
+            edit({ x: state.x + offset.x, y: state.y + offset.y });
+        }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+            e.preventDefault();
+            if (e.shiftKey)
+                redo();
+            else
+                undo();
+        }
+    });
+    var dropZone = requiredElement('skin-drop-zone', HTMLElement);
+    dropZone.addEventListener('dragover', function (e) { if (e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+    } });
+    dropZone.addEventListener('drop', function (e) { if (e.dataTransfer?.files.length) {
+        e.preventDefault();
+        loadFile(e.dataTransfer.files[0]);
+    } });
+    document.addEventListener('paste', function (e) {
+        if (!e.clipboardData)
+            return;
+        var file = Array.from(e.clipboardData.files).find(function (f) { return /^image\//.test(f.type); });
+        if (file) {
+            e.preventDefault();
+            loadFile(file);
+        }
+    });
+    searchIn.addEventListener('input', renderList);
+    transparencyToggle.addEventListener('change', function () { redraw(false, true); });
+    copyLinkBtn.addEventListener('click', function () {
+        if (loading || !/^https:\/\//i.test(currentSource))
+            return;
+        var url = currentSource;
+        if (!navigator.clipboard?.writeText) {
+            setStatus('copyBlocked', true);
+            return;
+        }
+        navigator.clipboard.writeText(url).then(function () { note(studioText('originalCopied')); }, function () { setStatus('copyBlocked', true); });
+    });
+    window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null)
+        renderList(); });
+    window.addEventListener('pagehide', function (e) { if (!e.persisted) {
+        cancelLoad(false);
+        var previous = img;
+        img = null;
+        activeOriginal = null;
+        stopMotion();
+        releaseSource(previous);
+        revoke(activeObjectUrl);
+        clearThumbnailUrls();
+    } });
     /* ═══ URL param: ?skin=... preloads ═══ */
     try {
         var params = new URLSearchParams(window.location.search);
         var skinParam = params.get('skin') || params.get('url');
         if (skinParam && validSrc(skinParam)) {
             urlIn.value = skinParam;
-            loadSrc(skinParam);
+            var mode = params.get('media') === 'video' || window.LMSkinResolver?.classify(skinParam) === 'video' ? 'video' : 'image';
+            modeIn.value = mode;
+            loadSrc(skinParam, mode);
         }
     }
     catch (e) { }
