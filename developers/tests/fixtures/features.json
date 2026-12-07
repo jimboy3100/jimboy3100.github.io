@@ -55,6 +55,10 @@
    "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/modules/replaystudio/**", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js"],
    "tests": ["replaystudio"]
   },
+  "autoplay": {
+   "paths": ["LMexpress/engine/autoplay.js"],
+   "tests": ["autoplay"]
+  },
   "practice": {
    "paths": ["LMexpress/modules/practice.js", "LMexpress/modules/practice-sim.js"],
    "tests": ["practice"],

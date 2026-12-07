@@ -43,6 +43,7 @@
     "tests/replaystudio.ts",
     "tests/shopentry.ts",
     "tests/reconnect.ts",
+    "tests/autoplay.ts",
     "tests/lib/bench-client.ts",
     "tests/lib/differential.ts",
     "tests/lib/fakedom.ts",
