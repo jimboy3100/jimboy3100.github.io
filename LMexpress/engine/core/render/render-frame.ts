@@ -434,13 +434,28 @@
         _lmCellCullFrame() {
             var st = this._lmCcSt || (this._lmCcSt = {
                 on: false, names: false, auto: false, ns: 1, scale: 1, noNick: 0, pad: 0,
-                minX: 0, maxX: 0, minY: 0, maxY: 0, vid: null, wide: false
+                minX: 0, maxX: 0, minY: 0, maxY: 0, vid: null, wide: false,
+                fid: -1, cx: NaN, cy: NaN, cs: NaN, cw: NaN, ch: NaN, vk: false, t5: null
             });
             /* the nick the text pass draws is targetNick (cell.nick is only set where a nick is
              * laid out: a cell never drawn yet has none), unless names are hidden for it */
             st.names = !defaultmapsettings.noNames;
             st.auto = !!defaultmapsettings.autoHideNames;
             st.ns = defaultSettings.namesScale;
+            st.wide = Number.isFinite(LM.camMinX) && Number.isFinite(LM.camMaxX) && Number.isFinite(LM.camMinY) && Number.isFinite(LM.camMaxY);
+            /* Asked about 3 times a frame (the Canvas2D cell pass, the jelly and body packers, the
+             * removed fades): the box, its pad and the top-5 nicks are made once per frame
+             * (renderFrame's _jellyFrameId). The camera (setView), the zoom and the canvas size are
+             * set before renderFrame draws and not changed while it runs; they are compared too
+             * (with the video music switch and the top 5 list), so a call outside a frame or after
+             * a change in between makes them again. The rules above and the grown box (calMinMax,
+             * earlier in the frame than every caller) are read at each call. */
+            var fid = this._jellyFrameId || 0, t5 = application.top5;
+            var vk = !!(defaultmapsettings.videoSkins && defaultmapsettings.videoSkinsMusic2);
+            if (st.fid === fid && st.cx === this.camX && st.cy === this.camY && st.cs === this.scale &&
+                st.cw === this.canvasWidth && st.ch === this.canvasHeight && st.vk === vk && st.t5 === t5) return st;
+            st.fid = fid; st.cx = this.camX; st.cy = this.camY; st.cs = this.scale;
+            st.cw = this.canvasWidth; st.ch = this.canvasHeight; st.vk = vk; st.t5 = t5;
             var scale = st.scale = this.scale || 1;
             st.noNick = 600 / scale;
             var pad = st.pad = this._lmDeformCullPad();
@@ -454,13 +469,11 @@
              * his music goes on while he is off screen, as before. Nicks as the registry's
              * normNick. */
             st.vid = null;
-            var t5 = application.top5;
-            if (st.on && defaultmapsettings.videoSkins && defaultmapsettings.videoSkinsMusic2 && t5 && t5.length) {
+            if (st.on && vk && t5 && t5.length) {
                 var vid = st.vid = this._lmDcVid || (this._lmDcVid = new Set());
                 vid.clear();
                 for (var ti = 0; ti < t5.length; ti++) if (t5[ti] && t5[ti].nick) vid.add(String(t5[ti].nick).replace(/\s{2,}/g, ' '));
             }
-            st.wide = Number.isFinite(LM.camMinX) && Number.isFinite(LM.camMaxX) && Number.isFinite(LM.camMinY) && Number.isFinite(LM.camMaxY);
             return st;
         },
         /* Whether nothing of the cell reaches the screen of st (_lmCellCullFrame, st.on): body,
@@ -507,7 +520,10 @@
             if (!(cell.x + r < st.minX || cell.x - r > st.maxX || cell.y + r < st.minY || cell.y - r > st.maxY)) return false;
             if (cell.lmChatLine()) return false;
             var pad = st.pad;
-            return !(st.vid && nk && st.vid.has(String(nk).replace(/\s{2,}/g, ' ')) && (!st.wide ||
+            if (!st.vid || !nk) return true;
+            /* the registry's normNick of the nick, memoised on the cell by targetNick */
+            if (cell._lmCcNk !== nk) { cell._lmCcNk = nk; cell._lmCcNn = String(nk).replace(/\s{2,}/g, ' '); }
+            return !(st.vid.has(cell._lmCcNn!) && (!st.wide ||
                 !(cell.x + r < LM.camMinX - pad || cell.x - r > LM.camMaxX + pad ||
                     cell.y + r < LM.camMinY - pad || cell.y - r > LM.camMaxY + pad)));
         },

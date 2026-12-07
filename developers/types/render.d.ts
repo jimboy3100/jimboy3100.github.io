@@ -1371,6 +1371,9 @@ declare var application: Window['application'];
 interface LmCellCull {
     on: boolean; names: boolean; auto: boolean; ns: number; scale: number; noNick: number; pad: number;
     minX: number; maxX: number; minY: number; maxY: number; vid: Set<string> | null; wide: boolean;
+    /* the frame (_jellyFrameId), camera, zoom, canvas size, video music switch and top 5 list the
+     * box, pad and vid were made for (made once per frame) */
+    fid: number; cx: number; cy: number; cs: number; cw: number; ch: number; vk: boolean; t5: LmTop5Row[] | null;
 }
 /* multibox/mb-players.js (checked): spects, the spect.js connections, is typed by its JSDoc */
 /* multibox/mb-camera-hud.js (checked): LM_MB_CAMERA_NEAR / FAR, lmSmoothstep, lmMbEachPlayer and

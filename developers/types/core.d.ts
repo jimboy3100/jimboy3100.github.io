@@ -94,6 +94,9 @@ interface LmCell extends ogarbasicassembly {
     _lmEmFont: string | undefined;
     _lmEmGen: number | undefined;
     _lmNickKey: LmTextMemo | undefined;
+    /* the screen cull's normalised nick (_lmCellOffScreen: the registry's normNick) and the targetNick it was made from */
+    _lmCcNk: string | undefined;
+    _lmCcNn: string | undefined;
     /* render-pixi-cells.js: the frame its Pixi slot was assigned and the slot's key (both written
      * together; the key is read only while _lmPxSlotF is the current frame) */
     _lmPxSlotF: number | undefined;
