@@ -13,7 +13,11 @@
 //
 // Usage: node developers/tests/run.js [--secs N] [--only desktop|mobile] [--probes a,b] [--limit N] [--keep]
 //                                     [--full] [--jobs N] [--prune DAYS] [--node] [--tests a,b] [--node-only]
-//                                     [--known-failures FILE] [--test-budgets FILE|off]
+//                                     [--known-failures FILE] [--test-budgets FILE|off] [--require-probes]
+// --only: desktop or mobile; any other value (or none) exits 1 before the syntax checks and Chrome.
+// --require-probes: a browser acceptance run: needs --only desktop|mobile and --probes a,b (SMOKE_PROBES is
+//   not read), and every named probe must pass: no skip, none missing or out of time, smoke.js exit 0.
+//   The page report is lib/run-report.ts.
 // Default: the fast set, without the slow probes (the SLOW list in run.js; empty now, so it equals --full), desktop and mobile side by side.
 // --full: every probe (the coordinator's check before a version bump). --quick is the default and still accepted.
 // --node: run the canonical node tests (the .js tests and the .cjs outputs of the native test generator,
@@ -51,6 +55,7 @@ const testEntries = require("./lib/test-entrypoints");
 const knownFailures = require("./lib/known-failures");
 const testBudgets = require("./lib/test-budgets");
 const nodeRun = require("./lib/node-run");
+const runReport = require("./lib/run-report");
 const { runNode, pool } = nodeRun;
 const here = __dirname;
 const repo = path.resolve(here, '..', '..');
@@ -69,8 +74,12 @@ if (args.includes('--help') || args.includes('-h')) {
 }
 const secs = Number(argVal('--secs', process.env.SMOKE_SECS || '14'));
 const only = argVal('--only', '');
-/* only these probes (names without .js), e.g. --probes hotkeys,zzz-practice */
-const pick = String(argVal('--probes', process.env.SMOKE_PROBES || '')).split(',').map(s => s.trim().replace(/\.js$/, '')).filter(Boolean);
+/* --require-probes: every probe named with --probes must pass (a browser acceptance run) */
+const requireProbes = args.includes('--require-probes');
+const onlyPresent = args.includes('--only') || args.some(a => a.startsWith('--only='));
+const explicitPick = String(argVal('--probes', '')).split(',').map(s => s.trim().replace(/\.js$/, '')).filter(Boolean);
+/* only these probes (names without .js), e.g. --probes hotkeys,zzz-practice (--require-probes: --probes only) */
+const pick = requireProbes ? explicitPick : String(argVal('--probes', process.env.SMOKE_PROBES || '')).split(',').map(s => s.trim().replace(/\.js$/, '')).filter(Boolean);
 /* the fast set is the default (owner: the updates waited on the tests); --full runs every probe */
 const quick = !(args.includes('--full') || process.env.SMOKE_FULL === '1');
 const nodeTests = args.includes('--node');
@@ -83,6 +92,12 @@ if (dryNode && !nodeTests) {
     console.log('--dry requires --node; no browser test started');
     process.exit(1);
 }
+/* a browser mode that does not exist, or --require-probes without its mode and probes: before any syntax check or Chrome */
+if ((!nodeTests && onlyPresent && only !== 'desktop' && only !== 'mobile') ||
+    (requireProbes && (nodeTests || !onlyPresent || !explicitPick.length))) {
+    console.log('Invalid browser acceptance selection');
+    process.exit(1);
+}
 const jobs = nodeRun.jobCount(argVal('--jobs', process.env.SMOKE_JOBS || ''), nodeTests ? 4 : 2);
 const keep = args.includes('--keep');
 const pruneDays = argVal('--prune', '');
@@ -91,10 +106,6 @@ const pruneDays = argVal('--prune', '');
  * (any other probe counts as 2 s). Update when a probe gets much slower or faster. */
 const SLOW = {};
 const weight = (name) => SLOW[name] || 2;
-/* one probe result: 'FAIL' (err or fail entries), 'skip' (it returned { skip: reason }: it could not run
- * here, e.g. no live game connection offline; not a failure) or 'ok'. In the mobile run a phone probe's
- * skip 'not the phone run' is a FAIL: the phone emulation did not take (a skip in the desktop run). */
-const probeStatus = (p, mobile) => (p.err || (p.fail && p.fail.length) || (mobile && p.skip === 'not the phone run') ? 'FAIL' : p.skip ? 'skip' : 'ok');
 const FILES = [...new Set(['LMexpress/engine/skinresolver.js', 'LMexpress/engine/skinregistry.js', 'LMexpress/engine/ogario.v4.js',
         'LMexpress/engine/ogario.v4.master.js', 'LMexpress/engine/ogario.v4.static.js', 'LMexpress/engine/hotkeysCommand.js',
         'LMexpress/engine/spect.js', 'LMexpress/engine/gamepad.js', 'LMexpress/modules/deathrecap.js',
@@ -308,87 +319,14 @@ async function runNodeTests(n) {
             console.log('finished ' + t.label + ' in ' + Math.round((Date.now() - started) / 1000) + ' s');
         return { t, r, out, limit, head };
     }
-    function report({ t, r, out, limit, head }) {
-        const lines = [];
-        const log = (s) => { lines.push(s); };
-        if (jobs > 1)
-            log(head);
-        const mode = t.label;
-        const text = (r.stdout || '') + (r.stderr || '');
-        const resFile = path.join(out, 'result.json');
-        const timedOut = r.status === 4 && fs.existsSync(resFile);
-        if ((r.status !== 0 && !timedOut) || !fs.existsSync(resFile)) {
-            log(text.trim());
-            /* which probe was running (smoke.js keeps it in progress.json while the probes run) */
-            let prog = null;
-            try {
-                prog = JSON.parse(fs.readFileSync(path.join(out, 'progress.json'), 'utf8'));
-            }
-            catch (_e) { }
-            if (prog && prog.probe && prog.at !== undefined && prog.start !== undefined)
-                log(mode + ': probe ' + prog.probe + ' was running (for ' + Math.round((Date.now() - prog.at) / 1000) + ' s, ' + Math.round((Date.now() - prog.start) / 1000) + ' s after the probes started)');
-            log(mode + ': smoke run failed (exit ' + r.status + (r.error ? ', ' + r.error.message : '') + ')');
-            summary.push(mode + ': smoke run FAILED');
+    /* one page's report (lib/run-report.ts): its lines, and its summary, warnings and verdict for the run */
+    function report(o) {
+        const rep = runReport.reportTask(o, { jobs, requireProbes });
+        if (rep.failed)
             failed = true;
-            return lines;
-        }
-        const res = JSON.parse(fs.readFileSync(resFile, 'utf8'));
-        let probe = null;
-        const probeProblems = [];
-        let probeOk = 0, probeSkipped = 0;
-        try {
-            probe = typeof res.probe === 'string' ? JSON.parse(res.probe) : null;
-        }
-        catch (_e) { }
-        /* out of time: the probes that finished are reported, the one that was running is named */
-        const to = res.timedOut;
-        if (to)
-            probeProblems.push('probes out of time (limit ' + limit + ' s): ' + (to.probe ? to.probe + ' was running for ' + to.probeSecs + ' s' : 'the page was not ready for the first probe yet') + ', ' + (t.list.length - Object.keys(probe || {}).length) + ' without a result');
-        if (!probe)
-            probeProblems.push('probe returned no result: ' + JSON.stringify(res.probe).slice(0, 500));
-        else {
-            for (const name of t.list.map(f => f.replace(/\.js$/, ''))) {
-                const p = probe[name];
-                if (!p && to)
-                    continue;
-                if (!p) {
-                    probeProblems.push(name + ': no result');
-                    continue;
-                }
-                if (p.err)
-                    probeProblems.push(name + ': ' + p.err);
-                (p.fail || []).forEach(f => probeProblems.push(name + ': ' + f));
-                const ts = res.probeTimes && res.probeTimes[name];
-                const st = probeStatus(p, t.mode === 'mobile');
-                if (st === 'FAIL' && p.skip && !p.err && !(p.fail && p.fail.length))
-                    probeProblems.push(name + ': skipped in the mobile run (' + p.skip + '): the phone emulation did not take');
-                if (st === 'ok')
-                    probeOk++;
-                else if (st === 'skip')
-                    probeSkipped++;
-                log('  probe ' + name + ': ' + st + (st === 'skip' && typeof p.skip === 'string' ? ' (' + p.skip + ')' : '') + (ts != null ? ' (' + ts + ' s)' : '') + (p.info ? ' ' + JSON.stringify(p.info) : ''));
-            }
-        }
-        log('  served from repo: ' + res.served + (res.missing.length ? ', missing on disk: ' + res.missing.slice(0, 15).join(', ') : ''));
-        /* what drew the game (smoke.js result.json render; SMOKE_URL / SMOKE_STORAGE / SMOKE_CHROME_FLAGS choose it) */
-        const rd = res.render;
-        if (rd)
-            log('  renderer: ' + ((rd.atProbe && rd.atProbe.backend) || '?') + ' at the probes, ' + ((rd.atEnd && rd.atEnd.backend) || '?') + ' at the end, PixiJS failures ' + (rd.pixiFails || 0));
-        /* the render overlay is never a page layer: PixiJS shows it, or #canvas without PixiJS (POSTR-RETIRE-B) */
-        if (rd && ((rd.atProbe && rd.atProbe.overlayOnPage) || (rd.atEnd && rd.atEnd.overlayOnPage)))
-            probeProblems.push('the render overlay canvas is on the page (overlayOnPage)');
-        log('  page errors: ' + res.errorCount);
-        res.errors.forEach(e => log('    ' + e));
-        probeProblems.forEach(e => log('    PROBE ' + e));
-        log('  log errors (warning only): ' + res.logErrorCount);
-        res.logErrors.slice(0, 15).forEach(e => log('    ' + e));
-        if (res.logErrorCount)
-            warnings.push(mode + ': ' + res.logErrorCount + ' log errors');
-        const ok = res.errorCount === 0 && probeProblems.length === 0;
-        if (!ok)
-            failed = true;
-        summary.push(mode + ': ' + (ok ? 'ok' : 'FAILED') + ' (probes ok ' + probeOk + ', skipped ' + probeSkipped + ', page errors ' + res.errorCount + ', probe problems ' + probeProblems.length + ', log errors ' + res.logErrorCount + ')');
-        return lines;
+        warnings.push(...rep.warnings);
+        summary.push(rep.summary);
+        return rep.lines;
     }
     /* each page's report is printed in task order, as soon as it and the ones before it are done */
     const done = new Array(tasks.length);

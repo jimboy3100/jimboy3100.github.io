@@ -6,7 +6,11 @@
  *   - run.js --full runs with LM_TEST_ONLINE unset (offline);
  *   - the extension zip step is not run while the packager has no --check (it would rebuild the zips);
  *   - in a shallow clone the changelog step is blocked and --changelog is refused; in a full clone --changelog
- *     runs changelog-releases.js and then --check. */
+ *     runs changelog-releases.js and then --check.
+ * The browser acceptance selection of run.js (no Chrome): a mode other than desktop / mobile and
+ * --require-probes without --only and --probes exit 1 before the syntax checks; the page report
+ * (lib/run-report.ts reportTask) over stub smoke.js results keeps its verdict, and with --require-probes
+ * admits only a page whose smoke.js exited 0 and whose every listed probe passed. */
 'use strict';
 import nodeTest = require('node:test');
 import assert = require('node:assert/strict');
@@ -15,6 +19,7 @@ import os = require('node:os');
 import path = require('node:path');
 import url = require('node:url');
 import cp = require('node:child_process');
+import runReport = require('./lib/run-report');
 
 interface Step { id: string; argv: readonly string[]; unset: readonly string[] }
 interface StepRecord { step: number; id: string; command: string; status: string; exitCode: number | null; seconds: number | null; note: string | null }
@@ -204,4 +209,79 @@ nodeTest.test('--changelog in a full clone writes, then checks', () => {
         assert.equal(failed.status, 1, failed.out);
         assert.deepEqual(calls(root).map(c => c.cmd), ['developers/tools/changelog-releases.js'], 'no check after a failed write');
     } finally { remove(root); }
+});
+
+/* run.js browser acceptance selection (115 P03 RUN-PROBES): a browser mode that does not exist, or
+ * --require-probes without --only desktop|mobile and an explicit --probes list (SMOKE_PROBES is not read),
+ * exits 1 before the syntax checks and Chrome */
+nodeTest.test('run.js: an invalid browser acceptance selection exits 1 before the syntax checks and Chrome', () => {
+    const rows: Array<[string[], NodeJS.ProcessEnv]> = [
+        [['--only', 'deskotp'], {}],
+        [['--only'], {}],
+        [['--only=phone'], {}],
+        [['--require-probes'], {}],
+        [['--require-probes', '--only', 'mobile'], {}],
+        [['--require-probes', '--only', 'desktop'], { SMOKE_PROBES: 'hotkeys' }],
+        [['--require-probes', '--node', '--only', 'desktop', '--probes', 'hotkeys'], {}]
+    ];
+    for (const [a, env] of rows) {
+        const r = cp.spawnSync(process.execPath, [path.join(DEV, 'tests', 'run.js'), ...a],
+            { env: { ...process.env, ...env, CHROME_PATH: path.join(os.tmpdir(), 'lm-run-no-chrome', 'chrome.exe') }, encoding: 'utf8', timeout: 60000 });
+        const out = (r.stdout || '') + (r.stderr || '');
+        assert.equal(r.status, 1, a.join(' ') + ': ' + out);
+        assert.match(out, /^Invalid browser acceptance selection$/m, a.join(' '));
+        assert.doesNotMatch(out, /syntax:|SYNTAX|MISSING|== (desktop|mobile)|started (desktop|mobile)/, a.join(' '));
+    }
+});
+
+/* lib/run-report.ts reportTask over smoke.js results (result.json, progress.json): run.js's verdict as before,
+ * and with --require-probes only a page whose smoke.js exited 0 and whose every listed probe passed */
+interface ReportRow {
+    name: string; mode: string; list: string[]; status: number | null; result: boolean;
+    probes: Record<string, unknown> | null; timedOut?: boolean; pageErrors?: number;
+    normalFailed: boolean; admissible: boolean; summary?: RegExp;
+}
+nodeTest.test('run.js page report: the normal verdict and the --require-probes admission matrix', () => {
+    const ok = { info: { n: 1 } }, skip = { skip: 'no live game connection offline' }, phone = { skip: 'not the phone run' };
+    const rows: ReportRow[] = [
+        { name: 'all ok', mode: 'desktop', list: ['a.js', 'b.js'], status: 0, result: true, probes: { a: ok, b: {} }, normalFailed: false, admissible: true,
+            summary: /^desktop: ok \(probes ok 2, skipped 0, page errors 0, probe problems 0, log errors 1\)$/ },
+        { name: 'a skip', mode: 'desktop', list: ['a.js', 'b.js'], status: 0, result: true, probes: { a: ok, b: skip }, normalFailed: false, admissible: false,
+            summary: /^desktop: ok \(probes ok 1, skipped 1, / },
+        { name: 'a fail entry', mode: 'desktop', list: ['a.js'], status: 0, result: true, probes: { a: { fail: ['wrong'] } }, normalFailed: true, admissible: false,
+            summary: /^desktop: FAILED \(probes ok 0, skipped 0, page errors 0, probe problems 1, / },
+        { name: 'an error', mode: 'desktop', list: ['a.js'], status: 0, result: true, probes: { a: { err: 'threw' } }, normalFailed: true, admissible: false },
+        { name: 'a probe without a result', mode: 'desktop', list: ['a.js', 'b.js'], status: 0, result: true, probes: { a: ok }, normalFailed: true, admissible: false },
+        { name: 'no probe result at all', mode: 'desktop', list: ['a.js'], status: 0, result: true, probes: null, normalFailed: true, admissible: false },
+        { name: 'exit 1 with a result', mode: 'desktop', list: ['a.js'], status: 1, result: true, probes: { a: ok }, normalFailed: true, admissible: false, summary: /^desktop: smoke run FAILED$/ },
+        { name: 'exit 0 without a result', mode: 'mobile', list: ['a.js'], status: 0, result: false, probes: null, normalFailed: true, admissible: false, summary: /^mobile: smoke run FAILED$/ },
+        { name: 'exit 4, out of time', mode: 'desktop', list: ['a.js', 'b.js'], status: 4, result: true, probes: { a: ok }, timedOut: true, normalFailed: true, admissible: false },
+        { name: 'exit 4, every probe ok', mode: 'desktop', list: ['a.js'], status: 4, result: true, probes: { a: ok }, normalFailed: false, admissible: false },
+        { name: 'exit 4 without a result', mode: 'desktop', list: ['a.js'], status: 4, result: false, probes: null, normalFailed: true, admissible: false },
+        { name: 'a phone skip in the mobile run', mode: 'mobile', list: ['a.js'], status: 0, result: true, probes: { a: phone }, normalFailed: true, admissible: false },
+        { name: 'a phone skip in the desktop run', mode: 'desktop', list: ['a.js'], status: 0, result: true, probes: { a: phone }, normalFailed: false, admissible: false },
+        { name: 'a page error', mode: 'mobile', list: ['a.js'], status: 0, result: true, probes: { a: ok }, pageErrors: 1, normalFailed: true, admissible: false,
+            summary: /^mobile: FAILED \(probes ok 1, skipped 0, page errors 1, / },
+        { name: 'no probes listed', mode: 'desktop', list: [], status: 0, result: true, probes: {}, normalFailed: false, admissible: false }
+    ];
+    for (const row of rows) {
+        const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-run-report-'));
+        try {
+            if (row.result) put(path.join(out, 'result.json'), JSON.stringify({ served: 3, missing: [], errors: row.pageErrors ? ['TypeError: x'] : [], errorCount: row.pageErrors || 0,
+                logErrors: ['net::ERR_BLOCKED'], logErrorCount: 1, probe: row.probes ? JSON.stringify(row.probes) : null,
+                timedOut: row.timedOut ? { probe: 'b', probeSecs: 30 } : null }));
+            put(path.join(out, 'progress.json'), JSON.stringify({ probe: 'a', at: Date.now(), start: Date.now() }));
+            const task = { t: { mode: row.mode, list: row.list, label: row.mode }, r: { status: row.status, stdout: 'smoke out', stderr: '', error: null }, out, limit: 240, head: '== ' + row.mode };
+            const normal = runReport.reportTask(task, { jobs: 2, requireProbes: false });
+            const strict = runReport.reportTask(task, { jobs: 2, requireProbes: true });
+            assert.equal(normal.failed, row.normalFailed, row.name + ' (normal): ' + normal.lines.join('\n'));
+            assert.equal(strict.failed, !row.admissible, row.name + ' (--require-probes): ' + strict.lines.join('\n'));
+            if (row.summary) assert.match(normal.summary, row.summary, row.name);
+            assert.equal(normal.lines[0], '== ' + row.mode, row.name + ': the head line with --jobs above 1');
+            const reached = row.result && (row.status === 0 || row.status === 4);
+            assert.deepEqual(normal.warnings, reached ? [row.mode + ': 1 log errors'] : [], row.name);
+            /* the strict reason is printed with the probe problems */
+            if (!row.admissible && !strict.summary.endsWith('smoke run FAILED') && !row.normalFailed) assert.ok(strict.lines.some(l => /PROBE required probes incomplete: /.test(l)), row.name);
+        } finally { remove(out); }
+    }
 });
