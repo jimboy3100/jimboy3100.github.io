@@ -749,19 +749,21 @@
             accelerationTau: 0.12,
             maxVelocity: 14,
             maxAcceleration: 50,
-            omega: 15,
-            zeta: 0.82,
-            accelerationGain: 0.36,
-            maxOffset: 0.12,
-            maxInternalSpeed: 1.4,
+            omega: 10,
+            zeta: 0.55,
+            accelerationGain: 0.8,
+            maxOffset: 0.22,
+            maxInternalSpeed: 2.4,
             maxSpin: 3.2,
+            spinResponse: 2.4,
             spinDecay: 5.2,
             pressureDecay: 6,
             maxPressure: 1,
-            membraneLimit: 0.045,
-            membraneTau: 0.11,
+            membraneLimit: 0.11,
+            membraneTau: 0.08,
             maxImpulses: 4,
-            maxContact: 0.025,
+            impulseKick: 0.9,
+            maxContact: 0.06,
             sleepEpsilon: 0.0005,
             maxSlots: 256,
             pairCap: 4096,
@@ -917,7 +919,8 @@
             var den = ovx * ovx + ovy * ovy;
             var turn = (ovx * s.vy - ovy * s.vx) / ((den > 0.5 ? den : 0.5) * dt);
             turn = turn > K.maxSpin ? K.maxSpin : turn < -K.maxSpin ? -K.maxSpin : (turn || 0);
-            var spin = s.spin + turn * 0.16;
+            /* the turn acts over the time between the samples (not per sample) */
+            var spin = s.spin + turn * K.spinResponse * dt;
             s.spin = spin > K.maxSpin ? K.maxSpin : spin < -K.maxSpin ? -K.maxSpin : spin;
             s.awake = true;
         },
@@ -942,13 +945,15 @@
                     p.y += (y - p.y) * w;
                     var sum = p.strength + amp;
                     p.strength = sum > 1 ? 1 : sum < -1 ? -1 : sum;
-                    if (life > p.life) p.life = life;
+                    /* the merged bulge lives on for the newer impulse's life, at most 0.7 s */
+                    var left = p.age + life;
+                    p.life = left > p.life ? (left < 0.7 ? left : 0.7) : p.life;
                     s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.25);
                     s.awake = true;
                     return;
                 }
-                var left = Math.abs(p.strength) * Math.max(0, 1 - p.age / p.life);
-                if (left < weakest) { weakest = left; index = i; }
+                var rest = Math.abs(p.strength) * Math.max(0, 1 - p.age / p.life);
+                if (rest < weakest) { weakest = rest; index = i; }
             }
             if (s.impulseCount < K.maxImpulses) index = s.impulseCount++;
             else if (Math.abs(amp) <= weakest) return;
@@ -994,7 +999,7 @@
             s.pressure *= Math.exp(-K.pressureDecay * dt);
             var q = Math.sqrt(s.qx * s.qx + s.qy * s.qy), hc = 0, hs = 0;
             if (q > 1e-6) {
-                var ca = s.qx / q, cb = s.qy / q, amp = Math.min(K.membraneLimit * 0.65, q * 0.23);
+                var ca = s.qx / q, cb = s.qy / q, amp = Math.min(K.membraneLimit * 0.75, q * 0.45);
                 hc = amp * (ca * ca - cb * cb);
                 hs = amp * (2 * ca * cb);
             }
@@ -1099,7 +1104,7 @@
             var edge = t < 0.5 ? 2 * t : 2 * (1 - t);
             var env = edge * edge * (3 - 2 * edge);
             var nx = dx / d, ny = dy / d, max = this._lmLqK.maxContact;
-            var sa = Math.min(max, 0.12 * pen / a.rad) * env, sb = Math.min(max, 0.12 * pen / b.rad) * env;
+            var sa = Math.min(max, 0.25 * pen / a.rad) * env, sb = Math.min(max, 0.25 * pen / b.rad) * env;
             if (sa > a.cs || (sa === a.cs && b.stamp < a.co)) { a.cx = nx; a.cy = ny; a.cs = sa; a.co = b.stamp; }
             if (sb > b.cs || (sb === b.cs && a.stamp < b.co)) { b.cx = -nx; b.cy = -ny; b.cs = sb; b.co = a.stamp; }
         },
@@ -1114,16 +1119,21 @@
             if (!(R > 0) || !(vSize >= 0)) return;
             var m = Math.sqrt(Math.min(2, vSize * vSize / (R * R)));
             var amp: number, life: number;
-            if (victim.isFood) { amp = Math.min(0.045, 0.35 * m); life = 0.12; }
-            else if (victim.isEjected) { amp = Math.min(0.18, 0.7 * m); life = 0.22; }
-            else if (victim.isVirus) { amp = Math.min(0.55, 0.7 * m); life = 0.42; }
-            else if (wasPlayer && eater.isPlayerCell) { amp = Math.min(0.7, 0.7 * m); life = 0.55; }
-            else { amp = Math.min(0.8, 0.9 * m); life = 0.55; }
+            if (victim.isFood) { amp = Math.min(0.1, 0.6 * m); life = 0.18; }
+            else if (victim.isEjected) { amp = Math.min(0.35, 1.2 * m); life = 0.3; }
+            else if (victim.isVirus) { amp = Math.min(0.9, 1.2 * m); life = 0.55; }
+            else if (wasPlayer && eater.isPlayerCell) { amp = Math.min(1, 1.1 * m); life = 0.7; }
+            else { amp = Math.min(1, 1.3 * m); life = 0.7; }
             var x = (sx - eater.x) / R, y = (sy - eater.y) / R;
             var len = Math.sqrt(x * x + y * y);
             if (!isFinite(len) || amp < 0.0001) return;
             if (len > 1) { x /= len; y /= len; }
             this.liquidImpulse(s, x, y, amp, life);
+            /* the arriving mass pushes the interior toward it: the material sloshes and settles */
+            var kick = this._lmLqK.impulseKick * amp, uMax = this._lmLqK.maxInternalSpeed;
+            s.ux += x * kick; s.uy += y * kick;
+            var um = Math.sqrt(s.ux * s.ux + s.uy * s.uy);
+            if (um > uMax) { s.ux *= uMax / um; s.uy *= uMax / um; }
             var cross = s.vx * y - s.vy * x;
             cross = cross > 1 ? 1 : cross < -1 ? -1 : cross;
             var max = this._lmLqK.maxSpin, spin = s.spin + cross * amp * 0.55;
@@ -1150,7 +1160,7 @@
                 var hc = (s.oldH2c + (s.h2c - s.oldH2c) * alpha) * q;
                 var hs = (s.oldH2s + (s.h2s - s.oldH2s) * alpha) * q;
                 var cs = (s.contactStrength > K.maxContact ? K.maxContact : s.contactStrength) * q;
-                var pr = (s.oldPressure + (s.pressure - s.oldPressure) * alpha) * q * lim * 0.35;
+                var pr = (s.oldPressure + (s.pressure - s.oldPressure) * alpha) * q * lim * 0.6;
                 /* the shortest way from the old phase to the new one */
                 var tau = 2 * Math.PI, dph = s.phase - s.oldPhase + Math.PI;
                 var ph = s.oldPhase + (dph - tau * Math.floor(dph / tau) - Math.PI) * alpha;
@@ -1182,7 +1192,8 @@
                             g *= g;
                             dd += p.strength * e * e * g * g * lim * q;
                         }
-                        buf[i * 3 + 2] = dd < -lim ? -lim : dd > lim ? lim : dd;
+                        /* 0.9 of the limit: room for the area scale, so a strong shape is kept */
+                        buf[i * 3 + 2] = dd < -lim * 0.9 ? -lim * 0.9 : dd > lim * 0.9 ? lim * 0.9 : dd;
                     }
                     var scale = 1, ok = false, norm = 1;
                     for (var attempt = 0; attempt < 4 && !ok; attempt++) {

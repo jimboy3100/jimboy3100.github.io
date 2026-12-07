@@ -394,8 +394,8 @@ interface LmLiquidConstants {
     step: number; maxSteps: number; maxFrameMs: number; sampleGap: number; minSample: number; minRadius: number;
     velocityTau: number; accelerationTau: number; maxVelocity: number; maxAcceleration: number;
     omega: number; zeta: number; accelerationGain: number; maxOffset: number; maxInternalSpeed: number;
-    maxSpin: number; spinDecay: number; pressureDecay: number; maxPressure: number;
-    membraneLimit: number; membraneTau: number; maxImpulses: number; maxContact: number; sleepEpsilon: number;
+    maxSpin: number; spinResponse: number; spinDecay: number; pressureDecay: number; maxPressure: number;
+    membraneLimit: number; membraneTau: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
     maxSlots: number; pairCap: number; minDiameter: number;
 }
 /* one impulse of a slot: direction (x, y) in cell radii, strength -1..1, age and life in seconds */

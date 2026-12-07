@@ -96,6 +96,7 @@ interface JellyLm {
     prepareJellyCells(cells: JellyCell[], scratch: JellyCell[]): JellyCell[];
     updateQuadtree(cells: JellyCell[]): void;
     _lmLqRt?: { slots: LiquidSlotView[]; live: LiquidSlotView[] } | null;
+    _lmLqK: { membraneLimit: number };
     prepareLiquidCells(cells: JellyCell[], out: JellyCell[], now: number, pad: number): JellyCell[];
     clearLiquid(cells: JellyCell[]): void;
     liquidEat(eater: JellyCell, victim: JellyCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
@@ -508,11 +509,11 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         for (const c of out) for (const p of c.points) v.push(p.x, p.y, (p as JellyPoint & { rl: number }).rl);
         return v;
     };
-    const run = (frames: number): { snap: number[]; deformed: number } => {
+    const run = (frames: number): { snap: number[]; deformed: number; spread: number } => {
         LM.clearLiquid(LM.cells);
         const cells = makeScene(J, 400, 100, 777);
         t = 1000;
-        let deformed = 0;
+        let deformed = 0, spread = 1;
         for (let f = 0; f < frames; f++) {
             /* a packet every 3 frames; half of the bodies turn round every 12 frames */
             if (f % 3 === 0) {
@@ -530,8 +531,9 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
             let lo = Infinity, hi = 0;
             for (const p of c.points) { const rl = (p as JellyPoint & { rl: number }).rl; if (rl < lo) lo = rl; if (rl > hi) hi = rl; }
             if (hi / lo > 1.002) deformed++;
+            if (hi / lo > spread) spread = hi / lo;
         }
-        return { snap: snapshot(), deformed };
+        return { snap: snapshot(), deformed, spread };
     };
     const a = run(90);
     const rt = LM._lmLqRt;
@@ -539,19 +541,21 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         counts.indexOf(c.points.length) >= 0 && c.pointsVel.length === 0 && c._jellyFrameId === d._jellyFrameId && c.maxPointRad > 0));
     check('liquid: at most 256 slots, some in use', !!rt && rt.slots.length <= 256 && rt.live.length > 0);
     let areaOk = true, limitOk = true;
+    const lim = LM._lmLqK.membraneLimit;
     for (const c of out) {
         const pts = c.points as Array<JellyPoint & { rl: number }>;
         let area = 0;
         for (let i = 0; i < pts.length; i++) {
             const p = pts[i], q = pts[(i + 1) % pts.length];
             area += (p.x - c.x) * (q.y - c.y) - (q.x - c.x) * (p.y - c.y);
-            if (!(p.rl / c.size >= 1 - 0.045 - 1e-9 && p.rl / c.size <= 1 + 0.045 + 1e-9)) limitOk = false;
+            if (!(p.rl / c.size >= 1 - lim - 1e-9 && p.rl / c.size <= 1 + lim + 1e-9)) limitOk = false;
         }
         if (!c.isVirus && Math.abs(area / 2 / (Math.PI * c.size * c.size) - 1) > 1e-9) areaOk = false;
     }
     check('liquid: every contour keeps the area pi R^2', areaOk);
     check('liquid: every radius stays within the membrane limit', limitOk);
     check('liquid: accelerating bodies deform', a.deformed > 10);
+    check('liquid: clearly, the widest contour over 6 % out of round (' + ((a.spread - 1) * 100).toFixed(1) + ' %)', a.spread > 1.06);
     const b = run(90);
     check('liquid: two runs give identical contours', a.snap.length === b.snap.length && a.snap.every((v, i) => v === b.snap[i]));
     win._lmReplayPaused = true;
