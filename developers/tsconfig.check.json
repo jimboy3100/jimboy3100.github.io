@@ -297,6 +297,7 @@
     "../LMexpress/modules/server/snez-relay.ts",
     "../LMexpress/modules/settings/cloud-settings.ts",
     "../LMexpress/modules/settings/settings-io.ts",
+    "../LMexpress/modules/settings/settings-sync-frame.ts",
     "../LMexpress/modules/settings/settings-ui.ts",
     "../LMexpress/modules/shop/deal-skin-helpers.ts",
     "../LMexpress/modules/shop/deal-utils.ts",

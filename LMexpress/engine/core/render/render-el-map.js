@@ -1746,15 +1746,17 @@
             numRays: 16
         },
         triggerSpawnEffect(worldX, worldY, color) {
-            if (!LM ||
-                (!LM.isLegendWorld &&
-                    LM.serverType !== 'expandingland')) {
+            if (!LM)
                 return;
+            var isEl = !!(LM.isLegendWorld || LM.serverType === 'expandingland');
+            if (isEl) {
+                this.resetDeathScreen();
             }
-            this.resetDeathScreen();
+            if (defaultmapsettings.spawnWaveEffect === false)
+                return;
             this.startSpawnBurst(worldX, worldY, color);
             /* Expanding Land's life cycle: its first frame also ends that server's death cinematic */
-            this._spawnEffect.el = true;
+            this._spawnEffect.el = isEl;
         },
         /* the spawn burst alone (presentation only, any server): rings and rays at a world point
          * for 1.4 s on the existing effect pass. No death screen, game state or server check here:

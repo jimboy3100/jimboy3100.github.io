@@ -1161,6 +1161,24 @@ class Spect {
             if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.ghostByte(this, g.tail, i, ghosts[i]);
         }
         this._lmGhostTime = this._lmMsgRx || Date.now();
+        /* Track per-socket ghost packet arrival skew & jitter via EMA (alpha = 0.35) against main ghost time. */
+        var _gMainAt = typeof legendmod !== 'undefined' && legendmod ? (legendmod.ghostCellsTime || 0) : 0;
+        if (_gMainAt > 0) {
+            var _gRawOff = this._lmGhostTime - _gMainAt;
+            if (Math.abs(_gRawOff) <= LM_GHOST_MAX_DT * 2) {
+                var _sk = this._lmGhostSkew || (this._lmGhostSkew = { skewEma: _gRawOff, jitterEma: 0, samples: 0, ready: false, lastMainAt: 0, lastRxAt: 0 });
+                if (_sk.lastMainAt !== _gMainAt) {
+                    var _alpha = 0.35;
+                    var _prev = _sk.samples > 0 ? _sk.skewEma : _gRawOff;
+                    _sk.skewEma = _sk.samples > 0 ? (_alpha * _gRawOff + (1 - _alpha) * _sk.skewEma) : _gRawOff;
+                    _sk.jitterEma = _sk.samples > 0 ? (_alpha * Math.abs(_gRawOff - _prev) + (1 - _alpha) * _sk.jitterEma) : 0;
+                    _sk.samples++;
+                    _sk.lastMainAt = _gMainAt;
+                    _sk.lastRxAt = this._lmGhostTime;
+                    _sk.ready = _sk.samples >= 3 && _sk.jitterEma <= 450;
+                }
+            }
+        }
         this.GhostFix()
     }
 

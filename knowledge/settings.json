@@ -591,6 +591,11 @@
       "owner": "cells",
       "default": false
     },
+    "cellStrokePlayer": {
+      "label": "Own cell yellow outline",
+      "owner": "cells",
+      "default": false
+    },
     "virMassShots": {
       "label": "Virus shots",
       "owner": "mass",
@@ -801,6 +806,11 @@
       "owner": "helpers",
       "default": true
     },
+    "mbMultiSplitRange": {
+      "label": "Multibox split ranges",
+      "owner": "helpers",
+      "default": true
+    },
     "qdsplitRange": {
       "label": "Quick double split range",
       "owner": "helpers",
@@ -885,6 +895,26 @@
       "label": "Cursor tracking",
       "owner": "helpers",
       "default": false
+    },
+    "mbMultiCursorTracking": {
+      "label": "Multibox cursor lines",
+      "owner": "helpers",
+      "default": false
+    },
+    "spawnWaveEffect": {
+      "label": "Spawn wave effect",
+      "owner": "helpers",
+      "default": true
+    },
+    "fakeDetector": {
+      "label": "Fake / nick-switch detector",
+      "owner": "helpers",
+      "default": true
+    },
+    "settingsAutoSync": {
+      "label": "Cross-domain settings sync",
+      "owner": "settings",
+      "default": true
     },
     "FBTracking": {
       "label": "Facebook bubble tracker",

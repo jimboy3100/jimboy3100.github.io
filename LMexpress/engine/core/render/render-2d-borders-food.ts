@@ -56,8 +56,9 @@
                 length = 0;
                 for (; length < y; length++) {
                     var ogarcopythelb = 0;
+                    var _customSector = type && defaultmapsettings.customBgSectorsSymbol ? String(defaultmapsettings.customBgSectorsSymbol) : '';
                     for (; ogarcopythelb < x; ogarcopythelb++) {
-                        var application = String.fromCharCode(65 + length) + (ogarcopythelb + 1);
+                        var application = _customSector || (String.fromCharCode(65 + length) + (ogarcopythelb + 1));
                         rePosX = ~~(minX + posX / 2 + ogarcopythelb * posX);
                         rePosY = ~~(minY + posY / 2 + length * posY);
                         ctx.fillText(application, rePosX, rePosY);

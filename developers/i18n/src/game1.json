@@ -3922,5 +3922,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "game1.ph.customSector": {
+    "en": "Symbol (e.g. ★) or blank for A1..E5",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "game1.set.customBgSectorsSymbol": {
+    "en": "Custom sector symbol",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

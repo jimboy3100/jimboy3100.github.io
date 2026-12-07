@@ -47,6 +47,7 @@ interface LmSettingsValues {
     mergeTimer: boolean; /* owner merge timer (engine/mergetimer) */
     shortMass: boolean; /* owner mass, alias massFormat */
     cellContours: boolean; /* owner cells */
+    cellStrokePlayer: boolean; /* owner cells */
     virMassShots: boolean; /* owner mass */
     hideMyMass: boolean; /* owner mass */
     hideEnemiesMass: boolean; /* owner mass */
@@ -67,6 +68,7 @@ interface LmSettingsValues {
     transparentSkins: boolean; /* owner cells */
     showGrid: boolean; /* owner map */
     showBgSectors: boolean; /* owner map */
+    customBgSectorsSymbol: string; /* owner map */
     showMapBorders: boolean; /* owner map */
     showGhostCells: boolean; /* owner helpers */
     showCellShadows: boolean; /* owner cells */
@@ -94,6 +96,7 @@ interface LmSettingsValues {
     oppRings: boolean; /* owner helpers */
     virColors: boolean; /* owner helpers */
     splitRange: boolean; /* owner helpers */
+    mbMultiSplitRange: boolean; /* owner helpers */
     qdsplitRange: boolean; /* owner helpers */
     sdsplitRange: boolean; /* owner helpers */
     tripleSplitRange: boolean; /* owner helpers */
@@ -110,6 +113,10 @@ interface LmSettingsValues {
     bubbleCursorTracker: boolean; /* owner helpers */
     bubbleInd: boolean; /* owner helpers */
     cursorTracking: boolean; /* owner helpers */
+    mbMultiCursorTracking: boolean; /* owner helpers */
+    spawnWaveEffect: boolean; /* owner helpers */
+    fakeDetector: boolean; /* owner helpers */
+    settingsAutoSync: boolean; /* owner settings */
     FBTracking: boolean; /* owner helpers */
     teammatesInd: boolean; /* owner helpers */
     mouseSplit: boolean; /* owner hotkeys (old mouse switches, read once) */

@@ -583,6 +583,7 @@
                 list.length = HISTORY_MAX;
         }
         writeHistory(list);
+        syncPushNow(false);
     }
     /** @param {string} id @returns {boolean} */
     function rollbackHistory(id) {
@@ -691,6 +692,245 @@
         }
         catch (e) { }
     }
+    /* ---- cross-domain settings auto-sync (legendmod.ml <-> github.io <-> expanding.land) */
+    var SYNC_ORIGINS = [
+        'https://www.legendmod.ml',
+        'https://legendmod.ml',
+        'https://jimboy3100.github.io',
+        'https://expanding.land'
+    ];
+    var SYNC_HUB_PATH = '/LMexpress/settings-sync.html';
+    var SYNC_ALLOW_KEYS = [
+        'ogarioSettings',
+        'ogarioThemeSettings',
+        'ogarioHotkeys',
+        'ogarioPlayerProfiles',
+        'ogarioCommands',
+        'languagemod',
+        'scale_setting'
+    ];
+    var SYNC_META_KEY = '_lmSyncMeta';
+    var SYNC_SECRET_RE = /webhook|token|secret|auth/i;
+    var _syncTimer = null;
+    var _syncInited = false;
+    var _syncReceiving = false;
+    /** @param {unknown} origin */
+    function isAllowedSyncOrigin(origin) {
+        return typeof origin === 'string' && SYNC_ORIGINS.indexOf(origin) >= 0;
+    }
+    /** @param {Record<string, string>} raw */
+    function stripSecretsFromSyncBag(raw) {
+        /** @type {Record<string, string>} */
+        var clean = {};
+        for (var i = 0; i < SYNC_ALLOW_KEYS.length; i++) {
+            var k = SYNC_ALLOW_KEYS[i];
+            if (WEBHOOK_KEYS[k] || SYNC_SECRET_RE.test(k))
+                continue;
+            if (Object.prototype.hasOwnProperty.call(raw, k) && typeof raw[k] === 'string') {
+                clean[k] = raw[k];
+            }
+        }
+        return clean;
+    }
+    function readSyncUpdatedAt() {
+        try {
+            var raw = localStorage.getItem(SYNC_META_KEY);
+            if (!raw)
+                return 0;
+            var obj = JSON.parse(raw);
+            return typeof obj.updatedAt === 'number' && obj.updatedAt > 0 ? obj.updatedAt : 0;
+        }
+        catch (e) {
+            return 0;
+        }
+    }
+    function touchSyncTimestamp(at, srcOrigin) {
+        try {
+            localStorage.setItem(SYNC_META_KEY, JSON.stringify({
+                updatedAt: typeof at === 'number' && at > 0 ? at : Date.now(),
+                origin: srcOrigin || (typeof window !== 'undefined' && window.location ? window.location.origin : '')
+            }));
+        }
+        catch (e) { }
+    }
+    function collectSyncPayload() {
+        /** @type {Record<string, string>} */
+        var raw = {};
+        for (var i = 0; i < SYNC_ALLOW_KEYS.length; i++) {
+            var k = SYNC_ALLOW_KEYS[i];
+            try {
+                var val = localStorage.getItem(k);
+                if (typeof val === 'string')
+                    raw[k] = val;
+            }
+            catch (e) { }
+        }
+        return stripSecretsFromSyncBag(raw);
+    }
+    function syncEnabled() {
+        if (typeof window === 'undefined' || !window.location || !isAllowedSyncOrigin(window.location.origin))
+            return false;
+        var ms = window.defaultmapsettings;
+        return !ms || ms.settingsAutoSync !== false;
+    }
+    /** @param {Record<string, string>} payload @param {number} remoteAt @param {string} srcOrigin */
+    function applyPulledSync(payload, remoteAt, srcOrigin) {
+        var clean = stripSecretsFromSyncBag(payload);
+        var keys = Object.keys(clean);
+        if (!keys.length)
+            return;
+        _syncReceiving = true;
+        _histPaused = true;
+        var changed = false;
+        try {
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i];
+                var prev = null;
+                try {
+                    prev = localStorage.getItem(k);
+                }
+                catch (e) { }
+                if (prev !== clean[k]) {
+                    try {
+                        localStorage.setItem(k, clean[k]);
+                        changed = true;
+                    }
+                    catch (eSet) { }
+                }
+            }
+            touchSyncTimestamp(remoteAt, srcOrigin);
+            if (changed) {
+                var app = window.application;
+                if (app && typeof app.loadSettings === 'function')
+                    app.loadSettings();
+                var hs = window.hotkeysSetup;
+                if (hs && typeof hs.setHotkeysMenu === 'function')
+                    hs.setHotkeysMenu();
+                for (var b = 0; b < HISTORY_BAGS.length; b++) {
+                    _histBaseline[HISTORY_BAGS[b]] = readStoredBag(HISTORY_BAGS[b]);
+                }
+                if (window.toastr && typeof window._lmxT === 'function') {
+                    var msg = window._lmxT('lmx.sync.pulled');
+                    if (msg && msg !== 'lmx.sync.pulled') {
+                        window.toastr.info(msg.replace('{origin}', srcOrigin.replace(/^https?:\/\//, '')));
+                    }
+                }
+            }
+        }
+        finally {
+            _histPaused = false;
+            _syncReceiving = false;
+        }
+    }
+    /** @param {'pull' | 'push'} mode */
+    function runBridgeExchange(mode) {
+        if (typeof document === 'undefined' || !document.body || !syncEnabled())
+            return;
+        var myOrigin = window.location.origin;
+        var payload = mode === 'push' ? collectSyncPayload() : null;
+        var updatedAt = readSyncUpdatedAt();
+        if (mode === 'push' && !updatedAt) {
+            updatedAt = Date.now();
+            touchSyncTimestamp(updatedAt, myOrigin);
+        }
+        for (var i = 0; i < SYNC_ORIGINS.length; i++) {
+            (function (peerOrigin) {
+                if (peerOrigin === myOrigin)
+                    return;
+                var frame = document.createElement('iframe');
+                frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-9999px;top:-9999px;opacity:0;pointer-events:none;border:0;';
+                frame.setAttribute('aria-hidden', 'true');
+                frame.tabIndex = -1;
+                var done = false;
+                var cleanupTimer = null;
+                function finish() {
+                    if (done)
+                        return;
+                    done = true;
+                    if (cleanupTimer)
+                        clearTimeout(cleanupTimer);
+                    window.removeEventListener('message', onMsg);
+                    try {
+                        frame.remove();
+                    }
+                    catch (eRm) { }
+                }
+                function onMsg(ev) {
+                    if (ev.origin !== peerOrigin || ev.source !== frame.contentWindow)
+                        return;
+                    var msg = ev.data;
+                    if (!msg || typeof msg !== 'object' || msg.ns !== 'lm-sync')
+                        return;
+                    if (msg.type === 'ready') {
+                        if (mode === 'pull') {
+                            var rAt = typeof msg.updatedAt === 'number' ? msg.updatedAt : 0;
+                            var lAt = readSyncUpdatedAt();
+                            if (rAt > lAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
+                                applyPulledSync(msg.payload, rAt, peerOrigin);
+                            }
+                            else if (lAt > rAt && frame.contentWindow) {
+                                frame.contentWindow.postMessage({
+                                    ns: 'lm-sync', type: 'push', updatedAt: lAt, payload: collectSyncPayload()
+                                }, peerOrigin);
+                                return;
+                            }
+                            finish();
+                        }
+                        else if (frame.contentWindow) {
+                            frame.contentWindow.postMessage({
+                                ns: 'lm-sync', type: 'push', updatedAt: updatedAt, payload: payload
+                            }, peerOrigin);
+                        }
+                    }
+                    else if (msg.type === 'dump' && mode === 'pull') {
+                        var dAt = typeof msg.updatedAt === 'number' ? msg.updatedAt : 0;
+                        if (dAt > readSyncUpdatedAt() && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
+                            applyPulledSync(msg.payload, dAt, peerOrigin);
+                        }
+                        finish();
+                    }
+                    else if (msg.type === 'ack') {
+                        finish();
+                    }
+                }
+                window.addEventListener('message', onMsg);
+                frame.addEventListener('error', finish);
+                cleanupTimer = setTimeout(finish, 4500);
+                frame.src = peerOrigin + SYNC_HUB_PATH;
+                document.body.appendChild(frame);
+            })(SYNC_ORIGINS[i]);
+        }
+    }
+    function syncPushNow(immediate) {
+        if (_syncReceiving || !syncEnabled())
+            return;
+        touchSyncTimestamp();
+        if (_syncTimer) {
+            clearTimeout(_syncTimer);
+            _syncTimer = null;
+        }
+        if (immediate) {
+            runBridgeExchange('push');
+        }
+        else {
+            _syncTimer = setTimeout(function () {
+                _syncTimer = null;
+                runBridgeExchange('push');
+            }, 1200);
+        }
+    }
+    function initAutoSync() {
+        if (_syncInited || typeof window === 'undefined' || typeof document === 'undefined')
+            return;
+        _syncInited = true;
+        if (!syncEnabled())
+            return;
+        var run = function () { setTimeout(function () { runBridgeExchange('pull'); }, 1500); };
+        if (document.readyState === 'complete')
+            run();
+        else
+            window.addEventListener('load', run, { once: true });
+    }
     /* ---- namespace registration ---------------------------------------- */
     LM.settings.KEYS = { SIMPLE_KEYS: SIMPLE_KEYS, MAPPED_KEYS: MAPPED_KEYS, SLOT_TYPES: SLOT_TYPES, SLOT_SUFFIXES: SLOT_SUFFIXES };
     LM.settings.getSafe = getSafe;
@@ -706,6 +946,13 @@
     LM.settings.getHistory = readHistory;
     LM.settings.rollbackHistory = rollbackHistory;
     LM.settings.clearHistory = clearHistory;
+    LM.settings.initAutoSync = initAutoSync;
+    LM.settings.syncPushNow = syncPushNow;
+    LM.settings._syncHelpers = {
+        isAllowedSyncOrigin: isAllowedSyncOrigin,
+        stripSecretsFromSyncBag: stripSecretsFromSyncBag,
+        ALLOWED_ORIGINS: SYNC_ORIGINS
+    };
     /* ---- backward-compat window globals -------------------------------- */
     /** @type {Record<string, unknown>} */
     var globals = {
@@ -720,4 +967,5 @@
         if (typeof window.lmWinGet(name) === 'undefined')
             window.lmWinSet(name, globals[name]);
     });
+    initAutoSync();
 })();

@@ -83,12 +83,15 @@
                     }
                     var oppSplit = ownMass > 200;
                     var oppDouble = ownMass > 1500;
+                    var _focusUnit = window.multiboxPlayerEnabled || 0;
+                    var _multiSplit = defaultmapsettings.mbMultiSplitRange !== false;
+                    var _mainSplitOwn = (_multiSplit || !_focusUnit) && LM.playerCells && LM.playerCells.length;
 
                     if (LM.playerCells && LM.playerCells.length) {
                         this.drawSplitRange(
                             this.ctx,
                             oppSplit ? LM.biggerSTECellsCache : null,
-                            LM.playerCells,
+                            _mainSplitOwn ? LM.playerCells : null,
                             LM.selectBiggestCell
                         );
 
@@ -104,7 +107,7 @@
                         this.drawDoubleSplitRange(
                             this.ctx,
                             oppDouble ? LM.biggerSTEDCellsCache : null,
-                            LM.playerCells,
+                            _mainSplitOwn ? LM.playerCells : null,
                             LM.selectBiggestCell
                         );
                     }
@@ -153,13 +156,16 @@
                              * draw only this unit's own rings here. */
                             var drawEnemy = !enemySplitDrawn;
                             enemySplitDrawn = true;
+                            var _unitSplitOwn = _multiSplit || sp.number === _focusUnit;
 
-                            this.drawSplitRange(
-                                this.ctx,
-                                drawEnemy && oppSplit ? LM.biggerSTECellsCache : null,
-                                unitCells,
-                                LM.selectBiggestCell
-                            );
+                            if (_unitSplitOwn || drawEnemy) {
+                                this.drawSplitRange(
+                                    this.ctx,
+                                    drawEnemy && oppSplit ? LM.biggerSTECellsCache : null,
+                                    _unitSplitOwn ? unitCells : null,
+                                    LM.selectBiggestCell
+                                );
+                            }
 
                             if (drawEnemy && oppSplit) {
                                 this.drawSplitRange(
@@ -170,12 +176,14 @@
                                 );
                             }
 
-                            this.drawDoubleSplitRange(
-                                this.ctx,
-                                drawEnemy && oppDouble ? LM.biggerSTEDCellsCache : null,
-                                unitCells,
-                                LM.selectBiggestCell
-                            );
+                            if (_unitSplitOwn || drawEnemy) {
+                                this.drawDoubleSplitRange(
+                                    this.ctx,
+                                    drawEnemy && oppDouble ? LM.biggerSTEDCellsCache : null,
+                                    _unitSplitOwn ? unitCells : null,
+                                    LM.selectBiggestCell
+                                );
+                            }
                         }
                     }
                 }
@@ -210,9 +218,20 @@
                             }
                         }
                     }
-                    /* the split guide of the controlled player only, also with Follow Mouse (every
-                     * player follows the cursor, but a split goes to the controlled one) */
-                    if (!window.multiboxPlayerEnabled) {
+                    /* the split guide of the controlled player only, or all living units when mbMultiCursorTracking is on */
+                    if (defaultmapsettings.mbMultiCursorTracking) {
+                        if (LM.playerCells && LM.playerCells.length) this.drawSplitVectorGuide(ctx, LM.playerCells);
+                        if (typeof spects !== 'undefined' && spects) {
+                            var _mcCells = this._lmOwnCells || (this._lmOwnCells = []);
+                            for (var _mc = 0; _mc < spects.length; _mc++) {
+                                var _mcSp = spects[_mc];
+                                if (_mcSp && lmMbAlive(_mcSp) && lmMbUnitValid(_mcSp) && _mcSp.playerCellIDs && _mcSp.playerCellIDs.length) {
+                                    var _uCells = lmUnitCellsInto(_mcSp.number, _mcCells);
+                                    if (_uCells.length) this.drawSplitVectorGuide(ctx, _uCells);
+                                }
+                            }
+                        }
+                    } else if (!window.multiboxPlayerEnabled) {
                         if (LM.playerCells && LM.playerCells.length) this.drawSplitVectorGuide(ctx, LM.playerCells);
                     } else {
                         /* the selected unit's own cells (the list holds every unit's) */
@@ -357,9 +376,26 @@
                  */
                 /* the bubble look of Cursor tracking (drawPostCellOverlays draws its line look) */
                 if (defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker) {
-                    /* the selected player's cells (was always the main player's, also with a unit selected) */
-                    /* its Canvas2D fallback (no GL bubble program) goes above the GL cells too */
-                    this.drawBCursorTracking((this._gpuSceneActive && this._foregroundCtx) || this.ctx, window.multiboxPlayerEnabled ? lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmOwnCells || (this._lmOwnCells = [])) : LM.playerCells, LM.cursorX, LM.cursorY);
+                    var _bCtx = (this._gpuSceneActive && this._foregroundCtx) || this.ctx;
+                    if (defaultmapsettings.mbMultiCursorTracking) {
+                        if (LM.playerCells && LM.playerCells.length) {
+                            this.drawBCursorTracking(_bCtx, LM.playerCells, LM.cursorX, LM.cursorY);
+                        }
+                        if (typeof spects !== 'undefined' && spects) {
+                            var _bcOwn = this._lmOwnCells || (this._lmOwnCells = []);
+                            for (var _bc = 0; _bc < spects.length; _bc++) {
+                                var _bcSp = spects[_bc];
+                                if (_bcSp && lmMbAlive(_bcSp) && lmMbUnitValid(_bcSp) && _bcSp.playerCellIDs && _bcSp.playerCellIDs.length) {
+                                    var _bcCells = lmUnitCellsInto(_bcSp.number, _bcOwn);
+                                    if (_bcCells.length) this.drawBCursorTracking(_bCtx, _bcCells, LM.cursorX, LM.cursorY);
+                                }
+                            }
+                        }
+                    } else {
+                        /* the selected player's cells (was always the main player's, also with a unit selected) */
+                        /* its Canvas2D fallback (no GL bubble program) goes above the GL cells too */
+                        this.drawBCursorTracking(_bCtx, window.multiboxPlayerEnabled ? lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmOwnCells || (this._lmOwnCells = [])) : LM.playerCells, LM.cursorX, LM.cursorY);
+                    }
                 }
                 if (defaultmapsettings.FBTracking && LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible && LM.arrowFB[0].seq === (LM._connectSeq || 0)) {
                     /* When WebGL drew the cells, the main canvas is below the GL layer:

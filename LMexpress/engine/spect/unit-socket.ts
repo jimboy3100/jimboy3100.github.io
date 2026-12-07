@@ -122,6 +122,7 @@
             this._lmGhostTime = 0
             this._lmGhostPair = null
             this._lmGhostVoteT = 0
+            this._lmGhostSkew = null
             this._lmOwnVoteW = 0
             this._lmSpawnSeenAt = 0
             /* the old socket's anchors are no evidence any more (also in the reference grid) */

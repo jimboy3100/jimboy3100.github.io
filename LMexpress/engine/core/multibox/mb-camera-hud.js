@@ -380,20 +380,33 @@ var _lmMbRingOut = { player: 0, color: '', width: 0 };
  * @returns {LmMbRing | null} */
 function lmMultiboxRing(cell, radius, scale) {
     var LM = window.legendmod;
-    if (!LM || !LM.multiBoxPlayerExists)
+    var mbOn = !!(LM && LM.multiBoxPlayerExists);
+    var ownOutline = !!defaultmapsettings.cellStrokePlayer;
+    if (!mbOn && !ownOutline)
         return null;
     if (!(radius > 0) || !Number.isFinite(radius))
         return null;
     var player = lmMultiboxRingPlayer(cell);
-    if (!player || player !== lmMultiboxControlledPlayer())
+    if (!player)
         return null;
-    var width = radius * LM_MB_RING_SIZE / 100;
+    if (mbOn && player === lmMultiboxControlledPlayer()) {
+        var width = radius * LM_MB_RING_SIZE / 100;
+        if (scale > 0)
+            width = Math.max(width, LM_MB_RING_MIN_SCREEN_PX / scale);
+        _lmMbRingOut.player = player;
+        _lmMbRingOut.color = lmMbSlotColor(player);
+        _lmMbRingOut.width = Math.min(width, radius);
+        return /** @type {LmMbRing} player set to a slot just above (0 returned null) */ (_lmMbRingOut);
+    }
+    if (!ownOutline)
+        return null;
+    var outWidth = Math.max(4, Math.min(8, radius * 0.06));
     if (scale > 0)
-        width = Math.max(width, LM_MB_RING_MIN_SCREEN_PX / scale);
+        outWidth = Math.max(outWidth, 3 / scale);
     _lmMbRingOut.player = player;
-    _lmMbRingOut.color = lmMbSlotColor(player);
-    _lmMbRingOut.width = Math.min(width, radius);
-    return /** @type {LmMbRing} player set to a slot just above (0 returned null) */ (_lmMbRingOut);
+    _lmMbRingOut.color = '#FFF906';
+    _lmMbRingOut.width = Math.min(outWidth, radius);
+    return /** @type {LmMbRing} */ (_lmMbRingOut);
 }
 /*
  * Multibox camera (drawRender.getMultiboxFrame): another player is kept on

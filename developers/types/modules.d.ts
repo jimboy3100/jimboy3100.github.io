@@ -361,6 +361,14 @@ interface LmUi {
     appendLog4?: (message: unknown, message2: unknown) => void;
     bumpLog?: () => void;
     newsubmit?: () => void;
+    recordFakeLeaderboard?: (entries: ArrayLike<{ nick?: unknown; id?: unknown; wireId?: unknown; hasWireId?: unknown }> | null | undefined, wsUrl?: string) => LmUiFakeChange[];
+    getFakeHistory?: (serverKey?: string) => LmUiFakeEntry[];
+    clearFakeHistory?: () => void;
+    openFakeDetectorModal?: () => void;
+    _fakeHelpers?: {
+        normalizeServerKey: (wsUrl: unknown) => string;
+        recordEntries: (entries: ArrayLike<{ nick?: unknown; id?: unknown; wireId?: unknown; hasWireId?: unknown }>, serverKey: string, now?: number) => LmUiFakeChange[];
+    };
     /* ui/leaderboard-skins.js */
     SLOT_COUNT?: number;
     fakeSkinReport?: (nick: string) => void;
@@ -642,6 +650,13 @@ interface LmSettingsModule {
     getHistory?: () => LmSettingsHistoryEntry[];
     rollbackHistory?: (id: string) => boolean;
     clearHistory?: () => void;
+    initAutoSync?: () => void;
+    syncPushNow?: (immediate?: boolean) => void;
+    _syncHelpers?: {
+        isAllowedSyncOrigin: (origin: unknown) => boolean;
+        stripSecretsFromSyncBag: (raw: Record<string, string>) => Record<string, string>;
+        ALLOWED_ORIGINS: string[];
+    };
     /* settings/settings-ui.js (switch: the Switchery of the Legend part) */
     initUI?: () => void;
     firstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked?(): boolean } | undefined) => object | undefined;
@@ -653,6 +668,27 @@ interface LmSettingsHistoryEntry {
     t: number;
     bag: LmSettingsHistoryBag;
     diff: Record<string, [unknown, unknown]>;
+}
+interface LmUiFakeHistoryStep {
+    nick: string;
+    at: number;
+}
+interface LmUiFakeEntry {
+    k: string;
+    server: string;
+    wireId: number;
+    lastNick: string;
+    switches: number;
+    updatedAt: number;
+    history: LmUiFakeHistoryStep[];
+}
+interface LmUiFakeChange {
+    wireId: number;
+    prevNick: string;
+    nextNick: string;
+    switches: number;
+    at: number;
+    server: string;
 }
 /* modules/ui/effects.js preventcanvasimagecrash(): the original drawImage, kept on the prototype
  * before the zero-size guard replaces it (absent until the guard is installed) */

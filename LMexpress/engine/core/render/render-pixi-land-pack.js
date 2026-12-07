@@ -1097,7 +1097,8 @@
                             (row +
                                 0.5);
                     this.getLegendWorldMapRenderPoint(rawX, rawY, labelPoint);
-                    var label = String.fromCharCode(65 + row) + (column + 1);
+                    var label = (defaultmapsettings.customBgSectorsSymbol ? String(defaultmapsettings.customBgSectorsSymbol) : '') ||
+                        (String.fromCharCode(65 + row) + (column + 1));
                     /*
                      * ====================================================
                      * EXPANDING LAND — SECTOR LABEL MATERIALIZATION

@@ -10,7 +10,7 @@ type LmProfilePartitionStage = (next: LmPlayerProfile[], extra: LmPlayerProfile[
  * preset button runs after its values (setMenu presets) */
 type LmAppSetter = 'setStreamMode' | 'setHideSkinUrl' | 'setShowQuickMenu' | 'setShowQuickBots' | 'setShowSkinsPanel' | 'setHideChat';
 /* the method a slider or a text box runs after its value changed (addSliderBox / addInputBox) */
-type LmAppCallback = 'applyHudBlur' | 'setProfileCount' | 'setMessageSound' | 'setCommandSound' | 'setvirusSound';
+type LmAppCallback = 'applyHudBlur' | 'setProfileCount' | 'setMessageSound' | 'setCommandSound' | 'setvirusSound' | 'setCustomBgSectorsSymbol';
 /* a quick panel (#quick-menu, #quick-bots, #quick-br); null: none */
 type LmQuickPanel = 'menu' | 'bots' | 'br';
 /* setProfileCount: the selection a lower profile count cut off (p / o) and the one it gave
