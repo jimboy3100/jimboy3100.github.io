@@ -387,7 +387,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     transparentSkins: { owner: 'cells', consumers: ['render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model'] },
     showGrid: { owner: 'map', consumers: ['app-visibility', 'render-frame', 'render-pixi-land-pack', 'hotkeysCommand', 'hudeditor-ui'] },
     showBgSectors: { owner: 'map', consumers: ['app-visibility', 'render-frame', 'render-pixi-land-pack', 'map-settings', 'hotkeysCommand', 'auto-join'] },
-    showCustomMapBg: { owner: 'map', consumers: ['render-frame-layers'] },
+    showCustomMapBg: { owner: 'map', consumers: ['app-visibility', 'render-frame-layers'] },
     customBgSectorsSymbol: { owner: 'map', type: 'string', consumers: ['render-2d-borders-food', 'render-pixi-land-pack'] },
     showMapBorders: { owner: 'map', consumers: ['app-menu-build', 'render-frame', 'render-pixi-land-pack', 'auto-join'] },
     showGhostCells: { owner: 'helpers', consumers: ['app-visibility', 'map-settings', 'render-2d-overlays', 'auto-join'] },
