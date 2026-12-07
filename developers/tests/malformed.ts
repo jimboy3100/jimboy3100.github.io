@@ -946,10 +946,11 @@ interface FmCtx {
         return ctx;
     };
     /* an opcode 16 message: eats, records (id x y size flags [rgb] [name]), id 0, removals */
-    const wu16 = (o: { recs?: { id: number; x: number; rgb?: number[]; name?: string }[]; removes?: number[] }): number[] => {
+    const wu16 = (o: { recs?: { id: number; x: number; rgb?: number[]; name?: string }[]; removes?: number[]; eats?: [number, number][] }): number[] => {
         const b: number[] = [16];
         const u16 = (v: number) => b.push(v & 255, (v >> 8) & 255), u32 = (v: number) => b.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255);
-        u16(0);
+        u16((o.eats || []).length);
+        for (const e of o.eats || []) { u32(e[0]); u32(e[1]); }
         for (const r of o.recs || []) {
             u32(r.id); u32(r.x); u32(100); u16(60);
             b.push((r.rgb ? 2 : 0) | (r.name !== undefined ? 8 : 0));
@@ -1011,6 +1012,28 @@ interface FmCtx {
         check('#116 A5: a passive tile feeds the frame only with its current generation\'s cells (units and the main connection as before)',
             ctx._lmMbFeeds(of(ctx, t, 300)!) && !ctx._lmMbFeeds({ spectator: t.number, _lmGen: gen }) && !ctx._lmMbFeeds({ spectator: t.number }) &&
             ctx._lmMbFeeds({ spectator: 0 }) && (ctx._lmMbTile[t.number] = false, ctx._lmMbFeeds({ spectator: t.number, _lmGen: gen })));
+    }
+    /* #126 (owner decision): an eat on a Full Map tile or a P2-P6 unit bulges the eater's drawn copy
+     * through the main Liquid owner (LM.liquidEat), only while Liquid runs; a throwing look
+     * never fails the packet */
+    {
+        const ctx = fmEnv(), t = mk(ctx, {});
+        const L = ctx.legendmod as FmCtx['legendmod'] & { _lmLqRt?: object | null; liquidEat?: (...a: unknown[]) => void };
+        const seen: unknown[][] = [];
+        t.onmessage(msg(wu16({ recs: [{ id: 100, x: 10, rgb: [200, 10, 10], name: 'X' }, { id: 200, x: 30, rgb: [10, 200, 10], name: 'Y' }, { id: 300, x: 60, rgb: [9, 9, 200], name: 'Z' }] })));
+        const x = of(ctx, t, 100)!, y = of(ctx, t, 200)!;
+        L._lmLqRt = null; L.liquidEat = (...a: unknown[]) => { seen.push(a); };
+        t.onmessage(msg(wu16({ eats: [[100, 300]] })));
+        const off = seen.length;
+        L._lmLqRt = {};
+        t.onmessage(msg(wu16({ eats: [[100, 200]] })));
+        const got = seen.length === 1 && seen[0][0] === x && seen[0][1] === y && seen[0][5] === false;
+        L.liquidEat = () => { throw new Error('look'); };
+        t.onmessage(msg(wu16({ recs: [{ id: 400, x: 90 }] })));
+        t.onmessage(msg(wu16({ eats: [[100, 400]] })));
+        check('#126: a spectator eat gives the drawn eater the Liquid eat (none while Liquid is off); a throwing look keeps the packet',
+            off === 0 && got && y.removed && !of(ctx, t, 400) && t.socket!.closed === 0 && !t._lmTileQuarantined());
+        L._lmLqRt = null;
     }
     /* A2: the tile queue on, the close event late: [bad A, good A, good B, good A] */
     {

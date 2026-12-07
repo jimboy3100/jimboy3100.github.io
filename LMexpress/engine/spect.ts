@@ -1763,9 +1763,17 @@ class Spect {
             if (victimCell && victimCell.isVirus && eaterCell && eaterCell._lmOwner === this) mtPop = true;
             /* an own cell eaten leaves this unit's index, playerCellsMulti and playerCellIDs
              * (once: removeCell() below finds it gone); an id still waiting for its record goes too */
+            let ownVictim = false;
             if (victimCell) {
-                if (this._lmOwnDrop(victimCell)) this.removePlayerCell = true;
+                ownVictim = !!this._lmOwnDrop(victimCell);
+                if (ownVictim) this.removePlayerCell = true;
             } else this._lmOwnForget(victimKey);
+            /* Liquid physics (#126, owner decision): the drawn copy of the eater (Full Map, P2-P6)
+             * bulges as on the main connection, through the same owner (liquidEat: only a cell
+             * holding a slot, none during a replay seek); a look only, never thrown into the packet */
+            if (eaterCell && victimCell && legendmod._lmLqRt) {
+                try { legendmod.liquidEat(eaterCell, victimCell, victimCell.x, victimCell.y, victimCell.size, ownVictim); } catch (eLq) { }
+            }
 
             offset += 8;
             /* The victim is gone even when this connection does not know the eater (out of
