@@ -20,7 +20,7 @@ Licence notices that the minified files lack are next to them as `LMexpress/vend
 | Bootstrap (JS) | `LMexpress/vendor/bootstrap-3.4.1.min.js` | 3.4.1, with the Legend Mod security patches its header names | play.html, LMexpress/LMexpress.html, the library guard in LMexpress/engine/core/boot/lib-guard.js |
 | Bootstrap Colorpicker | `LMexpress/vendor/bootstrap-colorpicker.min.js`, `LMexpress/vendor/bootstrap-colorpicker.min.css` | 2.3.3 (Apache-2.0) | play.html, LMexpress/LMexpress.html, library guard |
 | perfect-scrollbar | `LMexpress/vendor/perfect-scrollbar.jquery.min.js`, `LMexpress/vendor/perfect-scrollbar.min.css` | 0.6.12 | play.html, LMexpress/LMexpress.html, library guard |
-| rangeslider.js | `LMexpress/vendor/rangeslider.min.js`, `LMexpress/vendor/rangeslider.css` | 2.2.1 | play.html, LMexpress/LMexpress.html, library guard |
+| rangeslider.js | `LMexpress/vendor/rangeslider.min.js`, `LMexpress/vendor/rangeslider.css` | 2.3.3 (without the window resize handler; see developers/audit/vendor.json) | play.html, LMexpress/LMexpress.html, library guard |
 | Switchery | `LMexpress/vendor/switchery.min.js`, `LMexpress/vendor/switchery.min.css` (notice: `LMexpress/vendor/switchery.LICENSE.txt`) | 0.8.2 | play.html, LMexpress/LMexpress.html, library guard |
 | toastr | `LMexpress/vendor/toastr.min.js`, `LMexpress/vendor/toastr.min.css` (notice: `LMexpress/vendor/toastr.LICENSE.txt`) | 2.1.4 | play.html, LMexpress/LMexpress.html, library guard |
 | protobuf.js | `LMexpress/vendor/protobuf.min.js` (notice: `LMexpress/vendor/protobuf.LICENSE.txt`) | 7.6.6 | play.html, LMexpress/LMexpress.html |

@@ -188,11 +188,11 @@
     {
       "path": "LMexpress/vendor/rangeslider.min.js",
       "name": "rangeslider.js",
-      "version": "2.2.1",
-      "upstream": "npm:rangeslider.js@2.2.1/dist/rangeslider.min.js",
+      "version": "2.3.3",
+      "upstream": "npm:rangeslider.js@2.3.3/dist/rangeslider.min.js",
       "match": "modified",
-      "changes": "The window resize handler (this.$window.on(\"resize.\"+id, ...update...)) is missing (2017 copy), plus a final newline.",
-      "sha256": "fa5086ad176b11aaecf2667ed3f3825830c6487d7ba13890d8bb1c48b4071c34",
+      "changes": "The window resize handler (this.$window.on(\"resize.\"+id, ...update...)) is left out, as in the 2.2.1 copy it replaces (every slider re-measured itself on each resize; the mod updates its sliders itself), plus a final newline. Its header says v2.3.2: the published 2.3.3 build kept that banner.",
+      "sha256": "9b70d67fbd73e53ad477300112fdf4159bc4692ea9890bc8c200621c6f23f17e",
       "license": "MIT",
       "notice": "header",
       "consumers": [
@@ -204,10 +204,10 @@
     {
       "path": "LMexpress/vendor/rangeslider.css",
       "name": "rangeslider.js",
-      "version": "2.2.1",
-      "upstream": "npm:rangeslider.js@2.2.1/dist/rangeslider.css",
+      "version": "2.3.3",
+      "upstream": "npm:rangeslider.js@2.3.3/dist/rangeslider.css",
       "match": "exact",
-      "sha256": "dda610d63f995466b9f497cb53f8a45c6c71bba040e1280c1cfdc5264053ebf2",
+      "sha256": "8c9029a03bdacdbeac4466dcde013ec1d100134704d07d40837935a8269d6bd7",
       "license": "MIT",
       "notice": "header of LMexpress/vendor/rangeslider.min.js",
       "consumers": [
