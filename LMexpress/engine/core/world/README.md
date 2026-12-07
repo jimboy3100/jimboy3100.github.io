@@ -114,7 +114,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `lmReplayResetWorld`, `onPlay` and `onPlayerDeath` call, `_lmMbStop`, `flushSpecsData`),
   `map-bounds.js` (server and Full Map borders, `setMapOffset`),
   `profiler.js` (`lmCounters`, `lmProtocolAudit`, auto-reconnect helper, the phase times of the world
-  frame step), `frame-step.js` (`lmWorldFrameStep`: the part of each frame that draws nothing, called once
+  frame step), `profiler-net.js` (`clientProfiler.net`, the role timing; loaded right before
+  `profiler.js`), `frame-step.js` (`lmWorldFrameStep`: the part of each frame that draws nothing, called once
   a frame by `drawRender.renderFrame` before it draws: cell moves, camera and view box,
   cursor, cell sort, multibox hide step, Dying Light, `compareCells`, the chat lookup `lmWorldChatLookup`;
   `gameModeChange` is sent by the game mode's writer `lmSetGameMode` in `world-state.js`, not per frame).

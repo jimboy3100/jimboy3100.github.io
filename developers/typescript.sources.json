@@ -506,6 +506,10 @@
       "output": "LMexpress/engine/core/multibox/mb-food-dedup.js"
     },
     {
+      "source": "LMexpress/engine/core/world/profiler-net.ts",
+      "output": "LMexpress/engine/core/world/profiler-net.js"
+    },
+    {
       "source": "LMexpress/engine/core/world/profiler.ts",
       "output": "LMexpress/engine/core/world/profiler.js"
     },

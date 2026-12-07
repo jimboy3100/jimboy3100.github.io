@@ -231,7 +231,9 @@ const PRELUDE = [
 function loadSource(root) {
     const read = (p) => readSource(p, root).replace(/\r\n/g, '\n');
     const core = read('ogario/ogario.v4.js'), spect = read('ogario/spect.js');
-    const prof = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler.js'), 'utf8').replace(/\r\n/g, '\n');
+    /* clientProfiler.net is its own file since 115 P07 (profiler-net.js, loaded right before profiler.js); a --root from before it has it in profiler.js */
+    const profFile = (name) => { const p = path.join(root, 'LMexpress', 'engine', 'core', 'world', name); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n') : ''; };
+    const prof = profFile('profiler-net.js') + '\n' + profFile('profiler.js');
     const b = between(core, 'var LM_UNIT_ID_STEP', '\n(function installOfficialAgarIdentityCapture');
     const c = between(core, '    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true);
     if (!b || !c)

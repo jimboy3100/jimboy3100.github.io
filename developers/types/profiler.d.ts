@@ -243,6 +243,8 @@ interface LmClientProfiler {
 /* the globals profiler.js defines (absent before it loads, as lmCounters) */
 interface Window {
     clientProfiler?: LmClientProfiler;
+    /* clientProfiler.net (profiler-net.js, loaded right before profiler.js, which reads it) */
+    _lmProfilerNet: LmClientNet;
     lmProtocolAudit?: LmProtocolAudit;
     lmConnState?: () => LmConnStateInfo | null;
 }

@@ -156,6 +156,7 @@ interface Window {
     _lmCore_economy_handlers?: boolean;
     _lmCore_packet_dispatcher?: boolean;
     _lmCore_profiler?: boolean;
+    _lmCore_profiler_net?: boolean;
     _lmCore_world_cell_updates?: boolean;
     _lmCore_world_state?: boolean;
     _lmCore_ws_client?: boolean;

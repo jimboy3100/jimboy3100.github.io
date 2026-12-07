@@ -168,6 +168,7 @@
     "../LMexpress/engine/core/world/proto-account.ts",
     "../LMexpress/engine/core/world/proto-skins.ts",
     "../LMexpress/engine/core/world/proto-arena.ts",
+    "../LMexpress/engine/core/world/profiler-net.ts",
     "../LMexpress/engine/core/world/profiler.ts",
     "../LMexpress/engine/core/world/frame-step.ts",
     "../LMexpress/engine/core/world/el-teams.ts",

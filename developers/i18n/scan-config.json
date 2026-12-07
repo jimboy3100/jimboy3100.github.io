@@ -237,6 +237,7 @@
     "LMexpress/engine/core/world/player-metrics.js",
     "LMexpress/engine/core/world/aim-controller.js",
     "LMexpress/engine/core/world/world-init.js",
+    "LMexpress/engine/core/world/profiler-net.js",
     "LMexpress/engine/core/world/profiler.js",
     "LMexpress/engine/core/world/frame-step.js",
     "LMexpress/engine/core/render/render-el-map.js",
