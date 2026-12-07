@@ -1379,9 +1379,8 @@
      * target: the game keeps its last frame until then (drawRender.render). An end time, renewed
      * by every slice, so a lost job can never keep the picture for good. 5 s: a slow or busy
      * device can stall 1 to 3 s between two slices, and with 1 s the frames then showed the
-     * world half rebuilt. FWD_MS: forward play's slice per tick, checked after each packet (one packet
-     * can take longer: it bounds the slice, it is not a hard cap; 115 P19) */
-    var HOLD_MS = 5000, FWD_MS = 8;
+     * world half rebuilt */
+    var HOLD_MS = 5000;
     function setPos(pos) {
         P.pos = pos;
         var l = LM();
@@ -1400,7 +1399,7 @@
         if (!P.playing)
             return;
         refreshRec();
-        var now = performance.now(), vt = vNow(now), k = 0, over = false;
+        var now = performance.now(), vt = vNow(now), k = 0;
         if (P.dir < 0) {
             /* backwards, in steps: handling an earlier packet again does not undo a later one (a cell
              * it removed stays removed), so each step rebuilds the world at the earlier packet
@@ -1433,17 +1432,15 @@
             P.baseWall = now;
         }
         var lim = P.stopAt ? Math.min(rsNeed(REC).n, P.stopAt) : rsNeed(REC).n;
-        while (P.pos < lim && rsNeed(REC).t[P.pos] <= vt && k < 300 && !over) {
+        while (P.pos < lim && rsNeed(REC).t[P.pos] <= vt && k < 300) {
             handle(P.pos);
             setPos(P.pos + 1);
             k++;
-            over = performance.now() - now > FWD_MS;
         }
-        /* the page cannot keep up (300 packets, or the slice with packets still due): slow down instead of freezing */
-        if (k >= 300 || (over && P.pos < lim && rsNeed(REC).t[P.pos] <= vt)) {
+        if (k >= 300) {
             P.baseT = tAt(P.pos);
             P.baseWall = now;
-        }
+        } /* the page cannot keep up: slow down instead of freezing */
         dlSync(false);
         if (P.pos >= rsNeed(REC).n) {
             /* P1 fix #43: when playing a live recording, the playhead can reach the end

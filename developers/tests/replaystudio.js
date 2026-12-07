@@ -1177,68 +1177,6 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 check('P14: core.disconnect during a pending join: request cancelled, no playReplayLM, one replayStop (' + e.log.join(' ') + ')', pending && e.played.length === n0 && !e.joinReq && stops === 1 && !e.st().driving);
             }
         }
-        /* 115 P19 FWD-BUDGET: forward play handles an 8 ms slice per tick (checked after each packet, the stub clock
-         * runs costMs per packet); a slice that leaves packets due rebases the clock (slows down), else nothing changes */
-        {
-            const pOf = (e) => e.RS.core.P;
-            const fwd = (cost, stallMs, stopAfter, label) => {
-                const e = driverEnv(null, { costMs: cost });
-                const k = e.add('wss://p19.example/' + label, big);
-                e.start(k, 0, true);
-                const p0 = e.st().pos, hits = [], ticks = [];
-                if (stopAfter)
-                    pOf(e).stopAt = p0 + stopAfter;
-                const h = e.l.handleMessage;
-                let order = true, last = p0 - 1, exact = true, pend = false, n0 = 0;
-                e.l.handleMessage = function (d) { const at = typeof e.g._lmRpAt === 'number' ? e.g._lmRpAt : -1; if (at !== last + 1)
-                    order = false; last = at; hits.push([at, e.now()]); h.call(this, d); };
-                const wall0 = pOf(e).baseWall;
-                let wall1 = wall0;
-                e.stallMs = stallMs;
-                e.stalled = () => { e.stallMs = 0; e.stalled = null; };
-                e.advance(10000, () => {
-                    if (hits.length === n0)
-                        return;
-                    ticks.push(hits.length - n0);
-                    n0 = hits.length;
-                    if (ticks.length === 1) {
-                        wall1 = pOf(e).baseWall;
-                        pend = e.pending() > 0;
-                    }
-                    if (sig(e.l) !== e.ref(e.st().pos))
-                        exact = false;
-                });
-                const gap = hits.length > ticks[0] ? hits[ticks[0]][1] - hits[ticks[0] - 1][1] : -1;
-                return { e, p0, hits, first: ticks[0], order, exact, pend, rebased: wall1 !== wall0, gap };
-            };
-            const a = fwd(3, 400, 0, 'stall'), endA = a.e.st();
-            check('P19: after a 400 ms stall (11 packets due, 3 ms each) one tick handles 3, in order, each tick exact, a timer pending, the clock rebased; the next packet comes ' + a.gap + ' ms later; play reaches the end exact (' + [a.first, a.order, a.exact, a.pend, a.rebased, endA.pos].join() + ')', a.first === 3 && a.order && a.exact && a.pend && a.rebased && a.gap >= 30 && endA.pos === big.length && !endA.playing && sig(a.e.l) === a.e.ref(big.length));
-            const b = fwd(0, 400, 0, 'free');
-            check('P19: the same stall with free packets: every due packet in one tick, no rebase (' + [b.first, b.rebased].join() + ')', b.first === 11 && !b.rebased && b.order && b.exact);
-            const c = fwd(3, 80, 0, 'nodue');
-            check('P19: a slice spent with no packet left due (80 ms stall, 3 packets): no rebase, play goes on exact to the end (' + [c.first, c.rebased, c.e.st().pos].join() + ')', c.first === 3 && !c.rebased && c.order && c.exact && c.e.st().pos === big.length && !c.e.st().playing);
-            const d = fwd(3, 400, 6, 'stopat'), endD = d.e.st();
-            check('P19: an End (stopAt) 6 packets on: the slices never pass it, play pauses exactly there (' + [endD.pos, d.p0 + 6, d.hits[d.hits.length - 1][0]].join() + ')', endD.pos === d.p0 + 6 && !endD.playing && pOf(d.e).stopAt === 0 && d.hits[d.hits.length - 1][0] === d.p0 + 5 && d.order && sig(d.e.l) === d.e.ref(d.p0 + 6));
-            /* the live tail: the recording still being made waits 200 ms at its end and goes on with what comes in */
-            {
-                const e = driverEnv(null, { costMs: 3 });
-                const list = big.slice(0, 30);
-                const k = e.add('wss://p19.example/live', list);
-                e.start(k, 0, true);
-                e.g._lmRecLive = true;
-                e.g.temporaryRecordedProtocol = k;
-                e.advance(3000);
-                const waitSt = e.st(), waitPend = e.pending() > 0;
-                const rec = e.g.RecordedProtocol[k], times = rec._lmSide.t;
-                for (let i = 30; i < 45; i++) {
-                    rec.push(big[i]);
-                    times.push(i * 40);
-                }
-                e.advance(3000);
-                const more = e.st();
-                check('P19: live tail: at the end of a recording still being made play waits (not at its end), then plays what came in, exact (' + [waitSt.pos, waitSt.playing, more.pos, more.playing].join() + ')', waitSt.pos === 30 && waitSt.playing && waitPend && more.pos === 45 && more.playing && sig(e.l) === e.ref(45));
-            }
-        }
         {
             const e = driverEnv();
             const k = e.add('wss://d.example/1', small);
