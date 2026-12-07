@@ -41,6 +41,20 @@
          * PX-SKIN-VARIANT-DEMAND 2): the new canvas is uploaded on its own and takes the key once it
          * is up; the old layer is drawn until then. -1 (cannot be uploaded) is kept.
          */
+        /* Whether a skin URL names a video, for both packers (#115 G09): the test Cell.draw makes, read
+         * from the cache it fills (window._lmVideoUrlCache, one entry per URL, cleared past 2000) and
+         * filled here the same way, so the regex runs once per URL, not per skinned cell and frame. */
+        _lmVideoUrl(url) {
+            var vc = window._lmVideoUrlCache || (window._lmVideoUrlCache = new Map());
+            var v = vc.get(url);
+            if (v === undefined) {
+                v = /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(url);
+                if (vc.size > 2000)
+                    vc.clear();
+                vc.set(url, v);
+            }
+            return v;
+        },
         _lmSkinLayerOf(key, node, own) {
             var layer = this.glSkinMap[key];
             if (!node || node._failed || !( /** @type {number} */(node.naturalWidth) > 0 || node.width > 0))
@@ -710,8 +724,7 @@
              */
             if (typeof skinUrl ===
                 'string' &&
-                /\.(mp4|webm|ogv)(?:[?#]|$)/i
-                    .test(skinUrl)) {
+                this._lmVideoUrl(skinUrl)) {
                 if (!defaultmapsettings.videoSkins) {
                     return result;
                 }
@@ -1775,7 +1788,7 @@
                         return this._lmAbortCellBatch(cellsArray);
                     }
                     if (skinUrl) {
-                        var isVideo = typeof skinUrl === 'string' && /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(skinUrl);
+                        var isVideo = typeof skinUrl === 'string' && this._lmVideoUrl(skinUrl);
                         var mappedLayer = -1;
                         var activeKey = skinUrl;
                         if (isVideo) {

@@ -1148,7 +1148,7 @@ interface LmLiveTailTarget {
     beforeN: number;
     committed: LmPixiWorldNode[];
 }
-/* #115 PK-A: the ordered gate hint of the PixiJS cell scene (G01); the live suffix's scratch prefixes and node stamps (G02) */
+/* #115 PK-A: the ordered gate hint of the PixiJS cell scene (G01); the live suffix's scratch prefixes and node stamps (G02); the video URL test of the packers (G09) */
 interface LmPixiCellState {
     /* the last frame took drawPixiCellScene's packSlot retry: _lmPixiCanScene gates ordered first;
      * ordHintF: the gate frame (_glSkinFrame) it did so in */
@@ -1164,6 +1164,8 @@ interface DrawRender {
     _lmPixiPrefixInto(out: LmPixiWorldNode[], list: readonly LmPixiWorldNode[], n: number): LmPixiWorldNode[];
     _lmPixiNodesDistinct(list: readonly LmPixiWorldNode[]): boolean;
     _lmPixiStampNodes(list: readonly LmPixiWorldNode[], s: number): number;
+    /* G09: a skin URL names a video (window._lmVideoUrlCache) */
+    _lmVideoUrl(url: string): boolean;
 }
 interface LmLiveSuffixTx {
     cell: LmCell;
