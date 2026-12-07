@@ -308,7 +308,8 @@
             if (tok)
                 tok.value = '';
         }
-        ses = /** @type {PrSession} */ ({ cfg: c, prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: false });
+        /* keepOpen with the window open: the run waits, paused, until it closes (as open() pauses it) */
+        ses = /** @type {PrSession} */ ({ cfg: c, prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: !!opts.keepOpen && isOpen() });
         setRecording(true);
         try {
             l.flushCellsData();

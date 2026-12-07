@@ -1185,6 +1185,41 @@ S.SPLIT_MODES.forEach(mode => {
         } catch (e) { err = String(e); }
         check('practice: a stale or replaced stand-in socket sends nothing, the live one does (' + got.join() + (err ? ' | ' + err : '') + ')', !err && got.join() === '-,-,split');
     }
+
+    /* keepOpen: started from the open window, the run waits paused (the arena shows: one empty
+     * frame) and drops split / feed until the window closes; input queued before a pause survives
+     * it and plays after its latency */
+    {
+        const A = mkArena();
+        const ins: string[] = [], worlds: SimWorld[] = [];
+        const in0 = A.PS.input, cw0 = A.PS.createWorld;
+        A.PS.input = function (this: unknown, pw: SimWorld, c: { t: string; x?: number; y?: number; n?: number }) { ins.push(c.t); return in0.apply(this, [pw, c]); };
+        A.PS.createWorld = function (this: unknown, c: Record<string, unknown>, o?: { bare?: boolean }) { const nw = cw0.apply(this, [c, o]); worlds.push(nw); return nw; };
+        const got: unknown[] = [];
+        let err = '';
+        try {
+            A.P.open();
+            A.P.start({}, { keepOpen: true, confirm: true });
+            got.push(A.P.state().paused, A.P.isOpen(), A.fed.length > 0);
+            A.send(17); A.send(21); got.push(ins.join() || '-'); ins.length = 0;
+            A.P.close();
+            got.push(A.P.state().paused);
+            A.send(17); A.send(21); got.push(ins.join()); ins.length = 0;
+            A.P.stop(false);
+            A.P.start({ latency: 80 }, { confirm: true });
+            const cw = worlds[worlds.length - 1];
+            const mv = new DataView(new ArrayBuffer(13)); mv.setUint8(0, 16); mv.setInt32(1, 321, true); mv.setInt32(5, -45, true);
+            if (A.lm.socket) A.lm.socket.send(mv.buffer);
+            A.P.open(); A.P.close();
+            got.push(cw ? cw.inQ.length : -1);
+            A.tick(40); A.tick(40); A.tick(40);
+            const h = cw ? A.PS.human(cw) : null;
+            got.push(cw ? cw.inQ.length : -1, h ? h.mx + '/' + h.my : '-');
+            A.P.stop(false);
+        } catch (e) { err = String(e); }
+        check('practice: keepOpen starts paused behind the open window, closing it resumes; input queued before a pause survives it (' + got.join() + (err ? ' | ' + err : '') + ')',
+            !err && got.join() === 'true,true,true,-,false,split,eject,1,0,321/-45');
+    }
 }
 
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */

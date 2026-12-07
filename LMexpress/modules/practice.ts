@@ -281,7 +281,8 @@
             try { l.closeConnection(); } catch (e) { }
             if (tok) tok.value = '';
         }
-        ses = /** @type {PrSession} */ (({ cfg: c, prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: false }) as PrSession);
+        /* keepOpen with the window open: the run waits, paused, until it closes (as open() pauses it) */
+        ses = /** @type {PrSession} */ (({ cfg: c, prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: !!opts.keepOpen && isOpen() }) as PrSession);
         setRecording(true);
         try { l.flushCellsData(); } catch (e) { }
         /* back to P1 through the one selection operation (an automatic why: no spawn; it calls
