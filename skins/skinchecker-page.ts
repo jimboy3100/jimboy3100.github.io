@@ -278,6 +278,10 @@
     var previewNameScale = requiredElement('preview-name-scale', HTMLInputElement), previewMassScale = requiredElement('preview-mass-scale', HTMLInputElement), previewShort = requiredElement('preview-short', HTMLInputElement), previewTextColor = requiredElement('preview-text-color', HTMLInputElement), previewOutlineColor = requiredElement('preview-outline-color', HTMLInputElement), previewRingColor = requiredElement('preview-ring-color', HTMLInputElement);
     var motionCard = requiredElement('motion-card', HTMLElement), motionStart = requiredElement('motion-start', HTMLInputElement), motionLength = requiredElement('motion-length', HTMLInputElement), motionSize = requiredElement('motion-size', HTMLSelectElement), motionFps = requiredElement('motion-fps', HTMLSelectElement), motionBitrate = requiredElement('motion-bitrate', HTMLSelectElement), motionSave = requiredElement('motion-save', HTMLButtonElement), motionCancel = requiredElement('motion-cancel', HTMLButtonElement), motionProgress = requiredElement('motion-progress', HTMLProgressElement), motionResult = requiredElement('motion-result', HTMLOutputElement);
     var motionJob: AbortController | null = null;
+    var copyPngBtn = requiredElement('copy-png', HTMLButtonElement), shareBtn = requiredElement('share-design', HTMLButtonElement);
+    var draftAuto = requiredElement('draft-auto', HTMLInputElement), draftSave = requiredElement('draft-save', HTMLButtonElement), draftRestore = requiredElement('draft-restore', HTMLButtonElement), draftClear = requiredElement('draft-clear', HTMLButtonElement), draftStatus = requiredElement('draft-status', HTMLOutputElement);
+    var draftTimer = 0, draftBusy = false, draftExists = false, draftSerial = 0;
+    var DRAFT_KEY = 'skin-studio-recovery-v1';
     var keyEnabled = requiredElement('key-enabled', HTMLInputElement), keyColor = requiredElement('key-color', HTMLInputElement), keyTolerance = requiredElement('key-tolerance', HTMLInputElement), keySoftness = requiredElement('key-softness', HTMLInputElement), keySample = requiredElement('key-sample', HTMLButtonElement);
     var bgGradient = requiredElement('background-gradient', HTMLInputElement), bgSecond = requiredElement('background-second', HTMLInputElement), borderGradient = requiredElement('border-gradient', HTMLInputElement), borderSecond = requiredElement('border-second', HTMLInputElement), gradientAngle = requiredElement('gradient-angle', HTMLInputElement);
     var textFont = requiredElement('text-font', HTMLSelectElement), textItalic = requiredElement('text-italic', HTMLInputElement), textShadow = requiredElement('text-shadow', HTMLInputElement), textOutline = requiredElement('text-outline', HTMLInputElement), textOutlineColor = requiredElement('text-outline-color', HTMLInputElement);
@@ -617,6 +621,9 @@
         projectImport.disabled = portableBusy;
         keepBtn.disabled = dis || saving;
         copyBtn.disabled = dis;
+        copyPngBtn.disabled = dis || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write;
+        shareBtn.disabled = loading || !img || !shareableSource(currentSource) || !navigator.clipboard?.writeText;
+        draftSave.disabled = dis || draftBusy; draftRestore.disabled = loading || draftBusy || !draftExists; draftClear.disabled = draftBusy || !draftExists;
         copyLinkBtn.disabled = loading || !/^https:\/\//i.test(currentSource);
     }
     function remember(previous: SkinState): void {
@@ -627,7 +634,7 @@
         if (loading || !img) return;
         var previous = state; state = cleanState(s); editRevision++; estimateOut.value = ''; presetIn.value = 'neutral';
         if (track) remember(previous);
-        syncControls(); redraw(true);
+        syncControls(); redraw(true); scheduleDraft();
     }
     function edit(patch: Partial<SkinState>, track = true): void { setState({ ...state, ...patch }, track); }
     function undo(): void { if (loading) return; var prior = history.pop(); if (!prior) return; future.push(state); setState(prior, false); }
@@ -688,22 +695,22 @@
             seekIn.max = String(Number.isFinite(im.duration) ? im.duration : 0); seekIn.value = '0'; videoLabel('play');
             if (project && Number.isFinite(im.duration)) { im.currentTime = clamp(project.time, 0, im.duration, 0); seekIn.value = String(im.currentTime); }
             im.addEventListener('play', function () { if (img === im) { videoLabel('pause'); scheduleMotion(); } });
-            im.addEventListener('pause', function () { if (img === im) { videoLabel('play'); stopMotion(); redraw(true); } });
+            im.addEventListener('pause', function () { if (img === im) { videoLabel('play'); stopMotion(); redraw(true); scheduleDraft(); } });
             im.addEventListener('seeking', function () { if (img === im) syncControls(); });
             im.playbackRate = clamp(videoRate.value, 0.25, 2, 1);
             var video = im;
             function updateVideoTime(): void { if (img === video) { seekIn.value = String(video.currentTime); videoTime.value = studioText('videoTime', [video.currentTime.toFixed(1), Number.isFinite(video.duration) ? video.duration.toFixed(1) : '?']); } }
             im.addEventListener('timeupdate', updateVideoTime); im.addEventListener('durationchange', updateVideoTime); updateVideoTime();
-            im.addEventListener('seeked', function () { if (img === im) { updateVideoTime(); syncControls(); redraw(true); } });
+            im.addEventListener('seeked', function () { if (img === im) { updateVideoTime(); syncControls(); redraw(true); scheduleDraft(); } });
             im.addEventListener('loadeddata', function () { if (img === im) { syncControls(); redraw(true); } });
         }
         syncControls();
         if (tainted) setStatus('tainted', true);
         else setStatus('loaded', false, [d.x + ' × ' + d.y]);
         showDiagnostics();
-        redraw(true);
+        redraw(true); scheduleDraft();
     }
-    function loadSrc(src: string, mode: SkinMode = 'image', ownedUrl: string | null = null, onCommit?: () => void, original: Blob | null = null, project: SkinProject | null = null): void {
+    function loadSrc(src: string, mode: SkinMode = 'image', ownedUrl: string | null = null, onCommit?: () => void, original: Blob | null = null, project: SkinProject | null = null, design?: SharedDesign): void {
         cancelLoad(false);
         var seq = ++loadSeq;
         loading = true; loadStarted = performance.now(); syncControls(); setStatus('loading'); showDiagnostics();
@@ -733,6 +740,7 @@
                 clearTimeout(timer); detach(im); activeCleanup = null;
                 if (onCommit) onCommit();
                 useImage(im, src, ownedUrl, networkUrl, entry?.kind || 'direct', original, project);
+                if (design) { state = cleanState(design.state); if (tainted || im instanceof HTMLVideoElement) state = cleanState({ ...state, keyEnabled: false }); nameIn.value = design.nick; colorSel.value = design.color; resolutionIn.value = String(design.resolution); if (im instanceof HTMLVideoElement && Number.isFinite(im.duration)) im.currentTime = clamp(design.time, 0, im.duration, 0); syncControls(); redraw(true); scheduleDraft(); }
             }
             if (im instanceof HTMLVideoElement) im.onloadeddata = ready; else im.onload = ready;
             im.onerror = function () {
@@ -749,8 +757,8 @@
     function loadUrl(): void {
         var u = validSrc(urlIn.value);
         if (!u) { cancelLoad(false); setStatus('needHttps', true); return; }
-        var mode: SkinMode = window.LMSkinResolver?.classify(u) === 'video' || modeIn.value === 'video' ? 'video' : 'image';
-        modeIn.value = mode; loadSrc(u, mode);
+        var mode: SkinMode = modeIn.value === 'video' || (modeIn.value === 'auto' && (window.LMSkinResolver?.classify(u) === 'video' || /\.(mp4|webm|ogv|mov)(?:[?#]|$)/i.test(u))) ? 'video' : 'image';
+        loadSrc(u, mode);
     }
     function loadFile(f: File | null | undefined): void {
         if (!f) return;
@@ -760,7 +768,7 @@
         if (!video && !image) { setStatus('notAnImage', true); return; }
         if (f.size > MAX_FILE) { setStatus('fileTooLarge', true); return; }
         try {
-            var objectUrl = URL.createObjectURL(f); modeIn.value = video ? 'video' : 'image';
+            var objectUrl = URL.createObjectURL(f); modeIn.value = 'auto';
             loadSrc(objectUrl, video ? 'video' : 'image', objectUrl, function () { urlIn.value = ''; }, f);
         } catch (_) { setStatus('loadFailed', true); }
     }
@@ -940,6 +948,37 @@
         else { setStatus('storageFull', true); }
         renderList();
     }
+    interface SharedDesign {
+        v: 1; url: string; mode: SkinMode; state: SkinState; nick: string; color: string; time: number; resolution: number;
+    }
+    function shareableSource(raw: unknown): string {
+        if (typeof raw !== 'string' || raw.length > 1600) return '';
+        var url = validSrc(raw);
+        return /^https:\/\//i.test(url) ? url : '';
+    }
+    function parseDesign(hash: string): SharedDesign | null {
+        if (!hash.startsWith('#design=') || hash.length > 10000) return null;
+        try {
+            var d = record(JSON.parse(decodeURIComponent(hash.slice(8)))), url = shareableSource(d.url);
+            if (d.v !== 1 || !url || (d.mode !== 'image' && d.mode !== 'video')) return null;
+            return { v: 1, url: url, mode: d.mode, state: cleanState(d.state), nick: cleanName(d.nick), color: hexColor(d.color, ''), time: clamp(d.time, 0, 86400, 0), resolution: validResolution(d.resolution) };
+        } catch (_) { return null; }
+    }
+    function copyDesign(): void {
+        var url = shareableSource(currentSource);
+        if (!img || loading || !url || !navigator.clipboard?.writeText) { note(studioText('shareUnavailable'), true); return; }
+        var design: SharedDesign = { v: 1, url: url, mode: img instanceof HTMLVideoElement ? 'video' : 'image', state: cleanState(state), nick: cleanName(nameIn.value), color: colorSel.value, time: img instanceof HTMLVideoElement ? img.currentTime : 0, resolution: exportSize() };
+        var link = new URL(location.href); link.search = ''; link.hash = 'design=' + encodeURIComponent(JSON.stringify(design));
+        navigator.clipboard.writeText(link.href).then(function () { note(studioText('shareCopied')); }, function () { setStatus('copyBlocked', true); });
+    }
+    function copyPng(): void {
+        if (!canExport() || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return;
+        try {
+            // Pass the encoder promise directly, retaining the user gesture on strict browsers.
+            var blob = encodePng(renderOut(exportSize()));
+            navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function () { note(studioText('pngCopied')); }, function () { setStatus('copyBlocked', true); });
+        } catch (_) { setStatus('copyBlocked', true); }
+    }
     function copyDataUrl() {
         if (!canExport()) return;
         var d = '';
@@ -974,7 +1013,7 @@
             var im = document.createElement('img');
             im.alt = e.n; im.setAttribute('data-i18n-title', 'site.skins.skinchecker.openInEditor'); im.title = lmT('site.skins.skinchecker.openInEditor'); im.src = e.d;
             var open = document.createElement('button'); open.type = 'button'; open.className = 'saved-open'; open.setAttribute('aria-label', e.n);
-            open.addEventListener('click', function () { loadSrc(e.d, 'image', null, function () { nameIn.value = e.n; urlIn.value = ''; modeIn.value = 'image'; }); });
+            open.addEventListener('click', function () { loadSrc(e.d, 'image', null, function () { nameIn.value = e.n; urlIn.value = ''; modeIn.value = 'auto'; }); });
             open.appendChild(im); it.appendChild(open);
             var sp = document.createElement('span');
             sp.textContent = e.n;
@@ -1018,8 +1057,9 @@
     function recordBytes(item: StudioSkin): number {
         return item.image.size + item.thumbnail.size + (item.project?.source instanceof Blob ? item.project.source.size : 0);
     }
-    function validProject(item: StudioSkin): SkinProject | null {
-        var p = item.project;
+    function validProject(item: StudioSkin): SkinProject | null { return normalizeProject(item.project); }
+    function normalizeProject(value: unknown): SkinProject | null {
+        var p = record(value);
         if (!p || p.v !== 1 || !(p.source instanceof Blob) || p.source.size <= 0 || p.source.size > MAX_FILE || (p.mode !== 'image' && p.mode !== 'video') || (p.kind !== 'media' && p.kind !== 'snapshot')) return null;
         return { v: 1, source: p.source, kind: p.kind, mode: p.mode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: validResolution(p.resolution) };
     }
@@ -1170,6 +1210,73 @@
         if (!blob.size || blob.size > MAX_FILE) throw new Error('editable source size');
         return { v: 1, source: blob, kind: kind, mode: mode, state: cleanState(editState), nick: nick, color: color, time: time, resolution: resolution };
     }
+    // One opt-in recovery slot in the existing meta store. Collection records and quotas
+    // are untouched. A failed transaction leaves the previous recovery draft intact.
+    function draftMessage(key: string, args?: readonly string[]): void {
+        draftStatus.setAttribute('data-i18n', 'site.skins.skinchecker.' + key);
+        if (args) draftStatus.setAttribute('data-i18n-vars', JSON.stringify(args)); else draftStatus.removeAttribute('data-i18n-vars');
+        draftStatus.value = studioText(key, args);
+    }
+    async function readDraft(): Promise<SkinProject | null> {
+        const db = await openCollection(); if (!db) throw new Error('draft storage');
+        return new Promise(function (resolve, reject) {
+            var request = db.transaction('meta', 'readonly').objectStore('meta').get(DRAFT_KEY);
+            request.onsuccess = function () { resolve(normalizeProject(record(request.result).project)); };
+            request.onerror = function () { reject(request.error); };
+        });
+    }
+    async function writeDraft(project: SkinProject | null): Promise<void> {
+        const db = await openCollection(); if (!db) throw new Error('draft storage');
+        return new Promise(function (resolve, reject) {
+            var tx = db.transaction('meta', 'readwrite'), store = tx.objectStore('meta');
+            tx.oncomplete = function () { resolve(); };
+            tx.onerror = tx.onabort = function () { reject(tx.error || new Error('draft transaction')); };
+            if (project) store.put({ project: project, t: Date.now() }, DRAFT_KEY); else store.delete(DRAFT_KEY);
+        });
+    }
+    async function refreshDraft(): Promise<void> {
+        var serial = draftSerial;
+        try {
+            var p = await readDraft(); if (serial !== draftSerial || draftBusy) return;
+            draftExists = !!p; draftMessage(p ? 'draftAvailable' : 'draftNone', p ? [p.nick || 'Skin'] : undefined); syncControls();
+        } catch (_) { if (serial === draftSerial && !draftBusy) { draftMessage('draftFailure'); syncControls(); } }
+    }
+    function scheduleDraft(): void {
+        clearTimeout(draftTimer); draftTimer = 0;
+        if (!draftAuto.checked || !canExport()) return;
+        draftTimer = window.setTimeout(function () { draftTimer = 0; if (draftBusy) scheduleDraft(); else void saveDraft(); }, 1200);
+    }
+    async function saveDraft(): Promise<void> {
+        if (draftBusy || !img || !canExport()) return;
+        clearTimeout(draftTimer); draftTimer = 0;
+        var seq = loadSeq, revision = editRevision, source = img, snapshot = cleanState(state), nick = cleanName(nameIn.value), color = colorSel.value, resolution = exportSize(), original = activeOriginal;
+        draftBusy = true; ++draftSerial; syncControls(); draftMessage('draftWorking');
+        try {
+            var project = await makeProject(source, snapshot, nick, color, resolution, original);
+            if (seq !== loadSeq || revision !== editRevision || nick !== cleanName(nameIn.value) || color !== colorSel.value || resolution !== exportSize()) { scheduleDraft(); return; }
+            await writeDraft(project); draftExists = true; draftMessage('draftSaved');
+        } catch (_) { draftMessage('draftFailure'); }
+        finally { draftBusy = false; syncControls(); }
+    }
+    async function restoreDraft(): Promise<void> {
+        if (draftBusy || loading || !draftExists) return;
+        if (img && !window.confirm(studioText('draftConfirm'))) return;
+        clearTimeout(draftTimer); draftTimer = 0; draftAuto.checked = false;
+        var seq = loadSeq; draftBusy = true; ++draftSerial; syncControls();
+        try {
+            var p = await readDraft(); if (seq !== loadSeq) return;
+            if (!p) { draftExists = false; draftMessage('draftNone'); return; }
+            var url = URL.createObjectURL(p.source);
+            loadSrc(url, p.mode, url, function () { urlIn.value = ''; modeIn.value = 'auto'; }, p.source, p);
+        } catch (_) { draftMessage('draftFailure'); }
+        finally { draftBusy = false; syncControls(); }
+    }
+    async function clearDraft(): Promise<void> {
+        if (draftBusy || !draftExists || !window.confirm(studioText('draftDeleteConfirm'))) return;
+        clearTimeout(draftTimer); draftTimer = 0; draftAuto.checked = false; draftBusy = true; ++draftSerial; syncControls();
+        try { await writeDraft(null); draftExists = false; draftMessage('draftCleared'); } catch (_) { draftMessage('draftFailure'); }
+        finally { draftBusy = false; syncControls(); }
+    }
     // Portable format: 8-byte magic, little-endian uint32 JSON length, UTF-8 metadata, raw media.
     // No executable payloads, external URL references, or base64 expansion.
     function portableMime(mime: string, mode: SkinMode): string {
@@ -1221,7 +1328,7 @@
             var p = await unpackPortable(file);
             if (seq !== loadSeq) return;
             var url = URL.createObjectURL(p.source);
-            loadSrc(url, p.mode, url, function () { urlIn.value = ''; modeIn.value = p.mode; }, p.source, p);
+            loadSrc(url, p.mode, url, function () { urlIn.value = ''; modeIn.value = 'auto'; }, p.source, p);
         } catch (_) { if (seq === loadSeq) note(studioText('projectInvalid'), true); }
         finally { portableBusy = false; syncControls(); }
     }
@@ -1380,7 +1487,7 @@
                     if (project) project.nick = item.n;
                     var original = project?.source || item.image, mode = project?.mode || 'image';
                     var src = URL.createObjectURL(original);
-                    loadSrc(src, mode, src, function () { nameIn.value = item.n; urlIn.value = ''; modeIn.value = mode; }, original, project);
+                    loadSrc(src, mode, src, function () { nameIn.value = item.n; urlIn.value = ''; modeIn.value = 'auto'; }, original, project);
                 });
                 var title = document.createElement('span'); title.textContent = item.n; card.appendChild(title);
                 var savedProject = validProject(item);
@@ -1470,8 +1577,8 @@
     requiredElement('rot-right', HTMLButtonElement).addEventListener('click', function () { edit({ rot: state.rot + 90 }); });
     requiredElement('reset-btn', HTMLButtonElement).addEventListener('click', function () { setState(null); });
 
-    nameIn.addEventListener('input', function () { redraw(false); });
-    colorSel.addEventListener('change', function () { redraw(false); });
+    nameIn.addEventListener('input', function () { redraw(false); scheduleDraft(); });
+    colorSel.addEventListener('change', function () { redraw(false); scheduleDraft(); });
 
     dlBtn.addEventListener('click', download);
     estimateBtn.addEventListener('click', function () { void exportImage(true); });
@@ -1484,6 +1591,10 @@
     syncExportOptions();
     keepBtn.addEventListener('click', keep);
     copyBtn.addEventListener('click', copyDataUrl);
+    copyPngBtn.addEventListener('click', copyPng); shareBtn.addEventListener('click', copyDesign);
+    draftAuto.addEventListener('change', scheduleDraft); draftSave.addEventListener('click', function () { void saveDraft(); }); draftRestore.addEventListener('click', function () { void restoreDraft(); }); draftClear.addEventListener('click', function () { void clearDraft(); });
+    resolutionIn.addEventListener('change', scheduleDraft);
+    window.addEventListener('focus', function () { void refreshDraft(); });
 
     window.addEventListener('resize', function () { redraw(false, true); });
     /* the hint drawn on the empty editor follows the language */
@@ -1580,19 +1691,24 @@
         navigator.clipboard.writeText(url).then(function () { note(studioText('originalCopied')); }, function () { setStatus('copyBlocked', true); });
     });
     window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) renderList(); });
-    window.addEventListener('pagehide', function (e) { if (!e.persisted) { motionJob?.abort(); cancelLoad(false); var previous = img; img = null; activeOriginal = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl); clearThumbnailUrls(); } });
+    window.addEventListener('pagehide', function (e) { if (!e.persisted) { clearTimeout(draftTimer); motionJob?.abort(); cancelLoad(false); var previous = img; img = null; activeOriginal = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl); clearThumbnailUrls(); } });
 
     /* ═══ URL param: ?skin=... preloads ═══ */
     try {
         var params = new URLSearchParams(window.location.search);
         var skinParam = params.get('skin') || params.get('url');
-        if (skinParam && validSrc(skinParam)) {
+        if (location.hash.startsWith('#design=')) {
+            var design = parseDesign(location.hash);
+            if (design) { urlIn.value = design.url; modeIn.value = 'auto'; loadSrc(design.url, design.mode, null, undefined, null, null, design); }
+            else note(studioText('shareInvalid'), true);
+        } else if (skinParam && validSrc(skinParam)) {
             urlIn.value = skinParam;
-            var mode: SkinMode = params.get('media') === 'video' || window.LMSkinResolver?.classify(skinParam) === 'video' ? 'video' : 'image'; modeIn.value = mode; loadSrc(skinParam, mode);
+            var mode: SkinMode = params.get('media') === 'video' || window.LMSkinResolver?.classify(skinParam) === 'video' ? 'video' : 'image'; modeIn.value = 'auto'; loadSrc(skinParam, mode);
         }
     } catch (e) { }
 
     /* ═══ Init ═══ */
+    void refreshDraft();
     renderList();
     syncControls();
     redraw(true);

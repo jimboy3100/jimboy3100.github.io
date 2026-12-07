@@ -1978,5 +1978,74 @@
   },
   "site.skins.skinchecker.jumpCollection": {
     "en": "Collection"
+  },
+  "site.skins.skinchecker.autoMedia": {
+    "en": "Auto detect"
+  },
+  "site.skins.skinchecker.copyPng": {
+    "en": "Copy PNG image"
+  },
+  "site.skins.skinchecker.pngCopied": {
+    "en": "PNG copied to clipboard."
+  },
+  "site.skins.skinchecker.shareDesign": {
+    "en": "Copy editable link"
+  },
+  "site.skins.skinchecker.shareHelp": {
+    "en": "Shares the original HTTPS URL and editing settings, including text. Only share public source URLs. No image is uploaded."
+  },
+  "site.skins.skinchecker.shareCopied": {
+    "en": "Editable link copied."
+  },
+  "site.skins.skinchecker.shareInvalid": {
+    "en": "This editable link is invalid or unsupported."
+  },
+  "site.skins.skinchecker.shareUnavailable": {
+    "en": "Sharing requires a public HTTPS source URL of at most 1600 characters."
+  },
+  "site.skins.skinchecker.recoveryTitle": {
+    "en": "Recovery draft"
+  },
+  "site.skins.skinchecker.recoveryHelp": {
+    "en": "Keep one local recovery draft, separate from your saved skins. Autosave is optional and saves after editing pauses. Remote video drafts retain a still frame."
+  },
+  "site.skins.skinchecker.autoDraft": {
+    "en": "Autosave recovery draft"
+  },
+  "site.skins.skinchecker.saveDraft": {
+    "en": "Save draft now"
+  },
+  "site.skins.skinchecker.restoreDraft": {
+    "en": "Restore draft"
+  },
+  "site.skins.skinchecker.clearDraft": {
+    "en": "Delete draft"
+  },
+  "site.skins.skinchecker.draftNone": {
+    "en": "No recovery draft."
+  },
+  "site.skins.skinchecker.draftSaved": {
+    "en": "Recovery draft saved."
+  },
+  "site.skins.skinchecker.draftAvailable": {
+    "en": "Recovery draft available: {0}"
+  },
+  "site.skins.skinchecker.draftFailure": {
+    "en": "Could not save or read the recovery draft."
+  },
+  "site.skins.skinchecker.draftCleared": {
+    "en": "Recovery draft deleted."
+  },
+  "site.skins.skinchecker.draftConfirm": {
+    "en": "Replace your current editor with the recovery draft?"
+  },
+  "site.skins.skinchecker.draftWorking": {
+    "en": "Saving recovery draft…"
+  },
+  "site.skins.skinchecker.draftUnsupported": {
+    "en": "A readable image or video is required for a draft."
+  },
+  "site.skins.skinchecker.draftDeleteConfirm": {
+    "en": "Delete the local recovery draft?"
   }
 }
