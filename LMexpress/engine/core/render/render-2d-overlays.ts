@@ -484,6 +484,10 @@
         //'renderFrame': async function() { //Sonia5
         //await this.sleep(4); //Sonia5				
         render() {
+            /* one frame at a time: a direct call while a frame is pending and a call from inside a
+             * frame are dropped (they started a second requestAnimationFrame chain) */
+            if (drawRender._lmRendering || drawRender._lmRafPending) return;
+            drawRender._lmRendering = true;
             /* the frame time requestAnimationFrame passes (jelly step cadence): it follows the
              * display refresh, the time the callback starts drifts with main thread work */
             drawRender._lmRafTs = +arguments[0] || 0;
@@ -492,7 +496,8 @@
              * end time, so it can never hold the picture for good) */
             var _lmHold = window._lmReplayHoldUntil;
             if (_lmHold && performance.now() < _lmHold) {
-                window.requestAnimationFrame(drawRender.render);
+                drawRender._lmRendering = false;
+                drawRender._lmScheduleFrame();
                 return;
             }
             /* Optional FPS limit (setting "FPS limit", 0 = off): skip this display refresh
@@ -503,14 +508,15 @@
                 var _lmNowF = performance.now();
                 var _lmIv = 1000 / _lmLim, _lmLast = drawRender._lmLastDrawAt;
                 if (_lmLast && _lmNowF - _lmLast < _lmIv - 1) {
-                    window.requestAnimationFrame(drawRender.render);
+                    drawRender._lmRendering = false;
+                    drawRender._lmScheduleFrame();
                     return;
                 }
                 /* step the reference by one interval (resetting it to now snapped the rate to
                  * refresh/N: 60 became 48 on 144 Hz); after a long gap start again from now */
                 drawRender._lmLastDrawAt = (_lmLast && _lmNowF - _lmLast < 2 * _lmIv) ? _lmLast + _lmIv : _lmNowF;
             }
-            /* Always schedule the next frame: one exception in renderFrame()
+            /* Always schedule the next frame (the finally below): one exception in renderFrame()
              * used to stop rendering permanently (frozen game). */
             try {
                 drawRender.countFps();
@@ -624,10 +630,24 @@
                 } catch (_lmGateError) { }
                 try {
                     if (typeof application !== 'undefined' && application) application._lmTouchNow = 0;
-                } finally {
-                    window.requestAnimationFrame(drawRender.render);
-                }
+                } catch (_lmTnE) { }
+                drawRender._lmRendering = false;
+                drawRender._lmScheduleFrame();
             }
+        },
+        /* the only requestAnimationFrame of the game loop: one pending frame at a time (a flag, not
+         * the handle). drawRender, not this: the browser calls the callback unbound */
+        _lmScheduleFrame() {
+            if (drawRender._lmRafPending) return;
+            drawRender._lmRafPending = true;
+            window.requestAnimationFrame(drawRender._lmRafTick);
+        },
+        /* the frame callback: render() schedules the next frame on every path; the finally only
+         * keeps the loop alive when something throws before render's own try */
+        _lmRafTick(ts: number) {
+            drawRender._lmRafPending = false;
+            try { drawRender.render(ts); }
+            finally { if (!drawRender._lmRafPending) { drawRender._lmRendering = false; drawRender._lmScheduleFrame(); } }
         },
         init() {
             if (this._lmRenderInitState === 'scheduled' || this._lmRenderInitState === 'starting') return;
@@ -641,7 +661,7 @@
                 catch (e) { this.pellet = null; console.warn('[LM RENDER] Pellet preparation failed:', e); }
                 try { this.preDrawIndicator(); }
                 catch (e) { this.indicator = null; console.warn('[LM RENDER] Indicator preparation failed:', e); }
-                window.requestAnimationFrame(drawRender.render);
+                drawRender._lmScheduleFrame();
                 this._lmRenderInitState = 'scheduled';
             } catch (e) {
                 this._lmRenderInitState = 'failed';

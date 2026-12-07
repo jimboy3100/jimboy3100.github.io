@@ -1669,35 +1669,78 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             e.advance(100);
             check('a step forwards onto a chat packet plays it: its line once, with its sound (' + e.hooks.join(' ') + ')', JSON.stringify(e.chatLines()) === JSON.stringify(linesTo(lastChat + 1)) && count(e.hooks, 'sound') === 1);
             {
-                let clock2 = 5000;
-                let frames = 0;
-                let rafs = 0;
-                const g2 = {
-                    Math, Date, JSON, Object, Array, String, Number, console: { log() { }, warn() { }, error() { } },
-                    performance: { now: () => clock2 },
-                    requestAnimationFrame: () => { rafs++; return rafs; },
-                    defaultmapsettings: {}, application: {},
-                    document: { getElementById: () => null, hidden: false }
+                const loopEnv = () => {
+                    const L = { clock: 5000, frames: 0, rafs: 0, q: [], log: [] };
+                    const g2 = {
+                        Math, Date, JSON, Object, Array, String, Number, Error, isFinite, console: { log() { }, warn() { }, error() { } },
+                        performance: { now: () => L.clock },
+                        requestAnimationFrame: (cb) => { L.q.push(cb); L.rafs++; return 0; },
+                        defaultmapsettings: {}, application: {},
+                        document: { getElementById: () => null, hidden: false }
+                    };
+                    g2.window = g2;
+                    g2.__env = new Proxy({}, { has: (_t, k2) => typeof k2 === 'string' && !(k2 in g2) && !(k2 in globalThis), get: (tgt, k2) => (typeof k2 === 'string' && k2 in tgt ? Reflect.get(tgt, k2) : () => { }) });
+                    vm.createContext(g2);
+                    const dr = g2.drawRender = vm.runInContext('with (__env) { ({' + sideSrc.render.replace(/,\s*$/, '') + '}) }', g2);
+                    dr.renderFrame = () => { L.frames++; L.log.push('frame'); };
+                    dr.countFps = () => { };
+                    dr._lmFinishRenderTiming = () => { };
+                    /* fire the pending frame at the clock (or at ts) */
+                    const fire = (ts) => { const cb = L.q.shift(); if (cb)
+                        cb(ts === undefined ? L.clock : ts); };
+                    return { L, g2, dr, fire };
                 };
-                g2.window = g2;
-                g2.__env = new Proxy({}, { has: (_t, k2) => typeof k2 === 'string' && !(k2 in g2) && !(k2 in globalThis), get: (tgt, k2) => (typeof k2 === 'string' && k2 in tgt ? Reflect.get(tgt, k2) : () => { }) });
-                vm.createContext(g2);
-                const dr = g2.drawRender = vm.runInContext('with (__env) { ({' + sideSrc.render.replace(/,\s*$/, '') + '}) }', g2);
-                dr.renderFrame = () => { frames++; };
-                dr.countFps = () => { };
-                dr.render();
-                const f1 = frames;
-                g2._lmReplayHoldUntil = clock2 + 1000;
-                dr.render();
-                clock2 += 500;
-                dr.render();
-                const f2 = frames;
-                clock2 += 600;
-                dr.render();
-                const f3 = frames;
-                g2._lmReplayHoldUntil = 0;
-                dr.render();
-                check('renderer: no frame drawn while a rebuild holds it (' + [f1, f2, f3, frames].join(',') + '), drawn again when its time is up or it ends, the next frame always asked for', f1 === 1 && f2 === 1 && f3 === 2 && frames === 3 && rafs === 5);
+                {
+                    const { L, g2, dr, fire } = loopEnv();
+                    dr._lmScheduleFrame();
+                    fire();
+                    const f1 = L.frames;
+                    g2._lmReplayHoldUntil = L.clock + 1000;
+                    fire();
+                    L.clock += 500;
+                    fire();
+                    const f2 = L.frames;
+                    L.clock += 600;
+                    fire();
+                    const f3 = L.frames;
+                    g2._lmReplayHoldUntil = 0;
+                    fire();
+                    dr.render();
+                    check('renderer: no frame drawn while a rebuild holds it (' + [f1, f2, f3, L.frames, L.rafs].join(',') + '), drawn again when its time is up or it ends, the next frame always asked for, once', f1 === 1 && f2 === 1 && f3 === 2 && L.frames === 3 && L.rafs === 6 && L.q.length === 1 && dr._lmRafPending === true);
+                }
+                {
+                    /* every way out of a frame asks for exactly one next frame; a direct or reentrant
+                     * render() while a frame is pending or running starts no second chain */
+                    const { L, g2, dr, fire } = loopEnv();
+                    const bad = [];
+                    dr._lmScheduleFrame();
+                    dr._lmScheduleFrame();
+                    if (L.q.length !== 1)
+                        bad.push('double schedule');
+                    const step = (name) => {
+                        const r0 = L.rafs;
+                        fire();
+                        if (L.rafs !== r0 + 1 || L.q.length !== 1 || dr._lmRafPending !== true)
+                            bad.push(name + ' ' + (L.rafs - r0) + '/' + L.q.length);
+                    };
+                    step('drawn');
+                    const f0 = L.frames, r0 = L.rafs;
+                    dr.render(0);
+                    if (L.frames !== f0 || L.rafs !== r0)
+                        bad.push('direct render while pending');
+                    dr.renderFrame = () => { L.frames++; dr.render(0); };
+                    step('reentrant');
+                    if (L.frames !== f0 + 1)
+                        bad.push('reentrant frames ' + (L.frames - f0));
+                    dr.renderFrame = () => { L.frames++; throw new Error('frame'); };
+                    step('renderFrame throws');
+                    dr.renderFrame = () => { L.frames++; };
+                    g2.lmPlayGate = () => { throw new Error('gate'); };
+                    step('lmPlayGate throws');
+                    delete g2.lmPlayGate;
+                    step('drawn again');
+                    check('game loop: one frame pending at a time; direct / reentrant render() dropped; one next frame after a frame, a throwing frame and a throwing play gate' + (bad.length ? ' (' + bad.join(', ') + ')' : ''), !bad.length);
+                }
             }
         }
         {

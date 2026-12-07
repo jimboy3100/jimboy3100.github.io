@@ -2586,7 +2586,11 @@ interface DrawRender {
     preDrawHeartIndicator(): void;
     /* fake: count a frame that was not drawn */
     countFps(fake?: boolean): void;
-    render(): void;
+    /* the frame callback's work (rafTs: the time requestAnimationFrame passed) */
+    render(rafTs?: number): void;
+    /* the game loop's only requestAnimationFrame, one pending at a time, and its callback */
+    _lmScheduleFrame(): void;
+    _lmRafTick(ts: number): void;
     init(): void;
     /* assigned only */
     _cellsColoredKeys: string[];
@@ -2628,6 +2632,9 @@ interface DrawRender {
     smileIndicator: HTMLImageElement;
     /* written through drawRender.X: render() (render-2d-overlays.js) */
     _lmRafTs: number;
+    /* a frame is asked for (the flag, not the handle) / render() runs (calls meanwhile are dropped) */
+    _lmRafPending?: boolean;
+    _lmRendering?: boolean;
     _lmRenderInitState?: 'starting' | 'scheduled' | 'failed';
     _lmLastDrawAt: number;
     _lastRenderErrorLog: number;

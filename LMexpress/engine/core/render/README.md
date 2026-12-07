@@ -80,7 +80,8 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 
 ## Responsibilities
 
-- One `requestAnimationFrame` loop: FPS limit, Replay Studio hold, then `renderFrame`.
+- One `requestAnimationFrame` loop, asked for only by `drawRender._lmScheduleFrame` (one pending frame, a
+  flag): Replay Studio hold, FPS limit, then `renderFrame`.
 - Per frame: the world frame step first (`core/world/frame-step.js` `lmWorldFrameStep`: cell moves, camera
   `setView` and the view box, cursor, sort, multibox hide step, Dying Light, `compareCells`, chat lookup),
   then the cell scene in PixiJS (or by the Canvas2D painters through the bridge), the overlay marks above it.
@@ -90,7 +91,8 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 
 ## Invariants
 
-- `drawRender.render` always schedules the next frame, also when `renderFrame` throws.
+- `drawRender.render` always schedules the next frame, also when `renderFrame` throws; a direct or reentrant
+  `render()` while a frame is pending or running is dropped (no second loop).
 - No file of `LMexpress/engine` but `render-pixi-gl.js` calls `gl.*` (the GPU name probes of `world/profiler.js` and `rooms/private-rooms.js` excepted, and the
   WebGL2 capability probe `_lmGl2Ok` of `render-pixi-init.js`, which lets go of a scratch context of its
   own before PixiJS exists and draws nothing). Each

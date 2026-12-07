@@ -916,6 +916,8 @@ function verifyStartupCoordination() {
     const setCanvasText = sourceAst.slice(sfWg, sourceAst.unique(sourceAst.all(ts, sfWg, n => ts.isMethodDeclaration(n) && sourceAst.ident(ts, n.name, 'setCanvas')), 'setCanvas'));
     const sfOv = sourceAst.sourceAst(ts, ovSrc, 'render-2d-overlays.js');
     const drInitText = sourceAst.slice(sfOv, sourceAst.unique(sourceAst.all(ts, sfOv, n => ts.isMethodDeclaration(n) && sourceAst.ident(ts, n.name, 'init')), 'drawRender.init'));
+    /* init asks for the first frame through the game loop's only scheduler (one pending frame) */
+    const drSchedText = sourceAst.slice(sfOv, sourceAst.unique(sourceAst.all(ts, sfOv, n => ts.isMethodDeclaration(n) && sourceAst.ident(ts, n.name, '_lmScheduleFrame')), 'drawRender._lmScheduleFrame'));
     let wgGlCalls = 0, rafCalls = 0, visCalls = 0, warns = 0;
     const renderEnv = {
         window: null,
@@ -928,7 +930,7 @@ function verifyStartupCoordination() {
     };
     renderEnv.window = renderEnv;
     renderEnv.requestAnimationFrame = () => { rafCalls++; };
-    const drObj = vm.runInNewContext('({' + setCanvasText + ',\n' + drInitText + ', initWebGL(){}, resizeCanvas(){}, preDrawPellet(){ this.pellet = {ok:1}; }, preDrawIndicator(){ this.indicator = {ok:1}; } })', renderEnv);
+    const drObj = vm.runInNewContext('({' + setCanvasText + ',\n' + drInitText + ',\n' + drSchedText + ', initWebGL(){}, resizeCanvas(){}, preDrawPellet(){ this.pellet = {ok:1}; }, preDrawIndicator(){ this.indicator = {ok:1}; } })', renderEnv);
     drObj.initWebGL = () => { wgGlCalls++; };
     renderEnv.drawRender = drObj;
     assert.throws(() => drObj.init(), /Missing game canvas or 2D context/);
@@ -947,6 +949,7 @@ function verifyStartupCoordination() {
     assert.equal(drObj.pellet, null, 'AJ: failed preDrawPellet clears stale pellet');
     assert.equal(drObj.indicator, null, 'AJ: failed preDrawIndicator clears stale indicator');
     assert.equal(rafCalls, 1);
+    assert.equal(drObj._lmRafPending, true, 'AJ: init leaves one frame pending');
     drObj.init();
     assert.equal(rafCalls, 1, 'AJ: repeated init does not schedule duplicate RAF');
     /* 2) AK1 + AK2: _lmInitInputHandlers & LM.init failure/reentry ownership */
