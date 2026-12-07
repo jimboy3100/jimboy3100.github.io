@@ -19,7 +19,7 @@
  * Strings are not decoded, only their 0 is found. Returns the offset of the remove list,
  * or -1 when any section, record, string or id 0 end does not fit the packet (bytes after
  * the remove list are left alone). onRec(r), when given, gets each whole record: r.id,
- * r.flags, r.ext and the offsets r.rgb, r.skin, r.name, r.acc (-1: absent). */
+ * r.flags, r.ext, r.bodyOffset (start of fixed body) and the offsets r.rgb, r.skin, r.name, r.acc (-1: absent). */
 /** @param {Uint8Array} view @param {number} offset @param {((r: LmWuRecord) => void) | null | undefined} onRec
  * @param {LmWuLayout} lay @returns {number} */
 function lmWalkWorldLayout(view: Uint8Array, offset: number, onRec: ((r: LmWuRecord) => void) | null | undefined, lay: LmWuLayout): number {
@@ -39,6 +39,7 @@ function lmWalkWorldLayout(view: Uint8Array, offset: number, onRec: ((r: LmWuRec
         offset += 4;
         if (0 === id) { if (--sec) continue; break; }
         if (offset + head > len) return -1;
+        var bodyOffset = offset;
         flags = view[offset + fl];
         offset += head;
         if (lay.z) {
@@ -46,7 +47,7 @@ function lmWalkWorldLayout(view: Uint8Array, offset: number, onRec: ((r: LmWuRec
             if (offset++ >= len) return -1;
         }
         ext = !legacy && 128 & flags ? view[offset++] : 0;
-        if (r) { r.id = id; r.flags = flags; r.ext = ext; r.rgb = r.skin = r.name = r.acc = -1; }
+        if (r) { r.bodyOffset = bodyOffset; r.id = id; r.flags = flags; r.ext = ext; r.rgb = r.skin = r.name = r.acc = -1; }
         if (pre) {
             if (ext & 4) { if (r) r.acc = offset; offset += 4; }
             if (ext & 8) offset += 3;
