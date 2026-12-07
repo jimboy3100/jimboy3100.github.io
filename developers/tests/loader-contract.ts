@@ -60,6 +60,13 @@ function verify(html: string, name: string): void {
     /* the Spect methods merged into Spect.prototype (ARCH-A11, ARCH-A12) load right after spect.js */
     const merges = ['spect/unit-transform.js', 'spect/unit-own.js', 'spect/unit-socket.js', 'spect/unit-spawn.js', 'spect/unit-send.js'].map(pos);
     assert(merges.every((p, i) => p === pos('spect.js') + 1 + i), name + ': spect.js, then its unit-*.js prototype merges');
+    /* 115 H01: one preload hint for PixiJS, the request the loader makes (render-pixi-init.ts _lmPixiUrl
+     * through _lmLoader.load, whose script() sets no crossOrigin or integrity): another URL or mode downloads it twice */
+    const pixiUrl = /_lmPixiUrl:\s*'([^']+)'/.exec(fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-pixi-init.ts'), 'utf8'));
+    const scriptFn = /\bscript: function \(src[\s\S]*?return s;/.exec(fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.ts'), 'utf8'));
+    assert(pixiUrl && scriptFn && !/crossOrigin|integrity|referrerPolicy/i.test(scriptFn[0]), 'render-pixi-init.ts _lmPixiUrl, feature-loaders.ts script() without crossOrigin or integrity');
+    assert.deepEqual([...html.matchAll(/<link\b[^>]*\bpreload\b[^>]*>/gi)].map(m => m[0]), ['<link rel="preload" as="script" href="' + pixiUrl[1] + '">'],
+        name + ': one PixiJS preload, equal to _lmPixiUrl, without crossorigin or integrity');
     const api = tags.filter(t => t.src.startsWith('https://www.google.com/recaptcha/api.js?'));
     assert.equal(api.length, 1, name + ': single captcha API request');
     assert(api[0].src.includes('onload=onloadRecaptcha'), name + ': combined callback');
