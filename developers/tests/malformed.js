@@ -56,9 +56,10 @@ function parts(src) {
         uc: code.members('_lmCellIdentityScan', 'sortCells'),
         fl: code.members('flushCellsData', '_lmSpecSetMode'),
         isEl: block('function _isExpandingLandClient('),
-        helpers: code.members('quickSwapDelete', 'ogarCellPool'),
+        /* the cell-index helpers and the pellet pool (cell-index.js, cell-pool.js), up to the cell class */
+        helpers: code.members('quickSwapDelete', 'ogarbasicassembly'),
     };
-    p.helperFns = code.functions('quickSwapDelete', 'ogarCellPool');
+    p.helperFns = code.functions('quickSwapDelete', 'ogarbasicassembly');
     for (const [k, v] of Object.entries(p))
         if (!v) {
             console.log('FAIL ' + k + ' not found in ' + srcFile);
@@ -1275,6 +1276,85 @@ function timeIt(LL) {
         const renewedTiles = T.map((t, i) => t.socket.closed - closed0[i]);
         check('115 P16 L2: 60 s hidden tab (1 s throttled ticks, port tasks run): the queue drains every step, no shed or queue renewal, sockets and timers kept; only the tile that got nothing is renewed by its tick (' + renewedTiles.join() + (tickErr ? ' | ' + tickErr : '') + (hidden.length ? ' | ' + hidden.slice(0, 3).join(' ') : '') + ')', !tickErr && !hidden.length && Q.shed === shed1 && Q.renewed === ren1 && renewedTiles.join() === '0,0,0,0,0,1' &&
             T.every((t, i) => t.socket === socks[i]) && ctx._timers.length === timers0 && ctx._ports.length === 1 && T.slice(0, 5).every((t) => t._lmFresh(clock)));
+    }
+}
+{
+    const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n'), END = '    }).call(ogarbasicassembly.prototype);\n';
+    const P = client(src), g = P.g;
+    vm.runInContext('var _lmMbFrame = 0;\n' + src.slice(src.indexOf('    function quickSwapDelete('), src.indexOf(END) + END.length) + '\n' +
+        fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'spect', 'anchors.js'), 'utf8'), g);
+    const pool = g.lmMainFoodPool;
+    if (!pool)
+        check('PERF-05: the source has the main pellet pool (cell-pool.js lmMainFoodPool)', false);
+    else {
+        reset(P, 'agario');
+        const food = () => P.food, idx = () => P.indexedCells;
+        const put = (bytes) => P.handleMessage(view(bytes));
+        const pellet = (id) => ({ id, x: (id * 37) % 3000, y: (id * 91) % 3000, size: 12, food: true, color: [1, 2, 3] });
+        const live = [], back = [];
+        let next = 1, made = 0, over = 0;
+        /* n records: every other one an id removed before (back, at its place), the others new */
+        const recs = (n) => Array.from({ length: n }, (_v, i) => { const id = i % 2 && back.length ? back.shift() : next++; live.push(id); return pellet(id); });
+        const inv = () => {
+            const ids = new Set();
+            for (const c of food()) {
+                if (c.removed || ids.has(c.id) || idx()[c.id] !== c)
+                    return 'pellet ' + c.id;
+                ids.add(c.id);
+            }
+            if (P.cells.some((c) => c.isFood))
+                return 'a pellet in LM.cells';
+            return food().length === live.length ? '' : 'LM.food ' + food().length + ' of ' + live.length;
+        };
+        put(world([], recs(2000).concat([{ id: 900000, x: 0, y: 0, size: 300, color: [9, 9, 9], name: 'E' }]), []));
+        const seen = new WeakSet();
+        for (let u = 0; u < 300; u++) {
+            const eats = [], rems = [], gone = [];
+            for (let i = 0; i < 20; i++) {
+                const id = live.splice((u * 7 + i * 13) % live.length, 1)[0];
+                gone.push(id);
+                if (i < 10)
+                    eats.push([900000, id]);
+                else
+                    rems.push(id);
+            }
+            put(world(eats, recs(20), rems));
+            back.push(...gone);
+            for (const c of food()) {
+                if (u >= 5 && !seen.has(c))
+                    made++;
+                seen.add(c);
+            }
+            if (pool.length > g.LM_PELLET_POOL)
+                over++;
+        }
+        check('PERF-05 a: 300 updates eat 10, remove 10 and add 20 of 2000 pellets (10 new ids, 10 back): after 5 no pellet object is made (' + made + ') and the pool stays within ' + g.LM_PELLET_POOL, made === 0 && over === 0 && pool.length > 0);
+        const inv1 = inv();
+        P.flushCellsData(true);
+        live.length = back.length = 0;
+        put(world([], recs(300), []));
+        const inv2 = inv();
+        check('PERF-05 b: after the churn and after a ClearAll each pellet of LM.food is listed once, not removed, its id in indexedCells, none in LM.cells (' + (inv1 || inv2 || 'ok') + ')', !inv1 && !inv2);
+        const mk = () => { const c = new g.ogarbasicassembly(5, 0, 0, 10, '#fff', true, false, false, false, false); c.removed = true; return c; };
+        const held = [['live', (c) => { c.removed = false; }], ['_lmFoodEnt', (c) => { c._lmFoodEnt = {}; }], ['_lmMbSeenF', (c) => { c._lmMbSeenF = 1; }],
+            ['accID', (c) => { c.accID = 7; }], ['redrawed', (c) => { c.redrawed = 1; }], ['removedCells', (c) => { c._removedIdx = P.removedCells.push(c) - 1; }]];
+        const kept = held.filter(([, f]) => { const c = mk(); f(c); return g.lmPelletPut([], c); }).map(([k]) => k);
+        P.removedCells.length = 0;
+        const clean = mk(), mine = [], cleanOk = g.lmPelletPut(mine, clean) && clean.spectator === 0;
+        check('PERF-05 c: a pellet something holds is not kept (' + (kept.join() || 'none kept') + '), a free one is (no connection\'s after)', !kept.length && cleanOk);
+        Object.assign(clean, { x: 9, targetNick: 'n', _lmFoodX: 4, _lmMbLook: 'look', _lmEaten: true, time: 5 });
+        const re = g.lmPelletTake(mine, 6, 1, 2, 11, '#abc', true, false, false, false), fresh = new g.ogarbasicassembly(6, 1, 2, 11, '#abc', true, false, false, false, false);
+        const differ = Object.keys(fresh).filter((k) => k !== '_lmPoolN' && (fresh[k] && typeof fresh[k] === 'object' ? String(fresh[k]) !== String(re[k]) : !Object.is(fresh[k], re[k])));
+        check('PERF-05 d: a pellet made new is a new cell: its keys in the constructor\'s order, no field of its previous life (' + (differ.join() || 'none') + ')', re === clean && Object.keys(re).join() === Object.keys(fresh).join() && !differ.length && re._lmPoolN === 1);
+        const grid = g.lmAnchorGrid(), f = food()[0], fid = f.id;
+        g.lmAnchorPut(grid, 0, 0, 12, 0, null, null, f);
+        const was = g.lmAnchorRecLive(grid, 0);
+        put(world([[900000, fid]], [pellet(next)], []));
+        const other = idx()[next] === f && !g.lmAnchorRecLive(grid, 0);
+        put(world([[900000, next]], [pellet(fid)], []));
+        const same = idx()[fid] === f && !g.lmAnchorRecLive(grid, 0);
+        g.lmAnchorPut(grid, 0, 0, 12, 0, null, null, f);
+        check('PERF-05 e: a cached Full Map food record of a main pellet dies when the pellet is eaten and its object is the next pellet (another id, then its own id again); a new record of it counts', was && other && same && g.lmAnchorRecLive(grid, 1));
     }
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');

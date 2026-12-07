@@ -445,9 +445,9 @@ check('determinism: every exercise runs and repeats exactly', allEx);
         g.application = new Proxy({ teamPlayers: [], customSkinsMap: {}, deaths: 0 } as Record<string, unknown>, { get: (t, k) => k in t ? t[k as string] : (k === 'onPlayerDeath' ? () => { g.deaths = (g.deaths || 0) + 1; } : noop) });
         g.drawRender = new Proxy({}, { get: () => noop });
         g.userBots = { startedBots: false };
-        /* the game's own array helpers, taken from the source: a hand-made stand-in missed
+        /* the game's own array helpers and pellet pool (cell-index.js, cell-pool.js), taken from the source: a hand-made stand-in missed
            indexedPush, which then fell through to the no-op below and no cell was ever stored */
-        const helpers = srcAst.span('quickSwapDelete', 'ogarCellPool');
+        const helpers = srcAst.span('quickSwapDelete', 'ogarbasicassembly');
         if (!helpers || !/function indexedPush\s*\(/.test(helpers)) check('array helpers found in ogario.v4.js', false);
         /* the cell object: what updateCells reads and writes, and removeCell as the game does it */
         g.ogarbasicassembly = function (this: GameCell, id: number, x: number, y: number, size: number, color: unknown, isFood: boolean, isVirus: boolean) {
