@@ -995,6 +995,18 @@
             var waitTimer = m._lmRealmTimer = setTimeout(function () { finish(false); }, 15000);
             this.refreshSocialToken(true, finish);
         },
+        /* The quiet logout after the server refused the login (reason 11 twice, reason 12): agar-auth's
+         * account reset, master-oauth's, logout(), with no "Logged out!" (the caller shows its one toast).
+         * The token goes first, so agar-auth's own guest reconnect does not run: the caller reconnects. */
+        _lmRefusedLogout() {
+            var lm = window.legendmod;
+            this.accessToken = null;
+            if (lm) { lm.accessTokenSent = false; lm.loginConfirmed = false; }
+            try {
+                if (typeof window.logout === "function") window.logout({ lmIntended: true, lmQuiet: true });
+                else this.logout();
+            } catch (logoutErr) { console.warn("[Master] Logout after the server refused the login failed:", logoutErr); }
+        },
         /* The full logout (agar-auth's account reset, master-oauth's, logout()), quiet: this toast is the
          * one; then one guest reconnect (a guest refusal after it stops: _lmRealmTries 1). lmIntended: the
          * Logout button's handling (_isUserManualLogout) without writing agar-auth's flags: it runs during
@@ -1002,14 +1014,8 @@
          * "unexpected logout" to retry with the refused account. The token goes first, so agar-auth's own
          * guest reconnect does not run. */
         _lmRealmGuest() {
-            var lm = window.legendmod;
             console.warn("[Master] Realm refused the account again (reason 11): logging out, joining as guest");
-            this.accessToken = null;
-            if (lm) { lm.accessTokenSent = false; lm.loginConfirmed = false; }
-            try {
-                if (typeof window.logout === "function") window.logout({ lmIntended: true, lmQuiet: true });
-                else this.logout();
-            } catch (logoutErr) { console.warn("[Master] Logout after the realm refusal failed:", logoutErr); }
+            this._lmRefusedLogout();
             this._lmRealmAuthStep = 2;   /* logout() reset the episode: it goes on as a guest one */
             this._lmRealmTries = 1;
             var realmToast: LmToastr | undefined = window.toastr ? toastr : undefined;
@@ -1120,6 +1126,15 @@
                 this._lmRealmTries = 1;
                 this._lmRealmRecover();
                 return;
+            }
+            /* Reason 12 (bad request) for a logged-in player (owner report 2026-12-07: the toast "User
+             * disconnected. Bad request" came while the menu stayed logged in, and the reconnect sent the same
+             * login again): a quiet logout with one toast, then the reconnect below joins as a guest. A guest
+             * keeps the plain reconnect. */
+            if (serverReason === 12 && (this.accessToken || (window.legendmod && (window.legendmod.accessTokenSent || window.legendmod.loginConfirmed)))) {
+                console.warn("[Master] The server refused the login (reason 12, bad request): logging out, joining as guest");
+                this._lmRefusedLogout();
+                if (typeof toastr !== "undefined") toastr.warning(_lmMTag('server') + _lmMT("pkg.realm11.badRequest", "The server refused the login (bad request): logged out and joined as guest. Log in again to play with your account."));
             }
             var dropToken = serverReason === 14 || serverReason === 15;
             console.log("[Master] Unexpected disconnect; reconnecting");

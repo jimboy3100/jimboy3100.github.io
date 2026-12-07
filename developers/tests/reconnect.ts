@@ -1623,6 +1623,44 @@ pending.push((async () => {
             h.m.accessToken === null && h.m.context === '' && h.toasts.some((t) => t.kind === 'warning'), JSON.stringify(h.toasts));
     }
 
+    /* 11b. Reason 12 (bad request; owner report 2026-12-07: the menu stayed logged in and the reconnect sent the
+     * same login again): a logged-in player is logged out quietly with one toast and reconnects as a guest; a
+     * guest keeps the plain reconnect, with no logout and no toast. */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'US-Atlanta';
+        h.m.gameMode = ':ffa';
+        h.m.serverIP = 'arena-12.agar.io:443';
+        h.m.context = 'facebook';
+        h.m.accessToken = 'fb-tok';
+        h.s.loggedIn = true;
+        h.storage.set('storeObjectInfo', JSON.stringify({ loginIntent: '1', context: 'facebook', userInfo: {} }));
+        const sent: string[] = [];
+        h.s.core.sendFbToken = (t?: string) => { if (t) sent.push(t); };
+        const work0 = h.xhrs.length + h.coreConnects.length;
+        h.s._lmLastDisconnect = { reason: 12, time: h.now() };
+        h.m.onDisconnect();
+        h.m.login();
+        const t12 = h.toasts.filter((t) => t.msg.indexOf('bad request') >= 0);
+        check('AUTH-12: reason 12 while logged in: one quiet logout (token, context, login state and stored account cleared), one warning toast, one reconnect that sends no token',
+            h.m.accessToken === null && h.m.context === '' && !h.s.loggedIn && !h.storage.has('storeObjectInfo') &&
+            h.toasts.length === 1 && t12.length === 1 && t12[0].kind === 'warning' &&
+            h.xhrs.length + h.coreConnects.length > work0 && sent.length === 0 && h.fbGetLoginCalls.length === 0,
+            JSON.stringify({ tok: h.m.accessToken, ctx: h.m.context, loggedIn: h.s.loggedIn, toasts: h.toasts, xhrs: h.xhrs.length, connects: h.coreConnects, sent }));
+    }
+    {
+        const h = createMasterHarness();
+        h.m.region = 'US-Atlanta';
+        h.m.gameMode = ':ffa';
+        h.m.serverIP = 'arena-12.agar.io:443';
+        const work0 = h.xhrs.length + h.coreConnects.length;
+        h.s._lmLastDisconnect = { reason: 12, time: h.now() };
+        h.m.onDisconnect();
+        check('AUTH-12: reason 12 for a guest: the plain reconnect, no logout and no toast',
+            h.toasts.length === 0 && h.xhrs.length + h.coreConnects.length > work0,
+            JSON.stringify({ toasts: h.toasts, xhrs: h.xhrs.length, connects: h.coreConnects }));
+    }
+
     /* 12. Reason 11 + 3x findServer failure deduplicates error toast and cleans watchdog */
     {
         const h = createMasterHarness();

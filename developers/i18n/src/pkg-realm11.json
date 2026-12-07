@@ -16,5 +16,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "pkg.realm11.badRequest": {
+    "en": "The server refused the login (bad request): logged out and joined as guest. Log in again to play with your account.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

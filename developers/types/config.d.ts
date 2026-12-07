@@ -509,6 +509,7 @@ interface LmMaster {
     _lmRealmRecover(): void;
     _lmRealmRefresh(): void;
     _lmRealmGuest(): void;
+    _lmRefusedLogout(): void;
     onConnect(): void;
     onDisconnect(info?: LmMasterDisconnectContext | null): void;
     recaptchaRequested(): void;
