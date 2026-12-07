@@ -252,10 +252,22 @@
         displayTime() {
             if (defaultmapsettings.showTime) {
                 this.timeHUD.textContent = new Date().toLocaleString();
-                this._lmClockClear();
+                /* the clock's place (_lmClockClear reads the layout; 115 G13: it ran on every tick): on
+                 * its first show; the leaderboard / minimap / clock / window size watch (_lmLbFitWatch)
+                 * places it at once. A tick still does when there is no watch (no ResizeObserver), when
+                 * something marked it (_lmLbFit: setHudScale, a HUD layout change), when a HUD layout owns
+                 * the leaderboard or the minimap (it moves them without a size change), when its base top
+                 * changed or its inline place is not the one it wrote */
+                var t = this.timeHUD;
+                if (!this._displayTimeInterval || !this._lmLbFitRo || this._lmClockDirty || window._lmClockTop !== this._lmClockBase ||
+                    t.style.top !== this._lmClockTopW || t.style.right !== this._lmClockRightW ||
+                    (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && (window.LMHudEditor.owns('leaderboard') || window.LMHudEditor.owns('minimap')))) this._lmClockClear();
                 if (!this._displayTimeInterval) {
                     var app = this;
                     this._displayTimeInterval = setInterval(function () {
+                        /* hidden tab: no text, no layout; the visibility resume refits the HUD and the
+                         * next visible tick writes the time */
+                        if (document.hidden) return;
                         app.displayTime();
                     }, 1000);
                 }
@@ -271,10 +283,12 @@
          * lower window the minimap and its button rows above it (shortcuts, timer, images...) came over
          * the clock and hid it. Then the clock goes just above them, or, when the leaderboard reaches down
          * there too, next to the minimap on its left; elsewhere it stays where it was. A HUD layout that
-         * places the clock keeps its place. Runs with the clock's 1 s update. */
+         * places the clock keeps its place. Runs on the clock's first show, from the size watch and on
+         * the ticks displayTime lets through; the checks without a layout read come first. A run that
+         * placed it keeps what it wrote and its base top (displayTime compares them). */
         _lmClockClear() {
             var t = this.timeHUD, mm = document.getElementById('minimap-hud');
-            if (!t || !mm || t.style.display === 'none' || !t.getClientRects().length) return;
+            if (!t || !mm || t.style.display === 'none') return;
             if (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && window.LMHudEditor.owns('time')) return;
             /* phones place the clock themselves (LMmobile.js, loaded for touch-only devices like this) */
             /* an old browser may have no matchMedia */
@@ -282,6 +296,7 @@
             if (this._lmClockPhone) return;
             var base = window._lmClockTop;
             if (base === undefined || !(base >= 0)) return;
+            if (!t.getClientRects().length) return;
             var top = base, right = '', m = mm.getBoundingClientRect();
             if (m.height && mm.getClientRects().length) {
                 var rowsTop = this._lmMmRowsTop(mm, m);
@@ -295,6 +310,10 @@
             }
             if (t.style.top !== top + 'px') t.style.top = top + 'px';
             if (t.style.right !== right) t.style.right = right;
+            this._lmClockDirty = false;
+            this._lmClockBase = base;
+            this._lmClockTopW = t.style.top;
+            this._lmClockRightW = t.style.right;
         },
         /* the top of the minimap with the button rows shown above it (shortcuts, timer, images...) */
         _lmMmRowsTop(mm, m) {
@@ -314,6 +333,8 @@
          * and size; phones fit their leaderboard themselves (LMmobile.js). Runs when the leaderboard, the
          * minimap or the window changes size and with setHudScale, never per frame. */
         _lmLbFit() {
+            /* the clock's place may change with it: its next tick places it (displayTime) */
+            this._lmClockDirty = true;
             var lb = document.getElementById('leaderboard-hud'), mm = document.getElementById('minimap-hud');
             if (!lb || lb.style.getPropertyPriority('transform') === 'important') return;
             /* an old browser may have no matchMedia */
@@ -332,17 +353,19 @@
             var v = 'scale(' + s + ')';
             if (lb.style.transform !== v) lb.style.transform = v;
         },
-        /* once: a size change of the leaderboard (rows), the minimap or its button rows, or of the
-         * window refits it in the next frame (the scale itself changes no observed size) */
+        /* once: a size change of the leaderboard (rows), the minimap or its button rows, the clock or
+         * the window refits it in the next frame (the scale itself changes no observed size) and places
+         * a shown clock after it (115 G13: the clock's tick no longer does every second) */
         _lmLbFitWatch(lb, mm) {
             if (this._lmLbFitRo || typeof ResizeObserver !== 'function') return;
             var app = this, raf = 0;
             var queue = function () {
                 if (raf) return;
-                raf = requestAnimationFrame(function () { raf = 0; app._lmLbFit(); });
+                raf = requestAnimationFrame(function () { raf = 0; app._lmLbFit(); if (defaultmapsettings.showTime) app._lmClockClear(); });
             };
             this._lmLbFitRo = new ResizeObserver(queue);
             this._lmLbFitRo.observe(lb);
+            if (this.timeHUD) this._lmLbFitRo.observe(this.timeHUD);
             if (mm) {
                 this._lmLbFitRo.observe(mm);
                 for (var c = mm.firstElementChild; c; c = c.nextElementSibling) this._lmLbFitRo.observe(c);
