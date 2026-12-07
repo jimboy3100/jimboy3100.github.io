@@ -426,11 +426,9 @@
                     var keys = Object.keys(p.set).filter(function (k) { return defaultmapsettings.hasOwnProperty(k); });
                     var lines = keys.map(function (k) {
                         var v = p.set[k];
-                        /* a choice (a dropdown or a radio row): the text of its option, not the stored value */
+                        /* a choice (a dropdown): the text of its option, not the stored value */
                         var vEl = typeof v === 'string' ? document.getElementById(k) : null;
-                        var vOpt = !vEl ? '' : typeof vEl.getAttribute === 'function' && vEl.getAttribute('role') === 'radiogroup'
-                            ? $(vEl).find('input[type=radio]').filter(/** @this {HTMLInputElement} */ function () { return this.value === v; }).first().closest('label').text()
-                            : $('#' + k + ' option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === v; }).first().text();
+                        var vOpt = !vEl ? '' : $('#' + k + ' option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === v; }).first().text();
                         return '- ' + String(textLanguage[k] || (p.lbl && p.lbl[k] && _lmTx(p.lbl[k], '')) || k).replace(/<[^>]*>/g, '').trim() + ': ' + (v === true ? lmT('modules.discovery.on') : v === false ? lmT('modules.discovery.off') : vOpt || v);
                     });
                     var tip = p.tip ? _lmTx(p.tip, '') : '';
@@ -570,9 +568,9 @@
              * options moved (reducedMotion to Expanding Land, the gameplay
              * sounds to Sounds, merge options to Merging, click spectate and the stream overlay to
              * Spectating, jelly physics and the eat animation from Skins to Animation). The cell physics
-             * is one choice of three radios (#126; it was the Jelly physics switch). */
+             * is one choice of three in a dropdown (#126; it was the Jelly physics switch). */
             this.addOptions(["highDPI", "glAntialias", "suckAnimation"], "animationGroup");
-            this.addChoiceBox(".animationGroup", "cellPhysicsMode", "settings.cellPhysicsMode", [['classic', 'settings.cellPhysicsClassic'], ['jelly', 'settings.jellyPhisycs'], ['liquid', 'settings.cellPhysicsLiquid']], true);
+            this.addChoiceBox(".animationGroup", "cellPhysicsMode", "settings.cellPhysicsMode", [['classic', 'settings.cellPhysicsClassic'], ['jelly', 'settings.jellyPhisycs'], ['liquid', 'settings.cellPhysicsLiquid']]);
             lmRenderBackendMenu(this); /* the Renderer select (render-backend-pref.js) */
             this.addOptions(["autoZoom", "centerWeightCamera"], "zoomGroup");
             this.addOptions([], "boardGroup");

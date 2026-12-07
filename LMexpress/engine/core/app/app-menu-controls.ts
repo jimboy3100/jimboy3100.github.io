@@ -111,68 +111,36 @@
                 apply(this);
             });
         },
-        /* A setting with a few named values as one dropdown (Mass format, Game stats position). The select has the
-         * setting's id, so the Settings search, the presets and the profiles
+        /* A setting with a few named values as one dropdown (Mass format, Game stats position, Cell
+         * physics). The select has the setting's id, so the Settings search, the presets and the profiles
          * find it as they find a slider, and a change goes through setSettings like a switch.
-         * choices: [[value, text key], ...]; label: the text key of its title. radio: the choices as
-         * one row of radio buttons (Cell physics, #126) instead of a dropdown; the row has the
-         * setting's id and shows the player's choice (lmSettingsUserView, _lmChoiceSync). */
-        addChoiceBox(id, name, label, choices, radio) {
+         * choices: [[value, text key], ...]; label: the text key of its title. It shows the player's
+         * choice (lmSettingsUserView, _lmChoiceSync), not a value an override forces for a while. */
+        addChoiceBox(id, name, label, choices) {
             if (!defaultmapsettings.hasOwnProperty(name) || document.getElementById(name)) return;
             var app = this, num = typeof LM_SETTINGS_DEFAULTS[name] === 'number';
             var box = $('<div class="input-box lm-choice-box"></div>');
             $('<span class="title-box"></span>').attr('data-i18n', label).text(lmT(label)).appendTo(box);
-            if (radio) {
-                var row = $('<div class="lm-choice-radios" role="radiogroup"></div>').attr({ id: name, 'aria-label': lmT(label) }).appendTo(box);
-                choices.forEach(function (c) {
-                    var lab = $('<label class="lm-choice-radio"></label>').appendTo(row);
-                    $('<input type="radio">').attr({ name: 'lm-choice-' + name, value: String(c[0]) }).appendTo(lab);
-                    $('<span></span>').attr('data-i18n', c[1]).text(lmT(c[1])).appendTo(lab);
-                });
-                row.on('change', 'input[type=radio]', /** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
-                    if (!this.checked) return;
-                    try { app.setSettings(name, num ? Number(this.value) : this.value); } finally { app._lmChoiceSync(name); }
-                });
-                if (!document.getElementById('lm-choice-radios-style')) {
-                    var st = document.createElement('style');
-                    st.id = 'lm-choice-radios-style';
-                    st.textContent = '.lm-choice-radios{display:flex;flex-wrap:wrap;gap:2px 12px;padding:2px 0}' +
-                        '.lm-choice-radios .lm-choice-radio{display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:normal;cursor:pointer}' +
-                        '.lm-choice-radios input[type=radio]{margin:0;cursor:pointer}';
-                    document.head.appendChild(st);
-                }
-                $(id).append(box);
-                /* after the append: _lmChoiceSync finds the row by its id in the page (before it, no
-                 * radio was checked and the row showed no choice) */
-                this._lmChoiceSync(name);
-                return;
-            }
             var sel = $('<select class="form-control"></select>').attr('id', name).appendTo(box);
             choices.forEach(function (c) {
                 $('<option></option>').attr({ value: String(c[0]), 'data-i18n': c[1] }).text(lmT(c[1])).appendTo(sel);
             });
-            sel.val(String(defaultmapsettings[name]));
+            sel.val(String((lmSettingsUserView() as LmSettingsByName)[name]));
             sel.on('change', /** @this {HTMLSelectElement} */ function (this: HTMLSelectElement) {
                 app.setSettings(name, num ? Number(this.value) : this.value);
             });
             $(id).append(box);
         },
-        /* the old keys follow a choice (lmFoldLegacySettings), and its dropdown shows it; its radio row
-         * (addChoiceBox radio) the player's choice: the value a save keeps (lmSettingsUserView), not
-         * one an override forces for a while */
+        /* the old keys follow a choice (lmFoldLegacySettings), and its dropdown shows the player's
+         * choice: the value a save keeps (lmSettingsUserView, the live value while nothing is held),
+         * not one an override forces for a while (autoplay: Classic cell physics) */
         _lmChoiceSync(name) {
             /* the live settings object through the stored-settings view (always an object) */
             if (lmStoredObjectView(defaultmapsettings)) lmFoldLegacySettings(defaultmapsettings);
             var sel = /** @type {HTMLSelectElement | null} used only when it is a SELECT */ ((document.getElementById(name)) as HTMLSelectElement | null);
-            if (sel && sel.tagName === 'SELECT' && sel.value !== String(defaultmapsettings[name])) sel.value = String(defaultmapsettings[name]);
-            else if (sel && typeof sel.getAttribute === 'function' && sel.getAttribute('role') === 'radiogroup') {
-                var rv = String((lmSettingsUserView() as LmSettingsByName)[name]);
-                var radios = sel.querySelectorAll('input[type=radio]');
-                for (var i = 0; i < radios.length; i++) {
-                    var r = radios[i] as HTMLInputElement;
-                    if (r.checked !== (r.value === rv)) r.checked = r.value === rv;
-                }
-            }
+            if (!sel || sel.tagName !== 'SELECT') return;
+            var v = String((lmSettingsUserView() as LmSettingsByName)[name]);
+            if (sel.value !== v) sel.value = v;
         },
         addSliderBox(id, name, min, max, step, callback) {
             /* the range and step come from the settings schema, not from the call */

@@ -146,7 +146,7 @@ interface LmApplication {
     /* name: a text setting; holder: the placeholder's text key; callback: run after a change */
     addInputBox(id: string, name: LmSettingKey, holder: string, callback: LmAppCallback): void;
     /* choices: [value, text key] pairs; label: the title's text key */
-    addChoiceBox(id: string, name: LmSettingKey, label: string, choices: [string | number, string][], radio?: boolean): void;
+    addChoiceBox(id: string, name: LmSettingKey, label: string, choices: [string | number, string][]): void;
     _lmChoiceSync(name: LmSettingKey): void;
     switchMenuTabs(t: LmJq, e: string): void;
     getQuality(value: string): void;

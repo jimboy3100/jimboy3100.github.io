@@ -95,7 +95,7 @@ function lmSettingsClearOverrides(owner) {
 }
 /* A setting the player chose (setSettings) while an owner holds it: the player's value under the
  * override, also when it equals the forced one (live === forced cannot tell that choice apart).
- * Used for the cell physics (#126), whose radios show the player's choice. */
+ * Used for the cell physics (#126), whose dropdown shows the player's choice. */
 function lmSettingsHeldChoice(key, value) {
     var held = _lmSettingsHeld[key];
     if (held)

@@ -1099,7 +1099,7 @@
                         this._lmChoiceSync('massFormat');
                         break;
                     /* the cell physics (#126): its copy jellyPhisycs follows (also in ogario), the player's
-                     * choice under an override (autoplay), its radios; the renderer reads it per frame
+                     * choice under an override (autoplay), its dropdown; the renderer reads it per frame
                      * (render-frame.js _lmFrameJelly), so a switch needs no reload */
                     case 'cellPhysicsMode':
                         lmCellPhysicsSync(defaultmapsettings);
@@ -1251,11 +1251,6 @@
             }
             else if (el && el.tagName === 'SELECT' && el.value !== String(v)) {
                 el.value = String(v);
-            }
-            else if (el && typeof el.getAttribute === 'function' && el.getAttribute('role') === 'radiogroup') {
-                /* the radio row of a choice (addChoiceBox radio) */
-                if (Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, key))
-                    this._lmChoiceSync(key);
             }
             else if (el && el.tagName === 'INPUT' && el.type === 'text' && el.value !== (v == null ? '' : String(v))) {
                 /* a text box of addInputBox (the sound URLs): its value, as a property (no HTML) */

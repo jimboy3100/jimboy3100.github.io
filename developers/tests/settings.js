@@ -1842,65 +1842,83 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     }
     const bat = (o) => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f.highDPI; };
     check('cell physics and the one-time High DPI step: an older Battery saver set (Jelly physics off) is still recognised, a set with Jelly on is not', bat({ jellyPhisycs: false }) === false && bat({ jellyPhisycs: true, videoSkins: true }) === true, [bat({ jellyPhisycs: false }), bat({ jellyPhisycs: true, videoSkins: true })]);
-    /* Liquid for every player (owner decision): the row shows the choice with all three offered, the
-     * frame runs it (lmCellPhysicsLive), with or without the developer mode */
+    /* Liquid for every player (owner decision): the dropdown shows the choice with all three offered,
+     * the frame runs it (lmCellPhysicsLive), with or without the developer mode; under an override
+     * (autoplay forces Classic) it shows the player's choice (lmSettingsUserView) */
     {
-        const radios = ['classic', 'jelly', 'liquid'].map((v) => ({ value: v, checked: false, parentElement: { style: { display: '' } } }));
-        const row = { tagName: 'DIV', getAttribute: (a) => (a === 'role' ? 'radiogroup' : null), querySelectorAll: () => radios };
+        const sel = { tagName: 'SELECT', value: '' };
         const getWas = ctx.document.getElementById;
-        ctx.document.getElementById = (id) => (id === 'cellPhysicsMode' ? row : getWas.call(ctx.document, id));
-        const shown = () => radios.filter((r) => r.checked).map((r) => r.value).join() + '|' + radios.map((r) => r.parentElement.style.display).join('');
+        ctx.document.getElementById = (id) => (id === 'cellPhysicsMode' ? sel : getWas.call(ctx.document, id));
         const live = () => run('lmCellPhysicsLive(defaultmapsettings)');
         try {
             app2.setSettings('showDevConsole', false);
             app2.setSettings('cellPhysicsMode', 'liquid');
-            const liq = [S.cellPhysicsMode, shown(), live()].join(';');
+            const liq = [S.cellPhysicsMode, sel.value, live()].join(';');
             app2.setSettings('cellPhysicsMode', 'classic');
-            const cl = [shown(), live()].join(';');
+            const cl = [sel.value, live()].join(';');
             app2.setSettings('cellPhysicsMode', 'jelly');
-            const je = [shown(), live()].join(';');
-            check('cell physics for every player: Liquid offered, chosen and run without the developer mode; Classic and Jelly as before', liq === 'liquid;liquid|;liquid' && cl === 'classic|;classic' && je === 'jelly|;jelly', [liq, cl, je]);
+            const je = [sel.value, live()].join(';');
+            check('cell physics for every player: Liquid offered, chosen and run without the developer mode; Classic and Jelly as before', liq === 'liquid;liquid;liquid' && cl === 'classic;classic' && je === 'jelly;jelly', [liq, cl, je]);
+            run("lmSettingsOverride('t126', { cellPhysicsMode: 'classic' })");
+            app2._lmChoiceSync('cellPhysicsMode');
+            const held = [S.cellPhysicsMode, sel.value].join(';');
+            app2.setSettings('cellPhysicsMode', 'liquid');
+            const pickedL = [S.cellPhysicsMode, sel.value].join(';');
+            app2.setSettings('cellPhysicsMode', 'classic');
+            const pickedC = [S.cellPhysicsMode, sel.value].join(';');
+            run("lmSettingsClearOverrides('t126')");
+            app2._lmChoiceSync('cellPhysicsMode');
+            const after = [S.cellPhysicsMode, sel.value].join(';');
+            check('cell physics dropdown under an override: it shows the player\'s choice, not the forced Classic; a choice during it (also the forced value) is shown and kept', held === 'classic;jelly' && pickedL === 'liquid;liquid' && pickedC === 'classic;classic' && after === 'classic;classic', [held, pickedL, pickedC, after]);
         }
         finally {
+            run("lmSettingsClearOverrides('t126')");
             ctx.document.getElementById = getWas;
         }
     }
-    /* the radio row as the menu builds it (addChoiceBox radio): it is in the page only after the
-     * append to its group, so it shows the choice from the start (smoke settings-menu probe) */
+    /* the dropdown as the menu builds it (addChoiceBox): a select with the setting's id and one option
+     * per choice, showing the player's choice from the start, also under an override (smoke settings-menu probe) */
     {
         const node = (html) => ({ tag: ((/^<(\w+)/.exec(html) || [])[1] || 'div').toUpperCase(),
-            attrs: Object.fromEntries(Array.from(html.replace(/>[\s\S]*$/, '').matchAll(/([\w-]+)="([^"]*)"/g), (m) => [m[1], m[2]])), kids: [], inPage: false, value: '', checked: false });
+            attrs: Object.fromEntries(Array.from(html.replace(/>[\s\S]*$/, '').matchAll(/([\w-]+)="([^"]*)"/g), (m) => [m[1], m[2]])), kids: [], value: '' });
         const all = (n, out) => { out.push(n); n.kids.forEach((k) => all(k, out)); return out; };
-        const page = { tag: 'DIV', attrs: {}, kids: [], inPage: true, value: '', checked: false };
+        const page = { tag: 'DIV', attrs: {}, kids: [], value: '' };
         const wrap = (n) => {
             const w = {
-                attr(o) { Object.assign(n.attrs, o); if (o.value !== undefined)
-                    n.value = o.value; return w; },
+                attr(o, v) { if (typeof o === 'string')
+                    n.attrs[o] = String(v);
+                else
+                    Object.assign(n.attrs, o); return w; },
                 text() { return w; }, on() { return w; },
+                val(v) { n.value = v; return w; },
                 appendTo(p) { p._n.kids.push(n); return w; },
-                append(b) { const c = b._n; n.kids.push(c); if (n.inPage)
-                    all(c, []).forEach((x) => { x.inPage = true; }); return w; },
+                append(b) { n.kids.push(b._n); return w; },
                 _n: n
             };
             return w;
         };
-        const el = (n) => ({ tagName: n.tag, getAttribute: (a) => n.attrs[a] ?? null, querySelectorAll: () => all(n, []).filter((x) => x.attrs.type === 'radio') });
         const old$ = ctx.$, getWas = ctx.document.getElementById;
         ctx.$ = ((x) => wrap(x.charAt(0) === '<' ? node(x) : page));
         ctx.document.getElementById = (id) => {
-            if (id === 'lm-choice-radios-style')
-                return {};
-            const f = all(page, []).find((x) => x.inPage && x.attrs.id === id);
-            return f ? el(f) : null;
+            const f = all(page, []).find((x) => x.attrs.id === id);
+            return f ? { tagName: f.tag, value: f.value } : null;
+        };
+        const build = () => {
+            page.kids.length = 0;
+            const builder = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx);
+            builder.addChoiceBox('.animationGroup', 'cellPhysicsMode', 'settings.cellPhysicsMode', [['classic', 'a'], ['jelly', 'b'], ['liquid', 'c']]);
+            const sel = all(page, []).find((x) => x.attrs.id === 'cellPhysicsMode');
+            return !sel ? 'none' : sel.tag + ':' + sel.attrs.class + ':' + sel.kids.map((o) => o.tag + '=' + o.attrs.value).join() + ':' + sel.value;
         };
         try {
             app2.setSettings('cellPhysicsMode', 'liquid');
-            const builder = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx);
-            builder.addChoiceBox('.animationGroup', 'cellPhysicsMode', 'settings.cellPhysicsMode', [['classic', 'a'], ['jelly', 'b'], ['liquid', 'c']], true);
-            const checkedNow = all(page, []).filter((x) => x.attrs.type === 'radio' && x.checked).map((x) => x.value).join();
-            check('cell physics radio row: built into its group, it shows the setting (one radio checked, the chosen one)', checkedNow === 'liquid', checkedNow);
+            const plain = build();
+            run("lmSettingsOverride('t126', { cellPhysicsMode: 'classic' })");
+            const held = build() + ';' + String(S.cellPhysicsMode);
+            check('cell physics dropdown: built into its group as a select (form-control) with the three choices, it shows the setting; under an override the player\'s choice', plain === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid' && held === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid;classic', [plain, held]);
         }
         finally {
+            run("lmSettingsClearOverrides('t126')");
             ctx.$ = old$;
             ctx.document.getElementById = getWas;
         }
