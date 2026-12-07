@@ -1413,7 +1413,8 @@
          * radii, colours and colour order drawCachedFood draws (its cull box; rainbow batches in
          * the order their first pellet is met), with the canvas edge. LM.food is copied to typed
          * arrays only when it changes (_lmFoodBox.rev), the instances are made again only when that
-         * copy or the cull box changes. false: nothing drawn, Canvas draws the list.
+         * copy changes or the cull box no longer holds them (LM.food: all its pellets in both boxes,
+         * _lmFoodFill). false: nothing drawn, Canvas draws the list.
          */
         drawPixiFoodList(list) {
             return this._lmPixi ? this.drawPixiFood(list) : false;
@@ -1461,6 +1462,16 @@
             var B = (this._lmFoodBoxV), x0 = B[0], y0 = B[1], x1 = B[2], y1 = B[3];
             if (S.ver === T.ver && S.x0 === x0 && S.y0 === y0 && S.x1 === x1 && S.y1 === y1)
                 return false;
+            /* LM.food whose last instances held every pellet (S.n === T.n) and whose pellets all lie in
+             * this box too (T.fullX0..fullY1, inclusive as the cull): the same instances, bit for bit */
+            if (S.ver === T.ver && this._lmFoodMain && !T.visibleOnly && S.n === T.n &&
+                x0 <= T.fullX0 && y0 <= T.fullY0 && x1 >= T.fullX1 && y1 >= T.fullY1) {
+                S.x0 = x0;
+                S.y0 = y0;
+                S.x1 = x1;
+                S.y1 = y1;
+                return false;
+            }
             S.ver = -1;
             S.n = this._lmFoodInst(T, S, x0, y0, x1, y1);
             S.ver = T.ver;
@@ -1474,7 +1485,7 @@
          * in it, the Full Map entries first, as drawCachedFood); false where Canvas draws something
          * this cannot (a colour _lmFoodRGB does not take, a radius not above 0) */
         _lmFoodFlat(T, list, rb, fs, fc, box) {
-            var n = list.length, i, k = 0, g, f, x, y, r, col, rgb;
+            var n = list.length, i, k = 0, g, f, x, y, r, col, rgb, mx0 = Infinity, my0 = Infinity, mx1 = -Infinity, my1 = -Infinity;
             /* LM.food (no box): room for the whole list. A boxed list (the Full Map list, the other
              * units' lists) keeps only its pellets in the view, often a small share of a large list:
              * it starts at 1024 and grows when the view holds more (all four arrays made before any
@@ -1546,9 +1557,24 @@
                 (T.py)[k] = y;
                 (T.pr)[k] = (r);
                 (T.pg)[k] = g;
+                if (!box) {
+                    if (x < mx0)
+                        mx0 = x;
+                    if (x > mx1)
+                        mx1 = x;
+                    if (y < my0)
+                        my0 = y;
+                    if (y > my1)
+                        my1 = y;
+                }
                 k++;
             }
             T.n = k;
+            /* LM.food: the extrema of its pellets (_lmFoodFill; none: +/-Infinity); a boxed list: NaN */
+            T.fullX0 = box ? NaN : mx0;
+            T.fullY0 = box ? NaN : my0;
+            T.fullX1 = box ? NaN : mx1;
+            T.fullY1 = box ? NaN : my1;
             /* a translucent colour (alpha < 1; the instances get alpha 1): Canvas2D fills each
              * colour's pellets as one path, so where two of them overlap the colour is laid once
              * (PixiJS: the colour's pellets under a filter of its alpha, _lmPixiFoodRuns) */

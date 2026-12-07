@@ -618,6 +618,8 @@ interface LmFoodFlat {
     tr?: boolean;
     visibleOnly?: boolean;
     bx0?: number; by0?: number; bx1?: number; by1?: number;
+    /* an unboxed flatten (LM.food): the extrema of its drawn pellets (+/-Infinity: none); NaN for a boxed list */
+    fullX0?: number; fullY0?: number; fullX1?: number; fullY1?: number;
 }
 /* the instances of one food list in the cull box x0..x1, y0..y1 (_lmFoodInst / _lmFoodFill): a
  * PixiJS food mesh slot (render-pixi-world.js) */
@@ -636,6 +638,7 @@ interface LmFoodInstSlot {
 interface LmFoodFlatOk extends LmFoodFlat {
     px: Float64Array; py: Float64Array; pr: Float32Array; pg: Int32Array;
     map: Map<string, number>; cols: number[][]; n: number;
+    fullX0: number; fullY0: number; fullX1: number; fullY1: number;
 }
 /* the stand-in 2D context the GL marks are drawn with (render-pixi-label-atlas.js _lmMarkCtxMake): only
  * save / restore / drawImage, each drawImage a quad at depth z (dx, dy: the moved cell centre) */
