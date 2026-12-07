@@ -310,6 +310,7 @@
         "LMexpress/engine/core/spectator/spect-controller.js",
         "LMexpress/engine/core/world/map-bounds.js",
         "LMexpress/modules/admin/ban-system.js",
+        "LMexpress/modules/admin/moderation-client.js",
         "LMexpress/modules/server/server-search.js",
         "LMexpress/modules/settings/cloud-settings.js",
         "LMexpress/modules/store/boost-store.js",
@@ -761,6 +762,7 @@
         "LMexpress/engine/core/spectator/spect-controller.ts",
         "LMexpress/engine/core/world/map-bounds.ts",
         "LMexpress/modules/admin/ban-system.ts",
+        "LMexpress/modules/admin/moderation-client.ts",
         "LMexpress/modules/server/server-search.ts",
         "LMexpress/modules/settings/cloud-settings.ts",
         "LMexpress/modules/store/boost-store.ts",
@@ -1391,7 +1393,11 @@
     {
       "id": "native-typescript-lm-server",
       "outputs": [
-        "server/lm-server/server.js"
+        "server/lm-server/server.js",
+        "server/lm-server/moderation/store.js",
+        "server/lm-server/moderation/command-parser.js",
+        "server/lm-server/moderation/moderation-db.js",
+        "server/lm-server/moderation/moderation-runtime.js"
       ],
       "inputs": [
         "developers/tsconfig.lm-server.json",
@@ -1403,7 +1409,11 @@
         "developers/tools/build-typescript.js",
         "developers/audit/inventory.js",
         "developers/tests/fixtures/generated.json",
-        "server/lm-server/server.ts"
+        "server/lm-server/server.ts",
+        "server/lm-server/moderation/store.ts",
+        "server/lm-server/moderation/command-parser.ts",
+        "server/lm-server/moderation/moderation-db.ts",
+        "server/lm-server/moderation/moderation-runtime.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

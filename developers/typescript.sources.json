@@ -590,6 +590,10 @@
       "output": "LMexpress/modules/admin/ban-system.js"
     },
     {
+      "source": "LMexpress/modules/admin/moderation-client.ts",
+      "output": "LMexpress/modules/admin/moderation-client.js"
+    },
+    {
       "source": "LMexpress/modules/server/server-search.ts",
       "output": "LMexpress/modules/server/server-search.js"
     },

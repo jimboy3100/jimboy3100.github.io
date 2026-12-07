@@ -230,6 +230,7 @@
     "../LMexpress/modules/accessibility.ts",
     "../LMexpress/modules/admin/admin.ts",
     "../LMexpress/modules/admin/ban-system.ts",
+    "../LMexpress/modules/admin/moderation-client.ts",
     "../LMexpress/modules/agartool.ts",
     "../LMexpress/modules/analytics.ts",
     "../LMexpress/modules/auth/auth.ts",

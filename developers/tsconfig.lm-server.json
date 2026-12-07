@@ -32,6 +32,10 @@
   },
   "files": [
     "types/node-lm-server.d.ts",
-    "../server/lm-server/server.ts"
+    "../server/lm-server/server.ts",
+    "../server/lm-server/moderation/store.ts",
+    "../server/lm-server/moderation/command-parser.ts",
+    "../server/lm-server/moderation/moderation-db.ts",
+    "../server/lm-server/moderation/moderation-runtime.ts"
   ]
 }

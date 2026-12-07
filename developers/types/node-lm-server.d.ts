@@ -39,7 +39,7 @@ declare module 'better-sqlite3' {
             pragma(source: string, options?: { simple?: boolean }): unknown;
             exec(source: string): Database;
             prepare<Row = unknown>(source: string): Statement<Row>;
-            transaction<F extends (...args: never[]) => unknown>(fn: F): F;
+            transaction<F extends (...args: never[]) => unknown>(fn: F): F & { immediate: F; deferred: F; exclusive: F };
             close(): Database;
         }
     }

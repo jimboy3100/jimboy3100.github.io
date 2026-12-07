@@ -1,20 +1,21 @@
-/* Classic-script namespace; initialize only from verified moderation session owner. */
-namespace LmModerationClient {
-export type Provider = 'agar'|'expandingland'|'legendmod';
-export type Scope = 'service'|'chat'|'private-server'|'feature';
-export interface Subject {provider:Provider;subjectId:string}
-export interface Session extends Subject {epoch:string;generation:number}
-export interface Restriction {id:string;scope:Scope;scopeTarget:string|null;publicReason:string;expiresAt:number|null}
-export interface Status {epoch:string;changeRevision:number;serverNow:number;subject:Subject;restrictions:readonly Restriction[]}
-export type Action='issue'|'edit'|'revoke'|'warning';
-export interface Receipt {kind:'committed';epoch:string;operationKey:string;eventRevision:number;action:Action;caseId:string|null;serverNow:number}
-export interface Timer {set(fn:()=>void,ms:number):unknown;clear(handle:unknown):void;now():number}
+/* Classic-script API; initialize only from verified moderation session owner. */
+var LmModerationClient = (function () {
+    'use strict';
+type Provider = 'agar'|'expandingland'|'legendmod';
+type Scope = 'service'|'chat'|'private-server'|'feature';
+interface Subject {provider:Provider;subjectId:string}
+interface Session extends Subject {epoch:string;generation:number}
+interface Restriction {id:string;scope:Scope;scopeTarget:string|null;publicReason:string;expiresAt:number|null}
+interface Status {epoch:string;changeRevision:number;serverNow:number;subject:Subject;restrictions:readonly Restriction[]}
+type Action='issue'|'edit'|'revoke'|'warning';
+interface Receipt {kind:'committed';epoch:string;operationKey:string;eventRevision:number;action:Action;caseId:string|null;serverNow:number}
+interface Timer {set(fn:()=>void,ms:number):unknown;clear(handle:unknown):void;now():number}
 function object(v:unknown):Record<string,unknown>|null{return v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;}
 function integer(v:unknown):v is number{return typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;}
 function string(v:unknown,max:number):v is string{return typeof v==='string'&&v.length>0&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v);}
 function provider(v:unknown):v is Provider{return v==='agar'||v==='expandingland'||v==='legendmod';}
 function scope(v:unknown):v is Scope{return v==='service'||v==='chat'||v==='private-server'||v==='feature';}
-export function decodeStatus(raw:unknown,s:Session):Status|null {
+function decodeStatus(raw:unknown,s:Session):Status|null {
  const r=object(raw), subject=object(r?.subject);
  if(!r||!subject||r.epoch!==s.epoch||!integer(r.changeRevision)||!integer(r.serverNow)||!provider(subject.provider)||subject.provider!==s.provider||subject.subjectId!==s.subjectId||!Array.isArray(r.restrictions)||r.restrictions.length>128)return null;
  const ids=new Set<string>(), restrictions:Restriction[]=[];
@@ -22,9 +23,9 @@ export function decodeStatus(raw:unknown,s:Session):Status|null {
  return Object.freeze({epoch:s.epoch,changeRevision:r.changeRevision,serverNow:r.serverNow,subject:Object.freeze({provider:s.provider,subjectId:s.subjectId}),restrictions:Object.freeze(restrictions.map(b=>Object.freeze(b)))});
 }
 function same(a:Session|null,b:Session|null):boolean{return a===null||b===null?a===b:a.provider===b.provider&&a.subjectId===b.subjectId&&a.epoch===b.epoch&&a.generation===b.generation;}
-export type View={phase:'anonymous'|'checking'|'fresh'|'stale';status:Status|null};
+type View={phase:'anonymous'|'checking'|'fresh'|'stale';status:Status|null};
 interface StatusPorts {timer:Timer;fetch(s:Session,signal:AbortSignal):Promise<unknown>;render(v:View):void;random():number;report?(code:string):void}
-export function createStatusController(p:StatusPorts){
+function createStatusController(p:StatusPorts){
  let session:Session|null=null,view:View={phase:'anonymous',status:null},floor=0,failures=0,disposed=false;
  let alarm:unknown=null, active:AbortController|null=null;
  function publish(phase:View['phase'],status:Status|null):void{view=Object.freeze({phase,status});try{p.render(view);}catch{try{p.report?.("status-render");}catch{/* diagnostics must not change state */}}}
@@ -59,17 +60,17 @@ export function createStatusController(p:StatusPorts){
   dispose():void{disposed=true;cancel();session=null;view={phase:'anonymous',status:null};}
  };
 }
-export interface Operation {action:Action;caseId:string|null;body:unknown;selection:string|null}
-export interface Pending {epoch:string;key:string;action:Action;caseId:string|null;json:string;selection:string|null}
-export type WriteView={kind:'idle'}|{kind:'pending'|'uncertain';key:string}|{kind:'committed';receipt:Receipt}|{kind:'rejected';status:number};
-export function decodeReceipt(raw:unknown,epoch:string,op:Pending):Receipt|null{
+interface Operation {action:Action;caseId:string|null;body:unknown;selection:string|null}
+interface Pending {epoch:string;key:string;action:Action;caseId:string|null;json:string;selection:string|null}
+type WriteView={kind:'idle'}|{kind:'pending'|'uncertain';key:string}|{kind:'committed';receipt:Receipt}|{kind:'rejected';status:number};
+function decodeReceipt(raw:unknown,epoch:string,op:Pending):Receipt|null{
  const r=object(raw);if(!r||op.epoch!==epoch||r.kind!=='committed'||r.epoch!==epoch||r.operationKey!==op.key||r.action!==op.action||!integer(r.eventRevision)||r.eventRevision===0||!integer(r.serverNow))return null;
  if(op.action==='warning'?r.caseId!==null:!string(r.caseId,200))return null;
  if((op.action==='edit'||op.action==='revoke')&&r.caseId!==op.caseId)return null;
  return Object.freeze({kind:'committed',epoch,operationKey:op.key,eventRevision:r.eventRevision,action:op.action,caseId:r.caseId as string|null,serverNow:r.serverNow});
 }
 interface JournalPorts {timer:Timer;epoch:string;current():boolean;key():string;send(op:Readonly<Pending>,signal:AbortSignal):Promise<unknown>;lookup(key:string,signal:AbortSignal):Promise<unknown>;status(error:unknown):number|null;definitive(status:number):boolean;confirmed(r:Receipt):void}
-export function createJournal(p:JournalPorts){
+function createJournal(p:JournalPorts){
  let op:Readonly<Pending>|null=null,view:WriteView={kind:'idle'},active:AbortController|null=null,alarm:unknown=null,uncertain=false,disposed=false;
  const listeners=new Set<(v:WriteView)=>void>();
  const current=()=>!disposed&&p.current();
@@ -99,10 +100,8 @@ export function createJournal(p:JournalPorts){
  };
 }
 
-}
-namespace LmModerationClient {
- export class HttpError extends Error {constructor(readonly status:number){super('moderation-http');}}
- export function createHttp(origin:string,csrf:()=>string|null,fetcher:typeof fetch=fetch){
+ class HttpError extends Error {readonly status:number;constructor(status:number){super('moderation-http');this.status=status;}}
+ function createHttp(origin:string,csrf:()=>string|null,fetcher:typeof fetch=fetch){
   const base=new URL(origin);if(base.protocol!=='https:'||base.origin!==origin)throw Error('moderation-origin');
   async function request(path:string,signal:AbortSignal,method='GET',json?:string,key?:string):Promise<unknown>{
    const dest=new URL(path,base);if(dest.origin!==origin||!dest.pathname.startsWith('/moderation/')||dest.hash)throw Error('moderation-path');
@@ -120,7 +119,8 @@ namespace LmModerationClient {
   }
   return {send,own:(signal:AbortSignal)=>request('/moderation/me',signal),session:(signal:AbortSignal)=>request('/moderation/session',signal),lookup:(key:string,signal:AbortSignal)=>request('/moderation/operations/'+encodeURIComponent(key),signal),resolve:(subject:Subject,signal:AbortSignal)=>request('/moderation/targets/resolve',signal,'POST',JSON.stringify(subject)),list:(query:URLSearchParams,signal:AbortSignal)=>request('/moderation/bans?'+query.toString(),signal),history:(query:URLSearchParams,signal:AbortSignal)=>request('/moderation/history?'+query.toString(),signal)};
  }
- export function displayAccess(view:View,c:{controlled:boolean;serviceId:string|null;scope:Scope;target:string|null}):'restricted'|'unknown'|'no-known-restriction'{
+ function displayAccess(view:View,c:{controlled:boolean;serviceId:string|null;scope:Scope;target:string|null}):'restricted'|'unknown'|'no-known-restriction'{
   if(!c.controlled)return 'no-known-restriction';if(view.status?.restrictions.some(b=>b.scope==='service'?b.scopeTarget===null||b.scopeTarget===c.serviceId:b.scope===c.scope&&(b.scopeTarget===null||b.scopeTarget===c.target)))return 'restricted';return view.phase==='fresh'?'no-known-restriction':'unknown';
  }
-}
+ return {decodeStatus,decodeReceipt,createStatusController,createJournal,HttpError,createHttp,displayAccess};
+})();
