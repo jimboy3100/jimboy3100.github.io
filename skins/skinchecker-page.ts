@@ -188,6 +188,8 @@
     var saving = false;
     var tainted = false, state = cleanState();
     var outCache: HTMLCanvasElement | null = null;
+    var cropDirty = true;
+    var lastMotionTime = -1;
     var drawQueued = false;
     var pointers: Record<string, SkinPoint | undefined> = {};
     var pinch: SkinPinch | null = null;
@@ -230,13 +232,14 @@
         if (source instanceof HTMLVideoElement) { source.pause(); source.removeAttribute('src'); source.load(); }
     }
     function revoke(url: string | null): void { if (url) URL.revokeObjectURL(url); }
-    function stopMotion(): void { if (motionFrame) cancelAnimationFrame(motionFrame); motionFrame = 0; }
+    function stopMotion(): void { if (motionFrame) cancelAnimationFrame(motionFrame); motionFrame = 0; lastMotionTime = -1; }
     function scheduleMotion(): void {
         if (motionFrame || document.hidden || !(img instanceof HTMLVideoElement) || img.paused) return;
         motionFrame = requestAnimationFrame(function () {
             motionFrame = 0;
             if (!(img instanceof HTMLVideoElement) || img.paused || document.hidden) return;
-            seekIn.value = String(img.currentTime); redraw(true); scheduleMotion();
+            if (img.currentTime !== lastMotionTime) { lastMotionTime = img.currentTime; seekIn.value = String(img.currentTime); redraw(true); }
+            scheduleMotion();
         });
     }
 
@@ -277,10 +280,11 @@
         ctx.drawImage(source, -w / 2, -h / 2, w, h);
         ctx.restore();
     }
-    function renderOut(size: number): HTMLCanvasElement {
-        var c = document.createElement('canvas');
-        c.width = c.height = size;
+    function renderOut(size: number, reusable?: HTMLCanvasElement | null): HTMLCanvasElement {
+        var c = reusable || document.createElement('canvas');
+        if (c.width !== size || c.height !== size) c.width = c.height = size;
         var ctx = context2d(c);
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, size, size);
         if (!img) return c;
         ctx.save();
         ctx.beginPath();
@@ -360,7 +364,8 @@
         ctx.clearRect(0, 0, w, h);
         ctx.fillStyle = lightToggle.checked ? '#e5e7eb' : '#000a11';
         ctx.fillRect(0, 0, w, h);
-        if (img && !outCache) outCache = renderOut(256);
+        if (img && (cropDirty || !outCache)) { outCache = renderOut(256, outCache); cropDirty = false; }
+        if (!img) outCache = null;
         var x = gap;
         previews.forEach(function (p) {
             var k = p.r / p.size, cx = x + p.r, cy = h / 2;
@@ -379,7 +384,7 @@
         });
     }
     function redraw(full: boolean, editor = full): void {
-        if (full) outCache = null;
+        if (full) cropDirty = true;
         dirtyEditor = dirtyEditor || editor;
         if (drawQueued) return;
         drawQueued = true;
@@ -455,6 +460,7 @@
     function useImage(im: SkinSource, src: string, ownedUrl: string | null, networkUrl: string, kind: string): void {
         var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl);
         img = im; activeObjectUrl = ownedUrl; currentSource = src; resolvedSource = networkUrl; resolverKind = kind; loadDuration = Math.round(performance.now() - loadStarted);
+        outCache = null; cropDirty = true;
         tainted = checkTaint(im); state = cleanState(); history = []; future = []; gestureStart = null; pointers = {}; pinch = null;
         loading = false; webglResult = 'Not tested';
         var d = dimensions(im);
@@ -516,7 +522,7 @@
     }
     function loadUrl(): void {
         var u = validSrc(urlIn.value);
-        if (!u) { setStatus('needHttps', true); return; }
+        if (!u) { cancelLoad(false); setStatus('needHttps', true); return; }
         var mode = modeIn.value === 'video' || window.LMSkinResolver?.classify(u) === 'video' ? 'video' : 'image';
         modeIn.value = mode; loadSrc(u, mode);
     }
@@ -555,7 +561,7 @@
         if (!img || tainted || loading) return;
         var size = [128, 256, 512, 1024].includes(Number(resolutionIn.value)) ? Number(resolutionIn.value) : EXPORT_SIZE;
         var mime = formatIn.value === 'webp' ? 'image/webp' : 'image/png';
-        var c = renderOut(size), name = fileName(nameIn.value || 'Skinchecker');
+        var c = renderOut(size), name = fileName(nameIn.value || 'Skinchecker'), seq = loadSeq;
         var save = function (href: string, revoke?: boolean, actualType = 'image/png'): void {
             var a = document.createElement('a');
             a.href = href; a.download = actualType === 'image/webp' ? name.replace(/\.png$/, '.webp') : name; a.rel = 'noopener';
@@ -565,7 +571,7 @@
             setTimeout(function () { a.remove(); if (revoke) try { URL.revokeObjectURL(href); } catch (e) { } }, 1500);
         };
         try {
-            if (c.toBlob) c.toBlob(function (b) { if (b) { save(URL.createObjectURL(b), true, b.type); note('Exported ' + size + ' × ' + size + ' · ' + Math.round(b.size / 1024) + ' KiB · ' + b.type); } else setStatus('exportFailed', true); }, mime, 0.9);
+            if (c.toBlob) c.toBlob(function (b) { if (b) { save(URL.createObjectURL(b), true, b.type); if (seq === loadSeq) note('Exported ' + size + ' × ' + size + ' · ' + Math.round(b.size / 1024) + ' KiB · ' + b.type); } else setStatus('exportFailed', true); }, mime, 0.9);
             else save(c.toDataURL('image/png'));
         } catch (e) { setStatus('exportFailedTainted', true); }
     }
@@ -684,27 +690,37 @@
         for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
         return new Blob([data], { type: 'image/png' });
     }
-    function migrateLegacy(db: IDBDatabase): Promise<void> {
-        return new Promise(function (resolve, reject) {
+    async function migrateLegacy(db: IDBDatabase): Promise<void> {
+        var raw: string | null;
+        try { raw = localStorage.getItem(KEY); } catch (_) { return; }
+        if (!raw) return;
+        var list = cleanList(raw);
+        if (!list.length) return;
+        var records = await Promise.all(list.map(async function (item) {
+            var bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(item.d));
+            var hash = Array.from(new Uint8Array(bytes)).map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+            var blob = dataBlob(item.d);
+            return { id: 'legacy-' + hash, n: item.n, image: blob, thumbnail: blob, t: item.t, favorite: false } satisfies StudioSkin;
+        }));
+        await new Promise<void>(function (resolve, reject) {
             try {
-                var tx = db.transaction(['skins', 'meta'], 'readwrite');
+                var tx = db.transaction('skins', 'readwrite'), store = tx.objectStore('skins');
                 tx.oncomplete = function () { resolve(); };
                 tx.onerror = tx.onabort = function () { reject(new Error('Skin collection migration failed')); };
-                var meta = tx.objectStore('meta'), store = tx.objectStore('skins');
-                var migrated = meta.get('legacy-v1');
-                migrated.onsuccess = function () {
-                    if (migrated.result) return;
-                    try {
-                        var list = loadList();
-                        list.forEach(function (item, i) {
-                            var blob = dataBlob(item.d);
-                            store.put({ id: 'legacy-' + i + '-' + item.t, n: item.n, image: blob, thumbnail: blob, t: item.t, favorite: false } satisfies StudioSkin);
-                        });
-                        meta.put(true, 'legacy-v1');
-                    } catch (_) { tx.abort(); }
+                var request = store.getAll();
+                request.onsuccess = function () {
+                    var existing = request.result as StudioSkin[];
+                    var ids = new Set(existing.map(function (item) { return item.id; }));
+                    var fresh = records.filter(function (item) { return !ids.has(item.id); });
+                    var bytes = existing.concat(fresh).reduce(function (n, item) { return n + item.image.size + item.thumbnail.size; }, 0);
+                    if (existing.length + fresh.length > DB_COUNT || bytes > DB_BYTES) { tx.abort(); return; }
+                    fresh.forEach(function (item) { store.put(item); });
                 };
             } catch (e) { reject(e); }
         });
+        // Do not discard the old list until the durable transaction completed, and
+        // never remove a concurrent edit made by an older tab.
+        try { if (localStorage.getItem(KEY) === raw) localStorage.removeItem(KEY); } catch (_) { }
     }
     function readCollection(db: IDBDatabase): Promise<StudioSkin[]> {
         return new Promise(function (resolve, reject) {
@@ -943,9 +959,11 @@
     copyLinkBtn.addEventListener('click', function () {
         if (loading || !/^https:\/\//i.test(currentSource)) return;
         var url = currentSource;
-        navigator.clipboard?.writeText(url).then(function () { note('Original source URL copied. Local edits are not included.'); }, function () { setStatus('copyBlocked', true); });
+        if (!navigator.clipboard?.writeText) { setStatus('copyBlocked', true); return; }
+        navigator.clipboard.writeText(url).then(function () { note('Original source URL copied. Local edits are not included.'); }, function () { setStatus('copyBlocked', true); });
     });
     window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) renderList(); });
+    window.addEventListener('pagehide', function (e) { if (!e.persisted) { cancelLoad(false); var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl); clearThumbnailUrls(); } });
 
     /* ═══ URL param: ?skin=... preloads ═══ */
     try {
@@ -953,7 +971,7 @@
         var skinParam = params.get('skin') || params.get('url');
         if (skinParam && validSrc(skinParam)) {
             urlIn.value = skinParam;
-            var mode: SkinMode = params.get('media') === 'video' ? 'video' : 'image'; modeIn.value = mode; loadSrc(skinParam, mode);
+            var mode: SkinMode = params.get('media') === 'video' || window.LMSkinResolver?.classify(skinParam) === 'video' ? 'video' : 'image'; modeIn.value = mode; loadSrc(skinParam, mode);
         }
     } catch (e) { }
 
