@@ -726,7 +726,7 @@
                      * Delta does this exact cleanup in Stage.clearAnimations(). */
                     if (LM) {
                         /* Drop removed/fading cells. They used to be pushed into
-                         * ogarCellPool, which is never read (getPooledCell is unused),
+                         * a cell pool that was never read (retired, PERF-05),
                          * so every tab switch leaked them for the whole session. */
                         LM.removedCells = lmIdxClear(LM.removedCells, '_removedIdx');
                         /* Clear wave animations */

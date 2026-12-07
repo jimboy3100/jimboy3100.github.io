@@ -298,6 +298,9 @@
              * removedCells by the patch below.
              */
             victimID.removeCell(true);
+            /* a pellet of this connection: kept for its next pellets (nothing reads the victim after this) */
+            if (victimID.isFood && victimID.spectator === false)
+                lmPelletPut(lmMainFoodPool, victimID);
         },
         /* The events of one eat (eaterID / victimID: the cells we have, or undefined; victimRawID's
          * cell was ours by _victimWasPlayer; _victimStartSize: its size before the eat): who ate my
@@ -833,7 +836,9 @@
                 return cellUpdateCells;
             }
             rec.isNew = true;
-            cellUpdateCells = new ogarbasicassembly(id, x, y, size, /** @type {string} null: a record without colour, as always */ (color), isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+            /* a pellet: one this connection removed before, made new (lmPelletPut); its other cells are new */
+            cellUpdateCells = isFood ? lmPelletTake(lmMainFoodPool, id, x, y, size, color, isFood, isVirus, defaultmapsettings.shortMass, defaultmapsettings.virMassShots) :
+                new ogarbasicassembly(id, x, y, size, /** @type {string} null: a record without colour, as always */ (color), isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
             if (imsoloOwnerID > 0)
                 cellUpdateCells.imsoloOwnerID = imsoloOwnerID;
             cellUpdateCells.time = this.time;
@@ -1061,6 +1066,8 @@
                  * LM.removedCells instead of throwing it away.
                  */
                 cell.removeCell();
+                if (cell.isFood && cell.spectator === false)
+                    lmPelletPut(lmMainFoodPool, cell);
             }
         },
         /* Expanding Land's death effects for my last cell removed by the remove list: the particle

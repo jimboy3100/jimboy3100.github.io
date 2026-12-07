@@ -103,7 +103,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 - `world-state.js` (base state, jelly preparation, the viewport test `isInView`), the `Cell` class in files
   loaded in this order (split unchanged out of `cell-model.js`, #80 B2 / A7; tests read them as one text through
   `developers/tests/lib/source-paths.js`): `cell-index.js` (the indexed cell lists `quickSwapDelete`,
-  `indexedPush`, `lmIdx*`), `cell-pool.js` (`ogarCellPool`, `getPooledCell`), `cell-entity.js` (the
+  `indexedPush`, `lmIdx*`), `cell-pool.js` (the pellet pools: `lmMainFoodPool`, `lmPelletPut`, `lmPelletTake`), `cell-entity.js` (the
   constructor `ogarbasicassembly`, `reset`, `_lmRenew`), `cell-jelly.js` (jelly physics), `cell-motion.js`
   (`update`, `removeCell`, `moveCell`), `cell-labels.js` (`irenderfromagario`, the nick / mass / chat
   labels) and `cell-model.js` (the cell's Canvas2D drawing, the window aliases of all of them,

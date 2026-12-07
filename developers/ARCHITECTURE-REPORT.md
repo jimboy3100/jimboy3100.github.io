@@ -158,7 +158,7 @@ Delegating wrappers kept for the public and internal callers; none of them keeps
 | `LM.sendBuffer`, `Spect.sendBuffer` | `lmSendViewBytes` | each keeps its own open check (`readyState === 1` / `isSocketOpen()`), as #80 section 4 required |
 | `LM._lmWorldWalk` | `lmWalkWorldLayout` | picks the connection's default layout; `Spect.updateCells` and the tests call it |
 | `Settings.addColorBox`, `addRgbaColorBox` | `_lmAddThemeColorBox` | public Settings methods used by the theme menu builders |
-| `window.quickSwapDelete`, `indexedPush`, `lmIdx*`, `ogarCellPool`, `getPooledCell`, `irenderfromagario` (end of `core/world/cell-model.ts`) | the functions of `cell-index.ts`, `cell-pool.ts`, `cell-labels.ts` | window names older scripts and addons use |
+| `window.quickSwapDelete`, `indexedPush`, `lmIdx*`, `irenderfromagario` (end of `core/world/cell-model.ts`) | the functions of `cell-index.ts`, `cell-labels.ts` | window names older scripts and addons use |
 | `engine/ogario.v4.js`, `engine/ogario.v4.master.js` | `engine/core/`, `engine/master/` | compatibility bootloaders of the old public URLs |
 | three `isObj` copies (`modules/smalltools.ts`, `modules/themeworkshop.ts`, `LMmobile/LMmobile-editor.ts`) | equal to `LM.utils.isObject` (`modules/utils/object.ts`) | kept with the reason recorded beside each; `helperowners.js` checks they stay equal (`b47bb4b69`, F2) |
 | `application.writeVarint` | `encodeProtoVarint` | the skin upload's own name for it |
