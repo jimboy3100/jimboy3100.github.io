@@ -1691,6 +1691,39 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const bat = (o: Record<string, unknown>): unknown => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f.highDPI; };
     check('cell physics and the one-time High DPI step: an older Battery saver set (Jelly physics off) is still recognised, a set with Jelly on is not',
         bat({ jellyPhisycs: false }) === false && bat({ jellyPhisycs: true, videoSkins: true }) === true, [bat({ jellyPhisycs: false }), bat({ jellyPhisycs: true, videoSkins: true })]);
+    /* the developer-mode gate (A17): without the developer mode the row offers Classic and Jelly and a
+     * stored Liquid shows and runs as Jelly, the stored value kept; the developer mode brings it back */
+    {
+        interface Radio { value: string; checked: boolean; parentElement: { style: { display: string } } }
+        const radios: Radio[] = ['classic', 'jelly', 'liquid'].map((v) => ({ value: v, checked: false, parentElement: { style: { display: '' } } }));
+        const row = { tagName: 'DIV', getAttribute: (a: string) => (a === 'role' ? 'radiogroup' : null), querySelectorAll: () => radios };
+        const getWas = ctx.document.getElementById, devWas = ctx.lmFmDevOn;
+        ctx.document.getElementById = (id: string) => (id === 'cellPhysicsMode' ? row : getWas.call(ctx.document, id));
+        const shown = (): string => radios.filter((r) => r.checked).map((r) => r.value).join() + '|' + radios[2].parentElement.style.display;
+        const live = (): unknown => run('lmCellPhysicsLive(defaultmapsettings)');
+        try {
+            ctx.lmFmDevOn = () => false;
+            app2.setSettings('cellPhysicsMode', 'liquid');
+            const off = [S.cellPhysicsMode, shown(), live()].join(';');
+            app2.setSettings('showDevConsole', true);
+            ctx.lmFmDevOn = () => true;
+            app2.setSettings('showDevConsole', true);
+            const on = [S.cellPhysicsMode, shown(), live()].join(';');
+            ctx.lmFmDevOn = () => false;
+            app2.setSettings('showDevConsole', false);
+            const back = [S.cellPhysicsMode, shown(), live()].join(';');
+            delete ctx.lmFmDevOn;
+            const none = [shown(), live()].join(';');
+            check('cell physics gate, no developer mode: a stored Liquid stays stored, the row shows Jelly with Liquid not offered, the frame runs Jelly',
+                off === 'liquid;jelly|none;jelly' && back === off && none === 'jelly|none;jelly', [off, back, none]);
+            check('cell physics gate, developer mode: Liquid offered, chosen and run', on === 'liquid;liquid|;liquid', on);
+            app2.setSettings('cellPhysicsMode', 'classic');
+            check('cell physics gate: Classic and Jelly run as before without the developer mode', live() === 'classic' && (app2.setSettings('cellPhysicsMode', 'jelly'), live() === 'jelly'));
+        } finally {
+            ctx.document.getElementById = getWas;
+            if (devWas === undefined) delete ctx.lmFmDevOn; else ctx.lmFmDevOn = devWas;
+        }
+    }
     Object.assign(S, keepS);
     app.saveSettings(S, 'ogarioSettings');
     events.length = 0;

@@ -165,10 +165,18 @@
             if (sel && sel.tagName === 'SELECT' && sel.value !== String(defaultmapsettings[name])) sel.value = String(defaultmapsettings[name]);
             else if (sel && typeof sel.getAttribute === 'function' && sel.getAttribute('role') === 'radiogroup') {
                 var rv = String((lmSettingsUserView() as LmSettingsByName)[name]);
+                /* Cell physics: Liquid only in the developer mode; without it its radio is not
+                 * offered and a stored Liquid shows (and runs) as Jelly (lmCellPhysicsLive) */
+                var gate = name === 'cellPhysicsMode' ? lmCellPhysicsLiquidOk() : true;
+                if (!gate && rv === 'liquid') rv = 'jelly';
                 var radios = sel.querySelectorAll('input[type=radio]');
                 for (var i = 0; i < radios.length; i++) {
                     var r = radios[i] as HTMLInputElement;
                     if (r.checked !== (r.value === rv)) r.checked = r.value === rv;
+                    if (name === 'cellPhysicsMode' && r.value === 'liquid' && r.parentElement) {
+                        var show = gate ? '' : 'none';
+                        if (r.parentElement.style.display !== show) r.parentElement.style.display = show;
+                    }
                 }
             }
         },

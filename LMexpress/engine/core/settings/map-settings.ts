@@ -328,9 +328,9 @@ var LM_SETTINGS_DEFAULTS: Readonly<LmSettingsValues> = Object.freeze(Object.assi
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.freeze({
     webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
-    jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-frame', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model', 'app-menu'] },
+    jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model', 'app-menu'] },
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
-    cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-frame', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model'] },
+    cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-pixi-cell-pack', 'map-settings', 'cell-labels', 'agar-world-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'app-theme-apply'] },
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
@@ -765,6 +765,22 @@ function lmCellPhysicsFromJelly(value: unknown, now: LmSettingsValues['cellPhysi
 /** @param {LmSettingsValues} s */
 function lmCellPhysicsSync(s: LmSettingsValues): void {
     s.jellyPhisycs = s.cellPhysicsMode === 'jelly';
+}
+/* The cell physics a frame runs and the radios show (#126). Liquid stays behind the developer mode
+ * (lmFmDevOn, multibox/mb-feed-match.js: the switch of #116 B4's developer-only notes) until its
+ * look and cost are accepted: without it the Cell physics row offers Classic and Jelly, and a stored
+ * 'liquid' (from the developer mode, an import or a preset) is drawn as Jelly. The stored value is
+ * kept, so the developer mode brings Liquid back. */
+/** @param {LmSettingsValues} s @returns {'classic' | 'jelly' | 'liquid'} */
+function lmCellPhysicsLive(s: LmSettingsValues): 'classic' | 'jelly' | 'liquid' {
+    var liquid = s.cellPhysicsMode === 'liquid';
+    if (liquid && lmCellPhysicsLiquidOk()) return 'liquid';
+    return s.jellyPhisycs || liquid ? 'jelly' : 'classic';
+}
+/* whether Liquid may run and be chosen: the developer mode */
+/** @returns {boolean} */
+function lmCellPhysicsLiquidOk(): boolean {
+    return typeof lmFmDevOn === 'function' && lmFmDevOn();
 }
 /* The values of the Battery saver preset (Settings > Presets: application.lmPresets.battery, app-menu.js
  * takes them from here), read by lmFoldHiDpiOn on load and import as well. */

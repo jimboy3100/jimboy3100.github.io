@@ -1094,14 +1094,13 @@
             _jellyCells.length =
                 0;
             /*
-             * Cell physics (#126): Classic, Jelly or Liquid. Liquid and Jelly share the packed
+             * Cell physics (#126): Classic, Jelly or Liquid (only in the developer mode, else a
+             * stored Liquid runs Jelly: lmCellPhysicsLive). Liquid and Jelly share the packed
              * perimeter but never run together: entering or leaving Liquid gives every cell its
              * own round start (LM.clearLiquid), so neither sees the other's shape.
              */
-            var _lmPhys: 'classic' | 'jelly' | 'liquid' =
-                defaultmapsettings.cellPhysicsMode === 'liquid'
-                    ? 'liquid'
-                    : defaultmapsettings.jellyPhisycs ? 'jelly' : 'classic';
+            var _lmPhys =
+                lmCellPhysicsLive(defaultmapsettings);
             if (this._lmPhysWas !== _lmPhys) {
                 if (this._lmPhysWas === 'liquid' || _lmPhys === 'liquid') LM.clearLiquid(LM.cells);
                 this._lmPhysWas = _lmPhys;
@@ -1148,8 +1147,7 @@
                 if (_lmScLiq >= 0 && window._lmScope) window._lmScope.e(_lmScLiq);
             }
             else if (
-                defaultmapsettings
-                    .jellyPhisycs
+                _lmPhys === 'jelly'
             ) {
                 /*
                  * Timed as one part (bench part "jelly physics" and the

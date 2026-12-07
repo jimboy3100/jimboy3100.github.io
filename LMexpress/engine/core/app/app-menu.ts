@@ -815,6 +815,10 @@
                         lmSettingsHeldChoice('cellPhysicsMode', checked);
                         this._lmChoiceSync('cellPhysicsMode');
                         break;
+                    /* the developer mode offers Liquid in the Cell physics row (lmCellPhysicsLive) */
+                    case 'showDevConsole':
+                        this._lmChoiceSync('cellPhysicsMode');
+                        break;
                     /* the bubble is a look of Cursor tracking: choosing it turns Cursor tracking on, and
                      * Cursor tracking off takes it off too, so a save never holds the bubble alone
                      * (older versions drew it alone: lmFoldLegacySettings turns Cursor tracking on then) */
