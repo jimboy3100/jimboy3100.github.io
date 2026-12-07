@@ -69,6 +69,7 @@ var defaultmapsettings = {
     mergeTimer: false, /* seconds until each own cell can merge, under the cell (LMexpress/engine/mergetimer.js) */
     shortMass: true, /* copy of massFormat === 2 for scripts and older versions (lmFoldLegacySettings) */
     cellContours: false,
+    cellStrokePlayer: false,
     virMassShots: true,
     hideMyMass: false,
     hideEnemiesMass: false,
@@ -89,6 +90,7 @@ var defaultmapsettings = {
     transparentSkins: false,
     showGrid: true,
     showBgSectors: false,
+    customBgSectorsSymbol: '',
     showMapBorders: true,
     showGhostCells: false,
     /* showGhostCellsInfo (their nick and skin, a switch of its own) is gone: ghost cells always
@@ -135,6 +137,7 @@ var defaultmapsettings = {
     oppRings: true,
     virColors: false,
     splitRange: true,
+    mbMultiSplitRange: true,
     qdsplitRange: true, //Sonia2
     sdsplitRange: false, //Sonia2
     tripleSplitRange: false, /* rings at 3*size+760 around enemies that can triple-split onto you */
@@ -151,6 +154,10 @@ var defaultmapsettings = {
     bubbleCursorTracker: false,
     bubbleInd: false,
     cursorTracking: false,
+    mbMultiCursorTracking: false,
+    spawnWaveEffect: true,
+    fakeDetector: true,
+    settingsAutoSync: true,
     FBTracking: true,
     //ingameSpectator2: false,
     //fullSpectator2: false,	
@@ -354,6 +361,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'render-2d-guides', 'render-frame-layers', 'render-scene-gate', 'map-settings', 'cell-model', 'cell-labels', 'mergetimer'] },
     shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['app-menu', 'render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
     cellContours: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
+    cellStrokePlayer: { owner: 'cells', consumers: ['mb-camera-hud', 'render-scene-gate', 'render-pixi-cells', 'render-pixi-fx'] },
     virMassShots: { owner: 'mass', consumers: ['setting-writer', 'app-menu-build', 'render-frame', 'render-pixi-label-atlas', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
     hideMyMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     hideEnemiesMass: { owner: 'mass', consumers: ['setting-writer', 'app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
@@ -374,6 +382,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     transparentSkins: { owner: 'cells', consumers: ['render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model'] },
     showGrid: { owner: 'map', consumers: ['app-visibility', 'render-frame', 'render-pixi-land-pack', 'hotkeysCommand', 'hudeditor-ui'] },
     showBgSectors: { owner: 'map', consumers: ['app-visibility', 'render-frame', 'render-pixi-land-pack', 'map-settings', 'hotkeysCommand', 'auto-join'] },
+    customBgSectorsSymbol: { owner: 'map', type: 'string', consumers: ['render-2d-borders-food', 'render-pixi-land-pack'] },
     showMapBorders: { owner: 'map', consumers: ['app-menu-build', 'render-frame', 'render-pixi-land-pack', 'auto-join'] },
     showGhostCells: { owner: 'helpers', consumers: ['app-visibility', 'map-settings', 'render-2d-overlays', 'auto-join'] },
     showCellShadows: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
@@ -402,6 +411,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     oppRings: { owner: 'helpers', consumers: ['app-visibility', 'app-menu-build', 'app-minimap', 'render-2d-pixi-removed', 'render-2d-guides', 'render-scene-gate', 'player-metrics', 'unit-own', 'auto-join'] },
     virColors: { owner: 'helpers', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-cell-pack', 'cell-model', 'player-metrics', 'unit-own', 'auto-join'] },
     splitRange: { owner: 'helpers', consumers: ['app-visibility', 'app-menu-build', 'app-minimap', 'render-2d-guides', 'player-metrics', 'unit-own', 'auto-join'] },
+    mbMultiSplitRange: { owner: 'helpers', consumers: ['render-2d-guides'] },
     qdsplitRange: { owner: 'helpers', consumers: ['render-2d-rings', 'cell-model'] },
     sdsplitRange: { owner: 'helpers', consumers: ['render-2d-rings'] },
     tripleSplitRange: { owner: 'helpers', consumers: ['render-2d-guides', 'player-metrics', 'unit-own'] },
@@ -419,6 +429,10 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     bubbleCursorTracker: { owner: 'helpers', consumers: ['app-menu', 'render-2d-guides', 'render-frame-layers', 'map-settings'] },
     bubbleInd: { owner: 'helpers', consumers: ['app-menu-build', 'render-2d-guides'] },
     cursorTracking: { owner: 'helpers', from: ['bubbleCursorTracker'], consumers: ['app-menu', 'render-2d-guides', 'render-frame-layers', 'map-settings'] },
+    mbMultiCursorTracking: { owner: 'helpers', consumers: ['render-2d-guides'] },
+    spawnWaveEffect: { owner: 'helpers', consumers: ['render-el-map'] },
+    fakeDetector: { owner: 'helpers', consumers: ['leaderboard'] },
+    settingsAutoSync: { owner: 'settings', consumers: ['settings-io'] },
     FBTracking: { owner: 'helpers', consumers: ['render-2d-pixi-removed', 'render-2d-guides', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels', 'leaderboard'] },
     teammatesInd: { owner: 'helpers', consumers: ['app-visibility', 'app-menu-build', 'render-2d-pixi-removed', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'auto-join'] },
     mouseSplit: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },

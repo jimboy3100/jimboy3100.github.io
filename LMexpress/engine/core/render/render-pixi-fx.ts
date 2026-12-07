@@ -429,7 +429,7 @@
         /* the multibox rings of the GPU cells after the bodies (buildWebGLMultiboxRingData) */
         _lmPixiMbRings(): void {
             var P = this._lmPixi as LmFxGhostState | null | undefined, LM = window.legendmod;
-            if (!P || !P.mbRing || !LM || !LM.multiBoxPlayerExists) return;
+            if (!P || !P.mbRing || !LM || (!LM.multiBoxPlayerExists && !defaultmapsettings.cellStrokePlayer)) return;
             var lists = this._lmMbRingLists || (this._lmMbRingLists = [null, null, null]);
             lists[0] = LM.playerCells;
             lists[1] = LM.playerCellsMulti;
@@ -446,7 +446,7 @@
         /* _lmGlRingOne with PixiJS: this cell's ring as one mesh in the label pass order */
         _lmPixiRingOne(cell: LmCell): void {
             var P = this._lmPixi as LmFxGhostState | null | undefined, LM = window.legendmod;
-            if (!P || !P.fxOk || !P.fxProg || !P.fxQuad || !P.textPool || !LM || !LM.multiBoxPlayerExists) return;
+            if (!P || !P.fxOk || !P.fxProg || !P.fxQuad || !P.textPool || !LM || (!LM.multiBoxPlayerExists && !defaultmapsettings.cellStrokePlayer)) return;
             var one = this._lmPxRing1 || (this._lmPxRing1 = new Float32Array(9));
             if (!this._lmMbRingPut(cell, one, 0)) return;
             /* one draw per ring from the frame's ring arena (_lmPxArena); its two shaders (view, y

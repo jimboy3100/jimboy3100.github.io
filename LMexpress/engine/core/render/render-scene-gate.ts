@@ -816,7 +816,7 @@
             var _glNoMbRing =
                 /* (PixiJS: its ring meshes, render-pixi-fx.js) */
                 !(this._lmPixi && this._lmPixi.fxOk) &&
-                !!LM.multiBoxPlayerExists;
+                !!(LM.multiBoxPlayerExists || defaultmapsettings.cellStrokePlayer);
 
 
             /* Chat bubbles (GL text pass or overlay): checked only for the visible cells
@@ -1417,7 +1417,7 @@
             }
             if (on) {
                 /* the ring lies inside the body */
-                if (LM.multiBoxPlayerExists && lmMultiboxRingPlayer(cell)) n = this._lmFxPush(n, x - r, y - r, x + r, y + r, this.GLW.COVER_LABELS);
+                if ((LM.multiBoxPlayerExists || defaultmapsettings.cellStrokePlayer) && lmMultiboxRingPlayer(cell)) n = this._lmFxPush(n, x - r, y - r, x + r, y + r, this.GLW.COVER_LABELS);
                 this._lmLabelExt2D(cell);
                 if (this._lmExtW > 0) n = this._lmFxPush(n, x - this._lmExtW, y - this._lmExtH, x + this._lmExtW, y + this._lmExtH, this.GLW.COVER_LABELS);
                 cell._lmFgLab = this._glSkinFrame;

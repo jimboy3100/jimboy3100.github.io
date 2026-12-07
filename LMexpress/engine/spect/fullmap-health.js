@@ -75,7 +75,10 @@ window.lmFullMapHealth = function () {
         h.perTile.push({ tile: s.tile, number: s.number, state: st, reason: s._lmTileReason || '', connected: connected, calibrated: calibrated,
             covers: covers, contributes: contributes, camAge: s._lmCamAt > 0 ? now - s._lmCamAt : -1, worldAge: w > 0 ? now - w : -1,
             /* GQ-R02: its last world update's wait in the tile queue (receive to applied, ms) */
-            worldWait: w > 0 && s._lmWorldApplyAt >= w ? Math.round(s._lmWorldApplyAt - w) : -1 });
+            worldWait: w > 0 && s._lmWorldApplyAt >= w ? Math.round(s._lmWorldApplyAt - w) : -1,
+            ghostSkewMs: s._lmGhostSkew && s._lmGhostSkew.samples > 0 ? Math.round(s._lmGhostSkew.skewEma) : null,
+            ghostJitterMs: s._lmGhostSkew && s._lmGhostSkew.samples > 0 ? Math.round(s._lmGhostSkew.jitterEma) : null,
+            ghostReady: !!(s._lmGhostSkew && s._lmGhostSkew.ready) });
     }
     for (var t = 0; t < h.planned; t++)
         if (!(seen)[t])

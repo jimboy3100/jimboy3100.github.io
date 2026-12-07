@@ -36,6 +36,7 @@ type LmTileRow = [LmTileState | '*' | '~', string, LmTileState | '~'];
 interface LmFullMapTileHealth {
     tile: number; number: ConnectionId; state: LmTileState; reason: string; connected: boolean; calibrated: boolean;
     covers: boolean; contributes: boolean | null; camAge: number; worldAge: number; worldWait: number;
+    ghostSkewMs?: number | null; ghostJitterMs?: number | null; ghostReady?: boolean;
 }
 interface LmFullMapGroupHealth {
     age: number; eligible: number; silent: number; stalled: number; mainSilent: boolean; gap: boolean;
@@ -198,6 +199,7 @@ interface Spect {
     _lmGhostPair: number[] | null;
     _lmGhostVoteT: number;
     _lmGhostCounts?: number[];
+    _lmGhostSkew?: { skewEma: number; jitterEma: number; samples: number; ready: boolean; lastMainAt: number; lastRxAt: number } | null;
     _lmFoodCounts?: number[];
     /* the world update of the last own-cell vote; the first own cell of a spawn waiting for the place */
     _lmOwnVoteW: number;

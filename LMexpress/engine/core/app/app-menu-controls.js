@@ -87,7 +87,11 @@
             }
         },
         addInputBox(id, name, holder, callback) {
-            $(id).append('<div class=\"input-box\"><span class=\"title-box\">' + this.escapeHTML(textLanguage[name]) + '</span><input id=\"' + this.escapeHTML(name) + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
+            var _i18nMap = { customBgSectorsSymbol: 'settings.customBgSectorsSymbol' };
+            var _i18nKey = _i18nMap[name] || '';
+            var _lbl = textLanguage[name] || (_i18nKey ? lmT(_i18nKey) : '') || name;
+            var _attr = _i18nKey ? ' data-i18n="' + this.escapeHTML(_i18nKey) + '"' : '';
+            $(id).append('<div class=\"input-box\"><span class=\"title-box\"' + _attr + '>' + this.escapeHTML(_lbl) + '</span><input id=\"' + this.escapeHTML(name) + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
             /* Set the value as a property: imported settings must not be parsed as HTML. */
             $('#' + name).val(defaultmapsettings[name] == null ? '' : String(defaultmapsettings[name]));
             var app = this;

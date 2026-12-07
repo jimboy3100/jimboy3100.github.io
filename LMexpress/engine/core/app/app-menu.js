@@ -976,6 +976,10 @@
                         if (!_lmSame)
                             this.resetMiniMapSectors();
                         break;
+                    case 'customBgSectorsSymbol':
+                        if (!_lmSame)
+                            this.setCustomBgSectorsSymbol();
+                        break;
                     /* Issue #19: clear trail data when the minimap trail is turned off */
                     case 'showMiniMapTrail':
                         if (!checked && this._lmTrail)
@@ -1370,6 +1374,14 @@
                             .attr('title', lmT('game1.skin.loadFailed'));
                     };
                 }
+            }
+        },
+        setCustomBgSectorsSymbol() {
+            if (typeof drawRender !== 'undefined' && drawRender) {
+                drawRender._lmBgDirty = true;
+            }
+            if (typeof this.resetMiniMapSectors === 'function') {
+                this.resetMiniMapSectors();
             }
         },
     });

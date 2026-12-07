@@ -352,7 +352,7 @@
          * the cells Cell.draw draws over the cells, in LM.cells order */
         _lmPixiOrdPass(cellsArray) {
             var P = this._lmPixi as LmPixiCellState, f = this._glSkinFrame, O = this._lmPixiOrdBegin(P);
-            var one = this._lmPxOne || (this._lmPxOne = [null]), ring = !!(window.legendmod && window.legendmod.multiBoxPlayerExists);
+            var one = this._lmPxOne || (this._lmPxOne = [null]), ring = !!(window.legendmod && (window.legendmod.multiBoxPlayerExists || defaultmapsettings.cellStrokePlayer));
             try {
                 for (var i = 0; i < cellsArray.length; i++) {
                     var c = cellsArray[i];

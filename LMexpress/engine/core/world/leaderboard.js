@@ -15,6 +15,9 @@
             /* the bots panel's "On this server" count, only while that panel is open (no timer) */
             if (this === window.legendmod && window._lmBotsServerPlayersRefresh)
                 window._lmBotsServerPlayersRefresh();
+            if (this === window.legendmod && defaultmapsettings.fakeDetector && window.LM && window.LM.ui && typeof window.LM.ui.recordFakeLeaderboard === 'function') {
+                window.LM.ui.recordFakeLeaderboard(this.leaderboard, this.ws || undefined);
+            }
             if (window.LMEvents._has('leaderboard')) {
                 var _lmEvLb = [];
                 for (var _lmEvI = 0; _lmEvI < this.leaderboard.length && _lmEvI < 100; _lmEvI++)

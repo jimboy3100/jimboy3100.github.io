@@ -878,6 +878,10 @@
       "output": "LMexpress/modules/server/snez-relay.js"
     },
     {
+      "source": "LMexpress/modules/settings/settings-sync-frame.ts",
+      "output": "LMexpress/modules/settings/settings-sync-frame.js"
+    },
+    {
       "source": "LMexpress/modules/settings/settings-ui.ts",
       "output": "LMexpress/modules/settings/settings-ui.js"
     },

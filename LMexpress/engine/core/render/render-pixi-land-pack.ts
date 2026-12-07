@@ -1788,7 +1788,8 @@
                         labelPoint
                     );
                     var label =
-                        String.fromCharCode(65 + row) + (column + 1);
+                        (defaultmapsettings.customBgSectorsSymbol ? String(defaultmapsettings.customBgSectorsSymbol) : '') ||
+                        (String.fromCharCode(65 + row) + (column + 1));
                     /*
                      * ====================================================
                      * EXPANDING LAND — SECTOR LABEL MATERIALIZATION

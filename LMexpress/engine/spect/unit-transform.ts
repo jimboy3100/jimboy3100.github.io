@@ -162,8 +162,12 @@
             var mainList = legendmod.ghostCells, mine = this.ghostCells;
             var tm = legendmod.ghostCellsTime || 0, ts = this._lmGhostTime || 0;
             if (!mainList || !mainList.length || !mine || !mine.length || !tm || !ts) return;
-            var dt = Math.abs(tm - ts);
-            if (dt > LM_GHOST_MAX_DT) return;
+            var rawDt = Math.abs(tm - ts);
+            var _sk = this._lmGhostSkew;
+            var skewDt = _sk && _sk.samples >= 3 && _sk.jitterEma <= 450 ? Math.abs((ts - _sk.skewEma) - tm) : rawDt;
+            var dt = Math.min(rawDt, skewDt);
+            if (dt > LM_GHOST_MAX_DT || rawDt > LM_GHOST_MAX_DT * 2) return;
+            var moveDt = Math.min(Math.max(dt, Math.min(rawDt, LM_GHOST_MAX_DT)), LM_GHOST_MAX_DT);
             var last = this._lmGhostPair;
             if (last && (last[0] === tm || last[1] === ts)) return;
             this._lmGhostPair = [tm, ts];
@@ -179,7 +183,7 @@
                 if (g && Number.isFinite(g.x) && Number.isFinite(g.y) && g.mass > 0) obs.push({ x: kx * (g.x - cx), y: ky * (g.y - cy), mass: g.mass });
             }
             if (!ref.length || !obs.length) return;
-            var counts = lmGhostOrientationCounts(ref, obs, LM_GHOST_TOL0 + LM_GHOST_SPEED * dt, LM_GHOST_MASS, true);
+            var counts = lmGhostOrientationCounts(ref, obs, LM_GHOST_TOL0 + LM_GHOST_SPEED * moveDt, LM_GHOST_MASS, true);
             this._lmGhostCounts = counts;
             var c = lmDecideOrientation(counts, 2, 2, 0.5);
             if (c < 0) return;
