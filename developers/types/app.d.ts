@@ -870,7 +870,16 @@ interface LmFullscreenElement extends HTMLElement {
 
 /* Legacy page globals: assigned without a declaration (or only as window.X) by several old files,
  * or set by the language packs; strings / objects of no contract (the page's compatibility boundary) */
-declare var Socket3: any;                 /* engine/core/agar-config/agar-actions.js: the team relay socket */
+/* engine/core/agar-config/agar-actions.js: the team relay socket. No writer assigns a socket since
+ * Socket3connect became a stub (0b5958212): app-ppv7.js closes and nulls it, the readers keep their null
+ * checks; team-panels.js Socket3MessageChat sends without one (it throws as before when there is no socket) */
+interface LmTeamRelaySocket {
+    readyState: number;
+    send(data: string): void;
+    close(): void;
+    onmessage: ((ev: MessageEvent) => void) | null;
+}
+declare var Socket3: LmTeamRelaySocket | null | undefined;
 declare var customLMID: number;           /* engine/core/agar-config/agar-actions.js */
 declare var clanpass: string | null;      /* modules/boot/boot-state.js (?pass=) */
 declare var MSGCOMMANDS: string;          /* modules/boot/boot-state.js, modules/chat/chat-embeds.js */

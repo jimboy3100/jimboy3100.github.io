@@ -208,8 +208,21 @@ interface LmJqEvent {
     stopPropagation(): void;
     stopImmediatePropagation(): void;
 }
-/* an instance of the vendor rangeslider.js plugin (untyped; setUI patches its prototype): app-ui-bindings.ts narrows via callback */
-type LmRangeSlider = any;
+/* an instance of the vendor rangeslider.js plugin (vendor/rangeslider.min.js): the members app-ui-bindings.ts
+ * reads and patches on its prototype (the menu scale fix). DIMENSION / DIRECTION come from the plugin's
+ * orientation table (horizontal: width / left, vertical: height / top); $range is its track (jQuery), read
+ * here only as the first element */
+interface LmRangeSlider {
+    DIMENSION: 'width' | 'height';
+    DIRECTION: 'left' | 'top';
+    $range?: ArrayLike<LmRangeTrack>;
+    _lmScaleFix?: boolean;
+    getRelativePosition(...a: unknown[]): number;
+    getPositionFromNode(n: HTMLElement | null, ...a: unknown[]): number;
+}
+/* the slider's track element as the scale fix reads it: offsetWidth / offsetHeight by the name built from
+ * DIMENSION ('offset' + 'Width'), and its screen rect by side ('width', 'height', 'top', 'left') */
+type LmRangeTrack = { getBoundingClientRect?: () => { [side: string]: number } } & { [offsetDim: string]: number };
 /* application under a name the code has as a string (a setting switch's id) */
 type LmAppByName = LmApplication & { [key: string]: unknown };
 

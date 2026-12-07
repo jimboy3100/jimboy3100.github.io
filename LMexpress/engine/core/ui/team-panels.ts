@@ -191,7 +191,7 @@ function Socket3MessageChat(chattypemsg: number, chatreader: string) {
         chattype: chattypemsg
     };
     //Socket3.send(JSON.stringify({ "toH": "legendmod", "msg": temp}));
-    Socket3.send(JSON.stringify({
+    Socket3!.send(JSON.stringify({
         "toH": $("#server-token").val() + "3",
         "msg": temp
     }));

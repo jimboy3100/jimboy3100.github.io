@@ -1789,7 +1789,7 @@ window.bots = {
 /* nick -> effect; no prototype, so nicks such as "map", "length" or "__proto__" are plain keys */
 SpecialEffectPlayers = Object.create(null);
 
-var Socket3;
+var Socket3: LmTeamRelaySocket | null | undefined;
 window.socket3Opened = false;
 window.socket3NumberTries = 0;
 var customLMID = Math.floor(Math.random() * 100000);

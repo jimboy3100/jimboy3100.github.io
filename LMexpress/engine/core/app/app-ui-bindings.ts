@@ -555,7 +555,7 @@
              * Unscaled sliders keep the library's own code. */
             (function () {
                 /** @type {LmRangeSlider | null} the rangeslider plugin of a slider */
-                var rs: LmRangeSlider | null = null;
+                var rs = null as LmRangeSlider | null;
                 $("input[type='range']").each(/** @this {HTMLElement} */ function (this: HTMLElement) { if (!rs) rs = $(this).data('plugin_rangeslider') || null; });
                 var P = rs && Object.getPrototypeOf(rs);
                 if (!P || P._lmScaleFix || typeof P.getRelativePosition !== 'function' || typeof P.getPositionFromNode !== 'function') return;
