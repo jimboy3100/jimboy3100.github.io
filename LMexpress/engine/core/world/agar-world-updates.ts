@@ -79,7 +79,8 @@
             /* the fault ring of the Full Map diagnostics (lmFmFaultSnapshot): source 0, this socket's
              * generation, the deletions that could not be applied */
             if (typeof lmFmFault === 'function') lmFmFault('delta-apply-fault', 0, this._connectSeq || 0, 0, left);
-            var el = _isExpandingLandClient(this);
+            /* (a replay has no server to ask) */
+            var el = _isExpandingLandClient(this) && !(typeof lmIsReplayConn === 'function' && lmIsReplayConn(this));
             if (el && typeof application.sendResyncRequest === 'function') application.sendResyncRequest();
             var now = Date.now();
             if ((this._lmWuFaultAt || 0) > now - 5000) return;
