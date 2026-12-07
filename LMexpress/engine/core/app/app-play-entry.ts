@@ -75,7 +75,7 @@
              * Never in a replay: Play spawns nobody there, and the gate emptied
              * the replayed world and dropped its cell updates (opcode 16) for 3s. */
             var _lmIsLegend = legendmod.serverType === "expandingland" || !!legendmod.isLegendWorld || _lmAddrHostIs(this.ws, ["legendmod.ml", "expanding.land"]);
-            var _lmInReplay = String(legendmod.ws || '').indexOf('replay') !== -1;
+            var _lmInReplay = typeof lmIsReplayConn === 'function' ? lmIsReplayConn(legendmod) : String(legendmod.ws || '').indexOf('replay') !== -1;
             if (!_lmInReplay && !legendmod.play && (_lmIsLegend || legendmod._isWorldSpectating)) {
                 legendmod._spawnTransitGate = true;
                 /* the main connection's world goes through the world reset (world-session.js, scope
@@ -101,7 +101,7 @@
                     legendmod._spawnTransitGate = false;
                     legendmod._spawnGateTimer = null;
                     if (_lmGateWasOn && !legendmod.play && _lmGateSocket && legendmod.socket === _lmGateSocket &&
-                        String(legendmod.ws || '').indexOf('replay') === -1) application.sendResyncRequest();
+                        !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(legendmod) : String(legendmod.ws || '').indexOf('replay') !== -1)) application.sendResyncRequest();
                 }, 3000);
             }
 

@@ -375,7 +375,7 @@
              * keeps the previous pie and is counted as an invalid packet. */
             var _pieLeft = data.byteLength - s, _pieStride = 0;
             var _pieOfficial = this.serverType === 'agario' && !this.isLegendWorld && !LM.isLegendWorld &&
-                String(this.ws || '').indexOf('imsolo.pro.replay') === -1;
+                !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1);
             if (a === 0) _pieStride = _pieLeft === 0 ? 4 : 0;
             else if (_pieLeft === a * 7) _pieStride = 7;
             else if (!_pieOfficial && _pieLeft === a * 4) _pieStride = 4;

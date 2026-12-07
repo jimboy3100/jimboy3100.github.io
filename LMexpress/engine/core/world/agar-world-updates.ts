@@ -911,7 +911,7 @@
             if (namePresent) cellUpdateCells._lmSrvName = name;
             if (cellUpdateCells.isPlayerCell) {
                 name = this.playerNick;
-                if (this.ws && this.ws.includes("replay")) {
+                if (typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : !!(this.ws && this.ws.includes("replay"))) {
                     name = /** @type {string} slot 3: the nick the recording keeps (app-ppv7.js lastSentNick) */ ((window.RecordedArenasSpecifications[String(legendmod.playingReplayServer)][3]) as string)
                 }
             }

@@ -217,7 +217,7 @@
                      * without an id, matched to the only ping waiting); ? when the main ping is stale:
                      * ReqPing goes out every 3000 ms (pingInterval), so no pong for 9000 ms (pingAt)
                      * is three missed in a row and the value is an old one */
-                    if (currentPing && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) t += ' | PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
+                    if (currentPing && !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(LM) : !!(LM.ws && String(LM.ws).indexOf('replay') !== -1))) t += ' | PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
                     /* [MB slot/players]: the slot of the player you control (P1 the main one) and how
                      * many players are open, in that player's colour */
                     if (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists) {

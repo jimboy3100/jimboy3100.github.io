@@ -271,7 +271,7 @@ function lmPlayBlockReason(LM, now, master) {
         return '';
     /** @type {(WebSocket & { _lmPractice?: boolean }) | null} the Practice arena's stand-in socket carries _lmPractice */
     var s = LM.socket;
-    if (!s || s._lmPractice || String(LM.ws || '').indexOf('replay') !== -1)
+    if (!s || s._lmPractice || (typeof lmIsReplayConn === 'function' ? lmIsReplayConn(LM) : String(LM.ws || '').indexOf('replay') !== -1))
         return '';
     if (s.readyState === 0)
         return 'connecting';

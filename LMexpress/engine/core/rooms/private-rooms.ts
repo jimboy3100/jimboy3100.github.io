@@ -67,7 +67,7 @@ var _lmLastServer: { ws: string, gm: string } | null = null;
 try { localStorage.removeItem('lmServerHistory'); } catch (e) { }
 window._lmLastServerSet =  function (ws: string | null | undefined) {
     ws = String(ws || '');
-    if (!/^wss?:\/\//.test(ws) || ws.length > 600 || ws.indexOf('replay') !== -1 || _lmIsRoomUrl(ws)) return;
+    if (!/^wss?:\/\//.test(ws) || ws.length > 600 || (typeof lmIsReplayConn === 'function' ? lmIsReplayConn({ ws: ws }) : ws.indexOf('replay') !== -1) || _lmIsRoomUrl(ws)) return;
     var gm = '';
     try { gm = String($('#gamemode').val() || ''); } catch (e) { }
     _lmLastServer = { ws: ws, gm: gm };

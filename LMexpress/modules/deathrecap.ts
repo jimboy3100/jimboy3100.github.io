@@ -281,7 +281,7 @@
     function recPacket(lm: LmConnection) {
         var rp = window.RecordedProtocol, slot = window.temporaryRecordedProtocol;
         if (!rp || !slot || !rp[slot] || rp[slot].length !== window.catholicCalculator) return -1;
-        if (lm.ws && String(lm.ws).indexOf('replay') !== -1) return -1;
+        if (lmIsReplayConn(lm)) return -1;
         if (recSlot === null) recSlot = slot;
         else if (recSlot !== slot) return -1;
         return window.catholicCalculator | 0;

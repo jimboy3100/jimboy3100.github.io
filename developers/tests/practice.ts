@@ -1227,7 +1227,9 @@ S.SPLIT_MODES.forEach(mode => {
     {
         const rt = fs.readFileSync(path.join(root, 'LMexpress/engine/core/replay/replay-runtime.js'), 'utf8').replace(/\r\n/g, '\n');
         const evA = rt.indexOf('function _lmEvReplay('), evB = rt.indexOf('window._lmEvReplay = _lmEvReplay;', evA);
-        const evSrc = rt.slice(evA, evB) + 'window._lmEvReplay = _lmEvReplay;\n';
+        /* Back to game asks the one replay-connection check (lmIsReplayConn) whether the last server is the replay */
+        const rcA = rt.indexOf('function lmIsReplayConn('), rcB = rt.indexOf('window.lmIsReplayConn = lmIsReplayConn;', rcA);
+        const evSrc = rt.slice(evA, evB) + 'window._lmEvReplay = _lmEvReplay;\n' + rt.slice(rcA, rcB) + 'window.lmIsReplayConn = lmIsReplayConn;\n';
         const res: string[] = [], want: string[] = [];
         for (const sc of [{ name: 'playing', on: true, paused: false, studio: true }, { name: 'paused', on: true, paused: true, studio: true },
             { name: 'stopped', on: false, paused: false, studio: true }, { name: 'no Studio', on: true, paused: true, studio: false }]) {

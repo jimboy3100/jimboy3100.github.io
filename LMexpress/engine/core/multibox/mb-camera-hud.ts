@@ -267,7 +267,7 @@ function lmPlayBlockReason(LM: LmConnection | null | undefined, now: number, mas
     if (!LM || (master && master._lmFindGaveUp) || LM._lmConnState === 'gave-up' || (window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn || window._lmReplayQuiet) return '';
     /** @type {(WebSocket & { _lmPractice?: boolean }) | null} the Practice arena's stand-in socket carries _lmPractice */
     var s: (WebSocket & { _lmPractice?: boolean }) | null = LM.socket;
-    if (!s || s._lmPractice || String(LM.ws || '').indexOf('replay') !== -1) return '';
+    if (!s || s._lmPractice || (typeof lmIsReplayConn === 'function' ? lmIsReplayConn(LM) : String(LM.ws || '').indexOf('replay') !== -1)) return '';
     if (s.readyState === 0) return 'connecting';
     if (s.readyState !== 1) return 'closed';
     var d = LM._lmND;

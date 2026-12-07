@@ -137,7 +137,7 @@
         _lmSpecLocal() {
             var ws = typeof this.ws === 'string' ? this.ws : '';
             return !!((window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn ||
-                ws.indexOf('replay') >= 0 || ws.indexOf('lm-practice:') === 0);
+                (typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : ws.indexOf('replay') >= 0) || ws.indexOf('lm-practice:') === 0);
         },
         /* Opens what the spectator mode lacks (LM.addSpect: every main border packet and mode
          * change). In-game: one in-game spectator if there is none. Full Map: once the main border

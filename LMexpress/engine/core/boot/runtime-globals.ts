@@ -69,7 +69,7 @@ function lmNativeServerNow(lm: LmConnection | LmMbUnit, nowMono: number): number
     var gen = lm._connectSeq === undefined && typeof lm.connectionGeneration === 'number' ? lm.connectionGeneration : (lm._connectSeq || 0);
     if (c.generation !== gen) return null;
     var age;
-    if (typeof lm.ws === 'string' && lm.ws.indexOf('imsolo.pro.replay') !== -1) {
+    if (typeof lmIsReplayConn === 'function' ? lmIsReplayConn(lm) : typeof lm.ws === 'string' && lm.ws.indexOf('imsolo.pro.replay') !== -1) {
         var rpNow = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(/** @type {LmConnection} */ ((lm) as LmConnection)) : null; /* it reads only ws and the replay fields, which a unit has too */
         if (rpNow === null || typeof c.replayMs !== 'number') return null;
         age = rpNow - c.replayMs;

@@ -127,7 +127,7 @@
     }
     /** @param {unknown} ws @returns {ws is string} */
     function isRealWs(ws) {
-        return typeof ws === 'string' && /^wss?:\/\//.test(ws) && ws.indexOf('replay') === -1 && ws.indexOf('/el-room/') === -1;
+        return typeof ws === 'string' && /^wss?:\/\//.test(ws) && !lmIsReplayConn({ ws: ws }) && ws.indexOf('/el-room/') === -1;
     }
     /* a packet of run to the client: only while run is the session and its stand-in socket the
      * client's (a listener inside handleMessage may restart or end it); its errors are its own */

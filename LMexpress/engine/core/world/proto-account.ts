@@ -336,7 +336,7 @@
         /* #80 C4: pong of a native ping (unpackageMessage case 31) */
         _lmProtoPong(pong) {
             /* a replay's recorded pong: not a ping of this page, the live value stays */
-            if (this === window.legendmod && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) {
+            if (this === window.legendmod && !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(LM) : !!(LM.ws && String(LM.ws).indexOf('replay') !== -1))) {
                 /* the pong names its ping: the time of that ping, not of the last one sent.
                  * AP-03: a pong without an id counts only with one ping waiting, then it is
                  * approximate (the stats line shows ~); pingAt: when the value was measured */

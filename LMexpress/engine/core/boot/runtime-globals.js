@@ -72,7 +72,7 @@ function lmNativeServerNow(lm, nowMono) {
     if (c.generation !== gen)
         return null;
     var age;
-    if (typeof lm.ws === 'string' && lm.ws.indexOf('imsolo.pro.replay') !== -1) {
+    if (typeof lmIsReplayConn === 'function' ? lmIsReplayConn(lm) : typeof lm.ws === 'string' && lm.ws.indexOf('imsolo.pro.replay') !== -1) {
         var rpNow = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(/** @type {LmConnection} */ (lm)) : null; /* it reads only ws and the replay fields, which a unit has too */
         if (rpNow === null || typeof c.replayMs !== 'number')
             return null;

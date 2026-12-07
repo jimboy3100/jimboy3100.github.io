@@ -206,7 +206,7 @@
         /** @param {LmAuditSource | null | undefined} lm */
         function official(lm) {
             return !!lm && lm.serverType === 'agario' && !lm.isLegendWorld &&
-                String(lm.ws || '').indexOf('replay') === -1;
+                !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(lm) : String(lm.ws || '').indexOf('replay') !== -1);
         }
         /* 0 main, 1 multibox unit, 2 spectator: no allocation */
         /** @param {LmAuditSource} lm */
