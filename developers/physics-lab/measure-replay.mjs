@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const AGAR_LAYOUT = Object.freeze({head:11,fl:10,z:0,leg:0,pre:0,sec:1,eat0:0,rem0:0});
 const MAX_CELLS = 100000;
+const MAX_EVENTS_BYTES = 256 * 1024 * 1024;
 const MIN_WINDOW_MS = 750;
 const MAX_GAP_MS = 250;
 
@@ -260,13 +261,19 @@ export function runFile(file,{traceFile,eventsFile,assumeAgario=false,readers=pr
         trace=validateTrace(JSON.parse(fs.readFileSync(traceFile,'utf8')),parsed.packets);
     }
     const clock=packetClock(parsed.side,trace,parsed.packets.length);
-    let fd;
+    let fd, eventBytes=0, eventLines=0, eventsTruncated=false;
     try{
         if(eventsFile)fd=fs.openSync(eventsFile,'wx');
         const result=analyzeReplay(parsed.packets,readers,clock,{inputs:trace?.inputs||[],
-            emit:fd===undefined?()=>{}:e=>fs.writeSync(fd,JSON.stringify(e)+'\n')});
+            emit:fd===undefined?()=>{}:e=>{
+                if(eventsTruncated)return;
+                const line=JSON.stringify(e)+'\n', bytes=Buffer.byteLength(line,'utf8');
+                if(eventBytes+bytes>MAX_EVENTS_BYTES){eventsTruncated=true;return;}
+                fs.writeSync(fd,line);eventBytes+=bytes;eventLines++;
+            }});
         return {protocol:parsed.side.p||'agario-assumed',mode:parsed.spec[1]||null,region:parsed.spec[2]||null,
-            trace:trace?{reason:trace.reason,missing:trace.missing,inputs:trace.inputs.length}:null,...result};
+            trace:trace?{reason:trace.reason,missing:trace.missing,inputs:trace.inputs.length}:null,
+            eventExport:eventsFile?{bytes:eventBytes,lines:eventLines,truncated:eventsTruncated,limitBytes:MAX_EVENTS_BYTES}:null,...result};
     }finally{if(fd!==undefined)fs.closeSync(fd);}
 }
 function main(){

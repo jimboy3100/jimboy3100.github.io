@@ -12,7 +12,7 @@ node developers/physics-lab/measure-replay.mjs game.lm --events observations.jso
 node developers/physics-lab/measure-replay.mjs old-game.lm --assume-agario > report.json
 ```
 
-Only use the explicit assumption flag for a historical replay independently known to be from official Agar.io. The tool rejects recognized private protocols and clipped replays. Output contains no nicknames, skins, login or chat fields, only raw IDs/coordinates/radii and numeric events. Keep recordings and observations local; they may still contain information about other players. The JSONL output is opt-in and refuses to overwrite an existing file.
+Only use the explicit assumption flag for a historical replay independently known to be from official Agar.io. The tool rejects recognized private protocols and clipped replays. Output contains no nicknames, skins, login or chat fields, only raw IDs/coordinates/radii and numeric events. Keep recordings and observations local; they may still contain information about other players. The JSONL output is opt-in and refuses to overwrite an existing file. It stops at 256 MiB and reports truncation explicitly while the summary continues to cover the full replay.
 
 The existing production .lm reader, LZ4 decoder and world layout walker are used in an isolated Node VM. No replay rendering is involved. Each complete packet is validated before its observations are committed; a malformed packet invalidates continuity until an ownership reset. A removal record alone is not a proven death. Own-count changes are possible split/merge/virus/death events, not causal classifications. The report extracts straight, stable-radius, single-owned-cell movement windows away from obstacles and known boundaries. The power-law fit is a hypothesis, not verified maximum movement speed. Timing provenance is explicit: old replays without real timestamps and the exact synthetic 40 ms pattern are geometry-only. Other historical client timestamps are unverified.
 
@@ -25,7 +25,7 @@ const physics = (await import('/developers/physics-lab/capture.mjs')).capture;
 physics.start();
 ```
 
-Play a controlled experiment normally. Inspect progress with `physics.status()`. Before switching servers or closing the page, use:
+Play a controlled experiment normally. Inspect progress with `physics.status()`. After finishing the gameplay experiment, but before switching servers or closing the page, use:
 
 ```js
 await physics.download();
@@ -47,3 +47,7 @@ node developers/physics-lab/test.mjs
 5. Update Practice only after independently measured profiles beat the current physics on held-out replays. Keep current defaults, replay compatibility, rendering and live mechanics unchanged until verified.
 
 The initial tool does not fit split/merge/virus/consumption/decay laws; it exports raw observations for those experiments and a first exploratory movement fit. No new physics constants have been asserted. Browser capture, full pinned TypeScript build, actual .lm samples, and live validation are release gates.
+
+## Verification performed in the preparation environment
+
+94 isolated assertions (including source-equality checks) passed on nine exact committed functions: raw packet walking/decoding, timing provenance, median and power-law fitting, capture controller and analysis screening. The capture test used a fake browser/crypto digest to verify exact length-prefixed digest input; the analysis test used decoded synthetic events. This is not a successful execution of the complete Node test file, production TypeScript build, browser integration or live server calibration. Run the focused Node test on a real repository checkout before considering integration.
