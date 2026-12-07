@@ -171,6 +171,19 @@
             localStorage.setItem(FAKE_LS_KEY, JSON.stringify(all.slice(0, 300)));
         } catch (e) { }
     }
+    /* the localStorage mirror is written at most once per 2 s, not in the leaderboard packet that
+     * saw the switch (the IndexedDB put stays at once); leaving the page writes a pending one */
+    var _fakeSaveT = 0;
+    function scheduleFakeSave() {
+        if (!_fakeSaveT) _fakeSaveT = window.setTimeout(flushFakeSave, 2000);
+    }
+    function flushFakeSave() {
+        if (!_fakeSaveT) return;
+        clearTimeout(_fakeSaveT);
+        _fakeSaveT = 0;
+        saveFakeLocal();
+    }
+    window.addEventListener('pagehide', flushFakeSave);
 
     function openFakeDb() {
         if (_fakeDb || _fakeDbOpening || typeof indexedDB === 'undefined') return;
@@ -256,7 +269,7 @@
                 if (dirty) putFakeDb(rec);
             }
         }
-        if (dirty) saveFakeLocal();
+        if (dirty) scheduleFakeSave();
         return changes;
     }
 
@@ -297,6 +310,8 @@
     function clearFakeHistory() {
         _fakeCache = Object.create(null);
         _fakeLoaded = true;
+        clearTimeout(_fakeSaveT);
+        _fakeSaveT = 0;
         try { localStorage.removeItem(FAKE_LS_KEY); } catch (e) { }
         if (_fakeDb) {
             try {
