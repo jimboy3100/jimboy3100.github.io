@@ -411,7 +411,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showMiniMapGuides: { owner: 'minimap', consumers: ['app-visibility', 'app-menu-build', 'app-minimap', 'hotkeysCommand'] },
     showExtraMiniMapGuides: { owner: 'minimap', consumers: ['app-menu-build', 'app-minimap', 'auto-join'] },
     showMiniMapGhostCells: { owner: 'minimap', consumers: ['app-menu-build', 'app-minimap', 'auto-join'] },
-    showMiniMapTrail: { owner: 'minimap', consumers: ['app-menu', 'app-minimap', 'app-menu-build'] },
+    showMiniMapTrail: { owner: 'minimap', consumers: ['app-menu', 'app-minimap', 'app-menu-build', 'app-skin-upload'] },
     oneColoredTeammates: { owner: 'minimap', consumers: ['app-menu-build', 'gui-context-chat'] },
     rainbowFood: { owner: 'food', consumers: ['render-2d-borders-food', 'render-pixi-land-pack', 'spect', 'auto-join'] },
     oppColors: { owner: 'helpers', consumers: ['app-visibility', 'app-menu-build', 'app-minimap', 'render-2d-pixi-removed', 'render-scene-gate', 'player-metrics', 'unit-own', 'auto-join'] },
