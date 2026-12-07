@@ -36,8 +36,6 @@ function lmSpectTrace(msg) {
     if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings && /** @type {LmDebugSettings} the debug switch is no schema setting */ (defaultmapsettings).debug)
         console.log(msg);
 }
-/* removed pellets a connection keeps for its next pellets (Spect._lmFoodRelease) */
-var LM_SPECT_FOOD_POOL = 256;
 /* Socket generations of every spect.js connection come from one counter: a new Spect that
  * reuses a number (Full Map off / on, a removed unit) started at 1 again, so (number,
  * generation) repeated and the old object's cells, anchors and colours passed as its own.

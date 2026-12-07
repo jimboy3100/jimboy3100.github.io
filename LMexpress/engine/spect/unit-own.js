@@ -271,32 +271,17 @@
             return current;
         },
         /** @param {LmCell} cell */
-        /* A pellet of this connection gone (eaten, out of its view): kept, at most LM_SPECT_FOOD_POOL,
-         * for its next pellet (_lmRenew runs the constructor on it again). Only when nothing holds it
-         * any more: removeCell() took it out of every list, the food list (_lmFoodEnt) and this
-         * connection's index; no removal fade (LM.removedCells); never drawn as a cell or seen by
-         * the hide step (no copy points at it); none of the fields a cell gets outside the
-         * constructor (account / friend). Its food anchor is let go (dead already: its cell is
-         * removed, lmAnchorLive), so the anchor never takes the next pellet as its own. */
+        /* A pellet of this connection gone (eaten, out of its view): kept for its next pellet
+         * (_lmRenew runs the constructor on it again) by the rules of the shared pellet pool
+         * (cell-pool.js lmPelletPut: at most LM_PELLET_POOL, only when nothing holds it any more, its
+         * food anchor let go, no connection's after, so a second release finds it so). A cell that
+         * cannot be made new (a test's stand-in) never gets there. */
         _lmFoodRelease(cell) {
             let pool = this._lmFoodPool;
             if (pool === undefined)
                 pool = this._lmFoodPool = /** @type {LmCell[]} */ ([]);
-            if (pool.length >= LM_SPECT_FOOD_POOL || !cell.removed || cell.spectator !== this.number || typeof cell._lmRenew !== 'function' ||
-                cell._lmFoodEnt || cell._lmObsSet || cell._lmOwner || cell.redrawed || cell._lmMbSeenF !== undefined || cell._lmMbTwin !== undefined ||
-                cell.accID !== undefined || cell.fbID !== undefined || cell.isFriend !== undefined)
-                return;
-            const gone = legendmod.removedCells;
-            if (gone && cell._removedIdx >= 0 && gone[cell._removedIdx] === cell)
-                return;
-            const a = cell._lmAnchored;
-            if (a && a !== true && a.cell === cell) {
-                a.alive = false;
-                a.cell = null;
-            }
-            /* no connection's any more (kept once: a second release finds it so) */
-            cell.spectator = /** @type {ConnectionId} no connection's */ (0);
-            pool.push(cell);
+            if (cell.spectator === this.number && typeof cell._lmRenew === 'function')
+                lmPelletPut(pool, cell);
         },
         /** @param {number} id the raw id @returns {CellId} */
         newID(id) {
