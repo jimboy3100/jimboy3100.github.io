@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.9
+// @version      1.9.1
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -806,11 +806,19 @@
         function injectHUD() {
             if (document.getElementById('lm-over-root'))
                 return;
-            const link = document.createElement('link');
-            link.rel = 'stylesheet';
-            link.href = win.FLAG_CSS_LIB;
-            document.head.appendChild(link);
-            const styleEl = document.createElement('style');
+            /* Delta rewrites the whole document while it starts: for a moment there is no body or head */
+            if (!document.body || !document.head)
+                return;
+            /* a rebuild after a re-render reuses the stylesheets that are still there */
+            if (!document.getElementById('lm-hud-flags-css')) {
+                const link = document.createElement('link');
+                link.id = 'lm-hud-flags-css';
+                link.rel = 'stylesheet';
+                link.href = win.FLAG_CSS_LIB;
+                document.head.appendChild(link);
+            }
+            const styleEl = document.getElementById('lm-hud-style') || document.createElement('style');
+            styleEl.id = 'lm-hud-style';
             styleEl.textContent = `
                 #lm-over-root { font-family: 'Ubuntu', sans-serif; pointer-events: none; font-size: 13px; }
                 .lm-win { background: ${THEME.dark}; border: 1px solid ${THEME.border}; color: #fff; pointer-events: auto; border-radius: 8px; position: fixed; z-index: 10020; box-shadow: 0 0 40px #000; overflow: hidden; width: 600px; }
@@ -835,7 +843,8 @@
                 .lm-x { position: absolute; right: 10px; top: 8px; cursor: pointer; color: ${THEME.red}; font-size: 20px; }
 .lm-h-panel { position: absolute; top: 40px; left: 10px; right: 10px; bottom: 10px; background: ${THEME.dark}; border: 1px solid ${THEME.gold}; padding: 15px; z-index: 10025; display: none; overflow-y: auto; text-shadow:none; font-size: 13px; }
         `;
-            document.head.appendChild(styleEl);
+            if (!styleEl.parentNode)
+                document.head.appendChild(styleEl);
             document.body.insertAdjacentHTML('beforeend', `
             <div id="lm-over-root">
                 <div id="lm-shade" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:10019;"></div>
@@ -1087,10 +1096,6 @@
             if (win.location.href !== u)
                 win.history.replaceState(null, "", u);
         };
-        /* Expose the window builder so the cloud buttons' body observer/poll (a separate IIFE) can rebuild
-           it after Delta (Preact) re-renders the menu and drops #lm-over-root. injectHUD early-returns when
-           the window already exists, so re-running it is a no-op. */
-        win.injectHUD = injectHUD;
         const boot = setInterval(() => {
             if (document.querySelector('select[name="region"]') && document.querySelector('input[name="serverToken"]')) {
                 clearInterval(boot);
@@ -1103,6 +1108,10 @@
                 catch (e) {
                     console.warn(win.LOG_TAG + "HUD failed", e);
                 }
+                /* Expose the window builder only now, once Delta's menu exists: the cloud buttons' body
+                   observer/poll (a separate IIFE) then rebuilds it after Delta (Preact) re-renders the menu and
+                   drops #lm-over-root. Earlier, while Delta still rewrites the document, it must not run. */
+                win.injectHUD = injectHUD;
                 runGeo().catch(() => { }).then(() => {
                     setTimeout(() => {
                         const sip = (new RegExp('[\\?&]\\??sip=([^&#]*)').exec(URL_VAULT)?.[1]) || "";

@@ -2595,7 +2595,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.9\n/);
+    assert.match(src, /\/\/ @version\s+1\.9\.1\n/);
     // the timer reports through the builder, guarded, with the Delta feature bit
     assert.match(src, /lmDeltaPresence\(document, win\.app, win\.LM_MASTER\.myCountryCode\)/);
     assert.match(src, /features: 32/);
@@ -2649,6 +2649,17 @@ check('Legend Mod for Delta rebuilds its search window after a Preact re-render'
         'injectHUD early-returns when #lm-over-root exists');
     // The HUD IIFE exposes the builder so the cloud buttons' body observer/poll (a different closure) can reuse it.
     assert.match(js, /win\.injectHUD = injectHUD;/, 'injectHUD is exposed on win for reuse');
+    // Delta rewrites the whole document at start-up (document.write): injectHUD must not touch a missing body,
+    // and the builder is exposed only after boot found Delta's menu (1.9 threw "reading 'insertAdjacentHTML'").
+    assert.match(js, /if \(document\.getElementById\('lm-over-root'\)\)\s*return;\s*(\/\*[\s\S]*?\*\/\s*)?if \(!document\.body \|\| !document\.head\)\s*return;/,
+        'injectHUD returns while Delta has no body or head');
+    const bootAt = js.indexOf('clearInterval(boot);'), exposeAt = js.indexOf('win.injectHUD = injectHUD;');
+    assert(bootAt > 0 && exposeAt > bootAt && js.indexOf('injectHUD();', bootAt) < exposeAt,
+        'injectHUD is exposed only inside boot, after its first injection');
+    assert.equal((js.match(/win\.injectHUD = injectHUD;/g) || []).length, 1, 'injectHUD is exposed once');
+    // A rebuild reuses the stylesheets that survived instead of adding them again.
+    assert.match(js, /getElementById\('lm-hud-flags-css'\)/, 'the flags stylesheet is added once');
+    assert.match(js, /if \(!styleEl\.parentNode\)\s*document\.head\.appendChild\(styleEl\);/, 'the HUD style is added once');
     // One re-inject helper, guarded on the live DOM, wired into the EXISTING observer + poll (no new loop).
     assert.match(js, /function reinjectHudIfMissing\(\)\s*\{\s*if \(typeof win\.injectHUD === 'function' && !document\.getElementById\('lm-over-root'\)\)\s*win\.injectHUD\(\);/,
         'reinjectHudIfMissing rebuilds only when the window is gone');
