@@ -538,9 +538,7 @@
                 cacheKey = memo.key;
             }
             else {
-                /* a raster of an older font revision (a fallback font, runtime-globals.js) is not
-                 * taken for a newer one: the revision leads the key once fonts have loaded */
-                cacheKey = (rev ? rev + '\u0000' : '') + text + '|' + font + '|' + fillStyle + '|' + (strokeStyle || '') + '|' + (strokeWidth || 0);
+                cacheKey = this._lmTextKey(text, font, fillStyle, strokeStyle, strokeWidth, rev);
                 if (memo) {
                     memo.text = text;
                     memo.font = font;
@@ -552,6 +550,49 @@
                 }
             }
             return this._lmTextCached(cacheKey, null, text, font, fillStyle, strokeStyle, strokeWidth);
+        },
+        /* The glTextCache key of a text raster. A raster of an older font revision (a fallback
+         * font, runtime-globals.js) is not taken for a newer one: the revision leads the key once
+         * fonts have loaded. */
+        _lmTextKey(text, font, fillStyle, strokeStyle, strokeWidth, rev) {
+            return (rev ? rev + '\u0000' : '') + text + '|' + font + '|' + fillStyle + '|' + (strokeStyle || '') + '|' + (strokeWidth || 0);
+        },
+        /* A nick label's raster (getOrCreateTextTexture with the cell's memo), px its raster font
+         * size (font is _lmNickFont(weight, px, family)), kept in memo.px with the key. A zoom past
+         * a size step (power-of-1.125 buckets) or a font revision makes a new raster for every nick on the screen in one frame: those rasters
+         * share a per-frame budget of 2 ms (_lmNickSpent, reset with the mass budget in
+         * _lmTextFrameBegin). Past it, a nick whose text and colours are unchanged and whose last
+         * raster is still in the cache keeps that raster for this frame (drawn at the same world
+         * height, by its own raster size, memo.px; counted in _lmNickDeferred, as _lmMassDeferred);
+         * the memo keeps the old key, so a later frame makes the new one. Only a raster of the same
+         * weight and family at another size: a nick without one (new, renamed, recoloured, another
+         * font chosen) is always made at once (never missing). */
+        _lmNickTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo, px, weight, family) {
+            var rev = window._lmFontRev || 0;
+            if (memo.text === text && memo.font === font && memo.fill === fillStyle && memo.stroke === strokeStyle && memo.sw === strokeWidth && memo.rev === rev) {
+                return this.getOrCreateTextTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo);
+            }
+            var cache = this.glTextCache;
+            var key = this._lmTextKey(text, font, fillStyle, strokeStyle, strokeWidth, rev);
+            var e = cache ? cache.get(key) : undefined;
+            var miss = !e || (!e.tex && (!e.slot || e.slot.freed));
+            var mpx = memo.px || 0;
+            if (miss && cache && memo.key && mpx > 0 && memo.text === text && memo.fill === fillStyle && memo.stroke === strokeStyle &&
+                (this._lmNickSpent || 0) >= 2 && memo.font === this._lmNickFont(weight, mpx, family)) {
+                var prev = cache.get(memo.key);
+                if (prev && (prev.tex || (prev.slot && !prev.slot.freed))) {
+                    this._lmNickDeferred = (this._lmNickDeferred || 0) + 1;
+                    /* a hit: its frame and LRU place are kept, as any drawn label's */
+                    return this._lmTextCached(memo.key, null, text, memo.font || font, fillStyle, strokeStyle, memo.sw);
+                }
+            }
+            var t0 = miss ? lmClockMs() : 0;
+            var out = this.getOrCreateTextTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo);
+            if (memo.key === key)
+                memo.px = px;
+            if (miss)
+                this._lmNickSpent = (this._lmNickSpent || 0) + (lmClockMs() - t0);
+            return out;
         },
         /* nick font strings by pixel size, made once per size while weight and family stay
          * (the family with the fallbacks of the Canvas2D label, lmLabelFamily) */

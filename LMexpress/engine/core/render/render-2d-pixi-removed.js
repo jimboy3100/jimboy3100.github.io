@@ -53,11 +53,25 @@
                 r.polygonStrokeShadow = null;
                 return r;
             }
+            /* the cells of no part on the screen are not drawn (_lmFrameRemoved asks the same
+             * _lmRemovedOffScreen): no request, reservation or budget for them */
+            var cullSt = typeof this._lmCellCullFrame === 'function' ? this._lmCellCullFrame() : null;
             /* No images or colour rasters allocated in this loop. */
             for (var i = 0; i < list.length; i++) {
                 var a = list[i];
                 if (!a || a.invisible === true)
                     continue;
+                if (cullSt && cullSt.on) {
+                    var off = false;
+                    try {
+                        off = this._lmRemovedOffScreen(a, cullSt);
+                    }
+                    catch (eOff) {
+                        off = false;
+                    }
+                    if (off)
+                        continue;
+                }
                 if (!a.removed || a._lmOwnProxy ||
                     (a._eatPulseTime && !Number.isFinite(a._eatPulseTime)) || !Number.isFinite(a.size) || a.size < 0 ||
                     !Number.isFinite(a.x) || !Number.isFinite(a.y) ||

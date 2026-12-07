@@ -1682,7 +1682,7 @@ async function verifyBootHardening() {
     retryUi[0].onload();
     await tick();
     assert.deepEqual(au4ui.ran, ['watch:k'], 'AU4: the call after the failure runs once the window is there');
-    let rwQsa = 0;
+    let rwQsa = 0, rwPageQsa = 0;
     const rwAll = [];
     function rwEl(attrs, kids, connected) {
         const k = kids || [];
@@ -1719,12 +1719,13 @@ async function verifyBootHardening() {
     const rwDiv = rwEl({ style: 'background:url(https://legendmod.ml/agario/live/flags/gr.png)' });
     const rwOutside = rwEl({ href: 'https://legendmod.ml/vanillaskins/z.png' });
     let rwPage = [rwImg, rwOutside];
-    const au4b = makeFeatureCtx({ docEl: { querySelectorAll() { rwQsa++; return rwPage; } } });
+    const au4b = makeFeatureCtx({ docEl: { querySelectorAll() { rwQsa++; rwPageQsa++; return rwPage; } } });
     vm.runInNewContext(flSrc, au4b.ctx);
     assert.equal(au4b.observers.length, 1, 'AU4b: one observer');
-    const rwBatch = (nodes) => { rwQsa = 0; au4b.observers[0].cb([{ addedNodes: nodes.slice(0, 200) }, { addedNodes: nodes.slice(200) }]); return rwQsa; };
+    const rwBatch = (nodes) => { rwQsa = 0; rwPageQsa = 0; au4b.observers[0].cb([{ addedNodes: nodes.slice(0, 200) }, { addedNodes: nodes.slice(200) }]); return rwQsa; };
     const rwMixed = [{ nodeType: 3 }, ...rwLines, rwA, rwDiv];
     assert.ok(rwBatch(rwMixed) <= 1, 'AU4b: 500 chat lines + 3 legendmod.ml URLs cost at most one querySelectorAll');
+    assert.equal(rwPageQsa, 1, 'AU4b: a batch of many subtrees is one query over the page');
     assert.equal(rwA.href, 'https://www.legendmod.ml/LMexpress/skins/vanilla/x.png', 'AU4b: added link rewritten');
     assert.equal(rwImg.src, 'https://www.legendmod.ml/LMexpress/skins/lowres/y.png', 'AU4b: nested image rewritten');
     assert.equal(rwDiv.style.cssText, 'background:url(https://www.legendmod.ml/agario/live/flags/gr.png)', 'AU4b: added style rewritten');
@@ -1739,6 +1740,16 @@ async function verifyBootHardening() {
     rwBatch([rwEl({}, [rwDetached], false), rwEl({}, [rwEl({})])]);
     assert.equal(rwDetached.src, 'https://www.legendmod.ml/LMexpress/skins/vanilla/d.png', 'AU4b: a root added and removed in the same batch is still scanned');
     assert.equal(rwOutside.assigned.length, 0);
+    /* a leaderboard or teamboard rebuild (a few rows with children): each row scanned on its own,
+     * no query over the page; the same elements rewritten, a nested root's match only once */
+    const rwRow1 = rwEl({ src: 'https://legendmod.ml/lowresskins/r1.png' });
+    const rwRow2 = rwEl({ href: 'https://legendmod.ml/vanillaskins/r2.png' });
+    const rwInner = rwEl({}, [rwRow2]);
+    rwPage = [rwRow1, rwRow2, rwOutside];
+    assert.equal(rwBatch([rwEl({}, [rwRow1]), rwEl({}, [rwEl({}), rwInner]), rwInner, rwEl({}, [rwEl({})])]), 4, 'AU4b: a few subtrees: one querySelectorAll per root');
+    assert.equal(rwPageQsa, 0, 'AU4b: a few subtrees: no query over the page');
+    assert.deepEqual([rwRow1.assigned.length, rwRow2.assigned.length, rwOutside.assigned.length], [1, 1, 0], 'AU4b: a few subtrees: the rows rewritten once each, nothing outside the batch');
+    assert.equal(rwRow1.src, 'https://www.legendmod.ml/LMexpress/skins/lowres/r1.png');
     /* AU4c (LIFE-OBSERVERS): setMenu's agar.io ad observer watches only the direct children of the
      * ad containers' parents and of the body (no subtree), and still removes re-injected ads. */
     {

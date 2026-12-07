@@ -206,6 +206,12 @@ function grabFn(src, name) {
     const m = new RegExp('\\n {0,4}function ' + name + '\\(').exec(src);
     return m ? block(src, m.index + 1) : null;
 }
+/* The font revision's family helpers that lmLabelFamily and the canvas text call (runtime-globals.js:
+ * lmFontFamiliesUse and the rest, with their declared-only Set); '' in a version without them */
+function fontHelpers(src) {
+    const fns = ['lmFontFamilyName', 'lmFontFamiliesUse', 'lmFontUse'].map((n) => grabFn(src, n)).filter((f) => !!f);
+    return fns.length ? 'var _lmFontSeen;\n' + fns.join('\n') + '\n' : '';
+}
 function grabVar(src, name) {
     const m = new RegExp('\\nvar ' + name + ' = [^\\n]*').exec(src);
     if (!m)
@@ -249,6 +255,7 @@ function rendererFactory(src) {
         if (v)
             parts.push(v);
     }
+    parts.push(fontHelpers(src));
     const settings = (name) => block(src, src.indexOf('var ' + name + ' = {') + ('var ' + name + ' = ').length);
     return {
         defaults: '{ defaultSettings: ' + settings('defaultSettings') + ',\n defaultmapsettings: ' + settings('defaultmapsettings') + ' }',
@@ -289,7 +296,7 @@ function cellLabels(src) {
     if (!tr)
         return null;
     /* the label font family with its fallbacks (absent in older versions) */
-    return cellMethods(src, ['setScale', 'setFontSize', 'setStrokeSize', 'setDrawing', 'setDrawingScale', 'layoutNick', 'drawNick', 'setNick', 'setMass', 'drawMass'], tr + '\n' + (grabFn(src, 'lmLabelFamily') || ''));
+    return cellMethods(src, ['setScale', 'setFontSize', 'setStrokeSize', 'setDrawing', 'setDrawingScale', 'layoutNick', 'drawNick', 'setNick', 'setMass', 'drawMass'], tr + '\n' + (grabFn(src, 'lmLabelFamily') || '') + '\n' + fontHelpers(src));
 }
 function labelFontsAsNow(ref, now) {
     const at = now.factory.indexOf('\nfunction lmLabelFamily(');
@@ -302,7 +309,7 @@ function labelFontsAsNow(ref, now) {
     }
     const s = ref.factory.replace(nick, () => 'var fontFamily = lmLabelFamily(defaultSettings.namesFontFamily);')
         .replace(/var massFontFamily =\s*defaultSettings\.massFontFamily \|\|\s*fontFamily;/, () => 'var massFontFamily = lmLabelFamily(defaultSettings.massFontFamily);')
-        .replace('\nvar R = ', () => '\n' + block(now.factory, at + 1) + '\nvar R = ');
+        .replace('\nvar R = ', () => '\n' + block(now.factory, at + 1) + '\n' + fontHelpers(now.factory) + '\nvar R = ');
     return { defaults: ref.defaults, factory: s };
 }
 /* A reference version's nick and mass placed as the working copy places them (its baseline where

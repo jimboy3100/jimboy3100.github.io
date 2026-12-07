@@ -219,6 +219,8 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._lmPxSlotK = this._lmPxSlotK;
     /* label caches (nick key, em widths, the merge label box of drawMerge, a removed cell without text) */
     this._lmNickKey = this._lmNickKey;
+    this._lmCcNk = this._lmCcNk;
+    this._lmCcNn = this._lmCcNn;
     this._lmEm = this._lmEm;
     this._lmEmNick = this._lmEmNick;
     this._lmEmFont = this._lmEmFont;
