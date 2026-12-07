@@ -780,6 +780,166 @@
             }
         }
     }
+    /** @param {string} ev @param {number} [pos] */
+    function auraAction(ev, pos) {
+        if (ev === 'leaderboard')
+            return { top1: pos === 1, pbPulse: false };
+        if (ev === 'personalBest')
+            return { top1: null, pbPulse: true };
+        if (ev === 'death' || ev === 'disconnect')
+            return { top1: false, pbPulse: false };
+        return { top1: null, pbPulse: false };
+    }
+    /** @param {unknown} doc @param {unknown} canvas */
+    function pipSupported(doc, canvas) {
+        var d = /** @type {PipDoc | null} */ (doc);
+        var c = /** @type {PipCanvas | null} */ (canvas);
+        return !!(d && d.pictureInPictureEnabled && c && typeof c.captureStream === 'function');
+    }
+    var _pbTimer = 0;
+    var _pipState = null;
+    var _fxBound = false;
+    function syncPipBtn(active) {
+        if (typeof document === 'undefined')
+            return;
+        var btn = document.getElementById('lm-pip-btn');
+        if (btn)
+            btn.classList.toggle('lm-pip-on', active);
+    }
+    function stopPipStream() {
+        var cur = _pipState;
+        _pipState = null;
+        if (cur) {
+            try {
+                cur.video.pause();
+            }
+            catch (e) { }
+            try {
+                cur.video.srcObject = null;
+            }
+            catch (e) { }
+            cur.stream.getTracks().forEach(function (tr) { try {
+                tr.stop();
+            }
+            catch (e) { } });
+        }
+        syncPipBtn(false);
+    }
+    function togglePiP() {
+        if (typeof document === 'undefined')
+            return;
+        var doc = /** @type {PipDoc} */ (document);
+        if (doc.pictureInPictureElement && typeof doc.exitPictureInPicture === 'function') {
+            Promise.resolve(doc.exitPictureInPicture()).then(stopPipStream, stopPipStream);
+            return;
+        }
+        var cv = /** @type {PipCanvas | null} */ (document.getElementById('canvas'));
+        if (!pipSupported(doc, cv) || !cv || typeof cv.captureStream !== 'function') {
+            var ui = window.LM && window.LM.ui;
+            if (ui && typeof ui.toast === 'function')
+                ui.toast('warning', typeof window.lmT === 'function' ? window.lmT('modules.hudhelpers.pipNoSup') : 'PiP unsupported');
+            return;
+        }
+        stopPipStream();
+        var stream;
+        try {
+            stream = cv.captureStream(30);
+        }
+        catch (e) {
+            return;
+        }
+        var video = /** @type {PipVideo} */ (document.createElement('video'));
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = stream;
+        _pipState = { video: video, stream: stream };
+        video.addEventListener('leavepictureinpicture', stopPipStream, { once: true });
+        Promise.resolve(video.play()).then(function () {
+            if (typeof video.requestPictureInPicture === 'function')
+                return video.requestPictureInPicture();
+            return undefined;
+        }).then(function () {
+            syncPipBtn(true);
+        }, function () {
+            stopPipStream();
+        });
+    }
+    function mountPipBtn() {
+        if (typeof document === 'undefined')
+            return;
+        var mm = document.getElementById('minimap-hud');
+        var cv = document.getElementById('canvas');
+        if (!mm || !pipSupported(document, cv) || document.getElementById('lm-pip-btn'))
+            return;
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.id = 'lm-pip-btn';
+        b.textContent = '\ud83d\udcfa';
+        b.title = typeof window.lmT === 'function' ? window.lmT('modules.hudhelpers.pipToggle') : 'Picture-in-Picture';
+        b.setAttribute('aria-label', b.title);
+        b.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+        b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); togglePiP(); });
+        mm.appendChild(b);
+    }
+    function applyAura(act) {
+        if (typeof document === 'undefined')
+            return;
+        var lb = document.getElementById('leaderboard-hud');
+        if (lb && act.top1 !== null)
+            lb.classList.toggle('lm-top1-aura', act.top1);
+        if (act.pbPulse) {
+            var stats = document.getElementById('stats-hud');
+            if (lb)
+                lb.classList.add('lm-pb-aura');
+            if (stats)
+                stats.classList.add('lm-pb-aura');
+            if (_pbTimer)
+                clearTimeout(_pbTimer);
+            _pbTimer = window.setTimeout(function () {
+                _pbTimer = 0;
+                var l2 = document.getElementById('leaderboard-hud');
+                var s2 = document.getElementById('stats-hud');
+                if (l2)
+                    l2.classList.remove('lm-pb-aura');
+                if (s2)
+                    s2.classList.remove('lm-pb-aura');
+            }, 2600);
+        }
+    }
+    function bindHudEvents() {
+        var ev = window.LMEvents;
+        if (_fxBound || !ev || typeof ev.on !== 'function')
+            return false;
+        _fxBound = true;
+        ev.on('leaderboard', function (d) {
+            applyAura(auraAction('leaderboard', d && typeof d.position === 'number' ? d.position : 0));
+        });
+        ev.on('personalBest', function () { applyAura(auraAction('personalBest')); });
+        ev.on('death', function () { applyAura(auraAction('death')); });
+        ev.on('disconnect', function () { applyAura(auraAction('disconnect')); });
+        ev.on('connectionReady', mountPipBtn);
+        return true;
+    }
+    function initHudEffects() {
+        if (typeof document === 'undefined')
+            return;
+        if (!document.getElementById('lm-hh-fx-style') && document.head) {
+            var st = document.createElement('style');
+            st.id = 'lm-hh-fx-style';
+            st.textContent =
+                '#leaderboard-hud.lm-top1-aura{box-shadow:0 0 18px rgba(255,215,0,.5),inset 0 0 8px rgba(255,215,0,.18);border:1px solid rgba(255,215,0,.75);}' +
+                    '#leaderboard-hud.lm-pb-aura,#stats-hud.lm-pb-aura{box-shadow:0 0 22px rgba(1,217,204,.75);border:1px solid rgba(1,217,204,.9);transition:box-shadow .25s ease;}' +
+                    '#lm-pip-btn{position:absolute;top:4px;right:4px;z-index:3;pointer-events:auto;width:22px;height:22px;padding:0;border-radius:4px;' +
+                    'border:1px solid rgba(255,255,255,.18);background:rgba(14,17,23,.65);color:#fff;font-size:11px;line-height:1;cursor:pointer;opacity:.5;transition:opacity .15s;}' +
+                    '#lm-pip-btn:hover,#lm-pip-btn.lm-pip-on{opacity:1;}' +
+                    '#lm-pip-btn.lm-pip-on{border-color:#01d9cc;box-shadow:0 0 8px rgba(1,217,204,.6);}';
+            document.head.appendChild(st);
+        }
+        mountPipBtn();
+        if (!bindHudEvents())
+            document.addEventListener('DOMContentLoaded', function () { mountPipBtn(); bindHudEvents(); }, { once: true });
+    }
+    initHudEffects();
     window.LMHudHelpers = {
         frame: frame,
         worldActive: worldActive,
@@ -789,13 +949,16 @@
         /* the unit the relative mass and the threat arrows compare with (0 = main player) */
         refUnit: function () { return refOwner; },
         precisionZoom: precisionZoom,
+        togglePiP: togglePiP,
         /* pure parts, for the tests */
         _pure: {
             updateDirection: updateDirection,
             trackMerge: trackMerge,
             ratioText: ratioText,
             formatMass: formatMass,
-            edgePoint: edgePoint
+            edgePoint: edgePoint,
+            auraAction: auraAction,
+            pipSupported: pipSupported
         }
     };
 })();

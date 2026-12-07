@@ -224,6 +224,7 @@
             run.acc = 0;
         if (n) {
             run.idleAt = now;
+            updateSplitMeter(run, S.human(run.w).splits, now);
             var pk = S.encodeFrame(run.w, run.view);
             for (var i = 0; i < pk.length; i++) {
                 feed(pk[i], run);
@@ -233,6 +234,32 @@
         }
         if (ses === run && run.w.over && !run.done)
             finished(run);
+    }
+    /** @param {PrSession} run @param {number} splits @param {number} now */
+    function updateSplitMeter(run, splits, now) {
+        if (!run.splitMeter)
+            run.splitMeter = { prevCount: 0, lastMs: 0, intervalMs: null, windowTs: [] };
+        var m = run.splitMeter;
+        if (splits > m.prevCount) {
+            var delta = Math.min(8, splits - m.prevCount);
+            if (m.lastMs > 0)
+                m.intervalMs = Math.max(1, Math.round(now - m.lastMs));
+            m.lastMs = now;
+            for (var k = 0; k < delta; k++)
+                m.windowTs.push(now);
+            m.prevCount = splits;
+        }
+        while (m.windowTs.length && now - m.windowTs[0] > 2000)
+            m.windowTs.shift();
+    }
+    /** @param {PrSplitMeter | undefined} m @param {number} now */
+    function formatSplitCadence(m, now) {
+        if (!m || m.intervalMs == null)
+            return '';
+        while (m.windowTs.length && now - m.windowTs[0] > 2000)
+            m.windowTs.shift();
+        var sps = m.windowTs.length / 2;
+        return ' \u00b7 \u26a1 ' + T('h_splitCadence', [m.intervalMs]) + (sps > 0 ? ' (' + sps.toFixed(1) + '/s)' : '');
     }
     /** @param {boolean} off */
     function setRecording(off) {
@@ -730,7 +757,7 @@
             return;
         var w = ses.w;
         H.l1.textContent = T('ex_' + ses.cfg.exercise) + ' \u00b7 ' + (ses.done ? T('finished') + (w.result ? ' ' + w.result.score : '') : ses.paused ? T('paused') : T('running'));
-        H.l2.textContent = hudLine(w);
+        H.l2.textContent = hudLine(w) + formatSplitCadence(ses.splitMeter, performance.now());
         drawGraph(H.graph, w.samples, ses.best && ses.best.g);
     }
     /* mass over time: this run (accent) against the personal best (white, dashed) */

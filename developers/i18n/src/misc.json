@@ -2728,5 +2728,23 @@
   },
   "misc.mobile.powerOff": {
     "en": "Off"
+  },
+  "misc.mobile.shareExport": {
+    "en": "Export Code"
+  },
+  "misc.mobile.shareImport": {
+    "en": "Import Code"
+  },
+  "misc.mobile.sharePh": {
+    "en": "Paste LM1:... code"
+  },
+  "misc.mobile.shareCopied": {
+    "en": "Settings code copied"
+  },
+  "misc.mobile.shareImported": {
+    "en": "Settings imported"
+  },
+  "misc.mobile.shareInvalid": {
+    "en": "Invalid share code"
   }
 }

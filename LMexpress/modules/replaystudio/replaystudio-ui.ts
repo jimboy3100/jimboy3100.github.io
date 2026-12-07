@@ -65,6 +65,129 @@
     }
     /* W: set by build(); code that runs after it (and the window's handlers) reads it with rsNeed */
     var W: RsWin | null = null, uiTimer = 0, libCache: RsRecord[] = [], libState = 'idle';
+    var smartRamp = false, rampSavedSpeed = 1;
+    /** @type {{ rec: MediaRecorder, stream: MediaStream, timer: number, tickTimer: number, deadline: number, mime: string } | null} */
+    var clipCap: { rec: MediaRecorder, stream: MediaStream, timer: number, tickTimer: number, deadline: number, mime: string } | null = null;
+    var HIGHLIGHT_KINDS: Record<string, boolean> = { kill: true, virus: true, split: true, top1: true };
+    var CLIP_MAX_MS = 15000;
+    /** @param {RsMark[]} marks @param {number} curMs */
+    function pickNextHighlight(marks: RsMark[], curMs: number): RsMark | null {
+        if (!marks || !marks.length) return null;
+        var hl = marks.filter(function (m) { return !!HIGHLIGHT_KINDS[m.k]; });
+        var pool = hl.length ? hl : marks;
+        for (var i = 0; i < pool.length; i++) {
+            if (pool[i].t > curMs + 2200) return pool[i];
+        }
+        return pool[0];
+    }
+    /** @param {RsMark[]} marks @param {number} curMs @param {number} _baseSpeed */
+    function computeSmartSpeed(marks: RsMark[], curMs: number, _baseSpeed: number): number {
+        var fast = SPEEDS.indexOf(4) !== -1 ? 4 : SPEEDS[SPEEDS.length - 1];
+        if (!marks || !marks.length) return fast;
+        for (var i = 0; i < marks.length; i++) {
+            var m = marks[i];
+            if (!HIGHLIGHT_KINDS[m.k]) continue;
+            if (curMs >= m.t - 2500 && curMs <= m.t + 3500) return 1;
+        }
+        return fast;
+    }
+    function pickVideoMime(): string {
+        if (typeof MediaRecorder !== 'function') return '';
+        var types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+        if (typeof MediaRecorder.isTypeSupported !== 'function') return 'video/webm';
+        for (var i = 0; i < types.length; i++) {
+            try { if (MediaRecorder.isTypeSupported(types[i])) return types[i]; } catch (e) { }
+        }
+        return '';
+    }
+    function stopVideoClip(discard?: boolean) {
+        var cap = clipCap;
+        if (!cap) return;
+        clipCap = null;
+        if (cap.timer) clearTimeout(cap.timer);
+        if (cap.tickTimer) clearInterval(cap.tickTimer);
+        if (discard) {
+            try { cap.rec.ondataavailable = null; cap.rec.onstop = null; } catch (e) { }
+        }
+        try { if (cap.rec.state !== 'inactive') cap.rec.stop(); } catch (e) { }
+        if (discard) {
+            cap.stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (e) { } });
+        }
+        if (W && W.recClipB) ui();
+    }
+    function toggleVideoClip() {
+        if (clipCap) { stopVideoClip(false); return; }
+        var cv = /** @type {(HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }) | null} */ ((document.getElementById('canvas')) as (HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }) | null);
+        if (!cv || typeof cv.captureStream !== 'function' || typeof MediaRecorder !== 'function') {
+            toast('warning', T('recNoSup'));
+            return;
+        }
+        var mime = pickVideoMime();
+        if (!mime) { toast('warning', T('recNoSup')); return; }
+        var stream: MediaStream;
+        try { stream = cv.captureStream(30); } catch (e) { toast('warning', T('recNoSup')); return; }
+        var rec: MediaRecorder;
+        try { rec = new MediaRecorder(stream, { mimeType: mime }); } catch (e) {
+            stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
+            toast('warning', T('recNoSup'));
+            return;
+        }
+        var chunks: BlobPart[] = [];
+        rec.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+        rec.onstop = function () {
+            stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
+            if (!chunks.length) return;
+            var ext = mime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
+            var blob = new Blob(chunks, { type: mime }), url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.download = 'LegendMod-clip-' + Date.now() + '.' + ext; // i18n-ok: filename
+            a.href = url;
+            a.style.display = 'none';
+            try { document.body.appendChild(a); a.click(); } finally {
+                a.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+            }
+            toast('success', T('recSaved'));
+        };
+        clipCap = {
+            rec: rec,
+            stream: stream,
+            mime: mime,
+            deadline: Date.now() + CLIP_MAX_MS,
+            timer: window.setTimeout(function () { stopVideoClip(false); }, CLIP_MAX_MS),
+            tickTimer: window.setInterval(function () { if (W && W.recClipB && clipCap) paint(); }, 500)
+        };
+        try { rec.start(250); } catch (e) {
+            stopVideoClip(true);
+            toast('warning', T('recNoSup'));
+            return;
+        }
+        ui();
+    }
+    function jumpNextHighlight() {
+        if (!C.REC || !C.REC.marks.length) return;
+        var revJob = P.ff && P.ff.rev, cur = tAt(revJob ? rsNeed(P.ff).target : P.pos);
+        var m = pickNextHighlight(C.REC.marks, cur);
+        if (m) seekTime(Math.max(0, m.t - 2000));
+    }
+    function toggleSmartRamp() {
+        smartRamp = !smartRamp;
+        if (smartRamp) {
+            rampSavedSpeed = P.speed;
+            tickSmartRamp();
+        } else {
+            if (P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed);
+        }
+        ui();
+    }
+    function tickSmartRamp() {
+        if (!smartRamp || !C.REC) return;
+        var playing = P.playing || !!(P.ff && P.ff.resume);
+        if (!playing || P.dir <= 0) return;
+        var cur = tAt(shownPos());
+        var target = computeSmartSpeed(C.REC.marks, cur, rampSavedSpeed);
+        if (P.speed !== target) setSpeed(target);
+    }
     var delArm: { id: string, button: HTMLButtonElement, timer: number } | null = null;
     function clearDeleteArm() {
         var arm = delArm;
@@ -263,15 +386,24 @@
         r2.appendChild(W.playB);
         r2.appendChild(btn('|\u25b6', K('stepF'), function () { stepPacket(1); }));
         r2.appendChild(btn('+5', K('fwd5'), function () { seekTime(tAt(shownPos()) + 5000); }));
+        W.nextHlB = btn('\u23ed \u2605', K('nextHl'), jumpNextHighlight);
+        r2.appendChild(W.nextHlB);
         W.spd = el('select', 'margin-right:3px;');
         L(function () { rsNeed(W).spd.title = T('speed'); });
         SPEEDS.forEach(function (v) { var o = el('option', '', v + 'x'); o.value = String(v); rsNeed(W).spd.appendChild(o); });
-        W.spd.addEventListener('change', function () { setSpeed(+rsNeed(W).spd.value); });
+        W.spd.addEventListener('change', function () {
+            setSpeed(+rsNeed(W).spd.value);
+            if (smartRamp) rampSavedSpeed = P.speed;
+        });
         r2.appendChild(W.spd);
+        W.rampB = btn('\u26a1', K('smartRamp'), toggleSmartRamp);
+        r2.appendChild(W.rampB);
         r2.appendChild(btn(function () { return '[ ' + T('inPt'); }, K('inTitle'), function () { P.inMs = tAt(P.pos); if (P.outMs != null && P.outMs <= P.inMs) P.outMs = null; ui(); }));
         r2.appendChild(btn(function () { return T('outPt') + ' ]'; }, K('outTitle'), function () { P.outMs = tAt(P.pos); if (P.inMs != null && P.inMs >= P.outMs) P.inMs = null; ui(); }));
         r2.appendChild(btn('\u2715[]', '', function () { P.inMs = P.outMs = null; ui(); }));
         r2.appendChild(btn(K('clipX'), '', function () { var c = makeClip(); if (c) download(lmFileParts(c.packets, c.spec, c.side), c.name); }));
+        W.recClipB = btn('\ud83c\udfac', K('recClip'), toggleVideoClip);
+        r2.appendChild(W.recClipB);
         r2.appendChild(btn(K('clipL'), '', function () {
             var c = makeClip();
             if (!c) return;
@@ -427,6 +559,8 @@
         deactivateView();
         libraryGeneration++;
         clearDeleteArm();
+        if (typeof stopVideoClip === 'function') stopVideoClip(true);
+        if (typeof smartRamp !== 'undefined' && smartRamp) { smartRamp = false; if (typeof P !== 'undefined' && P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed); }
         if (W) W.style.display = 'none';
         if (uiTimer) { clearInterval(uiTimer); uiTimer = 0; }
     }
@@ -488,6 +622,17 @@
         if (C.REC) W.sel.value = C.REC.key;
         var lb = document.getElementById('lm-replay-bar');
         W.style.bottom = lb && lb.style.display !== 'none' && W.offsetHeight < innerHeight - 80 ? (parseInt(lb.style.bottom, 10) || 14) + 16 + 'px' : '';
+        W.rampB.classList.toggle('on', smartRamp);
+        if (clipCap) {
+            var secLeft = Math.max(0, Math.ceil((clipCap.deadline - Date.now()) / 1000));
+            W.recClipB.textContent = '\u23fa ' + secLeft + 's'; // i18n-ok: recording timer badge
+            W.recClipB.title = T('recStop');
+            W.recClipB.classList.add('on');
+        } else {
+            W.recClipB.textContent = '\ud83c\udfac';
+            W.recClipB.title = T('recClip');
+            W.recClipB.classList.remove('on');
+        }
         if (!C.REC) {
             W.info.textContent = T(liveUnrecorded() ? 'notRecorded' : 'noRecYet');
             W.time.textContent = '';
@@ -497,13 +642,16 @@
             W.headEl.style.left = '0';
             W.playB.disabled = true;
             W.revB.disabled = true;
+            W.nextHlB.disabled = true;
             W.backB.style.display = inReplay() ? '' : 'none';
             protoUi();
             return;
         }
         refreshRec();
+        tickSmartRamp();
         W.playB.disabled = false;
         W.revB.disabled = false;
+        W.nextHlB.disabled = !C.REC.marks.length;
         var spec = C.REC.spec, d = Number(spec[0]) > 0 ? new Date(Number(spec[0])) : null;
         /* game info of the recording: region and mode as the old replay window showed them, then the nick */
         /** @param {unknown} v */

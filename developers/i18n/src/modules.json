@@ -5201,6 +5201,24 @@
     "ja": "ゲームに戻る",
     "it": "Torna al gioco"
   },
+  "modules.replaystudio.nextHl": {
+    "en": "Next highlight"
+  },
+  "modules.replaystudio.smartRamp": {
+    "en": "Smart speed-ramp (4x / 1x)"
+  },
+  "modules.replaystudio.recClip": {
+    "en": "Record 15s video clip"
+  },
+  "modules.replaystudio.recStop": {
+    "en": "Stop recording"
+  },
+  "modules.replaystudio.recNoSup": {
+    "en": "Video capture is not supported in this browser"
+  },
+  "modules.replaystudio.recSaved": {
+    "en": "Video clip saved"
+  },
   "modules.replaystudio.cursor": {
     "en": "Cursor",
     "el": "Κέρσορας",
@@ -7594,6 +7612,9 @@
     "id": "Gabung sekarang!",
     "ja": "今すぐ合体！",
     "it": "Merge ora!"
+  },
+  "modules.practice.h_splitCadence": {
+    "en": "Split {0} ms"
   },
   "modules.practice.pbShort": {
     "en": "PB {0}",
@@ -11359,5 +11380,11 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "modules.hudhelpers.pipToggle": {
+    "en": "Picture-in-Picture"
+  },
+  "modules.hudhelpers.pipNoSup": {
+    "en": "Picture-in-Picture is not supported in this browser"
   }
 }

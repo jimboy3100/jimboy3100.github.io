@@ -65,7 +65,8 @@
     type PrSim = { TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number, assisted?: boolean): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null };
     type PrPrev = { ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string };
     type PrSocket = { readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void };
-    type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, assisted?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null, assisted?: boolean } };
+    type PrSplitMeter = { prevCount: number, lastMs: number, intervalMs: number | null, windowTs: number[] };
+    type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, splitMeter?: PrSplitMeter, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, assisted?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null, assisted?: boolean } };
     type PrHud = HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement };
     type PrWin = HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement };
     type PrLabel = string | (() => string);
@@ -223,10 +224,31 @@
         if (run.acc > 200) run.acc = 0;
         if (n) {
             run.idleAt = now;
+            updateSplitMeter(run, S.human(run.w).splits, now);
             var pk = S.encodeFrame(run.w, run.view);
             for (var i = 0; i < pk.length; i++) { feed(pk[i], run); if (ses !== run) return; }
         }
         if (ses === run && run.w.over && !run.done) finished(run);
+    }
+    /** @param {PrSession} run @param {number} splits @param {number} now */
+    function updateSplitMeter(run: PrSession, splits: number, now: number) {
+        if (!run.splitMeter) run.splitMeter = { prevCount: 0, lastMs: 0, intervalMs: null, windowTs: [] };
+        var m = run.splitMeter;
+        if (splits > m.prevCount) {
+            var delta = Math.min(8, splits - m.prevCount);
+            if (m.lastMs > 0) m.intervalMs = Math.max(1, Math.round(now - m.lastMs));
+            m.lastMs = now;
+            for (var k = 0; k < delta; k++) m.windowTs.push(now);
+            m.prevCount = splits;
+        }
+        while (m.windowTs.length && now - m.windowTs[0] > 2000) m.windowTs.shift();
+    }
+    /** @param {PrSplitMeter | undefined} m @param {number} now */
+    function formatSplitCadence(m: PrSplitMeter | undefined, now: number): string {
+        if (!m || m.intervalMs == null) return '';
+        while (m.windowTs.length && now - m.windowTs[0] > 2000) m.windowTs.shift();
+        var sps = m.windowTs.length / 2;
+        return ' \u00b7 \u26a1 ' + T('h_splitCadence', [m.intervalMs]) + (sps > 0 ? ' (' + sps.toFixed(1) + '/s)' : '');
     }
     /** @param {boolean} off */
     function setRecording(off: boolean) {
@@ -613,7 +635,7 @@
         if (!ses || !H || document.hidden) return;
         var w = ses.w;
         H.l1.textContent = T('ex_' + ses.cfg.exercise) + ' \u00b7 ' + (ses.done ? T('finished') + (w.result ? ' ' + w.result.score : '') : ses.paused ? T('paused') : T('running'));
-        H.l2.textContent = hudLine(w);
+        H.l2.textContent = hudLine(w) + formatSplitCadence(ses.splitMeter, performance.now());
         drawGraph(H.graph, w.samples, ses.best && ses.best.g);
     }
     /* mass over time: this run (accent) against the personal best (white, dashed) */

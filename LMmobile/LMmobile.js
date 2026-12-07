@@ -739,6 +739,11 @@
                 '<button type="button" id="lm-preset-cmp">' + spLbl('misc.mobile.presetCompact') + '</button>' +
                 '<button type="button" id="lm-preset-pro">' + spLbl('misc.mobile.presetPro') + '</button>' +
                 '</div>' +
+                '<div class="lm-presets">' +
+                '<button type="button" id="lm-share-exp">' + spLbl('misc.mobile.shareExport') + '</button>' +
+                '<button type="button" id="lm-share-imp">' + spLbl('misc.mobile.shareImport') + '</button>' +
+                '</div>' +
+                '<input type="text" id="lm-share-box" style="display:none;width:100%;margin-top:4px;font-size:11px;padding:3px 6px;box-sizing:border-box;" placeholder="' + escH(T('misc.mobile.sharePh')) + '" aria-label="' + escH(T('misc.mobile.sharePh')) + '">' +
                 '<button type="button" id="lm-ed-open">' + spLbl('misc.mobile.editControls') + '</button>';
         }
         function mountSettingsPanel() {
@@ -946,6 +951,139 @@
         mmNeed(sp.querySelector('#lm-preset-std')).addEventListener('click', function () { applyMobilePreset('std'); });
         mmNeed(sp.querySelector('#lm-preset-cmp')).addEventListener('click', function () { applyMobilePreset('cmp'); });
         mmNeed(sp.querySelector('#lm-preset-pro')).addEventListener('click', function () { applyMobilePreset('pro'); });
+        function shareToast(kind, key) {
+            var u = window.LM && window.LM.ui;
+            var msg = T(key);
+            if (u && typeof u.toast === 'function')
+                u.toast(kind, msg);
+            else if (window.toastr && typeof window.toastr[kind] === 'function')
+                window.toastr[kind](msg);
+        }
+        function stripProtoKeys(obj, depth) {
+            if (depth > 8 || !obj || typeof obj !== 'object' || Array.isArray(obj))
+                return null;
+            var out = {};
+            var src = obj;
+            var keys = Object.keys(src);
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i];
+                if (k === '__proto__' || k === 'constructor' || k === 'prototype')
+                    continue;
+                var v = src[k];
+                if (v && typeof v === 'object' && !Array.isArray(v)) {
+                    var sub = stripProtoKeys(v, depth + 1);
+                    if (sub)
+                        out[k] = sub;
+                }
+                else {
+                    out[k] = v;
+                }
+            }
+            return out;
+        }
+        function encodeShareCode(pObj, lObj) {
+            var raw = JSON.stringify({ v: 1, p: pObj, l: lObj || null });
+            var bytes = encodeURIComponent(raw).replace(/%([0-9A-F]{2})/g, function (_m, hex) {
+                return String.fromCharCode(parseInt(hex, 16));
+            });
+            return 'LM1:' + btoa(bytes);
+        }
+        function decodeShareCode(raw) {
+            if (typeof raw !== 'string')
+                return null;
+            var trimmed = raw.trim();
+            if (trimmed.indexOf('LM1:') !== 0 || trimmed.length > 32768)
+                return null;
+            try {
+                var bin = atob(trimmed.slice(4));
+                var esc = '';
+                for (var i = 0; i < bin.length; i++) {
+                    var hx = bin.charCodeAt(i).toString(16);
+                    esc += '%' + (hx.length < 2 ? '0' + hx : hx);
+                }
+                var parsed = JSON.parse(decodeURIComponent(esc));
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.v !== 1)
+                    return null;
+                var cleanP = stripProtoKeys(parsed.p, 0);
+                if (!cleanP)
+                    return null;
+                var cleanL = parsed.l != null ? stripProtoKeys(parsed.l, 0) : null;
+                if (parsed.l != null && !cleanL)
+                    return null;
+                return { p: cleanP, l: cleanL };
+            }
+            catch (e) {
+                return null;
+            }
+        }
+        var shareBox = mmNeed(mmAsType(sp.querySelector('#lm-share-box'), window.HTMLInputElement));
+        shareBox.addEventListener('keydown', function (e) {
+            e.stopPropagation();
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                importFromBox();
+            }
+        });
+        shareBox.addEventListener('keyup', function (e) { e.stopPropagation(); });
+        function readSavedLayout() {
+            try {
+                if (window.LMMobileEditor && typeof window.LMMobileEditor.store === 'function')
+                    return window.LMMobileEditor.store();
+                var rawL = localStorage.getItem('lm-mobile-layouts');
+                return rawL ? JSON.parse(rawL) : null;
+            }
+            catch (e) {
+                return null;
+            }
+        }
+        function importFromBox() {
+            if (shareBox.style.display === 'none' || !shareBox.value.trim()) {
+                shareBox.style.display = 'block';
+                shareBox.focus();
+                positionSettingsPanel();
+                return;
+            }
+            var dec = decodeShareCode(shareBox.value);
+            if (!dec) {
+                shareToast('warning', 'misc.mobile.shareInvalid');
+                return;
+            }
+            try {
+                localStorage.setItem(PREF_KEY, JSON.stringify(dec.p));
+            }
+            catch (e) { }
+            if (dec.l) {
+                try {
+                    localStorage.setItem('lm-mobile-layouts', JSON.stringify(dec.l));
+                }
+                catch (e) { }
+                if (window.LMMobileEditor && typeof window.LMMobileEditor.reload === 'function')
+                    window.LMMobileEditor.reload();
+            }
+            reloadPrefs();
+            savePrefs();
+            shareBox.value = '';
+            shareBox.style.display = 'none';
+            positionSettingsPanel();
+            shareToast('success', 'misc.mobile.shareImported');
+        }
+        mmNeed(sp.querySelector('#lm-share-exp')).addEventListener('click', function () {
+            var code = encodeShareCode(prefs, readSavedLayout());
+            shareBox.style.display = 'block';
+            shareBox.value = code;
+            shareBox.focus();
+            shareBox.select();
+            positionSettingsPanel();
+            var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
+            if (typeof copy === 'function') {
+                copy(code, function (ok) { if (ok)
+                    shareToast('success', 'misc.mobile.shareCopied'); });
+            }
+            else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(code).then(function () { shareToast('success', 'misc.mobile.shareCopied'); }, function () { });
+            }
+        });
+        mmNeed(sp.querySelector('#lm-share-imp')).addEventListener('click', importFromBox);
         var psSel = mmNeed(mmAsType(sp.querySelector('#lm-ps'), window.HTMLSelectElement));
         psSel.addEventListener('change', function () {
             prefs.powerSaver = this.value;
