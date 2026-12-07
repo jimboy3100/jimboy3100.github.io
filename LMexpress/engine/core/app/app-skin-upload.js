@@ -873,6 +873,32 @@
                 }
             });
         },
+        /* The minimap at its 33 ms cadence, drawn by the game frame (render()'s after-frame region,
+         * render-2d-overlays.js; 115 G07): a draw from its own timer landed at any point of the
+         * display frame and could push a frame near its budget past the refresh. ts: the frame time
+         * (performance.now() without one); 2 ms of slack for the frame times, so a 60 Hz display draws
+         * it on every second frame. A clock that went back more than 100 ms starts again. The init()
+         * timer keeps the hidden tab and minimap off cases and draws only when no frame has drawn it
+         * for 100 ms (render loop held, FPS limit below 10, a failing frame). A draw that throws is
+         * logged once until one works again. */
+        _lmMmFrame(ts) {
+            if (document.hidden || !defaultmapsettings.showMiniMap)
+                return;
+            var now = ts > 0 ? ts : performance.now(), d = now - (this._lmMmDrawAt || 0);
+            if (this._lmMmDrawAt != null && d < 31 && d > -100)
+                return;
+            this._lmMmDrawAt = now;
+            try {
+                this.drawMiniMap();
+                this._lmMmDrawErr = false;
+            }
+            catch (eMm) {
+                if (!this._lmMmDrawErr) {
+                    this._lmMmDrawErr = true;
+                    console.warn('[LM APP] Minimap draw failed:', eMm);
+                }
+            }
+        },
         /* ─── §4.22 Init ─── */
         init() {
             if (this._lmAppInitState === 'starting' || this._lmAppInitState === 'complete')
@@ -954,6 +980,11 @@
                                 }
                                 return;
                             }
+                            /* the game frame draws it (_lmMmFrame); here only when no frame has for 100 ms */
+                            var _lmMmD = performance.now() - (app._lmMmDrawAt || 0);
+                            if (app._lmMmDrawAt != null && _lmMmD < 100 && _lmMmD > -100)
+                                return;
+                            app._lmMmDrawAt = performance.now();
                             app.drawMiniMap();
                         }, 33));
                         acquired.push(setInterval(function () {
