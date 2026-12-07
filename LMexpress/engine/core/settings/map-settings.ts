@@ -389,7 +389,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     gamepadInvertZoom: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', consumers: ['gamepad', 'gamepad-ui'] },
     gamepadVibrate: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', consumers: ['gamepad', 'gamepad-ui'] },
     showMiniMap: { owner: 'minimap', consumers: ['app-visibility', 'app-menu', 'app-menu-build', 'app-skin-upload', 'hotkeysCommand'] },
-    showMiniMapGrid: { owner: 'minimap', consumers: ['app-menu', 'render-2d-borders-food'] },
+    showMiniMapGrid: { owner: 'minimap', consumers: ['app-menu', 'app-minimap', 'render-2d-borders-food'] },
     showMiniMapGuides: { owner: 'minimap', consumers: ['app-visibility', 'app-menu-build', 'app-minimap', 'hotkeysCommand'] },
     showExtraMiniMapGuides: { owner: 'minimap', consumers: ['app-menu-build', 'app-minimap', 'auto-join'] },
     showMiniMapGhostCells: { owner: 'minimap', consumers: ['app-menu-build', 'app-minimap', 'auto-join'] },
