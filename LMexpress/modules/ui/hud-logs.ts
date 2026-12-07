@@ -101,7 +101,6 @@
     var _fakeLoaded = false;
     var _fakeDb: IDBDatabase | null = null;
     var _fakeDbOpening = false;
-    var _lastFakeToastAt = 0;
     var _fakeModalRefresh: (() => void) | null = null;
 
     function fkT(key: string, vars?: Record<string, string>): string {
@@ -299,16 +298,7 @@
         if (!entries || !entries.length) return [];
         openFakeDb();
         var serverKey = normalizeServerKey(wsUrl || (window.legendmod && window.legendmod.ws));
-        var changes = recordFakeEntries(entries, serverKey);
-        if (changes.length > 0 && changes.length <= 3 && window.toastr) {
-            var now = Date.now();
-            if (now - _lastFakeToastAt >= 5000) {
-                _lastFakeToastAt = now;
-                var c = changes[0];
-                window.toastr.info(fkT('lmx.fake.toast', { prev: c.prevNick, next: c.nextNick }) + ' (#' + c.wireId + ')');
-            }
-        }
-        return changes;
+        return recordFakeEntries(entries, serverKey);
     }
 
     function getFakeHistory(serverKey?: string): LmUiFakeEntry[] {

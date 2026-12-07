@@ -95,7 +95,6 @@
     var _fakeLoaded = false;
     var _fakeDb = null;
     var _fakeDbOpening = false;
-    var _lastFakeToastAt = 0;
     var _fakeModalRefresh = null;
     function fkT(key, vars) {
         var out = typeof window._lmxT === 'function' ? window._lmxT(key) : key;
@@ -311,16 +310,7 @@
             return [];
         openFakeDb();
         var serverKey = normalizeServerKey(wsUrl || (window.legendmod && window.legendmod.ws));
-        var changes = recordFakeEntries(entries, serverKey);
-        if (changes.length > 0 && changes.length <= 3 && window.toastr) {
-            var now = Date.now();
-            if (now - _lastFakeToastAt >= 5000) {
-                _lastFakeToastAt = now;
-                var c = changes[0];
-                window.toastr.info(fkT('lmx.fake.toast', { prev: c.prevNick, next: c.nextNick }) + ' (#' + c.wireId + ')');
-            }
-        }
-        return changes;
+        return recordFakeEntries(entries, serverKey);
     }
     function getFakeHistory(serverKey) {
         loadFakeLocal();
