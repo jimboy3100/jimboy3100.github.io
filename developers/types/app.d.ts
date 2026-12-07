@@ -239,6 +239,10 @@ interface LmApplication {
     /* Pause (R): no argument toggles (the R key, the phone button), a boolean sets it; returns whether
      * the state changed (a change sends the pauseChange hook) */
     setPause(on?: boolean): boolean;
+    /* app-spectator-controls.js: #pause-hud shows Pause, or No focus while the window lost the focus
+     * during play (_lmWindowBlur, set by its blur and focus listeners) */
+    _lmSyncPauseHud(): void;
+    _lmWindowBlur?: boolean;
     setAutoPlay(): void;
     quickResp(): void;
     multiboxswap(): void;

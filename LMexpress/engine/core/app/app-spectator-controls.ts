@@ -68,40 +68,41 @@
             if (next) {
                 ogario.resetTargetPosition();
             }
-            _lmSyncPauseHud();
+            this._lmSyncPauseHud();
             var H = window._lmHooks;
             if (H && H.has('pauseChange')) H.emit('pauseChange', { on: next });
             return true;
         },
+        /* #pause-hud: "Pause" while paused, "No focus" while the window lost the focus during play
+         * (_lmWindowBlur, the blur and focus listeners below), else hidden; Auto Play keeps its own text */
+        _lmSyncPauseHud() {
+            var el = typeof $ === 'function' ? $('#pause-hud') : null;
+            if (!el || !el.length) return;
+            if (this.pause) {
+                if (!window.autoPlay && typeof lmT === 'function') el.text(lmT('settings.pause'));
+                el.show();
+                return;
+            }
+            if (window.autoPlay) return;
+            var lm = window.legendmod;
+            var playing = !!(lm && (lm.play || lm.multiBoxPlayerExists));
+            if (this._lmWindowBlur && playing) {
+                el.text(typeof lmT === 'function' ? lmT('settings.noFocus') : 'NO' + ' FOCUS');
+                el.show();
+            } else {
+                if (typeof lmT === 'function') el.text(lmT('settings.pause'));
+                el.hide();
+            }
+        },
     });
-    var _lmWindowBlur = false;
-    function _lmSyncPauseHud() {
-        var el = typeof $ === 'function' ? $('#pause-hud') : null;
-        if (!el || !el.length) return;
-        if (application.pause) {
-            if (!window.autoPlay && typeof lmT === 'function') el.text(lmT('settings.pause'));
-            el.show();
-            return;
-        }
-        if (window.autoPlay) return;
-        var lm = window.legendmod;
-        var playing = !!(lm && (lm.play || lm.multiBoxPlayerExists));
-        if (_lmWindowBlur && playing) {
-            el.text(typeof lmT === 'function' ? lmT('settings.noFocus') : 'NO' + ' FOCUS');
-            el.show();
-        } else {
-            if (typeof lmT === 'function') el.text(lmT('settings.pause'));
-            el.hide();
-        }
-    }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('blur', function () {
-            _lmWindowBlur = true;
-            _lmSyncPauseHud();
+            application._lmWindowBlur = true;
+            application._lmSyncPauseHud();
         });
         window.addEventListener('focus', function () {
-            _lmWindowBlur = false;
-            _lmSyncPauseHud();
+            application._lmWindowBlur = false;
+            application._lmSyncPauseHud();
         });
     }
     window._lmCore_app_spectator_controls = true;

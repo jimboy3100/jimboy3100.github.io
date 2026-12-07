@@ -1661,6 +1661,10 @@ const p1Lobby = (c) => {
     const fe = block(v4, '\n        _lmFocusInputEnd(');
     if (fe)
         ms.push(fe);
+    /* setPause's #pause-hud update (a file without it runs the same checks without it) */
+    const ph = block(v4, '\n        _lmSyncPauseHud(');
+    if (ph)
+        ms.push(ph);
     if (ca < 0 || cb < 0 || !au || ms.some((m) => !m))
         check('held input code found (lmActiveUnit, window.core.act, feeds, macros, Pause, dance)', false);
     else {
