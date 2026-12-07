@@ -3,8 +3,8 @@
  * skins, draw / paint on ogarbasicassembly.prototype), the window aliases of the cell files and
  * window.legendmod1 / window.lmCellIdx. Extracted from LMexpress/engine/ogario.v4.js (L39921-L43566).
  * Split unchanged by owner (#80 B2, A7) into files loaded just before this one, in this order:
- * cell-index.js (the indexed lists quickSwapDelete, indexedPush, lmIdx*), cell-pool.js (ogarCellPool,
- * getPooledCell), cell-entity.js (the constructor ogarbasicassembly, reset, _lmRenew), cell-jelly.js
+ * cell-index.js (the indexed lists quickSwapDelete, indexedPush, lmIdx*), cell-pool.js (the pellet
+ * pools lmPelletPut / lmPelletTake), cell-entity.js (the constructor ogarbasicassembly, reset, _lmRenew), cell-jelly.js
  * (jelly physics), cell-motion.js (update, removeCell, moveCell) and cell-labels.js
  * (irenderfromagario, the nick / mass / chat labels). Their window aliases stay below.
  */
@@ -302,8 +302,6 @@ window.lmIdxOf = lmIdxOf;
 window.lmIdxRemove = lmIdxRemove;
 window.lmIdxFilter = lmIdxFilter;
 window.lmIdxClear = lmIdxClear;
-window.ogarCellPool = ogarCellPool;
-window.getPooledCell = getPooledCell;
 window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
 
 (function () {
