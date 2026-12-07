@@ -1375,7 +1375,7 @@ interface LmVideoLayerState {
     valid: boolean; pending: LmSkinJob | null; retryAt: number;
     failSrc: string; failCover: boolean;
     src: string; w: number; h: number; cover: boolean;
-    clock: unknown; frameKind: string; stamp: number; uploadedAt: number;
+    clock: unknown; clockEpoch: number; frameKind: string; stamp: number; uploadedAt: number;
     /* the net playback count when the layer's picture was taken (_lmPixiVideoQuality; null: unknown),
      * and the one read at the first demand of frame qFrame */
     quality?: number | null; qFrame?: number; qSeen?: number | null;

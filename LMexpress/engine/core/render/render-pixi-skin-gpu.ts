@@ -615,7 +615,7 @@
                     valid: false, pending: null, retryAt: 0,
                     failSrc: '', failCover: false,
                     src: '', w: 0, h: 0, cover: false,
-                    clock: null, frameKind: '', stamp: -1, uploadedAt: 0,
+                    clock: null, clockEpoch: 0, frameKind: '', stamp: -1, uploadedAt: 0,
                     quality: null, qFrame: -1, qSeen: null
                 };
                 M.set(v, e);
@@ -629,7 +629,9 @@
                 ? _lmVideoSkins.frameClock(url, v) : null;
             var kind = clock && clock.presented ? 'decoded' : 'time';
             var stamp = clock && clock.presented ? clock.serial : v.currentTime;
-            if (compatible && e.clock === clock && e.frameKind === kind && e.stamp === stamp) {
+            /* the clock's seek epoch (seeking / emptied raise it): a layer of an older epoch is not served */
+            var epoch = clock ? clock.epoch || 0 : 0;
+            if (compatible && e.clock === clock && e.clockEpoch === epoch && e.frameKind === kind && e.stamp === stamp) {
                 /* (#74 freshness) the same serial, but the net playback count changed (or fell) since
                  * the upload: the picture moved on, refresh it. Read once per element and frame; an
                  * unknown count on either side keeps the layer */
@@ -642,7 +644,7 @@
             }
 
             var at = lmClockMs();
-            var usable = compatible && at - e.uploadedAt <= 250;
+            var usable = compatible && e.clock === clock && e.clockEpoch === epoch && at - e.uploadedAt <= 250;
             if (e.failSrc === src && e.failCover === cover && at < e.retryAt) return usable ? e.layer : -1;
 
             var j = e.pending;
@@ -682,12 +684,13 @@
                 ? _lmVideoSkins.frameClock(url, v) : null;
             var kind = clock && clock.presented ? 'decoded' : 'time';
             var stamp = clock && clock.presented ? clock.serial : v.currentTime;
+            var epoch = clock ? clock.epoch || 0 : 0;
             var owns = e.valid && this._lmSkinLayerOwned(e.layer, v, url);
             var compatible = owns && e.src === j.src && e.w === j.w && e.h === j.h && e.cover === j.cover;
             /* the net playback count right before the picture is taken (_lmPixiVideoSized draws the
              * frame that _lmSkinGpuPut uploads); kept only once the upload succeeded */
             var quality = this._lmPixiVideoQuality(v);
-            if (compatible && e.clock === clock && e.frameKind === kind && e.stamp === stamp &&
+            if (compatible && e.clock === clock && e.clockEpoch === epoch && e.frameKind === kind && e.stamp === stamp &&
                 (quality == null || e.quality == null || quality === e.quality)) return;
             var layer = owns ? e.layer : -1, writing = false;
             try {
@@ -715,8 +718,10 @@
                 this._lmSkinLayerUsed(layer);
                 e.layer = layer; e.valid = true;
                 e.src = j.src || ''; e.w = j.w || 0; e.h = j.h || 0; e.cover = !!j.cover;
-                e.clock = clock; e.frameKind = kind; e.stamp = stamp;
+                e.clock = clock; e.clockEpoch = epoch; e.frameKind = kind; e.stamp = stamp;
                 e.quality = quality;
+                /* a count read earlier this frame is stale once this picture is taken */
+                if (e.qFrame === (this._glSkinFrame || 0) && e.qSeen !== quality) { e.qFrame = -1; e.qSeen = null; }
                 e.uploadedAt = lmClockMs();
                 e.retryAt = 0;
             } catch (err) {
