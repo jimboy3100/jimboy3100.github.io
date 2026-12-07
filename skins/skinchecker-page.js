@@ -18,7 +18,7 @@
     var LOAD_TIMEOUT = 15000;
     var MAX_HISTORY = 30;
     var MAX_COPY_CHARS = 8 * 1024 * 1024;
-    var ZOOM_MIN = 0.2, ZOOM_MAX = 8;
+    var ZOOM_MIN = 0.02, ZOOM_MAX = 8;
     var PREVIEW = [{ size: 60, r: 24 }, { size: 160, r: 44 }, { size: 500, r: 68 }];
     /* ═══ Pure helpers ═══ */
     function clamp(raw, a, b, d) { var v = Number(raw); if (!isFinite(v))
@@ -35,13 +35,17 @@
     }
     function cleanState(raw) {
         var s = record(raw);
-        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20) };
+        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), hue: clamp(s.hue, -180, 180, 0), grayscale: clamp(s.grayscale, 0, 100, 0), sepia: clamp(s.sepia, 0, 100, 0), invert: clamp(s.invert, 0, 100, 0), vignette: clamp(s.vignette, 0, 100, 0), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20) };
     }
     function transform(state, iw, ih, out) {
         var s = cleanState(state);
         var side = Math.max(1, Math.min(iw || 1, ih || 1));
         return { tx: out / 2 + s.x * out, ty: out / 2 + s.y * out, rad: s.rot * Math.PI / 180, scale: s.zoom * out / side };
     }
+    function wholeImageZoom(iw, ih) {
+        return Math.min(iw, ih) / Math.max(1, Math.hypot(iw, ih));
+    }
+    function validResolution(raw) { var n = Number(raw); return [128, 256, 512, 1024, 2048].includes(n) ? n : EXPORT_SIZE; }
     function previewCells(rawMass, rawSplit) {
         var chosen = clamp(rawMass, 0, 100000, 0), split = Number(rawSplit);
         if (split !== 2 && split !== 4 && split !== 8 && split !== 16)
@@ -179,6 +183,7 @@
     var saving = false;
     var tainted = false, state = cleanState();
     var outCache = null;
+    var editorEffects = null;
     var cropDirty = true;
     var lastMotionTime = -1;
     var frameOwner = null;
@@ -224,6 +229,15 @@
     var previewOpacity = requiredElement('preview-opacity', HTMLInputElement);
     var beforeToggle = requiredElement('editor-before', HTMLInputElement);
     var beforeState = null;
+    var hueIn = requiredElement('hue-range', HTMLInputElement), grayIn = requiredElement('gray-range', HTMLInputElement), sepiaIn = requiredElement('sepia-range', HTMLInputElement), invertIn = requiredElement('invert-range', HTMLInputElement), vignetteIn = requiredElement('vignette-range', HTMLInputElement);
+    var presetIn = requiredElement('filter-preset', HTMLSelectElement), filterReset = requiredElement('filter-reset', HTMLButtonElement);
+    var safeArea = requiredElement('editor-safe-area', HTMLInputElement), fitWhole = requiredElement('fit-whole', HTMLButtonElement);
+    var qualityIn = requiredElement('webp-quality', HTMLInputElement), targetIn = requiredElement('webp-target', HTMLInputElement), webpOptions = requiredElement('webp-options', HTMLElement);
+    var estimateBtn = requiredElement('estimate-btn', HTMLButtonElement), estimateOut = requiredElement('export-estimate', HTMLOutputElement), previewDownload = requiredElement('preview-download', HTMLButtonElement);
+    var projectExport = requiredElement('project-export', HTMLButtonElement), projectImport = requiredElement('project-import', HTMLButtonElement), projectFile = requiredElement('project-file', HTMLInputElement);
+    var videoTime = requiredElement('video-time', HTMLOutputElement), videoRate = requiredElement('video-rate', HTMLSelectElement);
+    var filterSupported = 'filter' in context2d(edCv), encoding = false, portableBusy = false, editRevision = 0;
+    var PROJECT_MAGIC = 'LMSKIN1\n', MAX_PROJECT_HEADER = 16384;
     var MAX_SNAPSHOT_SIDE = 2048;
     function dimensions(source) {
         return source instanceof HTMLVideoElement ? { x: source.videoWidth, y: source.videoHeight } : { x: source.naturalWidth, y: source.naturalHeight };
@@ -302,7 +316,7 @@
         return !!source && (!(source instanceof HTMLVideoElement) || (!source.seeking && source.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA));
     }
     function canExport() { return !loading && !tainted && frameAvailable(img); }
-    function exportSize() { var n = Number(resolutionIn.value); return [128, 256, 512, 1024].includes(n) ? n : EXPORT_SIZE; }
+    function exportSize() { return validResolution(resolutionIn.value); }
     function edSize() {
         var w = edCv.parentElement?.clientWidth || window.innerWidth || 920;
         return Math.max(120, Math.min(540, w, (window.innerWidth || 920) - 32));
@@ -337,7 +351,7 @@
         ctx.rotate(tr.rad);
         ctx.scale(tr.scale * (editState.flipX ? -1 : 1), tr.scale * (editState.flipY ? -1 : 1));
         if ('filter' in ctx)
-            ctx.filter = 'brightness(' + editState.brightness + '%) contrast(' + editState.contrast + '%) saturate(' + editState.saturation + '%)';
+            ctx.filter = 'brightness(' + editState.brightness + '%) contrast(' + editState.contrast + '%) saturate(' + editState.saturation + '%) hue-rotate(' + editState.hue + 'deg) grayscale(' + editState.grayscale + '%) sepia(' + editState.sepia + '%) invert(' + editState.invert + '%)';
         ctx.imageSmoothingEnabled = true;
         if ('imageSmoothingQuality' in ctx)
             ctx.imageSmoothingQuality = 'high';
@@ -364,6 +378,18 @@
                 ctx.fillRect(0, 0, out, out);
             }
             drawImageAt(ctx, out, editState);
+            var shade = clamp(editState.vignette, 0, 100, 0) / 100;
+            if (shade > 0) {
+                // Darken existing artwork without making transparent pixels opaque.
+                ctx.save();
+                ctx.globalCompositeOperation = 'source-atop';
+                var gradient = ctx.createRadialGradient(out / 2, out / 2, out * 0.18, out / 2, out / 2, out / 2);
+                gradient.addColorStop(0, 'rgba(0,0,0,0)');
+                gradient.addColorStop(1, 'rgba(0,0,0,' + shade + ')');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, out, out);
+                ctx.restore();
+            }
             var border = clamp(editState.borderWidth, 0, 12, 0) * out / 100;
             if (border > 0) {
                 ctx.beginPath();
@@ -436,7 +462,20 @@
             ctx.globalAlpha = 0.35;
             drawImageAt(ctx, dia, shownState);
             ctx.restore();
-            drawArtwork(ctx, dia, shownState);
+            if (clamp(shownState.vignette, 0, 100, 0) > 0) {
+                var side = Math.max(1, Math.ceil(dia * dpr));
+                if (!editorEffects)
+                    editorEffects = document.createElement('canvas');
+                if (editorEffects.width !== side || editorEffects.height !== side)
+                    editorEffects.width = editorEffects.height = side;
+                var fx = context2d(editorEffects);
+                fx.setTransform(1, 0, 0, 1, 0, 0);
+                fx.clearRect(0, 0, side, side);
+                drawArtwork(fx, side, shownState);
+                ctx.drawImage(editorEffects, 0, 0, dia, dia);
+            }
+            else
+                drawArtwork(ctx, dia, shownState);
             ctx.restore();
         }
         else {
@@ -452,6 +491,15 @@
         ctx.setLineDash([6, 4]);
         ctx.stroke();
         ctx.setLineDash([]);
+        if (safeArea.checked) {
+            ctx.beginPath();
+            ctx.arc(css / 2, css / 2, dia * 0.4, 0, Math.PI * 2);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
     }
     function drawText(ctx, txt, spec, fill, stroke) {
         ctx.font = '700 ' + spec.size + 'px Segoe UI, Ubuntu, sans-serif';
@@ -575,6 +623,12 @@
         brightnessIn.value = String(state.brightness);
         contrastIn.value = String(state.contrast);
         saturationIn.value = String(state.saturation);
+        var advanced = [hueIn, grayIn, sepiaIn, invertIn, vignetteIn];
+        var values = [state.hue, state.grayscale, state.sepia, state.invert, state.vignette];
+        advanced.forEach(function (control, i) { control.value = String(values[i]); requiredElement(control.id + '-value', HTMLOutputElement).value = control.value; control.disabled = loading || !img || (control !== vignetteIn && !filterSupported); });
+        [brightnessIn, contrastIn, saturationIn, presetIn, filterReset].forEach(function (control) { control.disabled = loading || !img || !filterSupported; });
+        requiredElement('filter-support', HTMLElement).hidden = filterSupported;
+        fitWhole.disabled = loading || !img;
         backgroundToggle.checked = !!state.background;
         if (state.background)
             backgroundIn.value = state.background;
@@ -588,7 +642,11 @@
         redoBtn.disabled = loading || !future.length;
         cancelBtn.disabled = !loading;
         var dis = !canExport();
-        dlBtn.disabled = dis;
+        dlBtn.disabled = dis || encoding;
+        estimateBtn.disabled = dis || encoding;
+        previewDownload.disabled = dis;
+        projectExport.disabled = dis || portableBusy;
+        projectImport.disabled = portableBusy;
         keepBtn.disabled = dis || saving;
         copyBtn.disabled = dis;
         copyLinkBtn.disabled = loading || !/^https:\/\//i.test(currentSource);
@@ -607,6 +665,9 @@
             return;
         var previous = state;
         state = cleanState(s);
+        editRevision++;
+        estimateOut.value = '';
+        presetIn.value = 'neutral';
         if (track)
             remember(previous);
         syncControls();
@@ -689,7 +750,10 @@
         activeOriginal = original;
         activeProjectKind = project?.kind || (original ? 'media' : null);
         outCache = null;
+        editorEffects = null;
         cropDirty = true;
+        editRevision++;
+        estimateOut.value = '';
         // A tainted canvas remains tainted after clearRect. Reset backing stores on source replacement.
         edCv.width = edCv.width;
         pvCv.width = pvCv.width;
@@ -730,7 +794,17 @@
             } });
             im.addEventListener('seeking', function () { if (img === im)
                 syncControls(); });
+            im.playbackRate = clamp(videoRate.value, 0.25, 2, 1);
+            var video = im;
+            function updateVideoTime() { if (img === video) {
+                seekIn.value = String(video.currentTime);
+                videoTime.value = studioText('videoTime', [video.currentTime.toFixed(1), Number.isFinite(video.duration) ? video.duration.toFixed(1) : '?']);
+            } }
+            im.addEventListener('timeupdate', updateVideoTime);
+            im.addEventListener('durationchange', updateVideoTime);
+            updateVideoTime();
             im.addEventListener('seeked', function () { if (img === im) {
+                updateVideoTime();
                 syncControls();
                 redraw(true);
             } });
@@ -846,6 +920,10 @@
     function loadFile(f) {
         if (!f)
             return;
+        if (/\.lmskin$/i.test(f.name)) {
+            void importPortable(f);
+            return;
+        }
         var video = /^video\//.test(f.type || '') || /\.(mp4|webm|mov|ogv)$/i.test(f.name);
         var image = /^image\//.test(f.type || '') || /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(f.name);
         if (!video && !image) {
@@ -905,40 +983,104 @@
         }
     }
     /* ═══ Export ═══ */
-    function download() {
+    function saveBlob(blob, name) {
+        var url = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.rel = 'noopener';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    }
+    function encodeCanvas(canvas, mime, quality) {
+        return new Promise(function (resolve, reject) {
+            try {
+                canvas.toBlob(function (blob) { if (blob)
+                    resolve(blob);
+                else
+                    reject(new Error('encoding failed')); }, mime, quality);
+            }
+            catch (e) {
+                reject(e);
+            }
+        });
+    }
+    async function encodeExport(canvas, mime, quality, target) {
+        var high = clamp(quality, 0.1, 1, 0.9);
+        var best = await encodeCanvas(canvas, mime, high);
+        if (!target || mime !== 'image/webp' || best.type !== mime || best.size <= target)
+            return best;
+        var low = 0.1, smallest = await encodeCanvas(canvas, mime, low), feasible = smallest.size <= target ? smallest : null;
+        if (smallest.type !== mime)
+            return smallest;
+        if (smallest.size < best.size)
+            best = smallest;
+        for (var i = 0; i < 6; i++) {
+            var mid = (low + high) / 2, blob = await encodeCanvas(canvas, mime, mid);
+            if (blob.type !== mime)
+                return blob;
+            if (blob.size < best.size)
+                best = blob;
+            if (blob.size <= target) {
+                feasible = blob;
+                low = mid;
+            }
+            else
+                high = mid;
+        }
+        return feasible || best;
+    }
+    async function exportImage(estimateOnly) {
+        if (!canExport() || encoding)
+            return;
+        var seq = loadSeq, revision = editRevision, size = exportSize(), mime = formatIn.value === 'webp' ? 'image/webp' : 'image/png';
+        var quality = clamp(qualityIn.value, 10, 100, 90) / 100, target = mime === 'image/webp' ? Math.round(clamp(targetIn.value, 0, 4096, 0)) * 1024 : 0;
+        var name = fileName(nameIn.value || 'Skinchecker');
+        encoding = true;
+        syncControls();
+        estimateOut.value = studioText('exportWorking');
+        try {
+            var canvas = renderOut(size), blob = await encodeExport(canvas, mime, quality, target);
+            if (seq !== loadSeq || revision !== editRevision)
+                return;
+            var kb = Math.round(blob.size / 1024);
+            estimateOut.value = studioText('exportEstimate', [size, kb, blob.type]);
+            if (target && blob.size > target)
+                note(studioText('targetMiss', [kb, target / 1024]), true);
+            if (!estimateOnly)
+                saveBlob(blob, blob.type === 'image/webp' ? name.replace(/\.png$/, '.webp') : name);
+        }
+        catch (_) {
+            if (seq === loadSeq)
+                setStatus('exportFailed', true);
+        }
+        finally {
+            encoding = false;
+            syncControls();
+        }
+    }
+    function download() { void exportImage(false); }
+    async function downloadPreview() {
         if (!canExport())
             return;
-        var size = exportSize();
-        var mime = formatIn.value === 'webp' ? 'image/webp' : 'image/png';
-        var c = renderOut(size), name = fileName(nameIn.value || 'Skinchecker'), seq = loadSeq;
-        var save = function (href, revoke, actualType = 'image/png') {
-            var a = document.createElement('a');
-            a.href = href;
-            a.download = actualType === 'image/webp' ? name.replace(/\.png$/, '.webp') : name;
-            a.rel = 'noopener';
-            a.style.display = 'none';
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(function () { a.remove(); if (revoke)
-                try {
-                    URL.revokeObjectURL(href);
-                }
-                catch (e) { } }, 1500);
-        };
+        var seq = loadSeq, canvas = document.createElement('canvas');
+        canvas.width = pvCv.width;
+        canvas.height = pvCv.height;
         try {
-            if (c.toBlob)
-                c.toBlob(function (b) { if (b) {
-                    save(URL.createObjectURL(b), true, b.type);
-                    if (seq === loadSeq)
-                        note(studioText('exported', [size, Math.round(b.size / 1024), b.type]));
-                }
-                else
-                    setStatus('exportFailed', true); }, mime, 0.9);
-            else
-                save(c.toDataURL('image/png'));
+            drawPreview();
+            canvas.width = pvCv.width;
+            canvas.height = pvCv.height;
+            context2d(canvas).drawImage(pvCv, 0, 0);
+            var blob = await encodePng(canvas);
+            if (seq === loadSeq) {
+                saveBlob(blob, fileName(nameIn.value || 'Skinchecker').replace(/\.png$/, '-preview.png'));
+                note(studioText('previewExported'));
+            }
         }
-        catch (e) {
-            setStatus('exportFailedTainted', true);
+        catch (_) {
+            setStatus('exportFailed', true);
         }
     }
     function smallDataUrl() {
@@ -1064,7 +1206,7 @@
         var p = item.project;
         if (!p || p.v !== 1 || !(p.source instanceof Blob) || p.source.size <= 0 || p.source.size > MAX_FILE || (p.mode !== 'image' && p.mode !== 'video') || (p.kind !== 'media' && p.kind !== 'snapshot'))
             return null;
-        return { v: 1, source: p.source, kind: p.kind, mode: p.mode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: [128, 256, 512, 1024].includes(p.resolution) ? p.resolution : EXPORT_SIZE };
+        return { v: 1, source: p.source, kind: p.kind, mode: p.mode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: validResolution(p.resolution) };
     }
     var DB_COUNT = 50;
     var DB_BYTES = 50 * 1024 * 1024;
@@ -1278,6 +1420,98 @@
             throw new Error('editable source size');
         return { v: 1, source: blob, kind: kind, mode: mode, state: cleanState(editState), nick: nick, color: color, time: time, resolution: resolution };
     }
+    // Portable format: 8-byte magic, little-endian uint32 JSON length, UTF-8 metadata, raw media.
+    // No executable payloads, external URL references, or base64 expansion.
+    function portableMime(mime, mode) {
+        var type = mime.toLowerCase().split(';')[0].trim();
+        if (mode === 'image' && /^(image\/(png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|heic|heif))$/.test(type))
+            return type;
+        if (mode === 'video' && /^(video\/(mp4|webm|ogg|quicktime|x-m4v))$/.test(type))
+            return type;
+        return '';
+    }
+    function packPortable(project) {
+        var mime = portableMime(project.source.type, project.mode);
+        if (!mime)
+            throw new Error('unsupported mime');
+        if (project.source.size <= 0 || project.source.size > MAX_FILE)
+            throw new Error('source budget');
+        var header = new TextEncoder().encode(JSON.stringify({ v: 1, mime: mime, size: project.source.size, mode: project.mode, kind: project.kind, state: cleanState(project.state), nick: cleanName(project.nick), color: hexColor(project.color, ''), time: project.time, resolution: validResolution(project.resolution) }));
+        if (header.length > MAX_PROJECT_HEADER)
+            throw new Error('header budget');
+        var prefix = new Uint8Array(12);
+        prefix.set(new TextEncoder().encode(PROJECT_MAGIC));
+        new DataView(prefix.buffer).setUint32(8, header.length, true);
+        return new Blob([prefix, header, project.source], { type: 'application/octet-stream' });
+    }
+    async function unpackPortable(file) {
+        if (file.size < 13 || file.size > MAX_FILE + MAX_PROJECT_HEADER + 12)
+            throw new Error('project budget');
+        var prefix = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+        if (new TextDecoder().decode(prefix.subarray(0, 8)) !== PROJECT_MAGIC)
+            throw new Error('magic');
+        var length = new DataView(prefix.buffer).getUint32(8, true);
+        if (!length || length > MAX_PROJECT_HEADER || 12 + length >= file.size)
+            throw new Error('header length');
+        var data = record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.slice(12, 12 + length).arrayBuffer())));
+        if (data.v !== 1 || (data.mode !== 'image' && data.mode !== 'video') || (data.kind !== 'media' && data.kind !== 'snapshot'))
+            throw new Error('schema');
+        var mime = typeof data.mime === 'string' ? portableMime(data.mime, data.mode) : '';
+        var size = file.size - 12 - length;
+        if (!mime || data.size !== size || size > MAX_FILE || (data.kind === 'snapshot' && data.mode !== 'image'))
+            throw new Error('payload');
+        return { v: 1, source: file.slice(12 + length, file.size, mime), mode: data.mode, kind: data.kind, state: cleanState(data.state), nick: cleanName(data.nick), color: hexColor(data.color, ''), time: clamp(data.time, 0, 86400, 0), resolution: validResolution(data.resolution) };
+    }
+    async function exportPortable() {
+        if (!img || !canExport() || portableBusy)
+            return;
+        var seq = loadSeq, revision = editRevision;
+        portableBusy = true;
+        syncControls();
+        try {
+            var p = await makeProject(img, state, cleanName(nameIn.value), colorSel.value, exportSize(), activeOriginal);
+            if (seq !== loadSeq || revision !== editRevision)
+                return;
+            saveBlob(packPortable(p), fileName(p.nick || 'Skinchecker').replace(/\.png$/, '.lmskin'));
+            note(studioText(p.kind === 'snapshot' ? 'projectSnapshot' : 'projectSaved'));
+        }
+        catch (_) {
+            if (seq === loadSeq)
+                note(studioText('projectUnsupported'), true);
+        }
+        finally {
+            portableBusy = false;
+            syncControls();
+        }
+    }
+    async function importPortable(file) {
+        if (portableBusy)
+            return;
+        if (file.size > MAX_FILE + MAX_PROJECT_HEADER + 12) {
+            note(studioText('projectTooLarge'), true);
+            return;
+        }
+        cancelLoad(false);
+        var seq = loadSeq;
+        portableBusy = true;
+        syncControls();
+        note(studioText('projectImporting'));
+        try {
+            var p = await unpackPortable(file);
+            if (seq !== loadSeq)
+                return;
+            var url = URL.createObjectURL(p.source);
+            loadSrc(url, p.mode, url, function () { urlIn.value = ''; modeIn.value = p.mode; }, p.source, p);
+        }
+        catch (_) {
+            if (seq === loadSeq)
+                note(studioText('projectInvalid'), true);
+        }
+        finally {
+            portableBusy = false;
+            syncControls();
+        }
+    }
     async function keep() {
         if (!img || !canExport() || saving)
             return;
@@ -1444,6 +1678,14 @@
                 });
                 itemAction(actions, studioText('duplicate'), function () { putCollection(db, { ...item, id: newSkinId(), t: Date.now() }).then(renderList, reportFailure); });
                 itemAction(actions, studioText('downloadSkin'), function () { downloadSaved(item); });
+                if (savedProject)
+                    itemAction(actions, studioText('saveProject'), function () { if (!savedProject)
+                        return; try {
+                        saveBlob(packPortable({ ...savedProject, nick: item.n }), fileName(item.n).replace(/\.png$/, '.lmskin'));
+                    }
+                    catch (_) {
+                        note(studioText('projectUnsupported'), true);
+                    } });
                 itemAction(actions, lmT('site.skins.skinchecker.delete'), function () {
                     if (window.confirm(studioText('deleteConfirm')))
                         removeCollection(db, item.id).then(renderList, reportFailure);
@@ -1534,6 +1776,15 @@
     nameIn.addEventListener('input', function () { redraw(false); });
     colorSel.addEventListener('change', function () { redraw(false); });
     dlBtn.addEventListener('click', download);
+    estimateBtn.addEventListener('click', function () { void exportImage(true); });
+    previewDownload.addEventListener('click', function () { void downloadPreview(); });
+    projectExport.addEventListener('click', function () { void exportPortable(); });
+    projectImport.addEventListener('click', function () { projectFile.click(); });
+    projectFile.addEventListener('change', function () { var file = projectFile.files?.[0]; if (file)
+        void importPortable(file); projectFile.value = ''; });
+    function syncExportOptions() { webpOptions.hidden = formatIn.value !== 'webp'; requiredElement('webp-quality-value', HTMLOutputElement).value = qualityIn.value + '%'; estimateOut.value = ''; editRevision++; }
+    [formatIn, resolutionIn, qualityIn, targetIn].forEach(function (control) { control.addEventListener('input', syncExportOptions); });
+    syncExportOptions();
     keepBtn.addEventListener('click', keep);
     copyBtn.addEventListener('click', copyDataUrl);
     window.addEventListener('resize', function () { redraw(false, true); });
@@ -1547,6 +1798,10 @@
     requiredElement('flip-y', HTMLButtonElement).addEventListener('click', function () { edit({ flipY: !state.flipY }); });
     requiredElement('centre-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0 }); });
     requiredElement('fit-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0, zoom: 1 }); });
+    fitWhole.addEventListener('click', function () { if (!img || loading)
+        return; var d = dimensions(img), zoom = wholeImageZoom(d.x, d.y); edit({ x: 0, y: 0, zoom: zoom }); if (zoom < ZOOM_MIN)
+        note(studioText('fitLimit'), true); });
+    safeArea.addEventListener('change', function () { redraw(false, true); });
     requiredElement('webgl-test', HTMLButtonElement).addEventListener('click', checkWebGL);
     videoBtn.addEventListener('click', function () { if (img instanceof HTMLVideoElement) {
         if (img.paused)
@@ -1554,6 +1809,15 @@
         else
             img.pause();
     } });
+    function seekVideo(delta) { if (img instanceof HTMLVideoElement && Number.isFinite(img.duration)) {
+        img.pause();
+        img.currentTime = clamp(img.currentTime + delta, 0, img.duration, 0);
+        syncControls();
+    } }
+    requiredElement('video-back', HTMLButtonElement).addEventListener('click', function () { seekVideo(-0.1); });
+    requiredElement('video-forward', HTMLButtonElement).addEventListener('click', function () { seekVideo(0.1); });
+    videoRate.addEventListener('change', function () { if (img instanceof HTMLVideoElement)
+        img.playbackRate = clamp(videoRate.value, 0.25, 2, 1); });
     seekIn.addEventListener('input', function () { if (img instanceof HTMLVideoElement && Number.isFinite(img.duration)) {
         img.currentTime = Number(seekIn.value);
         redraw(true);
@@ -1572,10 +1836,15 @@
     overlayColorIn.addEventListener('change', function () { edit({ overlayColor: overlayColorIn.value }); });
     overlaySizeIn.addEventListener('input', function () { edit({ overlaySize: Number(overlaySizeIn.value) }, false); });
     overlayYIn.addEventListener('input', function () { edit({ overlayY: Number(overlayYIn.value) }, false); });
+    var neutralFilters = { brightness: 100, contrast: 100, saturation: 100, hue: 0, grayscale: 0, sepia: 0, invert: 0, vignette: 0 };
+    var filterPresets = { neutral: {}, vivid: { contrast: 115, saturation: 150 }, mono: { grayscale: 100, contrast: 110 }, warm: { sepia: 35, saturation: 115 }, cool: { hue: -18, saturation: 115 }, noir: { grayscale: 100, contrast: 155, brightness: 88, vignette: 65 } };
+    presetIn.addEventListener('change', function () { var chosen = presetIn.value; edit({ ...neutralFilters, ...filterPresets[chosen] }); presetIn.value = chosen; });
+    filterReset.addEventListener('click', function () { edit(neutralFilters); });
+    [hueIn, grayIn, sepiaIn, invertIn, vignetteIn].forEach(function (control) { control.addEventListener('input', function () { edit({ hue: Number(hueIn.value), grayscale: Number(grayIn.value), sepia: Number(sepiaIn.value), invert: Number(invertIn.value), vignette: Number(vignetteIn.value) }, false); }); });
     [brightnessIn, contrastIn, saturationIn].forEach(function (control) {
         control.addEventListener('input', function () { edit({ brightness: Number(brightnessIn.value), contrast: Number(contrastIn.value), saturation: Number(saturationIn.value) }, false); });
     });
-    [zoomIn, rotIn, brightnessIn, contrastIn, saturationIn, borderIn, overlaySizeIn, overlayYIn].forEach(function (control) {
+    [zoomIn, rotIn, brightnessIn, contrastIn, saturationIn, borderIn, overlaySizeIn, overlayYIn, hueIn, grayIn, sepiaIn, invertIn, vignetteIn].forEach(function (control) {
         var previous = null;
         control.addEventListener('pointerdown', function () { previous = state; });
         control.addEventListener('keydown', function () { if (!previous)

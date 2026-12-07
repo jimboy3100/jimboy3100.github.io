@@ -1663,5 +1663,131 @@
   },
   "site.skins.skinchecker.sourceSnapshot": {
     "en": "Unedited source snapshot"
+  },
+  "site.skins.skinchecker.advancedFilters": {
+    "en": "Advanced filters"
+  },
+  "site.skins.skinchecker.hue": {
+    "en": "Hue rotation"
+  },
+  "site.skins.skinchecker.grayscale": {
+    "en": "Grayscale"
+  },
+  "site.skins.skinchecker.sepia": {
+    "en": "Sepia"
+  },
+  "site.skins.skinchecker.invert": {
+    "en": "Invert colours"
+  },
+  "site.skins.skinchecker.vignette": {
+    "en": "Vignette"
+  },
+  "site.skins.skinchecker.filterPreset": {
+    "en": "Colour preset"
+  },
+  "site.skins.skinchecker.neutral": {
+    "en": "Neutral"
+  },
+  "site.skins.skinchecker.vivid": {
+    "en": "Vivid"
+  },
+  "site.skins.skinchecker.mono": {
+    "en": "Monochrome"
+  },
+  "site.skins.skinchecker.warm": {
+    "en": "Warm"
+  },
+  "site.skins.skinchecker.cool": {
+    "en": "Cool"
+  },
+  "site.skins.skinchecker.noir": {
+    "en": "Noir"
+  },
+  "site.skins.skinchecker.resetFilters": {
+    "en": "Reset filters"
+  },
+  "site.skins.skinchecker.filterUnavailable": {
+    "en": "This browser does not support canvas colour filters. Colour filters are disabled."
+  },
+  "site.skins.skinchecker.fitWhole": {
+    "en": "Fit whole image"
+  },
+  "site.skins.skinchecker.fitLimit": {
+    "en": "The source is too elongated to fit entirely at the minimum zoom."
+  },
+  "site.skins.skinchecker.safeArea": {
+    "en": "Safe-area guide"
+  },
+  "site.skins.skinchecker.projectTransfer": {
+    "en": "Portable projects"
+  },
+  "site.skins.skinchecker.projectHelp": {
+    "en": "Save an editable .lmskin file to move your artwork and source media to another computer. Files are processed locally."
+  },
+  "site.skins.skinchecker.saveProject": {
+    "en": "Export project"
+  },
+  "site.skins.skinchecker.openProject": {
+    "en": "Import project"
+  },
+  "site.skins.skinchecker.projectSaved": {
+    "en": "Editable project exported."
+  },
+  "site.skins.skinchecker.projectInvalid": {
+    "en": "Invalid or unsupported .lmskin project."
+  },
+  "site.skins.skinchecker.projectTooLarge": {
+    "en": "The project exceeds the 20 MiB source limit."
+  },
+  "site.skins.skinchecker.projectUnsupported": {
+    "en": "This source format cannot be packaged as a portable project."
+  },
+  "site.skins.skinchecker.quality": {
+    "en": "WebP quality"
+  },
+  "site.skins.skinchecker.targetSize": {
+    "en": "WebP target (KiB)"
+  },
+  "site.skins.skinchecker.targetHelp": {
+    "en": "0 = use quality setting. A size target is best-effort; lower the resolution if necessary."
+  },
+  "site.skins.skinchecker.estimate": {
+    "en": "Check export size"
+  },
+  "site.skins.skinchecker.exportEstimate": {
+    "en": "{0} × {0} · {1} KiB · {2}"
+  },
+  "site.skins.skinchecker.targetMiss": {
+    "en": "The smallest tested WebP is {0} KiB, above the requested {1} KiB. Reduce the resolution or target a larger file."
+  },
+  "site.skins.skinchecker.exportWorking": {
+    "en": "Encoding image…"
+  },
+  "site.skins.skinchecker.stepBack": {
+    "en": "Back 0.1 s"
+  },
+  "site.skins.skinchecker.stepForward": {
+    "en": "Forward 0.1 s"
+  },
+  "site.skins.skinchecker.playbackRate": {
+    "en": "Playback speed"
+  },
+  "site.skins.skinchecker.videoTime": {
+    "en": "{0} / {1} s"
+  },
+  "site.skins.skinchecker.projectSnapshot": {
+    "en": "Remote media is stored as a bounded unedited still image in portable projects."
+  },
+  "site.skins.skinchecker.projectImporting": {
+    "en": "Reading project…"
+  },
+  "site.skins.skinchecker.exportPreview": {
+    "en": "Download game preview"
+  },
+  "site.skins.skinchecker.previewExported": {
+    "en": "Game preview downloaded."
+  },
+  "site.skins.skinchecker.previewExportHelp": {
+    "en": "The game preview includes nickname, mass and decorations. It is not a skin file."
   }
 }
