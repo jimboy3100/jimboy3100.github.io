@@ -82,7 +82,8 @@
  *                    the presentation witness (presentFrame: the same owner and one more PixiJS frame on every
  *                    present) makes that case FAIL and the run exit 1
  *     --self-test    no Chrome, seconds: the selection and browser flags fail closed (child runs), the
- *                    presentation witness on fake renderers
+ *                    presentation witness on fake renderers, the golden write gate on a stubbed page
+ *                    (a temporary folder) and the dense capture of lib/bench-scene.js (bench-client.js)
  *     --require-browser  a missing or non-starting Chrome or a missing reference version exits 1
  *                    (without it and --only: skipped, exit 0). A selected count proves that a browser ran,
  *                    not GPU rendering or pixel success
@@ -5779,6 +5780,46 @@ async function selfTest(): Promise<number> {
         else check('cellGoldens --update-goldens, ' + mut + ': no golden written, the case fails' + (mut === 'short' ? ', the tile never encoded or compared' : ''),
             nf > 0 && pngs.length === 0 && (mut !== 'short' || !compared), lines.join('\n'));
     }
+    /* the dense capture of lib/bench-scene.js (bench-client.js --capture), its Node build, on fake renderers:
+     * every frame presented by the same PixiJS, else it throws; every layer composited, else it throws */
+    interface DenseLayer { id: string; tagName: string }
+    interface DenseDr { _lmPixi: { frames: number } | null; renderFrame(): void; _lmPixiPresent(): boolean; _lmPixiActive(): boolean }
+    interface DenseApi {
+        denseFrames(dr: DenseDr, frames: number): number;
+        drawLayers(x: { drawImage(e: DenseLayer, dx: number, dy: number, dw: number, dh: number): void }, layers: readonly DenseLayer[], W: number, H: number): void;
+    }
+    const dense: DenseApi = require('./lib/bench-scene.js');
+    const denseDr = (o: { pixi?: boolean; failAt?: number; dropAt?: number; inactive?: boolean; noFrame?: boolean }): DenseDr => {
+        let f = 0;
+        const dr: DenseDr = {
+            _lmPixi: o.pixi === false ? null : { frames: 7 },
+            renderFrame(): void { f++; if (o.dropAt === f) dr._lmPixi = null; },
+            _lmPixiPresent(): boolean { if (o.failAt === f) return false; if (dr._lmPixi && !o.noFrame) dr._lmPixi.frames++; return true; },
+            _lmPixiActive: () => !o.inactive
+        };
+        return dr;
+    };
+    const random0 = Math.random;
+    const denseRows: Array<[string, Parameters<typeof denseDr>[0], string | number]> = [
+        ['every frame presented by PixiJS', {}, 4],
+        ['no PixiJS (the Canvas2D painters)', { pixi: false }, 0],
+        ['the present fails on frame 1', { failAt: 1 }, 'dense capture: Pixi presentation failed at frame 1'],
+        ['the present fails on the last frame', { failAt: 4 }, 'dense capture: Pixi presentation failed at frame 4'],
+        ['PixiJS dropped at frame 2', { dropAt: 2 }, 'dense capture: PixiJS renderer changed at frame 2'],
+        ['PixiJS there but inactive', { inactive: true }, 'dense capture: PixiJS present but inactive'],
+        ['a true present without a PixiJS frame', { noFrame: true }, 'dense capture: 0 of 4 frames presented by PixiJS']
+    ];
+    for (const [what, o, want] of denseRows) {
+        let got: string | number;
+        try { got = dense.denseFrames(denseDr(o), 4); } catch (e: unknown) { got = e instanceof Error ? e.message : String(e); }
+        check('bench-scene denseFrames, ' + what + ': ' + (typeof want === 'number' ? want + ' PixiJS frames' : 'throws "' + want + '"') + ', Math.random untouched', got === want && Math.random === random0, 'got ' + got);
+    }
+    const drawn: string[] = [];
+    let layerErr = '';
+    dense.drawLayers({ drawImage: (e) => { drawn.push(e.id); } }, [{ id: 'bg', tagName: 'CANVAS' }, { id: 'canvas', tagName: 'CANVAS' }], 8, 8);
+    try { dense.drawLayers({ drawImage: () => { throw new Error('tainted'); } }, [{ id: '', tagName: 'CANVAS' }], 8, 8); } catch (e: unknown) { layerErr = e instanceof Error ? e.message : String(e); }
+    check('bench-scene drawLayers: every layer drawn; one that cannot be drawn throws (none left out)',
+        drawn.join() === 'bg,canvas' && layerErr === 'dense capture: cannot composite layer CANVAS: Error: tainted', 'drawn ' + drawn.join() + '; ' + layerErr);
     return failed;
 }
 

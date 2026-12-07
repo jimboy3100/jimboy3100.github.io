@@ -143,7 +143,7 @@ interface BenchResultRow {
     rafIntervalsMs?: number[] | undefined;
     repeats?: { fps: number; frameP50: number; frameP95: number; frameP99: number; renderP50: number; renderP95: number; glShare: number; samples: number; longTasks?: { count: number; msPerSec: number; max: number } | undefined; backend?: string | undefined; valid: boolean; calibrationMs?: number | undefined;
         profiler?: ProfilerState | null | undefined; rafIntervalsMs?: number[] | undefined }[];
-    capture?: { file: string; gl: boolean; layers: string[]; world: unknown };
+    capture?: { file: string; gl: boolean; layers: string[]; world: unknown; backend: string; pixiFrames: number; requested: string; admitted: boolean };
     diff?: { sizeDiffers?: boolean; max: number; differingPct: number };
     frames: number;
 }
@@ -642,10 +642,16 @@ async function main(argv: readonly string[]): Promise<number> {
             }));
             gpu = r.gpu; canvas = r.canvas.join('x'); dpr = r.dpr;
             if (capture) {
-                const cap = JSON.parse(await evalJs<string>('LMBenchDense.capture().then(function (c) { return JSON.stringify(c); })')) as { png: string; gl: boolean; layers: string[]; world: unknown };
+                /* (a capture that throws leaves no picture: none of an earlier run with the same --label stays) */
                 const png = path.join(outDir, spec.name + '.png');
+                fs.rmSync(png, { force: true });
+                fs.rmSync(path.join(outDir, spec.name + '-page.png'), { force: true });
+                const cap = JSON.parse(await evalJs<string>('LMBenchDense.capture().then(function (c) { return JSON.stringify(c); })')) as { png: string; gl: boolean; layers: string[]; world: unknown; backend: string; pixiFrames: number };
                 fs.writeFileSync(png, Buffer.from(cap.png.split(',')[1], 'base64'));
-                r.capture = { file: path.relative(outRoot, png).replace(/\\/g, '/'), gl: cap.gl, layers: cap.layers, world: cap.world };
+                /* GPU admission is recorded, not required: Canvas2D and PixiJS canvas captures stay valid pictures */
+                const requested = queryBackend(query), admitted = cap.backend === requested && cap.backend !== 'canvas2d' && cap.pixiFrames > 0;
+                r.capture = { file: path.relative(outRoot, png).replace(/\\/g, '/'), gl: cap.gl, layers: cap.layers, world: cap.world, backend: cap.backend, pixiFrames: cap.pixiFrames, requested, admitted };
+                console.log('    dense capture: GPU admission ' + (admitted ? 'yes' : 'no') + ' (requested ' + requested + ', drew ' + cap.backend + ', ' + cap.pixiFrames + ' PixiJS frames)');
                 /* the page shot is extra: headless Chrome on WebGPU may never answer it (a run stopped for
                  * good after a scene); without an answer in 20 s the scene has no -page.png */
                 const shot = await within(send('Page.captureScreenshot', { format: 'png' }), 20000) as { data?: string } | undefined;

@@ -575,6 +575,35 @@
         /* the Canvas2D painters without PixiJS (the custom WebGL renderer was retired, #74 R) */
         return 'canvas2d';
     }
+    /* the frames of a dense capture: renderFrame, then the PixiJS present of each. PixiJS inactive, replaced or
+     * dropped, a failed present, or a frame PixiJS did not present (P.frames grows only after renderer.render)
+     * throws. Returns the frames PixiJS presented (0 without PixiJS: the Canvas2D painters drew them). */
+    function denseFrames(dr, frames) {
+        var P0 = dr._lmPixi || null, count = function (p) { return p && typeof p === 'object' && 'frames' in p && typeof p.frames === 'number' ? p.frames : 0; };
+        var f0 = count(P0);
+        if (P0 && !(typeof dr._lmPixiActive === 'function' && dr._lmPixiActive()))
+            throw new Error('dense capture: PixiJS present but inactive');
+        for (var f = 0; f < frames; f++) {
+            dr.renderFrame();
+            if ((dr._lmPixi || null) !== P0)
+                throw new Error('dense capture: PixiJS renderer changed at frame ' + (f + 1));
+            if (P0 && dr._lmPixiPresent() === false)
+                throw new Error('dense capture: Pixi presentation failed at frame ' + (f + 1));
+        }
+        var n = P0 ? count(P0) - f0 : 0;
+        if (P0 && n !== frames)
+            throw new Error('dense capture: ' + n + ' of ' + frames + ' frames presented by PixiJS');
+        return n;
+    }
+    /* the capture's layers onto its canvas; a layer that cannot be drawn fails the capture (none is left out) */
+    function drawLayers(x, layers, W, H) {
+        layers.forEach(function (e) { try {
+            x.drawImage(e, 0, 0, W, H);
+        }
+        catch (err) {
+            throw new Error('dense capture: cannot composite layer ' + (e.id || e.tagName) + ': ' + String(err));
+        } });
+    }
     /* #74 PX-05: the PixiJS fallback and bridge counters over the measured interval, read by the
      * benchmark only (the client keeps no telemetry of its own for them). One frame's ordered slots
      * (render-pixi-cells.js) as _lmPixiSlotsSync is about to sync them: the slots this frame reserved
@@ -768,7 +797,7 @@
         encodeUpdate: encodeUpdate, encodeClear: encodeClear, encodeBorder: encodeBorder, encodeAddOwn: encodeAddOwn, sees: sees, seenFood: seenFood, socketId: socketId,
         percentile: percentile, dist: dist, createScopes: createScopes, STAGES: STAGES, WRAPS: WRAPS, calibrate: calibrate,
         bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload, gpuWriteBufferBytes: gpuWriteBufferBytes,
-        gpuExtent: gpuExtent, gpuTextureBytes: gpuTextureBytes, instrumentGPU: instrumentGPU, detectBackend: detectBackend,
+        gpuExtent: gpuExtent, gpuTextureBytes: gpuTextureBytes, instrumentGPU: instrumentGPU, detectBackend: detectBackend, denseFrames: denseFrames, drawLayers: drawLayers,
         pixiSlotFrame: pixiSlotFrame, pixiCounterAcc: pixiCounterAcc, pixiCounterSnap: pixiCounterSnap, pixiCounters: pixiCounters
     };
     if (typeof module === 'object' && module.exports && typeof window === 'undefined') {
@@ -1799,18 +1828,14 @@
         var dr = DR();
         var rnd = makeRng(777);
         Math.random = rnd;
-        var out;
+        var out, pixiFrames = 0;
         try {
             l.cells.forEach(function (c) { if (c && c.points) {
                 c.points.length = 0;
                 if (c.pointsVel)
                     c.pointsVel.length = 0;
             } });
-            for (var f = 0; f < frames; f++) {
-                dr.renderFrame();
-                if (dr._lmPixi)
-                    dr._lmPixiPresent();
-            }
+            pixiFrames = denseFrames(dr, frames);
             out = composite();
         }
         finally {
@@ -1818,6 +1843,8 @@
         }
         out.world = worldCounts();
         out.gl = !!dr._lmFrameGL;
+        out.backend = detectBackend(dr);
+        out.pixiFrames = pixiFrames;
         return out;
     }
     function composite() {
@@ -1845,10 +1872,7 @@
             layers.push(e);
         }
         layers.sort(function (a, b) { return (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0); });
-        layers.forEach(function (e) { try {
-            x.drawImage(e, 0, 0, W, H);
-        }
-        catch (_err) { } });
+        drawLayers(x, layers, W, H);
         return { png: c.toDataURL('image/png'), w: W, h: H, layers: layers.map(function (e) { return e.id || e.tagName; }) };
     }
     async function diffImages(a, b) {
