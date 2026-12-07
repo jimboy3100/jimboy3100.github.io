@@ -317,7 +317,7 @@
                     if (this.indexedCells[_lmK32] && (this.indexedCells[_lmK32].spectator || 0) > 0) _lmKept32[_lmK32] = this.indexedCells[_lmK32];
                 }
                 this.indexedCells = _lmKept32;
-                this.removedCells = [];
+                this.removedCells = lmIdxClear(this.removedCells, '_removedIdx');
                 this.food = lmIdxClear(this.food, '_foodIdx');
                 if (typeof lmFoodRebuild === 'function') lmFoodRebuild();
                 /* the units' viruses stay listed (spect.js lists a virus once, when it is added) */

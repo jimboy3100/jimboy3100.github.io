@@ -381,7 +381,7 @@
                         _lmKept32[_lmK32] = this.indexedCells[_lmK32];
                 }
                 this.indexedCells = _lmKept32;
-                this.removedCells = [];
+                this.removedCells = lmIdxClear(this.removedCells, '_removedIdx');
                 this.food = lmIdxClear(this.food, '_foodIdx');
                 if (typeof lmFoodRebuild === 'function')
                     lmFoodRebuild();

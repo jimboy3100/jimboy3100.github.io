@@ -456,6 +456,19 @@ check('determinism: every exercise runs and repeats exactly', allEx);
                 check('game handler: players named "constructor", "__proto__", "map", "length"...: cells with the colours of ordinary names, nothing thrown', !plain.err && !odd.err && !odd.errors.length && Object.keys(plain.cells).length >= NICKS.length && !bad.length, odd.err || odd.errors[0] || bad.join('; '));
                 check('  no prototype changed', vm.runInContext('typeof [].map === "function" && [].length === 0 && typeof ({}).toString === "function"', gObj));
             }
+            /* the opcode 32 spawn gate drops the fading cells through lmIdxClear: each one's
+             * _removedIdx slot is cleared (-1), so a later lmIdxRemove does not trust a stale slot */
+            {
+                const fade = { id: 990001, x: 0, y: 0, size: 40, removeCell: noop }, unitFade = { id: 990002, x: 9, y: 9, size: 40, spectator: 1, removeCell: noop };
+                const push = g.indexedPush || noop;
+                L.removedCells = [];
+                push(L.removedCells, fade, '_removedIdx');
+                push(L.removedCells, unitFade, '_removedIdx');
+                const queued = fade._removedIdx === 0 && unitFade._removedIdx === 1;
+                L._spawnTransitGate = true;
+                L.handleMessage(new DataView(new Uint8Array([32, 0x99, 0x99, 0x0f, 0]).buffer));
+                check('game handler: the opcode 32 spawn gate empties removedCells and clears every slot (_removedIdx -1)', queued && Array.isArray(L.removedCells) && L.removedCells.length === 0 && fade._removedIdx === -1 && unitFade._removedIdx === -1, 'queued ' + queued + ', left ' + (L.removedCells && L.removedCells.length) + ', slots ' + fade._removedIdx + '/' + unitFade._removedIdx);
+            }
         }
         catch (e) {
             console.log(e.stack);

@@ -713,7 +713,7 @@
                         /* Drop removed/fading cells. They used to be pushed into
                          * ogarCellPool, which is never read (getPooledCell is unused),
                          * so every tab switch leaked them for the whole session. */
-                        LM.removedCells.length = 0;
+                        LM.removedCells = lmIdxClear(LM.removedCells, '_removedIdx');
                         /* Clear wave animations */
                         if (LM.Waves) LM.Waves.length = 0;
                     }
@@ -745,7 +745,7 @@
                     f.time = now;
                 }
                 /* Clear removed cells — they've had time to fade */
-                LM.removedCells = [];
+                LM.removedCells = lmIdxClear(LM.removedCells, '_removedIdx');
                 /* Snap camera to current view position */
                 if (typeof drawRender !== 'undefined') {
                     drawRender.camX = LM.viewX;
