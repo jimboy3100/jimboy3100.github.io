@@ -12,6 +12,13 @@
         brightness?: number;
         contrast?: number;
         saturation?: number;
+        background?: string;
+        borderColor?: string;
+        borderWidth?: number;
+        overlayText?: string;
+        overlayColor?: string;
+        overlaySize?: number;
+        overlayY?: number;
     }
     interface SkinTextOptions {
         showName?: boolean;
@@ -68,9 +75,12 @@
         r = ((r + 180) % 360 + 360) % 360 - 180;
         return Math.round(r * 10) / 10;
     }
+    function hexColor(value: unknown, fallback: string): string {
+        return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+    }
     function cleanState(raw?: unknown): SkinState {
         var s = record(raw);
-        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100) };
+        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20) };
     }
     function transform(state: SkinState, iw: number, ih: number, out: number) {
         var s = cleanState(state);
@@ -214,6 +224,21 @@
     var searchIn = requiredElement('saved-search', HTMLInputElement);
     var copyLinkBtn = requiredElement('copy-source-url', HTMLButtonElement);
     var transparencyToggle = requiredElement('editor-transparency', HTMLInputElement);
+    var backgroundToggle = requiredElement('skin-background-enabled', HTMLInputElement);
+    var backgroundIn = requiredElement('skin-background-color', HTMLInputElement);
+    var borderIn = requiredElement('skin-border-width', HTMLInputElement);
+    var borderColorIn = requiredElement('skin-border-color', HTMLInputElement);
+    var overlayIn = requiredElement('skin-overlay-text', HTMLInputElement);
+    var overlayColorIn = requiredElement('skin-overlay-color', HTMLInputElement);
+    var overlaySizeIn = requiredElement('skin-overlay-size', HTMLInputElement);
+    var overlayYIn = requiredElement('skin-overlay-y', HTMLInputElement);
+    var previewSplit = requiredElement('preview-split', HTMLSelectElement);
+    var previewGrid = requiredElement('preview-grid', HTMLInputElement);
+    var previewFood = requiredElement('preview-food', HTMLInputElement);
+    var previewRing = requiredElement('preview-ring', HTMLInputElement);
+    var previewOpacity = requiredElement('preview-opacity', HTMLInputElement);
+    var beforeToggle = requiredElement('editor-before', HTMLInputElement);
+    var beforeState: SkinState | null = null;
     function dimensions(source: SkinSource): SkinPoint {
         return source instanceof HTMLVideoElement ? { x: source.videoWidth, y: source.videoHeight } : { x: source.naturalWidth, y: source.naturalHeight };
     }
@@ -267,21 +292,47 @@
 
     /* ═══ Rendering ═══ */
 
-    function drawImageAt(ctx: CanvasRenderingContext2D, out: number): void {
+    function drawImageAt(ctx: CanvasRenderingContext2D, out: number, editState = state): void {
         var source = img;
         if (!source) return;
         var dim = dimensions(source);
-        var tr = transform(state, dim.x, dim.y, out);
+        var tr = transform(editState, dim.x, dim.y, out);
         ctx.save();
         ctx.translate(tr.tx, tr.ty);
         ctx.rotate(tr.rad);
-        ctx.scale(tr.scale * (state.flipX ? -1 : 1), tr.scale * (state.flipY ? -1 : 1));
-        if ('filter' in ctx) ctx.filter = 'brightness(' + state.brightness + '%) contrast(' + state.contrast + '%) saturate(' + state.saturation + '%)';
+        ctx.scale(tr.scale * (editState.flipX ? -1 : 1), tr.scale * (editState.flipY ? -1 : 1));
+        if ('filter' in ctx) ctx.filter = 'brightness(' + editState.brightness + '%) contrast(' + editState.contrast + '%) saturate(' + editState.saturation + '%)';
         ctx.imageSmoothingEnabled = true;
         if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
         var w = dim.x, h = dim.y;
-        ctx.drawImage(source, -w / 2, -h / 2, w, h);
-        ctx.restore();
+        try { ctx.drawImage(source, -w / 2, -h / 2, w, h); } finally { ctx.restore(); }
+    }
+    // Artwork effects use normalized crop coordinates and are shared by editor, preview,
+    // saved crops and export. The preview-only game decorations never enter this path.
+    function drawArtwork(ctx: CanvasRenderingContext2D, out: number, editState = state): void {
+        if (!img) return;
+        ctx.save();
+        try {
+            ctx.beginPath(); ctx.arc(out / 2, out / 2, out / 2, 0, Math.PI * 2); ctx.clip();
+            if (editState.background) { ctx.fillStyle = editState.background; ctx.fillRect(0, 0, out, out); }
+            drawImageAt(ctx, out, editState);
+            var border = clamp(editState.borderWidth, 0, 12, 0) * out / 100;
+            if (border > 0) {
+                ctx.beginPath(); ctx.arc(out / 2, out / 2, (out - border) / 2, 0, Math.PI * 2);
+                ctx.lineWidth = border; ctx.strokeStyle = editState.borderColor || '#ffffff'; ctx.stroke();
+            }
+            if (editState.overlayText) {
+                var fs = clamp(editState.overlaySize, 5, 40, 16) * out / 100;
+                var baseline = out * (0.5 + clamp(editState.overlayY, -35, 35, 20) / 100);
+                ctx.font = '700 ' + fs + 'px Segoe UI, Ubuntu, sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+                ctx.lineWidth = Math.max(1, fs * 0.12); ctx.strokeStyle = '#000000'; ctx.fillStyle = editState.overlayColor || '#ffffff';
+                var half = out / 2, edge = Math.abs(baseline - half) + fs * 0.65;
+                var width = Math.max(1, 2 * Math.sqrt(Math.max(0, half * half - edge * edge)) - border * 2 - fs * 0.15);
+                ctx.strokeText(editState.overlayText, half, baseline, width);
+                ctx.fillText(editState.overlayText, half, baseline, width);
+            }
+        } finally { ctx.restore(); }
     }
     function renderOut(size: number, reusable?: HTMLCanvasElement | null): HTMLCanvasElement {
         var c = reusable || document.createElement('canvas');
@@ -289,12 +340,7 @@
         var ctx = context2d(c);
         ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, size, size);
         if (!img) return c;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-        ctx.clip();
-        drawImageAt(ctx, size);
-        ctx.restore();
+        drawArtwork(ctx, size);
         return c;
     }
     function drawEditor() {
@@ -316,13 +362,11 @@
         if (img) {
             ctx.save();
             ctx.translate(off, off);
+            var shownState = beforeToggle.checked ? (beforeState || cleanState()) : state;
             ctx.globalAlpha = 0.35;
-            drawImageAt(ctx, dia);
+            drawImageAt(ctx, dia, shownState);
             ctx.globalAlpha = 1;
-            ctx.beginPath();
-            ctx.arc(dia / 2, dia / 2, dia / 2, 0, Math.PI * 2);
-            ctx.clip();
-            drawImageAt(ctx, dia);
+            drawArtwork(ctx, dia, shownState);
             ctx.restore();
         } else {
             ctx.fillStyle = 'rgba(255,255,255,.55)';
@@ -355,30 +399,51 @@
         var nick = nameIn.value.slice(0, 30) || 'Skinchecker';
         var cellColor = colorSel.value;
         var chosen = clamp(customMass.value, 0, 100000, 0);
-        var previews = chosen > 0 ? [{ size: Math.sqrt(chosen * 100), r: 68 }] : PREVIEW;
+        var split = Number(previewSplit.value);
+        if (split !== 2 && split !== 4 && split !== 8 && split !== 16) split = 1;
+        var total = chosen > 0 ? chosen : 2500;
+        var previews = split > 1 ? Array.from({ length: split }, function () { return { size: Math.sqrt(total * 100 / split), r: split >= 8 ? 25 : split === 4 ? 34 : 50 }; }) : chosen > 0 ? [{ size: Math.sqrt(chosen * 100), r: 68 }] : PREVIEW;
         var gap = 14, w = gap, h = 0;
-        previews.forEach(function (p) { w += p.r * 2 + gap; h = Math.max(h, p.r * 2); });
-        h += 20;
+        var columns = split > 1 ? Math.min(split, 4) : previews.length;
+        var rowHeight = Math.max(...previews.map(function (p) { return p.r * 2; })) + gap;
+        previews.slice(0, columns).forEach(function (p) { w += p.r * 2 + gap; });
+        h = Math.ceil(previews.length / columns) * rowHeight + gap;
         var dpr = Math.min(3, window.devicePixelRatio || 1);
         if (pvCv.width !== Math.round(w * dpr) || pvCv.height !== Math.round(h * dpr)) { pvCv.width = Math.round(w * dpr); pvCv.height = Math.round(h * dpr); }
-        pvCv.style.width = w + 'px'; pvCv.style.height = h + 'px';
+        pvCv.style.width = w + 'px'; pvCv.style.height = 'auto'; pvCv.style.aspectRatio = w + ' / ' + h;
         var ctx = context2d(pvCv);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
         ctx.fillStyle = lightToggle.checked ? '#e5e7eb' : '#000a11';
         ctx.fillRect(0, 0, w, h);
+        if (previewGrid.checked) {
+            ctx.strokeStyle = lightToggle.checked ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.09)'; ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (var gx = 0; gx < w; gx += 24) { ctx.moveTo(gx + 0.5, 0); ctx.lineTo(gx + 0.5, h); }
+            for (var gy = 0; gy < h; gy += 24) { ctx.moveTo(0, gy + 0.5); ctx.lineTo(w, gy + 0.5); }
+            ctx.stroke();
+        }
+        if (previewFood.checked) {
+            var foodColors = ['#e87983', '#5bc0eb', '#75c979', '#e7c356'];
+            for (var fi = 0; fi < 60; fi++) {
+                ctx.beginPath(); ctx.arc((fi * 67 + 13) % w, (fi * 41 + 17) % h, 1.8, 0, Math.PI * 2);
+                ctx.fillStyle = foodColors[fi % foodColors.length]; ctx.fill();
+            }
+        }
         if (img && (cropDirty || !outCache)) { outCache = renderOut(256, outCache); cropDirty = false; }
         if (!img) outCache = null;
         var x = gap;
-        previews.forEach(function (p) {
-            var k = p.r / p.size, cx = x + p.r, cy = h / 2;
+        previews.forEach(function (p, index) {
+            if (index % columns === 0) x = gap;
+            var k = p.r / p.size, cx = x + p.r, cy = gap / 2 + rowHeight * (Math.floor(index / columns) + 0.5);
             ctx.save();
             ctx.translate(cx, cy);
             ctx.scale(k, k);
             ctx.beginPath();
             ctx.arc(0, 0, p.size, 0, Math.PI * 2);
             if (cellColor) { ctx.fillStyle = cellColor; ctx.fill(); }
-            if (outCache) ctx.drawImage(outCache, -p.size, -p.size, p.size * 2, p.size * 2);
+            if (outCache) { ctx.save(); ctx.globalAlpha = clamp(previewOpacity.value, 0, 100, 100) / 100; ctx.drawImage(outCache, -p.size, -p.size, p.size * 2, p.size * 2); ctx.restore(); }
+            if (previewRing.checked) { ctx.beginPath(); ctx.arc(0, 0, p.size + 3 / k, 0, Math.PI * 2); ctx.lineWidth = 1.5 / k; ctx.strokeStyle = '#ff6565'; ctx.stroke(); }
             var lay = textLayout(p.size, { showName: nameToggle.checked, showMass: massToggle.checked, shortMass: true, nick: nick });
             if (lay.name) drawText(ctx, nick, lay.name, '#ffffff', '#000000');
             if (lay.massT) drawText(ctx, lay.massTxt, lay.massT, '#ffffff', '#000000');
@@ -402,6 +467,14 @@
         brightnessIn.value = String(state.brightness);
         contrastIn.value = String(state.contrast);
         saturationIn.value = String(state.saturation);
+        backgroundToggle.checked = !!state.background;
+        if (state.background) backgroundIn.value = state.background;
+        borderIn.value = String(state.borderWidth);
+        borderColorIn.value = state.borderColor || '#ffffff';
+        overlayIn.value = state.overlayText || '';
+        overlayColorIn.value = state.overlayColor || '#ffffff';
+        overlaySizeIn.value = String(state.overlaySize);
+        overlayYIn.value = String(state.overlayY);
         undoBtn.disabled = loading || !history.length;
         redoBtn.disabled = loading || !future.length;
         cancelBtn.disabled = !loading;
@@ -416,7 +489,7 @@
         history.push(previous); if (history.length > MAX_HISTORY) history.shift(); future = []; syncControls();
     }
     function setState(s: SkinState | null, track = true): void {
-        if (loading) return;
+        if (loading || !img) return;
         var previous = state; state = cleanState(s);
         if (track) remember(previous);
         syncControls(); redraw(true);
@@ -466,6 +539,7 @@
         outCache = null; cropDirty = true;
         tainted = checkTaint(im); state = cleanState(); history = []; future = []; gestureStart = null; pointers = {}; pinch = null;
         loading = false; webglResult = 'Not tested';
+        beforeState = cleanState(); beforeToggle.checked = false;
         var d = dimensions(im);
         videoControls.hidden = !(im instanceof HTMLVideoElement);
         if (im instanceof HTMLVideoElement) {
@@ -931,11 +1005,20 @@
     videoBtn.addEventListener('click', function () { if (img instanceof HTMLVideoElement) { if (img.paused) img.play().catch(function () { note('Playback was blocked.', true); }); else img.pause(); } });
     seekIn.addEventListener('input', function () { if (img instanceof HTMLVideoElement && Number.isFinite(img.duration)) { img.currentTime = Number(seekIn.value); redraw(true); } });
     document.addEventListener('visibilitychange', function () { if (document.hidden && img instanceof HTMLVideoElement) img.pause(); else scheduleMotion(); });
-    [nameToggle, massToggle, lightToggle, customMass].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
+    [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
+    beforeToggle.addEventListener('change', function () { redraw(false, true); });
+    backgroundToggle.addEventListener('change', function () { edit({ background: backgroundToggle.checked ? backgroundIn.value : '' }); });
+    backgroundIn.addEventListener('change', function () { edit({ background: backgroundIn.value }); });
+    borderIn.addEventListener('input', function () { edit({ borderWidth: Number(borderIn.value) }, false); });
+    borderColorIn.addEventListener('change', function () { edit({ borderColor: borderColorIn.value }); });
+    overlayIn.addEventListener('change', function () { edit({ overlayText: overlayIn.value }); });
+    overlayColorIn.addEventListener('change', function () { edit({ overlayColor: overlayColorIn.value }); });
+    overlaySizeIn.addEventListener('input', function () { edit({ overlaySize: Number(overlaySizeIn.value) }, false); });
+    overlayYIn.addEventListener('input', function () { edit({ overlayY: Number(overlayYIn.value) }, false); });
     [brightnessIn, contrastIn, saturationIn].forEach(function (control) {
         control.addEventListener('input', function () { edit({ brightness: Number(brightnessIn.value), contrast: Number(contrastIn.value), saturation: Number(saturationIn.value) }, false); });
     });
-    [zoomIn, rotIn, brightnessIn, contrastIn, saturationIn].forEach(function (control) {
+    [zoomIn, rotIn, brightnessIn, contrastIn, saturationIn, borderIn, overlaySizeIn, overlayYIn].forEach(function (control) {
         var previous: SkinState | null = null;
         control.addEventListener('pointerdown', function () { previous = state; });
         control.addEventListener('keydown', function () { if (!previous) previous = state; });
