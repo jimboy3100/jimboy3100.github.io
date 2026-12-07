@@ -1172,6 +1172,94 @@ function timeIt(LL) {
         pump();
         c.connectionGeneration--;
     }
+    /* 115 P16 L1: the tile queue over rounds through its MessageChannel (a slice runs when its posted
+     * port message is delivered: pump; each clock read 0.5 ms, so a round takes many slices). Each
+     * round 6 world packets per tile for 6 tiles through the socket binding, and before the slices run
+     * 3 tiles lose theirs: one by its close event, one by a refused delta at its first message (#116:
+     * the rest of its queue, and one delivered after the latch, are _lmTQShut drops), one by a new
+     * connect(). After every round the queue is empty with nothing posted, Q.dropped grew by exactly
+     * those 18 entries, nothing was shed or renewed, the 3 others applied all 6, and one channel serves
+     * the page's life. L2: then a hidden tab for 60 s (timers throttled to 1 s steps; port tasks run):
+     * 1 world and 1 camera packet per tile per step, one tile tick per step; one tile gets nothing.
+     * Only that stalled tile is renewed; the queue drains each step with no shed. */
+    {
+        const ctx = fmEnv();
+        const posted = [];
+        let clock = Date.now();
+        ctx.MessageChannel = function () {
+            const p1 = { onmessage: null };
+            this.port1 = p1;
+            this.port2 = { postMessage() { posted.push(p1); } };
+            ctx._ports.push(p1);
+        };
+        Object.assign(ctx, { performance: { now: () => (clock += 0.5) } });
+        const Sp = vm.runInContext('Spect', ctx);
+        const Q = Sp._lmTQ;
+        const pump = () => { for (let k = 0; k < 1e4 && posted.length; k++)
+            posted.shift().onmessage(); };
+        const ready = (t) => { Object.assign(t, { integrity: true, mapOffsetFixed: true, _lmSameFrame: true, _lmOri: 'VERIFIED', protocolKey: 0, _openedAt: Date.now() }); };
+        const T = [3, 4, 5, 6, 7, 8].map((tile) => mk(ctx, { tile }));
+        ctx.lmSpecMode = 'full';
+        const bad = [];
+        let port0 = null, slices = 0;
+        for (let r = 0; r < 5; r++) {
+            const d0 = Q.dropped, shed0 = Q.shed, ren0 = Q.renewed, sl0 = Q.slices;
+            T.forEach((t, i) => { for (let k = 0; k < 6; k++)
+                t.socket.onmessage(i === 1 && k === 0 ? msg(cut(wu16({ removes: [100] }))) : msg(wu16({ recs: [{ id: 100, x: 1000 * r + 10 * i + k }] }))); });
+            const s0 = T[0].socket;
+            s0.readyState = 3;
+            s0.onclose();
+            const back0 = ctx._timers.pop();
+            T[2].connect();
+            ready(T[2]);
+            pump();
+            const latched = T[1]._lmTileQuarantined();
+            T[1].socket.onmessage(msg(wu16({ recs: [{ id: 100, x: 1 }] })));
+            const applied = [3, 4, 5].every((i) => of(ctx, T[i], 100).targetX === 1000 * r + 10 * i + 5);
+            if (r === 0)
+                port0 = Q.port;
+            slices += Q.slices - sl0;
+            if (!(Q.q.length - Q.head === 0 && !Q.posted && !posted.length && Q.dropped - d0 === 18 && Q.shed === shed0 && Q.renewed === ren0 && latched && applied && Q.port === port0 && ctx._ports.length === 1))
+                bad.push(r + ':' + [Q.q.length - Q.head, Q.posted, posted.length, Q.dropped - d0, Q.shed - shed0, Q.renewed - ren0, latched, applied, ctx._ports.length].join('/'));
+            /* the closed tile's backoff, then the quarantined one's close event and backoff */
+            back0.fn();
+            ready(T[0]);
+            const s1 = T[1].socket;
+            s1.readyState = 3;
+            s1.onclose();
+            ctx._timers.pop().fn();
+            ready(T[1]);
+        }
+        check('115 P16 L1: 5 rounds of 6 tiles x 6 packets through the queue\'s channel (' + slices + ' slices): queue empty, nothing posted, dropped = 18 a round (close event, #116 quarantine, new connect), none shed or renewed, one channel' + (bad.length ? ' (' + bad.join(' ') + ')' : ''), !bad.length && slices > 5 && T.every((t) => !t._lmTileQuarantined() && t.socket.readyState === 1));
+        /* L2: the hidden tab; Date.now and performance.now on one fake clock that moves by the step */
+        class FakeDate extends Date {
+            static now() { return clock; }
+        }
+        Object.assign(ctx, { Date: FakeDate, performance: { now: () => clock } });
+        T.forEach((t) => { t._openedAt = clock - 60000; });
+        const socks = T.map((t) => t.socket), closed0 = T.map((t) => t.socket.closed), timers0 = ctx._timers.length;
+        const shed1 = Q.shed, ren1 = Q.renewed, hidden = [];
+        let tickErr = '';
+        for (let step = 1; step <= 60; step++) {
+            clock += 1000;
+            T.forEach((t, i) => { if (i !== 5) {
+                t.socket.onmessage(msg(wu16({ recs: [{ id: 100, x: 50000 + step }] })));
+                t.socket.onmessage(cam17());
+            } });
+            pump();
+            try {
+                T.forEach((t) => t._lmTileTick(clock));
+            }
+            catch (e) {
+                tickErr = tickErr || String(e);
+            }
+            if (Q.q.length - Q.head !== 0 || Q.posted || posted.length)
+                hidden.push(step + ':queue ' + (Q.q.length - Q.head));
+        }
+        const renewedTiles = T.map((t, i) => t.socket.closed - closed0[i]);
+        check('115 P16 L2: 60 s hidden tab (1 s throttled ticks, port tasks run): the queue drains every step, no shed or queue renewal, sockets and timers kept; only the tile that got nothing is renewed by its tick (' + renewedTiles.join() + (tickErr ? ' | ' + tickErr : '') + (hidden.length ? ' | ' + hidden.slice(0, 3).join(' ') : '') + ')', !tickErr && !hidden.length && Q.shed === shed1 && Q.renewed === ren1 && renewedTiles.join() === '0,0,0,0,0,1' &&
+            T.every((t, i) => t.socket === socks[i]) && ctx._timers.length === timers0 && ctx._ports.length === 1 && T.slice(0, 5).every((t) => t._lmFresh(clock)));
+    }
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);
