@@ -1123,6 +1123,8 @@ function pngDecode(png: Buffer): { w: number; h: number; rgba: Buffer } {
 }
 /* two pictures of the same size, channel by channel */
 function rgbaDiff(a: Buffer, b: Buffer): { max: number; mean: number; differing: number; over8: number } {
+    /* (pictures of different lengths: every channel differs, so a truncated tile never passes) */
+    if (a.length !== b.length) { const all = Math.max(a.length, b.length); return { max: 255, mean: 255, differing: all, over8: all }; }
     let max = 0, sum = 0, n = 0, big = 0;
     for (let i = 0; i < a.length; i++) {
         const d = Math.abs(a[i] - b[i]);
@@ -1130,13 +1132,14 @@ function rgbaDiff(a: Buffer, b: Buffer): { max: number; mean: number; differing:
     }
     return { max: max, mean: sum / a.length, differing: n, over8: big };
 }
-/* A tile (GOLDEN_TILE) against its golden fixtures/glbatch/<golden>.png, through check; write: written
- * from this tile first (--update-goldens). The differences, or null without a readable golden. A case
- * passes with a max channel difference of 8 or fewer than 0.05 % of the channels over 8. */
-function goldenAgainst(name: string, golden: string, got: Buffer, write: boolean, check: (name: string, ok: boolean) => void): ReturnType<typeof rgbaDiff> | null {
-    const file = path.join(GOLDEN_DIR, golden + '.png'), rel = path.relative(root, file).replace(/\\/g, '/');
+/* A tile (GOLDEN_TILE) against its golden fixtures/glbatch/<golden>.png (dir: another folder, the
+ * --self-test fixtures), through check; write: written from this tile first (--update-goldens). The
+ * differences, or null without a readable golden. A case passes with a max channel difference of 8 or
+ * fewer than 0.05 % of the channels over 8. */
+function goldenAgainst(name: string, golden: string, got: Buffer, write: boolean, check: (name: string, ok: boolean) => void, dir: string = GOLDEN_DIR): ReturnType<typeof rgbaDiff> | null {
+    const file = path.join(dir, golden + '.png'), rel = path.relative(root, file).replace(/\\/g, '/');
     if (write) {
-        fs.mkdirSync(GOLDEN_DIR, { recursive: true });
+        fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(file, pngEncode(GOLDEN_TILE[2], GOLDEN_TILE[3], got));
         console.log('     ' + name + ': golden written (' + rel + ')');
     }
@@ -1229,14 +1232,19 @@ function teamsGoldenScene(mode: string): GoldenScene {
             settings: { foodColor: GOLDEN_FOOD, virusColor: GOLDEN_VIRUS, virusStrokeColor: GOLDEN_VIRUS } }, GOLDEN_CFG) };
 }
 interface GoldenFrameRes { ok: boolean; backend: string; glError: number; tile: string; tileLit: number; pts: number[][]; colors: string[] }
+/* cellGoldens' defaults: the --only selection, the three scenes, fixtures/glbatch, --update-goldens */
+interface CellGoldenOpts { select?: (name: string) => boolean; scenes?: GoldenScene[]; goldenDir?: string; update?: boolean }
 /* the scenes on both backends; evaluate runs a page expression (window.__glb, __glbNew, __glbProto,
- * __glbDefaults set); returns the failed checks */
-async function cellGoldens(evaluate: <T>(expr: string) => Promise<T>): Promise<number> {
+ * __glbDefaults set); returns the failed checks. A golden is written (--update-goldens) only from a
+ * fully valid tile: the scene as built, drawn by that backend with no GL error and lit, every body of
+ * its list in place, no cell colour changed and the exact RGBA length of the tile. */
+async function cellGoldens(evaluate: (expr: string) => Promise<GoldenFrameRes>, opts: CellGoldenOpts = {}): Promise<number> {
     let failed = 0;
     const check = (name: string, ok: boolean): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) failed++; };
-    const near = (a: number[], b: number[]): boolean => b.every((v, i) => Math.abs(v - a[i]) <= 4);
-    for (const sc of [fullMapGoldenScene(), teamsGoldenScene(':teams'), teamsGoldenScene(':ffa')]) {
-        if (!selectCase(sc.name)) continue;
+    const near = (a: number[] | undefined, b: number[]): boolean => !!a && b.every((v, i) => Math.abs(v - (a[i] ?? NaN)) <= 4);
+    const sel = opts.select || selectCase, dir = opts.goldenDir || GOLDEN_DIR, update = opts.update === undefined ? UPDATE_GOLDENS : opts.update;
+    for (const sc of opts.scenes || [fullMapGoldenScene(), teamsGoldenScene(':teams'), teamsGoldenScene(':ffa')]) {
+        if (!sel(sc.name)) continue;
         check(sc.name + ': the scene (' + sc.info + ')', sc.ok);
         for (const backend of ['webgl', 'canvas']) {
             const nm = sc.name + ' on PixiJS ' + (backend === 'canvas' ? 'canvas backend' : 'WebGL2');
@@ -1245,19 +1253,25 @@ async function cellGoldens(evaluate: <T>(expr: string) => Promise<T>): Promise<n
             for (const b of sc.bodies) pts.push([b.x, b.y], [b.x + 0.35 * b.r, b.y], [b.x - 0.35 * b.r, b.y], [b.x, b.y + 0.35 * b.r], [b.x, b.y - 0.35 * b.r]);
             const cfg = Object.assign({}, sc.cfg, { backend: backend, pts: pts });
             let r: GoldenFrameRes;
-            try { r = await evaluate<GoldenFrameRes>('__glb.goldenFrame(__glbNew, __glbProto, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc.cells) + ', ' + JSON.stringify(GOLDEN_TILE) + ')'); }
+            try { r = await evaluate('__glb.goldenFrame(__glbNew, __glbProto, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc.cells) + ', ' + JSON.stringify(GOLDEN_TILE) + ')'); }
             catch (e: unknown) { check(nm + ': drawn (' + (e instanceof Error ? e.message : String(e)).split('\n')[0] + ')', false); continue; }
-            check(nm + ': drawn by that backend (' + r.backend + '), no GL error, the tile is not empty', r.ok && r.backend === backend && r.glError === 0 && r.tileLit > GOLDEN_TILE[2] * GOLDEN_TILE[3] * 0.05);
+            const drawn = r.ok && r.backend === backend && r.glError === 0 && r.tileLit > GOLDEN_TILE[2] * GOLDEN_TILE[3] * 0.05;
+            check(nm + ': drawn by that backend (' + r.backend + '), no GL error, the tile is not empty', drawn);
             const wrong: string[] = [];
             sc.bodies.forEach((b, i) => {
-                for (let k = 0; k < 5; k++) if (!near(r.pts[i * 5 + k], b.rgb)) wrong.push(b.what + ' point ' + k + ': ' + r.pts[i * 5 + k].join(',') + ', want ' + b.rgb.join(','));
+                for (let k = 0; k < 5; k++) { const p = r.pts[i * 5 + k]; if (!near(p, b.rgb)) wrong.push(b.what + ' point ' + k + ': ' + (p ? p.join(',') : 'none') + ', want ' + b.rgb.join(',')); }
             });
             if (wrong.length) console.log('     ' + wrong.slice(0, 6).join('\n     '));
             const listed = wrong.length === 0;
             check(nm + ': every body of the scene\'s list in its colour at its place and size (' + sc.bodies.length + ' bodies, ' + wrong.length + ' points wrong)', listed);
-            check(nm + ': no cell\'s colour changed by the renderer', r.colors.join() === sc.cells.map((c) => c.color).join());
+            const colorsOK = r.colors.join() === sc.cells.map((c) => c.color).join();
+            check(nm + ': no cell\'s colour changed by the renderer', colorsOK);
             /* (the FFA run of the Teams scene has no golden: its body colours above are its check) */
-            if (sc.cfg.mode !== ':ffa') goldenAgainst(nm, sc.golden + '-' + backend, Buffer.from(r.tile, 'base64'), UPDATE_GOLDENS && r.ok && listed, check);
+            if (sc.cfg.mode !== ':ffa') {
+                const got = Buffer.from(r.tile, 'base64'), tileOK = got.length === GOLDEN_TILE[2] * GOLDEN_TILE[3] * 4;
+                check(nm + ': exact RGBA tile length (' + got.length + ' bytes)', tileOK);
+                if (tileOK) goldenAgainst(nm, sc.golden + '-' + backend, got, update && sc.ok && drawn && listed && colorsOK, check, dir);
+            }
         }
     }
     return failed;
@@ -4376,10 +4390,11 @@ function pageLib() {
                 env.LM.cells = list;
                 env.LM.playerCells = list.filter(function (c) { return c.isPlayerCell && !c.spectator; });
                 env.LM.playerCellsMulti = list.filter(function (c) { return c.isPlayerCellMulti; });
-                var ok = false;
+                var ok = true;
                 for (var f = 0; f < 2; f++) {
                     R._glSkinFrame = (R._glSkinFrame || 0) + 1;
-                    ok = cvb ? canvasFrame(o) : frame(o);
+                    var shown = cvb ? canvasFrame(o) : frame(o);
+                    ok = shown && ok;
                 }
                 var P = o.P, err = cvb ? 0 : gpuGl(o).getError();
                 if (!P || !P.canvas) throw new Error('PixiJS gone');
@@ -5734,6 +5749,35 @@ async function selfTest(): Promise<number> {
             check('presentFrame --present-fault ' + fault + ': the first present fails, once; the next one is witnessed, the renderer as before',
                 !first && second && win.__glbPresentFault === '' && P.frames === 1 && !!P.renderer && P.renderer.render === render0 && R._lmPixiActive === active0 && R._lmFrameGL === true);
         } finally { Reflect.deleteProperty(globalThis, 'window'); }
+    }
+    /* the golden write gate (cellGoldens with --update-goldens) on a stubbed page: the Teams scene only,
+     * written into a temporary folder (never fixtures/glbatch). The valid control writes its two
+     * goldens; a wrong backend, a GL error, an empty tile, a changed cell colour, a scene not as built
+     * and a short tile each write none and fail (the short tile never reaches the PNG or the compare). */
+    const team = teamsGoldenScene(':teams'), want = GOLDEN_TILE[2] * GOLDEN_TILE[3] * 4;
+    const stub = (mut: string) => async (expr: string): Promise<GoldenFrameRes> => {
+        const m = /"backend":"(\w+)"/.exec(expr), backend = m ? m[1] || '' : '';
+        const tile = Buffer.alloc(mut === 'short' ? want - 4 : want, 0x80);
+        const pts: number[][] = [];
+        for (const b of team.bodies) for (let k = 0; k < 5; k++) pts.push(b.rgb.concat([255]));
+        const colors = team.cells.map((c) => String(c.color));
+        if (mut === 'colour') colors[0] = '#000000';
+        return { ok: true, backend: mut === 'backend' ? (backend === 'webgl' ? 'canvas' : 'webgl') : backend, glError: mut === 'glerror' ? 1 : 0,
+            tile: tile.toString('base64'), tileLit: mut === 'unlit' ? 0 : GOLDEN_TILE[2] * GOLDEN_TILE[3], pts: pts, colors: colors };
+    };
+    for (const mut of ['control', 'backend', 'glerror', 'unlit', 'colour', 'scene', 'short']) {
+        const dir = fs.mkdtempSync(path.join(tmp, 'lm-glbgold-')), lines: string[] = [], log0 = console.log;
+        let nf = -1;
+        console.log = (...a: unknown[]): void => { lines.push(a.map(String).join(' ')); };
+        try {
+            nf = await cellGoldens(stub(mut), { select: (n) => n === 'Teams colours', scenes: [Object.assign({}, team, { ok: mut !== 'scene' })], goldenDir: dir, update: true });
+        } catch (e: unknown) { lines.push('threw ' + String(e)); } finally { console.log = log0; }
+        const pngs = fs.readdirSync(dir).filter((n) => n.endsWith('.png')).sort();
+        fs.rmSync(dir, { recursive: true, force: true });
+        const compared = lines.some((l) => l.indexOf('against the golden') >= 0 || l.indexOf('golden written') >= 0);
+        if (mut === 'control') check('cellGoldens --update-goldens, a valid tile: both goldens written and compared, nothing failed (' + pngs.join(', ') + ')', nf === 0 && pngs.join() === 'teams-canvas.png,teams-webgl.png', lines.join('\n'));
+        else check('cellGoldens --update-goldens, ' + mut + ': no golden written, the case fails' + (mut === 'short' ? ', the tile never encoded or compared' : ''),
+            nf > 0 && pngs.length === 0 && (mut !== 'short' || !compared), lines.join('\n'));
     }
     return failed;
 }
@@ -7812,7 +7856,7 @@ async function main(): Promise<void> {
     }
 }
 
-const api = { rendererFactory, findChrome, pageLib };
+const api = { rendererFactory, findChrome, pageLib, cellGoldens };
 Object.assign(module.exports, api);
 
 if (require.main === module) main();
