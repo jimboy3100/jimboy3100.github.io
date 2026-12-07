@@ -80,7 +80,7 @@ interface RsLib {
     posAtTime(t: number[], len: number, ms: number): number;
     firstAtOrAfter(t: number[], len: number, ms: number): number;
     checkpointBefore(cps: number[], i: number): number;
-    makeSidecar(meta: { t: number[]; s: number[]; e: Array<number | string>; c: number[] }, n: number): RsSidecar;
+    makeSidecar(meta: { t: Array<number | undefined>; s: number[]; e: Array<number | string>; c: number[] }, n: number): Omit<RsSidecar, 't'> & { t?: number[] };
     readSidecar(s: unknown, n: number): RsSidecar;
     findSidecar(arr: unknown): RsSidecar | null;
     detectBookmarks(meta: { e: Array<number | string>; s: number[] }, opts?: { endT?: number }): RsBookmark[];
@@ -208,6 +208,10 @@ check('sidecar: marked and with deltas', side.lmrs === 1 && same(side.t, [0, 10,
 const rs = L.readSidecar(JSON.parse(JSON.stringify(side)), 4);
 check('sidecar: read back', !rs.est && same(rs.t, [0, 10, 20, 30]) && same(rs.e, [5, 'd', 900]) && same(rs.s, [0, 100, 1, 0]));
 check('sidecar: other packet count means estimated times', L.readSidecar(side, 5).est === true);
+/* live times too broken to clean (cleanTimes null) are not saved (no t), rather than 40 ms
+ * estimates passed off as measured: the file reads back as estimated */
+const gappy = L.makeSidecar({ t: new Array<undefined>(100).fill(undefined), s: [], e: [], c: [] }, 100);
+check('sidecar: unusable live times are not saved (no t) and read back as estimated', !('t' in gappy) && L.readSidecar(JSON.parse(JSON.stringify(gappy)), 100).est === true);
 check('sidecar: not an object is ignored', !!L.readSidecar('x', 4).est && L.readSidecar([1], 4).s.length === 0);
 const bad = L.readSidecar({ lmrs: 1, s: [0, 1, 2, 3, 'x', 1, 2, 3, 5, 6, 7, 8], e: [1, 'z', 3, 2, 'k', 50, 3, 'k'], c: [1, 2], start: 99 }, 4);
 check('sidecar: bad tuples and unknown event types are dropped', same(bad.s, [0, 1, 2, 3, 5, 6, 7, 8]) && same(bad.e, [2, 'k', 50]) && same(bad.c, []) && bad.start === 0);
