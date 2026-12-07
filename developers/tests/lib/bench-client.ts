@@ -133,6 +133,7 @@ interface BenchResultRow {
     errors?: number;
     present?: { presentFailures?: number };
     extra?: unknown;
+    extraHeap?: { beforeMB: number; afterMB: number };
     profile?: { fn: string; at: string; ms: number }[];
     alloc?: { secs: number; frames: number; totalKBps: number; perFrameKB: number; top: { fn: string; at: string; kBps: number }[] };
     /* V8 GC and settled heap growth of the live window after the measured run (lib/bench-gc.js) */
@@ -604,8 +605,12 @@ async function main(argv: readonly string[]): Promise<number> {
                 if (repeat > 1) calibOf.set(one, await evalJs<number>('LMBenchDense.calibrate(function () { return performance.now(); })'));
             }
             if (extraJs) {
+                /* the heap after a forced GC before and after it (in-page code cannot force one: 115 P16 L7) */
+                const mb = (b: number): number => Math.round(b / 1048576 * 100) / 100;
+                const h0 = await benchGc.settledHeap(send);
                 try { runs[runs.length - 1].extra = await evalJs(extraJs); } catch (e: unknown) { runs[runs.length - 1].extra = 'eval failed: ' + (e instanceof Error ? e.message : String(e)); }
-                console.log('    extra: ' + String(JSON.stringify(runs[runs.length - 1].extra)).slice(0, 2000));
+                runs[runs.length - 1].extraHeap = { beforeMB: mb(h0), afterMB: mb(await benchGc.settledHeap(send)) };
+                console.log('    extra: ' + String(JSON.stringify(runs[runs.length - 1].extra)).slice(0, 2000) + ' (heap after GC ' + JSON.stringify(runs[runs.length - 1].extraHeap) + ')');
             }
             let hot: { fn: string; at: string; ms: number }[] | null = null;
             if (has('--profile')) {

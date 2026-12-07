@@ -118,6 +118,16 @@ async function gcWindow(send: CdpSend, trace: GcTrace, ms: number, scene: string
     return gcSample(events, secs, h0, h1);
 }
 
+/* the heap after a forced GC, in bytes (gcWindow's before / after reading; bench-client's --eval
+ * extraHeap, 115 P16 L7) */
+async function settledHeap(send: CdpSend): Promise<number> {
+    await send('HeapProfiler.enable');
+    await send('HeapProfiler.collectGarbage');
+    const h = usedOf(await send('Runtime.getHeapUsage'));
+    await send('HeapProfiler.disable');
+    return h;
+}
+
 /* the self-check of the benchmark gate (gate, slim): the gc limits gated only on the same GPU and Chrome and an
  * idle machine, the baseline keeps gc, gcSummary of synthetic trace events */
 interface GcCheckRow {
@@ -159,5 +169,5 @@ function gcSelfCheck(gate: GcGate, slim: GcSlim): string[] {
     return fails;
 }
 
-const api = { GC_EVENTS, gcSummary, gcSample, gcText, gcCell, gcWindow, gcSelfCheck, GcTrace };
+const api = { GC_EVENTS, gcSummary, gcSample, gcText, gcCell, gcWindow, settledHeap, gcSelfCheck, GcTrace };
 export = api;

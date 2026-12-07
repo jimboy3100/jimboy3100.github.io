@@ -1940,5 +1940,63 @@
         ses.paused = p !== false;
         ses.last = now();
     } };
+    /* 115 P16 L7: the browser warm-state cycle, n times (5): the renderer setting to the other backend
+     * and back (as the settings menu: lmRenderBackendPref(true), _lmPixiSettingChanged; each waits for
+     * a ready PixiJS), the PixiJS canvas's WebGL context lost and restored, a hidden and visible tab,
+     * a Practice start and stop where loaded. After each: the warm state held (bench-client's --eval
+     * adds the heap after a forced GC before and after the whole cycle) */
+    api.cycle = async function (o) {
+        var n = o && o.n ? o.n : 5, out = [], w = window;
+        var S = w.defaultmapsettings, pref = w.lmRenderBackendPref;
+        var pr = function () { return DR()._lmPixi || null; };
+        var home = detectBackend(DR()) === 'pixi-canvas' ? 'canvas' : 'auto';
+        var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+        var ready = async function () { for (var t = 0; t < 100; t++) {
+            var P = pr();
+            if (P && P.state === 'ready')
+                return 'ready';
+            await wait(50);
+        } var P2 = pr(); return P2 ? String(P2.state) : 'none'; };
+        var setBackend = async function (v) {
+            S.renderBackend = v;
+            if (pref)
+                pref(true);
+            var dr = DR();
+            if (typeof dr._lmPixiSettingChanged === 'function')
+                dr._lmPixiSettingChanged();
+            await wait(100);
+            return ready();
+        };
+        var hidden = async function (h) { Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return h; } }); document.dispatchEvent(new Event('visibilitychange')); await wait(200); };
+        var size = function (m) { return m instanceof Map ? m.size : -1; };
+        for (var i = 0; i < n; i++) {
+            var states = [await setBackend(home === 'canvas' ? 'auto' : 'canvas'), await setBackend(home)];
+            var P = pr(), cv = P && P.canvas instanceof HTMLCanvasElement ? P.canvas : null;
+            var gl = cv && home !== 'canvas' ? cv.getContext('webgl2') : null, ext = gl ? gl.getExtension('WEBGL_lose_context') : null;
+            if (ext) {
+                ext.loseContext();
+                await wait(200);
+                ext.restoreContext();
+                await wait(200);
+                states.push(await ready());
+            }
+            await hidden(true);
+            await hidden(false);
+            Reflect.deleteProperty(document, 'hidden');
+            var LP = w.LMPractice;
+            if (LP && LP.start && LP.stop) {
+                LP.start({}, { confirm: true });
+                await wait(300);
+                LP.stop(false);
+                await wait(300);
+            }
+            var dr = DR(), P3 = pr(), mem = performance.memory;
+            var tex = P3 && P3.renderer ? P3.renderer.texture : null;
+            out.push({ cycle: i + 1, states: states, backend: detectBackend(DR()), heapMB: mem ? Math.round(mem.usedJSHeapSize / 10485.76) / 100 : -1,
+                text: size(dr.glTextCache), pxOff: size(dr._lmPxOff), pxArcs: size(dr._lmPxArcs), slots: P3 && Array.isArray(P3.slots) ? P3.slots.length : -1,
+                textures: tex && Array.isArray(tex.managedTextures) ? tex.managedTextures.length : -1 });
+        }
+        return out;
+    };
     benchRoot.LMBenchDense = api;
 })(typeof window !== 'undefined' ? window : globalThis);

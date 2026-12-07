@@ -124,6 +124,15 @@ async function gcWindow(send, trace, ms, scene, dump) {
         fs.appendFileSync(dump, JSON.stringify({ scene, events: events.filter((e) => !!e && typeof e === 'object' && /GC/.test(String(field(e, 'name')))) }) + '\n');
     return gcSample(events, secs, h0, h1);
 }
+/* the heap after a forced GC, in bytes (gcWindow's before / after reading; bench-client's --eval
+ * extraHeap, 115 P16 L7) */
+async function settledHeap(send) {
+    await send('HeapProfiler.enable');
+    await send('HeapProfiler.collectGarbage');
+    const h = usedOf(await send('Runtime.getHeapUsage'));
+    await send('HeapProfiler.disable');
+    return h;
+}
 function gcSelfCheck(gate, slim) {
     const fails = [];
     const ok = (cond, msg) => { if (!cond)
@@ -157,5 +166,5 @@ function gcSelfCheck(gate, slim) {
     ok(tr.event({ method: 'Tracing.dataCollected', params: { value: ev } }) && tr.events.length === ev.length && !tr.event({ method: 'Page.loadEventFired' }), 'gc: the trace sink takes Tracing.dataCollected');
     return fails;
 }
-const api = { GC_EVENTS, gcSummary, gcSample, gcText, gcCell, gcWindow, gcSelfCheck, GcTrace };
+const api = { GC_EVENTS, gcSummary, gcSample, gcText, gcCell, gcWindow, settledHeap, gcSelfCheck, GcTrace };
 module.exports = api;

@@ -291,7 +291,10 @@ interface BenchFullApi extends BenchPureApi {
     summary(results: readonly BenchRunResult[]): string;
     state(): { on: boolean; name?: string; tick?: number; errors?: number; units?: number };
     pause(p?: boolean): void;
+    cycle(o?: { n?: number }): Promise<BenchCycleRow[]>;
 }
+/* one warm-state cycle of LMBenchDense.cycle (115 P16 L7): the PixiJS states it waited for, then what it holds */
+interface BenchCycleRow { cycle: number; states: string[]; backend: string; heapMB: number; text: number; pxOff: number; pxArcs: number; slots: number; textures: number }
 interface BenchWindowRoot {
     LMBenchDense?: BenchFullApi;
 }
@@ -1731,6 +1734,44 @@ interface BenchWindowRoot {
     api.run = run; api.runAll = runAll; api.capture = capture; api.stop = teardown; api.diffImages = diffImages; api.summary = summary; api.detectBackend = detectBackend;
     api.state = function () { return ses ? { on: true, name: ses.spec.name, tick: ses.w.tick, errors: ses.errors, units: ses.units.length } : { on: false }; };
     api.pause = function (p) { if (ses) { ses.paused = p !== false; ses.last = now(); } };
+    /* 115 P16 L7: the browser warm-state cycle, n times (5): the renderer setting to the other backend
+     * and back (as the settings menu: lmRenderBackendPref(true), _lmPixiSettingChanged; each waits for
+     * a ready PixiJS), the PixiJS canvas's WebGL context lost and restored, a hidden and visible tab,
+     * a Practice start and stop where loaded. After each: the warm state held (bench-client's --eval
+     * adds the heap after a forced GC before and after the whole cycle) */
+    api.cycle = async function (o) {
+        var n = o && o.n ? o.n : 5, out: BenchCycleRow[] = [], w = window as unknown as Record<string, unknown>;
+        var S = w.defaultmapsettings as Record<string, unknown>, pref = w.lmRenderBackendPref as ((c?: boolean) => string) | undefined;
+        var pr = function (): Record<string, unknown> | null { return ((DR() as unknown as Record<string, unknown>)._lmPixi as Record<string, unknown> | null) || null; };
+        var home = detectBackend(DR()) === 'pixi-canvas' ? 'canvas' : 'auto';
+        var wait = function (ms: number): Promise<void> { return new Promise<void>(function (r) { setTimeout(r, ms); }); };
+        var ready = async function (): Promise<string> { for (var t = 0; t < 100; t++) { var P = pr(); if (P && P.state === 'ready') return 'ready'; await wait(50); } var P2 = pr(); return P2 ? String(P2.state) : 'none'; };
+        var setBackend = async function (v: string): Promise<string> {
+            S.renderBackend = v; if (pref) pref(true);
+            var dr = DR() as unknown as { _lmPixiSettingChanged?: () => void };
+            if (typeof dr._lmPixiSettingChanged === 'function') dr._lmPixiSettingChanged();
+            await wait(100);
+            return ready();
+        };
+        var hidden = async function (h: boolean): Promise<void> { Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return h; } }); document.dispatchEvent(new Event('visibilitychange')); await wait(200); };
+        var size = function (m: unknown): number { return m instanceof Map ? m.size : -1; };
+        for (var i = 0; i < n; i++) {
+            var states = [await setBackend(home === 'canvas' ? 'auto' : 'canvas'), await setBackend(home)];
+            var P = pr(), cv = P && P.canvas instanceof HTMLCanvasElement ? P.canvas : null;
+            var gl = cv && home !== 'canvas' ? cv.getContext('webgl2') : null, ext = gl ? gl.getExtension('WEBGL_lose_context') : null;
+            if (ext) { ext.loseContext(); await wait(200); ext.restoreContext(); await wait(200); states.push(await ready()); }
+            await hidden(true); await hidden(false);
+            Reflect.deleteProperty(document, 'hidden');
+            var LP = w.LMPractice as { start?: (c: object, o?: { confirm?: boolean }) => boolean; stop?: (rejoin?: boolean) => void } | undefined;
+            if (LP && LP.start && LP.stop) { LP.start({}, { confirm: true }); await wait(300); LP.stop(false); await wait(300); }
+            var dr = DR() as unknown as Record<string, unknown>, P3 = pr(), mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+            var tex = P3 && P3.renderer ? (P3.renderer as { texture?: { managedTextures?: unknown[] } }).texture : null;
+            out.push({ cycle: i + 1, states: states, backend: detectBackend(DR()), heapMB: mem ? Math.round(mem.usedJSHeapSize / 10485.76) / 100 : -1,
+                text: size(dr.glTextCache), pxOff: size(dr._lmPxOff), pxArcs: size(dr._lmPxArcs), slots: P3 && Array.isArray(P3.slots) ? P3.slots.length : -1,
+                textures: tex && Array.isArray(tex.managedTextures) ? tex.managedTextures.length : -1 });
+        }
+        return out;
+    };
     benchRoot.LMBenchDense = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 declare var module: { exports: unknown } | undefined;
