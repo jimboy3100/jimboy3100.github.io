@@ -495,7 +495,7 @@ on the camera). Compare runs of one machine only.
 `--check` (both benches) divides each timing by `calibrationMs`, the bench-scene `calibrate()` loop
 measured in the same process before the scenes, and compares it with the generous limits of
 `developers/bench/perf-budgets.json` (`perf-budget.ts`): mbframe the frame ms p50 / p95 per scene
-(`--food`: the food list's), netbench (`--check [--runs N]`) the message ms p50 / p95 per role and the
+and the hide step's alone (`hideP50` / `hideP95`, limited for 6P and 6P+FM) (`--food`: the food list's), netbench (`--check [--runs N]`) the message ms p50 / p95 per role and the
 update round's p95 per scenario, the ms per simulated second (`msPerSec`) and the Full Map tiles' apply
 step a message (`tileApplyMean`: `Spect.updateCells`, the median over the runs of `clientProfiler.net`'s
 apply mean of the role tile; PERF-06b's gate: at most 0.75 of the 0.35 ms measured before it, and
