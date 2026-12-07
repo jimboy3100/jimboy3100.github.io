@@ -330,7 +330,7 @@
                     rankBadge = `<div style="padding: 3px 8px; border-radius:var(--lm-radius,6px); background: ${t.b1}; color: ${t.btc}; font-weight: 800; font-size: 12px;">#${window._escapeLeagueHtmlText(String(rankNum))}</div>`;
                 }
                 var name = entry.displayName || entry.id || _lmUR('lmx.ui.playerN', [rankNum]);
-                var score = entry.score !== undefined ? entry.score.toLocaleString() : (entry.winnings !== undefined ? entry.winnings.toLocaleString() : '0');
+                var score = entry.score != null ? entry.score.toLocaleString() : (entry.winnings != null ? entry.winnings.toLocaleString() : '0');
                 var icon = window._normalizeLeagueAvatarUrl(entry.icon || entry.avatar);
                 var country = window._normalizeLeagueCountryCode(entry.country);
                 var level = entry.level || 100;

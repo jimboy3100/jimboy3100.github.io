@@ -12,7 +12,8 @@
 interface LmLeaguesInfoDetail extends LmProtoFields {
     isLastWeek?: boolean;
     leagueRequestType?: number;
-    leagueEntries?: LmProtoFields[];
+    /* the legacy bridge's rows: league table rows (LmLeagueEntry, shop.d.ts) */
+    leagueEntries?: LmLeagueEntry[];
 }
 /* battleRoyalePhaseUpdate: the decoded Battle Royale phase (world/proto-arena.js); null when a new
  * server is joined (world/ws-client.js) */

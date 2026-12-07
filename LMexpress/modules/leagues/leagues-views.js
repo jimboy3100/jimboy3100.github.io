@@ -214,7 +214,7 @@
         var rowsHtml = '';
         prizes.forEach(function (prize) {
             var safePlace = window._escapeLeagueHtmlText(prize.place);
-            var safePrice = window._escapeLeagueHtmlText(prize.price.toLocaleString());
+            var safePrice = window._escapeLeagueHtmlText(prize.price != null ? prize.price.toLocaleString() : '');
             /*
              * Use the same sprite classes as the original Agar.io
              * More Prizes component.
@@ -617,7 +617,7 @@
             var isUser = window._isLeagueCurrentUser(entry, currentUserName, (hasLastWeekRequestType &&
                 lastWeekResponseRequestType === 2));
             var name = entry.displayName || entry.id || _lmUR('lmx.ui.playerN', [rankNum]);
-            var score = entry.score !== undefined ? entry.score.toLocaleString() : (entry.winnings !== undefined ? entry.winnings.toLocaleString() : (entry.trophies !== undefined ? entry.trophies.toLocaleString() : '0'));
+            var score = entry.score != null ? entry.score.toLocaleString() : (entry.winnings != null ? entry.winnings.toLocaleString() : (entry.trophies != null ? entry.trophies.toLocaleString() : '0'));
             var icon = typeof window._normalizeLeagueAvatarUrl ===
                 'function'
                 ? window._normalizeLeagueAvatarUrl(entry.icon || entry.avatar)

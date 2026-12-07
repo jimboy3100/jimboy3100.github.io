@@ -242,10 +242,10 @@ function userLeaguesInfoResponse() {
         for (var i = 0; i < players.length; i++) {
             if (players[i] && (players[i].id || players[i].uid)) {
                 entries.push({
-                    displayName: players[i].id || players[i].uid || ('Player ' + (entries.length + 1)),
+                    displayName: String(players[i].id || players[i].uid || ('Player ' + (entries.length + 1))),
                     uid: players[i].uid || '',
-                    level: players[i].level ? parseInt(players[i].level, 10) || 1 : 1,
-                    country: (players[i].country || 'us').toLowerCase().replace(/[^a-z]/g, ''),
+                    level: players[i].level ? parseInt(String(players[i].level), 10) || 1 : 1,
+                    country: String(players[i].country || 'us').toLowerCase().replace(/[^a-z]/g, ''),
                     icon: players[i].icon || 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png',
                     socialid: players[i].socialid || '',
                     rank: entries.length + 1,

@@ -284,7 +284,7 @@
                 );
             var safePrice =
                 window._escapeLeagueHtmlText(
-                    prize.price.toLocaleString()
+                    prize.price != null ? prize.price.toLocaleString() : ''
                 );
             /*
              * Use the same sprite classes as the original Agar.io
@@ -759,7 +759,7 @@
                 )
             );
             var name = entry.displayName || entry.id || _lmUR('lmx.ui.playerN', [rankNum]);
-            var score = entry.score !== undefined ? entry.score.toLocaleString() : (entry.winnings !== undefined ? entry.winnings.toLocaleString() : (entry.trophies !== undefined ? entry.trophies.toLocaleString() : '0'));
+            var score = entry.score != null ? entry.score.toLocaleString() : (entry.winnings != null ? entry.winnings.toLocaleString() : (entry.trophies != null ? entry.trophies.toLocaleString() : '0'));
             var icon =
                 typeof window._normalizeLeagueAvatarUrl ===
                 'function'

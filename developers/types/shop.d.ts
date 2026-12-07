@@ -400,8 +400,9 @@ interface LmLeagueResponse {
     leagueName?: LmLeagueField; leagueEntries?: LmLeagueEntry[];
     userPosition?: unknown; userScore?: unknown; userWinnings?: unknown;
 }
-/* a field of a league row: server JSON the views print and compare as they come (any: that boundary) */
-type LmLeagueField = any;
+/* a field of a league row: server JSON the views check before they print or compare it (String() /
+ * Number() at the print and compare sites) */
+type LmLeagueField = unknown;
 /* a row of a league table (server JSON) */
 interface LmLeagueEntry {
     userId?: LmLeagueField; uid?: LmLeagueField; id?: LmLeagueField; displayName?: LmLeagueField; name?: LmLeagueField;
