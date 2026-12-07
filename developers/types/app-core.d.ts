@@ -211,6 +211,8 @@ interface LmApplication {
     skinsModeMsg(modeChanged?: boolean): string;
     _lmSkinsToast?: { length: number };
     syncHotkeyOption(key: LmSettingKey): void;
+    /* a setting toggle of a hotkey, the gamepad or a HUD button: applied at once, saved soon (_lmSettingsSaveSoon) */
+    _lmSetSoon(key: string, value: unknown): void;
     /* engine/core/app/app-ui-bindings.js setUI: closes the multibox slot menu */
     _lmCloseMbSlotMenu?: () => void;
     /* info + 'A' / 'B': the textLanguage key of the on / off toast */

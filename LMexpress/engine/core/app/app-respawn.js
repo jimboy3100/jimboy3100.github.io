@@ -594,7 +594,7 @@
         },
         toggleAutoResp() {
             /* setSettings runs setAutoResp */
-            this.setSettings('autoResp', !defaultmapsettings.autoResp);
+            this._lmSetSoon('autoResp', !defaultmapsettings.autoResp);
             this.displayChatInfo(defaultmapsettings.autoResp, 'autoRespMsg');
         },
     });

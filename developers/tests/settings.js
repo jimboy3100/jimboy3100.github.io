@@ -1029,16 +1029,21 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     const slSrc = main.slice(main.lastIndexOf('        addSliderBox(', main.indexOf('/* the range and step come from the settings schema, not from the call */')), main.indexOf('        setLang() {'));
     const A3 = vm.runInContext('({\n' + ss + slSrc + '\n})', ctx);
     let saves = 0, feeds = 0, counts = 0, timer = null;
-    A3.saveSettings = function (o, n) { saves++; return app.saveSettings(o, n); };
+    A3.saveSettings = function (o, n) { saves++; return app.saveSettings.call(this, o, n); };
+    A3._lmSettingsSaveSoon = app._lmSettingsSaveSoon;
+    A3._lmSettingsSaveFlush = app._lmSettingsSaveFlush;
     A3._lmTestFeedCb = () => { feeds++; };
     A3.setProfileCount = () => { counts++; };
     A3._lmLoadOptSounds = function () { };
     A3.escapeHTML = (s) => String(s == null ? '' : s);
     if (!ctx.textLanguage)
         ctx.textLanguage = {};
-    const q0 = ctx.$, st0 = ctx.setTimeout;
+    const q0 = ctx.$, st0 = ctx.setTimeout, ael0 = ctx.addEventListener;
+    const hide = [];
     ctx.$ = fakeQ;
     ctx.setTimeout = (f) => { timer = f; return 1; };
+    ctx.addEventListener = (t, f) => { if (t === 'pagehide')
+        hide.push(f); };
     try {
         S.macroFeeding = 5;
         S.profileNumber = 15;
@@ -1051,6 +1056,13 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         check('slider moved: value and label 4, its callback once, no save while it moves', S.macroFeeding === 4 && els['macroFeeding-value'].text === '4' && feeds === 1 && saves === 0 && typeof timer === 'function');
         sl.trigger('change');
         check('slider let go: saved once', saves === 1 && JSON.parse(ctx.localStorage.getItem('ogarioSettings')).macroFeeding === 4);
+        sl.val(5);
+        sl.trigger('input');
+        hide.forEach((f) => f());
+        const hideSaves = saves;
+        hide.forEach((f) => f());
+        check('a slider not let go: pagehide saves the pending value once', hide.length === 1 && hideSaves === 2 && saves === 2 && A3._lmSettingsSaveT === null &&
+            JSON.parse(ctx.localStorage.getItem('ogarioSettings')).macroFeeding === 5);
         feeds = 0;
         A3.setSettings('macroFeeding', 6);
         A3.setSettings('profileNumber', 30);
@@ -1078,6 +1090,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     finally {
         ctx.$ = q0;
         ctx.setTimeout = st0;
+        ctx.addEventListener = ael0;
         S.macroFeeding = D.macroFeeding;
         S.profileNumber = D.profileNumber;
     }
@@ -1085,7 +1098,15 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 // ── S5c one path for a value
 {
     const H = vm.runInContext('({\n' + ss + mainAst.span('toggleSkins', 'boardText') + '\n})', ctx);
-    H.saveSettings = app.saveSettings;
+    let hs = 0, pend = null;
+    H.saveSettings = function (o, n) { hs++; return app.saveSettings.call(this, o, n); };
+    H._lmSettingsSaveSoon = app._lmSettingsSaveSoon;
+    H._lmSettingsSaveFlush = app._lmSettingsSaveFlush;
+    const hHide = [], hSt0 = ctx.setTimeout, hAel0 = ctx.addEventListener;
+    ctx.setTimeout = (f, ms) => { if (ms === 400)
+        pend = f; return 7; };
+    ctx.addEventListener = (t, f) => { if (t === 'pagehide')
+        hHide.push(f); };
     H._lmChoiceSync = app2._lmChoiceSync;
     const fx = [];
     ['setTop5', 'displayStats', 'setAutoResp', 'displayChatInfo', 'skinsModeMsg', '_lmLoadOptSounds'].forEach((n) => { H[n] = function () { fx.push(n); return ''; }; });
@@ -1100,11 +1121,27 @@ check('setSettings on and off: two events, the new value each time', J(events) =
             H.setSettings(id, this.checked); } });
     try {
         ['showTop5', 'showStats', 'autoResp'].forEach(box);
+        /* the earlier blocks' values saved first: only the toggled keys are announced */
+        app.saveSettings(S, 'ogarioSettings');
+        events.length = 0;
         H.setShowTop5();
         H.setShowStats();
         H.toggleAutoResp();
+        const hsNow = hs, evNow = events.length, pendNow = typeof pend === 'function';
         check('hotkeys: each effect once (was twice), the switches follow silently', J(fx) === J(['setTop5', 'displayStats', 'setAutoResp', 'displayChatInfo']) &&
             ['showTop5', 'showStats', 'autoResp'].every((k) => els[k].checked === S[k]) && J(moved) === J(['showTop5', 'showStats', 'autoResp']) || (console.log('   ' + J(fx) + ' ' + J(moved)), false));
+        pend?.();
+        check('hotkey toggles: in effect at once, saved once they rest (one save, one settingsChange per key)', hsNow === 0 && evNow === 0 && pendNow && hs === 1 &&
+            J(events.map((e) => e[1]).sort()) === J(['autoResp', 'showStats', 'showTop5']) || (console.log('   ' + hsNow + ' ' + evNow + ' ' + hs + ' ' + J(events)), false));
+        events.length = 0;
+        hs = 0;
+        const sr0 = S.splitRange, or0 = S.oppRings;
+        H.setShowSplitInd();
+        const srNow = S.splitRange, hsInd = hs;
+        hHide.forEach((f) => f());
+        check('split indicators hotkey: both keys at once, one save on pagehide (was two)', srNow === S.oppRings && hsInd === 0 && hs === 1 && hHide.length === 1 &&
+            J(events.map((e) => e[1]).sort()) === J([sr0 !== srNow ? 'splitRange' : '', or0 !== srNow ? 'oppRings' : ''].filter(Boolean).sort()) || (console.log('   ' + J(events) + ' ' + hs), false));
+        Object.assign(S, { splitRange: sr0, oppRings: or0 });
         let rs = 0;
         ctx.drawRender = { resizeCanvas() { rs++; } };
         ctx.ogario.highDPI = true;
@@ -1136,6 +1173,8 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     finally {
         ctx.document.getElementById = getWas;
         ctx.Event = evWas;
+        ctx.setTimeout = hSt0;
+        ctx.addEventListener = hAel0;
         S.highDPI = D.highDPI;
         S.massFormat = D.massFormat;
         S.hudMergeSound = D.hudMergeSound;

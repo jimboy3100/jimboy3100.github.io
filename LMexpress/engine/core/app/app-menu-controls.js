@@ -178,17 +178,9 @@
             $('#' + name + '-value').text(defaultmapsettings[name]);
             $('#' + name + '-slider').val(defaultmapsettings[name]);
             /* dragging wrote all settings to localStorage dozens of times a second: save once
-             * the slider rests (400 ms) and right away on release ('change') */
-            var saveSoon = function () {
-                clearTimeout(app._lmSettingsSaveT);
-                app._lmSettingsSaveT = setTimeout(function () {
-                    app._lmSettingsSaveT = null;
-                    app.saveSettings(defaultmapsettings, 'ogarioSettings');
-                }, 400);
-            };
+             * the slider rests (_lmSettingsSaveSoon: 400 ms) and right away on release ('change'; the
+             * save takes the pending one's place) */
             $('#' + name + '-slider').on('change', function () {
-                clearTimeout(app._lmSettingsSaveT);
-                app._lmSettingsSaveT = null;
                 app.saveSettings(defaultmapsettings, 'ogarioSettings');
             });
             /* setSettings shows a value set any other way on this slider and runs its callback */
@@ -222,7 +214,7 @@
                     if (callback)
                         app[callback]();
                 }
-                saveSoon();
+                app._lmSettingsSaveSoon();
             });
         },
         setLang() {

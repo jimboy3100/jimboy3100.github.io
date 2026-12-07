@@ -93,6 +93,10 @@ interface ProfileEntry {
 interface AppSaveObj {
     loadSettings(): void;
     saveSettings(v: unknown, key: string): void;
+    /* the one pending save (app-settings-storage.js) */
+    _lmSettingsSaveSoon(): void;
+    _lmSettingsSaveFlush(): void;
+    _lmSettingsSaveT?: number | null;
 }
 interface AppMenuObj extends AppSaveObj {
     setSettings(k: string, v: unknown): void;
@@ -108,6 +112,7 @@ interface AppMenuObj extends AppSaveObj {
     setShowTop5(): void;
     setShowStats(): void;
     toggleAutoResp(): void;
+    setShowSplitInd(): void;
     [key: string]: unknown;
 }
 interface ProfileAppObj {
@@ -188,7 +193,7 @@ interface SettingsCtx extends vm.Context {
     keyBlind?: Record<string, unknown>;
     hotkeysCommand?: Record<string, { keyDown(): void; keyUp?(): void }>;
     hotkeysSetup?: { inputClassName: string; getPressedKey(e: { k: string }): string };
-    addEventListener?: () => void;
+    addEventListener?: ((type: string, fn: () => void) => void) | undefined;
     ogarcopythelb?: Record<string, unknown>;
     setTimeout: (f: () => void, ms?: number) => number;
     clearTimeout: (id: number) => void;
@@ -1057,14 +1062,17 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     const slSrc = main.slice(main.lastIndexOf('        addSliderBox(', main.indexOf('/* the range and step come from the settings schema, not from the call */')), main.indexOf('        setLang() {'));
     const A3 = vm.runInContext('({\n' + ss + slSrc + '\n})', ctx) as AppMenuObj;
     let saves = 0, feeds = 0, counts = 0, timer: (() => void) | null = null;
-    A3.saveSettings = function (o: unknown, n: string) { saves++; return app.saveSettings(o, n); };
+    A3.saveSettings = function (this: AppMenuObj, o: unknown, n: string) { saves++; return app.saveSettings.call(this, o, n); };
+    A3._lmSettingsSaveSoon = app._lmSettingsSaveSoon; A3._lmSettingsSaveFlush = app._lmSettingsSaveFlush;
     A3._lmTestFeedCb = () => { feeds++; };
     A3.setProfileCount = () => { counts++; };
     A3._lmLoadOptSounds = function () { };
     A3.escapeHTML = (s: unknown) => String(s == null ? '' : s);
     if (!ctx.textLanguage) ctx.textLanguage = {};
-    const q0 = ctx.$, st0 = ctx.setTimeout;
+    const q0 = ctx.$, st0 = ctx.setTimeout, ael0 = ctx.addEventListener;
+    const hide: Array<() => void> = [];
     ctx.$ = fakeQ; ctx.setTimeout = (f: () => void) => { timer = f; return 1; };
+    ctx.addEventListener = (t: string, f: () => void) => { if (t === 'pagehide') hide.push(f); };
     try {
         S.macroFeeding = 5; S.profileNumber = 15;
         A3.addSliderBox('.macroGroup', 'macroFeeding', 1, 160, 1, '_lmTestFeedCb');
@@ -1075,6 +1083,12 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         check('slider moved: value and label 4, its callback once, no save while it moves', S.macroFeeding === 4 && els['macroFeeding-value'].text === '4' && feeds === 1 && saves === 0 && typeof timer === 'function');
         sl.trigger('change');
         check('slider let go: saved once', saves === 1 && (JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>).macroFeeding === 4);
+        sl.val(5); sl.trigger('input');
+        hide.forEach((f) => f());
+        const hideSaves = saves;
+        hide.forEach((f) => f());
+        check('a slider not let go: pagehide saves the pending value once', hide.length === 1 && hideSaves === 2 && saves === 2 && A3._lmSettingsSaveT === null &&
+            (JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>).macroFeeding === 5);
         feeds = 0;
         A3.setSettings('macroFeeding', 6);
         A3.setSettings('profileNumber', 30);
@@ -1097,7 +1111,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         check('a slider the plugin has not set up yet is left to it', els['profileNumber-slider'].value === '20');
         A3.setSettings('profileNumber', 15);
     } finally {
-        ctx.$ = q0; ctx.setTimeout = st0;
+        ctx.$ = q0; ctx.setTimeout = st0; ctx.addEventListener = ael0;
         S.macroFeeding = D.macroFeeding; S.profileNumber = D.profileNumber;
     }
 }
@@ -1105,7 +1119,12 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 // ── S5c one path for a value
 {
     const H = vm.runInContext('({\n' + ss + mainAst.span('toggleSkins', 'boardText') + '\n})', ctx) as AppMenuObj;
-    H.saveSettings = app.saveSettings;
+    let hs = 0, pend: (() => void) | null = null;
+    H.saveSettings = function (this: AppMenuObj, o: unknown, n: string) { hs++; return app.saveSettings.call(this, o, n); };
+    H._lmSettingsSaveSoon = app._lmSettingsSaveSoon; H._lmSettingsSaveFlush = app._lmSettingsSaveFlush;
+    const hHide: Array<() => void> = [], hSt0 = ctx.setTimeout, hAel0 = ctx.addEventListener;
+    ctx.setTimeout = (f: () => void, ms?: number) => { if (ms === 400) pend = f; return 7; };
+    ctx.addEventListener = (t: string, f: () => void) => { if (t === 'pagehide') hHide.push(f); };
     H._lmChoiceSync = app2._lmChoiceSync;
     const fx: string[] = [];
     ['setTop5', 'displayStats', 'setAutoResp', 'displayChatInfo', 'skinsModeMsg', '_lmLoadOptSounds'].forEach((n) => { H[n] = function () { fx.push(n); return ''; }; });
@@ -1120,9 +1139,24 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     const box = (id: string) => (els[id] = { type: 'checkbox', checked: !!S[id], dispatchEvent(ev: { bubbles: boolean }) { moved.push(id); if (ev.bubbles) H.setSettings(id, this.checked); } });
     try {
         ['showTop5', 'showStats', 'autoResp'].forEach(box);
+        /* the earlier blocks' values saved first: only the toggled keys are announced */
+        app.saveSettings(S, 'ogarioSettings');
+        events.length = 0;
         H.setShowTop5(); H.setShowStats(); H.toggleAutoResp();
+        const hsNow = hs, evNow = events.length, pendNow = typeof pend === 'function';
         check('hotkeys: each effect once (was twice), the switches follow silently', J(fx) === J(['setTop5', 'displayStats', 'setAutoResp', 'displayChatInfo']) &&
             ['showTop5', 'showStats', 'autoResp'].every((k) => els[k].checked === S[k]) && J(moved) === J(['showTop5', 'showStats', 'autoResp']) || (console.log('   ' + J(fx) + ' ' + J(moved)), false));
+        (pend as (() => void) | null)?.();
+        check('hotkey toggles: in effect at once, saved once they rest (one save, one settingsChange per key)', hsNow === 0 && evNow === 0 && pendNow && hs === 1 &&
+            J(events.map((e) => e[1]).sort()) === J(['autoResp', 'showStats', 'showTop5']) || (console.log('   ' + hsNow + ' ' + evNow + ' ' + hs + ' ' + J(events)), false));
+        events.length = 0; hs = 0;
+        const sr0 = S.splitRange, or0 = S.oppRings;
+        H.setShowSplitInd();
+        const srNow = S.splitRange, hsInd = hs;
+        hHide.forEach((f) => f());
+        check('split indicators hotkey: both keys at once, one save on pagehide (was two)', srNow === S.oppRings && hsInd === 0 && hs === 1 && hHide.length === 1 &&
+            J(events.map((e) => e[1]).sort()) === J([sr0 !== srNow ? 'splitRange' : '', or0 !== srNow ? 'oppRings' : ''].filter(Boolean).sort()) || (console.log('   ' + J(events) + ' ' + hs), false));
+        Object.assign(S, { splitRange: sr0, oppRings: or0 });
         let rs = 0;
         ctx.drawRender = { resizeCanvas() { rs++; } };
         ctx.ogario.highDPI = true; S.highDPI = true;
@@ -1148,7 +1182,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         S.massFormat = 1; H.setSettings('massFormat', '0');
         check('mass format 0 and "0" of older scripts still mean 12.3k or exact', mf0 === 2 && S.massFormat === 1);
     } finally {
-        ctx.document.getElementById = getWas; ctx.Event = evWas;
+        ctx.document.getElementById = getWas; ctx.Event = evWas; ctx.setTimeout = hSt0; ctx.addEventListener = hAel0;
         S.highDPI = D.highDPI; S.massFormat = D.massFormat; S.hudMergeSound = D.hudMergeSound; S.jellyPhisycs = D.jellyPhisycs;
         (['showTop5', 'showStats', 'autoResp'] as const).forEach((k) => { S[k] = D[k]; });
         delete ctx.drawRender;

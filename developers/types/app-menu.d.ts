@@ -39,8 +39,14 @@ interface LmApplication {
     _lmRenderBackendNotice(due: boolean): void;
     restoreSettings(): void;
     _lmOptionUi(key: string): void;
-    /* the pending save of a slider (400 ms after it rests; null: none) */
+    /* the pending save of the settings (_lmSettingsSaveSoon: 400 ms after a slider or a toggle rests; null: none) */
     _lmSettingsSaveT?: number | null;
+    /* the settings saved 400 ms after the last call (a save before then takes its place; pagehide writes it) */
+    _lmSettingsSaveSoon(): void;
+    /* the pending save now (none: nothing) */
+    _lmSettingsSaveFlush(): void;
+    /* the pagehide listener of _lmSettingsSaveSoon is added */
+    _lmSettingsSaveHook?: boolean;
     /* a batch (preset, import) saves once at its end; an import names anti-aliasing itself */
     _lmBatchSave?: boolean | undefined;
     _lmImporting?: boolean;
@@ -54,6 +60,8 @@ interface LmApplication {
     _lmKnobSync?: boolean | undefined;
     /* the pending run of _lmDepRefresh (the "Needs: ..." dimming of the Settings tab) */
     _lmDepT?: number | null;
+    /* a change while the menu was hidden: _lmDepRefresh runs when it shows */
+    _lmDepStale?: boolean;
     /* the presets' Undo button follows the stored snapshot (setMenu) */
     _lmPresetUndoSync?: () => void;
     /* the starter setups of the presets row (setMenu): id -> its text keys and the values it sets */

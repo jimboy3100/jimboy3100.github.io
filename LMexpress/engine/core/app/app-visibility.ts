@@ -17,8 +17,8 @@
              * -> agar.io only -> both; custom first, so the agar.io skins update
              * (setVanillaSkins) sees the new pair */
             var v = defaultmapsettings.vanillaSkins, c = defaultmapsettings.customSkins;
-            this.setSettings('customSkins', v && c ? true : !(!v && c));
-            this.setSettings('vanillaSkins', !(v && c));
+            this._lmSetSoon('customSkins', v && c ? true : !(!v && c));
+            this._lmSetSoon('vanillaSkins', !(v && c));
         },
         /* The skins hotkeys name the mode they just entered ("vanilla only" was read as "vanilla
          * off"). Not called by toggleSkins itself: the timed skin toggle (LMexpress) runs that every
@@ -63,12 +63,22 @@
                 /** @type {Record<LmSettingKey, unknown>} */ ((defaultmapsettings) as Record<LmSettingKey, unknown>)[key] = el && el.type === 'checkbox' ? !!el.checked : !v;
                 if (ogario.hasOwnProperty(key)) ogario[String(key)] = defaultmapsettings[key];
             }
-            this.setSettings(key, v);
+            this._lmSetSoon(key, v);
         },
-        /* the hotkey toggles below go through setSettings: the setting's effect runs once,
-         * then the save and settingsChange, and its switch follows silently */
+        /* A setting toggle of a hotkey, the gamepad or a HUD button: setSettings applies it at
+         * once (its effect, its switch); the save and settingsChange follow once the toggles rest
+         * (_lmSettingsSaveSoon, as a slider), so two keys of one toggle save once. Inside a
+         * batch the batch saves. */
+        _lmSetSoon(key, value) {
+            var wasB = this._lmBatchSave;
+            this._lmBatchSave = true;
+            try { this.setSettings(key, value); } finally { this._lmBatchSave = wasB; }
+            if (!wasB) this._lmSettingsSaveSoon();
+        },
+        /* the hotkey toggles below go through setSettings (_lmSetSoon): the setting's effect runs
+         * once, then the save and settingsChange, and its switch follows silently */
         setShowTop5() {
-            this.setSettings('showTop5', !defaultmapsettings.showTop5);
+            this._lmSetSoon('showTop5', !defaultmapsettings.showTop5);
         },
         setTop5() {
             if (defaultmapsettings.showTop5) {
@@ -86,14 +96,14 @@
         },
         setShowTime() {
             /* setSettings shows the clock (displayTime hides it when off) */
-            this.setSettings('showTime', !defaultmapsettings.showTime);
+            this._lmSetSoon('showTime', !defaultmapsettings.showTime);
         },
         setShowSplitRange() {
-            this.setSettings('splitRange', !defaultmapsettings.splitRange);
+            this._lmSetSoon('splitRange', !defaultmapsettings.splitRange);
         },
         /* the ghost cells hotkey (K): ghost cells on / off (they always show their nick and skin) */
         setShowGhostCellsInfo() {
-            this.setSettings('showGhostCells', !defaultmapsettings.showGhostCells);
+            this._lmSetSoon('showGhostCells', !defaultmapsettings.showGhostCells);
         },
         setAutoPlay() {
             /* (false, not a toggle: a toggle would end autoplay itself and come back here) */
@@ -114,25 +124,25 @@
             /* from the settings themselves (the menu can change them): both on -> both off,
              * otherwise both on. A flag of its own got out of step and the first press did nothing. */
             this.showSplitInd = !(defaultmapsettings.splitRange && defaultmapsettings.oppRings);
-            this.setSettings('splitRange', this.showSplitInd);
-            this.setSettings('oppRings', this.showSplitInd);
+            this._lmSetSoon('splitRange', this.showSplitInd);
+            this._lmSetSoon('oppRings', this.showSplitInd);
         },
         setShowTeammatesInd() {
-            this.setSettings('teammatesInd', !defaultmapsettings.teammatesInd);
+            this._lmSetSoon('teammatesInd', !defaultmapsettings.teammatesInd);
         },
         setShowOppColors() {
-            this.setSettings('oppColors', !defaultmapsettings.oppColors);
+            this._lmSetSoon('oppColors', !defaultmapsettings.oppColors);
         },
         setShowSkins() {
             /* the "No skins" setting: its settingApplied listener below sets this.noSkins, the core's skins and LM */
-            this.setSettings('noSkins', !this.noSkins);
+            this._lmSetSoon('noSkins', !this.noSkins);
             /* "Skins: off", or the mode now shown ("Skins are visible!" did not say which) */
             if (!this.skinsModeMsg()) this.displayChatInfo(!this.noSkins, 'showSkinsMsg');
         },
         setShowStats() {
             /* the setting, not only the element: that showed a frozen HUD when "Show game stats"
              * was off (its 250 ms update stops then) */
-            this.setSettings('showStats', !defaultmapsettings.showStats);
+            this._lmSetSoon('showStats', !defaultmapsettings.showStats);
         },
         setShowFood() {
             ogario.showFood = !ogario.showFood;
@@ -149,10 +159,10 @@
             $('#overlays-hud').toggle();
         },
         setShowGrid() {
-            this.setSettings('showGrid', !defaultmapsettings.showGrid);
+            this._lmSetSoon('showGrid', !defaultmapsettings.showGrid);
         },
         setShowMiniMapGuides() {
-            this.setSettings('showMiniMapGuides', !defaultmapsettings.showMiniMapGuides);
+            this._lmSetSoon('showMiniMapGuides', !defaultmapsettings.showMiniMapGuides);
         },
         setShowLb() {
             if (this.gameMode === ':teams') {
@@ -161,7 +171,7 @@
             $('#leaderboard-hud').toggle();
         },
         setShowBgSectors() {
-            this.setSettings('showBgSectors', !defaultmapsettings.showBgSectors);
+            this._lmSetSoon('showBgSectors', !defaultmapsettings.showBgSectors);
         },
         toggleCustomMapBg() {
             this.setSettings('showCustomMapBg', defaultmapsettings.showCustomMapBg === false);
@@ -171,13 +181,13 @@
             this.displayChatInfo(!ogario.hideSmallBots, 'hideSmallBotsMsg');
         },
         setShowNames() {
-            this.setSettings('noNames', !defaultmapsettings.noNames);
+            this._lmSetSoon('noNames', !defaultmapsettings.noNames);
         },
         setShowMass() {
-            this.setSettings('showMass', !defaultmapsettings.showMass);
+            this._lmSetSoon('showMass', !defaultmapsettings.showMass);
         },
         setShowMiniMap() {
-            this.setSettings('showMiniMap', !defaultmapsettings.showMiniMap);
+            this._lmSetSoon('showMiniMap', !defaultmapsettings.showMiniMap);
         },
         setMiniMap() {
             if (defaultmapsettings.showMiniMap) {
@@ -203,7 +213,7 @@
             if (wasFull && typeof lmWorldDom === 'function') lmWorldDom('specStatus');
         },
         toggleAutoZoom() {
-            this.setSettings('autoZoom', !defaultmapsettings.autoZoom);
+            this._lmSetSoon('autoZoom', !defaultmapsettings.autoZoom);
             this.displayChatInfo(defaultmapsettings.autoZoom, 'autoZoomMsg');
         },
         resetZoom(on) {

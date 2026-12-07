@@ -89,9 +89,33 @@
                 t.info(lmT('settings.renderBackendNote'));
             } catch (e) { }
         },
+        /* The one pending save of the gameplay settings: a slider while it is dragged and the
+         * setting toggles of the hotkeys, the gamepad and the HUD buttons (_lmSetSoon) save once
+         * they rest (400 ms), so settingsChange comes then too; the value is in effect at once.
+         * A save of the settings before then takes its place; pagehide writes it at once. */
+        _lmSettingsSaveSoon() {
+            var app = this;
+            clearTimeout(app._lmSettingsSaveT);
+            app._lmSettingsSaveT = setTimeout(function () {
+                app._lmSettingsSaveT = null;
+                app.saveSettings(defaultmapsettings, 'ogarioSettings');
+            }, 400);
+            if (!app._lmSettingsSaveHook) {
+                app._lmSettingsSaveHook = true;
+                window.addEventListener('pagehide', function () { app._lmSettingsSaveFlush(); });
+            }
+        },
+        /* the pending save (_lmSettingsSaveSoon) now; none pending: nothing */
+        _lmSettingsSaveFlush() {
+            if (this._lmSettingsSaveT == null) return;
+            this.saveSettings(defaultmapsettings, 'ogarioSettings');
+        },
         saveSettings(option, name) {
             if (name === 'ogarioSettings' && this._lmSettingsLoadPending) return false;
             if (name === 'ogarioSettings' && option === defaultmapsettings) {
+                /* this save writes what a pending one would (_lmSettingsSaveSoon) */
+                clearTimeout(this._lmSettingsSaveT);
+                this._lmSettingsSaveT = null;
                 /* the shared change path: the save announces what changed (lmSettingsCommit),
                  * also when the storage is full (the change is in effect all the same) */
                 var view = lmSettingsUserView(), saved = false;

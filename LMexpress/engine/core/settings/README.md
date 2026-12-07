@@ -55,6 +55,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - Every change path (switch, slider, text box, select, hotkey toggle, preset, gamepad, import) saves
   through `application.saveSettings(defaultmapsettings, 'ogarioSettings')`; `lmSettingsCommit` compares
   with the last save and emits `settingsChange` only for changed keys.
+  A slider being dragged and the setting toggles of hotkeys, the gamepad and HUD buttons
+  (`application._lmSetSoon`) take effect at once and save through the one pending save,
+  `application._lmSettingsSaveSoon` (400 ms after they rest, at once on `pagehide`; any save of the
+  settings before then takes its place), so their `settingsChange` follows then.
 - The renderer is one choice, `renderBackend` (`auto`, `webgl`, `webgpu`, `canvas`; the menu offers
   no `webgpu` while WebGPU stays opt-in). Every value is a PixiJS backend, the only game renderer
   (#74 R): `auto` and `webgl` PixiJS WebGL2, `webgpu` PixiJS WebGPU first, `canvas` the PixiJS canvas
