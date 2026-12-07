@@ -1029,10 +1029,10 @@ S.SPLIT_MODES.forEach(mode => {
     interface ArenaApi { on: boolean; start(c: Record<string, unknown>, o?: { confirm?: boolean; keepOpen?: boolean }): boolean; stop(rejoin?: boolean): void; restart(): void; open(): void; close(): void; isOpen(): boolean; state(): { on: boolean; paused?: boolean; errors?: number } }
     const mkArena = (extra?: Record<string, unknown>) => {
         const clock = { T: 1000 };
-        let tickFn: (() => void) | null = null;
+        const timers: Array<() => void> = [];
         const page: Record<string, unknown> = Object.assign(mkWin(), {
             performance: { now: () => clock.T },
-            setInterval: (fn: () => void, ms: number) => { if (ms === 15) tickFn = fn; return 7; }
+            setInterval: (fn: () => void, ms: number) => { if (ms === 15) timers.push(fn); return 7; }
         }, extra || {});
         page.window = page;
         vm.createContext(page);
@@ -1045,9 +1045,9 @@ S.SPLIT_MODES.forEach(mode => {
         page.legendmod = lm;
         const P: ArenaApi = vm.runInContext('LMPractice', page);
         const PS: PracticeSimApi = vm.runInContext('LMPracticeSim', page);
-        const tick = (dt: number): void => { clock.T += dt; if (tickFn) tickFn(); };
+        const tick = (dt: number): void => { clock.T += dt; const fn = timers[timers.length - 1]; if (fn) fn(); };
         const send = (op: number): void => { if (lm.socket) lm.socket.send(new Uint8Array([op]).buffer); };
-        return { page, clock, P, PS, lm, fed, tick, send };
+        return { page, clock, P, PS, lm, fed, timers, tick, send };
     };
 
     /* the loop's timing: a 40 ms tick reached exactly, at most 4 steps per wake, more than 200 ms behind
@@ -1122,6 +1122,68 @@ S.SPLIT_MODES.forEach(mode => {
             A.P.stop(false);
         } catch (e) { err = String(e); }
         check('practice: one record per run (' + seen.join() + (err ? ' | ' + err : '') + ')', !err && seen.join() === '0,1,1,1,2,2');
+    }
+
+    /* re-entrancy: a listener inside handleMessage restarts the run on the first packet of a stepping
+     * frame. No packet of the old world reaches the client after that (before: the rest of its frame),
+     * its errors are not the new run's, and the old run's timer steps nothing any more */
+    for (const throws of [false, true]) {
+        const A = mkArena();
+        const of = new Map<ArrayBuffer, SimWorld>(), worlds: SimWorld[] = [];
+        const ef0 = A.PS.encodeFrame, cw0 = A.PS.createWorld, step0 = A.PS.step;
+        A.PS.encodeFrame = function (this: unknown, sw: SimWorld, v: { known: Map<number, unknown> }) { const out = ef0.apply(this, [sw, v]); out.forEach((b) => of.set(b, sw)); return out; };
+        A.PS.createWorld = function (this: unknown, c: Record<string, unknown>, o?: { bare?: boolean }) { const nw = cw0.apply(this, [c, o]); worlds.push(nw); return nw; };
+        let steps = 0, armed = false, restarted = false, oldAfter = 0, frameLen = 0, err = '';
+        A.PS.step = function (this: unknown, sw: SimWorld) { steps++; return step0.apply(this, [sw]); };
+        A.lm.handleMessage = function (dv: DataView) {
+            const sw = of.get(dv.buffer);
+            if (restarted && sw === worlds[0]) { oldAfter++; if (throws) throw new Error('old world packet'); }
+            if (armed) { armed = false; restarted = true; A.P.restart(); }
+        };
+        let newFed = 0, staleSteps = -1, errors: unknown = -1;
+        try {
+            A.P.start({}, { confirm: true });
+            armed = true;
+            A.tick(40);
+            frameLen = [...of.values()].filter((sw) => sw === worlds[0]).length;
+            /* the old run's timer wakes once more */
+            const stale = A.timers[0];
+            steps = 0; A.clock.T += 40;
+            if (stale) stale();
+            staleSteps = steps;
+            A.lm.handleMessage = function (dv: DataView) { if (of.get(dv.buffer) === worlds[1]) newFed++; };
+            A.tick(40);
+            errors = A.P.state().errors;
+        } catch (e) { err = String(e); }
+        const on = A.P.on;
+        try { A.P.stop(false); } catch (e) { }
+        check('practice: a restart inside handleMessage' + (throws ? ' (old packets throw)' : '') + ' feeds no old-world packet after it, the old timer steps nothing, the new run plays with no errors (' +
+            [frameLen, oldAfter, staleSteps, newFed, String(errors), on, err].join(' | ') + ')',
+            !err && frameLen > 1 && oldAfter === 0 && staleSteps === 0 && newFed > 0 && errors === 0 && on === true && worlds.length === 2);
+    }
+
+    /* the stand-in socket sends only while it is the session's and the client's: a socket of an
+     * ended run, or one the client replaced without closing it, decodes nothing */
+    {
+        const A = mkArena();
+        const ins: string[] = [], in0 = A.PS.input;
+        A.PS.input = function (this: unknown, pw: SimWorld, c: { t: string; x?: number; y?: number; n?: number }) { ins.push(c.t); return in0.apply(this, [pw, c]); };
+        const split = (s: ArenaSock | null): void => { if (s) s.send(new Uint8Array([17]).buffer); };
+        const got: string[] = [];
+        let err = '';
+        try {
+            A.P.start({}, { confirm: true });
+            const s1 = A.lm.socket;
+            A.P.restart();
+            split(s1); got.push(ins.join() || '-'); ins.length = 0;
+            const s2 = A.lm.socket;
+            A.lm.socket = { readyState: 1, send() {}, close() {} };
+            split(s2); got.push(ins.join() || '-'); ins.length = 0;
+            A.lm.socket = s2;
+            split(s2); got.push(ins.join() || '-');
+            A.P.stop(false);
+        } catch (e) { err = String(e); }
+        check('practice: a stale or replaced stand-in socket sends nothing, the live one does (' + got.join() + (err ? ' | ' + err : '') + ')', !err && got.join() === '-,-,split');
     }
 }
 

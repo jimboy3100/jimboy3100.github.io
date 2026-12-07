@@ -129,19 +129,21 @@
     function isRealWs(ws) {
         return typeof ws === 'string' && /^wss?:\/\//.test(ws) && ws.indexOf('replay') === -1 && ws.indexOf('/el-room/') === -1;
     }
-    /** @param {ArrayBuffer} buf */
-    function feed(buf) {
+    /* a packet of run to the client: only while run is the session and its stand-in socket the
+     * client's (a listener inside handleMessage may restart or end it); its errors are its own */
+    /** @param {ArrayBuffer} buf @param {PrSession} run */
+    function feed(buf, run) {
         var l = LM();
-        if (!l || !ses)
+        if (!l || ses !== run || l.socket !== run.sock)
             return;
         try {
             l.handleMessage(new DataView(buf));
         }
         catch (e) {
-            ses.errors++;
-            if (ses.errors === 1)
+            run.errors++;
+            if (run.errors === 1)
                 console.warn('[Practice] packet failed:', e);
-            if (ses.errors > 20) {
+            if (run.errors > 20 && ses === run) {
                 toast('error', T('failed'));
                 stop(false);
             }
@@ -153,8 +155,9 @@
         return {
             readyState: 1, OPEN: 1, CONNECTING: 0, CLOSING: 2, CLOSED: 3, binaryType: 'arraybuffer', bufferedAmount: 0,
             url: PRACTICE_WS, _lmPractice: true, onopen: null, onmessage: null, onclose: null, onerror: null,
+            /* only the session's own socket while it is still the client's (a stale or replaced one sends nothing) */
             /** @param {unknown} data what legendmod sends */
-            send: function (data) { if (this.readyState === 1)
+            send: function (data) { var l = LM(); if (this.readyState === 1 && ses && ses.sock === this && l && l.socket === ses.sock)
                 onClientPacket(data); },
             /* closeConnection() of a new connection (server list, region change...) ends the session */
             close: function () {
@@ -187,39 +190,45 @@
             return;
         S.input(ses.w, cmd);
     }
-    function loop() {
-        if (!ses)
+    /* one wake of run's timer: nothing once another session (a restart) or none replaced it, also
+     * between the packets of its frame (a listener inside handleMessage may restart or stop it) */
+    /** @param {PrSession} run */
+    function loop(run) {
+        if (ses !== run)
             return;
-        var now = performance.now();
-        ses.acc += now - ses.last;
-        ses.last = now;
-        if (ses.paused || ses.w.over) {
-            ses.acc = 0;
+        var now = performance.now(), dt = now - run.last;
+        run.acc += dt > 0 && isFinite(dt) ? dt : 0;
+        run.last = now;
+        if (run.paused || run.w.over) {
+            run.acc = 0;
             /* an empty update twice a second keeps the client's world "alive" */
-            if (now - ses.idleAt > 500) {
-                ses.idleAt = now;
-                S.encodeFrame(ses.w, ses.view).forEach(feed);
+            if (now - run.idleAt > 500) {
+                run.idleAt = now;
+                var ip = S.encodeFrame(run.w, run.view);
+                for (var j = 0; j < ip.length && ses === run; j++)
+                    feed(ip[j], run);
             }
             return;
         }
         var n = 0;
-        while (ses && ses.acc >= S.TICK_MS && n < 4) {
-            S.step(ses.w);
-            ses.acc -= S.TICK_MS;
+        while (run.acc >= S.TICK_MS && n < 4) {
+            S.step(run.w);
+            run.acc -= S.TICK_MS;
             n++;
         }
-        if (!ses)
-            return;
-        if (ses.acc > 200)
-            ses.acc = 0;
+        if (run.acc > 200)
+            run.acc = 0;
         if (n) {
-            ses.idleAt = now;
-            var pk = S.encodeFrame(ses.w, ses.view);
-            for (var i = 0; i < pk.length && ses; i++)
-                feed(pk[i]);
+            run.idleAt = now;
+            var pk = S.encodeFrame(run.w, run.view);
+            for (var i = 0; i < pk.length; i++) {
+                feed(pk[i], run);
+                if (ses !== run)
+                    return;
+            }
         }
-        if (ses && ses.w.over && !ses.done)
-            finished();
+        if (ses === run && run.w.over && !run.done)
+            finished(run);
     }
     /** @param {boolean} off */
     function setRecording(off) {
@@ -339,8 +348,13 @@
         var b = loadStore().best[ses.key];
         ses.best = b ? { s: b.s, g: b.g } : null;
         P.on = true;
-        ses.timer = setInterval(loop, 15);
-        loop();
+        /* the timer and every frame belong to this run (loop, feed and finished check it) */
+        var run = ses;
+        run.timer = setInterval(function () { loop(run); }, 15);
+        loop(run);
+        /* a listener replaced or stopped the run during its first frame: that start / stop did the rest */
+        if (ses !== run)
+            return !!ses;
         hud(true);
         overlayOn();
         if (isOpen() && !opts.keepOpen)
@@ -440,13 +454,14 @@
             return;
         showMenu();
     }
-    /* loop() calls it with a session whose world is over (w.result set) */
-    function finished() {
-        var w = prNeed(ses).w, r = /** @type {PrResult} */ (w.result);
-        prNeed(ses).done = true;
-        var res = S.recordRun(loadStore(), prNeed(ses).key, r, w.samples, Date.now());
+    /* loop() calls it with its run, the session, whose world is over (w.result set) */
+    /** @param {PrSession} run */
+    function finished(run) {
+        var w = run.w, r = /** @type {PrResult} */ (w.result);
+        run.done = true;
+        var res = S.recordRun(loadStore(), run.key, r, w.samples, Date.now());
         saveStore(res.store);
-        prNeed(ses).lastRun = { r: r, best: res.best, prev: res.prev };
+        run.lastRun = { r: r, best: res.best, prev: res.prev };
         if (res.best)
             toast('success', T('newBest') + ' ' + T('score') + ': ' + r.score);
         open();
