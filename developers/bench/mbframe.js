@@ -435,7 +435,7 @@ function run(o, name, gcRec) {
     for (let k = 1; k < nConn; k++) {
         const v = views[k], player = k <= sc.units;
         W.spects.push({ number: k, player, active: player ? true : undefined, time: clock.t, isSocketOpen: () => true, _lmFeedOk: () => true, _lmCoverageOk: () => true,
-            transformReady: () => true, _lmStallAt: 0, _lmWorldStamp() { return this._lmStallAt || clock.t - 8; },
+            transformReady: () => true, _lmStallAt: 0, connectionGeneration: 1, _lmWorldStamp() { return this._lmStallAt || clock.t - 8; },
             _lmServerViewDisplay(out) { out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3]; return out; } });
     }
     Object.assign(LM, { srvViewMinX: views[0][0], srvViewMinY: views[0][1], srvViewMaxX: views[0][2], srvViewMaxY: views[0][3] });
@@ -466,6 +466,10 @@ function run(o, name, gcRec) {
             c._lmSrvName = e.virus ? '' : 'E' + (e.own >= 0 ? 'own' + e.own : ents.indexOf(e) % 300);
             c.isPlayerCell = e.own === 0 && k === 0;
             c.isPlayerCellMulti = e.own > 0 && e.own === k;
+            /* its socket's generation, as spect.js stamps it: a Full Map tile's copy without one feeds
+             * nothing (#116 A5, _lmMbFeeds), so the tiles' copies were all hidden, never matched */
+            if (k)
+                c._lmGen = 1;
             c._cellsIdx = LM.cells.length;
             LM.cells.push(c);
             e.copies.push(c);
