@@ -340,14 +340,14 @@
      * when its category is muted. With Other muted the Muted users list never showed, so nobody
      * could be unmuted. */
     /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [_options] */
-    function showAlways(type: string, message: unknown, title?: unknown, _options?: unknown) {
+    function showAlways(type: LmToastType, message: unknown, title?: unknown, _options?: unknown) {
         var t = root.toastr;
         if (!t || TYPES.indexOf(type) < 0) return undefined;
         var show = t[type];
         if (typeof show !== 'function') return undefined;
         var fn = show._lmOriginal || show;
         if (fn !== show && enabled()) { try { record(type, message, title); } catch (e) { } }
-        return fn.apply(t, Array.prototype.slice.call(arguments, 1));
+        return fn.apply(t, Array.prototype.slice.call(arguments, 1) as Parameters<LmToastrShow>);
     }
 
     /* ── mixer ── */

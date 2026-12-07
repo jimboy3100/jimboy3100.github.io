@@ -357,6 +357,6 @@ breaks the scripts that use it.
 | `window.spects` | `Spect[]` | spect.d.ts | mobile, tests |
 | `window.stat` | `LibLmApi` | addons.d.ts | addons, examples; made by addons/compatibility/libLM.user.js |
 | `window.stopdyinglight` | `() => void` | public-api.d.ts | docs |
-| `window.toastr` | `any` | lm-globals.d.ts | mobile |
+| `window.toastr` | `LmToastr` | lm-globals.d.ts | mobile |
 | `window.xorBuf` | `(data: Uint8Array, key: number) => Uint8Array` | public-api.d.ts | addons, examples; made by addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js |
 <!-- public-window-api:end -->

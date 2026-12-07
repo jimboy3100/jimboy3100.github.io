@@ -970,7 +970,7 @@
         keepGame(g);
         afterGame(g);
     }
-    function toast(kind: string, html: string, onclick?: () => void) {
+    function toast(kind: LmToastType, html: string, onclick?: () => void) {
         if (!window.toastr) return;
         try { window.toastr[kind](html, '', onclick ? { onclick: onclick } : undefined); } catch (e) { }
     }

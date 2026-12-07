@@ -13,14 +13,20 @@ interface LmGuardJQuery {
     (): LmGuardCollection;
     fn: Record<string, LmGuardPlugin | undefined>;
 }
-type LmGuardToastMethod = (this: LmGuardToast, ...args: unknown[]) => unknown;
 type LmGuardToastName = 'info' | 'success' | 'warning' | 'error';
+/* the stand-in toastr and the real one read back (LmToastr is assignable to it: its calls are
+ * methods, so the real ones, which take a message string, fit). window.toastr takes the stand-in as
+ * an LmToastr once its four calls, clear, remove and options are set */
 type LmGuardToast = {
     options?: Record<string, unknown>;
     _lmStandIn?: boolean;
     clear?: () => void;
     remove?: () => void;
-} & Partial<Record<LmGuardToastName, LmGuardToastMethod>>;
+    info?(this: LmGuardToast, ...args: unknown[]): unknown;
+    success?(this: LmGuardToast, ...args: unknown[]): unknown;
+    warning?(this: LmGuardToast, ...args: unknown[]): unknown;
+    error?(this: LmGuardToast, ...args: unknown[]): unknown;
+};
 /* the vendor download function (window._lmLibGuardLoad); _lmLibGuard marks this file's own */
 type LmGuardLoad = ((file: string, done: (ok: unknown) => void) => void) & { _lmLibGuard?: boolean };
 interface LmGuardSwitchInstance {
@@ -137,7 +143,7 @@ interface LmGuardSwitchConstructor {
         t.clear = t.remove = function () { };
         t.options = {};
         t._lmStandIn = true;
-        window.toastr = t;
+        window.toastr = t as LmToastr;
         console.warn('[LM] toastr was not loaded by the page: loading it again');
         load('toastr.min.js', function (ok) {
             var real: LmGuardToast | undefined = window.toastr;

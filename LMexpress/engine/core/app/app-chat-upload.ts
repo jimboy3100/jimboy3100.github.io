@@ -271,7 +271,7 @@
         _lmAskedToast(type, _message, _title, _options) {
             var N = window.LMNotifications;
             if (N && typeof N.showAlways === 'function') return N.showAlways.apply(N, arguments);
-            return toastr[type].apply(toastr, Array.prototype.slice.call(arguments, 1));
+            return toastr[type].apply(toastr, Array.prototype.slice.call(arguments, 1) as Parameters<LmToastrShow>);
         },
         muteChatUser(id) {
             if (id && !this.isChatUserMuted(id)) {

@@ -254,7 +254,7 @@ interface Window {
     lmSpects: LmSpectsOwner;
     /* engine/core/agar-config/agar-identity.js (centralized-state STATE-9a): the one writer of the account identity */
     lmIdentitySet: (partial: Partial<LmIdentity>, why: string) => Array<keyof LmIdentity>;
-    /* vendor/toastr.min.js (absent until it has loaded); the bare name toastr stays any below */
+    /* vendor/toastr.min.js (absent until it has loaded); the bare name toastr is the same LmToastr below */
     toastr?: LmToastr;
 }
 /* lmSpects (engine/core/boot/lib-guard.js, STATE-12): every change of window.spects, in place (the
@@ -364,21 +364,36 @@ type LmStateTableFactory = <S, O, P = S | '*', W extends string = string>(name: 
 /* engine/core/settings/theme-presets.js: the theme values (LmThemeValues of settings.generated.d.ts); a by-name
  * read or write of a key not known at compile time goes through a local typed LmThemeByName (config.d.ts) */
 declare var defaultSettings: LmThemeValues;
-declare var toastr: any;                          /* vendor/toastr.min.js */
-/* toastr (window.toastr, the one declaration of it; the bare name stays any for the rest): the calls a
- * typed caller makes (or read it into a variable of this type, var t: LmToastr = toastr, after the
- * window.toastr check), the marks of the hooks that wrap them (modules/notifications.js
- * _lmNotifWrapped, addons/LmAddonForDelta.user.js __LM_CHATCMD_HOOKED__) and its other members:
- * a call by its kind (toastr[type]), its options, its version */
-interface LmToastr {
+declare var toastr: LmToastr;                     /* vendor/toastr.min.js */
+/* toastr (window.toastr and the bare name, the one declaration of it): the calls by kind (toastr[type]
+ * with an LmToastType), its other members (options, clear and remove: a toast's element as its caller
+ * kept it, or all; version) and the marks the mod sets on it: of the hooks that wrap the calls
+ * (modules/notifications.js _lmNotifWrapped, addons/LmAddonForDelta.user.js __LM_CHATCMD_HOOKED__),
+ * of core/boot/lib-guard.js' stand-in (_lmStandIn) and of modules/replaystudio.js' muted one while a
+ * seek runs (_lmHushed). A type literal, not an interface: modules/notifications.js wrapToastr reads
+ * it as a Record<string, unknown> */
+type LmToastr = {
     info: LmToastrShow;
     success: LmToastrShow;
     warning: LmToastrShow;
     error: LmToastrShow;
+    options: LmToastrOptions;
+    clear(toast?: object | null, opts?: { force?: boolean }): void;
+    remove(toast?: object | null): void;
+    version?: string;
     _lmNotifWrapped?: boolean;
     __LM_CHATCMD_HOOKED__?: boolean;
-    [member: string]: LmToastrShow | Record<string, unknown> | string | boolean | undefined;
+    _lmStandIn?: boolean;
+    _lmHushed?: boolean;
+};
+/* toastr's options (toastr.options, and the third argument of a call): the ones the mod sets, the rest by name */
+interface LmToastrOptions {
+    positionClass?: string; timeOut?: number; extendedTimeOut?: number; newestOnTop?: boolean;
+    closeButton?: boolean; preventDuplicates?: boolean; onclick?: (() => void) | null;
+    [opt: string]: unknown;
 }
-/* a toastr call (message, title, options); notifications.js keeps the one it wrapped as _lmOriginal */
-type LmToastrShow = ((msg: string, title?: string, opts?: object) => unknown) & { _lmOriginal?: LmToastrShow };
+/* a toastr call (message, title, options): the toast's jQuery element (the vendor, lib-guard's stand-in
+ * and notifications.js' muted path, which returns root.jQuery(): jQuery loads before every caller);
+ * notifications.js keeps the one it wrapped as _lmOriginal */
+type LmToastrShow = ((msg: string, title?: string, opts?: object) => LmJQuery) & { _lmOriginal?: LmToastrShow };
 declare function lmT(key: string, vars?: unknown): string;                   /* languages/lm-i18n.js */

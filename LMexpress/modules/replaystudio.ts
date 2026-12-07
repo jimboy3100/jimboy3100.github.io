@@ -1048,7 +1048,7 @@
     /* Toasts have no one place in the game to check: while the packets of a seek are handled (one
      * slice, synchronously) a toastr whose toasts do nothing stands in. Returns the real one. */
     /* the stand-in toastr (vendor toastr is untyped) */
-    var hushed: { _lmHushed: boolean, success: () => unknown, info: () => unknown, warning: () => unknown, error: () => unknown } | null = null;
+    var hushed: (LmToastr & { _lmHushed: boolean }) | null = null;
     function hushToasts() {
         var t = window.toastr;
         if (!t || t._lmHushed) return null;

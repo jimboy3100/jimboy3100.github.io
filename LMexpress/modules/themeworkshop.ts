@@ -578,7 +578,7 @@
     function jq() { return W.jQuery || W.$ || null; }
     function ready() { return !!(T() && schema() && jq() && W.Settings && typeof W.lmThemeValue === 'function'); }
     /** @param {string} kind @param {string} html */
-    function toast(kind: string, html: string) {
+    function toast(kind: LmToastType, html: string) {
         var t = W.toastr;
         if (!t) return;
         try { (t[kind] || t.info).call(t, '<b>[' + esc(tx('tag')) + ']:</b> ' + html); } catch (e) { }

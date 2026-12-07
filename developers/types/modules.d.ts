@@ -1052,13 +1052,13 @@ interface Window {
     Premadeletter26?: string;
     Premadeletter27?: string;
     Premadeletter29?: string;
-    Premadeletter3?: string;
+    Premadeletter3: string;
     Premadeletter30?: string;
-    Premadeletter31?: string;
-    Premadeletter32?: string;
+    Premadeletter31: string;
+    Premadeletter32: string;
     Premadeletter36?: string;
     Premadeletter39?: string;
-    Premadeletter4?: string;
+    Premadeletter4: string;
     Premadeletter42?: string;
     Premadeletter43?: string;
     Premadeletter48?: string;
@@ -1602,7 +1602,7 @@ interface Window {
  * showAlways shows a toast even when its category is muted (app/app-chat-upload.js passes its own
  * arguments object on, which apply takes as an array-like) */
 interface LmNotifyShowAlways {
-    (type: string, message: unknown, title?: unknown, options?: unknown): unknown;
+    (type: LmToastType, message: unknown, title?: unknown, options?: unknown): unknown;
     apply(thisArg: unknown, args: IArguments): unknown;
 }
 type LmNotifyAudio = (HTMLMediaElement & { _lmDuckL?: boolean }) | null | undefined;
