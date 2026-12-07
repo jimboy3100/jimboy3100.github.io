@@ -157,7 +157,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +        draftStatus.value = studioText(key, args);
 +    }
 +    async function readDraft(): Promise<SkinProject | null> {
-+        var db = await openCollection(); if (!db) throw new Error('draft storage');
++        const db = await openCollection(); if (!db) throw new Error('draft storage');
 +        return new Promise(function (resolve, reject) {
 +            var request = db.transaction('meta', 'readonly').objectStore('meta').get(DRAFT_KEY);
 +            request.onsuccess = function () { resolve(normalizeProject(record(request.result).project)); };
@@ -165,7 +165,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +        });
 +    }
 +    async function writeDraft(project: SkinProject | null): Promise<void> {
-+        var db = await openCollection(); if (!db) throw new Error('draft storage');
++        const db = await openCollection(); if (!db) throw new Error('draft storage');
 +        return new Promise(function (resolve, reject) {
 +            var tx = db.transaction('meta', 'readwrite'), store = tx.objectStore('meta');
 +            tx.oncomplete = function () { resolve(); };
