@@ -2206,5 +2206,35 @@
   },
   "site.skins.skinchecker.openSource": {
     "en": "Open source"
+  },
+  "site.skins.skinchecker.keyScope": {
+    "en": "Removal area"
+  },
+  "site.skins.skinchecker.keyAll": {
+    "en": "All matching colours"
+  },
+  "site.skins.skinchecker.keyEdges": {
+    "en": "Background connected to edges"
+  },
+  "site.skins.skinchecker.keyEdgesHelp": {
+    "en": "Edge-connected removal preserves matching colours enclosed by the subject. It may still remove colours connected to the outside."
+  },
+  "site.skins.skinchecker.styleExport": {
+    "en": "Export styles"
+  },
+  "site.skins.skinchecker.styleImport": {
+    "en": "Import styles"
+  },
+  "site.skins.skinchecker.stylesExported": {
+    "en": "Style library downloaded."
+  },
+  "site.skins.skinchecker.stylesImported": {
+    "en": "Imported {0} styles; skipped {1} existing names."
+  },
+  "site.skins.skinchecker.stylesInvalid": {
+    "en": "Invalid style library. No styles changed."
+  },
+  "site.skins.skinchecker.stylesTransferHelp": {
+    "en": "Transfer your named styles in a small .lmstyles file. Existing names are kept; the 12-style limit applies to the combined library."
   }
 }

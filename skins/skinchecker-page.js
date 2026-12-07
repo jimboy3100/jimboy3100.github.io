@@ -35,7 +35,7 @@
     }
     function cleanState(raw) {
         var s = record(raw);
-        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), hue: clamp(s.hue, -180, 180, 0), grayscale: clamp(s.grayscale, 0, 100, 0), sepia: clamp(s.sepia, 0, 100, 0), invert: clamp(s.invert, 0, 100, 0), vignette: clamp(s.vignette, 0, 100, 0), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20), keyEnabled: s.keyEnabled === true, keyColor: hexColor(s.keyColor, '#ffffff'), keyTolerance: clamp(s.keyTolerance, 0, 100, 12), keySoftness: clamp(s.keySoftness, 0, 100, 8), backgroundGradient: s.backgroundGradient === true, backgroundSecond: hexColor(s.backgroundSecond, '#000000'), borderGradient: s.borderGradient === true, borderSecond: hexColor(s.borderSecond, '#01d9cc'), gradientAngle: normRot(s.gradientAngle), overlayFont: s.overlayFont === 'serif' || s.overlayFont === 'mono' ? s.overlayFont : 'sans', overlayItalic: s.overlayItalic === true, overlayShadow: s.overlayShadow === true, overlayOutline: clamp(s.overlayOutline, 0, 25, 12), overlayOutlineColor: hexColor(s.overlayOutlineColor, '#000000') };
+        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), hue: clamp(s.hue, -180, 180, 0), grayscale: clamp(s.grayscale, 0, 100, 0), sepia: clamp(s.sepia, 0, 100, 0), invert: clamp(s.invert, 0, 100, 0), vignette: clamp(s.vignette, 0, 100, 0), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20), keyEnabled: s.keyEnabled === true, keyColor: hexColor(s.keyColor, '#ffffff'), keyTolerance: clamp(s.keyTolerance, 0, 100, 12), keySoftness: clamp(s.keySoftness, 0, 100, 8), keyScope: s.keyScope === 'edges' ? 'edges' : 'all', backgroundGradient: s.backgroundGradient === true, backgroundSecond: hexColor(s.backgroundSecond, '#000000'), borderGradient: s.borderGradient === true, borderSecond: hexColor(s.borderSecond, '#01d9cc'), gradientAngle: normRot(s.gradientAngle), overlayFont: s.overlayFont === 'serif' || s.overlayFont === 'mono' ? s.overlayFont : 'sans', overlayItalic: s.overlayItalic === true, overlayShadow: s.overlayShadow === true, overlayOutline: clamp(s.overlayOutline, 0, 25, 12), overlayOutlineColor: hexColor(s.overlayOutlineColor, '#000000') };
     }
     function transform(state, iw, ih, out) {
         var s = cleanState(state);
@@ -248,6 +248,8 @@
     var cropX = requiredElement('crop-x', HTMLInputElement), cropY = requiredElement('crop-y', HTMLInputElement), cropZoom = requiredElement('crop-zoom', HTMLInputElement), cropRotation = requiredElement('crop-rotation', HTMLInputElement);
     var styleName = requiredElement('style-name', HTMLInputElement), styleSelect = requiredElement('style-select', HTMLSelectElement), styleSave = requiredElement('style-save', HTMLButtonElement), styleApply = requiredElement('style-apply', HTMLButtonElement), styleDelete = requiredElement('style-delete', HTMLButtonElement), styleReset = requiredElement('style-reset', HTMLButtonElement);
     var STYLE_KEY = 'lmSkinStudioStylesV1', STYLE_LIMIT = 12;
+    var keyScope = requiredElement('key-scope', HTMLSelectElement);
+    var stylesExport = requiredElement('styles-export', HTMLButtonElement), stylesImport = requiredElement('styles-import', HTMLButtonElement), stylesFile = requiredElement('styles-file', HTMLInputElement), stylesBusy = false;
     var styles = [];
     var gameSourceStatus = requiredElement('game-source-status', HTMLElement), gameSourceCopy = requiredElement('game-source-copy', HTMLButtonElement);
     var sheetFrames = [requiredElement('sheet-frame-a', HTMLCanvasElement), requiredElement('sheet-frame-b', HTMLCanvasElement)];
@@ -389,10 +391,63 @@
     }
     /* ═══ Rendering ═══ */
     // Cache colour-key processing independently of crop and preview changes.
+    // Four-neighbour flood fill. Transparent pixels can connect background regions.
+    // Mark on enqueue, so each pixel enters the bounded queue at most once.
+    function applyColourKey(data, w, h, r, g, b, threshold, softness, edges) {
+        var count = w * h, limit = threshold + softness, limit2 = limit * limit;
+        function distance2(p) {
+            var i = p * 4, dr = data[i] - r, dg = data[i + 1] - g, db = data[i + 2] - b;
+            return dr * dr + dg * dg + db * db;
+        }
+        function remove(p) {
+            var i = p * 4;
+            if (!data[i + 3])
+                return;
+            var d2 = distance2(p);
+            if (d2 > limit2)
+                return;
+            var alpha = softness > 0 ? Math.max(0, Math.min(1, (Math.sqrt(d2) - threshold) / softness)) : d2 <= limit2 ? 0 : 1;
+            data[i + 3] = Math.round(data[i + 3] * alpha);
+        }
+        if (!edges) {
+            for (var p = 0; p < count; p++)
+                remove(p);
+            return;
+        }
+        var seen = new Uint8Array(count), queue = new Uint32Array(count), head = 0, tail = 0;
+        function enqueue(p) {
+            if (seen[p])
+                return;
+            seen[p] = 1;
+            if (data[p * 4 + 3] && distance2(p) > limit2)
+                return;
+            queue[tail++] = p;
+        }
+        for (var x = 0; x < w; x++) {
+            enqueue(x);
+            enqueue((h - 1) * w + x);
+        }
+        for (var y = 1; y < h - 1; y++) {
+            enqueue(y * w);
+            enqueue(y * w + w - 1);
+        }
+        while (head < tail) {
+            var p = queue[head++], col = p % w;
+            remove(p);
+            if (col > 0)
+                enqueue(p - 1);
+            if (col + 1 < w)
+                enqueue(p + 1);
+            if (p >= w)
+                enqueue(p - w);
+            if (p + w < count)
+                enqueue(p + w);
+        }
+    }
     function keyedSource(source, s) {
         if (!s.keyEnabled || tainted || source instanceof HTMLVideoElement)
             return source;
-        var signature = [s.keyColor, s.keyTolerance, s.keySoftness].join('|');
+        var signature = [s.keyColor, s.keyTolerance, s.keySoftness, s.keyScope].join('|');
         if (keyCanvas && signature === keySignature)
             return keyCanvas;
         try {
@@ -409,14 +464,7 @@
             output.data.set(keyBase.data);
             var value = parseInt((s.keyColor || '#ffffff').slice(1), 16), r = value >> 16 & 255, g = value >> 8 & 255, b = value & 255;
             var threshold = clamp(s.keyTolerance, 0, 100, 12) * 441.67295593 / 100, softness = clamp(s.keySoftness, 0, 100, 8) * 441.67295593 / 100;
-            for (var i = 0; i < output.data.length; i += 4) {
-                if (!output.data[i + 3])
-                    continue;
-                var dr = output.data[i] - r, dg = output.data[i + 1] - g, db = output.data[i + 2] - b;
-                var distance = Math.sqrt(dr * dr + dg * dg + db * db);
-                var alpha = softness > 0 ? Math.max(0, Math.min(1, (distance - threshold) / softness)) : distance <= threshold ? 0 : 1;
-                output.data[i + 3] = Math.round(output.data[i + 3] * alpha);
-            }
+            applyColourKey(output.data, output.width, output.height, r, g, b, threshold, softness, s.keyScope === 'edges');
             context2d(keyCanvas).putImageData(output, 0, 0);
             keySignature = signature;
             return keyCanvas;
@@ -728,6 +776,10 @@
         styleSave.disabled = styleReset.disabled = loading || !img;
         styleApply.disabled = loading || !img || !styleSelect.value;
         styleDelete.disabled = !styleSelect.value;
+        stylesExport.disabled = stylesBusy || !styles.length;
+        stylesImport.disabled = stylesBusy;
+        styleSave.disabled = styleSave.disabled || stylesBusy;
+        styleDelete.disabled = styleDelete.disabled || stylesBusy;
         zoomIn.value = String(Math.round(state.zoom * 100));
         rotIn.value = String(Math.round(state.rot));
         requiredElement("lm-zoom-value", HTMLOutputElement).value = zoomIn.value + "%";
@@ -755,7 +807,8 @@
         keyColor.value = state.keyColor || '#ffffff';
         keyTolerance.value = String(state.keyTolerance);
         keySoftness.value = String(state.keySoftness);
-        [keyEnabled, keyColor, keyTolerance, keySoftness, keySample].forEach(function (control) { control.disabled = keyDisabled; });
+        keyScope.value = state.keyScope || 'all';
+        [keyEnabled, keyColor, keyTolerance, keySoftness, keySample, keyScope].forEach(function (control) { control.disabled = keyDisabled; });
         bgGradient.checked = !!state.backgroundGradient;
         bgSecond.value = state.backgroundSecond || '#000000';
         borderGradient.checked = !!state.borderGradient;
@@ -1565,6 +1618,57 @@
     function artworkOnly(raw) {
         var s = cleanState(raw);
         return { brightness: s.brightness, contrast: s.contrast, saturation: s.saturation, hue: s.hue, grayscale: s.grayscale, sepia: s.sepia, invert: s.invert, vignette: s.vignette, background: s.background, backgroundGradient: s.backgroundGradient, backgroundSecond: s.backgroundSecond, borderColor: s.borderColor, borderWidth: s.borderWidth, borderGradient: s.borderGradient, borderSecond: s.borderSecond, gradientAngle: s.gradientAngle, overlayText: s.overlayText, overlayColor: s.overlayColor, overlaySize: s.overlaySize, overlayY: s.overlayY, overlayFont: s.overlayFont, overlayItalic: s.overlayItalic, overlayShadow: s.overlayShadow, overlayOutline: s.overlayOutline, overlayOutlineColor: s.overlayOutlineColor };
+    }
+    function exportStyleLibrary() {
+        if (stylesBusy || !styles.length)
+            return;
+        try {
+            saveBlob(new Blob([JSON.stringify({ version: 1, styles: styles }, null, 2)], { type: 'application/json' }), 'legend-artwork.lmstyles');
+            note(studioText('stylesExported'));
+        }
+        catch (_) {
+            note(studioText('styleStorage'), true);
+        }
+    }
+    async function importStyleLibrary(file) {
+        if (stylesBusy)
+            return;
+        stylesBusy = true;
+        syncControls();
+        try {
+            if (!file.size || file.size > 65536)
+                throw new Error('size');
+            var data = record(JSON.parse(await file.text()));
+            if (data.version !== 1 || !Array.isArray(data.styles) || data.styles.length > STYLE_LIMIT)
+                throw new Error('schema');
+            var incoming = [], seen = new Set();
+            for (var raw of data.styles) {
+                var item = record(raw);
+                if (typeof item.name !== 'string' || typeof item.artwork !== 'object' || !item.artwork || Array.isArray(item.artwork))
+                    throw new Error('entry');
+                var name = cleanName(item.name);
+                if (!name || seen.has(name))
+                    throw new Error('name');
+                seen.add(name);
+                incoming.push({ name: name, artwork: artworkOnly(item.artwork) });
+            }
+            // Read current storage only after asynchronous parsing, merge without overwriting.
+            var next = readStyles(), names = new Set(next.map(function (item) { return item.name; }));
+            var fresh = incoming.filter(function (item) { return !names.has(item.name); });
+            if (next.length + fresh.length > STYLE_LIMIT) {
+                note(studioText('styleFull'), true);
+                return;
+            }
+            if (writeStyles(next.concat(fresh), styleSelect.value))
+                note(studioText('stylesImported', [fresh.length, incoming.length - fresh.length]));
+        }
+        catch (_) {
+            note(studioText('stylesInvalid'), true);
+        }
+        finally {
+            stylesBusy = false;
+            syncControls();
+        }
     }
     function readStyles() {
         try {
@@ -2630,6 +2734,10 @@
         } });
         control.addEventListener('blur', syncControls);
     });
+    stylesExport.addEventListener('click', exportStyleLibrary);
+    stylesImport.addEventListener('click', function () { stylesFile.click(); });
+    stylesFile.addEventListener('change', function () { var file = stylesFile.files?.[0]; if (file)
+        void importStyleLibrary(file); stylesFile.value = ''; });
     styleSave.addEventListener('click', saveArtworkStyle);
     styleApply.addEventListener('click', applyArtworkStyle);
     styleDelete.addEventListener('click', deleteArtworkStyle);
@@ -2765,6 +2873,7 @@
     collectionFile.addEventListener('change', function () { var file = collectionFile.files?.[0]; if (file)
         void restoreCollection(file); collectionFile.value = ''; });
     keyEnabled.addEventListener('change', function () { edit({ keyEnabled: keyEnabled.checked }); });
+    keyScope.addEventListener('change', function () { edit({ keyScope: keyScope.value === 'edges' ? 'edges' : 'all' }); });
     keyColor.addEventListener('change', function () { edit({ keyColor: keyColor.value }); });
     keySample.addEventListener('click', function () {
         if (!img || tainted || img instanceof HTMLVideoElement || loading) {
