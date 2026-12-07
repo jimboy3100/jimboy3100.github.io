@@ -918,7 +918,7 @@ interface LmConnection {
     readonly _lmRecovered?: undefined;
     readonly _lmSpawnGen?: undefined;
     readonly _lmDeadIdle?: undefined;
-    _lmCamLast?: LmMbBox | undefined;
+    _lmCamLast?: LmMbCameraHold | undefined;
     _lmEvSeen?: { [type: string]: unknown } | undefined;
     _lmSplitOrd?: number[] | undefined;
     _lmAliveAt?: number | undefined;

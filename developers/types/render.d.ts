@@ -1463,6 +1463,9 @@ interface LmMbBox {
 interface LmMbCameraBox extends LmMbBox {
     w: number; stall?: boolean;
 }
+/* B007: a unit's camera box of its last placed frame (lmMbCameraCollect), valid only for the main session
+ * (mainSeq: legendmod._connectSeq) and slot occupancy (slotEpoch) it was taken in */
+interface LmMbCameraHold extends LmMbBox { mainSeq: number; slotEpoch: number; }
 interface LmMbCameraOut { x: number; y: number; zoom: number; both: number; size: number; }
 interface LmMbCamera {
     boxes: LmMbCameraBox[]; who: unknown[]; n: number; units: number; mainSize: number; now: number;

@@ -96,6 +96,7 @@
              * and spectate state must survive (they come back only with opcode 32). */
             if (_connectionLevelFlush && typeof spects !== "undefined" && spects) {
                 for (var s = 0; s < spects.length; s++) {
+                    if (spects[s]) spects[s]._lmCamLast = undefined; /* B007: the held camera box ends with the main session */
                     /* one that throws must not keep the flush below (flushSpecsData) from closing them all */
                     if (spects[s] && typeof spects[s].flushCellsData === "function") {
                         try { spects[s].flushCellsData(); } catch (e) { console.error('[SPECT] flush of connection ' + spects[s].number + ' failed:', e); }

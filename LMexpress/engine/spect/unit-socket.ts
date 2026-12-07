@@ -446,7 +446,7 @@
          * flushCellsData left the socket open or the state of the old connection); the first error
          * is thrown again once the connection is closed and reset. */
         closeConnection() {
-            this.closedByUser = true
+            this.closedByUser = true; this._lmCamLast = undefined
             /* A closed unit must not keep the multibox login slot. */
             if (window.MultiPending === this) window.MultiPending = null
             if (this._multiPendingTimer) { clearTimeout(this._multiPendingTimer); this._multiPendingTimer = null }

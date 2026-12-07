@@ -533,7 +533,9 @@ function lmMbCameraBox(p, out) {
  * control, or the only one placed), and a shorter gap changes nothing. w: getMultiboxFrame's.
  * MB-R35: the mouse and keys stay with the unit in focus also while it has no place (dead,
  * spawning again, orientation not known yet), so the camera stays with it too: on its last place
- * (p._lmCamLast, one object per unit, kept from its last placed frame; stall: it does not move),
+ * (p._lmCamLast, one object per unit, kept from its last placed frame; stall: it does not move;
+ * B007: held only within the main session and slot occupancy it was taken in, none taken by a closed
+ * or removed unit),
  * not on another player the input does not reach. A unit in focus never placed keeps the rule
  * above (the main player, else the first placed unit).
  * @param {LmConnection | LmMbUnit} p
@@ -542,7 +544,7 @@ function lmMbCameraBox(p, out) {
  * @returns {void} */
 function lmMbCameraCollect(p, _slot, f) {
     var b = f.boxes[f.n] || (f.boxes[f.n] = { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, stall: false, w: 0 });
-    var LM = window.legendmod, last = p !== LM ? p._lmCamLast : null;
+    var LM = window.legendmod, last = p !== LM ? lmMbCameraHeld(p, LM) : null;
     b.size = f.mainSize;
     if (!lmMbCameraBox(p, b)) {
         if (!last || Number(p.number) !== (+(window.multiboxPlayerEnabled) || 0))
@@ -564,8 +566,12 @@ function lmMbCameraCollect(p, _slot, f) {
     if (p === LM)
         return;
     f.units++;
+    if (p.closedByUser || p._lmRemoved)
+        return;
     if (!last)
-        last = p._lmCamLast = { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 };
+        last = p._lmCamLast || (p._lmCamLast = { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, mainSeq: 0, slotEpoch: 0 });
+    last.mainSeq = +(LM._connectSeq || 0);
+    last.slotEpoch = Number(p.slotEpoch) || 0;
     last.x = b.x;
     last.y = b.y;
     last.size = b.size;
@@ -573,6 +579,12 @@ function lmMbCameraCollect(p, _slot, f) {
     last.maxX = b.maxX;
     last.minY = b.minY;
     last.maxY = b.maxY;
+}
+/** B007: the held box of unit p (lmMbCameraCollect) while it is still this unit's in this main session
+ * (legendmod._connectSeq) and slot occupancy (slotEpoch), else null (the focus falls back to the old rule) */
+function lmMbCameraHeld(p, LM) {
+    var h = p._lmCamLast;
+    return h && h.mainSeq === +(LM._connectSeq || 0) && h.slotEpoch === (Number(p.slotEpoch) || 0) ? h : null;
 }
 var _lmMbMm = { ctx: null, r: 0, l: 0, n: 0, th: null, active: null, drawn: 0, aIdx: -1,
     trail: false, seen: 0, map: 0, now: 0, dots: [],

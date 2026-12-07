@@ -514,6 +514,7 @@
          * is thrown again once the connection is closed and reset. */
         closeConnection() {
             this.closedByUser = true;
+            this._lmCamLast = undefined;
             /* A closed unit must not keep the multibox login slot. */
             if (window.MultiPending === this)
                 window.MultiPending = null;

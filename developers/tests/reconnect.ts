@@ -3508,6 +3508,93 @@ pending.push((async () => {
     }
 })();
 
+/* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
+ * the real code) holds only within the main session (legendmod._connectSeq) and slot occupancy
+ * (slotEpoch) it was taken in, a closed or removed unit takes none, the unit's closeConnection
+ * (unit-socket.js) and the main connection-level flushCellsData (world-session.js) drop it */
+(() => {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const cam = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js');
+    interface Box { x: number; y: number; size: number; minX: number; maxX: number; minY: number; maxY: number; mainSeq?: number; slotEpoch?: number; stall?: boolean }
+    interface Cell { x: number; y: number; size: number }
+    interface Unit {
+        number: number; player: boolean; slotEpoch: number; playerCellIDs: number[]; playerX: number; playerY: number; playerSize: number;
+        cells: Cell[]; mapOffsetFixed?: boolean; closedByUser?: boolean; _lmRemoved?: boolean; _lmCamLast?: Box | undefined; getOwnPlayerCells(): Cell[];
+    }
+    interface Frame { boxes: Box[]; who: unknown[]; n: number; units: number; mainSize: number; now: number }
+    interface CamLM { _connectSeq: number; mapMinX: number; mapMaxX: number; mapMinY: number; mapMaxY: number; translateX(x: number): number; translateY(y: number): number }
+    interface CamApi { collect(p: Unit, slot: number, f: Frame): void; held(p: Unit, LM: CamLM): Box | null }
+    /* asymmetric bounds: translateX(x) = mapMaxX - (x - mapMinX) (world-cell-updates.js) */
+    const LM: CamLM = {
+        _connectSeq: 3, mapMinX: -1000, mapMaxX: 600, mapMinY: -900, mapMaxY: 500,
+        translateX(x: number) { return this.mapMaxX - (x - this.mapMinX); }, translateY(y: number) { return this.mapMaxY - (y - this.mapMinY); }
+    };
+    const win = { legendmod: LM, multiboxPlayerEnabled: 2 };
+    const api = (new Function('window', ['lmMbBoxCells', 'lmMbCameraBox', 'lmMbCameraCollect', 'lmMbCameraHeld'].map((n) => cam.symbol(n)).join('\n') +
+        '\nreturn { collect: lmMbCameraCollect, held: lmMbCameraHeld };') as (w: unknown) => CamApi)(win);
+    const frame = (): Frame => ({ boxes: [], who: [], n: 0, units: 0, mainSize: 0, now: 0 });
+    const mkUnit = (): Unit => {
+        const u: Unit = {
+            number: 2, player: true, slotEpoch: 5, playerCellIDs: [1, 2], playerX: 100, playerY: 50, playerSize: 40, mapOffsetFixed: true,
+            cells: [{ x: 100, y: 50, size: 20 }, { x: 140, y: 60, size: 30 }], getOwnPlayerCells() { return this.cells; }
+        };
+        return u;
+    };
+    const place = (u: Unit, x: number, y: number): void => { u.playerCellIDs = [1]; u.playerX = x; u.playerY = y; u.cells = [{ x, y, size: 50 }]; };
+    const unplace = (u: Unit): void => { u.playerCellIDs = []; };
+    const u = mkUnit();
+    let f = frame();
+    api.collect(u, 2, f);
+    const h0 = u._lmCamLast;
+    check('115 P13 B007 capture: the held box is stamped with the main session and slot epoch it was taken in',
+        !!h0 && h0.mainSeq === 3 && h0.slotEpoch === 5 && h0.x === 100 && h0.minX === 80 && h0.maxX === 170 && h0.minY === 30 && h0.maxY === 90, JSON.stringify(h0));
+    unplace(u); f = frame(); api.collect(u, 2, f);
+    check('115 P13 B007 the focused unit without a place keeps its held box (stall)',
+        f.n === 1 && f.boxes[0].x === 100 && f.boxes[0].minX === 80 && f.boxes[0].stall === true, JSON.stringify(f.boxes[0]));
+    LM._connectSeq = 4; f = frame(); api.collect(u, 2, f);
+    const staleSeq = f.n === 0 && api.held(u, LM) === null;
+    LM._connectSeq = 3; u.slotEpoch = 6; f = frame(); api.collect(u, 2, f);
+    const staleEpoch = f.n === 0 && api.held(u, LM) === null;
+    check('115 P13 B007 a held box of another main session or slot occupancy is ignored (the focus falls back to the old rule)', staleSeq && staleEpoch, staleSeq + '/' + staleEpoch);
+    LM._connectSeq = 4; place(u, -300, 200); f = frame(); api.collect(u, 2, f);
+    const h1 = u._lmCamLast;
+    check('115 P13 B007 a placed unit takes its box again, restamped, into the same object (no allocation)',
+        h1 === h0 && !!h1 && h1.mainSeq === 4 && h1.slotEpoch === 6 && h1.x === -300 && h1.minX === -350, JSON.stringify(h1));
+    u.closedByUser = true; place(u, 9, 9); f = frame(); api.collect(u, 2, f);
+    const closedKept = !!u._lmCamLast && u._lmCamLast.x === -300;
+    u.closedByUser = false; u._lmRemoved = true; f = frame(); api.collect(u, 2, f);
+    const removedKept = !!u._lmCamLast && u._lmCamLast.x === -300;
+    const v = mkUnit(); v.closedByUser = true; api.collect(v, 3, frame());
+    check('115 P13 B007 a closed or removed unit does not take its box again (none is made for it)', closedKept && removedKept && v._lmCamLast === undefined, closedKept + '/' + removedKept + '/' + JSON.stringify(v._lmCamLast));
+
+    /* the unit's closeConnection: the box goes first, also when a later step throws */
+    const us = sourceAst.symbols(rd('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
+    interface Held { number?: number; closedByUser?: boolean; _lmCamLast?: Box | undefined; flushCellsData?(): void; closeConnection?(): void }
+    const box = (): Box => ({ x: 1, y: 1, size: 1, minX: 0, maxX: 2, minY: 0, maxY: 2, mainSeq: 3, slotEpoch: 5 });
+    const noop = (): void => { };
+    const closer: Held = Object.assign({
+        _multiPendingTimer: null, socket: null, clearAsyncState() { throw new Error('clearAsyncState'); },
+        flushCellsData: noop, _lmDropLooks: noop, resetConnectionState: noop, _lmUnitSync: noop, _lmTileSync: noop
+    }, (new Function('window', 'lmSpectNextGen', 'return ({' + us.symbol('closeConnection') + '});') as (w: unknown, g: () => number) => Held)({ MultiPending: null }, () => 1));
+    closer.closedByUser = false; closer._lmCamLast = box();
+    let threw = false;
+    try { if (closer.closeConnection) closer.closeConnection(); } catch (_e) { threw = true; }
+    check('115 P13 B007 Spect closeConnection drops the held box also when clearAsyncState throws', threw && closer.closedByUser && closer._lmCamLast === undefined);
+
+    /* the main flushCellsData: a connection-level flush drops every unit's box, also after a unit whose flush throws;
+     * a packet flush (ClearAll, Expanding Land respawn: a boolean argument) keeps them */
+    const wss = sourceAst.symbols(rd('LMexpress/engine/core/world/world-session.js'), 'world-session.js');
+    const units: Held[] = [{ number: 2, _lmCamLast: box(), flushCellsData() { throw new Error('unit flush'); } }, { number: 3, _lmCamLast: box(), flushCellsData: noop }];
+    const flushHost = (new Function('LM', 'drawRender', 'ogario', 'lmMbPlayers', 'lmSetMbUnit', 'lmTimeAlive', 'spects', 'window', '_lmFoodBox', 'console',
+        'return ({' + wss.symbol('flushCellsData') + '});') as (...a: unknown[]) => { flushCellsData(this: unknown, keep?: boolean): void })(
+        mkStub(), mkStub(), mkStub(), { selectPlayer: noop }, noop, noop, units, { legendmod: null }, undefined, { error: noop });
+    flushHost.flushCellsData.call(mkStub(), false);
+    const keptOnPacket = units.every((x) => !!x._lmCamLast);
+    flushHost.flushCellsData.call(mkStub());
+    check('115 P13 B007 the main connection-level flush drops every unit\'s held box (a throwing unit flush does not skip the next); a packet flush keeps them',
+        keptOnPacket && units.every((x) => x._lmCamLast === undefined), keptOnPacket + '/' + units.map((x) => !!x._lmCamLast).join(','));
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

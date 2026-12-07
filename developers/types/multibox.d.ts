@@ -90,7 +90,7 @@ interface Spect {
     _lmXfRev?: number;
     /* mb-camera-hud.js: its camera box of its last placed frame (lmMbCameraCollect) and its own-cell
      * count at the last lmPieceSound */
-    _lmCamLast?: LmMbBox;
+    _lmCamLast?: LmMbCameraHold | undefined;
     _lmPrevCells?: number;
     /* ---- what mb-players.js reads and writes (focus, lifecycle state, invariants) ---- */
     /* closed for good (lmMbRemoveUnit); closedByUser: its socket closed on purpose */
