@@ -759,6 +759,17 @@ body {
     }
     blockquote em { color: var(--text-secondary); font-size: 0.95rem; }
     blockquote cite { color: var(--accent); font-weight: 700; font-style: normal; font-size: 0.85rem; }
+    /* Keep both gradient stops and author text readable in dark mode. */
+    .dark-theme blockquote {
+        background: linear-gradient(135deg, var(--bg-subtle), var(--bg));
+    }
+    .dark-theme blockquote cite { color: var(--accent-light); }
+    /* The menu-theme bridge supplies a paired panel and text palette. */
+    html.lm-themed-root blockquote {
+        background: linear-gradient(135deg, var(--lmweb-panel), var(--lmweb-bg));
+    }
+    html.lm-themed-root blockquote em,
+    html.lm-themed-root blockquote cite { color: var(--lmweb-ink); }
 
     /* WARNING ALERTS */
     color[style*="color:red"] {
