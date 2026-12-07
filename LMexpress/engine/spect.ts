@@ -251,14 +251,21 @@ class Spect {
      * only until LM_TILE_Q_HARD_MS of it are spent (a backlog never holds the page longer: before,
      * 100 overdue messages of 1 ms ran as one 100 ms task). A queue that cannot keep up (its oldest
      * message waited LM_TILE_Q_SHED_MS) renews one tile at the start of a slice (_lmTQShed); the
-     * order of the others' messages holds. */
+     * order of the others' messages holds. The budget is cooperative: it is checked between
+     * messages, so the first message of a slice (always handled) or any single handler can run past
+     * LM_TILE_Q_HARD_MS; the age shed at the slice's start counts toward the slice's time. */
     static _lmTQRun() {
         var Q = Spect._lmTQ, q = Q.q, B = Spect.LM_TILE_Q_MS, H = Spect.LM_TILE_Q_HARD_MS, t0 = performance.now(), now = t0;
         /* the live queue timing (clientProfiler.net; off: this one check per slice) */
         var P = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
         var head0 = Q.head, depth = (q.length - Q.head) / 5, late = 0, sp = null;
         Q.posted = false; Q.slices++;
-        if (depth > 0 && t0 - /** @type {number} slot 4: the time queued */ ((q[Q.head + 4]) as number) >= Spect.LM_TILE_Q_SHED_MS) Spect._lmTQShed(t0, false);
+        if (depth > 0 && t0 - /** @type {number} slot 4: the time queued */ ((q[Q.head + 4]) as number) >= Spect.LM_TILE_Q_SHED_MS) {
+            Spect._lmTQShed(t0, false);
+            /* the shed's own time (a renewal, a stale-only purge, or nothing within the renewal gap) is
+             * spent: the first surviving message's wait and receive time (GQ-R02) count from after it */
+            now = performance.now();
+        }
         /* finally: a handler that throws past onmessage's own boundary leaves the rest to the next slice */
         try {
             while (Q.head < q.length) {

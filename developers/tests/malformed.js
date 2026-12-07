@@ -1027,6 +1027,56 @@ function timeIt(LL) {
         check('#116 A3: a fault while a delta is applied and an unreadable payload each renew their tile once (reported, nothing thrown)', t._lmTileQuarantined() && t.socket.closed === 1 && t2._lmTileQuarantined() && t2.socket.closed === 1 && ctx._errs.length === 2 &&
             ctx.lmFmFaultSnapshot().map((f) => f.kind).join() === 'delta-apply-fault,delta-gap,delta-gap');
     }
+    /* P06 NET-TQRUN: the tile queue's accounting on one fake clock (performance.now and Date.now);
+     * the age shed costs shedCost ms, the handlers add their own ms; tileQSlice snapshots the queue
+     * (head, length, slices posted) when it reports */
+    {
+        const ctx = fmEnv(), a = mk(ctx, {}), b = mk(ctx, { tile: 4 }), c = mk(ctx, { tile: 5 });
+        let clock = 5000, shedCost = 0, posted = 0;
+        class FakeDate extends Date {
+            static now() { return clock; }
+        }
+        const waits = [], sl = [], snap = [];
+        const Sp = vm.runInContext('Spect', ctx);
+        const Q = Sp._lmTQ, shed0 = Sp._lmTQShed;
+        Sp._lmTQShed = (now, force) => { clock += shedCost; return shed0.call(Sp, now, force); };
+        Q.port = { postMessage() { posted++; } };
+        Object.assign(ctx, {
+            performance: { now: () => clock }, Date: FakeDate,
+            clientProfiler: { netOn: true, net: { tileQWait: (w) => waits.push(w), tileQSlice: (d, ms, late) => { sl.push([d, ms, late]); snap.push([Q.head, Q.q.length, posted]); } } }
+        });
+        const send = (t, ...tags) => { for (const tag of tags)
+            t.socket.onmessage({ data: tag }); };
+        const pump = (n = 1e4) => { for (let k = 0; k < n && Q.head < Q.q.length; k++)
+            Sp._lmTQRun(); };
+        const handled = [];
+        let ages = [];
+        a.onmessage = (m) => { handled.push(m.data); ages.push(FakeDate.now() - a._lmMsgRx); clock += 3; };
+        /* A (c49-14): a renewal that costs 7 ms; the first surviving message's wait and receive time count from after it */
+        send(b, 's0', 's1', 's2');
+        send(a, 'k0', 'k1');
+        clock += 1100;
+        shedCost = 7;
+        posted = 0;
+        const sockB = b.socket, shed = Q.shed, renewed = Q.renewed;
+        pump(1);
+        check('P06 NET-TQRUN A: after a 7 ms age shed (tile 4 renewed, 3 shed) the first message waited 1107 ms (wait, lagMax, receive time), one handled, the slice 10 ms', sockB.closed === 1 && Q.renewed - renewed === 1 && Q.shed - shed === 3 && waits[0] === 1107 && Q.lagMax === 1107 && ages.join() === '1107' &&
+            handled.join() === 'k0' && sl.length === 1 && sl[0].join() === '5,10,0');
+        pump();
+        /* B: a shed that only purges stale messages (their socket generation gone) still counts its 4 ms */
+        waits.length = sl.length = snap.length = 0;
+        send(c, 'st0', 'st1');
+        c.connectionGeneration++;
+        Q.shedAt = 0;
+        clock += 1000;
+        shedCost = 4;
+        posted = 0;
+        const dropped = Q.dropped, renewed2 = Q.renewed;
+        pump(1);
+        c.connectionGeneration--;
+        shedCost = 0;
+        check('P06 NET-TQRUN B: an all-stale purge drops 2, renews nothing, and its slice reports 4 ms on an empty, unposted queue', Q.dropped - dropped === 2 && Q.renewed === renewed2 && sl.length === 1 && sl[0].join() === '2,4,0' && snap[0].join() === '0,0,0' && posted === 0);
+    }
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);
