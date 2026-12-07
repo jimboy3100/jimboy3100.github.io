@@ -1,12 +1,12 @@
 {
- "about": "Performance budgets of the plain-Node benches (developers/bench/perf-budget.ts): node developers/bench/mbframe.js --check and node developers/bench/netbench.js --check. Each limit is a time in ms divided by calibrationMs (the bench-scene calibrate() loop, measured in the same process before the scenes): it holds on a slower machine too. The limits are generous (several times a normal run of the current code, a busy machine included); a row or metric without one is reported, not checked. --inject-ms 5 must fail the check (its self-test). Lower a limit only with the numbers of several runs; raise one only with the reason in the commit. Not generous: netbench tileApplyMean (the Full Map tiles' updateCells a message, clientProfiler.net apply mean) and 6p-fm msPerSec, the PERF-06b gate: 0.75 x 0.35 ms and 145 ms/s at calibrationMs 32 (this machine idle).",
+ "about": "Performance budgets of the plain-Node benches (developers/bench/perf-budget.ts): node developers/bench/mbframe.js --check and node developers/bench/netbench.js --check. Each limit is a time in ms divided by calibrationMs (the bench-scene calibrate() loop, measured in the same process before the scenes): it holds on a slower machine too. The limits are generous (several times a normal run of the current code, a busy machine included); a row or metric without one is reported, not checked. --inject-ms 5 must fail the check (its self-test). Lower a limit only with the numbers of several runs; raise one only with the reason in the commit. Not generous: netbench tileApplyMean (the Full Map tiles' updateCells a message, clientProfiler.net apply mean) and 6p-fm msPerSec, the PERF-06b gate: 0.75 x 0.35 ms and 145 ms/s at calibrationMs 32 (this machine idle). mbframe hideP50 / hideP95 (lmMbFrameHide alone, 115 PERF-04b; the other scenes report them unchecked): 6P hideP95 is the plan's 0.145 (0.5 x 9.28 ms / 32); the others are set from the busiest runs recorded with the tiles matched (6P 0.085 / 0.116, 6P+FM 0.216 / 0.454, before 115 P20 and PERF-04b), and 6P+FM hideP95 goes down to the plan's 0.142 (0.5 x 9.10 ms / 32) once several idle runs meet it.",
  "mbframe": {
   "single": { "frameP50": 0.02, "frameP95": 0.03, "gcMsPerFrame": 0.012 },
   "2P": { "frameP50": 0.1, "frameP95": 0.15, "gcMsPerFrame": 0.012 },
-  "6P": { "frameP50": 0.4, "frameP95": 0.6, "gcMsPerFrame": 0.012 },
+  "6P": { "frameP50": 0.4, "frameP95": 0.6, "hideP50": 0.12, "hideP95": 0.145, "gcMsPerFrame": 0.012 },
   "single+FM": { "frameP50": 0.6, "frameP95": 1, "gcMsPerFrame": 0.012 },
   "2P+FM": { "frameP50": 0.6, "frameP95": 1, "gcMsPerFrame": 0.012 },
-  "6P+FM": { "frameP50": 1, "frameP95": 1.5, "gcMsPerFrame": 0.012 },
+  "6P+FM": { "frameP50": 1, "frameP95": 1.5, "hideP50": 0.3, "hideP95": 0.5, "gcMsPerFrame": 0.012 },
   "single+sp": { "frameP50": 0.05, "frameP95": 0.08, "gcMsPerFrame": 0.012 },
   "spect": { "frameP50": 0.05, "frameP95": 0.08, "gcMsPerFrame": 0.012 },
   "FM spect": { "frameP50": 0.6, "frameP95": 1, "gcMsPerFrame": 0.012 },

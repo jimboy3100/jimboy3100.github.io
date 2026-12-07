@@ -182,8 +182,8 @@ interface LmFoodWork {
     bsz: number;
 }
 /* _lmFoodDo: the pellets only a not yet verified unit draws (lmFoodDrawOnlyList): the list, the main
- * server view (main: known), and the main socket's pellets in buckets (x, y, size per pellet; built
- * once per frame) with its emptied buckets */
+ * server view (main: known), and the main socket's pellets in buckets (x, y, size per pellet; looked
+ * at once per frame, made again only when they changed) with its emptied buckets */
 interface LmFoodDrawOnly {
     list: LmCell[];
     main: boolean;
@@ -194,6 +194,9 @@ interface LmFoodDrawOnly {
     built: boolean;
     idx: Map<number, number[]>;
     pool: number[][];
+    /* G10: what idx was made of: LM.food's length (-1: not made) and x, y, size per pellet (x NaN: none) */
+    n: number;
+    snap: Float64Array;
 }
 
 /* the spect.js members the hide step and the food list read (_lmOwnCellVote, tile, getX / getY; each

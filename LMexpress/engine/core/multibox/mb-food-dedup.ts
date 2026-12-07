@@ -22,7 +22,7 @@
  * work, without such a unit.
  */
 /** @type {LmFoodDrawOnly} */
-var _lmFoodDo: LmFoodDrawOnly = { list: [], main: false, x0: 0, y0: 0, x1: 0, y1: 0, built: false, idx: new Map(), pool: [] };
+var _lmFoodDo: LmFoodDrawOnly = { list: [], main: false, x0: 0, y0: 0, x1: 0, y1: 0, built: false, idx: new Map(), pool: [], n: -1, snap: new Float64Array(96) };
 /** a draw-only unit's pellet into the list unless a verified connection draws it
  * @param {LmCell} c
  * @returns {void} */
@@ -34,8 +34,8 @@ function _lmFoodDoAdd(c: LmCell): void {
 }
 /* Is there a verified copy of this pellet within 1.5 x LM_FOOD_TOL (size +-1)? In the food list's
  * grid (3 x 3 buckets); without the list (no other connection's pellets are listed: the main
- * socket's are drawn from LM.food) in buckets of the main socket's pellets, made once per frame
- * and only when a pellet needs them. */
+ * socket's are drawn from LM.food) in buckets of the main socket's pellets, looked at once per
+ * frame and only when a pellet needs them (made again only when they changed). */
 /** @param {LmCell} c
  * @returns {boolean} */
 function _lmFoodDoSeen(c: LmCell): boolean {
@@ -64,25 +64,47 @@ function _lmFoodDoSeen(c: LmCell): boolean {
     }
     return false;
 }
-/* the main socket's pellets in 16-unit buckets (x, y, size per pellet), kept between frames */
+/* the main socket's pellets in 16-unit buckets (x, y, size per pellet), kept between frames. G10:
+ * made again only when what it is made of changed: each pellet of LM.food in its order, its place
+ * and size (none for a removed one or one without a place), kept in snap (x NaN: none). The same
+ * numbers in the same order make the same index. (_lmFoodBox.rev is no proof: a record sent again
+ * for a listed pellet writes its target and size and raises no rev.) */
 /** @returns {Map<number, number[]>} */
 function _lmFoodDoMain(): Map<number, number[]> {
-    var D = _lmFoodDo, idx = D.idx, LM = window.legendmod, food = LM && LM.food;
+    var D = _lmFoodDo, idx = D.idx, LM = window.legendmod, food = LM && LM.food, n = food ? food.length : 0, sn = D.snap, i, p, x, y;
     if (D.built) return idx;
     D.built = true;
+    if (n === D.n) {
+        for (i = 0; i < n; i++) {
+            p = food![i];
+            x = p && !p.removed ? _lmFoodPosX(p) : NaN;
+            y = p && !p.removed ? _lmFoodPosY(p) : NaN;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) {
+                if (sn[3 * i] === sn[3 * i]) break;
+            } else if (x !== sn[3 * i] || y !== sn[3 * i + 1] || (Number.isFinite(p!.targetSize) ? p!.targetSize : p!.size) !== sn[3 * i + 2]) break;
+        }
+        if (i === n) return idx;
+    }
     idx.forEach(function (b) { b.length = 0; D.pool.push(b); });
     idx.clear();
-    for (var i = 0; food && i < food.length; i++) {
-        var p = food[i];
+    if (sn.length < 3 * n) sn = D.snap = new Float64Array(6 * n);
+    D.n = n;
+    for (i = 0; i < n; i++) {
+        p = food![i];
+        sn[3 * i] = NaN;
         if (!p || p.removed) continue;
-        var x = _lmFoodPosX(p), y = _lmFoodPosY(p);
+        x = _lmFoodPosX(p);
+        y = _lmFoodPosY(p);
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-        var key = _lmFoodKey(Math.floor(x / LM_FOOD_BUCKET), Math.floor(y / LM_FOOD_BUCKET)), b = idx.get(key);
+        var key = _lmFoodKey(Math.floor(x / LM_FOOD_BUCKET), Math.floor(y / LM_FOOD_BUCKET)), b = idx.get(key), s = Number.isFinite(p.targetSize) ? p.targetSize : p.size;
         if (!b) {
             b = D.pool.length ? /** @type {number[]} the pool is not empty */ ((D.pool.pop()) as number[]) : [];
             idx.set(key, b);
         }
-        b.push(x, y, Number.isFinite(p.targetSize) ? p.targetSize : p.size);
+        b.push(x, y, s);
+        sn[3 * i] = x;
+        sn[3 * i + 1] = y;
+        sn[3 * i + 2] = s;
     }
     return idx;
 }

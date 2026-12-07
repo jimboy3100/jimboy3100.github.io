@@ -22,7 +22,8 @@
  *   --check        compare each scene's frame ms (moveCell + sortCells + lmMbFrameHide of one frame,
  *                  p50 and p95; --food: lmFoodDrawList steady p50 / p95, all p99) divided by calibrationMs
  *                  with developers/bench/perf-budgets.json (perf-budget.ts); exit 1 over a limit. The
- *                  numbers are the median of the runs' own p50 / p95 (not pooled percentiles)
+ *                  numbers are the median of the runs' own p50 / p95 (not pooled percentiles); also
+ *                  the hide step's p50 / p95 alone (hideP50 / hideP95, checked where a limit is set)
  *   --strict-budget  with --check only, not with --skip-hidden (parent only): the raw ratio against the
  *                  limit, every requested scene once with all its limited metrics, and every run's
  *                  evidence (--runs results, each with a complete GC record and finite quantiles); a
@@ -87,6 +88,7 @@ interface MbCell {
     updateTime: number;
     spectator: number;
     _lmRawId: number;
+    _lmGen?: number;
     _lmFoodX?: number;
     _lmVX?: number;
     _lmVY?: number;
@@ -130,6 +132,7 @@ interface BenchSpect {
     _lmCoverageOk(): boolean;
     transformReady(): boolean;
     _lmStallAt: number;
+    connectionGeneration: number;
     _lmWorldStamp(this: BenchSpect): number;
     _lmServerViewDisplay(out: number[]): number[];
 }
@@ -475,7 +478,7 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
     for (let k = 1; k < nConn; k++) {
         const v = views[k], player = k <= sc.units;
         W.spects.push({ number: k, player, active: player ? true : undefined, time: clock.t, isSocketOpen: () => true, _lmFeedOk: () => true, _lmCoverageOk: () => true,
-            transformReady: () => true, _lmStallAt: 0, _lmWorldStamp(this: BenchSpect) { return this._lmStallAt || clock.t - 8; },
+            transformReady: () => true, _lmStallAt: 0, connectionGeneration: 1, _lmWorldStamp(this: BenchSpect) { return this._lmStallAt || clock.t - 8; },
             _lmServerViewDisplay(out: number[]) { out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3]; return out; } });
     }
     Object.assign(LM, { srvViewMinX: views[0][0], srvViewMinY: views[0][1], srvViewMaxX: views[0][2], srvViewMaxY: views[0][3] });
@@ -498,6 +501,9 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
             c.targetX = c.startX = P.x; c.targetY = c.startY = P.y; c.targetSize = c.startSize = c.size = e.r;
             c.updateTime = clock.t; c.spectator = k; c._lmSrvName = e.virus ? '' : 'E' + (e.own >= 0 ? 'own' + e.own : ents.indexOf(e) % 300);
             c.isPlayerCell = e.own === 0 && k === 0; c.isPlayerCellMulti = e.own > 0 && e.own === k;
+            /* its socket's generation, as spect.js stamps it: a Full Map tile's copy without one feeds
+             * nothing (#116 A5, _lmMbFeeds), so the tiles' copies were all hidden, never matched */
+            if (k) c._lmGen = 1;
             c._cellsIdx = LM.cells.length;
             LM.cells.push(c);
             e.copies.push(c);
@@ -692,7 +698,7 @@ function main(): void {
             total: [med((r) => r.total, 0), med((r) => r.total, 1)], hideMean: median(rs.map((r) => r.hideMean)), gc };
         const ps = o.phases ? phaseSummary(prs, rs, row.hideMean, median) : null;
         results.push(ps ? Object.assign(row, ps.json) : row);
-        budgetRows.push({ name, metrics: { frameP50: row.total[0], frameP95: row.total[1], gcMsPerFrame: gc.ms / o.frames } });
+        budgetRows.push({ name, metrics: { frameP50: row.total[0], frameP95: row.total[1], hideP50: row.hide[0], hideP95: row.hide[1], gcMsPerFrame: gc.ms / o.frames } });
         const f = (v: number): string => v.toFixed(3);
         console.log(name.padEnd(10) + ' conn ' + String(row.conn).padStart(2) + '  n ' + String(row.n).padStart(5) + '  vis ' + String(row.vis).padStart(5) +
             '  hid ' + String(row.hid).padStart(5) + '  cam ' + String(row.cam).padStart(4) + ' (vis ' + row.camVis + ')  n/vis ' + (row.n / Math.max(1, row.vis)).toFixed(2) +
