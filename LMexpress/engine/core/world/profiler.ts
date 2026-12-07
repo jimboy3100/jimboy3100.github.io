@@ -615,7 +615,7 @@
                         available: reason === '' && issued > 0, reason: reason || (issued ? null : 'not-started'), partial: true, complete: false,
                         scopes: { grid: H.histRow(hist, agg, 0), ghost: H.histRow(hist, agg, 1), stage: H.histRow(hist, agg, 2) },
                         counters: Object.assign({}, cnt),
-                        note: 'GPU time of labelled partial scopes (WebGL2 timer queries); not the full GPU cost; not comparable to CPU percentiles'
+                        note: 'GPU time of labelled partial scopes (WebGL2 timer queries); not the full GPU cost; not comparable to CPU percentiles' // i18n-ok: developer report JSON
                     };
                 },
                 reset: function () {
