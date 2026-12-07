@@ -17,10 +17,15 @@
  *
  *   node developers/bench/mbframe.js [--frames N (600)] [--warm N (240)] [--runs N (3)]
  *        [--scenes a,b] [--src FILE (ogario.v4.js)] [--spect FILE] [--json FILE] [--skip-hidden]
- *        [--check [--budget-file FILE (perf-budgets.json)]] [--inject-ms N] [--phases]
+ *        [--check [--strict-budget] [--budget-file FILE (perf-budgets.json)]] [--inject-ms N] [--phases]
  *   --check        compare each scene's frame ms (moveCell + sortCells + lmMbFrameHide of one frame,
  *                  p50 and p95; --food: lmFoodDrawList steady p50 / p95, all p99) divided by calibrationMs
- *                  with developers/bench/perf-budgets.json (perf-budget.ts); exit 1 over a limit
+ *                  with developers/bench/perf-budgets.json (perf-budget.ts); exit 1 over a limit. The
+ *                  numbers are the median of the runs' own p50 / p95 (not pooled percentiles)
+ *   --strict-budget  with --check only, not with --skip-hidden (parent only): the raw ratio against the
+ *                  limit, every requested scene once with all its limited metrics, and every run's
+ *                  evidence (--runs results, each with a complete GC record and finite quantiles); a
+ *                  failed piece of evidence exits 1 too
  *   --inject-ms N  N ms of busy work in every measured frame (in the hide step; --food: in the draw):
  *                  the self-test of --check, which must then fail
  *   --json FILE    { calibrationMs, gc: { minor, major, incremental, weak, count, ms } (every run's
@@ -165,6 +170,8 @@ interface ParsedArgs {
     budgetFile: string;
     injectMs: number;
     phases: boolean;
+    /* --strict-budget (parent only) */
+    strictBudget: boolean;
 }
 interface FoodChildResult {
     scene: string;
@@ -222,7 +229,7 @@ const SCENES: Record<string, SceneConfig> = {
     'FM spect': { units: 0, fm: 15, spectating: true }
 };
 function parseArgs(argv: string[]): ParsedArgs {
-    const o: ParsedArgs = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0, phases: false };
+    const o: ParsedArgs = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0, phases: false, strictBudget: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--frames') { o.frames = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; }
@@ -233,8 +240,11 @@ function parseArgs(argv: string[]): ParsedArgs {
         else if (a === '--check') o.check = true; else if (a === '--budget-file') { o.budgetFile = v; i++; }
         else if (a === '--inject-ms') { o.injectMs = +v; i++; if (!(o.injectMs >= 0)) throw new Error('--inject-ms needs a number of ms'); }
         else if (a === '--phases') o.phases = true;
+        else if (a === '--strict-budget') o.strictBudget = true;
         else throw new Error('unknown argument ' + a);
     }
+    if (o.strictBudget && !o.check) throw new Error('--strict-budget needs --check');
+    if (o.strictBudget && o.skipHidden) throw new Error('--strict-budget times the shipped frame: not with --skip-hidden');
     if (o.phases && (o.check || o.food || o.injectMs)) throw new Error('--phases is a measurement: not with --check, --food or --inject-ms');
     if (!o.scenes) o.scenes = o.food ? 'single+FM,6P+FM,FM spect' : o.phases ? '6P,6P+FM' : Object.keys(SCENES).join(',');
     return o;
@@ -552,7 +562,17 @@ function main(): void {
     for (const name of names) if (!SCENES[name]) throw new Error('unknown scene ' + name);
     /* the machine's speed, before the scenes (each runs in its own process) */
     const calibrationMs = perfBudget.calibrate();
-    console.log('mbframe' + (o.food ? ' --food' : '') + ': ' + o.runs + ' runs x ' + o.frames + ' frames, calibrationMs ' + calibrationMs + (o.injectMs ? ', inject ' + o.injectMs + ' ms a frame' : ''));
+    console.log('mbframe' + (o.food ? ' --food' : '') + ': ' + o.runs + ' runs x ' + o.frames + ' frames, median of per-run p50/p95, calibrationMs ' + calibrationMs + (o.injectMs ? ', inject ' + o.injectMs + ' ms a frame' : '') +
+        (o.strictBudget ? ', strict' : ''));
+    /* --strict-budget: every run's evidence (a missing GC record is no evidence of none) */
+    const evidence: string[] = [];
+    const runEvidence = (name: string, rs: readonly { gc?: perfBudget.GcStats }[], quantiles: (i: number) => number[]): void => {
+        if (rs.length !== o.runs) evidence.push(name + ': ' + rs.length + ' runs, want ' + o.runs);
+        rs.forEach((r, i) => {
+            if (!perfBudget.gcComplete(r.gc)) evidence.push(name + ' run ' + (i + 1) + ': no complete GC record');
+            if (!quantiles(i).every(Number.isFinite)) evidence.push(name + ' run ' + (i + 1) + ': a quantile is not finite');
+        });
+    };
     const childArgs = (name: string, phases?: boolean): string[] => {
         const args = [__filename, '--child', name, '--frames', String(o.frames), '--warm', String(o.warm)];
         if (phases) args.push('--phases');
@@ -571,6 +591,7 @@ function main(): void {
             const med = (get: (x: FoodChildResult) => number[]): number[] => [0, 1, 2].map((i) => rs.map((x) => get(x)[i]).sort((x, y) => x - y)[rs.length >> 1]);
             const x = rs[0], gc = perfBudget.meanGc(rs.map((r) => r.gc));
             rs.forEach((r) => { if (r.gc) perfBudget.addGc(gcAll, r.gc); });
+            runEvidence('food ' + name, rs, (i) => rs[i].steady.concat(rs[i].turn, rs[i].sweep, rs[i].all));
             const row = { scene: name, conn: x.conn, pellets: x.pellets, stalls: x.stalls, turns: x.turns, sweeps: x.sweeps,
                 steady: med((r) => r.steady), turn: med((r) => r.turn), sweep: med((r) => r.sweep), all: med((r) => r.all), gc };
             results.push(row);
@@ -588,6 +609,7 @@ function main(): void {
         const med = (get: (x: BodyChildResult) => [number, number], i: number): number => median(rs.map((x) => get(x)[i]));
         const x = rs[0], gc = perfBudget.meanGc(rs.map((r) => r.gc));
         rs.forEach((r) => { if (r.gc) perfBudget.addGc(gcAll, r.gc); });
+        runEvidence(name, rs, (i) => rs[i].move.concat(rs[i].sort, rs[i].hide, rs[i].total, [rs[i].hideMean]));
         const row = { scene: name, conn: x.conn, n: Math.round(x.n), vis: Math.round(x.vis), hid: Math.round(x.hid), cam: Math.round(x.cam), camVis: Math.round(x.camVis),
             move: [med((r) => r.move, 0), med((r) => r.move, 1)], sort: [med((r) => r.sort, 0), med((r) => r.sort, 1)], hide: [med((r) => r.hide, 0), med((r) => r.hide, 1)],
             total: [med((r) => r.total, 0), med((r) => r.total, 1)], hideMean: median(rs.map((r) => r.hideMean)), gc };
@@ -602,8 +624,10 @@ function main(): void {
         if (ps) for (const line of ps.lines) console.log(line);
     }
     gcAll.ms = Math.round(gcAll.ms * 1000) / 1000;
-    const check = o.check ? perfBudget.checkBudgets('mbframe', budgetRows, calibrationMs, o.budgetFile || undefined) : null;
-    if (o.json) fs.writeFileSync(o.json, JSON.stringify({ bench: 'mbframe', node: process.version, calibrationMs, gc: gcAll, injectMs: o.injectMs, runs: o.runs, frames: o.frames, rows: results, check }, null, 1));
-    if (check && !check.ok) process.exitCode = 1;
+    if (o.strictBudget) evidence.push(...perfBudget.rowSetFailures(budgetRows, names.map((n) => o.food ? 'food ' + n : n)));
+    for (const e of evidence) console.log((o.strictBudget ? 'FAIL evidence: ' : 'note evidence: ') + e);
+    const check = o.check ? perfBudget.checkBudgets('mbframe', budgetRows, calibrationMs, o.budgetFile || undefined, undefined, o.strictBudget) : null;
+    if (o.json) fs.writeFileSync(o.json, JSON.stringify({ bench: 'mbframe', node: process.version, stat: 'median of per-run p50/p95', strict: o.strictBudget, calibrationMs, gc: gcAll, injectMs: o.injectMs, runs: o.runs, frames: o.frames, rows: results, evidence, check }, null, 1));
+    if ((check && !check.ok) || (o.strictBudget && evidence.length)) process.exitCode = 1;
 }
 main();

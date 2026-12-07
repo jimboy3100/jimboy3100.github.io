@@ -8,13 +8,17 @@
  * times what a normal run of the current code gives, so a slower or busier machine passes and a
  * real regression of a few ms a frame does not). A row or metric without a limit is reported, not
  * checked. --inject-ms N adds N ms of busy work inside every measured step: the check's own
- * self-test (it must then fail).
+ * self-test (it must then fail). A calibration that is not a finite time above 0 fails.
+ * --strict-budget (checkBudgets' strict, the release admission): the raw ratio, not rounded, is
+ * compared; the bench's table, a budget for every row (each row once) and every limited metric must
+ * exist, every limit must be a finite number >= 0 and every metric a finite ms >= 0 (an invalid one
+ * fails even without a limit). Budgets never change to make a run pass.
  * Garbage collections are counted with PerformanceObserver('gc') over the measured part of each
  * child process (minor = scavenges, major = mark-compact, incremental marking, weak callbacks) with
  * their total ms; the entries arrive asynchronously, after the measured part. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.checkBudgets = exports.gcRecorder = exports.meanGc = exports.addGc = exports.emptyGc = exports.spin = exports.calibrate = exports.BUDGET_FILE = void 0;
+exports.checkBudgets = exports.checkBudgetTable = exports.gcRecorder = exports.meanGc = exports.rowSetFailures = exports.gcComplete = exports.addGc = exports.emptyGc = exports.spin = exports.calibrate = exports.BUDGET_FILE = void 0;
 const fs = require("fs");
 const path = require("path");
 const perfHooks = require("perf_hooks");
@@ -48,6 +52,28 @@ function addGc(into, g) {
     return into;
 }
 exports.addGc = addGc;
+/* a run's GC record is there and every field a finite number (--strict-budget: a missing one is no
+ * evidence of none) */
+function gcComplete(g) {
+    return !!g && [g.minor, g.major, g.incremental, g.weak, g.count, g.ms].every(Number.isFinite);
+}
+exports.gcComplete = gcComplete;
+/* --strict-budget: the checked rows are the requested ones, each once (none missing, none other) */
+function rowSetFailures(rows, want) {
+    const out = [], names = rows.map((r) => r.name);
+    for (const w of new Set(want)) {
+        const n = names.filter((x) => x === w).length;
+        if (n !== 1)
+            out.push('budget row ' + w + ': ' + n + ' rows, want 1');
+    }
+    if (new Set(want).size !== want.length)
+        out.push('a row was requested more than once: ' + want.join(','));
+    for (const x of new Set(names))
+        if (want.indexOf(x) < 0)
+            out.push('unexpected budget row ' + x);
+    return out;
+}
+exports.rowSetFailures = rowSetFailures;
 /* the mean per run of several runs' GCs (a missing one counts as none) */
 function meanGc(list) {
     const g = emptyGc(), n = Math.max(1, list.length), r = (v) => Math.round(v / n * 1000) / 1000;
@@ -100,40 +126,76 @@ function gcRecorder() {
     };
 }
 exports.gcRecorder = gcRecorder;
-/* each row's metrics against the bench's limits; prints one line per checked metric */
-function checkBudgets(bench, rows, calibrationMs, file, say) {
-    const f = file || exports.BUDGET_FILE, out = say || ((s) => { console.log(s); });
-    const all = JSON.parse(fs.readFileSync(f, 'utf8'));
-    const table = all[bench];
-    const limits = table && typeof table === 'object' ? table : {};
-    const res = { file: path.relative(process.cwd(), f) || f, calibrationMs, ok: true, checked: 0, failures: [], results: [] };
-    if (!(calibrationMs > 0)) {
-        res.ok = false;
-        res.failures.push('calibration failed (' + calibrationMs + ' ms)');
-    }
-    out('budgets (' + res.file + ', ' + bench + '): ms / calibrationMs ' + calibrationMs + ' against the limit');
+function isTable(v) {
+    return typeof v === 'object' && v !== null;
+}
+/* each row's metrics against the bench's limits in the parsed budget file all (in memory: the
+ * self-tests pass their own tables); prints one line per checked metric through say. strict: see the
+ * header (--strict-budget); otherwise the rounded ratio and a row or metric without a limit unchecked. */
+function checkBudgetTable(bench, rows, calibrationMs, all, fileLabel, say, strict) {
+    const table = isTable(all) ? all[bench] : undefined;
+    const limits = isTable(table) ? table : {};
+    const res = { file: fileLabel, calibrationMs, ok: true, checked: 0, failures: [], results: [] };
+    const fail = (s) => { res.ok = false; res.failures.push(s); };
+    const calOk = Number.isFinite(calibrationMs) && calibrationMs > 0;
+    if (!calOk)
+        fail('calibration failed (' + calibrationMs + ' ms)');
+    if (strict && !isTable(table))
+        fail('no budget table: ' + bench);
+    say('budgets (' + res.file + ', ' + bench + (strict ? ', strict' : '') + '): ms / calibrationMs ' + calibrationMs + ' against the limit');
+    const seen = new Set();
     for (const r of rows) {
-        const lim = limits[r.name] || {};
-        for (const m of Object.keys(r.metrics)) {
-            const ms = r.metrics[m], limit = typeof lim[m] === 'number' ? lim[m] : null;
-            const value = calibrationMs > 0 ? Math.round(ms / calibrationMs * 1e5) / 1e5 : NaN;
-            const ok = limit === null || value <= limit;
-            res.results.push({ row: r.name, metric: m, ms: Math.round(ms * 1000) / 1000, value, limit, ok });
-            if (limit === null)
-                continue;
-            res.checked++;
-            out((ok ? 'ok   ' : 'FAIL ') + r.name + ' ' + m + ' ' + ms.toFixed(3) + ' ms = ' + value.toFixed(4) + ' (limit ' + limit + ')');
-            if (!ok) {
-                res.ok = false;
-                res.failures.push(r.name + ' ' + m + ' ' + value + ' > ' + limit);
+        let lim = {};
+        if (strict) {
+            if (seen.has(r.name))
+                fail('duplicate row: ' + r.name);
+            seen.add(r.name);
+            const found = Object.hasOwn(limits, r.name) ? limits[r.name] : undefined;
+            if (isTable(found) && Object.keys(found).length)
+                lim = found;
+            else
+                fail('no budget: ' + r.name);
+            for (const m of Object.keys(lim)) {
+                const v = lim[m];
+                if (!(typeof v === 'number' && Number.isFinite(v) && v >= 0))
+                    fail('invalid limit: ' + r.name + ' ' + m + ' (' + String(v) + ')');
+                else if (!Object.hasOwn(r.metrics, m))
+                    fail('missing metric: ' + r.name + ' ' + m);
             }
         }
+        else {
+            const found = limits[r.name];
+            if (isTable(found))
+                lim = found;
+        }
+        for (const m of Object.keys(r.metrics)) {
+            const ms = r.metrics[m], raw = strict ? (Object.hasOwn(lim, m) ? lim[m] : undefined) : lim[m];
+            const limit = typeof raw === 'number' && (!strict || (Number.isFinite(raw) && raw >= 0)) ? raw : null;
+            const valid = Number.isFinite(ms) && ms >= 0;
+            const ratio = calOk ? ms / calibrationMs : NaN, value = strict ? ratio : Math.round(ratio * 1e5) / 1e5;
+            const ok = limit === null ? !strict || valid : strict ? valid && ratio <= limit : value <= limit;
+            res.results.push({ row: r.name, metric: m, ms: Math.round(ms * 1000) / 1000, value, limit, ok });
+            if (limit === null) {
+                if (!ok)
+                    fail('invalid metric: ' + r.name + ' ' + m + ' (' + ms + ' ms)');
+                continue;
+            }
+            res.checked++;
+            say((ok ? 'ok   ' : 'FAIL ') + r.name + ' ' + m + ' ' + ms.toFixed(3) + ' ms = ' + value.toFixed(4) + ' (limit ' + limit + ')');
+            if (!ok)
+                fail(strict ? r.name + ' ' + m + ' invalid or above limit (' + ms + ' ms, limit ' + limit + ')' : r.name + ' ' + m + ' ' + value + ' > ' + limit);
+        }
     }
-    if (!res.checked) {
-        res.ok = false;
-        res.failures.push('no row of ' + bench + ' has a budget in ' + res.file);
-    }
-    out(res.ok ? 'budgets: ' + res.checked + ' within the limits' : 'budgets: ' + res.failures.length + ' FAILED');
+    if (!res.checked)
+        fail('no row of ' + bench + ' has a budget in ' + res.file);
+    say(res.ok ? 'budgets: ' + res.checked + ' within the limits' : 'budgets: ' + res.failures.length + ' FAILED');
     return res;
+}
+exports.checkBudgetTable = checkBudgetTable;
+/* checkBudgetTable on the budget file (default perf-budgets.json); strict: --strict-budget */
+function checkBudgets(bench, rows, calibrationMs, file, say, strict = false) {
+    const f = file || exports.BUDGET_FILE, out = say || ((s) => { console.log(s); });
+    const all = JSON.parse(fs.readFileSync(f, 'utf8'));
+    return checkBudgetTable(bench, rows, calibrationMs, all, path.relative(process.cwd(), f) || f, out, strict);
 }
 exports.checkBudgets = checkBudgets;

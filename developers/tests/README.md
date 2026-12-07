@@ -468,6 +468,14 @@ node developers/bench/mbframe.js --check            # exit 1 over a budget of pe
 node developers/bench/mbframe.js --phases           # the hide step's parts (6P, 6P+FM)
 ```
 
+Release admission (`--strict-budget`, on an idle machine; the flag is the parent's, never passed to a child):
+
+```
+node developers/bench/netbench.js --check --strict-budget --runs 3
+node developers/bench/mbframe.js --check --strict-budget --runs 3
+node developers/bench/mbframe.js --food --check --strict-budget --runs 3
+```
+
 `--phases` times the parts of lmMbFrameHide (feed, cover, keys, rank, match, late, tail and the grid
 builds) with markers that exist only in the bench's loaded copy of the code, never in the shipped code;
 its anchor lines (`HIDE_ANCHORS` in mbframe.ts) must stay unique inside lmMbFrameHide, or it throws.
@@ -488,7 +496,19 @@ apply mean of the role tile; PERF-06b's gate: at most 0.75 of the 0.35 ms measur
 with `PerformanceObserver('gc')` over the measured part of every child process. `--inject-ms N` adds
 N ms of busy work to every measured frame / message: `--inject-ms 5` must make `--check` exit 1 (its
 self-test). `--json FILE` writes `calibrationMs`, `gc` (`minor`, `major`, `incremental`, `weak`,
-`count`, `ms`), the rows (each with its GC per run) and the check.
+`count`, `ms`), the rows (each with its GC per run) and the check. A calibration that is not a finite
+time above 0 fails in both modes.
+
+The numbers are medians of per-run quantiles (each run's own p50 / p95, then the median over the
+runs), not pooled percentiles. `--strict-budget` (with `--check` only; not with mbframe's
+`--skip-hidden` or netbench's `--model`) compares the raw ratio, not the rounded one, and requires the
+bench's table, every requested row once with a budget, every limited metric present, every limit a
+finite number >= 0 and every metric a finite ms >= 0. It also checks every run's evidence, not run 1's
+alone: mbframe `--runs` results each with a complete GC record and finite quantiles; netbench each run's
+scenario, connections, rounds, message count per role, finite quantiles, GC record, no error, the
+tiles' apply count and mean, and the production world validation. Without the flag the same evidence
+is printed as notes and the verdict stays the permissive one. Budgets are not changed automatically:
+a change needs its own documented evidence (several idle runs), never a failed admission.
 
 ## Connection-role baseline
 

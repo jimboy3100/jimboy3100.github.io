@@ -36,7 +36,7 @@
  *
  *   node developers/bench/netbench.js [--runs N (3)] [--warm N (150)] [--ticks N (500)]
  *        [--scenarios a,b] [--root DIR] [--json FILE]
- *   node developers/bench/netbench.js --check [--runs N] [--budget-file FILE (perf-budgets.json)] [--inject-ms N]
+ *   node developers/bench/netbench.js --check [--strict-budget] [--runs N] [--budget-file FILE (perf-budgets.json)] [--inject-ms N]
  *     every scenario plain and --loop, a few rounds (seconds): each runs without an error and reports
  *     its roles; then the plain rounds' message ms per role (p50, p95) and of the round (p95), the ms per
  *     simulated second (msPerSec) and the Full Map tiles' apply step (tileApplyMean: clientProfiler.net
@@ -44,6 +44,15 @@
  *     developers/bench/perf-budgets.json (perf-budget.ts): exit 1 over a limit
  *     --inject-ms N  N ms of busy work in every measured message callback (plain rounds): the
  *                    self-test of the budgets, which must then fail
+ *     --strict-budget  the release admission (parent only, never passed to a child; not with --model):
+ *                    the raw ratio against the limit, every requested row once with all its limited
+ *                    metrics, and every run's evidence, not run 1's: its scenario, connections and
+ *                    rounds, each role's message count (connections x the rounds with the role timing
+ *                    off), finite quantiles, a GC record, no error, the tiles' apply count and mean, the
+ *                    production world validation; --loop runs: every message's lag, no tile renewed
+ *                    (a renewal is overload-only and fails its run). Without it the same evidence is
+ *                    printed as notes and the verdict is the permissive one.
+ *     The numbers are medians over the runs of each run's own quantiles (not pooled percentiles).
  *     --json FILE (plain and --check): { calibrationMs, gc: { minor, major, incremental, weak, count,
  *     ms } (the plain runs' measured rounds), rows (each with its gc per run), check }
  *     --root DIR   another checkout (e.g. a worktree of the revision before) for BEFORE numbers;
@@ -98,6 +107,8 @@ interface NetBenchOptions {
     budgetFile: string;
     injectMs: number;
     profile: boolean;
+    /* --strict-budget (parent only) */
+    strictBudget: boolean;
 }
 interface QuantileStats {
     n: number;
@@ -238,6 +249,22 @@ interface LoopRow {
     busy: number;
     /* every run had the production world validation */
     worldChecked: boolean;
+    runEvidence: LoopRunEvidence[];
+}
+/* one run's evidence of a row (--check: validated before the medians; --strict-budget: a failure fails) */
+interface PlainRunEvidence {
+    run: number;
+    errors: number;
+    roles: Partial<Record<RoleName, number>>;
+    gcPresent: boolean;
+    worldChecked: boolean;
+    tileApply: { n: number; mean: number } | null;
+}
+interface LoopRunEvidence {
+    run: number;
+    errors: number;
+    q: LoopRes['q'];
+    lag: Partial<Record<RoleName, number>>;
 }
 interface PlainRow {
     scenario: string;
@@ -255,6 +282,7 @@ interface PlainRow {
     tileApplyMean: number | null;
     /* every run had the production world validation */
     worldChecked: boolean;
+    runEvidence: PlainRunEvidence[];
 }
 
 const { readSource, ROOT, stateTableOf } = require('../tests/lib/source-paths') as SourcePathsMod;
@@ -281,7 +309,7 @@ function plan(name: string): PlannedConn[] {
 }
 
 function parseArgs(argv: string[]): NetBenchOptions {
-    const o: NetBenchOptions = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0, budgetFile: '', injectMs: 0, profile: false };
+    const o: NetBenchOptions = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0, budgetFile: '', injectMs: 0, profile: false, strictBudget: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--runs') { o.runs = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; } else if (a === '--ticks') { o.ticks = +v; i++; }
@@ -290,11 +318,14 @@ function parseArgs(argv: string[]): NetBenchOptions {
         else if (a === '--render') { o.render = +v; i++; } else if (a === '--cpu') { o.cpu = +v; i++; } else if (a === '--model') { o.model = +v; i++; }
         else if (a === '--child') { o.child = v; i++; } else if (a === '--root') { o.root = path.resolve(v); i++; }
         else if (a === '--budget-file') { o.budgetFile = v; i++; } else if (a === '--profile') o.profile = true;
+        else if (a === '--strict-budget') o.strictBudget = true;
         else if (a === '--inject-ms') { o.injectMs = +v; i++; if (!(o.injectMs >= 0)) throw new Error('--inject-ms needs a number of ms'); }
         else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); }
         else throw new Error('unknown argument ' + a);
     }
     if (o.profile && (o.check || o.loop || o.injectMs > 0)) throw new Error('--profile runs after the plain table: not with --check, --loop or --inject-ms');
+    if (o.strictBudget && !o.check) throw new Error('--strict-budget needs --check');
+    if (o.strictBudget && o.model > 0) throw new Error('--strict-budget times the real handlers: not with --model');
     return o;
 }
 
@@ -776,7 +807,20 @@ function runLoop(o: NetBenchOptions): LoopRes {
     for (const k of Object.keys(lag) as RoleName[]) if (lag[k].length) res.lag[k] = quantiles(lag[k]);
     return res;
 }
-function loopMain(o: NetBenchOptions, list: readonly string[]): LoopRow[] {
+/* the evidence of one --loop run: every message of each role reached its handler (its lag), no
+ * error, and no tile renewed (a renewal is overload-only: the run fails, D-11; never retried) */
+function loopRunFailures(x: LoopRes, s: string, b: number, o: NetBenchOptions, run: number): string[] {
+    const f: string[] = [], tag = s + ' budget ' + b + ' run ' + run + ': ';
+    if (x.scenario !== s) f.push(tag + 'scenario ' + x.scenario);
+    for (const [k, n] of roleConns(s)) {
+        const st = x.lag[k];
+        if (!st || st.n !== n * o.ticks) f.push(tag + 'lag ' + k + ' n ' + (st ? st.n : 'none') + ', want ' + n * o.ticks);
+    }
+    if (x.errors !== 0) f.push(tag + x.errors + ' decode errors');
+    if (x.q && x.q.renewed > 0) f.push(tag + 'overload-only: the tile queue renewed ' + x.q.renewed + ' tile(s) (D-11)');
+    return f;
+}
+function loopMain(o: NetBenchOptions, list: readonly string[]): { rows: LoopRow[]; failures: string[] } {
     const budgets = o.budgets.split(',').map(Number), raw: Record<string, LoopRes[]> = {};
     for (let r = 0; r < o.runs; r++) for (const s of list) for (const b of budgets) {
         const args = [__filename, '--child', s, '--loop', '--budget', String(b), '--render', String(o.render), '--cpu', String(o.cpu), '--model', String(o.model), '--warm', String(o.warm), '--ticks', String(o.ticks)]
@@ -785,33 +829,108 @@ function loopMain(o: NetBenchOptions, list: readonly string[]): LoopRow[] {
         (raw[key] || (raw[key] = [])).push(JSON.parse(String(cp.execFileSync(process.execPath, args, { maxBuffer: 1 << 26 }))) as LoopRes);
     }
     /* a role the scenario has not (no tile without Full Map, no unit in single): '-' */
-    const f = (v: number): string => (v === v ? v.toFixed(2) : '-').padStart(6), rows: LoopRow[] = [];
+    const f = (v: number): string => (v === v ? v.toFixed(2) : '-').padStart(6), rows: LoopRow[] = [], failures: string[] = [];
     console.log('netbench --loop' + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' rounds, render ' + o.render + ' ms/frame, ' + (o.model ? 'model ' + o.model + ' ms/message' : 'cpu x' + o.cpu) +
-        ', medians of p95 / p99 / max, ms; budget = Spect.LM_TILE_Q_MS (0: off); main = the controlled player\'s packets');
+        ', medians of the runs\' p95 / p99 / max, ms; budget = Spect.LM_TILE_Q_MS (0: off); main = the controlled player\'s packets; q: run 1');
     console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late renewed slice p99 max');
     for (const s of list) for (const b of budgets) {
         const runs = raw[s + ' ' + b], med = (get: (x: LoopRes) => number): number => median(runs.map(get));
-        const lq = (k: RoleName, q: 'p50' | 'p95' | 'p99' | 'max'): number => med((x) => x.lag[k] ? x.lag[k]![q] : NaN);
+        const lq = (k: RoleName, q: 'p50' | 'p95' | 'p99' | 'max'): number => med((x) => x.lag[k]?.[q] ?? NaN);
         const mkM = (k: 'inputDelay' | 'cursorLate' | 'frameDelay' | 'loopLag') => ({ p95: med((x) => x.m[k].p95), p99: med((x) => x.m[k].p99), max: med((x) => x.m[k].max) });
         const mkL = (k: RoleName) => ({ p50: lq(k, 'p50'), p95: lq(k, 'p95'), p99: lq(k, 'p99'), max: lq(k, 'max') });
         const row: LoopRow = {
-            scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs[0].consoleErrors, q: runs[0].q,
+            scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), q: runs[0].q,
             inputDelay: mkM('inputDelay'), cursorLate: mkM('cursorLate'), frameDelay: mkM('frameDelay'), loopLag: mkM('loopLag'),
             main: mkL('main'), unit: mkL('unit'), spect: mkL('spect'), tile: mkL('tile'),
-            dropped: med((x) => x.dropped), busy: med((x) => x.busyMsPerSec), worldChecked: runs.every((x) => x.worldChecked === true)
+            dropped: med((x) => x.dropped), busy: med((x) => x.busyMsPerSec), worldChecked: runs.every((x) => x.worldChecked === true),
+            runEvidence: runs.map((x, i): LoopRunEvidence => ({ run: i + 1, errors: x.errors, q: x.q, lag: roleCounts(x.lag) }))
         };
+        const runFails = runs.flatMap((x, i) => loopRunFailures(x, s, b, o, i + 1));
+        failures.push(...runFails);
         rows.push(row);
         console.log(s.padEnd(9) + ' ' + String(b).padStart(6) + ' |' + [row.inputDelay, row.cursorLate, row.frameDelay, row.main].map((q) => f(q.p95) + f(q.p99) + f(q.max)).join('  |') +
             '  |' + f(row.tile.p50) + f(row.tile.p95) + f(row.tile.max) + '  | ' + String(row.dropped).padStart(4) + ' | ' + row.busy.toFixed(0).padStart(6) +
             ' | ' + (row.q ? row.q.late + ' ' + row.q.renewed + ' ' + (row.q.sliceP99 || 0).toFixed(1) + ' ' + row.q.sliceMax.toFixed(1) : '-') + (row.errors ? ' errors ' + row.errors : ''));
         if (row.consoleErrors.length) console.log('   console errors: ' + row.consoleErrors.join(' | '));
+        for (const e of runFails) console.log('   evidence: ' + e);
     }
     if (o.json) fs.writeFileSync(o.json, JSON.stringify({ args: o, node: process.version, rows }, null, 1));
-    return rows;
+    return { rows, failures };
 }
 
 /* ---------------------------------------------------------------- driver */
 function median(a: readonly number[]): number { const s = a.slice().sort((x, y) => x - y); return s[(s.length - 1) >> 1]; }
+/* the median of values that must all be there: NaN when one is not finite (never a 0 for a missing one) */
+function medianAll(a: readonly number[]): number { return a.length && a.every(Number.isFinite) ? median(a) : NaN; }
+/* the update rounds of warm + ticks counted from warm with the role timing off (odd t): each role's
+ * messages a run (connections x this); the on rounds (clientProfiler.net) are ticks - this */
+function oddRounds(w: number, t: number): number { return Math.floor((w + t) / 2) - Math.floor(w / 2); }
+/* the connections of each role of a scenario, in plan order */
+function roleConns(s: string): Map<RoleName, number> {
+    const m = new Map<RoleName, number>();
+    for (const c of plan(s)) m.set(c.role, (m.get(c.role) || 0) + 1);
+    return m;
+}
+function roleCounts(st: Partial<Record<RoleName, QuantileStats>>): Partial<Record<RoleName, number>> {
+    const out: Partial<Record<RoleName, number>> = {};
+    for (const k of NET_ROLES) { const q = st[k]; if (q) out[k] = q.n; }
+    return out;
+}
+function finiteStats(q: QuantileStats | undefined): boolean {
+    return !!q && [q.n, q.mean, q.p50, q.p95, q.p99, q.max, q.sum].every(Number.isFinite);
+}
+/* the tiles' apply step of a run (clientProfiler.net, on rounds) */
+function tileApplyOf(x: ChildRes): { n: number; mean: number } | null {
+    const a = x.net && x.net.roles && x.net.roles.tile && x.net.roles.tile.apply;
+    return a ? { n: a.n, mean: a.mean } : null;
+}
+/* the evidence of one plain run (every run is checked, not run 1 alone); none: complete */
+function plainRunFailures(x: ChildRes, s: string, o: NetBenchOptions, run: number): string[] {
+    const f: string[] = [], tag = s + ' run ' + run + ': ', want = roleConns(s), odd = oddRounds(o.warm, o.ticks);
+    if (x.scenario !== s) f.push(tag + 'scenario ' + x.scenario);
+    if (x.conns !== plan(s).length) f.push(tag + x.conns + ' connections, planned ' + plan(s).length);
+    if (x.ticks !== o.ticks) f.push(tag + x.ticks + ' rounds, asked ' + o.ticks);
+    const got = Object.keys(x.roles).sort().join(','), wantRoles = [...want.keys()].sort().join(',');
+    if (got !== wantRoles) f.push(tag + 'roles ' + got + ', want ' + wantRoles);
+    for (const [k, n] of want) {
+        const st = x.roles[k];
+        if (!st || st.n !== n * odd) f.push(tag + 'role ' + k + ' n ' + (st ? st.n : 'none') + ', want ' + n * odd);
+        else if (!finiteStats(st)) f.push(tag + 'role ' + k + ': a quantile is not finite');
+    }
+    if (!finiteStats(x.burst) || !finiteStats(x.burstOn) || !Number.isFinite(x.msPerSimSecond)) f.push(tag + 'a round quantile is not finite');
+    if (!perfBudget.gcComplete(x.gc)) f.push(tag + 'no complete GC record');
+    if (x.errors !== 0) f.push(tag + x.errors + ' decode errors');
+    if (x.hasNet && !(typeof x.overheadPct === 'number' && Number.isFinite(x.overheadPct))) f.push(tag + 'no role timing overhead');
+    const tiles = want.get('tile') || 0;
+    if (tiles) {
+        const a = tileApplyOf(x), n = tiles * (o.ticks - odd);
+        if (!a || a.n !== n || !Number.isFinite(a.mean)) f.push(tag + 'tile apply ' + (a ? 'n ' + a.n + ' mean ' + a.mean : 'not timed') + ', want n ' + n);
+    }
+    return f;
+}
+/* --check's in-memory self-test of perf-budget's checkBudgetTable (strict and permissive verdicts) */
+function budgetSelfTestFailures(): string[] {
+    const quiet = (): void => { }, A = (x: number, more?: Record<string, number>) => ({ name: 'A', metrics: Object.assign({ x }, more) });
+    const cases: { name: string; table: Record<string, Record<string, number>>; rows: perfBudget.BudgetRow[]; cal?: number; strict: boolean; permissive: boolean }[] = [
+        { name: 'at the limit (raw ratio 0.5)', table: { A: { x: 0.5 } }, rows: [A(1)], strict: true, permissive: true },
+        { name: 'just above (1.000001 ms: strict raw, permissive rounded to 0.5)', table: { A: { x: 0.5 } }, rows: [A(1.000001)], strict: false, permissive: true },
+        { name: 'a finite extra metric', table: { A: { x: 0.5 } }, rows: [A(1, { y: 5 })], strict: true, permissive: true },
+        { name: 'an Infinity extra metric', table: { A: { x: 0.5 } }, rows: [A(1, { y: Infinity })], strict: false, permissive: true },
+        { name: 'a row without a budget', table: { A: { x: 0.5 } }, rows: [A(1), { name: 'B', metrics: { x: 1 } }], strict: false, permissive: true },
+        { name: 'a limited metric missing', table: { A: { x: 0.5, z: 1 } }, rows: [A(1)], strict: false, permissive: true },
+        { name: 'a NaN limit', table: { A: { x: 0.5, z: NaN } }, rows: [A(1)], strict: false, permissive: true },
+        { name: 'a -1 limit', table: { A: { x: 0.5, z: -1 } }, rows: [A(1)], strict: false, permissive: true },
+        { name: 'a duplicate row', table: { A: { x: 0.5 } }, rows: [A(1), A(1)], strict: false, permissive: true },
+        { name: 'Infinity calibration', table: { A: { x: 0.5 } }, rows: [A(1)], cal: Infinity, strict: false, permissive: false }
+    ];
+    const out: string[] = [];
+    for (const c of cases) for (const strict of [true, false]) {
+        const got = perfBudget.checkBudgetTable('t', c.rows, c.cal ?? 2, { t: c.table }, 'self-test', quiet, strict).ok, want = strict ? c.strict : c.permissive;
+        if (got !== want) out.push((strict ? 'strict' : 'permissive') + ' ' + c.name + ': ' + (got ? 'passed' : 'failed') + ', want ' + (want ? 'pass' : 'fail'));
+    }
+    if (perfBudget.checkBudgetTable('t', [A(1)], 2, {}, 'self-test', quiet, true).ok) out.push('strict without the bench\'s table: passed, want fail');
+    return out;
+}
 function main(): void {
     const o = parseArgs(process.argv.slice(2));
     if (o.child && o.loop) { process.stdout.write(JSON.stringify(runLoop(o))); return; }
@@ -860,19 +979,31 @@ function selfCheck(o: NetBenchOptions, list: readonly string[]): void {
     const q: NetBenchOptions = Object.assign({}, o, { runs: 1, warm: 10, ticks: 25, json: '' });
     let bad = 0;
     const ok = (name: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + name); if (!c) bad++; };
+    const strict = o.strictBudget;
+    /* the run evidence: --strict-budget fails on it, otherwise it is printed (the verdict stays the permissive one) */
+    const evidence = (what: string, fails: readonly string[]): void => {
+        if (strict) { ok(what + ': every run\'s evidence complete', !fails.length); for (const e of fails) console.log('     ' + e); }
+        else for (const e of fails) console.log('note ' + what + ': ' + e);
+    };
+    const budgetBad = budgetSelfTestFailures();
+    ok('perf-budget: strict and permissive verdicts of the in-memory cases', !budgetBad.length);
+    for (const e of budgetBad) console.log('     ' + e);
     const wireBad = wireIdentityFailures();
     ok('wire: every workload packet (nine scenarios at 10+25, 6p-fm at ' + CHECK_WARM + '+' + CHECK_TICKS + ') is the long-literal form, as before', !wireBad.length);
     if (wireBad.length) console.log('   ' + wireBad.slice(0, 5).join(' | '));
     /* the production world validation: a --root from before the reader runs unchecked (a label) */
     const world = (name: string, checked: boolean): void => {
-        if (checked || !o.root) ok(name + ': production world validation installed', checked);
+        if (checked || !o.root || strict) ok(name + ': production world validation installed', checked);
         else console.log('UNCHECKED (no production world reader) ' + name);
     };
     const plain = plainMain(Object.assign({}, q, { runs: o.runs, warm: CHECK_WARM, ticks: CHECK_TICKS }), list, calibrationMs);
-    const loop = loopMain(Object.assign({}, q, { budgets: '0,2' }), list);
+    const loopRun = loopMain(Object.assign({}, q, { budgets: '0,2' }), list), loop = loopRun.rows;
+    evidence('plain', plain.failures);
+    evidence('--loop', loopRun.failures);
+    if (strict) for (const s of list) for (const b of [0, 2]) ok('--loop ' + s + ' budget ' + b + ': one result', loop.filter((r) => r.scenario === s && r.budget === b).length === 1);
     for (const s of list) {
         const want = new Set(plan(s).map((c) => c.role)), p = plain.rows.find((r) => r.scenario === s);
-        ok('plain ' + s + ': roles ' + [...want].join(',') + ', no error', !!p && !p.errors && !p.consoleErrors.length && [...want].every((k) => p.roles[k] && p.roles[k]!.n > 0 && p.roles[k]!.n % plan(s).filter((c) => c.role === k).length === 0));
+        ok('plain ' + s + ': roles ' + [...want].join(',') + ', no error', !!p && !p.errors && !p.consoleErrors.length && [...want].every((k) => { const st = p.roles[k]; return !!st && st.n > 0 && st.n % plan(s).filter((c) => c.role === k).length === 0; }));
         /* the tiles' apply step is timed, so its budget (tileApplyMean) is checked, not skipped */
         if (want.has('tile')) ok('plain ' + s + ': the tiles\' apply step timed (clientProfiler.net)', !!p && p.tileApplyMean !== null);
         world('plain ' + s, !!p && p.worldChecked);
@@ -893,48 +1024,61 @@ function selfCheck(o: NetBenchOptions, list: readonly string[]): void {
         if (r.tileApplyMean !== null) metrics.tileApplyMean = r.tileApplyMean;
         return { name: r.scenario, metrics };
     });
-    const check = perfBudget.checkBudgets('netbench', budgetRows, calibrationMs, o.budgetFile || undefined);
+    if (strict) {
+        const rowBad = perfBudget.rowSetFailures(budgetRows, list);
+        ok('budget rows: each requested scenario once, no other', !rowBad.length);
+        for (const e of rowBad) console.log('     ' + e);
+    }
+    const check = perfBudget.checkBudgets('netbench', budgetRows, calibrationMs, o.budgetFile || undefined, undefined, strict);
     if (!check.ok) bad++;
     if (o.json) fs.writeFileSync(o.json, JSON.stringify({ bench: 'netbench', mode: 'check', args: o, node: process.version, calibrationMs, gc: plain.gc, rows: plain.rows, loop, check }, null, 1));
     console.log(bad ? bad + ' FAILED' : 'all passed');
     process.exitCode = bad ? 1 : 0;
 }
-function plainMain(o: NetBenchOptions, list: readonly string[], calibrationMs: number): { rows: PlainRow[]; gc: perfBudget.GcStats } {
+function plainMain(o: NetBenchOptions, list: readonly string[], calibrationMs: number): { rows: PlainRow[]; gc: perfBudget.GcStats; failures: string[] } {
     const raw: Record<string, ChildRes[]> = {}, gcAll = perfBudget.emptyGc();
     for (let r = 0; r < o.runs; r++) for (const s of list) {
         const args = [__filename, '--child', s, '--warm', String(o.warm), '--ticks', String(o.ticks)].concat(o.root ? ['--root', o.root] : [])
             .concat(o.injectMs ? ['--inject-ms', String(o.injectMs)] : []);
         (raw[s] || (raw[s] = [])).push(JSON.parse(String(cp.execFileSync(process.execPath, args, { maxBuffer: 1 << 26 }))) as ChildRes);
     }
-    const f = (v: number): string => v.toFixed(3), rows: PlainRow[] = [];
-    console.log('netbench' + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' update rounds (' + (o.ticks * 0.04) + ' s simulated, 25 / s per connection), medians, ms; calibrationMs ' + calibrationMs +
+    const f = (v: number): string => v.toFixed(3), rows: PlainRow[] = [], failures: string[] = [];
+    console.log('netbench' + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' update rounds (' + (o.ticks * 0.04) + ' s simulated, 25 / s per connection), medians of the runs\' quantiles, ms; calibrationMs ' + calibrationMs +
         (o.injectMs ? ', inject ' + o.injectMs + ' ms a message' : ''));
     console.log('scenario   conns  role   n/run   mean   p50    p95    p99    max   | round p50  p95    p99    max   | ms/s    | net on +%  | errors');
     for (const s of list) {
-        const runs = raw[s], med = (get: (x: ChildRes) => number): number => median(runs.map(get));
+        /* every run's evidence, before its medians */
+        const runs = raw[s], med = (get: (x: ChildRes) => number): number => medianAll(runs.map(get)), runFails = runs.flatMap((x, i) => plainRunFailures(x, s, o, i + 1));
         const row: PlainRow = { scenario: s, conns: runs[0].conns, roles: {}, burst: { p50: 0, p95: 0, p99: 0, max: 0 }, msPerSimSecond: med((x) => x.msPerSimSecond),
-            overheadPct: runs[0].hasNet ? med((x) => x.overheadPct ?? 0) : null,
-            errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs[0].consoleErrors, net: runs[0].net || null, gc: perfBudget.meanGc(runs.map((x) => x.gc)),
-            tileApplyMean: null, worldChecked: runs.every((x) => x.worldChecked === true) };
-        const tileApply = runs.map((x) => { const a = x.net && x.net.roles && x.net.roles.tile && x.net.roles.tile.apply; return a && a.n ? a.mean : NaN; }).filter((v) => v === v);
-        if (tileApply.length) row.tileApplyMean = median(tileApply);
+            overheadPct: runs[0].hasNet ? med((x) => x.overheadPct ?? NaN) : null,
+            errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), net: runs[0].net || null, gc: perfBudget.meanGc(runs.map((x) => x.gc)),
+            tileApplyMean: null, worldChecked: runs.every((x) => x.worldChecked === true),
+            runEvidence: runs.map((x, i): PlainRunEvidence => ({ run: i + 1, errors: x.errors, roles: roleCounts(x.roles), gcPresent: perfBudget.gcComplete(x.gc), worldChecked: x.worldChecked === true, tileApply: tileApplyOf(x) })) };
+        /* the tiles' apply step: the median over the runs only when every run timed it whole (none skipped) */
+        const tiles = roleConns(s).get('tile') || 0, tileApply = runs.map(tileApplyOf), tileN = tiles * (o.ticks - oddRounds(o.warm, o.ticks));
+        if (tiles && tileApply.every((a) => !!a && a.n === tileN && Number.isFinite(a.mean))) row.tileApplyMean = median(tileApply.map((a) => a ? a.mean : NaN));
+        else if (tiles) runFails.push(s + ': tileApplyMean not taken (a run without the tiles\' whole apply timing)');
+        if (row.overheadPct !== null && !Number.isFinite(row.overheadPct)) runFails.push(s + ': the role timing overhead is missing in a run');
+        failures.push(...runFails);
         runs.forEach((x) => { if (x.gc) perfBudget.addGc(gcAll, x.gc); });
         (['p50', 'p95', 'p99', 'max'] as const).forEach((k) => { row.burst[k] = med((x) => x.burst[k]); });
-        for (const role of Object.keys(runs[0].roles) as RoleName[]) {
+        for (const role of roleConns(s).keys()) {
             const roleStats: Record<'n' | 'mean' | 'p50' | 'p95' | 'p99' | 'max', number> = { n: 0, mean: 0, p50: 0, p95: 0, p99: 0, max: 0 };
-            (['n', 'mean', 'p50', 'p95', 'p99', 'max'] as const).forEach((k) => { roleStats[k] = med((x) => x.roles[role]![k]); });
+            (['n', 'mean', 'p50', 'p95', 'p99', 'max'] as const).forEach((k) => { roleStats[k] = med((x) => x.roles[role]?.[k] ?? NaN); });
             row.roles[role] = roleStats;
         }
         rows.push(row);
         let first = true;
-        for (const role of Object.keys(row.roles) as RoleName[]) {
-            const q = row.roles[role]!;
+        for (const role of roleConns(s).keys()) {
+            const q = row.roles[role];
+            if (!q) continue;
             console.log((first ? s.padEnd(10) + ' ' + String(row.conns).padStart(5) : ' '.repeat(16)) + '  ' + role.padEnd(5) + ' ' + String(q.n).padStart(6) + '  ' + [q.mean, q.p50, q.p95, q.p99, q.max].map(f).join(' ') +
                 (first ? ' | ' + [row.burst.p50, row.burst.p95, row.burst.p99, row.burst.max].map(f).join(' ') + ' | ' + row.msPerSimSecond.toFixed(2).padStart(7) +
                     ' | ' + (row.overheadPct === null ? '  -' : row.overheadPct.toFixed(1).padStart(5)) + '      | ' + row.errors : ''));
             first = false;
         }
         if (row.consoleErrors.length) console.log('   console errors: ' + row.consoleErrors.join(' | '));
+        for (const e of runFails) console.log('   evidence: ' + e);
         console.log('   gc per run (measured rounds): ' + row.gc.minor + ' minor, ' + row.gc.major + ' major, ' + row.gc.ms.toFixed(1) + ' ms');
         const nr = row.net && row.net.roles;
         if (nr) console.log('   clientProfiler.net (run 1, on rounds): ' + Object.keys(nr).map((k) => {
@@ -945,6 +1089,6 @@ function plainMain(o: NetBenchOptions, list: readonly string[], calibrationMs: n
     }
     gcAll.ms = Math.round(gcAll.ms * 1000) / 1000;
     if (o.json) fs.writeFileSync(o.json, JSON.stringify({ bench: 'netbench', args: o, node: process.version, calibrationMs, gc: gcAll, rows }, null, 1));
-    return { rows, gc: gcAll };
+    return { rows, gc: gcAll, failures };
 }
 main();
