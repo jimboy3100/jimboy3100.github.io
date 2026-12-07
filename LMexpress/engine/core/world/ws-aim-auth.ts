@@ -209,6 +209,17 @@
                     _lmCursorNow - (this._lmLastCursorAt || 0) < 35) {
                     return;
                 }
+                /* #125 NET-02: the inactive main player's hold, point or keep-moving target (_lmIdle): the
+                 * very same packet (the int32 target setInt32 writes, protocol key, connection and life of
+                 * the last one that went out) goes again only as a 1 s keepalive, as an inactive unit's
+                 * (spect sendPosition hold); a changed target goes at once. Not while the bots run: they
+                 * take the mouse from the end of this send. */
+                if (periodic && _lmIdle && this._lmLastCursorGen === (this._connectSeq || 0) && this._lmLastCursorLife === (this._lmLife || 0) &&
+                    this._lmLastCursorK === this.protocolKey && (Number(cursorX) | 0) === (Number(this._lmLastCursorX) | 0) &&
+                    (Number(cursorY) | 0) === (Number(this._lmLastCursorY) | 0) && _lmCursorNow - (this._lmLastCursorAt || 0) < 1000 &&
+                    !(window.userBots.startedBots && window.userBots.isAlive)) {
+                    return;
+                }
                 /* #125 NET-01: the browser still holds 16 KiB or more for this socket: the timer's aim
                  * waits for the next tick (computed again then); a direct aim (split, feed) goes */
                 if (periodic && lmAimBackpressure(this.socket)) return;
@@ -262,6 +273,9 @@
                     this._lmLastCursorX = cursorX;
                     this._lmLastCursorY = cursorY;
                     this._lmLastCursorAt = _lmCursorNow;
+                    this._lmLastCursorK = this.protocolKey;
+                    this._lmLastCursorGen = this._connectSeq || 0;
+                    this._lmLastCursorLife = this._lmLife || 0;
                     if (_lmKeep) {
                         /* the aim that goes out now, minus the view centre; only finite values (no
                          * view centre yet: the last offset stays) */

@@ -571,6 +571,27 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             check('#125 NET-01: periodic aim held back at 16 KiB buffered (P1 and a unit), a direct aim goes, unknown / lower sends (' + out.join(' ') + '; deferred ' + deferred + ')',
                 held && out.join(' ') === '- P1 4000,1000 - P1 4200,1000 P1 4300,1000 P1 4400,1000 -' && deferred === 3);
         }
+        /* #125 NET-02: the inactive main player's unchanged hold goes again only as a 1 s keepalive (the
+         * same int32 target, key, connection and life); a changed int32 target, an older one, a new
+         * connection or life, or P1 in control send at the 40 ms cadence as before */
+        {
+            const { c, sent } = mk('stay');
+            const lm = c.legendmod as unknown as { viewXTrue: number; _lmLastCursorAt: number; _connectSeq: number; _lmLife: number; sendPosition(a?: unknown, b?: unknown, cc?: unknown, d?: unknown): void };
+            const out: string[] = [];
+            const tick = (ago: number): void => { lm._lmLastCursorAt = Date.now() - ago; sent.length = 0; lm.sendPosition(undefined, undefined, undefined, true); out.push(sent.join() || '-'); };
+            c.application.multiboxchange();
+            sent.length = 0; lm.sendPosition(undefined, undefined, undefined, true); out.push(sent.join() || '-');
+            tick(100);
+            lm.viewXTrue = 1000.5; tick(100);
+            tick(1100);
+            lm._connectSeq = (lm._connectSeq || 0) + 1; tick(100);
+            lm._lmLife = (lm._lmLife || 0) + 1; tick(100);
+            lm.viewXTrue = 1001; tick(100);
+            c.application.multiboxchange();
+            tick(100); tick(100);
+            check('#125 NET-02: inactive P1 unchanged hold: 1 s keepalive, changed target / connection / life and P1 in control go at once (' + out.join(' ') + ')',
+                out.join(' ') === 'P1 1000,1000 - - P1 1000,1000 P1 1000,1000 P1 1000,1000 P1 1001,1000 P1 4000,1000 P1 4000,1000');
+        }
         /* #76: P6 secondary world->raw mirror + Rotate Map, conflicted transform, stale centre,
          * Follow mouse, Crazy split lock ownership (_lmLockBy.to), and Full Map tile never taking target mode */
         {

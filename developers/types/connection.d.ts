@@ -318,6 +318,10 @@ interface LmConnection {
     _lmLastCursorX?: number | undefined;
     _lmLastCursorY?: number | undefined;
     _lmLastCursorAt?: number;
+    /* #125 NET-02: the protocol key, connection (_connectSeq) and life (_lmLife) of that last cursor */
+    _lmLastCursorK?: number | null | undefined;
+    _lmLastCursorGen?: number;
+    _lmLastCursorLife?: number;
     /* the last feed (opcode 21) told to Replay Studio */
     _lmRecFeedAt?: number;
     /* Full Map spectator mode / missing-tile constructor cooldown state (world-session.ts) */
