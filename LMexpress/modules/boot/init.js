@@ -231,6 +231,11 @@
             if (engineFailed())
                 throw new Error(boot.initError || 'Engine initialization failed');
             publishInitState('ready');
+            /* #121: the menu is built and its events bound (user timing mark, once: startLM runs once) */
+            try {
+                performance.mark('lm:menu-ready');
+            }
+            catch (eMark) { }
             return result;
         }
         catch (e) {

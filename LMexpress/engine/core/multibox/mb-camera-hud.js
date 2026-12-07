@@ -330,6 +330,17 @@ function lmPlayGate(force) {
     catch (e) {
         m = r;
     }
+    /* #121: the first time the menu allows Play on an open game connection (user timing mark, once
+     * per connection: _lmND.playMarked; not the Practice arena's stand-in socket or a replay) */
+    var _lmPd = !m && LM ? LM._lmND : null;
+    if (_lmPd && _lmPd.live && !_lmPd.playMarked && LM && LM.socket && LM.socket.readyState === 1 && !LM.socket._lmPractice &&
+        !(typeof lmIsReplayConn === 'function' && lmIsReplayConn(LM))) {
+        _lmPd.playMarked = true;
+        try {
+            performance.mark('lm:play-allowed');
+        }
+        catch (eMark) { }
+    }
     if (m === _lmPlayOff && !force)
         return r;
     if (m !== _lmPlayOff && _lmPlayOff !== null && LM) {

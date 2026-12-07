@@ -65,6 +65,10 @@ interface LmNetDiag {
     keyFailed?: boolean;
     keyReady?: boolean;
     worldApplied?: boolean;
+    /* #121: a frame was drawn after the first world update (lm:first-world-frame) */
+    worldShown?: boolean;
+    /* #121: the play gate allowed Play on this connection (lm:play-allowed) */
+    playMarked?: boolean;
 }
 
 /* Senpa (senpa.io): a client of opcode 10 (_senpaClients[clientID]; name / team null when an update

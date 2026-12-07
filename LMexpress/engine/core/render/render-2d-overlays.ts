@@ -572,6 +572,10 @@
                          * (PixiJS off or lost; no repaint is claimed), or failed (no second frame) */
                         drawRender._lmFrameOutcome = !_lmPrepared ? 'failed' : (_lmP && drawRender._lmPixi === _lmP && (_lmP.frames || 0) !== _lmF0) ? 'submitted' : 'canvas';
                         if (_lmN && _lmPrepared) _lmN.rafSubmit(drawRender._lmRafTs, drawRender._lmFrameOutcome === 'submitted' ? _lmTb : -1);
+                        /* #121: the first frame shown after the main connection's first world update
+                         * (user timing mark, once per connection: _lmND.worldShown) */
+                        var _lmWd = _lmPrepared && window.legendmod ? window.legendmod._lmND : null;
+                        if (_lmWd && _lmWd.worldApplied && !_lmWd.worldShown) { _lmWd.worldShown = true; try { performance.mark('lm:first-world-frame'); } catch (eMark) { } }
                         /* only shown frames count; a throwing profiler is not a failed frame */
                         if (_lmPrepared) { drawRender.countFps(); try { drawRender._lmFinishRenderTiming(drawRender.renderStarted); } catch (_lmTmE) { } }
                     } finally {

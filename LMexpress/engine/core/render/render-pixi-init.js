@@ -507,6 +507,11 @@
                     throw new Error('PixiJS context lost during adoption');
                 P.state = 'ready';
                 P.canvas.style.display = '';
+                /* #121: a PixiJS renderer was adopted (user timing mark; again only after a rebuild) */
+                try {
+                    performance.mark('lm:renderer-ready');
+                }
+                catch (eMark) { }
             }
             catch (e) {
                 if (this._lmPixi === P)

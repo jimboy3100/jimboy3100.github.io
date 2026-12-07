@@ -313,14 +313,19 @@
         /* Optional steps log and continue; essential startup failures publish boot.initState='failed'
          * and short-circuit remaining steps before settling pending init requests. */
         /** @param {string} name @param {() => void} fn @param {boolean} [essential] */
+        /* #121: each step's end is a user timing mark (lm:boot:<step>), so a boot trace or
+         * performance.getEntriesByType('mark') shows what each step cost; the engine's start and end
+         * are lm:engine-start and lm:engine-ready (once per page: _lmEngineProjectStarted) */
         var _lmBootStep = function (name: string, fn: () => void, essential?: boolean) {
             if (terminalFailure()) return false;
             try { fn(); } catch (e) {
                 console.error('[Boot] ' + name + ' failed:', e);
                 if (essential) recordFailure(name);
             }
+            try { performance.mark('lm:boot:' + name); } catch (eMark) { }
             return !terminalFailure();
         };
+        try { performance.mark('lm:engine-start'); } catch (eMark) { }
         try {
         if (!_lmBootStep('input handlers', function () {
             if (typeof window._lmInitInputHandlers !== 'function') throw new Error('Missing input initializer');
@@ -391,6 +396,7 @@
     if (!_lmBootStep('PreLcCelebration', function () { PreLcCelebration(); })) return;
     if (!_lmBootStep('consoleNotice', function () { consoleNotice(); })) return;
     if (!_lmBootStep('overlays z-index', function () { $("#overlays").css("z-index", "100"); })) return;
+    try { performance.mark('lm:engine-ready'); } catch (eMark) { }
         } catch (e) {
             console.error('[Boot] Engine startup pipeline failed:', e);
             recordFailure('engine pipeline');

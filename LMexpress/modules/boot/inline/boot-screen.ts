@@ -206,6 +206,8 @@
         var counts = snapshot();
         if (!ready(counts)) return;
         gone = true;
+        /* #121: the menu takes taps from here (user timing mark, once: gone) */
+        try { performance.mark('lm:boot-screen-hidden'); } catch (eMark) { }
         var finalStatus = snapshot('ready');
         try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(finalStatus)); } catch (e) { }
         clearTimersAndListeners();

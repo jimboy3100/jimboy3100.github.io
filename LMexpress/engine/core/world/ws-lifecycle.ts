@@ -43,7 +43,8 @@
                 /* hidden: the tab's visibility as its page owner last told it (_lmNetDiagVis) */
                 d = this._lmND = {
                     live: false, t0: 0, hidden: !!this._lmNDHidden, visAt: 0, msgAt: 0, wMsgAt: 0,
-                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, worldApplied: false
+                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, worldApplied: false,
+                    worldShown: false, playMarked: false
                 };
             }
             d.msgAt = 0;
@@ -55,8 +56,14 @@
             d.keyFailed = false;
             d.keyReady = false;
             d.worldApplied = false;
+            d.worldShown = false;
+            d.playMarked = false;
             d.live = true;
             d.openAt = d.t0 = performance.now();
+            /* #121: the connection's first-playable marks (user timing): lm:connection-open here,
+             * lm:first-world-update (_lmWuRx), lm:first-world-frame (drawRender.render: worldShown) and
+             * lm:play-allowed (lmPlayGate: playMarked), each once per connection */
+            try { performance.mark('lm:connection-open'); } catch (eMark) { }
         },
         /* the tab's visibility for the play gate, from the page (app-play-controls.js: at each connect and
          * on visibilitychange): hidden, and when it was shown again or hidden (visAt; 0: not a change).
@@ -82,6 +89,7 @@
             var d = /** @type {LmNetDiag} */ ((this._lmND) as LmNetDiag); /* the callers check it */
             d.wMsgAt = d.msgAt;
             if (d.live && (!d.seq || d.seq === (this._connectSeq || 0))) {
+                if (!d.worldApplied) { try { performance.mark('lm:first-world-update'); } catch (eMark) { } }
                 d.worldApplied = true;
             }
             /* Complete deferred stability retry reset if world traffic arrives after delay elapsed. */
