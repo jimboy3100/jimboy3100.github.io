@@ -992,8 +992,9 @@ function _lmBorderColorNow() {
     var base = (typeof defaultSettings !== 'undefined' && defaultSettings.bordersColor) || '#ff0000';
     if (typeof defaultmapsettings === 'undefined' || !defaultmapsettings.rainbowMapBorders)
         return base;
-    /* the original speed (its slider is gone) */
-    var h = ((Date.now() * 5 / 100) % 360) / 60, x = 1 - Math.abs(h % 2 - 1), r = 0, g = 0, b = 0;
+    /* rainbow map border cycling speed multiplier */
+    var _spd = Number(defaultSettings.rainbowMapBordersSpeed) || 1;
+    var h = (((Date.now() * _spd * 5) / 100) % 360) / 60, x = 1 - Math.abs(h % 2 - 1), r = 0, g = 0, b = 0;
     if (h < 1) {
         r = 1;
         g = x;

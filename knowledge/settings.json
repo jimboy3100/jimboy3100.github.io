@@ -696,6 +696,11 @@
       "owner": "map",
       "default": false
     },
+    "showCustomMapBg": {
+      "label": "Show arena background image",
+      "owner": "map",
+      "default": true
+    },
     "showMapBorders": {
       "label": "Show map borders",
       "owner": "map",
@@ -705,6 +710,11 @@
       "label": "Ghost cells (leaderboard players out of view, with name and skin)",
       "owner": "helpers",
       "default": false
+    },
+    "ghostCellsNames": {
+      "label": "Ghost cell names",
+      "owner": "helpers",
+      "default": true
     },
     "showCellShadows": {
       "label": "Cell shadows (drop shadow under cells, slower)",
@@ -1013,6 +1023,21 @@
     },
     "showLbData": {
       "label": "Show leaderboard mass",
+      "owner": "hud",
+      "default": true
+    },
+    "showLbTotal": {
+      "label": "Show leaderboard player count",
+      "owner": "hud",
+      "default": true
+    },
+    "showLbBots": {
+      "label": "Show leaderboard bot count",
+      "owner": "hud",
+      "default": true
+    },
+    "lbRightAlign": {
+      "label": "Right-align leaderboard",
       "owner": "hud",
       "default": true
     },

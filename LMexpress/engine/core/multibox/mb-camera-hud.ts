@@ -366,7 +366,8 @@ function lmMultiboxRing(cell: LmCell, radius: number, scale: number): LmMbRing |
     var player = lmMultiboxRingPlayer(cell);
     if (!player) return null;
     if (mbOn && player === lmMultiboxControlledPlayer()) {
-        var width = radius * LM_MB_RING_SIZE / 100;
+        var ringPct = Number(defaultSettings.mbRingWidth) || LM_MB_RING_SIZE;
+        var width = radius * ringPct / 100;
         if (scale > 0) width = Math.max(width, LM_MB_RING_MIN_SCREEN_PX / scale);
         _lmMbRingOut.player = player;
         _lmMbRingOut.color = lmMbSlotColor(player);

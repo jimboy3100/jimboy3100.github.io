@@ -508,7 +508,7 @@
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["noColors", "myCustomColor", "myTransparentSkin", "transparentSkins", "transparentCells", "transparentViruses", "virusGlow", 'cellContours', "cellStrokePlayer", "showCellShadows", "animatedRainbowColor"], "transparencyGroup");
-            this.addOptions(["showGrid", "showBgSectors", "showMapBorders", "borderGlow", "rainbowMapBorders"], "gridGroup");
+            this.addOptions(["showGrid", "showBgSectors", "showCustomMapBg", "showMapBorders", "borderGlow", "rainbowMapBorders"], "gridGroup");
             this.addOptions(["disableChat", "chatSounds", "chatEmoticons", "showChatImages", "showChatVideos", "showChatBox", "showChat", "showChatMyOwn", "showChatTranslation", "coloredNicks", "hidecountry", "agarToolTeam", "mentionNotify", "chatShowId"], "chatGroup");
             //this.addOptions(["disableChat", "chatSounds", "chatEmoticons", "showChatImages", "showChatVideos", "showChatBox", "showChat", "showChatMyOwn", "showChatTranslation", "coloredNicks", "hidecountry"], "chatGroup"); // OLD: without universalChat
             /* Sounds: each sound's switch, file and volume, and the master volume, applied where each
@@ -527,7 +527,7 @@
             this.addOptions(["showMiniMap", "showMiniMapGrid", "showMiniMapGuides", "showExtraMiniMapGuides", "showMiniMapGhostCells", "showMiniMapTrail", "oneColoredTeammates"], "miniMapGroup");
             //            this.addOptions(["oppColors", "oppRings", "virColors", "splitRange", "qdsplitRange", "sdsplitRange", "virusesRange", "cursorTracking", "FBTracking", "bubbleInd", "bubbleCursorTracker", "onlineStatus", "teammatesInd", "showGhostCells", "showGhostCellsInfo", "reverseTrick", "showPartyBots"], "helpersGroup"); //Sonia2
             //this.addOptions(["oppColors", "oppRings", "virColors", "splitRange", "qdsplitRange", "sdsplitRange", "virusesRange", "cursorTracking", "FBTracking", "bubbleInd", "bubbleCursorTracker", "onlineStatus", "teammatesInd", "showGhostCells", "showGhostCellsInfo", "showPartyBots"], "helpersGroup"); //Sonia2
-            this.addOptions(["oppColors", "oppRings", "virColors", "splitRange", "qdsplitRange", "sdsplitRange", "tripleSplitRange", "mbMultiSplitRange", "virusesRange", "cursorTracking", "bubbleCursorTracker", "mbMultiCursorTracking", "spawnWaveEffect", "fakeDetector", "FBTracking", "bubbleInd", "onlineStatus", "teammatesInd", "showGhostCells", "hudMoveDir", "hudEdgeTeammates", "hudEdgeThreats"], "helpersGroup"); //Sonia2
+            this.addOptions(["oppColors", "oppRings", "virColors", "splitRange", "qdsplitRange", "sdsplitRange", "tripleSplitRange", "mbMultiSplitRange", "virusesRange", "cursorTracking", "bubbleCursorTracker", "mbMultiCursorTracking", "spawnWaveEffect", "fakeDetector", "FBTracking", "bubbleInd", "onlineStatus", "teammatesInd", "showGhostCells", "ghostCellsNames", "hudMoveDir", "hudEdgeTeammates", "hudEdgeThreats"], "helpersGroup"); //Sonia2
             /* Sticky cells: what the left and right button do on cells (a behaviour, not a binding,
              * so here and not in the Hotkeys window) */
             this.addOptionTo('.helpersGroup', 'stickyCell');
@@ -536,7 +536,7 @@
             /* The mouse buttons, sticky cells and gamepad support are in the Hotkeys window
              * (buildHotkeysControls): all input bindings live there, none in Settings. */
             //this.addOptions(["showTop5", "showTargeting", "showLbData", "centeredLb", "normalLb", "fpsAtTop", "tweenMaxEffect"], "hudGroup"),
-            this.addOptions(["showTop5", "showTargeting", "showLbData", "lbHideBots", "lbPassToast", "centeredLb", "tweenMaxEffect", "top5skins", "notificationCentre", "settingsAutoSync"], "hudGroup");
+            this.addOptions(["showTop5", "showTargeting", "showLbData", "showLbTotal", "showLbBots", "lbRightAlign", "lbHideBots", "lbPassToast", "centeredLb", "tweenMaxEffect", "top5skins", "notificationCentre", "settingsAutoSync"], "hudGroup");
             this.addOptions(["showStats", "showStatsMass", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsFrameTime", "showStatsPPS", "showStatsAlive", "gameOverStats", "coachToast", "showTime", "showDevConsole"], "statsGroup");
             this.addOptions(["oneColoredSpectator", "multiBoxShadow", "middleMultiViewWhenClose", "middleMultiView", "mbSwitchAfterDeath", "mbAutoRespawn", "cameraSmoothLerp", "mbOffscreenArrows", "mbOffscreenDistance"], "multiBox");
             /* what the players you do not control do (the old switches "Inactive unit keeps moving"
@@ -615,6 +615,7 @@
                     oppRings: ['bubbleInd'],
                     cursorTracking: ['bubbleCursorTracker'],
                     /* the rainbow colour is used only where the map border is drawn */
+                    showGhostCells: ['ghostCellsNames'],
                     showMapBorders: ['rainbowMapBorders']
                 };
                 /* the other way round: options that do nothing while this switch is ON. No skins
@@ -628,7 +629,7 @@
                  * needs the merge times of agar.io or Expanding Land (hudhelpers.js mergeFrame:
                  * LM.integrity || LM.isLegendWorld) */
                 /** @type {Record<string, string[]>} */
-                var SRV: Record<string, string[]> = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario', 'expandingland'] };
+                var SRV: Record<string, string[]> = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario', 'expandingland'], potionsDrinker: ['agario', 'expandingland'] };
                 /* options of a GPU context: not applicable while this page draws with Canvas2D (the
                  * renderer canvas: lmRenderBackendPref, the setting or ?renderer=canvas); their note is
                  * the translated "No effect while {0} is on" with the Canvas 2D renderer's name */

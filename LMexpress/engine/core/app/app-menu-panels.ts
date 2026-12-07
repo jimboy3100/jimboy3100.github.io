@@ -90,6 +90,19 @@
             $("#showMass").prop("checked", defaultmapsettings.showMass);
             this.unlockButtons();
             this.setAutoResp();
+            this.setLbAlign();
+        },
+        setLbAlign() {
+            var lb = document.getElementById('leaderboard-hud');
+            if (!lb) return;
+            if (!document.getElementById('lm-lb-align-style') && document.head) {
+                var st = document.createElement('style');
+                st.id = 'lm-lb-align-style';
+                st.textContent = '#leaderboard-hud.lm-lb-left{right:auto!important;left:10px!important}';
+                document.head.appendChild(st);
+            }
+            var left = defaultmapsettings.lbRightAlign === false;
+            lb.classList.toggle('lm-lb-left', left);
         },
         getQuality(value) {
             const ration = 'devicePixelRatio' in window;

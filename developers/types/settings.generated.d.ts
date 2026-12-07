@@ -68,9 +68,11 @@ interface LmSettingsValues {
     transparentSkins: boolean; /* owner cells */
     showGrid: boolean; /* owner map */
     showBgSectors: boolean; /* owner map */
+    showCustomMapBg: boolean; /* owner map */
     customBgSectorsSymbol: string; /* owner map */
     showMapBorders: boolean; /* owner map */
     showGhostCells: boolean; /* owner helpers */
+    ghostCellsNames: boolean; /* owner helpers */
     showCellShadows: boolean; /* owner cells */
     lineSplitCount: number; /* owner line split, range [2,4,1] */
     lineSplitHold: number; /* owner line split, range [0,3000,100] */
@@ -137,6 +139,9 @@ interface LmSettingsValues {
     showTop5: boolean; /* owner hud */
     showTargeting: boolean; /* owner hud */
     showLbData: boolean; /* owner hud */
+    showLbTotal: boolean; /* owner hud */
+    showLbBots: boolean; /* owner hud */
+    lbRightAlign: boolean; /* owner hud */
     lbHideBots: boolean; /* owner hud */
     lbPassToast: boolean; /* owner hud */
     showTime: boolean; /* owner stats */
@@ -284,6 +289,10 @@ type LmThemeValues = {
     backgroundAlpha: number; /* range [0,1,0.01] */
     virusGlowColor: string; /* color */
     virusGlowSize: number; /* range [0,40,1] */
+    cursorTrackingSize: number; /* range [2,20,1] */
+    mbRingWidth: number; /* range [2,20,1] */
+    rainbowMapBordersSpeed: number; /* range [0.2,5,0.2] */
+    foodGlowSize: number; /* range [0,15,1] */
     cellShadowColor: string; /* color */
     cellShadowBlur: number; /* range [0,100,0] */
     cellShadowOffsetX: number; /* range [-50,50,0] */

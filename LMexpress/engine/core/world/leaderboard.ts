@@ -124,7 +124,15 @@
             // Expanding Land: Use server-sent player/bot counts (opcode 203)
             // Only active when currently connected to Expanding Land
             if (LM.isLegendWorld && typeof ogario.elPlayerCount !== 'undefined' && ogario.elPlayerCount !== null) {
-                teamText += '<span class="me">' + Languageletter313 + ': ' + ogario.elPlayerCount + ' ' + lmT('game2.bots') + ': ' + ogario.elBotCount + '</span>';
+                var _elFoot = '';
+                var _elBots = +(ogario.elBotCount || 0) || 0;
+                if (defaultmapsettings.showLbTotal !== false) _elFoot += Languageletter313 + ': ' + ogario.elPlayerCount;
+                if (defaultmapsettings.showLbBots !== false) {
+                    var _elTot = (+ogario.elPlayerCount || 0) + _elBots;
+                    var _elPct = _elTot > 0 ? Math.floor((_elBots / _elTot) * 100) : 0;
+                    _elFoot += (_elFoot ? ' ' : '') + lmT('game2.bots') + ': ' + _elBots + ' (' + _elPct + '%)';
+                }
+                if (_elFoot) teamText += '<span class="me">' + _elFoot + '</span>';
             }
             // Standard Agar.io or non-Expanding Land servers
             else if (legendmod.gameMode != ":battleroyale" && LM.ws) {
@@ -151,10 +159,17 @@
                     /* everyone on the board minus the bot groups: counting distinct names made two
                      * players with the same name one player (the server list counts the same way) */
                     var totalRealPlayers = legendmod.leaderboard.length - counterNicks;
+                    var _lbTotAll = legendmod.leaderboard.length;
+                    var _lbFoot = '';
                     if (counterNicks > 0) {
-                        teamText += '<span class="me">' + Languageletter313 + ': ' + totalRealPlayers + ' ' + lmT('game2.bots') + ': ' + counterNicks + '</span>';
+                        if (defaultmapsettings.showLbTotal !== false) _lbFoot += Languageletter313 + ': ' + totalRealPlayers;
+                        if (defaultmapsettings.showLbBots !== false) {
+                            var _lbPct = _lbTotAll > 0 ? Math.floor((counterNicks / _lbTotAll) * 100) : 0;
+                            _lbFoot += (_lbFoot ? ' ' : '') + lmT('game2.bots') + ': ' + counterNicks + ' (' + _lbPct + '%)';
+                        }
+                        if (_lbFoot) teamText += '<span class="me">' + _lbFoot + '</span>';
                     }
-                    else {
+                    else if (defaultmapsettings.showLbTotal !== false) {
                         teamText += '<span class="me">' + Premadeletter130 + ': ' + this.leaderboard.length + '</span>';
                     }
 

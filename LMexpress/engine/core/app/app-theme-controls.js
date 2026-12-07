@@ -214,6 +214,10 @@
             this.addSliderBox('#theme-main', 'bordersWidth', 2, 200, 2);
             this.addSliderBox('#theme-main', 'borderGlowSize', 0, 40, 1);
             this.addSliderBox('#theme-main', 'virusGlowSize', 0, 40, 1);
+            this.addSliderBox('#theme-main', 'cursorTrackingSize', 2, 20, 1);
+            this.addSliderBox('#theme-main', 'mbRingWidth', 2, 20, 1);
+            this.addSliderBox('#theme-main', 'rainbowMapBordersSpeed', 0.2, 5, 0.2);
+            this.addSliderBox('#theme-main', 'foodGlowSize', 0, 15, 1);
             this.addSliderBox('#theme-main', 'sectorsWidth', 2, 200, 2);
             this.addSliderBox('#theme-main', 'cellsAlpha', 0.01, 1, 0.01);
             this.addSliderBox('#theme-main', 'skinsAlpha', 0.01, 1, 0.01);

@@ -72,6 +72,8 @@ interface LmApplication {
     setCommandSound(): void;
     setvirusSound(): void;
     setCustomBgSectorsSymbol(): void;
+    setLbAlign(): void;
+    toggleCustomMapBg(): void;
     /* null: no URL */
     setSound(audioUrl: string | null | undefined): HTMLAudioElement | null;
     playSound(audio: HTMLAudioElement | null | undefined): void;
