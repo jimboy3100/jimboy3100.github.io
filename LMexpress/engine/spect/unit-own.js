@@ -246,14 +246,29 @@
         },
         /** @param {Map<number, LmCell> | null} ids @param {number} rawId @param {CellId} id @returns {LmCell | null} */
         /* The cell this connection has under a raw id (id: its unit id), or null: the index first,
-         * LM.indexedCells for one it does not hold. */
+         * LM.indexedCells for one it does not hold. #116 A4: only a live observation of this socket
+         * (this source, this generation, this raw id): an old raw map entry or an object of another
+         * source or socket is never this one's cell (an eat or removal of it took the wrong object),
+         * and a stale entry of the raw map is dropped. The raw map holds the object LM.indexedCells
+         * holds under id (lmObsTrack and the index are written together at its record; _lmIdsFor
+         * drops the entries of a replaced index; the record path never overwrites a live entry of
+         * another observation), so a hit costs no id string (PERF-06b); a miss checks the index. */
         _lmCellOf(ids, rawId, id) {
+            const gen = this.connectionGeneration;
             if (ids !== null) {
                 const c = ids.get(rawId);
-                if (c !== undefined && !c.removed)
-                    return c;
+                if (c !== undefined) {
+                    if (!c.removed && c.spectator === this.number && c._lmGen === gen && c._lmRawId === rawId)
+                        return c;
+                    ids.delete(rawId);
+                }
             }
-            return legendmod.indexedCells['' + id] || null;
+            const current = legendmod.indexedCells['' + id];
+            if (!current || current.removed || current.spectator !== this.number || current._lmGen !== gen || current._lmRawId !== rawId)
+                return null;
+            if (ids !== null)
+                ids.set(rawId, current);
+            return current;
         },
         /** @param {LmCell} cell */
         /* A pellet of this connection gone (eaten, out of its view): kept, at most LM_SPECT_FOOD_POOL,

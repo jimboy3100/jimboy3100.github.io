@@ -1492,6 +1492,27 @@ function _lmMbEatHeld(tw, LM, copy) {
         ((tw._removedIdx >= 0 && !!LM.removedCells && LM.removedCells[tw._removedIdx] === tw) ||
             LM.time - tw._lmEatenT < LM_MB_EAT_HOLD_MS);
 }
+var _lmFmEatReleaseNotes = new WeakMap();
+/** @param {LmCell} copy @param {LmCell} victim @param {LmConnection} LM */
+function lmFmNoteEatRelease(copy, victim, LM) {
+    var eatAt = victim._lmEatenT;
+    if (copy.removed || !victim.removed || !victim._lmEaten || typeof eatAt !== 'number' || !Number.isFinite(eatAt))
+        return;
+    if (copy._lmMbAmb || _lmMbAccountConflict(copy, victim) || LM.indexedCells[copy.id] !== copy)
+        return;
+    var s = copy.spectator;
+    if (!(typeof s === 'number' && s > 0) || _lmMbTile[s] !== true || !_lmMbFeeds(copy))
+        return;
+    var seen = copy.updateTime || copy.time || 0;
+    /* a record after the eat is newer evidence (a valid record, an id reused, or a wrong match) */
+    if (seen > eatAt)
+        return;
+    var old = _lmFmEatReleaseNotes.get(copy);
+    if (old && old.victim === victim && old.victimEatAt === eatAt && old.copyGeneration === copy._lmGen && old.copyUpdateAt === seen)
+        return;
+    _lmFmEatReleaseNotes.set(copy, { victim: victim, victimEatAt: eatAt, copyGeneration: copy._lmGen, copyUpdateAt: seen });
+    lmFmFault('eat-hold-release', s, copy._lmGen || 0, copy._lmRawId || 0, LM.time - eatAt, seen, copy.targetSize, victim.targetSize);
+}
 /* A packet-supported continuation requires a current playing source, not a
  * passive Full Map tile, old socket, or a connection still calibrating. */
 function _lmMbMotionSourceCurrent(c) {
@@ -1591,6 +1612,10 @@ function lmMultiboxPositionTwin(cell) {
         _mbEatenTw = cell._lmMbTwin = _mbEatenTw._lmMbHandTo;
     if (_mbEatenTw && _lmMbEatHeld(_mbEatenTw, LM, cell))
         return _mbEatenTw;
+    /* #116 B1: the hold over, a passive tile's copy not updated since that eat may be drawn again
+     * (a candidate only: the matching below can still hide it); noted once in the fault ring */
+    if (_mbEatenTw && _mbEatenTw.removed && _mbEatenTw._lmEaten)
+        lmFmNoteEatRelease(cell, _mbEatenTw, LM);
     /* Preserve prior representative for rematch canonical-alias checks; also invalidate any prior frame proof on edge change. */
     var previousTwin = cell._lmMbTwin;
     /* the copy it hid behind last frame, while it is still a match (no search; 1.5 times the

@@ -116,4 +116,43 @@ function lmObsClearIndex(): void {
     _lmSrcObs.clear();
 }
 
+/* #116 B5: an on-demand check of the live cell indexes (the console, a test, after an anomaly; never
+ * per frame): every cell of LM.cells once, in its slot, live, under its id in LM.indexedCells and, for
+ * a spect.js connection's cell, in its source set and raw-id map (lmObsTrack). Reports at most limit
+ * problems (default 128, at most 1024) with numbers only; changes nothing (a broken index is its
+ * owner's cleanup to repair, not this check's). For the native agar.io / Full Map lists. */
+interface LmFmIndexProblem {
+    kind: 'duplicate-object' | 'duplicate-id' | 'removed-in-live' | 'wrong-slot' | 'global-index' | 'source-set' | 'raw-index';
+    id: CellId;
+    source: number;
+    generation: number | undefined;
+}
+/** @param {number} [limit] @returns {LmFmIndexProblem[]} */
+function lmFmInspectLiveIndexes(limit?: number): LmFmIndexProblem[] {
+    var LM = window.legendmod, out: LmFmIndexProblem[] = [];
+    var cap = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(0, Math.min(1024, Math.floor(limit))) : 128;
+    var seen = new Set<LmCell>(), ids = new Set<CellId>(), cells = LM && LM.cells ? LM.cells : [];
+    var add = function (kind: LmFmIndexProblem['kind'], c: LmCell): void {
+        if (out.length < cap) out.push({ kind: kind, id: c.id, source: typeof c.spectator === 'number' ? c.spectator : 0, generation: c._lmGen });
+    };
+    for (var i = 0; i < cells.length && out.length < cap; i++) {
+        var c = cells[i];
+        if (!c) continue;
+        if (seen.has(c)) add('duplicate-object', c);
+        seen.add(c);
+        if (ids.has(c.id)) add('duplicate-id', c);
+        ids.add(c.id);
+        if (c.removed) add('removed-in-live', c);
+        if (c._cellsIdx !== i) add('wrong-slot', c);
+        if (LM.indexedCells[c.id] !== c) add('global-index', c);
+        var s = c.spectator;
+        if (typeof s === 'number' && s > 0) {
+            var set = _lmSrcObs.get(s);
+            if (!set || !set.has(c)) add('source-set', c);
+            if (c._lmRawId != null && (!set || !set._lmIds || set._lmIds.get(c._lmRawId) !== c)) add('raw-index', c);
+        }
+    }
+    return out;
+}
+
 window._lmCore_mb_observations = true;

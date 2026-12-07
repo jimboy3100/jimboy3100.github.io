@@ -277,7 +277,15 @@
              * failed protocol shift is counted and reported as any unreadable packet (_lmDecodeError) */
             /* the role timing of this connection (core/world/profiler.js clientProfiler.net; off: this
              * one check) */
+            /* #116 A2: nothing of a quarantined tile socket (a lost world delta) reaches a state writer */
+            if (this._lmTileQuarantined())
+                return;
             const t0 = window.clientProfiler && window.clientProfiler.netOn ? performance.now() : -1;
+            /* #116 A3: bytes that cannot be read before dispatch may have been a world delta (a passive
+             * tile is renewed); a fault in a handler after dispatch is that handler's (updateCells
+             * quarantines its own) */
+            let dispatched = false;
+            const sock = this.socket, gen = this.connectionGeneration;
             try {
                 message = new DataView(/** @type {MessageEvent} the socket event */ (message).data);
                 //if (this.buffersKey) message.data = algorithm.rotateBufferBytes(message.data, this.buffersKey)
@@ -287,9 +295,12 @@
                     if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */
                         (window.clientProfiler).net.stage(this, 0, t0);
                 }
+                dispatched = true;
                 this.handleMessage(message);
             }
             catch (e) {
+                if (!dispatched && this.socket === sock && this.connectionGeneration === gen)
+                    this._lmQuarantineTileDelta('unreadable transport payload');
                 this._lmDecodeError(e);
             }
             /* its bytes; a payload that was no binary buffer (message still the event): timed with none */

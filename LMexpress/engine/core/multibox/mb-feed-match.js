@@ -25,7 +25,39 @@ var _lmMbUnplaced = [];
  * @param {LmCell} c
  * @returns {boolean} */
 function _lmMbFeeds(c) {
-    return !(typeof c.spectator === 'number' && c.spectator > 0) || _lmMbFeed[c.spectator] === true;
+    var s = c.spectator;
+    if (!(typeof s === 'number' && s > 0))
+        return true;
+    if (_lmMbFeed[s] !== true)
+        return false;
+    /* #116 A5: a passive Full Map tile feeds only with an observation of its current socket (the
+     * generation the hide step recorded, _lmMbSrcGen): a leaked cell of an earlier socket under a
+     * reused number is drawn, matched and handed over by nothing (its source's flush removes it;
+     * this is the frame's defence, not the cleanup). Units and the main connection as before. */
+    return _lmMbTile[s] !== true || (c._lmGen !== undefined && _lmMbSrcGen[s] !== undefined && c._lmGen === _lmMbSrcGen[s]);
+}
+var LM_FM_FAULT_CAP = 128;
+/** @type {(LmFmFault | undefined)[]} */
+var _lmFmFaultRing = new Array(LM_FM_FAULT_CAP);
+var _lmFmFaultSeq = 0;
+/** @param {LmFmFaultKind} kind @param {number} source @param {number} generation @param {number} raw
+ * @param {number} [a] @param {number} [b] @param {number} [c] @param {number} [d] */
+function lmFmFault(kind, source, generation, raw, a = 0, b = 0, c = 0, d = 0) {
+    _lmFmFaultRing[_lmFmFaultSeq++ % LM_FM_FAULT_CAP] = { kind: kind, at: Date.now(), source: source, generation: generation, raw: raw, a: a, b: b, c: c, d: d };
+}
+/** @returns {LmFmFault[]} the faults kept, oldest first (copies) */
+function lmFmFaultSnapshot() {
+    var out = [];
+    for (var i = Math.max(0, _lmFmFaultSeq - LM_FM_FAULT_CAP); i < _lmFmFaultSeq; i++) {
+        var e = _lmFmFaultRing[i % LM_FM_FAULT_CAP];
+        if (e)
+            out.push({ kind: e.kind, at: e.at, source: e.source, generation: e.generation, raw: e.raw, a: e.a, b: e.b, c: e.c, d: e.d });
+    }
+    return out;
+}
+function lmFmFaultReset() {
+    _lmFmFaultSeq = 0;
+    _lmFmFaultRing.fill(undefined);
 }
 /*
  * The same cell drawn from another connection, found by position and size.

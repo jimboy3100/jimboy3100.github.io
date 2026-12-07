@@ -121,4 +121,40 @@ function lmObsClearIndex() {
     });
     _lmSrcObs.clear();
 }
+/** @param {number} [limit] @returns {LmFmIndexProblem[]} */
+function lmFmInspectLiveIndexes(limit) {
+    var LM = window.legendmod, out = [];
+    var cap = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(0, Math.min(1024, Math.floor(limit))) : 128;
+    var seen = new Set(), ids = new Set(), cells = LM && LM.cells ? LM.cells : [];
+    var add = function (kind, c) {
+        if (out.length < cap)
+            out.push({ kind: kind, id: c.id, source: typeof c.spectator === 'number' ? c.spectator : 0, generation: c._lmGen });
+    };
+    for (var i = 0; i < cells.length && out.length < cap; i++) {
+        var c = cells[i];
+        if (!c)
+            continue;
+        if (seen.has(c))
+            add('duplicate-object', c);
+        seen.add(c);
+        if (ids.has(c.id))
+            add('duplicate-id', c);
+        ids.add(c.id);
+        if (c.removed)
+            add('removed-in-live', c);
+        if (c._cellsIdx !== i)
+            add('wrong-slot', c);
+        if (LM.indexedCells[c.id] !== c)
+            add('global-index', c);
+        var s = c.spectator;
+        if (typeof s === 'number' && s > 0) {
+            var set = _lmSrcObs.get(s);
+            if (!set || !set.has(c))
+                add('source-set', c);
+            if (c._lmRawId != null && (!set || !set._lmIds || set._lmIds.get(c._lmRawId) !== c))
+                add('raw-index', c);
+        }
+    }
+    return out;
+}
 window._lmCore_mb_observations = true;

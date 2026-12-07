@@ -24,6 +24,7 @@
  * the valid packets with that version) */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
+const fs = require("fs");
 const vm = require("vm");
 const path = require("path");
 const crypto = require("crypto");
@@ -840,6 +841,191 @@ function timeIt(LL) {
         const O = client(_lmReadSource(oldFile));
         const usOld = timeIt(O) * 1000, usNew = timeIt(L) * 1000;
         console.log('info --old ' + path.basename(oldFile) + ': ' + usOld.toFixed(2) + ' us, this version ' + usNew.toFixed(2) + ' us (' + ((usNew / usOld - 1) * 100).toFixed(1) + '%)');
+    }
+}
+{
+    const R = (rel) => fs.readFileSync(path.join(_root, rel), 'utf8');
+    const fmEnv = () => {
+        const ctx = {
+            console: { log() { }, warn(...a) { ctx._warns.push(a.join(' ')); }, error(...a) { ctx._errs.push(a.join(' ')); } },
+            _warns: [], _errs: [], _timers: [], _sockets: [], _ports: [],
+            Math, Date, Number, Object, Array, Map, Set, WeakMap, JSON, String, Boolean, Error, RangeError, TypeError, Uint8Array, DataView, ArrayBuffer, Int32Array,
+            escape, decodeURIComponent, isFinite, performance: { now: () => Date.now() },
+            setTimeout(fn, ms) { ctx._timers.push({ fn, ms }); return ctx._timers.length; }, clearTimeout() { }, setInterval() { return 0; }, clearInterval() { },
+            WebSocket: { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 },
+            createLegendWebSocket() {
+                const so = { readyState: 1, OPEN: 1, closed: 0, close() { this.closed++; if (this.readyState < 2)
+                        this.readyState = 2; }, send() { } };
+                ctx._sockets.push(so);
+                return so;
+            },
+            /* the tile queue's port: its slices run when the test says (Spect._lmTQRun) */
+            MessageChannel: function () { this.port1 = { onmessage: null }; this.port2 = { postMessage() { } }; ctx._ports.push(this.port1); }
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(sourcePaths.readStateTable(), ctx);
+        vm.runInContext([
+            'var spects = window.spects = [];',
+            'var defaultmapsettings = window.defaultmapsettings = { shortMass: false, virMassShots: false };',
+            'var defaultSettings = window.defaultSettings = { foodColor: "#fff" };',
+            'var application = window.application = { teamPlayers: [] }, profiles = window.profiles = [], toastr = window.toastr = { warning() {} };',
+            'window.master = { clientVersion: 1, protocolVersion: 22 };',
+            'var lmNetTick = window.lmNetTick = { add() {}, remove() {} };',
+            'window.lmCounters = { inc() {} };',
+            'function Cell(id, x, y, size, color, isFood, isVirus) { this.id = id; this.x = x; this.y = y; this.size = size; this.color = color; this.isFood = isFood; this.isVirus = isVirus; this.removed = false; }',
+            'Cell.prototype.removeCell = function () { if (this.removed) return; this.removed = true; var L = window.legendmod, i = L.cells.indexOf(this); if (i >= 0) L.cells.splice(i, 1); if (L.indexedCells[this.id] === this) delete L.indexedCells[this.id]; lmObsUntrack(this); };',
+            'window.legendmod1 = Cell;',
+            'var legendmod = window.legendmod = { ws: "wss://x", serverType: "agario", integrity: true, cells: [], indexedCells: {}, foodMulti: [], viruses: [], removedCells: [], playerCellsMulti: [], fbOnline: [], cellcolors: {}, gameMode: ":ffa", mapOffsetFixed: true, vanillaskins() {}, rgb2Hex(r, g, b) { return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); } }, ogario = legendmod;',
+            'function _lmFoodFeeds() { return false; } function lmFoodAdd() {} function lmFoodTouch() {} function lmMbWorldPacket() {}',
+            'function lmUnitCellId(id, n) { return id + n * 4294967296; }',
+            /* the look of a record: which known cell it was put with (#116 D1), or a fault while applied (A3) */
+            'window._lookKnown = []; window._lookThrow = false;',
+            'function lmMbLookPut(n, g, idColour, name, color, team, known) { if (window._lookThrow) { window._lookThrow = false; throw new Error("look fault"); } window._lookKnown.push(known); return null; }',
+            'function lmMbRawNote() {}'
+        ].join('\n'), ctx);
+        for (const rel of ['LMexpress/engine/core/world/byte-reader.js', 'LMexpress/engine/core/protocols/world-reader.js', 'LMexpress/engine/core/protocols/opcode-readers.js',
+            'LMexpress/engine/core/multibox/mb-observations.js', 'LMexpress/engine/core/multibox/mb-feed-match.js'])
+            vm.runInContext(R(rel), ctx, { filename: rel });
+        vm.runInContext('var _lmMbTile = [], _lmMbSrcGen = [];', ctx);
+        /* LM's walker and layouts (agar-world-updates.js): the one walk Spect.updateCells calls */
+        const awu = R('LMexpress/engine/core/world/agar-world-updates.js');
+        const lay = awu.slice(awu.indexOf('_lmWuLay: {'), awu.indexOf('},', awu.indexOf('sigmally:')) + 1).replace('_lmWuLay:', 'legendmod._lmWuLay =');
+        vm.runInContext(lay + ';\nlegendmod._lmWorldWalk = function (v, o, onRec, lay) { return lmWalkWorldLayout(v, o, onRec, lay || this._lmWuLay.agar); };', ctx);
+        for (const f of sourcePaths.spectUnitFiles())
+            vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f });
+        return ctx;
+    };
+    /* an opcode 16 message: eats, records (id x y size flags [rgb] [name]), id 0, removals */
+    const wu16 = (o) => {
+        const b = [16];
+        const u16 = (v) => b.push(v & 255, (v >> 8) & 255), u32 = (v) => b.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255);
+        u16(0);
+        for (const r of o.recs || []) {
+            u32(r.id);
+            u32(r.x);
+            u32(100);
+            u16(60);
+            b.push((r.rgb ? 2 : 0) | (r.name !== undefined ? 8 : 0));
+            if (r.rgb)
+                b.push(...r.rgb);
+            if (r.name !== undefined) {
+                for (const ch of r.name)
+                    b.push(ch.charCodeAt(0));
+                b.push(0);
+            }
+        }
+        u32(0);
+        u16((o.removes || []).length);
+        for (const id of o.removes || [])
+            u32(id);
+        return b;
+    };
+    const msg = (bytes) => ({ data: new Uint8Array(bytes).buffer });
+    const cam17 = () => { const b = new ArrayBuffer(13), d = new DataView(b); d.setUint8(0, 17); d.setFloat32(9, 0.3, true); return { data: b }; };
+    const mk = (ctx, o) => {
+        const t = vm.runInContext('(function (o) { var s = new Spect(o); spects.push(s); return s; })', ctx)({ tile: o.tile === undefined ? 3 : o.tile, staticX: 0, staticY: 0, player: !!o.player });
+        Object.assign(t, { integrity: o.integrity !== false, mapOffsetFixed: true, _lmSameFrame: true, _lmOri: 'VERIFIED', protocolKey: 0, _openedAt: Date.now() });
+        return t;
+    };
+    const cut = (b) => b.slice(0, b.length - 1);
+    const of = (ctx, t, raw) => ctx.legendmod.indexedCells['' + (raw + t.number * 4294967296)];
+    /* A1 / A2: one lost removal, then 1000 good deltas on the same socket */
+    {
+        const ctx = fmEnv(), t = mk(ctx, {}), s = t.socket;
+        t.onmessage(msg(wu16({ recs: [{ id: 100, x: 10, rgb: [200, 10, 10], name: 'X' }, { id: 200, x: 500, rgb: [10, 200, 10], name: 'Y' }] })));
+        t.onmessage(cam17());
+        const x = of(ctx, t, 100), y = of(ctx, t, 200), live = !!x && !!y && t._lmFresh() && t._lmFeedOk();
+        /* the reproduction of the issue: before #116 this kept X (badRun 1, then 0) with no renewal */
+        t.onmessage(msg(cut(wu16({ removes: [100] }))));
+        const latched = s.closed === 1 && t._lmTileQuarantined() && t._lmWorldAt === 0 && !t._lmFeedOk() && !t._lmFresh() && !t._lmCoverageOk();
+        for (let i = 0; i < 1000; i++)
+            t.onmessage(msg(wu16({ recs: [{ id: 200, x: 600 + i }] })));
+        t.onmessage(cam17());
+        t._lmBadWorldUpdate('repeated fault');
+        check('#116 A1/A2: one refused world delta renews the passive tile at once (1 close), its socket latched, no coverage, feed or freshness; 1000 good deltas after it apply nothing, a second fault closes nothing more', live && latched && s.closed === 1 && y.targetX === 500 && t._lmTileQuarantined() && !t._lmFresh() && !t._lmFeedOk() && ctx._warns.length === 1);
+        const faults = ctx.lmFmFaultSnapshot();
+        check('#116 B1: the gap is one delta-gap entry of the fault ring (source number, no bytes or names)', faults.length === 1 && faults[0].kind === 'delta-gap' && faults[0].source === t.number);
+        /* its close event: onclose flushes the tile's world (X with it), the backoff reconnects a new generation */
+        const gen = t.connectionGeneration;
+        s.readyState = 3;
+        s.onclose();
+        const flushed = !of(ctx, t, 100) && x.removed && !ctx.legendmod.cells.some((c) => c.spectator === t.number) && t._lmTQShut === null && t._reconnectAttempts === 1;
+        ctx.lmSpecMode = 'full';
+        ctx._timers.pop().fn();
+        Object.assign(t, { mapOffsetFixed: true, _lmSameFrame: true, _lmOri: 'VERIFIED', protocolKey: 0 });
+        t.onmessage(msg(wu16({ recs: [{ id: 300, x: 10, rgb: [1, 2, 3], name: 'Z' }] })));
+        t.onmessage(cam17());
+        check('#116 A1: the close event flushes the tile (X gone from the world and its index), the backoff counts it and a new generation applies its own deltas', flushed && t.connectionGeneration > gen && t.socket === ctx._sockets[1] && !t._lmTileQuarantined() && !!of(ctx, t, 300) && t._lmFresh());
+        /* B5: the on-demand index check finds the new generation's world whole, and reports (without
+         * repairing) a cell its global index lost */
+        ctx.legendmod.cells.forEach((c, i) => { c._cellsIdx = i; });
+        const whole = ctx.lmFmInspectLiveIndexes().length === 0, z = of(ctx, t, 300);
+        delete ctx.legendmod.indexedCells['' + z.id];
+        const lost = ctx.lmFmInspectLiveIndexes().map((p) => p.kind).join();
+        ctx.legendmod.indexedCells['' + z.id] = z;
+        check('#116 B5: lmFmInspectLiveIndexes: no problem in the world of the renewed tile; a cell missing from LM.indexedCells is reported, not repaired', whole && lost === 'global-index' && ctx.legendmod.cells.includes(z));
+        /* A5: a leaked observation of an earlier socket under the same number draws nothing */
+        ctx._lmMbFeed[t.number] = true;
+        ctx._lmMbTile[t.number] = true;
+        ctx._lmMbSrcGen[t.number] = t.connectionGeneration;
+        check('#116 A5: a passive tile feeds the frame only with its current generation\'s cells (units and the main connection as before)', ctx._lmMbFeeds(of(ctx, t, 300)) && !ctx._lmMbFeeds({ spectator: t.number, _lmGen: gen }) && !ctx._lmMbFeeds({ spectator: t.number }) &&
+            ctx._lmMbFeeds({ spectator: 0 }) && (ctx._lmMbTile[t.number] = false, ctx._lmMbFeeds({ spectator: t.number, _lmGen: gen })));
+    }
+    /* A2: the tile queue on, the close event late: [bad A, good A, good B, good A] */
+    {
+        const ctx = fmEnv(), a = mk(ctx, {}), b = mk(ctx, { tile: 4 });
+        const Sp = vm.runInContext('Spect', ctx);
+        Sp.LM_TILE_Q_MS = 2;
+        const sa = a.socket, sb = b.socket;
+        sa.onmessage(msg(wu16({ recs: [{ id: 100, x: 10 }] })));
+        sb.onmessage(msg(wu16({ recs: [{ id: 100, x: 10 }] })));
+        Sp._lmTQRun();
+        const d0 = Sp._lmTQ.dropped;
+        sa.onmessage(msg(cut(wu16({ removes: [100] }))));
+        sa.onmessage(msg(wu16({ recs: [{ id: 100, x: 20 }] })));
+        sb.onmessage(msg(wu16({ recs: [{ id: 100, x: 30 }] })));
+        sa.onmessage(msg(wu16({ recs: [{ id: 100, x: 40 }] })));
+        Sp._lmTQRun();
+        sa.onmessage(msg(wu16({ recs: [{ id: 100, x: 50 }] })));
+        check('#116 A2: queued after the lost delta, tile A\'s messages are dropped (also one queued after the latch), tile B\'s applied once', sa.closed === 1 && sb.closed === 0 && of(ctx, a, 100).targetX === 10 && of(ctx, b, 100).targetX === 30 && Sp._lmTQ.dropped - d0 === 3 && !b._lmTileQuarantined());
+    }
+    /* the other connections keep their policy: an in-game spectator renews at the third refused delta
+     * in a row, a playing unit never, a tile on a layout this parser does not read (legacy) never */
+    {
+        const ctx = fmEnv(), sp = mk(ctx, { tile: null }), unit = mk(ctx, { tile: null, player: true }), leg = mk(ctx, { integrity: false });
+        const bad = msg(cut(wu16({ removes: [1] })));
+        sp.onmessage(bad);
+        sp.onmessage(bad);
+        const two = sp.socket.closed;
+        sp.onmessage(bad);
+        for (let i = 0; i < 5; i++) {
+            unit.onmessage(bad);
+            leg.onmessage(bad);
+        }
+        check('#116 A1: in-game spectator renewed at the third refused delta in a row (as before), playing unit and legacy-layout tile not at all', two === 0 && sp.socket.closed === 1 && unit.socket.closed === 0 && leg.socket.closed === 0 && !sp._lmTileQuarantined() && !leg._lmTileQuarantined());
+    }
+    /* A3: a fault while a delta is applied, and bytes that are no packet, quarantine the tile (the
+     * error stays inside onmessage's boundary); D1 / A4: the known cell of a record and of a removal */
+    {
+        const ctx = fmEnv(), t = mk(ctx, {}), t2 = mk(ctx, { tile: 4 });
+        t.onmessage(msg(wu16({ recs: [{ id: 100, x: 10, rgb: [200, 10, 10], name: 'X' }] })));
+        const x = of(ctx, t, 100);
+        ctx._lookKnown.length = 0;
+        t.onmessage(msg(wu16({ recs: [{ id: 100, x: 11, rgb: [200, 10, 10], name: 'X' }] })));
+        t.onmessage(msg(wu16({ recs: [{ id: 100, x: 12, rgb: [200, 10, 10] }] })));
+        check('#116 D1: a record with its colour and its name puts the look with its known cell (as a colour-only one), not as a new cell', ctx._lookKnown.length === 2 && ctx._lookKnown[0] === x && ctx._lookKnown[1] === x);
+        /* a stale raw-map entry (another source's object under this raw id) is not this tile's cell */
+        const ids = ctx.lmObsIds(t.number);
+        let foreignRemoved = 0;
+        ids.set(100, { id: 100 + 9 * 4294967296, spectator: 9, removed: false, x: 0, targetX: 0, _lmGen: t.connectionGeneration, _lmRawId: 100, removeCell() { foreignRemoved++; } });
+        t.onmessage(msg(wu16({ removes: [100] })));
+        check('#116 A4: a removal finds only this socket\'s observation (a stale raw-map entry of another object is dropped, never removed)', foreignRemoved === 0 && x.removed && !of(ctx, t, 100) && !ids.has(100));
+        ctx._lookThrow = true;
+        t.onmessage(msg(wu16({ recs: [{ id: 101, x: 10, rgb: [9, 9, 9], name: 'W' }] })));
+        t2.onmessage({ data: 'text' });
+        check('#116 A3: a fault while a delta is applied and an unreadable payload each renew their tile once (reported, nothing thrown)', t._lmTileQuarantined() && t.socket.closed === 1 && t2._lmTileQuarantined() && t2.socket.closed === 1 && ctx._errs.length === 2 &&
+            ctx.lmFmFaultSnapshot().map((f) => f.kind).join() === 'delta-apply-fault,delta-gap,delta-gap');
     }
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');

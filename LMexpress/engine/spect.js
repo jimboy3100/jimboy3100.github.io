@@ -256,7 +256,9 @@ class Spect {
                 Q.head = i + 5;
                 if (w > Q.lagMax)
                     Q.lagMax = w;
-                if (sp.socket === sock && sp.connectionGeneration === gen) {
+                /* #116 A2: not a message of a socket quarantined since it was queued (a lost world
+                 * delta, _lmQuarantineTileDelta, or the shed rule): its close is on the way */
+                if (sp.socket === sock && sp.connectionGeneration === gen && !(sp.socket && sp._lmTQShut === sp.socket)) {
                     if (P)
                         P.tileQWait(w);
                     /* its receive time on the Date.now() clock of the stamps (GQ-R02) */
@@ -614,6 +616,9 @@ class Spect {
     /** @param {number} [now] @returns {boolean} */
     /* socket open, camera fresh and a world packet within LM_TILE_STALE_MS */
     _lmFresh(now) {
+        /* #116 A2: a tile quarantined after a lost delta is no evidence of what is there */
+        if (this._lmTileQuarantined())
+            return false;
         now = now || Date.now();
         var w = this._lmWorldStamp();
         return this.isSocketOpen() && this._lmCamFresh(now) && w > 0 && now - w <= LM_TILE_STALE_MS;
@@ -1733,14 +1738,14 @@ class Spect {
             /* counted, one warning a minute (see _lmDecodeError); a block that cannot be decoded
              * is a world update lost like a cut one (agar.io sends its updates as opcode 255) */
             this._lmDecodeError(error);
-            this._lmBadWorldUpdate();
+            this._lmBadWorldUpdate('compressed packet decode failed');
             return false;
         }
         if (tz >= 0) /** @type {LmClientProfiler} on: tz was taken */
             (window.clientProfiler).net.stage(this, 1, tz);
         if (!message || message.length < 1) {
             this._lmDecodeError('empty decompressed packet');
-            this._lmBadWorldUpdate();
+            this._lmBadWorldUpdate('empty compressed delta');
             return false;
         }
         let offset = 0;
@@ -1778,8 +1783,28 @@ class Spect {
     }
     /** @param {LmWuBuffer} view @param {number} offset @returns {boolean} */
     /* true once a whole world update is applied; false when refused (cut short: nothing changed,
-     * counted, MB-R38: no evidence of a death for the caller). A parser fault still throws. */
+     * counted, MB-R38: no evidence of a death for the caller) or when its socket is quarantined
+     * (#116 A2: a passive tile that lost a delta applies none after it). A parser fault still
+     * throws; on a passive tile it first quarantines that socket (#116 A3: the update may be
+     * applied in part), unless a callback replaced the connection meanwhile. */
     updateCells(view, offset) {
+        if (this._lmTileQuarantined())
+            return false;
+        const sock = this.socket, gen = this.connectionGeneration;
+        try {
+            return this._lmApplyWorldDelta(view, offset);
+        }
+        catch (e) {
+            if (typeof lmFmFault === 'function')
+                lmFmFault('delta-apply-fault', this.number, gen, 0);
+            if (this.socket === sock && this.connectionGeneration === gen)
+                this._lmQuarantineTileDelta('world apply exception');
+            throw e;
+        }
+    }
+    /** @param {LmWuBuffer} view @param {number} offset @returns {boolean} */
+    /* updateCells' check and apply (its contract above) */
+    _lmApplyWorldDelta(view, offset) {
         let cell;
         let length;
         let id;
@@ -1797,7 +1822,7 @@ class Spect {
         if (typeof walk === 'function' && lays) {
             const lay = this._lmWuLayout();
             if (walk.call(legendmod, view, offset, null, lays[lay]) < 0 || (lay !== 'agar' && walk.call(legendmod, view, offset, null, lays.agar) < 0)) {
-                this._lmBadWorldUpdate();
+                this._lmBadWorldUpdate('world layout validation failed');
                 return false;
             }
         }
@@ -1950,10 +1975,11 @@ class Spect {
             const ownRec = !isVirus && !isFood && ownAny && this._lmOwnsId(id);
             /* the known cell of this record (a colour or name sent after its first record; looked
              * up once: the lookup of the cell below is the same and nothing between removes one) */
-            const knownRead = !rawColor !== !name && !isVirus && !isFood;
-            /* (_lmCellOf written out: the unit id made a key only when the index has no live cell) */
-            const knownHit = knownRead && ids !== null ? ids.get(rawId) : undefined;
-            const known = !knownRead ? null : knownHit !== undefined && !knownHit.removed ? knownHit : (legendmod.indexedCells['' + id] || null);
+            /* #116 D1: a record with both its colour and its name is a known cell too (an exclusive
+             * or left it out: its look was put without the cell, so an account-split look went back
+             * to the name + colour one); _lmCellOf: only this socket's live observation (#116 A4) */
+            const knownRead = !!(rawColor || name) && !isVirus && !isFood;
+            const known = knownRead ? this._lmCellOf(ids, rawId, id) : null;
             const knownHere = !!known && known._lmGen === this.connectionGeneration;
             /* a name that comes later for a live piece (a piece can come nameless and get its name
              * a few packets later): its look is decided again, once, as with a colour record */
@@ -2046,13 +2072,23 @@ class Spect {
              * into a string. A known cell is found by its raw id (_lmCellOf); the string is made
              * only for a cell not known by it (looked up and stored in LM.indexedCells). */
             let idKey = null;
-            if (knownRead)
-                cell = known;
-            else
-                cell = ids !== null ? ids.get(rawId) : undefined;
-            if (cell === undefined || (cell !== null && cell.removed)) {
+            cell = knownRead ? known : this._lmCellOf(ids, rawId, id);
+            if (!cell) {
                 idKey = '' + id;
-                cell = legendmod.indexedCells[idKey] || null;
+                /* #116 A4: a live object LM.indexedCells holds under this id that is not this socket's
+                 * observation is never overwritten in silence: an earlier socket's cell of this unit
+                 * goes (as before); anything else breaks the source / generation invariants, so a
+                 * passive tile cannot apply the rest of this delta (renewed) and another unit throws
+                 * (onmessage's boundary reports it) */
+                const held = legendmod.indexedCells[idKey];
+                if (held && !held.removed) {
+                    if (held.spectator === this.number && held._lmGen !== this.connectionGeneration)
+                        held.removeCell();
+                    else if (this._lmQuarantineTileDelta('cell index identity collision'))
+                        return false;
+                    else
+                        throw new Error('Spect cell index identity collision');
+                }
             }
             if (cell) {
                 /* a cell of an earlier socket of this unit under the same id is another cell */
@@ -2309,24 +2345,75 @@ class Spect {
             return 'legacy';
         return this.integrity || t === 'expandingland' || t === 'deltio' ? 'agar' : 'legacy';
     }
+    /** @returns {boolean} */
+    /* #116 A1: the delta-continuity rule below applies to a passive Full Map tile on the agar.io /
+     * Expanding Land layout (the one this parser reads), not to a playing unit, an in-game
+     * spectator or another layout */
+    _lmTileDeltaRecoveryEnabled() {
+        return this.player !== true && this.tile != null && this._lmWuLayout() === 'agar' &&
+            !!(this.integrity || (this._lmServerType || window.legendmod.serverType) === 'expandingland');
+    }
+    /** @returns {boolean} */
+    /* #116 A2: this passive tile's socket is quarantined (_lmTQShut: the latch the tile queue's shed
+     * rule and _lmQuarantineTileDelta set; resetConnectionState clears it with the socket): what it
+     * still delivers follows a delta that was not applied, so nothing of it is applied and its
+     * world is no evidence (_lmFresh, _lmFeedOk) until its close event flushes it */
+    _lmTileQuarantined() {
+        return this.player !== true && this.tile != null && !!this.socket && this._lmTQShut === this.socket;
+    }
+    /** @param {string} reason @returns {boolean} quarantined (now or before) */
+    /* #116 A1: a passive tile that lost a world delta (refused, undecodable, a fault while applied)
+     * never goes on with that delta stream: world updates are deltas (a removal or an eat sent once),
+     * and one lost left its cells in the world for good, while the next good update reset the run
+     * of bad ones (the third in a row renewed it). The socket is latched at once (before the close,
+     * the log or any callback) and closed; its close event (onclose) is the one owner of the flush,
+     * the backoff (_openedAt 0: this renewal counts in the reconnect budget) and the reconnect. */
+    _lmQuarantineTileDelta(reason) {
+        if (!this._lmTileDeltaRecoveryEnabled())
+            return false;
+        const sock = this.socket;
+        if (!sock)
+            return false;
+        if (this._lmTQShut === sock)
+            return true;
+        this._lmTQShut = sock;
+        if (typeof lmFmFault === 'function')
+            lmFmFault('delta-gap', this.number, this.connectionGeneration, 0, this._lmBadRun || 0, this._lmBadUpdates || 0, this._lmWorldAt || 0, this._lmWorldApplyAt || 0);
+        this._openedAt = 0;
+        this._lmWorldAt = 0;
+        console.warn('[SPECT] Full Map tile ' + this.tile + ': world delta lost (' + reason + '), its socket renewed (generation ' + this.connectionGeneration + ')');
+        try {
+            if (sock.readyState < 2)
+                sock.close();
+        }
+        catch (e) {
+            /* the latch stays; the guarded error path closes it */
+            this.onerror(sock, this.connectionGeneration);
+        }
+        return true;
+    }
     /* A world update that could not be used (cut short or malformed, or an opcode 255 block that
      * does not decode or decodes to nothing): counted (_lmBadUpdates, lmCounters invalidPackets,
      * as the main client's _lmWuIncomplete). On the agar.io / Expanding Land layout, the one this
-     * parser reads, the third in a row (_lmBadRun) renews a spectator's / Full Map tile's socket:
-     * the server sends only what is new or changed (a pellet once, when it comes into view), so
-     * a local flush lost the food and still cells until they changed. Closed as a dropped socket
-     * closes: onclose drops this generation's cells, counts the attempt (backoff, gives up after
-     * 8) and reconnects; the login reply spectates and sets the tile target again. A playing unit
-     * keeps its socket and world (it would lose its cells), its next whole update goes on. Other
-     * layouts (legacy, Garix) renew nothing, as before NET-03: their whole packets this parser
-     * cannot read are refused too, and a renewal would not change that; nor does Deltio without
-     * the integrity of the connection (walked in the agar.io layout, renewed as before: never). */
-    _lmBadWorldUpdate() {
+     * parser reads, a passive Full Map tile is renewed at the first one (#116,
+     * _lmQuarantineTileDelta), an in-game spectator at the third in a row (_lmBadRun): the server
+     * sends only what is new or changed (a pellet once, when it comes into view), so a local flush
+     * lost the food and still cells until they changed. Closed as a dropped socket closes: onclose
+     * drops this generation's cells, counts the attempt (backoff, gives up after 8) and reconnects;
+     * the login reply spectates and sets the tile target again. A playing unit keeps its socket and
+     * world (it would lose its cells), its next whole update goes on. Other layouts (legacy, Garix)
+     * renew nothing, as before NET-03: their whole packets this parser cannot read are refused too,
+     * and a renewal would not change that; nor does Deltio without the integrity of the connection
+     * (walked in the agar.io layout, renewed as before: never). */
+    /** @param {string} [reason] */
+    _lmBadWorldUpdate(reason = 'invalid world delta') {
         this._lmBadUpdates = (this._lmBadUpdates || 0) + 1;
         window.lmCounters && window.lmCounters.inc('invalidPackets');
         if (this._lmWuLayout() !== 'agar' || !(this.integrity || (this._lmServerType || window.legendmod.serverType) === 'expandingland'))
             return;
         this._lmBadRun = (this._lmBadRun || 0) + 1;
+        if (this._lmQuarantineTileDelta(reason))
+            return;
         const s = this.socket;
         if (this._lmBadRun === 3 && !this.player && s && !(s.readyState > 1)) {
             /* every renewal counts: no reset of the budget for a socket open > 60 s, so a

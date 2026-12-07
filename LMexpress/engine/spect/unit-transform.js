@@ -48,7 +48,8 @@
          * copy at its place; CONFLICTED: not where it has one at a mirrored place, lmMbFrameHide).
          */
         _lmFeedOk() {
-            if (this.tile != null && this.socket && this._lmTQShut === this.socket)
+            /* #116 A2: a passive tile quarantined (a lost delta, the queue's shed rule) feeds nothing */
+            if (this._lmTileQuarantined())
                 return false;
             if (!this.mapOffsetFixed)
                 return false;
