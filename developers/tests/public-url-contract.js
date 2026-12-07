@@ -1239,7 +1239,7 @@ check('emoji inline product is the exact canonical output and keeps the pinned p
     assert.doesNotThrow(() => new vm.Script(js, { filename: output }));
     // vendor order before the region: jQuery, twemoji (with its integrity), DisMojiPicker
     const vendors = [...html.slice(0, a).matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-    assert.deepEqual(vendors.slice(-3), ['https://code.jquery.com/jquery-3.5.1.js',
+    assert.deepEqual(vendors.slice(-3), ['https://code.jquery.com/jquery-3.8.0.js',
         'https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js', 'https://www.legendmod.ml/LMexpress/vendor/DisMojiPicker.js']);
     // The pinned inline body and the native script give the same input text and plugin call order
     const pinned = '$("#emojis").disMojiPicker()\n$("#emojis").picker(emoji => document.getElementById("jim").value += emoji);\ntwemoji.parse(document.body);';

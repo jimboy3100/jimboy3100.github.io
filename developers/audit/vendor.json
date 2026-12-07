@@ -500,11 +500,11 @@
       ]
     },
     {
-      "url": "https://code.jquery.com/jquery-3.5.1.js",
+      "url": "https://code.jquery.com/jquery-3.8.0.js",
       "name": "jQuery",
-      "version": "3.5.1",
-      "upstream": "npm:jquery@3.5.1/dist/jquery.js",
-      "integrity": "sha384-/LjQZzcpTzaYn7qWqRIWYC5l8FWEZ2bIHIz0D73Uzba4pShEcdLdZyZkI4Kv676E",
+      "version": "3.8.0",
+      "upstream": "npm:jquery@3.8.0/dist/jquery.js",
+      "integrity": "sha384-gECogr3rqv+4uMxrLFXm45aPf5PITBOeJU3Y744Dp2XzLmYk7js5zDyM8O0KON0I",
       "license": "MIT",
       "notice": "header",
       "consumers": [
