@@ -541,6 +541,90 @@
         /* the role timing: core/world/profiler-net.js (loaded right before this file; its doc there) */
         net: window._lmProfilerNet,
         netOn: false,
+        /* 115 P22: the GPU time of three labelled partial scopes of the PixiJS present (the grid's render
+         * texture, the ghost mask, the main stage): WebGL2 with EXT_disjoint_timer_query_webgl2 only;
+         * WebGPU and the canvas backend report unavailable, never 0. A bounded capture started by hand
+         * only (clientProfiler.gpu.start({ frames, ms }), then printReport(); never with the HUD or the
+         * developer mode). The queries are drawRender's (render-pixi-gl.js _lmTimerBegin), one per slot of
+         * a ring of 8 that skips when full and never waits. gpuOn: 0 off (all the call sites read), 1
+         * capturing, 2 draining (no new query; the issued ones polled until the seal, 1 s after the
+         * window closed). A result counts only in the capture that issued it (its epoch, the role
+         * timing's epoch, the context generation) and before the seal; a slot older than 1 s is a
+         * timeout. Not a frame's whole GPU cost, not comparable with the CPU rows (webglMs is CPU). */
+        gpuOn: 0,
+        gpu: (function () {
+            var LABELS: LmGpuScope[] = ['grid', 'ghost', 'stage'], RING = 8, AGE = 1000, H = window._lmProfilerNet;
+            var st = new Uint8Array(RING), lab = new Uint8Array(RING), ep = new Uint32Array(RING), gen = new Float64Array(RING), at = new Float64Array(RING);
+            var hist = new Uint32Array(LABELS.length * 64), agg = new Float64Array(LABELS.length * 3);
+            var epoch = 0, netEp = 0, reason: LmGpuUnavailable | '' = '', issued = 0, frames = 0, maxFrames = 600, ms = 10000, openAt = 0, sealAt = 0, sealed = false;
+            function zero(): Record<LmGpuCounter, number> {
+                return { skippedFull: 0, foreignActive: 0, beginFail: 0, endFail: 0, allocFail: 0, disjoint: 0, lost: 0, stale: 0, timeout: 0, late: 0, unavailable: 0 };
+            }
+            var cnt = zero();
+            function on(): 0 | 1 | 2 { var p = window.clientProfiler; return p ? p.gpuOn : 0; }
+            function setOn(v: 0 | 1 | 2) { var p = window.clientProfiler; if (p) p.gpuOn = v; }
+            function netEpoch() { return H ? H.epoch : 0; }
+            function clamp(v: number | undefined, d: number, lo: number, hi: number) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
+            var api: LmClientGpu = {
+                start: function (o) {
+                    st.fill(0); hist.fill(0); agg.fill(0); cnt = zero();
+                    epoch++; netEp = netEpoch(); reason = ''; issued = 0; frames = 0; sealed = false; sealAt = 0;
+                    maxFrames = clamp(o && o.frames, 600, 1, 3600); ms = clamp(o && o.ms, 10000, 100, 60000);
+                    openAt = performance.now();
+                    setOn(1);
+                },
+                stop: function () { if (on() === 1) { setOn(2); sealAt = performance.now() + AGE; } },
+                issue: function (label, g) {
+                    if (on() !== 1 || frames >= maxFrames) return -1;
+                    for (var i = 0; i < RING; i++) if (!st[i]) {
+                        st[i] = 1; lab[i] = LABELS.indexOf(label); ep[i] = epoch; gen[i] = g; at[i] = performance.now(); issued++;
+                        return i;
+                    }
+                    cnt.skippedFull++;
+                    return -1;
+                },
+                ended: function (i) { if (st[i] === 1) st[i] = 2; },
+                result: function (i, ns, g) {
+                    /* after the seal nothing counts (the slots were dropped there): late */
+                    if (sealed) { st[i] = 0; cnt.late++; return; }
+                    if (!st[i]) return;
+                    st[i] = 0;
+                    if (ep[i] !== epoch || netEp !== netEpoch() || gen[i] !== g) cnt.stale++;
+                    else H.histPut(hist, agg, lab[i], ns / 1e6);
+                },
+                drop: function (i, why) { if (st[i]) { st[i] = 0; cnt[why]++; } },
+                dropAll: function (why) { for (var i = 0; i < RING; i++) api.drop(i, why); },
+                fail: function (why) { cnt[why]++; },
+                unavailable: function (r) { if (reason !== r) { reason = r; cnt.unavailable++; } },
+                slot: function (i) { return st[i]; },
+                pending: function () { for (var i = 0, n = 0; i < RING; i++) if (st[i]) n++; return n; },
+                frame: function () {
+                    var now = performance.now(), g = on();
+                    if (g === 1) {
+                        frames++;
+                        /* a new role timing capture (net.start / reset): what was issued before it is stale */
+                        if (netEp !== netEpoch()) { netEp = netEpoch(); epoch++; }
+                        if (frames >= maxFrames || now - openAt >= ms) api.stop();
+                    } else if (g === 2 && now >= sealAt) { sealed = true; api.dropAll('timeout'); setOn(0); return; }
+                    for (var i = 0; i < RING; i++) if (st[i] && now - at[i] > AGE) api.drop(i, 'timeout');
+                },
+                report: function () {
+                    var g = on();
+                    return {
+                        on: g === 1, draining: g === 2, epoch: epoch, sealed: sealed, frames: frames, pending: api.pending(),
+                        available: reason === '' && issued > 0, reason: reason || (issued ? null : 'not-started'), partial: true, complete: false,
+                        scopes: { grid: H.histRow(hist, agg, 0), ghost: H.histRow(hist, agg, 1), stage: H.histRow(hist, agg, 2) },
+                        counters: Object.assign({}, cnt),
+                        note: 'GPU time of labelled partial scopes (WebGL2 timer queries); not the full GPU cost; not comparable to CPU percentiles'
+                    };
+                },
+                reset: function () {
+                    setOn(0); st.fill(0); hist.fill(0); agg.fill(0); cnt = zero();
+                    epoch++; reason = ''; issued = 0; frames = 0; sealed = false;
+                }
+            };
+            return api;
+        })(),
         isEnabled() {
             return this.enabled || (typeof defaultmapsettings !== 'undefined' && !!defaultmapsettings.showDevConsole);
         },
@@ -604,6 +688,7 @@
             this._push(cat, ms);
         },
         recordFrame(ms) {
+            if (this.gpuOn) this.gpu.frame();
             this.sync();
             if (this.netOn) this.net.frame(ms);
             if (!this.isEnabled()) return;
@@ -689,7 +774,7 @@
             console.table({
                 '0. Main Thread CPU Load': { 'Last': this.stats.cpuPct.toFixed(1) + '%', 'Avg': this.stats.cpuAvgPct + '%', 'Min': '-', 'Max': '-', '% Frame': 'Main Thread %' },
                 '1. Total Frame Draw': { 'Last': this.stats.frameMs.toFixed(2) + 'ms', 'Avg': this.stats.frameAvgMs + 'ms', 'Min': (this.stats.frameMinMs === 999 ? 0 : this.stats.frameMinMs).toFixed(2) + 'ms', 'Max': this.stats.frameMaxMs.toFixed(2) + 'ms', '% Frame': '100%' },
-                '2. WebGL2 Batch Draw': { 'Last': this.stats.webglMs.toFixed(2) + 'ms', 'Avg': this.stats.webglAvgMs + 'ms', 'Min': (this.stats.webglMinMs === 999 ? 0 : this.stats.webglMinMs).toFixed(2) + 'ms', 'Max': this.stats.webglMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.webglAvgMs) },
+                '2. WebGL2 Batch Submit (CPU)': { 'Last': this.stats.webglMs.toFixed(2) + 'ms', 'Avg': this.stats.webglAvgMs + 'ms', 'Min': (this.stats.webglMinMs === 999 ? 0 : this.stats.webglMinMs).toFixed(2) + 'ms', 'Max': this.stats.webglMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.webglAvgMs) },
                 '3. Grid & Map Borders': { 'Last': this.stats.gridMs.toFixed(2) + 'ms', 'Avg': this.stats.gridAvgMs + 'ms', 'Min': (this.stats.gridMinMs === 999 ? 0 : this.stats.gridMinMs).toFixed(2) + 'ms', 'Max': this.stats.gridMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.gridAvgMs) },
                 '4. Nick & Mass Text': { 'Last': this.stats.textMs.toFixed(2) + 'ms', 'Avg': this.stats.textAvgMs + 'ms', 'Min': (this.stats.textMinMs === 999 ? 0 : this.stats.textMinMs).toFixed(2) + 'ms', 'Max': this.stats.textMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.textAvgMs) },
                 '5. Rings & HUD pass (minimapMs)': { 'Last': this.stats.minimapMs.toFixed(2) + 'ms', 'Avg': this.stats.minimapAvgMs + 'ms', 'Min': (this.stats.minimapMinMs === 999 ? 0 : this.stats.minimapMinMs).toFixed(2) + 'ms', 'Max': this.stats.minimapMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.minimapAvgMs) },
@@ -702,6 +787,8 @@
             console.log('Total Frames Sampled:', this.stats.frameCount, '| Packets Processed:', this.stats.packetCount);
             console.log('Counters:', this.counters.report());
             if (this.netOn) console.log('Roles:', this.net.report());
+            /* a GPU capture's report once one ran (clientProfiler.gpu.start) */
+            if (this.gpu.report().epoch) console.log('GPU (partial scopes, not full GPU cost):', this.gpu.report());
             console.groupEnd();
         }
     };

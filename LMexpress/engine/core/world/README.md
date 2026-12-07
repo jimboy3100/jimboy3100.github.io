@@ -230,6 +230,15 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   gap between updates; the controlled player's cursor timer delay, input-to-send and input delay; a
   50 ms event-loop probe; render CPU and frame interval. Synthetic baseline:
   `node developers/bench/netbench.js`.
+- GPU scopes (115 P22; off by default, never with the HUD or the developer mode):
+  `clientProfiler.gpu.start({ frames: 600, ms: 10000 })`, then `printClientProfile()` or
+  `clientProfiler.gpu.report()`: the GPU time of three labelled partial scopes of the PixiJS present
+  (`grid` render texture, `ghost` mask, main `stage`) from WebGL2 timer queries
+  (`EXT_disjoint_timer_query_webgl2`, mostly desktop Chromium; elsewhere `reason: 'no-extension'`;
+  WebGPU and the canvas backend: unavailable, never 0). Partial, not a frame's whole GPU cost, and
+  not comparable with the CPU rows (`webglMs` is CPU submit time). The queries are render-pixi-gl.js'
+  (`_lmTimerBegin`): a ring of 8 that skips when full, never waits and never causes a renderer
+  fallback. The owner's checks: `node developers/bench/netbench.js --check`.
 
 ## Verification
 

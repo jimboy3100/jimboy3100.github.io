@@ -197,6 +197,9 @@ interface LmClientNet {
     phases: LmNetPhaseName[];
     /* the capture's number (one more at each start / reset) */
     readonly epoch: number;
+    /* the histogram of another owner's arrays (h: 64 buckets, a: count, sum, max per metric m; clientProfiler.gpu) */
+    histPut(h: Uint32Array, a: Float64Array, m: number, ms: number): void;
+    histRow(h: Uint32Array, a: Float64Array, m: number): LmNetRow | null;
     /* auto: the developer mode's switch (sync) */
     start(auto?: boolean): void;
     stop(auto?: boolean): void;
@@ -238,6 +241,44 @@ interface LmClientNet {
     reset(): void;
 }
 
+/* clientProfiler.gpu (115 P22): the GPU time of the present's labelled partial scopes (profiler.js) */
+type LmGpuScope = 'grid' | 'ghost' | 'stage';
+type LmGpuDrop = 'disjoint' | 'lost' | 'stale' | 'timeout' | 'beginFail' | 'endFail' | 'allocFail';
+type LmGpuFail = 'foreignActive' | 'skippedFull';
+type LmGpuUnavailable = 'no-extension' | 'webgpu' | 'canvas';
+type LmGpuCounter = LmGpuDrop | LmGpuFail | 'late' | 'unavailable';
+/* sealed: the window closed and its drain ended (later results are late); available: a query was
+ * issued and no reason says otherwise; a scope's row is null without a sample, never 0 */
+interface LmGpuReport {
+    on: boolean; draining: boolean; epoch: number; sealed: boolean; frames: number; pending: number;
+    available: boolean; reason: LmGpuUnavailable | 'not-started' | null;
+    partial: true; complete: false;
+    scopes: Record<LmGpuScope, LmNetRow | null>;
+    counters: Record<LmGpuCounter, number>;
+    note: string;
+}
+interface LmClientGpu {
+    /* a bounded capture: frames (600; 1..3600) or ms (10000; 100..60000), whichever ends first */
+    start(o?: { frames?: number; ms?: number }): void;
+    stop(): void;
+    /* the render side (render-pixi-gl.js _lmTimerBegin / _lmTimerEnd / _lmTimerPoll): a ring slot for
+     * a query of label on context generation gen (-1: none), its end, its result (ns), a drop */
+    issue(label: LmGpuScope, gen: number): number;
+    ended(i: number): void;
+    result(i: number, ns: number, gen: number): void;
+    drop(i: number, why: LmGpuDrop): void;
+    dropAll(why: LmGpuDrop): void;
+    fail(why: LmGpuFail): void;
+    unavailable(r: LmGpuUnavailable): void;
+    /* a slot's state: 0 free, 1 issued, 2 ended */
+    slot(i: number): number;
+    pending(): number;
+    /* each recorded frame while gpuOn (recordFrame): the window, the drain's seal, the age timeout */
+    frame(): void;
+    report(): LmGpuReport;
+    reset(): void;
+}
+
 /* clientProfiler */
 
 /* the parts with a 120-sample history; every one but cpu is a time (ms) with last / avg / min / max */
@@ -260,6 +301,9 @@ interface LmClientProfiler {
     counters: LmCounters;
     net: LmClientNet;
     netOn: boolean;
+    /* 115 P22: 0 off, 1 capturing, 2 draining (no new query; the issued ones polled until sealed) */
+    gpuOn: 0 | 1 | 2;
+    gpu: LmClientGpu;
     isEnabled(): boolean;
     sync(): void;
     stats: LmProfStats;

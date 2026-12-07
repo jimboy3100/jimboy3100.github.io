@@ -108,17 +108,20 @@ window._lmProfilerNet = (function () {
         inputToCommittedAim: 'accepted input to the verified send of its aim (not input-to-photon)',
         practiceInputToApply: 'Practice input to the first applied world after it (not a network send)'
     };
-    /** @param {number} m the metric @param {number} ms */
-    function put(m, ms) {
+    /* a histogram set: per metric m NB buckets in h, count, sum and max in a (the role timing's below;
+     * the GPU scopes' of profiler.js gpu through api.histPut / histRow) */
+    function hPut(h, a, m, ms) {
         if (!(ms >= 0))
             return;
         var b = ms < 0.01 ? 0 : (Math.log2(ms * 100) * 4) | 0;
-        hist[m * NB + (b < NB ? b : NB - 1)]++;
-        agg[m * 3]++;
-        agg[m * 3 + 1] += ms;
-        if (ms > agg[m * 3 + 2])
-            agg[m * 3 + 2] = ms;
+        h[m * NB + (b < NB ? b : NB - 1)]++;
+        a[m * 3]++;
+        a[m * 3 + 1] += ms;
+        if (ms > a[m * 3 + 2])
+            a[m * 3 + 2] = ms;
     }
+    /** @param {number} m the metric @param {number} ms */
+    function put(m, ms) { hPut(hist, agg, m, ms); }
     /** @param {LmNetSource} c @returns {number} the ROLES index */
     function role(c) {
         return c === window.legendmod ? 0 : c.player === true ? (window.multiboxPlayerEnabled === c.number ? 1 : 2) : c.tile != null ? 4 : 3;
@@ -143,19 +146,20 @@ window._lmProfilerNet = (function () {
         return v;
     }
     /** @param {number} m @param {number} q the fraction (0.5: p50) */
-    function bucketTop(m, q) {
-        for (var b = 0, k = Math.ceil(agg[m * 3] * q), s = 0; b < NB; b++) {
+    function bucketTop(h, a, m, q) {
+        for (var b = 0, k = Math.ceil(a[m * 3] * q), s = 0; b < NB; b++) {
             /* the last bucket has no top: the max */
-            if ((s += hist[m * NB + b]) >= k)
-                return b === NB - 1 ? agg[m * 3 + 2] : Math.min(agg[m * 3 + 2], Math.pow(2, (b + 1) / 4) / 100);
+            if ((s += h[m * NB + b]) >= k)
+                return b === NB - 1 ? a[m * 3 + 2] : Math.min(a[m * 3 + 2], Math.pow(2, (b + 1) / 4) / 100);
         }
         return 0;
     }
     /** @param {number} m @returns {LmNetRow | null} */
-    function row(m) {
-        var n = agg[m * 3], f = /** @param {number} v */ function (v) { return Math.round(v * 1000) / 1000; };
-        return n ? { n: n, mean: f(agg[m * 3 + 1] / n), p50: f(bucketTop(m, 0.5)), p95: f(bucketTop(m, 0.95)), p99: f(bucketTop(m, 0.99)), max: f(agg[m * 3 + 2]) } : null;
+    function hRow(h, a, m) {
+        var n = a[m * 3], f = /** @param {number} v */ function (v) { return Math.round(v * 1000) / 1000; };
+        return n ? { n: n, mean: f(a[m * 3 + 1] / n), p50: f(bucketTop(h, a, m, 0.5)), p95: f(bucketTop(h, a, m, 0.95)), p99: f(bucketTop(h, a, m, 0.99)), max: f(a[m * 3 + 2]) } : null;
     }
+    function row(m) { return hRow(hist, agg, m); }
     /** @param {boolean} on the capture switch of clientProfiler (profiler.js; defined when a capture starts or stops) */
     function setOn(on) { var P = window.clientProfiler; if (P)
         P.netOn = on; }
@@ -176,6 +180,8 @@ window._lmProfilerNet = (function () {
         roles: ROLES.slice(), extra: EXTRA.slice(), stages: STAGES.slice(), phases: PH.slice(),
         /* the capture's number (one more at each start / reset; bench meta and tests) */
         get epoch() { return epoch; },
+        /* the histogram of another owner's arrays (h: 64 buckets, a: 3 per metric; profiler.js gpu) */
+        histPut: hPut, histRow: hRow,
         /* a new capture; auto: the developer mode's switch (sync), which leaves one started
          * by hand on */
         start: function (auto) {

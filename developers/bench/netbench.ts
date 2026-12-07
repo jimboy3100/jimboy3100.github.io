@@ -929,6 +929,89 @@ function profilerNetFailures(root: string): string[] | null {
     want('labels: one object, rafGap and pixiSubmit named', R().labels === R().labels && /not display refresh/.test(String((R().labels as Record<string, string>).rafGap)) && /not GPU completion/.test(String((R().labels as Record<string, string>).pixiSubmit)));
     return f;
 }
+/* 115 P22: clientProfiler.gpu (the gpu owner of profiler.js, its histogram from profiler-net.js) alone on a
+ * fake clock: off, the ring of 8, unavailable (rows null, never 0), stale (context generation, role timing
+ * epoch, a new capture), the age timeout, the window (frames, ms), the drain's seal and late results.
+ * null: a root without it. */
+interface PGpuReport {
+    on: boolean; draining: boolean; epoch: number; sealed: boolean; frames: number; pending: number; available: boolean; reason: string | null;
+    partial: boolean; complete: boolean; scopes: Record<string, PNetRow | null>; counters: Record<string, number>; note: string;
+}
+interface PGpu {
+    start(o?: { frames?: number; ms?: number }): void; stop(): void; issue(label: string, gen: number): number; ended(i: number): void; result(i: number, ns: number, gen: number): void;
+    drop(i: number, why: string): void; dropAll(why: string): void; fail(why: string): void; unavailable(r: string): void; slot(i: number): number; pending(): number; frame(): void; report(): PGpuReport; reset(): void;
+}
+function profilerGpuFailures(root: string): string[] | null {
+    const dir = path.join(root, 'LMexpress', 'engine', 'core', 'world'), A = '        gpu: (function () {';
+    const prof = fs.existsSync(path.join(dir, 'profiler.js')) ? fs.readFileSync(path.join(dir, 'profiler.js'), 'utf8').replace(/\r\n/g, '\n') : '';
+    const body = between(prof, A, '\n        })(),', true);
+    if (!body || !fs.existsSync(path.join(dir, 'profiler-net.js'))) return null;
+    const f: string[] = [], clock = { t: 5000 }, perf = { now: () => clock.t };
+    const W: Record<string, unknown> = {};
+    const net = new Function('window', 'performance', 'document', 'setInterval', 'clearInterval', fs.readFileSync(path.join(dir, 'profiler-net.js'), 'utf8') + '\nreturn window._lmProfilerNet;')(
+        W, perf, { hidden: false }, () => 1, () => { }) as PNet;
+    const gpu = new Function('window', 'performance', 'return ' + body.slice(A.indexOf('(')).replace(/,$/, '') + ';')(W, perf) as PGpu;
+    const P = W.clientProfiler = { netOn: false, net, gpuOn: 0, gpu };
+    const want = (what: string, c: boolean, got?: unknown): void => { if (!c) f.push(what + (got === undefined ? '' : ': ' + JSON.stringify(got))); };
+    const R = (): PGpuReport => gpu.report(), rows = (): (PNetRow | null)[] => ['grid', 'ghost', 'stage'].map((k) => R().scopes[k]);
+    /* one scope: issued, ended and its result (ns) on generation g */
+    const scope = (label: string, ns: number, g = 1): number => { const i = gpu.issue(label, g); if (i >= 0) { gpu.ended(i); gpu.result(i, ns, g); } return i; };
+    want('off: issue -1, not on, every row null, not-started, partial and never complete', scope('stage', 1e6) === -1 && !R().on && rows().every((r) => r === null) &&
+        R().reason === 'not-started' && !R().available && R().partial === true && R().complete === false && /not the full GPU cost/.test(R().note), R());
+    gpu.start();
+    want('start: gpuOn 1, epoch 1', P.gpuOn === 1 && R().on && R().epoch === 1, [P.gpuOn, R().epoch]);
+    scope('stage', 2.5e6); scope('grid', 4e5);
+    const st = R().scopes.stage, gr = R().scopes.grid;
+    want('a result: stage n 1 mean 2.5 ms, grid 0.4 ms, ghost null; available, no reason, nothing pending', !!st && st.n === 1 && st.mean === 2.5 && !!gr && gr.mean === 0.4 && R().scopes.ghost === null &&
+        R().available && R().reason === null && R().pending === 0, R());
+    const held: number[] = [];
+    for (let k = 0; k < 8; k++) { const i = gpu.issue('ghost', 1); gpu.ended(i); held.push(i); }
+    const ninth = gpu.issue('ghost', 1);
+    want('ring: 8 slots issued, the 9th -1 and skippedFull 1, 8 pending', held.every((i) => i >= 0) && new Set(held).size === 8 && ninth === -1 && R().counters.skippedFull === 1 && gpu.pending() === 8, [held, ninth, R().counters]);
+    /* stale: another context generation, a new role timing capture (net.reset; the next frame moves the epoch) */
+    gpu.result(held[0], 1e6, 2);
+    const sGen = R().counters.stale;
+    net.reset(); gpu.result(held[1], 1e6, 1);
+    gpu.frame(); gpu.result(held[2], 1e6, 1);
+    want('stale: another context generation, the role timing epoch moved, before and after the next frame; never counted (ghost null)', sGen === 1 && R().counters.stale === 3 && R().scopes.ghost === null && R().epoch === 2, [sGen, R().counters, R().epoch]);
+    clock.t += 1001; gpu.frame();
+    want('a slot older than 1 s: timeout (5), freed', R().counters.timeout === 5 && gpu.pending() === 0, R().counters);
+    /* unavailable: rows null, never 0; counted once per reason */
+    gpu.start();
+    gpu.unavailable('no-extension'); gpu.unavailable('no-extension');
+    want('unavailable: not available, reason no-extension, rows null, counted once; a new start: epoch 3, counters cleared', !R().available && R().reason === 'no-extension' && rows().every((r) => r === null) &&
+        R().counters.unavailable === 1 && R().epoch === 3 && R().counters.stale === 0, R());
+    /* a new capture: a result issued before it is not counted */
+    gpu.start();
+    const old = gpu.issue('stage', 1); gpu.ended(old); gpu.start(); gpu.result(old, 9e6, 1);
+    want('a result of an earlier capture is not counted', R().scopes.stage === null && R().pending === 0, R());
+    /* the window: frames, then ms; the drain's seal; late results; never reopened */
+    gpu.start({ frames: 3 });
+    for (let k = 0; k < 2; k++) gpu.frame();
+    const at2 = P.gpuOn;
+    const open = gpu.issue('stage', 1); gpu.ended(open);
+    gpu.frame();
+    want('frames 3: open after 2 frames, draining at the 3rd (no new issue)', at2 === 1 && P.gpuOn === 2 && R().draining && gpu.issue('stage', 1) === -1, [at2, P.gpuOn]);
+    gpu.result(open, 3e6, 1);
+    want('a result while draining counts', !!R().scopes.stage && R().scopes.stage!.n === 1, R().scopes);
+    clock.t += 999; gpu.frame(); const drainOn = P.gpuOn;
+    clock.t += 1; gpu.frame();
+    want('the seal 1 s after the window closed: gpuOn 0, sealed', drainOn === 2 && P.gpuOn === 0 && R().sealed && !R().on && !R().draining, [drainOn, P.gpuOn, R().sealed]);
+    gpu.result(0, 1e6, 1); gpu.frame();
+    want('after the seal: a result is late, not counted; the window stays closed', R().counters.late === 1 && R().scopes.stage!.n === 1 && P.gpuOn === 0 && gpu.issue('stage', 1) === -1, R().counters);
+    gpu.start({ ms: 100 }); clock.t += 99; gpu.frame(); const msOn = P.gpuOn; clock.t += 1; gpu.frame();
+    want('ms 100: open at 99 ms, draining at 100', msOn === 1 && P.gpuOn === 2, [msOn, P.gpuOn]);
+    gpu.start({ frames: 0 }); gpu.frame();
+    want('frames 0 is clamped to 1', P.gpuOn === 2 && R().frames === 1, [P.gpuOn, R().frames]);
+    /* drops and fails of the render side; reset */
+    gpu.start();
+    const a = gpu.issue('grid', 1), b = gpu.issue('ghost', 1); gpu.ended(a);
+    gpu.drop(a, 'disjoint'); gpu.drop(a, 'disjoint'); gpu.dropAll('lost'); gpu.fail('foreignActive');
+    want('drops: once per slot (disjoint 1, lost 1), foreignActive 1, nothing pending', R().counters.disjoint === 1 && R().counters.lost === 1 && R().counters.foreignActive === 1 && gpu.slot(b) === 0 && gpu.pending() === 0, R().counters);
+    gpu.reset();
+    want('reset: off, rows null, counters 0', P.gpuOn === 0 && rows().every((r) => r === null) && Object.values(R().counters).every((n) => n === 0), R());
+    return f;
+}
 /* The negative control (c77-8), in a fresh environment of the parent: a passive, non-queued Spect (no
  * connect()) commits the 9-byte empty world update (the short-literal wire) and refuses it cut to 8
  * bytes: one bad update, no decode error, the ledger not OK (one invalid). Only two packets: a third
@@ -1371,7 +1454,8 @@ function main(): void {
     plainMain(o, list, perfBudget.calibrate());
     if (o.profile) profileMain(o, list);
 }
-/* --check: the in-memory self-tests (budgets, wire identity, ledger stubs, the negative control);
+/* --check: the in-memory self-tests (budgets, wire identity, ledger stubs, clientProfiler.net and
+ * clientProfiler.gpu on a fake clock, the negative control);
  * the plain rounds (--runs of them, CHECK_TICKS rounds after CHECK_WARM: roles, errors, profiler
  * counts); every scenario's acceptance children, plain and --loop (budgets 0 and 2), a few rounds each
  * (seconds): each runs without an error, every connection's messages are handled and committed and
@@ -1422,6 +1506,10 @@ function selfCheck(o: NetBenchOptions, list: readonly string[]): void {
     if (pnetBad === null) console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
     else ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split and the committed-aim token', !pnetBad.length);
     for (const e of pnetBad || []) console.log('     ' + e);
+    const pgpuBad = profilerGpuFailures(o.root || ROOT);
+    if (pgpuBad === null) console.log('UNCHECKED (no clientProfiler.gpu) the GPU scopes owner on a fake clock');
+    else ok('clientProfiler.gpu (profiler.js) on a fake clock: off, the ring of 8, unavailable rows null, stale (generation, role timing epoch, capture), age timeout, the window (frames, ms), the seal and late results', !pgpuBad.length);
+    for (const e of pgpuBad || []) console.log('     ' + e);
     const wireBad = wireIdentityFailures();
     ok('wire: every workload packet (nine scenarios at 10+25, 6p-fm at ' + CHECK_WARM + '+' + CHECK_TICKS + ') is the long-literal form, as before', !wireBad.length);
     if (wireBad.length) console.log('   ' + wireBad.slice(0, 5).join(' | '));
