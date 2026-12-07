@@ -579,7 +579,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 -        if (!u) { setStatus('needHttps', true); return; }
 -        loadSrc(u);
 +        if (!u) { cancelLoad(false); setStatus('needHttps', true); return; }
-+        var mode = window.LMSkinResolver?.classify(u) === 'video' || modeIn.value === 'video' ? 'video' : 'image';
++        var mode: SkinMode = window.LMSkinResolver?.classify(u) === 'video' || modeIn.value === 'video' ? 'video' : 'image';
 +        modeIn.value = mode; loadSrc(u, mode);
      }
      function loadFile(f: File | null | undefined): void {
