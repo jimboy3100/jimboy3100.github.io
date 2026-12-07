@@ -1776,7 +1776,24 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     run("lmSettingsClearOverrides('t126')");
     check('cell physics override: an old switch off forces Classic (copy false), the player\'s Liquid stays in the user view and comes back; choosing the forced value keeps it',
         o1 === 'classic,false' && u1.cellPhysicsMode === 'liquid' && u1.jellyPhisycs === false && o2 === 'liquid,false' && st() === 'classic,false', [o1, o2, st()]);
-    const bat = (o: Record<string, unknown>): unknown => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f.highDPI; };
+    app2.setSettings('cellPhysicsMode', 'liquid');
+    run("lmSettingsOverride('t126', { cellPhysicsMode: 'classic' })");
+    run("lmSettingSet('cellPhysicsMode', 'classic', 'test', false)");
+    run("lmSettingsClearOverrides('t126')");
+    check('cell physics override: lmSettingSet (a preset, an Undo, a script) choosing the forced value keeps it too', st() === 'classic,false', st());
+    /* the settings history rolled back over an entry from before the choice (only the old switch) */
+    const rb = (diff: Record<string, unknown>, cur: Record<string, unknown>, del: Record<string, boolean>): string => {
+        ctx.__rb = [diff, cur, del];
+        run('lmCellPhysicsRollback(__rb[0], __rb[1], __rb[2])');
+        delete ctx.__rb;
+        return [cur.cellPhysicsMode, Object.keys(del).join('+')].join();
+    };
+    check('cell physics history rollback: an old entry with only the switch gives Classic or Jelly (not the default or Liquid); a newer entry is left alone',
+        rb({ jellyPhisycs: [false, true] }, { cellPhysicsMode: 'liquid' }, { cellPhysicsMode: true }) === 'classic,' &&
+        rb({ jellyPhisycs: ['true', false] }, { cellPhysicsMode: 'liquid' }, {}) === 'jelly,' &&
+        rb({ jellyPhisycs: [true, false], cellPhysicsMode: ['jelly', 'liquid'] }, { cellPhysicsMode: 'jelly' }, {}) === 'jelly,' &&
+        rb({ jellyPhisycs: [null, true] }, { cellPhysicsMode: 'liquid' }, { cellPhysicsMode: true }) === 'liquid,cellPhysicsMode');
+    const bat =(o: Record<string, unknown>): unknown => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f.highDPI; };
     check('cell physics and the one-time High DPI step: an older Battery saver set (Jelly physics off) is still recognised, a set with Jelly on is not',
         bat({ jellyPhisycs: false }) === false && bat({ jellyPhisycs: true, videoSkins: true }) === true, [bat({ jellyPhisycs: false }), bat({ jellyPhisycs: true, videoSkins: true })]);
     /* Liquid for every player (owner decision): the row shows the choice with all three offered, the

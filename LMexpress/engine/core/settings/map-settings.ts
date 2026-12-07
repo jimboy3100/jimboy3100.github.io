@@ -803,6 +803,19 @@ function lmCellPhysicsFromJelly(value: unknown, now: LmSettingsValues['cellPhysi
     if (j === undefined) return undefined;
     return j ? 'jelly' : now === 'jelly' ? 'classic' : now;
 }
+/* Rolling the settings history back (settings-io.js rollbackHistory) over an entry from before the
+ * choice: it changed only the old switch, so the choice it restores is the one that switch gave (true
+ * Jelly, false Classic), not the default or a later Liquid. diff: the entry's changes ([before, after]
+ * per key); cur: the gameplay settings being rolled back; del: their keys going back to the default. */
+/** @param {Record<string, unknown>} diff @param {Record<string, unknown>} cur @param {Record<string, boolean>} del */
+function lmCellPhysicsRollback(diff: Record<string, unknown>, cur: Record<string, unknown>, del: Record<string, boolean>): void {
+    var own = Object.prototype.hasOwnProperty, pair = own.call(diff, 'jellyPhisycs') ? diff.jellyPhisycs : undefined;
+    if (!Array.isArray(pair) || own.call(diff, 'cellPhysicsMode')) return;
+    var j = lmSchemaBoolean(pair[0]);
+    if (j === undefined) return;
+    cur.cellPhysicsMode = j ? 'jelly' : 'classic';
+    delete del.cellPhysicsMode;
+}
 /* the old switch follows the choice (after a write of cellPhysicsMode) */
 /** @param {LmSettingsValues} s */
 function lmCellPhysicsSync(s: LmSettingsValues): void {

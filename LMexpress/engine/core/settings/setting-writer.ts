@@ -18,7 +18,8 @@ function lmSettingSet<K extends LmSettingKey>(key: K, value: unknown, why: strin
     var v = lmSettingValue(key, value);
     if (v === undefined) { try { console.warn('[LM] setting ' + key + ': value refused (' + why + ')'); } catch (e) { } return false; }
     defaultmapsettings[key] = v;
-    if ((key as LmSettingKey) === 'cellPhysicsMode') lmCellPhysicsSync(defaultmapsettings);
+    /* the choice is the player's also when it equals a value an override forces (lmSettingsHeldChoice) */
+    if ((key as LmSettingKey) === 'cellPhysicsMode') { lmCellPhysicsSync(defaultmapsettings); lmSettingsHeldChoice('cellPhysicsMode', v); }
     if (save === false) return true;
     try { return window.application.saveSettings(defaultmapsettings, 'ogarioSettings') !== false; } catch (e) { return false; }
 }

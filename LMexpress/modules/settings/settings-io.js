@@ -690,6 +690,9 @@
                     delete del[dk];
                 }
             }
+            /* an entry from before the cell physics choice (#126): its old switch gives the choice */
+            if (bag === 'ogarioSettings' && typeof lmCellPhysicsRollback === 'function')
+                lmCellPhysicsRollback(entry.diff, cur, del);
         }
         _histPaused = true;
         try {

@@ -371,7 +371,8 @@
                     app._lmBatchSave = true;
                     try {
                         keys.forEach(function (k) {
-                            if (same(/** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[k], sv[k])) return;
+                            /* the cell physics also at its value: under an override (autoplay) it is the player's choice */
+                            if (k !== 'cellPhysicsMode' && same(/** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[k], sv[k])) return;
                             try {
                                 /* anti-aliasing is named in the import's own Reload notice (need below),
                                  * so setSettings gives no second message for it */
