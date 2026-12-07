@@ -15,14 +15,6 @@ interface LmApplication extends LmApplicationMultibox {
 /* engine/core/app/app-chat-upload.js */
 /* a toastr kind (toastr[type]) */
 type LmToastType = 'success' | 'info' | 'warning' | 'error';
-/* app-ui-bindings.js _lmToastFades: the options toastr passes a show / hide method, a toast's running
- * fade (out or in, its end timer, toastr's complete, a fade-out asked during the fade-in) and a toast
- * element with it */
-interface LmToastFadeOpts { duration?: number; easing?: string; complete?: (() => void) | undefined }
-interface LmToastFade { out: boolean; t: ReturnType<typeof setTimeout> | 0; done: (() => void) | null; next: LmToastFadeOpts | null }
-type LmToastFadeEl = HTMLElement & { _lmFade?: LmToastFade | null };
-/* rooms/private-rooms.js _lmTrimChatToasts: a popup and whether it is a chat line (looked up once) */
-type LmChatToastEl = Element & { _lmChatToast?: boolean };
 /* a line of chatHistory / commandHistory: raw nick and text for the canvas chat bubbles (message is
  * the parsed markup when it has any), nickHtml / messageHtml escaped for the chat box; noBubble: the
  * sender's cells are not known; rp / rpi: the Replay session and packet of a replayed line (-1: live) */
@@ -65,16 +57,6 @@ interface LmApplication {
     /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none; null: our own line before the
      * relay gave us an id, equal to playerID); unnamed / srvName: see the method */
     displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null, teamCommand?: boolean): void;
-    /* one chat box line (its HTML; atBottom: the reader was at the bottom before it); the live list of
-     * the box's lines and the box it is of; a hidden tab's wait for the tab to show again and whether
-     * the box goes to the bottom then */
-    _lmChatBoxAdd(html: string, atBottom: boolean): void;
-    _lmChatLines?: HTMLCollectionOf<Element>;
-    _lmChatLinesEl?: HTMLElement;
-    _lmChatTailWait?: boolean;
-    _lmChatTailBottom?: boolean;
-    /* app-ui-bindings.js: the CSS toast fades put on fn ($.fn); true when they are in place */
-    _lmToastFades(fn: LmJQueryFn | null): boolean;
     /* users: chat id -> nick; activeUser: the toast title; html: the button classes; isMute: its label */
     displayUserList(users: Record<string, string>, activeUser: string, html: string, isMute: string, o: LmToastType): void;
     displayChatActiveUsers(): void;

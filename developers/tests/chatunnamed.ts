@@ -49,8 +49,6 @@ const helpers = (() => {
 /* the opcode 99 method of the packet handler (packet-dispatcher.js _lmOp99) */
 const op99 = mainAst.members('_lmOp99');
 const dcm = mainAst.members('displayChatMessage');
-/* its chat box line (app-chat-upload.js _lmChatBoxAdd) */
-const cba = mainAst.members('_lmChatBoxAdd');
 /* the chat lookup of the world frame step (core/world/frame-step.js lmWorldChatLookup) */
 const lookup = mainAst.symbol('lmWorldChatLookup');
 const fancy = fnFrom(master, 'function fancyCount2(');
@@ -181,7 +179,6 @@ function boot(lang?: string) {
     i18n(ctx, lang);
     vm.runInContext(fancy + '\n' + helpers, ctx);
     vm.runInContext('application.displayChatMessage = function ' + dcm + ';', ctx);
-    vm.runInContext('application._lmChatBoxAdd = function ' + cba + ';', ctx);
     vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
     vm.runInContext('application.readChatMessage = function ' + rcm.replace(/^readChatMessage/, '') + ';', ctx);
     /* the opcode 99 method run as the packet handler runs it */
@@ -719,110 +716,6 @@ const msgText = (html: string): string | null => {
     b.ctx._lmRpAt = -1;
     b.app.displayChatMessage('12:34', 101, null, 'Bob: unknown');
     check('unknown caller with no mute button: public', source(b.toasts.at(-1)) === 'public');
-}
-
-/* 115 G08, the chat line path. The chat box keeps its last 200 lines through one live list (only the
- * oldest goes); in a hidden tab the scrollbar and the scroll wait, then one jump to the bottom. The
- * popups: each is looked up once, the newest 6 chat popups stay, system popups are not touched. The CSS
- * toast fades: 300 ms in / 1 s out on the swing curve, toastr's complete at the end; a new fade first
- * finishes the running one (a hover during the fade-out ends that toast, as jQuery's stop(true, true));
- * a fade-out asked during the fade-in waits for it. */
-{
-    let now = 0;
-    const timers: Array<{ at: number; fn: () => void; id: number }> = [];
-    let nextId = 1;
-    const advance = (ms: number): void => {
-        const end = now + ms;
-        for (;;) {
-            timers.sort((x, y) => x.at - y.at);
-            const t = timers[0];
-            if (!t || t.at > end) break;
-            timers.shift(); now = t.at; t.fn();
-        }
-        now = end;
-    };
-    const lines: Array<{ h: string }> = [], log: string[] = [], listeners: Array<() => void> = [];
-    let lists = 0, removed = 0;
-    const boxEl = { getElementsByClassName: () => { lists++; return { get length() { return lines.length; }, get 0() { return lines[0]; } }; } };
-    const boxQ = {
-        append(h: string) { lines.push({ h }); return boxQ; }, perfectScrollbar() { log.push('ps'); return boxQ; }, stop() { return boxQ; },
-        animate() { log.push('anim'); return boxQ; }, scrollTop() { log.push('jump'); return boxQ; }, prop: () => 999
-    };
-    const doc = {
-        hidden: false, getElementById: (id: string) => (id === 'chat-box' ? boxEl : null),
-        addEventListener(_t: string, f: () => void) { listeners.push(f); }, removeEventListener(_t: string, f: () => void) { listeners.splice(listeners.indexOf(f), 1); }
-    };
-    const g: Record<string, unknown> = {
-        document: doc, setTimeout: (fn: () => void, ms: number) => { const id = nextId++; timers.push({ at: now + ms, fn, id }); return id; },
-        clearTimeout: (id: number) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
-        $: (x: unknown) => (x === '#chat-box' ? boxQ : typeof x === 'string' ? { slice: () => ({ remove() { log.push('query'); } }) } : {
-            remove() { const arr = Array.isArray(x) ? x : [x]; for (const e of arr) { const i = lines.indexOf(e as { h: string }); if (i >= 0) { lines.splice(i, 1); removed++; } else (g.removedToasts as unknown[]).push(e); } }
-        }),
-        removedToasts: [] as unknown[]
-    };
-    g.window = g;
-    vm.createContext(g);
-    const app = vm.runInContext('({ _lmChatBoxAdd: function ' + cba + ', ' + mainAst.members('_lmToastFades') + ' })', g) as {
-        _lmChatBoxAdd(h: string, b: boolean): void; _lmToastFades(fn: Record<string, unknown> | null): boolean; _lmChatTailWait?: boolean;
-    };
-    for (let i = 0; i < 205; i++) app._lmChatBoxAdd('l' + i, true);
-    const trimmed = lines.length === 200 && lines[0]!.h === 'l5' && removed === 5 && lists === 1 && !log.includes('query') && log.filter((x) => x === 'anim').length === 205;
-    log.length = 0;
-    doc.hidden = true;
-    app._lmChatBoxAdd('h1', true); app._lmChatBoxAdd('h2', false); app._lmChatBoxAdd('h3', false);
-    const waited = log.length === 0 && listeners.length === 1 && lines.length === 200 && lines[199]!.h === 'h3';
-    listeners[0]!(); /* still hidden: waits on */
-    doc.hidden = false; listeners[0]!();
-    const resumed = log.join('.') === 'jump.ps' && listeners.length === 0 && !app._lmChatTailWait;
-    check('G08 chat box: 205 lines keep the last 200 through one live list (no query of every line), hidden: no scrollbar update or scroll until shown, then one jump to the bottom (' + log.join('.') + ')',
-        trimmed && waited && resumed, [trimmed, waited, resumed].join());
-
-    /* the popups: 9 chat and 2 system popups, a non-toast child */
-    const trimSrc = mainAst.members('window._lmTrimChatToasts');
-    let qs = 0;
-    const mk = (chat: boolean, cls = 'toast') => ({ chat, classList: { contains: (c: string) => c === cls }, querySelector: () => { qs++; return chat ? {} : null; }, nextElementSibling: null as unknown });
-    const kids = [mk(false), mk(true), mk(true), mk(false, 'other'), mk(true), mk(true), mk(true), mk(false), mk(true), mk(true), mk(true), mk(true)];
-    const link = (list: Array<ReturnType<typeof mk>>) => { list.forEach((k, i) => { k.nextElementSibling = list[i + 1] || null; }); return list[0] || null; };
-    const cont = { firstElementChild: link(kids) as unknown };
-    g.document = { getElementById: (id: string) => (id === 'toast-container' ? cont : null) };
-    vm.runInContext(trimSrc, g);
-    (g._lmTrimChatToasts as () => void)();
-    const gone = g.removedToasts as Array<ReturnType<typeof mk>>;
-    const firstPass = gone.length === 3 && gone.every((e) => e.chat) && gone[0] === kids[1] && gone[2] === kids[4] && qs === 11;
-    cont.firstElementChild = link(kids.filter((k) => gone.indexOf(k) < 0));
-    (g._lmTrimChatToasts as () => void)();
-    check('G08 popups: the oldest 3 of 9 chat popups go, system popups stay; each popup looked up once (' + qs + ' lookups)', firstPass && gone.length === 3 && qs === 11);
-
-    /* the CSS toast fades */
-    const made: Array<{ id?: string; textContent?: string }> = [];
-    g.document = { getElementById: () => null, createElement: () => { const e = {}; made.push(e); return e; }, head: { appendChild() { } } };
-    const fn: Record<string, unknown> = {};
-    const ok = app._lmToastFades(fn) && app._lmToastFades(fn) && made.length === 1 && /@keyframes lmToastIn\{from\{opacity:0\}\}@keyframes lmToastOut\{to\{opacity:0\}\}/.test(made[0]!.textContent || '');
-    const el = { style: { display: 'none', animation: '' } };
-    const coll = { each(f: (this: unknown) => void) { f.call(el); return coll; } };
-    type FadeFn = (this: unknown, o?: { duration?: number; easing?: string; complete?: () => void }) => unknown;
-    const fIn = fn.lmToastIn as FadeFn, fOut = fn.lmToastOut as FadeFn;
-    const ev: string[] = [];
-    fIn.call(coll, { duration: 300, easing: 'swing', complete: () => ev.push('shown') });
-    const inAnim = el.style.display === '' && el.style.animation === 'lmToastIn 300ms cubic-bezier(.37,0,.63,1)';
-    advance(299); const early = ev.length === 0; advance(1);
-    const inDone = ev.join() === 'shown' && el.style.animation === '' && el.style.display === '';
-    fOut.call(coll, { duration: 1000, easing: 'swing', complete: () => ev.push('hidden:' + el.style.display) });
-    const outAnim = el.style.animation === 'lmToastOut 1000ms cubic-bezier(.37,0,.63,1) forwards';
-    advance(400);
-    fIn.call(coll, { duration: 300, easing: 'swing' }); /* a hover during the fade-out (after toastr's stop(true, true)) */
-    const hover = ev.join() === 'shown,hidden:none' && el.style.animation === 'lmToastIn 300ms cubic-bezier(.37,0,.63,1)';
-    advance(1000); ev.length = 0;
-    el.style.display = 'none';
-    fIn.call(coll, { duration: 300, complete: () => ev.push('in') });
-    fOut.call(coll, { duration: 1000, complete: () => ev.push('out:' + el.style.display) });
-    const queued = el.style.animation.indexOf('lmToastIn') === 0;
-    advance(300);
-    const outAfter = ev.join() === 'in' && el.style.animation.indexOf('lmToastOut 1000ms') === 0;
-    advance(1000);
-    const allDone = ev.join() === 'in,out:none' && el.style.animation === '' && timers.length === 0;
-    check('G08 toast fades: CSS 300 ms in / 1 s out on the swing curve with toastr\'s complete at the end, a hover during the fade-out ends it first, a fade-out during the fade-in waits',
-        ok && inAnim && early && inDone && outAnim && hover && queued && outAfter && allDone, [ok, inAnim, early, inDone, outAnim, hover, queued, outAfter, allDone].join());
 }
 
 console.log(failed ? failed + ' FAILED' : 'all ok');
