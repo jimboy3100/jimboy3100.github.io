@@ -240,6 +240,8 @@ interface Spect {
     /* the run of rejected world updates on this socket (_lmBadWorldUpdate) and their total */
     _lmBadRun: number;
     _lmBadUpdates?: number;
+    /* #119: 1 once the eats of the world update being applied are (_lmWuFaultDrops reads it) */
+    _lmWuStep?: number;
     /* GQ-R02: when its last world update was applied; the receive time of the queued message being
      * handled (0: none); its queued count while Spect._lmTQShed counts (set there first) */
     _lmWorldApplyAt: number;

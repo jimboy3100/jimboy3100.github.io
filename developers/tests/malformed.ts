@@ -1061,6 +1061,23 @@ interface FmCtx {
             t._lmTileQuarantined() && t.socket!.closed === 1 && t2._lmTileQuarantined() && t2.socket!.closed === 1 && ctx._errs.length === 2 &&
             ctx.lmFmFaultSnapshot().map((f) => f.kind).join() === 'delta-apply-fault,delta-gap,delta-gap');
     }
+    /* #119: the same fault on a connection that keeps its socket (an in-game spectator, a playing
+     * unit): the delta's removals are applied before its error goes on, the socket stays */
+    {
+        const out: string[] = [];
+        for (const o of [{ tile: null }, { tile: null, player: true }]) {
+            const ctx = fmEnv(), t = mk(ctx, o);
+            t.onmessage(msg(wu16({ recs: [{ id: 100, x: 10, rgb: [200, 10, 10], name: 'X' }, { id: 200, x: 20, rgb: [10, 200, 10], name: 'Y' }] })));
+            const x = of(ctx, t, 100)!, worldAt = t._lmWorldAt;
+            ctx._lookThrow = true;
+            t.onmessage(msg(wu16({ recs: [{ id: 101, x: 10, rgb: [9, 9, 9], name: 'W' }], removes: [100] })));
+            const kept = x.removed && !of(ctx, t, 100) && !ctx.legendmod.cells.includes(x) && t.socket!.closed === 0 && !t._lmTileQuarantined() && ctx._errs.length === 1 && t._lmWorldAt === worldAt;
+            t.onmessage(msg(wu16({ recs: [{ id: 200, x: 30 }] })));
+            out.push((kept ? 1 : 0) + '' + (of(ctx, t, 200)!.targetX === 30 && t._lmWorldAt > 0 ? 1 : 0));
+        }
+        check('#119: a fault while a delta is applied on an in-game spectator and a playing unit still applies its removals, keeps the socket, is not counted as applied, and the next delta goes on (' + out.join() + ')',
+            out.join() === '11,11');
+    }
     /* P06 NET-TQRUN: the tile queue's accounting on one fake clock (performance.now and Date.now);
      * the age shed costs shedCost ms, the handlers add their own ms; tileQSlice snapshots the queue
      * (head, length, slices posted) when it reports */

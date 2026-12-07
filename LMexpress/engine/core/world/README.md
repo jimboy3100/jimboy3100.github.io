@@ -170,7 +170,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `_lmBadUpdates`, `invalidPackets`; on the agar.io layout the third in a row renews an in-game spectator's socket,
   and the first renews a passive Full Map tile's (#116: `_lmQuarantineTileDelta` latches its socket in `_lmTQShut`, so
   nothing it still delivers is applied or counted as coverage until its close event flushes it; a fault while a delta
-  is applied and an unreadable payload do the same; developer diagnostics: `lmFmFaultSnapshot()`).
+  is applied and an unreadable payload do the same; a playing unit or an in-game spectator keeps its socket and,
+  after such a fault, still applies the delta's eats and removals, `_lmWuFaultDrops`, #119; developer diagnostics: `lmFmFaultSnapshot()`).
   Senpa's world update (its adapter's `onMessage`, opcode 20) is all or nothing too, with its own layout (counted
   records with a type byte, not flags): `_lmSenpaWorldWalk(raw, on)` checks the whole packet first and
   then, given `on`, hands each eat, cell, move and removal to the handler, so the check and the parse

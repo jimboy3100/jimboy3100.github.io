@@ -1624,17 +1624,46 @@ class Spect {
      * counted, MB-R38: no evidence of a death for the caller) or when its socket is quarantined
      * (#116 A2: a passive tile that lost a delta applies none after it). A parser fault still
      * throws; on a passive tile it first quarantines that socket (#116 A3: the update may be
-     * applied in part), unless a callback replaced the connection meanwhile. */
+     * applied in part), unless a callback replaced the connection meanwhile; on any other
+     * connection (a playing unit, an in-game spectator: they keep their socket) its eats and
+     * removals are applied first (#119, _lmWuFaultDrops). */
     updateCells(view: LmWuBuffer, offset: number): boolean {
         if (this._lmTileQuarantined()) return false;
         const sock = this.socket, gen = this.connectionGeneration;
+        this._lmWuStep = 0;
         try {
             return this._lmApplyWorldDelta(view, offset);
         } catch (e) {
             if (typeof lmFmFault === 'function') lmFmFault('delta-apply-fault', this.number, gen, 0);
-            if (this.socket === sock && this.connectionGeneration === gen) this._lmQuarantineTileDelta('world apply exception');
+            if (this.socket === sock && this.connectionGeneration === gen && !this._lmQuarantineTileDelta('world apply exception')) this._lmWuFaultDrops(view, offset);
             throw e;
         }
+    }
+
+    /** @param {LmWuBuffer} view @param {number} offset */
+    /* #119: a fault while a whole world update was applied on a connection that keeps its socket: a
+     * delta sends an eat or a removal once, so one lost kept that cell in the world for good while
+     * the next updates went on. Each removed id this socket still holds is removed, and each eat
+     * victim when the fault came before the records (_lmWuStep: after them a record may have added
+     * its id again), as _lmApplyWorldDelta does; one that throws again does not stop the others.
+     * The update stays uncommitted (no coverage, freshness or merge timing) and its error goes on. */
+    _lmWuFaultDrops(view: LmWuBuffer, offset: number) {
+        const walk = legendmod._lmWorldWalk, lays = legendmod._lmWuLay;
+        const rem = typeof walk === 'function' && lays ? walk.call(legendmod, view, offset, null, lays.agar) : -1;
+        if (rem < 0) return;
+        const ids = this._lmIdsFor();
+        const drop = (raw: number, eaten: boolean) => {
+            const key = this.newID(raw), cell = this._lmCellOf(ids, raw, key);
+            try {
+                if (!cell) return this._lmOwnForget(key);
+                this._lmOwnDrop(cell);
+                cell.removeCell(eaten);
+                if (cell.isFood) this._lmFoodRelease(cell);
+            } catch (e) { /* the first fault is the one thrown */ }
+        };
+        let n, i;
+        if (!this._lmWuStep) for (n = view.readUInt16LE(offset), i = 0; i < n; i++) drop(view.readUInt32LE(offset + 2 + 8 * i + 4), true);
+        for (n = view.readUInt16LE(rem), i = 0; i < n; i++) drop(view.readUInt32LE(rem + 2 + 4 * i), false);
     }
 
     /** @param {LmWuBuffer} view @param {number} offset @returns {boolean} */
@@ -1721,6 +1750,7 @@ class Spect {
                 if (victimCell.isFood) this._lmFoodRelease(victimCell);
             }
         }
+        this._lmWuStep = 1; /* the eats are applied (_lmWuFaultDrops) */
         for (length = 0; ;) {
             id = view.readUInt32LE(offset);
             offset += 4;
