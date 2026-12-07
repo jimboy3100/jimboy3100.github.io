@@ -78,7 +78,9 @@
                 return null;
             }
             var audioObj = new Audio();
-            audioObj.crossOrigin = 'anonymous';
+            var canCors = this._lmCanPanSrc ? this._lmCanPanSrc(audioUrl) : false;
+            if (canCors)
+                audioObj.crossOrigin = 'anonymous';
             if (audioUrl.startsWith('data:') || audioUrl.startsWith('blob:')) {
                 audioObj.src = audioUrl;
                 return audioObj;
@@ -101,6 +103,8 @@
                             })
                                 .then(function (blob) {
                                 if (blob.type && /^text\//i.test(blob.type)) {
+                                    if (!canCors)
+                                        audioObj.removeAttribute('crossorigin');
                                     audioObj.src = audioUrl;
                                     return;
                                 }
@@ -116,10 +120,14 @@
                                 reader.readAsDataURL(blob);
                             })
                                 .catch(function () {
+                                if (!canCors)
+                                    audioObj.removeAttribute('crossorigin');
                                 audioObj.src = audioUrl;
                             });
                         }
                         catch (e) {
+                            if (!canCors)
+                                audioObj.removeAttribute('crossorigin');
                             audioObj.src = audioUrl;
                         }
                     }
@@ -234,9 +242,8 @@
                 return 0;
             }
         },
-        _lmCanPanElement(audio) {
+        _lmCanPanSrc(src) {
             try {
-                var src = audio.currentSrc || audio.src || '';
                 if (!src)
                     return false;
                 if (src.startsWith('data:') || src.startsWith('blob:'))
@@ -249,6 +256,9 @@
                 return false;
             }
         },
+        _lmCanPanElement(audio) {
+            return this._lmCanPanSrc ? this._lmCanPanSrc(audio.currentSrc || audio.src || '') : false;
+        },
         _lmApplyElementPan(audio, pan, wantPan) {
             if (!this._lmAudioGraphMap && typeof WeakMap === 'function')
                 this._lmAudioGraphMap = new WeakMap();
@@ -258,15 +268,17 @@
                 var existing = this._lmAudioGraphMap.get(audio);
                 if (existing) {
                     var ctx0 = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
-                    if (ctx0)
+                    if (ctx0 && ctx0.state === 'running')
                         existing.panner.pan.setValueAtTime(pan, ctx0.currentTime);
                     return;
                 }
                 if (!wantPan || !(this._lmCanPanElement && this._lmCanPanElement(audio)))
                     return;
                 var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
-                if (!ctx || typeof ctx.createMediaElementSource !== 'function' || typeof ctx.createStereoPanner !== 'function')
+                if (!ctx || ctx.state !== 'running' || typeof ctx.createMediaElementSource !== 'function' || typeof ctx.createStereoPanner !== 'function')
                     return;
+                if (!audio.crossOrigin)
+                    audio.crossOrigin = 'anonymous';
                 var srcNode = ctx.createMediaElementSource(audio);
                 var panner = ctx.createStereoPanner();
                 panner.pan.setValueAtTime(pan, ctx.currentTime);
@@ -284,7 +296,7 @@
                 return;
             try {
                 var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
-                if (!ctx)
+                if (!ctx || ctx.state !== 'running')
                     return;
                 var now = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
                 osc.type = 'sine';
@@ -307,7 +319,7 @@
                 return;
             try {
                 var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
-                if (!ctx)
+                if (!ctx || ctx.state !== 'running')
                     return;
                 var now = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
                 osc.type = 'triangle';

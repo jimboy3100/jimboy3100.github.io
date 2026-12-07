@@ -794,7 +794,8 @@
     function pipSupported(doc, canvas) {
         var d = /** @type {PipDoc | null} */ (doc);
         var c = /** @type {PipCanvas | null} */ (canvas);
-        return !!(d && d.pictureInPictureEnabled && c && typeof c.captureStream === 'function');
+        var hasVideoReq = typeof HTMLVideoElement !== 'function' || typeof HTMLVideoElement.prototype.requestPictureInPicture === 'function';
+        return !!(d && d.pictureInPictureEnabled && c && typeof c.captureStream === 'function' && hasVideoReq);
     }
     var _pbTimer = 0;
     var _pipState = null;
@@ -806,24 +807,31 @@
         if (btn)
             btn.classList.toggle('lm-pip-on', active);
     }
+    function releasePipState(cur) {
+        if (!cur)
+            return;
+        try {
+            cur.video.pause();
+        }
+        catch (e) { }
+        try {
+            cur.video.srcObject = null;
+        }
+        catch (e) { }
+        cur.stream.getTracks().forEach(function (tr) { try {
+            tr.stop();
+        }
+        catch (e) { } });
+    }
     function stopPipStream() {
         var cur = _pipState;
         _pipState = null;
-        if (cur) {
-            try {
-                cur.video.pause();
-            }
-            catch (e) { }
-            try {
-                cur.video.srcObject = null;
-            }
-            catch (e) { }
-            cur.stream.getTracks().forEach(function (tr) { try {
-                tr.stop();
-            }
-            catch (e) { } });
-        }
+        releasePipState(cur);
         syncPipBtn(false);
+    }
+    function stopPipIf(video) {
+        if (_pipState && _pipState.video === video)
+            stopPipStream();
     }
     function togglePiP() {
         if (typeof document === 'undefined')
@@ -852,16 +860,27 @@
         video.muted = true;
         video.playsInline = true;
         video.srcObject = stream;
-        _pipState = { video: video, stream: stream };
-        video.addEventListener('leavepictureinpicture', stopPipStream, { once: true });
+        if (typeof video.requestPictureInPicture !== 'function') {
+            releasePipState({ video: video, stream: stream });
+            return;
+        }
+        var state = { video: video, stream: stream };
+        _pipState = state;
+        video.addEventListener('leavepictureinpicture', function () { stopPipIf(video); }, { once: true });
         Promise.resolve(video.play()).then(function () {
-            if (typeof video.requestPictureInPicture === 'function')
-                return video.requestPictureInPicture();
-            return undefined;
+            if (_pipState !== state || typeof video.requestPictureInPicture !== 'function')
+                return undefined;
+            return video.requestPictureInPicture();
         }).then(function () {
-            syncPipBtn(true);
+            if (_pipState === state)
+                syncPipBtn(true);
+            else
+                releasePipState(state);
         }, function () {
-            stopPipStream();
+            if (_pipState === state)
+                stopPipStream();
+            else
+                releasePipState(state);
         });
     }
     function mountPipBtn() {

@@ -319,12 +319,12 @@
                 localStorage.removeItem('lmRecentParties');
             }
             catch (e) { }
-            /* Enter in a token box presses its Join button (it did nothing) */
-            $(document).on("keydown", "#server-token, #party-token", /** @this {HTMLElement} @param {LmJqEvent} e */ function (e) {
+            /* Enter in a server or token box presses its Connect/Join button */
+            $(document).on("keydown", "#server-ws, #server-token, #party-token", /** @this {HTMLElement} @param {LmJqEvent} e */ function (e) {
                 if (e.key !== "Enter" && e.keyCode !== 13)
                     return;
                 e.preventDefault();
-                $(this.id === "server-token" ? "#server-join" : "#join-party-btn-2").first().trigger("click");
+                $(this.id === "server-ws" ? "#server-connect" : this.id === "server-token" ? "#server-join" : "#join-party-btn-2").first().trigger("click");
             });
             $(document).on("click", "#server-join", /** @param {LmJqEvent} _event @param {unknown} [origin] */ function (_event, origin) {
                 var destination = $("#server-token").val();

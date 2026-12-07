@@ -58,7 +58,7 @@
              * agario arena servers, we need to wait for the old socket's TCP close to reach the server
              * before authenticating on the new one. Otherwise the backend sees two concurrent
              * authenticated sessions and fires disconnect reason 3 ("logged in elsewhere"). */
-            var _oldSocket = this.socket;
+            var _oldSocket = this.socket || (this._lmClosingSocket && this._lmClosingSocket.readyState <= WebSocket.OPEN ? this._lmClosingSocket : null);
             var _needCloseWait = Boolean(_oldSocket &&
                 _oldSocket.readyState <= WebSocket.OPEN &&
                 this.serverType === 'agario' &&
@@ -106,23 +106,30 @@
              * disconnect reason 3 ("logged in elsewhere"). Non-agario paths and first connections
              * (_needCloseWait=false) proceed immediately. */
             /* _needCloseWait: _oldSocket is there */
-            if (_needCloseWait && /** @type {WebSocket} */ (_oldSocket).readyState !== WebSocket.CLOSED) {
+            if (_needCloseWait && _oldSocket && _oldSocket.readyState !== WebSocket.CLOSED) {
                 var _self = this;
                 var _connectUrl = t;
                 var _resumed = false;
+                var _waitSocket = _oldSocket;
+                this._lmClosingSocket = _waitSocket;
                 function _resumeConnect() {
                     if (_resumed)
                         return;
                     _resumed = true;
                     clearTimeout(_fallbackTimer);
-                    /** @type {WebSocket} */ (_oldSocket).onclose = null;
+                    if (_self._lmCloseWaitTimer === _fallbackTimer)
+                        _self._lmCloseWaitTimer = null;
+                    if (_self._lmClosingSocket === _waitSocket)
+                        _self._lmClosingSocket = null;
+                    _waitSocket.onclose = null;
                     /* A newer connect() already replaced this one. */
                     if (_self._connectSeq !== _connectSeq)
                         return;
                     _self._finishConnect(_connectUrl, app);
                 }
-                /** @type {WebSocket} */ (_oldSocket).onclose = _resumeConnect;
+                _waitSocket.onclose = _resumeConnect;
                 var _fallbackTimer = setTimeout(_resumeConnect, 300);
+                this._lmCloseWaitTimer = _fallbackTimer;
                 return;
             }
             this._finishConnect(t, app);

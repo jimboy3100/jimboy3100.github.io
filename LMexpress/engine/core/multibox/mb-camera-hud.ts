@@ -487,17 +487,25 @@ function lmMbEachPlayer<A>(fn: (p: LmConnection | LmMbUnit, slot: number, arg: A
 function lmMbCameraBox(p: LmConnection | LmMbUnit | null | undefined, out: LmMbBox): LmMbBox | null {
     var LM = window.legendmod;
     if (!p) return null;
+    var hasValidCell = function (cells: ArrayLike<LmCell | null | undefined> | null | undefined): boolean {
+        for (var i = 0; cells && i < cells.length; i++) {
+            var c = cells[i];
+            if (c && !c.removed && Number.isFinite(c.x) && Number.isFinite(c.y) && !(c.size <= 0)) return true;
+        }
+        return false;
+    };
     if (p === LM) {
-        if (!LM.playerCells || !LM.playerCells.length || !Number.isFinite(LM.viewXTrue)) return null;
+        if (!LM.playerCells || !LM.playerCells.length || !Number.isFinite(LM.viewXTrue) || !Number.isFinite(LM.viewYTrue) ||
+            !Number.isFinite(out.size) || !hasValidCell(LM.playerCells)) return null;
         out.x = LM.viewXTrue;
         out.y = LM.viewYTrue;
         return lmMbBoxCells(LM.playerCells, out);
     }
     /* a unit whose offset/orientation isn't known yet has no place on this map */
-    if (!p.player || !p.playerCellIDs || !p.playerCellIDs.length || !Number.isFinite(p.playerX) ||
-        (typeof p.transformReady === 'function' && !p.transformReady())) return null;
+    if (!p.player || !p.playerCellIDs || !p.playerCellIDs.length || !Number.isFinite(p.playerX) || !Number.isFinite(p.playerY) ||
+        !Number.isFinite(p.playerSize) || p.playerSize <= 0 || (typeof p.transformReady === 'function' && !p.transformReady())) return null;
     var cells = p.getOwnPlayerCells();
-    if (!cells.length) return null;
+    if (!cells.length || !hasValidCell(cells)) return null;
     out.x = p.playerX;
     out.y = p.playerY;
     out.size = p.playerSize;

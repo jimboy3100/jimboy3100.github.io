@@ -169,6 +169,10 @@
                 '</div></div>';
             /* Dismiss helper */
             function dismissGameOver() {
+                if (goSelf && goSelf._gameOverDismissTimer) {
+                    clearTimeout(goSelf._gameOverDismissTimer);
+                    goSelf._gameOverDismissTimer = null;
+                }
                 var el = document.getElementById('lm-gameover-modal');
                 if (!el)
                     return;
@@ -346,6 +350,7 @@
                         clearTimeout(goSelf._gameOverDismissTimer);
                         goSelf._gameOverDismissTimer = null;
                     }
+                    modal.dataset.lmInteracted = '1';
                     var where = '';
                     try {
                         where = [$('#region').val() === 'Private' ? '' : $('#region option:selected').text(), $('#gamemode option:selected').text()].map(function (v) { return String(v || '').trim(); }).filter(Boolean).join(' ');
@@ -370,6 +375,7 @@
                     }
                     openSheet();
                     function openSheet() {
+                        var done = function () { /** @type {LmShareBtn} */ ((shareBtn))._lmBusy = false; /** @type {LmShareBtn} */ ((shareBtn)).style.opacity = ''; };
                         var withFile = /** @type {ShareData | null} */ (null);
                         if (shareStep === 0 && shareCard) {
                             try {
@@ -382,10 +388,10 @@
                         }
                         var sheet = withFile || (shareStep <= 1 && /** @type {Partial<Navigator>} */ ((navigator)).share ? data : null);
                         if (!sheet) {
+                            done();
                             tweet();
                             return;
                         }
-                        var done = function () { /** @type {LmShareBtn} */ ((shareBtn))._lmBusy = false; /** @type {LmShareBtn} */ ((shareBtn)).style.opacity = ''; };
                         /** @param {unknown} err */
                         var refused = function (err) {
                             done();
@@ -583,6 +589,7 @@
                         clearTimeout(goSelf._gameOverDismissTimer);
                         goSelf._gameOverDismissTimer = null;
                     }
+                    modal.dataset.lmInteracted = '1';
                     /** @type {LmShareBtn} */ ((dlCardBtn))._lmBusy = true;
                     /** @type {LmShareBtn} */ ((dlCardBtn)).style.opacity = '0.5';
                     _lmRenderMatchCard(function (blob) {

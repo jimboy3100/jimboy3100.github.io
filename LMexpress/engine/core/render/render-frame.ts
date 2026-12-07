@@ -85,8 +85,8 @@
                 LM._lmPrevCells = 0;
                 LM.updateMultiboxUnitPositions();
             }
-            var targetCamX = LM.viewX;
-            var targetCamY = LM.viewY;
+            var targetCamX = Number.isFinite(LM.viewX) ? LM.viewX : (Number.isFinite(this.camX) ? this.camX : 0);
+            var targetCamY = Number.isFinite(LM.viewY) ? LM.viewY : (Number.isFinite(this.camY) ? this.camY : 0);
             /* optional: follow the mass-weighted centre (viewX itself is unchanged: the minimap,
              * sectors and multibox read it); a multibox frame below still takes over. The sent
              * cursor needs nothing: getCursorPosition aims from the drawn camera (camX/Y). */
@@ -188,8 +188,11 @@
             var _lmCamUnit = window.multiboxPlayerEnabled || 0;
             var _lmCamSwitched = this._lmCamUnit !== undefined && this._lmCamUnit !== _lmCamUnit;
             this._lmCamUnit = _lmCamUnit;
+            if (!Number.isFinite(targetCamX)) targetCamX = Number.isFinite(this.camX) ? this.camX : 0;
+            if (!Number.isFinite(targetCamY)) targetCamY = Number.isFinite(this.camY) ? this.camY : 0;
+            var camInvalid = !Number.isFinite(this.camX) || !Number.isFinite(this.camY);
             if (activeHasCells) {
-                if ((this.camX == null && this.camY == null) || Math.hypot(targetCamX - this.camX, targetCamY - this.camY) > 1500 || (_lmCamSwitched && (!defaultmapsettings.cameraSmoothLerp || (defaultmapsettings.mbSkipCameraScroll && !defaultmapsettings.middleMultiView)))) {
+                if (camInvalid || (this.camX == null && this.camY == null) || Math.hypot(targetCamX - this.camX, targetCamY - this.camY) > 1500 || (_lmCamSwitched && (!defaultmapsettings.cameraSmoothLerp || (defaultmapsettings.mbSkipCameraScroll && !defaultmapsettings.middleMultiView)))) {
                     this.camX = targetCamX;
                     this.camY = targetCamY;
                 } else {
@@ -200,6 +203,9 @@
                 }
             } else if (_lmDirWS) {
                 /* the director eases its own moves (transition time / easing in its panel) */
+                this.camX = targetCamX;
+                this.camY = targetCamY;
+            } else if (camInvalid) {
                 this.camX = targetCamX;
                 this.camY = targetCamY;
             } else {
@@ -243,11 +249,11 @@
              * valid one (LM.viewScale, else 1). The first frame of such an episode is noted once in
              * the Full Map fault ring (lmFmFault), the next valid target ends the episode. */
             var prev = this.scale;
-            if (!(prev > 0 && prev < Infinity)) prev = LM.viewScale > 0 && LM.viewScale < Infinity ? LM.viewScale : 1;
-            if (!(target > 0 && target < Infinity) || prev !== this.scale) {
+            if (!(prev > 0 && prev <= 25)) prev = LM.viewScale > 0 && LM.viewScale <= 25 ? LM.viewScale : 1;
+            if (!(target > 0 && target <= 25) || prev !== this.scale) {
                 if (!this._lmCamFault && typeof lmFmFault === 'function') lmFmFault(size > 0 && size < Infinity ? 'camera-scale-invalid' : 'camera-size-invalid', +(window.multiboxPlayerEnabled || 0), 0, 0, +size, +this.scale, target, fit);
                 this._lmCamFault = true;
-                if (!(target > 0 && target < Infinity)) {
+                if (!(target > 0 && target <= 25)) {
                     this.scale = prev;
                     LM.viewScale = prev;
                     return;

@@ -240,7 +240,7 @@
                 return;
             }
             var x = _lmCam17.x, y = _lmCam17.y, _camScale = _lmCam17.scale;
-            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(_camScale) || _camScale <= 0) {
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(_camScale) || _camScale <= 0 || _camScale > 25) {
                 console.warn('[Protocol] Ignoring invalid opcode 17 camera values:', x, y, _camScale);
                 return;
             }
@@ -335,6 +335,7 @@
             /* listed once: removeCell takes one copy out, a second one stayed as a stale own id */
             if (this.playerCellIDs.indexOf(_lmOwnId) === -1) this.playerCellIDs.push(_lmOwnId);
             if (this._playerCellIDSet) this._playerCellIDSet.add(_lmOwnId);
+            if (!this.play) this.playerColor = null;
             /* the cell's record came before its id: ownership was only decided when the
              * cell was created, so it stayed a stranger's cell for its whole life */
             if (_lmOwnC && !_lmOwnC.removed && !_lmOwnC.isFood && !_lmOwnC.isVirus && !_lmOwnC.isEjected && !((_lmOwnC.spectator || 0) > 0)) {
@@ -349,7 +350,6 @@
                 this.play = true;
                 this._lmSpawnEndsSpectate();
                 application.hideMenu();
-                this.playerColor = null;
                 if (window._lmHooks) window._lmHooks.emit('spawnAcked', { conn: this });
                 application.onPlayerSpawn();
                 window.userBots.isAlive = true;

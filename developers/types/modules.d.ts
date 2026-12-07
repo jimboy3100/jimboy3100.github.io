@@ -914,6 +914,7 @@ type RsUi = {
     setTab(t: string, was: string): void;
     refreshLibrary(): void;
     marksReset(): void;
+    onDispose?(reason: string): void;
 };
 /* LMReplayStudio.core (replaystudio.js): what the window uses of the core; REC (the shown recording),
  * tab and selGen (the selection generation) are getters, read live */
@@ -953,7 +954,7 @@ interface RsCore {
     stepPacket(dir: number): void;
     play(dir?: number): void;
     pause(): void;
-    setSpeed(v: number): void;
+    setSpeed(v: number, ephemeral?: boolean): void;
     makeClip(): RsClip | null;
     /* the .lm file parts of a recording in memory (null: none) */
     memoryFile(key: string): string[] | null;
@@ -966,6 +967,7 @@ interface RsCore {
     libDelete(id: string): Promise<void>;
     libUpdateMeta(meta: unknown): Promise<void>;
     libError(e: unknown): void;
+    importError(e: unknown): void;
     saveMemory(key: string): Promise<void> | undefined;
     importFile(file: File | null | undefined): void;
     materialize(meta: RsRecord, data: RsData): string | null;

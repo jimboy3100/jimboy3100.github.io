@@ -93,6 +93,11 @@
                     break;
                 left += this._lmWuFaultDrop(/** @type {CellId} */ (gone), false, mem, pool);
             }
+            if (this.removePlayerCell && this.playerCells && !this.playerCells.length && this.play) {
+                this._lmFaultDeathGen = this._connectSeq || 0;
+                this._lmFaultDeathLife = +(this._lmLife || 0);
+                this._lmPendingFaultDeath = true;
+            }
             /* the fault ring of the Full Map diagnostics (lmFmFaultSnapshot): source 0, this socket's
              * generation, the deletions that could not be applied */
             if (typeof lmFmFault === 'function')
@@ -111,13 +116,24 @@
         },
         /* one deletion of _lmWuFault: the cell listed under id (also one whose removeCell threw before
          * it left the lookup) is removed; 1 when that throws */
+        _lmOwnForgetId(id) {
+            if (this._playerCellIDSet)
+                this._playerCellIDSet.delete(id);
+            if (this.playerCellIDs) {
+                var idx = this.playerCellIDs.indexOf(id);
+                if (idx !== -1)
+                    quickSwapDelete(this.playerCellIDs, idx);
+            }
+        },
         /** @param {CellId} id @param {boolean} eaten @param {Map<number, LmCellIdentity> | null} mem @param {boolean} pool @returns {number} */
         _lmWuFaultDrop(id, eaten, mem, pool) {
             if (mem)
                 mem.delete(id);
             var cell = this.indexedCells[id];
-            if (!cell)
+            if (!cell) {
+                this._lmOwnForgetId(id);
                 return 0;
+            }
             try {
                 cell.removeCell(eaten);
                 if (pool && cell.isFood && cell.spectator === false)
@@ -140,7 +156,13 @@
             //window.updateCellsClock=true;
             this.megaFFAscore();
             this.time = Date.now();
-            this.removePlayerCell = false;
+            var _carryDeath = !!(this._lmPendingFaultDeath &&
+                this._lmFaultDeathGen === (this._connectSeq || 0) &&
+                this._lmFaultDeathLife === +(this._lmLife || 0) &&
+                (!this.playerCells || !this.playerCells.length) &&
+                this.play);
+            this._lmPendingFaultDeath = false;
+            this.removePlayerCell = _carryDeath;
             /*
              * ============================================================
              * EXPANDING LAND — CAPTURE BEFORE ANY REMOVE
@@ -296,6 +318,8 @@
                  * we can animate.
                  */
                 if (!victimID) {
+                    if (this._lmOwnForgetId)
+                        this._lmOwnForgetId(/** @type {CellId} */ (victimRawID));
                     continue;
                 }
                 if (victimID.isVirus && eaterID && this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID))
@@ -938,36 +962,53 @@
                 cellUpdateCells.imsoloOwnerID = imsoloOwnerID;
             cellUpdateCells.time = this.time;
             cellUpdateCells.spectator = false;
-            if (!isFood) {
-                if (isVirus && defaultmapsettings.virusesRange) {
-                    indexedPush(this.viruses, cellUpdateCells, '_virusIdx');
+            try {
+                if (!isFood) {
+                    if (isVirus && defaultmapsettings.virusesRange) {
+                        indexedPush(this.viruses, cellUpdateCells, '_virusIdx');
+                    }
+                    indexedPush(this.cells, cellUpdateCells, '_cellsIdx');
+                    this._cellsDirty = true;
+                    /* Fast Player Cell & Fragment Detection */
+                    var isOwnPlayerCell = (this._playerCellIDSet ? this._playerCellIDSet.has(id) : (this.playerCellIDs.indexOf(id) != -1));
+                    if (isLegacyMultiOgar && imsoloOwnerID > 0 && this.imsoloPlayerID && imsoloOwnerID === this.imsoloPlayerID) {
+                        isOwnPlayerCell = true;
+                    }
+                    if (isEjected) {
+                        isOwnPlayerCell = false;
+                        if (this._playerCellIDSet)
+                            this._playerCellIDSet.delete(id);
+                        var _pIndex = this.playerCellIDs.indexOf(id);
+                        if (_pIndex !== -1)
+                            quickSwapDelete(this.playerCellIDs, _pIndex);
+                    }
+                    /*
+                     * Player ownership must come exclusively from authoritative protocol IDs.
+                     * Never infer ownership from colour, nickname, position, size or skin.
+                     */
+                    if (!isEjected && isOwnPlayerCell)
+                        this._lmOwnCellAdopt(cellUpdateCells, color, rawServerColor);
                 }
-                indexedPush(this.cells, cellUpdateCells, '_cellsIdx');
-                this._cellsDirty = true;
-                /* Fast Player Cell & Fragment Detection */
-                var isOwnPlayerCell = (this._playerCellIDSet ? this._playerCellIDSet.has(id) : (this.playerCellIDs.indexOf(id) != -1));
-                if (isLegacyMultiOgar && imsoloOwnerID > 0 && this.imsoloPlayerID && imsoloOwnerID === this.imsoloPlayerID) {
-                    isOwnPlayerCell = true;
+                else if (isFood) {
+                    indexedPush(this.food, cellUpdateCells, '_foodIdx');
                 }
-                if (isEjected) {
-                    isOwnPlayerCell = false;
-                    if (this._playerCellIDSet)
-                        this._playerCellIDSet.delete(id);
-                    var _pIndex = this.playerCellIDs.indexOf(id);
-                    if (_pIndex !== -1)
-                        quickSwapDelete(this.playerCellIDs, _pIndex);
-                }
-                /*
-                 * Player ownership must come exclusively from authoritative protocol IDs.
-                 * Never infer ownership from colour, nickname, position, size or skin.
-                 */
-                if (!isEjected && isOwnPlayerCell)
-                    this._lmOwnCellAdopt(cellUpdateCells, color, rawServerColor);
+                this.indexedCells[id] = cellUpdateCells;
             }
-            else if (isFood) {
-                indexedPush(this.food, cellUpdateCells, '_foodIdx');
+            catch (pubErr) {
+                if (this.viruses)
+                    lmIdxRemove(this.viruses, cellUpdateCells, '_virusIdx');
+                if (this.cells)
+                    lmIdxRemove(this.cells, cellUpdateCells, '_cellsIdx');
+                if (this.food)
+                    lmIdxRemove(this.food, cellUpdateCells, '_foodIdx');
+                if (this.playerCells)
+                    lmIdxRemove(this.playerCells, cellUpdateCells, '_playerIdx');
+                cellUpdateCells.isPlayerCell = false;
+                cellUpdateCells.removed = true;
+                if (this.indexedCells[id] === cellUpdateCells)
+                    delete this.indexedCells[id];
+                throw pubErr;
             }
-            this.indexedCells[id] = cellUpdateCells;
             return cellUpdateCells;
         },
         /* A record applied to its cell: its name, colours, position (start and target), flags,
@@ -991,7 +1032,10 @@
             if (cellUpdateCells.isPlayerCell) {
                 name = this.playerNick;
                 if (typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : !!(this.ws && this.ws.includes("replay"))) {
-                    name = /** @type {string} slot 3: the nick the recording keeps (app-ppv7.js lastSentNick) */ (window.RecordedArenasSpecifications[String(legendmod.playingReplayServer)][3]);
+                    var _recKey = typeof legendmod !== 'undefined' && legendmod ? String(legendmod.playingReplayServer || '') : '';
+                    var _recSpecs = (window.RecordedArenasSpecifications || {})[_recKey];
+                    if (_recSpecs && _recSpecs[3] != null)
+                        name = String(_recSpecs[3]);
                 }
             }
             if (name || namePresent) {
@@ -1119,6 +1163,8 @@
                 /** @type {LmCell | undefined} */
                 var cell = this.indexedCells[id];
                 if (!cell) {
+                    if (this._lmOwnForgetId)
+                        this._lmOwnForgetId(id);
                     continue;
                 }
                 /*

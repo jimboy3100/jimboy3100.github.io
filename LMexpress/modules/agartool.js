@@ -188,8 +188,7 @@
         var want = ar ? t + '\n' + ar : '';
         if (want === S.joined)
             return;
-        var oldArena = S.joined ? S.joined.split('\n')[1] : '';
-        if (S.joined && oldArena !== ar) {
+        if (S.joined) {
             send(new Writer(0xa3));
             S.members.clear();
             syncTeam();
@@ -324,8 +323,11 @@
             t.skin = r.str();
         if (f & 4)
             r.str();
-        if (f & 8)
+        if (f & 8) {
             t.alive = r.u8() !== 0;
+            if (!t.alive)
+                t.hasPos = false;
+        }
         if (f & 16) {
             t.x = r.i32();
             t.hasPos = true;

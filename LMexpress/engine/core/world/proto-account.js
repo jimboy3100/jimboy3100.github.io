@@ -38,12 +38,22 @@
                 var inflateSeq = this._connectSeq || 0;
                 var inflateSock = this.socket;
                 var inflateEpoch = this._lmProtoEpoch || 0;
+                var inflateLife = +this._lmLife || 0;
                 var accountStillCurrent = this._lmAccountResponseContext();
                 /* the protocol inventory's session when the inflation began (undefined: off) */
                 var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
-                window.decodeCompressedMobileData(response.compressedData).then(/** @param {LmProtoMessage | null | undefined} req the inflated message */ function (req) {
+                var decPromise = window.decodeCompressedMobileData(response.compressedData).then(function (req) { return { ok: true, req: req }; }, function (inflateErr) { return { ok: false, err: inflateErr }; });
+                var prevTail = selfLM._lmProtoTail || Promise.resolve();
+                var nextTail = prevTail.then(function () { return decPromise; }).then(function (res) {
+                    if (selfLM._lmProtoTail === nextTail)
+                        selfLM._lmProtoTail = null;
                     if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch))
                         return;
+                    if (!res.ok) {
+                        console.warn('[LM] Could not inflate compressed 102 message:', res.err);
+                        return;
+                    }
+                    var req = res.req;
                     if (!req)
                         return;
                     /* Mixed gameplay packets (e.g. game over) still belong to the
@@ -55,12 +65,9 @@
                         window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                         return;
                     }
-                    selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit });
-                }).catch(/** @param {unknown} inflateErr */ function (inflateErr) {
-                    if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch))
-                        return;
-                    console.warn('[LM] Could not inflate compressed 102 message:', inflateErr);
+                    selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit, _lmFromLife: inflateLife });
                 });
+                selfLM._lmProtoTail = nextTail;
                 return;
             }
             if (!response || !response.uncompressedData)
@@ -101,7 +108,7 @@
                     this._lmProtoConfigChange(r.uncompressedData.configurationChangeField);
                     break;
                 case 62:
-                    this._lmProtoGameOver(r.uncompressedData.gameOverField);
+                    this._lmProtoGameOver(r.uncompressedData.gameOverField, typeof r._lmFromLife === 'number' && (+(this._lmLife || 0) !== r._lmFromLife));
                     break;
                 case 71:
                     this._lmProtoSoftPurchase(r.uncompressedData.softPurchaseResponseField);

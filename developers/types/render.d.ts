@@ -1102,7 +1102,7 @@ interface LmPixiOwnedFx {
     removedFiltered?: (LmPixiDestroyable & { filters: unknown })[];
     sprites?: LmPixiDestroyable[]; tiles?: LmPixiDestroyable[];
     virusGraphics?: (LmPixiDestroyable & { filters: unknown; _lmVirusAlpha?: LmPixiDestroyable | null })[];
-    groups?: LmPixiDestroyable[]; c?: LmPixiDestroyable;
+    groups?: (LmPixiDestroyable & { filters?: unknown; _lmAf?: LmPixiDestroyable | null })[]; c?: LmPixiDestroyable;
 }
 interface LmPixiGhostOwned {
     readyFrame: number; maskB?: LmPixiOwnedPool;

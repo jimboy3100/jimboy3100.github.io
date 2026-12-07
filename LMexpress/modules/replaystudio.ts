@@ -980,6 +980,7 @@
         dlEnd();
         overlayClear();
         if (window._lmEvReplayOn && !inReplay()) evReplay(false, reason === 'left' ? 'left' : 'stopped');
+        if (RS.ui && typeof RS.ui.onDispose === 'function') RS.ui.onDispose(reason);
         ui();
     }
 
@@ -1370,7 +1371,7 @@
         if (cmd === 'seekTo') { seekTo(Number(arg) | 0); return true; }
         return false;
     };
-    function setSpeed(v: number) {
+    function setSpeed(v: number, ephemeral?: boolean) {
         /* NaN or Infinity (a script, a stored value): nothing changes, nothing is saved */
         v = +v;
         if (!Number.isFinite(v)) return;
@@ -1378,8 +1379,10 @@
         /* playing backwards, the clock also runs while a step is rebuilt */
         if (P.playing || (P.ff && P.ff.rev && P.ff.resume)) { var now = performance.now(); P.baseT = vNow(now); P.baseWall = now; }
         P.speed = v;
-        OPT.speed = v;
-        saveOpt();
+        if (!ephemeral) {
+            OPT.speed = v;
+            saveOpt();
+        }
         /* P2 fix #88: reschedule the active tick timer so the new speed takes
          * effect immediately, rather than waiting for the old-speed timer to fire.
          * Backwards the timer is the pause between two rebuilt steps (revStepDone): it stays. */
@@ -2041,7 +2044,7 @@
         recArr: recArr, liveKey: liveKey, inReplay: inReplay, serverLabel: serverLabel, fmtTime: fmtTime, fmtMass: fmtMass, fmtBytes: fmtBytes, tAt: tAt, shownPos: shownPos,
         seekTo: seekTo, seekTime: seekTime, stepPacket: stepPacket, play: play, pause: pause, setSpeed: setSpeed, makeClip: makeClip, memoryFile: memoryFile,
         unpackPackets: unpackPackets, lmFileParts: lmFileParts, buildEntry: buildEntry, libPut: libPut, libList: libList, libGet: libGet, libDelete: libDelete,
-        libUpdateMeta: libUpdateMeta, libError: libError, saveMemory: saveMemory, importFile: importFile, materialize: materialize, parseTags: parseTags,
+        libUpdateMeta: libUpdateMeta, libError: libError, importError: importError, saveMemory: saveMemory, importFile: importFile, materialize: materialize, parseTags: parseTags,
         sortRecords: sortRecords, searchRecords: searchRecords, setProto: setProto, recProto: recProto, applyFx: applyFx, saveOpt: saveOpt, overlayClear: overlayClear,
         overlayOn: overlayOn, cancelPendingSelection: cancelPendingSelection, libId: libId, isSaving: isSaving, forgetLib: forgetLib, backToGame: backToGame,
         paintGames: paintGames, analyticsFailed: analyticsFailed, analyticsRetry: analyticsRetry

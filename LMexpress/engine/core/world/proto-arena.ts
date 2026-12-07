@@ -121,7 +121,7 @@
             }
         },
         /* #80 C4: game over, unchanged order of its state, timers and events (unpackageMessage case 62) */
-        _lmProtoGameOver(u) {
+        _lmProtoGameOver(u, fromPrevLife) {
             /*
              * GAME OVER authoritative source for stats, level,
              * challenges and Expanding Land death notification.
@@ -139,7 +139,7 @@
             /* Expanding Land killer info (lmKiller, sent only after our opcode 240 caps):
              * the server's "Eaten by" for the Game Over card. Skipped when my own multibox
              * unit ate my cell just before (the server sees that unit as another player). */
-            if (u.lmKiller && !(Date.now() - (this._lmKillerMultiAt || 0) < 3000)) {
+            if (!fromPrevLife && u.lmKiller && !(Date.now() - (this._lmKillerMultiAt || 0) < 3000)) {
                 this._lmKiller = { nick: String(u.lmKiller.nick || ''), mass: Number(u.lmKiller.mass) || 0, virus: !!u.lmKiller.virus, bot: !!u.lmKiller.bot, server: true, at: Date.now() };
                 /* field 5 (newer servers): the eating cell's id, for "Watch killer" */
                 if (u.lmKiller.cellId) this._lmKiller.cellId = Number(u.lmKiller.cellId) >>> 0;
@@ -157,6 +157,7 @@
              * later, but duplicate calls are ignored.
              */
             if (
+                !fromPrevLife &&
                 _isExpandingLandClient(
                     this
                 )
@@ -254,6 +255,7 @@
              * guaranteed delayed presentation.
              */
             if (
+                !fromPrevLife &&
                 (
                     defaultmapsettings
                         .gameOverStats ||
@@ -299,9 +301,15 @@
                     _elStatsLockUntil <=
                         Date.now()
                 ) {
-                    this.showSessionStats(
-                        _gameOverStatsData
-                    );
+                    if (
+                        typeof legendmod === 'undefined' ||
+                        !legendmod ||
+                        !legendmod.play
+                    ) {
+                        this.showSessionStats(
+                            _gameOverStatsData
+                        );
+                    }
 
 
                     window

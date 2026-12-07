@@ -189,7 +189,8 @@
         }
     }
     function joinROOMonstart() {
-        var code = String(window.getParameterByName('room', location.href) || '').toUpperCase().replace(/\s+/g, '');
+        var roomHref = String(launch.url || window.url || location.href);
+        var code = String(window.getParameterByName('room', roomHref) || '').toUpperCase().replace(/\s+/g, '');
         if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) return;
         scheduleRoomJoin(code);
     }

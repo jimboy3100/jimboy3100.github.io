@@ -38,9 +38,9 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt) {
     var LM = window.legendmod, i, cell;
     var prof = window.clientProfiler && window.clientProfiler.isEnabled() ? window.clientProfiler : null;
     var t0 = prof ? performance.now() : 0, t = t0;
-    /* Background-tab recovery: if >1s since last render, the tab was hidden.
-     * Snap all cells to their target positions instantly to avoid stale ghosts. */
-    if (LM.time && (now - LM.time) > 1000) {
+    /* Background-tab recovery: if >1s since last rendered frame (separate from packet arrival LM.time),
+     * snap all cells to their target positions instantly to avoid stale ghosts. */
+    if (LM._lmRenderAt && (now - LM._lmRenderAt) > 1000) {
         for (i = 0; i < cells.length; i++) {
             cell = cells[i];
             if (!cell)
@@ -51,9 +51,12 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt) {
             cell.time = now;
         }
         /* Also snap camera to current view to avoid drifting from old position */
-        view.camX = LM.viewX;
-        view.camY = LM.viewY;
+        if (Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {
+            view.camX = LM.viewX;
+            view.camY = LM.viewY;
+        }
     }
+    LM._lmRenderAt = now;
     /* No duplicate-id pass over LM.cells here: each id is listed once by
      * construction. A cell is listed only when it is created for an id that
      * indexedCells does not have (main and unit packet handlers), and every removal

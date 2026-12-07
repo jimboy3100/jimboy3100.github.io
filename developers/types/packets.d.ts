@@ -227,6 +227,7 @@ type LmProtoEnvelope = {
     compressedData?: Uint8Array | null;
     uncompressedSize?: number;
     _lmAuditEpoch?: number | undefined;
+    _lmFromLife?: number;
 };
 
 /* the _lmOp<N> methods the opcode tables of _lmHandlePacket name (packet-dispatcher.js) */
@@ -375,7 +376,8 @@ interface LmConnection {
     _lmProtoSafeArea(saMsg: LmProtoFields | null | undefined): void;
     _lmProtoArenaPhase(brp: LmProtoFields | null | undefined): void;
     _lmProtoLogin(u: LmProtoLoginResponse | null | undefined): void;
-    _lmProtoGameOver(u: LmProtoFields | null | undefined): void;
+    _lmProtoGameOver(u: LmProtoFields | null | undefined, fromPrevLife?: boolean): void;
+    _lmProtoTail?: Promise<void> | null;
     /* Fields only the dispatcher writes, each with the connection (_connectSeq || 0) it belongs to.
      * the last whole leaderboard (opcode 53 / 54): spectator/spect-controller.js _lmFullMapCrowdCheck */
     _lmLbSeq?: ConnectionGeneration | 0;

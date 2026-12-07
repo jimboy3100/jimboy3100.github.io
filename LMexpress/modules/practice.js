@@ -201,6 +201,10 @@
         run.last = now;
         if (run.paused || run.w.over) {
             run.acc = 0;
+            if (run.splitMeter) {
+                run.splitMeter.lastMs = 0;
+                run.splitMeter.windowTs.length = 0;
+            }
             /* an empty update twice a second keeps the client's world "alive" */
             if (now - run.idleAt > 500) {
                 run.idleAt = now;
@@ -215,16 +219,17 @@
         if (window.autoPlay === true)
             run.assisted = true;
         var n = 0;
+        var baseStepNow = now - run.acc;
         while (run.acc >= S.TICK_MS && n < 4) {
             S.step(run.w);
             run.acc -= S.TICK_MS;
             n++;
+            updateSplitMeter(run, S.human(run.w).splits, baseStepNow + n * S.TICK_MS);
         }
         if (run.acc > 200)
             run.acc = 0;
         if (n) {
             run.idleAt = now;
-            updateSplitMeter(run, S.human(run.w).splits, now);
             var pk = S.encodeFrame(run.w, run.view);
             for (var i = 0; i < pk.length; i++) {
                 feed(pk[i], run);
@@ -242,11 +247,15 @@
         var m = run.splitMeter;
         if (splits > m.prevCount) {
             var delta = Math.min(8, splits - m.prevCount);
-            if (m.lastMs > 0)
-                m.intervalMs = Math.max(1, Math.round(now - m.lastMs));
-            m.lastMs = now;
-            for (var k = 0; k < delta; k++)
-                m.windowTs.push(now);
+            for (var k = 0; k < delta; k++) {
+                var evTs = delta > 1 ? now : now;
+                if (m.lastMs > 0)
+                    m.intervalMs = Math.max(1, Math.round(evTs - m.lastMs));
+                else if (delta > 1 && k > 0)
+                    m.intervalMs = 1;
+                m.lastMs = evTs;
+                m.windowTs.push(evTs);
+            }
             m.prevCount = splits;
         }
         while (m.windowTs.length && now - m.windowTs[0] > 2000)
@@ -254,7 +263,7 @@
     }
     /** @param {PrSplitMeter | undefined} m @param {number} now */
     function formatSplitCadence(m, now) {
-        if (!m || m.intervalMs == null)
+        if (!m || m.intervalMs == null || !m.lastMs || now - m.lastMs > 2000)
             return '';
         while (m.windowTs.length && now - m.windowTs[0] > 2000)
             m.windowTs.shift();
@@ -453,11 +462,13 @@
                     l.integrity = s.prev.integrity;
                     l.connectionIntegrity = s.prev.connectionIntegrity;
                 }
-                if (s.prev.gameMode && l.gameMode === ':ffa')
-                    window.lmSetGameMode(s.prev.gameMode, 'practice end');
-                var tok = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token'));
-                if (tok && tok.value === '')
-                    tok.value = s.prev.token || '';
+                if (!byClose) {
+                    if (s.prev.gameMode && l.gameMode === ':ffa')
+                        window.lmSetGameMode(s.prev.gameMode, 'practice end');
+                    var tok = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token'));
+                    if (tok && tok.value === '')
+                        tok.value = s.prev.token || '';
+                }
             }
         }
         if (!again) {

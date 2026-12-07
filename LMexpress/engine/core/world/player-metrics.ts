@@ -102,31 +102,39 @@
                 this._lmEvMergeN = 0;
                 if (window.LMEvents._has('merge')) window.LMEvents.emit('merge', { merged: _lmEvMn, cells: playersLength });
             }
-            var _lmWS = 0, _lmWX = 0, _lmWY = 0;
+            var _lmWS = 0, _lmWX = 0, _lmWY = 0, validCount = 0;
             for (let length = 0; length < playersLength; length++) {
                 var n = this.playerCells[length];
+                if (!n || n.removed || !Number.isFinite(n.x) || !Number.isFinite(n.y) ||
+                    !Number.isFinite(n.size) || !Number.isFinite(n.targetSize) || n.size <= 0 || n.targetSize <= 0) {
+                    continue;
+                }
                 size += n.size;
                 targetSize += n.targetSize * n.targetSize;
-                x += n.x / playersLength;
-                y += n.y / playersLength;
+                x += n.x;
+                y += n.y;
+                validCount++;
                 var _lmW = n.size * n.size;
                 _lmWS += _lmW; _lmWX += n.x * _lmW; _lmWY += n.y * _lmW;
                 /* Track min/max inline to avoid redundant sort in recalculatePlayerMass */
                 if (n.size < minSize) minSize = n.size;
                 if (n.size > maxSize) maxSize = n.size;
             }
-
-            this.viewX = x;
-            this.viewY = y;
-            this.viewXTrue = x;
-            this.viewYTrue = y;
-            /* mass-weighted centre, used only for the camera with "centerWeightCamera" */
-            this._lmWeightX = _lmWS > 0 ? _lmWX / _lmWS : x;
-            this._lmWeightY = _lmWS > 0 ? _lmWY / _lmWS : y;
+            if (validCount > 0) {
+                x /= validCount;
+                y /= validCount;
+                this.viewX = x;
+                this.viewY = y;
+                this.viewXTrue = x;
+                this.viewYTrue = y;
+                /* mass-weighted centre, used only for the camera with "centerWeightCamera" */
+                this._lmWeightX = _lmWS > 0 ? _lmWX / _lmWS : x;
+                this._lmWeightY = _lmWS > 0 ? _lmWY / _lmWS : y;
+            }
 
             this.playerSize = size;
             this.playerMass = ~~(targetSize / 100);
-            this._playerMinSize = minSize;
+            this._playerMinSize = validCount > 0 ? minSize : 0;
             this._playerMaxSize = maxSize;
             this.recalculatePlayerMass();
             if (this.play && window.LMEvents._has('massUpdate')) {

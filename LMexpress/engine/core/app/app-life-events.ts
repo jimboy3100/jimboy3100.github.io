@@ -33,7 +33,7 @@
              * close button stays clickable) and close it 3 s after spawning. It belongs to the
              * protocol object (window.legendmod.showSessionStats), whose timer is replaced here. */
             var _lmGoCard = document.getElementById('lm-gameover-modal');
-            if (_lmGoCard) {
+            if (_lmGoCard && _lmGoCard.dataset.lmInteracted !== '1') {
                 _lmGoCard.style.pointerEvents = 'none';
                 var _lmGoX = document.getElementById('lm-go-close');
                 if (_lmGoX) _lmGoX.style.pointerEvents = 'auto';
@@ -45,7 +45,7 @@
                         if (_lmGoNow === _lmGoCard && _lmGoNow.parentNode) {
                             _lmGoNow.style.transition = 'opacity .3s';
                             _lmGoNow.style.opacity = '0';
-                            setTimeout(function () { if (_lmGoNow.parentNode) _lmGoNow.parentNode.removeChild(_lmGoNow); }, 350);
+                            setTimeout(function () { if (_lmGoNow === document.getElementById('lm-gameover-modal') && _lmGoNow.parentNode) _lmGoNow.parentNode.removeChild(_lmGoNow); }, 350);
                         }
                     }, 3000);
                 }

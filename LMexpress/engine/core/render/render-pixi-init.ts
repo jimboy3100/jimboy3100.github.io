@@ -610,7 +610,13 @@
 
             var groups = new Set<LmPixiDestroyable>();
             each(P.fx, function (ly) {
-                each(ly.groups, function (g) { add(groups, g); });
+                if (ly.groups) for (var gi = 0; gi < ly.groups.length; gi++) {
+                    var g = ly.groups[gi];
+                    if (!g) continue;
+                    try { if (!g.destroyed) g.filters = null; } catch (e) { }
+                    if (g._lmAf) kill(g._lmAf);
+                    add(groups, g);
+                }
                 add(groups, ly.c);
             });
             each(P.pxSeq, function (c) { add(groups, c); });

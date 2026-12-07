@@ -41,7 +41,7 @@
             $("#region").before('<button class="btn btn-warning btn-server-info ogicon-cogs" style="display: none;"></button>');
             $(".btn-spectate, .btn-logout").appendTo("#agario-main-buttons");
             $("#agario-main-buttons").addClass("clearfix").before('<div id="server-info" class="form-group clearfix"><input id="server-ws" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.serverWsPh') + ' style="display: none;">' +
-                '<button id="server-reconnect" class="btn btn-primary ogicon-redo2" style="display: none;"></button><input id="server-token" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.serverTokenPh') + '><button id="server-join" class="btn btn-success" data-itr="page_join_party">' + _lmG1e(lmT('agario.page_join_party')) + '</button></div>');
+                '<button id="server-connect" class="btn btn-primary ogicon-redo2" style="display: none;"></button><input id="server-token" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.serverTokenPh') + '><button id="server-join" class="btn btn-success" data-itr="page_join_party">' + _lmG1e(lmT('agario.page_join_party')) + '</button></div>');
             $(".btn.btn-warning.btn-server-info.ogicon-cogs").after('<button id="server-reconnect" class="btn btn-success" style="display: inline-block; float: left; width: 11%; text-transform: capitalize;"><i class="fa fa-refresh"></i></button>');
             $("#server-join").after('<div id="ogario-party" class="clearfix"><input id="party-token" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.partyTokenPh') + '></div>');
             $(".clearfix").show();

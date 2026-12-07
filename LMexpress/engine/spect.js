@@ -2270,24 +2270,48 @@ class Spect {
                 /* made in its player's look, which it joins (a change of the look reaches it) */
                 if (look)
                     lmMbApplyLook(cell, look);
-                lmObsTrack(cell, this.number);
-                if (!isFood && !remove) {
-                    if (isVirus && defaultmapsettings.virusesRange) {
-                        _idx.push(legendmod.viruses, cell, '_virusIdx');
+                const pubKey = idKey !== null ? idKey : '' + id;
+                try {
+                    lmObsTrack(cell, this.number);
+                    if (!isFood && !remove) {
+                        if (isVirus && defaultmapsettings.virusesRange) {
+                            _idx.push(legendmod.viruses, cell, '_virusIdx');
+                        }
+                        /* an id the server gave this unit (opcode 32 came first): its own cell */
+                        if (ownAny && this._lmOwnsId(id))
+                            this._lmAdoptOwn(cell);
                     }
-                    /* an id the server gave this unit (opcode 32 came first): its own cell */
-                    if (ownAny && this._lmOwnsId(id))
-                        this._lmAdoptOwn(cell);
+                    else if (isFood) {
+                        /* the connection's pellets (its debug viewport box, _lmConnFoodBoxes); drawn
+                         * by the food pass from the reconciled list (lmFoodAdd below), not as cells: added to LM.cells too,
+                         * every pellet was drawn once more per connection that saw it */
+                        _idx.push(legendmod.foodMulti, cell, '_foodMultiIdx');
+                    }
+                    if (!isFood && !remove)
+                        _idx.push(legendmod.cells, cell, '_cellsIdx');
+                    legendmod.indexedCells[pubKey] = cell;
                 }
-                else if (isFood) {
-                    /* the connection's pellets (its debug viewport box, _lmConnFoodBoxes); drawn
-                     * by the food pass from the reconciled list (lmFoodAdd below), not as cells: added to LM.cells too,
-                     * every pellet was drawn once more per connection that saw it */
-                    _idx.push(legendmod.foodMulti, cell, '_foodMultiIdx');
+                catch (obsPubErr) {
+                    if (cell._lmOwner === this && typeof this._lmOwnDrop === 'function') {
+                        try {
+                            this._lmOwnDrop(cell);
+                        }
+                        catch (dropErr) { }
+                    }
+                    if (typeof lmObsUntrack === 'function') {
+                        try {
+                            lmObsUntrack(cell);
+                        }
+                        catch (uErr) { }
+                    }
+                    _idx.remove(legendmod.viruses, cell, '_virusIdx');
+                    _idx.remove(legendmod.foodMulti, cell, '_foodMultiIdx');
+                    _idx.remove(legendmod.cells, cell, '_cellsIdx');
+                    cell.removed = true;
+                    if (legendmod.indexedCells[pubKey] === cell)
+                        delete legendmod.indexedCells[pubKey];
+                    throw obsPubErr;
                 }
-                if (!isFood && !remove)
-                    _idx.push(legendmod.cells, cell, '_cellsIdx');
-                legendmod.indexedCells[idKey !== null ? idKey : '' + id] = cell;
             }
             if (flags & 8) {
                 cell.targetNick = name;

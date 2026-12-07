@@ -416,6 +416,9 @@
         var LM = window.LM, ui = LM && LM.ui;
         if (!ui || typeof ui.createModalOverlay !== 'function')
             return;
+        var prevModal = document.getElementById('lm-obs-modal');
+        if (prevModal && prevModal.parentNode)
+            prevModal.parentNode.removeChild(prevModal);
         var ov = ui.createModalOverlay('lm-obs-modal', 1000000);
         panel = ov;
         var box = document.createElement('div');
@@ -485,6 +488,7 @@
         var showPreview = function () {
             var oo = opts();
             applyLook(prev, prevIn, oo);
+            prev.style.margin = '0 0 10px';
             prevIn.style.fontSize = Math.min(oo.font, 28) + 'px';
             draw(prevIn, formatLines(SYNTHETIC, oo.fields, oo.other), oo.layout !== 'minimal');
         };

@@ -23,7 +23,8 @@ var LM_PELLET_POOL = 256;
  * removed, lmAnchorLive) and its pool count raised (a cached record of it, lmAnchorRecLive, never
  * takes the next pellet as its own). No connection's any more: a second put finds it so. */
 function lmPelletPut(pool, cell) {
-    if (pool.length >= LM_PELLET_POOL || !cell.removed || typeof cell._lmRenew !== 'function' ||
+    if (!cell || !cell.isFood || pool.length >= LM_PELLET_POOL || !cell.removed || typeof cell._lmRenew !== 'function' ||
+        cell._cellsIdx >= 0 || cell._foodIdx >= 0 || cell._foodMultiIdx >= 0 || cell._playerIdx >= 0 || cell._playerMultiIdx >= 0 || cell._virusIdx >= 0 || cell._removedIdx >= 0 ||
         cell._lmFoodEnt || cell._lmObsSet || cell._lmOwner || cell.redrawed || cell._lmMbSeenF !== undefined || cell._lmMbTwin !== undefined ||
         cell.accID !== undefined || cell.fbID !== undefined || cell.isFriend !== undefined || cell.imsoloOwnerID !== undefined || cell.isPotion !== undefined)
         return false;

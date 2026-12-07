@@ -38,6 +38,16 @@
                 clearTimeout(this._lmLoginTimer);
                 this._lmLoginTimer = null;
             }
+            if (this._lmCloseWaitTimer) {
+                clearTimeout(this._lmCloseWaitTimer);
+                this._lmCloseWaitTimer = null;
+            }
+            if (this._lmClosingSocket && this._lmClosingSocket !== this.socket) {
+                try { this._lmClosingSocket.onclose = null; } catch (error) { }
+            }
+            if (!this._lmClosingSocket || this._lmClosingSocket.readyState === WebSocket.CLOSED) {
+                this._lmClosingSocket = null;
+            }
             if (this.socket) {
                 /* no close event comes (handlers dropped below): the freeze detector starts again here */
                 if (this === window.legendmod) this._lmResetFreezeDetector();

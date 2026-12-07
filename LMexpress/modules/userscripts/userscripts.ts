@@ -160,6 +160,7 @@
         $('#Userscript' + letter).val('');
         localStorage.setItem('Userscript' + slot, '');
         window.lmWinSet('Userscript' + slot, '');
+        if (window._lmUsRan) delete window._lmUsRan[slot];
         _lmUserscriptSetEnabled(slot, false);
     }
 
@@ -222,6 +223,7 @@
             var code = $('#Userscripttexture' + slot).val();
             if (code !== '') {
                 if (code !== localStorage.getItem(texKey) && code !== window._lmUsRan[slot]) {
+                    if (window._lmUsRan) delete window._lmUsRan[slot];
                     _lmUserscriptSetEnabled(slot, false);
                 }
                 window.lmWinSet(texKey, code);
@@ -231,6 +233,7 @@
                  * code ran again at the next start) */
                 window.lmWinSet(texKey, '');
                 localStorage.setItem(texKey, '');
+                if (window._lmUsRan) delete window._lmUsRan[slot];
                 _lmUserscriptSetEnabled(slot, false);
             }
         });

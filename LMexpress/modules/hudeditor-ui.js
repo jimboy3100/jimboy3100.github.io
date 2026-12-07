@@ -462,7 +462,8 @@
         if (!panel || userMoved || drag)
             return;
         var v = view(), pw = panel.offsetWidth, ph = panel.offsetHeight;
-        if (avoid && !overlap(frameRect(panel), avoid))
+        var curR = panel.getBoundingClientRect();
+        if (avoid && !overlap({ left: Math.round(curR.left), top: Math.round(curR.top), width: pw, height: ph }, avoid))
             return;
         var rects = [];
         core.COMPONENTS.forEach(function (c) { var f = frames[c.id]; if (f && f.style.display !== 'none')
@@ -764,9 +765,11 @@
         /* a panel drag ends with its head (the new head never gets its pointerup) */
         pdrag = null;
         /* open: the panel and its elements exist (buildPanel makes them again) */
-        var old = /** @type {HTMLDivElement} */ (panel), name = heUiNeed(nameIn).value, place = old.style.cssText;
+        var old = /** @type {HTMLDivElement} */ (panel), name = heUiNeed(nameIn).value, place = old.style.cssText, wasMin = old.classList.contains('min');
         heUiNeed(root).replaceChild(buildPanel(), old);
         heUiNeed(panel).style.cssText = place;
+        if (wasMin)
+            heUiNeed(panel).classList.add('min');
         heUiNeed(nameIn).value = name;
         core.COMPONENTS.forEach(function (c) {
             var f = frames[c.id];

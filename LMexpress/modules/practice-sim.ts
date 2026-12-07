@@ -410,8 +410,11 @@ declare var module: { exports: unknown } | undefined;
             var tx = ctr.x + fx / fd * 1000, ty = ctr.y + fy / fd * 1000;
             /* slide along the border instead of running into it */
             var lim = w.half - me.r;
-            if (Math.abs(tx) > lim) tx = clamp(tx, -lim, lim), ty = ctr.y + (fy >= 0 ? 1 : -1) * 1000;
-            if (Math.abs(ty) > lim) ty = clamp(ty, -lim, lim), tx = ctr.x + (fx >= 0 ? 1 : -1) * 1000;
+            var overX = Math.abs(tx) > lim, overY = Math.abs(ty) > lim;
+            if (overX) tx = clamp(tx, -lim, lim);
+            if (overY) ty = clamp(ty, -lim, lim);
+            if (overX && !overY) ty = clamp(ctr.y + (fy >= 0 ? 1 : -1) * 1000, -lim, lim);
+            else if (overY && !overX) tx = clamp(ctr.x + (fx >= 0 ? 1 : -1) * 1000, -lim, lim);
             p.mx = tx; p.my = ty;
             return;
         }
@@ -851,7 +854,9 @@ declare var module: { exports: unknown } | undefined;
                 var far = splitReach(mass, need, gap), near = need > 1 ? splitReach(mass, need === 4 ? 2 : 1, 2) : r + 150;
                 var tm = clamp(mass / Math.pow(2, need) / 1.5, 10, MAX_MASS);
                 var tr = radius(tm);
-                var lo = Math.max(near + tr * 0.5, r + tr + 60), hi = Math.max(lo + 20, far - tr * 0.2);
+                var maxR = Math.max(200, w.half - tr - 40);
+                var hi = Math.min(maxR, Math.max(r + tr + 80, far - tr * 0.2));
+                var lo = Math.min(hi, Math.max(near + tr * 0.5, r + tr + 60));
                 var dist = lo + (hi - lo) * (0.15 + w.rnd() * 0.7), ang = w.rnd() * Math.PI * 2;
                 addCell(w, K_PLAYER, ex.targetP, Math.cos(ang) * dist, Math.sin(ang) * dist, tm);
                 /* from level 2 the target runs from a slow approach: only the split reaches it */

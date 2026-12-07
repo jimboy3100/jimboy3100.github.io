@@ -901,7 +901,7 @@
                     /* Clear removed cells — they've had time to fade */
                     LM.removedCells = lmIdxClear(LM.removedCells, '_removedIdx');
                     /* Snap camera to current view position */
-                    if (typeof drawRender !== 'undefined') {
+                    if (typeof drawRender !== 'undefined' && Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {
                         drawRender.camX = LM.viewX;
                         drawRender.camY = LM.viewY;
                     }
@@ -924,6 +924,7 @@
                         typeof application.resetMiniMapSectors === 'function') {
                         application.resetMiniMapSectors();
                     }
+                    LM._lmRenderAt = now;
                     LM.time = now;
                     /* If tab was hidden > 2 seconds, request server resync to clear ghost cells.
                      * When backgrounded, the browser buffers WS messages but pauses JS processing.

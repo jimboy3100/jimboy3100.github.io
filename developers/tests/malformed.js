@@ -361,9 +361,10 @@ const JIM = jimPackets();
  * jim: since CC-1 (nick colours per live player) the private server's bots of one nick
  * (www.jimboy3100.github.io, one server colour each) keep their own server colours instead of the
  * first one's (cef000da50f4a2d2: 27 cells of other players drawn #06e5dc). Here the look registry
- * (mb-food-dedup.js) is the harness's noop, so no nick colour is given at all. */
+ * (mb-food-dedup.js) is the harness's noop, so no nick colour is given at all.
+ * Updated to b70c2cdcb1bf1d5e after _lmOwnForgetId removed leaked un-indexed own ID 7934 from playerCellIDs at pkt 524. */
 const GOLDEN = {
-    jim: '5060a4a5d9049a8c', agario: '4bc3eda8a9df831f', expandingland: 'aac74d720d4b719e', private: '90ca56fe22df407e', board: 'e3c0a026c75535fc'
+    jim: 'b70c2cdcb1bf1d5e', agario: '4bc3eda8a9df831f', expandingland: 'aac74d720d4b719e', private: '90ca56fe22df407e', board: 'e3c0a026c75535fc'
 };
 const goldens = {};
 {

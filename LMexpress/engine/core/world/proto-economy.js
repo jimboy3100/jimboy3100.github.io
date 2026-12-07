@@ -541,6 +541,8 @@
                         this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));
                     if (typeof u.skinsCreated === 'number' && u.skinsCreated > (prev.skinsCreated || 0))
                         this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.skinCreatedShort'));
+                    if (!this.user)
+                        this.user = { coins: 0, dna: 0, trophy: 0, level: 1, xp: 0, nextLevelXp: 0, boosts: {}, rushBoosts: {}, skins: {}, skinPieces: {}, potions: {}, potionsStatus: {}, skipBrew: {}, sessionId: '', tokens: {}, info: null, hasVIPSubscription: false };
                     this.user.actionCounters = u;
                     if (this.user.info)
                         this.user.info.actionCounters = u;

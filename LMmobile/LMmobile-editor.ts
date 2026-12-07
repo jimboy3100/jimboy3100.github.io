@@ -261,8 +261,8 @@
         '.lm-menu .lm-ed-act,.lm-menu .lm-ed-act *{pointer-events:none!important}' +
         '#lm-ed{position:fixed;left:0;top:0;width:100%;height:100%;z-index:200001;touch-action:none;' +
         'background:rgba(0,12,24,.55);background:color-mix(in srgb,var(--lm-pc,#000c18) 55%,transparent);user-select:none;-webkit-user-select:none;font:600 12px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);color:#fff}' +
-        '#lm-ed.grid{background-image:linear-gradient(rgba(1,217,204,.07) 1px,transparent 1px),;background-image:linear-gradient(color-mix(in srgb,var(--lm-mc,#01d9cc) 7%,transparent) 1px,transparent 1px),' + /* i18n-ok: CSS */
-        'linear-gradient(90deg,rgba(1,217,204,.07) 1px,transparent 1px);background-size:' + GRID + 'px ' + GRID + 'px}' + /* i18n-ok: CSS */
+        '#lm-ed.grid{background-image:linear-gradient(rgba(1,217,204,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(1,217,204,.07) 1px,transparent 1px);background-image:linear-gradient(color-mix(in srgb,var(--lm-mc,#01d9cc) 7%,transparent) 1px,transparent 1px),' + /* i18n-ok: CSS */
+        'linear-gradient(90deg,color-mix(in srgb,var(--lm-mc,#01d9cc) 7%,transparent) 1px,transparent 1px);background-size:' + GRID + 'px ' + GRID + 'px}' + /* i18n-ok: CSS */
         '.lm-ed-px{position:absolute;z-index:3;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;' +
         'justify-content:center;background:rgba(0,36,62,.85);background:color-mix(in srgb,var(--lm-pc,#00243e) 85%,transparent);border:2px solid rgba(1,217,204,.7);border:2px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 70%,transparent);color:var(--lm-tc,#fff);' +
         'font:700 18px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);touch-action:none}' +
@@ -528,6 +528,9 @@
             buildUI();
             render();
             W.addEventListener('resize', onResize);
+            W.addEventListener('blur', clearDragState);
+            W.addEventListener('pagehide', clearDragState);
+            D.addEventListener('visibilitychange', clearDragState);
         } catch (err) {
             /* never leave the controls invisible behind a broken editor */
             close(false);
@@ -553,6 +556,9 @@
             }
         }
         W.removeEventListener('resize', onResize);
+        W.removeEventListener('blur', clearDragState);
+        W.removeEventListener('pagehide', clearDragState);
+        D.removeEventListener('visibilitychange', clearDragState);
         if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
         ov = bar = layDlg = null;
         px = {};
@@ -564,6 +570,9 @@
         syncHook();
         try { if (H.syncMultibox) H.syncMultibox(); } catch (e) { }
         try { H.reposition(); } catch (e) { }
+    }
+    function clearDragState() {
+        if (drag) { drag = null; if (ov) ov.classList.remove('drag'); }
     }
     var resizeT = 0;
     function onResize() {
@@ -800,6 +809,7 @@
         if (inUi(e)) return;   /* the bar's buttons get their click */
         e.preventDefault();
         var t = e.changedTouches[0];
+        if (drag && !touchById(e.touches, drag.tid)) { drag = null; edNeed(ov).classList.remove('drag'); }
         if (drag && !drag.pinch && e.touches.length >= 2) {
             var a = touchById(e.touches, drag.tid), b = t.identifier === drag.tid ? null : t;
             if (a && b) {

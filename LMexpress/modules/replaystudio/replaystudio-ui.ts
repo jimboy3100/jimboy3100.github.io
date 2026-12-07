@@ -134,6 +134,10 @@
         }
         var chunks: BlobPart[] = [];
         rec.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+        rec.onerror = function () {
+            stopVideoClip(true);
+            toast('warning', T('recNoSup'));
+        };
         rec.onstop = function () {
             stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
             if (!chunks.length) return;
@@ -176,7 +180,7 @@
             rampSavedSpeed = P.speed;
             tickSmartRamp();
         } else {
-            if (P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed);
+            if (P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed, true);
         }
         ui();
     }
@@ -186,7 +190,7 @@
         if (!playing || P.dir <= 0) return;
         var cur = tAt(shownPos());
         var target = computeSmartSpeed(C.REC.marks, cur, rampSavedSpeed);
-        if (P.speed !== target) setSpeed(target);
+        if (P.speed !== target) setSpeed(target, true);
     }
     var delArm: { id: string, button: HTMLButtonElement, timer: number } | null = null;
     function clearDeleteArm() {
@@ -408,7 +412,8 @@
         r2.appendChild(btn(K('clipL'), '', function () {
             var c = makeClip();
             if (!c) return;
-            var entry = buildEntry({ packets: c.packets, spec: c.spec, side: c.side, key: rsNeed(C.REC).key, name: c.name, tags: ['clip'], clip: true });
+            var entry;
+            try { entry = buildEntry({ packets: c.packets, spec: c.spec, side: c.side, key: rsNeed(C.REC).key, name: c.name, tags: ['clip'], clip: true }); } catch (e) { C.importError(e); return; }
             libPut(entry.meta, entry.data).then(function (m) { toast('success', T('saved') + ': ' + m.name); refreshLibrary(); }, libError);
         }));
         W.saveB = btn(K('save'), '', function () { if (C.REC) saveMemory(C.REC.key); });
@@ -561,13 +566,23 @@
         libraryGeneration++;
         clearDeleteArm();
         if (typeof stopVideoClip === 'function') stopVideoClip(true);
-        if (typeof smartRamp !== 'undefined' && smartRamp) { smartRamp = false; if (typeof P !== 'undefined' && P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed); }
+        if (typeof smartRamp !== 'undefined' && smartRamp) { smartRamp = false; if (typeof P !== 'undefined' && P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed, true); }
         if (W) W.style.display = 'none';
         if (uiTimer) { clearInterval(uiTimer); uiTimer = 0; }
     }
+    function onDispose(reason: string) {
+        if (smartRamp) {
+            smartRamp = false;
+            if (P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed, true);
+        }
+        if (reason === 'left') stopVideoClip(true);
+    }
     function isShown() { return !!(W && W.style.display !== 'none'); }
     /* another recording shown: its bookmarks are drawn again */
-    function marksReset() { if (W) W.marksSig = ''; }
+    function marksReset() {
+        if (smartRamp) { smartRamp = false; if (P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed, true); }
+        if (W) W.marksSig = '';
+    }
     /** @param {RsMark} m */
     function markLabel(m: RsMark) {
         var l = T(m.k);
@@ -844,5 +859,5 @@
         if (isShown()) { ui(); if (C.tab === 'library') refreshLibrary(); else if (VIEWS[C.tab]) drawView(); }
     });
 
-    RS.ui = { show: show, place: place, hide: hide, isOpen: isShown, paint: paint, setTab: showTab, refreshLibrary: refreshLibrary, marksReset: marksReset };
+    RS.ui = { show: show, place: place, hide: hide, isOpen: isShown, paint: paint, setTab: showTab, refreshLibrary: refreshLibrary, marksReset: marksReset, onDispose: onDispose };
 })();

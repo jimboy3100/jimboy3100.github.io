@@ -28,6 +28,7 @@
             var sectorsX = (defaultSettings && defaultSettings.sectorsX) ? defaultSettings.sectorsX : 5;
             let n = Math.floor((xgh2 + closingExpr) / (currentMapSize / sectorsY));
             let r = Math.floor((t + GearType) / (currentMapSize / sectorsX));
+            if (!Number.isFinite(n) || !Number.isFinite(r)) return "";
             n = n < 0 ? 0 : n >= sectorsY ? sectorsY - 1 : n;
             r = r < 0 ? 0 : r >= sectorsX ? sectorsX - 1 : r;
             return String.fromCharCode(n + 65) + (r + 1);

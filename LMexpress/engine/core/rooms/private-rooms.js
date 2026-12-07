@@ -140,13 +140,23 @@ function _lmQrSvg(text) {
     var bytes = [];
     for (var ci = 0; ci < text.length; ci++) {
         var cp = text.charCodeAt(ci);
+        if (cp >= 0xd800 && cp <= 0xdbff && ci + 1 < text.length) {
+            var low = text.charCodeAt(ci + 1);
+            if (low >= 0xdc00 && low <= 0xdfff) {
+                cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
+                ci++;
+            }
+        }
         if (cp < 0x80)
             bytes.push(cp);
         else if (cp < 0x800) {
             bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
         }
-        else {
+        else if (cp < 0x10000) {
             bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+        }
+        else {
+            bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
         }
     }
     var specs = [
@@ -164,8 +174,13 @@ function _lmQrSvg(text) {
             break;
         }
     }
-    if (bytes.length + 2 > sp.data)
+    if (bytes.length + 2 > sp.data) {
         bytes = bytes.slice(0, sp.data - 2);
+        while (bytes.length > 0 && (bytes[bytes.length - 1] & 0xc0) === 0x80)
+            bytes.pop();
+        if (bytes.length > 0 && (bytes[bytes.length - 1] & 0xc0) === 0xc0)
+            bytes.pop();
+    }
     var bitBuf = [];
     var pushBits = function (val, len) {
         for (var bi = len - 1; bi >= 0; bi--)
@@ -1228,6 +1243,13 @@ function _lmRoomOpen(tab, code) {
         setBusy(true);
         paint(_lmMhT('roomClosing', 'Closing the room…'), false);
         _lmRoomFetch('close', { code: c, ownerKey: k }).then(function (res) {
+            if (!ownsModal()) {
+                if (isCur) {
+                    s.closing = false;
+                    s.closeLost = '';
+                }
+                return;
+            }
             setBusy(false);
             var lostWs = isCur && s.closing ? s.closeLost : '';
             if (isCur) {

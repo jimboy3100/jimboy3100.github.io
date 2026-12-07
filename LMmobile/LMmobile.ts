@@ -691,7 +691,7 @@
                 '<label>' + spLbl('misc.mobile.btnSize', 'lm-t') + ' <span id="lm-bs-v">' + Math.round(prefs.btnScale * 100) + '%</span></label>' +
                 '<input type="range" id="lm-bs" min="50" max="150" step="5" value="' + Math.round(prefs.btnScale * 100) + '">' +
                 '<label>' + spLbl('misc.mobile.hudFade', 'lm-t') + ' <span id="lm-hf-v">' + Math.round(prefs.hudFade * 100) + '%</span></label>' +
-                '<input type="range" id="lm-hf" min="10" max="80" step="5" value="' + Math.round(prefs.hudFade * 100) + '">' +
+                '<input type="range" id="lm-hf" min="0" max="100" step="5" value="' + Math.round(prefs.hudFade * 100) + '">' +
                 '<label><input type="checkbox" id="lm-sw"' + (prefs.swipeSplit ? ' checked' : '') + '> ' + spLbl('misc.mobile.flickSplit', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-novib"' + (prefs.muteVibration ? ' checked' : '') + '> ' + spLbl('misc.mobile.noVibration', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-stoprel"' + (prefs.stopOnRelease ? ' checked' : '') + '> ' + spLbl('misc.mobile.stopRelease', 'lm-t') + '</label>' +
@@ -888,6 +888,17 @@
             if (u && typeof u.toast === 'function') u.toast(kind, msg);
             else if (window.toastr && typeof window.toastr[kind] === 'function') window.toastr[kind](msg);
         }
+        function stripProtoArr(arr: unknown[], depth: number): unknown[] {
+            if (depth > 8) return [];
+            var out: unknown[] = [];
+            for (var i = 0; i < arr.length; i++) {
+                var v = arr[i];
+                if (Array.isArray(v)) out.push(stripProtoArr(v, depth + 1));
+                else if (v && typeof v === 'object') { var sub = stripProtoKeys(v, depth + 1); if (sub) out.push(sub); }
+                else out.push(v);
+            }
+            return out;
+        }
         function stripProtoKeys(obj: unknown, depth: number): Record<string, unknown> | null {
             if (depth > 8 || !obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
             var out: Record<string, unknown> = {};
@@ -897,7 +908,9 @@
                 var k = keys[i];
                 if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
                 var v = src[k];
-                if (v && typeof v === 'object' && !Array.isArray(v)) {
+                if (Array.isArray(v)) {
+                    out[k] = stripProtoArr(v, depth + 1);
+                } else if (v && typeof v === 'object') {
                     var sub = stripProtoKeys(v, depth + 1);
                     if (sub) out[k] = sub;
                 } else {
@@ -927,7 +940,7 @@
                 var parsed = JSON.parse(decodeURIComponent(esc));
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.v !== 1) return null;
                 var cleanP = stripProtoKeys(parsed.p, 0);
-                if (!cleanP) return null;
+                if (!cleanP || !Object.keys(cleanP).length) return null;
                 var cleanL = parsed.l != null ? stripProtoKeys(parsed.l, 0) : null;
                 if (parsed.l != null && !cleanL) return null;
                 return { p: cleanP, l: cleanL };
@@ -961,7 +974,7 @@
             if (dec.l) {
                 try { localStorage.setItem('lm-mobile-layouts', JSON.stringify(dec.l)); } catch (e) { }
                 if (window.LMMobileEditor && typeof window.LMMobileEditor.reload === 'function') window.LMMobileEditor.reload();
-                else loadEditor();
+                else loadEditor(function () { if (window.LMMobileEditor && typeof window.LMMobileEditor.reload === 'function') window.LMMobileEditor.reload(); });
             }
             reloadPrefs();
             savePrefs();
@@ -1458,8 +1471,10 @@
                 ['lm-fixjs', 'fixedJoystick'], ['lm-lbc', 'lbCompact'], ['lm-zoombtn', 'zoomBtns'], ['lm-freespec', 'freeSpecBtn'],
                 ['lm-respbtn', 'respawnBtn']
             ].forEach(function (c) { var el = q(c[0]); if (el) el.checked = !!prefs[c[1]]; });
-            /* sync response curve dropdown */
+            /* sync response curve and power saver dropdowns */
             var jrcEl = mmAsType(sp.querySelector('#lm-jrc'), window.HTMLSelectElement); if (jrcEl) jrcEl.value = prefs.jsResponseCurve;
+            var psEl = mmAsType(sp.querySelector('#lm-ps'), window.HTMLSelectElement); if (psEl) psEl.value = prefs.powerSaver;
+            syncPowerSaver();
             if (prefs.targetMode) jHide();
             buildQuickCmds();
             mbMod().build();
@@ -1991,7 +2006,7 @@
         }, { passive: true });
 
         canvas.addEventListener('touchend', function (e) {
-            if (!swStart) return;
+            if (!swStart || pOn) { if (pOn) swStart = null; return; }
             for (var i = 0; i < e.changedTouches.length; i++) {
                 var t = e.changedTouches[i];
                 if (t.identifier !== swStart.id) continue;
@@ -2214,6 +2229,7 @@
                 /* one of them is the finger that closed the chat box */
                 if (chatDismissId !== null && tById(e.targetTouches, chatDismissId)) return;
                 pOn = true;
+                swStart = null;
                 pDist = dist(e.targetTouches[0], e.targetTouches[1]);
                 jHide(); jId = null; mbClearAim();
             }
@@ -2350,7 +2366,7 @@
                     } else {
                         nat.haptic(pattern >= 50 ? 'heavy' : (pattern >= 20 ? 'medium' : 'light'));
                     }
-                    if (nat.platform === 'ios') return;
+                    return;
                 }
             } catch (e) { }
             try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { }
@@ -2960,6 +2976,7 @@
         /* Split/Feed/4x/16x sat above the menu (z-index) and ate its taps; hide them there */
         document.body.classList.toggle('lm-menu', !!_prevMenuVisible);
         hudTaps();
+        checkOrientation();
 
         function _syncMenuState() {
             var nowVisible = isMenuVisible();

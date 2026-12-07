@@ -11,6 +11,10 @@
     window._lmMergeDescriptors(LM, {
         /** @param {Array<{ type?: number, productId: string, amount: number }>} items */
         updateWalletInfo(items) {
+            if (!this.user)
+                this.user = { coins: 0, dna: 0, trophy: 0, level: 1, xp: 0, nextLevelXp: 0, boosts: {}, rushBoosts: {}, skins: {}, skinPieces: {}, potions: {}, potionsStatus: {}, skipBrew: {}, sessionId: '', tokens: {}, info: null, hasVIPSubscription: false };
+            if (!this.user.boosts)
+                this.user.boosts = {};
             for (var i = 0; i < items.length; i++) {
                 var type = items[i].type;
                 switch (type) {

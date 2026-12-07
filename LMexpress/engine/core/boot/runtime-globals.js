@@ -1792,14 +1792,23 @@ window.lmAccountReady = function () {
             || h === 'discord.com' || h.slice(-12) === '.discord.com'
             || h === 'discordapp.com' || h.slice(-15) === '.discordapp.com';
     }
+    function canonWsUrl(raw) {
+        var u = new URL(raw, typeof location !== 'undefined' ? location.href : undefined);
+        return (u.protocol + '//' + u.host + u.pathname.replace(/\/+$/, '') + u.search).toLowerCase();
+    }
+    function isLoopbackHost(h) {
+        var clean = h.replace(/\.+$/, '');
+        return clean === 'localhost' || clean.slice(-10) === '.localhost'
+            || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(clean)
+            || clean === '0.0.0.0' || clean === '[::1]' || clean === '::1'
+            || /^\[(?:0+:)+0*1\]$/.test(clean)
+            || /^\[::ffff:(?:127\.|7f)/i.test(clean);
+    }
     function isCurrentMainGameUrl(raw) {
         try {
-            var norm = raw.replace(/\/+$/, '').toLowerCase();
+            var norm = canonWsUrl(raw);
             var lm = window.legendmod;
-            if (lm && typeof lm.ws === 'string' && lm.ws.replace(/\/+$/, '').toLowerCase() === norm)
-                return true;
-            var sw = typeof document !== 'undefined' ? document.getElementById('server-ws') : null;
-            if (sw && typeof sw.value === 'string' && sw.value.trim().replace(/\/+$/, '').toLowerCase() === norm)
+            if (lm && typeof lm.ws === 'string' && lm.ws && canonWsUrl(lm.ws) === norm)
                 return true;
         }
         catch (e) { }
@@ -1815,7 +1824,7 @@ window.lmAccountReady = function () {
                 return false;
             if (isCurrentMainGameUrl(u.href))
                 return false;
-            if (h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '[::1]' || h === '::1')
+            if (isLoopbackHost(h))
                 return true;
             if (/(?:free-?agario-?bots|freeagarbots|agarbots|ogarbots|ogar-?bots|senpa-?bots|deltabots|agario-?bots|\/bots-?ws|\/botserver)/i.test(u.hostname + u.pathname)) {
                 return true;

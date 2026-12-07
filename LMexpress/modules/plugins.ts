@@ -148,6 +148,7 @@ declare var module: { exports: unknown } | undefined;
 
     var BOT_URL_RE = /(?:free-?agario-?bots|freeagarbots|agarbots|ogarbots|ogar-?bots|senpa-?bots|deltabots|agario-?bots|\/bots-?ws|\/botserver)/i;
     var BOT_META_RE = /(?:free\s*agar\.?io\s*bots|agarbots|ogar\s*bots|agario\s*bots|bots?\s*extension)/i;
+    var ANTI_BOT_RE = /\b(?:anti|block(?:ing|s|er)?|disable|stop|remove|no)[-_\s]+(?:free\s*)?(?:agar\.?io\s*bots|agarbots|ogar\s*bots|agario\s*bots|bots?\s*extension)/i;
 
     /** Detect external bot addons/userscripts while preserving official LM bots and non-bot addons.
      * @param {string | null | undefined} u
@@ -156,14 +157,16 @@ declare var module: { exports: unknown } | undefined;
      * @returns {boolean} */
     function isExternalBotAddon(u: string | null | undefined, code?: string | null, meta?: PlMeta | null): boolean {
         var rawUrl = typeof u === 'string' ? u.trim() : '';
-        if (rawUrl && isOfficialUrl(rawUrl)) return false;
-        if (rawUrl && BOT_URL_RE.test(rawUrl)) return true;
-        if (meta && (BOT_META_RE.test(meta.name) || BOT_META_RE.test(meta.description))) return true;
+        var officialUrl = !!(rawUrl && isOfficialUrl(rawUrl));
+        if (rawUrl && !officialUrl && BOT_URL_RE.test(rawUrl)) return true;
+        if (meta && ((BOT_META_RE.test(meta.name) && !ANTI_BOT_RE.test(meta.name)) || (BOT_META_RE.test(meta.description) && !ANTI_BOT_RE.test(meta.description)))) return true;
         var src = typeof code === 'string' ? code.slice(0, MAX_CODE) : '';
         if (!src) return false;
-        if (BOT_URL_RE.test(src) || BOT_META_RE.test(src.slice(0, 1500))) return true;
+        if (!officialUrl && BOT_URL_RE.test(src)) return true;
+        var head = src.slice(0, 1500);
+        if (BOT_META_RE.test(head) && !ANTI_BOT_RE.test(head)) return true;
         var hasBotProto = /\b(?:startBots|buffers\.startBots|user\.startedBots)\b/i.test(src);
-        var hasRelayWs = /\bnew\s+WebSocket\s*\([\s\S]{0,160}?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|SERVER_HOST)/i.test(src);
+        var hasRelayWs = /\bnew\s+WebSocket\s*\([\s\S]{0,160}?(?:localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|::1|SERVER_HOST|BOT_SERVER)/i.test(src);
         return hasBotProto && hasRelayWs;
     }
 
@@ -277,7 +280,7 @@ declare var module: { exports: unknown } | undefined;
             if (type === 'checkbox') item['default'] = s['default'] === true;
             else if (type === 'number') {
                 item.min = typeof s.min === 'number' && isFinite(s.min) ? s.min : -1e9;
-                item.max = typeof s.max === 'number' && isFinite(s.max) && s.max >= /** @type {number} */ ((item.min) as number) ? s.max : 1e9; /* item.min, item.max: set just above */
+                item.max = typeof s.max === 'number' && isFinite(s.max) && s.max >= /** @type {number} */ ((item.min) as number) ? s.max : Math.max(/** @type {number} */ ((item.min) as number), 1e9); /* item.min, item.max: set just above */
                 var d = typeof s['default'] === 'number' && isFinite(s['default']) ? s['default'] : 0;
                 item['default'] = Math.min(/** @type {number} */ ((item.max) as number), Math.max(/** @type {number} */ ((item.min) as number), d));
             } else {
@@ -505,8 +508,12 @@ declare var module: { exports: unknown } | undefined;
          * https:\\host/x.js, a tab in the scheme) can still be fetched by the browser from a third
          * party, so it is refused as a declined confirm is, never run unchecked ('null': an old
          * empty value, as _lmUserscriptEnabled reads it) */
-        if (raw && raw !== 'null' && !url) { toast('warning', tx('badUrlToast', n)); refresh(); return false; }
+        if (raw && raw !== 'null' && !url) {
+            if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, false);
+            toast('warning', tx('badUrlToast', n)); refresh(); return false;
+        }
         if (isExternalBotAddon(url || raw, code, pm.meta)) {
+            if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, false);
             toast('warning', tx('botBlockedToast', n));
             refresh();
             return false;
@@ -619,8 +626,8 @@ declare var module: { exports: unknown } | undefined;
             if (!skipConfirm && !window.confirm(confirmText(s.meta, s.url))) { refresh(); return false; }
             if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, true);
             else lsSet('UserscriptEnabled' + n, '1');
-            if (ranCode(n) !== null) {
-                /* ran earlier in this page: back at once if it supports that */
+            if (ranCode(n) !== null && ranCode(n) === slotCode(n) && (r.opts || r.id)) {
+                /* ran earlier in this page with identical code and plugin hooks: re-enable live */
                 if (callOpt(n, 'onEnable')) r.status = 'running';
                 else r.status = r.opts && typeof r.opts.onDisable === 'function' ? 'reloadOn' : 'running';
             } else runNow(n);
@@ -648,6 +655,7 @@ declare var module: { exports: unknown } | undefined;
             r.schema = [];
             r.id = '';
             r.status = '';
+            if (window._lmUsRan) delete window._lmUsRan[n];
             if (was) toast('info', tx('offToast', n));
         }
     }

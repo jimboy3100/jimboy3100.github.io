@@ -85,6 +85,7 @@ interface LmApplication {
     _lmAudioGraphMap?: WeakMap<HTMLAudioElement, { panner: StereoPannerNode }> | null;
     _lmEnsureAudioCtx?(): AudioContext | null;
     _lmComputeStereoPan?(worldX?: number): number;
+    _lmCanPanSrc?(src: string): boolean;
     _lmCanPanElement?(audio: HTMLAudioElement): boolean;
     _lmApplyElementPan?(audio: HTMLAudioElement, pan: number, wantPan: boolean): void;
     setHideUserForms(): void;

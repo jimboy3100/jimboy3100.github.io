@@ -182,6 +182,7 @@
 
             /* Dismiss helper */
             function dismissGameOver() {
+                if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
                 var el = document.getElementById('lm-gameover-modal');
                 if (!el) return;
                 el.style.animation = 'lmGoSlideOut 0.3s ease forwards';
@@ -314,6 +315,7 @@
                 if ((/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy) return;
                 /* no auto-dismiss while the card is drawn and the sheet is open */
                 if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
+                modal.dataset.lmInteracted = '1';
                 var where = '';
                 try { where = [$('#region').val() === 'Private' ? '' : $('#region option:selected').text(), $('#gamemode option:selected').text()].map(function (v) { return String(v || '').trim(); }).filter(Boolean).join(' '); } catch (err) { }
                 var text = (where ? lmT('game2.shareTextOn', [fmtMass(u.highestMass || u.finalMass), fmtTime(u.timeTotal || u.longestTimeAlive || 0), where.slice(0, 60)]) : lmT('game2.shareText', [fmtMass(u.highestMass || u.finalMass), fmtTime(u.timeTotal || u.longestTimeAlive || 0)])) + ' - Legend Mod';
@@ -332,13 +334,13 @@
                 }
                 openSheet();
                 function openSheet() {
+                var done = function () { (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy = false; (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).style.opacity = ''; };
                 var withFile = /** @type {ShareData | null} */ ((null) as ShareData | null);
                 if (shareStep === 0 && shareCard) {
                     try { if (navigator.canShare({ files: [shareCard] })) withFile = { title: data.title, text: data.text, url: data.url, files: [shareCard] }; } catch (err) { withFile = null; }
                 }
                 var sheet = withFile || (shareStep <= 1 && (/** @type {Partial<Navigator>} */ (((navigator)) as Partial<Navigator>)).share ? data : null);
-                if (!sheet) { tweet(); return; }
-                var done = function () { (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy = false; (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).style.opacity = ''; };
+                if (!sheet) { done(); tweet(); return; }
                 /** @param {unknown} err */
                 var refused = function (err: unknown) {
                     done();
@@ -534,6 +536,7 @@
                 /* one save at a time, as Share: a quick second tap while the image is encoded saved it twice */
                 if ((/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn))._lmBusy) return;
                 if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
+                modal.dataset.lmInteracted = '1';
                 (/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn))._lmBusy = true;
                 (/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn)).style.opacity = '0.5';
                 _lmRenderMatchCard(function (blob) {

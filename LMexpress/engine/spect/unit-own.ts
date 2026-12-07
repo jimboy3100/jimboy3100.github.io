@@ -283,20 +283,32 @@
                 this.STE = this.MTE = this.BMTE = this.BSTE = this.TTE = this.PTE = 0;
                 return;
             }
+            let validCount = 0;
             for (let length = 0; length < playersLength; length++) {
                 const n = ownCells[length];
+                if (!n || n.removed || !Number.isFinite(n.x) || !Number.isFinite(n.y) ||
+                    !Number.isFinite(n.size) || !Number.isFinite(n.targetSize) || n.size <= 0 || n.targetSize <= 0) {
+                    continue;
+                }
                 size += n.size;
                 targetSize += n.targetSize * n.targetSize;
-                x += n.x / playersLength;
-                y += n.y / playersLength;
+                x += n.x;
+                y += n.y;
+                validCount++;
             }
             /* The camera (which player, both, zoom) is decided in one place,
              * drawRender.getMultiboxFrame(), from playerX/Y. This used to write the
              * main view centre too, differently from what the camera showed. */
-            this.playerX = x;
-            this.playerY = y;
-            /* the centre of this life (_lmCentreOk): the cursor loop does not aim from the last one's */
-            this._lmCentreLife = this._lmLife;
+            if (validCount > 0) {
+                this.playerX = x / validCount;
+                this.playerY = y / validCount;
+                /* the centre of this life (_lmCentreOk): the cursor loop does not aim from the last one's */
+                this._lmCentreLife = this._lmLife;
+            } else {
+                this.playerSize = this.playerMass = this.playerMinMass = this.playerMaxMass = this.playerSplitCells = 0;
+                this.STE = this.MTE = this.BMTE = this.BSTE = this.TTE = this.PTE = 0;
+                return;
+            }
 
             this.playerSize = size;
             this.playerMass = ~~(targetSize / 100);

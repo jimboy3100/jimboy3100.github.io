@@ -259,7 +259,7 @@ function lmMbPendingUnit(): LmMbUnit | null {
     var u = lmMbUnits(_lmMbPendList), f = +/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) || 0, now = Date.now();
     for (var i = 0; i < u.length; i++) {
         var s = u[i];
-        if (!lmMbAlive(s) && s._lmServerType === 'expandingland' && s._lmWantFocusAt && now - s._lmWantFocusAt >= 25000) continue;
+        if (!lmMbAlive(s) && s._lmWantFocusAt && now - s._lmWantFocusAt >= 25000) continue;
         if (s._lmWantFocusAt && (s._lmFocusOnSpawn || s._lmFocusWait) && +s.number !== f && !s._lmRemoved) return s;
     }
     return null;
@@ -886,10 +886,14 @@ window.lmMbTokenSlot = lmMbTokenSlot;
             var app = window.application, q = app ? app._lmQuickReq : null;
             if (app && q && q.target === p && (typeof app._lmQuickValid !== 'function' || app._lmQuickValid(q))) return false;
             var m = reg._lmP1Play;
-            return !(m && m.socket === p.socket && m.gen === (+(p._connectSeq || 0) || 0) && m.life === (+p._lmLife || 0) && Date.now() - m.at < 15000);
+            var refused = lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
+            return !(m && !refused && m.socket === p.socket && m.gen === (+(p._connectSeq || 0) || 0) && m.life === (+p._lmLife || 0) && Date.now() - m.at < 15000);
         }
         if (p.player !== true || !lmMbUnitValid(p)) return false;
-        return st === ST.DEAD_IDLE || (st === ST.LOBBY && (+p._lmLife || 0) > 0);
+        if (st === ST.DEAD_IDLE || (st === ST.LOBBY && (+p._lmLife || 0) > 0)) return true;
+        if (st === ST.RESPAWN_REQUESTED && (+p._lmLife || 0) > 0 && !p._lmAutoRespTimer && !p._lmIdleReq &&
+            (!p._lmLastSpawnReq || Date.now() - p._lmLastSpawnReq >= 15000)) return true;
+        return false;
     }
     /** The one writer of _lmP1Play: a Play of the dead P1 was pressed now (a user's choice of P1,
      * application._lmMbFocus; the menu's Play, application.onPlay; its auto-respawn, application.autoResp), on its socket, connection
@@ -897,7 +901,10 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * the switch key pressed while P1's auto-respawn spawn was on the way sent a second Play). */
     function noteP1Play(): void {
         var lm = window.legendmod;
-        if (lm) reg._lmP1Play = { socket: lm.socket || null, gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0, at: Date.now() };
+        if (lm) {
+            lm._lmLastSpawnDispatch = null;
+            reg._lmP1Play = { socket: lm.socket || null, gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0, at: Date.now() };
+        }
     }
     /** The one selection operation. target: a slot id (1 = P1, 2-6), a player object (a unit or
      * window.legendmod), or null (P1). why: 'roster' (the roster chip, mbSelectPlayer), 'switch'

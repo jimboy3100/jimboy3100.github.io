@@ -271,6 +271,13 @@ interface LmConnection {
     _accountDomainSwitchTimer?: number | null;
     _lmConnFxTimer?: number | null;
     _lmLoginTimer?: number | null;
+    _lmClosingSocket?: WebSocket | null;
+    _lmCloseWaitTimer?: number | null;
+    _lmPendingFaultDeath?: boolean;
+    _lmFaultDeathGen?: number;
+    _lmFaultDeathLife?: number;
+    _lmRenderAt?: number;
+    _lmOwnForgetId?(id: CellId): void;
     _lmAuthSentSeq?: number;
     /* sendAccessToken: +1 per login token sent (proto-account.js tells a type-11 reply's login from a newer one) */
     _lmAuthSendSerial?: number;

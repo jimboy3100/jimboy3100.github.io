@@ -174,6 +174,10 @@
         var chunks = [];
         rec.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0)
             chunks.push(ev.data); };
+        rec.onerror = function () {
+            stopVideoClip(true);
+            toast('warning', T('recNoSup'));
+        };
         rec.onstop = function () {
             stream.getTracks().forEach(function (tr) { try {
                 tr.stop();
@@ -232,7 +236,7 @@
         }
         else {
             if (P.speed !== rampSavedSpeed)
-                setSpeed(rampSavedSpeed);
+                setSpeed(rampSavedSpeed, true);
         }
         ui();
     }
@@ -245,7 +249,7 @@
         var cur = tAt(shownPos());
         var target = computeSmartSpeed(C.REC.marks, cur, rampSavedSpeed);
         if (P.speed !== target)
-            setSpeed(target);
+            setSpeed(target, true);
     }
     var delArm = null;
     function clearDeleteArm() {
@@ -524,7 +528,14 @@
             var c = makeClip();
             if (!c)
                 return;
-            var entry = buildEntry({ packets: c.packets, spec: c.spec, side: c.side, key: rsNeed(C.REC).key, name: c.name, tags: ['clip'], clip: true });
+            var entry;
+            try {
+                entry = buildEntry({ packets: c.packets, spec: c.spec, side: c.side, key: rsNeed(C.REC).key, name: c.name, tags: ['clip'], clip: true });
+            }
+            catch (e) {
+                C.importError(e);
+                return;
+            }
             libPut(entry.meta, entry.data).then(function (m) { toast('success', T('saved') + ': ' + m.name); refreshLibrary(); }, libError);
         }));
         W.saveB = btn(K('save'), '', function () { if (C.REC)
@@ -719,7 +730,7 @@
         if (typeof smartRamp !== 'undefined' && smartRamp) {
             smartRamp = false;
             if (typeof P !== 'undefined' && P.speed !== rampSavedSpeed)
-                setSpeed(rampSavedSpeed);
+                setSpeed(rampSavedSpeed, true);
         }
         if (W)
             W.style.display = 'none';
@@ -728,10 +739,26 @@
             uiTimer = 0;
         }
     }
+    function onDispose(reason) {
+        if (smartRamp) {
+            smartRamp = false;
+            if (P.speed !== rampSavedSpeed)
+                setSpeed(rampSavedSpeed, true);
+        }
+        if (reason === 'left')
+            stopVideoClip(true);
+    }
     function isShown() { return !!(W && W.style.display !== 'none'); }
     /* another recording shown: its bookmarks are drawn again */
-    function marksReset() { if (W)
-        W.marksSig = ''; }
+    function marksReset() {
+        if (smartRamp) {
+            smartRamp = false;
+            if (P.speed !== rampSavedSpeed)
+                setSpeed(rampSavedSpeed, true);
+        }
+        if (W)
+            W.marksSig = '';
+    }
     /** @param {RsMark} m */
     function markLabel(m) {
         var l = T(m.k);
@@ -1063,5 +1090,5 @@
                     drawView();
             }
         });
-    RS.ui = { show: show, place: place, hide: hide, isOpen: isShown, paint: paint, setTab: showTab, refreshLibrary: refreshLibrary, marksReset: marksReset };
+    RS.ui = { show: show, place: place, hide: hide, isOpen: isShown, paint: paint, setTab: showTab, refreshLibrary: refreshLibrary, marksReset: marksReset, onDispose: onDispose };
 })();
