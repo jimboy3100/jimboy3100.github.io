@@ -240,6 +240,11 @@
             /* delt.io sends the camera and zoom in every opcode 17 (Delta's setViewport uses it
              * while playing too); the own-size formula zoomed far in there (huge cells). */
             if ((LM.play || unitPlaying) && LM.serverType !== 'deltio') {
+                /* #116 B3: an own size that is no positive finite number (no own cell this frame, a
+                 * unit before its first size) is no zoom (NaN: setScale keeps the scale); it went to
+                 * the closest zoom (64 / 0) or made the scale NaN for good */
+                if (!(size > 0 && size < Infinity))
+                    return NaN;
                 return Math.pow(Math.min(64 / size, 1), 0.4) * this.getZoom();
             }
             return LM.scale * this.getZoom();
@@ -252,13 +257,33 @@
             if (!(fit > 0 && fit < 1))
                 fit = 1;
             var target = this.getTargetScale(size, unitPlaying) * fit;
+            /* #116 B3: only finite positive numbers move the zoom (valid inputs glide exactly as
+             * before): an invalid target keeps the scale, an invalid scale restarts from the last
+             * valid one (LM.viewScale, else 1). The first frame of such an episode is noted once in
+             * the Full Map fault ring (lmFmFault), the next valid target ends the episode. */
+            var prev = this.scale;
+            if (!(prev > 0 && prev < Infinity))
+                prev = LM.viewScale > 0 && LM.viewScale < Infinity ? LM.viewScale : 1;
+            if (!(target > 0 && target < Infinity) || prev !== this.scale) {
+                if (!this._lmCamFault && typeof lmFmFault === 'function')
+                    lmFmFault(size > 0 && size < Infinity ? 'camera-scale-invalid' : 'camera-size-invalid', +(window.multiboxPlayerEnabled || 0), 0, 0, +size, +this.scale, target, fit);
+                this._lmCamFault = true;
+                if (!(target > 0 && target < Infinity)) {
+                    this.scale = prev;
+                    LM.viewScale = prev;
+                    return;
+                }
+            }
+            else
+                this._lmCamFault = false;
             /* the original glide: (9*scale + target)/10 per frame at 60 fps. Zooming out to a
              * multibox frame that fits more than one player (fit < 1) goes as fast as the camera
              * centre (2/3 a frame, setView): at 10 % a frame a far unit taking the focus with "View
              * on middle of both (when close)" stayed off screen while the centre was already there. f: setView's
              * factor (0: no zoom; none yet, a direct call before any setView, or NaN: one 60 fps step) */
-            var f = this._lmFrameF, k = 1 - Math.pow(fit < 1 && target < this.scale ? 1 / 3 : 0.9, Number.isFinite(f) && f >= 0 ? f : 1);
-            this.scale += (target - this.scale) * k;
+            var f = this._lmFrameF, k = 1 - Math.pow(fit < 1 && target < prev ? 1 / 3 : 0.9, Number.isFinite(f) && f >= 0 ? f : 1);
+            var next = prev + (target - prev) * k;
+            this.scale = next > 0 && next < Infinity ? next : prev;
             LM.viewScale = this.scale;
         },
         /*
@@ -326,8 +351,10 @@
              * wins over "middle of both when close" (middleMultiViewWhenClose), so the hotkey turns the
              * always-view on and off over the when-close one */
             var mode = defaultmapsettings.middleMultiView ? 2 : defaultmapsettings.middleMultiViewWhenClose ? 1 : 0;
-            if (mode && f.n > 1) {
-                var baseScale = this.getTargetScale(act.size, true);
+            /* #116 B3: no fit without a valid zoom for the controlled player's size (it fitted with
+             * a scale of 1): the camera stays on that player and setScale keeps the scale */
+            var baseScale = mode && f.n > 1 ? this.getTargetScale(act.size, true) : NaN;
+            if (baseScale > 0 && baseScale < Infinity) {
                 var cw = (this.canvasWidth || 1) * 0.9, ch = (this.canvasHeight || 1) * 0.9, bs = baseScale > 0 ? baseScale : 1;
                 var b, x0, x1, y0, y1, fit, w;
                 /* each other player's weight with the controlled one alone: no slot order */

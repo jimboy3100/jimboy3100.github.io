@@ -536,6 +536,35 @@ check('zoomSmooth is no setting: refused, and a saved value is skipped on load',
     cam.scale = 1; cam._lmFrameF = 0.5; cam.setScale(0, 1); cam.setScale(0, 1);
     check('zoom glide: (9*scale + target)/10 per 60 fps frame whatever an old save had, the same over two 120 fps frames', Math.abs(at60 - 1.1) < 1e-12 && Math.abs(cam.scale - 1.1) < 1e-12 && zctx.LM.viewScale === cam.scale);
 }
+/* #116 B3: Auto zoom moves only on finite positive numbers. Every valid own size, zoom, fit and frame
+ * factor gives the zoom of the formula before (exact), an own size of 0, below 0, NaN or infinite keeps
+ * the scale (it went to the closest zoom, or NaN for good) and is one fault of the ring per episode */
+{
+    const zc = { LM: { autoZoom: true, play: true, serverType: 'agario', scale: 0.3, viewScale: 0.7 }, multiboxPlayerEnabled: null, faults: [] as string[], z: 1 } as
+        { LM: { autoZoom: boolean; play: boolean; serverType: string; scale: number; viewScale: number }; faults: string[]; z: number; window?: unknown };
+    zc.window = zc;
+    vm.createContext(zc);
+    vm.runInContext('function lmFmFault(kind) { faults.push(kind); }', zc);
+    const cam = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\ngetZoom() { return z; } })', zc) as
+        { scale: number; _lmFrameF: number; getTargetScale(size: number, unit?: boolean): number; setScale(size: number, fit: number, unit?: boolean): void };
+    let same = 0, n = 0;
+    for (const size of [1, 64, 65, 100, 250, 500, 1000, 10000]) for (const zoom of [0.2, 1, 3]) for (const fit of [0.8, 0.95, 1]) for (const f of [0, 0.5, 1, 2, 6]) {
+        zc.z = zoom; cam.scale = 0.7; cam._lmFrameF = f;
+        const t = Math.pow(Math.min(64 / size, 1), 0.4) * zoom * fit, k = 1 - Math.pow(fit < 1 && t < 0.7 ? 1 / 3 : 0.9, f);
+        cam.setScale(size, fit);
+        n++;
+        if (cam.getTargetScale(size) === Math.pow(Math.min(64 / size, 1), 0.4) * zoom && cam.scale === 0.7 + (t - 0.7) * k && zc.LM.viewScale === cam.scale) same++;
+    }
+    zc.z = 1; cam._lmFrameF = 1;
+    let kept = 0;
+    for (const bad of [0, -1, NaN, Infinity, -Infinity]) { cam.scale = 0.7; cam.setScale(bad, 1); if (cam.scale === 0.7 && zc.LM.viewScale === 0.7) kept++; }
+    const episode = zc.faults.join();
+    cam.setScale(100, 1);
+    cam.scale = NaN; zc.LM.viewScale = 0.5; cam.setScale(100, 1);
+    const restarted = cam.scale === 0.5 + (Math.pow(0.64, 0.4) - 0.5) * (1 - Math.pow(0.9, 1));
+    check('#116 B3: Auto zoom exactly as before for ' + n + ' valid size / zoom / fit / frame inputs; an invalid own size keeps the scale (one fault per episode); a NaN scale restarts from the last valid one',
+        same === n && kept === 5 && episode === 'camera-size-invalid' && restarted && zc.faults.join() === 'camera-size-invalid,camera-scale-invalid', same + '/' + n + ' ' + kept + ' ' + zc.faults.join());
+}
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { a11yIndicators: true, hudRelativeMass: false, menuFpsCap: true, massLossAlert: true, massLossPct: 40, hudMoveDir: true, hudEdgeThreats: true, adaptivePerfTarget: 120, hudCellPanel: true, killFeed: true, hideEventBanner: true, showStopwatch: true })));
 app.loadSettings();
 const reSaved3 = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;

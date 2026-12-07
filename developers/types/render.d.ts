@@ -2485,6 +2485,8 @@ interface DrawRender {
     _jellyFrameId: number;
     _lmBgDirty: boolean;
     _lmCamUnit: number;
+    /* #116 B3 (render-frame.js setScale): an invalid zoom episode is on (noted once in the fault ring) */
+    _lmCamFault?: boolean;
     /* the Canvas2D cell pass: the top 5 nicks whose video skin music keeps their cells drawn off screen */
     _lmDcVid?: Set<string>;
     /* frames of 60 fps this frame took (the glide speed); 0: no time passed */
