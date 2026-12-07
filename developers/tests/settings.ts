@@ -567,6 +567,29 @@ check('zoomSmooth is no setting: refused, and a saved value is skipped on load',
     const restarted = cam.scale === 0.5 + (Math.pow(0.64, 0.4) - 0.5) * (1 - Math.pow(0.9, 1));
     check('#116 B3: Auto zoom exactly as before for ' + n + ' valid size / zoom / fit / frame inputs; an invalid own size keeps the scale (one fault per episode); a NaN scale restarts from the last valid one',
         same === n && kept === 5 && episode === 'camera-size-invalid' && restarted && zc.faults.join() === 'camera-size-invalid,camera-scale-invalid', same + '/' + n + ' ' + kept + ' ' + zc.faults.join());
+    /* #116 B4: in the developer mode a valid target or scale that changes by more than 1.5 times in a
+     * frame is one 'camera-jump' per episode with its camera; the zoom itself as with it off */
+    vm.runInContext('var dev = false, snaps = []; function lmFmDevOn() { return dev; } lmFmFault = function (kind, s, g, r, a, b, c, d, cam) { faults.push(kind); if (cam) snaps.push(cam); };', zc);
+    const jc = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmCamJumpNote') +
+        ',\ngetZoom() { return z; }, canvasWidth: 1920, canvasHeight: 1080, camX: 5, camY: 6, _lmPixi: null })', zc) as
+        { scale: number; _lmFrameF: number; _lmCamJ?: unknown; setScale(size: number, fit: number): void };
+    const zcx = zc as unknown as { dev: boolean; snaps: Record<string, number | string>[]; LM: { zoomValue?: number; playerMass?: number } };
+    const run = (dev: boolean): string => {
+        zcx.dev = dev; zc.faults.length = 0; zcx.snaps.length = 0; zc.z = 1; zcx.LM.zoomValue = 1; zcx.LM.playerMass = 2500; jc.scale = 0.7; jc._lmFrameF = 1; jc._lmCamJ = null;
+        const out: number[] = [];
+        /* a steady size, a sudden size drop (target x1.74: 500 -> 125), held, then the wheel (x2) */
+        for (const size of [500, 500, 500, 125, 125, 125]) { jc.setScale(size, 1); out.push(jc.scale); }
+        zc.z = 2; zcx.LM.zoomValue = 2; jc.setScale(125, 1); out.push(jc.scale);
+        return out.join();
+    };
+    const off = run(false), offFaults = zc.faults.length + zcx.snaps.length, offRec = jc._lmCamJ;
+    const on = run(true), s0 = zcx.snaps[0] || {}, onFaults = zc.faults.join(), onSnaps = zcx.snaps.length, w2 = (zcx.snaps[1] || {}).zoom1;
+    zcx.dev = false; jc.setScale(125, 1);
+    check('#116 B4: developer mode: a sudden valid zoom change is one camera-jump per episode with its snapshot (sizes, mass, targets, scales, wheel, canvas, fit, centre, backend, pixel ratio); none and no record when off; the zoom unchanged',
+        off === on && offFaults === 0 && offRec === null && jc._lmCamJ === null && onFaults === 'camera-jump,camera-jump' && onSnaps === 2 &&
+        s0.size0 === 500 && s0.size1 === 125 && s0.mass === 2500 && s0.target1 === Math.pow(64 / 125, 0.4) && s0.target0 === Math.pow(64 / 500, 0.4) &&
+        s0.zoom0 === 1 && s0.zoom1 === 1 && s0.fit === 1 && s0.camX === 5 && s0.w1 === 1920 && s0.backend === 'canvas2d' && s0.dpr === 1 && w2 === 2,
+        onFaults + ' ' + JSON.stringify(s0));
 }
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { a11yIndicators: true, hudRelativeMass: false, menuFpsCap: true, massLossAlert: true, massLossPct: 40, hudMoveDir: true, hudEdgeThreats: true, adaptivePerfTarget: 120, hudCellPanel: true, killFeed: true, hideEventBanner: true, showStopwatch: true })));
 app.loadSettings();

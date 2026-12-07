@@ -2109,6 +2109,77 @@ const p1Lobby = (c) => {
             askPick === '[[0,1,5],0,0,3]' && JSON.stringify(al.mbSlots) === JSON.stringify(app.mbSlots), JSON.stringify({ prom2, a2Slots: a2.mbSlots, askPick, loaded: al.mbSlots, expected: app.mbSlots }));
     }
 }
+/* 115 P20 T1-B010B: _lmMbNearest reads only the columns and rows within reach on a fresh or a
+ * kept-current index with a start table. Seeded dense worlds (about 20 cells a bucket, every 7th on
+ * a bucket edge; one next to 2^20), probes on and next to bucket edges, every reach, both search
+ * sides: the match, _lmMbAmbig and _lmMbD2 equal those of the same index with its start table off
+ * (sh 0: the whole rb square, binary search), fresh, kept-current (positions moved within the drift,
+ * buckets of the build) and kept-stale (cells moved on since: the whole square). */
+{
+    const s = MB.scene({ players: 2, v4: process.argv[2], sp: process.argv[3] });
+    const r = vm.runInContext(`(function () {
+        var LM = window.legendmod, seed = 11, out = { queries: 0, found: 0, diff: [] };
+        var rnd = function () { seed = (Math.imul(seed, 48271) % 2147483647 + 2147483647) % 2147483647; return seed / 2147483647; };
+        var cell = function (id, sp, x, y, size) { return { id: id, spectator: sp || false, x: x, y: y, targetX: x, targetY: y, size: size, targetSize: size, _lmSrvName: 'n' + (id % 40), _cellsIdx: 0 }; };
+        for (var k = 1; k < 4; k++) _lmMbFeed[k] = true;
+        LM.time = 1000;
+        function run(tag) {
+            var res = [], probes = [];
+            for (var i = 0; i < 60; i++) {
+                var c = LM.cells[(i * 37) % LM.cells.length], cx = c.targetX, cy = c.targetY, bx = 64 * Math.round(cx / 64), by = 64 * Math.round(cy / 64);
+                probes.push([cx, cy, c], [bx, cy, c], [cx, by - 1e-9, c], [bx + 1e-9, by, c], [bx - 0.5, by + 0.5, c]);
+            }
+            [0.5, 8, 40, 63.99, 64, 100, 200].forEach(function (reach) {
+                probes.forEach(function (p, j) {
+                    /* another connection's copy of the cell it was made at (its size and name) */
+                    var q = cell(1e6 + j, ((p[2].spectator || 0) + 1 + j % 3) % 4, p[0], p[1], p[2].size), notMine = q.spectator || 0;
+                    q._lmSrvName = p[2]._lmSrvName;
+                    _lmMbQ[0] = p[0]; _lmMbQ[1] = p[1]; _lmMbQ[2] = reach;
+                    var a = _lmMbNearest(_lmMbAll, q, -1, notMine, true, false), b = _lmMbNearest(_lmMbAll, q, (notMine + 1) % 4, -1, true, true);
+                    res.push((a ? a.id : 0) + ':' + _lmMbAmbig + ':' + _lmMbD2[1] + '/' + (b ? b.id : 0));
+                    if (a) out.found++;
+                });
+            });
+            return res;
+        }
+        function parity(tag) {
+            var narrow = run(tag), sh = _lmMbAll.sh;
+            _lmMbAll.sh = 0;
+            var whole = run(tag);
+            _lmMbAll.sh = sh;
+            out.queries += narrow.length;
+            for (var i = 0; i < narrow.length; i++) if (narrow[i] !== whole[i]) { out.diff.push(tag + ' ' + i + ' ' + narrow[i] + ' != ' + whole[i]); break; }
+            if (!sh) out.diff.push(tag + ': no start table');
+        }
+        [[-300, 200], [1048576 - 700, -1048576 + 60]].forEach(function (o, w) {
+            LM.cells = [];
+            for (var i = 0; i < 2000; i++) {
+                var x = o[0] + rnd() * 640, y = o[1] + rnd() * 640;
+                if (i % 7 === 0) x = o[0] + 64 * Math.floor(rnd() * 10);
+                LM.cells.push(cell(i + 1, i % 4, x, y, 30 + (i % 21)));
+            }
+            LM.cells.forEach(function (c, i) { c._cellsIdx = i; });
+            _lmMbBuildGrid();
+            parity('fresh ' + w);
+            /* kept: the stored buckets, the positions now up to the drift from them */
+            var D = 37.5, idx = _lmMbAll;
+            for (var a = 0; a < idx.n; a++) {
+                var c = idx.cells[a], dx = (rnd() * 2 - 1) * D * 0.99, dy = (rnd() * 2 - 1) * D * 0.99;
+                c.targetX = c.x = idx.px[a] + dx; c.targetY = c.y = idx.py[a] + dy;
+                idx.px[a] = c.targetX; idx.py[a] = c.targetY;
+            }
+            _lmMbStale = true; _lmMbDrift[0] = D; _lmMbGridRev = _lmMbPktRev;
+            parity('kept-current ' + w);
+            /* kept-stale: a packet after the check moved the cells on (not the index's positions) */
+            for (a = 0; a < idx.n; a++) { idx.cells[a].targetX += (rnd() * 2 - 1) * 60; idx.cells[a].targetY += (rnd() * 2 - 1) * 60; }
+            _lmMbGridRev = _lmMbPktRev - 1;
+            parity('kept-stale ' + w);
+            _lmMbStale = false; _lmMbDrift[0] = 0;
+        });
+        return out;
+    })()`, s.ctx);
+    check('115 P20 T1-B010B: _lmMbNearest within reach = the whole square (' + r.queries + ' queries, ' + r.found + ' matches; fresh, kept-current, kept-stale, near 2^20)' + (r.diff.length ? ' ' + r.diff.join(' | ') : ''), !r.diff.length && r.queries === 6 * 2100 && r.found > 1000);
+}
 {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);

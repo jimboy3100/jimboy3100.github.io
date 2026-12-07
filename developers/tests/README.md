@@ -466,6 +466,7 @@ node developers/bench/mbframe.js                    # single, 2P, 6P, single+FM,
 node developers/bench/mbframe.js --skip-hidden      # most a frame saves by not moving hidden copies
 node developers/bench/mbframe.js --check            # exit 1 over a budget of perf-budgets.json
 node developers/bench/mbframe.js --phases           # the hide step's parts (6P, 6P+FM)
+node developers/bench/mbframe.js --verdicts new.json --against old.json  # hide step verdicts identical
 ```
 
 Release admission (`--strict-budget`, on an idle machine; the flag is the parent's, never passed to a child):
@@ -480,6 +481,12 @@ node developers/bench/mbframe.js --food --check --strict-budget --runs 3
 builds) with markers that exist only in the bench's loaded copy of the code, never in the shipped code;
 its anchor lines (`HIDE_ANCHORS` in mbframe.ts) must stay unique inside lmMbFrameHide, or it throws.
 
+`--verdicts FILE` is the parity gate of a change to the hide step (no timing, so any machine): it hashes
+what lmMbFrameHide decided after every frame of every scene (each cell's hidden, duplicate, twin, own
+proxy, colour and canonical id; the proxy and removed lists), and the `--runs` children of a scene must
+agree. `--against old.json` exits 1 at the first frame that differs from an earlier file, such as one
+written with `--src old.js --spect old-spect.js` from the commit before the change (see the bench README).
+
 Plain Node, the real code in one function scope: every connection sends a world
 update every 40 ms, and each frame runs every cell's moveCell, sortCells and lmMbFrameHide (the start
 of drawRender's frame), each timed alone (p50 / p95 ms), with the observations (all, drawn, hidden,
@@ -488,7 +495,7 @@ on the camera). Compare runs of one machine only.
 `--check` (both benches) divides each timing by `calibrationMs`, the bench-scene `calibrate()` loop
 measured in the same process before the scenes, and compares it with the generous limits of
 `developers/bench/perf-budgets.json` (`perf-budget.ts`): mbframe the frame ms p50 / p95 per scene
-(`--food`: the food list's), netbench (`--check [--runs N]`) the message ms p50 / p95 per role and the
+and the hide step's alone (`hideP50` / `hideP95`, limited for 6P and 6P+FM) (`--food`: the food list's), netbench (`--check [--runs N]`) the message ms p50 / p95 per role and the
 update round's p95 per scenario, the ms per simulated second (`msPerSec`) and the Full Map tiles' apply
 step a message (`tileApplyMean`: `Spect.updateCells`, the median over the runs of `clientProfiler.net`'s
 apply mean of the role tile; PERF-06b's gate: at most 0.75 of the 0.35 ms measured before it, and

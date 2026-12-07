@@ -18,10 +18,12 @@
  *   node developers/bench/mbframe.js [--frames N (600)] [--warm N (240)] [--runs N (3)]
  *        [--scenes a,b] [--src FILE (ogario.v4.js)] [--spect FILE] [--json FILE] [--skip-hidden]
  *        [--check [--strict-budget] [--budget-file FILE (perf-budgets.json)]] [--inject-ms N] [--phases]
+ *        [--verdicts FILE [--against FILE]]
  *   --check        compare each scene's frame ms (moveCell + sortCells + lmMbFrameHide of one frame,
  *                  p50 and p95; --food: lmFoodDrawList steady p50 / p95, all p99) divided by calibrationMs
  *                  with developers/bench/perf-budgets.json (perf-budget.ts); exit 1 over a limit. The
- *                  numbers are the median of the runs' own p50 / p95 (not pooled percentiles)
+ *                  numbers are the median of the runs' own p50 / p95 (not pooled percentiles); also
+ *                  the hide step's p50 / p95 alone (hideP50 / hideP95, checked where a limit is set)
  *   --strict-budget  with --check only, not with --skip-hidden (parent only): the raw ratio against the
  *                  limit, every requested scene once with all its limited metrics, and every run's
  *                  evidence (--runs results, each with a complete GC record and finite quantiles); a
@@ -36,6 +38,15 @@
  *                  the bench's copy of the code; default scenes 6P,6P+FM; not with --check, --food or
  *                  --inject-ms. Each scene: --runs plain children and --runs timed ones, by turns; the
  *                  sum of the phase means against the plain hide mean (reported, not a gate)
+ *   --verdicts FILE  the parity gate of the hide step (no timing): after every frame (warm-up included)
+ *                  an FNV-1a hash of what the hide step decided, per cell in LM.cells order (id, spectator,
+ *                  invisible, _lmMbPosDup, _lmOwnProxy, the twin's id, the proxy owner's id, color,
+ *                  _lmCanonId) and of LM._lmMbProxyCells and LM.removedCells (ids, invisible). Seeded
+ *                  scenes and a simulated clock: --runs children per scene must agree, else exit 1. Writes
+ *                  { frames, warm, scenes: { name: [hash per frame] } }. Not with --check, --phases, --food,
+ *                  --inject-ms or --skip-hidden. Another version of the engine: --src / --spect
+ *   --against FILE with --verdicts: compare with an earlier --verdicts file (same --frames / --warm); exit 1
+ *                  at a scene missing there or the first frame that differs
  *   --food         GP-09 food transitions: 6000 pellets, each connection's copies in its view (main:
  *                  LM.food; others: lmObsTrack + lmFoodAdd), the main socket eats 2 per update (its
  *                  eat record: lmFoodRemove(c, true)), and the tiles stall and recover by turns (every
@@ -77,10 +88,18 @@ interface MbCell {
     updateTime: number;
     spectator: number;
     _lmRawId: number;
+    _lmGen?: number;
     _lmFoodX?: number;
     _lmVX?: number;
     _lmVY?: number;
     _lmSrvName?: string;
+    /* --verdicts: the cell's id and colour and the hide step's verdicts */
+    id?: number;
+    color?: string;
+    _lmMbPosDup?: boolean;
+    _lmMbTwin?: MbCell | null;
+    _lmOwnProxy?: MbCell | null;
+    _lmCanonId?: number | string;
     isPlayerCell?: boolean;
     isPlayerCellMulti?: boolean;
     _cellsIdx?: number;
@@ -113,6 +132,7 @@ interface BenchSpect {
     _lmCoverageOk(): boolean;
     transformReady(): boolean;
     _lmStallAt: number;
+    connectionGeneration: number;
     _lmWorldStamp(this: BenchSpect): number;
     _lmServerViewDisplay(out: number[]): number[];
 }
@@ -143,6 +163,7 @@ interface MbWorldWindow {
         srvViewMinY?: number;
         srvViewMaxX?: number;
         srvViewMaxY?: number;
+        _lmMbProxyCells?: MbCell[];
         sortCells(): void;
     };
     legendmod1: new (id: number, x: number, y: number, r: number, color: string, isFood: boolean, isVirus: boolean, f1: boolean, f2: boolean, f3: boolean) => MbCell;
@@ -170,6 +191,9 @@ interface ParsedArgs {
     budgetFile: string;
     injectMs: number;
     phases: boolean;
+    /* --verdicts FILE (a child: collect them), --against FILE */
+    verdicts: string;
+    against: string;
     /* --strict-budget (parent only) */
     strictBudget: boolean;
 }
@@ -202,6 +226,8 @@ interface BodyChildResult {
     hideMean: number;
     /* --phases: p50, p95, mean ms of each part of lmMbFrameHide (HIDE_PHASES, then grid) */
     phases?: Record<string, [number, number, number]>;
+    /* --verdicts: one 8-digit hex hash per frame, joined */
+    verdicts?: string;
     gc?: perfBudget.GcStats;
 }
 interface Pellet {
@@ -229,7 +255,7 @@ const SCENES: Record<string, SceneConfig> = {
     'FM spect': { units: 0, fm: 15, spectating: true }
 };
 function parseArgs(argv: string[]): ParsedArgs {
-    const o: ParsedArgs = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0, phases: false, strictBudget: false };
+    const o: ParsedArgs = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0, phases: false, verdicts: '', against: '', strictBudget: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--frames') { o.frames = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; }
@@ -240,12 +266,16 @@ function parseArgs(argv: string[]): ParsedArgs {
         else if (a === '--check') o.check = true; else if (a === '--budget-file') { o.budgetFile = v; i++; }
         else if (a === '--inject-ms') { o.injectMs = +v; i++; if (!(o.injectMs >= 0)) throw new Error('--inject-ms needs a number of ms'); }
         else if (a === '--phases') o.phases = true;
+        else if (a === '--verdicts') { o.verdicts = v; i++; } else if (a === '--against') { o.against = v; i++; }
         else if (a === '--strict-budget') o.strictBudget = true;
         else throw new Error('unknown argument ' + a);
     }
     if (o.strictBudget && !o.check) throw new Error('--strict-budget needs --check');
     if (o.strictBudget && o.skipHidden) throw new Error('--strict-budget times the shipped frame: not with --skip-hidden');
     if (o.phases && (o.check || o.food || o.injectMs)) throw new Error('--phases is a measurement: not with --check, --food or --inject-ms');
+    if (o.verdicts === undefined || o.against === undefined) throw new Error('--verdicts and --against need a file');
+    if (o.against && !o.verdicts) throw new Error('--against needs --verdicts');
+    if (o.verdicts && (o.check || o.phases || o.food || o.injectMs || o.skipHidden)) throw new Error('--verdicts is the parity gate: not with --check, --phases, --food, --inject-ms or --skip-hidden');
     if (!o.scenes) o.scenes = o.food ? 'single+FM,6P+FM,FM spect' : o.phases ? '6P,6P+FM' : Object.keys(SCENES).join(',');
     return o;
 }
@@ -274,6 +304,20 @@ function between(src: string, a: string, b: string, inclB?: boolean): string | n
     if (i < 0) return null;
     const j = src.indexOf(b, i + a.length);
     return j < 0 ? null : src.slice(i, inclB ? j + b.length : j);
+}
+/* --verdicts: the FNV-1a (32 bit) hash of the hide step's verdicts after one frame (see the header) */
+function verdictHash(LM: MbWorldWindow['legendmod']): string {
+    let h = 0x811c9dc5;
+    const n = (v: number): void => { h = Math.imul(h ^ (v & 0xffff), 16777619); h = Math.imul(h ^ ((v >>> 16) & 0xffff), 16777619); };
+    const s = (v: number | string | undefined): void => { const t = v === undefined ? '' : typeof v + v; n(t.length); for (let i = 0; i < t.length; i++) n(t.charCodeAt(i)); };
+    n(LM.cells.length);
+    for (const c of LM.cells) {
+        if (!c) { n(-1); continue; }
+        n(c.id ?? -1); n(c.spectator); n((c.invisible ? 1 : 0) | (c._lmMbPosDup ? 2 : 0) | (c._lmOwnProxy ? 4 : 0));
+        n(c._lmMbTwin ? c._lmMbTwin.id ?? -1 : 0); n(c._lmOwnProxy ? c._lmOwnProxy.id ?? -1 : 0); s(c.color); s(c._lmCanonId);
+    }
+    for (const list of [LM._lmMbProxyCells || [], LM.removedCells]) { n(list.length); for (const c of list) { n(c ? c.id ?? -1 : -2); n(c && c.invisible ? 1 : 0); } }
+    return (h >>> 0).toString(16).padStart(8, '0');
 }
 const PRELUDE = [
     'var window = __W, Date = __Date, performance = __perf, console = __console;',
@@ -434,7 +478,7 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
     for (let k = 1; k < nConn; k++) {
         const v = views[k], player = k <= sc.units;
         W.spects.push({ number: k, player, active: player ? true : undefined, time: clock.t, isSocketOpen: () => true, _lmFeedOk: () => true, _lmCoverageOk: () => true,
-            transformReady: () => true, _lmStallAt: 0, _lmWorldStamp(this: BenchSpect) { return this._lmStallAt || clock.t - 8; },
+            transformReady: () => true, _lmStallAt: 0, connectionGeneration: 1, _lmWorldStamp(this: BenchSpect) { return this._lmStallAt || clock.t - 8; },
             _lmServerViewDisplay(out: number[]) { out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3]; return out; } });
     }
     Object.assign(LM, { srvViewMinX: views[0][0], srvViewMinY: views[0][1], srvViewMaxX: views[0][2], srvViewMaxY: views[0][3] });
@@ -457,6 +501,9 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
             c.targetX = c.startX = P.x; c.targetY = c.startY = P.y; c.targetSize = c.startSize = c.size = e.r;
             c.updateTime = clock.t; c.spectator = k; c._lmSrvName = e.virus ? '' : 'E' + (e.own >= 0 ? 'own' + e.own : ents.indexOf(e) % 300);
             c.isPlayerCell = e.own === 0 && k === 0; c.isPlayerCellMulti = e.own > 0 && e.own === k;
+            /* its socket's generation, as spect.js stamps it: a Full Map tile's copy without one feeds
+             * nothing (#116 A5, _lmMbFeeds), so the tiles' copies were all hidden, never matched */
+            if (k) c._lmGen = 1;
             c._cellsIdx = LM.cells.length;
             LM.cells.push(c);
             e.copies.push(c);
@@ -482,7 +529,7 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
     }
     const frameMs = 1000 / 60, total = o.warm + o.frames;
     const tMove: number[] = [], tSort: number[] = [], tHide: number[] = [], tTotal: number[] = [], st = { n: 0, vis: 0, hid: 0, cam: 0, camVis: 0 };
-    const tPh: number[][] = HIDE_PHASES.map(() => []), tGrid: number[] = [];
+    const tPh: number[][] = HIDE_PHASES.map(() => []), tGrid: number[] = [], verdicts: string[] = [];
     const nextPkt = new Array<number>(nConn).fill(0).map((_, k) => clock.t + (k * 7) % 40);
     for (let f = 0; f < total; f++) {
         const t1 = T0 + Math.round((f + 1) * frameMs);
@@ -519,6 +566,7 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
             }
             st.n += cells.length; st.vis += vis; st.hid += cells.length - vis; st.cam += cam; st.camVis += camVis;
         }
+        if (o.verdicts) verdicts.push(verdictHash(LM));
     }
     if (gcRec) gcRec.stop();
     const q = (a: readonly number[], p: number): number => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
@@ -533,6 +581,7 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
         phases.grid = [q(tGrid, 0.5), q(tGrid, 0.95), mean(tGrid)];
         res.phases = phases;
     }
+    if (o.verdicts) res.verdicts = verdicts.join('');
     return res;
 }
 /* --phases: one row per part of lmMbFrameHide (the medians over the timed runs of p50 / p95 / mean) and
@@ -551,6 +600,39 @@ function phaseSummary(prs: BodyChildResult[], rs: BodyChildResult[], plainHideMe
         ' (within 10%: ' + (Math.abs(phaseRatio - 1) <= 0.1 ? 'yes' : 'no') + ')');
     return { json: { phases, phaseSumMean, plainHideMean, phaseRatio }, lines };
 }
+/* --verdicts [--against]: every scene's per-frame hashes, the runs compared with each other, then with
+ * the earlier file (the first frame that differs) */
+function verdictsMain(o: ParsedArgs, names: string[]): void {
+    const scenes: Record<string, string[]> = {}, fails: string[] = [];
+    for (const name of names) {
+        const args = [__filename, '--child', name, '--frames', String(o.frames), '--warm', String(o.warm), '--verdicts', o.verdicts];
+        if (o.src) args.push('--src', o.src);
+        if (o.spect) args.push('--spect', o.spect);
+        const runs: string[] = [];
+        for (let r = 0; r < o.runs; r++) runs.push((JSON.parse(cp.execFileSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 24 })) as BodyChildResult).verdicts || '');
+        const hashes = runs[0].match(/.{8}/g) || [];
+        if (hashes.length !== o.warm + o.frames) fails.push(name + ': ' + hashes.length + ' hashes, want ' + (o.warm + o.frames));
+        runs.forEach((v, r) => { if (v !== runs[0]) fails.push(name + ': run ' + (r + 1) + ' differs from run 1 (not deterministic)'); });
+        scenes[name] = hashes;
+        console.log(name.padEnd(10) + ' ' + hashes.length + ' frames x ' + o.runs + ' runs, last ' + hashes[hashes.length - 1]);
+    }
+    if (o.against) {
+        const base = JSON.parse(fs.readFileSync(o.against, 'utf8')) as { frames: number; warm: number; scenes: Record<string, string[]> };
+        if (base.frames !== o.frames || base.warm !== o.warm) fails.push('--against: ' + base.warm + '+' + base.frames + ' frames there, ' + o.warm + '+' + o.frames + ' here');
+        for (const name of names) {
+            const a = base.scenes[name], b = scenes[name];
+            if (!a) { fails.push(name + ': not in ' + o.against); continue; }
+            let f = 0;
+            while (f < a.length && f < b.length && a[f] === b[f]) f++;
+            console.log(name.padEnd(10) + ' against: ' + (f === a.length && f === b.length ? 'identical' : 'DIFFERS from frame ' + f));
+            if (f !== a.length || f !== b.length) fails.push(name + ': verdicts differ from frame ' + f + ' (warm-up ' + o.warm + ')');
+        }
+    }
+    fs.writeFileSync(o.verdicts, JSON.stringify({ bench: 'mbframe --verdicts', node: process.version, frames: o.frames, warm: o.warm, runs: o.runs, src: o.src, spect: o.spect, scenes }));
+    for (const e of fails) console.log('FAIL verdicts: ' + e);
+    console.log('mbframe --verdicts: ' + names.length + ' scenes' + (o.against ? ' against ' + o.against : '') + ': ' + (fails.length ? 'FAIL' : 'ok'));
+    if (fails.length) process.exitCode = 1;
+}
 function main(): void {
     const o = parseArgs(process.argv.slice(2));
     if (o.child) {
@@ -560,6 +642,7 @@ function main(): void {
     }
     const names = o.scenes.split(',').filter(Boolean), results: unknown[] = [], budgetRows: perfBudget.BudgetRow[] = [], gcAll = perfBudget.emptyGc();
     for (const name of names) if (!SCENES[name]) throw new Error('unknown scene ' + name);
+    if (o.verdicts) { verdictsMain(o, names); return; }
     /* the machine's speed, before the scenes (each runs in its own process) */
     const calibrationMs = perfBudget.calibrate();
     console.log('mbframe' + (o.food ? ' --food' : '') + ': ' + o.runs + ' runs x ' + o.frames + ' frames, median of per-run p50/p95, calibrationMs ' + calibrationMs + (o.injectMs ? ', inject ' + o.injectMs + ' ms a frame' : '') +
@@ -615,7 +698,7 @@ function main(): void {
             total: [med((r) => r.total, 0), med((r) => r.total, 1)], hideMean: median(rs.map((r) => r.hideMean)), gc };
         const ps = o.phases ? phaseSummary(prs, rs, row.hideMean, median) : null;
         results.push(ps ? Object.assign(row, ps.json) : row);
-        budgetRows.push({ name, metrics: { frameP50: row.total[0], frameP95: row.total[1], gcMsPerFrame: gc.ms / o.frames } });
+        budgetRows.push({ name, metrics: { frameP50: row.total[0], frameP95: row.total[1], hideP50: row.hide[0], hideP95: row.hide[1], gcMsPerFrame: gc.ms / o.frames } });
         const f = (v: number): string => v.toFixed(3);
         console.log(name.padEnd(10) + ' conn ' + String(row.conn).padStart(2) + '  n ' + String(row.n).padStart(5) + '  vis ' + String(row.vis).padStart(5) +
             '  hid ' + String(row.hid).padStart(5) + '  cam ' + String(row.cam).padStart(4) + ' (vis ' + row.camVis + ')  n/vis ' + (row.n / Math.max(1, row.vis)).toFixed(2) +

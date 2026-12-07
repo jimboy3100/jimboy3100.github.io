@@ -214,6 +214,9 @@ class Spect {
         }
         q.push(this, this.socket, this.connectionGeneration, message, performance.now());
         Q.n++;
+        Q.bytes += Spect._lmTQSize(message);
+        if (Q.bytes > Q.peakBytes)
+            Q.peakBytes = Q.bytes;
         /* the memory backstop: a queue this long (the page did not run its slices) renews the tile
          * with the most queued messages (_lmTQShed), never handles the whole queue at once (that
          * held the page for as long as the queue was) */
@@ -260,6 +263,7 @@ class Spect {
                 sp = /** @type {Spect} slot 0: the unit */ (q[i]);
                 q[i] = q[i + 1] = q[i + 3] = null;
                 Q.head = i + 5;
+                Q.bytes -= Spect._lmTQSize(m);
                 if (w > Q.lagMax)
                     Q.lagMax = w;
                 /* #116 A2: not a message of a socket quarantined since it was queued (a lost world
@@ -288,9 +292,11 @@ class Spect {
             /* the slice's report comes last: its ms holds the shed, a handler that threw, the compaction
              * and the repost (one clock read, only with the timing on) */
             try {
+                /* drained: bytes 0 again (records a test pushed past _lmTQPut never counted) */
                 if (Q.head >= q.length) {
                     q.length = 0;
                     Q.head = 0;
+                    Q.bytes = 0;
                 }
                 else {
                     if (Q.head >= 4096) {
@@ -328,6 +334,7 @@ class Spect {
             sp = /** @type {Spect} slot 0: the unit */ (q[i]);
             if (sp.socket !== q[i + 1] || sp.connectionGeneration !== q[i + 2] || (sp.socket && sp._lmTQShut === sp.socket)) {
                 Q.dropped++;
+                Q.bytes -= Spect._lmTQSize(q[i + 3]);
                 continue;
             }
             sp._lmTQN = 0;
@@ -357,6 +364,7 @@ class Spect {
         for (i = Q.head; i < q.length; i += 5) {
             if (q[i] === best && q[i + 1] === sock && q[i + 2] === gen) {
                 n++;
+                Q.bytes -= Spect._lmTQSize(q[i + 3]);
                 continue;
             }
             if (k !== i) {
@@ -384,6 +392,15 @@ class Spect {
         }
         catch (e) { }
         return true;
+    }
+    /** @param {LmTileQSlot} m slot 3 of a record @returns {number} */
+    /* the bytes of a queued message (its data.byteLength: tile sockets take arraybuffer; else 0), for
+     * Spect._lmTQ.bytes / peakBytes (T1-B005B) */
+    static _lmTQSize(m) {
+        if (!m || typeof m !== 'object' || !('data' in m))
+            return 0;
+        var d = m.data;
+        return typeof d === 'object' && d !== null && 'byteLength' in d && typeof d.byteLength === 'number' ? d.byteLength : 0;
     }
     /* socket (_lmDecodeError .. _lmDropOtherGenerations): spect/unit-socket.js (ARCH-A12) */
     /** @returns {this is { socket: WebSocket }} */
@@ -1868,6 +1885,8 @@ class Spect {
         const hasLookName = typeof lmMbLookName === 'function', hasRawName = typeof lmMbRawName === 'function';
         const hasNickOwns = typeof lmMbNickOwns === 'function', hasLookPut = typeof lmMbLookPut === 'function';
         const ownAny = !this._lmOwnIds || this._lmOwnIds.size > 0;
+        /* the teammates' colours by nick for this packet (undefined: not made yet, null: none) */
+        let mateCols;
         for (length = 0; length < eatEventsLength; length++) {
             const eaterRaw = view.readUInt32LE(offset), victimRaw = view.readUInt32LE(offset + 4);
             const eaterKey = this.newID(eaterRaw);
@@ -2038,14 +2057,27 @@ class Spect {
                     }
                 }
                 else if (nickColours) {
-                    const mates = application.teamPlayers;
                     /* two teammates of one nick (a multiboxer's profiles): the lower colour
-                     * string, as on the main connection (_teamColorMap) */
-                    for (let t = 0; mates && t < mates.length; t++) {
-                        if (mates[t] && mates[t].nick === colName && mates[t].color && mates[t]._lmColorSent && (!teamColour || /** @type {string} tested above */ (mates[t].color) < /** @type {string} a teammate's (teamColour) */ (color))) {
-                            color = mates[t].color;
-                            ownOrTeamColor = teamColour = true;
+                     * string, as on the main connection (_teamColorMap). #115 G11: the colours by
+                     * nick are made once per packet, at its first record that needs them (the
+                     * whole list was scanned for every named record); the local profile's nick
+                     * stays in, as it did here (the main connection's table leaves it out) */
+                    if (mateCols === undefined) {
+                        const mates = application.teamPlayers;
+                        mateCols = null;
+                        for (let t = 0; mates && t < mates.length; t++) {
+                            const m = mates[t];
+                            if (m && m.nick && m.color && m._lmColorSent) {
+                                const was = (mateCols || (mateCols = new Map())).get(m.nick);
+                                if (was === undefined || m.color < was)
+                                    mateCols.set(m.nick, m.color);
+                            }
                         }
+                    }
+                    const mateColour = mateCols ? mateCols.get(colName) : undefined;
+                    if (mateColour !== undefined) {
+                        color = mateColour;
+                        ownOrTeamColor = teamColour = true;
                     }
                 }
                 if (nickColours)
@@ -2609,14 +2641,15 @@ Spect._lmGridEpoch = 0;
  * _lmTQ: the queue (5 entries per message: unit, socket, generation, event, performance.now() when
  * queued), the MessageChannel and, for the debug console, n queued, slices, late (handled past the
  * slice time), dropped (their socket gone), shed (not handled: their tile renewed), renewed (tiles),
- * shedAt (performance.now() of the last renewal), lagMax (ms). */
+ * shedAt (performance.now() of the last renewal), lagMax (ms), bytes / peakBytes (the queued
+ * events' data.byteLength now and at most since the page loaded: _lmTQSize). */
 Spect.LM_TILE_Q_MS = 2;
 Spect.LM_TILE_Q_LAG_MS = 80;
 Spect.LM_TILE_Q_HARD_MS = 8;
 Spect.LM_TILE_Q_SHED_MS = 1000;
 Spect.LM_TILE_Q_MAX = 1500;
 /** @type {LmTileQueue} */
-Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, late: 0, dropped: 0, shed: 0, renewed: 0, shedAt: 0, lagMax: 0 };
+Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, late: 0, dropped: 0, shed: 0, renewed: 0, shedAt: 0, lagMax: 0, bytes: 0, peakBytes: 0 };
 /* A spectator's (Full Map tile, in-game spectator) _lmTileState transitions, rows [from, why, to] as
  * ws-client _lmConnTable ('*': any state, 'none' the unset one; '~': any of connecting / stalled /
  * calibrating / moving / live). A step from a state to itself is always legal. The one writer is

@@ -36,9 +36,26 @@ function _lmMbFeeds(c: LmCell): boolean {
 /* #116 B1: the Full Map fault ring, a bounded developer diagnostic (lmFmFaultSnapshot() in the
  * console): the last LM_FM_FAULT_CAP faults of the world deltas, the eat hold and the camera, with
  * numbers only (no packet bytes, names, skins or accounts). Written only where a fault happens:
- * nothing on a healthy packet or frame. Reset only by lmFmFaultReset (console, a session change). */
+ * nothing on a healthy packet or frame. Reset only by lmFmFaultReset (console, a session change).
+ * #116 D2: 'look-account-conflict' (a look's colour change reached a piece of another account,
+ * _lmMbLookSpread) and 'look-key-change' (a piece left the look of its account for another look of
+ * the same parts: FM-C01's separation undone, lmMbApplyLook / _lmMbLookSet); D3 (developer mode
+ * only): 'look-converged' (lmMbShareLook gave one look's colour to another); B4 (developer mode
+ * only): 'camera-jump' (a valid zoom target or scale changed by more than 1.5 times in one
+ * frame, render-frame.js setScale), with its camera snapshot (cam). */
 type LmFmFaultKind = 'delta-gap' | 'delta-apply-fault' | 'eat-hold-release' | 'index-mismatch' |
-    'camera-size-invalid' | 'camera-scale-invalid' | 'removed-membership';
+    'camera-size-invalid' | 'camera-scale-invalid' | 'removed-membership' |
+    'look-account-conflict' | 'look-key-change' | 'look-converged' | 'camera-jump';
+/* #116 B4: the camera of a 'camera-jump' (0: the frame before, 1: this frame): the followed
+ * player's size (its owned radius sum) and mass (its squared target radius sum / 100), the zoom
+ * target (fit included) and scale, LM.zoomValue (the wheel) and the canvas size (a resize: getZoom),
+ * the multibox fit, the camera centre, the renderer's backend and the device pixel ratio */
+interface LmFmCamSnap {
+    size0: number; size1: number; mass: number;
+    target0: number; target1: number; scale0: number; scale1: number;
+    zoom0: number; zoom1: number; w0: number; h0: number; w1: number; h1: number;
+    fit: number; camX: number; camY: number; backend: string; dpr: number;
+}
 interface LmFmFault {
     kind: LmFmFaultKind;
     at: number;
@@ -49,24 +66,37 @@ interface LmFmFault {
     b: number;
     c: number;
     d: number;
+    cam?: LmFmCamSnap;
 }
 var LM_FM_FAULT_CAP = 128;
 /** @type {(LmFmFault | undefined)[]} */
 var _lmFmFaultRing: (LmFmFault | undefined)[] = new Array(LM_FM_FAULT_CAP);
 var _lmFmFaultSeq = 0;
 /** @param {LmFmFaultKind} kind @param {number} source @param {number} generation @param {number} raw
- * @param {number} [a] @param {number} [b] @param {number} [c] @param {number} [d] */
-function lmFmFault(kind: LmFmFaultKind, source: number, generation: number, raw: number, a: number = 0, b: number = 0, c: number = 0, d: number = 0): void {
-    _lmFmFaultRing[_lmFmFaultSeq++ % LM_FM_FAULT_CAP] = { kind: kind, at: Date.now(), source: source, generation: generation, raw: raw, a: a, b: b, c: c, d: d };
+ * @param {number} [a] @param {number} [b] @param {number} [c] @param {number} [d] @param {LmFmCamSnap} [cam] */
+function lmFmFault(kind: LmFmFaultKind, source: number, generation: number, raw: number, a: number = 0, b: number = 0, c: number = 0, d: number = 0, cam?: LmFmCamSnap): void {
+    var f: LmFmFault = { kind: kind, at: Date.now(), source: source, generation: generation, raw: raw, a: a, b: b, c: c, d: d };
+    if (cam) f.cam = cam;
+    _lmFmFaultRing[_lmFmFaultSeq++ % LM_FM_FAULT_CAP] = f;
 }
 /** @returns {LmFmFault[]} the faults kept, oldest first (copies) */
 function lmFmFaultSnapshot(): LmFmFault[] {
     var out: LmFmFault[] = [];
     for (var i = Math.max(0, _lmFmFaultSeq - LM_FM_FAULT_CAP); i < _lmFmFaultSeq; i++) {
         var e = _lmFmFaultRing[i % LM_FM_FAULT_CAP];
-        if (e) out.push({ kind: e.kind, at: e.at, source: e.source, generation: e.generation, raw: e.raw, a: e.a, b: e.b, c: e.c, d: e.d });
+        if (!e) continue;
+        var o: LmFmFault = { kind: e.kind, at: e.at, source: e.source, generation: e.generation, raw: e.raw, a: e.a, b: e.b, c: e.c, d: e.d };
+        if (e.cam) o.cam = Object.assign({}, e.cam);
+        out.push(o);
     }
     return out;
+}
+/** the developer mode (clientProfiler.isEnabled: its HUD), where the faults that are no defect by
+ * themselves are noted too (B4 'camera-jump', D3 'look-converged')
+ * @returns {boolean} */
+function lmFmDevOn(): boolean {
+    var p = typeof window !== 'undefined' ? window.clientProfiler : undefined;
+    return !!p && typeof p.isEnabled === 'function' && p.isEnabled();
 }
 function lmFmFaultReset(): void {
     _lmFmFaultSeq = 0;
@@ -653,15 +683,18 @@ function _lmMbTwinTest(cell: LmCell, other: LmCell | null | undefined, anyOrder:
 function lmMbShareLook(hidden: LmCell, drawn: LmCell): void {
     if (hidden.removed || drawn.removed || hidden.isVirus || drawn.isVirus || !hidden.color || !drawn.color) return;
     /* ejected mass keeps its server colour */
-    if (hidden.isEjected || drawn.isEjected || !_lmMbSameCell(hidden, drawn)) return;
-    var t = _lmMbBuildT || 1;
-    if (!hidden._lmMbLookT) hidden._lmMbLookT = t;
-    if (!drawn._lmMbLookT) drawn._lmMbLookT = t;
+    if (hidden.isEjected || drawn.isEjected) return;
     var drawnOwn = typeof drawn.spectator === 'number' && drawn.spectator > 0 ? !!drawn.isPlayerCellMulti : !!drawn.isPlayerCell;
     /* Party: skins are found by nick and the main connection's colour (customSkinsMap[nick +
      * colour]), so the main copy keeps its colour there */
     var LMp = typeof window !== 'undefined' ? window.legendmod : null;
     var mainKeeps = !(typeof drawn.spectator === 'number' && drawn.spectator > 0) && !!LMp && LMp.gameMode === ':party';
+    /* (#115 PERF-04b C-share: a pair the step leaves as it is either way is passed without the proof) */
+    if (!drawnOwn && !mainKeeps && _lmMbShareKept(hidden, drawn, LMp)) return;
+    if (!_lmMbSameCell(hidden, drawn)) return;
+    var t = _lmMbBuildT || 1;
+    if (!hidden._lmMbLookT) hidden._lmMbLookT = t;
+    if (!drawn._lmMbLookT) drawn._lmMbLookT = t;
     /* the own cell's profile colour and the Party main colour are set, not compared (a profile
      * colour changed on purpose replaces the older one). The time is stored only when it
      * changes: a time stored again each frame was a new heap number each time. */
@@ -680,7 +713,11 @@ function lmMbShareLook(hidden: LmCell, drawn: LmCell): void {
     /* each copy with its player's look on its connection; of the two the first in the one order
      * of looks (_lmMbLookFirst) is given to the other connection's look, so both copies and the
      * player's pieces on both connections end on it (a team look on one connection and a plain
-     * one on the other were each set and reset in the same call, and never met) */
+     * one on the other were each set and reset in the same call, and never met).
+     * #116 D3: these two stores come before _lmMbShareClear, so a share it refuses is no pair
+     * left untouched: each copy has stored its own player's look on its own connection (what its
+     * own records keep: it may take that look's older colour); nothing of the other copy's
+     * connection goes over (malformed.js section 9). */
     var eh = _lmMbLookSet(hidden, false), ed = _lmMbLookSet(drawn, false);
     if (!eh || !ed) {
         /* no server colour to keep it under: the older colour, for the copies only */
@@ -701,14 +738,58 @@ function lmMbShareLook(hidden: LmCell, drawn: LmCell): void {
      * the copies keep theirs, as when the evidence does not tell) */
     if (eh.a && ed.a && eh.a !== ed.a && !eh.f && !ed.f && LMp && LMp.integrity && LMp.serverType === 'agario') return;
     if (!_lmMbShareClear(hidden, drawn)) return;
-    var w = _lmMbLookFirst(eh, ed) ? eh : ed, lose = w === eh ? ed : eh, was = lose.c;
+    var w = _lmMbLookFirst(eh, ed) ? eh : ed, lose = w === eh ? ed : eh, was = lose.c, ev = w.f ? 1 : w.t !== lose.t ? 2 : 3;
     /* a team or profile look goes over with its revision (propagated, not a new one) */
     _lmMbLookAt(lose.k, w.c, w.t, w.f, w.n, w.r);
     /* FM-C01: two looks of the player met and the one giving way had a piece drawn: it recolours
      * its pieces once (an unavoidable late convergence of two looks shown apart, reported; the
      * order of looks never turns it back). A look met in the frame its first piece came (not drawn
      * yet) is no event. */
-    if (lose.c !== was && window.lmCounters && _lmMbLookShown(lose)) window.lmCounters.inc('mbLookConverged');
+    if (lose.c === was) return;
+    var shown = _lmMbLookShown(lose);
+    if (shown && window.lmCounters) window.lmCounters.inc('mbLookConverged');
+    /* #116 D3 (developer mode only; the counter above stays the measure): the convergence in the
+     * Full Map fault ring, 'look-converged': the source, generation and raw id of the copy whose look
+     * gave way; a: 1 when that look had a piece drawn; b: the evidence that decided the order
+     * (_lmMbLookFirst: 1 a team or profile colour, 2 the older look, 3 the same age, the lower colour
+     * string); c, d: the colour before and after (0xRRGGBB, -1 another form). Rare: only a pair
+     * proven one cell (_lmMbSameCell) with no other match (_lmMbShareClear) gets here. */
+    if (lmFmDevOn()) {
+        var lc = lose === eh ? hidden : drawn;
+        lmFmFault('look-converged', typeof lc.spectator === 'number' && lc.spectator > 0 ? lc.spectator : 0, lc._lmGen || 0, lc._lmRawId || 0,
+            shown ? 1 : 0, ev, _lmFmRgb(was), _lmFmRgb(lose.c));
+    }
+}
+/* a '#rrggbb' colour as the number 0xRRGGBB for the fault ring (-1: another form) */
+/** @param {string} c
+ * @returns {number} */
+function _lmFmRgb(c: string): number {
+    var n = c && c.length === 7 && c.charCodeAt(0) === 35 ? parseInt(c.slice(1), 16) : NaN;
+    return n >= 0 ? n : -1;
+}
+/* #115 PERF-04b C-share (exact reuse, #74): lmMbShareLook leaves a pair of copies of no own cell
+ * (not Party's main copy either) as it is when it is not proven one cell (_lmMbSameCell false: no
+ * write), and the step after that proof writes nothing when both copies have their colour time
+ * (_lmMbLookT) and both looks' stores are known to write nothing (_lmMbLookKnown) with nothing to
+ * give over: both looks there and the same colour and authority, or two accounts' looks; else (the
+ * copy-only step) the same colour and time. Then the proof is not made: it writes nothing either
+ * once both connections' views are read in this hide step (_lmMbViewRead; the first proof of the
+ * step on a connection reads its view, as before). Every other pair takes the whole step.
+ * (#116 D3: it passes only pairs for which the step returns before _lmMbShareClear, so the share
+ * gate there, or any gate in it, needs nothing here: the skip stays exact.) */
+/** @param {LmCell} h
+ * @param {LmCell} d
+ * @param {LmConnection | null} LMp
+ * @returns {boolean} the step would write nothing */
+function _lmMbShareKept(h: LmCell, d: LmCell, LMp: LmConnection | null): boolean {
+    if (!h._lmMbLookT || !d._lmMbLookT || !_lmMbViewRead(h) || !_lmMbViewRead(d)) return false;
+    var eh = _lmMbLookKnown(h);
+    if (eh === undefined) return false;
+    var ed = _lmMbLookKnown(d);
+    if (ed === undefined) return false;
+    if (!eh || !ed) return h.color === d.color && h._lmMbLookT === d._lmMbLookT;
+    return eh === ed || (eh.c === ed.c && eh.f === ed.f && eh.r === ed.r) ||
+        (!!eh.a && !!ed.a && eh.a !== ed.a && !eh.f && !ed.f && !!LMp && !!LMp.integrity && LMp.serverType === 'agario');
 }
 /* the one order of looks (the same as _lmMbLookAt's): set by a team or profile colour (of two,
  * the later revision r: one stale on a third connection went back over the newer one), then the
@@ -733,7 +814,12 @@ function _lmMbLookFirst(a: LmMbLook, b: LmMbLook): boolean {
  * @param {LmCell} d
  * @returns {boolean} */
 function _lmMbShareClear(h: LmCell, d: LmCell): boolean {
-    if (!_lmMbAll.n) return true;
+    /* #116 D3: no index data is no proof. A colour goes over for good only on this hide step's
+     * evidence: h hidden behind d in this step (its twin) and the search index of this step, with
+     * cells in it (an empty index passed every pair as clear). The hide step always has both, so
+     * its pairs are judged as before; C-share's skip (_lmMbShareKept) passes only pairs that never
+     * reach this test. */
+    if (h._lmMbTwin !== d || !_lmMbAll.n || _lmMbGridTime !== _lmMbFrame) return false;
     /* (the places as numbers: the search writes the shared position objects) */
     var p = _lmMbPosOf(h, _lmMbPosC), ax = p.x, ay = p.y;
     p = _lmMbPosOf(d, _lmMbPosC);
@@ -797,6 +883,12 @@ function _lmMbInView(of: LmCell, cell: LmCell): boolean {
     }
     var x = cell.x, y = cell.y;
     return x > v[o] && y > v[o + 1] && x < v[o + 2] && y < v[o + 3];
+}
+/** is the view of c's connection read in this hide step (_lmMbInView then writes nothing)
+ * @param {LmCell} c
+ * @returns {boolean} */
+function _lmMbViewRead(c: LmCell): boolean {
+    return _lmMbIdViewF[typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator | 0 : 0] === _lmMbFrame;
 }
 /** connection s's fresh server view (0: the main socket's; minX minY maxX maxY into out), or null
  * @param {number} s

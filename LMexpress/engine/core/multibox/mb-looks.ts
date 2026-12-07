@@ -48,24 +48,106 @@ var _lmMbLooksEp = 1, _lmMbLooksN = 0;
  * at the old end the map grows past the cap, up to LM_MB_LOOKS_OVER more keys; at that bound no
  * key is added (false: the caller stores nothing, a new piece keeps the parser's colour). */
 var LM_MB_LOOKS_OVER = 512;
+/* #115 G03: a key read or stored again goes to the young end of that order, but the map is not
+ * reordered for it there (a delete and a set for every coloured record of every packet on every
+ * connection left holes in a map of thousands of keys, rehashed and reallocated again and again).
+ * The move is noted instead (_lmMbLookTouch: the key, its record and, on the record, qi the index of
+ * its last note), and the order is made only where it is read: at the cap (_lmMbLookRoom). The
+ * cap's order is the map's order of the keys without a note, then the noted keys in the order of
+ * their last note, which is the order the delete and set gave: the cap passes over a noted key at
+ * the old end, and replays the notes (_lmMbLookFlush: delete and set, in that order) when only noted
+ * keys are left there or many were passed over. A key set while notes wait is noted too (it was set
+ * after a noted one). Full notes are packed to each record's last one (_lmMbLookPack, no map work),
+ * and replayed when still more than half full. */
+var _lmMbDueK: string[] = [], _lmMbDueR: (LmMbLookRec | null)[] = [], _lmMbDueN = 0;
+var LM_MB_DUE_MAX = 16384, LM_MB_DUE_SKIP = 64;
+/** a key read or stored again: to the young end of the cap's order (noted)
+ * @param {string} k
+ * @param {LmMbLookRec} e its record
+ * @returns {void} */
+function _lmMbLookTouch(k: string, e: LmMbLookRec): void {
+    if (_lmMbDueN >= LM_MB_DUE_MAX) _lmMbLookPack();
+    e.qi = _lmMbDueN;
+    _lmMbDueK[_lmMbDueN] = k;
+    _lmMbDueR[_lmMbDueN++] = e;
+}
+/** a new key: set (and noted while notes wait)
+ * @param {string} k
+ * @param {LmMbLookRec} e its record
+ * @returns {void} */
+function _lmMbLookIns(k: string, e: LmMbLookRec): void {
+    _lmMbLooks.set(k, e);
+    if (_lmMbDueN) _lmMbLookTouch(k, e);
+}
+/** the notes, each record's last one only, in their order
+ * @returns {void} */
+function _lmMbLookPack(): void {
+    var j = 0;
+    for (var i = 0; i < _lmMbDueN; i++) {
+        var e = _lmMbDueR[i], k = _lmMbDueK[i];
+        _lmMbDueR[i] = null;
+        _lmMbDueK[i] = '';
+        if (!e || e.qi !== i) continue;
+        e.qi = j;
+        _lmMbDueK[j] = k!;
+        _lmMbDueR[j++] = e;
+    }
+    _lmMbDueN = j;
+    if (j > LM_MB_DUE_MAX >> 1) _lmMbLookFlush();
+}
+/** the notes replayed: the map in the cap's order, no note left
+ * @returns {void} */
+function _lmMbLookFlush(): void {
+    for (var i = 0; i < _lmMbDueN; i++) {
+        var e = _lmMbDueR[i], k = _lmMbDueK[i]!;
+        _lmMbDueR[i] = null;
+        _lmMbDueK[i] = '';
+        if (!e || e.qi !== i) continue;
+        e.qi = -1;
+        /* (a key taken out meanwhile stays out) */
+        if (_lmMbLooks.get(k) === e) {
+            _lmMbLooks.delete(k);
+            _lmMbLooks.set(k, e);
+        }
+    }
+    _lmMbDueN = 0;
+}
 /** @param {LmMbLookRec} [keep] directory currently being populated
  * @returns {boolean} */
 function _lmMbLookRoom(keep?: LmMbLookRec): boolean {
     /* (past the cap each new key takes out up to 8 old ones: back under it soon) */
-    for (var i = 0; i < 8 && _lmMbLooks.size >= LM_MB_LOOKS_MAX; i++) {
-        var old = _lmMbLooks.keys().next().value, oe = _lmMbLooks.get(old);
-        if (oe && (oe === keep || (oe.l && _lmMbLookLive(oe)) ||
-            ('g' in oe && oe.g && oe.g.some(function (ge) { return _lmMbLooks.get(ge.k) === ge && _lmMbLookLive(ge); })))) {
+    if (_lmMbLooks.size >= LM_MB_LOOKS_MAX) {
+        if (_lmMbDueN > LM_MB_DUE_MAX - 16) _lmMbLookFlush();
+        var it = _lmMbLooks.keys(), skip = 0;
+        for (var i = 0; i < 8 && _lmMbLooks.size >= LM_MB_LOOKS_MAX;) {
+            var nx = skip > LM_MB_DUE_SKIP ? null : it.next();
+            if (!nx || nx.done) {
+                /* only noted keys left at the old end, or many passed over: the order made */
+                if (!_lmMbDueN) break;
+                _lmMbLookFlush();
+                it = _lmMbLooks.keys();
+                skip = 0;
+                continue;
+            }
+            var old = nx.value, oe = _lmMbLooks.get(old);
+            /* (noted: past every key without a note in the cap's order) */
+            if (oe && oe.qi >= 0) {
+                skip++;
+                continue;
+            }
+            i++;
+            if (oe && (oe === keep || (oe.l && _lmMbLookLive(oe)) ||
+                ('g' in oe && oe.g && oe.g.some(function (ge) { return _lmMbLooks.get(ge.k) === ge && _lmMbLookLive(ge); })))) {
+                _lmMbLookTouch(old, oe);
+                continue;
+            }
+            /* a look without a live piece, a raw colour, nick or stale group record */
+            if (oe) {
+                oe.ep = 0;
+                if (oe.l) oe.l = null;
+            }
             _lmMbLooks.delete(old);
-            _lmMbLooks.set(old, oe);
-            continue;
         }
-        /* a look without a live piece, a raw colour, nick or stale group record */
-        if (oe) {
-            oe.ep = 0;
-            if (oe.l) oe.l = null;
-        }
-        _lmMbLooks.delete(old);
     }
     return _lmMbLooks.size < LM_MB_LOOKS_MAX + LM_MB_LOOKS_OVER;
 }
@@ -89,15 +171,14 @@ var _lmMbLookRev = 0;
  * @param {LmMbLookRec} [keep]
  * @returns {LmMbLook | null} */
 function _lmMbLookAt(k: string, colour: string, t: number, force: boolean, name?: string, rev?: number, keep?: LmMbLookRec): LmMbLook | null {
-    var e = /* a look's key */ ((_lmMbLooks.get(k)) as LmMbLook | undefined), changed = false;
-    /* stored again: to the young end */
-    if (e) _lmMbLooks.delete(k);
-    else if (!_lmMbLookRoom(keep)) return null;
+    var e = /* a look's key */ ((_lmMbLooks.get(k)) as LmMbLook | undefined), changed = false, fresh = !e;
+    /* (stored again: to the young end, noted below) */
+    if (fresh && !_lmMbLookRoom(keep)) return null;
     /* k: its key (the share step gives one connection's look to the other's), n: the player's
      * server name ('' none); ks, kg, kr, kn: the parts lmMbLookPut made k of for a named record
      * (ks -1: none), nk: the nick key of those parts (lmMbNickOwns). A known piece's next record
      * reuses both strings: a key string made again is hashed again by every map call. */
-    if (!e) e = { c: colour, t: t, ep: 0, f: !!force, r: force ? rev || ++_lmMbLookRev : 0, l: null, ln: 8, k: k, n: name || '', ks: -1, kg: 0, kr: '', kn: '', nk: '', a: 0, ka: 0 };
+    if (!e) e = { c: colour, t: t, ep: 0, f: !!force, r: force ? rev || ++_lmMbLookRev : 0, l: null, ln: 8, k: k, n: name || '', ks: -1, kg: 0, kr: '', kn: '', nk: '', rk: '', a: 0, ka: 0, qi: -1 };
     else if (e.c !== colour) {
         if (force ? !rev || !e.f || rev > e.r || (rev === e.r && colour < e.c) : !e.f && (t < e.t || (t === e.t && colour < e.c))) {
             e.c = colour;
@@ -114,21 +195,45 @@ function _lmMbLookAt(k: string, colour: string, t: number, force: boolean, name?
         } else if (force && /* undefined > r is false */ ((rev) as number) > e.r) e.r = /* (above r) */ (rev!);
         if (t < e.t) e.t = t;
     }
-    _lmMbLooks.set(k, e);
+    if (fresh) _lmMbLookIns(k, e);
+    else _lmMbLookTouch(k, e);
     e.ep = _lmMbLooksEp;
     _lmMbLooksN = _lmMbLooks.size;
     if (changed) _lmMbLookSpread(e);
     return e;
 }
-/* a look that changed: the live pieces that have it take it (its own list, no search) */
+/* a look that changed: the live pieces that have it take it (its own list, no search).
+ * #116 D2 (a diagnostic; the colour is spread as before): a piece of another account than the
+ * look's (accounts compared: agar.io with integrity; not a team or profile colour) that it recolours
+ * is noted in the Full Map fault ring ('look-account-conflict': its source, generation and raw id;
+ * no account, name or skin): the look of one player's pieces is no proof that they are its own. */
 /** @param {LmMbLook} e
  * @returns {void} */
 function _lmMbLookSpread(e: LmMbLook): void {
-    var l = e.l;
+    var l = e.l, LMp = window.legendmod;
     for (var i = 0; l && i < l.length; i++) {
         var x = l[i];
-        if (x._lmMbLookE === e && !x.removed) lmMbApplyLook(x, e);
+        if (x._lmMbLookE !== e || x.removed) continue;
+        if (x.accID && e.a && x.accID !== e.a && !e.f && x.color !== e.c && LMp && LMp.integrity && LMp.serverType === 'agario' && typeof lmFmFault === 'function') {
+            lmFmFault('look-account-conflict', typeof x.spectator === 'number' && x.spectator > 0 ? x.spectator : 0, x._lmGen || 0, x._lmRawId || 0);
+        }
+        lmMbApplyLook(x, e);
     }
+}
+/* #116 D2 (a diagnostic): a piece that leaves the look of its account (_lmMbLookAccount's, ka: its
+ * accID) for another look of the same parts (the plain one or another account's; not a team or
+ * profile colour) undoes FM-C01's separation, which never merges back (a record put without its
+ * known cell did, D1). Noted in the Full Map fault ring ('look-key-change': source, generation, raw
+ * id; a: 1 when its colour changes with it). Called where a piece takes another look. */
+/** @param {LmCell} c
+ * @param {LmMbLook} from
+ * @param {LmMbLook} to
+ * @returns {void} */
+function _lmMbLookMoved(c: LmCell, from: LmMbLook, to: LmMbLook): void {
+    if (!from.ka || from.ka !== c.accID || to.f || to.ka === from.ka || typeof lmFmFault !== 'function') return;
+    var base = from.k.slice(0, from.k.lastIndexOf('\u0003'));
+    if (to.k !== base && !(to.ka && to.k === base + '\u0003' + to.ka)) return;
+    lmFmFault('look-key-change', typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0, c._lmGen || 0, c._lmRawId || 0, from.c !== to.c ? 1 : 0);
 }
 /* A piece is on the list of its look once, at _lmMbLookI: it leaves it when it takes another look
  * or is removed (removeCell, lmMbLookLeave), so a list holds no gone piece and no piece twice (a
@@ -246,7 +351,11 @@ function lmMbApplyLook(cell: LmCell | null | undefined, e: LmMbLook | null | und
     if (cell._lmMbLook !== e.c) cell._lmMbLook = e.c;
     if (cell._lmMbLookT !== e.t) cell._lmMbLookT = e.t;
     if (cell._lmMbLookE !== e) {
-        if (cell._lmMbLookE) lmMbLookLeave(cell);
+        if (cell._lmMbLookE) {
+            /* (#116 D2: an account's piece leaving its look, noted) */
+            _lmMbLookMoved(cell, cell._lmMbLookE, e);
+            lmMbLookLeave(cell);
+        }
         cell._lmMbLookE = e;
         _lmMbJoin(e, cell);
     }
@@ -273,9 +382,8 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
      * from, or an older caller's bare nameless look, is not passed). */
     var raw = c._lmServerColor || c._lmRawColor, src = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator :
         /** @type {ConnectionId} the main connection */ ((0) as ConnectionId), gen = c._lmGen;
-    var nm = lmMbLookName(c, src, gen, raw), se = c._lmMbLookSE;
-    if (c._lmMbLookSC === c.color && c._lmMbLookST === c._lmMbLookT && c._lmMbLookSR === raw &&
-        c._lmMbLookSN === nm && c._lmMbLookSS === src && c._lmMbLookSG === gen && se && se === c._lmMbLookE && (!force || se.f)) {
+    var nm = lmMbLookName(c, src, gen, raw), same = _lmMbLookParts(c, raw, src, gen, nm), se = _lmMbLookHeld(c, same);
+    if (se && (!force || se.f)) {
         if (se.ep === _lmMbLooksEp) return se;
         if (_lmMbLooks.get(c._lmMbLookSK!) === se) {
             se.ep = _lmMbLooksEp;
@@ -284,8 +392,7 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
     }
     /* the key string of the last store, while its parts are the same (two pieces of one player
      * on one connection store their looks in turn, each frame) */
-    var k = c._lmMbLookSK !== undefined && c._lmMbLookSS === src && c._lmMbLookSG === gen && c._lmMbLookSR === raw &&
-        c._lmMbLookSN === nm ? c._lmMbLookSK : _lmMbLookKey(src, gen, raw, nm);
+    var k = c._lmMbLookSK !== undefined && same ? c._lmMbLookSK : _lmMbLookKey(src, gen, raw, nm);
     /* (FM-C01: a piece on the look of its account under these parts keeps it, _lmMbLookAccount) */
     var ae = c._lmMbLookE;
     if (k && nm && ae && ae.ka && ae.ka === c.accID && ae.k === k + '\u0003' + ae.ka && _lmMbLooks.get(ae.k) === ae) k = ae.k;
@@ -324,7 +431,10 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
     /* the player's look there is older or set by a profile or team colour: this copy takes it */
     if (e.c !== c.color) lmMbApplyLook(c, e);
     else if (c._lmMbLookE !== e) {
-        if (c._lmMbLookE) lmMbLookLeave(c);
+        if (c._lmMbLookE) {
+            _lmMbLookMoved(c, c._lmMbLookE, e);
+            lmMbLookLeave(c);
+        }
         c._lmMbLookE = e;
         _lmMbJoin(e, c);
     }
@@ -332,6 +442,41 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
     c._lmMbLookST = c._lmMbLookT;
     c._lmMbLookSE = e;
     return e;
+}
+/** are a piece's look parts (exact server colour, connection, socket, player) those of its last
+ * store (_lmMbLookSet's _lmMbLookS*)
+ * @param {LmCell} c
+ * @param {string | null | undefined} raw
+ * @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string} nm
+ * @returns {boolean} */
+function _lmMbLookParts(c: LmCell, raw: string | null | undefined, src: ConnectionId, gen: ConnectionGeneration | 0 | undefined, nm: string): boolean {
+    return c._lmMbLookSR === raw && c._lmMbLookSN === nm && c._lmMbLookSS === src && c._lmMbLookSG === gen;
+}
+/** the look of the last store while the parts (same), colour and time are its own and the piece
+ * still has it, else null
+ * @param {LmCell} c
+ * @param {boolean} same _lmMbLookParts
+ * @returns {LmMbLook | null} */
+function _lmMbLookHeld(c: LmCell, same: boolean): LmMbLook | null {
+    var se = c._lmMbLookSE;
+    return same && c._lmMbLookSC === c.color && c._lmMbLookST === c._lmMbLookT && se && se === c._lmMbLookE ? se : null;
+}
+/* #115 PERF-04b C-share: what _lmMbLookSet(c, false) returns when it is known to write nothing,
+ * found with no write and no map read (undefined: not known, the store is to be made). With no
+ * renumbering due (the map's size is the one noted) and the parts of the last store: its look while
+ * that store passes it as it is (_lmMbLookHeld and its entry still in the map, ep), or null when
+ * that store kept it under no key and no look (it writes the same parts again and returns null). */
+/** @param {LmCell} c
+ * @returns {LmMbLook | null | undefined} */
+function _lmMbLookKnown(c: LmCell): LmMbLook | null | undefined {
+    if (_lmMbLooks.size !== _lmMbLooksN) return undefined;
+    var raw = c._lmServerColor || c._lmRawColor, src = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator :
+        /** @type {ConnectionId} the main connection */ ((0) as ConnectionId), gen = c._lmGen;
+    var same = _lmMbLookParts(c, raw, src, gen, lmMbLookName(c, src, gen, raw)), se = _lmMbLookHeld(c, same);
+    if (se) return se.ep === _lmMbLooksEp ? se : undefined;
+    return same && !c._lmMbLookSE && c._lmMbLookSK === null ? null : undefined;
 }
 /* The player a piece's look is kept under, for both parsers and the share step (CC-12): its server
  * name, else the named player whose look it was given (a nameless split piece: lmMbRawName,
@@ -361,8 +506,7 @@ function lmMbLookOf(src: ConnectionId, gen: ConnectionGeneration | 0 | undefined
     var k = _lmMbLookKey(src, gen, raw, name);
     var e = k ? /* a look's key */ ((_lmMbLooks.get(k)) as LmMbLook | undefined) : undefined;
     if (!e) return null;
-    _lmMbLooks.delete(/* e found: k is set */ (k!));
-    _lmMbLooks.set((k!), e);
+    _lmMbLookTouch(/* e found: k is set */ (k!), e);
     return e;
 }
 /* The look of a player cell's record with a colour, for both parsers (updateCells, spect.js): the
@@ -390,22 +534,35 @@ function lmMbLookPut(src: ConnectionId, gen: ConnectionGeneration | 0 | undefine
         _lmMbLooksN = _lmMbLooks.size;
     }
     var LMp = typeof window !== 'undefined' ? window.legendmod : null;
-    /* a named record of a known piece: the key string of its look when that look was stored
-     * under these same parts (the same string, no new one) */
-    var ce = name && cell ? cell._lmMbLookE : null;
-    var k = ce && ce.ks === src && ce.kg === gen && ce.kr === raw && ce.kn === name ? ce.k : _lmMbLookKey(src, gen, raw, name), b = null;
+    /* a record of a known piece: the key string of its look when that look was stored under these
+     * same parts (the same string, no new one); a nameless one's split group keeps its parts too
+     * (kn '': no named look has it), so its key is _lmMbGroupKey's first answer with no string made */
+    var ce = cell ? cell._lmMbLookE : null, same = !!ce && ce.ks === src && ce.kg === gen && ce.kr === raw && ce.kn === name;
+    var k = same && name ? ce!.k : null, b = null;
     /* (lmMbRawName's verdict for this record: a named player and a nameless group both near it) */
     var amb = _lmMbRawAmb;
     _lmMbRawAmb = false;
     if (!name && px !== undefined) {
-        k = _lmMbGroupKey(k!, cell, px, py, pr, amb);
-        b = _lmMbNewGroup;
-        _lmMbNewGroup = null;
-        if (!k) return null;
-    }
+        if (same && _lmMbLooks.get(ce!.k) === ce) k = ce!.k;
+        else {
+            k = _lmMbGroupKey(_lmMbLookKey(src, gen, raw, name)!, cell, px, py, pr, amb);
+            b = _lmMbNewGroup;
+            _lmMbNewGroup = null;
+            if (!k) return null;
+        }
+    } else if (k === null) k = _lmMbLookKey(src, gen, raw, name);
     var e = _lmMbLookAt(k!, colour, (LMp && LMp.time) || 1, !!auth, name, undefined, b || undefined);
     if (!e) return null;
-    if (b) _lmMbGroupAdd(b, e);
+    if (b) {
+        _lmMbGroupAdd(b, e);
+        /* (a new split group: its key parts, as a named look's) */
+        if (e.ks === -1 && e.k === k) {
+            e.ks = src;
+            e.kg = gen;
+            e.kr = raw;
+            e.kn = '';
+        }
+    }
     /* (named: k is the key of these parts, e the entry under it; its parts never change) */
     else if (name && e.ks === -1 && e.k === k) {
         e.ks = src;
@@ -461,7 +618,7 @@ function _lmMbGroupKey(k0: string, cell: LmCell | null | undefined, px: number, 
     var bk = k0 + '\u0002', b = /* a groups key */ ((_lmMbLookUse(bk)) as LmMbLookGroups | undefined);
     if (!b) {
         if (!_lmMbLookRoom()) return null;
-        _lmMbLooks.set(bk, b = { g: [], id: 0, ep: 0 });
+        _lmMbLookIns(bk, b = { g: [], id: 0, ep: 0, qi: -1 });
     }
     var best = null, n = 0;
     for (var i = 0; !amb && i < b.g.length; i++) {
@@ -495,10 +652,7 @@ function _lmMbGroupAdd(b: LmMbLookGroups, e: LmMbLook): void {
  * @returns {LmMbLookRec | undefined} */
 function _lmMbLookUse(k: string): LmMbLookRec | undefined {
     var a = _lmMbLooks.get(k);
-    if (a !== undefined) {
-        _lmMbLooks.delete(k);
-        _lmMbLooks.set(k, a);
-    }
+    if (a !== undefined) _lmMbLookTouch(k, a);
     return a;
 }
 /* A connection's socket generation ended (the main socket's number changed): its looks, raw
@@ -584,7 +738,10 @@ function _lmMbGroupsOf(src: ConnectionId, gen: ConnectionGeneration | 0 | undefi
  * @returns {void} */
 function lmMbRawNote(src: ConnectionId, gen: ConnectionGeneration | 0 | undefined, raw: string | null | undefined, name: string, e: LmMbLook | null, before: boolean, px: number, py: number, pr: number): void {
     if (!raw || !name) return;
-    var k = _lmMbRawKey(src, gen, raw), a = /** @type {LmMbRawRec | undefined} a raw colour key */ ((_lmMbLookUse(k)) as LmMbRawRec | undefined);
+    /* (the raw colour key kept on the look of these parts, as its nick key: no new string) */
+    var same = !!e && e.ks === src && e.kg === gen && e.kr === raw && e.kn === name;
+    var k = same && e!.rk ? e!.rk : _lmMbRawKey(src, gen, raw), a = /** @type {LmMbRawRec | undefined} a raw colour key */ ((_lmMbLookUse(k)) as LmMbRawRec | undefined);
+    if (same) e!.rk = k;
     if (a) {
         if (a.n !== null && a.n !== name) a.n = null;
         return;
@@ -594,7 +751,7 @@ function lmMbRawNote(src: ConnectionId, gen: ConnectionGeneration | 0 | undefine
     if (e0 && _lmMbLookLive(e0)) live = true;
     for (i = 0; !live && g && i < g.length; i++) if (g[i] !== e && _lmMbLooks.get(g[i].k) === g[i] && _lmMbLookLive(g[i])) live = true;
     if (!_lmMbLookRoom()) return;
-    _lmMbLooks.set(k, { n: before || !live ? name : null, ep: 0 });
+    _lmMbLookIns(k, { n: before || !live ? name : null, ep: 0, qi: -1 });
     if (!before) return;
     _lmMbMoveNameless(e0, e);
     /* the one split group near this piece; two or more near it (CC-13): one may be another
@@ -641,7 +798,7 @@ function lmMbNickOwns(src: ConnectionId, gen: ConnectionGeneration | 0 | undefin
     if (same) ce!.nk = k;
     a = /* a nick key */ ((_lmMbLookUse(k)) as LmMbNickRec | undefined);
     if (!a) {
-        if (_lmMbLookRoom()) _lmMbLooks.set(k, { r: raw, ep: 0 });
+        if (_lmMbLookRoom()) _lmMbLookIns(k, { r: raw, ep: 0, qi: -1 });
         return true;
     }
     if (a.r === raw) return true;
@@ -696,6 +853,10 @@ function lmMbTeamRecolour(cells: ArrayLike<LmCell> | null | undefined, nick: str
  * @returns {void} */
 function lmMbLooksReset(): void {
     _lmMbLooks.clear();
+    /* (no note waits: their keys are gone) */
+    _lmMbDueK.length = 0;
+    _lmMbDueR.length = 0;
+    _lmMbDueN = 0;
     _lmMbLooksEp++;
     _lmMbLooksN = 0;
 }

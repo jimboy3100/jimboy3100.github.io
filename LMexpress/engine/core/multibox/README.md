@@ -375,6 +375,16 @@ connection, out of split reach of that look's player, given a look of its own be
 `_lmMbLookAccount`), `ghostRejudged` / `ghostHeld` (the ghost
 verdict cache per frame), `calibChecks` (`_lmCalibrate`), `tileQOverdue`, `tileQRenewals` and
 `tileQShed` (tiles the queue renewed and their messages not handled).
+The Full Map fault ring (`lmFmFaultSnapshot()`, `mb-feed-match.js`; numbers only, no account, name or skin)
+also notes the look provenance (#116 D2): `look-account-conflict` (a look's colour change reached a piece
+of another account, `_lmMbLookSpread`; the colour still spreads) and `look-key-change` (a piece left the look
+of its account for another look of the same parts, `_lmMbLookMoved`); in the developer mode only also
+`look-converged` (D3: the share gave one look's colour to another; source, generation and raw id of the copy
+whose look gave way, whether it had a piece drawn, the evidence of the order and both colours) and
+`camera-jump` (B4: a valid zoom target or scale that changed by more than 1.5 times in one frame, with the
+camera snapshot `cam`; `render-frame.js` `setScale`). The share gives a colour for good only on its
+hide step's evidence (`_lmMbShareClear`: the pair's twin link and this step's search index, never an empty
+one); C-share's skip (`_lmMbShareKept`) passes only pairs that never reach that test.
 
 Synthetic (plain Node, the real code, `new Function` scope; `--help` of each):
 `developers/bench/netbench.js` (packet cost per role; `--loop` the event loop with the tile queue;
