@@ -13,9 +13,26 @@
             return 1 === color.length ? '0' + color : color;
         },
         /** @param {number} r @param {number} g @param {number} b @returns {string} */
-        rgb2Hex(r, g, b) {
-            return '#' + this.color2Hex(r) + this.color2Hex(g) + this.color2Hex(b);
-        },
+        /* colour bytes of LM itself go through the one memo, Spect._lmHex (PERF-06b, a direct-mapped table
+         * of 16384): every world update record with a colour asks for two strings (115 H04). On a miss the
+         * memo calls LM.rgb2Hex again, which then (busy) makes the string; any other input or this, the
+         * string as always. */
+        rgb2Hex: (function () {
+            var busy = false;
+            return function (r, g, b) {
+                if (!busy && this === LM && r === (r & 255) && g === (g & 255) && b === (b & 255) &&
+                    typeof Spect === 'function' && typeof Spect._lmHex === 'function') {
+                    busy = true;
+                    try {
+                        return Spect._lmHex(r, g, b);
+                    }
+                    finally {
+                        busy = false;
+                    }
+                }
+                return '#' + this.color2Hex(r) + this.color2Hex(g) + this.color2Hex(b);
+            };
+        })(),
         sortCells() {
             /* Insertion sort: O(N) on nearly-sorted data (cells barely move between frames).
              * Avoids Array.sort callback overhead (~2000 function-pointer calls).
