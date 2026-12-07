@@ -306,7 +306,9 @@
                     w.forEach(function (f) { f(); });
                 });
             };
-            if (shareBtn && canShareFile) setTimeout(function () { if ((/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).isConnected) drawCard(function () { }); }, 300);
+            /* not while multibox units still play (goUnits, set below before this runs: the card
+             * closes after 3 s); a tap on Share then draws it first */
+            if (shareBtn && canShareFile) setTimeout(function () { if (!goUnits && (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).isConnected) drawCard(function () { }); }, 300);
             if (shareBtn) shareBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
                 if ((/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy) return;
