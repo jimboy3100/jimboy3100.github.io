@@ -380,6 +380,24 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             return [main, sent.join(), e.got.join(), p2];
         };
         const mv = run('move'), stt = run('stay'), def = run(undefined), ls = run('move', true);
+        /* 115 P07: the role timing on (a recording clientProfiler.net) changes no byte, return or aim
+         * state of the real sends (Garix and agar.io P1, the controlled unit); the committed-aim
+         * outcomes: Garix unverified (2), agar.io and the unit verified (1) */
+        {
+            const diff = (on: boolean): string[] => {
+                const { c, sent } = mk('move'), aims: string[] = [], lm = c.legendmod;
+                if (on) c.clientProfiler = { netOn: true, net: { tick: () => 0, sent: () => { }, aim: (s: { number?: number }, o: number) => { aims.push((s.number ? 'P' + (s.number + 1) : 'P1') + ':' + o); } } };
+                const u = c.spects[0];
+                u.sendCursor(); c.tick!(); lm.sendPosition();
+                lm.serverType = 'agario'; lm.protocolKey = 0;
+                lm.sendMessage = (v: DataView): boolean => { sent.push('P1A ' + v.getInt32(1, true) + ',' + v.getInt32(5, true)); return true; };
+                lm.sendPosition(); lm.cursorX = 4100; lm.sendPosition();
+                c.application.multiboxchange(); c.tick!();
+                return [sent.join(), JSON.stringify([lm.distX, lm.distY, lm._lmAimPt || null]), aims.join()];
+            };
+            const off = diff(false), on = diff(true);
+            check('115 P07: diagnostics on: the same sends and aim state as off (' + on[0] + '); aim outcomes ' + on[2], off[0] === on[0] && off[1] === on[1] && on[2] === 'P1:2,P1:1,P1:1,P2:1' && !off[2], off.join(' | '));
+        }
         check('Keep moving: after the swap to P2, P1 runs on toward its cursor point (+3000, 0)', mv[0] === 'P1 4000,1000' && mv[2] === '1<0,0<1', mv.join(' | '));
         check('Keep moving: after the swap back, P2 runs on by its offset (+500, +300)', mv[1] === 'P2 2500,2300', mv[1]);
         check('Stay still: after the swap to P2, P1 holds at its centre', stt[0] === 'P1 1000,1000', stt[0]);

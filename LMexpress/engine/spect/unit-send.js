@@ -96,8 +96,10 @@
                      * its crazy double split holds the position, Pause. The keep-moving offset
                      * is the aim that went out (_lmAimSend, _lmKeepAim), not the raw cursor. */
                     const went = this._lmAimSend();
-                    if (net && me)
+                    if (net && me) {
                         net.sent(went === true);
+                        net.aim(this, went === true ? 1 : 0);
+                    }
                 }
                 else {
                     /* "Inactive players" (lmMbInactiveMode, the rule of the inactive main player in

@@ -193,9 +193,6 @@
                         }
                         //}
                     }
-                    //for multi
-                    //this.distX  = cursorX - this.playerX	
-                    //this.distY  = cursorY - this.playerY
                     /* Keep distX/distY in server space, matching cursorX/cursorY. Pause is a hold
                      * of every player, not a direction: Keep moving goes on with the one from
                      * before it (as the units, spect.js sendCursor). */
@@ -210,7 +207,7 @@
                     _lmCursorNow - (this._lmLastCursorAt || 0) < 35) {
                     return;
                 }
-                var _lmCommitAim = false, _lmSendX = Number(cursorX), _lmSendY = Number(cursorY); /* no aim: NaN, sent as 0 like undefined */
+                var _lmCommitAim = false, _lmAimV = false, _lmSendX = Number(cursorX), _lmSendY = Number(cursorY); /* no aim: NaN, sent as 0 like undefined */
                 // Sigmally: cursor position via qe[16] + Int32 x,y + UInt32 0
                 if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
                     var sigBuf = new ArrayBuffer(13);
@@ -252,8 +249,10 @@
                     view.setInt32(1, _lmSendX, true);
                     view.setInt32(5, _lmSendY, true);
                     view.setUint32(9, /** @type {number} */ ((this.protocolKey) as number), true); /* none (null): 0 */
-                    _lmCommitAim = this.sendMessage(view) === true;
+                    _lmCommitAim = this.sendMessage(view) === true; _lmAimV = true;
                 }
+                /* the committed-aim token of the role timing (profiler-net.js): only the agar.io family's send is verified */
+                if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.aim(this, _lmAimV ? (_lmCommitAim ? 1 : 0) : 2);
                 if (_lmCommitAim) {
                     this._lmLastCursorX = cursorX;
                     this._lmLastCursorY = cursorY;

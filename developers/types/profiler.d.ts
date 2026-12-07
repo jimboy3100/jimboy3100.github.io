@@ -151,7 +151,13 @@ interface LmNetSource {
     _connectSeq?: number | undefined;
     serverType?: string | null | undefined;
     protocolKey?: number | null | undefined;
+    /* the committed-aim token's checks (net.aim): its socket (a Practice stand-in has _lmPractice) and life */
+    socket?: LmNetSock | null | undefined;
+    _lmLife?: number | undefined;
 }
+interface LmNetSock { readonly readyState: number; readonly _lmPractice?: boolean | undefined; }
+/* the committed-aim token (profiler-net.js): the player in control at its first input (lmActiveUnit(true)) */
+interface LmNetAimToken { src: LmNetSource | null; sock: unknown; gen: number; life: number; focus: number; serial: number; oldest: number; latest: number; }
 /* one source's baselines in a capture (profiler-net.js st): the generation, role and protocol they
  * belong to, the last apply's start (at), cursor timer run (tick), receipt (rx) and accepted world
  * (cm); 0: none yet */
@@ -167,7 +173,8 @@ interface LmNetRoleReport {
 }
 type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 'renderCpu' | 'frameGap'
     | 'tileQWait' | 'tileQDepth' | 'tileQSlice' | 'tileQSlices'
-    | 'overlay' | 'pixiSubmit' | 'afterFrame' | 'rafGap' | 'rafCallbackLag' | 'rafCpu' | 'submitGap' | 'commitGap' | 'applyToSubmit';
+    | 'overlay' | 'pixiSubmit' | 'afterFrame' | 'rafGap' | 'rafCallbackLag' | 'rafCpu' | 'submitGap' | 'commitGap' | 'applyToSubmit'
+    | 'inputDispatch' | 'inputHandler' | 'inputToCommittedAim' | 'latestInputToCommittedAim' | 'practiceInputToApply';
 /* the world frame step's phases and the whole step (clientProfiler.recordPhase / recordStep) */
 type LmNetPhaseName = LmFramePhase | 'step';
 /* tileQOverdue: the Full Map tile queue's messages handled past a slice's budget in this capture;
@@ -180,6 +187,7 @@ type LmNetReport = {
     problems: { prepSceneCaught: number; prepNoContext: number; invalidInputStamp: number };
     rafDiscontinuity: number; rafSkipped: number; rafAligned: number; rafUnaligned: number; expectedRafHz: number | null;
     textureUploads: number;
+    aimDiscarded: number; aimUnverified: number; aimPractice: number;
     labels: Readonly<Record<string, string>>;
 } & Record<LmNetExtraName, LmNetRow | null>;
 interface LmClientNet {
@@ -201,7 +209,10 @@ interface LmClientNet {
     /* stage s: 0 shift, 1 lz4, 2 check */
     stage(c: LmNetSource, s: number, t0: number): void;
     apply(c: LmNetSource, t0: number): void;
-    input(e: Event): void;
+    /* an accepted mousemove (t0: its handler's start) */
+    input(e: Event, t0?: number): void;
+    /* a cursor send of c: 1 sent (verified), 0 not sent, 2 sent without a verified result */
+    aim(c: LmNetSource, outcome: 0 | 1 | 2): void;
     /* a run of c's cursor timer (ctl: the player in control); returns its time */
     tick(c: LmNetSource, ctl: boolean): number;
     sent(went: boolean): void;

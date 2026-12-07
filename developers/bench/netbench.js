@@ -736,7 +736,10 @@ function profilerNetFailures(root) {
         return null;
     const f = [], clock = { t: 1000 }, doc = { hidden: false }, tex = { n: 4 };
     const W = { legendmod: { _connectSeq: 1, serverType: 'agario' }, multiboxPlayerEnabled: 2, lmCounters: { snapshot: () => ({ textureUploads: tex.n }) } };
-    const net = new Function('window', 'performance', 'document', 'setInterval', 'clearInterval', fs.readFileSync(file, 'utf8') + '\nreturn window._lmProfilerNet;')(W, { now: () => clock.t }, doc, () => 1, () => { });
+    /* lmActiveUnit(true) of mb-camera-hud.js: the player in control (act), counted */
+    let act = null, actCalls = 0;
+    const active = () => { actCalls++; return act; };
+    const net = new Function('window', 'performance', 'document', 'setInterval', 'clearInterval', 'lmActiveUnit', fs.readFileSync(file, 'utf8') + '\nreturn window._lmProfilerNet;')(W, { now: () => clock.t }, doc, () => 1, () => { }, active);
     const P = W.clientProfiler = { netOn: false, net };
     const want = (what, c, got) => { if (!c)
         f.push(what + (got === undefined ? '' : ': ' + JSON.stringify(got))); };
@@ -862,6 +865,59 @@ function profilerNetFailures(root) {
     net.receive(tile);
     net.receive(tile, true);
     want('the receipt of a quarantined tile is counted apart', R().roles.tile.received === 1 && R().roles.tile.quarantined === 1, R().roles.tile);
+    /* the input split and the committed-aim token */
+    net.reset();
+    const sockA = { readyState: 1 }, me = { player: true, number: 2, connectionGeneration: 3, socket: sockA, _lmLife: 1 }, mbp = { focusSeq: 0 };
+    W.lmMbPlayers = mbp;
+    act = { target: me, sock: sockA, gen: 3, lifeGen: 1, focus: 0 };
+    const inp = (stamp, h, end) => { clock.t = end; net.input({ timeStamp: stamp }, h); };
+    inp(49990, 49995, 49996);
+    inp(0, 50000, 50000.5);
+    inp(50100, 50001, 50002);
+    clock.t = 50010;
+    net.aim(me, 0);
+    clock.t = 50020;
+    net.aim(me, 1);
+    const dsp = row('inputDispatch'), hnd = row('inputHandler'), i2a = row('inputToCommittedAim'), li2a = row('latestInputToCommittedAim');
+    want('input: dispatch 5 (one valid stamp), handler n 3, two invalid stamps (none, future); the token kept on a failed send, consumed on a verified one: 30 from the oldest input, 19 from the latest, one lmActiveUnit', !!dsp && dsp.n === 1 && dsp.max === 5 && !!hnd && hnd.n === 3 && R().problems.invalidInputStamp === 2 && !!i2a && i2a.n === 1 && i2a.max === 30 && !!li2a && li2a.max === 19 && actCalls === 1, [dsp, hnd, i2a, li2a, actCalls, R().problems]);
+    const other = { player: true, number: 3, connectionGeneration: 1, socket: { readyState: 1 } };
+    inp(50030, 50031, 50032);
+    net.aim(other, 1);
+    net.aim(me, 2);
+    const unv = [R().aimUnverified, row('inputToCommittedAim').n];
+    inp(50040, 50041, 50042);
+    mbp.focusSeq = 1;
+    act.focus = 1;
+    inp(50043, 50044, 50045);
+    const dFocus = R().aimDiscarded;
+    me.socket = { readyState: 1 };
+    net.aim(me, 1);
+    me.socket = sockA;
+    inp(50050, 50051, 50052);
+    me.connectionGeneration = 4;
+    net.aim(me, 1);
+    me.connectionGeneration = 3;
+    inp(50060, 50061, 50062);
+    me._lmLife = 2;
+    net.aim(me, 1);
+    me._lmLife = 1;
+    inp(50070, 50071, 50072);
+    inp(51071, 51072, 51073);
+    want('token: another source ignored, an unverified send counted, a focus change, another socket, generation or life and a 1001 ms age discard it (not network loss)', unv.join() === '1,1' && dFocus === 1 && R().aimDiscarded === 5 && row('inputToCommittedAim').n === 1, [unv, dFocus, R().aimDiscarded]);
+    /* Practice: its stand-in socket's send is no network send; its input goes to the first applied world after it */
+    net.reset();
+    const prSock = { readyState: 1, _lmPractice: true }, lm = W.legendmod;
+    lm.socket = prSock;
+    act = { target: lm, sock: prSock, gen: 1, lifeGen: 0, focus: 1 };
+    inp(60000, 60001, 60002);
+    clock.t = 60010;
+    net.aim(lm, 1);
+    clock.t = 60030;
+    net.commit(lm);
+    net.commit(lm);
+    const pra = row('practiceInputToApply');
+    want('Practice: aimPractice 1, practiceInputToApply 30 (once), no inputToCommittedAim or commitGap', R().aimPractice === 1 && !!pra && pra.n === 1 && pra.max === 30 && !row('inputToCommittedAim') && !row('commitGap'), [R().aimPractice, pra]);
+    lm.socket = null;
     want('labels: one object, rafGap and pixiSubmit named', R().labels === R().labels && /not display refresh/.test(String(R().labels.rafGap)) && /not GPU completion/.test(String(R().labels.pixiSubmit)));
     return f;
 }
@@ -1484,7 +1540,7 @@ function selfCheck(o, list) {
     if (pnetBad === null)
         console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
     else
-        ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds', !pnetBad.length);
+        ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split and the committed-aim token', !pnetBad.length);
     for (const e of pnetBad || [])
         console.log('     ' + e);
     const wireBad = wireIdentityFailures();

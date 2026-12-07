@@ -46,12 +46,24 @@
  * socket. main.apply is the compressed opcode 16 only (the uncompressed one is not timed).
  * commitGap: between two accepted world updates of the main socket; applyToSubmit: an accepted
  * world to the first PixiJS submission after it (not input-to-photon). Nothing in the game reads
- * these rows. */
+ * these rows.
+ * Input (world-init.js mousemove, after the phone rejection): inputDispatch (event timeStamp to the
+ * handler), inputHandler (the handler's own ms); a missing or future stamp is an invalidInputStamp;
+ * inputDelay stays the legacy row. The committed aim: the first accepted input opens a token on the
+ * player in control (lmActiveUnit(true): its source, socket, generation, life and focus), the next
+ * ones only move its latest stamp; a send of that source consumes it (net.aim): sent and verified,
+ * inputToCommittedAim (oldest input) and latestInputToCommittedAim; not sent keeps it; a send
+ * without a verified result (Sigmally, Senpa, Garix) is aimUnverified; a focus, socket, generation
+ * or life change, or a token older than AIM_MAX_AGE_MS (a diagnostic window), is aimDiscarded (not
+ * network loss). A Practice socket's send is aimPractice and stamps the input for
+ * practiceInputToApply (to the first applied world after it; not a network send). No input is
+ * throttled, reordered or read back. */
 window._lmProfilerNet = (function () {
     var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
     /** @type {LmNetExtraName[]} */
     var EXTRA: LmNetExtraName[] = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap', 'tileQWait', 'tileQDepth', 'tileQSlice', 'tileQSlices',
-        'overlay', 'pixiSubmit', 'afterFrame', 'rafGap', 'rafCallbackLag', 'rafCpu', 'submitGap', 'commitGap', 'applyToSubmit'];
+        'overlay', 'pixiSubmit', 'afterFrame', 'rafGap', 'rafCallbackLag', 'rafCpu', 'submitGap', 'commitGap', 'applyToSubmit',
+        'inputDispatch', 'inputHandler', 'inputToCommittedAim', 'latestInputToCommittedAim', 'practiceInputToApply'];
     var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
     /* the world frame step's phases (frame-step.js) and the whole step, after the stages */
     var PH: LmNetPhaseName[] = ['move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'step'], Z = Y + ROLES.length * STAGES.length;
@@ -73,8 +85,13 @@ window._lmProfilerNet = (function () {
      * messages is handled (receive .. packet); the last accepted main world and the last one a
      * submission was measured from */
     var recv = new Uint32Array(ROLES.length), qdrop = new Uint32Array(ROLES.length), cur: LmNetSource | null = null, lastCommit = 0, lastSubMark = 0;
+    /* the committed-aim token (one object, made once), its serial counter, the outcomes it ended in
+     * and a Practice input waiting for its applied world */
+    var AIM_MAX_AGE_MS = 1000, serial = 0, aimDisc = 0, aimUnv = 0, aimPr = 0, prIn = 0;
+    var tk: LmNetAimToken = { src: null, sock: null, gen: 0, life: 0, focus: 0, serial: 0, oldest: 0, latest: 0 };
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n: LmNetExtraName): number { return X + EXTRA.indexOf(n); }
+    var IDSP = xi('inputDispatch'), IHND = xi('inputHandler'), I2A = xi('inputToCommittedAim'), PRA = xi('practiceInputToApply');
     var SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap'), CGAP = xi('commitGap'), A2S = xi('applyToSubmit');
     /* what each ambiguous row measures (report().labels, one object) */
     var LABELS: Readonly<Record<string, string>> = {
@@ -86,7 +103,9 @@ window._lmProfilerNet = (function () {
         rxGap: 'browser callback arrival (not server send time, RTT or accepted-world jitter)',
         'main.apply': 'compressed opcode-16 apply only',
         commitGap: 'accepted world updates of the main socket',
-        applyToSubmit: 'accepted world to first Pixi submission (not input-to-photon)'
+        applyToSubmit: 'accepted world to first Pixi submission (not input-to-photon)',
+        inputToCommittedAim: 'accepted input to the verified send of its aim (not input-to-photon)',
+        practiceInputToApply: 'Practice input to the first applied world after it (not a network send)'
     };
     /** @param {number} m the metric @param {number} ms */
     function put(m: number, ms: number) {
@@ -134,6 +153,8 @@ window._lmProfilerNet = (function () {
         return g >= 0 && g <= Math.max(250, 2 * Math.max(lastIv, p)) && !(typeof document !== 'undefined' && document.hidden);
     }
     function rafCut() { rafDisc++; lastTs = 0; lastSubTs = 0; expHz = 0; }
+    function tkClear() { tk.src = null; tk.sock = null; }
+    function focusNow() { var p = window.lmMbPlayers; return p ? +p.focusSeq || 0 : 0; }
     function onProbe() { var now = performance.now(); put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0); probeAt = now; }
     /** @type {LmClientNet} */
     var api: LmClientNet = {
@@ -178,7 +199,13 @@ window._lmProfilerNet = (function () {
         },
         /* an accepted world update of c (main: inside its socket message; the others have apply) */
         commit: function (c) {
-            if (role(c) !== 0 || cur !== c) return;
+            if (role(c) !== 0) return;
+            if (cur !== c) {
+                /* Practice (handleMessage directly): its input's first applied world; anything else
+                 * outside a main socket message (Replay) is not counted */
+                if (prIn > 0 && c.socket && c.socket._lmPractice === true) { put(PRA, performance.now() - prIn); prIn = 0; }
+                return;
+            }
             var now = performance.now(), v = st(c, 0);
             if (v.cm > 0) put(CGAP, now - v.cm);
             v.cm = now; lastCommit = now;
@@ -196,10 +223,33 @@ window._lmProfilerNet = (function () {
             if (v.at > 0) put(r * 3 + 2, t0 - v.at);
             v.at = t0;
         },
-        input: function (e) {
-            var now = performance.now(), ts = e && e.timeStamp;
-            if (ts > 0 && ts <= now) put(X + 2, now - ts); else ts = now;
+        /* an accepted mousemove e whose handler started at t0 */
+        input: function (e, t0) {
+            var now = performance.now(), ts = e && e.timeStamp, h = t0 !== undefined && t0 >= 0 ? t0 : now;
+            /* the legacy row, the same samples as before */
+            if (ts > 0 && ts <= now) put(X + 2, now - ts);
+            if (ts > 0 && ts <= h) put(IDSP, h - ts); else { probs[2]++; ts = h; }
+            put(IHND, now - h);
             if (!inAt) inAt = ts;
+            if (tk.src && (now - tk.oldest > AIM_MAX_AGE_MS || focusNow() !== tk.focus)) { aimDisc++; tkClear(); }
+            if (!tk.src) {
+                /* one object only at a token's start (lmActiveUnit(true), mb-camera-hud.js) */
+                var b = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null;
+                if (b && b.target) {
+                    tk.src = b.target; tk.sock = b.sock; tk.gen = b.gen; tk.life = b.lifeGen; tk.focus = b.focus || 0;
+                    tk.serial = ++serial; tk.oldest = ts;
+                }
+            }
+            tk.latest = ts;
+        },
+        /* a cursor send of c: outcome 1 sent (verified), 0 not sent, 2 sent without a verified result */
+        aim: function (c, outcome) {
+            if (!tk.src || tk.src !== c) return;
+            var now = performance.now(), s = c.socket;
+            if (s !== tk.sock || (role(c) === 0 ? c._connectSeq || 0 : c.connectionGeneration) !== tk.gen || (+(c._lmLife || 0) || 0) !== tk.life) { aimDisc++; tkClear(); return; }
+            if (s && s._lmPractice === true) { aimPr++; if (!prIn) prIn = tk.oldest; tkClear(); return; }
+            if (outcome === 1) { put(I2A, now - tk.oldest); put(I2A + 1, now - tk.latest); tkClear(); }
+            else if (outcome === 2) { aimUnv++; tkClear(); }
         },
         /* a run of connection c's cursor timer (ctl: of the player in control); its time */
         tick: function (c, ctl) {
@@ -288,11 +338,13 @@ window._lmProfilerNet = (function () {
                 tileQWait: row(X + 6), tileQDepth: row(X + 7), tileQSlice: row(X + 8), tileQSlices: row(X + 9),
                 overlay: row(SPAN), pixiSubmit: row(SPAN + 1), afterFrame: row(SPAN + 2),
                 rafGap: row(RGAP), rafCallbackLag: row(RLAG), rafCpu: row(RCPU), submitGap: row(SGAP), commitGap: row(CGAP), applyToSubmit: row(A2S),
+                inputDispatch: row(IDSP), inputHandler: row(IHND), inputToCommittedAim: row(I2A), latestInputToCommittedAim: row(I2A + 1), practiceInputToApply: row(PRA),
                 phases: { move: row(Z), camera: row(Z + 1), cursor: row(Z + 2), sort: row(Z + 3), hide: row(Z + 4), dl: row(Z + 5), compare: row(Z + 6), chat: row(Z + 7) },
                 step: row(Z + 8),
                 problems: { prepSceneCaught: probs[0], prepNoContext: probs[1], invalidInputStamp: probs[2] },
                 rafDiscontinuity: rafDisc, rafSkipped: rafSkip, rafAligned: rafAl, rafUnaligned: rafUn, expectedRafHz: expHz > 0 ? expHz : null,
                 textureUploads: since ? Math.max(0, texNow() - texAt) : 0,
+                aimDiscarded: aimDisc, aimUnverified: aimUnv, aimPractice: aimPr,
                 labels: LABELS
             };
             for (var r = 0; r < ROLES.length; r++) {
@@ -307,6 +359,7 @@ window._lmProfilerNet = (function () {
             epoch++; src = new WeakMap(); texAt = texNow();
             lastTs = 0; lastSubTs = 0; lastIv = 0; expHz = 0; rafDisc = 0; rafSkip = 0; rafAl = 0; rafUn = 0;
             recv.fill(0); qdrop.fill(0); cur = null; lastCommit = 0; lastSubMark = 0;
+            tkClear(); aimDisc = 0; aimUnv = 0; aimPr = 0; prIn = 0;
         }
     };
     return api;

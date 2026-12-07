@@ -88,6 +88,9 @@
                      * joystick steers with its own (untrusted) mouseAt events; a real mouse still
                      * moves it (LMmobile.js lmIsEmulatedMouse) */
                     if (window.LM_IS_MOBILE && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(e) : e.isTrusted)) return;
+                    /* the role timing of an accepted move (profiler-net.js: dispatch, handler, the
+                     * committed aim; off: this one check) */
+                    var _lmNi = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmTi = _lmNi ? performance.now() : 0;
                     app.clientX =
                         e.clientX;
 
@@ -95,9 +98,8 @@
                         e.clientY;
 
                     app.getCursorPosition();
-                    /* input delay and the start of input-to-send (profiler.js clientProfiler.net;
-                     * off: this one check) */
-                    if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.input(e);
+                    /* input delay and the start of input-to-send */
+                    if (_lmNi) _lmNi.input(e, _lmTi);
                 },
                 true
             );

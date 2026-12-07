@@ -354,6 +354,14 @@ private-world-updates.js and senpa.js) count only inside a main socket message, 
 and Practice, which call `handleMessage` directly, do not feed them. `applyToSubmit`: an accepted
 world to the first PixiJS submission after it (not input-to-photon). For cadence, use one
 continuous capture, not netbench's alternating on/off rounds.
+Input (an accepted mousemove, world-init.js): `inputDispatch` (event stamp to handler; a missing or
+future stamp is an `invalidInputStamp`), `inputHandler`; `inputDelay` stays the legacy row. The
+committed aim: the first accepted input opens a token on the player in control (`lmActiveUnit(true)`),
+the send of that player consumes it (`net.aim` in `LM.sendPosition` and a unit's `sendCursor`):
+`inputToCommittedAim` (oldest input) and `latestInputToCommittedAim` on a verified send (the agar.io
+family, the units); Sigmally, Senpa and Garix sends are `aimUnverified`; a focus, socket, generation
+or life change or a token older than 1 s is `aimDiscarded` (not network loss); a Practice socket's
+send is `aimPractice` and starts `practiceInputToApply` (to the first applied world after it).
 `lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`), `mbHandoffGaps` (a change of the drawn copy the
 hand-over could not smooth; while the drawn places are only further apart than it eases, a verified old
 copy whose source still feeds in step with its transform stays drawn first, at most the animation time,
