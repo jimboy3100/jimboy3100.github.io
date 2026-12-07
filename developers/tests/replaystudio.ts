@@ -982,6 +982,22 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             e.advance(2000, () => { if (first === null && !e.st().seeking && e.st().pos === 2) first = sig(e.l); });
             check('backwards: one step from 3 back to 2 shows A and B again (A was removed by packet 3)', at3 && first === e.ref(2) && Object.keys((JSON.parse(first!) as { cells: unknown }).cells as Record<string, unknown>).length === 2);
         }
+        /* a replay of one packet (a tiny .lm file or link) played backwards, one of none played forwards:
+         * nothing to play that way, the transport stops at the end (it sought the same packet and
+         * played again, without end: a stack overflow, the seek left half done) */
+        {
+            const out: string[] = [];
+            ([[[pk(1, 1, 10, 5)], -1], [[], 1]] as Array<[DataView[], number]>).forEach(([list, dir], i) => {
+                const e = driverEnv();
+                const k = e.add('wss://tiny.example/' + i, list);
+                e.start(k, list.length, false);
+                let err = '';
+                try { e.RS.drive.play(dir); e.advance(500); } catch (x) { err = (x as Error).name; }
+                const s = e.st();
+                out.push([err || 'ok', s.driving, s.playing, s.seeking, s.pos].join('/'));
+            });
+            check('a one-packet replay played backwards and an empty one forwards stop at the end (' + out.join(', ') + ')', out.join() === 'ok/true/false/false/1,ok/true/false/false/0');
+        }
         /* add/remove/eat/spawn/border expand+shrink/multibox with checkpoints, both map kinds */
         const big: DataView[] = [pk(64, 50), pk(49, 3, 1), pk(17, 5, 10)];
         for (let i = 1; i <= 12; i++) big.push(pk(1, i, i * 3, 4 + i));

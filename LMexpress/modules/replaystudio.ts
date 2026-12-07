@@ -1146,9 +1146,11 @@
             return;
         }
         if (P.ff) { P.ff.resume = true; P.ff.held = false; return; }
-        if (P.dir > 0 && P.pos >= REC.n) { seekTo(REC.side.start || 0, true); return; }
+        /* at the end again from the other side; nothing to play that way (a replay of no packet
+         * forwards, of one backwards): the end, not the same seek and play again without end */
+        if (P.dir > 0 && P.pos >= REC.n) { if (REC.n) seekTo(REC.side.start || 0, true); else atEnd(); return; }
         /* backwards from the start: from the end, like the old replay window's negative delay */
-        if (P.dir < 0 && P.pos <= 1) { seekTo(REC.n, true); return; }
+        if (P.dir < 0 && P.pos <= 1) { if (REC.n > 1) seekTo(REC.n, true); else atEnd(); return; }
         setPaused(false);
         P.playing = true;
         /* resumed where the pause stopped the clock, not at the last packet's time */
