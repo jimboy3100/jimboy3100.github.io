@@ -24,6 +24,9 @@
         overlayColor?: string;
         overlaySize?: number;
         overlayY?: number;
+        keyEnabled?: boolean; keyColor?: string; keyTolerance?: number; keySoftness?: number;
+        backgroundGradient?: boolean; backgroundSecond?: string; borderGradient?: boolean; borderSecond?: string; gradientAngle?: number;
+        overlayFont?: 'sans' | 'serif' | 'mono'; overlayItalic?: boolean; overlayShadow?: boolean; overlayOutline?: number; overlayOutlineColor?: string;
     }
     interface SkinTextOptions {
         showName?: boolean;
@@ -86,7 +89,7 @@
     }
     function cleanState(raw?: unknown): SkinState {
         var s = record(raw);
-        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), hue: clamp(s.hue, -180, 180, 0), grayscale: clamp(s.grayscale, 0, 100, 0), sepia: clamp(s.sepia, 0, 100, 0), invert: clamp(s.invert, 0, 100, 0), vignette: clamp(s.vignette, 0, 100, 0), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20) };
+        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), hue: clamp(s.hue, -180, 180, 0), grayscale: clamp(s.grayscale, 0, 100, 0), sepia: clamp(s.sepia, 0, 100, 0), invert: clamp(s.invert, 0, 100, 0), vignette: clamp(s.vignette, 0, 100, 0), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20), keyEnabled: s.keyEnabled === true, keyColor: hexColor(s.keyColor, '#ffffff'), keyTolerance: clamp(s.keyTolerance, 0, 100, 12), keySoftness: clamp(s.keySoftness, 0, 100, 8), backgroundGradient: s.backgroundGradient === true, backgroundSecond: hexColor(s.backgroundSecond, '#000000'), borderGradient: s.borderGradient === true, borderSecond: hexColor(s.borderSecond, '#01d9cc'), gradientAngle: normRot(s.gradientAngle), overlayFont: s.overlayFont === 'serif' || s.overlayFont === 'mono' ? s.overlayFont : 'sans', overlayItalic: s.overlayItalic === true, overlayShadow: s.overlayShadow === true, overlayOutline: clamp(s.overlayOutline, 0, 25, 12), overlayOutlineColor: hexColor(s.overlayOutlineColor, '#000000') };
     }
     function transform(state: SkinState, iw: number, ih: number, out: number) {
         var s = cleanState(state);
@@ -272,6 +275,11 @@
     var videoTime = requiredElement('video-time', HTMLOutputElement), videoRate = requiredElement('video-rate', HTMLSelectElement);
     var filterSupported = 'filter' in context2d(edCv), encoding = false, portableBusy = false, editRevision = 0;
     var PROJECT_MAGIC = 'LMSKIN1\n', MAX_PROJECT_HEADER = 16384;
+    var keyEnabled = requiredElement('key-enabled', HTMLInputElement), keyColor = requiredElement('key-color', HTMLInputElement), keyTolerance = requiredElement('key-tolerance', HTMLInputElement), keySoftness = requiredElement('key-softness', HTMLInputElement), keySample = requiredElement('key-sample', HTMLButtonElement);
+    var bgGradient = requiredElement('background-gradient', HTMLInputElement), bgSecond = requiredElement('background-second', HTMLInputElement), borderGradient = requiredElement('border-gradient', HTMLInputElement), borderSecond = requiredElement('border-second', HTMLInputElement), gradientAngle = requiredElement('gradient-angle', HTMLInputElement);
+    var textFont = requiredElement('text-font', HTMLSelectElement), textItalic = requiredElement('text-italic', HTMLInputElement), textShadow = requiredElement('text-shadow', HTMLInputElement), textOutline = requiredElement('text-outline', HTMLInputElement), textOutlineColor = requiredElement('text-outline-color', HTMLInputElement);
+    var favoriteOnly = requiredElement('favorites-only', HTMLInputElement), collectionSort = requiredElement('collection-sort', HTMLSelectElement), backupBtn = requiredElement('collection-backup', HTMLButtonElement), restoreBtn = requiredElement('collection-restore', HTMLButtonElement), collectionFile = requiredElement('collection-file', HTMLInputElement);
+    var keyCanvas: HTMLCanvasElement | null = null, keyBase: ImageData | null = null, keySignature = '', collectionBusy = false;
     var MAX_SNAPSHOT_SIDE = 2048;
     function dimensions(source: SkinSource): SkinPoint {
         return source instanceof HTMLVideoElement ? { x: source.videoWidth, y: source.videoHeight } : { x: source.naturalWidth, y: source.naturalHeight };
@@ -350,6 +358,38 @@
 
     /* ═══ Rendering ═══ */
 
+    // Cache colour-key processing independently of crop and preview changes.
+    function keyedSource(source: SkinSource, s: SkinState): CanvasImageSource {
+        if (!s.keyEnabled || tainted || source instanceof HTMLVideoElement) return source;
+        var signature = [s.keyColor, s.keyTolerance, s.keySoftness].join('|');
+        if (keyCanvas && signature === keySignature) return keyCanvas;
+        try {
+            if (!keyCanvas || !keyBase) {
+                var d = dimensions(source), scale = Math.min(1, 2048 / Math.max(d.x, d.y));
+                keyCanvas = document.createElement('canvas'); keyCanvas.width = Math.max(1, Math.round(d.x * scale)); keyCanvas.height = Math.max(1, Math.round(d.y * scale));
+                var ctx = context2d(keyCanvas); ctx.drawImage(source, 0, 0, keyCanvas.width, keyCanvas.height);
+                keyBase = ctx.getImageData(0, 0, keyCanvas.width, keyCanvas.height);
+            }
+            var output = context2d(keyCanvas).createImageData(keyBase.width, keyBase.height);
+            output.data.set(keyBase.data);
+            var value = parseInt((s.keyColor || '#ffffff').slice(1), 16), r = value >> 16 & 255, g = value >> 8 & 255, b = value & 255;
+            var threshold = clamp(s.keyTolerance, 0, 100, 12) * 441.67295593 / 100, softness = clamp(s.keySoftness, 0, 100, 8) * 441.67295593 / 100;
+            for (var i = 0; i < output.data.length; i += 4) {
+                if (!output.data[i + 3]) continue;
+                var dr = output.data[i] - r, dg = output.data[i + 1] - g, db = output.data[i + 2] - b;
+                var distance = Math.sqrt(dr * dr + dg * dg + db * db);
+                var alpha = softness > 0 ? Math.max(0, Math.min(1, (distance - threshold) / softness)) : distance <= threshold ? 0 : 1;
+                output.data[i + 3] = Math.round(output.data[i + 3] * alpha);
+            }
+            context2d(keyCanvas).putImageData(output, 0, 0); keySignature = signature;
+            return keyCanvas;
+        } catch (_) { keyCanvas = null; keyBase = null; keySignature = ''; return source; }
+    }
+    function artworkGradient(ctx: CanvasRenderingContext2D, out: number, first: string, second: string, angle: number): CanvasGradient {
+        var rad = angle * Math.PI / 180, x = Math.cos(rad) * out / 2, y = Math.sin(rad) * out / 2;
+        var g = ctx.createLinearGradient(out / 2 - x, out / 2 - y, out / 2 + x, out / 2 + y);
+        g.addColorStop(0, first); g.addColorStop(1, second); return g;
+    }
     function drawImageAt(ctx: CanvasRenderingContext2D, out: number, editState = state): void {
         var source = img;
         if (!source || (source instanceof HTMLVideoElement && source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)) return;
@@ -363,7 +403,7 @@
         ctx.imageSmoothingEnabled = true;
         if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
         var w = dim.x, h = dim.y;
-        try { ctx.drawImage(source, -w / 2, -h / 2, w, h); } finally { ctx.restore(); }
+        try { ctx.drawImage(keyedSource(source, editState), -w / 2, -h / 2, w, h); } finally { ctx.restore(); }
     }
     // Artwork effects use normalized crop coordinates and are shared by editor, preview,
     // saved crops and export. The preview-only game decorations never enter this path.
@@ -372,7 +412,7 @@
         ctx.save();
         try {
             ctx.beginPath(); ctx.arc(out / 2, out / 2, out / 2, 0, Math.PI * 2); ctx.clip();
-            if (editState.background) { ctx.fillStyle = editState.background; ctx.fillRect(0, 0, out, out); }
+            if (editState.background) { ctx.fillStyle = editState.backgroundGradient ? artworkGradient(ctx, out, editState.background, editState.backgroundSecond || '#000000', editState.gradientAngle || 0) : editState.background; ctx.fillRect(0, 0, out, out); }
             drawImageAt(ctx, out, editState);
             var shade = clamp(editState.vignette, 0, 100, 0) / 100;
             if (shade > 0) {
@@ -385,17 +425,20 @@
             var border = clamp(editState.borderWidth, 0, 12, 0) * out / 100;
             if (border > 0) {
                 ctx.beginPath(); ctx.arc(out / 2, out / 2, (out - border) / 2, 0, Math.PI * 2);
-                ctx.lineWidth = border; ctx.strokeStyle = editState.borderColor || '#ffffff'; ctx.stroke();
+                ctx.lineWidth = border; ctx.strokeStyle = editState.borderGradient ? artworkGradient(ctx, out, editState.borderColor || '#ffffff', editState.borderSecond || '#01d9cc', editState.gradientAngle || 0) : editState.borderColor || '#ffffff'; ctx.stroke();
             }
             if (editState.overlayText) {
                 var fs = clamp(editState.overlaySize, 5, 40, 16) * out / 100;
                 var baseline = out * (0.5 + clamp(editState.overlayY, -35, 35, 20) / 100);
-                ctx.font = '700 ' + fs + 'px Segoe UI, Ubuntu, sans-serif';
+                var family = editState.overlayFont === 'serif' ? 'Georgia, serif' : editState.overlayFont === 'mono' ? 'monospace' : 'Segoe UI, Ubuntu, sans-serif';
+                ctx.font = (editState.overlayItalic ? 'italic ' : '') + '700 ' + fs + 'px ' + family;
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-                ctx.lineWidth = Math.max(1, fs * 0.12); ctx.strokeStyle = '#000000'; ctx.fillStyle = editState.overlayColor || '#ffffff';
+                var outline = fs * clamp(editState.overlayOutline, 0, 25, 12) / 100;
+                ctx.lineWidth = Math.max(0.5, outline); ctx.strokeStyle = editState.overlayOutlineColor || '#000000'; ctx.fillStyle = editState.overlayColor || '#ffffff';
+                if (editState.overlayShadow) { ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = fs * 0.15; ctx.shadowOffsetY = fs * 0.08; }
                 var half = out / 2, edge = Math.abs(baseline - half) + fs * 0.65;
                 var width = Math.max(1, 2 * Math.sqrt(Math.max(0, half * half - edge * edge)) - border * 2 - fs * 0.15);
-                ctx.strokeText(editState.overlayText, half, baseline, width);
+                if (outline > 0) ctx.strokeText(editState.overlayText, half, baseline, width);
                 ctx.fillText(editState.overlayText, half, baseline, width);
             }
         } finally { ctx.restore(); }
@@ -550,6 +593,13 @@
         overlayColorIn.value = state.overlayColor || '#ffffff';
         overlaySizeIn.value = String(state.overlaySize);
         overlayYIn.value = String(state.overlayY);
+        var keyDisabled = loading || !img || tainted || img instanceof HTMLVideoElement;
+        keyEnabled.checked = !!state.keyEnabled; keyColor.value = state.keyColor || '#ffffff'; keyTolerance.value = String(state.keyTolerance); keySoftness.value = String(state.keySoftness);
+        [keyEnabled, keyColor, keyTolerance, keySoftness, keySample].forEach(function (control) { control.disabled = keyDisabled; });
+        bgGradient.checked = !!state.backgroundGradient; bgSecond.value = state.backgroundSecond || '#000000'; borderGradient.checked = !!state.borderGradient; borderSecond.value = state.borderSecond || '#01d9cc'; gradientAngle.value = String(state.gradientAngle);
+        textFont.value = state.overlayFont || 'sans'; textItalic.checked = !!state.overlayItalic; textShadow.checked = !!state.overlayShadow; textOutline.value = String(state.overlayOutline); textOutlineColor.value = state.overlayOutlineColor || '#000000';
+        [keyTolerance, keySoftness, gradientAngle, textOutline].forEach(function (control) { requiredElement(control.id + '-value', HTMLOutputElement).value = control.value; });
+        backupBtn.disabled = collectionBusy; restoreBtn.disabled = collectionBusy;
         undoBtn.disabled = loading || !history.length;
         redoBtn.disabled = loading || !future.length;
         cancelBtn.disabled = !loading;
@@ -616,10 +666,11 @@
         var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl);
         img = im; activeObjectUrl = ownedUrl; currentSource = src; resolvedSource = networkUrl; resolverKind = kind; loadDuration = Math.round(performance.now() - loadStarted);
         activeOriginal = original; activeProjectKind = project?.kind || (original ? 'media' : null);
-        outCache = null; editorEffects = null; cropDirty = true; editRevision++; estimateOut.value = '';
+        outCache = null; editorEffects = null; keyCanvas = null; keyBase = null; keySignature = ''; cropDirty = true; editRevision++; estimateOut.value = '';
         // A tainted canvas remains tainted after clearRect. Reset backing stores on source replacement.
         edCv.width = edCv.width; pvCv.width = pvCv.width;
-        tainted = checkTaint(im); state = cleanState(project?.state); history = []; future = []; gestureStart = null; pointers = {}; pinch = null;
+        tainted = checkTaint(im); state = cleanState(project?.state);
+        if (tainted || im instanceof HTMLVideoElement) state = cleanState({ ...state, keyEnabled: false }); history = []; future = []; gestureStart = null; pointers = {}; pinch = null;
         loading = false; webglResult = 'notTested';
         beforeState = cleanState(); beforeToggle.checked = false;
         if (project) { nameIn.value = project.nick; colorSel.value = project.color; resolutionIn.value = String(project.resolution); }
@@ -1079,6 +1130,94 @@
         } catch (_) { if (seq === loadSeq) note(studioText('projectInvalid'), true); }
         finally { portableBusy = false; syncControls(); }
     }
+    // A bounded binary collection archive. Restore commits all missing records together.
+    var COLLECTION_MAGIC = 'LMCOLL1\n', MAX_COLLECTION_HEADER = 65536;
+    function encodeCollection(items: StudioSkin[]): Blob {
+        if (items.length > DB_COUNT || items.reduce(function (n, item) { return n + recordBytes(item); }, 0) > DB_BYTES) throw new Error('collection budget');
+        var payload: Blob[] = [];
+        var manifest = items.map(function (item) {
+            var p = validProject(item), packed = p ? packPortable(p) : null;
+            payload.push(item.image, item.thumbnail); if (packed) payload.push(packed);
+            return { id: item.id, n: cleanName(item.n), t: item.t, favorite: item.favorite === true, image: item.image.size, thumb: item.thumbnail.size, project: packed?.size || 0 };
+        });
+        var header = new TextEncoder().encode(JSON.stringify({ v: 1, items: manifest }));
+        if (header.length > MAX_COLLECTION_HEADER) throw new Error('manifest budget');
+        var prefix = new Uint8Array(12); prefix.set(new TextEncoder().encode(COLLECTION_MAGIC)); new DataView(prefix.buffer).setUint32(8, header.length, true);
+        return new Blob([prefix, header, ...payload], { type: 'application/octet-stream' });
+    }
+    async function validatePng(blob: Blob): Promise<void> {
+        if (blob.size < 33 || blob.size > DB_BYTES) throw new Error('PNG size');
+        var b = new Uint8Array(await blob.slice(0, 24).arrayBuffer()), v = new DataView(b.buffer);
+        if (v.getUint32(0) !== 0x89504e47 || v.getUint32(4) !== 0x0d0a1a0a || v.getUint32(8) !== 13 || v.getUint32(12) !== 0x49484452) throw new Error('PNG header');
+        var w = v.getUint32(16), h = v.getUint32(20);
+        if (!w || !h || w > 2048 || h > 2048) throw new Error('PNG dimensions');
+    }
+    async function decodeCollection(file: Blob): Promise<StudioSkin[]> {
+        if (file.size < 13 || file.size > DB_BYTES + MAX_COLLECTION_HEADER + DB_COUNT * (MAX_PROJECT_HEADER + 12) + 12) throw new Error('collection budget');
+        var prefix = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+        if (new TextDecoder().decode(prefix.subarray(0, 8)) !== COLLECTION_MAGIC) throw new Error('collection magic');
+        var length = new DataView(prefix.buffer).getUint32(8, true);
+        if (!length || length > MAX_COLLECTION_HEADER || 12 + length > file.size) throw new Error('manifest length');
+        var manifest = record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.slice(12, 12 + length).arrayBuffer())));
+        if (manifest.v !== 1 || !Array.isArray(manifest.items) || manifest.items.length > DB_COUNT) throw new Error('manifest');
+        var cursor = 12 + length, result: StudioSkin[] = [], ids = new Set<string>();
+        function readPart(raw: unknown, type: string, max: number): Blob {
+            if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 0 || raw > max || cursor + raw > file.size) throw new Error('part length');
+            var b = file.slice(cursor, cursor + raw, type); cursor += raw; return b;
+        }
+        for (var raw of manifest.items as unknown[]) {
+            var m = record(raw);
+            if (typeof m.id !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(m.id) || ids.has(m.id)) throw new Error('id');
+            ids.add(m.id);
+            var image = readPart(m.image, 'image/png', DB_BYTES), thumbnail = readPart(m.thumb, 'image/png', DB_BYTES);
+            await validatePng(image); await validatePng(thumbnail);
+            var part = readPart(m.project, 'application/octet-stream', MAX_FILE + MAX_PROJECT_HEADER + 12);
+            var item: StudioSkin = { id: m.id, n: cleanName(m.n), t: clamp(m.t, 0, 8640000000000000, 0), favorite: m.favorite === true, image: image, thumbnail: thumbnail };
+            if (part.size) item.project = await unpackPortable(part);
+            result.push(item);
+        }
+        if (cursor !== file.size || result.reduce(function (n, item) { return n + recordBytes(item); }, 0) > DB_BYTES) throw new Error('payload budget');
+        return result;
+    }
+    function mergeCollection(db: IDBDatabase, items: StudioSkin[]): Promise<{ added: number; skipped: number }> {
+        return new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction('skins', 'readwrite'), store = tx.objectStore('skins'), result = { added: 0, skipped: 0 }, full = false;
+                tx.oncomplete = function () { resolve(result); };
+                tx.onerror = tx.onabort = function () { reject(new Error(full ? 'full' : 'write')); };
+                var request = store.getAll();
+                request.onsuccess = function () {
+                    var existing = request.result as StudioSkin[], ids = new Set(existing.map(function (item) { return item.id; }));
+                    var fresh = items.filter(function (item) { return !ids.has(item.id); });
+                    var bytes = existing.concat(fresh).reduce(function (n, item) { return n + recordBytes(item); }, 0);
+                    if (existing.length + fresh.length > DB_COUNT || bytes > DB_BYTES) { full = true; tx.abort(); return; }
+                    fresh.forEach(function (item) { store.add(item); });
+                    result = { added: fresh.length, skipped: items.length - fresh.length };
+                };
+            } catch (e) { reject(e); }
+        });
+    }
+    async function backupCollection(): Promise<void> {
+        if (collectionBusy) return;
+        collectionBusy = true; syncControls(); note(studioText('collectionWorking'));
+        try {
+            var db = await openCollection(); if (!db) { note(studioText('backupUnavailable'), true); return; }
+            var items = await readCollection(db);
+            saveBlob(encodeCollection(items), 'legend-skins-' + new Date().toISOString().slice(0, 10) + '.lmcollection');
+            note(studioText('backupSaved', [items.length]));
+        } catch (_) { note(studioText('backupInvalid'), true); }
+        finally { collectionBusy = false; syncControls(); }
+    }
+    async function restoreCollection(file: File): Promise<void> {
+        if (collectionBusy) return;
+        collectionBusy = true; syncControls(); note(studioText('collectionWorking'));
+        try {
+            var db = await openCollection(); if (!db) { note(studioText('backupUnavailable'), true); return; }
+            var items = await decodeCollection(file), result = await mergeCollection(db, items);
+            note(studioText('restoreDone', [result.added, result.skipped])); renderList();
+        } catch (e) { note(studioText(e instanceof Error && e.message === 'full' ? 'restoreFull' : 'backupInvalid'), true); }
+        finally { collectionBusy = false; syncControls(); }
+    }
     async function keep(): Promise<void> {
         if (!img || !canExport() || saving) return;
         saving = true; syncControls();
@@ -1132,9 +1271,9 @@
             clearThumbnailUrls(); listEl.textContent = '';
             budgetEl.textContent = studioText('budget', [items.length, DB_COUNT, (items.reduce(function (n, item) { return n + recordBytes(item); }, 0) / 1048576).toFixed(1), DB_BYTES / 1048576]);
             var query = searchIn.value.trim().toLocaleLowerCase();
-            items = items.filter(function (r) { return !query || r.n.toLocaleLowerCase().includes(query); });
-            items.sort(function (a, b) { return Number(b.favorite) - Number(a.favorite) || b.t - a.t; });
-            if (!items.length) { listEl.textContent = query ? studioText('noMatches') : lmT('site.skins.skinchecker.nothingKeptYet'); return; }
+            items = items.filter(function (r) { return (!favoriteOnly.checked || r.favorite) && (!query || r.n.toLocaleLowerCase().includes(query)); });
+            items.sort(function (a, b) { var order = collectionSort.value; return order === 'name' ? a.n.localeCompare(b.n) : order === 'oldest' ? a.t - b.t : Number(b.favorite) - Number(a.favorite) || b.t - a.t; });
+            if (!items.length) { listEl.textContent = query || favoriteOnly.checked ? studioText('noMatches') : lmT('site.skins.skinchecker.nothingKeptYet'); return; }
             items.forEach(function (item) {
                 var card = document.createElement('div'); card.className = 'studio-saved-card';
                 var button = document.createElement('button'); button.type = 'button'; button.className = 'saved-open'; button.setAttribute('aria-label', item.n);
@@ -1289,7 +1428,7 @@
     [brightnessIn, contrastIn, saturationIn].forEach(function (control) {
         control.addEventListener('input', function () { edit({ brightness: Number(brightnessIn.value), contrast: Number(contrastIn.value), saturation: Number(saturationIn.value) }, false); });
     });
-    [zoomIn, rotIn, brightnessIn, contrastIn, saturationIn, borderIn, overlaySizeIn, overlayYIn, hueIn, grayIn, sepiaIn, invertIn, vignetteIn].forEach(function (control) {
+    [zoomIn, rotIn, brightnessIn, contrastIn, saturationIn, borderIn, overlaySizeIn, overlayYIn, hueIn, grayIn, sepiaIn, invertIn, vignetteIn, keyTolerance, keySoftness, gradientAngle, textOutline].forEach(function (control) {
         var previous: SkinState | null = null;
         control.addEventListener('pointerdown', function () { previous = state; });
         control.addEventListener('keydown', function () { if (!previous) previous = state; });
@@ -1312,6 +1451,28 @@
         if (file) { e.preventDefault(); loadFile(file); }
     });
     searchIn.addEventListener('input', renderList);
+    favoriteOnly.addEventListener('change', renderList); collectionSort.addEventListener('change', renderList);
+    backupBtn.addEventListener('click', function () { void backupCollection(); });
+    restoreBtn.addEventListener('click', function () { collectionFile.click(); });
+    collectionFile.addEventListener('change', function () { var file = collectionFile.files?.[0]; if (file) void restoreCollection(file); collectionFile.value = ''; });
+    keyEnabled.addEventListener('change', function () { edit({ keyEnabled: keyEnabled.checked }); });
+    keyColor.addEventListener('change', function () { edit({ keyColor: keyColor.value }); });
+    keySample.addEventListener('click', function () {
+        if (!img || tainted || img instanceof HTMLVideoElement || loading) { note(studioText('cutoutUnavailable'), true); return; }
+        try { var c = document.createElement('canvas'); c.width = c.height = 1; var ctx = context2d(c); ctx.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1); var pixel = ctx.getImageData(0, 0, 1, 1).data; var hex = '#' + Array.from(pixel.subarray(0, 3)).map(function (v) { return v.toString(16).padStart(2, '0'); }).join(''); edit({ keyColor: hex, keyEnabled: true }); } catch (_) { note(studioText('cutoutUnavailable'), true); }
+    });
+    keyTolerance.addEventListener('input', function () { edit({ keyTolerance: Number(keyTolerance.value) }, false); });
+    keySoftness.addEventListener('input', function () { edit({ keySoftness: Number(keySoftness.value) }, false); });
+    bgGradient.addEventListener('change', function () { edit({ backgroundGradient: bgGradient.checked, background: state.background || backgroundIn.value }); });
+    bgSecond.addEventListener('change', function () { edit({ backgroundSecond: bgSecond.value }); });
+    borderGradient.addEventListener('change', function () { edit({ borderGradient: borderGradient.checked }); });
+    borderSecond.addEventListener('change', function () { edit({ borderSecond: borderSecond.value }); });
+    gradientAngle.addEventListener('input', function () { edit({ gradientAngle: Number(gradientAngle.value) }, false); });
+    textFont.addEventListener('change', function () { edit({ overlayFont: textFont.value === 'serif' || textFont.value === 'mono' ? textFont.value : 'sans' }); });
+    textItalic.addEventListener('change', function () { edit({ overlayItalic: textItalic.checked }); });
+    textShadow.addEventListener('change', function () { edit({ overlayShadow: textShadow.checked }); });
+    textOutline.addEventListener('input', function () { edit({ overlayOutline: Number(textOutline.value) }, false); });
+    textOutlineColor.addEventListener('change', function () { edit({ overlayOutlineColor: textOutlineColor.value }); });
     transparencyToggle.addEventListener('change', function () { redraw(false, true); });
     copyLinkBtn.addEventListener('click', function () {
         if (loading || !/^https:\/\//i.test(currentSource)) return;

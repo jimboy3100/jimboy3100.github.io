@@ -1789,5 +1789,107 @@
   },
   "site.skins.skinchecker.previewExportHelp": {
     "en": "The game preview includes nickname, mass and decorations. It is not a skin file."
+  },
+  "site.skins.skinchecker.cutout": {
+    "en": "Colour-key transparency"
+  },
+  "site.skins.skinchecker.cutoutHelp": {
+    "en": "Remove a selected colour from a static image (up to 2048 pixels per side). Matching subject colours may disappear too."
+  },
+  "site.skins.skinchecker.cutoutEnabled": {
+    "en": "Remove selected colour"
+  },
+  "site.skins.skinchecker.keyColor": {
+    "en": "Colour to remove"
+  },
+  "site.skins.skinchecker.keyTolerance": {
+    "en": "Colour tolerance"
+  },
+  "site.skins.skinchecker.keySoftness": {
+    "en": "Edge softness"
+  },
+  "site.skins.skinchecker.sampleCorner": {
+    "en": "Sample top-left colour"
+  },
+  "site.skins.skinchecker.cutoutUnavailable": {
+    "en": "Colour-key removal requires a readable static image."
+  },
+  "site.skins.skinchecker.gradientBackground": {
+    "en": "Gradient background"
+  },
+  "site.skins.skinchecker.gradientBorder": {
+    "en": "Gradient border"
+  },
+  "site.skins.skinchecker.secondColor": {
+    "en": "Second colour"
+  },
+  "site.skins.skinchecker.gradientAngle": {
+    "en": "Gradient angle"
+  },
+  "site.skins.skinchecker.textFont": {
+    "en": "Text font"
+  },
+  "site.skins.skinchecker.fontSans": {
+    "en": "Sans-serif"
+  },
+  "site.skins.skinchecker.fontSerif": {
+    "en": "Serif"
+  },
+  "site.skins.skinchecker.fontMono": {
+    "en": "Monospace"
+  },
+  "site.skins.skinchecker.textOutline": {
+    "en": "Text outline width"
+  },
+  "site.skins.skinchecker.outlineColor": {
+    "en": "Outline colour"
+  },
+  "site.skins.skinchecker.textItalic": {
+    "en": "Italic text"
+  },
+  "site.skins.skinchecker.textShadow": {
+    "en": "Text shadow"
+  },
+  "site.skins.skinchecker.backupCollection": {
+    "en": "Back up collection"
+  },
+  "site.skins.skinchecker.restoreCollection": {
+    "en": "Restore collection"
+  },
+  "site.skins.skinchecker.backupHelp": {
+    "en": "Save skins and editable projects in a .lmcollection file. Restore merges missing records without overwriting existing skins."
+  },
+  "site.skins.skinchecker.backupSaved": {
+    "en": "Collection backup exported ({0} skins)."
+  },
+  "site.skins.skinchecker.backupInvalid": {
+    "en": "Invalid or unsupported collection backup."
+  },
+  "site.skins.skinchecker.restoreDone": {
+    "en": "Restored {0} skins; skipped {1} existing records."
+  },
+  "site.skins.skinchecker.restoreFull": {
+    "en": "Not enough collection space. No records imported."
+  },
+  "site.skins.skinchecker.backupUnavailable": {
+    "en": "Collection backup requires IndexedDB."
+  },
+  "site.skins.skinchecker.collectionWorking": {
+    "en": "Processing collection…"
+  },
+  "site.skins.skinchecker.favoritesOnly": {
+    "en": "Favourites only"
+  },
+  "site.skins.skinchecker.sortCollection": {
+    "en": "Sort collection"
+  },
+  "site.skins.skinchecker.newest": {
+    "en": "Newest first"
+  },
+  "site.skins.skinchecker.oldest": {
+    "en": "Oldest first"
+  },
+  "site.skins.skinchecker.alphabetical": {
+    "en": "Name A–Z"
   }
 }
