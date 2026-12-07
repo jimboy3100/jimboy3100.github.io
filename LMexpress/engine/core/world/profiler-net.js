@@ -15,24 +15,61 @@
  * compressed updates), gap (between two applied updates of one connection). Input of the
  * player in control: cursorLate (its 40 ms cursor timer past 40 ms), inputToSend (first
  * unsent mouse move to the cursor send), inputDelay (event timeStamp to handler); loopLag (a
- * 50 ms probe's delay), renderCpu / frameGap (renderFrame CPU, time between frames).
+ * 50 ms probe's delay), renderCpu / frameGap (renderFrame CPU, the submission-end interval:
+ * not the display refresh).
  * Stages of a spect.js message per role (no main: its decoder is ws-client.js'): shift
  * (DataView + protocol shift), lz4 (opcode 255's decompression), check (Spect.updateCells'
  * walk over a world update with LM._lmWorldWalk, before it is applied); the rest of cb is the parse + apply.
  * The Full Map tile queue (spect.js Spect._lmTQRun, GQ-R05): tileQWait (a message's wait,
  * receive to the start of its handling), tileQDepth (messages queued at a slice's start;
  * the unit is a message, not ms), tileQSlice (a slice's ms), tileQSlices (slices per frame,
- * once the capture had one) and tileQOverdue (messages handled past a slice's budget). */
+ * once the capture had one) and tileQOverdue (messages handled past a slice's budget).
+ *
+ * 115 P07: a capture (start / reset) is an epoch: a span that started before it (t0 < since), a
+ * message queued before it, a per-source baseline of an earlier capture (the source WeakMap is
+ * replaced) never feeds it. phases / step: histograms of the world frame step's phases
+ * (recordPhase / recordStep, profiler on). The frame's outer scopes (drawRender.render): overlay
+ * (the Practice / Replay painters, when one ran), pixiSubmit (the main-thread _lmPixiPresent call,
+ * not GPU completion), afterFrame (window._lmAfterFrame); the callback's own CPU is rafCpu (D-02
+ * callback). The RAF rows (D-01, D-14): rafGap (RAF timestamp interval), rafCallbackLag (timestamp to
+ * callback entry), rafCpu (entry to exit of a callback that attempted a frame; a hold or FPS-limit
+ * skip is counted in rafSkipped), submitGap (timestamp interval of frames that were submitted or
+ * shown by Canvas); a backwards or long gap (max(250, 2 intervals)) or a hidden page is a
+ * rafDiscontinuity, not a sample. setExpectedRafHz only feeds rafAligned / rafUnaligned (nothing
+ * else reads it). problems: prepSceneCaught (a scene that threw inside a frame still prepared,
+ * render-frame.js), prepNoContext (a frame without its 2D context), invalidInputStamp.
+ * textureUploads: lmCounters' uploads in this capture. */
 window._lmProfilerNet = (function () {
     var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
     /** @type {LmNetExtraName[]} */
-    var EXTRA = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap', 'tileQWait', 'tileQDepth', 'tileQSlice', 'tileQSlices'];
+    var EXTRA = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap', 'tileQWait', 'tileQDepth', 'tileQSlice', 'tileQSlices',
+        'overlay', 'pixiSubmit', 'afterFrame', 'rafGap', 'rafCallbackLag', 'rafCpu', 'submitGap'];
     var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
-    var NB = 64, NM = Y + ROLES.length * STAGES.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
+    /* the world frame step's phases (frame-step.js) and the whole step, after the stages */
+    var PH = ['move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'step'], Z = Y + ROLES.length * STAGES.length;
+    var PHI = { move: 0, camera: 1, cursor: 2, sort: 3, hide: 4, dl: 5, compare: 6, chat: 7, step: 8 };
+    var NB = 64, NM = Z + PH.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
     var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
     var since = 0, inAt = 0, lastFrame = 0, probe = 0, probeAt = 0, manual = false;
     /* the tile queue's slices since the last frame and its overdue messages (GQ-R05) */
     var tqSlices = 0, tqLate = 0;
+    /* the capture: its number, the per-source baselines (replaced at each capture: an old one is
+     * dropped whole), the problem counters and lmCounters.textureUploads at its start */
+    var epoch = 0, src = new WeakMap(), probs = new Uint32Array(3), texAt = 0;
+    /* the RAF rows: the last callback's and the last submitted frame's timestamps, the limiter
+     * interval of the last callback, the expected refresh (0: none) and the scalar counts */
+    var lastTs = 0, lastSubTs = 0, lastIv = 0, expHz = 0, rafDisc = 0, rafSkip = 0, rafAl = 0, rafUn = 0;
+    /** @param {LmNetExtraName} n @returns {number} its metric */
+    function xi(n) { return X + EXTRA.indexOf(n); }
+    var SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap');
+    /* what each ambiguous row measures (report().labels, one object) */
+    var LABELS = {
+        frameGap: 'submission-end interval (not display refresh)',
+        rafGap: 'RAF callback interval (not display refresh)',
+        submitGap: 'submission interval (not physical presentation)',
+        rafCpu: 'callback CPU (D-02 callback)',
+        pixiSubmit: 'main-thread _lmPixiPresent, not GPU completion'
+    };
     /** @param {number} m the metric @param {number} ms */
     function put(m, ms) {
         if (!(ms >= 0))
@@ -47,6 +84,23 @@ window._lmProfilerNet = (function () {
     /** @param {LmNetSource} c @returns {number} the ROLES index */
     function role(c) {
         return c === window.legendmod ? 0 : c.player === true ? (window.multiboxPlayerEnabled === c.number ? 1 : 2) : c.tile != null ? 4 : 3;
+    }
+    /** @param {LmNetSource} c @param {number} r its role @returns {LmNetSrcState} */
+    /* c's baselines in this capture: made once per source and capture; a new connection generation
+     * (main: _connectSeq, else connectionGeneration), role or protocol (main: serverType, else a
+     * protocol key or none) starts them again in place */
+    function st(c, r) {
+        var gen = r === 0 ? c._connectSeq : c.connectionGeneration, pe = r === 0 ? c.serverType : c.protocolKey == null ? 0 : 1, v = src.get(c);
+        if (!v)
+            src.set(c, v = { gen: gen, r: r, pe: pe, at: 0, tick: 0 });
+        else if (v.gen !== gen || v.r !== r || v.pe !== pe) {
+            v.gen = gen;
+            v.r = r;
+            v.pe = pe;
+            v.at = 0;
+            v.tick = 0;
+        }
+        return v;
     }
     /** @param {number} m @param {number} q the fraction (0.5: p50) */
     function bucketTop(m, q) {
@@ -65,17 +119,28 @@ window._lmProfilerNet = (function () {
     /** @param {boolean} on the capture switch of clientProfiler (profiler.js; defined when a capture starts or stops) */
     function setOn(on) { var P = window.clientProfiler; if (P)
         P.netOn = on; }
+    function isOn() { var P = window.clientProfiler; return !!(P && P.netOn); }
+    function texNow() { var c = window.lmCounters; return c ? c.snapshot().textureUploads : 0; }
+    /* a RAF interval g that follows the last one: not backwards, not past max(250 ms, 2 intervals) of
+     * the limiter or the expected refresh, the page not hidden */
+    function rafNext(g) {
+        var p = expHz > 0 ? 1000 / expHz : 0;
+        return g >= 0 && g <= Math.max(250, 2 * Math.max(lastIv, p)) && !(typeof document !== 'undefined' && document.hidden);
+    }
+    function rafCut() { rafDisc++; lastTs = 0; lastSubTs = 0; expHz = 0; }
     function onProbe() { var now = performance.now(); put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0); probeAt = now; }
     /** @type {LmClientNet} */
     var api = {
-        roles: ROLES.slice(), extra: EXTRA.slice(), stages: STAGES.slice(),
+        roles: ROLES.slice(), extra: EXTRA.slice(), stages: STAGES.slice(), phases: PH.slice(),
+        /* the capture's number (one more at each start / reset; bench meta and tests) */
+        get epoch() { return epoch; },
         /* a new capture; auto: the developer mode's switch (sync), which leaves one started
          * by hand on */
         start: function (auto) {
             if (!auto)
                 manual = true;
             api.reset();
-            if (window.clientProfiler && window.clientProfiler.netOn)
+            if (isOn())
                 return;
             setOn(true);
             probeAt = performance.now();
@@ -91,18 +156,26 @@ window._lmProfilerNet = (function () {
             probe = 0;
         },
         /* a socket message of connection c done (t0: its start; v: its view, for the bytes) */
-        packet: function (c, t0, v) { var r = role(c); put(r * 3, performance.now() - t0); bytes[r] += v && v.byteLength > 0 ? v.byteLength : 0; },
+        packet: function (c, t0, v) {
+            if (t0 < since)
+                return;
+            var r = role(c);
+            put(r * 3, performance.now() - t0);
+            bytes[r] += v && v.byteLength > 0 ? v.byteLength : 0;
+        },
         error: function (c) { errs[role(c)]++; },
         /* stage s (STAGES) of connection c's message done (t0: its start) */
-        stage: function (c, s, t0) { put(Y + role(c) * 3 + s, performance.now() - t0); },
+        stage: function (c, s, t0) { if (t0 >= since)
+            put(Y + role(c) * 3 + s, performance.now() - t0); },
         /* a whole world update of connection c applied (t0: its start) */
         apply: function (c, t0) {
-            var r = role(c), at = c._lmNetAt;
+            if (t0 < since)
+                return;
+            var r = role(c), v = st(c, r);
             put(r * 3 + 1, performance.now() - t0);
-            /* undefined before c's first: no gap */
-            if (at !== undefined && at > since)
-                put(r * 3 + 2, t0 - at);
-            c._lmNetAt = t0;
+            if (v.at > 0)
+                put(r * 3 + 2, t0 - v.at);
+            v.at = t0;
         },
         input: function (e) {
             var now = performance.now(), ts = e && e.timeStamp;
@@ -115,11 +188,10 @@ window._lmProfilerNet = (function () {
         },
         /* a run of connection c's cursor timer (ctl: of the player in control); its time */
         tick: function (c, ctl) {
-            var now = performance.now(), at = c._lmNetTick;
-            /* undefined before c's first run: no sample */
-            if (ctl && at !== undefined && at > since)
-                put(X, now - at - 40 > 0 ? now - at - 40 : 0);
-            c._lmNetTick = now;
+            var now = performance.now(), v = st(c, role(c));
+            if (ctl && v.tick > 0)
+                put(X, now - v.tick - 40 > 0 ? now - v.tick - 40 : 0);
+            v.tick = now;
             return now;
         },
         /* the controlled player's cursor timer sent (went) or not */
@@ -140,16 +212,96 @@ window._lmProfilerNet = (function () {
             tqSlices = 0;
             lastFrame = now;
         },
-        /* a tile queue message's wait (ms) at the start of its handling */
-        tileQWait: function (ms) { put(X + 6, ms); },
+        /* a world frame step phase's ms (or the whole step's: 'step') */
+        phase: function (name, ms) { var i = PHI[name]; if (i !== undefined)
+            put(Z + i, ms); },
+        /* a problem: 0 prepSceneCaught, 1 prepNoContext, 2 invalidInputStamp */
+        prob: function (i) { if (i >= 0 && i < 3)
+            probs[i]++; },
+        /* an outer scope of the frame (0 overlay, 1 pixiSubmit, 2 afterFrame) from t0 to t1 */
+        span: function (k, t0, t1) { if (k >= 0 && k < 3 && t0 >= since)
+            put(SPAN + k, t1 - t0); },
+        /* a frame callback's entry: ts its requestAnimationFrame time (0: no callback, a direct
+         * render()), cap the FPS limit (0: none); returns the entry time, the start of rafCpu */
+        rafIn: function (ts, cap) {
+            var now = performance.now();
+            if (!(ts > 0))
+                return now;
+            if (ts <= now)
+                put(RLAG, now - ts);
+            lastIv = cap > 0 ? 1000 / cap : 0;
+            if (lastTs > 0) {
+                var g = ts - lastTs;
+                if (!rafNext(g))
+                    rafCut();
+                else {
+                    put(RGAP, g);
+                    if (expHz > 0) {
+                        /* diagnostic only (D-01): a whole number of expected periods, within min(1 ms, 15 %) */
+                        var p = 1000 / expHz, k = Math.max(1, Math.round(g / p));
+                        if (Math.abs(g - k * p) <= Math.min(1, 0.15 * p))
+                            rafAl++;
+                        else
+                            rafUn++;
+                    }
+                }
+            }
+            lastTs = ts;
+            return now;
+        },
+        /* a frame submitted by PixiJS or shown by Canvas (D-14) at RAF time ts; tB: the end of its
+         * PixiJS present (-1: none; no clock is read here) */
+        rafSubmit: function (ts, _tB) {
+            if (!(ts > 0))
+                return;
+            if (lastSubTs > 0 && rafNext(ts - lastSubTs))
+                put(SGAP, ts - lastSubTs);
+            lastSubTs = ts;
+        },
+        /* the callback that entered at t0 (rafIn) ends: its CPU when it attempted a frame, else
+         * (skipped: held by Replay Studio or not due under the FPS limit) a count */
+        rafOut: function (t0, skipped) {
+            if (!(t0 >= since) || !isOn())
+                return;
+            if (skipped)
+                rafSkip++;
+            else
+                put(RCPU, performance.now() - t0);
+        },
+        /* the page was hidden or shown: the RAF chain broke */
+        rafBreak: function () { rafCut(); },
+        /* the display refresh the RAF rows are compared with (rafAligned / rafUnaligned only);
+         * null clears it; 1..1000 Hz, anything else is refused (false, unchanged) */
+        setExpectedRafHz: function (hz) {
+            if (hz === null) {
+                expHz = 0;
+                return true;
+            }
+            if (typeof hz !== 'number' || !isFinite(hz) || hz < 1 || hz > 1000)
+                return false;
+            expHz = hz;
+            return true;
+        },
+        /* a tile queue message's wait (ms) at the start of its handling; at: when it was queued
+         * (one queued before this capture is not counted) */
+        tileQWait: function (ms, at) { if (!(at !== undefined && at < since))
+            put(X + 6, ms); },
         /* a tile queue slice: messages queued at its start, its ms, its overdue messages */
         tileQSlice: function (depth, ms, late) { put(X + 7, depth); put(X + 8, ms); tqSlices++; tqLate += late; },
         report: function () {
             var o = {
-                on: !!(window.clientProfiler && window.clientProfiler.netOn), sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate,
+                on: isOn(), epoch: epoch, sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate,
                 /* the EXTRA rows, in their order */
                 cursorLate: row(X), inputToSend: row(X + 1), inputDelay: row(X + 2), loopLag: row(X + 3), renderCpu: row(X + 4), frameGap: row(X + 5),
-                tileQWait: row(X + 6), tileQDepth: row(X + 7), tileQSlice: row(X + 8), tileQSlices: row(X + 9)
+                tileQWait: row(X + 6), tileQDepth: row(X + 7), tileQSlice: row(X + 8), tileQSlices: row(X + 9),
+                overlay: row(SPAN), pixiSubmit: row(SPAN + 1), afterFrame: row(SPAN + 2),
+                rafGap: row(RGAP), rafCallbackLag: row(RLAG), rafCpu: row(RCPU), submitGap: row(SGAP),
+                phases: { move: row(Z), camera: row(Z + 1), cursor: row(Z + 2), sort: row(Z + 3), hide: row(Z + 4), dl: row(Z + 5), compare: row(Z + 6), chat: row(Z + 7) },
+                step: row(Z + 8),
+                problems: { prepSceneCaught: probs[0], prepNoContext: probs[1], invalidInputStamp: probs[2] },
+                rafDiscontinuity: rafDisc, rafSkipped: rafSkip, rafAligned: rafAl, rafUnaligned: rafUn, expectedRafHz: expHz > 0 ? expHz : null,
+                textureUploads: since ? Math.max(0, texNow() - texAt) : 0,
+                labels: LABELS
             };
             for (var r = 0; r < ROLES.length; r++) {
                 if (agg[r * 9] || agg[r * 9 + 3] || errs[r])
@@ -164,11 +316,23 @@ window._lmProfilerNet = (function () {
             bytes.fill(0);
             errs.fill(0);
             sends.fill(0);
+            probs.fill(0);
             since = performance.now();
             inAt = 0;
             lastFrame = 0;
             tqSlices = 0;
             tqLate = 0;
+            epoch++;
+            src = new WeakMap();
+            texAt = texNow();
+            lastTs = 0;
+            lastSubTs = 0;
+            lastIv = 0;
+            expHz = 0;
+            rafDisc = 0;
+            rafSkip = 0;
+            rafAl = 0;
+            rafUn = 0;
         }
     };
     return api;

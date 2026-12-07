@@ -331,6 +331,19 @@ and is not split. Input of the player in control: `cursorLate`, `inputToSend`, `
 `loopLag`, `renderCpu`, `frameGap`. The Full Map tile queue (GQ-R05): `tileQWait` (receive to the
 start of handling, ms), `tileQDepth` (messages queued at a slice's start), `tileQSlice` (a slice's ms),
 `tileQSlices` (slices per frame) and `tileQOverdue` (messages handled past a slice's budget).
+The role timing is `core/world/profiler-net.js` (115 P07). Each `start()` / `reset()` is a capture
+(`epoch`): a span, a queued message or a per-connection baseline of an earlier capture never feeds it.
+`frameGap` is the submission-end interval, not the display refresh. The frame's rows (`render()`):
+`rafGap` (RAF timestamp interval), `rafCallbackLag`, `rafCpu` (the callback, D-02; a Replay hold or an
+FPS-limit skip counts in `rafSkipped`), `submitGap` (frames submitted by PixiJS or shown by Canvas, not
+physical presentation), `rafDiscontinuity` (a backwards or long gap, a hidden page), and the outer
+scopes `overlay`, `pixiSubmit` (the main-thread `_lmPixiPresent`, not GPU completion) and
+`afterFrame`. `setExpectedRafHz(hz)` (1-1000, `null` clears; a capture clears it) only feeds
+`rafAligned` / `rafUnaligned`. With the profiler on, `phases` and `step` are histograms of the world
+frame step. `problems`: `prepSceneCaught` (a scene that threw in a frame still counted as prepared),
+`prepNoContext`, `invalidInputStamp`; `textureUploads` is the capture's share of
+`lmCounters.textureUploads`; `labels` says what the ambiguous rows measure. No live draw counter or
+texture memory estimate exists (no owner list of all textures).
 `lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`), `mbHandoffGaps` (a change of the drawn copy the
 hand-over could not smooth; while the drawn places are only further apart than it eases, a verified old
 copy whose source still feeds in step with its transform stays drawn first, at most the animation time,

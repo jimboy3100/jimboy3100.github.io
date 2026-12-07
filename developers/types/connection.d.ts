@@ -62,9 +62,6 @@ interface LmConnection {
     _lmLastWorldUpdate?: number;
     /* the main player is alive (playing) */
     play: boolean;
-    /* the role timing's stamps on the main connection (profiler.js net.apply / net.tick, LmNetSource) */
-    _lmNetAt?: number;
-    _lmNetTick?: number;
     STE?: number; MTE?: number; BMTE?: number; BSTE?: number; TTE?: number; PTE?: number;
 }
 /* The protocol adapters of the main connection (#80 A6, engine/core/protocols/registry.js): one stable

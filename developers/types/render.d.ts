@@ -2596,7 +2596,8 @@ interface DrawRender {
     /* the FPS limit: is the frame of this requestAnimationFrame time due (D-01) */
     _lmFrameDue(ts: number): boolean;
     /* paints the registered Practice / Replay Studio overlays of a prepared frame */
-    _lmPaintFrameOverlays(): void;
+    /* returns how many painters ran */
+    _lmPaintFrameOverlays(): number;
     init(): void;
     /* assigned only */
     _cellsColoredKeys: string[];

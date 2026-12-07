@@ -598,8 +598,11 @@
             _ds.massStroke = defaultmapsettings.massStroke;
             /* no 2D context (setCanvas found no canvas): nothing below can be drawn; it threw here
              * before (render() caught and logged it) */
-            if (!this.ctx)
+            if (!this.ctx) {
+                if (window.clientProfiler && window.clientProfiler.netOn)
+                    window.clientProfiler.net.prob(1);
                 return;
+            }
             this.ctx.clearRect(0, 0, this.canvasWidth * (this.dpr || 1), this.canvasHeight * (this.dpr || 1));
             this.ctx.save();
             this.ctx.scale(this.dpr || 1, this.dpr || 1);
@@ -658,6 +661,9 @@
             }
             catch (eRenderScene) {
                 console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);
+                /* the frame still counts as prepared: the role timing's prepSceneCaught (115 P07) */
+                if (window.clientProfiler && window.clientProfiler.netOn)
+                    window.clientProfiler.net.prob(0);
             }
             finally {
                 this.ctx.restore();

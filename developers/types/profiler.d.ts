@@ -140,15 +140,21 @@ interface LmProtocolAudit {
 /* clientProfiler.net: the role timing */
 
 /* a connection the role timing reads: window.legendmod (role main) or a spect.js socket (player
- * true: unitCtl / unit by number; else tile when it has one, else spect). _lmNetAt / _lmNetTick are
- * written by net.apply / net.tick, undefined before the first. */
+ * true: unitCtl / unit by number; else tile when it has one, else spect). Its baselines live in the
+ * capture's WeakMap (LmNetSrcState), keyed by the source; a new generation (main: _connectSeq, else
+ * connectionGeneration), role or protocol (main: serverType, else protocolKey) starts them again. */
 interface LmNetSource {
     player?: boolean | undefined;
     number?: number | undefined;
     tile?: unknown;
-    _lmNetAt?: number | undefined;
-    _lmNetTick?: number | undefined;
+    connectionGeneration?: number | undefined;
+    _connectSeq?: number | undefined;
+    serverType?: string | null | undefined;
+    protocolKey?: number | null | undefined;
 }
+/* one source's baselines in a capture (profiler-net.js st): the generation, role and protocol they
+ * belong to, the last apply's start (at) and the last cursor timer run (tick); 0: none yet */
+interface LmNetSrcState { gen: unknown; r: number; pe: unknown; at: number; tick: number; }
 /* one metric: samples, mean, bucket-top percentiles and max (ms, 3 decimals) */
 interface LmNetRow { n: number; mean: number; p50: number; p95: number; p99: number; max: number; }
 interface LmNetRoleReport {
@@ -157,15 +163,29 @@ interface LmNetRoleReport {
     shift: LmNetRow | null; lz4: LmNetRow | null; check: LmNetRow | null;
 }
 type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 'renderCpu' | 'frameGap'
-    | 'tileQWait' | 'tileQDepth' | 'tileQSlice' | 'tileQSlices';
-/* tileQOverdue: the Full Map tile queue's messages handled past a slice's budget in this capture */
+    | 'tileQWait' | 'tileQDepth' | 'tileQSlice' | 'tileQSlices'
+    | 'overlay' | 'pixiSubmit' | 'afterFrame' | 'rafGap' | 'rafCallbackLag' | 'rafCpu' | 'submitGap';
+/* the world frame step's phases and the whole step (clientProfiler.recordPhase / recordStep) */
+type LmNetPhaseName = LmFramePhase | 'step';
+/* tileQOverdue: the Full Map tile queue's messages handled past a slice's budget in this capture;
+ * epoch: the capture's number; phases / step: the world frame step (profiler on); problems: counts;
+ * raf*: the RAF chain's breaks, skipped callbacks and (with setExpectedRafHz) its intervals on or off
+ * whole periods; textureUploads: lmCounters' uploads in this capture; labels: what a row measures */
 type LmNetReport = {
-    on: boolean; sinceMs: number; roles: Record<string, LmNetRoleReport>; cursorSends: number; cursorNoSend: number; tileQOverdue: number;
+    on: boolean; epoch: number; sinceMs: number; roles: Record<string, LmNetRoleReport>; cursorSends: number; cursorNoSend: number; tileQOverdue: number;
+    phases: Record<LmFramePhase, LmNetRow | null>; step: LmNetRow | null;
+    problems: { prepSceneCaught: number; prepNoContext: number; invalidInputStamp: number };
+    rafDiscontinuity: number; rafSkipped: number; rafAligned: number; rafUnaligned: number; expectedRafHz: number | null;
+    textureUploads: number;
+    labels: Readonly<Record<string, string>>;
 } & Record<LmNetExtraName, LmNetRow | null>;
 interface LmClientNet {
     roles: string[];
     extra: LmNetExtraName[];
     stages: string[];
+    phases: LmNetPhaseName[];
+    /* the capture's number (one more at each start / reset) */
+    readonly epoch: number;
     /* auto: the developer mode's switch (sync) */
     start(auto?: boolean): void;
     stop(auto?: boolean): void;
@@ -179,9 +199,22 @@ interface LmClientNet {
     tick(c: LmNetSource, ctl: boolean): number;
     sent(went: boolean): void;
     frame(ms: number): void;
+    phase(name: LmNetPhaseName, ms: number): void;
+    /* 0 prepSceneCaught, 1 prepNoContext, 2 invalidInputStamp */
+    prob(i: 0 | 1 | 2): void;
+    /* an outer scope of the frame: 0 overlay, 1 pixiSubmit, 2 afterFrame */
+    span(k: 0 | 1 | 2, t0: number, t1: number): void;
+    /* the RAF rows (drawRender.render): entry (ts: the RAF time, 0 none; cap: the FPS limit) returns
+     * its time; a submitted / Canvas frame (tB: its present's end, -1 none); the exit (skipped: a
+     * hold or limiter skip); a broken chain (visibilitychange) */
+    rafIn(ts: number, cap: number): number;
+    rafSubmit(ts: number, tB: number): void;
+    rafOut(t0: number, skipped: boolean): void;
+    rafBreak(): void;
+    setExpectedRafHz(hz: number | null): boolean;
     /* the Full Map tile queue (spect.js Spect._lmTQRun): a message's wait (ms) at the start of its
-     * handling; a slice: messages queued at its start, its ms, its overdue messages */
-    tileQWait(ms: number): void;
+     * handling (at: when it was queued); a slice: messages queued at its start, its ms, its overdue messages */
+    tileQWait(ms: number, at?: number): void;
     tileQSlice(depth: number, ms: number, late: number): void;
     report(): LmNetReport;
     reset(): void;

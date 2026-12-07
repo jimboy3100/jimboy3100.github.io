@@ -514,12 +514,16 @@
             /* the frame time requestAnimationFrame passes (jelly step cadence): it follows the
              * display refresh, the time the callback starts drifts with main thread work */
             drawRender._lmRafTs = +arguments[0] || 0;
+            /* the role timing's RAF rows and outer scopes (core/world/profiler-net.js; off: this one check) */
+            var _lmN = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmT0 = _lmN ? _lmN.rafIn(drawRender._lmRafTs, +defaultmapsettings.fpsLimit) : -1;
             /* Replay Studio rebuilds a seek or a step backwards in slices: the last frame stays on
              * screen until the world of the target is complete (0 except while a rebuild runs; an
              * end time, so it can never hold the picture for good) */
             var _lmHold = window._lmReplayHoldUntil;
             if (_lmHold && performance.now() < _lmHold) {
                 drawRender._lmNextDrawAt = null; /* the FPS limit starts again from the next drawn frame */
+                if (_lmN)
+                    _lmN.rafOut(_lmT0, true);
                 drawRender._lmRendering = false;
                 drawRender._lmScheduleFrame();
                 return;
@@ -528,6 +532,8 @@
              * refresh when it is not due yet. Camera and zoom use the real frame time, so movement
              * speed does not change. */
             if (!drawRender._lmFrameDue(drawRender._lmRafTs)) {
+                if (_lmN)
+                    _lmN.rafOut(_lmT0, true);
                 drawRender._lmRendering = false;
                 drawRender._lmScheduleFrame();
                 return;
@@ -553,9 +559,15 @@
                     drawRender._lmOuterTiming = false;
                     try {
                         /* the Practice and Replay Studio overlays of this frame, before the present
-                         * uploads them as PixiJS extras (only on a prepared frame) */
-                        if (_lmPrepared)
-                            drawRender._lmPaintFrameOverlays();
+                         * uploads them as PixiJS extras (only on a prepared frame); timed with the
+                         * role timing on (overlay: when a painter ran; its end starts pixiSubmit) */
+                        var _lmTo = _lmN && _lmPrepared ? performance.now() : -1, _lmTa = -1, _lmTb = -1;
+                        var _lmOv = _lmPrepared ? drawRender._lmPaintFrameOverlays() : 0;
+                        if (_lmN && _lmTo >= 0) {
+                            _lmTa = performance.now();
+                            if (_lmOv > 0)
+                                _lmN.span(0, _lmTo, _lmTa);
+                        }
                         /* the PixiJS stage, once per frame (render-pixi-init.js); its frame count
                          * (P.frames) is the only witness that a frame was submitted */
                         var _lmP = drawRender._lmPixi, _lmF0 = _lmP ? (_lmP.frames || 0) : 0;
@@ -565,6 +577,10 @@
                                 try {
                                     if (drawRender._lmPixiPresent() === false)
                                         _lmPrepared = false;
+                                    if (_lmN && _lmTa >= 0) {
+                                        _lmTb = performance.now();
+                                        _lmN.span(1, _lmTa, _lmTb);
+                                    }
                                 }
                                 catch (_lmPxE) {
                                     _lmPrepared = false;
@@ -583,6 +599,8 @@
                         /* one outcome per drawn frame (D-14): submitted by PixiJS, shown by Canvas
                          * (PixiJS off or lost; no repaint is claimed), or failed (no second frame) */
                         drawRender._lmFrameOutcome = !_lmPrepared ? 'failed' : (_lmP && drawRender._lmPixi === _lmP && (_lmP.frames || 0) !== _lmF0) ? 'submitted' : 'canvas';
+                        if (_lmN && _lmPrepared)
+                            _lmN.rafSubmit(drawRender._lmRafTs, drawRender._lmFrameOutcome === 'submitted' ? _lmTb : -1);
                         /* only shown frames count; a throwing profiler is not a failed frame */
                         if (_lmPrepared) {
                             drawRender.countFps();
@@ -594,8 +612,11 @@
                     }
                     finally {
                         if (_lmAf) {
+                            var _lmTf = _lmN ? performance.now() : -1;
                             try {
                                 _lmAf();
+                                if (_lmN)
+                                    _lmN.span(2, _lmTf, performance.now());
                             }
                             catch (_lmAfE) { }
                         }
@@ -689,6 +710,12 @@
                         application._lmTouchNow = 0;
                 }
                 catch (_lmTnE) { }
+                if (_lmN) {
+                    try {
+                        _lmN.rafOut(_lmT0, false);
+                    }
+                    catch (_lmNoE) { }
+                }
                 drawRender._lmRendering = false;
                 drawRender._lmScheduleFrame();
             }
@@ -743,11 +770,12 @@
          * modules/replaystudio.js; null when off): Practice first, then Replay, each on its own, a
          * failure warned once until that painter works again (never a failed game frame) */
         _lmPaintFrameOverlays() {
-            var bad = drawRender._lmOverlayFail || (drawRender._lmOverlayFail = [false, false]);
+            var bad = drawRender._lmOverlayFail || (drawRender._lmOverlayFail = [false, false]), ran = 0;
             for (var i = 0; i < 2; i++) {
                 var fn = i ? drawRender._lmReplayOverlayFrame : drawRender._lmPracticeOverlayFrame;
                 if (typeof fn !== 'function')
                     continue;
+                ran++;
                 try {
                     fn();
                     bad[i] = false;
@@ -759,6 +787,8 @@
                     }
                 }
             }
+            /* how many painters ran (the role timing's overlay scope) */
+            return ran;
         },
         init() {
             if (this._lmRenderInitState === 'scheduled' || this._lmRenderInitState === 'starting')
@@ -797,6 +827,9 @@
                  * requestAnimationFrame stops in hidden tabs, so cells/camera go stale.
                  * This ensures the first frame after return starts from correct positions. */
                 document.addEventListener('visibilitychange', function () {
+                    /* the RAF chain breaks here (the role timing's rafDiscontinuity) */
+                    if (window.clientProfiler && window.clientProfiler.netOn)
+                        window.clientProfiler.net.rafBreak();
                     if (document.hidden) {
                         /* Track when the tab was hidden */
                         window._tabHiddenAt = Date.now();

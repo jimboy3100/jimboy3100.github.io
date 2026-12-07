@@ -730,6 +730,110 @@ function ledgerSelfTestFailures() {
         f.push('a --loop run with a tile renewal passed the run validator');
     return f;
 }
+function profilerNetFailures(root) {
+    const file = path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler-net.js');
+    if (!fs.existsSync(file))
+        return null;
+    const f = [], clock = { t: 1000 }, doc = { hidden: false }, tex = { n: 4 };
+    const W = { legendmod: { _connectSeq: 1, serverType: 'agario' }, multiboxPlayerEnabled: 2, lmCounters: { snapshot: () => ({ textureUploads: tex.n }) } };
+    const net = new Function('window', 'performance', 'document', 'setInterval', 'clearInterval', fs.readFileSync(file, 'utf8') + '\nreturn window._lmProfilerNet;')(W, { now: () => clock.t }, doc, () => 1, () => { });
+    const P = W.clientProfiler = { netOn: false, net };
+    const want = (what, c, got) => { if (!c)
+        f.push(what + (got === undefined ? '' : ': ' + JSON.stringify(got))); };
+    const R = () => net.report(), row = (k) => R()[k];
+    net.start();
+    want('start: on, epoch 1, textureUploads 0', P.netOn && net.epoch === 1 && R().epoch === 1 && R().textureUploads === 0, [P.netOn, net.epoch]);
+    /* phases, problems, outer scopes, the epoch drop */
+    clock.t += 10;
+    for (let k = 0; k < 3; k++) {
+        net.phase('move', 0.5);
+        net.phase('step', 4);
+        net.prob(0);
+        net.span(1, clock.t - 3, clock.t);
+    }
+    const ph = R().phases.move, stp = R().step;
+    want('phases: move n 3 max 0.5, step n 3 max 4', !!ph && ph.n === 3 && ph.max === 0.5 && !!stp && stp.n === 3 && stp.max === 4, [ph, stp]);
+    want('problems: prepSceneCaught 3; pixiSubmit n 3 max 3', R().problems.prepSceneCaught === 3 && row('pixiSubmit').n === 3 && row('pixiSubmit').max === 3, R().problems);
+    const unit = { player: true, number: 3, connectionGeneration: 1 };
+    net.packet(unit, clock.t - 1);
+    net.stage(unit, 0, clock.t - 1);
+    net.apply(unit, clock.t - 1);
+    net.span(0, clock.t - 1, clock.t);
+    net.tileQWait(5, clock.t - 1);
+    tex.n = 11;
+    clock.t += 10;
+    net.reset();
+    want('reset: epoch 2, every row and problem empty', net.epoch === 2 && !R().phases.move && !R().step && !R().problems.prepSceneCaught && !row('pixiSubmit') && !Object.keys(R().roles).length);
+    net.packet(unit, clock.t - 1, { byteLength: 9 });
+    net.stage(unit, 0, clock.t - 1);
+    net.apply(unit, clock.t - 1);
+    net.span(0, clock.t - 1, clock.t);
+    net.tileQWait(5, clock.t - 1);
+    want('epoch drop: a packet, stage, apply, scope or queued wait that started before the capture is not counted', !Object.keys(R().roles).length && !row('overlay') && !row('tileQWait'), R().roles);
+    tex.n = 18;
+    want('textureUploads: the capture\'s 7', R().textureUploads === 7, R().textureUploads);
+    /* per-capture baselines: a same-generation gap is exact; a new generation, a role change and a reset give none */
+    const gapN = (r) => { const g = (R().roles[r] || {}).gap; return g ? g.n : 0; };
+    net.apply(unit, clock.t);
+    clock.t += 40;
+    net.apply(unit, clock.t);
+    const g1 = R().roles.unit.gap.max;
+    unit.connectionGeneration = 2;
+    clock.t += 40;
+    net.apply(unit, clock.t);
+    const nGen = gapN('unit');
+    unit.number = 2;
+    clock.t += 40;
+    net.apply(unit, clock.t);
+    const nRole = gapN('unitCtl');
+    net.reset();
+    clock.t += 40;
+    net.apply(unit, clock.t);
+    want('baselines: gap 40 in one generation; none after a new generation, a role change (unit to unitCtl) or a reset', g1 === 40 && nGen === 1 && nRole === 0 && gapN('unitCtl') === 0, [g1, nGen, nRole, gapN('unitCtl')]);
+    /* the RAF rows at 144 Hz: entry 0.3 ms after the RAF time, 2 ms of CPU, every 10th frame failed */
+    net.reset();
+    let ts = 20000, subs = 0;
+    for (let k = 0; k < 200; k++) {
+        ts += 1000 / 144;
+        clock.t = ts + 0.3;
+        const t0 = net.rafIn(ts, 0);
+        clock.t += 2;
+        if (k % 10 !== 9) {
+            net.rafSubmit(ts, -1);
+            subs++;
+        }
+        net.rafOut(t0, false);
+    }
+    const gap = row('rafGap'), lag = row('rafCallbackLag'), cpu = row('rafCpu'), sub = row('submitGap');
+    want('144 Hz: rafGap p50 ~6.94 (n 199), rafCallbackLag max 0.3, rafCpu max 2 (n 200), submitGap n submitted - 1', !!gap && gap.n === 199 && Math.abs(gap.p50 - 6.944) < 0.35 && !!lag && lag.max === 0.3 &&
+        !!cpu && cpu.n === 200 && cpu.max === 2 && !!sub && sub.n === subs - 1, [gap, lag, cpu, sub, subs]);
+    const brk = (dts) => { ts += dts; clock.t = ts; net.rafOut(net.rafIn(ts, 0), false); return [R().rafDiscontinuity, row('rafGap').n]; };
+    const a300 = brk(300), aBack = brk(-50), aNext = brk(7);
+    net.rafBreak();
+    const aBrk = brk(7), aAfter = brk(7);
+    want('RAF breaks: a 300 ms gap, a backwards time and rafBreak each count one discontinuity and no gap; the next ones do', a300.join() === '1,199' && aBack.join() === '2,199' && aNext.join() === '2,200' &&
+        aBrk.join() === '3,200' && aAfter.join() === '3,201', [a300, aBack, aNext, aBrk, aAfter]);
+    doc.hidden = true;
+    const aHid = brk(7);
+    doc.hidden = false;
+    want('RAF: a hidden page breaks the chain', aHid.join() === '4,201', aHid);
+    const okSet = net.setExpectedRafHz(144), bad = [0, 1001, NaN, '144'].map((v) => net.setExpectedRafHz(v));
+    for (let k = 0; k < 5; k++)
+        brk(1000 / 144);
+    brk(2 * 1000 / 144);
+    brk(10.5);
+    want('setExpectedRafHz: 144 accepted, 0 / 1001 / NaN / a text refused, the state kept; 6 aligned (one a double period), 1 not', okSet && bad.every((b) => b === false) && R().expectedRafHz === 144 &&
+        R().rafAligned === 6 && R().rafUnaligned === 1, [bad, R().expectedRafHz, R().rafAligned, R().rafUnaligned]);
+    const okNull = net.setExpectedRafHz(null), cleared = R().expectedRafHz;
+    net.setExpectedRafHz(60);
+    net.reset();
+    want('setExpectedRafHz(null) clears; a reset clears it too', okNull && cleared === null && R().expectedRafHz === null, [okNull, cleared]);
+    const s0 = net.rafIn(ts + 7, 30);
+    net.rafOut(s0, true);
+    want('a skipped callback (hold or FPS limit) counts in rafSkipped, no rafCpu sample', R().rafSkipped === 1 && !row('rafCpu'));
+    want('labels: one object, rafGap and pixiSubmit named', R().labels === R().labels && /not display refresh/.test(String(R().labels.rafGap)) && /not GPU completion/.test(String(R().labels.pixiSubmit)));
+    return f;
+}
 /* The negative control (c77-8), in a fresh environment of the parent: a passive, non-queued Spect (no
  * connect()) commits the 9-byte empty world update (the short-literal wire) and refuses it cut to 8
  * bytes: one bad update, no decode error, the ledger not OK (one invalid). Only two packets: a third
@@ -1344,6 +1448,13 @@ function selfCheck(o, list) {
     const ledgerBad = ledgerSelfTestFailures();
     ok('acceptance ledger: a whole delivery OK; a lost event, a duplicate and a model bypass not OK; a renewal is overload-only', !ledgerBad.length);
     for (const e of ledgerBad)
+        console.log('     ' + e);
+    const pnetBad = profilerNetFailures(o.root || ROOT);
+    if (pnetBad === null)
+        console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
+    else
+        ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines', !pnetBad.length);
+    for (const e of pnetBad || [])
         console.log('     ' + e);
     const wireBad = wireIdentityFailures();
     ok('wire: every workload packet (nine scenarios at 10+25, 6p-fm at ' + CHECK_WARM + '+' + CHECK_TICKS + ') is the long-literal form, as before', !wireBad.length);

@@ -1835,6 +1835,42 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                         warns3 === 1 && L.warns === 2 && P.prepareErr === 0 && fails === fails0);
                 }
                 {
+                    /* 115 P07: the role timing's hooks in the frame (a recording clientProfiler.net): one
+                     * rafIn and one rafOut a callback (held or capped: skipped), rafSubmit on a submitted
+                     * (with its present's end) or Canvas frame only, pixiSubmit only around a present,
+                     * overlay only when a painter ran, afterFrame only with the hook; the frame's own steps unchanged */
+                    const { L, g2, dr, fire, dms } = loopEnv();
+                    const P = { frames: 0, prepareErr: 0, lost: false }, calls = [], out = [];
+                    let present = () => { P.frames++; return true; };
+                    Object.assign(dr, { _lmPixi: P, _lmPixiPresent: () => { L.log.push('present'); return present(); }, _lmPixiFail: () => { }, _lmFinishRenderTiming: () => { L.log.push('rec'); } });
+                    g2.clientProfiler = { netOn: true, net: { rafIn: () => { calls.push('in'); return L.clock; }, rafOut: (_t, sk) => { calls.push(sk ? 'skip' : 'out'); },
+                            rafSubmit: (_ts, tB) => { calls.push(tB >= 0 ? 'sub+' : 'sub'); }, span: (k) => { calls.push(['ov', 'px', 'af'][k]); } } };
+                    dr._lmScheduleFrame();
+                    const frame = (name) => { calls.length = 0; L.log.length = 0; fire(); out.push(name + ':' + calls.join('.') + ':' + L.log.join('.')); };
+                    frame('gpu');
+                    dr._lmPixi = null;
+                    frame('canvas');
+                    dr._lmPixi = P;
+                    present = () => false;
+                    frame('failed');
+                    present = () => { P.frames++; return true; };
+                    g2._lmAfterFrame = () => { L.log.push('after'); };
+                    dr._lmReplayOverlayFrame = () => { L.log.push('rs'); };
+                    frame('hooks');
+                    g2._lmReplayHoldUntil = L.clock + 50;
+                    frame('held');
+                    g2._lmReplayHoldUntil = 0;
+                    dms.fpsLimit = 30;
+                    L.clock += 100;
+                    frame('due');
+                    L.clock += 5;
+                    frame('capped');
+                    dms.fpsLimit = 0;
+                    const want = ['gpu:in.px.sub+.out:frame.present.rec', 'canvas:in.sub.out:frame.rec', 'failed:in.px.out:frame.present', 'hooks:in.ov.px.sub+.af.out:frame.rs.present.rec.after',
+                        'held:in.skip:', 'due:in.ov.px.sub+.af.out:frame.rs.present.rec.after', 'capped:in.skip:'];
+                    check('role timing hooks: rafIn / rafOut once a callback, skips counted, rafSubmit on submitted and Canvas frames, pixiSubmit / overlay / afterFrame only when they ran (' + out.join(' ') + ')', out.join('|') === want.join('|'));
+                }
+                {
                     /* countFps: frames shown per second, normalised by the window's real length */
                     const g3 = { performance: { now: () => t } };
                     let t = 0;
