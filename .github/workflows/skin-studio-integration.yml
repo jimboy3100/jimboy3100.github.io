@@ -1,0 +1,61 @@
+name: Skin Studio integration (one-time)
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/skin-studio-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: skin-studio-integration
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply exact candidate and install pinned tools
+        run: |
+          set -euo pipefail
+          git apply --check temp/skin-studio-upgrade-2026-12-07.patch
+          git apply temp/skin-studio-upgrade-2026-12-07.patch
+          npm ci --prefix developers
+      - name: Generate and verify
+        run: |
+          set -euo pipefail
+          node developers/i18n/build.js
+          node developers/i18n/extension.js
+          node developers/tools/build-typescript.js --write
+          node developers/website/build-public-versions.cjs
+          node developers/tools/build-typescript.js --check
+          node developers/i18n/build.js --check
+          node developers/website/build-public-versions.cjs --check
+          node --check skins/skinchecker-page.js
+      - name: Emit verified files for atomic master commit
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const cp = require('child_process');
+          const crypto = require('crypto');
+          const changed = cp.execFileSync('git', ['diff', '--name-only', '-z'], {encoding:'utf8'}).split('\0').filter(Boolean);
+          const required = ['skins/skinchecker-page.ts','skins/skinchecker-page.js','skins/skinchecker.html','developers/i18n/src/site-skins-skinchecker.json','developers/tests/fixtures/generated-hashes.json'];
+          for (const p of required) if (!changed.includes(p)) throw Error('Missing expected generated/source change: '+p);
+          for (const p of changed) {
+            if (!required.includes(p) && !/^languages\/lm-site-skins-skinchecker-[a-z]+\.js$/.test(p)) throw Error('Unrelated change: '+p);
+            const bytes = fs.readFileSync(p);
+            const b64 = bytes.toString('base64');
+            const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+            console.log('LM_BUILD_FILE '+JSON.stringify({path:p,hash,size:bytes.length}));
+            for (let offset=0;offset<b64.length;offset+=3000) console.log('LM_BUILD_CHUNK '+b64.slice(offset,offset+3000));
+            console.log('LM_BUILD_END');
+          }
+          console.log('LM_BUILD_COMPLETE '+changed.length);
+          NODE
