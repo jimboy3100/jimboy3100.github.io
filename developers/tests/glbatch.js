@@ -78,7 +78,12 @@
  *                    --jelly-mask-gate, without TEXT, twice and as --only=TEXT; it implies --require-browser,
  *                    and no matching case fails ("glbatch selected cases/groups: N" is printed). The old
  *                    default-mode --dlvirus --only X is now --pixi --dlvirus --only X
- *     --self-test    no Chrome, seconds: the selection and browser flags fail closed (child runs)
+ *     --present-fault render|inactive  (test-only, needs --pixi --only TEXT) the first PixiJS present of the
+ *                    selected cases fails: its render throws, or PixiJS reads as inactive (no frame presented);
+ *                    the presentation witness (presentFrame: the same owner and one more PixiJS frame on every
+ *                    present) makes that case FAIL and the run exit 1
+ *     --self-test    no Chrome, seconds: the selection and browser flags fail closed (child runs), the
+ *                    presentation witness on fake renderers
  *     --require-browser  a missing or non-starting Chrome or a missing reference version exits 1
  *                    (without it and --only: skipped, exit 0). A selected count proves that a browser ran,
  *                    not GPU rendering or pixel success
@@ -116,10 +121,19 @@ const ONLY = ONLY_AT >= 0 ? (args[ONLY_AT + 1] ?? '') : null;
 /* --require-browser: a missing or non-starting Chrome or a missing reference fails (exit 1) */
 const REQUIRE_BROWSER = args.includes('--require-browser');
 const STRICT = REQUIRE_BROWSER || ONLY_AT >= 0;
+/* --present-fault render|inactive (test-only, with --pixi --only): the first witnessed present fails */
+const PRESENT_FAULT_AT = args.indexOf('--present-fault');
+const PRESENT_FAULT = PRESENT_FAULT_AT >= 0 ? (args[PRESENT_FAULT_AT + 1] ?? '') : null;
 /* the reason the selection flags cannot run, or null */
 function glbFilterError() {
     if (args.some((a) => a.startsWith('--only=')))
         return '--only=TEXT is not supported; use --only TEXT';
+    if (PRESENT_FAULT !== null) {
+        if (PRESENT_FAULT !== 'render' && PRESENT_FAULT !== 'inactive')
+            return '--present-fault needs render or inactive';
+        if (!PIXI || ONLY_AT < 0)
+            return '--present-fault needs --pixi and --only TEXT';
+    }
     if (ONLY_AT < 0)
         return null;
     if (args.lastIndexOf('--only') !== ONLY_AT)
@@ -903,6 +917,53 @@ function pageLib() {
         else
             o.R.gl.getExtension('WEBGL_lose_context').loseContext();
     }
+    /* One present, witnessed: the same owner and exactly one more PixiJS frame (render-pixi-init.js
+     * _lmPixiPresent adds to P.frames only after renderer.render; a true-but-inactive present leaves it).
+     * It never retries the frame or the present, never throws, and gives false without P. --present-fault
+     * (window.__glbPresentFault, once): 'render' makes PixiJS's render throw, 'inactive' makes PixiJS read
+     * as inactive with no GPU frame prepared, for this one present. */
+    function presentFrame(R, P) {
+        if (!P)
+            return false;
+        var before = P.frames || 0, shown = false, has = Object.prototype.hasOwnProperty;
+        /* (a dropped PixiJS state may have no renderer left: the render fault waits for one that has) */
+        var rd = P.renderer || null, fault = typeof window !== 'undefined' && window.__glbPresentFault || '';
+        if (fault === 'render' && !rd)
+            fault = '';
+        var ownRender = !!rd && has.call(rd, 'render'), keepRender = rd ? rd.render : undefined;
+        var ownActive = has.call(R, '_lmPixiActive'), keepActive = R._lmPixiActive, keepGL = R._lmFrameGL;
+        try {
+            if (fault) {
+                window.__glbPresentFault = '';
+                if (fault === 'render' && rd)
+                    rd.render = function () { throw new Error('glbatch --present-fault render'); };
+                else if (fault === 'inactive') {
+                    R._lmPixiActive = function () { return false; };
+                    R._lmFrameGL = false;
+                }
+            }
+            shown = R._lmPixiPresent() !== false;
+        }
+        catch (_e) {
+            shown = false;
+        }
+        finally {
+            if (fault === 'render' && rd) {
+                if (ownRender)
+                    rd.render = keepRender;
+                else
+                    delete rd.render;
+            }
+            else if (fault === 'inactive') {
+                if (ownActive)
+                    R._lmPixiActive = keepActive;
+                else
+                    delete R._lmPixiActive;
+                R._lmFrameGL = keepGL;
+            }
+        }
+        return shown && R._lmPixi === P && (P.frames || 0) === before + 1;
+    }
     /* One frame of a pxSetup: frame start, the cell scene (bodies, rings, labels and marks), then
      * over(c) on the stand-in context of the layer over the cells (as renderFrame draws there), the
      * present; false when the scene or the present failed or PixiJS was dropped (or no PixiJS). */
@@ -924,7 +985,7 @@ function pageLib() {
                     o.P.rawGl = false;
                 }
             }
-            return R._lmPixiPresent() !== false && R._lmPixi === o.P && okp;
+            return presentFrame(R, o.P) && okp;
         }
         return false;
     }
@@ -933,7 +994,7 @@ function pageLib() {
      * (PixiJS shows #canvas through its bridge); false when the present failed or PixiJS was dropped. */
     function canvasFrame(o) {
         var R = o.R, cells = o.env.LM.cells, s = R.scale;
-        if (!R.canvas)
+        if (!R.canvas || !o.P)
             return false;
         var ctx = R.canvas.getContext('2d');
         R._jellyFrameId = (R._jellyFrameId || 0) + 1;
@@ -949,7 +1010,7 @@ function pageLib() {
                 c.draw(ctx, false);
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        return R._lmPixiPresent() !== false && R._lmPixi === o.P;
+        return presentFrame(R, o.P);
     }
     function pixels(R) {
         var gl = R.gl, buf = new Uint8Array(W * H * 4);
@@ -1366,7 +1427,7 @@ function pageLib() {
                 env.LM.removedCells = [rc];
                 env.LM.cells = [];
             }
-            var ok = false, why = '';
+            var ok = false, why = '', presentOk = true;
             for (var k = 0; k < 2; k++) {
                 R._glSkinFrame = (R._glSkinFrame || 0) + 1;
                 R._lmPixiFrameStart();
@@ -1404,12 +1465,14 @@ function pageLib() {
                         P.rawGl = false;
                     }
                 }
-                R._lmPixiPresent();
+                if (!presentFrame(R, P))
+                    presentOk = false;
             }
             var g2 = P.renderer.gl, px = new Uint8Array(W * H * 4);
             g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, px);
             var res = dlCompare(R, env, cfg, px, fade);
             res.ok = ok;
+            res.presentOk = presentOk;
             res.pixiGlError = g2.getError();
             res.ink = P.ink || 0;
             res.miss = P.fxMiss || 0;
@@ -2373,7 +2436,7 @@ function pageLib() {
             sceneOk = R.drawPixiCellScene([cell]) !== false;
             /* (the labels drawn from their own textures; read before the next frame start resets it) */
             ownN = P.textOwnN || 0;
-            presentOk = R._lmPixiPresent() !== false && R._lmPixi === P;
+            presentOk = presentFrame(R, P);
             g = new Uint8Array(W * H * 4);
             gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, g);
             /* the constructor's virMassSize (cell-model.js) */
@@ -2423,7 +2486,7 @@ function pageLib() {
     }
     return {
         /* the page helpers the opt-in video, label and font cases (VIDEO_PAGE) build their scenes with */
-        _env: { makeEnv: makeEnv, makeCells: makeCells, W: W, H: H },
+        _env: { makeEnv: makeEnv, makeCells: makeCells, W: W, H: H, presentFrame: presentFrame },
         labelAlign: labelAlign,
         contoursGpu: contoursGpu,
         ringGpu: ringGpu,
@@ -2509,17 +2572,20 @@ function pageLib() {
                 Object.keys(window.__glbSkinned).forEach(function (nk) { env.application.customSkinsMap[nk] = surls[window.__glbSkinned[nk]]; });
             }
             makeCells(env, scene);
+            var presentOk = true;
             var drawPx = function () {
                 R._glSkinFrame = (R._glSkinFrame || 0) + 1;
                 R._lmPixiFrameStart();
                 var ok = R.drawPixiCellScene(env.LM.cells);
-                R._lmPixiPresent();
+                if (!presentFrame(R, P))
+                    presentOk = false;
                 return ok;
             };
             drawPx();
             var okPx = drawPx(), gl2 = P.renderer.gl, pxPx = new Uint8Array(W * H * 4);
             gl2.readPixels(0, 0, W, H, gl2.RGBA, gl2.UNSIGNED_BYTE, pxPx);
             var res = diff(pxGl, pxPx, null);
+            res.presentOk = presentOk;
             /* the pixels of a magenta multibox ring (a P2 colour set in the theme: lmMbSlotColor) */
             if (cfg.magenta) {
                 var mag = function (p) { var n = 0; for (var q = 0; q < p.length; q += 4)
@@ -2592,7 +2658,7 @@ function pageLib() {
                     var vfn = (0, eval)('(' + window.__glbVirusFns + ')')(env);
                     env.LM.cells.forEach(function (vc) { vfn(Object.assign(vc, { pi2: 2 * Math.PI })); });
                 }
-                var gl2 = P.renderer.gl;
+                var gl2 = P.renderer.gl, presentOk = true;
                 var slotC = null;
                 var sx = function (c) { return Math.round(W / 2 + (c.x - R.camX) * cfg.scale); };
                 var sy = function (c) { return Math.round(H / 2 - (c.y - R.camY) * cfg.scale); };
@@ -2623,7 +2689,8 @@ function pageLib() {
                                 x.arc(c.x, c.y, c.size * 0.5, 0, Math.PI * 2);
                                 x.fill();
                             });
-                        R._lmPixiPresent();
+                        if (!presentFrame(R, P))
+                            presentOk = false;
                     }
                     gl2.readPixels(0, 0, W, H, gl2.RGBA, gl2.UNSIGNED_BYTE, px);
                     return { ok: ok, px: px, runs: R._lmPxO ? R._lmPxO.segN : 0 };
@@ -2689,7 +2756,7 @@ function pageLib() {
                         P.renderer.destroy();
                     }
                     catch (_e) { }
-                    return { slot: true, okB: b.ok, lastRed: red(pl), hidRed: red(ph), pl: pl, ph: ph, slots: R._lmPxO ? R._lmPxO.slotN : 0, ordFrames: P.ordFrames || 0, pixiGlError: ge, chatFull: chatFull, slotSizes: sizes };
+                    return { slot: true, okB: b.ok, lastRed: red(pl), hidRed: red(ph), pl: pl, ph: ph, slots: R._lmPxO ? R._lmPxO.slotN : 0, ordFrames: P.ordFrames || 0, pixiGlError: ge, chatFull: chatFull, slotSizes: sizes, presentOk: presentOk };
                 }
                 if (cfg.kind === 'depth')
                     a = draw(false, false);
@@ -2941,6 +3008,7 @@ function pageLib() {
                             mask[(H - 1 - my) * W + mxx] = md[(my * W + mxx) * 4 + 3] ? 1 : 0;
                 }
                 var res = diff(a.px, b.px, mask);
+                res.presentOk = presentOk;
                 var MAGENTA = [255, 0, 255, 255];
                 res.okA = a.ok;
                 res.okB = b.ok;
@@ -3267,7 +3335,7 @@ function pageLib() {
                     live._webglRendered = false;
                     return jr;
                 };
-                var slotRef = null, slotUploads = 0, okScene = false;
+                var slotRef = null, slotUploads = 0, okScene = false, presentOk = true;
                 for (var framePass = 0; framePass < 2; framePass++) {
                     slotUploads = 0;
                     Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
@@ -3463,7 +3531,8 @@ function pageLib() {
                         Rb._lmPixiSuffixFinish(live);
                         st.restore();
                     }
-                    Rb._lmPixiPresent();
+                    if (!presentFrame(Rb, P))
+                        presentOk = false;
                 }
                 var g2 = P.renderer.gl, pb = new Uint8Array(pw * ph * 4);
                 g2.readPixels(0, 0, pw, ph, g2.RGBA, g2.UNSIGNED_BYTE, pb);
@@ -3507,7 +3576,7 @@ function pageLib() {
                     pixiGlError: g2.getError(),
                     n: n, bad32: bad32, max: max,
                     inkRatio: inkA ? inkB / inkA : 0,
-                    blocks: blk, blocksBad: blkBad
+                    blocks: blk, blocksBad: blkBad, presentOk: presentOk
                 };
                 try {
                     P.renderer.destroy();
@@ -3722,11 +3791,13 @@ function pageLib() {
                 Rb.ctx = mainCanvas.getContext('2d');
                 Rb.ctx.setTransform(s, 0, 0, s, W / 2, H / 2);
                 var cells = mkCells(envP);
+                var presentOk = true;
                 var frame = function () {
                     Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
                     Rb._lmPixiFrameStart();
                     var ok = Rb.drawPixiCellScene(cells);
-                    Rb._lmPixiPresent();
+                    if (!presentFrame(Rb, P))
+                        presentOk = false;
                     return ok;
                 };
                 var tick = function () { return new Promise(function (d) { setTimeout(d, 20); }); };
@@ -3761,7 +3832,7 @@ function pageLib() {
                         bad32++;
                 }
                 var res = { pendingOk: pendingOk, pendingFrames: 3, readyOk: readyOk, readyFrames: 12, lastOk: lastOk, n: n, bad32: bad32, max: max,
-                    inkRatio: inkA ? inkB / inkA : 0, pixiGlError: g2.getError(), linkFail: P.linkFail || '' };
+                    inkRatio: inkA ? inkB / inkA : 0, pixiGlError: g2.getError(), linkFail: P.linkFail || '', presentOk: presentOk };
                 try {
                     P.renderer.destroy();
                 }
@@ -3847,6 +3918,7 @@ function pageLib() {
                 for (i = 0; i < 30; i++)
                     own.push(cell(i + 1, (i % 6) * 150 - 400, Math.floor(i / 6) * 150 - 300, 60 + i * 3, 'own' + (i % 20)));
                 var food = fpos.map(function (p, k) { return { id: 900000 + k, x: p[0], y: p[1], size: 10, isFood: true, color: COL[k % 6], invisible: false, removed: false }; });
+                var presentOk = true;
                 var framePass = function (cells, fm, ord) {
                     R._glSkinFrame = (R._glSkinFrame || 0) + 1;
                     R._lmPixiFrameStart();
@@ -3889,7 +3961,8 @@ function pageLib() {
                         });
                     if (fm)
                         R.drawPixiFood(food);
-                    R._lmPixiPresent();
+                    if (!presentFrame(R, P))
+                        presentOk = false;
                     for (var c = 0; c < cells.length; c++)
                         cells[c].mass++;
                     return ok;
@@ -3963,7 +4036,7 @@ function pageLib() {
                     P.renderer.destroy();
                 }
                 catch (_e) { }
-                return { on: on, off: off, drawn: drawn, frames: frames, ordFrames: P.ordFrames || 0, glError: ge, specialN: specialN, linkFail: P.linkFail || '' };
+                return { on: on, off: off, drawn: drawn, frames: frames, ordFrames: P.ordFrames || 0, glError: ge, specialN: specialN, linkFail: P.linkFail || '', presentOk: presentOk };
             }
             finally {
                 window.__glbSkinned = keep;
@@ -4045,12 +4118,13 @@ function pageLib() {
                 Rb._lmPixiRingRtAt = cfg.ringRtAt;
             /* two frames in a row, the second one read (it must look as the first: the sprite of
              * these layers once flipped back every other frame) */
-            var okG2 = false, okF2 = false;
+            var okG2 = false, okF2 = false, presentOk = true;
             for (var fr = 0; fr < 2; fr++) {
                 Rb._lmPixiFrameStart();
                 okG2 = (noGrid || Rb.drawPixiGrid()) && rings(Rb);
                 okF2 = !!cfg.nofood || Rb.drawPixiFood(food);
-                Rb._lmPixiPresent();
+                if (!presentFrame(Rb, P))
+                    presentOk = false;
             }
             var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
             g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
@@ -4093,7 +4167,7 @@ function pageLib() {
             var c1 = cmp(pa, pb), cg = cmp(pa, pc), cp = cmp(pb, pc);
             var res = {
                 ok: okG && okF && okG2 && okF2, okParts: [okG, okF, okG2, okF2], n: c1.n, bad: c1.bad, max: c1.max, gl2d: cg, pixi2d: cp, glError: g.getError(), pixiGlError: g2.getError(),
-                rtFrames: P.gridRTFrames || 0, msaa: !!P.msaa, ringViaRT: P.ringPx > (Rb._lmPixiRingRtAt || 0) * W * H
+                rtFrames: P.gridRTFrames || 0, msaa: !!P.msaa, ringViaRT: P.ringPx > (Rb._lmPixiRingRtAt || 0) * W * H, presentOk: presentOk
             };
             if (cfg.dump) {
                 res.pngGl = png(pa);
@@ -4217,7 +4291,7 @@ function pageLib() {
                 if (!P || P.state !== 'ready')
                     return { why: 'PixiJS not ready' };
                 /* PX-12D: what the stand-in leaves out, counted by reason */
-                var missBy = P.fxMissBy = {};
+                var missBy = P.fxMissBy = {}, presentOk = true;
                 var draw = function () {
                     Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
                     Rb._lmPixiFrameStart();
@@ -4242,7 +4316,8 @@ function pageLib() {
                         P.renderer.resetState();
                         P.rawGl = false;
                     }
-                    Rb._lmPixiPresent();
+                    if (!presentFrame(Rb, P))
+                        presentOk = false;
                     return true;
                 };
                 /* Change a real decoded frame without changing the source identity.
@@ -4275,7 +4350,7 @@ function pageLib() {
                     }
                     catch (_e) { }
                     B.host.remove();
-                    return { why: 'the scene threw on PixiJS: ' + (e instanceof Error ? e.message : String(e)) };
+                    return { why: 'the scene threw on PixiJS: ' + (e instanceof Error ? e.message : String(e)), presentOk: presentOk };
                 }
                 var g2 = P.renderer.gl, pb = new Uint8Array(pw * ph * 4);
                 g2.readPixels(0, 0, pw, ph, g2.RGBA, g2.UNSIGNED_BYTE, pb);
@@ -4320,7 +4395,7 @@ function pageLib() {
                             blkBad++;
                     }
                 var res = { ok: ok, n: n, bad8: bad8, bad32: bad32, max: max, mean: n ? sum / n : 0, inkRatio: ink[0] ? ink[1] / ink[0] : 0,
-                    blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: Object.keys(missBy).map((k) => k + ' x' + missBy[k]).join(', ') || P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError() };
+                    blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: Object.keys(missBy).map((k) => k + ' x' + missBy[k]).join(', ') || P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError(), presentOk: presentOk };
                 if (cfg.dump && dp === 1) {
                     res.pngGl = png(pc);
                     res.pngPixi = png(pb);
@@ -4507,7 +4582,7 @@ function pageLib() {
                 if (!P || P.state !== 'ready')
                     return { why: 'PixiJS not ready' };
                 var bridge = Rb.canvas.getContext('2d');
-                var gate = false, native = false, foodUnder = false, okCells = true;
+                var gate = false, native = false, foodUnder = false, okCells = true, presentOk = true;
                 var draw = function () {
                     Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
                     Rb._lmPixiFrameStart();
@@ -4539,7 +4614,8 @@ function pageLib() {
                         P.renderer.resetState();
                         P.rawGl = false;
                     }
-                    Rb._lmPixiPresent();
+                    if (!presentFrame(Rb, P))
+                        presentOk = false;
                 };
                 /* V1-12: the gradient avatars go up as skins do (uploadSkinTexture's job, the next animation
                  * frames; a body-only grey until then): the frames compared come after their layers */
@@ -4567,7 +4643,7 @@ function pageLib() {
                     }
                     catch (_e) { }
                     B.host.remove();
-                    return { why: 'the frame threw on PixiJS: ' + (e instanceof Error ? e.message : String(e)) };
+                    return { why: 'the frame threw on PixiJS: ' + (e instanceof Error ? e.message : String(e)), presentOk: presentOk };
                 }
                 var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
                 g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
@@ -4594,7 +4670,7 @@ function pageLib() {
                 }
                 var res = {
                     ok: okCells, n: n, bad8: bad8, bad32: bad32, max: max, inkRatio: ink[0] ? ink[1] / ink[0] : 0, ordN: ordN, ordOk: ordOk,
-                    foodGate: gate, foodNative: native, foodUnder: foodUnder, ink: P.ink || 0, miss: P.fxMiss || 0, pixiGlError: g2.getError()
+                    foodGate: gate, foodNative: native, foodUnder: foodUnder, ink: P.ink || 0, miss: P.fxMiss || 0, pixiGlError: g2.getError(), presentOk: presentOk
                 };
                 if (cfg.dump) {
                     res.pngGl = png(pc);
@@ -4679,7 +4755,7 @@ function pageLib() {
             Rb._lmPixiFrameStart();
             Rb.clearWebGLGrid();
             var okB = Rb.drawPixiLegendWorldMapMaterial(), okBd = !cfg.debris || Rb.drawPixiLegendWorldMapDebris();
-            Rb._lmPixiPresent();
+            var presentOk = presentFrame(Rb, P);
             var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
             g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
             var n = 0, bad = 0, max = 0;
@@ -4695,7 +4771,7 @@ function pageLib() {
             }
             var res = {
                 ok: okA && okAd && okB && okBd, okParts: [okA, okAd, okB, okBd], n: n, bad: bad, max: max, meshes: P.landN.slice(), glError: g.getError(), pixiGlError: g2.getError(),
-                rtFrames: P.gridRTFrames || 0, msaa: !!P.msaa
+                rtFrames: P.gridRTFrames || 0, msaa: !!P.msaa, presentOk: presentOk
             };
             if (cfg.dump) {
                 res.pngGl = png(pa);
@@ -4970,7 +5046,7 @@ const VIDEO_PAGE = String.raw `
             cells.forEach(function (c) { if (c._webglRendered) native++; if (c._lmFgLab === f) slots++; });
             if (ok && o.after) o.after(cells);
             var why = R._lmGlWhy, ownN = (P.textOwnN || 0) + (R._lmPxO && R._lmPxO.ownN || 0);
-            var presented = R._lmPixiPresent() !== false && R._lmPixi === P;
+            var presented = lib.presentFrame(R, P);
             return { gate: gate, ok: ok, ord: ord, native: native, slots: slots, why: why, err: err, presented: presented, ownN: ownN };
         };
         w.read = function () {
@@ -5841,6 +5917,86 @@ async function selfTest() {
         check('glbatch.js ' + JSON.stringify(a.join(' ')) + ': exit ' + code + ', "' + want + '"', r.status === code && r.out.indexOf(want) >= 0, 'exit ' + r.status + ': ' + r.out);
     }
     check('no lm-glbatch-* profile made by those runs', profiles().every((n) => before.has(n)));
+    check('glbatch.js "--pixi --only X --present-fault": exit 1', (() => { const r = run(['--pixi', '--only', 'X', '--present-fault']); return r.status === 1 && r.out.indexOf('FAIL glbatch: --present-fault needs render or inactive') >= 0; })());
+    check('glbatch.js "--pixi --present-fault render" (no --only): exit 1', (() => { const r = run(['--pixi', '--present-fault', 'render']); return r.status === 1 && r.out.indexOf('FAIL glbatch: --present-fault needs --pixi and --only TEXT') >= 0; })());
+    const witness = { present: pageLib()._env.presentFrame };
+    const fakeP = () => ({ frames: 0, renderer: { render: () => undefined } });
+    const fakeR = (P, mode) => {
+        const R = {
+            _lmPixi: P, _lmFrameGL: true, _lmPixiActive: () => mode !== 'inactive',
+            _lmPixiPresent() {
+                const p = R._lmPixi;
+                if (!p)
+                    return true;
+                if (mode === 'false')
+                    return false;
+                if (mode === 'throw')
+                    throw new Error('present threw');
+                if (!(R._lmPixiActive && R._lmPixiActive()) || !R._lmFrameGL)
+                    return true;
+                try {
+                    if (!p.renderer)
+                        throw new Error('PixiJS destroyed');
+                    if (p.renderer.render)
+                        p.renderer.render();
+                }
+                catch (_e) {
+                    return false;
+                }
+                p.frames = (p.frames || 0) + 1;
+                if (mode === 'swap')
+                    R._lmPixi = fakeP();
+                return true;
+            }
+        };
+        return R;
+    };
+    const pres = (mode) => {
+        const P = fakeP(), ok = witness.present(fakeR(P, mode), P);
+        return { ok: ok, frames: P.frames || 0 };
+    };
+    const healthy = pres('healthy');
+    check('presentFrame: a rendered present (one more PixiJS frame) is witnessed', healthy.ok && healthy.frames === 1);
+    check('presentFrame: a true present of an inactive PixiJS (no frame) is not witnessed', !pres('inactive').ok);
+    check('presentFrame: a present that returns false is not witnessed', !pres('false').ok);
+    let threw = false, thrownOk = true;
+    try {
+        thrownOk = pres('throw').ok;
+    }
+    catch (_e) {
+        threw = true;
+    }
+    check('presentFrame: a present that throws gives false and does not throw', !threw && !thrownOk);
+    check('presentFrame: PixiJS replaced during the present (another owner) is not witnessed', !pres('swap').ok);
+    check('presentFrame: without PixiJS state (P null) false', !witness.present(fakeR(null, 'healthy'), null));
+    const gone = { frames: 0, renderer: null };
+    Object.assign(globalThis, { window: { __glbPresentFault: 'render' } });
+    try {
+        let goneThrew = false, goneOk = true;
+        try {
+            goneOk = witness.present(fakeR(gone, 'healthy'), gone);
+        }
+        catch (_e) {
+            goneThrew = true;
+        }
+        check('presentFrame: a PixiJS state whose renderer is gone (a pending render fault) gives false and does not throw', !goneThrew && !goneOk);
+    }
+    finally {
+        Reflect.deleteProperty(globalThis, 'window');
+    }
+    /* --present-fault through the page global, once, the renderer as before afterwards */
+    for (const fault of ['render', 'inactive']) {
+        const win = { __glbPresentFault: fault };
+        Object.assign(globalThis, { window: win });
+        try {
+            const P = fakeP(), R = fakeR(P, 'healthy'), render0 = P.renderer && P.renderer.render, active0 = R._lmPixiActive;
+            const first = witness.present(R, P), second = witness.present(R, P);
+            check('presentFrame --present-fault ' + fault + ': the first present fails, once; the next one is witnessed, the renderer as before', !first && second && win.__glbPresentFault === '' && P.frames === 1 && !!P.renderer && P.renderer.render === render0 && R._lmPixiActive === active0 && R._lmFrameGL === true);
+        }
+        finally {
+            Reflect.deleteProperty(globalThis, 'window');
+        }
+    }
     return failed;
 }
 async function main() {
@@ -5966,6 +6122,23 @@ async function main() {
             /* (TEST-GOLDENS2: the real Cell prototype, and the page globals its draw reads) */
             'window.dyinglight1load = "no"; window.checkVideos = function () { }; ' + CELL.grad + 'window._getFallbackGradient = _getFallbackGradient; ' +
             'window.__glbProto = ' + JSON.stringify(CELL.proto) + '; true');
+        /* --present-fault: the first witnessed present of the selected cases fails (presentFrame) */
+        if (PRESENT_FAULT)
+            await evaluate('window.__glbPresentFault = ' + JSON.stringify(PRESENT_FAULT) + '; true');
+        /* a fault asked for but never made: the run proves nothing */
+        const presentFaultLeft = async () => {
+            if (!PRESENT_FAULT || !(await evaluate('window.__glbPresentFault || ""')))
+                return 0;
+            console.log('FAIL glbatch --present-fault ' + PRESENT_FAULT + ': no selected case presented');
+            return 1;
+        };
+        /* every PixiJS present of a case witnessed (presentFrame: the same owner, one more PixiJS frame) */
+        const witnessed = (r, name) => {
+            if (r.presentOk === true)
+                return true;
+            console.log('     ' + name + ': a PixiJS present was not witnessed (presentOk ' + r.presentOk + ')');
+            return false;
+        };
         /* nick and mass where Cell.draw's Canvas2D puts them (c2d: cellLabels of the working copy): the
          * GPU text pass, or (pixi) the PixiJS scene's labels; returns the failed checks */
         const labelChecks = async (c2d, pixi) => {
@@ -5983,8 +6156,14 @@ async function main() {
                     nf++;
                     continue;
                 }
-                let worst = 0, drawn = la.glError === 0;
+                let worst = 0, drawn = la.glError === 0 && la.rows.length === lc.sizes.length;
+                if (la.rows.length !== lc.sizes.length)
+                    console.log('     ' + nm + ': ' + la.rows.length + ' rows for ' + lc.sizes.length + ' sizes');
                 for (const r of la.rows) {
+                    if (!r.sceneOk || !r.presentOk) {
+                        drawn = false;
+                        console.log('     ' + nm + ' size ' + r.size + ': scene ' + r.sceneOk + ', present witnessed ' + r.presentOk);
+                    }
                     console.log('     ' + nm + ' size ' + r.size + ' (nick ' + r.font + ' px): nick ink centre GPU ' + r.nickGl + ' / Canvas2D ' + r.nick2d + ' (dy ' + r.nickDy + ', ink rows ' + r.nickH.join('/') +
                         '), mass GPU ' + r.massGl + ' / Canvas2D ' + r.mass2d + ' (dy ' + r.massDy + ', ink rows ' + r.massH.join('/') + ')');
                     if (!lc.virus && !(lc.map && lc.map.noNames)) {
@@ -6053,7 +6232,7 @@ async function main() {
                             continue;
                         }
                         console.log('     ' + nm + ': ' + v.n + ' px inside, pictured ' + v.pictured + ' (PixiJS ' + v.glPictured + '), differing > 8: ' + v.over8 + ', mean ' + v.mean.toFixed(2) + ', max ' + v.max.toFixed(0) + ', 2D calls on #canvas ' + v.ink + ', left out ' + v.miss);
-                        const okv = v.ok && v.pixiGlError === 0 && v.ink === 0 && v.miss === 0 && v.pictured > v.n * 0.5 && v.over8 <= v.n * 0.01 && v.mean <= 1.5;
+                        const okv = v.ok && witnessed(v, nm) && v.pixiGlError === 0 && v.ink === 0 && v.miss === 0 && v.pictured > v.n * 0.5 && v.over8 <= v.n * 0.01 && v.mean <= 1.5;
                         if (!okv)
                             nf++;
                         console.log((okv ? 'ok   ' : 'FAIL ') + nm + ': PixiJS draws it as Canvas2D (inside the body, over 1 % differing by more than 8 fails), nothing through the bridge');
@@ -6063,7 +6242,7 @@ async function main() {
             /* Dying Light off: the virus body is its colour only (nothing pictured in either) */
             if (selectCase('Dying Light off')) {
                 const off = await evaluate('__glb.pixiDlVirus(__glbNewDl, __glbDefaults, ' + JSON.stringify({ scale: 1, jelly: false, off: true, map: { virColors: false, virusGlow: false, showMass: false, showCellShadows: false } }) + ')');
-                const okOff = !off.why && off.ok && off.pixiGlError === 0 && off.pictured === 0 && off.glPictured === 0 && off.over8 === 0;
+                const okOff = !off.why && off.ok && witnessed(off, 'Dying Light off on PixiJS') && off.pixiGlError === 0 && off.pictured === 0 && off.glPictured === 0 && off.over8 === 0;
                 if (!okOff)
                     nf++;
                 console.log((okOff ? 'ok   ' : 'FAIL ') + 'Dying Light off on PixiJS: the virus body is its colour only in both (' + off.glPictured + ' px pictured on PixiJS' + (off.why ? ', ' + off.why : '') + ')');
@@ -6657,6 +6836,7 @@ async function main() {
                     else if (flag === '--standalone-labels')
                         pf2 += await standaloneLabels();
                 }
+                pf2 += await presentFaultLeft();
                 if (noSelectedCases())
                     pf2++;
                 console.log('glbatch selected cases/groups: ' + selectedCases);
@@ -6670,6 +6850,7 @@ async function main() {
             if (LABELS) {
                 if (selectCase('labels where Canvas2D has them'))
                     pf2 += await pixiLabels();
+                pf2 += await presentFaultLeft();
                 if (noSelectedCases())
                     pf2++;
                 console.log('glbatch selected cases/groups: ' + selectedCases);
@@ -6682,6 +6863,7 @@ async function main() {
             }
             if (DLVIRUS) {
                 pf2 += await pixiDl();
+                pf2 += await presentFaultLeft();
                 if (noSelectedCases())
                     pf2++;
                 console.log('glbatch selected cases/groups: ' + selectedCases);
@@ -6748,7 +6930,7 @@ async function main() {
                 }
                 const pct = (100 * r.differing / (1920 * 1080 * 4)).toFixed(3);
                 console.log('     ' + c.name + ': ' + r.bodies + ' GPU bodies' + (c.ejected ? ' (' + nEj + ' ejected)' : '') + ', max diff ' + r.max + ', mean ' + r.mean.toFixed(5) + ', channels differing ' + r.differing + ' (' + pct + '%), >8: ' + r.over8 + ', lit pixels ' + r.litPixels);
-                const okDraw = r.okGl && r.okPixi && r.glError === 0 && r.pixiGlError === 0 && (r.bodies || 0) > 0;
+                const okDraw = r.okGl && r.okPixi && witnessed(r, c.name) && r.glError === 0 && r.pixiGlError === 0 && (r.bodies || 0) > 0;
                 const okPx = r.max <= 8 || r.over8 < 1920 * 1080 * 4 * 0.0005;
                 console.log((okDraw ? 'ok   ' : 'FAIL ') + c.name + ': the reference WebGL (' + refName + ') and PixiJS both draw the bodies, no GL error');
                 console.log((okPx ? 'ok   ' : 'FAIL ') + c.name + ': PixiJS picture = reference WebGL picture (max channel diff <= 8, < 0.05% channels over 8)');
@@ -6781,7 +6963,7 @@ async function main() {
                     r.on.forEach((c, i) => console.log('     round ' + (i + 1) + ' on:  ' + show(c) + (i % 2 ? ', ordered runs ' + c.runs : '') + '\n     round ' + (i + 1) + ' off: ' + show(r.off[i])));
                     const GPU = ['tex', 'buf', 'vao', 'fb', 'rb', 'managed', 'meshes', 'slots', 'banks', 'pages', 'skinArrays'];
                     /* rounds 1 and 2 (plain, ordered) set the pools; from round 3 on nothing grows */
-                    const okDraw = r.drawn === r.frames && r.glError === 0 && r.ordFrames > 0;
+                    const okDraw = r.drawn === r.frames && witnessed(r, fmName) && r.glError === 0 && r.ordFrames > 0;
                     const okOff = r.off.slice(2).every((c) => GPU.every((k) => c[k] <= r.off[1][k]));
                     const okOn = r.on.slice(2).every((c) => GPU.every((k) => c[k] <= Math.max(r.on[0][k], r.on[1][k])));
                     const okSk = r.on.concat(r.off).every((c) => c.skinArrays <= 2 && c.skinOk && c.skinKeys <= 256) && r.off.every((c) => c.nicks <= 500);
@@ -6872,7 +7054,7 @@ async function main() {
                     continue;
                 }
                 if (r.slot) {
-                    const okS = r.okB && r.lastRed && !r.hidRed && r.slots === 2 && (r.ordFrames || 0) > 0 && r.pixiGlError === 0 && !(c.chat && r.chatFull);
+                    const okS = r.okB && witnessed(r, c.name) && r.lastRed && !r.hidRed && r.slots === 2 && (r.ordFrames || 0) > 0 && r.pixiGlError === 0 && !(c.chat && r.chatFull);
                     console.log('     ' + c.name + ': ' + r.slots + ' canvases (drawn ' + r.okB + ', GL error ' + r.pixiGlError + '), the last cell ' + JSON.stringify(r.pl) + ', the covered one ' + JSON.stringify(r.ph) +
                         ', slot sizes ' + JSON.stringify(r.slotSizes) + (r.chatFull ? ' (one of the whole canvas)' : ''));
                     console.log((okS ? 'ok   ' : 'FAIL ') + c.name);
@@ -6883,7 +7065,7 @@ async function main() {
                 const shadowKind = c.kind === 'shadow' || c.kind === 'virus';
                 const lim = shadowKind ? 1920 * 1080 * 4 * 0.01 : 1920 * 1080 * 4 * 0.0005;
                 console.log('     ' + c.name + ': runs ' + r.runsB + ' (reference ' + r.runsA + '), max diff ' + r.max + ', channels > 8: ' + r.over8 + ', lit pixels ' + r.litPixels);
-                const okO = r.okA && r.okB && r.pixiGlError === 0 && (r.litPixels || 0) > 0 && (r.ordFrames || 0) > 0 &&
+                const okO = r.okA && r.okB && witnessed(r, c.name) && r.pixiGlError === 0 && (r.litPixels || 0) > 0 && (r.ordFrames || 0) > 0 &&
                     (shadowKind ? (r.max || 0) <= (c.maxDiff || 24) && (r.over8 || 0) < (r.litPixels || 0) * 4 * 0.005 : (r.max || 0) <= 8 || (r.over8 || 0) < lim);
                 console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (shadowKind ? ' (outside the bodies: max channel diff <= ' + (c.maxDiff || 24) + ', under 0.5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
                 if (!okO)
@@ -6915,7 +7097,7 @@ async function main() {
                 const nativeStateOk = ls.nativeExpected
                     ? (r.nativeBodyMatch && !r.placeholderVisible && r.slotUploads === 0)
                     : (!r.nativeBodyMatch && r.placeholderVisible && (r.slotUploads || 0) > 0);
-                const pixOk = r.ok && !r.linkFail && r.pixiGlError === 0 && r.ink === 0 && (r.n || 0) > 0 &&
+                const pixOk = r.ok && witnessed(r, ls.name) && !r.linkFail && r.pixiGlError === 0 && r.ink === 0 && (r.n || 0) > 0 &&
                     Math.abs((r.inkRatio || 0) - 1) < 0.05 && (r.blocksBad || 0) < Math.max(1, (r.blocks || 0) * 0.02) &&
                     (!ls.labels ? (r.bad32 || 0) < (r.n || 0) * 0.05 : true);
                 const okLs = !!(nativeStateOk && pixOk);
@@ -6936,7 +7118,7 @@ async function main() {
                 else {
                     /* (the first frame with the video ready waits for its upload too) */
                     const okPend = r.pendingOk === r.pendingFrames && r.readyOk === r.readyFrames;
-                    const okPic = !!r.lastOk && r.pixiGlError === 0 && !r.linkFail && (r.n || 0) > 0 &&
+                    const okPic = !!r.lastOk && witnessed(r, vName) && r.pixiGlError === 0 && !r.linkFail && (r.n || 0) > 0 &&
                         (r.bad32 || 0) < (r.n || 0) * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05;
                     console.log('     ' + vName + ': frames on PixiJS with the video pending ' + r.pendingOk + ' / ' + r.pendingFrames + ', ready ' + r.readyOk + ' / ' + r.readyFrames +
                         '; ' + r.n + ' px, bad32 ' + r.bad32 + ', max ' + r.max + ', ink ' + (r.inkRatio || 0).toFixed(3) + 'x, GL error ' + r.pixiGlError + (r.linkFail ? ', linkFail ' + r.linkFail : ''));
@@ -7057,7 +7239,7 @@ async function main() {
                 /* grid and food: straight on the canvas, multisampled or not; with enough helper rings (P.ringPx) on a multisampled
                  * canvas through the render texture (_lmPixiGridGroup) */
                 const viaRT = r.msaa && !!wc.rings && r.ringViaRT;
-                const okW = r.ok && r.glError === 0 && r.pixiGlError === 0 && (r.n || 0) > 0 && (r.bad || 0) < (r.n || 0) * 0.01 && ((r.rtFrames || 0) > 0) === viaRT;
+                const okW = r.ok && witnessed(r, wc.name) && r.glError === 0 && r.pixiGlError === 0 && (r.n || 0) > 0 && (r.bad || 0) < (r.n || 0) * 0.01 && ((r.rtFrames || 0) > 0) === viaRT;
                 console.log((okW ? 'ok   ' : 'FAIL ') + wc.name + ': PixiJS grid + food = reference gridGl (alpha > 32: under 1 % of the pixels differ by more than 8), ' +
                     (viaRT ? 'through the render texture' : 'straight on the canvas'));
                 if (!okW)
@@ -8010,7 +8192,7 @@ async function main() {
                     (100 * (r.bad32 || 0) / Math.max(1, r.n || 0)).toFixed(2) + '%), mean ' + (r.mean || 0).toFixed(2) + ', max ' + r.max + ', ink ' + (r.inkRatio || 0).toFixed(3) + 'x, 4x4 blocks differing by more than 24: ' + r.blocksBad + ' / ' + r.blocks + '; not drawn by the stand-in: ' + r.miss + (r.missWhy ? ' (' + r.missWhy + ')' : '') + '; 2D calls on #canvas: ' + r.ink + (r.linkFail ? '; linkFail: ' + r.linkFail : ''));
                 /* shapes: Canvas2D's own antialiasing is the reference (edges may differ by a fraction of a
                  * pixel's coverage); labels: atlas rasters resampled as in the WebGL label pass */
-                const okF = r.ok && !r.linkFail && r.pixiGlError === 0 && (r.n || 0) > 0 && r.miss === 0 && (fc.fallback ? (r.ink || 0) > 0 : r.ink === 0) &&
+                const okF = r.ok && witnessed(r, fc.name) && !r.linkFail && r.pixiGlError === 0 && (r.n || 0) > 0 && r.miss === 0 && (fc.fallback ? (r.ink || 0) > 0 : r.ink === 0) &&
                     (fc.text ? Math.abs((r.inkRatio || 0) - 1) < 0.08 && (r.blocksBad || 0) < (r.blocks || 0) * 0.02 : (r.bad32 || 0) < (r.n || 0) * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05);
                 console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :
                     'alpha > ' + (fc.litMin || 32) + ': under 5 % of the pixels differ by more than 32, ink within 5 %') + '), nothing left out, ' + (fc.fallback ? 'original Canvas fallback' : 'no 2D call'));
@@ -8099,7 +8281,7 @@ async function main() {
                 console.log('     ' + st.name + ': ' + n + ' px with alpha > 32, ' + r.bad8 + ' differ by more than 8, ' + r.bad32 + ' by more than 32 (' + (100 * (r.bad32 || 0) / Math.max(1, n)).toFixed(2) + '%), max ' + r.max +
                     ', ink ' + (r.inkRatio || 0).toFixed(3) + 'x' + (st.over || st.bandsUnder ? '; where the order shows: ' + ordOk + ' / ' + ordN + ' px nearer the right order' : '') +
                     (st.food ? '; food gate ' + r.foodGate + ' (under ' + r.foodUnder + '), drawn on PixiJS ' + r.foodNative : '') + '; 2D calls on #canvas ' + r.ink + ', left out ' + r.miss);
-                const okPic = !!r.ok && r.pixiGlError === 0 && n > 0 && r.miss === 0 && (r.bad32 || 0) < n * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05;
+                const okPic = !!r.ok && witnessed(r, st.name) && r.pixiGlError === 0 && n > 0 && r.miss === 0 && (r.bad32 || 0) < n * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05;
                 console.log((okPic ? 'ok   ' : 'FAIL ') + st.name + ': PixiJS picture = Canvas2D (alpha > 32: under 5 % of the pixels differ by more than 32, ink within 5 %), nothing left out');
                 const okOrd = !(st.over || st.bandsUnder) || ordN < 50 || ordOk >= ordN * 0.9;
                 if (st.over || st.bandsUnder)
@@ -8134,7 +8316,7 @@ async function main() {
                 }
                 console.log('     ' + lc.name + ': ' + r.n + ' px with alpha > 32, ' + r.bad + ' differ by more than 8 (' + (100 * (r.bad || 0) / Math.max(1, r.n || 0)).toFixed(3) + '%), max ' + r.max + ', drawn ' + JSON.stringify(r.okParts) + ', PixiJS meshes ' + JSON.stringify(r.meshes) +
                     ', render texture frames ' + r.rtFrames + (r.msaa ? ' (multisampled canvas)' : ''));
-                const okL = r.ok && r.glError === 0 && r.pixiGlError === 0 && (r.n || 0) > 0 && (r.bad || 0) < (r.n || 0) * 0.01 && ((r.rtFrames || 0) > 0) === r.msaa;
+                const okL = r.ok && witnessed(r, lc.name) && r.glError === 0 && r.pixiGlError === 0 && (r.n || 0) > 0 && (r.bad || 0) < (r.n || 0) * 0.01 && ((r.rtFrames || 0) > 0) === r.msaa;
                 console.log((okL ? 'ok   ' : 'FAIL ') + lc.name + ': PixiJS land = reference gridGl (alpha > 32: under 1 % of the pixels differ by more than 8)');
                 if (!okL)
                     pf2++;
@@ -8144,6 +8326,7 @@ async function main() {
                 pf2 += await pixiLabels();
             /* Full Map hidden copies and Teams colours on PixiJS WebGL2 and the canvas backend (TEST-GOLDENS2) */
             pf2 += await cellGoldens(evaluate);
+            pf2 += await presentFaultLeft();
             if (noSelectedCases())
                 pf2++;
             console.log('glbatch selected cases/groups: ' + selectedCases);
