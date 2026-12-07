@@ -843,8 +843,36 @@
             }
         }
     }
-    function loadGames() { return parseStore(lsGet(KEY_GAMES), 'games', sanitizeGame, MAX_GAMES); }
-    function loadTracks() { return parseStore(lsGet(KEY_TRACKS), 'tracks', sanitizeTrack, MAX_TRACKS); }
+    /* A death is reported in the packet handler: its game and track records are made there, from the
+     * state at the death, and wait here. flushPending() stores them and then shows the Coach toast and
+     * the objectives (afterGames): about 250 ms later, at pagehide, or first thing when anything reads
+     * the games, tracks or objectives (loadGames, loadTracks, loadGoals), so no reader sees them stale.
+     * The pattern of the Hotkeys window's queueSave / flushSave (hotkeys-setup.js). */
+    var pendingGames = [], pendingTracks = [], flushT = null;
+    function queueFlush() {
+        if (flushT === null)
+            flushT = setTimeout(flushPending, 250);
+    }
+    function flushPending() {
+        if (flushT !== null) {
+            clearTimeout(flushT);
+            flushT = null;
+        }
+        if (!pendingGames.length && !pendingTracks.length)
+            return;
+        var games = pendingGames, tracks = pendingTracks;
+        /* emptied first: the loads below (and a redraw by afterGames) find nothing waiting */
+        pendingGames = [];
+        pendingTracks = [];
+        if (games.length)
+            lsSetList(KEY_GAMES, 'games', loadGames().concat(games).slice(-MAX_GAMES));
+        if (tracks.length)
+            lsSetList(KEY_TRACKS, 'tracks', loadTracks().concat(tracks).slice(-MAX_TRACKS));
+        if (games.length)
+            afterGames(games);
+    }
+    function loadGames() { flushPending(); return parseStore(lsGet(KEY_GAMES), 'games', sanitizeGame, MAX_GAMES); }
+    function loadTracks() { flushPending(); return parseStore(lsGet(KEY_TRACKS), 'tracks', sanitizeTrack, MAX_TRACKS); }
     function allGames() { return mergeGames(loadGames(), fromMatchHistory(lsGet('lmMatchHistory'))); }
     /* the all-time personal bests (lmPersonalBests, kept by ogario.v4.js _lmPersonalBests at every live
      * death, also of games older than the stored ones): best mass and longest life */
@@ -858,6 +886,7 @@
         return { m: 0, t: 0 };
     }
     function loadGoals() {
+        flushPending();
         var s = { v: SCHEMA, day: '', daily: [], custom: [], done: {} };
         try {
             var o = JSON.parse((lsGet(KEY_GOALS))); /* null parses as null */
@@ -1086,22 +1115,10 @@
         });
         if (!g)
             return;
-        keepGame(g);
-        if (cells.length) {
-            var tracks = loadTracks();
-            tracks.push({ v: SCHEMA, t: now, map: L.map, shape: L.shape, p: L.pos.join(''), s: L.spawn, d: L.pos[L.pos.length - 1] });
-            if (tracks.length > MAX_TRACKS)
-                tracks = tracks.slice(tracks.length - MAX_TRACKS);
-            lsSetList(KEY_TRACKS, 'tracks', tracks);
-        }
-        afterGame(g);
-    }
-    function keepGame(g) {
-        var games = loadGames();
-        games.push(g);
-        if (games.length > MAX_GAMES)
-            games = games.slice(games.length - MAX_GAMES);
-        lsSetList(KEY_GAMES, 'games', games);
+        pendingGames.push(g);
+        if (cells.length)
+            pendingTracks.push({ v: SCHEMA, t: now, map: L.map, shape: L.shape, p: L.pos.join(''), s: L.spawn, d: L.pos[L.pos.length - 1] });
+        queueFlush();
     }
     /* A multibox unit's life (LMEvents 'playerDied' with role 'unit'; the main player's life is the
      * spawn ... death above): one record with its slot, time alive and best mass. Its own mass
@@ -1120,8 +1137,8 @@
         });
         if (!g || !g.slot)
             return;
-        keepGame(g);
-        afterGame(g);
+        pendingGames.push(g);
+        queueFlush();
     }
     function toast(kind, html, onclick) {
         if (!window.toastr)
@@ -1141,24 +1158,28 @@
         var s = window.legendmod5;
         return !!(s && s.coachToast);
     }
-    /* after each recorded game: the Coach toast (when switched on), then one toast per objective completed for the first time */
-    function afterGame(g) {
+    /* after the recorded games (flushPending, oldest first): the Coach toast of each (when switched on),
+     * then one toast per objective completed for the first time */
+    function afterGames(list) {
         var games = allGames();
-        var i = games.length - 1;
-        for (var j = games.length - 1; j >= 0; j--)
-            if (games[j].t === g.t && games[j].src === 'lm' && (games[j].slot || 1) === (g.slot || 1)) {
-                i = j;
-                break;
-            }
-        /* the Coach looks at traced lives only (a multibox unit's life: objectives only) */
-        if (coachToastOn() && traced(g)) {
+        list.forEach(function (g) {
+            /* the Coach looks at traced lives only (a multibox unit's life: objectives only) */
+            if (!coachToastOn() || !traced(g))
+                return;
+            var i = games.length - 1;
+            for (var j = games.length - 1; j >= 0; j--)
+                if (games[j].t === g.t && games[j].src === 'lm' && (games[j].slot || 1) === (g.slot || 1)) {
+                    i = j;
+                    break;
+                }
+            /* the Coach context looks at the games up to i only: a later game of the same flush does not change it */
             var s = coachScores(g), cx = coachContext(games, i);
             var tips = coachSuggestions(g, s, cx.rec, cx);
             toast('info', '<b>📊</b> ' + esc(T('coachToast', [s.overall, tipText(tips[0])])) + ' <i>' + esc(T('coachToastMore')) + '</i>', function () { open('coach'); });
-        }
+        });
         var st = loadGoals(), now = Date.now();
-        /* a new day's objectives fit the mode of the game that just ended */
-        ensureDaily(st, games, now, modeKind(g));
+        /* a new day's objectives fit the mode of the first game that ended (the one that started the day) */
+        ensureDaily(st, games, now, modeKind(list[0]));
         st.daily.concat(st.custom).forEach(function (goal) {
             var custom = st.custom.indexOf(goal) !== -1;
             if (st.done[goal.id])
@@ -1703,6 +1724,8 @@
         }
         catch (e) { }
     }
+    /* leaving the page stores the games still waiting */
+    window.addEventListener('pagehide', flushPending);
     window.LMAnalytics = Object.freeze({
         /* the option and the listeners again (a settings change) */
         sync: tick,
