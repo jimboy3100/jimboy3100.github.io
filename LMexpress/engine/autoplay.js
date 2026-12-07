@@ -59,12 +59,34 @@ function _apClear(t) {
     t.y = NaN;
     return t;
 }
+/* #129 AP-07: what autoplay decides on is the server's latest record of a cell (targetX / targetY /
+ * targetSize / targetNick, written by the world update before calcTarget runs), never what the
+ * renderer drew: cell.x / y / size move only when a frame is drawn (a background tab, a slow device),
+ * cell.mass is the label's number (0 until drawn, a virus's shots left under Canvas2D with "virus
+ * mass as shots" but its mass under PixiJS) and cell.nick the drawn name (empty while names are
+ * hidden). Mass: radius² / 100, as the server's. */
+/** @param {LmCell} c @returns {number} */
+function _apX(c) { return Number.isFinite(c.targetX) ? c.targetX : c.x; }
+/** @param {LmCell} c @returns {number} */
+function _apY(c) { return Number.isFinite(c.targetY) ? c.targetY : c.y; }
+/** @param {LmCell} c @returns {number} the radius */
+function _apR(c) { return Number.isFinite(c.targetSize) && c.targetSize > 0 ? c.targetSize : c.size > 0 ? c.size : 0; }
+/** @param {LmCell} c @returns {number} */
+function _apMass(c) { var r = _apR(c); return r * r / 100; }
+/** @param {LmCell} c @returns {string} */
+function _apNick(c) { return typeof c.targetNick === 'string' ? c.targetNick : String(c.nick || ''); }
+/* #129 AP-17: the most cells a player can have (a virus cannot pop a player that has them all): the
+ * agar.io client configuration's maxPlayerCells on agar.io (getAgarGameplayCapabilities, a local
+ * prediction, config-values.js), else 16 as before */
+function _apMaxCells() {
+    var LM = window.legendmod;
+    var cap = LM.serverType === 'agario' && typeof window.getAgarGameplayCapabilities === 'function' ? window.getAgarGameplayCapabilities(undefined) : null;
+    var m = cap ? cap.maxPlayerCells : null;
+    return typeof m === 'number' && Number.isSafeInteger(m) && m > 0 ? m : 16;
+}
 function calcTarget() {
     //legendmod.zoomValue=0.3;
-    if (!(typeof lmPlayerPoint === 'function' && lmPlayerPoint(true, false, _apMe))) {
-        _apMe.x = window.legendmod.playerX;
-        _apMe.y = window.legendmod.playerY;
-    }
+    var LM = window.legendmod;
     let target;
     let bestDist = 10000;
     let bestDist2 = 10000;
@@ -90,90 +112,106 @@ function calcTarget() {
     window.BadCellsDistanceX = [];
     window.BadCellsDistanceY = [];
     window.BadCellsDistanceName = []; //top 5 leaderboard names
-    let biggercell = /** @type {LmCell} */ ({}); //your biggest cell (mass set below; x / y stay undefined until it is one of your cells)
-    let smallercell = {}; //your smallest cell
-    biggercell.mass = 0;
-    smallercell.mass = 25000;
+    /* your biggest cell (its server place and mass; with no cell { mass: 0 }: x / y undefined, every
+     * comparison false) and the sum of your cells' radii (was LM.playerSize, the drawn sizes) */
+    let biggercell = { mass: 0 };
+    let ownSize = 0, ownN = 0, ownX = 0, ownY = 0;
     window.SandwichCellCase = null;
     _apOwn.clear();
-    for (var i = 0; i < window.legendmod.playerCells.length; i++) {
-        _apOwn.add(window.legendmod.playerCells[i]);
-        if (window.legendmod.playerCells[i].mass > biggercell.mass) {
-            biggercell = window.legendmod.playerCells[i];
-        }
-        if (window.legendmod.playerCells[i].mass < smallercell.mass) {
-            smallercell = window.legendmod.playerCells[i];
+    for (var i = 0; i < LM.playerCells.length; i++) {
+        var oc = LM.playerCells[i];
+        if (!oc || oc.removed)
+            continue;
+        _apOwn.add(oc);
+        var om = _apMass(oc);
+        ownSize += _apR(oc);
+        ownN++;
+        ownX += _apX(oc);
+        ownY += _apY(oc);
+        if (om > biggercell.mass) {
+            biggercell = { mass: om, x: _apX(oc), y: _apY(oc) };
         }
     }
-    Object.keys(window.legendmod.food).forEach(node => {
-        var f = window.legendmod.food[node];
+    /* where autoplay measures from: P1's own centre (the mean of its cells' server places, as the
+     * drawn LM.viewXTrue), not the camera; with no cell of its own lmPlayerPoint as before */
+    if (ownN && Number.isFinite(ownX) && Number.isFinite(ownY)) {
+        _apMe.x = ownX / ownN;
+        _apMe.y = ownY / ownN;
+    }
+    else if (!(typeof lmPlayerPoint === 'function' && lmPlayerPoint(true, false, _apMe))) {
+        _apMe.x = LM.playerX;
+        _apMe.y = LM.playerY;
+    }
+    var maxCells = _apMaxCells();
+    Object.keys(LM.food).forEach(node => {
+        var f = LM.food[node];
         /* #129 AP-11: the main connection's live food only (as _apSeen) */
-        if (f && f.isFood && !f.removed && !(typeof f.spectator === 'number' && f.spectator > 0) && Number.isFinite(f.x) && Number.isFinite(f.y)) {
-            let cell = window.legendmod.food[node];
-            let distance = calcDist(cell.x, cell.y);
+        if (f && f.isFood && !f.removed && !(typeof f.spectator === 'number' && f.spectator > 0) && Number.isFinite(_apX(f)) && Number.isFinite(_apY(f))) {
+            let distance = calcDist(_apX(f), _apY(f));
             if (distance < bestDist) {
                 //acting
-                target = cell;
+                target = f;
                 bestDist = distance;
             }
         } //
     });
     var distcounterflag = 0;
     var now = performance.now();
-    Object.keys(window.legendmod.cells).forEach(node => {
+    Object.keys(LM.cells).forEach(node => {
         distcounterflag++;
-        var seen = window.legendmod.cells[node];
+        var seen = LM.cells[node];
         if (!_apSeen(seen))
             return;
         PlayerCell = seen;
-        let distancePlayerCell = calcDist(PlayerCell.x, PlayerCell.y);
+        var cx = _apX(PlayerCell), cy = _apY(PlayerCell), cr = _apR(PlayerCell), cm = _apMass(PlayerCell), nick = _apNick(PlayerCell);
+        let distancePlayerCell = calcDist(cx, cy);
         /* #129 AP-03: flagged as someone's own but not confirmed by the ownership read (_apSeen): it
          * may still be a danger, never a prey or a teammate to feed */
         var sure = !(PlayerCell.isPlayerCell || PlayerCell.isPlayerCellMulti || PlayerCell._lmOwnProxy);
         //remember cells
-        window.DistanceX[PlayerCell.id] = PlayerCell.x - _apMe.x;
-        window.DistanceY[PlayerCell.id] = PlayerCell.y - _apMe.y;
-        window.DistanceName[PlayerCell.id] = PlayerCell.nick;
+        window.DistanceX[PlayerCell.id] = cx - _apMe.x;
+        window.DistanceY[PlayerCell.id] = cy - _apMe.y;
+        window.DistanceName[PlayerCell.id] = nick;
         window.DistanceId[distcounterflag] = PlayerCell.id; //not used
         if (PlayerCell.isVirus) {
             window.FlagVirusCells.push(PlayerCell.id);
         }
-        if (distancePlayerCell < window.legendmod.playerSize + (PlayerCell.size) && biggercell.mass > 125 + 1.25 * ((7 - PlayerCell.mass) * 12) && PlayerCell.isVirus && window.legendmod.playerCells.length != 16) { //avoid viruses
-            //console.log(PlayerCell.mass, PlayerCell.size); //window.legendmod5.virMassShots=false-> 7, 100... 6, 105.9999999999999  .....    window.legendmod5.virMassShots=true->100,100... 112, 106
+        /* a virus pops a cell 1.25 times its mass (125 for a new 100-mass virus, the threshold the
+         * shots label gave); at the most cells a player can have it pops nothing */
+        if (distancePlayerCell < ownSize + cr && biggercell.mass > 1.25 * cm && PlayerCell.isVirus && LM.playerCells.length !== maxCells) { //avoid viruses
             if (distancePlayerCell < virusTouchDist || (distancePlayerCell === virusTouchDist && virusTouch && PlayerCell.id < virusTouch.id)) {
                 virusTouch = PlayerCell;
                 virusTouchDist = distancePlayerCell;
             }
         }
-        else if (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 760 && sure && window.teammatenicks.includes(PlayerCell.nick) && application.lastSentClanTag != "") { //feed teammates on tag
+        else if (distancePlayerCell < cr + ownSize + 760 && sure && window.teammatenicks.includes(nick) && application.lastSentClanTag != "") { //feed teammates on tag
             if (distancePlayerCell < mateDist || (distancePlayerCell === mateDist && mate && PlayerCell.id < mate.id)) {
                 mate = PlayerCell;
                 mateDist = distancePlayerCell;
                 /* it ejected on every update packet until the bot was tiny: keep at least
                  * 200 mass and feed at most every 100 ms */
-                mateFeed = PlayerCell.mass != 0 && PlayerCell.mass != "0" && PlayerCell.name != "" && PlayerCell.nick != null &&
-                    !!biggercell && biggercell.mass > 200 && now >= (window._lmTeamFeedUntil || 0);
+                mateFeed = cm > 0 && nick != "" && biggercell.mass > 200 && now >= (window._lmTeamFeedUntil || 0);
             }
         }
         //window.legendmod.cells[0].isPlayerCell is our cell
-        else if ((distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 760 && PlayerCell.mass > biggercell.mass * 2.5) || (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 95 && PlayerCell.mass > biggercell.mass * 1.25)) { //avoid danger cells
+        else if (_apThreat(PlayerCell, cx, cy, cr, cm, distancePlayerCell, ownSize, biggercell.mass)) { //avoid danger cells
             window.DangerDistanceX[PlayerCell.id] = window.DistanceX[PlayerCell.id];
             window.DangerDistanceY[PlayerCell.id] = window.DistanceY[PlayerCell.id];
             window.DangerDistanceName[PlayerCell.id] = window.DistanceName[PlayerCell.id];
             window.FlagDangerCells.push(PlayerCell.id);
             /* the closest one (its edge): the escape is planned from it after the loop */
-            if (distancePlayerCell - PlayerCell.size < bestDist2 || (distancePlayerCell - PlayerCell.size === bestDist2 && danger && PlayerCell.id < danger.id)) {
-                bestDist2 = distancePlayerCell - PlayerCell.size;
+            if (distancePlayerCell - cr < bestDist2 || (distancePlayerCell - cr === bestDist2 && danger && PlayerCell.id < danger.id)) {
+                bestDist2 = distancePlayerCell - cr;
                 danger = PlayerCell;
             }
         }
-        else if (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 320 && PlayerCell.mass * 1.4 < biggercell.mass && biggercell.mass > 130 && !PlayerCell.isVirus && sure) { //acting when you have the upper hand (never a virus: following one popped the bot)
-            var split = PlayerCell.mass != 0 && PlayerCell.nick != "" && PlayerCell.mass * 3 < biggercell.mass && window.legendmod.playerCells.length == 1 && !(PlayerCell.mass * 10 < biggercell.mass && biggercell.mass > 260); //split only when you have 1 cell
-            if (split || (PlayerCell.mass * 1.4 < biggercell.mass && !(PlayerCell.mass * 10 < biggercell.mass))) { //split-eat or follow cell
+        else if (distancePlayerCell < cr + ownSize + 320 && cm * 1.4 < biggercell.mass && biggercell.mass > 130 && !PlayerCell.isVirus && sure) { //acting when you have the upper hand (never a virus: following one popped the bot)
+            var split = cm > 0 && nick != "" && cm * 3 < biggercell.mass && LM.playerCells.length == 1 && !(cm * 10 < biggercell.mass && biggercell.mass > 260); //split only when you have 1 cell
+            if (split || (cm * 1.4 < biggercell.mass && !(cm * 10 < biggercell.mass))) { //split-eat or follow cell
                 if (distancePlayerCell < preyDist || (distancePlayerCell === preyDist && prey && PlayerCell.id < prey.id)) {
                     prey = PlayerCell;
                     preyDist = distancePlayerCell;
-                    preySplit = split && PlayerCell.mass != 0 && PlayerCell.mass != "0";
+                    preySplit = split;
                 }
             }
         }
@@ -188,7 +226,7 @@ function calcTarget() {
     //define if top 5 who are not teammates and on tag are behind the virus, announce, act
     /* leaderboard can have fewer than 5 entries (party/private servers): [n].nick threw and stopped the AI */
     if (window.FlagDangerCells.length && legendmod.leaderboard.slice(0, 5).some(/** @param {{ nick: string } | undefined} entry */ function (entry) { return entry && window.DangerDistanceName.includes(entry.nick); }) &&
-        window.legendmod.playerSize > 140) {
+        ownSize > 140) {
         for (var i = 0; i < window.FlagDangerCells.length; i++) {
             for (var j = 0; j < legendmod.leaderboard.length && j < 5; j++) {
                 if (legendmod.leaderboard[j] && window.DangerDistanceName[window.FlagDangerCells[i]] == legendmod.leaderboard[j].nick) {
@@ -211,7 +249,7 @@ function calcTarget() {
         PlayerCell = danger;
         if (now >= window._cooldownBiggerUntil) {
             window._cooldownBiggerUntil = now + 1000;
-            $('#pause-hud').html(lmT('game2.apClose', { c: _lmG1e(PlayerCell.color), name: _lmG1e(PlayerCell.nick), mass: PlayerCell.mass, x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
+            $('#pause-hud').html(lmT('game2.apClose', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
         }
         _apClear(_apEsc);
         if (window.SandwichCellCase != null) {
@@ -222,7 +260,7 @@ function calcTarget() {
             GeneralAvoiding(_apEsc, PlayerCell); //avoid dangerous cells by going back
         }
         /* avoid being cornered on wall: its split goes with this escape only */
-        _apCommit(_apEsc, avoidCorners(biggercell, _apEsc, PlayerCell, false) ? 17 : 0, 8000);
+        _apCommit(_apEsc, avoidCorners(biggercell, _apEsc, { x: _apX(PlayerCell), y: _apY(PlayerCell) }, false) ? 17 : 0, 8000);
     }
     else if (virusTouch) {
         PlayerCell = virusTouch;
@@ -236,26 +274,51 @@ function calcTarget() {
         PlayerCell = mate;
         console.log("feed!");
         window.autoteammatenicks[String(PlayerCell.name)] = true;
-        $('#pause-hud').html(lmT('game2.apTeammate', { c: _lmG1e(PlayerCell.color), name: _lmG1e(PlayerCell.nick), mass: PlayerCell.mass, x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
-        _apAim.x = PlayerCell.x;
-        _apAim.y = PlayerCell.y;
+        $('#pause-hud').html(lmT('game2.apTeammate', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
+        _apAim.x = _apX(PlayerCell);
+        _apAim.y = _apY(PlayerCell);
         _apCommit(_apAim, mateFeed ? 21 : 0, 0);
     }
     else if (prey) {
         PlayerCell = prey;
         if (now >= window._cooldownSmallerUntil) {
             window._cooldownSmallerUntil = now + 1000;
-            $('#pause-hud').html(lmT(preySplit ? 'game2.apSplitEat' : 'game2.apFollow', { c: _lmG1e(PlayerCell.color), name: _lmG1e(PlayerCell.nick), mass: PlayerCell.mass, x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
+            $('#pause-hud').html(lmT(preySplit ? 'game2.apSplitEat' : 'game2.apFollow', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
         }
-        _apAim.x = PlayerCell.x;
-        _apAim.y = PlayerCell.y;
+        _apAim.x = _apX(PlayerCell);
+        _apAim.y = _apY(PlayerCell);
         _apCommit(_apAim, preySplit && now >= window._cooldownSplitUntil ? 17 : 0, 2000);
     }
     else if (target != undefined) {
-        _apAim.x = target.x;
-        _apAim.y = target.y;
+        _apAim.x = _apX(target);
+        _apAim.y = _apY(target);
         _apCommit(_apAim, 0, 0);
     }
+}
+/* #129 AP-08: a cell is a danger when it can eat your biggest cell (2.5 times its mass within a split
+ * of 760, 1.25 times when it touches: as before, measured from your centre) OR any smaller piece of
+ * yours, measured from that piece: one 1000 and one 100 mass cell made a 300 mass enemy prey, while it
+ * could eat the 100.
+ * @param {LmCell} c @param {number} cx @param {number} cy @param {number} cr @param {number} cm
+ * @param {number} dist from your centre @param {number} ownSize @param {number} bigMass
+ * @returns {boolean} */
+function _apThreat(c, cx, cy, cr, cm, dist, ownSize, bigMass) {
+    if ((dist < cr + ownSize + 760 && cm > bigMass * 2.5) || (dist < cr + ownSize + 95 && cm > bigMass * 1.25))
+        return true;
+    var own = window.legendmod.playerCells;
+    for (var i = 0; i < own.length; i++) {
+        var o = own[i];
+        if (!o || o.removed || o === c)
+            continue;
+        var om = _apMass(o), or = _apR(o);
+        if (!(cm > om * 1.25))
+            continue;
+        var dx = cx - _apX(o), dy = cy - _apY(o), d2 = dx * dx + dy * dy;
+        var far = cr + or + 760, near = cr + or + 95;
+        if ((d2 < far * far && cm > om * 2.5) || d2 < near * near)
+            return true;
+    }
+    return false;
 }
 /* #129 AP-04 / AP-10: the one way a decision goes out. The aim first, through the transport
  * (sendPosition; the autoplay branch, Rotate Map applied there). sendPosition returns nothing when an
@@ -423,7 +486,7 @@ function handleSandwichCellCase(target2) {
 /**
  * @param {LmCell} biggercell your biggest cell (with none yet { mass: 0 }: its x / y undefined, every comparison false)
  * @param {LmApTarget} target2
- * @param {LmCell} PlayerCell
+ * @param {{ x: number, y: number }} PlayerCell the danger's place (#129 AP-07: its server place)
  * @param {boolean} doSplittoAvoidCorner
  */
 function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {

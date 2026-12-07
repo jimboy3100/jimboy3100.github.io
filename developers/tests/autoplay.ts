@@ -48,6 +48,8 @@ interface TOpts {
     playerNick?: string;
     /* the multibox units listed in window.spects (the ownership read is loaded) */
     units?: TUnit[];
+    /* the agar.io client configuration's maxPlayerCells (getAgarGameplayCapabilities) */
+    maxPlayerCells?: number;
 }
 interface TLm {
     playerCells: TCell[]; cells: TCell[]; food: TCell[]; playerNick: string;
@@ -106,6 +108,7 @@ function world(ownCells: TCell[], others: TCell[], food?: TCell[], o?: TOpts): T
         $, lmT: (k: string, a: unknown) => k + ' ' + JSON.stringify(a), _lmG1e: (s: unknown) => String(s),
         application: { lastSentClanTag: opt.clanTag || '' }
     };
+    if (opt.maxPlayerCells !== undefined) ctx.getAgarGameplayCapabilities = () => ({ maxPlayerCells: opt.maxPlayerCells });
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(src, ctx, { filename: 'autoplay.js' });
@@ -227,6 +230,34 @@ function perms<T>(a: T[]): T[][] {
     check('AP-06 the top player on the opposite side of the virus: no shot, the escape', w.calc() === 'aim 7000,7000', w.log.join('; '));
     w = world([own(0, 0, 300)], [virus(300, -300), cell(450, -450, 1000, 'Top')], [], { leaderboard: ['Top'] });
     check('AP-06 virus and top player in the same lower-right quadrant: the shot', w.calc() === 'aim 300,-300; act 21', w.log.join('; '));
+}
+
+// ── AP-07 / AP-08 / AP-17: the server's record of each cell, every piece of yours, the most cells
+{
+    /* drawn values missing or old: mass 0 (not drawn yet), name hidden, the drawn place behind */
+    let w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Danger', { mass: 0, nick: '' })]);
+    check('AP-07 a danger not drawn yet (mass label 0, name hidden): escape', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Danger', { x: 3000, y: 3000 })]);
+    check('AP-07 a danger whose drawn place lags (background tab): its server place counts', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    w = world([own(0, 0, 300)], [cell(100, -300, 100, 'Mate', { nick: '' })], [], { clanTag: 'T', mates: ['Mate'] });
+    check('AP-07 a teammate with its name hidden: fed (the server name)', w.calc() === 'aim 100,-300; act 21', w.log.join('; '));
+    const virusRun = (label: number): string => {
+        const vw = world([own(0, 0, 110)], [cell(150, 0, 100, '', { isVirus: true, mass: label })], [cell(-60, 0, 1, '', { isFood: true })]);
+        return vw.calc();
+    };
+    const shots = virusRun(7), pixi = virusRun(100);
+    check('AP-07 a 110 mass cell at a 100 mass virus: the same under Canvas2D (label 7 shots) and PixiJS (label 100), no flight (it cannot pop)',
+        shots === pixi && shots === 'aim -60,0', shots + ' | ' + pixi);
+    /* one 1000 and one 100 mass piece; a 300 mass enemy near the small one */
+    w = world([own(0, 0, 1000), own(300, 0, 100)], [cell(450, 0, 300, 'Enemy')]);
+    check('AP-08 an enemy that can eat your small piece is a danger, not a prey', w.calc() === 'aim -7000,7000', w.log.join('; '));
+    w = world([own(0, 0, 1000)], [cell(450, 0, 300, 'Enemy')]);
+    check('AP-08 the same enemy with one big cell: split-eaten as before', w.calc() === 'aim 450,0; act 17', w.log.join('; '));
+    const sixteen = (): TCell[] => Array.from({ length: 16 }, () => own(0, 0, 200));
+    w = world(sixteen(), [cell(150, 0, 100, '', { isVirus: true })], [cell(-60, 0, 1, '', { isFood: true })], { serverType: 'agario', maxPlayerCells: 32 });
+    check('AP-17 16 cells where the server allows 32 (agar.io configuration): the virus is avoided', w.calc() === 'aim -7000,7000', w.log.join('; '));
+    w = world(sixteen(), [cell(150, 0, 100, '', { isVirus: true })], [cell(-60, 0, 1, '', { isFood: true })], { serverType: 'agario' });
+    check('AP-17 16 cells, no configured limit: 16 as before, no virus to avoid', w.calc() === 'aim -60,0', w.log.join('; '));
 }
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');
