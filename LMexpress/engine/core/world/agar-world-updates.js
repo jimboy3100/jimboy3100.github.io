@@ -81,6 +81,10 @@
                     left += this._lmWuFaultDrop(/** @type {CellId} */ (view.readUInt32LE(offset + 2 + 8 * i + 4)), true, mem);
             for (n = view.readUInt16LE(rem), i = 0; i < n; i++)
                 left += this._lmWuFaultDrop(/** @type {CellId} */ (view.readUInt32LE(rem + 2 + 4 * i)), false, mem);
+            /* the fault ring of the Full Map diagnostics (lmFmFaultSnapshot): source 0, this socket's
+             * generation, the deletions that could not be applied */
+            if (typeof lmFmFault === 'function')
+                lmFmFault('delta-apply-fault', 0, this._connectSeq || 0, 0, left);
             var el = _isExpandingLandClient(this);
             if (el && typeof application.sendResyncRequest === 'function')
                 application.sendResyncRequest();

@@ -1456,6 +1456,9 @@ interface PoolCtx {
     const app = L.g.application as Record<string, unknown>;
     let resync = 0;
     app.sendResyncRequest = () => { resync++; };
+    /* the Full Map diagnostics' fault ring (mb-feed-match.js lmFmFault): kind, source, deletions left */
+    const faults: string[] = [];
+    L.g.lmFmFault = (kind: string, source: number, _gen: number, _raw: number, left: number) => { faults.push(kind + ':' + source + ':' + left); };
     for (const [kind, legacy] of [['agario', false], ['expandingland', false], ['private', true]] as [string, boolean][]) {
         reset(L, kind);
         resync = 0;
@@ -1495,6 +1498,9 @@ interface PoolCtx {
     delete app.sendResyncRequest;
     check('#119: a fault while a valid world update is applied is not committed and still throws, and the packet\'s eat victims and removals are applied (also past a removal that throws); Expanding Land asks for its resync (' + out.join(' | ') + ')',
         out.every((s) => /:111111111 /.test(s)));
+    delete L.g.lmFmFault;
+    check('#119: each fault is one delta-apply-fault entry of the fault ring (source 0, the deletions that could not be applied: ' + faults.join() + ')',
+        faults.join() === Array(3).fill('delta-apply-fault:0:0,delta-apply-fault:0:2,delta-apply-fault:0:0').join());
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');
