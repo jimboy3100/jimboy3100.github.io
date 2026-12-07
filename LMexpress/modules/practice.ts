@@ -37,9 +37,9 @@
      * cfg.exercise or the field first) */
     /** @typedef {{ path: Array<{ x: number, y: number }>, goals: Array<{ x: number, y: number, r: number }>, next: number, pops: number, targetP: PrPlayer, phase: string, round: number, log: Array<{ ok: boolean }>, cur: { ejects: number } | null, eaten: number, total: number, got: number, shots: number, ready: number }} PrEx */
     /** @typedef {LmSimWorld & { ex: PrEx }} PrWorld */
-    /** @typedef {{ best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> }} PrStore */
+    /** @typedef {{ best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean, a?: true }> }} PrStore */
     /* the part of window.LMPracticeSim (practice-sim.js API) this file uses; a view is opaque here */
-    /** @typedef {{ TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null }} PrSim */
+    /** @typedef {{ TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number, assisted?: boolean): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null }} PrSim */
     /* the server played before the session (to go back to) */
     /** @typedef {{ ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string }} PrPrev */
     /* the stand-in socket (makeSocket); as legendmod.socket it stands for a WebSocket (it has the members legendmod uses) */
@@ -61,8 +61,8 @@
     type PrResult = { ok: boolean, score: number, reason: string, lines: Array<Array<string | number>> };
     type PrEx = { path: Array<{ x: number, y: number }>, goals: Array<{ x: number, y: number, r: number }>, next: number, pops: number, targetP: PrPlayer, phase: string, round: number, log: Array<{ ok: boolean }>, cur: { ejects: number } | null, eaten: number, total: number, got: number, shots: number, ready: number };
     type PrWorld = LmSimWorld & { ex: PrEx };
-    type PrStore = { best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> };
-    type PrSim = { TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null };
+    type PrStore = { best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean, a?: true }> };
+    type PrSim = { TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number, assisted?: boolean): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null };
     type PrPrev = { ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string };
     type PrSocket = { readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void };
     type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, assisted?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null, assisted?: boolean } };
@@ -401,16 +401,12 @@
     function finished(run: PrSession) {
         var w = run.w, r = /** @type {PrResult} */ ((w.result) as PrResult);
         run.done = true;
-        /* #129 (owner decision): a run played with autoplay is not a personal best: nothing is
-         * recorded (no best, ghost or history entry), no "new best"; the results say why */
-        if (run.assisted) {
-            run.lastRun = { r: r, best: false, prev: null, assisted: true };
-            open();
-            return;
-        }
-        var res = S.recordRun(loadStore(), run.key, r, w.samples, Date.now());
+        /* #129 (owner decision): a run played with autoplay is no personal best: its history entry
+         * is marked assisted, no best, ghost or "new best"; the results say why */
+        var assisted = !!run.assisted;
+        var res = S.recordRun(loadStore(), run.key, r, w.samples, Date.now(), assisted);
         saveStore(res.store);
-        run.lastRun = { r: r, best: res.best, prev: res.prev };
+        run.lastRun = assisted ? { r: r, best: false, prev: res.prev, assisted: true } : { r: r, best: res.best, prev: res.prev };
         if (res.best) toast('success', T('newBest') + ' ' + T('score') + ': ' + r.score);
         open();
     }
@@ -803,7 +799,7 @@
         } else Wn.best.appendChild(el('div', '', T('noBest'), { 'class': 'lm-pr-dim' }));
         while (Wn.hist.firstChild) Wn.hist.removeChild(Wn.hist.firstChild);
         st.hist.filter(function (h) { return h.k === key; }).slice(-5).reverse().forEach(function (h) {
-            var d = el('div'); d.appendChild(el('span', '', fmtDate(h.t))); d.appendChild(el('b', '', h.s + (h.ok ? ' \u2713' : ''))); prNeed(Wn).hist.appendChild(d);
+            var d = el('div'); d.appendChild(el('span', '', fmtDate(h.t))); d.appendChild(el('b', '', h.s + (h.ok ? ' \u2713' : '') + (h.a ? ' \u00b7 ' + T('assistedMark') : ''))); prNeed(Wn).hist.appendChild(d);
         });
     }
     /* Esc closes the window wherever the focus is (it opened the

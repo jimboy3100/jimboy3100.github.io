@@ -480,16 +480,12 @@
     function finished(run) {
         var w = run.w, r = /** @type {PrResult} */ (w.result);
         run.done = true;
-        /* #129 (owner decision): a run played with autoplay is not a personal best: nothing is
-         * recorded (no best, ghost or history entry), no "new best"; the results say why */
-        if (run.assisted) {
-            run.lastRun = { r: r, best: false, prev: null, assisted: true };
-            open();
-            return;
-        }
-        var res = S.recordRun(loadStore(), run.key, r, w.samples, Date.now());
+        /* #129 (owner decision): a run played with autoplay is no personal best: its history entry
+         * is marked assisted, no best, ghost or "new best"; the results say why */
+        var assisted = !!run.assisted;
+        var res = S.recordRun(loadStore(), run.key, r, w.samples, Date.now(), assisted);
         saveStore(res.store);
-        run.lastRun = { r: r, best: res.best, prev: res.prev };
+        run.lastRun = assisted ? { r: r, best: false, prev: res.prev, assisted: true } : { r: r, best: res.best, prev: res.prev };
         if (res.best)
             toast('success', T('newBest') + ' ' + T('score') + ': ' + r.score);
         open();
@@ -964,7 +960,7 @@
         st.hist.filter(function (h) { return h.k === key; }).slice(-5).reverse().forEach(function (h) {
             var d = el('div');
             d.appendChild(el('span', '', fmtDate(h.t)));
-            d.appendChild(el('b', '', h.s + (h.ok ? ' \u2713' : '')));
+            d.appendChild(el('b', '', h.s + (h.ok ? ' \u2713' : '') + (h.a ? ' \u00b7 ' + T('assistedMark') : '')));
             prNeed(Wn).hist.appendChild(d);
         });
     }

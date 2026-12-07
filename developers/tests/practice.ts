@@ -136,7 +136,7 @@ interface PracticeSimApi {
     scoreSplitRound(r: { ok: boolean; ms?: number; splits?: number; delay?: number }, mode: string): number;
     secs(w: SimWorld): number;
     thinGhost(g: number[]): number[];
-    recordRun(store: unknown, key: string, res: { score: number; ok: boolean; ticks: number }, g: number[], t: number): { best: boolean; prev?: number; store: { best: Record<string, { s: number; t: number; g: number[] }>; hist: unknown[] } };
+    recordRun(store: unknown, key: string, res: { score: number; ok: boolean; ticks: number }, g: number[], t: number, assisted?: boolean): { best: boolean; prev?: number; store: { best: Record<string, { s: number; t: number; g: number[] }>; hist: unknown[] } };
     validateStore(raw: unknown): { best: Record<string, { s: number; t: number; g?: number[] }>; hist: unknown[] };
     ghostAt(g: number[], tick: number): { x: number; y: number; m: number } | null;
 }
@@ -1122,30 +1122,35 @@ S.SPLIT_MODES.forEach(mode => {
         check('practice: one record per run (' + seen.join() + (err ? ' | ' + err : '') + ')', !err && seen.join() === '0,1,1,1,2,2');
     }
 
-    /* #129 (owner decision): a run with autoplay on at any time is no personal best: not recorded;
-     * the latch is the run's, the next run without autoplay is recorded again */
+    /* #129 (owner decision): a run with autoplay on at any time is no personal best (no best, no
+     * ghost): its history entry is marked assisted (a: true); the latch is the run's, the next run
+     * without autoplay is a personal best again */
     {
         const A = mkArena();
         const N = 5;
-        let recs = 0, err = '';
+        let err = '';
         const step0 = A.PS.step, rr0 = A.PS.recordRun;
+        type Rec = ReturnType<PracticeSimApi['recordRun']>;
+        const recs: Rec[] = [];
         A.PS.step = function (this: unknown, sw: SimWorld) { const r = step0.apply(this, [sw]); if (sw.tick >= N && !sw.over) A.PS.finish(sw, 'time'); return r; };
-        A.PS.recordRun = function (this: unknown, st: unknown, key: string, res: { score: number; ok: boolean; ticks: number }, g: number[], t: number) { recs++; return rr0.apply(this, [st, key, res, g, t]); };
-        const seen: number[] = [];
+        A.PS.recordRun = function (this: unknown, ...a: Parameters<PracticeSimApi['recordRun']>) { const r = rr0.apply(this, a); recs.push(r); return r; };
+        const seen: string[] = [];
+        const desc = (r: Rec | undefined): string => !r ? 'none' : (r.best ? 'best' : 'nobest') + '/' + Object.keys(r.store.best).length + '/' + JSON.stringify(r.store.hist.map((h) => (h as { a?: boolean }).a === true ? 'a' : 'm'));
         try {
             A.P.start({}, { confirm: true });
             A.page.autoPlay = true;
             A.tick(40);
             A.page.autoPlay = false;
             A.tick(160); A.tick(40);
-            seen.push(recs, A.P.isOpen() ? 1 : 0);
+            seen.push(desc(recs[0]));
             A.P.close();
             A.send(0);
             for (let i = 0; i < 6; i++) A.tick(40);
-            seen.push(recs);
+            seen.push(desc(recs[1]));
             A.P.stop(false);
         } catch (e) { err = String(e); }
-        check('practice: a run with autoplay on for a moment is not recorded (no personal best), the next run without it is (' + seen.join() + (err ? ' | ' + err : '') + ')', !err && seen.join() === '0,1,1');
+        check('practice: a run with autoplay on for a moment: a history entry marked assisted, no personal best; the next run without it is one (' + seen.join(' ; ') + (err ? ' | ' + err : '') + ')',
+            !err && seen.join(' ; ') === 'nobest/0/["a"] ; best/1/["a","m"]');
     }
 
     /* re-entrancy: a listener inside handleMessage restarts the run on the first packet of a stepping

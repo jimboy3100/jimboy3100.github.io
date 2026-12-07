@@ -1300,17 +1300,20 @@ declare var module: { exports: unknown } | undefined;
                 var r = h as Record<string, unknown>, k = r.k, hs = r.s;
                 return typeof k === 'string' && KEY_RE.test(k) && isNum(hs) && hs >= 0 && hs <= 1e7 && isNum(r.t);
             })
-                .slice(-MAX_HIST).map(function (h) { return { k: h.k, s: Math.round(h.s), t: h.t, ok: !!h.ok }; });
+                .slice(-MAX_HIST).map(function (h) { var e: { k: string, s: number, t: number, ok: boolean, a?: true } = { k: h.k, s: Math.round(h.s), t: h.t, ok: !!h.ok }; if ((h as Record<string, unknown>).a === true) e.a = true; return e; });
         }
         return s;
     }
-    /* records a finished run; returns { store, best: true when it is a new personal best } */
-    /** @param {LmSimStore | null | undefined} store the saved store (validated again here) @param {string} key @param {LmSimResult} result @param {number[] | null | undefined} samples @param {number} now */
-    function recordRun(store: LmSimStore | null | undefined, key: string, result: LmSimResult, samples: number[] | null | undefined, now: number) {
+    /* records a finished run; returns { store, best: true when it is a new personal best }. assisted
+     * (#129: autoplay was on during the run): a history entry marked a: true, never a personal best
+     * or ghost */
+    /** @param {LmSimStore | null | undefined} store the saved store (validated again here) @param {string} key @param {LmSimResult} result @param {number[] | null | undefined} samples @param {number} now @param {boolean} [assisted] */
+    function recordRun(store: LmSimStore | null | undefined, key: string, result: LmSimResult, samples: number[] | null | undefined, now: number, assisted?: boolean) {
         store = validateStore(store);
-        var prev = store.best[key], isBest = !prev || result.score > prev.s;
+        var prev = store.best[key], isBest = !assisted && (!prev || result.score > prev.s);
         if (isBest) store.best[key] = { s: result.score, t: now, ok: !!result.ok, d: result.ticks | 0, g: thinGhost(samples || []) };
-        store.hist.push({ k: key, s: result.score, t: now, ok: !!result.ok });
+        if (assisted) store.hist.push({ k: key, s: result.score, t: now, ok: !!result.ok, a: true });
+        else store.hist.push({ k: key, s: result.score, t: now, ok: !!result.ok });
         if (store.hist.length > MAX_HIST) store.hist = store.hist.slice(-MAX_HIST);
         return { store: validateStore(store), best: isBest, prev: prev ? prev.s : null };
     }

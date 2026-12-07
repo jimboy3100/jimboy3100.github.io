@@ -1762,7 +1762,7 @@ type LmSimView = { known: Map<number, { x: number, y: number, s: number }>, star
 type LmSimDecodedCell = { id: number, x: number, y: number, size: number, color?: number[], skin?: string, name?: string, owner?: number, type: number, party?: string, virus: boolean, ejected: boolean, food: boolean };
 type LmSimDecoded = { eats: number[][], cells: LmSimDecodedCell[], removes: number[], length?: number };
 type LmSimBest = { s: number, t: number, ok: boolean, d: number, g: number[] };
-type LmSimStore = { v: number, best: Record<string, LmSimBest>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> };
+type LmSimStore = { v: number, best: Record<string, LmSimBest>, hist: Array<{ k: string, s: number, t: number, ok: boolean, a?: true }> };
 
 /* window.LMPracticeSim (modules/practice-sim.js): its API, on window once the file ran (module.exports
  * in Node). practice.js reads it through its own view (PrSim) and returns without it;
@@ -1816,7 +1816,7 @@ interface LmPracticeSimApi {
     decodeClient(buf: unknown): LmSimCmd | null;
     thinGhost(flat: number[]): number[];
     validateStore(o: unknown): LmSimStore;
-    recordRun(store: LmSimStore | null | undefined, key: string, result: LmSimResult, samples: number[] | null | undefined, now: number): { store: LmSimStore; best: boolean; prev: number | null; };
+    recordRun(store: LmSimStore | null | undefined, key: string, result: LmSimResult, samples: number[] | null | undefined, now: number, assisted?: boolean): { store: LmSimStore; best: boolean; prev: number | null; };
     ghostAt(g: number[] | null | undefined, tick: number): { x: number; y: number; m: number; } | null;
     emptyStore(): LmSimStore;
     hash(w: LmSimWorld): string;
