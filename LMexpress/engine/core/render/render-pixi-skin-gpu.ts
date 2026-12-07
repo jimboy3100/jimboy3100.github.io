@@ -563,8 +563,11 @@
             if (!this._lmVideoCrop(v.videoWidth, v.videoHeight, cover, crop)) return null;
             var cv = P.videoScratch;
             if (!cv) {
+                /* a GPU canvas (no willReadFrequently: nothing reads its pixels back): the video
+                 * frame stays on the GPU up to the layer upload (_lmSkinGpuPut); a CPU canvas made
+                 * every frame a GPU -> CPU readback and an upload again */
                 cv = P.videoScratch = document.createElement('canvas');
-                cv._lmCtx = cv.getContext('2d', { willReadFrequently: true });
+                cv._lmCtx = cv.getContext('2d');
             }
             if (!cv._lmCtx) {
                 P.videoScratch = null;
