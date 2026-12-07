@@ -35,7 +35,7 @@
          * at one canvas of rings, even at two, 0.3 ms less at four). The LM programs ignore PixiJS's
          * projection, so the texture holds them upside down: the sprite is flipped. */
         _lmPixiGridGroup(P) {
-            var X = window.PIXI as LmPixiWorldApi;
+            var X = window.PIXI as LmPixiApi;
             var G = P.gridGroup = new X.Container();
             G.label = 'lm-gridgl';
             P.gridRT = X.RenderTexture.create({ width: 1, height: 1, resolution: 1 });
@@ -92,7 +92,7 @@
             /* a new size (a phone turned, a resize): a new texture, as the bridge does
              * (_lmPixiBridgeSync); the old one resized drew the layers into its old rows */
             if (T.source.pixelWidth !== w || T.source.pixelHeight !== h) {
-                var N = (window.PIXI as LmPixiWorldApi).RenderTexture.create({ width: w, height: h, resolution: 1 });
+                var N = (window.PIXI as LmPixiApi).RenderTexture.create({ width: w, height: h, resolution: 1 });
                 try {
                     P.gridSprite.texture = N;
                 } catch (err) {
@@ -147,7 +147,7 @@
         },
         /* the grid quad and the two food meshes, made once with the renderer (_lmPixiBuild) */
         _lmPixiWorldBuild(P) {
-            var X = window.PIXI as LmPixiWorldApi;
+            var X = window.PIXI as LmPixiApi;
             var quad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
             var G = this._lmGlslGrid();
             P.gridU = new X.UniformGroup({
@@ -212,7 +212,7 @@
          * The deformed food: the food GLSL with the Expanding Land edge (u_pad, u_px 0), the
          * instances _elMapFoodData holds, in the food layer over the help layer. */
         _lmPixiLandBuild(P) {
-            var X = window.PIXI as LmPixiWorldApi, G = this._lmGlslElMap();
+            var X = window.PIXI as LmPixiApi, G = this._lmGlslElMap();
             P.landProg = new X.GlProgram({ vertex: G.vs, fragment: G.fs, name: 'lm-land' });
             P.landU = new X.UniformGroup({
                 u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -273,7 +273,7 @@
         _lmPixiLandFlush() {
             var P = this._lmPixi as LmPixiWorldState, used = this._elMapTriangleWrite || 0;
             if (used <= 0) return true;
-            var X = window.PIXI as LmPixiWorldApi, k = P.landTo ? 1 : 0, pool = P.landSegs[k], S = pool[P.landN[k]];
+            var X = window.PIXI as LmPixiApi, k = P.landTo ? 1 : 0, pool = P.landSegs[k], S = pool[P.landN[k]];
             if (!S) {
                 var buf = new X.Buffer({ data: new Float32Array(Math.max(used, 6 * 1024)), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
                 var ib = new X.Buffer({ data: new Uint32Array(1024), usage: X.BufferUsage.INDEX | X.BufferUsage.COPY_DST });
@@ -339,11 +339,11 @@
                 d[o + 2] = 0;
                 d[o + 5] = 1;
             }
-            return new (window.PIXI as LmPixiWorldApi).Buffer({ data: d, usage: (window.PIXI as LmPixiWorldApi).BufferUsage.VERTEX });
+            return new (window.PIXI as LmPixiApi).Buffer({ data: d, usage: (window.PIXI as LmPixiApi).BufferUsage.VERTEX });
         },
         /* one helper ring pool entry (instances: the 8 floats of _lmRingsPack) */
         _lmPixiRingSeg(P) {
-            var X = window.PIXI as LmPixiWorldApi, cap = 256;
+            var X = window.PIXI as LmPixiApi, cap = 256;
             var buf = new X.Buffer({ data: new Float32Array(cap * 8), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
             var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 32, offset: offset, instance: true }; };
             var geom = new X.Geometry({
@@ -450,7 +450,7 @@
         },
         /* a food mesh (k 0: LM.food; else one more list of the frame), in the food layer */
         _lmPixiFoodMesh(P, k) {
-            var X = window.PIXI as LmPixiWorldApi, quad = P.foodQuad;
+            var X = window.PIXI as LmPixiApi, quad = P.foodQuad;
             /* the buffer's array is the slot's first instance array (_lmFoodInst writes into it; PixiJS
              * keeps the array it is given): one array, not a second one at the first fill */
             var data = new Float32Array(8192 * 7);
@@ -528,7 +528,7 @@
          * fill: S was made again this frame (the runs' buffers too). false: Canvas2D draws the list
          * (more than 32 translucent colours in the box, no AlphaFilter). */
         _lmPixiFoodRuns(P, Fd, T, fill) {
-            var X = window.PIXI as LmPixiWorldApi & LmFxBuildApi & { AlphaFilter: new (options: { alpha: number; resolution: 'inherit' }) => LmFxAlphaFilter };
+            var X = window.PIXI as LmPixiApi;
             var S = Fd.S, cols = T.cols, k = S.gk || 0, ord = S.ord, cnt = S.cnt, nG = k || 1, j, e, nt = 0;
             var copy = fill || !Fd.runsOk;
             Fd.runsOk = false;
@@ -593,7 +593,7 @@
                     fa.height = h;
                 } else if (r.ctr.filters) {
                     r.ctr.filters = null;
-                    r.ctr.filterArea = null;
+                    (r.ctr as LmPixiFilterAreaSlot).filterArea = null;
                 }
                 r.ctr.visible = true;
                 rn++;
@@ -606,7 +606,7 @@
         /* one run of _lmPixiFoodRuns: a mesh of the food program with a buffer of its own, in a
          * container (for the filter) at the end of box */
         _lmPixiFoodRun(P, box) {
-            var X = window.PIXI as LmPixiWorldApi, quad = P.foodQuad;
+            var X = window.PIXI as LmPixiApi, quad = P.foodQuad;
             var data = new Float32Array(1024 * 7);
             var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
             var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
@@ -627,7 +627,7 @@
             var ctr = new X.Container() as unknown as LmPixiCellContainer;
             ctr.label = 'lm-food-run';
             ctr.filters = null;
-            ctr.filterArea = null;
+            (ctr as LmPixiFilterAreaSlot).filterArea = null;
             ctr.addChild(m);
             box.addChild(ctr);
             return { data: data, buf: buf, geom: geom, mesh: m, ctr: ctr, af: null };

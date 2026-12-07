@@ -9,7 +9,7 @@
         },
         /* the body meshes, made once with the renderer (_lmPixiBuild) */
         _lmPixiCellsBuild(P) {
-            var X = window.PIXI as LmPixiCellApi, G = this._lmGlslCell();
+            var X = window.PIXI as LmPixiApi, G = this._lmGlslCell();
             /* the instance capacity (the overflow goes to Canvas2D, _lmCellPack) */
             P.cellMax = 8192;
             P.cellData = new Float32Array(P.cellMax * 10);
@@ -87,7 +87,7 @@
          * 7 floats position, colour, z), drawn after the circle meshes with the depth function LEQUAL
          * (a body's own band over it), the bands without depth writes */
         _lmPixiJellyBuild(P) {
-            var X = window.PIXI as LmPixiCellApi, G = this._lmGlslJelly(), self = this;
+            var X = window.PIXI as LmPixiApi, G = this._lmGlslJelly(), self = this;
             /* the arrays without gl: ensureWebGLJellyCapacity makes them at their first sizes */
             this._lmJellyCapacityWindows = undefined;
             this.glJellyStride = 11;
@@ -138,7 +138,7 @@
          * of 10 just outside the drawn radius, alpha 0.45) in the layer above the #canvas bridge, so
          * #canvas holds less to upload. Canvas2D blending (normal-npm), not gridGl's look. */
         _lmPixiBandsBuild(P) {
-            var X = window.PIXI as LmPixiCellApi, G = this._lmGlslHelperRings();
+            var X = window.PIXI as LmPixiApi, G = this._lmGlslHelperRings();
             P.bandData = new Float32Array(1024 * 8);
             P.bandBuf = new X.Buffer({ data: P.bandData, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
             var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: P.bandBuf, format: format, stride: 32, offset: offset, instance: true }; };
@@ -647,7 +647,7 @@
         _lmPixiOrdSeg(P, k) {
             var segs = P.ordSegs || (P.ordSegs = []);
             if (segs[k]) return segs[k];
-            var X = window.PIXI as LmPixiCellApi;
+            var X = window.PIXI as LmPixiApi;
             var A = this._lmPixiCellArena(P);
             var st = function (src: LmPixiCellMesh) {
                 var s = X.State.for2d();
@@ -661,7 +661,7 @@
         _lmPixiOrdJSeg(P, k) {
             var segs = P.ordJSegs || (P.ordJSegs = []);
             if (segs[k]) return segs[k];
-            var X = window.PIXI as LmPixiCellApi;
+            var X = window.PIXI as LmPixiApi;
             var st = function (src: LmPixiCellMesh) {
                 var s = X.State.for2d();
                 s.depthTest = src.state.depthTest;
@@ -674,7 +674,7 @@
         /* a shadow draw of a run: soft discs (_lmGlslSoftDisc) from the shadow arena; its two shaders
          * (view, y flipped view) are shared by every run */
         _lmPixiOrdShRun(P) {
-            var X = window.PIXI as LmPixiCellApi;
+            var X = window.PIXI as LmPixiApi;
             if (!P.ordShSh) {
                 /* its own program, as the single ring's (_lmPixiRing1): PixiJS keeps one uniform sync
                  * function per program source (GlShaderSystem._shaderSyncFunctions[glProgram._key]),
@@ -714,7 +714,7 @@
         _lmPixiReplay(P) {
             var F = this._lmPxFlip ? this._lmPixiReplayFilters() : null;
             if (F && !P.replayArea) {
-                P.replayArea = new (window.PIXI as LmPixiCellApi).Rectangle(0, 0, 1, 1);
+                P.replayArea = new (window.PIXI as LmPixiApi).Rectangle(0, 0, 1, 1);
             }
             if (F) {
                 P.replayArea!.width = this.canvasWidth || 1;
@@ -723,10 +723,10 @@
             var ls = [P.layers.bands, P.layers.text];
             for (var i = 0; i < ls.length; i++) {
                 ls[i].filters = F;
-                ls[i].filterArea = F ? P.replayArea : null;
+                (ls[i] as LmPixiFilterAreaSlot).filterArea = F ? P.replayArea : null;
             }
         },
-        _lmPixiRasterResize(S: LmPixiRasterSlot, X: LmPixiCellApi, nw: number, nh: number) {
+        _lmPixiRasterResize(S: LmPixiRasterSlot, X: LmPixiApi, nw: number, nh: number) {
             var cv = document.createElement('canvas'), ctx: CanvasRenderingContext2D | null = null, src: LmPixiSlotSource | null = null, tex: LmPixiSlotTexture | null = null, sp = S.sprite, created: LmPixiSlotSprite | null = null;
             var oldTex = sp && sp.texture, oldSrc = S.src, oldCv = S.canvas;
             try {
@@ -937,7 +937,7 @@
         /* a cell Cell.draw draws over the cells this frame (its labels on the overlay: _lmLabelsOnFg):
          * a 2D canvas over its box on screen, drawn in this place of the cell order */
         _lmPixiSlotAdd(c) {
-            var P = this._lmPixi as LmPixiCellState, O = this._lmPxO, X = window.PIXI as LmPixiCellApi;
+            var P = this._lmPixi as LmPixiCellState, O = this._lmPxO, X = window.PIXI as LmPixiApi;
             if (!P || !O || !O.t) throw new Error('Pixi ordered slot: missing ordered state');
             var box = O.slotBox || (O.slotBox = new Float64Array(4));
             if (!this._lmPixiSlotBounds(c, P, O, box)) return;
@@ -1093,8 +1093,8 @@
             if (P.bands) P.bands.visible = false;
             if (P.mbRing && P.mbRing.mesh) P.mbRing.mesh.visible = false;
             if (P.layers) {
-                if (P.layers.text) { P.layers.text.filters = null; P.layers.text.filterArea = null; }
-                if (P.layers.bands) { P.layers.bands.filters = null; P.layers.bands.filterArea = null; }
+                if (P.layers.text) { P.layers.text.filters = null; (P.layers.text as LmPixiFilterAreaSlot).filterArea = null; }
+                if (P.layers.bands) { P.layers.bands.filters = null; (P.layers.bands as LmPixiFilterAreaSlot).filterArea = null; }
             }
             this._lmPxOrdOn = false;
             this._lmPxOrd = false;
@@ -1833,7 +1833,7 @@
                     shSlot = this._lmPixiShadowSlotReserve();
                     shG = this._lmPixiRemovedGraphic(layer, false);
                     if (!shSlot || !shG) return false;
-                    if (!shG.filterArea) shG.filterArea = new (window.PIXI as LmPixiResourceApi).Rectangle(0, 0, 1, 1);
+                    if (!shG.filterArea) shG.filterArea = new (window.PIXI as LmPixiApi).Rectangle(0, 0, 1, 1);
                     if (!this._lmPixiLiveTailBorrowable(P, t.pool, shG as unknown as LmPixiWorldNode)) return false;
                     nodes = [shG as unknown as LmPixiWorldNode, g as unknown as LmPixiWorldNode];
                 }
@@ -3475,7 +3475,7 @@
          * units, then its place on the canvas in CSS pixels). null: the disc (no outline methods, a
          * jelly virus, a picture over 1024 px, more than 96 pictures). */
         _lmPixiVirusShadowPic(c: LmCell, P: LmPixiCellState, O: LmPixiOrderedState): LmPixiVirusShadowPic | null {
-            var ds = defaultSettings, ms = defaultmapsettings, X = window.PIXI as LmPixiCellApi;
+            var ds = defaultSettings, ms = defaultmapsettings, X = window.PIXI as LmPixiApi;
             if (typeof c.lmStaticVirusBodyPath !== 'function' || (ms.virusSpikes && (typeof c.lmVirusSpikePath !== 'function' || !(c.pi2! > 0))) ||
                 typeof document === 'undefined' || !X || typeof X.CanvasSource !== 'function') return null;
             var px = O.px, cw = P.canvas.width, ch = P.canvas.height, dp = cw / (this.canvasWidth || cw);
@@ -3551,7 +3551,7 @@
         },
         /* the frame's next sprite of a virus shadow picture, placed at b[4..7] */
         _lmPixiVirusShadowSprite(P: LmPixiCellState, e: LmPixiVirusShadowPic, b: Float64Array): LmPixiSlotSprite {
-            var X = window.PIXI as LmPixiCellApi, pool = P.vshSprites || (P.vshSprites = []), k = P.vshSpN || 0;
+            var X = window.PIXI as LmPixiApi, pool = P.vshSprites || (P.vshSprites = []), k = P.vshSpN || 0;
             var sp = pool[k] || (pool[k] = new X.Sprite(e.tex));
             P.vshSpN = k + 1;
             if (sp.texture !== e.tex) sp.texture = e.tex;

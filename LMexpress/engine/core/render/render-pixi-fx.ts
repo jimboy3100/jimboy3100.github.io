@@ -142,7 +142,7 @@
             if (existing && ((existing as LmGhostGpuState).gpu === true || Boolean((existing as LmGhostGpuState).hMesh && (existing as LmGhostGpuState).fMesh && (existing as LmGhostGpuState).maskB))) {
                 return existing as LmGhostGpuState;
             }
-            var X = window.PIXI as unknown as LmFxGhostApi | undefined;
+            var X = window.PIXI as LmPixiApi | undefined;
             if (!X || !S.fxQuad || !S.fxProg || !S.fxProg.disc) return null;
             var hProg: (LmPixiWorldProgram & LmPixiDestroyable) | null = null, fProg: (LmPixiWorldProgram & LmPixiDestroyable) | null = null;
             var maskB: (LmPixiFxBatch & { mesh: LmGhostMeshNode; geom: LmPixiWorldGeometry; buf: LmPixiDestroyable }) | null = null;
@@ -303,7 +303,7 @@
             return true;
         },
         _lmPixiGhostMaskQueue(Ly, discs, n, c, sh, a, blur, fillStyle, shadowColor): boolean {
-            var P = this._lmPixi as LmFxGhostState | null | undefined, X = window.PIXI as unknown as LmFxGhostApi | undefined;
+            var P = this._lmPixi as LmFxGhostState | null | undefined, X = window.PIXI as LmPixiApi | undefined;
             if (!P || !P.canvas || !Ly || !discs || !(Number.isInteger(n) && n > 0 && n <= discs.length)) return false;
             if (!c || !sh || !Number.isFinite(a) || !(a > 0) || !Number.isFinite(blur) || blur < 0) return false;
             var W = P.canvas.width, H = P.canvas.height;
@@ -451,7 +451,7 @@
             if (!this._lmMbRingPut(cell, one, 0)) return;
             /* one draw per ring from the frame's ring arena (_lmPxArena); its two shaders (view, y
              * flipped view) shared, depth tested LEQUAL without writes as the WebGL ring pass */
-            var X = window.PIXI as unknown as LmFxGhostApi | undefined;
+            var X = window.PIXI as LmPixiApi | undefined;
             if (!X) return;
             var pool = P.ringOne || (P.ringOne = []), k = P.ringOneN || 0;
             if (!P.ring1Sh) {

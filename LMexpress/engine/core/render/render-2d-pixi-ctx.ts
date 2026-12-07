@@ -480,7 +480,7 @@
 
         _lmPixiFxBuild(P: LmPixiInitState | LmFxBuildState): void {
             const B = P as LmFxBuildState;
-            const X = window.PIXI as unknown as LmFxBuildApi;
+            const X = window.PIXI as LmPixiApi;
             B.fxQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
             const L = this._lmGlslLine(), Rg = this._lmGlslMbRing(), F = this._lmGlslFood(), Sd = this._lmGlslSoftDisc(),
                 T = this._lmGlslElMap(), Bb = this._lmGlslBubble(), An = this._lmGlslWaveAnnulus(), Dn = this._lmGlslDangerRect(),
@@ -562,7 +562,7 @@
 
         /* a group of this frame drawn at alpha a (AlphaFilter over the screen) */
         _lmPixiFxGroup(Ly: LmFxDrawLayer, a: number): LmPixiInitContainer {
-            const X = window.PIXI as unknown as LmFxBuildApi;
+            const X = window.PIXI as LmPixiApi;
             const groups = Ly.groups || (Ly.groups = []);
             const idx = Ly.groupN || 0;
             let g = groups[idx];
@@ -775,7 +775,7 @@
         },
         /* a sprite (or tiling sprite) of a picture for this frame; its texture is owned per renderer P.bigTex */
         _lmPixiFxSprite(Ly: LmFxPictureLayer, img: LmFxPicture, tile: boolean, frameVersion?: LmFxFrameVersion): LmFxSprite | null {
-            var X: LmPixiResourceApi | undefined = window.PIXI, P = this._lmPixi;
+            var X: LmPixiApi | undefined = window.PIXI, P = this._lmPixi;
             if (!X || !P) return null;
             var B = P.bigTex || (P.bigTex = new Map<LmFxPicture, LmFxTextureEntry>());
             var w = img.naturalWidth || img.videoWidth || img.width || 0;

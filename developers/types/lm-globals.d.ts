@@ -30,6 +30,7 @@
 /// <reference path="loader.d.ts" />
 /// <reference path="mergetimer.d.ts" />
 /// <reference path="config.d.ts" />
+/// <reference path="pixi-global.d.ts" />
 /// <reference path="render.d.ts" />
 /// <reference path="render-overlays.d.ts" />
 /// <reference path="app.d.ts" />

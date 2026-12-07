@@ -108,7 +108,7 @@ interface Window {
      * modules/discovery.js, which puts its own LMDiscovery in its place) */
     LMDiscovery?: LmDiscoveryApi;
     /* vendor/pixi-8.23.0.min.js (var PIXI, not scanned): the PixiJS bundle, the only game renderer,
-     * loaded by L.load('pixi') from setCanvas (render-pixi-init.js _lmPixiBoot) */
+     * loaded by L.load('pixi') from setCanvas (render-pixi-init.js _lmPixiBoot); typed by pixi-global.d.ts */
     PIXI?: LmPixiApi;
     /* the loaded flags (= true at the end of the file) the ogario.v4.js boot loader (MODULES) and
      * feature-loaders.js wait for: one per file, named after it */
@@ -216,10 +216,6 @@ interface Window {
     _lmCore_ws_replay?: boolean;              /* engine/core/world/ws-replay.js */
     _lmCore_ws_spawn?: boolean;               /* engine/core/world/ws-spawn.js */
 }
-/* the PixiJS API the renderer files use, each file through its own view (render.d.ts); AlphaFilter's options
- * are all optional in PixiJS (the views name the ones they pass) */
-type LmPixiApi = Omit<LmPixiResourceApi, 'AlphaFilter'> & LmPixiInitApi & LmPixiCellApi & LmPixiWorldApi & LmPixiTextApi &
-    Omit<LmFxBuildApi, 'AlphaFilter'> & { AlphaFilter: new (options: { alpha: number; antialias?: 'on'; resolution?: 'inherit' }) => LmFxAlphaFilter };
 /* play.html's required-script barrier (modules/boot/inline/boot-screen.js counts) */
 type LmBootStage = 'loading' | 'initializing' | 'ready' | 'failed' | 'stalled';
 interface LmBootRecovery {

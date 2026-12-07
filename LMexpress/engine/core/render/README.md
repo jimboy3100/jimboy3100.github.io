@@ -321,8 +321,9 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   Pixi FX resource ownership now also lives in the existing strict TypeScript shader owner:
   the shared picture/tiling texture cache, sweep, source revision tracking, native removed
   sprite and polygon reservations, hue/glow filters, special-picture preview and filter
-  retirement. The vendored PixiJS boundary uses structural resource contracts, with no
-  runtime import or new dependency. Failed sprite construction consumes no slot; a texture
+  retirement. The vendored PixiJS boundary is typed by the pixi.js 8.23.0 declarations
+  (`developers/types/pixi-global.d.ts`, a types-only devDependency pinned with the bundle),
+  with no runtime import. Failed sprite construction consumes no slot; a texture
   already created before that failure still counts against its bounded extra residency.
   Generated classic JS retains the existing script paths and loading order.
   Stand-in paint, path state, shape/removed-cell drawing, text/image/batch adapters,

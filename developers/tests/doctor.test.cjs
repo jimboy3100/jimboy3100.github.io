@@ -4,6 +4,7 @@
  *   - with no @types/node anywhere, doctor exits 1 and names @types/node, and the build prints exactly one
  *     'cd developers && npm ci' line (no TS2688 / TS2307 lists);
  *   - with a fake resolvable layout (typescript and @types/node at their pinned versions), doctor exits 0;
+ *   - a PixiJS bundle of another version than the pixi.js types pin is a dev dependency contract break;
  *   - a test file dropped into developers/tests is a build source without a list edit, and the explicit
  *     inventories (tsconfig "files", tests/fixtures/generated.json) are brought up to date in place.
  * The global npm root is pointed at an empty folder (npm_config_prefix) and git discovery stops above the
@@ -24,7 +25,8 @@ function put(file, text) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
 }
-/* a copy of the tools and package files; resolvable: fake typescript and @types/node packages */
+/* a copy of the tools and package files, and the PixiJS bundle name and _lmPixiVer the pixi.js pin is
+ * checked against; resolvable: fake typescript and @types/node packages */
 function layout(resolvable) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-doctor-'));
     const dev = path.join(root, 'developers');
@@ -32,6 +34,9 @@ function layout(resolvable) {
         put(path.join(dev, 'tools', t), fs.readFileSync(path.join(DEV, 'tools', t), 'utf8'));
     for (const f of ['package.json', 'package-lock.json'])
         put(path.join(dev, f), fs.readFileSync(path.join(DEV, f), 'utf8'));
+    const pixi = pkg.devDependencies['pixi.js'];
+    put(path.join(root, 'LMexpress', 'vendor', 'pixi-' + pixi + '.min.js'), '');
+    put(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-init.ts'), "        _lmPixiVer: '" + pixi + "',\n");
     if (resolvable) {
         const nm = path.join(dev, 'node_modules');
         put(path.join(nm, 'typescript', 'package.json'), JSON.stringify({ name: 'typescript', version: pkg.devDependencies.typescript }));
@@ -89,6 +94,19 @@ nodeTest.test('doctor reports a dev dependency contract break', () => {
         const r = run(l, 'doctor.js', []);
         assert.equal(r.status, 1, r.out);
         assert.match(r.out, /^FAIL +devdeps: @types\/node major \d+ differs from the engines\.node major 20/m);
+    }
+    finally {
+        fs.rmSync(l.root, { recursive: true, force: true });
+    }
+});
+nodeTest.test('doctor reports a PixiJS bundle that the pixi.js types pin does not match', () => {
+    const l = layout(true);
+    try {
+        const vendor = path.join(l.root, 'LMexpress', 'vendor');
+        fs.renameSync(path.join(vendor, 'pixi-' + pkg.devDependencies['pixi.js'] + '.min.js'), path.join(vendor, 'pixi-0.0.1.min.js'));
+        const r = run(l, 'doctor.js', []);
+        assert.equal(r.status, 1, r.out);
+        assert.match(r.out, /^FAIL +devdeps: package\.json pins pixi\.js \S+ but LMexpress\/vendor has pixi-0\.0\.1\.min\.js/m);
     }
     finally {
         fs.rmSync(l.root, { recursive: true, force: true });

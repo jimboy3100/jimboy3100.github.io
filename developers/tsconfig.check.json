@@ -12,7 +12,8 @@
       "DOM.Iterable"
     ],
     "types": [],
-    "skipLibCheck": false,
+    "skipLibCheck": true,
+    "moduleResolution": "node10",
     "strict": true,
     "noImplicitAny": true,
     "noImplicitReturns": true,

@@ -843,7 +843,7 @@
             return slot;
         },
         _lmPixiPolygonShadowReserve(Ly: LmFxPictureLayer, plan: LmPolygonShadowPlan): LmPolygonShadowReserve | null {
-            const P = this._lmPixi, X: LmPixiResourceApi | undefined = window.PIXI;
+            const P = this._lmPixi, X: LmPixiApi | undefined = window.PIXI;
             if (!P || !X || typeof X.Rectangle !== 'function') return null;
             const mark = this._lmPixiPolygonShadowMark(P);
             const slot = this._lmPixiShadowSlotReserve();

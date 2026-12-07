@@ -27,7 +27,14 @@
  * not start: the check FAILS (exit 1) and names the versions it found. It never prints ok without
  * having run the checker.
  * The dev dependency contract (devDeps, also run by developers/tools/doctor.js): package-lock.json records the
- * devDependencies of package.json at their pinned versions, and the @types/node major equals engines.node.
+ * devDependencies of package.json at their pinned versions, the @types/node major equals engines.node, and the
+ * pixi.js pin (the types of the vendored PixiJS, developers/types/pixi-global.d.ts) is the version of the
+ * LMexpress/vendor/pixi-<version>.min.js bundle and of render-pixi-init.js _lmPixiVer.
+ * skipLibCheck: the two browser projects load the pixi.js declarations, which TypeScript cannot check under
+ * exactOptionalPropertyTypes (one defect in pixi.js's own AbstractBitmapFont.d.ts), so they set skipLibCheck
+ * (owner decision 2026-12-07). That would also stop the check of LM's own declaration files; the any-flow pass
+ * checks them instead (ownDeclarationProblems: every .d.ts of the program outside node_modules, without
+ * skipLibCheck), so a type error in developers/types/ still fails.
  *   --contracts-only   only the quick checks; the checker part prints "typecheck SKIP", not ok.
  * After both projects pass, the any-flow pass (TS-06, below anyFlow) counts per file of tsconfig.check.json the
  * accesses through Window's any index, through the any index of LmConnection / LmCell / LmProtoMessage and on an
@@ -263,6 +270,34 @@ function devDeps(dev = DEV) {
         problems.push('devdeps: package.json pins no exact @types/node version');
     if (engine && types && engine[1] !== types[1])
         problems.push('devdeps: @types/node major ' + types[1] + ' differs from the engines.node major ' + engine[1]);
+    if (want['pixi.js'] !== undefined)
+        problems.push(...pixiPin(String(want['pixi.js']), path.join(dev, '..')));
+    return problems;
+}
+/* the pixi.js types pin against the bundle it types: the one LMexpress/vendor/pixi-<v>.min.js file and
+ * render-pixi-init.ts _lmPixiVer (a bundle bump without a types bump fails) */
+function pixiPin(pin, root) {
+    const problems = [];
+    let bundles = [];
+    try {
+        bundles = fs.readdirSync(path.join(root, 'LMexpress', 'vendor')).filter((n) => /^pixi-.+\.min\.js$/.test(n));
+    }
+    catch (e) {
+        problems.push('devdeps: pixi.js: ' + (e instanceof Error ? e.message : String(e)));
+    }
+    if (bundles.length !== 1 || bundles[0] !== 'pixi-' + pin + '.min.js') {
+        problems.push('devdeps: package.json pins pixi.js ' + pin + ' but LMexpress/vendor has ' + (bundles.join(', ') || 'no pixi bundle'));
+    }
+    let ver = null;
+    try {
+        const m = /_lmPixiVer:\s*'([^']*)'/.exec(fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-pixi-init.ts'), 'utf8'));
+        ver = m ? m[1] : null;
+    }
+    catch (_) {
+        ver = null;
+    }
+    if (ver !== pin)
+        problems.push('devdeps: package.json pins pixi.js ' + pin + ' but render-pixi-init.ts _lmPixiVer is ' + String(ver));
     return problems;
 }
 /* the checker of the pinned version: { tsc, want, found } (tsc null when none; found: the other versions seen) */
@@ -310,7 +345,8 @@ const STRICT_FLAGS = ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes'
     'useUnknownInCatchVariables', 'alwaysStrict'];
 const REQUIRED_TRUE = ['strict', 'noEmit', 'noImplicitReturns', 'noImplicitOverride',
     'noFallthroughCasesInSwitch', 'exactOptionalPropertyTypes', 'noUnusedLocals', 'noUnusedParameters'];
-const REQUIRED_FALSE = ['allowJs', 'checkJs', 'skipLibCheck'];
+/* skipLibCheck is not required false here: see the header (ownDeclarationProblems checks LM's own .d.ts) */
+const REQUIRED_FALSE = ['allowJs', 'checkJs'];
 const FORBIDDEN_TRUE = ['noCheck', 'noResolve', 'noLib', 'skipDefaultLibCheck'];
 function configObject(value, label) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -506,6 +542,25 @@ function anyFlowProgram(ts, config = CONFIG, host, oldProgram, extra) {
     const roots = parsed.fileNames.filter((f) => !DECLARATION_ROOT.test(f));
     const program = ts.createProgram({ rootNames: parsed.fileNames, options, ...(host ? { host } : {}), ...(oldProgram ? { oldProgram } : {}) });
     return { program, roots, rootNames: parsed.fileNames, options };
+}
+/* LM's own declaration files of a program built without skipLibCheck: their syntax and type errors (the
+ * browser projects skip the library check for pixi.js, see the header), as "declaration error: file(line,col): text" */
+function ownDeclarationProblems(ts, program) {
+    const out = [];
+    for (const sf of program.getSourceFiles()) {
+        if (!sf.isDeclarationFile || program.isSourceFileDefaultLibrary(sf) || /[\\/]node_modules[\\/]/.test(sf.fileName))
+            continue;
+        for (const d of [...program.getSyntacticDiagnostics(sf), ...program.getSemanticDiagnostics(sf)]) {
+            if (d.category !== ts.DiagnosticCategory.Error)
+                continue;
+            const at = d.start === undefined ? '' : (() => {
+                const p = sf.getLineAndCharacterOfPosition(d.start);
+                return '(' + (p.line + 1) + ',' + (p.character + 1) + ')';
+            })();
+            out.push('declaration error: ' + relPath(sf.fileName) + at + ': TS' + d.code + ' ' + ts.flattenDiagnosticMessageText(d.messageText, ' '));
+        }
+    }
+    return out;
 }
 /* the any index (string key, type any) of a receiver type whose declaration is in one of ANY_INDEX_OWNERS */
 function anyIndexOwner(ts, checker, type) {
@@ -756,15 +811,20 @@ function windowIndexContract(ts, configs = allConfigs(), programs = new Map()) {
 function anyFlow() {
     const t0 = Date.now();
     const ts = anyFlowCompiler();
-    const base = anyFlowProgram(ts);
+    /* without skipLibCheck: LM's own .d.ts are checked here (ownDeclarationProblems) */
+    const strictLib = { skipLibCheck: false };
+    const base = anyFlowProgram(ts, CONFIG, undefined, undefined, strictLib);
+    const probes = anyFlowProgram(ts, PROBES_CONFIG, undefined, undefined, strictLib);
     const result = countAnyFlow(ts, base.program, base.roots);
     const problems = base.roots.length ? anyFlowContract(ts, base, result.files, base.roots[0]) : ['any-flow: no implementation roots'];
     if (base.roots.length)
         problems.push(...typedWindowContract(ts, base, base.roots[0]));
     if (base.roots.length)
         problems.push(...dynamicWindowContract(ts, base, result.dynamic, base.roots[0]));
-    const windowIndex = windowIndexContract(ts, allConfigs(), new Map([[CONFIG, base]]));
+    const windowIndex = windowIndexContract(ts, allConfigs(), new Map([[CONFIG, base], [PROBES_CONFIG, probes]]));
     problems.push(...windowIndex.problems);
+    problems.push(...ownDeclarationProblems(ts, base.program), ...ownDeclarationProblems(ts, probes.program)
+        .filter((p) => /tests\/probes\//.test(p)));
     const windowIndexConfigs = windowIndex.configs;
     problems.push(...result.dynamic.map((d) => 'any-flow dynamic window access (read or write it with window.lmWinGet / ' +
         'window.lmWinSet of modules/utils/_namespace.js, or declare its fixed names on Window): ' + d));
@@ -780,7 +840,7 @@ function anyFlowInWorker() {
         w.once('exit', (code) => resolve({ error: 'any-flow: the worker exited with ' + code + ' without a result' }));
     });
 }
-const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, CONFIG, PROBES_CONFIG,
+const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, pixiPin, ownDeclarationProblems, CONFIG, PROBES_CONFIG,
     validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects,
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
     anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, compareAnyFlow,

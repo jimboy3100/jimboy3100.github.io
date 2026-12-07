@@ -6,7 +6,7 @@
         /* the label layer, made once with the renderer (_lmPixiBuild), and the text state the pass
          * needs (caches, raster canvas, instance array) */
         _lmPixiTextBuild(P) {
-            var X = window.PIXI as LmPixiTextApi;
+            var X = window.PIXI as LmPixiApi;
             var banks = this.glTextAtlasBanks = this.glTextAtlasBanks || 8;
             if (!this.glTextAtlasData) {
                 this.glTextAtlasMax = 1024;
@@ -93,7 +93,7 @@
             }
         },
         _lmPixiTextOwnPut(e, w, h, at, stage) {
-            var P = this._lmPixi as LmPixiTextState | null | undefined, X = window.PIXI as LmPixiTextApi, gl = this._lmTextGl();
+            var P = this._lmPixi as LmPixiTextState | null | undefined, X = window.PIXI as LmPixiApi, gl = this._lmTextGl();
             if (!P || !gl || P.lost || !(w > 0 && h > 0)) return false;
             var gen = this._lmGlGen || 0, R = P.renderer;
             var reuse = !!(e.pxSrc && e.tex && e.pxGen === gen && e.pxW === w && e.pxH === h && e.pxPinned !== P.frameN);
@@ -174,7 +174,7 @@
         /* a w x h texture array of n layers made by PixiJS, and its GL texture for the label
          * atlas's GPU copies (_lmTextAtlasBank) */
         _lmPixiTexArray(w, h, n) {
-            var P = this._lmPixi as LmPixiTextState | null | undefined, X = window.PIXI as LmPixiTextApi;
+            var P = this._lmPixi as LmPixiTextState | null | undefined, X = window.PIXI as LmPixiApi;
             var src = new X.TextureSource({ width: w, height: h, arrayLayerCount: n, format: 'rgba8unorm', viewDimension: '2d-array', dimensions: '2d', autoGarbageCollect: false });
             try {
                 var glt = P!.renderer.texture.getGlSource(src);
@@ -189,7 +189,7 @@
          * _lmPxArena); depth: tested LEQUAL without writes (the cell pass), else not tested (the
          * layers of render-pixi-fx.js) */
         _lmPixiTextMesh(P, depth, ownSrc) {
-            var X = window.PIXI as LmPixiTextApi;
+            var X = window.PIXI as LmPixiApi;
             var A = this._lmPxArena(P, 'text', 11, { a_quad: [0, 'float32x4'], a_offZ: [16, 'float32x2'], a_rect: [24, 'float32x4'], a_layer: [40, 'float32'] }, ['a_pos', P.textQuad]);
             var u = new X.UniformGroup({
                 u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },

@@ -692,8 +692,10 @@ function assertBrowserConfigContracts() {
             rejects(appFiles, flip(key, false), new RegExp('expected ' + key + '=true'));
             rejects(appFiles, without(key), new RegExp('expected ' + key + '=true'));
         }
-        for (const key of ['allowJs', 'checkJs', 'skipLibCheck'])
+        for (const key of ['allowJs', 'checkJs'])
             rejects(appFiles, flip(key, true), new RegExp('expected ' + key + '=false'));
+        // skipLibCheck may be on (the pixi.js declarations); typecheck.js checks LM's own .d.ts without it
+        assert.equal(valid(appFiles, app, flip('skipLibCheck', true)), 1);
         for (const key of ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes', 'strictBindCallApply',
             'strictPropertyInitialization', 'noImplicitThis', 'useUnknownInCatchVariables', 'alwaysStrict'])
             rejects(appFiles, flip(key, false), new RegExp('weakened strict option ' + key));

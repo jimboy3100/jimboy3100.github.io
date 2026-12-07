@@ -1,4 +1,4 @@
-/* The renderer: window.drawRender (alias window.legendmod2). Nine files under engine/core/render/
+/* The renderer: window.drawRender (alias window.legendmod2). The files under engine/core/render/
  * build it, each with one window._lmMergeDescriptors(drawRender, { ... }) call; DrawRender below is
  * the whole object: the members those literals declare and the fields their methods add on `this`
  * (grouped by the file that declares or first writes them). The merge call is typed here so that
@@ -14,10 +14,8 @@
  * objects the renderer reads (LM, Settings, application ...) stay `any` where their own files are
  * unchecked: see LmCell; defaultSettings is LmThemeValues (settings.generated.d.ts).
  *
- * Checked with these types: render-el-map, render-pixi-shape-pack, render-pixi-land-pack,
- * render-pixi-cell-pack, render-scene-gate, render-pixi-glsl, render-pixi-skin-gpu, render-pixi-label-atlas, render-frame and
- * render-2d-overlays (its frame drawers see this.ctx set, DrawRender2D, and the page globals it
- * reads by their bare name: render-overlays.d.ts). */
+ * Every render .ts is checked with these types (tsconfig.check.json); render-2d-overlays' frame drawers
+ * see this.ctx set (DrawRender2D) and the page globals it reads by their bare name (render-overlays.d.ts). */
 /* never target: the old fallback shape; else the target's own type (DrawRender here, LmApplication in app.d.ts),
  * every member optional. hasOwnProperty is left out: no literal defines it, and TypeScript >= 5.5 checks the
  * literal's inherited Object.prototype.hasOwnProperty (boolean) against a target that narrows it to a type
@@ -211,10 +209,8 @@ interface LmFxAdapterContext extends LmFxDrawContext, LmFxTextOwner {
 interface LmFxDiscEntry { c: HTMLCanvasElement & LmMarkSource; v: number; u: string; w: number; h: number; valid: boolean }
 /* B21: typed FX context constructor, builder and frame/layer lifecycle contracts. */
 type LmFxLayerName = 'bg' | 'map' | 'help' | 'under' | 'over';
-interface LmFxUnionGroup extends LmPixiInitContainer {
-    _lmAf: { alpha: number };
-    filterArea: { x: number; y: number; width: number; height: number };
-}
+/* a union group's AlphaFilter kept on it (render-2d-pixi-ctx.js) */
+type LmFxUnionGroup = LmPixiInitContainer & { _lmAf: LmFxAlphaFilter; filterArea: LmPixiReplayArea };
 interface LmFxRuntimeLayer extends LmFxAdapterLayer {
     name: LmFxLayerName;
     c: LmPixiInitContainer;
@@ -247,11 +243,6 @@ type LmFxBuildState = LmFxRuntimeState & LmPixiFxBatchState & {
     layers: Record<LmPixiInitLayer, LmPixiInitContainer>;
     parts: LmPixiWorldNode[];
 };
-interface LmFxBuildApi extends Omit<LmPixiWorldApi, 'Container'> {
-    Container: new() => LmPixiInitContainer;
-    AlphaFilter: new(options: { alpha: number }) => { alpha: number };
-    Rectangle: new(x: number, y: number, w: number, h: number) => LmFxUnionGroup['filterArea'];
-}
 /* B22: ghost mask raster/GPU state separation and specialized FX owner contracts. */
 type LmGhostCanvas = HTMLCanvasElement & { _lmCtx?: CanvasRenderingContext2D | null; _lmDrawn?: number };
 interface LmGhostRasterState {
@@ -259,23 +250,10 @@ interface LmGhostRasterState {
     readyFrame: number;
     fbCanvas: LmGhostCanvas | null;
 }
-interface LmGhostUniformGroup {
-    uniforms: Record<string, Float32Array | number>;
-    update(): void;
-}
-interface LmGhostRenderTarget extends LmPixiDestroyable {
-    source?: { pixelWidth: number; pixelHeight: number; style?: { scaleMode?: string; addressMode?: string } };
-}
-interface LmGhostShader {
-    resources: Record<string, unknown>;
-    destroy?(context?: boolean): void;
-}
-interface LmGhostMeshNode extends LmPixiWorldNode, LmPixiDestroyable {
-    shader: LmGhostShader;
-    blendMode?: string;
-    state?: LmPixiTextDrawState;
-    destroy?(arg?: LmPixiDestroyArg): void;
-}
+type LmGhostUniformGroup = LmPixiWorldUniformGroup<Record<string, Float32Array | number>>;
+type LmGhostRenderTarget = import('pixi.js').Texture;
+type LmGhostShader = LmPixiWorldShader;
+type LmGhostMeshNode = LmPixiWorldMesh;
 interface LmGhostGpuState extends Omit<LmPixiGhostOwned, 'maskB' | 'hMesh' | 'fMesh' | 'maskRT' | 'hRT' | 'fbCanvas' | 'hProg' | 'fProg'> {
     gpu: true;
     readyFrame: number;
@@ -309,15 +287,6 @@ interface LmFxGhostState extends LmPixiState {
     ringOneN?: number;
     ring1Sh?: LmPixiTextShader[] | null;
     textPool?: LmPixiWorldContainer | null;
-}
-interface LmFxGhostApi extends Omit<LmFxBuildApi, 'Buffer' | 'RenderTexture' | 'UniformGroup' | 'GlProgram' | 'Shader' | 'Mesh'> {
-    GlProgram: new(options: { vertex: string; fragment: string; name: string }) => LmPixiWorldProgram & LmPixiDestroyable;
-    Shader: new(options: { glProgram: LmPixiWorldProgram | LmPixiDestroyable; resources: Record<string, unknown> }) => LmGhostShader;
-    Mesh: new(options: { geometry: LmPixiWorldGeometry | LmPixiDestroyable; shader: LmGhostShader }) => LmGhostMeshNode;
-    UniformGroup: new(uniforms: Record<string, { value: Float32Array | number; type: string }>) => LmGhostUniformGroup;
-    RenderTexture: { create(options: { width: number; height: number; resolution: number }): LmGhostRenderTarget };
-    Texture?: { EMPTY?: { source?: unknown } };
-    State: { for2d(): LmPixiTextDrawState };
 }
 interface LmRemovedRequest {
     index: number;
@@ -665,47 +634,29 @@ declare var _EAT_PULSE_MAGNITUDE: number;
 /* agar-config/agar-actions.js: special effect source by nick */
 declare var SpecialEffectPlayers: Record<string, string | null>;
 /* render-scene-gate.js GLW: why WebGL did not draw a frame */
-/* the PixiJS renderer (render-pixi-init.js): its objects come from the untyped
- * vendored bundle and are only used in the unchecked render-pixi-*.js files (unknown here) */
+/* the PixiJS renderer (render-pixi-*.js): its objects are typed by the pixi.js declarations of the
+ * vendored bundle (pixi-global.d.ts; the bundle itself stays lazy, L.load('pixi')) */
 /* a PixiJS texture source as LM code holds it */
-type LmPixiSource = { destroyed?: boolean; destroy(): void };
-/* Structural contracts for the subset of the vendored PixiJS v8 API used by FX
- * resources. The bundle stays lazy; these interfaces never import or load it. */
+type LmPixiSource = import('pixi.js').TextureSource;
 type LmFxVideo = HTMLVideoElement & Pick<LmMarkSource,
     '_lmDrawn' | '_lmCl' | '_lmClV' | '_lmClU' | '_lmClW' | '_lmClH' | '_failed'> &
     { naturalWidth?: never; naturalHeight?: never; complete?: never };
 type LmFxPicture = LmMarkSource | LmFxVideo;
 interface LmFxVideoClock { presented: boolean; serial: number; epoch: number }
 interface LmFxFrameVersion { kind: 'canvas' | 'decoded' | 'time'; stamp: number; clock: LmFxVideoClock | null; epoch: number }
-interface LmFxProgram { destroyed?: boolean; destroy(keepProgram?: false): void }
-interface LmFxFilter extends LmFxProgram { resolution: number | 'inherit'; padding: number; antialias?: 'inherit' | 'off' | 'on' }
-interface LmFxAlphaFilter extends LmFxFilter { alpha: number }
-interface LmFxUniformSpec { value: Float32Array; type: 'vec2<f32>' | 'vec3<f32>' | 'vec4<f32>' }
-interface LmFxUniformGroup<K extends string> { uniforms: Record<K, Float32Array>; update(): void }
-interface LmFxImageSource { destroyed?: boolean; style?: {addressMode: string}; update(): void; destroy(): void }
-interface LmFxTexture { destroyed?: boolean; source: LmFxImageSource; destroy(source?: boolean): void }
-interface LmFxSprite extends LmPixiWorldNode { x: number; y: number; width: number; height: number; alpha: number; tileScale?: {set(x: number,y: number): void}; tilePosition?: {set(x: number,y: number): void}; texture: LmFxTexture; destroyed?: boolean; filters?: LmFxFilter[] | null; mask?: LmFxGraphic | null }
-interface LmFxGraphic extends LmPixiWorldNode {
-    clear(): this; circle(x: number,y: number,r: number): this;
-    moveTo(x: number,y: number): this; lineTo(x: number,y: number): this; closePath(): this;
-    fill(style: number | {color: number; alpha: number}): this;
-    stroke(style: {color: number; alpha: number; width: number; alignment: number; join: CanvasLineJoin; cap: CanvasLineCap; miterLimit: number}): this;
-    filters?: LmFxFilter[] | null;
-    mask?: LmFxGraphic | null;
-    destroyed?: boolean; _lmVirusAlpha?: LmFxAlphaFilter | null; _lmVirusFilters?: LmFxFilter[] | null; filterArea?: {x: number; y: number; width: number; height: number} }
-interface LmPixiResourceApi {
-    defaultFilterVert: string;
-    GlProgram: new (options: {name: string; vertex: string; fragment: string}) => LmFxProgram;
-    UniformGroup: new <K extends string>(spec: Record<K, LmFxUniformSpec>) => LmFxUniformGroup<K>;
-    Filter: new (options: {glProgram: LmFxProgram; resources: Record<string, unknown>; resolution: number | 'inherit'; antialias: 'inherit' | 'off' | 'on'; padding?: number; clipToViewport?: boolean}) => LmFxFilter;
-    AlphaFilter: new (options: {alpha: number; antialias: 'on'; resolution: 'inherit'}) => LmFxAlphaFilter;
-    Rectangle: new (x: number, y: number, w: number, h: number) => NonNullable<LmFxGraphic['filterArea']>;
-    Graphics: new () => LmFxGraphic;
-    ImageSource: new (options: {resource: LmFxPicture; width?: number; height?: number; autoGarbageCollect: boolean}) => LmFxImageSource;
-    Texture: new (options: {source: LmFxImageSource}) => LmFxTexture;
-    Sprite: new (tex: LmFxTexture) => LmFxSprite;
-    TilingSprite: new (options: {texture: LmFxTexture; width: number; height: number}) => LmFxSprite;
-}
+/* PixiJS 8.23 keeps no destroyed flag on a GlProgram or a Filter (a Shader's is _destroyed), so the
+ * destroyed guards LM has on them read undefined */
+type LmPixiNoDestroyedFlag = { readonly destroyed?: undefined };
+type LmFxProgram = import('pixi.js').GlProgram & LmPixiNoDestroyedFlag;
+type LmFxFilter = import('pixi.js').Filter & LmPixiNoDestroyedFlag;
+type LmFxAlphaFilter = import('pixi.js').AlphaFilter & LmPixiNoDestroyedFlag;
+type LmFxUniformGroup<K extends string> = LmPixiWorldUniformGroup<Record<K, Float32Array>>;
+type LmFxImageSource = import('pixi.js').ImageSource;
+type LmFxTexture = import('pixi.js').Texture;
+/* a picture's Sprite, or the TilingSprite of a pattern (its tileScale tells them apart) */
+type LmFxSprite = (import('pixi.js').Sprite & { tileScale?: undefined; tilePosition?: undefined }) | import('pixi.js').TilingSprite;
+/* a virus's Graphics with its AlphaFilter and filter list kept on it (render-2d-pixi-removed.js) */
+type LmFxGraphic = import('pixi.js').Graphics & { _lmVirusAlpha?: LmFxAlphaFilter | null; _lmVirusFilters?: LmFxFilter[] | null };
 interface LmFxTextureEntry {
     tex: LmFxTexture; src: LmFxImageSource; w: number; h: number; v: number; u: string; tile: boolean; at: number;
     vc?: LmFxVideoClock | null | undefined; vk?: LmFxFrameVersion['kind'] | undefined; ve?: number | undefined;
@@ -792,78 +743,40 @@ interface LmPixiState {
     aaGot?: boolean;
     [k: string]: unknown;
 }
-/* PixiJS 8 world-renderer contract. The vendored classic-script API is
- * asserted at its existing window.PIXI boundary. These are structural
- * types for the members actually used here, not full vendor declarations. */
+/* PixiJS 8 world-renderer types: the vendor classes of pixi-global.d.ts. LM keeps its own typing only
+ * where PixiJS is loose: a buffer's typed array, a uniform group's values, a shader's resources. */
 type LmPixiWorldFormat = 'float32' | 'float32x2' | 'float32x3' | 'float32x4';
 type LmPixiWorldData = Float32Array | Uint32Array;
-interface LmPixiWorldBuffer<T extends LmPixiWorldData> {
-    data: T;
-    update(bytes?: number, offset?: number): void;
-    unload?(): void;
-    destroy?(): void;
-}
-interface LmPixiWorldAttribute {
-    buffer: LmPixiWorldBuffer<LmPixiWorldData>;
-    format: LmPixiWorldFormat;
-    stride?: number;
-    offset?: number;
-    instance?: boolean;
-}
-interface LmPixiWorldGeometry {
-    instanceCount: number;
-    indexCount: number;
-    indexBuffer?: LmPixiWorldBuffer<LmPixiWorldData> | null;
-    unload?(): void;
-    destroy?(destroyBuffers?: boolean): void;
-    buffers?: LmPixiWorldBuffer<LmPixiWorldData>[];
-    addAttribute(name: string, value: LmPixiWorldAttribute): void;
-}
-interface LmPixiWorldNode {
-    parent: LmPixiWorldContainer | null;
-    label: string;
-    visible: boolean;
-}
-interface LmPixiWorldContainer extends LmPixiWorldNode {
-    addChild(node: LmPixiWorldNode): void;
-    addChildAt(node: LmPixiWorldNode, index: number): void;
-    removeChild(node: LmPixiWorldNode): void;
-    getChildIndex(node: LmPixiWorldNode): number;
-}
-interface LmPixiWorldTexture {
-    source: { pixelWidth: number; pixelHeight: number };
-    destroy(destroySource?: boolean): void;
-}
-interface LmPixiWorldSprite extends LmPixiWorldNode {
-    texture: LmPixiWorldTexture;
-    blendMode: string;
-    scale: { set(x: number, y: number): void };
-    y: number;
-}
-interface LmPixiWorldMesh extends LmPixiWorldNode {
-    blendMode: string;
-    state: LmPixiWorldDrawState;
-    _lmPxRT?: boolean;
-}
-interface LmPixiWorldDrawState { readonly data: number; }
-interface LmPixiWorldProgram { readonly name: string; }
-interface LmPixiWorldShader { readonly glProgram: LmPixiWorldProgram; }
-interface LmPixiWorldUniformGroup<U> { uniforms: U; update(): void; }
+/* a Buffer whose data is the typed array it was made with (LmPixiApi.Buffer) */
+type LmPixiWorldBuffer<T extends LmPixiWorldData> = import('pixi.js').Buffer & { data: T };
+type LmPixiWorldAttribute = import('pixi.js').Attribute;
+type LmPixiWorldGeometry = import('pixi.js').Geometry;
+/* every PixiJS 8 scene node is a Container */
+type LmPixiWorldNode = import('pixi.js').Container;
+type LmPixiWorldContainer = import('pixi.js').Container;
+type LmPixiWorldTexture = import('pixi.js').Texture;
+type LmPixiWorldSprite = import('pixi.js').Sprite;
+/* a Mesh LM made: it always has its shader (LmPixiApi.Mesh); _lmPxRT: drawn into the grid's render
+ * texture (render-pixi-world.js) */
+type LmPixiWorldMesh = import('pixi.js').Mesh<import('pixi.js').Geometry, import('pixi.js').Shader> &
+    { shader: import('pixi.js').Shader; _lmPxRT?: boolean };
+type LmPixiWorldDrawState = import('pixi.js').State;
+type LmPixiWorldProgram = import('pixi.js').GlProgram;
+type LmPixiWorldShader = import('pixi.js').Shader;
+/* a UniformGroup with the value types of its definitions (PixiJS's default type argument is any) */
+type LmPixiWorldUniformGroup<U> = import('pixi.js').UniformGroup<{}> & { uniforms: U };
 type LmPixiWorldUniformDefs = Record<string, { value: Float32Array | number; type: string; size?: number }>;
 type LmPixiWorldUniformValues<D extends LmPixiWorldUniformDefs> = { [K in keyof D]: NonNullable<D[K]>['value'] };
-interface LmPixiWorldApi {
+/* window.PIXI as LM uses it: the vendor namespace, four constructors typed closer than PixiJS's own: a
+ * Buffer keeps its typed array, a UniformGroup the values of its definitions, a Mesh its shader (LM
+ * always gives one), and a RenderContainer's render gets the WebGLRenderer (LM makes RenderContainers
+ * only for the raw-GL passes of the WebGL backend) */
+type LmPixiApi = Omit<LmPixiNs, 'Buffer' | 'UniformGroup' | 'Mesh' | 'RenderContainer'> & {
     Buffer: new <T extends LmPixiWorldData>(options: { data: T; usage: number }) => LmPixiWorldBuffer<T>;
-    BufferUsage: { VERTEX: number; INDEX: number; COPY_DST: number };
-    Container: new () => LmPixiWorldContainer;
-    RenderTexture: { create(options: { width: number; height: number; resolution: number }): LmPixiWorldTexture };
-    Sprite: new (texture: LmPixiWorldTexture) => LmPixiWorldSprite;
     UniformGroup: new <D extends LmPixiWorldUniformDefs>(defs: D) => LmPixiWorldUniformGroup<LmPixiWorldUniformValues<D>>;
-    Geometry: new (options: { attributes: Record<string, LmPixiWorldAttribute>; topology: 'triangle-strip' | 'triangle-list'; indexBuffer?: LmPixiWorldBuffer<Uint32Array> }) => LmPixiWorldGeometry;
-    GlProgram: new (options: { vertex: string; fragment: string; name: string }) => LmPixiWorldProgram;
-    Shader: new (options: { glProgram: LmPixiWorldProgram; resources: Record<string, LmPixiWorldUniformGroup<object>> }) => LmPixiWorldShader;
     Mesh: new (options: { geometry: LmPixiWorldGeometry; shader: LmPixiWorldShader }) => LmPixiWorldMesh;
-    State: { for2d(): LmPixiWorldDrawState };
-}
+    RenderContainer: new (options: { render(r: LmPixiRunRenderer): void }) => import('pixi.js').RenderContainer;
+};
 interface LmPixiWorldView { u_viewCenter: Float32Array; u_viewScale: Float32Array; }
 interface LmPixiWorldFoodUniforms extends LmPixiWorldView { u_pad: number; u_px: number; }
 interface LmPixiWorldRingUniforms extends LmPixiWorldView { u_lmPad?: number; u_lmVp?: Float32Array; }
@@ -916,18 +829,8 @@ interface LmPixiWorldState extends LmPixiState {
 interface LmPixiTextUniforms extends LmPixiWorldView {
     u_res: Float32Array; u_atlasInv: Float32Array; u_alpha: number;
 }
-interface LmPixiTextShader extends LmPixiWorldShader {
-    resources: Record<string, LmPixiSource | LmPixiWorldUniformGroup<LmPixiTextUniforms>>;
-}
-interface LmPixiTextDrawState extends LmPixiWorldDrawState {
-    depthTest: boolean; depthMask: boolean; blendMode?: string;
-}
-interface LmPixiTextApi extends Omit<LmPixiWorldApi, 'Shader' | 'State'> {
-    TextureSource: new (options: { width: number; height: number; arrayLayerCount?: number; format: 'rgba8unorm'; viewDimension: '2d' | '2d-array'; dimensions: '2d'; autoGarbageCollect: boolean }) => LmPixiSource;
-    RenderContainer: new (options: { render(r: { gl: WebGL2RenderingContext }): void }) => LmPixiWorldNode;
-    Shader: new (options: { glProgram: LmPixiWorldProgram; resources: LmPixiTextShader['resources'] }) => LmPixiTextShader;
-    State: { for2d(): LmPixiTextDrawState };
-}
+type LmPixiTextShader = LmPixiWorldShader;
+type LmPixiTextDrawState = LmPixiWorldDrawState;
 interface LmPixiTextArena {
     stride: number; data: Float32Array; buf: LmPixiWorldBuffer<Float32Array>;
     geom: LmPixiWorldGeometry; n: number; own: boolean; dirty: boolean;
@@ -958,26 +861,17 @@ interface LmPixiTextState extends LmPixiState {
     ringOneN: number;
 }
 /* Shared Pixi cell geometry and resource contracts. */
-interface LmPixiCellShader extends LmPixiWorldShader {
-    resources: Record<string, LmPixiSource | LmPixiWorldUniformGroup<object>>;
-}
-interface LmPixiCellMesh extends Omit<LmPixiWorldMesh, 'state'> {
-    shader: LmPixiCellShader; state: LmPixiTextDrawState;
-}
+type LmPixiCellShader = LmPixiWorldShader;
+type LmPixiCellMesh = LmPixiWorldMesh;
 interface LmPixiCellUniforms extends LmPixiWorldView {
     u_virusExtraRadius: number; u_contour: Float32Array; u_virusStrokeWidth: number;
     u_virusSpikesEnabled: number; u_virusSpikesRatio: number; u_virusSpikesSize: number;
     u_virusGlowEnabled: number; u_virusGlowSize: number; u_virusGlowColor: Float32Array;
 }
 interface LmPixiSlotContext extends CanvasRenderingContext2D { _lmPxSlot: boolean; _lmPxOx: number; _lmPxOy: number }
-interface LmPixiSlotSource extends LmPixiSource { update(): void }
-interface LmPixiSlotTexture { destroyed?: boolean; destroy(source?: boolean): void }
-interface LmPixiSlotSprite extends LmPixiWorldNode {
-    texture: LmPixiSlotTexture; destroyed?: boolean; destroy(): void;
-    x: number; y: number; width: number; height: number;
-    /* the entrance's fade under the overlay (_lmPixiOverlayFade) */
-    alpha?: number; blendMode?: string;
-}
+type LmPixiSlotSource = import('pixi.js').CanvasSource;
+type LmPixiSlotTexture = import('pixi.js').Texture;
+type LmPixiSlotSprite = import('pixi.js').Sprite;
 interface LmPixiRasterSlot {
     canvas: HTMLCanvasElement | null; ctx: LmPixiSlotContext | null; src: LmPixiSlotSource | null;
     sprite: LmPixiSlotSprite | null; cw: number; ch: number; uw: number; uh: number;
@@ -991,16 +885,11 @@ interface LmPixiVirusShadowPic {
     key: string; canvas: HTMLCanvasElement; src: LmPixiSlotSource; tex: LmPixiSlotTexture;
     side: number; lx: number; ly: number; f: number;
 }
-interface LmPixiReplayArea { width: number; height: number }
-interface LmPixiCellContainer extends LmPixiWorldContainer { filters: LmFxFilter[] | null; filterArea: LmPixiReplayArea | null | undefined }
-interface LmPixiCellApi extends Omit<LmPixiTextApi, 'Shader' | 'Mesh' | 'Sprite'> {
-    Shader: new (options: { glProgram: LmPixiWorldProgram; resources: LmPixiCellShader['resources'] }) => LmPixiCellShader;
-    Mesh: new (options: { geometry: LmPixiWorldGeometry; shader: LmPixiCellShader }) => LmPixiCellMesh;
-    CanvasSource: new (options: { resource: HTMLCanvasElement; width: number; height: number; resolution: number; autoGarbageCollect: boolean }) => LmPixiSlotSource;
-    Texture: new (options: { source: LmPixiSlotSource }) => LmPixiSlotTexture;
-    Sprite: new (texture: LmPixiSlotTexture) => LmPixiSlotSprite;
-    Rectangle: new (x: number, y: number, w: number, h: number) => LmPixiReplayArea;
-}
+type LmPixiReplayArea = import('pixi.js').Rectangle;
+type LmPixiCellContainer = LmPixiWorldContainer;
+/* the write side of a container's filterArea where LM clears it: PixiJS's own FilterEffect starts it at
+ * null and only tests it, but declares an optional Rectangle (a clear asserts this view) */
+type LmPixiFilterAreaSlot = { filterArea: LmPixiReplayArea | null | undefined };
 interface LmPixiIndexedArena { indexed: true; geom: LmPixiWorldGeometry }
 interface LmPixiCellRun<A = LmPixiTextArena> {
     A: A; shader: LmPixiCellShader; state: LmPixiTextDrawState;
@@ -1146,12 +1035,7 @@ type LmLiveSuffixOp = LmLiveSuffixPicture | LmLiveSuffixCircle | LmLiveSuffixJel
 interface LmLiveRectPlacement {
     x: number; y: number; w: number; h: number; dpr: number; px: number;
 }
-interface LmLivePoolContainer extends LmPixiWorldContainer {
-    children: LmPixiWorldNode[];
-    _lmPxN?: number;
-    addChildAt(child: LmPixiWorldNode, index: number): LmPixiWorldNode;
-    removeChild(child: LmPixiWorldNode): LmPixiWorldNode;
-}
+type LmLivePoolContainer = LmPixiInitContainer;
 interface LmLiveTailTarget {
     P: LmPixiCellState;
     S: LmPixiRasterSlot;
@@ -1202,7 +1086,7 @@ type LmPixiDestroyArg = boolean | { children: boolean } | { context: boolean };
 interface LmPixiDestroyable { destroyed?: boolean; destroy?(arg?: LmPixiDestroyArg): void }
 interface LmPixiOwnedGeometry extends LmPixiDestroyable { buffers?: LmPixiDestroyable[] }
 interface LmPixiOwnedMesh extends LmPixiDestroyable {
-    shader?: LmPixiDestroyable; geometry?: LmPixiOwnedGeometry;
+    shader?: LmPixiDestroyable | null; geometry?: LmPixiOwnedGeometry;
 }
 interface LmPixiOwnedRun {
     rc?: LmPixiDestroyable; shader?: LmPixiDestroyable;
@@ -1228,22 +1112,13 @@ interface LmPixiGhostOwned {
     maskRT?: LmPixiDestroyable | null; hRT?: LmPixiDestroyable | null; hProg?: LmPixiDestroyable; fProg?: LmPixiDestroyable;
     fbCanvas?: HTMLCanvasElement | null;
 }
-interface LmPixiInitPart extends LmPixiWorldNode, LmPixiOwnedMesh {
+/* a layer part (a Mesh or another node): what its teardown destroys, and its visibility hook */
+type LmPixiInitPart = LmPixiWorldNode & {
+    shader?: LmPixiDestroyable | null; geometry?: LmPixiOwnedGeometry;
     _lmPxVis?: PropertyDescriptor | null; _lmPxWant?: boolean;
-}
-interface LmPixiInitContainer extends LmPixiWorldContainer, LmPixiDestroyable {
-    children: LmPixiWorldNode[];
-    destroy(arg?: LmPixiDestroyArg): void;
-    _lmPxN?: number; _lmPxReg?: boolean;
-    filters?: unknown;
-    removeChildren(from: number): void;
-    setChildIndex(child: LmPixiWorldNode, index: number): void;
-    /* the top layer's place (_lmPixiOverlay) */
-    rotation: number;
-    scale: { x: number; set(x: number, y: number): void };
-    pivot: { set(x: number, y: number): void };
-    position: { set(x: number, y: number): void };
-}
+};
+/* _lmPxN / _lmPxReg: the layer's child count and registration kept on it (render-pixi-init.js) */
+type LmPixiInitContainer = LmPixiWorldContainer & { _lmPxN?: number; _lmPxReg?: boolean };
 type LmPixiInitLayer = 'bg' | 'grid' | 'map' | 'rings' | 'help' | 'food' | 'debris' | 'under' | 'bridge' | 'bands' | 'cells' | 'text' | 'over' | 'top';
 interface LmPixiBridgeState {
     canvas: HTMLCanvasElement | null; src: LmPixiSlotSource | null;
@@ -1261,49 +1136,24 @@ interface LmPixiInitOptions {
     width: number; height: number; resolution: number; autoDensity: boolean; antialias: boolean;
     backgroundAlpha: number; premultipliedAlpha: boolean; preserveDrawingBuffer: boolean;
 }
-/* the WebGPU device of PixiJS's WebGPURenderer (renderer.gpu.device), as far as LM uses it */
+/* an uncaptured error of the WebGPU device (renderer.gpu.device), as far as LM reads it */
 interface LmPixiGpuErrorEvent { error?: { message?: string } }
-interface LmPixiGpuDevice {
-    lost?: Promise<{ message?: string } | undefined>;
-    addEventListener?(type: 'uncapturederror', fn: (e: LmPixiGpuErrorEvent) => void): void;
-    removeEventListener?(type: 'uncapturederror', fn: (e: LmPixiGpuErrorEvent) => void): void;
+/* the members of one backend LM reads on any renderer: absent (undefined) on the other two backends */
+interface LmPixiBackendParts {
+    gl?: import('pixi.js').WebGLRenderer['gl']; context?: import('pixi.js').WebGLRenderer['context'];
+    gpu?: import('pixi.js').WebGPURenderer['gpu'];
+    canvasContext?: import('pixi.js').CanvasRenderer['canvasContext'];
 }
-interface LmPixiInitRenderer {
-    /* 'webgl' / 'webgpu' / 'canvas'; context and gl: the WebGL backend only; gpu: the WebGPU backend
-     * only; canvasContext: the canvas backend only (CanvasRenderer, its 2D context) */
-    name: string; context?: { webGLVersion: number }; gl?: WebGL2RenderingContext;
-    gpu?: { device?: LmPixiGpuDevice | null };
-    canvasContext?: { rootContext?: CanvasRenderingContext2D | null } | null;
-    init(options: LmPixiInitOptions): Promise<unknown>;
-    resize(w: number, h: number, resolution: number): void;
-    resetState(): void; render(options: { container: LmPixiInitContainer; clear: boolean; target?: LmPixiDestroyable | null; clearColor?: number[] }): void;
-    destroy(): void;
-}
+/* one of the three PixiJS backends (WebGLRenderer, WebGPURenderer, CanvasRenderer: the fallback chain) */
+type LmPixiInitRenderer = import('pixi.js').Renderer & LmPixiBackendParts;
 interface LmPixiInstanceAttr { name: string; off: number; size: number }
 type LmPixiRunArena = LmPixiTextArena | LmPixiIndexedArena;
 interface LmPixiInitRun<A extends LmPixiRunArena = LmPixiRunArena, S extends LmPixiWorldShader = LmPixiWorldShader> {
     A: A; shader: S; state: LmPixiTextDrawState;
     base: number; n: number; rc: LmPixiWorldNode;
 }
-interface LmPixiRunRenderer {
-    gl: WebGL2RenderingContext;
-    shader: { bind(shader: LmPixiWorldShader, sync: boolean): void };
-    geometry: {
-        bind(geometry: LmPixiWorldGeometry, program: LmPixiWorldProgram): void;
-        draw(mode: 'triangle-list' | 'triangle-strip', n: number, base: number, instances?: number): void;
-    };
-    state: { set(state: LmPixiTextDrawState): void };
-    buffer: { bind(buffer: LmPixiWorldBuffer<Float32Array>): void };
-}
-interface LmPixiInitApi extends Omit<LmPixiCellApi, 'Container' | 'RenderContainer'> {
-    VERSION: string;
-    WebGLRenderer: new () => LmPixiInitRenderer;
-    WebGPURenderer?: new () => LmPixiInitRenderer;
-    CanvasRenderer?: new () => LmPixiInitRenderer;
-    isWebGPUSupported?: (options?: Record<string, unknown>) => Promise<boolean>;
-    Container: new () => LmPixiInitContainer;
-    RenderContainer: new (options: { render(r: LmPixiRunRenderer): void }) => LmPixiWorldNode;
-}
+/* the renderer a raw-GL RenderContainer pass gets (WebGL backend only, LmPixiApi.RenderContainer) */
+type LmPixiRunRenderer = import('pixi.js').WebGLRenderer;
 type LmPixiInkMethod = ((...args: unknown[]) => unknown) & { _lmPxInkW?: boolean };
 interface LmPixiInkMatrix {
     v: number | undefined; W: number; H: number;
@@ -1877,8 +1727,8 @@ interface DrawRender {
     canUseWebGLScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* why WebGL did not draw a frame (diagnostics); GLW_IDS: their names */
     GLW: LmGlWhyCodes;
-    /* ---- the PixiJS renderer: render-pixi-init.js, render-pixi-cells.js, render-pixi-world.js
-     * (unchecked files; the PixiJS objects are unknown here: the vendored bundle has no types) ---- */
+    /* ---- the PixiJS renderer: render-pixi-init.js, render-pixi-cells.js, render-pixi-world.js and the other
+     * render-pixi-* files (the PixiJS objects: the pixi.js types of pixi-global.d.ts) ---- */
     _lmPixi: LmPixiState | null | undefined;
     /* the PixiJS candidate loading (the Canvas2D painters draw), until it is adopted (_lmPixiAdopt) */
     _lmPixiWait: LmPixiState | null | undefined;
@@ -1919,7 +1769,7 @@ interface DrawRender {
     _lmPxExS?: LmPixiExtrasState | null;
     _lmPixiFxBuild(P: LmPixiInitState | LmFxBuildState): void; _lmPixiFxFrame(P: LmPixiInitState | LmFxRuntimeState): void;
     _lmPixiSlotFree?(S: LmPixiRasterSlot): void;
-    _lmPixiRasterResize?(S: LmPixiRasterSlot, X: LmPixiCellApi, nw: number, nh: number): void;
+    _lmPixiRasterResize?(S: LmPixiRasterSlot, X: LmPixiApi, nw: number, nh: number): void;
     /* PixiJS failed on this page */
     _lmPixiOff: boolean | undefined;
     pixiCanvas: HTMLCanvasElement | null;
@@ -1932,7 +1782,7 @@ interface DrawRender {
     _lmPixiBackendOf(P: LmPixiState): LmPixiBackendKind;
     /* the step of _lmPixiChain the next candidate is made for (_lmPixiFail moves it) */
     _lmPixiStep?: number;
-    _lmPixiCreate(P: LmPixiInitState, X: LmPixiInitApi, aa: boolean, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null;
+    _lmPixiCreate(P: LmPixiInitState, X: LmPixiApi, aa: boolean, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null;
     _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer | null): void;
     _lmPixiBackendBad(P: LmPixiInitState, R: LmPixiInitRenderer): string;
     _lmPixiCtxGone(P: LmPixiInitState): boolean;

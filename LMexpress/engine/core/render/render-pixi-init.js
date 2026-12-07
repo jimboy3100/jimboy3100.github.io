@@ -233,8 +233,8 @@
                     self._lmPixiInitFlight = null;
             };
             /* a PIXI already on the page (a userscript's) is used only when it is our version; another
-             * one is left as it is: loading ours would replace window.PIXI as LmPixiInitApi under it, and the render-pixi
-             * files read window.PIXI as LmPixiInitApi. The Canvas2D painters draw then (render README, PixiJS) */
+             * one is left as it is: loading ours would replace window.PIXI under it, and the render-pixi
+             * files read window.PIXI. The Canvas2D painters draw then (render README, PixiJS) */
             var load = theirs ? (theirs.VERSION === ver ? Promise.resolve() :
                 Promise.reject(new Error('another PixiJS on the page (' + String(theirs.VERSION).slice(0, 24) + '), not ' + ver))) :
                 (L && typeof L.load === 'function' ? L.load('pixi', self._lmPixiUrl) : Promise.reject(new Error('no script loader')));
@@ -339,7 +339,7 @@
                     var z = size();
                     return G.init({
                         canvas: P.canvas, width: z.width, height: z.height, resolution: z.resolution, autoDensity: false, antialias: aa,
-                        backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
+                        backgroundAlpha: 0
                     }).then(function () { return G; });
                 });
             }
@@ -354,7 +354,7 @@
                 var zc = size();
                 return C.init({
                     canvas: P.canvas, width: zc.width, height: zc.height, resolution: zc.resolution, autoDensity: false, antialias: aa,
-                    backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
+                    backgroundAlpha: 0
                 }).then(function () { return C; });
             }
             var ctx = P.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: aa, stencil: true, preserveDrawingBuffer: false, powerPreference: 'default' });

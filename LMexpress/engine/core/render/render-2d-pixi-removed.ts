@@ -623,7 +623,7 @@
          * _lmPixiRemovedCtx). One filter per role, its matrix fixed for the frame once given out:
          * another key in the same frame is refused. */
         _lmPixiRemovedMatrix(replay: boolean, key: string, mx: ArrayLike<number>): LmFxFilter[] | null {
-            var P = this._lmPixi, X: LmPixiResourceApi | undefined = window.PIXI;
+            var P = this._lmPixi, X: LmPixiApi | undefined = window.PIXI;
             if (!P || !X || !X.Filter || !X.GlProgram || !X.defaultFilterVert || mx.length !== 9) return null;
             for (var k = 0; k < 9; k++) if (!Number.isFinite(mx[k])) return null;
             var h = replay ? P.removedReplay : P.removedHue;
@@ -678,7 +678,7 @@
         /* Shared alpha convolution owner and separable pass factory (reused by both picture
          * glows in _lmPixiRemovedGlowFilters and independent polygon shadow pairs). */
         _lmPixiRemovedGlowPass(program: LmFxProgram, axis: number[], rgba: number[], res: number | 'inherit', pad: number, kernel: number[], antialias: 'inherit' | 'off' | 'on'): LmFxGlowPass {
-            const api: LmPixiResourceApi | undefined = window.PIXI;
+            const api: LmPixiApi | undefined = window.PIXI;
             if (!api || !api.UniformGroup || !api.Filter) throw new Error('PIXI filter API missing');
             const u = new api.UniformGroup({
                 uAxis: { value: new Float32Array(axis), type: 'vec2<f32>' },
@@ -692,7 +692,7 @@
             return { filter: filter, uniforms: u };
         },
         _lmPixiRemovedGlowOwner(): LmFxGlow | null {
-            const P = this._lmPixi, X: LmPixiResourceApi | undefined = window.PIXI;
+            const P = this._lmPixi, X: LmPixiApi | undefined = window.PIXI;
             if (!P || !X || !X.Filter || !X.GlProgram || !X.UniformGroup || !X.defaultFilterVert) return null;
             if (P.removedGlow) return P.removedGlow;
             let prog: LmFxProgram | null = null, h: LmFxGlowPass | null = null;
@@ -810,7 +810,7 @@
          * owns these objects even when a rejected list leaves them detached. */
         _lmPixiRemovedGraphic(Ly: LmFxPictureLayer, stroke?: boolean): LmFxGraphic | null {
             var pool = Ly.virusGraphics || (Ly.virusGraphics = []), n = Ly.virusGraphicN || 0;
-            const X: LmPixiResourceApi | undefined = window.PIXI;
+            const X: LmPixiApi | undefined = window.PIXI;
             if (n >= 64 || !X || typeof X.Graphics !== "function") return null;
             var g = pool[n];
             try { if (!g || g.destroyed) g = pool[n] = new X.Graphics(); } catch (e) { return null; }

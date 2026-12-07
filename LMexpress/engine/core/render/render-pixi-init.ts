@@ -196,7 +196,7 @@
             if (!P || P!.state !== 'idle') return P ? P!.promise : this._lmPixi ? (this._lmPixi as LmPixiInitState).promise : null;
             if (self._lmPixiFlightBlocks(P!, self._lmPixiBackendOf(P!))) return null;
             P!.state = 'loading';
-            var L = window._lmLoader, ver = self._lmPixiVer, theirs = window.PIXI as LmPixiInitApi;
+            var L = window._lmLoader, ver = self._lmPixiVer, theirs = window.PIXI as LmPixiApi;
             var clearT = function (k: 'loadTimer' | 'initTimer') {
                 if (P![k] && typeof clearTimeout === 'function') clearTimeout(P![k]!);
                 P![k] = 0;
@@ -208,8 +208,8 @@
                 if (self._lmPixiInitFlight === P) self._lmPixiInitFlight = null;
             };
             /* a PIXI already on the page (a userscript's) is used only when it is our version; another
-             * one is left as it is: loading ours would replace window.PIXI as LmPixiInitApi under it, and the render-pixi
-             * files read window.PIXI as LmPixiInitApi. The Canvas2D painters draw then (render README, PixiJS) */
+             * one is left as it is: loading ours would replace window.PIXI under it, and the render-pixi
+             * files read window.PIXI. The Canvas2D painters draw then (render README, PixiJS) */
             var load = theirs ? (theirs.VERSION === ver ? Promise.resolve() :
                 Promise.reject(new Error('another PixiJS on the page (' + String(theirs.VERSION).slice(0, 24) + '), not ' + ver))) :
                 (L && typeof L.load === 'function' ? L.load('pixi', self._lmPixiUrl) : Promise.reject(new Error('no script loader')));
@@ -226,7 +226,7 @@
             P!.promise = load.then(function () {
                 clearT('loadTimer');
                 if (stale()) return null;
-                var X = window.PIXI as LmPixiInitApi;
+                var X = window.PIXI as LmPixiApi;
                 if (X && X.VERSION !== ver) throw new Error('PIXI ' + String(X.VERSION).slice(0, 24) + ' on the page, not ' + ver);
                 if (!X || typeof X.WebGLRenderer !== 'function') throw new Error('PIXI has no WebGLRenderer');
                 /* the library is there: a failure from here on is the backend's (_lmPixiFailStep) */
@@ -274,7 +274,7 @@
          * it is no longer wanted. WebGL2: the LM shaders use sampler2DArray, so the context is made
          * here with the attributes PixiJS asks for, and without WebGL2 no WebGL1, WebGPU or canvas
          * renderer is built first only to be destroyed (autoDetectRenderer did). */
-        _lmPixiCreate(P: LmPixiInitState, X: LmPixiInitApi, aa: boolean, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null {
+        _lmPixiCreate(P: LmPixiInitState, X: LmPixiApi, aa: boolean, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null {
             if (stale()) return null;
             var self = this;
             var size = function () {
@@ -299,7 +299,7 @@
                     var z = size();
                     return G.init({
                         canvas: P.canvas, width: z.width, height: z.height, resolution: z.resolution, autoDensity: false, antialias: aa,
-                        backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
+                        backgroundAlpha: 0
                     }).then(function () { return G; });
                 });
             }
@@ -313,7 +313,7 @@
                 var zc = size();
                 return C.init({
                     canvas: P.canvas, width: zc.width, height: zc.height, resolution: zc.resolution, autoDensity: false, antialias: aa,
-                    backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
+                    backgroundAlpha: 0
                 }).then(function () { return C; });
             }
             var ctx = P.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: aa, stencil: true, preserveDrawingBuffer: false, powerPreference: 'default' });
@@ -789,7 +789,7 @@
         },
         /* the stage: layers in today's z order, the #canvas bridge, the meshes of the ported parts */
         _lmPixiBuild(P) {
-            var X = window.PIXI as LmPixiInitApi;
+            var X = window.PIXI as LmPixiApi;
             P.stage = new X.Container();
             P.layers = {} as Record<LmPixiInitLayer, LmPixiInitContainer>;
             (['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over', 'top'] as const).forEach(function (k) {
@@ -929,7 +929,7 @@
         _lmPxArena(P: LmPixiState & { arenas?: Record<string, LmPixiTextArena> | null }, name: string, stride: number, attrs: Record<string, [number, LmPixiWorldFormat]>, quad: [string, LmPixiWorldBuffer<Float32Array>], buf?: LmPixiWorldBuffer<Float32Array>, data?: Float32Array) {
             var As = P.arenas || (P.arenas = {}), A = As[name];
             if (A) return A;
-            var X = window.PIXI as LmPixiInitApi, own = !buf;
+            var X = window.PIXI as LmPixiApi, own = !buf;
             if (!buf) {
                 data = new Float32Array(stride * 256);
                 buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
@@ -1018,7 +1018,7 @@
         /* a draw from an arena (pooled by its caller): shader and state as a Mesh would have them
          * (the blend of the batch: normal-npm); base / n: its instances, set per frame */
         _lmPxRun<A extends LmPixiRunArena, S extends LmPixiWorldShader>(A: A, shader: S, state: LmPixiTextDrawState): LmPixiInitRun<A, S> {
-            var self = this, X = window.PIXI as LmPixiInitApi;
+            var self = this, X = window.PIXI as LmPixiApi;
             var D = { A: A, shader: shader, state: state, base: 0, n: 0, rc: (null) as unknown as LmPixiWorldNode };
             state.blendMode = 'normal-npm';
             D.rc = new X.RenderContainer({ render: function (r: LmPixiRunRenderer) { self._lmPxRunDraw(r, D); } });
@@ -1150,7 +1150,7 @@
             });
         },
         _lmPixiCanvasTexture(canvas, w, h) {
-            var X = window.PIXI as LmPixiInitApi, src: LmPixiSlotSource | null = null, tex: LmPixiSlotTexture | null = null;
+            var X = window.PIXI as LmPixiApi, src: LmPixiSlotSource | null = null, tex: LmPixiSlotTexture | null = null;
             try {
                 src = new X.CanvasSource({ resource: canvas, width: w, height: h, resolution: 1, autoGarbageCollect: false });
                 tex = new X.Texture({ source: src });
@@ -1180,7 +1180,7 @@
         /* a 2D canvas shown in the stage: a sprite of a CanvasSource at the canvas's pixel size
          * (resolution 1, so the source never resizes the canvas), drawn at CSS size */
         _lmPixiBridge(canvas) {
-            var X = window.PIXI as LmPixiInitApi, w = canvas.width, h = canvas.height;
+            var X = window.PIXI as LmPixiApi, w = canvas.width, h = canvas.height;
             var C = this._lmPixiCanvasTexture(canvas, w, h);
             try {
                 return { canvas: canvas, src: C.src, tex: C.tex, sprite: new X.Sprite(C.tex), w: w, h: h };
@@ -1710,7 +1710,7 @@
         _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4, bstrip: 10 },
         /* one mesh of a kind (depth: tested LEQUAL without writes, as the WebGL ring pass) */
         _lmPixiFxMesh(P, kind, depth) {
-            var X = window.PIXI as LmPixiCellApi, st = this._lmPxStride[kind], data = new Float32Array(st * 64);
+            var X = window.PIXI as LmPixiApi, st = this._lmPxStride[kind], data = new Float32Array(st * 64);
             var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
             var at = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: st * 4, offset: offset, instance: kind !== 'tri' }; };
             var q: LmPixiWorldAttribute = { buffer: P.fxQuad, format: 'float32x2' }, attrs: Record<string, LmPixiWorldAttribute>, res: LmPixiCellShader['resources'] = { lmView: P.fxView }, u: LmPixiWorldUniformGroup<LmPixiFxLineUniforms> | null = null, ib: LmPixiWorldBuffer<Uint32Array> | null = null, shadowU: LmPixiWorldUniformGroup<Record<string, Float32Array>> | null = null;
