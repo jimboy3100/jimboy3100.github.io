@@ -1,7 +1,8 @@
 // @ts-check
 /* render-pixi-gl.js — the raw WebGL2 calls of the renderer, on the PixiJS renderer's own context
  * only (renderer.gl: _lmSkinGl / _lmTextGl, a draw callback's r.gl; rawGl / resetState: _lmPixiRawReset): skin arrays
- * and put program, label atlas copies, program link and cache, depth function, instance pointers.
+ * and put program, label atlas copies, program link and cache, depth function, instance pointers,
+ * the GPU timer queries of clientProfiler.gpu's scopes (115 P22).
  * No other file of LMexpress/engine calls gl.* (boundaries.js raw-gl; render README). */
 (function () {
     /* drawRender is made by the render files before it (render-el-map.js) */
@@ -529,6 +530,34 @@
                 try { gl.activeTexture(unit); } catch (e2) { restored = false; }
             }
             return written && restored ? tex : null;
+        },
+        /* ---- 115 P22: GPU timer queries (EXT_disjoint_timer_query_webgl2), only while
+         * clientProfiler.gpu captures (_lmTimerBegin). No binding PixiJS caches changes (no rawGl);
+         * nothing waits for the GPU ---- */
+        _lmRawGlTimerExt(gl) {
+            /* getExtension of a name lib.dom does not list is any: the extension's two constants (LmTimerQueryExt) */
+            try { var e: LmTimerQueryExt | null = gl.getExtension('EXT_disjoint_timer_query_webgl2'); return e || null; } catch (err) { return null; }
+        },
+        _lmRawGlQueryBusy(gl, ext) {
+            return gl.getQuery(ext.TIME_ELAPSED_EXT, gl.CURRENT_QUERY) !== null;
+        },
+        _lmRawGlQueryNew(gl) {
+            return gl.createQuery();
+        },
+        _lmRawGlQueryBegin(gl, ext, q) {
+            gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+        },
+        _lmRawGlQueryEnd(gl, ext) {
+            gl.endQuery(ext.TIME_ELAPSED_EXT);
+        },
+        _lmRawGlDisjoint(gl, ext) {
+            return !!gl.getParameter(ext.GPU_DISJOINT_EXT);
+        },
+        _lmRawGlQueryResult(gl, q) {
+            return gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) ? Number(gl.getQueryParameter(q, gl.QUERY_RESULT)) : -1;
+        },
+        _lmRawGlQueryFree(gl, q) {
+            gl.deleteQuery(q);
         },
     });
     window._lmCore_render_pixi_gl = true;

@@ -729,6 +729,8 @@ interface LmFxPictureGlow { sp: LmFxSprite; filters: LmFxFilter[] }
 interface LmFxSpecialPicture { img: LmFxPicture; sp: LmFxSprite; filter: string; hue: LmFxFilter[] | null; glow: LmFxPictureGlow | null }
 interface LmFxPreviewStyle { globalAlpha: number; filter: string; save(): void; restore(): void }
 type LmFxPreviewDraw = (this: LmCell, style: LmFxPreviewStyle, radius: number, preview: (name: string | null, img: LmFxPicture | null | undefined, w: number, h: number, filter: string) => void) => void;
+/* EXT_disjoint_timer_query_webgl2 (not in this TypeScript's lib.dom): the constants used (render-pixi-gl.js) */
+interface LmTimerQueryExt { readonly TIME_ELAPSED_EXT: number; readonly GPU_DISJOINT_EXT: number; }
 interface LmPixiState {
     zoomStill?: boolean;
     /* the pool a mirror finish is committing into (_lmPixiMirrorFinish); _lmPxRestart of it meanwhile clears it */
@@ -1819,6 +1821,17 @@ interface DrawRender {
     _lmRawGlAtlasFree(gl: WebGL2RenderingContext, atl: LmTextAtlas): void;
     /* a label's own texture written (tex null: make() gives it); the texture, or null */
     _lmRawGlOwnPut(gl: WebGL2RenderingContext, tex: WebGLTexture | null, make: () => WebGLTexture | null | undefined, stage: LmTextStage | null | undefined, at: number[] | null | undefined, w: number, h: number): WebGLTexture | null;
+    /* 115 P22: GPU timer queries (EXT_disjoint_timer_query_webgl2): the extension (null: none); a
+     * TIME_ELAPSED query active on gl (anyone's); a new query (null: not made); begin / end; the
+     * disjoint flag (read once per poll); a result in ns (-1: not available yet; never waits); delete */
+    _lmRawGlTimerExt(gl: WebGL2RenderingContext): LmTimerQueryExt | null;
+    _lmRawGlQueryBusy(gl: WebGL2RenderingContext, ext: LmTimerQueryExt): boolean;
+    _lmRawGlQueryNew(gl: WebGL2RenderingContext): WebGLQuery | null;
+    _lmRawGlQueryBegin(gl: WebGL2RenderingContext, ext: LmTimerQueryExt, q: WebGLQuery): void;
+    _lmRawGlQueryEnd(gl: WebGL2RenderingContext, ext: LmTimerQueryExt): void;
+    _lmRawGlDisjoint(gl: WebGL2RenderingContext, ext: LmTimerQueryExt): boolean;
+    _lmRawGlQueryResult(gl: WebGL2RenderingContext, q: WebGLQuery): number;
+    _lmRawGlQueryFree(gl: WebGL2RenderingContext, q: WebGLQuery): void;
     /* ---- render-scene-gate.js: canvases (setCanvas, initOverlayCanvas, resizeCanvas) and
      * canUseWebGLScene with its overlay mark boxes ---- */
     _lmGridGlView(scale: number, width: number, height: number): boolean;
