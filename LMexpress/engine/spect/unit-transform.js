@@ -172,9 +172,12 @@
                 return;
             }
             var mainList = legendmod.ghostCells, mine = this.ghostCells;
-            var tm = legendmod.ghostCellsTime || 0, ts = this._lmGhostTime || 0;
-            if (!mainList || !mainList.length || !mine || !mine.length || !tm || !ts)
+            /* the main list's time is a Date.now() stamp, this one's a performance.now() one: compared
+             * on the wall clock (#125 NET-10); ts0 (as stored) keeps each pair of lists once */
+            var tm = legendmod.ghostCellsTime || 0, ts0 = this._lmGhostTime || 0;
+            if (!mainList || !mainList.length || !mine || !mine.length || !tm || !ts0)
                 return;
+            var ts = ts0 + Spect._lmWallOff();
             var rawDt = Math.abs(tm - ts);
             var _sk = this._lmGhostSkew;
             var skewDt = _sk && _sk.samples >= 3 && _sk.jitterEma <= 450 ? Math.abs((ts - _sk.skewEma) - tm) : rawDt;
@@ -183,9 +186,9 @@
                 return;
             var moveDt = Math.min(Math.max(dt, Math.min(rawDt, LM_GHOST_MAX_DT)), LM_GHOST_MAX_DT);
             var last = this._lmGhostPair;
-            if (last && (last[0] === tm || last[1] === ts))
+            if (last && (last[0] === tm || last[1] === ts0))
                 return;
-            this._lmGhostPair = [tm, ts];
+            this._lmGhostPair = [tm, ts0];
             var cmx = lmMainCentre(0), cmy = lmMainCentre(1), mkx = lmMainScale(0), mky = lmMainScale(1);
             var cx = -this.mapOffsetX, cy = -this.mapOffsetY, kx = this._lmKX || 1, ky = this._lmKY || 1;
             var ref = [], obs = [], i;
@@ -663,8 +666,9 @@
                 this.viewY = cy;
             }
             this.mapOffsetFixed = true;
+            /* performance.now(), the clock of _lmTileRaw's now (#125 NET-10) */
             if (!wasFixed)
-                this._lmOffsetFixedAt = Date.now();
+                this._lmOffsetFixedAt = performance.now();
             this._lmOriSet('VERIFIED');
             this._lmOriVerifiedC = this._lmOriIndex();
             if (changed) {
@@ -740,7 +744,7 @@
             this.mapOffsetFixed = true;
             if (typeof lmFoodRefInvalidate === 'function')
                 lmFoodRefInvalidate();
-            this._lmOffsetFixedAt = Date.now();
+            this._lmOffsetFixedAt = performance.now();
             /* no mirroring to find on private servers and Expanding Land; on agar.io the
              * orientation starts as not mirrored (PROVISIONAL) until it is verified */
             this._lmOriSet(!this.integrity || this._lmSameFrame ? 'VERIFIED' : 'PROVISIONAL');

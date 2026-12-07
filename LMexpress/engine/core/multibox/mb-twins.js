@@ -748,7 +748,8 @@ var LM_MB_DRAWONLY_EDGE = 20;
 function _lmMbFreshView(sp, now, out) {
     if (typeof sp._lmServerViewDisplay !== 'function')
         return null;
-    if (typeof sp._lmCoverageOk === 'function' ? !sp._lmCoverageOk(now) : (typeof sp.isSocketOpen === 'function' && !sp.isSocketOpen()))
+    /* (its own clock: performance.now(), #125 NET-10; now is a Date.now() one) */
+    if (typeof sp._lmCoverageOk === 'function' ? !sp._lmCoverageOk() : (typeof sp.isSocketOpen === 'function' && !sp.isSocketOpen()))
         return null;
     /* MB-H3: the receive time of its last whole world update (_lmWorldStamp, as the ghost cells'
      * coverage), not its handle time (sp.time): a tile update handled late from the queue is

@@ -83,7 +83,7 @@
         mapOffsetFixed?: boolean;
         _lmOri?: string;
         _lmXfRev?: number;
-        _lmWorldAt?: number;
+        _lmWorldStamp?: () => number;
         fixX?: number;
         fixY?: number;
         fix3x?: number;
@@ -400,7 +400,7 @@
                 source: num(sNum), gen: num(s.connectionGeneration), player: !!s.player, active: !!s.active, border: !!s.mapOffsetFixed,
                 orientation: s._lmOri && ['WAITING_BORDER', 'PROVISIONAL', 'VERIFIED', 'CONFLICTED'].includes(s._lmOri) ? s._lmOri : null,
                 feeds: w._lmMbFeed && typeof sNum === 'number' ? !!w._lmMbFeed[sNum] : null,
-                revision: num(s._lmXfRev), worldAge: typeof s._lmWorldAt === 'number' && Number.isFinite(s._lmWorldAt) ? now - s._lmWorldAt : null,
+                revision: num(s._lmXfRev), worldAge: typeof s._lmWorldStamp === 'function' ? now - s._lmWorldStamp() : null,
                 transform: [num(s.fixX), num(s.fixY), num(s.fix3x), num(s.fix3y), num(s._lmKX), num(s._lmKY)]
             });
         }

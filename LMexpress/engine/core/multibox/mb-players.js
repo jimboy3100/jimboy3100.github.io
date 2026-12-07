@@ -811,8 +811,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     }
     /** A Full Map tile / the in-game spectator (player false): never a life
      * @param {LmConnection | LmMbUnit} p a spect.js connection (unitState returned for window.legendmod)
-     * @param {number} now @returns {LmMbUnitState} */
-    function spectState(p, now) {
+     * @returns {LmMbUnitState} */
+    function spectState(p) {
         var t = p._lmTileState, s = p.socket;
         if (t === 'failed' || t === 'refused' || t === 'captcha')
             return ST.FAILED;
@@ -826,20 +826,22 @@ window.lmMbTokenSlot = lmMbTokenSlot;
             return p.closedByUser ? ST.REMOVED : ST.RECONNECTING;
         if (!p.connectionOpened || (p.integrity && !p.clientKey))
             return ST.HANDSHAKE;
-        if (typeof p._lmFresh === 'function' && !p._lmFresh(now) && p._openedAt && now - p._openedAt > STALE_MS())
+        /* the Full Map stamps' clock (_openedAt, _lmFresh: performance.now(), #125 NET-10), not now's */
+        var mono = performance.now();
+        if (typeof p._lmFresh === 'function' && !p._lmFresh(mono) && p._openedAt && mono - p._openedAt > STALE_MS())
             return ST.STALLED;
         return ST.OBSERVING;
     }
     /** The one derived state of a player (P1, a unit) or a spectator; reads only.
-     * @param {LmConnection | LmMbUnit | null | undefined} p @param {number=} now @returns {LmMbUnitState} */
-    function unitState(p, now) {
+     * @param {LmConnection | LmMbUnit | null | undefined} p @param {number=} _now Date.now() (kept for its
+     * callers: a spectator's stall is on its own clock, performance.now(), #125 NET-10) @returns {LmMbUnitState} */
+    function unitState(p, _now) {
         if (!p)
             return ST.NONE;
         if (p === window.legendmod)
             return p1State(p);
-        now = now || Date.now();
         if (p.player !== true)
-            return spectState(p, now);
+            return spectState(p);
         var s = p.socket, gen = +p.connectionGeneration || 0, life = +p._lmLife || 0;
         if (p._lmRemoved)
             return ST.REMOVED;

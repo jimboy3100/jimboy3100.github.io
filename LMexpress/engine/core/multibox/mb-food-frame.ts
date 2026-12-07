@@ -161,8 +161,9 @@ function _lmFoodStaleSweep(spects: ArrayLike<LmMbUnit | null | undefined>, now: 
         sp = spects[i];
         if (!sp || !(sp.number > 0) || !lmSrcContributes(sp, now)) continue;
         _lmFoodFreshAt[sp.number] = q;
-        if (sp.player === true || typeof sp._lmCoverageOk !== 'function' || !sp._lmCoverageOk(now) || typeof sp._lmServerViewDisplay !== 'function') continue;
-        if (sp.tile != null && !(typeof sp._lmTileArrived === 'function' && sp._lmTileArrived(null, now))) continue;
+        /* the tile's tests on their own clock (performance.now(), #125 NET-10; now is Date.now()) */
+        if (sp.player === true || typeof sp._lmCoverageOk !== 'function' || !sp._lmCoverageOk() || typeof sp._lmServerViewDisplay !== 'function') continue;
+        if (sp.tile != null && !(typeof sp._lmTileArrived === 'function' && sp._lmTileArrived(null))) continue;
         var r = sp._lmServerViewDisplay(_lmFoodCovR);
         if (!r || !(r[2] - r[0] > 2 * e) || !(r[3] - r[1] > 2 * e)) continue;
         cov[n++] = r[0] + e; cov[n++] = r[1] + e; cov[n++] = r[2] - e; cov[n++] = r[3] - e;

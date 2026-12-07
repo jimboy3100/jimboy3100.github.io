@@ -380,7 +380,8 @@
         _lmWorldReset() {
             if (!this.player || !this.active) return;
             this._lmResetGen = this.connectionGeneration;
-            this._lmResetAt = Date.now();
+            /* performance.now(), as _lmWorldAt it is compared with (lmMbPlayers' checks; #125 NET-10) */
+            this._lmResetAt = performance.now();
             this._lmUnitSync('world reset');
         },
 
@@ -398,7 +399,7 @@
                 }
                 return false;
             }
-            if (!force && this._lmResetGen && this._lmResetGen === this.connectionGeneration && Date.now() - /** @type {number} set with _lmResetGen */ ((this._lmResetAt) as number) < LM_MB_RESET_MS) return false;
+            if (!force && this._lmResetGen && this._lmResetGen === this.connectionGeneration && performance.now() - /** @type {number} set with _lmResetGen */ ((this._lmResetAt) as number) < LM_MB_RESET_MS) return false;
             this._lmResetGen = 0;
             console.log('[SPECT] Multibox Player ' + this.number + ' lost');
             /* dead until a respawn: a reconnect does not bring it back with Background auto-respawn off (_lmSpawn) */

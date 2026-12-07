@@ -172,6 +172,7 @@ interface Spect {
     mapMaxY: number;
     mapSize: number;
     _lmPendingBorder: number[] | null;
+    /* performance.now() the border was fixed (#125 NET-10: the clock of the Full Map stamps) */
     _lmOffsetFixedAt: number;
     /* the last border packet's sides (opcode 64) */
     viewMinX?: number;
@@ -213,7 +214,9 @@ interface Spect {
     _lmCalFresh?: LmFoodAnchor[];
     _lmCalPool?: LmAnchorObs[];
     _lmCalObs?: LmAnchorObs[];
-    /* the server camera (opcode 17, raw) and its scale; Date.now() it came (0: none on this socket) */
+    /* the server camera (opcode 17, raw) and its scale; performance.now() it came (0: none on this
+     * socket; #125 NET-10: _lmWorldAt, _lmGhostTime, _lmMsgRx, _lmWorldApplyAt, _openedAt,
+     * _lmStallAt, _lmTileSentAt, _lmTileChangedAt and _lmOffsetFixedAt are on that clock too) */
     viewX: number;
     viewY: number;
     scale: number;

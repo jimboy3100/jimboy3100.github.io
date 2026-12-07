@@ -1289,6 +1289,33 @@ interface FmCtx {
         check('125 NET-07: 6 tiles stalled together with cameras still coming (not silent): renewed one at a time, at least ' + Sp.LM_TILE_RENEW_GAP_MS + ' ms apart, every one of them (first closes at ' + firstClose.join() + ' ms' + (tickErr ? ' | ' + tickErr : '') + ')',
             !tickErr && times[0] > 10000 && times.every((v) => v > 0) && minGap >= Sp.LM_TILE_RENEW_GAP_MS);
     }
+    /* #125 NET-10: the wall clock jumps back 60 s (a manual or network time correction) right after
+     * a tile's last world update and camera, then the tile gets nothing. Its freshness stamps were
+     * Date.now() values: in the future after the jump, so the tile stayed fresh and its renewal waited
+     * for the clock to catch up (over a minute). On the monotonic clock (performance.now) it stalls
+     * (its camera old, then its world) and is renewed LM_TILE_RENEW_MS later, as without a jump. */
+    {
+        const ctx = fmEnv();
+        let wall = 1.7e12, mono = 1.7e12;   /* the same value at first: _openedAt below is valid on either clock */
+        class FakeDate extends Date { static override now(): number { return wall; } }
+        Object.assign(ctx, { Date: FakeDate, performance: { now: () => mono } });
+        const Sp = vm.runInContext('Spect', ctx) as { LM_TILE_Q_MS: number };
+        Sp.LM_TILE_Q_MS = 0;
+        ctx.lmSpecMode = 'full';
+        const t = mk(ctx, { tile: 3 });
+        t._openedAt = mono - 60000;
+        t.socket!.onmessage!(msg(wu16({ recs: [{ id: 100, x: 1 }] }))); t.socket!.onmessage!(cam17());
+        const freshBefore = t._lmFresh();
+        wall -= 60000;
+        let closedAt = 0, tickErr = '';
+        for (let step = 1; step <= 200 && !closedAt; step++) {
+            wall += 100; mono += 100;
+            try { t._lmTileTick(); } catch (e) { tickErr = tickErr || String(e); }
+            if (t.socket!.closed > 0) closedAt = step * 100;
+        }
+        check('125 NET-10: a backward wall-clock jump of 60 s does not keep a silent tile fresh: renewed ' + (closedAt ? closedAt + ' ms' : 'not within 20 s') + ' after its last packet (stalled within 3 s, renewed 10 s later)' + (tickErr ? ' | ' + tickErr : ''),
+            !tickErr && freshBefore && closedAt > 10000 && closedAt <= 14000);
+    }
 }
 
 /* ---- 9. #116 D2 / D3: the look provenance diagnostics and the share gate ----

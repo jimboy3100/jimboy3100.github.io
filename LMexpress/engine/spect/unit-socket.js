@@ -239,8 +239,9 @@
             console.log('[SPECT] Game server socket ' + this.number + ' open');
             /* Do not reset the backoff here: a server that accepts and then kicks (login
              * elsewhere, expired token) would loop every second. onclose resets it only
-             * after the socket stayed open for a while. */
-            this._openedAt = Date.now();
+             * after the socket stayed open for a while. #125 NET-10: on the performance.now()
+             * clock of the Full Map stamps (_lmTileTick, _lmTileStateNow, _lmTileGroupNow) */
+            this._openedAt = performance.now();
             this.clientVersion = window.master.clientVersion;
             this.protocolVersion = window.master.protocolVersion;
             const socket = this.socket;
@@ -428,7 +429,7 @@
                  * resent a dead/expired token and, after "login elsewhere", kicked
                  * the other session every second.
                  */
-                if (this._openedAt && Date.now() - this._openedAt > 60000)
+                if (this._openedAt && performance.now() - this._openedAt > 60000)
                     this._reconnectAttempts = 0;
                 this._openedAt = 0;
                 this._reconnectAttempts = (this._reconnectAttempts || 0) + 1;

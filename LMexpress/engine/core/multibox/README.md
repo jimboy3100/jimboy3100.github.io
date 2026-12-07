@@ -146,6 +146,11 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   time: `this.time`, the clock of the cells' animation (`cell.time`, `updateTime`, `lmObsVelocity`) and
   of the calibration slots (`_lmCalibrate`): what a packet changes moves on screen from when it is
   applied, and pellets do not move. The queue wait itself: `clientProfiler.net` `tileQWait`.
+  Clock (#125 NET-10): the receive and apply times, `_openedAt`, the stall start and the tile sender's
+  times are `performance.now()`, so a wall-clock jump cannot keep a tile fresh; `_lmWorldStamp()` gives
+  the world time on the `Date.now()` clock of the frame's readers and the main connection's stamps
+  (`_lmLastWorldUpdate`, `ghostCellsTime`), and `detectOrientation` / the ghost skew compare the ghost
+  times on that clock (`Spect._lmWallOff`).
 - Each unit's lifecycle state (`_lmUnitState`) has one writer, `lmMbPlayers.unitTo` (see
   "Lifecycle" below); do not write it anywhere else.
 - The physical-cell key (`lmCellIdentity`, `cell._lmCanonId`; owner mb-ghosts.js) is written only by

@@ -33,7 +33,9 @@
  * stalled = open with no fresh view for LM_TILE_STALE_MS (not the frame's 400 ms / 1 s stall).
  * missing = planned tiles with no spectator at all. */
 window.lmFullMapHealth = function (): LmFullMapHealth {
-    var plan = window.lmSpecMode === 'full' ? lmFullMapTilePlan() : null, now = Date.now();
+    /* mono: the clock of the tiles' stamps and group (performance.now(), #125 NET-10); now: the
+     * frame's (lmSrcContributes) */
+    var plan = window.lmSpecMode === 'full' ? lmFullMapTilePlan() : null, now = Date.now(), mono = performance.now();
     var contrib = typeof lmSrcContributes === 'function' ? lmSrcContributes : null;
     /** @type {LmFullMapHealth} */
     var h: LmFullMapHealth = { planned: plan ? plan.tiles.length : 0, live: 0, moving: 0, calibrating: 0, stalled: 0, connecting: 0, failed: 0, refused: 0, captcha: 0,
@@ -52,9 +54,9 @@ window.lmFullMapHealth = function (): LmFullMapHealth {
     for (var i = 0; i < list.length; i++) {
         var s = list[i];
         if (!s || s.player || s.tile == null || typeof s._lmTileStateNow !== 'function') continue;
-        var st = s._lmTileStateNow(now), w = s._lmWorldStamp();
+        var st = s._lmTileStateNow(mono), w = s._lmWorldAt || 0;
         var connected = s.isSocketOpen(), calibrated = !!s._lmFeedOk();
-        var covers = typeof s._lmCoverageOk === 'function' && s._lmCoverageOk(now);
+        var covers = typeof s._lmCoverageOk === 'function' && s._lmCoverageOk(mono);
         var contributes = contrib ? !!contrib(s, now) : null;
         h[st]++;
         if (connected) h.connected++;
@@ -63,7 +65,7 @@ window.lmFullMapHealth = function (): LmFullMapHealth {
         if (contributes) /** @type {number} contributes: lmSrcContributes is there, so 0 or more */ ((h.contributing) as number)++;
         if (seen && s.tile >= 0 && s.tile < h.planned) seen[s.tile] = true;
         h.perTile.push({ tile: s.tile, number: s.number, state: st, reason: s._lmTileReason || '', connected: connected, calibrated: calibrated,
-            covers: covers, contributes: contributes, camAge: s._lmCamAt > 0 ? now - s._lmCamAt : -1, worldAge: w > 0 ? now - w : -1,
+            covers: covers, contributes: contributes, camAge: s._lmCamAt > 0 ? mono - s._lmCamAt : -1, worldAge: w > 0 ? mono - w : -1,
             /* GQ-R02: its last world update's wait in the tile queue (receive to applied, ms) */
             worldWait: w > 0 && s._lmWorldApplyAt >= w ? Math.round(s._lmWorldApplyAt - w) : -1,
             ghostSkewMs: s._lmGhostSkew && s._lmGhostSkew.samples > 0 ? Math.round(s._lmGhostSkew.skewEma) : null,
@@ -77,8 +79,8 @@ window.lmFullMapHealth = function (): LmFullMapHealth {
      * an old grid (_lmTileGroupScope, no scan) */
     Spect._lmTileGroupScope();
     var g = Spect._lmTileGroup;
-    h.group = { age: g.at > 0 ? now - g.at : -1, eligible: g.eligible, silent: g.silent, stalled: g.stalled, mainSilent: g.mainSilent, gap: g.gap,
-        correlated: g.correlated, delayMs: g.since > 0 ? now - g.since : 0, holdMs: g.holdAt > 0 ? Math.max(0, Spect.LM_TILE_GROUP_HOLD_MS - (now - g.holdAt)) : 0 };
+    h.group = { age: g.at > 0 ? mono - g.at : -1, eligible: g.eligible, silent: g.silent, stalled: g.stalled, mainSilent: g.mainSilent, gap: g.gap,
+        correlated: g.correlated, delayMs: g.since > 0 ? mono - g.since : 0, holdMs: g.holdAt > 0 ? Math.max(0, Spect.LM_TILE_GROUP_HOLD_MS - (mono - g.holdAt)) : 0 };
     return h;
 };
 /** @returns {number} */

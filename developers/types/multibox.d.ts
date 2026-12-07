@@ -102,7 +102,7 @@ interface Spect {
     connectionOpened: boolean;
     integrity: boolean | null;
     clientKey: number | null;
-    /* Date.now() of the socket's open (0: not open) */
+    /* performance.now() of the socket's open (0: not open; #125 NET-10) */
     _openedAt?: number;
     /* a life began once (a dead unit, not one still connecting) */
     _lmSpawnedOnce?: boolean;
@@ -122,7 +122,7 @@ interface Spect {
     /* lmMbPlayerEvent: the value its last event of each kind reported */
     _lmEvSeen?: { [type: string]: unknown };
     /* lifecycle flags (core/multibox/README.md "Lifecycle"; spect.js writes them): the generation of a
-     * world reset waiting for its decision (0: none) and its Date.now(); dead and idle; the generation
+     * world reset waiting for its decision (0: none) and its performance.now(); dead and idle; the generation
      * a respawn was asked for (-1: before its socket, 0: none); the generations of its first spawn, its
      * automatic respawn and its login popup (-1: none); the automatic respawn timer */
     _lmResetGen?: number;
@@ -133,9 +133,9 @@ interface Spect {
     _lmAutoRespGen?: ConnectionGeneration;
     _lmPendGen?: number;
     _lmAutoRespTimer?: number | null;
-    /* Date.now() when the socket delivered its last accepted world update (its observation time; a
-     * Full Map tile's may then wait in the tile queue: _lmWorldApplyAt is when it was applied); 0:
-     * none on this socket */
+    /* performance.now() when the socket delivered its last accepted world update (its observation
+     * time; a Full Map tile's may then wait in the tile queue: _lmWorldApplyAt is when it was
+     * applied); 0: none on this socket. #125 NET-10: on the Date.now() clock through _lmWorldStamp() */
     _lmWorldAt: number;
     /* its own cells (getOwnPlayerCells gives the same list) */
     _lmOwn?: LmCell[];

@@ -397,14 +397,15 @@
                 }
                 var name = 'Viewport# ' + sp.number;
                 var tiled = sp.staticX != null && sp.staticY != null;
-                var arrived = !tiled || (typeof sp._lmTileArrived === 'function' && sp._lmTileArrived(null, now));
+                /* the tile's tests on their own clock (performance.now(), #125 NET-10) */
+                var arrived = !tiled || (typeof sp._lmTileArrived === 'function' && sp._lmTileArrived(null));
                 /* orientation not verified yet (or in conflict): its box is placed with the guess,
                  * so it may be the mirror of where its camera really is, and its cells are not drawn */
                 var unv = typeof sp._lmFeedOk === 'function' && !sp._lmFeedOk() ? ' unverified' : '';
                 /* socket closed, camera or world not fresh (spect.js _lmFresh): the box is where the
                  * view was, drawn as "stale" (an old camera was drawn as a settled view) */
-                var stale = typeof sp._lmFresh === 'function' && !sp._lmFresh(now);
-                var covered = typeof sp._lmCoverageOk === 'function' ? sp._lmCoverageOk(now) : !unv;
+                var stale = typeof sp._lmFresh === 'function' && !sp._lmFresh();
+                var covered = typeof sp._lmCoverageOk === 'function' ? sp._lmCoverageOk() : !unv;
                 var r = typeof sp._lmServerViewDisplay === 'function' ? sp._lmServerViewDisplay(rs, true) : null;
                 if (r && arrived && covered && !stale && !unv) {
                     var gb = grid[gn] || (grid[gn] = { name: '', r: [0, 0, 0, 0], d: [0, 0, 0, 0] });

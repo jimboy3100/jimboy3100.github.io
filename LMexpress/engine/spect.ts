@@ -212,8 +212,10 @@ class Spect {
      * world update was applied (_lmWorldApplyAt). The stamps that say how recent the server's view
      * is (_lmWorldAt, _lmCamAt, _lmGhostTime: coverage, lmSrcContributes, the source ranks of
      * _lmMbSrcQ, the stale sweep, _lmRxStamp's silence and group rules, the ghost list pairing) are
-     * the receive time (_lmMsgRx while a queued message is handled; Date.now() in the socket event
-     * otherwise); the animation and calibration clock (this.time) is the handling time: a cell
+     * the receive time (_lmMsgRx while a queued message is handled; performance.now() in the socket
+     * event otherwise; #125 NET-10: on the monotonic clock, so a wall-clock jump cannot keep a tile
+     * fresh; _lmWorldStamp gives the world stamp on the wall clock of the main connection's stamps
+     * to the frame's readers); the animation and calibration clock (this.time) is the handling time: a cell
      * moves on screen from when its update is applied. false: handle it now (the queue is off
      * and empty: Spect.LM_TILE_Q_MS 0, or no MessageChannel). */
     _lmTQPut(message: MessageEvent): boolean {
@@ -283,8 +285,9 @@ class Spect {
                  * delta, _lmQuarantineTileDelta, or the shed rule): its close is on the way */
                 if (sp.socket === sock && sp.connectionGeneration === gen && !(sp.socket && sp._lmTQShut === sp.socket)) {
                     if (P) P.tileQWait(w, at);
-                    /* its receive time on the Date.now() clock of the stamps (GQ-R02) */
-                    sp._lmMsgRx = Date.now() - w;
+                    /* its receive time (GQ-R02): when it was queued, on the performance.now() clock
+                     * of the stamps (#125 NET-10) */
+                    sp._lmMsgRx = at;
                     sp.onmessage(m);
                     sp._lmMsgRx = 0;
                 } else Q.dropped++;
@@ -541,7 +544,7 @@ class Spect {
      * food-only verification can happen). out: an array to fill instead of a new one. */
     _lmTileRaw(now?: number, out?: number[]): number[] | null {
         if (!this.mapOffsetFixed || this.staticX == null || this.staticY == null || !legendmod || !legendmod.mapOffsetFixed) return null;
-        if (!this._lmFeedOk() && !((now || Date.now()) - (this._lmOffsetFixedAt || 0) >= LM_TILE_UNVERIFIED_MS)) return null;
+        if (!this._lmFeedOk() && !((now || performance.now()) - (this._lmOffsetFixedAt || 0) >= LM_TILE_UNVERIFIED_MS)) return null;
         /* canonical world -> this connection's raw (scale, mirror and offset; Rotate Map is
          * display only, so it does not move the tile) */
         var x = Math.round(this.worldToRawX(this.staticX)), y = Math.round(this.worldToRawY(this.staticY));
@@ -572,10 +575,10 @@ class Spect {
      * the age alone made every settled tile stalled after a second. */
     _lmCamFresh(now?: number): boolean {
         if (!(this._lmCamAt > 0)) return false;
-        now = now || Date.now();
+        now = now || performance.now();
         if (now - this._lmCamAt <= LM_CAM_FRESH_MS) return true;
         if (this.tile == null || !(this._lmCamAt > (this._lmTileChangedAt || 0) || this._lmTileSentOn === true) || !this.isSocketOpen()) return false;
-        var w = this._lmWorldStamp();
+        var w = this._lmWorldAt || 0;
         return w > 0 && now - w <= LM_TILE_STALE_MS &&
             Math.abs(this.viewX - this._lmTileSentX) <= LM_TILE_SETTLED && Math.abs(this.viewY - this._lmTileSentY) <= LM_TILE_SETTLED;
     }
@@ -583,9 +586,20 @@ class Spect {
     /** @returns {number} */
     /* time of the last whole world update (_lmWorldAt, set by updateCells once it is parsed to
      * its end; 0 before the first one of this socket): when the socket delivered it, not when the
-     * tile queue let it be applied (GQ-R02, see _lmTQPut) */
+     * tile queue let it be applied (GQ-R02, see _lmTQPut). #125 NET-10: _lmWorldAt is on the
+     * performance.now() clock; this is it on the Date.now() clock of the frame's readers and the
+     * main connection's stamps (_lmLastWorldUpdate, ghostCellsTime): its age against Date.now() is
+     * its monotonic age, also after a wall-clock jump. The tile's own rules read _lmWorldAt. */
     _lmWorldStamp(): number {
-        return this._lmWorldAt || 0;
+        var w = this._lmWorldAt || 0;
+        return w > 0 ? w + Spect._lmWallOff() : 0;
+    }
+
+    /** @returns {number} */
+    /* #125 NET-10: Date.now() - performance.now(), to put a Full Map stamp (performance.now) on the
+     * wall clock of the main connection's stamps where the two are compared */
+    static _lmWallOff(): number {
+        return Date.now() - performance.now();
     }
 
     /** @param {number} [now] @returns {boolean} */
@@ -593,8 +607,8 @@ class Spect {
     _lmFresh(now?: number): boolean {
         /* #116 A2: a tile quarantined after a lost delta is no evidence of what is there */
         if (this._lmTileQuarantined()) return false;
-        now = now || Date.now();
-        var w = this._lmWorldStamp();
+        now = now || performance.now();
+        var w = this._lmWorldAt || 0;
         return this.isSocketOpen() && this._lmCamFresh(now) && w > 0 && now - w <= LM_TILE_STALE_MS;
     }
 
@@ -613,7 +627,7 @@ class Spect {
     _lmTileStateNow(now?: number): Exclude<LmTileState, 'none'> {
         var st = this._lmTileState;
         if (st === 'failed' || st === 'refused' || st === 'captcha') return st;
-        now = now || Date.now();
+        now = now || performance.now();
         if (!this.isSocketOpen()) st = 'connecting';
         else if (!this._lmFresh(now)) st = this._openedAt && now - this._openedAt > LM_TILE_STALE_MS ? 'stalled' : 'connecting';
         else if (!this._lmFeedOk()) st = 'calibrating';
@@ -737,7 +751,8 @@ class Spect {
             if (!s._lmFresh(now)) stalled++;
             if (s._lmSilent(now)) silent++;
         }
-        var mw = LM ? LM._lmLastWorldUpdate : 0, mainSilent = /** @type {number} undefined > 0 is false, as 0 > 0 */ ((mw) as number) > 0 && now - /** @type {number} (above 0) */ ((mw) as number) > LM_TILE_STALE_MS;
+        /* the main connection's stamp is a Date.now() one (now: performance.now(), #125 NET-10) */
+        var mw = LM ? LM._lmLastWorldUpdate : 0, mainSilent = /** @type {number} undefined > 0 is false, as 0 > 0 */ ((mw) as number) > 0 && Date.now() - /** @type {number} (above 0) */ ((mw) as number) > LM_TILE_STALE_MS;
         var correlated = silent >= 2 && 2 * silent >= eligible && (silent >= 3 || mainSilent || gap);
         if (correlated && !g.since) g.since = now;
         else if (g.since && silent <= 1) { g.since = 0; g.holdAt = 0; }
@@ -790,7 +805,8 @@ class Spect {
 
     /** @param {number} [now] */
     _lmTileTick(now?: number) {
-        now = now || Date.now();
+        /* #125 NET-10: the Full Map stamps' clock (performance.now) */
+        now = now || performance.now();
         /* the grid's health for this round (computed by the first tile of the round) */
         Spect._lmTileGroupNow(now);
         /* A1: a tile whose socket stays open but is no longer served (stalled, as _lmTileStateNow
@@ -872,7 +888,7 @@ class Spect {
                 this.viewY = cam.y;
                 if (cam.scale > 0.01 && cam.scale <= 4) this.scale = cam.scale;
                 else if (!(this.scale > 0.01 && this.scale <= 4)) this.scale = LM_SPECT_FREE_SCALE;
-                this._lmCamAt = this._lmMsgRx || Date.now();
+                this._lmCamAt = this._lmMsgRx || performance.now();
                 break;
             }
             case 18:
@@ -1161,11 +1177,12 @@ class Spect {
             /* the record's last byte (not known), with its rank and ghost, as the main connection */
             if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.ghostByte(this, g.tail, i, ghosts[i]);
         }
-        this._lmGhostTime = this._lmMsgRx || Date.now();
-        /* Track per-socket ghost packet arrival skew & jitter via EMA (alpha = 0.35) against main ghost time. */
+        this._lmGhostTime = this._lmMsgRx || performance.now();
+        /* Track per-socket ghost packet arrival skew & jitter via EMA (alpha = 0.35) against main ghost time
+         * (a Date.now() stamp: this one on that clock, #125 NET-10). */
         var _gMainAt = typeof legendmod !== 'undefined' && legendmod ? (legendmod.ghostCellsTime || 0) : 0;
         if (_gMainAt > 0) {
-            var _gRawOff = this._lmGhostTime - _gMainAt;
+            var _gRawOff = this._lmGhostTime + Spect._lmWallOff() - _gMainAt;
             if (Math.abs(_gRawOff) <= LM_GHOST_MAX_DT * 2) {
                 var _sk = this._lmGhostSkew || (this._lmGhostSkew = { skewEma: _gRawOff, jitterEma: 0, samples: 0, ready: false, lastMainAt: 0, lastRxAt: 0 });
                 if (_sk.lastMainAt !== _gMainAt) {
@@ -2137,7 +2154,7 @@ class Spect {
         }
         /* a whole world update arrived (Full Map coverage reads it): when the socket delivered it
          * (a tile's waited in the tile queue: its age counts) and when it was applied (GQ-R02) */
-        this._lmWorldApplyAt = Date.now();
+        this._lmWorldApplyAt = performance.now();
         this._lmWorldAt = this._lmMsgRx || this._lmWorldApplyAt;
         this._lmBadRun = 0;
         /* AUTH-3: a spectator's written state follows it (fresh, calibrated, arrived) */
@@ -2217,7 +2234,7 @@ class Spect {
         if (!sock) return false;
         if (this._lmTQShut === sock) return true;
         this._lmTQShut = sock;
-        if (typeof lmFmFault === 'function') lmFmFault('delta-gap', this.number, this.connectionGeneration, 0, this._lmBadRun || 0, this._lmBadUpdates || 0, this._lmWorldAt || 0, this._lmWorldApplyAt || 0);
+        if (typeof lmFmFault === 'function') lmFmFault('delta-gap', this.number, this.connectionGeneration, 0, this._lmBadRun || 0, this._lmBadUpdates || 0, this._lmWorldStamp(), this._lmWorldApplyAt ? this._lmWorldApplyAt + Spect._lmWallOff() : 0);
         this._openedAt = 0;
         this._lmWorldAt = 0;
         console.warn('[SPECT] Full Map tile ' + this.tile + ': world delta lost (' + reason + '), its socket renewed (generation ' + this.connectionGeneration + ')');
