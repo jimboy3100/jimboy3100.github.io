@@ -593,7 +593,7 @@
             if (!this._lmPixiVideoCan()) return -1;
             var P = this._lmPixi, lm = window.legendmod;
             if (!P || !lm || lm.gameMode === ':teams') return -1;
-            if (defaultmapsettings.jellyPhisycs && !forJelly) return -1;
+            if ((defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') && !forJelly) return -1;
 
             checkVideos(url, cell.targetNick,
                 typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined);

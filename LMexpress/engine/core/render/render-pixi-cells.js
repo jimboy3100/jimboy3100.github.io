@@ -341,7 +341,7 @@
         _lmPixiOrdOk() {
             var P = this._lmPixi, ms = defaultmapsettings;
             /* (a replay colour filter only while its filter can be made: _lmPixiReplay) */
-            return !!(P && P.fxOk && P.cells && this._lmPixiTextReady() && !(ms.jellyPhisycs && !P.jelly) &&
+            return !!(P && P.fxOk && P.cells && this._lmPixiTextReady() && !((ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') && !P.jelly) &&
                 (!this._lmPixiReplayMatrix() || this._lmPixiReplayFilters()));
         },
         /* the frame's run state; the shadow of Cell.draw (the values it sets, in canvas pixels) */
@@ -356,7 +356,7 @@
             P.vshSpN = 0;
             var ds = defaultSettings, ms = defaultmapsettings;
             /* jelly: the runs are ranges of the jelly index lists (_lmJellyPack, cell._lmJellyI) */
-            O.jelly = !!ms.jellyPhisycs;
+            O.jelly = !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid');
             O.px = (this.scale || 1) * (P.canvas.width / (this.canvasWidth || P.canvas.width));
             O.sh = !!ms.showCellShadows && this._lmShadowSeen();
             /* cell contours: the shadows of rings (_lmPixiOrdAdd) */
@@ -984,7 +984,7 @@
             }
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
             var minWx = c.x - hw, maxWx = c.x + hw, minWy = c.y - hh, maxWy = c.y + hh;
-            if (!full && ms && ms.jellyPhisycs && !c.removed && !c._webglRendered &&
+            if (!full && ms && (ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') && !c.removed && !c._webglRendered &&
                 c.points && c.points.length >= 3 && c._jellyFrameId === this._jellyFrameId) {
                 var jp = c._lmJp, pts = c.points, contourPad = ms.cellContours ? 100 : 0;
                 if (jp && c._lmJa === pts && c._lmJn === pts.length && jp.length >= pts.length * 3) {
@@ -1351,7 +1351,7 @@
             if (P.fx)
                 this._lmPixiFxClose();
             /* jelly bodies (P4): the jelly pack (_lmJellyPack), its meshes here */
-            if (defaultmapsettings.jellyPhisycs) {
+            if (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') {
                 if (!P.jelly)
                     return false;
                 /* ordered mode (P7): the jelly bodies go with the labels in the cell order too */
@@ -1704,7 +1704,7 @@
             var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
             if (!ms || !ds)
                 return false;
-            if (ms.jellyPhisycs) {
+            if (ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') {
                 if (!cell.points || cell.points.length < 3 || cell._jellyFrameId !== this._jellyFrameId)
                     return false;
             }
@@ -1786,7 +1786,7 @@
                 return null;
             }
             var hasJellyOp = !!(tx && tx.ops.length > 0 && tx.ops[0].kind === 'jelly');
-            if (ms.jellyPhisycs && !allowJelly && !hasJellyOp)
+            if ((ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') && !allowJelly && !hasJellyOp)
                 return null;
             var budget = this._lmPixiFrameEffectBudget();
             if (!budget)
@@ -3509,7 +3509,7 @@
             var recorded = false;
             try {
                 if (cell.removed || cell.isVirus ||
-                    defaultmapsettings.jellyPhisycs ||
+                    (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') ||
                     typeof Path2D !== 'function' || !img ||
                     img._failed ||
                     ![x, y, r, sx, sy].every(Number.isFinite) ||
@@ -3749,7 +3749,7 @@
                 var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
                 if (!ms)
                     return false;
-                if (!dynamic && ms.jellyPhisycs)
+                if (!dynamic && (ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid'))
                     return false;
                 if (stroke && !dynamic && ms.virusSpikes)
                     return false;
@@ -3825,8 +3825,8 @@
                 if (!ms || !ds || !cell.isVirus || cell.removed || !ms.virusSpikes ||
                     typeof Path2D !== 'function' || !(path instanceof Path2D) || path !== cell._virusCachedPath)
                     return false;
-                var staticFallback = !!ms.jellyPhisycs && !(cell.points && cell.points.length >= 3 && cell._jellyFrameId === this._jellyFrameId);
-                if (ms.jellyPhisycs && !staticFallback)
+                var staticFallback = !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') && !(cell.points && cell.points.length >= 3 && cell._jellyFrameId === this._jellyFrameId);
+                if ((ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') && !staticFallback)
                     return false;
                 var params = cell._virusCachedPathParams;
                 var pts = cell._virusCachedPathPoints;
@@ -3911,7 +3911,7 @@
             var recorded = false;
             try {
                 var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
-                if (!ms || !cell.isVirus || cell.removed || !ms.jellyPhisycs ||
+                if (!ms || !cell.isVirus || cell.removed || !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') ||
                     !cap || typeof Path2D !== 'function' || !(cap.path instanceof Path2D))
                     return false;
                 if (cell.points && cell.points.length >= 3 && cell._jellyFrameId === this._jellyFrameId)

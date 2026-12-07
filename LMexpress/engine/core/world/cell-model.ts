@@ -991,7 +991,7 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                             }
                         }
                         /* the GL body's radius: a jelly perimeter does not pulse */
-                        var _glBodyR = defaultmapsettings.jellyPhisycs ? this.size : y;
+                        var _glBodyR = (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') ? this.size : y;
                         var _mbRingFg = _onFg ? lmMultiboxRing(this, _glBodyR, drawRender.scale) : null;
                         if (_mbRingFg) {
                             var _fgR = drawRender._lmFgFor(style);
@@ -1178,8 +1178,7 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                          */
                         var _useDynamicJellyPath =
                             !!(
-                                defaultmapsettings
-                                    .jellyPhisycs &&
+                                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') &&
                                 !this.removed &&
                                 this.points &&
                                 this.points.length >=
@@ -1227,8 +1226,7 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                             }
                         }
                         else if (
-                            defaultmapsettings
-                                .jellyPhisycs &&
+                            (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') &&
                             this.isVirus
                         ) {
                             /*

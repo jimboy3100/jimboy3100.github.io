@@ -2394,6 +2394,8 @@ interface DrawRender {
     _elLayersReset: boolean;
     _frameSeconds: number;
     _jellyCellsScratch: LmCell[];
+    /* the cell physics of the last frame (render-frame.js _lmFrameJelly: Liquid's start and end) */
+    _lmPhysWas?: 'classic' | 'jelly' | 'liquid' | undefined;
     _jellyFrameId: number;
     _lmBgDirty: boolean;
     _lmCamUnit: number;

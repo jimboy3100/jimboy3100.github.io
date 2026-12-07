@@ -1093,7 +1093,61 @@
                 );
             _jellyCells.length =
                 0;
+            /*
+             * Cell physics (#126): Classic, Jelly or Liquid. Liquid and Jelly share the packed
+             * perimeter but never run together: entering or leaving Liquid gives every cell its
+             * own round start (LM.clearLiquid), so neither sees the other's shape.
+             */
+            var _lmPhys: 'classic' | 'jelly' | 'liquid' =
+                defaultmapsettings.cellPhysicsMode === 'liquid'
+                    ? 'liquid'
+                    : defaultmapsettings.jellyPhisycs ? 'jelly' : 'classic';
+            if (this._lmPhysWas !== _lmPhys) {
+                if (this._lmPhysWas === 'liquid' || _lmPhys === 'liquid') LM.clearLiquid(LM.cells);
+                this._lmPhysWas = _lmPhys;
+            }
             if (
+                _lmPhys === 'liquid'
+            ) {
+                /* timed as one part (bench part "liquid physics" and the client profiler's
+                 * physics time); Liquid queries no collision index */
+                var _tLiq =
+                    performance.now();
+                var _lmScLiq = window._lmScope ? window._lmScope.b('liquid physics') : -1;
+                LM.clearJellyIndex();
+                try {
+                    LM.prepareLiquidCells(
+                        LM.cells,
+                        _jellyCells,
+                        this._lmRafTs > 0
+                            ? this._lmRafTs
+                            : performance.now(),
+                        this._lmDeformCullPad()
+                    );
+                }
+                catch (
+                    liquidError
+                ) {
+                    /* a cell left without this frame's perimeter sends the frame to Canvas2D */
+                    console.error(
+                        "[LIQUID PHYSICS] frame failed:",
+                        liquidError
+                    );
+                }
+                if (
+                    window
+                        .clientProfiler
+                ) {
+                    window
+                        .clientProfiler
+                        .recordPhysics(
+                            performance.now() -
+                            _tLiq
+                        );
+                }
+                if (_lmScLiq >= 0 && window._lmScope) window._lmScope.e(_lmScLiq);
+            }
+            else if (
                 defaultmapsettings
                     .jellyPhisycs
             ) {

@@ -233,7 +233,7 @@
         _lmMbRingPut(cell, data, o, scale) {
             /* around the body as the cell batch draws it: eat pulse on the circles, not on
              * the jelly perimeters (Jelly physics on) */
-            var radius = !cell._eatPulseTime || defaultmapsettings.jellyPhisycs ? cell.size : cell.size * this._lmEatPulseK(cell, Date.now());
+            var radius = !cell._eatPulseTime || (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') ? cell.size : cell.size * this._lmEatPulseK(cell, Date.now());
             var ring = lmMultiboxRing(cell, radius, scale || this.scale || 1);
             if (!ring) return false;
             /* Expanding Land map deformation moves the body; same point as drawPixiRingsBatch */

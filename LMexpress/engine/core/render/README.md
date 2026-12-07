@@ -30,7 +30,11 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   `_lmFrameShake`, the join entrance `_lmFrameEntrance`, the layer CSS `_lmFrameLayerCss` (and
   `_lmFrameOverlayCss`), `_lmFrameGrid`, the background canvas `_lmFrameBackground`, the sectors and
   border `_lmFrameMapLines`, `_lmFrameUnderCells` (virus ranges, waves, helpers, food, debris, ghosts),
-  `_lmFrameRemoved`, `_lmFrameCompact`, `_lmFrameJelly`, the cell scene `_lmFrameCellScene`, the overlay
+  `_lmFrameRemoved`, `_lmFrameCompact`, `_lmFrameJelly` (the cell physics of `cellPhysicsMode`: Classic,
+  Jelly, or Liquid (#126), whose contours `LM.prepareLiquidCells` in `world/world-state.js` writes into the
+  same packed perimeter, so every reader of a jelly perimeter draws them; entering or leaving Liquid clears
+  the perimeters, `LM.clearLiquid`; the jelly fill adds Liquid's interior offset and shading,
+  `_lmJellyWriteFill`; the canvas backend draws its contour only), the cell scene `_lmFrameCellScene`, the overlay
   canvas before the cell pass `_lmFrameFgPrep`, the Canvas2D cell pass `_lmFrameCells`,
   `_lmFrameOverCells` (overlays, HUD helpers, spawn burst, death particles, rings, pings), `_lmFrameDebug`,
   then after the scene the pie `_lmFramePie`, the top overlay pass `_lmFrameTopOverlay` and, in a frame

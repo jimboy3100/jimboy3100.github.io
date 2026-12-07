@@ -79,7 +79,7 @@
                         typeof va.setVirusStrokeColor !== 'function')) return null;
                     var fill = this._lmPixiRgba(dynamic ? ds.virusColor : a.virusColor || ds.virusColor || '#33ff33');
                     var stroke = this._lmPixiRgba(dynamic ? ds.virusStrokeColor : a.virusStroke || ds.virusStrokeColor || '#2ca52c');
-                    var poly = !!ms.jellyPhisycs || !!ms.virusSpikes;
+                    var poly = !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') || !!ms.virusSpikes;
                     var outer = (maxR + 3 + width * 0.5) * px;
                     if (!fill || !stroke || !(width > 0 && width <= 40) ||
                         !Number.isFinite(outer) || outer > 512 || width * px < 1) return null;
@@ -120,7 +120,7 @@
                             shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, outer, ms.virusGlow ? 1 : 2);
                             if (shadowPixels > 4 * 1024 * 1024) return null;
                             needShadow = true;
-                        } else if (!ms.jellyPhisycs) {
+                        } else if (!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid')) {
                             /* Circular fill retains independent analytic shadow policy even when spikes use polygon stroke shadow. */
                             shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, maxR * px, 1);
                             if (shadowPixels > 4 * 1024 * 1024) return null;
@@ -171,7 +171,7 @@
                         var ph = P.canvas && P.canvas.height || ch;
                         var bodySpec = ms.showCellShadows ? shadow : null;
                         var strokeSpec = ms.virusGlow ? glow : bodySpec;
-                        polyPair = this._lmPixiRemovedVirusShadowPair(bodySpec, strokeSpec, !!ms.jellyPhisycs, !!ms.virusSpikes,
+                        polyPair = this._lmPixiRemovedVirusShadowPair(bodySpec, strokeSpec, !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid'), !!ms.virusSpikes,
                             minR, maxR, width, px, pw / cw, ph / ch, 10, polySlots, polyPixels, polygonPixels + shadowPixels);
                         if (!polyPair) return null;
                         polySlots += polyPair.count;
@@ -180,7 +180,7 @@
                     }
                     if (n >= 64) return null;
                     var v = request(n);
-                    v.index = i; v.virus = true; v.polyFill = !!ms.jellyPhisycs; v.polyStroke = poly;
+                    v.index = i; v.virus = true; v.polyFill = !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid'); v.polyStroke = poly;
                     v.glow = glow;
                     v.polygonFillShadow = polyPair ? polyPair.fill : null;
                     v.polygonStrokeShadow = polyPair ? polyPair.stroke : null;

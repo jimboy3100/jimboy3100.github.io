@@ -2188,7 +2188,7 @@
             var jellyActive = !!(
                 typeof defaultmapsettings !== 'undefined' &&
                 defaultmapsettings &&
-                defaultmapsettings.jellyPhisycs
+                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid')
             );
 
             if (
@@ -2227,7 +2227,7 @@
             var jellyActive = !!(
                 typeof defaultmapsettings !== 'undefined' &&
                 defaultmapsettings &&
-                defaultmapsettings.jellyPhisycs
+                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid')
             );
 
             if (
@@ -2314,7 +2314,7 @@
             if (
                 typeof defaultmapsettings !== 'undefined' &&
                 defaultmapsettings &&
-                defaultmapsettings.jellyPhisycs
+                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid')
             ) {
                 /* Jelly points are absolute world coordinates: move the cell
                  * as a rigid body instead of rewriting cell.x/y. */

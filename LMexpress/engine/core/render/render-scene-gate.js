@@ -578,8 +578,7 @@
              */
             /* Variable-length Delta-style jelly geometry: the PixiJS jelly meshes
              * (render-pixi-cells.js); fixed circle/SDF geometry: its body mesh (_lmPixiCan) */
-            if (defaultmapsettings
-                .jellyPhisycs &&
+            if ((defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') &&
                 !(this._lmPixi && this._lmPixi.jelly)) {
                 return this._lmNoGL(this.GLW.PIXI_TODO);
             }
@@ -590,7 +589,7 @@
              */
             if (defaultmapsettings
                 .cellContours &&
-                defaultmapsettings.jellyPhisycs &&
+                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') &&
                 !this.glJellyDrawRings) {
                 return this._lmNoGL(this.GLW.CONTOURS);
             }
@@ -614,8 +613,7 @@
              * Preserve the historical restriction only for the old fixed-circle
              * geometry until that path is deliberately upgraded separately.
              */
-            if (!defaultmapsettings
-                .jellyPhisycs && !_ord) {
+            if (!(defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') && !_ord) {
                 if (defaultmapsettings
                     .transparentCells &&
                     defaultSettings
@@ -816,7 +814,7 @@
                     this._lmGlFallback = 'cellShadows';
                     return this._lmNoGL(this.GLW.SHADOWS);
                 }
-                if (_ord && _glVirShift && cell.isVirus && defaultmapsettings.jellyPhisycs) {
+                if (_ord && _glVirShift && cell.isVirus && (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid')) {
                     if (!this._lmPixiVirusSlotSafe(cell)) {
                         this._lmGlFallback = 'cellShadows';
                         return this._lmNoGL(this.GLW.SHADOWS);

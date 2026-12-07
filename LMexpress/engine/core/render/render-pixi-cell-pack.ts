@@ -452,6 +452,30 @@
                 start +
                 n +
                 1;
+            /* Liquid physics (#126): the interior lags behind the membrane (the centre vertex,
+             * and with it the skin's centre, moved by half the slot's displacement), the rim is
+             * up to 8 % lighter where the material gathers and the centre with the pressure.
+             * Only a cell holding a Liquid slot (world-state.js liquidContour: mx, my, mp). */
+            var lq = cell._lmLq;
+            if (lq && lq.cell === cell && (lq.mx !== 0 || lq.my !== 0 || lq.mp !== 0)) {
+                var lqR = cell.size > 1 ? cell.size : 1;
+                var lqK = 0.08 / (0.12 * lqR);
+                o = start * stride;
+                d[o] += lq.mx * lqR * 0.5;
+                d[o + 1] += lq.my * lqR * 0.5;
+                var lqC = 1 + 0.12 * (lq.mp < 1 ? lq.mp : 1);
+                d[o + 4] = Math.min(1, r * lqC);
+                d[o + 5] = Math.min(1, g * lqC);
+                d[o + 6] = Math.min(1, b * lqC);
+                for (i = 0; i < n; i++) {
+                    o += stride;
+                    var lqF = 1 + lqK * ((points[i * 3] - cx) * lq.mx + (points[i * 3 + 1] - cy) * lq.my);
+                    if (lqF < 0.92) lqF = 0.92;
+                    d[o + 4] = Math.min(1, r * lqF);
+                    d[o + 5] = Math.min(1, g * lqF);
+                    d[o + 6] = Math.min(1, b * lqF);
+                }
+            }
             return start;
         },
         /*

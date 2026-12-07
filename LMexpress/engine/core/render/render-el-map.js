@@ -1314,7 +1314,7 @@
             var y = Number(worldY);
             var jellyActive = !!(typeof defaultmapsettings !== 'undefined' &&
                 defaultmapsettings &&
-                defaultmapsettings.jellyPhisycs);
+                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid'));
             if (!this.isLegendWorldMapDeformationVisible()) {
                 out.x = Number.isFinite(x) ? x : 0;
                 out.y = Number.isFinite(y) ? y : 0;
@@ -1347,7 +1347,7 @@
                 return;
             var jellyActive = !!(typeof defaultmapsettings !== 'undefined' &&
                 defaultmapsettings &&
-                defaultmapsettings.jellyPhisycs);
+                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid'));
             if (jellyActive ||
                 !this.isLegendWorldMapDeformationVisible()) {
                 return ctx
@@ -1418,7 +1418,7 @@
             }
             if (typeof defaultmapsettings !== 'undefined' &&
                 defaultmapsettings &&
-                defaultmapsettings.jellyPhisycs) {
+                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid')) {
                 /* Jelly points are absolute world coordinates: move the cell
                  * as a rigid body instead of rewriting cell.x/y. */
                 var _jPt = this.getLegendWorldMapRenderPoint(cell.x, cell.y, this._elMapPointA);
