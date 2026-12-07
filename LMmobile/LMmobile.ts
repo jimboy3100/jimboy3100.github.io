@@ -1408,6 +1408,7 @@
         bDbl.addEventListener('touchstart', function (e) {
             e.preventDefault(); e.stopPropagation();
             if (isMenuVisible()) return; /* B6 */
+            if (prefs.tapHaptic) vibrate(12);
             debounced(function () {
                 if (typeof application !== 'undefined' && application.doubleSplit)
                     application.doubleSplit();
@@ -1420,6 +1421,7 @@
         b16.addEventListener('touchstart', function (e) {
             e.preventDefault(); e.stopPropagation();
             if (isMenuVisible()) return; /* B6 */
+            if (prefs.tapHaptic) vibrate(14);
             debounced(function () {
                 if (typeof application !== 'undefined' && application.split16)
                     application.split16();
