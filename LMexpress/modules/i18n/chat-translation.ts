@@ -133,9 +133,102 @@
         });
         observerMut.observe(targetNode, { childList: true, attributes: false, subtree: false });
     }
+    function _lmTrTokenStep(a: number, b: string): number {
+        for (var c = 0; c < b.length - 2; c += 3) {
+            var d: string | number = b.charAt(c + 2);
+            d = 'a' <= d ? d.charCodeAt(0) - 87 : Number(d);
+            d = '+' === b.charAt(c + 1) ? a >>> d : a << d;
+            a = '+' === b.charAt(c) ? (a + d) & 4294967295 : a ^ d;
+        }
+        return a;
+    }
+
+    function _lmTrToken(text: string): string {
+        var b0 = 448196, b1 = 4202325414;
+        var bytes: number[] = [];
+        for (var i = 0; i < text.length; i++) {
+            var h = text.charCodeAt(i);
+            if (h < 128) bytes.push(h);
+            else if (h < 2048) { bytes.push((h >> 6) | 192, (h & 63) | 128); }
+            else if ((h & 64512) === 55296 && i + 1 < text.length && (text.charCodeAt(i + 1) & 64512) === 56320) {
+                h = 65536 + ((h & 1023) << 10) + (text.charCodeAt(++i) & 1023);
+                bytes.push((h >> 18) | 240, ((h >> 12) & 63) | 128, ((h >> 6) & 63) | 128, (h & 63) | 128);
+            } else {
+                bytes.push((h >> 12) | 224, ((h >> 6) & 63) | 128, (h & 63) | 128);
+            }
+        }
+        var a = b0;
+        for (var j = 0; j < bytes.length; j++) a = _lmTrTokenStep(a + bytes[j], '+-a^+6');
+        a = _lmTrTokenStep(a, '+-3^+b+-f') ^ b1;
+        if (a < 0) a = (a & 2147483647) + 2147483648;
+        var c = a % 1e6;
+        return c.toString() + '.' + (c ^ b0);
+    }
+
+    function _lmDecodeHtml(s: string): string {
+        try {
+            var ta = document.createElement('textarea');
+            ta.innerHTML = s;
+            return ta.value;
+        } catch (e) {
+            return s;
+        }
+    }
+
+    function translateOutgoing(targetLang: string, text: string): Promise<string> {
+        var dst = String(targetLang || '').trim().toLowerCase();
+        var body = String(text || '');
+        if (!dst || !body) return Promise.resolve(body);
+        var tryLocal: Promise<string | null> = Promise.resolve(null);
+        if (typeof self !== 'undefined' && self.Translator) {
+            var srcGuess = String(window.userLanguage || 'en').split('-')[0].toLowerCase() || 'en';
+            var detectSrc: Promise<string> = self.LanguageDetector
+                ? (self.LanguageDetector as ChatDetectionFactory).create().then(function (det) {
+                    return det.detect(body);
+                }).then(function (res) {
+                    var best = res && res[0];
+                    return best && best.confidence >= 0.5 && best.detectedLanguage !== 'und' ? String(best.detectedLanguage).split('-')[0].toLowerCase() : srcGuess;
+                }).catch(function () { return srcGuess; })
+                : Promise.resolve(srcGuess);
+            tryLocal = detectSrc.then(function (src) {
+                if (src === dst) return body;
+                return _lmTrGet(src, dst).then(function (tr) { return tr ? tr.translate(body) : null; });
+            }).catch(function () { return null; });
+        }
+        return tryLocal.then(function (localOut) {
+            if (localOut && localOut !== body) return localOut;
+            return new Promise<string>(function (resolve) {
+                try {
+                    var xhr = new XMLHttpRequest();
+                    var tk = _lmTrToken(body);
+                    xhr.open('POST', 'https://translate.googleapis.com/translate_a/t?anno=3&client=te&format=html&v=1.0&key&logld=vTE_20230801&sl=auto&tl=' + encodeURIComponent(dst) + '&tc=1&sr=1&tk=' + encodeURIComponent(tk) + '&mode=1', true);
+                    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+                    xhr.onload = function () {
+                        try {
+                            if (xhr.status === 200) {
+                                var parsed = JSON.parse(xhr.responseText);
+                                var row = Array.isArray(parsed) && Array.isArray(parsed[0]) ? parsed[0][0] : (Array.isArray(parsed) ? parsed[0] : null);
+                                if (typeof row === 'string' && row && row.indexOf('>') === -1) {
+                                    resolve(_lmDecodeHtml(row));
+                                    return;
+                                }
+                            }
+                        } catch (eParse) { }
+                        resolve(body);
+                    };
+                    xhr.onerror = function () { resolve(body); };
+                    xhr.send('&q=' + encodeURIComponent(body));
+                } catch (eXhr) {
+                    resolve(body);
+                }
+            });
+        });
+    }
+
     LM.i18n.findUserLang     = findUserLang;
     LM.i18n.startTranslating = startTranslating;
     LM.i18n.translateMessage = doMainTranslation;
+    LM.i18n.translateOutgoing = translateOutgoing;
     if (typeof window.findUserLang !== 'function')      window.findUserLang      = findUserLang;
     if (typeof window.startTranslating !== 'function')  window.startTranslating  = startTranslating;
     if (typeof window._lmTrGet !== 'function')          window._lmTrGet          = _lmTrGet;

@@ -729,6 +729,11 @@
             /* (performance.now is missing in very old browsers) */
             var clock = typeof performance !== 'undefined' &&  ((performance) as { now?: () => number }).now ? performance : Date;
             var t0 = clock.now();
+            var _lmMuCfg = +defaultmapsettings.massUpdateInterval || 0;
+            if (_lmMuCfg > 0 && entry && entry.style === style && t0 < entry.due && (entry.tex || (entry.slot && !entry.slot.freed))) {
+                if (entry.tex) this._lmTextAdopt(entry);
+                return entry;
+            }
             var due = lmMassTexDue(entry, text, style, t0, this._lmMassSpent || 0, 2, this._lmMassForced || 0, 6, this._lmMassBusy);
             if (!due) {
                 if (!entry || entry.txt !== text || entry.style !== style) this._lmMassDeferred = (this._lmMassDeferred || 0) + 1;
@@ -793,7 +798,8 @@
             this._lmMassSpent = 0;
             this._lmMassForced = 0;
             this._lmMassBusy = (this._lmMassDeferred || 0) > 0;
-            this._lmMassLag = lmMassLag(this._lmMassDeferred || 0, this._lmMassDrawn || 0, 16, 100);
+            var _lmMuMin = Math.max(100, +defaultmapsettings.massUpdateInterval || 0);
+            this._lmMassLag = lmMassLag(this._lmMassDeferred || 0, this._lmMassDrawn || 0, 16, _lmMuMin);
             this._lmMassDeferred = 0;
             this._lmMassDrawn = 0;
             this._lmTextPassAt = lmClockMs();

@@ -30,8 +30,9 @@
                 st = lmMbStatus(p, true);
                 mass = st === 'alive' ? Math.round(+p.playerMass || 0) : 0;
                 var col = lmMbSlotColor(slot) || '#fff', tip = 'P' + slot + ': ' + lmT(st === 'alive' ? 'game1.hud.mbAlive' : st === 'dead' ? 'game1.hud.mbDead' : st === 'connecting' ? 'game1.hud.mbConnecting' : 'game1.hud.mbOffline');
+                var sigHtml = _lmMbSignalHtml(_lmMbSignalBars(p, st));
                 h += '<span class="lm-mb-chip lm-mb-' + st + (slot === cur ? ' lm-mb-sel' : slot === pendSlot ? ' lm-mb-pend' : '') + '" data-lm-mb-slot="' + slot + '" role="button" title="' + _lmG1e(tip) + '" aria-label="' + _lmG1e(tip) +
-                    '" style="border-color:' + col + '"><i class="lm-mb-dot"></i><b style="color:' + col + '">P' + slot + '</b>' + (mass ? ' ' + mass : '') +
+                    '" style="border-color:' + col + '"><i class="lm-mb-dot"></i><b style="color:' + col + '">P' + slot + '</b>' + (mass ? ' ' + mass : '') + sigHtml +
                     (p.slotId && p.slotId >= 3 ? '<span class="lm-mb-x" data-lm-mb-rm="' + slot + '" role="button" title="' + _lmG1e(lmT('game1.hud.mbRemove')) + '">×</span>' :
                         i >= 0 && units.length === 1 ? '<span class="lm-mb-x" data-lm-mb-off="1" role="button" title="' + _lmG1e(lmT('game1.hud.mbOff')) + '">×</span>' : '') + '</span>';
             }
@@ -107,6 +108,10 @@
                 '.lm-mb-dead .lm-mb-dot{background:#f44}.lm-mb-connecting .lm-mb-dot{background:#ff0}.lm-mb-offline .lm-mb-dot{background:#888}' +
                 '.lm-mb-dead,.lm-mb-offline{opacity:.6}.lm-mb-connecting{border-style:dashed}' +
                 '.lm-mb-x{margin-left:6px;opacity:.8}.lm-mb-x:hover{opacity:1}.lm-mb-add{border-style:dashed;font-weight:bold}' +
+                '.lm-mb-sig{display:inline-flex;align-items:flex-end;gap:1px;height:9px;margin-left:4px;vertical-align:baseline}' +
+                '.lm-mb-sig i{display:block;width:2px;background:rgba(255,255,255,.22);border-radius:1px}' +
+                '.lm-mb-sig .lm-sig-b1{height:3px}.lm-mb-sig .lm-sig-b2{height:5px}.lm-mb-sig .lm-sig-b3{height:7px}.lm-mb-sig .lm-sig-b4{height:9px}' +
+                '.lm-mb-sig i.on{background:#4f4}.lm-mb-sig.lm-sig-warn i.on{background:#fc3}.lm-mb-sig.lm-sig-bad i.on{background:#f55}' +
                 /* MB3: its own box (_lmMbRosterBox) with a handle to move it (_lmMbRosterDrag) */
                 '#lm-mb-roster{white-space:nowrap}#lm-mb-roster .lm-mb-roster{margin-top:0}.lm-mb-chips{display:inline-block;vertical-align:middle}' +
                 /* GP-13: as wide as its one row, at most the screen: six chips that do not fit wrap
@@ -462,5 +467,23 @@
             if (el) ['left', 'top', 'right', 'bottom', 'margin', 'transform', 'transform-origin'].forEach(function (k) { /** @type {HTMLElement} */ ((el) as HTMLElement).style.removeProperty(k); });
         },
     });
+    function _lmMbSignalBars(p: LmConnection | LmMbUnit, st: string): number {
+        if (st === 'connecting' || st === 'offline') return 0;
+        if (p === legendmod) {
+            var pps = +(p as LmConnection).pps || 0;
+            if (pps > 0) return pps >= 22 ? 4 : pps >= 15 ? 3 : pps >= 8 ? 2 : 1;
+        }
+        var ping = (p as LmMbUnit).ping != null ? +(p as LmMbUnit).ping! : (typeof drawRender !== 'undefined' && drawRender && drawRender.ping != null ? +drawRender.ping : -1);
+        if (ping >= 0) return ping < 90 ? 4 : ping < 160 ? 3 : ping < 260 ? 2 : 1;
+        return st === 'alive' ? 4 : 3;
+    }
+
+    function _lmMbSignalHtml(bars: number): string {
+        if (!bars) return '';
+        var lv = bars <= 1 ? ' lm-sig-bad' : bars === 2 ? ' lm-sig-warn' : '';
+        var out = '<span class="lm-mb-sig' + lv + '" aria-hidden="true">';
+        for (var b = 1; b <= 4; b++) out += '<i class="lm-sig-b' + b + (b <= bars ? ' on' : '') + '"></i>';
+        return out + '</span>';
+    }
     window._lmCore_app_multibox_roster = true;
 })();

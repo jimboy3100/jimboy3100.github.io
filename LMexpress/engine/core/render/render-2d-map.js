@@ -8,6 +8,8 @@
 (function () {
     var LM = window.legendmod;
     var drawRender = window.drawRender;
+    /** @type {LmBgPic | null} */
+    var _lmMapLogoPic = null;
     window._lmMergeDescriptors(drawRender, {
         drawCustomBackgrounds(ctx) {
             /*
@@ -27,147 +29,176 @@
              * changed by it. */
             var dlBg = _lmDl ? lmDlBackground() : null;
             var themeBg = defaultSettings.customBackground;
-            var src = dlBg ? (dlBg.img || dlBg.url) : themeBg;
-            if (!src ||
-                src ===
-                    '') {
+            var src = dlBg ? (dlBg.img || dlBg.url) : (defaultmapsettings.showCustomMapBg !== false ? themeBg : '');
+            var logoUrl = defaultSettings.customMapLogo ? String(defaultSettings.customMapLogo).trim() : '';
+            if ((!src || src === '') && !logoUrl) {
                 return;
             }
-            var cur = legendmod.customMidPic, /** @type {LmBgPic | null | undefined} */ next = null, fadeT = 1, now = 0;
-            /* Compare the configured string (_src), not img.src: the browser normalizes
-             * src (encoding, case, trailing slash), which created a new Image every frame. */
-            if (!cur ||
-                (cur !== src && cur._src !== src)) {
-                if (!dlBg && !legendmod._lmMidDl) {
-                    /* the Theme's background changed: replaced at once, as always */
-                    cur = legendmod.customMidPic =
-                        new Image();
-                    /* no scene: src is the Theme's background */
-                    cur._src = themeBg;
-                    cur.src = themeBg;
-                    legendmod._lmMidPicNext = legendmod._lmMidPicTheme = null;
-                }
-                else {
-                    /* to or from a Dying Light scene: the shown one stays until the next one has
-                     * loaded, then they cross-fade (only these two kept); a next one that fails is
-                     * skipped and the shown one stays */
-                    next = legendmod._lmMidPicNext;
-                    if (!next || (next !== src && next._src !== src)) {
-                        /* a scene again during the fade back: the Theme image stays kept */
-                        if (dlBg && next)
-                            lmBgKeepTheme(legendmod, next);
-                        /* back to the Theme: its image shown before the scene (kept loaded while
-                         * the scene was on) comes back at once; a scene there now is dropped */
-                        var kept = dlBg ? null : legendmod._lmMidPicTheme;
-                        if (!dlBg)
-                            legendmod._lmMidPicTheme = null;
-                        if (kept && kept._src === src && lmBgReady(kept)) {
-                            next = kept;
-                        }
-                        else if (typeof src === 'string') {
-                            next = new Image();
-                            next._src = src;
-                            next.onerror = function () { this._failed = true; };
-                            next.src = src;
-                        }
-                        else {
-                            next = src;
-                        }
-                        legendmod._lmMidPicNext = next;
-                        legendmod._lmMidFadeAt = 0;
-                        legendmod._lmMidAskAt = performance.now();
-                        legendmod._lmMidNextDl = !!dlBg;
-                    }
-                    /* the Theme's image coming back failed, or has not come within
-                     * LM_BG_BACK_WAIT_MS: the plain background, as without Dying Light (no scene
-                     * left over; the image is drawn when it comes) */
-                    /* next: set above (the kept image, a new one or the scene's) */
-                    var nextGone = !legendmod._lmMidNextDl && !lmBgReady(next) &&
-                        ( /** @type {LmBgPic} */(next)._failed || !(performance.now() - legendmod._lmMidAskAt <= LM_BG_BACK_WAIT_MS));
-                    if (lmBgReady(next) || nextGone) {
-                        now = performance.now();
-                        if (!legendmod._lmMidFadeAt)
-                            legendmod._lmMidFadeAt = now;
-                        fadeT = lmBgReady(cur) && !nextGone ? (now - legendmod._lmMidFadeAt) / (legendmod._lmMidNextDl ? LM_BG_FADE_MS : LM_BG_BACK_FADE_MS) : 1;
-                        if (!(fadeT < 1)) {
-                            /* the Theme image the scene replaces is kept for the way back */
-                            if (legendmod._lmMidNextDl && !legendmod._lmMidDl)
-                                legendmod._lmMidPicTheme = lmBgReady(cur) && cur._src ? cur : null;
-                            cur = legendmod.customMidPic = next;
-                            legendmod._lmMidDl = legendmod._lmMidNextDl;
-                            legendmod._lmMidPicNext = next = null;
-                            fadeT = 1;
-                        }
+            if (src && src !== '') {
+                var cur = legendmod.customMidPic, /** @type {LmBgPic | null | undefined} */ next = null, fadeT = 1, now = 0;
+                /* Compare the configured string (_src), not img.src: the browser normalizes
+                 * src (encoding, case, trailing slash), which created a new Image every frame. */
+                if (!cur ||
+                    (cur !== src && cur._src !== src)) {
+                    if (!dlBg && !legendmod._lmMidDl) {
+                        /* the Theme's background changed: replaced at once, as always */
+                        cur = legendmod.customMidPic =
+                            new Image();
+                        /* no scene: src is the Theme's background */
+                        cur._src = themeBg;
+                        cur.src = themeBg;
+                        legendmod._lmMidPicNext = legendmod._lmMidPicTheme = null;
                     }
                     else {
-                        next = null;
+                        /* to or from a Dying Light scene: the shown one stays until the next one has
+                         * loaded, then they cross-fade (only these two kept); a next one that fails is
+                         * skipped and the shown one stays */
+                        next = legendmod._lmMidPicNext;
+                        if (!next || (next !== src && next._src !== src)) {
+                            /* a scene again during the fade back: the Theme image stays kept */
+                            if (dlBg && next)
+                                lmBgKeepTheme(legendmod, next);
+                            /* back to the Theme: its image shown before the scene (kept loaded while
+                             * the scene was on) comes back at once; a scene there now is dropped */
+                            var kept = dlBg ? null : legendmod._lmMidPicTheme;
+                            if (!dlBg)
+                                legendmod._lmMidPicTheme = null;
+                            if (kept && kept._src === src && lmBgReady(kept)) {
+                                next = kept;
+                            }
+                            else if (typeof src === 'string') {
+                                next = new Image();
+                                next._src = src;
+                                next.onerror = function () { this._failed = true; };
+                                next.src = src;
+                            }
+                            else {
+                                next = src;
+                            }
+                            legendmod._lmMidPicNext = next;
+                            legendmod._lmMidFadeAt = 0;
+                            legendmod._lmMidAskAt = performance.now();
+                            legendmod._lmMidNextDl = !!dlBg;
+                        }
+                        /* the Theme's image coming back failed, or has not come within
+                         * LM_BG_BACK_WAIT_MS: the plain background, as without Dying Light (no scene
+                         * left over; the image is drawn when it comes) */
+                        /* next: set above (the kept image, a new one or the scene's) */
+                        var nextGone = !legendmod._lmMidNextDl && !lmBgReady(next) &&
+                            ( /** @type {LmBgPic} */(next)._failed || !(performance.now() - legendmod._lmMidAskAt <= LM_BG_BACK_WAIT_MS));
+                        if (lmBgReady(next) || nextGone) {
+                            now = performance.now();
+                            if (!legendmod._lmMidFadeAt)
+                                legendmod._lmMidFadeAt = now;
+                            fadeT = lmBgReady(cur) && !nextGone ? (now - legendmod._lmMidFadeAt) / (legendmod._lmMidNextDl ? LM_BG_FADE_MS : LM_BG_BACK_FADE_MS) : 1;
+                            if (!(fadeT < 1)) {
+                                /* the Theme image the scene replaces is kept for the way back */
+                                if (legendmod._lmMidNextDl && !legendmod._lmMidDl)
+                                    legendmod._lmMidPicTheme = lmBgReady(cur) && cur._src ? cur : null;
+                                cur = legendmod.customMidPic = next;
+                                legendmod._lmMidDl = legendmod._lmMidNextDl;
+                                legendmod._lmMidPicNext = next = null;
+                                fadeT = 1;
+                            }
+                        }
+                        else {
+                            next = null;
+                        }
                     }
                 }
-            }
-            else if (legendmod._lmMidPicNext) {
-                /* back to the shown one before the next one came: it is let go (the Theme image
-                 * on its way back from a scene stays kept for the next way back) */
-                lmBgKeepTheme(legendmod, legendmod._lmMidPicNext);
-                legendmod._lmMidPicNext = null;
-            }
-            var alpha = lmBgAlpha(defaultSettings.backgroundAlpha);
-            /* a Dying Light scene has its own alpha (kept for its fade after it is turned off) */
-            if (dlBg)
-                legendmod._lmDlAlpha = dlBg.alpha != null ? lmBgAlpha(dlBg.alpha) : alpha;
-            var dlAlpha = legendmod._lmDlAlpha != null ? legendmod._lmDlAlpha : alpha;
-            var curAlpha = legendmod._lmMidDl ? dlAlpha : alpha;
-            var nextAlpha = legendmod._lmMidNextDl ? dlAlpha : alpha;
-            var previousAlpha = ctx.globalAlpha;
-            /* alpha, composite and transform come back even if a draw throws */
-            ctx.save();
-            try {
-                /*
-                 * Normal custom map background (or the Dying Light scene).
-                 */
-                if (next) {
-                    if (lmBgReady(cur))
-                        this._lmDrawMidPic(ctx, cur, curAlpha * (1 - fadeT));
-                    this._lmDrawMidPic(ctx, next, nextAlpha * fadeT);
+                else if (legendmod._lmMidPicNext) {
+                    /* back to the shown one before the next one came: it is let go (the Theme image
+                     * on its way back from a scene stays kept for the next way back) */
+                    lmBgKeepTheme(legendmod, legendmod._lmMidPicNext);
+                    legendmod._lmMidPicNext = null;
                 }
-                else if (lmBgReady(cur)) {
-                    this._lmDrawMidPic(ctx, cur, curAlpha);
-                }
-                /* the light of the hour over a Dying Light scene (its grade colour at gradeA): on
-                 * this background canvas only, under the grid, the cells, the viruses and every
-                 * label; kept for the scene's fade after the turn-off, with the scene's share */
-                if (dlBg) {
-                    legendmod._lmDlGrade = typeof dlBg.grade === 'string' ? dlBg.grade : null;
-                    legendmod._lmDlGradeA = legendmod._lmDlGrade ? lmBgAlpha(dlBg.gradeA) : 0;
-                    /* and its moving fog (the director's small texture at fogA), kept the same way */
-                    /* fogA: given with fog (the director's look) */
-                    var fogTex = dlBg.fog && /** @type {number} */ (dlBg.fogA) > 0 ? dlBg.fog : null;
-                    if (fogTex !== legendmod._lmDlFog)
-                        legendmod._lmDlFogPat = null;
-                    legendmod._lmDlFog = fogTex;
-                    legendmod._lmDlFogA = fogTex ? lmBgAlpha(dlBg.fogA) : 0;
-                    legendmod._lmDlFogStill = !!dlBg.fogStill;
-                }
-                if ((legendmod._lmDlGradeA > 0 && legendmod._lmDlGrade) || legendmod._lmDlFog) {
-                    var gradeW = next ? (legendmod._lmMidDl && lmBgReady(cur) ? 1 - fadeT : 0) + (legendmod._lmMidNextDl ? fadeT : 0) :
-                        (legendmod._lmMidDl && lmBgReady(cur) ? 1 : 0);
-                    if (gradeW > 0 && legendmod._lmDlGradeA > 0 && legendmod._lmDlGrade) {
-                        ctx.globalAlpha = gradeW * legendmod._lmDlGradeA;
-                        ctx.fillStyle = legendmod._lmDlGrade;
-                        ctx.fillRect(legendmod.mapMinX, legendmod.mapMinY, legendmod.mapMaxX - legendmod.mapMinX, legendmod.mapMaxY - legendmod.mapMinY);
+                var alpha = lmBgAlpha(defaultSettings.backgroundAlpha);
+                /* a Dying Light scene has its own alpha (kept for its fade after it is turned off) */
+                if (dlBg)
+                    legendmod._lmDlAlpha = dlBg.alpha != null ? lmBgAlpha(dlBg.alpha) : alpha;
+                var dlAlpha = legendmod._lmDlAlpha != null ? legendmod._lmDlAlpha : alpha;
+                var curAlpha = legendmod._lmMidDl ? dlAlpha : alpha;
+                var nextAlpha = legendmod._lmMidNextDl ? dlAlpha : alpha;
+                var previousAlpha = ctx.globalAlpha;
+                /* alpha, composite and transform come back even if a draw throws */
+                ctx.save();
+                try {
+                    /*
+                     * Normal custom map background (or the Dying Light scene).
+                     */
+                    if (next) {
+                        if (lmBgReady(cur))
+                            this._lmDrawMidPic(ctx, cur, curAlpha * (1 - fadeT));
+                        this._lmDrawMidPic(ctx, next, nextAlpha * fadeT);
                     }
-                    if (legendmod._lmDlFog) {
-                        if (gradeW > 0)
-                            this._lmDrawDlFog(ctx, gradeW * legendmod._lmDlFogA);
-                        /* the scene has faded out after the turn-off: the fog texture is let go */
-                        else if (!dlBg)
-                            legendmod._lmDlFog = legendmod._lmDlFogPat = legendmod._lmDlFogCtx = null;
+                    else if (lmBgReady(cur)) {
+                        this._lmDrawMidPic(ctx, cur, curAlpha);
+                    }
+                    /* the light of the hour over a Dying Light scene (its grade colour at gradeA): on
+                     * this background canvas only, under the grid, the cells, the viruses and every
+                     * label; kept for the scene's fade after the turn-off, with the scene's share */
+                    if (dlBg) {
+                        legendmod._lmDlGrade = typeof dlBg.grade === 'string' ? dlBg.grade : null;
+                        legendmod._lmDlGradeA = legendmod._lmDlGrade ? lmBgAlpha(dlBg.gradeA) : 0;
+                        /* and its moving fog (the director's small texture at fogA), kept the same way */
+                        /* fogA: given with fog (the director's look) */
+                        var fogTex = dlBg.fog && /** @type {number} */ (dlBg.fogA) > 0 ? dlBg.fog : null;
+                        if (fogTex !== legendmod._lmDlFog)
+                            legendmod._lmDlFogPat = null;
+                        legendmod._lmDlFog = fogTex;
+                        legendmod._lmDlFogA = fogTex ? lmBgAlpha(dlBg.fogA) : 0;
+                        legendmod._lmDlFogStill = !!dlBg.fogStill;
+                    }
+                    if ((legendmod._lmDlGradeA > 0 && legendmod._lmDlGrade) || legendmod._lmDlFog) {
+                        var gradeW = next ? (legendmod._lmMidDl && lmBgReady(cur) ? 1 - fadeT : 0) + (legendmod._lmMidNextDl ? fadeT : 0) :
+                            (legendmod._lmMidDl && lmBgReady(cur) ? 1 : 0);
+                        if (gradeW > 0 && legendmod._lmDlGradeA > 0 && legendmod._lmDlGrade) {
+                            ctx.globalAlpha = gradeW * legendmod._lmDlGradeA;
+                            ctx.fillStyle = legendmod._lmDlGrade;
+                            ctx.fillRect(legendmod.mapMinX, legendmod.mapMinY, legendmod.mapMaxX - legendmod.mapMinX, legendmod.mapMaxY - legendmod.mapMinY);
+                        }
+                        if (legendmod._lmDlFog) {
+                            if (gradeW > 0)
+                                this._lmDrawDlFog(ctx, gradeW * legendmod._lmDlFogA);
+                            /* the scene has faded out after the turn-off: the fog texture is let go */
+                            else if (!dlBg)
+                                legendmod._lmDlFog = legendmod._lmDlFogPat = legendmod._lmDlFogCtx = null;
+                        }
                     }
                 }
+                finally {
+                    ctx.restore();
+                    ctx.globalAlpha =
+                        previousAlpha;
+                }
             }
-            finally {
-                ctx.restore();
-                ctx.globalAlpha =
-                    previousAlpha;
+            if (logoUrl) {
+                if (!_lmMapLogoPic || _lmMapLogoPic._src !== logoUrl) {
+                    _lmMapLogoPic = new Image();
+                    _lmMapLogoPic._src = logoUrl;
+                    _lmMapLogoPic._failed = false;
+                    _lmMapLogoPic.onerror = function () { if (_lmMapLogoPic)
+                        _lmMapLogoPic._failed = true; };
+                    _lmMapLogoPic.src = logoUrl;
+                }
+                if (_lmMapLogoPic && !_lmMapLogoPic._failed && _lmMapLogoPic.complete && _lmMapLogoPic.naturalWidth > 0) {
+                    var mw = Math.abs(legendmod.mapMaxX - legendmod.mapMinX) || 14142;
+                    var mh = Math.abs(legendmod.mapMaxY - legendmod.mapMinY) || 14142;
+                    var maxSpan = Math.min(mw, mh) * 0.35;
+                    var iw = _lmMapLogoPic.naturalWidth, ih = _lmMapLogoPic.naturalHeight;
+                    var scale = Math.min(maxSpan / Math.max(1, iw), maxSpan / Math.max(1, ih));
+                    var dw = iw * scale, dh = ih * scale;
+                    var cx = (legendmod.mapMinX + legendmod.mapMaxX) * 0.5;
+                    var cy = (legendmod.mapMinY + legendmod.mapMaxY) * 0.5;
+                    ctx.save();
+                    try {
+                        ctx.globalAlpha = 0.2;
+                        ctx.drawImage(_lmMapLogoPic, cx - dw * 0.5, cy - dh * 0.5, dw, dh);
+                    }
+                    finally {
+                        ctx.restore();
+                    }
+                }
             }
         },
         /* Dying Light's fog over its scene at alpha a: its small texture as a repeating pattern

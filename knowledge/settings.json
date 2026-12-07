@@ -380,6 +380,11 @@
       "owner": "graphics",
       "default": true
     },
+    "menuSounds": {
+      "label": "Menu sounds",
+      "owner": "sounds",
+      "default": false
+    },
     "virusSound": {
       "label": "Virus sound (a virus is shot, you pop or eat one)",
       "owner": "sounds",
@@ -1026,6 +1031,11 @@
       "owner": "hud",
       "default": true
     },
+    "showLbSectors": {
+      "label": "Show leaderboard sectors",
+      "owner": "hud",
+      "default": true
+    },
     "showLbTotal": {
       "label": "Show leaderboard player count",
       "owner": "hud",
@@ -1056,6 +1066,19 @@
       "owner": "stats",
       "default": false
     },
+    "timeHudTemplate": {
+      "label": "Clock format",
+      "owner": "stats",
+      "default": "",
+      "choices": [
+        "",
+        "%H:%i:%s",
+        "%Y-%m-%d %H:%i:%s",
+        "%d.%m.%Y, %H:%i:%s",
+        "%m/%d/%Y %h:%i:%s %A",
+        "%d/%m/%Y %h:%i:%s %A"
+      ]
+    },
     "showDevConsole": {
       "label": "Show developer console",
       "owner": "stats",
@@ -1075,6 +1098,16 @@
       "label": "Skins on teamboard",
       "owner": "hud",
       "default": true
+    },
+    "massUpdateInterval": {
+      "label": "Mass update interval (ms)",
+      "owner": "mass",
+      "default": 0,
+      "range": [
+        0,
+        700,
+        25
+      ]
     },
     "showStats": {
       "label": "Show game stats",

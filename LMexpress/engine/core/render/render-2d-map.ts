@@ -7,6 +7,8 @@
 (function () {
     var LM = window.legendmod;
     var drawRender = window.drawRender;
+    /** @type {LmBgPic | null} */
+    var _lmMapLogoPic: LmBgPic | null = null;
 
     window._lmMergeDescriptors(drawRender, {
         drawCustomBackgrounds(ctx) {
@@ -30,15 +32,14 @@
              * changed by it. */
             var dlBg = _lmDl ? lmDlBackground() : null;
             var themeBg = defaultSettings.customBackground;
-            var src = dlBg ? (dlBg.img || dlBg.url) : themeBg;
+            var src = dlBg ? (dlBg.img || dlBg.url) : (defaultmapsettings.showCustomMapBg !== false ? themeBg : '');
+            var logoUrl = defaultSettings.customMapLogo ? String(defaultSettings.customMapLogo).trim() : '';
 
-            if (
-                !src ||
-                src ===
-                    ''
-            ) {
+            if ((!src || src === '') && !logoUrl) {
                 return;
             }
+
+            if (src && src !== '') {
 
             var cur = legendmod.customMidPic, /** @type {LmBgPic | null | undefined} */ next: LmBgPic | null | undefined = null, fadeT = 1, now = 0;
             /* Compare the configured string (_src), not img.src: the browser normalizes
@@ -177,6 +178,33 @@
                 ctx.restore();
                 ctx.globalAlpha =
                     previousAlpha;
+            }
+            }
+            if (logoUrl) {
+                if (!_lmMapLogoPic || _lmMapLogoPic._src !== logoUrl) {
+                    _lmMapLogoPic = new Image();
+                    _lmMapLogoPic._src = logoUrl;
+                    _lmMapLogoPic._failed = false;
+                    _lmMapLogoPic.onerror = function () { if (_lmMapLogoPic) _lmMapLogoPic._failed = true; };
+                    _lmMapLogoPic.src = logoUrl;
+                }
+                if (_lmMapLogoPic && !_lmMapLogoPic._failed && _lmMapLogoPic.complete && _lmMapLogoPic.naturalWidth > 0) {
+                    var mw = Math.abs(legendmod.mapMaxX - legendmod.mapMinX) || 14142;
+                    var mh = Math.abs(legendmod.mapMaxY - legendmod.mapMinY) || 14142;
+                    var maxSpan = Math.min(mw, mh) * 0.35;
+                    var iw = _lmMapLogoPic.naturalWidth, ih = _lmMapLogoPic.naturalHeight;
+                    var scale = Math.min(maxSpan / Math.max(1, iw), maxSpan / Math.max(1, ih));
+                    var dw = iw * scale, dh = ih * scale;
+                    var cx = (legendmod.mapMinX + legendmod.mapMaxX) * 0.5;
+                    var cy = (legendmod.mapMinY + legendmod.mapMaxY) * 0.5;
+                    ctx.save();
+                    try {
+                        ctx.globalAlpha = 0.2;
+                        ctx.drawImage(_lmMapLogoPic, cx - dw * 0.5, cy - dh * 0.5, dw, dh);
+                    } finally {
+                        ctx.restore();
+                    }
+                }
             }
         },
         /* Dying Light's fog over its scene at alpha a: its small texture as a repeating pattern

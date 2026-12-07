@@ -1431,6 +1431,7 @@
                         }
                         /* No colors / Simplified cell colors (as the Canvas2D path) */
                         bodyHex = lmBodyColorOverride(cell) || bodyHex;
+                        if (typeof lmCellBodyTint === 'function') bodyHex = lmCellBodyTint(cell, bodyHex);
                         strokeHex =
                             bodyHex;
                     }
@@ -2128,6 +2129,7 @@
                     }
                     /* No colors / Simplified cell colors (as the Canvas2D path) */
                     colorHex = lmBodyColorOverride(cell) || colorHex;
+                    if (typeof lmCellBodyTint === 'function') colorHex = lmCellBodyTint(cell, colorHex);
                     strokeHex =
                         colorHex;
                 }

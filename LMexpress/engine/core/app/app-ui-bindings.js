@@ -14,10 +14,14 @@
             var app = this;
             $(document).on("click", ".menu-tabs a", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
+                if (defaultmapsettings.menuSounds && typeof app.playMenuSound === 'function')
+                    app.playMenuSound();
                 app.switchMenuTabs($(this), "menu-panel");
             });
             $(document).on("click", ".submenu-tabs a", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
+                if (defaultmapsettings.menuSounds && typeof app.playMenuSound === 'function')
+                    app.playMenuSound();
                 app.switchMenuTabs($(this), "submenu-panel");
             });
             /* the three quick HUD buttons work as tabs (toggleQuickPanel); blur: no focus ring stays on a closed one */

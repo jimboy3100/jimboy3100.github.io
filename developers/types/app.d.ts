@@ -38,6 +38,7 @@ interface LmApplication {
     readChatMessage(t: DataView): void;
     /* true: sent; false: rate limit, empty or no chat socket; undefined: Expanding Land's 2 s limit */
     sendChatMessage(type: number, message: string): boolean | undefined;
+    _lmSendingTranslated?: boolean;
     prepareCommand(command: string): string;
     sendCommand(command: number): boolean;
     addChatUser(id: LmChatUserId, name: string): void;
@@ -79,6 +80,7 @@ interface LmApplication {
     /* null: no URL */
     setSound(audioUrl: string | null | undefined): HTMLAudioElement | null;
     playSound(audio: HTMLAudioElement | null | undefined): void;
+    playMenuSound?(): void;
     /* mixer channel -> its volume setting */
     _lmSoundVolKeys: Record<LmSoundChannel, string>;
     _lmSoundChannel(audio: HTMLAudioElement): LmSoundChannel;

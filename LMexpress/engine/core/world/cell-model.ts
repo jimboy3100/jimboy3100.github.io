@@ -1145,6 +1145,7 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                             color2 = _lmOvColor;
                             _useFallbackGradient = false;
                         }
+                        if (typeof lmCellBodyTint === 'function') color2 = lmCellBodyTint(this, color2);
 
                         /*
                          * Build the body path for EVERY cell.

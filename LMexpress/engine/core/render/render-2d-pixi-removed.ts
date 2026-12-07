@@ -235,6 +235,7 @@
                 }
                 var ov = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(a) : '';
                 var col = ov || this._lmPaintBodyColor(a);
+                if (typeof lmCellBodyTint === 'function') col = lmCellBodyTint(a, col);
                 var rgba = typeof col === 'string' && this._lmPixiRgba(col);
                 if (!rgba || !(rgba[3] > 0) || (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0)) return null;
                 var wantsSkin = skins && !tiny && !a.isEjected;

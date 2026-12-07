@@ -111,6 +111,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     /* frames drawn (reset() writes false, which counts as 0) */
     this.redrawed = 0;
     this.time = 0;
+    this._lmMassAt = 0;
     /** @type {string | null} */
     this.skin = null;
     this.pi2 = 2 * Math.PI;
@@ -284,6 +285,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
             this.updateTime =
                 Date.now();
             this.time = 0;
+            this._lmMassAt = 0;
             /*
              * ============================================================
              * CINEMATIC TRANSIENT STATE

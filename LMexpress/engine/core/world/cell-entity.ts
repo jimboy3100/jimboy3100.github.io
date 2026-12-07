@@ -117,6 +117,7 @@
         this.redrawed = 0;
 
         this.time = 0;
+        this._lmMassAt = 0;
 
         /** @type {string | null} */
         this.skin = null;
@@ -271,6 +272,7 @@
                 Date.now();
 
             this.time = 0;
+        this._lmMassAt = 0;
 
             /*
              * ============================================================

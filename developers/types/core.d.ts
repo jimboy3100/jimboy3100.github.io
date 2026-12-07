@@ -41,6 +41,7 @@ interface LmCell extends ogarbasicassembly {
     _lmChatW: number | undefined;
     _lmChatH: number | undefined;
     _lmChatDy: number | undefined;
+    _lmMassAt: number;
     _colorSrc: unknown;
     _colorSrcSet: boolean | undefined;
     _colorResolved: string | undefined;
