@@ -72,6 +72,13 @@
                 const net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
                 if (net)
                     net.tick(this, window.multiboxPlayerEnabled === this.number);
+                /* #125 NET-01: the browser still holds 16 KiB or more for this socket: this run's aim or
+                 * hold waits for the next run (computed again then); splits and feeds send their own */
+                if (lmAimBackpressure(this.socket)) {
+                    if (net && window.multiboxPlayerEnabled === this.number)
+                        net.sent(false);
+                    return;
+                }
                 /* a playing unit without the centre of this life (_lmCentreOk: its first own cell came
                  * by opcode 32 and no world update computed it yet; playerX/Y are still where the
                  * last life ended, or none): nothing goes out until the next update, the hold, pause,
