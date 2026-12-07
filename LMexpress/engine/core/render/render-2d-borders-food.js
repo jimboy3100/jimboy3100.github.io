@@ -655,6 +655,11 @@
                 ctx.lineCap = 'round';
                 ctx.lineWidth = foodRad * 2;
                 ctx.strokeStyle = defaultFoodColor;
+                var _fGlow = Number(defaultSettings.foodGlowSize) || 0;
+                if (_fGlow > 0) {
+                    ctx.shadowBlur = _fGlow;
+                    ctx.shadowColor = defaultFoodColor;
+                }
                 ctx.beginPath();
                 for (var length = 0; length < food.length; length++) {
                     if (_fEnts) {

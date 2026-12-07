@@ -89,9 +89,11 @@ var defaultmapsettings: LmSettingsValues = {
     transparentSkins: false,
     showGrid: true,
     showBgSectors: false,
+    showCustomMapBg: true,
     customBgSectorsSymbol: '',
     showMapBorders: true,
     showGhostCells: false,
+    ghostCellsNames: true,
     /* showGhostCellsInfo (their nick and skin, a switch of its own) is gone: ghost cells always
      * show who they are (saved values of it are skipped on load) */
     showCellShadows: false,
@@ -180,6 +182,9 @@ var defaultmapsettings: LmSettingsValues = {
     showTop5: true,
     showTargeting: true,
     showLbData: true,
+    showLbTotal: true,
+    showLbBots: true,
+    lbRightAlign: true,
     lbHideBots: false,
     lbPassToast: false,           /* small toast "#3 (passed nick)" when you climb the leaderboard */
     showTime: false,
@@ -383,9 +388,11 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     transparentSkins: { owner: 'cells', consumers: ['render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model'] },
     showGrid: { owner: 'map', consumers: ['app-visibility', 'render-frame', 'render-pixi-land-pack', 'hotkeysCommand', 'hudeditor-ui'] },
     showBgSectors: { owner: 'map', consumers: ['app-visibility', 'render-frame', 'render-pixi-land-pack', 'map-settings', 'hotkeysCommand', 'auto-join'] },
+    showCustomMapBg: { owner: 'map', consumers: ['render-frame-layers'] },
     customBgSectorsSymbol: { owner: 'map', type: 'string', consumers: ['render-2d-borders-food', 'render-pixi-land-pack'] },
     showMapBorders: { owner: 'map', consumers: ['app-menu-build', 'render-frame', 'render-pixi-land-pack', 'auto-join'] },
     showGhostCells: { owner: 'helpers', consumers: ['app-visibility', 'map-settings', 'render-2d-overlays', 'auto-join'] },
+    ghostCellsNames: { owner: 'helpers', consumers: ['render-2d-overlays'] },
     showCellShadows: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
     /* a single split is just the split key: a saved 1 is read as 2 */
     lineSplitCount: { owner: 'line split', range: [2, 4, 1], consumers: ['aim-controller'] },
@@ -454,6 +461,9 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     showTop5: { owner: 'hud', consumers: ['app-hud', 'app-visibility', 'app-menu', 'app-menu-build', 'hotkeysCommand'] },
     showTargeting: { owner: 'hud', consumers: ['app-hud', 'app-visibility', 'app-menu', 'app-menu-build', 'app-ui-bindings', 'app-targeting'] },
     showLbData: { owner: 'hud', consumers: ['app-menu-build', 'leaderboard'] },
+    showLbTotal: { owner: 'hud', consumers: ['leaderboard'] },
+    showLbBots: { owner: 'hud', consumers: ['leaderboard'] },
+    lbRightAlign: { owner: 'hud', consumers: ['app-menu-panels'] },
     lbHideBots: { owner: 'hud', consumers: ['leaderboard'] },
     lbPassToast: { owner: 'hud', consumers: ['leaderboard'] },
     showTime: { owner: 'stats', consumers: ['app-hud', 'app-visibility', 'app-menu', 'app-menu-build', 'app-skin-upload', 'hotkeysCommand', 'dom-setup'] },

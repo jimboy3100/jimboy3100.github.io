@@ -225,7 +225,7 @@
             try {
                 /* one dash list kept (setLineDash copies it); restore() below gives the old dash back */
                 ctx.setLineDash(this._lmSplitDash || (this._lmSplitDash = [8, 6]));
-                ctx.lineWidth = 2;
+                ctx.lineWidth = Math.max(1, Number(defaultSettings.cursorTrackingSize) || 2);
                 var _pred = this._lmSplitPred, _baseAlpha = ctx.globalAlpha;
                 for (var i = 0; i < playerCells.length; i++) {
                     var cell = playerCells[i];

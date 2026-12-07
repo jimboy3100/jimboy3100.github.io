@@ -742,8 +742,9 @@ window._lmRoomOpen = _lmRoomOpen;
 function _lmBorderColorNow(): string {
     var base = (typeof defaultSettings !== 'undefined' && defaultSettings.bordersColor) || '#ff0000';
     if (typeof defaultmapsettings === 'undefined' || !defaultmapsettings.rainbowMapBorders) return base;
-    /* the original speed (its slider is gone) */
-    var h = ((Date.now() * 5 / 100) % 360) / 60, x = 1 - Math.abs(h % 2 - 1), r = 0, g = 0, b = 0;
+    /* rainbow map border cycling speed multiplier */
+    var _spd = Number(defaultSettings.rainbowMapBordersSpeed) || 1;
+    var h = (((Date.now() * _spd * 5) / 100) % 360) / 60, x = 1 - Math.abs(h % 2 - 1), r = 0, g = 0, b = 0;
     if (h < 1) { r = 1; g = x; } else if (h < 2) { r = x; g = 1; } else if (h < 3) { g = 1; b = x; }
     else if (h < 4) { g = x; b = 1; } else if (h < 5) { r = x; b = 1; } else { r = 1; b = x; }
     var hx = function (v: number) { return ('0' + Math.round(v * 255).toString(16)).slice(-2); };

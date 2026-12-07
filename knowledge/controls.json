@@ -652,6 +652,12 @@
       "type": "normal",
       "release": false
     },
+    "hk-customMapTexture": {
+      "label": "Toggle arena background image",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
     "hk-hideBots": {
       "label": "Show/hide small bots",
       "key": "ALT+B",

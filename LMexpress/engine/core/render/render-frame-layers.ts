@@ -570,7 +570,7 @@
             if (
                 this.backgroundCtx &&
                 /* the same background drawCustomBackgrounds draws (Dying Light's scene) */
-                (defaultSettings.customBackground || (_lmDl && lmDlBackground()))
+                ((defaultSettings.customBackground && defaultmapsettings.showCustomMapBg !== false) || (_lmDl && lmDlBackground()))
             ) {
                 var bg = this.backgroundCtx;
                 this._lmBgDirty = true;

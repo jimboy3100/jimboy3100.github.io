@@ -345,7 +345,9 @@
                                 this.ctx.drawImage(node, x - sz, y - sz, sz * 2, sz * 2);
                             }
                         }
-                        this.drawTextAlongArc(this.ctx, this.ghostcellstext, x, y, sz * this.pi2 / 6, angle, defaultmapsettings.namesStroke);
+                        if (defaultmapsettings.ghostCellsNames) {
+                            this.drawTextAlongArc(this.ctx, this.ghostcellstext, x, y, sz * this.pi2 / 6, angle, defaultmapsettings.namesStroke);
+                        }
                     }
                 }
             }

@@ -163,6 +163,9 @@
         setShowBgSectors() {
             this.setSettings('showBgSectors', !defaultmapsettings.showBgSectors);
         },
+        toggleCustomMapBg() {
+            this.setSettings('showCustomMapBg', defaultmapsettings.showCustomMapBg === false);
+        },
         setHideSmallBots() {
             ogario.hideSmallBots = !ogario.hideSmallBots;
             this.displayChatInfo(!ogario.hideSmallBots, 'hideSmallBotsMsg');

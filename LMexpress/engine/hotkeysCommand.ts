@@ -451,6 +451,15 @@
                 keyUp: null,
                 type: 'normal'
             },
+            'hk-customMapTexture': {
+                get label() { return lmT('settings.hk-customMapTexture'); },
+                defaultKey: '',
+                keyDown() {
+                    application && application.toggleCustomMapBg();
+                },
+                keyUp: null,
+                type: 'normal'
+            },
             'hk-hideBots': {
                 get label() { return lmT('settings.hk-hideBots'); },
                 defaultKey: 'ALT+B',

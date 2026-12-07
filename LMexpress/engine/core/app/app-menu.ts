@@ -702,6 +702,12 @@
                     case 'customBgSectorsSymbol':
                         if (!_lmSame) this.setCustomBgSectorsSymbol();
                         break;
+                    case 'showCustomMapBg':
+                        if (typeof drawRender !== 'undefined' && drawRender) drawRender._lmBgDirty = true;
+                        break;
+                    case 'lbRightAlign':
+                        this.setLbAlign();
+                        break;
                     /* Issue #19: clear trail data when the minimap trail is turned off */
                     case 'showMiniMapTrail':
                         if (!checked && this._lmTrail) this._lmTrail.length = 0;
