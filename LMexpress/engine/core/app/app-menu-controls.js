@@ -134,7 +134,6 @@
                     $('<input type="radio">').attr({ name: 'lm-choice-' + name, value: String(c[0]) }).appendTo(lab);
                     $('<span></span>').attr('data-i18n', c[1]).text(lmT(c[1])).appendTo(lab);
                 });
-                this._lmChoiceSync(name);
                 row.on('change', 'input[type=radio]', /** @this {HTMLInputElement} */ function () {
                     if (!this.checked)
                         return;
@@ -154,6 +153,9 @@
                     document.head.appendChild(st);
                 }
                 $(id).append(box);
+                /* after the append: _lmChoiceSync finds the row by its id in the page (before it, no
+                 * radio was checked and the row showed no choice) */
+                this._lmChoiceSync(name);
                 return;
             }
             var sel = $('<select class="form-control"></select>').attr('id', name).appendTo(box);

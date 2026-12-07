@@ -1803,6 +1803,42 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             ctx.document.getElementById = getWas;
         }
     }
+    /* the radio row as the menu builds it (addChoiceBox radio): it is in the page only after the
+     * append to its group, so it shows the choice from the start (smoke settings-menu probe) */
+    {
+        interface FakeNode { tag: string; attrs: Record<string, string>; kids: FakeNode[]; inPage: boolean; value: string; checked: boolean }
+        const node = (html: string): FakeNode => ({ tag: ((/^<(\w+)/.exec(html) || [])[1] || 'div').toUpperCase(),
+            attrs: Object.fromEntries(Array.from(html.replace(/>[\s\S]*$/, '').matchAll(/([\w-]+)="([^"]*)"/g), (m) => [m[1]!, m[2]!])), kids: [], inPage: false, value: '', checked: false });
+        const all = (n: FakeNode, out: FakeNode[]): FakeNode[] => { out.push(n); n.kids.forEach((k) => all(k, out)); return out; };
+        const page: FakeNode = { tag: 'DIV', attrs: {}, kids: [], inPage: true, value: '', checked: false };
+        const wrap = (n: FakeNode): Record<string, unknown> => {
+            const w: Record<string, unknown> = {
+                attr(o: Record<string, string>) { Object.assign(n.attrs, o); if (o.value !== undefined) n.value = o.value; return w; },
+                text() { return w; }, on() { return w; },
+                appendTo(p: Record<string, unknown>) { (p._n as FakeNode).kids.push(n); return w; },
+                append(b: Record<string, unknown>) { const c = b._n as FakeNode; n.kids.push(c); if (n.inPage) all(c, []).forEach((x) => { x.inPage = true; }); return w; },
+                _n: n
+            };
+            return w;
+        };
+        const el = (n: FakeNode) => ({ tagName: n.tag, getAttribute: (a: string) => n.attrs[a] ?? null, querySelectorAll: () => all(n, []).filter((x) => x.attrs.type === 'radio') });
+        const old$ = ctx.$, getWas = ctx.document.getElementById;
+        ctx.$ = ((x: string) => wrap(x.charAt(0) === '<' ? node(x) : page)) as unknown as typeof ctx.$;
+        ctx.document.getElementById = (id: string) => {
+            if (id === 'lm-choice-radios-style') return {};
+            const f = all(page, []).find((x) => x.inPage && x.attrs.id === id);
+            return f ? el(f) : null;
+        };
+        try {
+            app2.setSettings('cellPhysicsMode', 'liquid');
+            const builder = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx) as { addChoiceBox(...a: unknown[]): void };
+            builder.addChoiceBox('.animationGroup', 'cellPhysicsMode', 'settings.cellPhysicsMode', [['classic', 'a'], ['jelly', 'b'], ['liquid', 'c']], true);
+            const checkedNow = all(page, []).filter((x) => x.attrs.type === 'radio' && x.checked).map((x) => x.value).join();
+            check('cell physics radio row: built into its group, it shows the setting (one radio checked, the chosen one)', checkedNow === 'liquid', checkedNow);
+        } finally {
+            ctx.$ = old$; ctx.document.getElementById = getWas;
+        }
+    }
     Object.assign(S, keepS);
     app.saveSettings(S, 'ogarioSettings');
     events.length = 0;
