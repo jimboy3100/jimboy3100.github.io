@@ -13,7 +13,14 @@
  * Nothing is executed when this file is loaded. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ledger = exports.diff = exports.objectURLs = exports.observers = exports.frames = exports.sockets = exports.listeners = exports.clock = void 0;
+exports.clock = clock;
+exports.listeners = listeners;
+exports.sockets = sockets;
+exports.frames = frames;
+exports.observers = observers;
+exports.objectURLs = objectURLs;
+exports.diff = diff;
+exports.ledger = ledger;
 /* a fake clock that keeps every pending timeout and interval */
 function clock() {
     const c = {
@@ -52,7 +59,6 @@ function clock() {
     };
     return c;
 }
-exports.clock = clock;
 /* added listeners per event type; the same function twice for one type counts once, as in the DOM */
 function listeners() {
     const m = new Map();
@@ -66,7 +72,6 @@ function listeners() {
             n += s.size; return n; }
     };
 }
-exports.listeners = listeners;
 /* a fake WebSocket: an instance is in live from its construction until close() or drop() */
 function sockets() {
     const live = new Set();
@@ -98,7 +103,6 @@ function sockets() {
         size: () => live.size
     };
 }
-exports.sockets = sockets;
 function frames(now) {
     const live = new Map();
     let seq = 0;
@@ -116,7 +120,6 @@ function frames(now) {
         size: () => live.size
     };
 }
-exports.frames = frames;
 function observers() {
     const live = new Set();
     const callbacks = new Map();
@@ -147,7 +150,6 @@ function observers() {
         size: () => live.size
     };
 }
-exports.observers = observers;
 function objectURLs() {
     const live = new Map();
     let seq = 0;
@@ -158,7 +160,6 @@ function objectURLs() {
         size: () => live.size
     };
 }
-exports.objectURLs = objectURLs;
 /* the counts that differ between two snapshots, as b - a; {} when nothing changed */
 function diff(a, b) {
     const d = {};
@@ -169,7 +170,6 @@ function diff(a, b) {
     }
     return d;
 }
-exports.diff = diff;
 function ledger() {
     const C = clock(), L = listeners(), W = sockets(), F = frames(() => C.now), O = observers(), U = objectURLs();
     const snapshot = () => {
@@ -189,4 +189,3 @@ function ledger() {
         diff: (a, b) => diff(a, b || snapshot())
     };
 }
-exports.ledger = ledger;

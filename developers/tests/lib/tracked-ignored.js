@@ -9,7 +9,10 @@
  * allowed one must not, and an allowed path that is not tracked must be stale. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.trackedIgnoredSelfTest = exports.checkTrackedIgnored = exports.trackedIgnored = exports.ALLOWED = void 0;
+exports.ALLOWED = void 0;
+exports.trackedIgnored = trackedIgnored;
+exports.checkTrackedIgnored = checkTrackedIgnored;
+exports.trackedIgnoredSelfTest = trackedIgnoredSelfTest;
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -23,7 +26,6 @@ function trackedIgnored(root) {
         '--exclude-per-directory=.gitignore'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     return [...new Set(out.split('\0').filter(Boolean))].sort();
 }
-exports.trackedIgnored = trackedIgnored;
 /* fails: tracked files ignored and not allowed; stale: allowed paths that are not tracked-and-ignored */
 function checkTrackedIgnored(root, files = trackedIgnored(root), allowed = exports.ALLOWED) {
     const allowedPaths = new Set(allowed.map(a => a.path));
@@ -32,7 +34,6 @@ function checkTrackedIgnored(root, files = trackedIgnored(root), allowed = expor
     const stale = [...allowedPaths].filter(p => !files.includes(p));
     return { fails, stale };
 }
-exports.checkTrackedIgnored = checkTrackedIgnored;
 /* the rule on a temporary repository: passes when nothing ignored is tracked, fails on a force-added file */
 function trackedIgnoredSelfTest() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-tracked-ignored-'));
@@ -71,7 +72,6 @@ function trackedIgnoredSelfTest() {
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }
-exports.trackedIgnoredSelfTest = trackedIgnoredSelfTest;
 if (require.main === module) {
     const root = path.resolve(__dirname, '..', '..', '..');
     const { fails, stale } = checkTrackedIgnored(root);

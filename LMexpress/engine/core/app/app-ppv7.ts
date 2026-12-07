@@ -182,7 +182,7 @@
         },
         /* ─── §4.13 Protocol I/O ─── */
         writeUint32(data, value) {
-            for (; !![];) {
+            for (;;) {
                 if ((value & -128) === 0) {
                     data.push(value);
                     return;

@@ -9,7 +9,8 @@
  * smoke.js exited 0 and every probe of its list passed: no skip, none missing, none out of time. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reportTask = exports.probeStatus = void 0;
+exports.probeStatus = probeStatus;
+exports.reportTask = reportTask;
 const fs = require("node:fs");
 const path = require("node:path");
 /* one probe result: 'FAIL' (err or fail entries), 'skip' (it returned { skip: reason }: it could not run
@@ -18,7 +19,6 @@ const path = require("node:path");
 function probeStatus(p, mobile) {
     return (p.err || (p.fail && p.fail.length) || (mobile && p.skip === 'not the phone run')) ? 'FAIL' : p.skip ? 'skip' : 'ok';
 }
-exports.probeStatus = probeStatus;
 function reportTask({ t, r, out, limit, head }, opt) {
     const lines = [], warnings = [];
     const log = (s) => { lines.push(s); };
@@ -104,4 +104,3 @@ function reportTask({ t, r, out, limit, head }, opt) {
         summary: mode + ': ' + (ok ? 'ok' : 'FAILED') + ' (probes ok ' + probeOk + ', skipped ' + probeSkipped + ', page errors ' + res.errorCount + ', probe problems ' + probeProblems.length + ', log errors ' + res.logErrorCount + ')'
     };
 }
-exports.reportTask = reportTask;

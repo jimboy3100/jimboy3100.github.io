@@ -12,7 +12,12 @@
  * Nothing is executed here. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fileArg = exports.judge = exports.loadKnownFailures = exports.parseKnownFailures = exports.today = exports.DEFAULT_FILE = void 0;
+exports.DEFAULT_FILE = void 0;
+exports.today = today;
+exports.parseKnownFailures = parseKnownFailures;
+exports.loadKnownFailures = loadKnownFailures;
+exports.judge = judge;
+exports.fileArg = fileArg;
 const fs = require("node:fs");
 const path = require("node:path");
 exports.DEFAULT_FILE = path.join(__dirname, '..', 'fixtures', 'known-failures.json');
@@ -28,7 +33,6 @@ function text(row, key, at) {
 function today(now = new Date()) {
     return now.toISOString().slice(0, 10);
 }
-exports.today = today;
 /* the checked table, by test id; known: the test ids that exist (an entry naming another fails) */
 function parseKnownFailures(data, known) {
     if (typeof data !== 'object' || data === null || Array.isArray(data))
@@ -72,7 +76,6 @@ function parseKnownFailures(data, known) {
     });
     return table;
 }
-exports.parseKnownFailures = parseKnownFailures;
 function loadKnownFailures(file = exports.DEFAULT_FILE, known) {
     let data;
     try {
@@ -83,7 +86,6 @@ function loadKnownFailures(file = exports.DEFAULT_FILE, known) {
     }
     return parseKnownFailures(data, known);
 }
-exports.loadKnownFailures = loadKnownFailures;
 /* the verdict on one test run: its exit status and output against its entry (if any) */
 function judge(entry, passed, output, day = today()) {
     if (!entry)
@@ -103,7 +105,6 @@ function judge(entry, passed, output, day = today()) {
     }
     return { verdict: 'KNOWN', note: 'known failure: ' + entry.reason + ' (owner ' + entry.owner + ', until ' + entry.expiry + ')' };
 }
-exports.judge = judge;
 /* the --known-failures FILE (or --known-failures=FILE) of a command line, else the fixture */
 function fileArg(argv) {
     const i = argv.indexOf('--known-failures');
@@ -116,4 +117,3 @@ function fileArg(argv) {
     const eq = argv.find(a => a.startsWith('--known-failures='));
     return eq ? path.resolve(eq.slice('--known-failures='.length)) : exports.DEFAULT_FILE;
 }
-exports.fileArg = fileArg;

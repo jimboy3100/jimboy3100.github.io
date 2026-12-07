@@ -8,7 +8,11 @@
  * retired aliases (features.json legacyTestAliases) are not tests of their own. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.changedTestId = exports.selectTestEntries = exports.discoverTestEntries = exports.registeredTestOutputs = exports.testId = void 0;
+exports.testId = testId;
+exports.registeredTestOutputs = registeredTestOutputs;
+exports.discoverTestEntries = discoverTestEntries;
+exports.selectTestEntries = selectTestEntries;
+exports.changedTestId = changedTestId;
 const fs = require("node:fs");
 const path = require("node:path");
 const PREFIX = 'developers/tests/';
@@ -21,7 +25,6 @@ function testId(name) {
         throw new Error('Invalid test name: ' + name);
     return id;
 }
-exports.testId = testId;
 function generatorRecord(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         throw new Error('Invalid generator record');
@@ -45,7 +48,6 @@ function registeredTestOutputs(fixture) {
     return typed.filter(p => p.startsWith(PREFIX) && !p.slice(PREFIX.length).includes('/') && RUNTIME.test(p))
         .map(p => p.slice(PREFIX.length));
 }
-exports.registeredTestOutputs = registeredTestOutputs;
 /* test id -> runtime file name, in file name order */
 function discoverTestEntries(here, aliases) {
     const fixture = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'generated.json'), 'utf8'));
@@ -81,7 +83,6 @@ function discoverTestEntries(here, aliases) {
     }
     return entries;
 }
-exports.discoverTestEntries = discoverTestEntries;
 /* the runtime files of the requested tests (all when none), retired aliases resolved, deduplicated,
  * in discovery order; nodeOnly leaves the headless Chrome tests out */
 function selectTestEntries(entries, aliases, requested, chrome, nodeOnly) {
@@ -100,7 +101,6 @@ function selectTestEntries(entries, aliases, requested, chrome, nodeOnly) {
     return [...entries].filter(([id]) => (!requested.length || selected.has(id)) && (!nodeOnly || !chrome.has(id)))
         .map(([, file]) => file);
 }
-exports.selectTestEntries = selectTestEntries;
 /* the test id of a changed repository path that is a top-level test source or runtime file, else null */
 function changedTestId(repoPath) {
     if (!repoPath.startsWith(PREFIX))
@@ -110,4 +110,3 @@ function changedTestId(repoPath) {
         return null;
     return testId(name);
 }
-exports.changedTestId = changedTestId;

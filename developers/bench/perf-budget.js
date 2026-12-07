@@ -18,7 +18,17 @@
  * their total ms; the entries arrive asynchronously, after the measured part. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.checkBudgets = exports.checkBudgetTable = exports.gcRecorder = exports.meanGc = exports.rowSetFailures = exports.gcComplete = exports.addGc = exports.emptyGc = exports.spin = exports.calibrate = exports.BUDGET_FILE = void 0;
+exports.BUDGET_FILE = void 0;
+exports.calibrate = calibrate;
+exports.spin = spin;
+exports.emptyGc = emptyGc;
+exports.addGc = addGc;
+exports.gcComplete = gcComplete;
+exports.rowSetFailures = rowSetFailures;
+exports.meanGc = meanGc;
+exports.gcRecorder = gcRecorder;
+exports.checkBudgetTable = checkBudgetTable;
+exports.checkBudgets = checkBudgets;
 const fs = require("fs");
 const path = require("path");
 const perfHooks = require("perf_hooks");
@@ -29,7 +39,6 @@ function calibrate() {
     const scene = require('../tests/lib/bench-scene.js');
     return scene.calibrate(() => realPerf.now());
 }
-exports.calibrate = calibrate;
 /* busy work of ms milliseconds (--inject-ms) */
 function spin(ms) {
     if (!(ms > 0))
@@ -37,11 +46,9 @@ function spin(ms) {
     const end = realPerf.now() + ms;
     while (realPerf.now() < end) { /* busy */ }
 }
-exports.spin = spin;
 function emptyGc() {
     return { minor: 0, major: 0, incremental: 0, weak: 0, count: 0, ms: 0 };
 }
-exports.emptyGc = emptyGc;
 function addGc(into, g) {
     into.minor += g.minor;
     into.major += g.major;
@@ -51,13 +58,11 @@ function addGc(into, g) {
     into.ms += g.ms;
     return into;
 }
-exports.addGc = addGc;
 /* a run's GC record is there and every field a finite number (--strict-budget: a missing one is no
  * evidence of none) */
 function gcComplete(g) {
     return !!g && [g.minor, g.major, g.incremental, g.weak, g.count, g.ms].every(Number.isFinite);
 }
-exports.gcComplete = gcComplete;
 /* --strict-budget: the checked rows are the requested ones, each once (none missing, none other) */
 function rowSetFailures(rows, want) {
     const out = [], names = rows.map((r) => r.name);
@@ -73,7 +78,6 @@ function rowSetFailures(rows, want) {
             out.push('unexpected budget row ' + x);
     return out;
 }
-exports.rowSetFailures = rowSetFailures;
 /* the mean per run of several runs' GCs (a missing one counts as none) */
 function meanGc(list) {
     const g = emptyGc(), n = Math.max(1, list.length), r = (v) => Math.round(v / n * 1000) / 1000;
@@ -82,7 +86,6 @@ function meanGc(list) {
             addGc(g, x);
     return { minor: r(g.minor), major: r(g.major), incremental: r(g.incremental), weak: r(g.weak), count: r(g.count), ms: r(g.ms) };
 }
-exports.meanGc = meanGc;
 /* the GCs of one process between start() and stop(); collect() waits for the entries (they arrive
  * after the synchronous measured part) and disconnects */
 function gcRecorder() {
@@ -125,7 +128,6 @@ function gcRecorder() {
         }
     };
 }
-exports.gcRecorder = gcRecorder;
 function isTable(v) {
     return typeof v === 'object' && v !== null;
 }
@@ -191,11 +193,9 @@ function checkBudgetTable(bench, rows, calibrationMs, all, fileLabel, say, stric
     say(res.ok ? 'budgets: ' + res.checked + ' within the limits' : 'budgets: ' + res.failures.length + ' FAILED');
     return res;
 }
-exports.checkBudgetTable = checkBudgetTable;
 /* checkBudgetTable on the budget file (default perf-budgets.json); strict: --strict-budget */
 function checkBudgets(bench, rows, calibrationMs, file, say, strict = false) {
     const f = file || exports.BUDGET_FILE, out = say || ((s) => { console.log(s); });
     const all = JSON.parse(fs.readFileSync(f, 'utf8'));
     return checkBudgetTable(bench, rows, calibrationMs, all, path.relative(process.cwd(), f) || f, out, strict);
 }
-exports.checkBudgets = checkBudgets;

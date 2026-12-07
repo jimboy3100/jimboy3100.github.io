@@ -10,7 +10,13 @@
  * Nothing is executed here. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fileArg = exports.slowFirst = exports.overBudget = exports.limitOf = exports.loadTestBudgets = exports.parseTestBudgets = exports.DEFAULT_FILE = void 0;
+exports.DEFAULT_FILE = void 0;
+exports.parseTestBudgets = parseTestBudgets;
+exports.loadTestBudgets = loadTestBudgets;
+exports.limitOf = limitOf;
+exports.overBudget = overBudget;
+exports.slowFirst = slowFirst;
+exports.fileArg = fileArg;
 const fs = require("node:fs");
 const path = require("node:path");
 exports.DEFAULT_FILE = path.join(__dirname, '..', 'fixtures', 'test-budgets.json');
@@ -58,7 +64,6 @@ function parseTestBudgets(data, known) {
     }
     return { quickSeconds, jobsFactor, slow };
 }
-exports.parseTestBudgets = parseTestBudgets;
 /* the limits of a file, null for --test-budgets off */
 function loadTestBudgets(file = exports.DEFAULT_FILE, known) {
     if (file === null)
@@ -72,14 +77,12 @@ function loadTestBudgets(file = exports.DEFAULT_FILE, known) {
     }
     return parseTestBudgets(data, known);
 }
-exports.loadTestBudgets = loadTestBudgets;
 /* the seconds a test may take with this many jobs at once */
 function limitOf(budgets, id, jobs) {
     const entry = budgets.slow.get(id);
     const base = entry ? entry.seconds : budgets.quickSeconds;
     return jobs > 1 ? Math.round(base * budgets.jobsFactor * 10) / 10 : base;
 }
-exports.limitOf = limitOf;
 /* the OVER BUDGET note of a run that took too long, '' within the limit or without limits */
 function overBudget(budgets, id, jobs, seconds) {
     if (!budgets)
@@ -87,7 +90,6 @@ function overBudget(budgets, id, jobs, seconds) {
     const limit = limitOf(budgets, id, jobs);
     return seconds > limit ? 'OVER BUDGET ' + id + ' (' + seconds + ' s > ' + limit + ' s' + (jobs > 1 ? ', jobs ' + jobs : '') + ')' : '';
 }
-exports.overBudget = overBudget;
 /* the slow tests first (longest limit first), then the rest in their order: one long test should not start last */
 function slowFirst(budgets, items, idOf) {
     if (!budgets)
@@ -95,7 +97,6 @@ function slowFirst(budgets, items, idOf) {
     const secs = (t) => { const e = budgets.slow.get(idOf(t)); return e ? e.seconds : 0; };
     return items.map((t, i) => ({ t, i, s: secs(t) })).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.t);
 }
-exports.slowFirst = slowFirst;
 /* the --test-budgets FILE (or --test-budgets=FILE) of a command line, null for "off", else the fixture */
 function fileArg(argv) {
     const i = argv.indexOf('--test-budgets');
@@ -113,4 +114,3 @@ function fileArg(argv) {
         return exports.DEFAULT_FILE;
     return v === 'off' ? null : path.resolve(v);
 }
-exports.fileArg = fileArg;

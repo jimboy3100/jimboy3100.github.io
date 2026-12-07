@@ -2355,7 +2355,7 @@
             }
             //console.log("pong")
             window.testobjectsOpcode226 = data;
-            var extraOptions = data.getUint16(1, !![]);
+            var extraOptions = data.getUint16(1, true);
             /*var extraOptions2 = data.getUint8(1, !![]);
             var extraOptions3 = data.getUint16(s);
             console.log(extraOptions,1);

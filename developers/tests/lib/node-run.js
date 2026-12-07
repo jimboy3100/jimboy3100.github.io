@@ -5,7 +5,9 @@
  * executed when this file is loaded. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.jobCount = exports.pool = exports.runNode = void 0;
+exports.runNode = runNode;
+exports.pool = pool;
+exports.jobCount = jobCount;
 const cp = require("node:child_process");
 /* a node child process as a promise: { status, stdout, stderr, error } like spawnSync (status null
  * and an error after the timeout) */
@@ -26,7 +28,6 @@ function runNode(argv, opts) {
             clearTimeout(timer); resolve({ status: error ? null : code, stdout, stderr, error }); });
     });
 }
-exports.runNode = runNode;
 /* runs fn over items, at most n at once; results in item order */
 async function pool(items, n, fn) {
     const res = new Array(items.length);
@@ -39,11 +40,9 @@ async function pool(items, n, fn) {
     }));
     return res;
 }
-exports.pool = pool;
 /* the number of parallel jobs of a --jobs value: def when absent, else the whole number, at least 1
  * (1 for a value that is not a number) */
 function jobCount(raw, def) {
     const n = Math.floor(Number(raw === undefined || raw === '' ? def : raw));
     return n >= 1 ? n : 1;
 }
-exports.jobCount = jobCount;

@@ -15,11 +15,11 @@ The commands below run from the repository root unless they start with `cd devel
 
 - **Node 22 or newer** (`engines.node` of [package.json](package.json); the tests use the global `fetch`
   and `WebSocket`). Google Chrome or Chromium only for the release-only headless Chrome tests.
-- **`cd developers && npm ci`** once: it installs the pinned TypeScript (5.4.5) and `@types/node` that the
+- **`cd developers && npm ci`** once: it installs the pinned TypeScript (5.7.3) and `@types/node` that the
   builds and the type check need; they fail without them.
 - **A worktree per task**: work in a separate checkout, never in one another session edits, for example
   `git worktree add --detach <folder> origin/master`. A linked worktree needs no `npm ci` of its own: the
-  tools resolve the main checkout's `developers/node_modules`.
+  tools resolve the main checkout's `developers/node_modules` (run `npm ci` there again after a pin changes).
 - **`core.autocrlf`**: either setting works. [.gitattributes](../.gitattributes) pins the generated
   TypeScript outputs and the other generated files to LF, so builds and `--check` give the same bytes on
   every platform. With `core.autocrlf=true` (usual on Windows), read diffs with `git diff --ignore-cr-at-eol`,

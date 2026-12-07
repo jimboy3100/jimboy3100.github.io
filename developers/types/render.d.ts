@@ -18,8 +18,12 @@
  * render-pixi-cell-pack, render-scene-gate, render-pixi-glsl, render-pixi-skin-gpu, render-pixi-label-atlas, render-frame and
  * render-2d-overlays (its frame drawers see this.ctx set, DrawRender2D, and the page globals it
  * reads by their bare name: render-overlays.d.ts). */
-/* never target: the old fallback shape; else the target's own type (DrawRender here, LmApplication in app.d.ts) */
-type LmMergeSource<T> = 0 extends (1 & T) ? Record<string, unknown> : Partial<T> & ThisType<T>;
+/* never target: the old fallback shape; else the target's own type (DrawRender here, LmApplication in app.d.ts),
+ * every member optional. hasOwnProperty is left out: no literal defines it, and TypeScript >= 5.5 checks the
+ * literal's inherited Object.prototype.hasOwnProperty (boolean) against a target that narrows it to a type
+ * predicate (LmConnection, connection.d.ts). The mapped type keeps T's index signature, as Partial did. */
+type LmMergeSource<T> = 0 extends (1 & T) ? Record<string, unknown>
+    : { [K in keyof T as K extends 'hasOwnProperty' ? never : K]?: T[K] } & ThisType<T>;
 interface Window {
     /* engine/core/boot/lib-guard.js: Object.defineProperties(target, getOwnPropertyDescriptors(source)) */
     _lmMergeDescriptors<T>(target: T, source: NoInfer<LmMergeSource<T>>): T;

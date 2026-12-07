@@ -86,7 +86,7 @@
             adapters.sigmally.onClose(this);
             adapters.senpa.onClose(this);
         },
-        isSocketOpen() {
+        isSocketOpen(): this is LmOpenConnection {
             return this.socket !== null && this.socket.readyState === this.socket.OPEN;
         },
         _startGarixPing() {
@@ -110,7 +110,7 @@
                 }
             }, 2000);
         },
-        _senpaCanSend() {
+        _senpaCanSend(): this is LmOpenConnection {
             /* Senpa send paths call socket.send directly; the WASM socket may not expose readyState. */
             var s = this.socket;
             return !!(s && typeof s.send === 'function' && (s.readyState === undefined || s.readyState === 1));
