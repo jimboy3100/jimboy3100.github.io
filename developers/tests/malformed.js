@@ -1277,5 +1277,85 @@ function timeIt(LL) {
             T.every((t, i) => t.socket === socks[i]) && ctx._timers.length === timers0 && ctx._ports.length === 1 && T.slice(0, 5).every((t) => t._lmFresh(clock)));
     }
 }
+{
+    const lx = { console: { log() { }, warn() { } }, dev: false, scCalls: 0, keptSaid: null };
+    lx.window = lx;
+    vm.createContext(lx);
+    vm.runInContext('var legendmod = window.legendmod = { serverType: "agario", integrity: true, gameMode: ":ffa", time: 1000, cells: [], indexedCells: {} };' +
+        'window.lmCounters = { n: {}, inc(k) { this.n[k] = (this.n[k] || 0) + 1; } }; window.clientProfiler = { isEnabled() { return window.dev === true; } }; window.spects = [];', lx);
+    for (const rel of ['LMexpress/engine/core/multibox/mb-feed-match.js', 'LMexpress/engine/core/multibox/mb-looks.js', 'LMexpress/engine/core/multibox/mb-twins.js']) {
+        vm.runInContext(fs.readFileSync(path.join(_root, rel), 'utf8'), lx, { filename: rel });
+    }
+    const cell = (o) => Object.assign({ id: 0, x: 0, y: 0, size: 100, color: '', _lmRawColor: '', _lmSrvName: '', removed: false }, o);
+    /* D2: two accounts' players of one name and server colour on tile 2, apart (FM-C01 separates them) */
+    const A = cell({ id: 1, spectator: 2, _lmGen: 1, _lmRawId: 1, accID: 11, x: 0, color: '#aa0000', _lmRawColor: '#112233', _lmSrvName: 'X' });
+    const B = cell({ id: 2, spectator: 2, _lmGen: 1, _lmRawId: 2, accID: 22, x: 2000, color: '#aa0000', _lmRawColor: '#112233', _lmSrvName: 'X' });
+    const e = lx.lmMbLookPut(2, 1, '#112233', 'X', '#aa0000', false, null, 0, 0, 100);
+    lx.lmMbApplyLook(A, e);
+    lx.lmMbApplyLook(B, e);
+    lx._lmMbLookAccount(A, true);
+    lx._lmMbLookAccount(B, true);
+    const ne = B._lmMbLookE, apart = ne !== e && ne.ka === 22 && B.color === '#112233' && A.color === '#aa0000' && lx.lmFmFaultSnapshot().length === 0;
+    lx.legendmod.time = 2000;
+    lx.lmMbApplyLook(B, lx.lmMbLookPut(2, 1, '#112233', 'X', '#112233', false, B, 2000, 0, 100));
+    const keptOwn = B._lmMbLookE === ne && lx.lmFmFaultSnapshot().length === 0;
+    /* the D1 regression: the record put without its known cell takes the plain look again */
+    lx.lmMbApplyLook(B, lx.lmMbLookPut(2, 1, '#112233', 'X', '#112233', false, null, 2000, 0, 100));
+    const back = lx.lmFmFaultSnapshot();
+    lx._lmMbLookAt(e.k, '#000001', 1, false, 'X');
+    const spread = lx.lmFmFaultSnapshot();
+    lx._lmMbLookAt(e.k, '#000002', 1, true, 'X');
+    const forced = lx.lmFmFaultSnapshot().length;
+    const d2 = apart && keptOwn && back.length === 1 && back[0].kind === 'look-key-change' && back[0].source === 2 && back[0].generation === 1 && back[0].raw === 2 && back[0].a === 1 &&
+        spread.length === 2 && spread[1].kind === 'look-account-conflict' && spread[1].raw === 2 && A.color === '#000002' && B.color === '#000002' && forced === 2 &&
+        spread.every((f) => ![f.a, f.b, f.c, f.d].some((v) => v === 11 || v === 22));
+    check('#116 D2: an account piece leaving its look for the plain one is one look-key-change (a 1: recoloured), a plain colour change reaching another account\'s piece one look-account-conflict; colours as before, a team colour and the known cell none; no account number recorded' +
+        (d2 ? '' : ' | ' + [apart, keptOwn].join() + ' ' + JSON.stringify(spread)), d2);
+    /* D3: a copy H on tile 2 hidden behind the main copy D (older look), one cell, no other copy */
+    lx.lmFmFaultReset();
+    vm.runInContext('_lmMbFeed[2] = true; _lmMbSameCell = function () { return true; };', lx);
+    const H = cell({ id: 5, spectator: 2, _lmGen: 1, _lmRawId: 5, x: 5000, y: 5000, color: '#aaaaaa', _lmRawColor: '#aaaaaa', _lmSrvName: 'Y', _lmMbLookT: 5 });
+    const D = cell({ id: 6, x: 5000, y: 5000, color: '#bbbbbb', _lmRawColor: '#bbbbbb', _lmSrvName: 'Y', _lmMbLookT: 3 });
+    lx.legendmod.cells = [H, D];
+    H._lmMbTwin = D;
+    const noIndex = lx._lmMbShareClear(H, D);
+    lx.lmMbShareLook(H, D);
+    const refused = !noIndex && H.color === '#aaaaaa' && D.color === '#bbbbbb' && !!H._lmMbLookE && !!D._lmMbLookE && H._lmMbLookE !== D._lmMbLookE;
+    lx._lmMbGridFor(lx.legendmod);
+    H._lmMbTwin = null;
+    const notTwin = lx._lmMbShareClear(H, D);
+    H._lmMbTwin = D;
+    const proven = lx._lmMbShareClear(H, D);
+    lx.dev = true;
+    lx.lmMbShareLook(H, D);
+    const conv = lx.lmFmFaultSnapshot();
+    const d3 = refused && !notTwin && proven && H.color === '#bbbbbb' && D.color === '#bbbbbb' && conv.length === 1 && conv[0].kind === 'look-converged' &&
+        conv[0].source === 2 && conv[0].raw === 5 && conv[0].a === 0 && conv[0].b === 2 && conv[0].c === 0xaaaaaa && conv[0].d === 0xbbbbbb;
+    check('#116 D3: no index or no twin link is no proof (refused: each copy keeps its colour, its own look stored); this step\'s twin and index share the older look, a look-converged in the developer mode (shown 0, evidence 2: older, the colours)' +
+        (d3 ? '' : ' | ' + [refused, notTwin, proven, H.color].join() + ' ' + JSON.stringify(conv)), d3);
+    /* C-share stays exact: wherever _lmMbShareKept passes a pair, the whole step reaches no _lmMbShareClear and writes nothing */
+    vm.runInContext('var _k0 = _lmMbShareKept, _c0 = _lmMbShareClear; _lmMbShareKept = function (h, d, L) { window.keptSaid = _k0(h, d, L); return false; };' +
+        '_lmMbShareClear = function (h, d) { window.scCalls++; return _c0(h, d); }; _lmMbIdViewF[0] = _lmMbIdViewF[2] = _lmMbFrame;', lx);
+    const said = [];
+    const H2 = cell({ id: 7, spectator: 2, _lmGen: 1, _lmRawId: 7, x: 8000, y: 8000, color: '#cccccc', _lmRawColor: '#cccccc', _lmSrvName: 'Z', _lmMbLookT: 9 });
+    const D2 = cell({ id: 8, x: 8000, y: 8000, color: '#dddddd', _lmRawColor: '#dddddd', _lmSrvName: 'Z', _lmMbLookT: 4 });
+    lx.dev = false;
+    for (const [h, d] of [[H, D], [H, D], [H, D], [H2, D2], [H2, D2]]) {
+        if (h === H2 && h._lmMbTwin !== d) {
+            lx.legendmod.cells = [H, D, H2, D2];
+            h._lmMbTwin = d;
+            lx.legendmod.time++;
+            vm.runInContext('_lmMbFrame++; _lmMbIdViewF[0] = _lmMbIdViewF[2] = _lmMbFrame;', lx);
+            lx._lmMbGridFor(lx.legendmod);
+        }
+        const before = [h.color, d.color, h._lmMbLookE, d._lmMbLookE], sc = lx.scCalls;
+        lx.lmMbShareLook(h, d);
+        const same = before[0] === h.color && before[1] === d.color && before[2] === h._lmMbLookE && before[3] === d._lmMbLookE;
+        said.push((lx.keptSaid ? 'kept' : 'step') + ':' + (lx.scCalls - sc) + (same ? '' : 'w'));
+    }
+    const exact = said.every((s) => !s.startsWith('kept') || s === 'kept:0') && said.filter((s) => s === 'kept:0').length >= 2 && said[3] === 'step:1w' && H2.color === '#dddddd' &&
+        lx.lmFmFaultSnapshot().length === 1;
+    check('#116 D3 / C-share: a pair the skip passes takes no _lmMbShareClear and no write in the whole step (' + said.join() + '); a pair to share is not passed and is gated; no look-converged with the developer mode off', exact);
+}
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

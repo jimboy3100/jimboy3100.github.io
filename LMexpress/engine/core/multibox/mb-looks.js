@@ -220,16 +220,41 @@ function _lmMbLookAt(k, colour, t, force, name, rev, keep) {
         _lmMbLookSpread(e);
     return e;
 }
-/* a look that changed: the live pieces that have it take it (its own list, no search) */
+/* a look that changed: the live pieces that have it take it (its own list, no search).
+ * #116 D2 (a diagnostic; the colour is spread as before): a piece of another account than the
+ * look's (accounts compared: agar.io with integrity; not a team or profile colour) that it recolours
+ * is noted in the Full Map fault ring ('look-account-conflict': its source, generation and raw id;
+ * no account, name or skin): the look of one player's pieces is no proof that they are its own. */
 /** @param {LmMbLook} e
  * @returns {void} */
 function _lmMbLookSpread(e) {
-    var l = e.l;
+    var l = e.l, LMp = window.legendmod;
     for (var i = 0; l && i < l.length; i++) {
         var x = l[i];
-        if (x._lmMbLookE === e && !x.removed)
-            lmMbApplyLook(x, e);
+        if (x._lmMbLookE !== e || x.removed)
+            continue;
+        if (x.accID && e.a && x.accID !== e.a && !e.f && x.color !== e.c && LMp && LMp.integrity && LMp.serverType === 'agario' && typeof lmFmFault === 'function') {
+            lmFmFault('look-account-conflict', typeof x.spectator === 'number' && x.spectator > 0 ? x.spectator : 0, x._lmGen || 0, x._lmRawId || 0);
+        }
+        lmMbApplyLook(x, e);
     }
+}
+/* #116 D2 (a diagnostic): a piece that leaves the look of its account (_lmMbLookAccount's, ka: its
+ * accID) for another look of the same parts (the plain one or another account's; not a team or
+ * profile colour) undoes FM-C01's separation, which never merges back (a record put without its
+ * known cell did, D1). Noted in the Full Map fault ring ('look-key-change': source, generation, raw
+ * id; a: 1 when its colour changes with it). Called where a piece takes another look. */
+/** @param {LmCell} c
+ * @param {LmMbLook} from
+ * @param {LmMbLook} to
+ * @returns {void} */
+function _lmMbLookMoved(c, from, to) {
+    if (!from.ka || from.ka !== c.accID || to.f || to.ka === from.ka || typeof lmFmFault !== 'function')
+        return;
+    var base = from.k.slice(0, from.k.lastIndexOf('\u0003'));
+    if (to.k !== base && !(to.ka && to.k === base + '\u0003' + to.ka))
+        return;
+    lmFmFault('look-key-change', typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0, c._lmGen || 0, c._lmRawId || 0, from.c !== to.c ? 1 : 0);
 }
 /* A piece is on the list of its look once, at _lmMbLookI: it leaves it when it takes another look
  * or is removed (removeCell, lmMbLookLeave), so a list holds no gone piece and no piece twice (a
@@ -362,8 +387,11 @@ function lmMbApplyLook(cell, e) {
     if (cell._lmMbLookT !== e.t)
         cell._lmMbLookT = e.t;
     if (cell._lmMbLookE !== e) {
-        if (cell._lmMbLookE)
+        if (cell._lmMbLookE) {
+            /* (#116 D2: an account's piece leaving its look, noted) */
+            _lmMbLookMoved(cell, cell._lmMbLookE, e);
             lmMbLookLeave(cell);
+        }
         cell._lmMbLookE = e;
         _lmMbJoin(e, cell);
     }
@@ -447,8 +475,10 @@ function _lmMbLookSet(c, force) {
     if (e.c !== c.color)
         lmMbApplyLook(c, e);
     else if (c._lmMbLookE !== e) {
-        if (c._lmMbLookE)
+        if (c._lmMbLookE) {
+            _lmMbLookMoved(c, c._lmMbLookE, e);
             lmMbLookLeave(c);
+        }
         c._lmMbLookE = e;
         _lmMbJoin(e, c);
     }

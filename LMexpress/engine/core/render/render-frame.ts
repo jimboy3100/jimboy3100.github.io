@@ -262,6 +262,40 @@
             var next = prev + (target - prev) * k;
             this.scale = next > 0 && next < Infinity ? next : prev;
             LM.viewScale = this.scale;
+            /* #116 B4: in the developer mode a sudden valid change is noted (_lmCamJumpNote) */
+            if (typeof lmFmDevOn === 'function' && lmFmDevOn()) this._lmCamJumpNote(size, target, fit, prev);
+            else if (this._lmCamJ) this._lmCamJ = null;
+        },
+        /* #116 B4 (developer mode only, from setScale; a diagnostic, no limit): a valid zoom target
+         * (fit included) or scale that changes by more than 1.5 times either way from one frame to
+         * the next is noted once per episode (until a calmer frame) in the Full Map fault ring:
+         * 'camera-jump' (a, b: the followed size before and now; c, d: the target before and now)
+         * with its camera (cam: LmFmCamSnap). A spawn, a merge, the wheel (zoom0 / zoom1), a resize
+         * (w / h) or the multibox fit jump too: read with those. The frame before: one reused record
+         * (_lmCamJ), dropped when the developer mode is off. */
+        _lmCamJumpNote(size: number, target: number, fit: number, prev: number): void {
+            var j = this._lmCamJ, zoom = LM.zoomValue, w = this.canvasWidth, h = this.canvasHeight;
+            if (!j) {
+                this._lmCamJ = { size: size, target: target, zoom: zoom, w: w, h: h, on: false };
+                return;
+            }
+            var rt = target / j.target, rs = this.scale / prev;
+            var jump = rt > 1.5 || rt * 1.5 < 1 || rs > 1.5 || rs * 1.5 < 1;
+            if (jump && !j.on && typeof lmFmFault === 'function') {
+                var src = +(window.multiboxPlayerEnabled || 0), fp = src ? getActiveSpect(src) : null, P = this._lmPixi;
+                lmFmFault('camera-jump', src, 0, 0, j.size, size, j.target, target, {
+                    size0: j.size, size1: size, mass: +(fp ? fp.playerMass : LM.playerMass) || 0,
+                    target0: j.target, target1: target, scale0: prev, scale1: this.scale,
+                    zoom0: j.zoom, zoom1: zoom, w0: j.w, h0: j.h, w1: w, h1: h, fit: fit, camX: this.camX, camY: this.camY,
+                    backend: P ? this._lmPixiBackendOf(P as LmPixiInitState) : 'canvas2d', dpr: window.devicePixelRatio || 1
+                });
+            }
+            j.on = jump;
+            j.size = size;
+            j.target = target;
+            j.zoom = zoom;
+            j.w = w;
+            j.h = h;
         },
         /*
          * ═══════════════════════════════════════════════════════════════════

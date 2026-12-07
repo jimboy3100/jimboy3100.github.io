@@ -2430,6 +2430,10 @@ interface DrawRender {
     getTargetScale(size: number, unitPlaying?: boolean): number;
     /* fit (0..1): zoom out to keep the multibox players on screen */
     setScale(size: number, fit: number, unitPlaying?: boolean): void;
+    /* #116 B4 (developer mode, from setScale): a sudden valid zoom change goes to the Full Map fault ring
+     * ('camera-jump'); _lmCamJ: its record of the frame before (on: an episode is noted) */
+    _lmCamJumpNote(size: number, target: number, fit: number, prev: number): void;
+    _lmCamJ?: { size: number; target: number; zoom: number; w: number; h: number; on: boolean } | null;
     /* the multibox camera, null: only the player you control */
     getMultiboxFrame(mainSize: number): LmMbCameraOut | null;
     getZoom(): number;
