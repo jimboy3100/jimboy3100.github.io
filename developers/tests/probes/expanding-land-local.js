@@ -56,8 +56,6 @@
         await wait(() => LM.isLegendWorld && LM.mapOffsetFixed && token(LM), 'main handshake');
         r.handshake = snapshot();
         site.$('#nick').val('LM_BROWSER?');
-        site.$('#clantag').val(site.clanTagLc || '');
-        r.eligible = LM._lmSpecEligible();
         r.functions = { play: typeof site.play, sendNick: typeof LM.sendNick, mbSlots: A.mbSlots, capacity: site.lmMbCapacity() };
         if (typeof site.play === 'function')
             site.play();
@@ -72,13 +70,9 @@
         r.two = snapshot();
         if (r.functions.capacity !== 2 || r.two.units.filter(u => u.player).length !== 1)
             throw Error('default capacity');
-        if (r.eligible) {
-            LM._lmSpecSetMode('full');
-            await wait(() => site.spects.some(u => u.nativeWorld && u._lmNativeState === 5 && u._lmFeedOk()), 'native full map', 15000);
-            r.full = snapshot();
-        }
-        else
-            r.steps.push('Full Map eligibility absent');
+        LM._lmSpecSetMode('full');
+        await wait(() => site.spects.some(u => u.nativeWorld && u._lmNativeState === 5 && u._lmFeedOk()), 'native full map', 15000);
+        r.full = snapshot();
         site.defaultmapsettings.multiboxAmount = 6;
         for (let i = 3; i <= 6; i++) {
             A._lmMbPlain = i;

@@ -404,7 +404,6 @@
 
             $('#skins a').removeClass('selected');
             $('#skins a[data-profile=\'' + this.selectedProfile + '\']').addClass('selected');
-            if (typeof window.lmSpecAccessRefresh === 'function') window.lmSpecAccessRefresh();
             /* the multibox slots follow the selected profiles, and are kept for the next load */
             if (allocated) this._lmPublishMbAllocation(this._lmMbWas || null);
             else this.ensureMbSlots();

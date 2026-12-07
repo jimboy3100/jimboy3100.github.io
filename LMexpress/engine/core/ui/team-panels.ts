@@ -237,7 +237,7 @@ function repeatSendingSpecialSkins() {
      * here: the shop page (LMexpress/shop/shopscript.js) and other tabs write it, a cached copy
      * would send an old effect. */
     var nick;
-    if (temp && temp != "null" && (((nick = $("#nick").val()).includes('?') && $("#clantag").val() === window.clanTagLc) || window.proLicenceUID || temp === "Byzantium" || window.tempAnimatedCoolArray.includes(temp))) {
+    if (temp && temp != "null" && (((nick = $("#nick").val()).includes('℄') && $("#clantag").val() === window.clanTagLc) || window.proLicenceUID || temp === "Byzantium" || window.tempAnimatedCoolArray.includes(temp))) {
         if (application.lastSentNick === "") application.lastSentNick = nick
         SpecialEffectPlayers[application.lastSentNick] = temp
         //

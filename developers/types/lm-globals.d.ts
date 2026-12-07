@@ -176,6 +176,7 @@ interface LmBoot {
     toastLegacyPremium?: (tries: number) => void;
     premiumUsers?: () => void;
     premiumUsersScore?: () => void;
+    premiumMark?: () => void;                           /* the Premium line of the Profiles tab, on a licence change */
     /* modules/boot/version.js: the published loader versions and update links by loader kind
      * (userscript, extension) */
     LMX_LATEST?: Record<string, string>;
@@ -229,7 +230,6 @@ interface Window {
     _lmMbLenient?: boolean;
     _lmLoader: LmLoader;                          /* the lm-loader bootstrap of every loader */
     LMLegendHelper?: { _open?: boolean; open(): void; close(event?: Event): boolean; openDiscover?(event?: Event): boolean; templates?: () => void }; /* utils/legendhelper.js */
-    lmSpecAccessRefresh?: () => void;             /* engine/core/boot/runtime-globals.js */
     getParameterByName2?: (name: string | null | undefined) => string; /* modules/boot/launch-params.js */
     /* the launch state aliases (modules/boot/boot-state.js, LMVersion: boot/init.js); modules read them
      * through LM.launch (LmLaunch) */

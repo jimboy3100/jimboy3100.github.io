@@ -2213,6 +2213,9 @@
     "ja": "Premium Potions",
     "it": "Premium Potions"
   },
+  "lmx.ui.premiumAccount": {
+    "en": "Premium Legend Mod Account"
+  },
   "lmx.ui.massBoost": {
     "en": "Mass Boost",
     "el": "Boost μάζας",

@@ -418,7 +418,7 @@
             if (!Array.isArray(window.spects) || window.spects.indexOf(this) < 0) return false;
             if (this.tile != null ? window.lmSpecMode !== 'full' : window.lmSpecMode !== 'ingame') return false;
             var lm = window.legendmod;
-            return !!(lm && (!lm._lmSpecEligible || lm._lmSpecEligible()));
+            return !!lm;
         },
 
         /** @param {string} label @param {boolean} [scheduleSlowOnThrow] @returns {boolean} */

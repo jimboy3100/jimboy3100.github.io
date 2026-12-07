@@ -165,12 +165,12 @@
         if (window.proLicenceUID && String(window.proLicenceUID).includes('MegaFFA')) {
             window.proLicenceUID = null;
             localStorage.setItem('proLicenceUID', String(window.proLicenceUID)); /* 'null', as setItem stored it */
-            if (typeof window.lmSpecAccessRefresh === 'function') {
+            if (typeof boot.premiumMark === 'function') {
                 try {
-                    window.lmSpecAccessRefresh();
+                    boot.premiumMark();
                 }
                 catch (e) {
-                    console.error('[Init] spec access refresh failed:', e);
+                    console.error('[Init] premium mark refresh failed:', e);
                 }
             }
         }

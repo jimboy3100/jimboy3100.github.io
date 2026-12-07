@@ -320,7 +320,6 @@ interface LmConnection {
     _lmFullMapMissing(): boolean;
     _lmSpecReconcile(): number | void;
     _lmFullMapCrowdCheck(): void;
-    _lmSpecEligible(): boolean;
     _lmSpecSetMode(mode: string): void;
 }
 /* The records of the connection's world and session fields (the LmConnection block below) */

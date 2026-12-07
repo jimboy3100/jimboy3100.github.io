@@ -755,13 +755,13 @@
       "release": false
     },
     "hk-showSpectator": {
-      "label": "Show/hide Full Spectator (Premium)",
+      "label": "Show/hide Full Spectator",
       "key": "V",
       "type": "normal",
       "release": false
     },
     "hk-ingameSpectatorMode": {
-      "label": "In-game Spectator: follow the player / move with the cursor (Premium)",
+      "label": "In-game Spectator: follow the player / move with the cursor",
       "key": "",
       "type": "normal",
       "release": false

@@ -21,7 +21,7 @@
         _connectSeq?: number; _lmLastWorldUpdate: number; number?: number;
         canvasWidth: number; canvasHeight: number; viewScale: number; cursorX: number; cursorY: number;
         connect(url:string):void; sendNick(name:string):void;
-        _lmSpecEligible():boolean; _lmSpecSetMode(mode:'full'|'off'):void;
+        _lmSpecSetMode(mode:'full'|'off'):void;
     }
     interface Unit {
         slotId: number; number: number; player: boolean; nativeWorld: boolean; active: boolean;
@@ -42,7 +42,7 @@
     interface Runtime {
         legendmod: Main; application: App; LM?: {boot?: {initState?:unknown}};
         spects: Unit[]; multiboxPlayerEnabled: number|null; lmSpecMode?: unknown;
-        _lmNativeWorldEnabled:boolean; _lmElExactIdentityEnabled:boolean; clanTagLc?:string;
+        _lmNativeWorldEnabled:boolean; _lmElExactIdentityEnabled:boolean;
         defaultmapsettings:{multiboxAmount:number; mbAutoRespawn:boolean};
         play?:()=>void; drawRender?:Render;
         $:(selector:string)=>{val(value:string):unknown};
@@ -79,7 +79,7 @@
     type Snapshot = ReturnType<typeof snapshot>;
     interface Result {
         steps:string[]; ok?:boolean; error?:string; final?:Snapshot;
-        handshake?:Snapshot; eligible?:boolean; functions?:{play:string;sendNick:string;mbSlots:unknown;capacity:number};
+        handshake?:Snapshot; functions?:{play:string;sendNick:string;mbSlots:unknown;capacity:number};
         two?:Snapshot; full?:Snapshot; six?:Snapshot; health?:Health;
         focus1?:number|null; focus6?:number|null; focusTab?:number|null;
         frames?:unknown; afterFrames?:Health; measurements?:unknown[];
@@ -109,8 +109,6 @@
         await wait(()=>LM.isLegendWorld&&LM.mapOffsetFixed&&token(LM),'main handshake');
         r.handshake=snapshot();
         site.$('#nick').val('LM_BROWSER?');
-        site.$('#clantag').val(site.clanTagLc||'');
-        r.eligible=LM._lmSpecEligible();
         r.functions={play:typeof site.play,sendNick:typeof LM.sendNick,mbSlots:A.mbSlots,capacity:site.lmMbCapacity()};
         if(typeof site.play==='function')site.play();
         else if(typeof A.onPlay==='function')A.onPlay();
@@ -121,11 +119,9 @@
         await wait(()=>site.spects.some(u=>u.player&&u.active&&u.mapOffsetFixed&&token(u)),'P2 spawn',15000);
         r.two=snapshot();
         if(r.functions.capacity!==2||r.two.units.filter(u=>u.player).length!==1)throw Error('default capacity');
-        if(r.eligible){
-            LM._lmSpecSetMode('full');
-            await wait(()=>site.spects.some(u=>u.nativeWorld&&u._lmNativeState===5&&u._lmFeedOk()),'native full map',15000);
-            r.full=snapshot();
-        }else r.steps.push('Full Map eligibility absent');
+        LM._lmSpecSetMode('full');
+        await wait(()=>site.spects.some(u=>u.nativeWorld&&u._lmNativeState===5&&u._lmFeedOk()),'native full map',15000);
+        r.full=snapshot();
         site.defaultmapsettings.multiboxAmount=6;
         for(let i=3;i<=6;i++){
             A._lmMbPlain=i; A.mbAddPlayer();

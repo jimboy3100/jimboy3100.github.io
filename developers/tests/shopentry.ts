@@ -2644,6 +2644,84 @@ async function runRest(): Promise<void> {
             { typed, byTitle, none, cleared, noCards, shown: shown(), loads });
     }
 
+    /* The animated effect skins stay Premium; the clan route is the ℄ symbol in the nick (U+2104) with
+     * the clan tag, not '?': the real repeatSendingSpecialSkins of core/ui/team-panels.js */
+    {
+        const fnSrc = testHelpers.codeBlock(rd('LMexpress/engine/core/ui/team-panels.js'), 'function repeatSendingSpecialSkins() {');
+        const sends = (nick: string, tag: string, lic: string | null): boolean => {
+            let sent = false;
+            const vals: Record<string, string> = { '#nick': nick, '#clantag': tag };
+            const tCtx: Record<string, unknown> = {
+                document: { hidden: false },
+                localStorage: { getItem: () => 'SomeShopEffect' },
+                $: (sel: string) => ({ val: () => vals[sel] }),
+                clanTagLc: 'ZZX', proLicenceUID: lic, tempAnimatedCoolArray: [],
+                application: { lastSentNick: '', sendSocket3Info: () => { sent = true; } },
+                SpecialEffectPlayers: {}, animateCustomSkin() { }
+            };
+            tCtx.window = tCtx;
+            vm.createContext(tCtx);
+            (vm.runInContext('(' + fnSrc + ')', tCtx) as () => void)();
+            return sent;
+        };
+        check('effect skins: the clan route is the ℄ symbol with the clan tag (not \'?\'); without them only a licence sends the effect',
+            !!fnSrc && sends('℄Jim', 'ZZX', null) && !sends('?Jim', 'ZZX', null) && !sends('℄Jim', 'other', null) &&
+            !sends('Jim', '', null) && sends('Jim', '', 'permanent'));
+    }
+
+    /* the discreet "Premium Legend Mod Account" line at the top of the Profiles tab (boot/premium.js):
+     * there with a licence of any kind, not without one, and it follows a licence change */
+    {
+        interface MarkEl { id: string; tag: string; children: MarkEl[]; parentNode: MarkEl | null; textContent: string; attrs: Record<string, string>; className: string; style: { cssText: string } }
+        const proto = {
+            get firstChild(): MarkEl | null { return (this as unknown as MarkEl).children[0] || null; },
+            appendChild(this: MarkEl, c: MarkEl) { c.parentNode = this; this.children.push(c); return c; },
+            insertBefore(this: MarkEl, c: MarkEl, ref: MarkEl | null) { c.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; this.children.splice(i < 0 ? this.children.length : i, 0, c); return c; },
+            removeChild(this: MarkEl, c: MarkEl) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; return c; },
+            setAttribute(this: MarkEl, k: string, v: string) { this.attrs[k] = v; }
+        };
+        const el = (tag: string, text = ''): MarkEl => Object.assign(Object.create(proto) as MarkEl, { id: '', tag, children: [], parentNode: null, textContent: text, attrs: {}, className: '', style: { cssText: '' } });
+        const profile = el('div'); profile.id = 'profile';
+        const other = el('div'); other.parentNode = profile; profile.children.push(other);
+        const find = (n: MarkEl, id: string): MarkEl | null => n.id === id ? n : n.children.reduce<MarkEl | null>((r, ch) => r || find(ch, id), null);
+        const store: Record<string, string> = { lmLegacyCheck: '2026-12-01', proLicenceUID: 'null', timesopened: '3' };
+        const pCtx: Record<string, unknown> & { LM: { boot: { premiumMark?: () => void; premiumUsersScore?: () => void } }; proLicenceUID?: string | null } = {
+            console, LM: { boot: {} }, LMscore: 120,
+            _lmxT: (k: string) => k,
+            localStorage: { getItem: (k: string) => k in store ? store[k] : null, setItem: (k: string, v: string) => { store[k] = String(v); }, removeItem: (k: string) => { delete store[k]; } },
+            toastr: { warning: () => ({ css() { } }) },
+            document: {
+                getElementById: (id: string) => find(profile, id),
+                createElement: (t: string) => el(t),
+                createTextNode: (t: string) => el('#text', t)
+            }
+        };
+        pCtx.window = pCtx;
+        vm.createContext(pCtx);
+        vm.runInContext(rd('LMexpress/modules/boot/premium.js'), pCtx, { filename: 'premium.js' });
+        const markNow = (): MarkEl | null => find(profile, 'lm-premium-mark');
+        const mark = pCtx.LM.boot.premiumMark;
+        const textOf = (m: MarkEl | null): string => m ? m.children.map((c) => c.textContent).join('') : '';
+        if (mark) mark();
+        const noneWithout = !markNow();
+        /* a licence by LM level (PremiumUsersLMscore): the mark comes with the change, first in the tab */
+        pCtx.LM.boot.premiumUsersScore!();
+        const m1 = markNow();
+        const withLicence = !!m1 && profile.children[0] === m1 && textOf(m1).trim() === 'lmx.ui.premiumAccount' &&
+            !!m1.children.find((c) => c.attrs['data-i18n'] === 'lmx.ui.premiumAccount');
+        if (mark) mark();
+        const once = profile.children.filter((c) => c.id === 'lm-premium-mark').length === 1;
+        pCtx.proLicenceUID = 'Give';
+        if (mark) mark();
+        const giveaway = !!markNow();
+        pCtx.proLicenceUID = null;
+        if (mark) mark();
+        const removed = !markNow() && profile.children.length === 1;
+        check('Profiles tab: the Premium Legend Mod Account line shows with a licence (level, giveaway), once, first in the tab, from the pack (data-i18n), and goes without one',
+            typeof mark === 'function' && noneWithout && withLicence && once && giveaway && removed,
+            { mark: typeof mark, noneWithout, withLicence, once, giveaway, removed });
+    }
+
     envConfigParseChecks();
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

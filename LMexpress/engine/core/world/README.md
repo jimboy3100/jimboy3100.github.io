@@ -127,7 +127,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   Leaderboard box and places the team pie (`_lmPieX`).
 - Spectators: `../spectator/follow-target.js` (follow target: `targetingLead`, `_lmSpecCellPick`, ...),
   `../spectator/spect-controller.js` (spectator and Full Map mode: `_lmSpecSetMode`, `_lmSpecReconcile`,
-  `addSpect`, `_lmSpecEligible`).
+  `addSpect`; open to every player).
 - Account and economy packets applied to `LM` (same object, merged in this load order right after
   `economy-handlers.js`): `../ui/match-results.js` (Game Over card, `showSessionStats`),
   `../economy/potions.js`, `../economy/boosts.js`, `../economy/quests.js`, `../account/user-settings.js`

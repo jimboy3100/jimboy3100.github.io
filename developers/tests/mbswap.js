@@ -2319,6 +2319,37 @@ const p1Lobby = (c) => {
     }
     check('#120 held keys and mouse buttons (real input-handlers.js): ' + cases.length + ' release paths each end the held command once, nothing left held', bad.length === 0, bad.join('; '));
 }
+/* Full Map and the in-game spectator are for every player (owner 2026-12-07): with no licence
+ * (proLicenceUID null) and no nick or clan tag read at all, the real _lmSpecSetMode and addSpect of
+ * spectator/spect-controller.js turn the in-game spectator and Full Map on, show their buttons and
+ * open the spectators (the licence gate refused both and hid the buttons) */
+{
+    const scSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'spectator', 'spect-controller.js'), 'utf8');
+    const dom = [], toasts = [];
+    let reconciles = 0;
+    const lmo = { serverType: 'agario', mapOffsetFixed: false, integrity: true, gameMode: ':ffa', ws: 'wss://live.example' };
+    const sc = {
+        console, Date, Math, proLicenceUID: null, lmSpecMode: 'off', spects: [], legendmod: lmo,
+        _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+        lmSpects: { retain: () => undefined },
+        lmWorldDom: (op, noSp) => { dom.push(op + (noSp ? ':noSp' : '')); return op === 'specShow'; },
+        lmFullMapTilePlan: () => ({ tiles: [0, 1, 2] }),
+        $: () => { throw new Error('the nick / clan tag is read'); },
+        toastr: { warning: (m) => toasts.push(m), error: (m) => toasts.push(m) },
+        lmT: (k) => k
+    };
+    sc.window = sc;
+    vm.createContext(sc);
+    vm.runInContext(scSrc, sc, { filename: 'spect-controller.js' });
+    lmo._lmSpecReconcile = () => { reconciles++; return 0; };
+    lmo._lmSpecSetMode('ingame');
+    const ingame = sc.lmSpecMode === 'ingame' && sc.ingameSpectator === true;
+    lmo._lmSpecSetMode('full');
+    const full = sc.lmSpecMode === 'full' && sc.fullSpectator === true;
+    lmo.addSpect();
+    check('spectators for everyone: no licence, no clan tag: the in-game spectator and Full Map turn on (real _lmSpecSetMode), addSpect shows the buttons and opens them, no toast, no gate left', ingame && full && sc.lmSpecMode === 'full' && reconciles === 3 && dom.join() === 'specShow,specShow,specShow' &&
+        !toasts.length && !('_lmSpecEligible' in lmo), JSON.stringify({ ingame, full, mode: sc.lmSpecMode, reconciles, dom, toasts }));
+}
 {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);

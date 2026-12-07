@@ -156,8 +156,8 @@ Tests: `reconnect.js`.
 - `spectator/spect-controller.js` (`LM`, after `world/world-session.js`): the spectator mode, set only by
   `_lmSpecSetMode` (`window.lmSpecMode`: `'off'`, `'ingame'` or `'full'`; `fullSpectator` and
   `ingameSpectator` follow it), the Full Map checks (`_lmFullMapCrowdCheck`, `_lmFullMapMissing`) and
-  the reconciliation that opens and closes the tiles (`_lmSpecReconcile`, `addSpect`,
-  `_lmSpecEligible`).
+  the reconciliation that opens and closes the tiles (`_lmSpecReconcile`, `addSpect`). Both modes
+  are open to every player (no licence or clan tag).
 
 The connections themselves are `Spect` objects ([Spect README](../spect/README.md)); free spectate is
 `lmSetFreeSpectate` (`boot/lib-guard.js`). Checks: `node developers/tools/verify.js multibox`.

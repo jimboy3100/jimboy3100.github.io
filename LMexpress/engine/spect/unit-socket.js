@@ -484,7 +484,7 @@
             if (this.tile != null ? window.lmSpecMode !== 'full' : window.lmSpecMode !== 'ingame')
                 return false;
             var lm = window.legendmod;
-            return !!(lm && (!lm._lmSpecEligible || lm._lmSpecEligible()));
+            return !!lm;
         },
         /** @param {string} label @param {boolean} [scheduleSlowOnThrow] @returns {boolean} */
         _lmRetryPassiveConnect(label, scheduleSlowOnThrow) {

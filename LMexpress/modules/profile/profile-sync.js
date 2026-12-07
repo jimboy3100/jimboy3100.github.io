@@ -91,6 +91,9 @@
         });
     }
     function syncProfileTabUI(skipEconomy = false) {
+        /* the Premium line at the top of the tab (boot/premium.js owns it) */
+        if (LM.boot && typeof LM.boot.premiumMark === 'function')
+            LM.boot.premiumMark();
         var appUser = /** @type {LmAuthApi} */ (LM.auth).getAppUser();
         var bal = /** @type {() => { coins: number, dna: number, trophies: number }} */ ( /** @type {Record<string, unknown>} */(LM.theme).getWalletBalances)();
         // 1. Balances

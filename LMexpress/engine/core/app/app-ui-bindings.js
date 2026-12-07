@@ -456,12 +456,6 @@
                 event.preventDefault();
                 app.setFullSpectator();
             });
-            $(document).off('change.lmSpecAccess', '#nick,#clantag')
-                .on('change.lmSpecAccess', '#nick,#clantag', function () {
-                if (typeof window.lmSpecAccessRefresh === 'function') {
-                    window.lmSpecAccessRefresh();
-                }
-            });
             $(document).on("click", "#set-ingameSpectator", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.setIngameSpectator();

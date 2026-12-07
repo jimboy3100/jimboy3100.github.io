@@ -50,6 +50,36 @@
     window.proLicenceUID = localStorage.getItem('proLicenceUID');
     if (window.proLicenceUID == 'null') window.proLicenceUID = null;
 
+    /* The discreet "Premium Legend Mod Account" line at the top of the Profiles tab (#profile) while a
+     * licence of any kind is held; removed without one. Built with textContent only (data-i18n keeps
+     * the chosen language). Run on every licence change (here and boot/init.js) and by the Profiles
+     * tab sync (profile/profile-sync.js), which runs once the tab exists. */
+    function _lmPremiumMark() {
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+        var mark = document.getElementById('lm-premium-mark');
+        if (!window.proLicenceUID) {
+            if (mark && mark.parentNode) mark.parentNode.removeChild(mark);
+            return;
+        }
+        var tab = document.getElementById('profile');
+        if (!tab || (mark && mark.parentNode === tab)) return;
+        if (!mark) {
+            mark = document.createElement('div');
+            mark.id = 'lm-premium-mark';
+            mark.style.cssText = 'font-size:10px;line-height:1.4;text-align:center;opacity:.6;margin:2px 0 4px;letter-spacing:.3px;pointer-events:none;';
+            var star = document.createElement('i');
+            star.className = 'fa fa-star menu-main-color';
+            star.setAttribute('aria-hidden', 'true');
+            var text = document.createElement('span');
+            text.setAttribute('data-i18n', 'lmx.ui.premiumAccount');
+            text.textContent = xT('lmx.ui.premiumAccount');
+            mark.appendChild(star);
+            mark.appendChild(document.createTextNode(' '));
+            mark.appendChild(text);
+        }
+        tab.insertBefore(mark, tab.firstChild);
+    }
+
     function PremiumUsers() {
         if (typeof ProLicenceUsersTable === 'undefined' || !ProLicenceUsersTable || !ProLicenceUsersTable.ProLicenceUsers) return;
         var before = window.proLicenceUID;
@@ -93,9 +123,7 @@
                 localStorage.setItem('proLicenceUID', String(window.proLicenceUID));   /* null: 'null', as setItem stored it */
             }
         } finally {
-            if (before !== window.proLicenceUID && typeof window.lmSpecAccessRefresh === 'function') {
-                try { window.lmSpecAccessRefresh(); } catch (e) { console.error('[Premium] spec access refresh failed:', e); }
-            }
+            if (before !== window.proLicenceUID) _lmPremiumMark();
         }
     }
 
@@ -108,9 +136,7 @@
                 toastr.warning(xT('lmx.ex.premiumByLevel', [esc(window.LMscore)])).css('width', '350px');
             }
         } finally {
-            if (before !== window.proLicenceUID && typeof window.lmSpecAccessRefresh === 'function') {
-                try { window.lmSpecAccessRefresh(); } catch (e) { console.error('[Premium] spec access refresh failed:', e); }
-            }
+            if (before !== window.proLicenceUID) _lmPremiumMark();
         }
     }
 
@@ -118,6 +144,7 @@
     LM.boot.toastLegacyPremium = _lmLegacyPremiumToast;
     LM.boot.premiumUsers       = PremiumUsers;
     LM.boot.premiumUsersScore  = PremiumUsersLMscore;
+    LM.boot.premiumMark        = _lmPremiumMark;
 
     if (typeof window._lmLegacyPremiumCheck !== 'function') window._lmLegacyPremiumCheck = _lmLegacyPremiumCheck;
     if (typeof window._lmLegacyPremiumToast !== 'function') window._lmLegacyPremiumToast = _lmLegacyPremiumToast;

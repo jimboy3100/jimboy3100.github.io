@@ -262,9 +262,6 @@ function lmFullMapStatus() {
     if (!lm || typeof window.lmFullMapHealth !== 'function') {
         return { key: 'pkg.fmg4w.fmNotReady', args: [], state: 'pending' };
     }
-    if (!lm._lmSpecEligible()) {
-        return { key: 'pkg.fmg4w.fmNotEligible', args: [], state: 'unavailable' };
-    }
     if (typeof lm._lmSpecLocal === 'function' && lm._lmSpecLocal()) {
         return { key: 'pkg.fmg4w.fmLocal', args: [], state: 'pending' };
     }
@@ -303,7 +300,7 @@ function lmFullMapStatus() {
     return { key: 'pkg.fmg4w.fmConnecting', args: args, state: 'connecting' };
 }
 /**
- * @param {'token' | 'specAuth' | 'specShow' | 'specHide' | 'specStatus'} op
+ * @param {'token' | 'specShow' | 'specStatus'} op
  * @param {boolean=} noSp
  * @returns {string | boolean}
  */
@@ -336,29 +333,13 @@ function lmWorldDom(op, noSp) {
         return op === 'token' ? '' : false;
     if (op === 'token')
         return String($('#server-token').val() || '');
-    if (op === 'specAuth') {
-        var nick = $('#nick').val();
-        return !!(typeof nick === 'string' && nick.includes('?') && $('#clantag').val() === window.clanTagLc);
-    }
-    if (op === 'specShow') {
-        $('#set-fullSpectator')[noSp ? 'hide' : 'show']();
-        $('#set-ingameSpectator')[noSp ? 'hide' : 'show']();
-        if (!noSp)
-            lmWorldDom('specStatus');
-        return true;
-    }
-    $('#set-fullSpectator').hide();
-    $('#set-ingameSpectator').hide();
-    return false;
+    /* specShow: the spectator buttons, for every player; none on Sigmally / Senpa (noSp: no spectator there) */
+    $('#set-fullSpectator')[noSp ? 'hide' : 'show']();
+    $('#set-ingameSpectator')[noSp ? 'hide' : 'show']();
+    if (!noSp)
+        lmWorldDom('specStatus');
+    return true;
 }
-window.lmSpecAccessRefresh = function () {
-    var lm = window.legendmod;
-    if (typeof document === 'undefined' || !document.getElementById('set-fullSpectator') ||
-        !lm || typeof lm.addSpect !== 'function')
-        return;
-    lm.addSpect();
-    lmWorldDom('specStatus');
-};
 /**
  * @param {number} deviceMemory GB (navigator.deviceMemory; not a number > 0: unknown)
  * @param {boolean} mobile

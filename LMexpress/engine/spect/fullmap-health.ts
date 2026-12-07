@@ -92,10 +92,6 @@ window.lmFullMapHealth = function (): LmFullMapHealth {
 window.lmFullMapRetry = function (): number {
     var LM = window.legendmod, mode = window.lmSpecMode;
     if (!LM || (mode !== 'full' && mode !== 'ingame')) return 0;
-    if (!LM._lmSpecEligible()) {
-        LM._lmSpecSetMode('off');
-        return 0;
-    }
     if (LM._lmSpecLocal() || LM.serverType === 'sigmally' ||
         LM.serverType === 'senpa' ||
         (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws)) ||

@@ -89,24 +89,6 @@
     "ja": "Full Map の準備がまだできていません。再読み込みするか初期化を待ってください。",
     "it": "Full Map non è pronto. Ricarica o attendi l'inizializzazione."
   },
-  "pkg.fmg4w.fmNotEligible": {
-    "en": "Full Map requires an eligible account.",
-    "el": "Το Full Map απαιτεί επιλέξιμο λογαριασμό.",
-    "es": "Full Map requiere una cuenta elegible.",
-    "bg": "Full Map изисква отговарящ на условията акаунт.",
-    "fr": "Full Map nécessite un compte éligible.",
-    "ar": "يتطلب Full Map حسابًا مؤهلًا.",
-    "zh": "Full Map 需要符合資格的帳號。",
-    "ru": "Для Full Map требуется подходящий аккаунт.",
-    "de": "Für Full Map ist ein berechtigtes Konto erforderlich.",
-    "tr": "Full Map için uygun bir hesap gereklidir.",
-    "pl": "Full Map wymaga uprawnionego konta.",
-    "nl": "Full Map vereist een in aanmerking komend account.",
-    "pt": "O Full Map requer uma conta elegível.",
-    "id": "Full Map memerlukan akun yang memenuhi syarat.",
-    "ja": "Full Map を使用するには対象アカウントが必要です。",
-    "it": "Full Map richiede un account idoneo."
-  },
   "pkg.fmg4w.fmLocal": {
     "en": "Full Map is unavailable in replay or Practice.",
     "el": "Το Full Map δεν είναι διαθέσιμο σε επανάληψη ή Practice.",

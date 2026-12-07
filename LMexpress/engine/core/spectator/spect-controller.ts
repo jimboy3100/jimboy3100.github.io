@@ -1,6 +1,6 @@
 // @ts-check
 /* spect-controller.js: the spectator and Full Map mode controller (_lmSpecSetMode, the Full Map crowd and
- * missing-tile checks, _lmSpecLocal, _lmSpecReconcile, addSpect, _lmSpecEligible).
+ * missing-tile checks, _lmSpecLocal, _lmSpecReconcile, addSpect).
  * Moved unchanged from LMexpress/engine/core/world/world-session.js (#80 B1).
  */
 (function () {
@@ -18,19 +18,10 @@
          * spectate state alone (it went through flushSpecsData when no unit was open). Full Map is
          * checked before anything closes: refused (a private server: the toast; a replay or
          * Practice: quietly), the previous mode stays (the in-game spectator was closed first).
-         * Without the spectator licence (_lmSpecEligible) no mode goes on, quietly: the hotkey set
-         * the mode with its buttons hidden and nothing opened, and the grid opened at the next
-         * border packet once the licence or clan tag was there, without a key press. */
+         * Both modes are open to every player: no licence or clan tag (owner 2026-12-07). */
         /** @param {string} mode */
         _lmSpecSetMode(mode: string) {
             if (mode !== 'ingame' && mode !== 'full') mode = 'off';
-            if (mode !== 'off' && !this._lmSpecEligible()) {
-                if (mode === 'full') toastr.warning(lmT(
-                    typeof lmWorldDom !== 'function'
-                        ? 'pkg.fmg4w.fmNotReady'
-                        : 'pkg.fmg4w.fmNotEligible'));
-                return;
-            }
             /* MB-R28 (removed): the in-game spectator is now compatible with
              * multibox units — the tests explicitly verify that the spectator
              * starts beside a unit and the multibox switch keys skip it.
@@ -96,7 +87,7 @@
          * (opcode 53 lists every player; the bots panel counts the same). Once over, it opens again at
          * LM_FULLMAP_REOPEN_PLAYERS or fewer (no flapping at the limit). _lmFullMapCrowd: undefined
          * until the first leaderboard of a server, then true / false; the grid is re-checked on crowd
-         * transitions and when eligible with missing slots outside retry cooldown. An empty list is a
+         * transitions and with missing slots outside retry cooldown. An empty list is a
          * count only when a whole board of this connection came with nobody in it (opcode 53, _lmLbSeq):
          * 0 players, the grid may open; stale boards from prior connections never decide. */
         _lmFullMapCrowdCheck() {
@@ -108,12 +99,9 @@
             var changed = crowd !== this._lmFullMapCrowd;
             this._lmFullMapCrowd = crowd;
             if (window.lmSpecMode !== 'full') return;
-            if (changed || (!crowd && this._lmSpecEligible() &&
+            if (changed || (!crowd &&
                 !((this._lmSpecRetryAt || 0) > Date.now()) && this._lmFullMapMissing())) {
                 this._lmSpecReconcile();
-            } else if (!this._lmSpecEligible()) {
-                this._lmSpecSetMode('off');
-                if (typeof lmWorldDom === 'function') lmWorldDom('specStatus');
             }
         },
         /* At most 15 slots; retained failed/refused/captcha objects occupy
@@ -150,11 +138,6 @@
          * removed (captcha) the grid stayed one short. */
         _lmSpecReconcile() {
             var mode = window.lmSpecMode, i;
-            if ((mode === 'full' || mode === 'ingame') && !this._lmSpecEligible()) {
-                this._lmSpecSetMode('off');
-                if (mode === 'full' && typeof lmWorldDom === 'function') lmWorldDom('specStatus');
-                return 0;
-            }
             /* MB-R26: mode 'off' — close all residual non-player spectator connections that
              * somehow survived. A mode switch to 'off' (_lmSpecSetMode) already closes them,
              * but a reconciliation call in mode 'off' should clean up any leak. */
@@ -263,24 +246,10 @@
                 var pb = pend[pi] && pend[pi]._lmPendingBorder;
                 if (pb && typeof pend[pi].setMapOffset === 'function') pend[pi].setMapOffset(pb[0], pb[1], pb[2], pb[3]);
             }
-            if (this._lmSpecEligible()) {
-                /* no spectator on Sigmally / Senpa (_lmSpecReconcile opens nothing there) */
-                var noSp = this.serverType === 'sigmally' || this.serverType === 'senpa';
-                if (typeof lmWorldDom === 'function') lmWorldDom('specShow', noSp);
-                this._lmSpecReconcile();
-            } else {
-                if (typeof lmWorldDom === 'function') lmWorldDom('specHide');
-                /* the licence or the clan tag went away while a mode was on: its spectators closed
-                 * with the hidden buttons (they stayed open with no button to turn them off, and
-                 * the grid opened again once the licence came back); multibox units stay */
-                if (window.lmSpecMode === 'full' || window.lmSpecMode === 'ingame') this._lmSpecSetMode('off');
-            }
-        },
-        /* The spectator modes (in-game spectator, Full Map) are for a licence or the clan tag with
-         * a '?' in the nick: the gate of the buttons (addSpect) and of the mode (_lmSpecSetMode) */
-        _lmSpecEligible() {
-            return !!(window.proLicenceUID ||
-                (typeof lmWorldDom === 'function' && lmWorldDom('specAuth')));
+            /* no spectator on Sigmally / Senpa (_lmSpecReconcile opens nothing there) */
+            var noSp = this.serverType === 'sigmally' || this.serverType === 'senpa';
+            if (typeof lmWorldDom === 'function') lmWorldDom('specShow', noSp);
+            this._lmSpecReconcile();
         }
     });
     /* MB-R40: a close that throws (its socket is closed anyway, Spect.closeConnection) is reported
