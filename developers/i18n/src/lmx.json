@@ -12064,7 +12064,7 @@
     "it": ""
   },
   "lmx.ex.banNotice": {
-    "en": "This browser or its Agar.io account is on the Legend Mod ban list. If you think this is a mistake, contact us through the Legend Mod website.",
+    "en": "This player is banned from Legend Mod. To appeal, contact us on the Legend Mod Discord.",
     "el": "",
     "es": "",
     "bg": "",
@@ -12191,6 +12191,24 @@
   },
   "lmx.ex.banSelfConfirm": {
     "en": "This is your own UID. Ban it anyway?",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "lmx.ex.banDiscord": {
+    "en": "Appeal on the Legend Mod Discord",
     "el": "",
     "es": "",
     "bg": "",

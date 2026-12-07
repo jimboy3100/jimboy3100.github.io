@@ -41,6 +41,7 @@
     var BAN_MAX_UIDS = 50000;
     var BAN_UID_MAX_LEN = 200;
     var NOTICE_ID = 'lm-ban-notice';
+    var BAN_APPEAL_URL = 'https://discord.com/invite/JUfpR9k';
 
     /* the list: loaded = a valid list was installed, fresh = the last load gave one, failed = it did not */
     var banIndex: Set<string> = new Set();
@@ -236,11 +237,13 @@
             again.type = 'button';
             again.className = 'btn btn-primary';
             again.addEventListener('click', function () { refreshBanList(undefined, true); });
+            /* the appeal: the Legend Mod Discord (the invite the site and the old menu entry use) */
             var link = document.createElement('a');
-            link.href = 'https://www.legendmod.ml/';
+            link.id = NOTICE_ID + '-appeal';
+            link.href = BAN_APPEAL_URL;
             link.target = '_blank';
-            link.rel = 'noopener';
-            link.textContent = 'www.legendmod.ml'; // i18n-ok: the address
+            link.rel = 'noopener noreferrer';
+            link.textContent = _lmxT('lmx.ex.banDiscord');
             link.style.cssText = 'display:block;margin-top:12px;color:inherit;text-decoration:underline'; // i18n-ok: CSS
             box.appendChild(title);
             box.appendChild(text);

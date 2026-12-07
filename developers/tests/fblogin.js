@@ -570,7 +570,11 @@ function banPage(stored, uid) {
     p.run(banSrc('LMexpress/bannedUID.js'));
     const panels = (p.find('helloContainer')?.parentNode?.children || []).filter((c) => c.id === 'lm-ban-notice').length;
     check('11. a flagged browser: bannedUID.js shows ONE restriction panel (title as text), the page stays, one list check', panels === 1 && !!p.find('helloContainer') && p.find('lm-ban-notice-title')?.textContent === 'lmx.ex.banTitle' && p.xhrs.length === 1 &&
+        p.find('lm-ban-notice-text')?.textContent === 'lmx.ex.banNotice' &&
         p.find('lm-ban-notice-status')?.textContent === 'lmx.ex.banChecking', JSON.stringify({ panels, xhrs: p.xhrs.length }));
+    const appeal = p.find('lm-ban-notice-appeal');
+    check('    ... the panel says the player is banned and links the appeal: the Legend Mod Discord (new tab, noopener noreferrer)', !!appeal && appeal.tagName === 'a' && appeal.href === 'https://discord.com/invite/JUfpR9k' && appeal.target === '_blank' &&
+        appeal.rel === 'noopener noreferrer' && appeal.textContent === 'lmx.ex.banDiscord', JSON.stringify(appeal && { href: appeal.href, rel: appeal.rel }));
     p.reply(p.last(), 500, '');
     const again = p.find('lm-ban-notice-again');
     check('    ... the list cannot be loaded: the panel stays and says so, the flag stays', p.find('lm-ban-notice-status')?.textContent === 'lmx.ex.banUnavailable' && p.storage.get('bannedUID') === 'true' && !!again && !again.disabled);
