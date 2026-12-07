@@ -293,6 +293,23 @@
         /* canUseWebGLScene with PixiJS: the normal frame, else the ordered one where it helps */
         _lmPixiCanScene(cells) {
             this._lmPxOrd = false;
+            /* (#115 G01) the last frame went ordered by drawPixiCellScene's packSlot retry (a video or
+             * tainted skin only Canvas2D can draw): the ordered gate first, as that retry would end
+             * there again, instead of a gate and a whole pack that are thrown away. P.ordHintF: the
+             * frame it was taken in; a frame with no such cell any more is gated and packed again as
+             * without it (_lmPixiOrdHintMiss) */
+            var P = this._lmPixi;
+            if (P && P.ordHint) {
+                if (this._lmPixiOrdOk()) {
+                    this._lmPxOrd = true;
+                    if (this.canUseWebGLScene(cells)) {
+                        P.ordHintF = this._glSkinFrame;
+                        return true;
+                    }
+                    this._lmPxOrd = false;
+                }
+                P.ordHint = false;
+            }
             if (this.canUseWebGLScene(cells))
                 return true;
             var G = this.GLW, w = this._lmGlWhy;
@@ -304,6 +321,22 @@
                 return true;
             this._lmPxOrd = false;
             return false;
+        },
+        /* (#115 G01) the ordered gate hint was stale: no cell of the frame went to a slot for its skin
+         * (P.packSlot). Its pack is undone and the frame gated and packed as without the hint (the
+         * normal frame where that is allowed), so it is drawn as before. The pack's count, -1 when
+         * that gate refuses the frame (packSlot then false: no retry). */
+        _lmPixiOrdHintMiss(cellsArray, jelly) {
+            var P = this._lmPixi;
+            P.ordHint = false;
+            /* (jelly: that pack changed the counts the uploaded index lists are compared with) */
+            this._lmAbortCellBatch(cellsArray, jelly ? 0 : undefined);
+            if (!this._lmPixiCanScene(cellsArray)) {
+                P.packSlot = false;
+                this._lmPackNoSkin = false;
+                return -1;
+            }
+            return jelly ? this._lmJellyPack(cellsArray) : this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
         },
         _lmPixiOrdOk() {
             var P = this._lmPixi, ms = defaultmapsettings;
@@ -1241,6 +1274,8 @@
         _lmPixiAbortCellScene(P) {
             if (!P)
                 return;
+            /* (#115 G01) a failed frame keeps no ordered gate hint */
+            P.ordHint = false;
             try {
                 if (P.textPool && typeof this._lmPxRestart === 'function')
                     this._lmPxRestart(P, P.textPool);
@@ -1322,6 +1357,11 @@
                 /* ordered mode (P7): the jelly bodies go with the labels in the cell order too */
                 var ordJ = !!this._lmPxOrd;
                 var jn = this._lmJellyPack(cellsArray);
+                /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
+                if (ordJ && P.ordHintF === this._glSkinFrame && jn >= 0 && P.packSlot !== true) {
+                    jn = this._lmPixiOrdHintMiss(cellsArray, true);
+                    ordJ = !!this._lmPxOrd;
+                }
                 /* a cell only Canvas2D can draw (C3, _lmCellPack): the frame as an ordered one */
                 if (jn < 0 && !ordJ && P.packSlot === true && this._lmPixiOrdOk()) {
                     /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
@@ -1329,6 +1369,9 @@
                     if (this.canUseWebGLScene(cellsArray)) {
                         ordJ = true;
                         jn = this._lmJellyPack(cellsArray);
+                        /* (#115 G01) the next frame tries the ordered gate first */
+                        if (jn >= 0)
+                            P.ordHint = true;
                     }
                     else
                         this._lmPxOrd = false;
@@ -1371,13 +1414,21 @@
             }
             /* skins only once the arrays are there (_lmPixiSkinsMake) */
             var n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
+            /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
+            if (this._lmPxOrd && P.ordHintF === this._glSkinFrame && n >= 0 && P.packSlot !== true) {
+                n = this._lmPixiOrdHintMiss(cellsArray, false);
+            }
             /* a cell whose skin or video only Canvas2D can draw (#74 PX-04a/B41 C3): this frame
              * again as an ordered one, that cell on a canvas of its own in its place */
             if (n < 0 && !this._lmPxOrd && P.packSlot === true && this._lmPixiOrdOk()) {
                 /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
                 this._lmPxOrd = true;
-                if (this.canUseWebGLScene(cellsArray))
+                if (this.canUseWebGLScene(cellsArray)) {
                     n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
+                    /* (#115 G01) the next frame tries the ordered gate first */
+                    if (n >= 0)
+                        P.ordHint = true;
+                }
                 else
                     this._lmPxOrd = false;
             }

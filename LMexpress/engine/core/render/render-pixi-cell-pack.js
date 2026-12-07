@@ -1252,6 +1252,8 @@
                     /* PixiJS (#74 C3): a canvas of its own in an ordered frame (_lmCellPack) */
                     if (_pxJSlotCell) {
                         cell._lmFgLab = this._glSkinFrame;
+                        if (_pxJPack)
+                            _pxJPack.packSlot = true;
                         continue;
                     }
                     if (skinRes.video && this._lmPixiVideoCan && this._lmPixiVideoCan()) {
@@ -1455,7 +1457,8 @@
              * ordered frame it is left out of the batch and gets a canvas of its own in its place
              * of the cell order (_lmFgLab: _lmPixiOrdPass, _lmPixiSlotAdd; Cell.draw paints it
              * whole there); in another frame P.packSlot asks drawPixiCellScene for the ordered
-             * one. */
+             * one. An ordered frame sets P.packSlot too: it tells whether the ordered gate hint
+             * of _lmPixiCanScene was still needed (#115 G01). */
             var _pxPack = this._lmPixi, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
             if (_pxPack)
                 _pxPack.packSlot = false;
@@ -1762,6 +1765,8 @@
                         /* the backend has no skin layers yet (PixiJS, before P2) */
                         if (_pxSlotCell) {
                             cell._lmFgLab = this._glSkinFrame;
+                            if (_pxPack)
+                                _pxPack.packSlot = true;
                             continue;
                         }
                         if (_pxPack)
@@ -1781,6 +1786,8 @@
                                 if (!this._lmPixiVideoCan || !this._lmPixiVideoCan()) {
                                     if (_pxSlotCell) {
                                         cell._lmFgLab = this._glSkinFrame;
+                                        if (_pxPack)
+                                            _pxPack.packSlot = true;
                                         continue;
                                     }
                                     if (_pxPack)
@@ -1794,6 +1801,8 @@
                                 if (mappedLayer < 0) {
                                     if (_pxSlotCell) {
                                         cell._lmFgLab = this._glSkinFrame;
+                                        if (_pxPack)
+                                            _pxPack.packSlot = true;
                                         continue;
                                     }
                                     videoIncomplete = true;
@@ -1824,6 +1833,8 @@
                             if (!(mappedLayer >= 0) && this.glSkinMap[activeKey] === -1) {
                                 if (_pxSlotCell) {
                                     cell._lmFgLab = this._glSkinFrame;
+                                    if (_pxPack)
+                                        _pxPack.packSlot = true;
                                     continue;
                                 }
                                 if (_pxPack)
@@ -1930,6 +1941,8 @@
                 if (cell.isVirus && _lmDlVirus && noSkins) {
                     if (_pxSlotCell) {
                         cell._lmFgLab = this._glSkinFrame;
+                        if (_pxPack)
+                            _pxPack.packSlot = true;
                         continue;
                     }
                     if (_pxPack)

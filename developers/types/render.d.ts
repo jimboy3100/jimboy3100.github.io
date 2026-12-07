@@ -1148,6 +1148,15 @@ interface LmLiveTailTarget {
     beforeN: number;
     committed: LmPixiWorldNode[];
 }
+/* #115 PK-A: the ordered gate hint of the PixiJS cell scene (G01) */
+interface LmPixiCellState {
+    /* the last frame took drawPixiCellScene's packSlot retry: _lmPixiCanScene gates ordered first;
+     * ordHintF: the gate frame (_glSkinFrame) it did so in */
+    ordHint?: boolean; ordHintF?: number;
+}
+interface DrawRender {
+    _lmPixiOrdHintMiss(cellsArray: ArrayLike<LmCell | null | undefined>, jelly: boolean): number;
+}
 interface LmLiveSuffixTx {
     cell: LmCell;
     S: LmPixiRasterSlot;
