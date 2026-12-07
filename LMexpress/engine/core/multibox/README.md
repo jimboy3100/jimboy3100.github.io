@@ -58,9 +58,13 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 - One selection operation, `lmMbPlayers.selectPlayer(target, why)` (target: slot id 1-6, a player
   object, or null for P1), with two explicit kinds by `why`:
   - the user's choice, `'roster'` (roster chip: `application.mbSelectPlayer`), `'switch'` (Tab,
-    middle click, the pad: `application.mbSelectAdjacent`), `'api'` / `'user'` (scripts): goes to
-    `application._lmMbFocus`, which may ask a dead unit's respawn and lets the choice wait for its
-    spawn or its place on the map;
+    middle click, the pad, the phone: `application.mbSelectAdjacent`, to the next living player,
+    never a spawn), `'switch-respawn'` (the same keys when no other player lives, or the other of
+    two is dead: the first dead player in that direction that `lmMbPlayers.switchRecoverable`
+    accepts, a unit DEAD_IDLE after a life on its open socket or P1 in its lobby on an open socket
+    with no Play on the way; refused otherwise, #118), `'api'` / `'user'` (scripts): goes to
+    `application._lmMbFocus`, which may ask a dead unit's respawn (P1: Play) and lets the choice wait
+    for its spawn or its place on the map; `'select'` never spawns;
   - automatic, never a spawn: `'death'` (a unit's or P1's death, the switch after it), `'lost'`
     (the unit in focus has no life, beforecalculation), `'disconnect'` / `'removed'` (the camera
     fallback of a lost or removed unit), `'later'` (a focus due once the unit's place is known or

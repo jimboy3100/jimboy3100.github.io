@@ -95,7 +95,7 @@ The same calls as the keys and the roster, on `application`:
 | `mbAddPlayer()` | one more unit in the lowest free slot, up to Settings "Maximum Multibox players" (2 to 6, 2 as shipped; a lower value closes no open player, it only refuses until they are within it); with multibox off it is `mbEnable()`. The new unit, or `null` (all slots in use, or it could not be opened) |
 | `mbRemovePlayer(slot)` | closes the unit in that slot (`playerRemoved`, `reason` `'removed'`); the others keep their slots. `true`, or `false` for slot `1`, an empty slot or a unit already closed |
 | `mbSelectPlayer(slot)` | controls that player (a dead one spawns again). `true`, or `false` for an empty slot |
-| `mbSelectAdjacent(dir)` | controls the next (`1`) or previous (`-1`) player in slot order, as the switch keys (with more than two players dead and connecting ones are passed). `true`, or `false` while multibox is off |
+| `mbSelectAdjacent(dir)` | controls the next (`1`) or previous (`-1`) living player in slot order, as the switch keys; only when no other player lives (with two players: the other one is dead) the first dead one in that direction respawns, if it is confirmed dead on a socket that takes a spawn (connecting, logging in, already spawning, reconnecting or offline players are passed). `true`, or `false` when there is nothing to switch to or multibox is off |
 
 Only `mbEnable()` and `mbAddPlayer()` open connections. The lower-level `window.addBox()` they use keeps the same "Maximum Multibox players" limit: it returns `null` and opens no connection once the open players (the main one and any being opened included, Full Map tiles never) reach it.
 
