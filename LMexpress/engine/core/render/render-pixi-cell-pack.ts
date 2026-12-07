@@ -941,7 +941,7 @@
              * the key is not in glSkinMap yet).
              */
             application._lmTouchSkin(skinUrl);
-            var activeKey = this._lmSkinFrame(skinUrl, application.customSkinsCache, application);
+            var activeKey = this._lmSkinFrame(skinUrl, application.customSkinsCache, application, application._lmUrlKeys(skinUrl));
             var layer = this._lmSkinLayerOf(activeKey, this._lmSkinFrameNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
             if (!(layer >= 0) && activeKey !== skinUrl && this.glSkinMap[skinUrl] >= 0) {
                 layer = this.glSkinMap[skinUrl];
@@ -2353,7 +2353,7 @@
                              * lazily (_lmSkinLayerOf), also after any layer reuse
                              * (lmSkinLayerPick) or context restore. */
                             application._lmTouchSkin(skinUrl);
-                            activeKey = this._lmSkinFrame(skinUrl, application.customSkinsCache, application);
+                            activeKey = this._lmSkinFrame(skinUrl, application.customSkinsCache, application, application._lmUrlKeys(skinUrl));
                             mappedLayer = this._lmSkinLayerOf(activeKey, this._lmSkinFrameNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
                             if (this.glSkinArray !== skinArrayAtStart) {
                                 return this._lmAbortCellBatch(cellsArray);
