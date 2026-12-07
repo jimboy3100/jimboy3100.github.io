@@ -405,9 +405,9 @@
             d[o + 8] = skinLayer;
             d[o + 9] = skinAlpha;
             d[o + 10] = z;
-            for (var i = 0; i < n; i++) {
-                var px = points[i * 3];
-                var py = points[i * 3 + 1];
+            for (var i = 0, p = 0; i < n; i++, p += 3) {
+                var px = points[p];
+                var py = points[p + 1];
                 o +=
                     stride;
                 d[o] = px + offX;
@@ -524,104 +524,52 @@
             var nx = this.glJellyNormX;
             var ny = this.glJellyNormY;
             /*
-             * Compute edge normals at every point.
+             * Normals at every point, unless the caller reuses them: only for the next band of the same
+             * cell and packed points within this synchronous packing pass. One branch per band and a
+             * modulo-free walk; every expression keeps its order, so the output is bit-identical.
              *
-             * VIRUS CELLS:
-             *     Use RADIAL normals (center → point) so the alternating
-             *     inner/outer spike points produce sharp, miter-like stroke
-             *     tips instead of the smoothed average that hides the spikes.
+             * VIRUS CELLS: RADIAL normals (center → point), so the alternating inner/outer spike points
+             * of movePoints() (+virusSpikesSize on even indices) keep sharp, miter-like stroke tips
+             * instead of the smoothed average that hides the spikes.
              *
-             * NORMAL CELLS:
-             *     Averaged edge normals from neighboring tangent for smooth
-             *     jelly curves.
+             * NORMAL CELLS: averaged edge normals from the neighbouring tangent (prev → next), forced
+             * outward, for smooth jelly curves; radial when that tangent is degenerate.
              */
-            // The caller can reuse normals only for the next band of the
-            // same cell and packed points within this synchronous packing pass.
             if (!normalsReady) {
-                var isVirusStroke = !!(cell.isVirus);
-                for (var i = 0; i <
-                    n; i++) {
-                    var curX = points[i * 3];
-                    var curY = points[i * 3 + 1];
-                    var x, y, len;
-                    if (isVirusStroke) {
-                        /*
-                         * Radial normal: center → point.
-                         *
-                         * This preserves the alternating inner/outer spike geometry
-                         * created by movePoints() (+virusSpikesSize on even indices).
-                         */
-                        x =
-                            curX -
-                                cell.x;
-                        y =
-                            curY -
-                                cell.y;
-                        len =
-                            Math.sqrt(x *
-                                x +
-                                y *
-                                    y) ||
-                                1;
+                var cx = cell.x, cy = cell.y, n3 = n * 3, x = 0, y = 0, len = 0;
+                if (cell.isVirus) {
+                    for (var i = 0, p = 0; i < n; i++, p += 3) {
+                        x = points[p] - cx;
+                        y = points[p + 1] - cy;
+                        len = Math.sqrt(x * x + y * y) || 1;
+                        nx[i] = x / len;
+                        ny[i] = y / len;
                     }
-                    else {
-                        var prevO = ((i -
-                            1 +
-                            n) %
-                            n) * 3;
-                        var nextO = ((i +
-                            1) %
-                            n) * 3;
-                        var tx = points[nextO] -
-                            points[prevO];
-                        var ty = points[nextO + 1] -
-                            points[prevO + 1];
-                        x =
-                            ty;
-                        y =
-                            -tx;
-                        var rx = curX -
-                            cell.x;
-                        var ry = curY -
-                            cell.y;
-                        /*
-                         * Force outward orientation.
-                         */
-                        if (x *
-                            rx +
-                            y *
-                                ry <
-                            0) {
-                            x =
-                                -x;
-                            y =
-                                -y;
+                }
+                else {
+                    for (var i = 0, p = 0, prevO = n3 - 3, nextO = 3; i < n; i++) {
+                        var tx = points[nextO] - points[prevO];
+                        var ty = points[nextO + 1] - points[prevO + 1];
+                        x = ty;
+                        y = -tx;
+                        var rx = points[p] - cx;
+                        var ry = points[p + 1] - cy;
+                        if (x * rx + y * ry < 0) {
+                            x = -x;
+                            y = -y;
                         }
-                        len =
-                            Math.sqrt(x *
-                                x +
-                                y *
-                                    y);
-                        if (!len ||
-                            !isFinite(len)) {
-                            x =
-                                rx;
-                            y =
-                                ry;
-                            len =
-                                Math.sqrt(rx *
-                                    rx +
-                                    ry *
-                                        ry) ||
-                                    1;
+                        len = Math.sqrt(x * x + y * y);
+                        if (!len || !isFinite(len)) {
+                            x = rx;
+                            y = ry;
+                            len = Math.sqrt(rx * rx + ry * ry) || 1;
                         }
+                        nx[i] = x / len;
+                        ny[i] = y / len;
+                        prevO = p;
+                        p = nextO;
+                        nextO = nextO + 3 === n3 ? 0 : nextO + 3;
                     }
-                    nx[i] =
-                        x /
-                            len;
-                    ny[i] =
-                        y /
-                            len;
                 }
             }
             /*
@@ -633,8 +581,10 @@
              *       |         /     |
              *     outer0 -------- outer1
              *
-             * Locals only in this loop (see _lmJellyWriteFill).
+             * Locals only in these loops (see _lmJellyWriteFill).
              */
+            var offX = this._glJellyOffX || 0;
+            var offY = this._glJellyOffY || 0;
             if (toFill) {
                 /* the contour of a cell: into the fill stream, before its fan, in
                  * the fill layout (no skin), so it is drawn under the cell's skin
@@ -642,60 +592,59 @@
                 var fd = this.glJellyVertexData;
                 var fs = this.glJellyStride;
                 var fo = this._glJellyVertexCount * fs;
-                var fOffX = this._glJellyOffX || 0;
-                var fOffY = this._glJellyOffY || 0;
-                for (var fe = 0; fe < n; fe++) {
-                    var fpx = points[fe * 3], fpy = points[fe * 3 + 1];
-                    for (var side = 0; side < 2; side++) {
-                        var off = side ? outerOffset : innerOffset;
-                        fd[fo] = fpx + nx[fe] * off + fOffX;
-                        fd[fo + 1] = fpy + ny[fe] * off + fOffY;
-                        fd[fo + 2] = 0.5;
-                        fd[fo + 3] = 0.5;
-                        fd[fo + 4] = r;
-                        fd[fo + 5] = g;
-                        fd[fo + 6] = b;
-                        fd[fo + 7] = side ? outerA : innerA;
-                        fd[fo + 8] = -1;
-                        fd[fo + 9] = 1;
-                        fd[fo + 10] = z;
-                        fo += fs;
-                    }
+                for (var e = 0, p = 0; e < n; e++, p += 3) {
+                    var fpx = points[p], fpy = points[p + 1], fnx = nx[e], fny = ny[e];
+                    fd[fo] = fpx + fnx * innerOffset + offX;
+                    fd[fo + 1] = fpy + fny * innerOffset + offY;
+                    fd[fo + 2] = 0.5;
+                    fd[fo + 3] = 0.5;
+                    fd[fo + 4] = r;
+                    fd[fo + 5] = g;
+                    fd[fo + 6] = b;
+                    fd[fo + 7] = innerA;
+                    fd[fo + 8] = -1;
+                    fd[fo + 9] = 1;
+                    fd[fo + 10] = z;
+                    fo += fs;
+                    fd[fo] = fpx + fnx * outerOffset + offX;
+                    fd[fo + 1] = fpy + fny * outerOffset + offY;
+                    fd[fo + 2] = 0.5;
+                    fd[fo + 3] = 0.5;
+                    fd[fo + 4] = r;
+                    fd[fo + 5] = g;
+                    fd[fo + 6] = b;
+                    fd[fo + 7] = outerA;
+                    fd[fo + 8] = -1;
+                    fd[fo + 9] = 1;
+                    fd[fo + 10] = z;
+                    fo += fs;
                 }
                 this._glJellyVertexCount += n * 2;
                 return 1;
             }
             var d = this.glJellyStrokeVertexData;
             var stride = this.glJellyStrokeStride;
-            var o = this._glJellyStrokeVertexCount *
-                stride;
-            var offX = this._glJellyOffX || 0;
-            var offY = this._glJellyOffY || 0;
-            for (var e = 0; e <
-                n; e++) {
-                var epx = points[e * 3];
-                var epy = points[e * 3 + 1];
-                d[o] = epx + nx[e] * innerOffset + offX;
-                d[o + 1] = epy + ny[e] * innerOffset + offY;
+            var o = this._glJellyStrokeVertexCount * stride;
+            for (var e = 0, p = 0; e < n; e++, p += 3) {
+                var epx = points[p], epy = points[p + 1], enx = nx[e], eny = ny[e];
+                d[o] = epx + enx * innerOffset + offX;
+                d[o + 1] = epy + eny * innerOffset + offY;
                 d[o + 2] = r;
                 d[o + 3] = g;
                 d[o + 4] = b;
                 d[o + 5] = innerA;
                 d[o + 6] = z;
-                o +=
-                    stride;
-                d[o] = epx + nx[e] * outerOffset + offX;
-                d[o + 1] = epy + ny[e] * outerOffset + offY;
+                o += stride;
+                d[o] = epx + enx * outerOffset + offX;
+                d[o + 1] = epy + eny * outerOffset + offY;
                 d[o + 2] = r;
                 d[o + 3] = g;
                 d[o + 4] = b;
                 d[o + 5] = outerA;
                 d[o + 6] = z;
-                o +=
-                    stride;
+                o += stride;
             }
-            this._glJellyStrokeVertexCount +=
-                n * 2;
+            this._glJellyStrokeVertexCount += n * 2;
             return 1;
         },
         /*
