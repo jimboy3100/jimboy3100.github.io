@@ -1437,5 +1437,74 @@ function timeIt(LL) {
         check('PERF-05 e: a cached Full Map food record of a main pellet dies when the pellet is eaten and its object is the next pellet (another id, then its own id again); a new record of it counts', was && other && same && g.lmAnchorRecLive(grid, 1));
     }
 }
+/* ---- 11. #119: a fault while a whole world update is applied ----
+ * The packet passed the walk; then a step of its apply throws (injected: vanillaskins in a record, a
+ * cell's removeCell in the remove list, as a callback of the apply could). The update is not
+ * committed (no freeze-detector stamp, not a valid packet) and the error still leaves handleMessage,
+ * but the packet's own deletions (its eat victims and remove list) are applied: a delta sends a
+ * removal once, so one lost kept the cell in the world for good while the next updates went on as
+ * healthy. Expanding Land asks for its resync (opcode 206: ClearAll and every cell added again). */
+{
+    const out = [];
+    const app = L.g.application;
+    let resync = 0;
+    app.sendResyncRequest = () => { resync++; };
+    for (const [kind, legacy] of [['agario', false], ['expandingland', false], ['private', true]]) {
+        reset(L, kind);
+        resync = 0;
+        L.lastValidPacket = 1;
+        feed(world([], [
+            { id: 31, x: 10, y: 10, size: 150, color: [9, 1, 1], name: 'Big' },
+            { id: 32, x: 20, y: 20, size: 40, color: [1, 9, 1], name: 'Small' },
+            { id: 33, x: 30, y: 30, size: 60, color: [1, 1, 9], name: 'Gone' },
+            { id: 34, x: 40, y: 40, size: 60, color: [9, 9, 1], name: 'Gone too' }
+        ], [], legacy));
+        const stamp = L._lmLastWorldUpdate = 7, valid = L.lastValidPacket;
+        const skins = L.vanillaskins;
+        L.vanillaskins = (name) => { if (name === 'Boom')
+            throw new Error('injected record fault'); };
+        let threw = '';
+        try {
+            feed(world([[31, 32]], [{ id: 35, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Boom' }, { id: 31, x: 12, y: 12, size: 151 }], [33, 34], legacy));
+        }
+        catch (e) {
+            threw = e.message;
+        }
+        L.vanillaskins = skins;
+        const ids = Object.keys(L.indexedCells).join();
+        const a = [threw === 'injected record fault', !L.indexedCells[32] && !L.indexedCells[33] && !L.indexedCells[34], L._lmLastWorldUpdate === stamp, L.lastValidPacket === valid, resync === (kind === 'expandingland' ? 1 : 0)];
+        /* a fault in the eats or the remove list itself: the other eats and removals of the packet still go */
+        feed(world([], [{ id: 36, x: 50, y: 50, size: 60, color: [2, 2, 2], name: 'Stuck' }, { id: 37, x: 60, y: 60, size: 60, color: [3, 3, 3], name: 'Next' },
+            { id: 38, x: 11, y: 11, size: 40, color: [4, 4, 4], name: 'Stuck eat' }, { id: 39, x: 12, y: 12, size: 40, color: [5, 5, 4], name: 'Next eat' }], [], legacy));
+        for (const id of [36, 38])
+            L.indexedCells[id].removeCell = () => { throw new Error('injected removal fault'); };
+        threw = '';
+        try {
+            feed(world([[31, 38], [31, 39]], [], [36, 37], legacy));
+        }
+        catch (e) {
+            threw = e.message;
+        }
+        a.push(threw === 'injected removal fault', [37, 39].every((id) => !L.indexedCells[id] && L.cells.every((c) => c.id !== id)) && !!L.indexedCells[36]);
+        /* an eaten id a record of the same packet added again stays (the eats are not applied again
+         * after the records began) */
+        L.vanillaskins = (name) => { if (name === 'Boom')
+            throw new Error('injected record fault'); };
+        try {
+            feed(world([[31, 39]], [{ id: 39, x: 12, y: 12, size: 40, color: [5, 5, 4], name: 'Again' }, { id: 40, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Boom' }], [], legacy));
+        }
+        catch (e) {
+            threw = e.message;
+        }
+        L.vanillaskins = skins;
+        a.push(!!L.indexedCells[39] && !L.indexedCells[39].removed);
+        /* the next update applies and commits as before */
+        feed(world([], [{ id: 31, x: 14, y: 14, size: 152 }], [], legacy));
+        a.push(L._lmLastWorldUpdate !== stamp && L.indexedCells[31].targetX === 14);
+        out.push(kind + ':' + a.map((v) => v ? 1 : 0).join('') + ' [' + ids + ']');
+    }
+    delete app.sendResyncRequest;
+    check('#119: a fault while a valid world update is applied is not committed and still throws, and the packet\'s eat victims and removals are applied (also past a removal that throws); Expanding Land asks for its resync (' + out.join(' | ') + ')', out.every((s) => /:111111111 /.test(s)));
+}
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

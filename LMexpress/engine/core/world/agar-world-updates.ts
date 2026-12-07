@@ -42,15 +42,62 @@
         /* All or nothing: the packet is walked whole first (_lmWorldWalk) and only then applied,
          * so a packet cut short or malformed in any section changes nothing (no eat, record or
          * removal, no own death, no freeze-detector stamp). It is counted and dropped: the
-         * RangeError goes to the caller's incomplete-update count (_lmWuIncomplete, or handleMessage), which counts it once. */
+         * RangeError goes to the caller's incomplete-update count (_lmWuIncomplete, or handleMessage), which counts it once.
+         * A fault while a whole packet is applied (#119) leaves it uncommitted and still throws, after
+         * its deletions are applied (_lmWuFault). */
         /** @param {LmWuBuffer} view @param {number} offset */
         updateCells(view: LmWuBuffer, offset: number) {
-            if (this._lmWorldWalk(view, offset) < 0) {
+            var rem = this._lmWorldWalk(view, offset);
+            if (rem < 0) {
                 throw new RangeError('World update: a section does not fit the packet');
             }
             /* a world packet: the multibox search index is built again (_lmMbGridFor) */
             if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
-            this._lmUpdateCellsRun(view, offset);
+            this._lmWuStep = 0;
+            try {
+                this._lmUpdateCellsRun(view, offset);
+            } catch (e) {
+                this._lmWuFault(view, offset, rem);
+                throw e;
+            }
+        },
+        /* #119: a step of a whole world update's apply threw (a record's look, skin or list callback,
+         * a removal). The update is not committed (no freeze-detector stamp, merge timing or own death
+         * check; the error goes on to handleMessage, so no valid packet either), but its deletions are
+         * applied: a delta sends an eat or a removal once, so one lost kept that cell in the world for
+         * good while the next updates went on. Each removed id still listed is removed, and each eat
+         * victim when the fault came before the records (_lmWuStep: after them a record may have added
+         * its id again; a removal that throws again does not stop the others); the records after the fault are not
+         * read again (the next records of their cells update them). Expanding Land asks for its resync
+         * (opcode 206: ClearAll and every cell added again, as the tab return does); the other servers
+         * have none and keep their socket (reconnecting would end the player's life). */
+        /** @param {LmWuBuffer} view @param {number} offset @param {number} rem the remove list's offset */
+        _lmWuFault(view: LmWuBuffer, offset: number, rem: number) {
+            var mem = this._lmCellIdentity || null, left = 0, n, i;
+            if (!this._lmWuStep) for (n = view.readUInt16LE(offset), i = 0; i < n; i++) left += this._lmWuFaultDrop(/** @type {CellId} */ ((view.readUInt32LE(offset + 2 + 8 * i + 4)) as CellId), true, mem);
+            for (n = view.readUInt16LE(rem), i = 0; i < n; i++) left += this._lmWuFaultDrop(/** @type {CellId} */ ((view.readUInt32LE(rem + 2 + 4 * i)) as CellId), false, mem);
+            var el = _isExpandingLandClient(this);
+            if (el && typeof application.sendResyncRequest === 'function') application.sendResyncRequest();
+            var now = Date.now();
+            if ((this._lmWuFaultAt || 0) > now - 5000) return;
+            this._lmWuFaultAt = now;
+            console.warn('[Protocol] A world update failed while it was applied: not committed, its eats and removals applied' +
+                (left ? ' (' + left + ' could not be)' : '') + (el ? ', resync requested' : ''));
+        },
+        /* one deletion of _lmWuFault: the cell listed under id (also one whose removeCell threw before
+         * it left the lookup) is removed; 1 when that throws */
+        /** @param {CellId} id @param {boolean} eaten @param {Map<number, LmCellIdentity> | null} mem @returns {number} */
+        _lmWuFaultDrop(id: CellId, eaten: boolean, mem: Map<number, LmCellIdentity> | null): number {
+            if (mem) mem.delete(id);
+            var cell = this.indexedCells[id];
+            if (!cell) return 0;
+            try {
+                cell.removeCell(eaten);
+                if (cell.isFood && cell.spectator === false) lmPelletPut(lmMainFoodPool, cell);
+                return 0;
+            } catch (e) {
+                return 1;
+            }
         },
         /* The apply of a world update updateCells walked whole, in phases: the own ids and team
          * colours of this packet (_lmWuOwnIds, _lmWuTeamColours), the eat records (_lmWuEats), the
@@ -128,6 +175,7 @@
             /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
             var _lmMtPop = this._lmWuEats(view, offset, eatEventsLength, _lmIdMem, _isExpandingLandEatFx);
             offset += eatEventsLength * 8; /* eater, victim: 4 bytes each */
+            this._lmWuStep = 1; /* the eats are applied (_lmWuFault) */
 
             /* the cell records, up to id 0, then the remove list */
             offset = this._lmWuRecords(view, offset, _lmIdMem);
