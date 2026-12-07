@@ -26,9 +26,31 @@
             /* Value set as a property before the colorpicker reads it: imported theme values must not be parsed as HTML. */
             $(id + ' .' + name + '-picker input').val(ds[name] == null ? '' : String(ds[name]));
             var app = this;
-            $(id + ' .' + name + '-picker').colorpicker({
-                'format': format
-            }).on('changeColor.colorpicker', /* @param {{ color: { toHex(): string, toRGB(): { r: number, g: number, b: number, a: number } } }} evt the colorpicker event (vendor plugin) */ function (evt: { color: { toHex(): string, toRGB(): { r: number, g: number, b: number, a: number } } }) {
+            var pk = $(id + ' .' + name + '-picker');
+            /* #121: the colour picker of a Theme sub-panel is made when that panel is first shown
+             * (application._lmLazyWidgets, as its switches and sliders), not at boot: about 85
+             * pickers, each its popup markup in the page. It reads the box's value when it is made.
+             * Until then the element's 'colorpicker' data is a stand-in: code that calls the plugin
+             * on it ($(..).colorpicker('setValue', v): an import, the Theme workshop) makes the
+             * real picker first and then runs the call on it, as before. */
+            var make = function (el: Element) { $(el).removeData('colorpicker').colorpicker({ 'format': format }); };
+            var A = window.application;
+            if (A && typeof A._lmLazyWidgets === 'function') {
+                A._lmLazyWidgets(pk.get(), 'colorpicker-' + format, make);
+                pk.each(function (this: HTMLElement) {
+                    if (!this.hasAttribute('data-lm-lazy')) return;
+                    var el = this, stand: Record<string, (...args: unknown[]) => unknown> = {};
+                    ['setValue', 'getValue', 'update', 'show', 'hide', 'enable', 'disable', 'destroy'].forEach(function (m) {
+                        stand[m] = function () {
+                            if ($(el).data('colorpicker') === stand) { el.removeAttribute('data-lm-lazy'); make(el); }
+                            var real = $(el).data<Record<string, (...args: unknown[]) => unknown> | undefined>('colorpicker');
+                            return real && real !== stand && typeof real[m] === 'function' ? real[m].apply(real, Array.prototype.slice.call(arguments)) : undefined;
+                        };
+                    });
+                    $(el).data('colorpicker', stand);
+                });
+            } else pk.each(function (this: HTMLElement) { make(this); });
+            pk.on('changeColor.colorpicker', /* @param {{ color: { toHex(): string, toRGB(): { r: number, g: number, b: number, a: number } } }} evt the colorpicker event (vendor plugin) */ function (evt: { color: { toHex(): string, toRGB(): { r: number, g: number, b: number, a: number } } }) {
                 if (format === 'rgba') {
                     var color = evt.color.toRGB();
                     ds[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';

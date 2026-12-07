@@ -58,7 +58,7 @@ interface LmApplication {
     _lmSliderKnob(id: string): void;
     /* _lmSliderKnob runs: the plugin's 'input' is not a drag */
     _lmKnobSync?: boolean | undefined;
-    /* the Switchery switches and rangeslider sliders of a settings sub-panel are made when it is
+    /* the Switchery switches, rangeslider sliders and Theme colour pickers of a settings sub-panel are made when it is
      * first shown (app-ui-bindings.js): kind names the maker, make makes one widget */
     _lmLazyWidgets(els: ArrayLike<Element>, kind: string, make: (el: Element) => void): void;
     /* makes the waiting widgets inside a shown panel (switchMenuTabs, the observer) */
