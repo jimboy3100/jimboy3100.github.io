@@ -1941,9 +1941,12 @@ class Spect {
                 }
             }
             if (!cell) {
-                /* a pellet: one this connection removed before, made new (_lmFoodRelease) */
+                /* a pellet: one this connection removed before (_lmFoodRelease), made new by the
+                 * shared take (cell-pool.js lmPelletTake: _lmRenew runs the constructor on it
+                 * again); none kept: a new cell of window.legendmod1 (a test's stand-in class never
+                 * reaches the pool: _lmFoodRelease keeps only cells that can be made new) */
                 const spare = isFood ? this._lmFoodPool : undefined;
-                if (spare !== undefined && spare.length) cell = /** @type {LmCell} the list is not empty */ ((spare.pop()) as LmCell)._lmRenew(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+                if (spare !== undefined && spare.length) cell = lmPelletTake(spare, id, x, y, size, color, isFood, isVirus, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                 else cell = new window.legendmod1(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                 cell.time = this.time;
                 cell.spectator = this.number;
