@@ -40,8 +40,10 @@ function _lmMbListedFirst(a, b) {
  * @param {LmCell} [skip]
  * @param {LmMbLook | null} [skipE]
  * @param {boolean} [skipHid]
+ * @param {LmCell} [only] (PERF-04b) no test: the first copy other than only that the tests would
+ *        look at (null: none; _lmMbAmbig and _lmMbD2[1] are not set)
  * @returns {LmCell | null} */
-function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE, skipHid) {
+function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE, skipHid, only) {
     var n = idx.n, px = _lmMbQ[0], py = _lmMbQ[1], reach = _lmMbQ[2];
     _lmMbAmbig = false;
     if (!n)
@@ -110,6 +112,11 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE, 
                 _lmMbPosOf(o, q);
                 if (Math.abs(q.x - px) > reach || Math.abs(q.y - py) > reach)
                     continue;
+            }
+            if (only) {
+                if (o !== only)
+                    return o;
+                continue;
             }
             /* a copy held behind an eaten copy shows a cell that is gone: not a nearer copy of
              * this connection (a new cell at the place was drawn twice during the hold) */
@@ -1676,7 +1683,9 @@ function lmMultiboxPositionTwin(cell) {
     _lmMbQ[0] = bp.x;
     _lmMbQ[1] = bp.y;
     _lmMbQ[2] = Math.sqrt(bd > 0 ? bd : 0) + 1e-6;
-    var nearest = _lmMbNearest(_lmMbAll, best, mine, -1, true, true);
+    /* (PERF-04b: no other copy of its connection there, so the search finds this one or none and
+     * both keep the verdict; it is made only when another one is there) */
+    var nearest = _lmMbNearest(_lmMbAll, best, mine, -1, true, true, undefined, null, false, cell) && _lmMbNearest(_lmMbAll, best, mine, -1, true, true);
     if (nearest && nearest !== cell) {
         if (previousTwin)
             _lmMbPhysicalDrop(cell);
