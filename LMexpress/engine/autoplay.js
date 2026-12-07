@@ -8,8 +8,8 @@ window.targetFood = null;
  * _apNick); the ?autoplayplayer= launch settings (auto-join.js) are a session override that
  * lmSetAutoPlay (lib-guard.js) clears when it stops: never saved (STATE-10). */
 /* Where autoplay measures from: P1's own centre (autoplay drives the main player), filled at the
- * start of each calcTarget (lmPlayerPoint). Not LM.playerX/Y: that is the camera, which with
- * "View on middle of the players" sits between the players. */
+ * start of each calcTarget from its cells (none: no decision, #129 AP-15). Not LM.playerX/Y: that is
+ * the camera, which with "View on middle of the players" sits between the players. */
 var _apMe = { x: 0, y: 0, mass: 0 };
 var _apOn = false;
 Object.defineProperty(window, 'autoPlay', {
@@ -33,7 +33,8 @@ window.bestDist = 10000;
  * come in, an escape never carries the split or eject meant for another point. Priority, safety
  * first (the v7.4 virus shot at a top-5 danger kept): the virus shot (not while a virus touches us)
  * > escape from the closest danger (with its corner split) > away from the virus we touch > feed a
- * teammate > chase or split-eat a smaller cell > the nearest food. The points (world coordinates):
+ * teammate > chase or split-eat a smaller cell > the nearest food > toward the map's middle (no food
+ * in view, #129 AP-15). The points (world coordinates):
  * _apEsc escape, _apAim the one that goes out. */
 /* #129 AP-02 / AP-03 / AP-11: the cells of the main connection's list autoplay reads. Never its own
  * (P1's playerCells, _apOwn: by the cell, not by the nick: an enemy named like you is an enemy, and
@@ -55,6 +56,11 @@ function _apSeen(c) {
 }
 var _apEsc = {};
 var _apAim = {};
+/* what one calcTarget saw (reused, filled again at each world update; no world state of its own):
+ * _apOthers every cell it read that is not food (#129 AP-09: what a split piece could land near),
+ * _apHaz the dangers and the viruses that can pop you (#129 AP-14: what an escape keeps away from) */
+var _apOthers = [];
+var _apHaz = [];
 /** @param {LmApTarget} t @returns {LmApTarget} */
 function _apClear(t) {
     t.x = NaN;
@@ -98,6 +104,9 @@ function _apReset() {
     window._cooldownSmallerUntil = 0;
     window._lmTeamFeedUntil = 0;
     window.autoteammatenicks = [];
+    /* #129 AP-15: no aim of the last life or connection can go out again */
+    _apClear(_apAim);
+    _apClear(_apEsc);
     _apHudKey = '';
     _apHudHtml = '';
     _apHudAt = -Infinity;
@@ -171,15 +180,19 @@ function calcTarget() {
         }
     }
     /* where autoplay measures from: P1's own centre (the mean of its cells' server places, as the
-     * drawn LM.viewXTrue), not the camera; with no cell of its own lmPlayerPoint as before */
-    if (ownN && Number.isFinite(ownX) && Number.isFinite(ownY)) {
-        _apMe.x = ownX / ownN;
-        _apMe.y = ownY / ownN;
+     * drawn LM.viewXTrue), not the camera.
+     * #129 AP-15: no usable observation yet (no live cell of P1 with a place: dead, before the first
+     * spawn, spectating): nothing to steer, so nothing goes out and no earlier aim is kept (it steered
+     * from the camera toward the food it saw); "no food" is decided below, with a cell of your own */
+    _apOthers.length = 0;
+    _apHaz.length = 0;
+    if (!ownN || !Number.isFinite(ownX) || !Number.isFinite(ownY)) {
+        _apClear(_apAim);
+        _apClear(_apEsc);
+        return;
     }
-    else if (!(typeof lmPlayerPoint === 'function' && lmPlayerPoint(true, false, _apMe))) {
-        _apMe.x = LM.playerX;
-        _apMe.y = LM.playerY;
-    }
+    _apMe.x = ownX / ownN;
+    _apMe.y = ownY / ownN;
     var maxCells = _apMaxCells();
     Object.keys(LM.food).forEach(node => {
         var f = LM.food[node];
@@ -206,6 +219,18 @@ function calcTarget() {
         /* #129 AP-03: flagged as someone's own but not confirmed by the ownership read (_apSeen): it
          * may still be a danger, never a prey or a teammate to feed */
         var sure = !(PlayerCell.isPlayerCell || PlayerCell.isPlayerCellMulti || PlayerCell._lmOwnProxy);
+        /* #129 AP-16: a teammate's nick (on tag) is a teammate only where the team relay reports that
+         * teammate (_apMateHere); anyone can take the nick, so elsewhere it is ambiguous: never fed,
+         * never chased or split on, still a danger */
+        var teamNick = application.lastSentClanTag != "" && window.teammatenicks.includes(nick);
+        var mateHere = teamNick && _apMateHere(nick, cx, cy, cr);
+        if (teamNick && !mateHere)
+            sure = false;
+        if (!PlayerCell.isFood)
+            _apOthers.push(PlayerCell);
+        /* a virus that can pop you (as below) near enough to matter for an escape */
+        if (PlayerCell.isVirus && biggercell.mass > 1.25 * cm && LM.playerCells.length !== maxCells && distancePlayerCell < cr + ownSize + 2 * _AP_LOOK)
+            _apHaz.push(PlayerCell);
         //remember cells
         window.DistanceX[PlayerCell.id] = cx - _apMe.x;
         window.DistanceY[PlayerCell.id] = cy - _apMe.y;
@@ -222,7 +247,7 @@ function calcTarget() {
                 virusTouchDist = distancePlayerCell;
             }
         }
-        else if (distancePlayerCell < cr + ownSize + 760 && sure && window.teammatenicks.includes(nick) && application.lastSentClanTag != "") { //feed teammates on tag
+        else if (distancePlayerCell < cr + ownSize + 760 && sure && mateHere) { //feed teammates on tag
             if (distancePlayerCell < mateDist || (distancePlayerCell === mateDist && mate && PlayerCell.id < mate.id)) {
                 mate = PlayerCell;
                 mateDist = distancePlayerCell;
@@ -237,6 +262,7 @@ function calcTarget() {
             window.DangerDistanceY[PlayerCell.id] = window.DistanceY[PlayerCell.id];
             window.DangerDistanceName[PlayerCell.id] = window.DistanceName[PlayerCell.id];
             window.FlagDangerCells.push(PlayerCell.id);
+            _apHaz.push(PlayerCell);
             /* the closest one (its edge): the escape is planned from it after the loop */
             if (distancePlayerCell - cr < bestDist2 || (distancePlayerCell - cr === bestDist2 && danger && PlayerCell.id < danger.id)) {
                 bestDist2 = distancePlayerCell - cr;
@@ -297,8 +323,10 @@ function calcTarget() {
         else {
             GeneralAvoiding(_apEsc, PlayerCell); //avoid dangerous cells by going back
         }
-        /* avoid being cornered on wall: its split goes with this escape only */
-        _apCommit(_apEsc, avoidCorners(biggercell, _apEsc, { x: _apX(PlayerCell), y: _apY(PlayerCell) }, false) ? 17 : 0, 8000);
+        /* avoid being cornered on wall: its split goes with this escape only, and (#129 AP-09) only
+         * when no piece of it lands where a bigger cell can eat it (_apSplitSafe) */
+        var cornerSplit = avoidCorners(biggercell, _apEsc, { x: _apX(PlayerCell), y: _apY(PlayerCell) }, false);
+        _apCommit(_apEsc, cornerSplit && _apSplitSafe(_apEsc) ? 17 : 0, 8000);
     }
     else if (virusTouch) {
         PlayerCell = virusTouch;
@@ -331,6 +359,15 @@ function calcTarget() {
         _apAim.y = _apY(target);
         _apCommit(_apAim, 0, 0);
     }
+    else {
+        /* #129 AP-15: nothing to do and no food in view (known empty: your cells are seen): toward
+         * the middle of the map, away from the walls and corners, where it rests (the aim it had
+         * before, of another life or an old target, was kept); a map not known yet: stay */
+        var mx = (LM.mapMinX + LM.mapMaxX) / 2, my = (LM.mapMinY + LM.mapMaxY) / 2;
+        _apAim.x = Number.isFinite(mx) ? mx : _apMe.x;
+        _apAim.y = Number.isFinite(my) ? my : _apMe.y;
+        _apCommit(_apAim, 0, 0);
+    }
 }
 /* #129 AP-08: a cell is a danger when it can eat your biggest cell (2.5 times its mass within a split
  * of 760, 1.25 times when it touches: as before, measured from your centre) OR any smaller piece of
@@ -347,12 +384,85 @@ function _apThreat(c, cx, cy, cr, cm, dist, ownSize, bigMass) {
         var o = own[i];
         if (!o || o.removed || o === c)
             continue;
-        var om = _apMass(o), or = _apR(o);
-        if (!(cm > om * 1.25))
+        if (_apEats(cx, cy, cr, cm, _apX(o), _apY(o), _apR(o), _apMass(o)))
+            return true;
+    }
+    return false;
+}
+/* Can a cell (ex, ey, er, em) eat a piece (px, py, pr, pm)? 1.25 times its mass when it touches
+ * (within 95 of its edge), 2.5 times within a split (_AP_SPLIT of its edge), as _apThreat measures.
+ * @param {number} ex @param {number} ey @param {number} er @param {number} em
+ * @param {number} px @param {number} py @param {number} pr @param {number} pm @returns {boolean} */
+function _apEats(ex, ey, er, em, px, py, pr, pm) {
+    if (!(em > pm * 1.25))
+        return false;
+    var dx = ex - px, dy = ey - py, d2 = dx * dx + dy * dy;
+    var far = er + pr + _AP_SPLIT, near = er + pr + 95;
+    return (d2 < far * far && em > pm * 2.5) || d2 < near * near;
+}
+/* how far a split throws a piece and reaches (the 760 of the danger and teammate checks) */
+var _AP_SPLIT = 760;
+/* #129 AP-09: may the corner escape split toward aim? A split halves every piece of yours that can
+ * (36 mass and more, as Practice's MIN_SPLIT); one half stays, the other is thrown _AP_SPLIT toward
+ * the aim (kept inside the map). Refused when a cell you saw (_apOthers) can eat a thrown half where
+ * it lands, can eat a half left behind that it could not eat whole, or a virus pops a half where it
+ * lands. Nothing seen there is not proof of safety beyond the view, but it is what the split knows.
+ * @param {LmApTarget} aim @returns {boolean} */
+function _apSplitSafe(aim) {
+    var LM = window.legendmod, own = LM.playerCells;
+    var ax = Number(aim.x), ay = Number(aim.y);
+    if (!Number.isFinite(ax) || !Number.isFinite(ay))
+        return false;
+    for (var i = 0; i < own.length; i++) {
+        var o = own[i];
+        if (!o || o.removed)
             continue;
-        var dx = cx - _apX(o), dy = cy - _apY(o), d2 = dx * dx + dy * dy;
-        var far = cr + or + 760, near = cr + or + 95;
-        if ((d2 < far * far && cm > om * 2.5) || d2 < near * near)
+        var om = _apMass(o);
+        if (om < 36)
+            continue;
+        var ox = _apX(o), oy = _apY(o), orr = _apR(o), hm = om / 2, hr = Math.sqrt(hm * 100);
+        var dx = ax - ox, dy = ay - oy, d = Math.sqrt(dx * dx + dy * dy);
+        var lx = d > 0 ? ox + dx / d * _AP_SPLIT : ox, ly = d > 0 ? oy + dy / d * _AP_SPLIT : oy;
+        lx = Math.min(Math.max(lx, LM.mapMinX + hr), LM.mapMaxX - hr);
+        ly = Math.min(Math.max(ly, LM.mapMinY + hr), LM.mapMaxY - hr);
+        for (var j = 0; j < _apOthers.length; j++) {
+            var e = _apOthers[j], ex = _apX(e), ey = _apY(e), er = _apR(e), em = _apMass(e);
+            if (e.isVirus) {
+                var vx = ex - lx, vy = ey - ly;
+                if (hm > em * 1.25 && vx * vx + vy * vy < (er + hr) * (er + hr))
+                    return false;
+                continue;
+            }
+            if (_apEats(ex, ey, er, em, lx, ly, hr, hm))
+                return false;
+            if (_apEats(ex, ey, er, em, ox, oy, hr, hm) && !_apEats(ex, ey, er, em, ox, oy, orr, om))
+                return false;
+        }
+    }
+    return true;
+}
+/* #129 AP-16: is a cell with a teammate's nick that teammate? Its nick alone is not enough (anyone
+ * can take it): the team relay (application.teamPlayers, the alive record of the last 3 s) must
+ * report a player of that nick where the cell is (the reported centre within the cell's radius and
+ * _AP_MATE_NEAR: a second of movement and the spread of its pieces). Relay positions are in the
+ * minimap's frame, made world places as the teammate arrows do (hudhelpers.js: less mapOffsetX / Y,
+ * none for Expanding Land's raw coordinates).
+ * @param {string} nick @param {number} cx @param {number} cy @param {number} cr @returns {boolean} */
+var _AP_MATE_NEAR = 1000;
+function _apMateHere(nick, cx, cy, cr) {
+    var LM = window.legendmod, tp = application.teamPlayers, now = Date.now();
+    if (!nick || !tp)
+        return false;
+    for (var i = 0; i < tp.length; i++) {
+        var tm = tp[i];
+        if (!tm || !tm.alive || tm.nick !== nick || !Number.isFinite(tm.x) || !Number.isFinite(tm.y))
+            continue;
+        if (!(now - (tm.updateTime || 0) < 3000))
+            continue;
+        var raw = LM.isLegendWorld && (tm._elRawCoords || tm.x < 0 || tm.y < 0);
+        var dx = tm.x - (raw ? 0 : (+LM.mapOffsetX || 0)) - cx, dy = tm.y - (raw ? 0 : (+LM.mapOffsetY || 0)) - cy;
+        var lim = cr + _AP_MATE_NEAR;
+        if (dx * dx + dy * dy <= lim * lim)
             return true;
     }
     return false;
@@ -409,24 +519,59 @@ function _apSendAction(LM, action) {
     }
     return LM.sendAction(action) === true;
 }
-/**
+/* #129 AP-14: the escape from PlayerCell (a danger, or the virus you touch). It was one of the four
+ * map corners by the sign of the danger's x / y: up to 45 degrees off "away", through another danger
+ * or into a wall. Now _AP_DIRS headings around you, each judged at two points of its next _AP_LOOK
+ * of travel (half way and the end, shorter where the wall comes first): its score is the smallest
+ * clearance (distance less the radius) there from PlayerCell, every danger and every virus that can
+ * pop you (_apHaz). The best heading wins (the first one on a tie, so the result does not depend on
+ * the order of the cells), and the aim is the point where it meets the map's edge, as the corners
+ * were (full speed). The sandwich case and the corner check (avoidCorners) still apply after it.
  * @param {LmApTarget} target2
  * @param {LmCell} PlayerCell
  */
+var _AP_DIRS = 16, _AP_LOOK = 1000;
 function GeneralAvoiding(target2, PlayerCell) {
-    if (window.DistanceX[PlayerCell.id] > 0) {
-        target2.x = legendmod.mapMinX;
+    var LM = window.legendmod;
+    var minX = LM.mapMinX, minY = LM.mapMinY, maxX = LM.mapMaxX, maxY = LM.mapMaxY;
+    var mx = _apMe.x, my = _apMe.y;
+    var best = -Infinity, bx = NaN, by = NaN;
+    for (var k = 0; k < _AP_DIRS; k++) {
+        var a = k * 2 * Math.PI / _AP_DIRS, ux = Math.cos(a), uy = Math.sin(a);
+        /* how far this heading runs before the wall */
+        var rx = ux > 1e-9 ? (maxX - mx) / ux : ux < -1e-9 ? (minX - mx) / ux : Infinity;
+        var ry = uy > 1e-9 ? (maxY - my) / uy : uy < -1e-9 ? (minY - my) / uy : Infinity;
+        var run = Math.max(0, Math.min(rx, ry));
+        if (!Number.isFinite(run))
+            continue;
+        var reach = Math.min(run, _AP_LOOK), score = Infinity;
+        for (var q = 1; q <= 2; q++) {
+            var px = mx + ux * reach * q / 2, py = my + uy * reach * q / 2;
+            score = Math.min(score, _apClearance(PlayerCell, px, py));
+            for (var h = 0; h < _apHaz.length; h++)
+                score = Math.min(score, _apClearance(_apHaz[h], px, py));
+        }
+        if (score > best) {
+            best = score;
+            bx = mx + ux * run;
+            by = my + uy * run;
+        }
+    }
+    if (Number.isFinite(bx) && Number.isFinite(by)) {
+        target2.x = Math.round(bx);
+        target2.y = Math.round(by);
     }
     else {
-        target2.x = legendmod.mapMaxX;
-    }
-    if (window.DistanceY[PlayerCell.id] > 0) {
-        target2.y = legendmod.mapMinY;
-    }
-    else {
-        target2.y = legendmod.mapMaxY;
+        /* no map known: the corner away from it, as before */
+        target2.x = _apX(PlayerCell) - mx > 0 ? minX : maxX;
+        target2.y = _apY(PlayerCell) - my > 0 ? minY : maxY;
     }
     return target2;
+}
+/** @param {LmCell} c @param {number} x @param {number} y @returns {number} */
+function _apClearance(c, x, y) {
+    var dx = _apX(c) - x, dy = _apY(c) - y;
+    return Math.sqrt(dx * dx + dy * dy) - _apR(c);
 }
 //function DefineVirusshootCase(){}
 /**

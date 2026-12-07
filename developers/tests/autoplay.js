@@ -72,7 +72,11 @@ function world(ownCells, others, food, o) {
         console: { log: (...a) => { logs.push(a.join(' ')); }, warn: () => { }, error: () => { } },
         performance: { now: () => clock.t },
         $, lmT: (k, a) => k + ' ' + JSON.stringify(a), _lmG1e: (s) => String(s),
-        application: { lastSentClanTag: opt.clanTag || '' },
+        application: {
+            lastSentClanTag: opt.clanTag || '',
+            teamPlayers: (opt.team || others.filter((c) => (opt.mates || []).includes(c.targetNick)).map((c) => ({ nick: c.targetNick, x: c.targetX, y: c.targetY })))
+                .map((r) => ({ nick: r.nick, x: r.x, y: r.y, mass: 100, alive: true, updateTime: Date.now() - (r.age || 0) }))
+        },
         /* the log of the real transport (sendPosition of ws-aim-auth.js, the manual-input checks) */
         _tLog: (s) => { log.push(s); }
     };
@@ -105,9 +109,9 @@ function perms(a) {
     const prey = () => cell(200, 30, 50, 'Prey');
     const danger = () => cell(-200, -30, 600, 'Danger');
     let w = world([own(0, 0, 200)], [prey(), danger()]);
-    check('AP-01 prey then danger: the escape aim, no split', w.calc() === 'aim 7000,7000', w.log.join('; '));
+    check('AP-01 prey then danger: the escape aim, no split', w.calc() === 'aim 7000,0', w.log.join('; '));
     w = world([own(0, 0, 200)], [danger(), prey()]);
-    check('AP-01 danger then prey: the escape aim, no chase, no split', w.calc() === 'aim 7000,7000', w.log.join('; '));
+    check('AP-01 danger then prey: the escape aim, no chase, no split', w.calc() === 'aim 7000,0', w.log.join('; '));
     w = world([own(0, 0, 200)], [prey()]);
     check('AP-01 a prey alone: its aim and then the split', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
     /* food, a teammate to feed, a danger and a prey in all 24 orders: one result */
@@ -118,7 +122,7 @@ function perms(a) {
         const pw = world([own(0, 0, 300)], order, [cell(50, 50, 1, '', { isFood: true })], { clanTag: 'T', mates: ['Mate'] });
         seen.add(pw.calc());
     });
-    check('AP-01 food, teammate, danger and prey in 24 orders: the same escape, no split or eject', seen.size === 1 && seen.has('aim 7000,7000'), [...seen].join(' | '));
+    check('AP-01 food, teammate, danger and prey in 24 orders: the same escape, no split or eject', seen.size === 1 && seen.has('aim 7000,0'), [...seen].join(' | '));
 }
 // ── AP-04: no action after an aim that did not go out
 {
@@ -163,9 +167,9 @@ function perms(a) {
 // ── AP-02 / AP-03 / AP-11: own cells by the cell, other players' cells by the ownership read, the main connection's observations only
 {
     let w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Me')]);
-    check('AP-02 an enemy named like you (600 mass, 100 away): escape', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    check('AP-02 an enemy named like you (600 mass, 100 away): escape', w.calc() === 'aim -7000,-2899', w.log.join('; '));
     w = world([cell(0, 0, 200, '', { isPlayerCell: true })], [cell(100, 50, 600, '')], [], { playerNick: '' });
-    check('AP-02 your nick empty: an unnamed danger is still a danger', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    check('AP-02 your nick empty: an unnamed danger is still a danger', w.calc() === 'aim -7000,-2899', w.log.join('; '));
     w = world([own(0, 0, 200)], [cell(200, 30, 50, 'Me')]);
     check('AP-02 a small enemy named like you: chased and split on like any other', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
     const unit = { player: true, number: 2, connectionGeneration: 5, _lmOwnsId: (id) => id === 900 };
@@ -174,7 +178,7 @@ function perms(a) {
     check('AP-03 the main copy of your P2 (a valid unit, its generation and id): no escape from it, the food', w.calc() === 'aim 50,0', w.log.join('; '));
     const old = cell(100, 50, 600, 'P2', { id: 901, isPlayerCell: true, isPlayerCellMulti: true, spectator: 2, _lmOwner: unit, _lmGen: 4 });
     w = world([own(0, 0, 200)], [cell(100, 50, 600, 'P2', { _lmOwnProxy: old })], [], { units: [unit] });
-    check('AP-03 a proxy of an old generation is not yours: a danger', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    check('AP-03 a proxy of an old generation is not yours: a danger', w.calc() === 'aim -7000,-2899', w.log.join('; '));
     w = world([own(0, 0, 200)], [cell(200, 30, 50, 'Slot', { isPlayerCell: true, isPlayerCellMulti: true })], [cell(-50, 0, 1, '', { isFood: true })], { units: [] });
     check('AP-03 a small cell flagged as yours but not confirmed: never chased or split on', w.calc() === 'aim -50,0', w.log.join('; '));
     w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Tile', { spectator: 7 })], [cell(50, 0, 1, '', { isFood: true })]);
@@ -195,7 +199,7 @@ function perms(a) {
     w = world([own(0, 0, 150), own(10, 0, 100)], [virus(300, 300), cell(450, 450, 1000, 'Top')], [], { leaderboard: ['Top'] });
     check('AP-05 the virus shot keeps 200 mass: a 150 biggest cell aims, does not eject', w.calc() === 'aim 300,300', w.log.join('; '));
     w = world([own(0, 0, 300)], [virus(300, 300), cell(-450, -450, 1000, 'Top')], [], { leaderboard: ['Top'] });
-    check('AP-06 the top player on the opposite side of the virus: no shot, the escape', w.calc() === 'aim 7000,7000', w.log.join('; '));
+    check('AP-06 the top player on the opposite side of the virus: no shot, the escape (not through the virus)', w.calc() === 'aim -7000,7000', w.log.join('; '));
     w = world([own(0, 0, 300)], [virus(300, -300), cell(450, -450, 1000, 'Top')], [], { leaderboard: ['Top'] });
     check('AP-06 virus and top player in the same lower-right quadrant: the shot', w.calc() === 'aim 300,-300; act 21', w.log.join('; '));
 }
@@ -203,9 +207,9 @@ function perms(a) {
 {
     /* drawn values missing or old: mass 0 (not drawn yet), name hidden, the drawn place behind */
     let w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Danger', { mass: 0, nick: '' })]);
-    check('AP-07 a danger not drawn yet (mass label 0, name hidden): escape', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    check('AP-07 a danger not drawn yet (mass label 0, name hidden): escape', w.calc() === 'aim -7000,-2899', w.log.join('; '));
     w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Danger', { x: 3000, y: 3000 })]);
-    check('AP-07 a danger whose drawn place lags (background tab): its server place counts', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    check('AP-07 a danger whose drawn place lags (background tab): its server place counts', w.calc() === 'aim -7000,-2899', w.log.join('; '));
     w = world([own(0, 0, 300)], [cell(100, -300, 100, 'Mate', { nick: '' })], [], { clanTag: 'T', mates: ['Mate'] });
     check('AP-07 a teammate with its name hidden: fed (the server name)', w.calc() === 'aim 100,-300; act 21', w.log.join('; '));
     const virusRun = (label) => {
@@ -216,12 +220,12 @@ function perms(a) {
     check('AP-07 a 110 mass cell at a 100 mass virus: the same under Canvas2D (label 7 shots) and PixiJS (label 100), no flight (it cannot pop)', shots === pixi && shots === 'aim -60,0', shots + ' | ' + pixi);
     /* one 1000 and one 100 mass piece; a 300 mass enemy near the small one */
     w = world([own(0, 0, 1000), own(300, 0, 100)], [cell(450, 0, 300, 'Enemy')]);
-    check('AP-08 an enemy that can eat your small piece is a danger, not a prey', w.calc() === 'aim -7000,7000', w.log.join('; '));
+    check('AP-08 an enemy that can eat your small piece is a danger, not a prey', w.calc() === 'aim -7000,0', w.log.join('; '));
     w = world([own(0, 0, 1000)], [cell(450, 0, 300, 'Enemy')]);
     check('AP-08 the same enemy with one big cell: split-eaten as before', w.calc() === 'aim 450,0; act 17', w.log.join('; '));
     const sixteen = () => Array.from({ length: 16 }, () => own(0, 0, 200));
     w = world(sixteen(), [cell(150, 0, 100, '', { isVirus: true })], [cell(-60, 0, 1, '', { isFood: true })], { serverType: 'agario', maxPlayerCells: 32 });
-    check('AP-17 16 cells where the server allows 32 (agar.io configuration): the virus is avoided', w.calc() === 'aim -7000,7000', w.log.join('; '));
+    check('AP-17 16 cells where the server allows 32 (agar.io configuration): the virus is avoided', w.calc() === 'aim -7000,0', w.log.join('; '));
     w = world(sixteen(), [cell(150, 0, 100, '', { isVirus: true })], [cell(-60, 0, 1, '', { isFood: true })], { serverType: 'agario' });
     check('AP-17 16 cells, no configured limit: 16 as before, no virus to avoid', w.calc() === 'aim -60,0', w.log.join('; '));
 }
@@ -324,6 +328,62 @@ function perms(a) {
         w.clock.t += 40;
         check('manual first: the macro ended: autoplay splits again', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
     }
+}
+// ── AP-09: the corner split only when no piece lands where a bigger cell can eat it
+{
+    /* top-left corner, a danger 1000 below you near the left wall (far enough for the thrown half) */
+    const scene = (extra) => world([own(-6600, -6600, 200)], [cell(-6600, -5600, 600, 'Danger')].concat(extra));
+    const first = scene([]).calc();
+    const m = /^aim (-?\d+),(-?\d+); act 17$/.exec(first);
+    check('AP-09 cornered, nothing where the half lands: the corner split as before', !!m, first);
+    if (m) {
+        const dx = Number(m[1]) + 6600, dy = Number(m[2]) + 6600, d = Math.sqrt(dx * dx + dy * dy);
+        /* a 240 mass cell (cannot eat your 200, can eat a 100 half) where the thrown half lands */
+        const w = scene([cell(-6600 + dx / d * 760, -6600 + dy / d * 760, 240, 'Waiting')]);
+        check('AP-09 cornered, a cell that can eat the half where it lands: the escape, no split', w.calc() === 'aim ' + m[1] + ',' + m[2], w.log.join('; '));
+    }
+}
+// ── AP-14: the escape is the safest of 16 headings, not a corner by the danger's signs
+{
+    let w = world([own(0, 0, 200)], [cell(300, 0, 600, 'Danger')]);
+    check('AP-14 a danger straight to the right: straight left (it was the corner, 45 degrees off)', w.calc() === 'aim -7000,0', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(300, 10, 600, 'Danger'), cell(-400, -400, 100, '', { isVirus: true })], [cell(1000, 1000, 1, '', { isFood: true })]);
+    const r = w.calc();
+    const m = /^aim (-?\d+),(-?\d+)$/.exec(r);
+    /* the old corner (-7000,-7000) ran over the virus that pops you */
+    const offVirus = !!m && (() => {
+        const ux = Number(m[1]), uy = Number(m[2]), l = Math.sqrt(ux * ux + uy * uy);
+        for (let s = 0; s <= 1000; s += 50) {
+            if (Math.hypot(ux / l * s + 400, uy / l * s + 400) < 100 + 141)
+                return false;
+        }
+        return ux < 0;
+    })();
+    check('AP-14 a virus on the old corner path: an escape away from the danger that passes clear of it', offVirus, r);
+}
+// ── AP-15: no food, no observation, a new life
+{
+    let w = world([own(3000, 2000, 200)], []);
+    check('AP-15 your cell, nothing in view, no food: toward the middle of the map (no aim went out: the last one was kept)', w.calc() === 'aim 0,0', w.log.join('; '));
+    w = world([], [], [cell(50, 0, 1, '', { isFood: true })]);
+    check('AP-15 no cell of yours yet (dead, before the spawn): nothing goes out, not even toward the food', w.calc() === '', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Danger')]);
+    w.calc();
+    w.LM.playerCells = [];
+    w.LM._lmLife++;
+    check('AP-15 a new life with no cell yet: no escape of the last life goes out', w.calc() === '', w.log.join('; '));
+}
+// ── AP-16: a teammate's nick is a teammate only where the team relay reports him
+{
+    const food = () => [cell(50, 0, 1, '', { isFood: true })];
+    let w = world([own(0, 0, 300)], [cell(100, -300, 100, 'Mate')], food(), { clanTag: 'T', mates: ['Mate'], team: [{ nick: 'Mate', x: 3000, y: 3000 }] });
+    check('AP-16 a teammate\'s nick far from where the relay reports him: not fed, not chased (the food)', w.calc() === 'aim 50,0', w.log.join('; '));
+    w = world([own(0, 0, 300)], [cell(100, -300, 100, 'Mate')], food(), { clanTag: 'T', mates: ['Mate'], team: [{ nick: 'Mate', x: 150, y: -250 }] });
+    check('AP-16 the relay reports him there: fed', w.calc() === 'aim 100,-300; act 21', w.log.join('; '));
+    w = world([own(0, 0, 300)], [cell(100, -300, 100, 'Mate')], food(), { clanTag: 'T', mates: ['Mate'], team: [{ nick: 'Mate', x: 150, y: -250, age: 5000 }] });
+    check('AP-16 a relay report 5 s old: unconfirmed, not fed', w.calc() === 'aim 50,0', w.log.join('; '));
+    w = world([own(0, 0, 300)], [cell(100, -300, 100, 'Mate')], food(), { clanTag: 'T', mates: ['Mate'], team: [] });
+    check('AP-16 the nick listed, no relay record of it: not fed', w.calc() === 'aim 50,0', w.log.join('; '));
 }
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');
 process.exitCode = failed ? 1 : 0;
