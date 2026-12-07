@@ -178,21 +178,21 @@
 
         <main class="app">
             <div class="col-left" id="skin-drop-zone">
-                <h1 class="studio-heading">Legend Skin Studio</h1>
+                <h1 class="studio-heading" data-i18n="site.skins.skinchecker.studioTitle">Legend Skin Studio</h1>
                 <p class="studio-hint">Open an image or video, drop a file here, or paste an image from your clipboard.</p>
                 <canvas id="editor-canvas" tabindex="0" aria-label="Circular crop editor. Drag, zoom, or use arrow keys to position the skin."></canvas>
                 <div class="row studio-toolbar" role="group" aria-label="Editing history and positioning">
-                    <button class="btn" type="button" id="undo-btn" disabled>Undo</button>
-                    <button class="btn" type="button" id="redo-btn" disabled>Redo</button>
-                    <button class="btn" type="button" id="centre-btn">Centre</button>
-                    <button class="btn" type="button" id="fit-btn">Fill crop</button>
-                    <button class="btn" type="button" id="flip-x">Flip H</button>
-                    <button class="btn" type="button" id="flip-y">Flip V</button>
+                    <button class="btn" type="button" id="undo-btn" disabled data-i18n="site.skins.skinchecker.undo">Undo</button>
+                    <button class="btn" type="button" id="redo-btn" disabled data-i18n="site.skins.skinchecker.redo">Redo</button>
+                    <button class="btn" type="button" id="centre-btn" data-i18n="site.skins.skinchecker.centre">Centre</button>
+                    <button class="btn" type="button" id="fit-btn" data-i18n="site.skins.skinchecker.fillCrop">Fill crop</button>
+                    <button class="btn" type="button" id="flip-x" data-i18n="site.skins.skinchecker.flipX">Flip H</button>
+                    <button class="btn" type="button" id="flip-y" data-i18n="site.skins.skinchecker.flipY">Flip V</button>
                 </div>
-                <label class="studio-hint"><input type="checkbox" id="editor-transparency"> Show transparency grid</label>
+                <label class="studio-hint"><input type="checkbox" id="editor-transparency"> <span data-i18n="site.skins.skinchecker.transparencyGrid">Show transparency grid</span></label>
                 <div id="video-controls" hidden>
-                    <button class="btn" type="button" id="video-play">Play</button>
-                    <label for="video-seek">Frame position</label>
+                    <button class="btn" type="button" id="video-play" data-i18n="site.skins.skinchecker.play">Play</button>
+                    <label for="video-seek" data-i18n="site.skins.skinchecker.framePosition">Frame position</label>
                     <input type="range" id="video-seek" min="0" max="0" value="0" step="0.05">
                 </div>
                 <div data-i18n="site.skins.skinchecker.loadAnImageUrl" id="status" class="status" role="status">Load an image (URL or file) to get started</div>
@@ -209,7 +209,7 @@
                         <input type="file" id="file-input" aria-label="Image or video file" accept="image/*,video/*">
                         <button data-i18n="site.skins.skinchecker.file" class="btn" id="file-btn">File…</button>
                     </div>
-                    <div class="row"><label for="source-mode">Media type</label><select id="source-mode"><option value="image">Image</option><option value="video">Video</option></select><button class="btn" type="button" id="cancel-load" disabled>Cancel load</button></div>
+                    <div class="row"><label for="source-mode" data-i18n="site.skins.skinchecker.mediaType">Media type</label><select id="source-mode"><option value="image" data-i18n="site.skins.skinchecker.image">Image</option><option value="video" data-i18n="site.skins.skinchecker.video">Video</option></select><button class="btn" type="button" id="cancel-load" disabled data-i18n="site.skins.skinchecker.cancelLoad">Cancel load</button></div>
                     <div class="row">
                         <label for="zoom-range" data-i18n="site.skins.skinchecker.zoom">Zoom</label>
                         <input type="range" id="zoom-range" min="20" max="800" value="100" step="1"><output id="lm-zoom-value" for="zoom-range">100%</output>
@@ -226,11 +226,11 @@
                 <div class="card">
                     <div data-i18n="site.skins.skinchecker.preview" class="sub">Preview</div>
                     <div class="row studio-preview-options">
-                        <label><input id="preview-name" type="checkbox" checked> Nickname</label>
-                        <label><input id="preview-mass" type="checkbox" checked> Mass</label>
-                        <label><input id="preview-light" type="checkbox"> Light background</label>
+                        <label><input id="preview-name" type="checkbox" checked> <span data-i18n="site.skins.skinchecker.nickname">Nickname</span></label>
+                        <label><input id="preview-mass" type="checkbox" checked> <span data-i18n="site.skins.skinchecker.mass">Mass</span></label>
+                        <label><input id="preview-light" type="checkbox"> <span data-i18n="site.skins.skinchecker.lightBackground">Light background</span></label>
                     </div>
-                    <div class="row"><label for="preview-custom-mass">Custom mass</label><input id="preview-custom-mass" type="number" min="0" max="100000" step="1" value="0" title="0 = three sample sizes"><span class="studio-hint">0 = three sample sizes</span></div>
+                    <div class="row"><label for="preview-custom-mass" data-i18n="site.skins.skinchecker.customMass">Custom mass</label><input id="preview-custom-mass" type="number" min="0" max="100000" step="1" value="0" title="0 = three sample sizes" data-i18n-title="site.skins.skinchecker.sampleSizes"><span class="studio-hint" data-i18n="site.skins.skinchecker.sampleSizes">0 = three sample sizes</span></div>
                     <div class="row">
                         <input data-i18n-placeholder="site.skins.skinchecker.cellName" type="text" id="name-input" aria-label="Cell name" data-i18n-aria-label="site.skins.skinchecker.cellName" placeholder="Cell name" value="Skinchecker" maxlength="30">
                     </div>
@@ -250,23 +250,23 @@
                 </div>
 
                 <div class="card">
-                    <h2 class="sub">Image adjustments</h2>
-                    <div class="row"><label for="brightness-range">Brightness</label><input id="brightness-range" type="range" min="0" max="200" value="100" step="1"></div>
-                    <div class="row"><label for="contrast-range">Contrast</label><input id="contrast-range" type="range" min="0" max="200" value="100" step="1"></div>
-                    <div class="row"><label for="saturation-range">Saturation</label><input id="saturation-range" type="range" min="0" max="200" value="100" step="1"></div>
+                    <h2 class="sub" data-i18n="site.skins.skinchecker.adjustments">Image adjustments</h2>
+                    <div class="row"><label for="brightness-range" data-i18n="site.skins.skinchecker.brightness">Brightness</label><input id="brightness-range" type="range" min="0" max="200" value="100" step="1"></div>
+                    <div class="row"><label for="contrast-range" data-i18n="site.skins.skinchecker.contrast">Contrast</label><input id="contrast-range" type="range" min="0" max="200" value="100" step="1"></div>
+                    <div class="row"><label for="saturation-range" data-i18n="site.skins.skinchecker.saturation">Saturation</label><input id="saturation-range" type="range" min="0" max="200" value="100" step="1"></div>
                 </div>
                 <div class="card">
-                    <h2 class="sub">Compatibility</h2>
-                    <div id="skin-diagnostics" class="studio-diagnostics" role="status">No source loaded.</div>
-                    <div class="row"><button class="btn" type="button" id="webgl-test">Test WebGL texture</button><button class="btn" type="button" id="copy-source-url" disabled>Copy original URL</button></div>
+                    <h2 class="sub" data-i18n="site.skins.skinchecker.compatibility">Compatibility</h2>
+                    <div id="skin-diagnostics" class="studio-diagnostics" role="status" data-i18n="site.skins.skinchecker.noSource">No source loaded.</div>
+                    <div class="row"><button class="btn" type="button" id="webgl-test" data-i18n="site.skins.skinchecker.testWebgl">Test WebGL texture</button><button class="btn" type="button" id="copy-source-url" disabled data-i18n="site.skins.skinchecker.copyOriginal">Copy original URL</button></div>
                     <p class="studio-hint">This tests the current browser, not the live game or other players' devices.</p>
                 </div>
                 <div class="card">
-                    <h2 class="sub">Export static skin</h2>
-                    <div class="row"><label for="export-size">Resolution</label><select id="export-size"><option value="128">128 × 128</option><option value="256">256 × 256</option><option value="512" selected>512 × 512</option><option value="1024">1024 × 1024</option></select></div>
-                    <div class="row"><label for="export-format">Format</label><select id="export-format"><option value="png">PNG (recommended)</option><option value="webp">WebP (check game support)</option></select></div>
+                    <h2 class="sub" data-i18n="site.skins.skinchecker.exportStatic">Export static skin</h2>
+                    <div class="row"><label for="export-size" data-i18n="site.skins.skinchecker.resolution">Resolution</label><select id="export-size"><option value="128">128 × 128</option><option value="256">256 × 256</option><option value="512" selected>512 × 512</option><option value="1024">1024 × 1024</option></select></div>
+                    <div class="row"><label for="export-format" data-i18n="site.skins.skinchecker.format">Format</label><select id="export-format"><option value="png">PNG (recommended)</option><option value="webp">WebP (check game support)</option></select></div>
                     <div class="row">
-                        <button class="btn primary" id="download-btn" disabled>Download skin</button>
+                        <button class="btn primary" id="download-btn" disabled data-i18n="site.skins.skinchecker.downloadSkin">Download skin</button>
                         <button data-i18n="site.skins.skinchecker.keepInBrowser" class="btn" id="keep-btn" disabled>Keep in browser</button>
                         <button data-i18n="site.skins.skinchecker.copyDataUrl" class="btn" id="copy-btn" disabled>Copy data URL</button>
                     </div>
@@ -275,7 +275,7 @@
                 <div class="card">
                     <div data-i18n="site.skins.skinchecker.keptInThisBrowser" class="sub">Kept in this browser (local only)</div>
                     <p class="studio-hint">Saved skins stay in this browser. Supported browsers keep full-size exported crops, with a six-item reduced-resolution fallback.</p>
-                    <div class="row"><label for="saved-search">Search</label><input id="saved-search" type="text" placeholder="Search saved skins" autocomplete="off"></div>
+                    <div class="row"><label for="saved-search" data-i18n="site.skins.skinchecker.search">Search</label><input id="saved-search" type="text" placeholder="Search" data-i18n-placeholder="site.skins.skinchecker.search" autocomplete="off"></div>
                     <div id="saved-list" class="saved-list">
                         <div data-i18n="site.skins.skinchecker.nothingKeptYet" class="status">Nothing kept yet.</div>
                     </div>
