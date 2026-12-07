@@ -530,6 +530,14 @@ functions by self time per role (main, unit, spect, tile; `other` = GC and progr
 by its role's delivery frame on the sample's stack; it does not change the plain table and is
 rejected with `--check`, `--loop` and `--inject-ms`.
 
+Every `--json` and the first line name the harness revision (`netbench-h2`): never compare results
+of different harness revisions (numbers taken before h2 ran unchecked and counted `--loop` busy time
+past the window). `--loop` simulates the page's event loop around the real handlers: its busy ms per
+simulated second counts only task time inside the measured window; the drain after the window's end
+(`drainMs`) and the queue debt at its end (`queueDebt`: ready tasks plus tile queue messages) are
+reported apart. Its `frameDelay` is the simulated vsync-to-task-start and `dropped` the simulated
+pending-frame skip: neither is a browser presentation interval.
+
 `malformed.js` feeds the real handleMessage / updateCells / decompressMessage (agar.io, Expanding
 Land and private servers, opcode 16 plain and compressed in 255) the 979 world updates of
 developers/tests/fixtures/jim.lm (a real recording; the home page serves its copy

@@ -64,7 +64,9 @@
  *   node developers/bench/netbench.js --loop [--budgets 0,2 (0,2,3,4)] [--cpu K (1)] [--render MS (4)] [--model MS]
  *     the simulated event loop around the real handlers (runLoop below): input delay, cursor
  *     lateness, frame delay and apply lag with the Full Map tile queue off (0) and per slice time
- * One child process per scenario and run, interleaved; medians over the runs.
+ * One child process per scenario and run, interleaved; medians over the runs. Every --json and the
+ * first line carry the harness revision (HARNESS): never compare results across harness revisions
+ * (a --root runs the other checkout's code in this harness, which is the point of it).
  * Live capture (the browser console of the game): clientProfiler.net.start(), play the case
  * 30-60 s, clientProfiler.net.report() (printClientProfile() shows it too), clientProfiler.net.stop(). */
 'use strict';
@@ -77,6 +79,9 @@ const inspector = require("inspector");
 const perfBudget = require("./perf-budget");
 const { performance: realPerf } = perfHooks;
 const { readSource, ROOT, stateTableOf } = require('../tests/lib/source-paths');
+/* the harness revision: results of different revisions are never compared (h2: the production world
+ * validation, all-run evidence, --loop busy time clipped to the measured window) */
+const HARNESS = 'netbench-h2';
 /* [units, Full Map tiles, in-game spectators, main plays (default true)]. The spectate cases of the
  * handoff's matrix (section 15): B single-sp (P1 playing + the in-game spectator), H spect (the main
  * connection spectating, no own cell, + the in-game spectator), I fm-spect (the main connection
@@ -619,8 +624,12 @@ function profileMain(o, list) {
  * time and its handler is not run (deterministic: the queue policy alone, as the GQ-R01 probe; the
  * real-time runs vary with the machine's load). Reported: inputDelay (event to handler), cursorLate (due to
  * run), frameDelay (vsync to frame), loopLag, applyLag per role (arrival to the start of its
- * handling: main is the controlled player's packets), dropped frames, busy ms per simulated second.
- * Not modelled: Chrome's boost of a frame waiting > 100 ms, the main socket's own handler (its
+ * handling: main is the controlled player's packets), dropped frames, busy ms per simulated second
+ * (the task time inside the measured window only: a task across its start or end counts its part
+ * inside; the drain after the window's end is reported apart as drainMs, with the queue debt at the
+ * window's end, queueDebt: ready tasks plus tile queue messages). frameDelay is the simulated
+ * vsync-to-task-start and dropped the simulated pending-frame skip: neither is a browser
+ * presentation interval. Not modelled: Chrome's boost of a frame waiting > 100 ms, the main socket's own handler (its
  * stand-in is the playing Spect, number 1, not queued). */
 function runLoop(o) {
     const cs = plan(o.child);
@@ -697,7 +706,7 @@ function runLoop(o) {
     ev.sort((a, b) => a.t - b.t);
     const m = { inputDelay: [], cursorLate: [], frameDelay: [], loopLag: [] };
     const input = [];
-    let framePending = false, dropped = 0, busy = 0, ei = 0, sliceMax = 0;
+    let framePending = false, dropped = 0, busy = 0, ei = 0, sliceMax = 0, debt = -1;
     const sliceMs = [];
     const rec = (name, t, v) => { if (t >= warmT)
         m[name].push(v); };
@@ -723,6 +732,11 @@ function runLoop(o) {
             else
                 enqueue(S.t, { kind: 'timer', cost: 0, fn: () => rec('loopLag', e.t, S.t - e.t) });
         }
+        /* the queue debt at the window's end (the first task boundary there) */
+        if (debt < 0 && S.t >= endT) {
+            const tq = Spect._lmTQ;
+            debt = ready.length + (tq ? (tq.q.length - tq.head) / 5 : 0);
+        }
         let task;
         if (input.length) {
             const e = input.shift();
@@ -743,8 +757,8 @@ function runLoop(o) {
         const dt = spent() + task.cost;
         S.inTask = false;
         S.t += dt;
-        if (S.t >= warmT)
-            busy += dt;
+        /* the measured window [warmT, endT] only (c49: a task across the start or the end counts its part inside) */
+        busy += Math.max(0, Math.min(S.t, endT) - Math.max(S.base, warmT));
         /* the longest tile queue slice (GQ-R01: bounded by LM_TILE_Q_HARD_MS plus one message) */
         if (S.t >= warmT && task.kind === 'post') {
             sliceMs.push(dt);
@@ -757,6 +771,7 @@ function runLoop(o) {
         errs += c.sp._lmDecodeErrors || 0;
     const tq = Spect._lmTQ;
     const res = { scenario: o.child, budget: hasQ ? o.budget : null, conns: conns.length, errors: errs, consoleErrors: env.errors, dropped, busyMsPerSec: busy / (o.ticks * 0.04),
+        drainMs: Math.max(0, S.t - endT), queueDebt: debt < 0 ? 0 : debt,
         m: { inputDelay: quantiles(m.inputDelay), cursorLate: quantiles(m.cursorLate), frameDelay: quantiles(m.frameDelay), loopLag: quantiles(m.loopLag) },
         lag: {},
         q: hasQ && tq ? { n: tq.n, slices: tq.slices, late: tq.late, dropped: tq.dropped, renewed: tq.renewed || 0, shed: tq.shed || 0, lagMax: tq.lagMax, sliceMax, sliceP99: sliceMs.length ? quantiles(sliceMs).p99 : 0 } : null,
@@ -795,9 +810,9 @@ function loopMain(o, list) {
             }
     /* a role the scenario has not (no tile without Full Map, no unit in single): '-' */
     const f = (v) => (v === v ? v.toFixed(2) : '-').padStart(6), rows = [], failures = [];
-    console.log('netbench --loop' + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' rounds, render ' + o.render + ' ms/frame, ' + (o.model ? 'model ' + o.model + ' ms/message' : 'cpu x' + o.cpu) +
+    console.log('netbench --loop ' + HARNESS + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' rounds, render ' + o.render + ' ms/frame, ' + (o.model ? 'model ' + o.model + ' ms/message' : 'cpu x' + o.cpu) +
         ', medians of the runs\' p95 / p99 / max, ms; budget = Spect.LM_TILE_Q_MS (0: off); main = the controlled player\'s packets; q: run 1');
-    console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late renewed slice p99 max');
+    console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late renewed slice p99 max | drain ms, debt');
     for (const s of list)
         for (const b of budgets) {
             const runs = raw[s + ' ' + b], med = (get) => median(runs.map(get));
@@ -808,7 +823,7 @@ function loopMain(o, list) {
                 scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), q: runs[0].q,
                 inputDelay: mkM('inputDelay'), cursorLate: mkM('cursorLate'), frameDelay: mkM('frameDelay'), loopLag: mkM('loopLag'),
                 main: mkL('main'), unit: mkL('unit'), spect: mkL('spect'), tile: mkL('tile'),
-                dropped: med((x) => x.dropped), busy: med((x) => x.busyMsPerSec), worldChecked: runs.every((x) => x.worldChecked === true),
+                dropped: med((x) => x.dropped), busy: med((x) => x.busyMsPerSec), drainMs: med((x) => x.drainMs), queueDebt: med((x) => x.queueDebt), worldChecked: runs.every((x) => x.worldChecked === true),
                 runEvidence: runs.map((x, i) => ({ run: i + 1, errors: x.errors, q: x.q, lag: roleCounts(x.lag) }))
             };
             const runFails = runs.flatMap((x, i) => loopRunFailures(x, s, b, o, i + 1));
@@ -816,14 +831,15 @@ function loopMain(o, list) {
             rows.push(row);
             console.log(s.padEnd(9) + ' ' + String(b).padStart(6) + ' |' + [row.inputDelay, row.cursorLate, row.frameDelay, row.main].map((q) => f(q.p95) + f(q.p99) + f(q.max)).join('  |') +
                 '  |' + f(row.tile.p50) + f(row.tile.p95) + f(row.tile.max) + '  | ' + String(row.dropped).padStart(4) + ' | ' + row.busy.toFixed(0).padStart(6) +
-                ' | ' + (row.q ? row.q.late + ' ' + row.q.renewed + ' ' + (row.q.sliceP99 || 0).toFixed(1) + ' ' + row.q.sliceMax.toFixed(1) : '-') + (row.errors ? ' errors ' + row.errors : ''));
+                ' | ' + (row.q ? row.q.late + ' ' + row.q.renewed + ' ' + (row.q.sliceP99 || 0).toFixed(1) + ' ' + row.q.sliceMax.toFixed(1) : '-') +
+                ' | ' + row.drainMs.toFixed(1) + ', ' + row.queueDebt + (row.errors ? ' errors ' + row.errors : ''));
             if (row.consoleErrors.length)
                 console.log('   console errors: ' + row.consoleErrors.join(' | '));
             for (const e of runFails)
                 console.log('   evidence: ' + e);
         }
     if (o.json)
-        fs.writeFileSync(o.json, JSON.stringify({ args: o, node: process.version, rows }, null, 1));
+        fs.writeFileSync(o.json, JSON.stringify({ bench: 'netbench', mode: 'loop', harness: HARNESS, args: o, node: process.version, rows }, null, 1));
     return { rows, failures };
 }
 /* ---------------------------------------------------------------- driver */
@@ -980,6 +996,7 @@ function wireIdentityFailures() {
 }
 function selfCheck(o, list) {
     const calibrationMs = perfBudget.calibrate();
+    console.log('netbench --check ' + HARNESS + (o.strictBudget ? ' --strict-budget' : '') + (o.root ? ' (' + o.root + ')' : '') + ': calibrationMs ' + calibrationMs);
     const q = Object.assign({}, o, { runs: 1, warm: 10, ticks: 25, json: '' });
     let bad = 0;
     const ok = (name, c) => { console.log((c ? 'ok   ' : 'FAIL ') + name); if (!c)
@@ -1058,7 +1075,7 @@ function selfCheck(o, list) {
     if (!check.ok)
         bad++;
     if (o.json)
-        fs.writeFileSync(o.json, JSON.stringify({ bench: 'netbench', mode: 'check', args: o, node: process.version, calibrationMs, gc: plain.gc, rows: plain.rows, loop, check }, null, 1));
+        fs.writeFileSync(o.json, JSON.stringify({ bench: 'netbench', mode: 'check', harness: HARNESS, args: o, node: process.version, calibrationMs, gc: plain.gc, rows: plain.rows, loop, check }, null, 1));
     console.log(bad ? bad + ' FAILED' : 'all passed');
     process.exitCode = bad ? 1 : 0;
 }
@@ -1071,7 +1088,7 @@ function plainMain(o, list, calibrationMs) {
             (raw[s] || (raw[s] = [])).push(JSON.parse(String(cp.execFileSync(process.execPath, args, { maxBuffer: 1 << 26 }))));
         }
     const f = (v) => v.toFixed(3), rows = [], failures = [];
-    console.log('netbench' + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' update rounds (' + (o.ticks * 0.04) + ' s simulated, 25 / s per connection), medians of the runs\' quantiles, ms; calibrationMs ' + calibrationMs +
+    console.log('netbench ' + HARNESS + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' update rounds (' + (o.ticks * 0.04) + ' s simulated, 25 / s per connection), medians of the runs\' quantiles, ms; calibrationMs ' + calibrationMs +
         (o.injectMs ? ', inject ' + o.injectMs + ' ms a message' : ''));
     console.log('scenario   conns  role   n/run   mean   p50    p95    p99    max   | round p50  p95    p99    max   | ms/s    | net on +%  | errors');
     for (const s of list) {
@@ -1125,7 +1142,7 @@ function plainMain(o, list, calibrationMs) {
     }
     gcAll.ms = Math.round(gcAll.ms * 1000) / 1000;
     if (o.json)
-        fs.writeFileSync(o.json, JSON.stringify({ bench: 'netbench', args: o, node: process.version, calibrationMs, gc: gcAll, rows }, null, 1));
+        fs.writeFileSync(o.json, JSON.stringify({ bench: 'netbench', harness: HARNESS, args: o, node: process.version, calibrationMs, gc: gcAll, rows }, null, 1));
     return { rows, gc: gcAll, failures };
 }
 main();
