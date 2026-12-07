@@ -241,7 +241,7 @@ function probeMark(name: string): void {
         served++;
         if (!swap) servedPaths.add(rel);
         let buf = fs.readFileSync(file);
-        if (process.env.JQMIGRATE && rel.endsWith('lib/jquery-3.7.1.min.js')) buf = Buffer.concat([buf, Buffer.from('\n'), fs.readFileSync(process.env.JQMIGRATE)]);
+        if (process.env.JQMIGRATE && rel.endsWith('lib/jquery-3.8.0.min.js')) buf = Buffer.concat([buf, Buffer.from('\n'), fs.readFileSync(process.env.JQMIGRATE)]);
         const body = buf.toString('base64');
         const ct = types[path.extname(file).toLowerCase()] || 'application/octet-stream';
         send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200,
@@ -256,7 +256,7 @@ function probeMark(name: string): void {
     } else if (m.method === 'Runtime.consoleAPICalled' && params.type === 'debug' && params.args && params.args[0] && params.args[0].value === '[lm-probe]') {
       probeMark(String((params.args[1] && params.args[1].value) || ''));
     } else if (m.method === 'Runtime.consoleAPICalled' && params.type === 'warning' && params.args && params.args[0] && String(params.args[0].value || '').indexOf('JQMIGRATE') === 0) {
-      const fr = params.stackTrace && params.stackTrace.callFrames.find(c => c.url.indexOf('jquery-3.7.1') < 0);
+      const fr = params.stackTrace && params.stackTrace.callFrames.find(c => c.url.indexOf('jquery-3.8.0') < 0);
       errors.push('MIGRATE ' + String(params.args[0].value).slice(0, 200) + (fr ? ' @' + fr.url.replace(/^https:\/\/[^/]+\//, '') + ':' + fr.lineNumber : ''));
     } else if (m.method === 'Runtime.consoleAPICalled' && params.args && params.args[0] && String(params.args[0].value || '').indexOf('[LM PixiJS]') === 0 && params.type !== 'error') {
       /* the renderer's own notes (render-pixi-init.js: '[LM PixiJS] not available, ...' is _lmPixiFail) */

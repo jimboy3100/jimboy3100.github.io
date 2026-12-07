@@ -11,6 +11,17 @@
       "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
       "license": "MIT",
       "notice": "header",
+      "consumers": []
+    },
+    {
+      "path": "lib/jquery-3.8.0.min.js",
+      "name": "jQuery",
+      "version": "3.8.0",
+      "upstream": "npm:jquery@3.8.0/dist/jquery.min.js",
+      "match": "exact",
+      "sha256": "42c9beb67d11f78edb63796d0d9bfb074d0fc1a20b47ad72fcb7fb0f3dc6a6fe",
+      "license": "MIT",
+      "notice": "header",
       "consumers": [
         "play.html",
         "LMexpress/LMexpress.html"

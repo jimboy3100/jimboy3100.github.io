@@ -77,7 +77,7 @@
    "tests": ["public-media.test", "public-server-status.test", "public-theme.test"]
   },
   "vendor": {
-   "paths": ["LMexpress/vendor/**", "lib/README.md", "lib/jquery-3.7.1.min.js", "skins/jquery.lazyload.min.js", "LMexpress/utils/buffer.js", "LMexpress/engine/senpa_module.js", "LMexpress/addons/compatibility/socket-io.min.js", "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js", "ExampleScripts/socket-io.min.js", "ExampleScripts/AgarPacketSniffer/socket.io_agar.js", "developers/audit/vendor.json"],
+   "paths": ["LMexpress/vendor/**", "lib/README.md", "lib/jquery-3.7.1.min.js", "lib/jquery-3.8.0.min.js", "skins/jquery.lazyload.min.js", "LMexpress/utils/buffer.js", "LMexpress/engine/senpa_module.js", "LMexpress/addons/compatibility/socket-io.min.js", "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js", "ExampleScripts/socket-io.min.js", "ExampleScripts/AgarPacketSniffer/socket.io_agar.js", "developers/audit/vendor.json"],
    "tests": ["repo-integrity"]
   },
   "thirdparty": {
