@@ -1021,6 +1021,14 @@
             /* a GPU capture's report once one ran (clientProfiler.gpu.start) */
             if (this.gpu.report().epoch)
                 console.log('GPU (partial scopes, not full GPU cost):', this.gpu.report());
+            /* #115 P07: the texture memory estimate of the PixiJS renderer, made here only (not per frame) */
+            var dr = window.drawRender, tm = dr && typeof dr._lmPixiTexMemEstimate === 'function' ? dr._lmPixiTexMemEstimate() : null;
+            if (tm) {
+                var mb = {};
+                for (var k in tm)
+                    mb[k] = (tm[k] / 1048576).toFixed(1);
+                console.log('Texture memory estimate (MB, width x height x 4 of the live PixiJS textures; not measured GPU memory):', mb);
+            }
             console.groupEnd();
         }
     };
