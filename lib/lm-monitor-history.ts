@@ -1288,7 +1288,9 @@ function renderResultsPage() {
             const globalIdx = start + idx + 1;
             const cc = ccOf(s.country);
             const srv = parseServer(s.server);
-            const mc = modeColors[s.mode] || '#636e72';
+            /* the server string's own reading (a private server: its host, "Private"), else the stored columns */
+            const region = srv.region || s.region || '', mode = srv.mode || s.mode || '';
+            const mc = modeColors[mode] || '#636e72';
             const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
                 ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
                 : formatDuration(s.duration_secs);
@@ -1300,8 +1302,8 @@ function renderResultsPage() {
                 <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : '<span style="color:#00b894;font-weight:600">' + esc(_lmMonT('site.monitor.history.now', 'Now')) + '</span>'}</td>
                 <td>${durText}</td>
                 <td>${srv.id ? '<span class="server-link">' + esc(srv.id) + '</span>' : '<span style="color:#dfe6e9">—</span>'}</td>
-                <td class="name-text">${esc(s.region || '')}</td>
-                <td>${s.mode ? '<span class="mode-badge" style="background:' + mc + '15;color:' + mc + '">' + esc(s.mode.toUpperCase()) + '</span>' : ''}</td>
+                <td class="name-text">${esc(region)}</td>
+                <td>${mode ? '<span class="mode-badge" style="background:' + mc + '15;color:' + mc + '">' + esc(mode.toUpperCase()) + '</span>' : ''}</td>
                 <td>${s.agario_level ? '<span class="level-badge">⭐ ' + esc(s.agario_level) + '</span>' : ''}</td>
                 <td>${flagBtn(cc, s.player_id, s.session_id)}</td>
             </tr>`;
@@ -1398,7 +1400,9 @@ function renderDetailPage() {
         const globalIdx = start + idx + 1;
         const cc = ccOf(s.country);
         const srv = parseServer(s.server);
-        const mc = modeColors[s.mode] || '#636e72';
+        /* the server string's own reading (a private server: its host, "Private"), else the stored columns */
+        const region = srv.region || s.region || '', mode = srv.mode || s.mode || '';
+        const mc = modeColors[mode] || '#636e72';
         const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
             ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
             : formatDuration(s.duration_secs);
@@ -1409,8 +1413,8 @@ function renderDetailPage() {
             <td>${durText}</td>
             <td class="nick">${esc(s.nickname || '—')}</td>
             <td>${srv.id ? '<a href="https://agar.io/?ip=' + encodeURI(s.server) + '" target="_blank" class="server-link" rel="noopener">' + esc(srv.id) + '</a>' : '<span style="color:#dfe6e9">—</span>'}</td>
-            <td class="name-text">${esc(s.region || '')}</td>
-            <td>${s.mode ? '<span class="mode-badge" style="background:' + mc + '15;color:' + mc + '">' + esc(s.mode.toUpperCase()) + '</span>' : ''}</td>
+            <td class="name-text">${esc(region)}</td>
+            <td>${mode ? '<span class="mode-badge" style="background:' + mc + '15;color:' + mc + '">' + esc(mode.toUpperCase()) + '</span>' : ''}</td>
             <td>${s.agario_level ? '<span class="level-badge">⭐ ' + esc(s.agario_level) + '</span>' : ''}</td>
             <td>${flagBtn(cc, s.player_id, s.session_id)}</td>
         </tr>`;

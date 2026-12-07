@@ -389,6 +389,16 @@ check('shared monitor helpers preserve pagination and duration boundaries', () =
     assert.equal(server.id, 'demo');
     assert.equal(server.region, 'EU');
     assert.equal(server.mode, 'ffa');
+    const pick = (v: string): unknown => { const s = api.parseServer(v); return [s.id, s.region, s.mode]; };
+    // Legend Mod's own private-server rows keep their reading
+    assert.deepEqual(pick('live-arena-ffa.agar.io&r=Private&m=5001'), ['ffa', 'Private', '5001']);
+    // Legend Mod for Delta on a private server: the short host, "Private", the mode token without its colon
+    assert.deepEqual(pick('wss://arctida.ws.imsolo.pro&?r=wss://arctida.ws.imsolo.pro&?m=:ffa'), ['arctida.ws.imsolo.pro', 'Private', 'ffa']);
+    assert.deepEqual(pick('wss://Arctida.ws.imsolo.pro:443/x?y=1&?r=&?m='), ['arctida.ws.imsolo.pro', 'Private', '']);
+    assert.deepEqual(pick('1.2.3.4:8080&?r=EU-London&?m=:teams'), ['1.2.3.4:8080', 'Private', 'teams']);
+    // agar.io rooms are not private, also without a token
+    assert.deepEqual(pick('live-arena-3qvqyb5.agar.io&?r=EU-London&?m=:ffa'), ['3qvqyb5', 'EU-London', 'ffa']);
+    assert.deepEqual(pick('live-arena-.agar.io&r=EU-London&m=:ffa'), ['', 'EU-London', 'ffa']);
     for (const file of ['monitor/index.html', 'monitor/history.html']) {
         const html = fs.readFileSync(path.join(redirectRoot, file), 'utf8');
         const start = '<!-- lm-monitor-common:start -->', end = '<!-- lm-monitor-common:end -->';
