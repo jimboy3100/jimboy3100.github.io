@@ -544,11 +544,43 @@ function liquidChecks(J, check) {
         return pts.every((p) => p.rl === pts[0].rl);
     });
     check('liquid: resting bodies sleep and draw round', asleep.length > live.length / 2 && round);
+    /* a virus that grew feeds pressure only from the frame before: not across a gap (a seek) */
+    const vs = asleep.find((x) => !!x.cell && x.cell.isVirus);
+    let gapP = -1, contP = -1;
+    if (vs && vs.cell) {
+        const vc = vs.cell;
+        vc.size += 8;
+        t += 1000;
+        frame();
+        gapP = vs.pressure;
+        vc.size += 8;
+        frame();
+        contP = vs.pressure;
+        vc.size -= 16;
+    }
+    check('liquid: a virus growing over a gap gets no pressure, growing frame to frame does', !!vs && gapP === 0 && contP > 0);
+    for (let f = 0; f < 300; f++)
+        frame();
     const s = asleep.find((x) => !!x.cell && !x.cell.isVirus);
     const food = J.LM.cells.find((c) => c.isFood);
+    /* a replay seek re-handles old packets (_lmReplayQuiet): their eats give nothing */
+    win._lmReplayQuiet = 1;
+    if (s && s.cell && food)
+        LM.liquidEat(s.cell, food, s.cell.x + s.cell.size, s.cell.y, 12, false);
+    win._lmReplayQuiet = 0;
+    check('liquid: an eat during a replay seek gives no impulse', !!s && s.impulseCount === 0 && !s.awake);
     if (s && s.cell && food)
         LM.liquidEat(s.cell, food, s.cell.x + s.cell.size, s.cell.y, 12, false);
     check('liquid: an eat gives the eater an impulse', !!s && s.impulseCount === 1 && s.awake);
+    /* ejected mass has no material: a body becoming ejected mass loses its slot, drawn round */
+    const ej = s && s.cell;
+    if (ej) {
+        ej.isEjected = true;
+        frame();
+    }
+    check('liquid: ejected mass takes no slot', !!ej && !ej._lmLq && out.indexOf(ej) >= 0);
+    if (ej)
+        ej.isEjected = false;
     LM.clearLiquid(LM.cells);
     check('liquid: clearLiquid drops the runtime and every perimeter', !LM._lmLqRt &&
         LM.cells.every((c) => !c.points.length && !c._lmLq));

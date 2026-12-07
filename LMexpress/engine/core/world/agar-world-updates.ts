@@ -388,8 +388,9 @@
             }
 
             this._lmWuEatEvents(eaterRawID, eaterID, victimRawID, victimID, _victimWasPlayer, _victimStartSize);
-            /* Liquid physics: the eater's membrane takes the eat (only while it runs) */
-            if (this._lmLqRt && eaterID) this.liquidEat(eaterID, victimID, _victimStartX, _victimStartY, _victimStartSize, !!_victimWasPlayer);
+            /* Liquid physics: the eater's membrane takes the eat (only while it runs); a look
+             * only, so it never throws into the packet (#119 would take the packet as failed) */
+            if (this._lmLqRt && eaterID) { try { this.liquidEat(eaterID, victimID, _victimStartX, _victimStartY, _victimStartSize, !!_victimWasPlayer); } catch (eLq) { } }
             /*
              * ========================================================
              * EXPANDING LAND CINEMATIC EAT EFFECTS

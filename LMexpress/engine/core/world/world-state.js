@@ -1019,7 +1019,9 @@
         /** @param {LmCell} eater @param {LmCell} victim @param {number} sx @param {number} sy @param {number} vSize @param {boolean} wasPlayer */
         liquidEat: function (eater, victim, sx, sy, vSize, wasPlayer) {
             var s = eater._lmLq;
-            if (!s || s.cell !== eater || eater.removed || window._lmReplayPaused)
+            /* none while a replay is paused or re-handles its packets for a seek (_lmReplayQuiet:
+             * those eats are long past when the seek shows its frame) */
+            if (!s || s.cell !== eater || eater.removed || window._lmReplayPaused || window._lmReplayQuiet)
                 return;
             var R = eater.size;
             if (!(R > 0) || !(vSize >= 0))
@@ -1193,7 +1195,9 @@
             var paused = !!window._lmReplayPaused;
             var dtMs = now - rt.clock, steps = 0;
             rt.clock = now;
-            if (!(dtMs >= 0) || dtMs > K.maxFrameMs) {
+            /* a frame right after the last one (no stall, hidden tab or replay seek between) */
+            var cont = dtMs >= 0 && dtMs <= K.maxFrameMs;
+            if (!cont) {
                 rt.acc = 0;
             }
             else if (!paused) {
@@ -1227,7 +1231,8 @@
                 if (!this.jellyInView(cell, pad))
                     continue;
                 s = cell._lmLq;
-                var big = detail && 2 * cell.size * scale >= K.minDiameter;
+                /* ejected mass has no material (LP-R2): drawn round, it takes no slot from a body */
+                var big = detail && !cell.isEjected && 2 * cell.size * scale >= K.minDiameter;
                 if (s && s.cell === cell) {
                     if (big)
                         s.seen = frame;
@@ -1273,15 +1278,18 @@
                 var src = this.liquidSrc(cell);
                 var xf = typeof _lmMbXfEp !== 'undefined' ? (_lmMbXfEp[src] || 0) : 0;
                 var xv = typeof _lmMbXfEpV !== 'undefined' ? _lmMbXfEpV : 0;
-                if (src !== s.src || cell._lmGen !== s.gen || xf !== s.xf || xv !== s.xv) {
+                var rekey = src !== s.src || cell._lmGen !== s.gen || xf !== s.xf || xv !== s.xv;
+                if (rekey) {
                     this.liquidReset(s);
                     this.liquidKeys(s, cell);
                     s.velAt = 0;
                 }
                 if (!paused) {
                     this.liquidObserve(s, cell);
-                    /* a virus that grew (fed): pressure from inside */
-                    if (cell.isVirus && s.size > 0 && cell.size > s.size) {
+                    /* a virus that grew (fed) since the frame before: pressure from inside. Not
+                     * across a gap or a new source / transform (a seek, a hand-over), whose size
+                     * change is no feeding */
+                    if (cont && !rekey && cell.isVirus && s.size > 0 && cell.size > s.size) {
                         s.pressure = Math.min(K.maxPressure, s.pressure + 6 * (cell.size - s.size) / cell.size);
                         s.awake = true;
                     }
