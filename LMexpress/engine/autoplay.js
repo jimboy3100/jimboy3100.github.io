@@ -54,6 +54,15 @@ function _apSeen(c) {
         return false;
     return !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(c, c.id));
 }
+/* #129 AP-12: the decision's scratch, made once and emptied per decision. It made about 15 sparse
+ * arrays indexed by cell id on every world update (window.DistanceX / Y / Name / Id, DangerDistance*,
+ * VirusDistance*, BadCellsDistance*, FlagDangerCells, FlagVirusCells, SandwichCellCase): nothing else
+ * read them (no reader in LMexpress, its addons, ExampleScripts or the loaders). Dense lists: the
+ * dangers (place relative to your centre, server name, a top-5 leaderboard name) and the viruses
+ * (place); _apSandwich: two dangers on opposite sides. */
+var _apDgX = [], _apDgY = [], _apDgN = [], _apDgTop = [];
+var _apVrX = [], _apVrY = [];
+var _apSandwich = false;
 var _apEsc = {};
 var _apAim = {};
 /* what one calcTarget saw (reused, filled again at each world update; no world state of its own):
@@ -145,25 +154,12 @@ function calcTarget() {
     let virusTouch = null, virusTouchDist = Infinity;
     let mate = null, mateDist = Infinity, mateFeed = false;
     let prey = null, preyDist = Infinity, preySplit = false;
-    window.DistanceX = [];
-    window.DistanceY = [];
-    window.DistanceName = []; //names of all cells
-    window.DistanceId = [];
-    window.DangerDistanceX = [];
-    window.DangerDistanceY = [];
-    window.DangerDistanceName = []; //names of all cells that can harm
-    window.VirusDistanceX = [];
-    window.VirusDistanceY = [];
-    window.FlagDangerCells = [];
-    window.FlagVirusCells = [];
-    window.BadCellsDistanceX = [];
-    window.BadCellsDistanceY = [];
-    window.BadCellsDistanceName = []; //top 5 leaderboard names
+    _apDgX.length = _apDgY.length = _apDgN.length = _apDgTop.length = _apVrX.length = _apVrY.length = 0;
+    _apSandwich = false;
     /* your biggest cell (its server place and mass; with no cell { mass: 0 }: x / y undefined, every
      * comparison false) and the sum of your cells' radii (was LM.playerSize, the drawn sizes) */
     let biggercell = { mass: 0 };
     let ownSize = 0, ownN = 0, ownX = 0, ownY = 0;
-    window.SandwichCellCase = null;
     _apOwn.clear();
     for (var i = 0; i < LM.playerCells.length; i++) {
         var oc = LM.playerCells[i];
@@ -194,8 +190,9 @@ function calcTarget() {
     _apMe.x = ownX / ownN;
     _apMe.y = ownY / ownN;
     var maxCells = _apMaxCells();
-    Object.keys(LM.food).forEach(node => {
-        var f = LM.food[node];
+    var food = LM.food;
+    for (var fi = 0; fi < food.length; fi++) { //function to define and eat food
+        var f = food[fi];
         /* #129 AP-11: the main connection's live food only (as _apSeen) */
         if (f && f.isFood && !f.removed && !(typeof f.spectator === 'number' && f.spectator > 0) && Number.isFinite(_apX(f)) && Number.isFinite(_apY(f))) {
             let distance = calcDist(_apX(f), _apY(f));
@@ -205,14 +202,13 @@ function calcTarget() {
                 bestDist = distance;
             }
         } //
-    });
-    var distcounterflag = 0;
+    }
     var now = performance.now();
-    Object.keys(LM.cells).forEach(node => {
-        distcounterflag++;
-        var seen = LM.cells[node];
+    var cells = LM.cells;
+    for (var ci = 0; ci < cells.length; ci++) { //function to define and act to cells
+        var seen = cells[ci];
         if (!_apSeen(seen))
-            return;
+            continue;
         PlayerCell = seen;
         var cx = _apX(PlayerCell), cy = _apY(PlayerCell), cr = _apR(PlayerCell), cm = _apMass(PlayerCell), nick = _apNick(PlayerCell);
         let distancePlayerCell = calcDist(cx, cy);
@@ -231,13 +227,10 @@ function calcTarget() {
         /* a virus that can pop you (as below) near enough to matter for an escape */
         if (PlayerCell.isVirus && biggercell.mass > 1.25 * cm && LM.playerCells.length !== maxCells && distancePlayerCell < cr + ownSize + 2 * _AP_LOOK)
             _apHaz.push(PlayerCell);
-        //remember cells
-        window.DistanceX[PlayerCell.id] = cx - _apMe.x;
-        window.DistanceY[PlayerCell.id] = cy - _apMe.y;
-        window.DistanceName[PlayerCell.id] = nick;
-        window.DistanceId[distcounterflag] = PlayerCell.id; //not used
+        //remember the viruses
         if (PlayerCell.isVirus) {
-            window.FlagVirusCells.push(PlayerCell.id);
+            _apVrX.push(cx - _apMe.x);
+            _apVrY.push(cy - _apMe.y);
         }
         /* a virus pops a cell 1.25 times its mass (125 for a new 100-mass virus, the threshold the
          * shots label gave); at the most cells a player can have it pops nothing */
@@ -258,10 +251,10 @@ function calcTarget() {
         }
         //window.legendmod.cells[0].isPlayerCell is our cell
         else if (_apThreat(PlayerCell, cx, cy, cr, cm, distancePlayerCell, ownSize, biggercell.mass)) { //avoid danger cells
-            window.DangerDistanceX[PlayerCell.id] = window.DistanceX[PlayerCell.id];
-            window.DangerDistanceY[PlayerCell.id] = window.DistanceY[PlayerCell.id];
-            window.DangerDistanceName[PlayerCell.id] = window.DistanceName[PlayerCell.id];
-            window.FlagDangerCells.push(PlayerCell.id);
+            _apDgX.push(cx - _apMe.x);
+            _apDgY.push(cy - _apMe.y);
+            _apDgN.push(nick);
+            _apDgTop.push(false);
             _apHaz.push(PlayerCell);
             /* the closest one (its edge): the escape is planned from it after the loop */
             if (distancePlayerCell - cr < bestDist2 || (distancePlayerCell - cr === bestDist2 && danger && PlayerCell.id < danger.id)) {
@@ -279,30 +272,27 @@ function calcTarget() {
                 }
             }
         }
-    });
-    /* #129 AP-13: evaluated once, on everything the loop collected */
-    for (var i = 0; i < FlagVirusCells.length; i++) {
-        window.VirusDistanceX[FlagVirusCells[i]] = window.DistanceX[FlagVirusCells[i]];
-        window.VirusDistanceY[FlagVirusCells[i]] = window.DistanceY[FlagVirusCells[i]];
     }
+    /* #129 AP-13: evaluated once, on everything the loop collected */
     DefineSandwichCellCase(); //announce Sandwich Case when players are on opposite axes
     let shot = false;
     //define if top 5 who are not teammates and on tag are behind the virus, announce, act
     /* leaderboard can have fewer than 5 entries (party/private servers): [n].nick threw and stopped the AI */
-    if (window.FlagDangerCells.length && legendmod.leaderboard.slice(0, 5).some(/** @param {{ nick: string } | undefined} entry */ function (entry) { return entry && window.DangerDistanceName.includes(entry.nick); }) &&
-        ownSize > 140) {
-        for (var i = 0; i < window.FlagDangerCells.length; i++) {
-            for (var j = 0; j < legendmod.leaderboard.length && j < 5; j++) {
-                if (legendmod.leaderboard[j] && window.DangerDistanceName[window.FlagDangerCells[i]] == legendmod.leaderboard[j].nick) {
-                    window.BadCellsDistanceX[window.FlagDangerCells[i]] = window.DangerDistanceX[window.FlagDangerCells[i]];
-                    window.BadCellsDistanceY[window.FlagDangerCells[i]] = window.DangerDistanceY[window.FlagDangerCells[i]];
-                    window.BadCellsDistanceName[window.FlagDangerCells[i]] = window.DangerDistanceName[window.FlagDangerCells[i]];
+    var anyTop = false;
+    if (_apDgN.length && ownSize > 140) {
+        for (var i = 0; i < _apDgN.length; i++) {
+            for (var j = 0; j < LM.leaderboard.length && j < 5; j++) {
+                var row = LM.leaderboard[j];
+                if (row && _apDgN[i] == row.nick) {
+                    _apDgTop[i] = true;
+                    anyTop = true;
                 }
             }
         }
-        /* not toward a virus while one touches us: that pops the bot */
-        shot = !virusTouch && DefineVirusshootCaseAndShoot(_apClear(_apAim)) === true;
     }
+    /* not toward a virus while one touches us: that pops the bot */
+    if (anyTop)
+        shot = !virusTouch && DefineVirusshootCaseAndShoot(_apClear(_apAim)) === true;
     /* #129 AP-01: one aim and only its own action */
     if (shot) {
         /* #129 AP-05: the same eject rules as the teammate feed: at least 200 mass kept, at most
@@ -313,12 +303,11 @@ function calcTarget() {
         PlayerCell = danger;
         if (now >= window._cooldownBiggerUntil) {
             window._cooldownBiggerUntil = now + 1000;
-            _apHud('close', lmT('game2.apClose', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
+            _apHud('close', lmT('game2.apClose', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(_apX(PlayerCell) - _apMe.x), y: parseInt(_apY(PlayerCell) - _apMe.y) }));
         }
         _apClear(_apEsc);
-        if (window.SandwichCellCase != null) {
+        if (_apSandwich) {
             handleSandwichCellCase(_apEsc);
-            window.SandwichCellCase = null;
         }
         else {
             GeneralAvoiding(_apEsc, PlayerCell); //avoid dangerous cells by going back
@@ -332,14 +321,14 @@ function calcTarget() {
         PlayerCell = virusTouch;
         if (now >= window._cooldownVirusUntil) {
             window._cooldownVirusUntil = now + 1000;
-            _apHud('virus', lmT('game2.apVirusClose', { c: _lmG1e(PlayerCell.color), x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
+            _apHud('virus', lmT('game2.apVirusClose', { c: _lmG1e(PlayerCell.color), x: parseInt(_apX(PlayerCell) - _apMe.x), y: parseInt(_apY(PlayerCell) - _apMe.y) }));
         }
         _apCommit(GeneralAvoiding(_apClear(_apAim), PlayerCell), 0, 0);
     }
     else if (mate) {
         PlayerCell = mate;
         window.autoteammatenicks[String(PlayerCell.name)] = true;
-        _apHud('mate', lmT('game2.apTeammate', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
+        _apHud('mate', lmT('game2.apTeammate', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(_apX(PlayerCell) - _apMe.x), y: parseInt(_apY(PlayerCell) - _apMe.y) }));
         _apAim.x = _apX(PlayerCell);
         _apAim.y = _apY(PlayerCell);
         _apCommit(_apAim, mateFeed ? 21 : 0, 0);
@@ -348,7 +337,7 @@ function calcTarget() {
         PlayerCell = prey;
         if (now >= window._cooldownSmallerUntil) {
             window._cooldownSmallerUntil = now + 1000;
-            _apHud(preySplit ? 'split' : 'follow', lmT(preySplit ? 'game2.apSplitEat' : 'game2.apFollow', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(window.DistanceX[PlayerCell.id]), y: parseInt(window.DistanceY[PlayerCell.id]) }));
+            _apHud(preySplit ? 'split' : 'follow', lmT(preySplit ? 'game2.apSplitEat' : 'game2.apFollow', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(_apX(PlayerCell) - _apMe.x), y: parseInt(_apY(PlayerCell) - _apMe.y) }));
         }
         _apAim.x = _apX(PlayerCell);
         _apAim.y = _apY(PlayerCell);
@@ -581,22 +570,21 @@ function _apClearance(c, x, y) {
  * @returns {true | void} true: a shot is set in target2
  */
 function DefineVirusshootCaseAndShoot(target2, _doFeed, _VirusCellDontDoTheRest) {
-    if (window.FlagVirusCells.length > 0 && window.BadCellsDistanceName.length > 0) {
-        for (var i = 0; i < window.FlagVirusCells.length; i++) {
-            for (var j = 0; j < window.FlagDangerCells.length; j++) {
-                var vx = window.VirusDistanceX[window.FlagVirusCells[i]], vy = window.VirusDistanceY[window.FlagVirusCells[i]];
-                var bx = window.BadCellsDistanceX[window.FlagDangerCells[j]], by = window.BadCellsDistanceY[window.FlagDangerCells[j]];
-                if (Math.abs(vx) < 700 && Math.abs(vx) > 20 && Math.abs(bx) < 760) {
-                    if (application.lastSentClanTag != "" || !window.teammatenicks.includes(window.BadCellsDistanceName[window.FlagDangerCells[j]])) {
-                        /* #129 AP-06: the virus between us and the top player, on the same side (same
-                         * quadrant around us): two of its four cases took the OPPOSITE quadrant, a shot
-                         * away from him, and two quadrants were missing */
-                        if (Math.abs(vx) < Math.abs(bx) && Math.abs(vy) < Math.abs(by) && vx * bx > 0 && vy * by > 0) {
-                            AnnounceBadCellShooting(vx, vy, window.BadCellsDistanceName[window.FlagDangerCells[j]], bx, by);
-                            target2.x = _apMe.x + vx;
-                            target2.y = _apMe.y + vy;
-                            return true;
-                        }
+    for (var i = 0; i < _apVrX.length; i++) {
+        for (var j = 0; j < _apDgX.length; j++) {
+            if (!_apDgTop[j])
+                continue;
+            var vx = _apVrX[i], vy = _apVrY[i], bx = _apDgX[j], by = _apDgY[j];
+            if (Math.abs(vx) < 700 && Math.abs(vx) > 20 && Math.abs(bx) < 760) {
+                if (application.lastSentClanTag != "" || !window.teammatenicks.includes(_apDgN[j])) {
+                    /* #129 AP-06: the virus between us and the top player, on the same side (same
+                     * quadrant around us): two of its four cases took the OPPOSITE quadrant, a shot
+                     * away from him, and two quadrants were missing */
+                    if (Math.abs(vx) < Math.abs(bx) && Math.abs(vy) < Math.abs(by) && vx * bx > 0 && vy * by > 0) {
+                        AnnounceBadCellShooting(vx, vy, _apDgN[j], bx, by);
+                        target2.x = _apMe.x + vx;
+                        target2.y = _apMe.y + vy;
+                        return true;
                     }
                 }
             }
@@ -605,18 +593,16 @@ function DefineVirusshootCaseAndShoot(target2, _doFeed, _VirusCellDontDoTheRest)
 }
 /* #129 AP-13: any two dangers on opposite sides (opposite quadrants around us), after the loop has
  * collected them all: it compared only neighbours in the order the cells came in, so a third danger
- * between them hid the sandwich. The case (0-3: the first one's quadrant) of the first such pair. */
+ * between them hid the sandwich. Announces the first such pair and marks the case (_apSandwich). */
 function DefineSandwichCellCase() {
-    var F = window.FlagDangerCells, DX = window.DangerDistanceX, DY = window.DangerDistanceY;
-    for (var a = 0; a < F.length; a++) {
-        for (var b = a + 1; b < F.length; b++) {
+    for (var a = 0; a < _apDgX.length; a++) {
+        for (var b = a + 1; b < _apDgX.length; b++) {
             //x<0 left y<0 up
-            var ax = DX[F[a]], ay = DY[F[a]], bx = DX[F[b]], by = DY[F[b]];
-            var c = ax > 0 && ay > 0 && bx < 0 && by < 0 ? 0 : ax > 0 && ay < 0 && bx < 0 && by > 0 ? 1 :
-                ax < 0 && ay > 0 && bx > 0 && by < 0 ? 2 : ax < 0 && ay < 0 && bx > 0 && by > 0 ? 3 : null;
-            if (c !== null) {
-                AnnounceDangerCellOpposite(window.DangerDistanceName[F[a]], window.DangerDistanceName[F[b]]);
-                window.SandwichCellCase = c;
+            var ax = _apDgX[a], ay = _apDgY[a], bx = _apDgX[b], by = _apDgY[b];
+            if ((ax > 0 && ay > 0 && bx < 0 && by < 0) || (ax > 0 && ay < 0 && bx < 0 && by > 0) ||
+                (ax < 0 && ay > 0 && bx > 0 && by < 0) || (ax < 0 && ay < 0 && bx > 0 && by > 0)) {
+                AnnounceDangerCellOpposite(_apDgN[a], _apDgN[b]);
+                _apSandwich = true;
                 return;
             }
         }
@@ -628,28 +614,17 @@ function handleSandwichCellCase(target2) {
     var closestY = 1000;
     var negativeX = false;
     var negativeY = false;
-    Object.keys(window.FlagDangerCells).forEach(function (key) {
-        //console.log(key, window.FlagDangerCells[key as `${number}`], window.DangerDistanceX[window.FlagDangerCells[key as `${number}`]], window.DangerDistanceY[window.FlagDangerCells[key as `${number}`]]);
-        //console.log(window.DangerDistanceX[window.FlagDangerCells[key as `${number}`]], window.DangerDistanceY[window.FlagDangerCells[key as `${number}`]]);
-        if (Math.abs(window.DangerDistanceX[window.FlagDangerCells[key]]) < closestX) {
-            closestX = Math.abs(window.DangerDistanceX[window.FlagDangerCells[key]]);
-            if (window.DangerDistanceX[window.FlagDangerCells[key]] < 0) {
-                negativeX = true;
-            }
-            else {
-                negativeX = false;
-            }
+    for (var k = 0; k < _apDgX.length; k++) {
+        var dx = _apDgX[k], dy = _apDgY[k];
+        if (Math.abs(dx) < closestX) {
+            closestX = Math.abs(dx);
+            negativeX = dx < 0;
         }
-        if (Math.abs(window.DangerDistanceY[window.FlagDangerCells[key]]) < closestY) {
-            closestY = Math.abs(window.DangerDistanceY[window.FlagDangerCells[key]]);
-            if (window.DangerDistanceY[window.FlagDangerCells[key]] < 0) {
-                negativeY = true;
-            }
-            else {
-                negativeY = false;
-            }
+        if (Math.abs(dy) < closestY) {
+            closestY = Math.abs(dy);
+            negativeY = dy < 0;
         }
-    });
+    }
     if (negativeX) {
         closestX = -closestX;
     }

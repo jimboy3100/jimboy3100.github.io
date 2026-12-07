@@ -455,6 +455,8 @@
             if (!ctx)
                 return;
             var color = defaultSettings.miniMapSectorsColor, rev = window._lmFontRev || 0;
+            /* its family counts for the font revision (runtime-globals.js) */
+            lmFontFamiliesUse(defaultSettings.miniMapFontFamily);
             try {
                 ctx.ogarioCtx = true;
                 cv.width = size;

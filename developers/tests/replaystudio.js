@@ -2998,6 +2998,44 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             !!c.RecordedProtocol.r0 && !!c.RecordedProtocol.r1 && !!c.RecordedProtocol.r2 && legacyRemoved.length === 1);
     })());
 }
+/* The stats of the Replays window (analytics.js): a death is stored after the packet handler that
+ * reported it (one deferred flush), at pagehide, or first thing when a view reads the games. */
+{
+    const store = {};
+    const timers = [];
+    const winEvents = {};
+    const handlers = {};
+    const an = {
+        console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Error, isFinite, Number, String, Array, Object, RegExp,
+        localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+        setTimeout: (f) => { timers.push(f); return timers.length; },
+        clearTimeout() { },
+        addEventListener: (type, f) => { winEvents[type] = f; },
+        LMEvents: { on: (type, f) => { handlers[type] = f; }, off() { } }
+    };
+    an.window = an;
+    vm.createContext(an);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/analytics.js')), an);
+    const games = () => { const o = JSON.parse(store.lmAnalyticsGames || 'null'); return (o && o.games) || []; };
+    const unitDeath = (slot) => handlers.playerDied({ role: 'unit', slot, msAlive: 20000, mass: 500, context: 'live' });
+    const api = an.LMAnalytics;
+    unitDeath(2);
+    unitDeath(3);
+    check('stats: a death is not stored in the packet handler; one flush is queued', !store.lmAnalyticsGames && timers.length === 1);
+    timers.shift()();
+    check('stats: the flush keeps both records (and the objectives)', games().map((g) => g.slot).join() === '2,3' && !!store.lmAnalyticsGoals);
+    unitDeath(4);
+    /* a view drawn before the timer: its reader stores the waiting record first (the view itself
+     * needs LM.ui.el, not loaded here; paint catches that) */
+    api.paint({ querySelector: () => null, firstChild: null, _lmAnView: null }, 'dash');
+    check('stats: a reader sees the record still waiting', games().map((g) => g.slot).join() === '2,3,4');
+    timers.shift()();
+    check('stats: the timer after a reader adds nothing twice', games().length === 3);
+    unitDeath(5);
+    winEvents.pagehide();
+    check('stats: pagehide stores the record still waiting', games().map((g) => g.slot).join() === '2,3,4,5');
+}
 Promise.all(pending).catch((e) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
     console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
     process.exit(fail ? 1 : 0);
