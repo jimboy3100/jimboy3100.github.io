@@ -158,8 +158,13 @@
                 /* Packet index is the existing replay index, not a second packet recording. */
                 var _lmPhysicsTrace = window.LMPhysicsCapture;
                 if (_lmPhysicsTrace) {
-                    try { _lmPhysicsTrace.onRecord(this, window.catholicCalculator); }
-                    catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
+                    try {
+                        _lmPhysicsTrace.onRecord(this, window.catholicCalculator);
+                    }
+                    catch (e) {
+                        if (window.LMPhysicsCapture === _lmPhysicsTrace)
+                            window.LMPhysicsCapture = undefined;
+                    }
                 }
                 /* its time for Replay Studio (accurate playback speed and seeking) */
                 if (_lmRecArr._lm)

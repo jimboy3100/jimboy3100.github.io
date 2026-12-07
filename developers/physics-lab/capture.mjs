@@ -25,10 +25,17 @@ export function createCapture(win) {
         }
         return s;
     }
+    function budgetAvailable(s) {
+        if (win._lmRecFull || win._lmRecSlotBytes >= 104857600 || s.arr.length >= MAX_PACKETS) {
+            detach(s, 'replay-budget');
+            return false;
+        }
+        return true;
+    }
     const hooks = {
         onReceive(conn) {
             const s = valid(conn);
-            if (s) s.rx = win.performance.now() - s.origin;
+            if (s && budgetAvailable(s)) s.rx = win.performance.now() - s.origin;
         },
         afterReceive(conn) {
             if (state && conn === state.conn) state.rx = null;
@@ -46,7 +53,7 @@ export function createCapture(win) {
         },
         beforeSend(conn, message) {
             const s = valid(conn);
-            if (!s || !message || typeof message.getUint8 !== 'function' || message.byteLength < 1) return null;
+            if (!s || !budgetAvailable(s) || !message || typeof message.getUint8 !== 'function' || message.byteLength < 1) return null;
             const op = message.getUint8(0);
             if (op === 16 && message.byteLength === 13) {
                 return [win.performance.now() - s.origin, 16, message.getInt32(1, true), message.getInt32(5, true)];
