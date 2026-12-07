@@ -1288,7 +1288,8 @@
                 if (s && s.cell !== cell)
                     s = null;
                 var dia = 2 * cell.size * scale;
-                var n = cell.isVirus ? 100 : dia < 20 ? 12 : dia < 48 ? 24 : dia < 100 ? 32 : dia < 200 ? 48 : 64;
+                /* points by screen size: a cell filling the screen needs 128 not to show facets */
+                var n = cell.isVirus ? 100 : dia < 20 ? 12 : dia < 48 ? 24 : dia < 100 ? 32 : dia < 200 ? 48 : dia < 400 ? 64 : dia < 800 ? 96 : 128;
                 /* the detail: none below 20 px, all from 100 px (smoothstep) */
                 var t = (dia - 20) / 80;
                 t = t < 0 ? 0 : t > 1 ? 1 : t;

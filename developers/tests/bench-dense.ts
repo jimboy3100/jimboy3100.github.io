@@ -495,7 +495,7 @@ function fmt(x: { p50: number; p95: number }): string { return x.p50.toFixed(2) 
  * the contours, resting bodies settle round, an eat gives an impulse and clearLiquid drops it all. */
 function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): void {
     const LM = J.LM, d = J.drawRender, win = J.window;
-    const counts = [12, 24, 32, 48, 64, 100];
+    const counts = [12, 24, 32, 48, 64, 96, 100, 128];
     let out: JellyCell[] = [];
     let t = 1000;
     const frame = (): void => {

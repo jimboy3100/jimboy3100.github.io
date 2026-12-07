@@ -446,7 +446,7 @@ function fmt(x) { return x.p50.toFixed(2) + '/' + x.p95.toFixed(2); }
  * the contours, resting bodies settle round, an eat gives an impulse and clearLiquid drops it all. */
 function liquidChecks(J, check) {
     const LM = J.LM, d = J.drawRender, win = J.window;
-    const counts = [12, 24, 32, 48, 64, 100];
+    const counts = [12, 24, 32, 48, 64, 96, 100, 128];
     let out = [];
     let t = 1000;
     const frame = () => {
