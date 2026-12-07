@@ -2591,6 +2591,55 @@ check('homepage retains all ten generated regions in original order', () => {
     before('/lib/lm-server-status.js', 'status');
 });
 
+check('Legend Mod for Delta reports a player from the inputs of Delta\'s real menu (lm-ws presence)', () => {
+    const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
+    const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
+    assert(start >= 0 && end > start, 'the presence builder is marked');
+    assert.match(src, /\/\/ @version\s+1\.8\n/);
+    // the timer reports through the builder, guarded, with the Delta feature bit
+    assert.match(src, /lmDeltaPresence\(document, win\.app, win\.LM_MASTER\.myCountryCode\)/);
+    assert.match(src, /features: 32/);
+    // Delta has no input[name="nickA"] / input[name="clantag"] (and lists the latter as a mod selector)
+    assert(!/querySelector(All)?\([^)]*name="(clantag|nickA)"/.test(src), 'no query by the old input names');
+    interface FakeEl { tagName: string; name: string; value: string; getAttribute(n: string): string | null }
+    const el = (tagName: string, name: string, value: string, placeholder: string | null = null): FakeEl =>
+        ({ tagName, name, value, getAttribute: (n: string) => (n === 'placeholder' ? placeholder : null) });
+    // ui/profileSelector.tsx names the tag and both nick inputs with its long notice text; Menu.tsx: serverToken
+    const notice = 'STOP NOW!!! NOTICE — Delt.io client. Read this before continuing.';
+    const menu = (token: string, nick = 'Jimbo'): unknown => {
+        const all = [
+            el('INPUT', notice, 'LM', 'Tag'), el('INPUT', notice, nick, 'Nіck'), el('INPUT', notice, 'TabB', 'Nіck'),
+            el('INPUT', 'skinA', ''), el('SELECT', 'region', 'EU-London'), el('SELECT', 'gamemode', ':ffa'),
+            el('INPUT', 'serverToken', token, 'Server address'), el('INPUT', '', '', 'Player, Tag, or Token...')
+        ];
+        const banned = (): never => { throw new Error('read by name and tag only'); };
+        return {
+            getElementsByTagName: (t: string) => all.filter(e => e.tagName === t.toUpperCase()),
+            getElementsByName: (n: string) => all.filter(e => e.name === n),
+            querySelector: banned, querySelectorAll: banned
+        };
+    };
+    const ctx = vm.createContext({});
+    vm.runInContext(src.slice(start, end), ctx);
+    const build = vm.runInContext('lmDeltaPresence', ctx) as (doc: unknown, app: unknown, country: unknown) => unknown;
+    const report = (doc: unknown, app: unknown, country: unknown): unknown => JSON.parse(JSON.stringify(build(doc, app, country)) ?? 'null');
+    const ws = 'wss://live-arena-3qvqyb5.agar.io:443';
+    const server = 'live-arena-3qvqyb5.agar.io&?r=EU-London&?m=:ffa';
+    // in a game: the nick of the active tab, playing, the token of the game socket
+    assert.deepEqual(report(menu('3qvqyb5'), { server: { connected: true, ws, gameMode: ':party' }, unitManager: { activeUnit: { nick: 'InGame', cells: [{}, {}] } } }, 'gr'),
+        { nickname: 'InGame (DM)', server, tagPlain: 'LM', isPlaying: true, country: 'GR' });
+    // in the menu (dead): the menu nick; the server from ws even when the input shows a party code
+    assert.deepEqual(report(menu('ABC123'), { server: { connected: true, ws: ws + '?web-arenas-live-v25-0.agario.miniclippt.com/0/0' }, unitManager: { activeUnit: { cells: [] } } }, 'de'),
+        { nickname: 'Jimbo (DM)', server, tagPlain: 'LM', isPlaying: false, country: 'DE' });
+    // no app global: the token input; an unknown country does not throw
+    assert.deepEqual(report(menu('3qvqyb5', ''), undefined, undefined),
+        { nickname: 'Unnamed (DM)', server, tagPlain: 'LM', isPlaying: false, country: 'UN' });
+    // no server: nothing is reported
+    assert.equal(report(menu(''), { server: { connected: false, ws: '' } }, 'gr'), null);
+    assert.equal(report(menu(''), undefined, 'gr'), null);
+    assert.equal(report(menu('3qvqyb5'), { server: { connected: false, ws: '' } }, 'gr'), null);
+});
+
 check('conservative HTML execution source inventory', () => {
     const { scanHtmlExecution } = require('../audit/html-execution.js') as HtmlExecutionMod;
     const cases: ReadonlyArray<readonly [string, readonly string[]]> = [

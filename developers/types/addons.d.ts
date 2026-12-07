@@ -122,6 +122,17 @@ interface LmDeltaMasterState {
 interface LmDeltaUnit {
     mass: number;
     view: { x: number; y: number };
+    /** Delta AppExport: the nick of the active tab and its cells (empty while dead or in the menu) */
+    nick?: string;
+    cells?: ArrayLike<unknown>;
+}
+/** The fields of the Legend Mod for Delta presence report (LmAddonForDelta.user.ts lmDeltaPresence) */
+interface LmDeltaPresence {
+    nickname: string;
+    server: string;
+    tagPlain: string;
+    isPlaying: boolean;
+    country: string;
 }
 interface LmDeltaClient {
     socket?: WebSocket & { _isLegendPrivate?: boolean };
@@ -134,6 +145,8 @@ interface LmDeltaClient {
 }
 interface LmDeltaApp {
     server?: {
+        /** Delta AppExport: the game socket address (wss://live-arena-<token>.agar.io:443) */
+        ws?: string;
         serverToken?: string;
         mapSizeH?: number;
         mapSizeV?: number;

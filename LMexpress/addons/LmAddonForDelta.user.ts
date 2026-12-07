@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.7
+// @version      1.8
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -26,6 +26,51 @@ const ESC_MAP: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;"
 function lmEsc(v: unknown): string {
     return String(v == null ? "" : v).replace(/[&<>"'`]/g, c => ESC_MAP[c]);
 }
+// lm-delta-presence:start (developers/tests/public-url-contract.js runs this part on a fake Delta menu)
+/* Delta's menu (ui/profileSelector.tsx) names neither its tag nor its nick input: it has no
+   input[name="clantag"] or input[name="nickA"]. They carry the placeholders "Tag" and "Nіck" (the "і" is
+   Cyrillic): the tag first, then the nick of profile A, then of profile B. The old names still match. */
+function lmDeltaInput(doc: Document, kind: "tag" | "nick"): HTMLInputElement | null {
+    const inputs = doc.getElementsByTagName("input");
+    for (let i = 0; i < inputs.length; i++) {
+        const el = inputs[i];
+        const hint = (el.getAttribute("placeholder") || "").trim();
+        if (kind === "tag" ? (el.name === "clantag" || /^tag$/i.test(hint)) : (el.name === "nickA" || /^n.ck$/i.test(hint))) return el;
+    }
+    return null;
+}
+/* The presence report of a Delta player (lm-server update_details), or null with no server. The server
+   comes from Delta's app.server.ws (live-arena-<token>.agar.io), else from the "serverToken" input that
+   Delta fills with the connected token; the region and mode from its "region" and "gamemode" selects. */
+function lmDeltaPresence(doc: Document, app: LmDeltaApp | null | undefined, country: unknown): LmDeltaPresence | null {
+    const server = app ? app.server : undefined;
+    if (server && server.connected === false) return null;
+    const ws = server && typeof server.ws === "string" ? server.ws : "";
+    const tokenEl = doc.getElementsByName("serverToken")[0] as HTMLInputElement | undefined;
+    const token = (tokenEl && typeof tokenEl.value === "string" ? tokenEl.value : "").trim();
+    const arena = /live-arena-([\w.]+?)\.agar\.io/.exec(ws);
+    const host = arena ? "live-arena-" + arena[1] + ".agar.io" : token ? (token.indexOf(".") >= 0 ? token : "live-arena-" + token + ".agar.io") : "";
+    if (!host) return null;
+    const pick = (name: string): string => {
+        const el = doc.getElementsByName(name)[0] as HTMLSelectElement | undefined;
+        return el && typeof el.value === "string" ? el.value : "";
+    };
+    const region = pick("region");
+    const mode = pick("gamemode") || (server && typeof server.gameMode === "string" ? server.gameMode : "");
+    const unit = app && app.unitManager ? app.unitManager.activeUnit : undefined;
+    const unitNick = unit && typeof unit.nick === "string" ? unit.nick.trim() : "";
+    const nickEl = lmDeltaInput(doc, "nick");
+    const tagEl = lmDeltaInput(doc, "tag");
+    const code = typeof country === "string" && country ? country : "un";
+    return {
+        nickname: (unitNick || (nickEl ? nickEl.value.trim() : "") || "Unnamed") + " (DM)",
+        server: host + "&?r=" + region + "&?m=" + mode,
+        tagPlain: tagEl ? tagEl.value.trim() : "",
+        isPlaying: !!(unit && unit.cells && unit.cells.length > 0),
+        country: code.toUpperCase()
+    };
+}
+// lm-delta-presence:end
 win.FALLBACK_ICON = "https://deltav4.gitlab.io/v7/assets/map-logo-old.png";
 win.SNEZ_WS_URL = "wss://api.legendmod.ml/lm-ws";
 win.FLAG_CSS_LIB = "https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.5.0/css/flag-icon.min.css";
@@ -41,8 +86,8 @@ document.addEventListener('click', (e) => {
     const target = rawTarget && rawTarget.closest('.btn-layer') as HTMLElement | null;
     if (target && target.innerText.trim() === "Play") {
         const sipVal = (document.querySelector('input[name="serverToken"]') as HTMLInputElement | null)?.value || "";
-        const tagVal = (document.querySelector('input[name="clantag"]') as HTMLInputElement | null)?.value || "";
-        const nickVal = (document.querySelector('input[name="nickA"]') as HTMLInputElement | null)?.value || "Guest";
+        const tagVal = lmDeltaInput(document, "tag")?.value || "";
+        const nickVal = lmDeltaInput(document, "nick")?.value || "Guest";
         const regVal = (document.querySelector('select[name="region"]') as HTMLSelectElement | null)?.value || "Unknown";
         const modVal = (document.querySelector('select[name="gamemode"]') as HTMLSelectElement | null)?.value || ":ffa";
 
@@ -258,7 +303,8 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     const PRIVATE_HOSTS = ['legendmod.ml'];
 
     function isOurServer(url?: unknown): boolean {
-        return typeof url === 'string' && PRIVATE_HOSTS.some(h => url.includes(h));
+        /* api.legendmod.ml is the presence relay (lm-ws), not a game server: its open must not touch app.server */
+        return typeof url === 'string' && PRIVATE_HOSTS.some(h => url.includes(h)) && !/\/\/api\.legendmod\.ml\b/i.test(url);
     }
 
     // Parse opcode 0x31 leaderboard from raw ArrayBuffer
@@ -671,8 +717,8 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
 
     win.sendServerToDiscord = function (customToken = null, customRegion = null, customMode = null) {
         const sip = customToken || (document.querySelector('input[name="serverToken"]') as HTMLInputElement | null)?.value;
-        const tag = (document.querySelector('input[name="clantag"]') as HTMLInputElement | null)?.value || "";
-        const nick = (document.querySelector('input[name="nickA"]') as HTMLInputElement | null)?.value || "Guest";
+        const tag = lmDeltaInput(document, "tag")?.value || "";
+        const nick = lmDeltaInput(document, "nick")?.value || "Guest";
         const region = customRegion || (document.querySelector('select[name="region"]') as HTMLSelectElement | null)?.value || "Unknown";
         const mode = customMode || (document.querySelector('select[name="gamemode"]') as HTMLSelectElement | null)?.value || ":ffa";
 
@@ -749,8 +795,9 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     }
 
     async function runGeo(): Promise<void> {
-        let nav = navigator.languages ? navigator.languages[0] : navigator.language;
-        win.LM_MASTER.myCountryCode = (nav.includes('-') ? nav.split('-')[1] : nav).toLowerCase();
+        /* navigator.languages can be empty: a throw here used to stop the startup chain before initNetwork */
+        const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || "");
+        if (nav) win.LM_MASTER.myCountryCode = (nav.includes('-') ? nav.split('-')[1] : nav).toLowerCase();
         try {
             const res = await fetch('https://ipapi.co/json/');
             const data = await res.json() as { country_code?: string } | null;
@@ -761,8 +808,8 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     // ==========================================================================
     // [5. SOVEREIGN JOIN PIPELINE]
     // ==========================================================================
-    function hijackUI(selector: string, value: string): boolean {
-        const el = document.querySelector(selector);
+    function hijackUI(target: string | Element | null, value: string): boolean {
+        const el = typeof target === "string" ? document.querySelector(target) : target;
         if (!el) return false;
         const isSelect = el instanceof HTMLSelectElement;
         const setter = Object.getOwnPropertyDescriptor(isSelect ? win.HTMLSelectElement.prototype : win.HTMLInputElement.prototype, "value")!.set!;
@@ -967,27 +1014,38 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             if (win.LM_MASTER.detailsTimer) clearInterval(win.LM_MASTER.detailsTimer);
             win.LM_MASTER.detailsTimer = null;
         }
-        win.LM_MASTER.socket = new WebSocket(win.SNEZ_WS_URL);
-        win.LM_MASTER.socket.onopen = () => {
-            /* one details timer for the open socket: a reconnect replaces it (onclose clears it) */
-            if (win.LM_MASTER.detailsTimer) clearInterval(win.LM_MASTER.detailsTimer);
-            win.LM_MASTER.detailsTimer = setInterval(() => {
-                if (win.LM_MASTER.socket?.readyState !== 1) return;
-                const sip = (document.querySelector('input[name="serverToken"]') as HTMLInputElement | null)?.value;
-                if (!sip) return;
-                const payload = {
+        try {
+            win.LM_MASTER.socket = new WebSocket(win.SNEZ_WS_URL);
+        } catch (e) {
+            win.LM_MASTER.socket = null;
+            setTimeout(initNetwork, 5000);
+            return;
+        }
+        /* the presence report: no server, no report; a throw is logged and the next tick tries again */
+        const sendDetails = (): void => {
+            try {
+                const socket = win.LM_MASTER.socket;
+                if (!socket || socket.readyState !== 1) return;
+                const p = lmDeltaPresence(document, win.app, win.LM_MASTER.myCountryCode);
+                if (!p) return;
+                socket.send(JSON.stringify({
                     type: "update_details", data: {
-                        nickname: ((document.querySelector('input[name="nickA"]') as HTMLInputElement | null)?.value || "Unnamed") + " (DM)",
-                        server: `live-arena-${sip}.agar.io&?r=${(document.querySelector('select[name="region"]') as HTMLSelectElement | null)?.value}&?m=${(document.querySelector('select[name="gamemode"]') as HTMLSelectElement | null)?.value}`,
-                        tag: lmTagHash((document.querySelector('input[name="clantag"]') as HTMLInputElement | null)?.value || ""),
-                        tagPlain: (document.querySelector('input[name="clantag"]') as HTMLInputElement | null)?.value || "",
-                        agarioLEVEL: win.agarioLEVEL || 0, country: win.LM_MASTER.myCountryCode.toUpperCase(),
+                        nickname: p.nickname, server: p.server,
+                        tag: lmTagHash(p.tagPlain), tagPlain: p.tagPlain, isPlaying: p.isPlaying,
+                        agarioLEVEL: win.agarioLEVEL || 0, country: p.country,
                         /* presence feature bit 32: Legend Mod for Delta (lm-server normalizeFeatures; an older server drops it) */
                         features: 32
                     }
-                };
-                win.LM_MASTER.socket.send(JSON.stringify(payload));
-            }, 10000);
+                }));
+            } catch (e) {
+                console.warn(win.LOG_TAG + "presence report failed", e);
+            }
+        };
+        win.LM_MASTER.socket.onopen = () => {
+            /* one details timer for the open socket: a reconnect replaces it (onclose clears it) */
+            if (win.LM_MASTER.detailsTimer) clearInterval(win.LM_MASTER.detailsTimer);
+            win.LM_MASTER.detailsTimer = setInterval(sendDetails, 10000);
+            sendDetails();
             win.LM_MASTER.lastSearchAt = 0;
             requestPlayers();
         };
@@ -1018,7 +1076,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     // ==========================================================================
     win.syncAdres = function () {
         const t = (document.querySelector('input[name="serverToken"]') as HTMLInputElement | null)?.value;
-        const g = (document.querySelector('input[name="clantag"]') as HTMLInputElement | null)?.value;
+        const g = lmDeltaInput(document, "tag")?.value;
         const r = (document.querySelector('select[name="region"]') as HTMLSelectElement | null)?.value;
         const m = (document.querySelector('select[name="gamemode"]') as HTMLSelectElement | null)?.value;
         if (!t || t.length < 3 || win.LM_MASTER.joinInProgress) return;
@@ -1029,17 +1087,17 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     const boot = setInterval(() => {
         if (document.querySelector('select[name="region"]') && document.querySelector('input[name="serverToken"]')) {
             clearInterval(boot);
-            injectHUD();
-            win.injectHistoryButton();
-            runGeo().then(() => {
+            /* the presence socket first: a HUD error, a failed or unanswered geo lookup must not keep it off */
+            initNetwork();
+            try { injectHUD(); win.injectHistoryButton(); } catch (e) { console.warn(win.LOG_TAG + "HUD failed", e); }
+            runGeo().catch(() => { }).then(() => {
                 setTimeout(() => {
                     const sip = (new RegExp('[\\?&]\\??sip=([^&#]*)').exec(URL_VAULT)?.[1]) || "";
                     const reg = (new RegExp('[\\?&]\\??r=([^&#]*)').exec(URL_VAULT)?.[1]) || "";
                     const mod = (new RegExp('[\\?&]\\??m=([^&#]*)').exec(URL_VAULT)?.[1]) || "";
                     const pss = (new RegExp('[\\?&]\\??pass=([^&#]*)').exec(URL_VAULT)?.[1]) || "";
                     if (sip && reg && mod) win.startSovereignJoin(reg, mod, sip.replace("live-arena-", "").replace(".agar.io", ""));
-                    if (pss) hijackUI('input[name="clantag"]', pss);
-                    initNetwork();
+                    if (pss) hijackUI(lmDeltaInput(document, "tag"), pss);
 
                     // --- LISTENERS ---
                     document.addEventListener('keydown', (e) => {
@@ -1065,8 +1123,8 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                             if (!s) s = (document.querySelector('.list-style .active') as HTMLElement | null)?.innerText.split(' ').pop() || "";
                             if (!s) return;
 
-                            const n = getVal("nickA") || "Guest";
-                            const t = getVal("clantag") || "";
+                            const n = lmDeltaInput(document, "nick")?.value || "Guest";
+                            const t = lmDeltaInput(document, "tag")?.value || "";
                             const r = (document.querySelector('select[name="region"]') as HTMLSelectElement | null)?.value || "Unknown";
                             const m = (document.querySelector('select[name="gamemode"]') as HTMLSelectElement | null)?.value || ":ffa";
 
@@ -1096,7 +1154,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
 
                     document.addEventListener('change', (e) => {
                         const target = e.target as HTMLInputElement | HTMLSelectElement | null;
-                        if (target && ['region', 'gamemode', 'clantag', 'serverToken'].includes(target.name)) setTimeout(win.syncAdres, 100);
+                        if (target && (['region', 'gamemode', 'clantag', 'serverToken'].includes(target.name) || target === lmDeltaInput(document, "tag"))) setTimeout(win.syncAdres, 100);
                     }, true);
                     setInterval(win.syncAdres, 3500);
                 }, 1200);
@@ -1769,7 +1827,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                     e.preventDefault();
                     e.stopPropagation();
 
-                    const el = (document.querySelector('input[name="clantag"]') || document.getElementById("clantag")) as HTMLInputElement | null;
+                    const el = (lmDeltaInput(document, "tag") || document.getElementById("clantag")) as HTMLInputElement | null;
                     if (el) {
                         el.value = tag;
                         el.dispatchEvent(new Event("input", { bubbles: true }));
