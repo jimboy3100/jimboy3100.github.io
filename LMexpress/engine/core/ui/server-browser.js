@@ -833,10 +833,10 @@
         var median = rtts.length & 1 ? rtts[mid] : (rtts[mid - 1] + rtts[mid]) / 2;
         return { rtt: { value: Math.round(median), observedAt: at, source: 'history', kind: 'measured' }, samples: rtts.length, visits: visits, fails: fails };
     }
-    /* the Browse servers window is open (#123; it is added with the window) */
+    /* the Browse servers window is open (#123) */
     /** @returns {boolean} */
     function sbViewIsOpen() {
-        return false;
+        return !!sbView.root;
     }
     /* ---------- finding servers ---------- */
     function sbCancelScan() {
@@ -1373,6 +1373,12 @@
         select.addEventListener('change', function () {
             var host = select.value;
             select.blur();
+            if (host === SB_BROWSE) {
+                sbLastSignature = '';
+                sbRender();
+                sbViewOpen();
+                return;
+            }
             sbRequestJoin(host);
             sbLastSignature = '';
             sbRender();
@@ -1477,6 +1483,8 @@
         if (!items.length) {
             items.push({ value: '', text: sbScan.running ? lmT('game2.sbLooking') : lmT('game2.sbNoneYet'), title: '', current: false, disabled: true });
         }
+        /* #123: the last entry opens the Browse servers window (it never joins) */
+        items.push({ value: SB_BROWSE, text: lmT('game2.sbBrowse'), title: '', current: false });
         return items;
     }
     /** @param {HTMLOptionElement} option @param {LmSbItem} item */
@@ -1493,9 +1501,16 @@
         if (option.disabled !== !!item.disabled)
             option.disabled = !!item.disabled;
     }
+    /* the finder row, and the Browse servers window while it is open */
     /** @param {LmSbContext} [ctx] */
     function sbRender(ctx) {
         ctx = ctx || sbContext();
+        sbRenderRow(ctx);
+        if (sbView.root)
+            sbViewRender(ctx);
+    }
+    /** @param {LmSbContext} ctx */
+    function sbRenderRow(ctx) {
         var row = sbEnsureUI();
         if (!row)
             return;
@@ -1570,6 +1585,586 @@
         if (icon.className !== iconClass)
             icon.className = iconClass;
     }
+    /* ---------- Browse servers window (#123) ---------- */
+    /* The dropdown's last entry opens it (never a host key). Built when opened, removed when closed:
+     * closed, it has no element, listener or timer. While open, the 1 s tick and the finder's own
+     * events repaint it (no loop, scan or socket of its own); Join, the star and the scan button use
+     * the finder's join, preferences and scan. */
+    var SB_BROWSE = 'lm:browse';
+    /** @type {LmSbViewState} */
+    var sbView = { root: null, tab: 'all', query: '', region: '', mode: '', sort: 'pop', desc: true, details: new Set(), sig: '', optSig: '', scanFromView: false };
+    /** @type {Map<string, LmSbView>} the rows shown, by arena key */
+    var sbViewRows = new Map();
+    var SB_STATUS_RANK = { current: 0, known: 1, unknown: 2, unreachable: 3 };
+    /** @param {string} mode @returns {string} */
+    function sbModeLabel(mode) {
+        return Object.prototype.hasOwnProperty.call(SB_MODE_LABELS, mode) ? SB_MODE_LABELS[mode] : mode;
+    }
+    /** @param {string} a @param {string} b @returns {number} */
+    function sbCompareText(a, b) {
+        try {
+            return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+        }
+        catch (e) {
+            return a < b ? -1 : a > b ? 1 : 0;
+        }
+    }
+    /* Every arena the page knows: the one you are on, the lists of this session (Party arenas are
+     * never listed), your favourites and recent arenas. Nothing is asked of a server here. */
+    /** @param {LmSbContext} ctx @returns {LmSbView[]} */
+    function sbBuildViews(ctx) {
+        var prefs = sbPrefsLoad();
+        var byKey = new Map();
+        var favs = new Map();
+        prefs.favs.forEach(function (f) { favs.set(f.k, f); });
+        var recent = new Map();
+        prefs.recent.forEach(function (r, i) { recent.set(r.k, i); });
+        /** @param {string} host @param {string} region @param {string} mode @param {LmSbEntry | null} entry */
+        function add(host, region, mode, entry) {
+            var key = sbArenaKey(host);
+            if (byKey.has(key) || mode === ':party')
+                return;
+            var fav = favs.get(key) || null;
+            var hist = sbHistory(key);
+            var listKey = region + '|' + mode;
+            var current = !!ctx.currentHost && ctx.currentHost === host && ctx.key === listKey && sbCurrent.key === ctx.key;
+            /** @type {LmSbMetric | null} */
+            var population = null;
+            /** @type {LmSbMetric | null} */
+            var rtt = null;
+            var bots = 0;
+            if (current) {
+                var count = sbCurrentCount(ctx);
+                if (count !== null) {
+                    population = { value: count, observedAt: sbCurrent.rawAt, source: 'live-protocol', kind: !sbCurrent.fromLb && count >= 20 ? 'estimated' : 'reported' };
+                    bots = sbCurrent.bots || 0;
+                }
+                if (sbCurrent.rtt !== null)
+                    rtt = { value: sbCurrent.rtt, observedAt: sbCurrent.rttAt, source: 'live-protocol', kind: 'measured' };
+            }
+            else if (entry) {
+                if (entry.players !== null && entry.checkedAt) {
+                    population = { value: entry.players, observedAt: entry.checkedAt, source: entry.source || 'existing-probe', kind: entry.popKind || 'reported' };
+                    bots = entry.bots || 0;
+                }
+                if (typeof entry.rtt === 'number' && entry.rttAt)
+                    rtt = { value: entry.rtt, observedAt: entry.rttAt, source: 'live-protocol', kind: 'measured' };
+            }
+            /* not measured in this session: the median of your past visits (shown as old when it is) */
+            if (!rtt && hist.rtt)
+                rtt = hist.rtt;
+            var why = current ? lmT('game2.sbYouHere')
+                : !ctx.scannable || listKey !== ctx.key ? lmT('game2.sbNotHere')
+                    : !entry || entry.offline ? lmT('game2.sbNotListed')
+                        : sbJoin ? lmT('game2.sbBusy') : '';
+            byKey.set(key, {
+                key: key,
+                host: host,
+                region: region,
+                mode: mode,
+                name: entry ? entry.alias : sbHostTail(host),
+                label: fav ? fav.l : '',
+                rtt: rtt,
+                population: population,
+                bots: bots,
+                status: current ? 'current' : entry ? (entry.offline ? 'unreachable' : 'known') : 'unknown',
+                fav: !!fav,
+                recent: recent.has(key) ? /** @type {number} */ (recent.get(key)) : -1,
+                joinable: !why,
+                why: why,
+                entry: entry,
+                samples: hist.samples
+            });
+        }
+        if (ctx.scannable && ctx.currentHost && sbCurrent.key === ctx.key) {
+            var curList = sbLists.get(ctx.key);
+            add(ctx.currentHost, ctx.region, ctx.mode, (curList && curList.servers.get(ctx.currentHost)) || null);
+        }
+        sbLists.forEach(function (list) {
+            list.servers.forEach(function (entry) { add(entry.host, list.region, list.mode, entry); });
+        });
+        prefs.favs.forEach(function (f) { add(f.k.slice(7), f.r, f.m, null); });
+        prefs.recent.forEach(function (r) { add(r.k.slice(7), r.r, r.m, null); });
+        return Array.from(byKey.values());
+    }
+    /* the tab, the search text (name, your label, region, mode, provider, address) and the two filters */
+    /** @param {LmSbView[]} views @param {LmSbFilter} f @returns {LmSbView[]} */
+    function sbFilterViews(views, f) {
+        var q = f.query.trim().toLowerCase();
+        return views.filter(function (v) {
+            if (f.tab === 'favs' && !v.fav)
+                return false;
+            if (f.tab === 'recent' && v.recent < 0)
+                return false;
+            if (f.region && v.region !== f.region)
+                return false;
+            if (f.mode && v.mode !== f.mode)
+                return false;
+            if (!q)
+                return true;
+            return [v.name, v.label, v.region, sbRegionLabel(v.region), v.mode, sbModeLabel(v.mode), 'agar.io', sbHostTail(v.host)]
+                .join(' ').toLowerCase().indexOf(q) >= 0;
+        });
+    }
+    /* The arena you are on first (outside the sort); the rest by the column, unknown and old values
+     * last in both directions, ties by arena key: the same data gives the same order every time. */
+    /** @param {LmSbView[]} views @param {LmSbSortKey} sort @param {boolean} desc @param {number} now @returns {LmSbView[]} */
+    function sbSortViews(views, sort, desc, now) {
+        var dir = desc ? -1 : 1;
+        var pinned = views.filter(function (v) { return v.status === 'current'; });
+        var rest = views.filter(function (v) { return v.status !== 'current'; });
+        rest.sort(function (a, b) {
+            var r = 0;
+            if (sort === 'pop')
+                r = sbCompareMetric(a.population, b.population, now, SB.popFreshMs, desc);
+            else if (sort === 'rtt')
+                r = sbCompareMetric(a.rtt, b.rtt, now, SB.rttFreshMs, desc);
+            else if (sort === 'name')
+                r = dir * sbCompareText(a.label || a.name, b.label || b.name);
+            else if (sort === 'region')
+                r = dir * sbCompareText(a.region + ' ' + a.mode, b.region + ' ' + b.mode);
+            else if (sort === 'status')
+                r = dir * (SB_STATUS_RANK[a.status] - SB_STATUS_RANK[b.status]);
+            else
+                r = (a.recent < 0 ? 1 : 0) - (b.recent < 0 ? 1 : 0) || dir * (a.recent - b.recent);
+            return r || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+        });
+        return pinned.concat(rest);
+    }
+    /* "74 ms", "74 ms (old)" or a dash; class old for an old value */
+    /** @param {LmSbMetric | null} m @param {number} now @param {number} maxAge @param {string} text @returns {{ text: string, old: boolean }} */
+    function sbMetricText(m, now, maxAge, text) {
+        if (!m || !Number.isFinite(m.value) || m.value < 0)
+            return { text: '—', old: false };
+        return sbMetricValid(m, now, maxAge) ? { text: text, old: false } : { text: lmT('game2.sbOld', [text]), old: true };
+    }
+    /** @param {LmSbMetric | null} m @returns {string} */
+    function sbSourceText(m) {
+        if (!m)
+            return lmT('game2.unknown');
+        var src = m.source === 'live-protocol' ? lmT('game2.sbSrcLive') : m.source === 'existing-probe' ? lmT('game2.sbSrcProbe') : lmT('game2.sbSrcHistory');
+        return src + (m.observedAt ? '\n' + lmT('game2.sbSeenAt', [new Date(m.observedAt).toLocaleString()]) : '');
+    }
+    function sbViewStyles() {
+        if (typeof window.lmUiKit === 'function')
+            window.lmUiKit();
+        if (document.getElementById('lm-sbv-style'))
+            return;
+        var st = document.createElement('style');
+        st.id = 'lm-sbv-style';
+        st.textContent =
+            '#lm-sbv{position:fixed;left:0;top:0;right:0;bottom:0;z-index:999992;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:8px;box-sizing:border-box}' +
+                '#lm-sbv *{box-sizing:border-box}#lm-sbv:focus{outline:none}' +
+                '#lm-sbv .lm-sbv-panel{width:900px;max-width:100%;max-height:100%;display:flex;flex-direction:column;background:var(--lm-w-bg,var(--lm-pc,#1b1d22));color:var(--lm-tc,#e8e8e8);font-size:var(--lm-w-fs,12px);overflow:hidden}' +
+                '#lm-sbv .lm-sbv-head{display:flex;align-items:center;gap:6px;padding:var(--lm-w-hpad,4px 6px 4px 12px);background:var(--lm-w-head,transparent);border-bottom:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}' +
+                '#lm-sbv .lm-sbv-title{flex:1 1 auto;font-size:var(--lm-w-title,14px);font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--lm-mc,inherit)}' +
+                '#lm-sbv .lm-sbv-x{width:var(--lm-w-x,36px);height:var(--lm-w-x,36px);border:0;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.06));color:inherit;font-size:18px;cursor:pointer}' +
+                '#lm-sbv .lm-sbv-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--lm-w-gap,6px);padding:6px 10px;border-bottom:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}' +
+                '#lm-sbv button,#lm-sbv input,#lm-sbv select{min-height:var(--lm-w-ctl,28px);font:inherit;color:inherit;border:1px solid var(--lm-pc2,#555);border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.06));padding:2px 8px;touch-action:manipulation}' +
+                '#lm-sbv input,#lm-sbv select{background:var(--lm-w-field,rgba(0,0,0,.22))}#lm-sbv select option{color:#000;background:#fff}' +
+                '#lm-sbv button{cursor:pointer}#lm-sbv button:disabled{opacity:.45;cursor:default}' +
+                '#lm-sbv .lm-sbv-tab[aria-selected="true"]{border-color:var(--lm-mc,#01d9cc);color:var(--lm-w-acc,var(--lm-mc,#01d9cc))}' +
+                '#lm-sbv .lm-sbv-q{flex:1 1 160px;min-width:120px}#lm-sbv .lm-sbv-upd{font-size:var(--lm-w-fs-s,11px);opacity:.75}' +
+                '#lm-sbv .lm-sbv-state{padding:4px 10px;font-size:var(--lm-w-fs-s,11px);color:var(--lm-mc,#01d9cc)}#lm-sbv .lm-sbv-state:empty{display:none}' +
+                '#lm-sbv .lm-sbv-wrap{flex:1 1 auto;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}' +
+                '#lm-sbv table{width:100%;border-collapse:collapse}#lm-sbv th,#lm-sbv td{padding:3px 6px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--lm-w-sep,rgba(255,255,255,.08))}' +
+                '#lm-sbv th{position:sticky;top:0;background:var(--lm-w-surface,#1b1d22);z-index:1}#lm-sbv th button{border:0;background:transparent;padding:2px 0;font-weight:700}' +
+                '#lm-sbv tr.cur td{font-weight:700}#lm-sbv .old{opacity:.6;font-style:italic}#lm-sbv .lm-sbv-name{border:0;background:transparent;padding:2px 0;text-align:left}' +
+                '#lm-sbv .lm-sbv-lbl{display:block;font-size:var(--lm-w-fs-s,11px);opacity:.75}#lm-sbv .lm-sbv-star[aria-pressed="true"]{color:#f5c518}' +
+                '#lm-sbv tr.lm-sbv-det td{white-space:pre-line;font-size:var(--lm-w-fs-s,11px);opacity:.9}#lm-sbv tr.lm-sbv-det input{width:180px;margin-right:4px}' +
+                '#lm-sbv .lm-sbv-foot{padding:4px 10px;font-size:var(--lm-w-fs-s,11px);opacity:.7;border-top:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}' +
+                '@media (max-width:600px){#lm-sbv{padding:0}#lm-sbv .lm-sbv-panel{height:100%}#lm-sbv th,#lm-sbv td{padding:3px 4px}}' +
+                '@media (pointer:coarse){#lm-sbv button,#lm-sbv input,#lm-sbv select{min-height:36px}}';
+        (document.head || document.documentElement).appendChild(st);
+    }
+    /** @param {Element | null} el @param {string} text */
+    function sbSetText(el, text) {
+        if (el && el.textContent !== text)
+            el.textContent = text;
+    }
+    /** @param {Element | null} el @param {string} name @param {string} value */
+    function sbSetAttr(el, name, value) {
+        if (el && el.getAttribute(name) !== value)
+            el.setAttribute(name, value);
+    }
+    function sbViewBuild() {
+        sbViewStyles();
+        var root = document.createElement('div');
+        root.id = 'lm-sbv';
+        root.setAttribute('role', 'dialog');
+        root.setAttribute('aria-modal', 'true');
+        root.tabIndex = -1;
+        /* Esc closes it first (winstack.js reads the flags) */
+        root._lmEsc = true;
+        root._lmEscTop = true;
+        root.innerHTML =
+            '<div class="lm-sbv-panel lm-modal-container lm-w">' +
+                '<div class="lm-sbv-head"><div class="lm-sbv-title"></div><button type="button" class="lm-sbv-x" data-act="close">×</button></div>' +
+                '<div class="lm-sbv-bar">' +
+                '<span role="tablist"><button type="button" role="tab" class="lm-sbv-tab" data-act="tab" data-tab="all"></button> ' +
+                '<button type="button" role="tab" class="lm-sbv-tab" data-act="tab" data-tab="favs"></button> ' +
+                '<button type="button" role="tab" class="lm-sbv-tab" data-act="tab" data-tab="recent"></button></span>' +
+                '<input type="search" class="lm-sbv-q" maxlength="60" autocomplete="off" spellcheck="false">' +
+                '<select class="lm-sbv-region"></select><select class="lm-sbv-mode"></select>' +
+                '<button type="button" class="lm-sbv-scan" data-act="scan"></button><span class="lm-sbv-upd"></span>' +
+                '</div>' +
+                '<div class="lm-sbv-state" role="status" aria-live="polite"></div>' +
+                '<div class="lm-sbv-wrap"><table><thead><tr>' +
+                '<th data-sort="name"><button type="button" data-act="sort" data-sort="name"></button></th>' +
+                '<th data-sort="region"><button type="button" data-act="sort" data-sort="region"></button></th>' +
+                '<th data-sort="rtt"><button type="button" data-act="sort" data-sort="rtt"></button></th>' +
+                '<th data-sort="pop"><button type="button" data-act="sort" data-sort="pop"></button></th>' +
+                '<th data-sort="status"><button type="button" data-act="sort" data-sort="status"></button></th>' +
+                '<th class="lm-sbv-favh"></th><th></th>' +
+                '</tr></thead><tbody></tbody></table></div>' +
+                '<div class="lm-sbv-foot"></div>' +
+                '</div>';
+        /* the game reads mouse buttons, the wheel and keys from window handlers */
+        ['mousedown', 'mouseup', 'dblclick', 'contextmenu', 'wheel', 'pointerdown', 'pointerup', 'keyup', 'keypress'].forEach(function (ev) {
+            root.addEventListener(ev, function (e) { e.stopPropagation(); }, false);
+        });
+        root.addEventListener('keydown', sbViewKey, false);
+        root.addEventListener('click', sbViewClick, false);
+        root.addEventListener('input', function (e) {
+            var t = e.target;
+            if (t && t.classList.contains('lm-sbv-q')) {
+                sbView.query = t.value;
+                sbViewRender(sbContext());
+            }
+        }, false);
+        root.addEventListener('change', function (e) {
+            var t = e.target;
+            if (!t || t.tagName !== 'SELECT')
+                return;
+            if (t.classList.contains('lm-sbv-region'))
+                sbView.region = t.value;
+            else if (t.classList.contains('lm-sbv-mode'))
+                sbView.mode = t.value;
+            sbViewRender(sbContext());
+        }, false);
+        return root;
+    }
+    /** @param {Element | null} el @returns {string} the arena key of the row el is in */
+    function sbRowKey(el) {
+        var tr = el && el.closest('tr[data-key]');
+        return (tr && tr.getAttribute('data-key')) || '';
+    }
+    /** @param {MouseEvent} e */
+    function sbViewClick(e) {
+        e.stopPropagation();
+        var root = sbView.root;
+        if (!root)
+            return;
+        if (e.target === root) {
+            sbViewClose();
+            return;
+        }
+        var target = e.target;
+        var btn = target && target.closest('[data-act]');
+        if (!btn || btn.disabled)
+            return;
+        var act = btn.getAttribute('data-act');
+        var view = sbViewRows.get(sbRowKey(btn)) || null;
+        if (act === 'close') {
+            sbViewClose();
+            return;
+        }
+        else if (act === 'tab') {
+            var tab = btn.getAttribute('data-tab');
+            sbView.tab = tab === 'favs' ? 'favs' : tab === 'recent' ? 'recent' : 'all';
+            if (sbView.tab === 'recent') {
+                sbView.sort = 'recent';
+                sbView.desc = false;
+            }
+            else if (sbView.sort === 'recent') {
+                sbView.sort = 'pop';
+                sbView.desc = true;
+            }
+        }
+        else if (act === 'sort') {
+            var key = /** @type {LmSbSortKey} */ (btn.getAttribute('data-sort') || 'pop');
+            if (sbView.sort === key)
+                sbView.desc = !sbView.desc;
+            else {
+                sbView.sort = key;
+                sbView.desc = key === 'pop';
+            }
+        }
+        else if (act === 'scan') {
+            if (sbScan.running)
+                sbCancelScan();
+            else if (sbStartScan(true))
+                sbView.scanFromView = true;
+            sbRender();
+            return;
+        }
+        else if (act === 'det' && view) {
+            if (sbView.details.has(view.key))
+                sbView.details.delete(view.key);
+            else
+                sbView.details.add(view.key);
+        }
+        else if (act === 'fav' && view) {
+            if (!sbToggleFav(view.host, view.region, view.mode))
+                sbWarn(lmT('game2.sbFavFull'));
+        }
+        else if (act === 'label' && view) {
+            var row = btn.closest('tr');
+            var input = row && row.querySelector('input');
+            if (input)
+                sbSetLabel(view.key, input.value);
+            if (input)
+                input.blur();
+        }
+        else if (act === 'join' && view) {
+            /* the finder's join: its confirmation while one of your players lives, its supersession */
+            if (view.joinable && sbRequestJoin(view.host)) {
+                sbViewClose();
+                sbLastSignature = '';
+                sbRender();
+                return;
+            }
+        }
+        else {
+            return;
+        }
+        sbViewRender(sbContext());
+    }
+    /* Esc closes; the arrows move between the rows; Enter in a label field saves it */
+    /** @param {KeyboardEvent} e */
+    function sbViewKey(e) {
+        e.stopPropagation();
+        var root = sbView.root;
+        if (!root)
+            return;
+        if (e.key === 'Escape' || e.keyCode === 27) {
+            e.preventDefault();
+            sbViewClose();
+            return;
+        }
+        var active = document.activeElement;
+        var tbody = root.querySelector('tbody');
+        if (!active || !tbody || !tbody.contains(active))
+            return;
+        if (e.key === 'Enter' && active.tagName === 'INPUT') {
+            e.preventDefault();
+            var save = active.closest('tr') && active.closest('tr').querySelector('[data-act="label"]');
+            if (save)
+                save.click();
+            return;
+        }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')
+            return;
+        var names = Array.prototype.slice.call(tbody.querySelectorAll('[data-act="det"]'));
+        var at = names.indexOf(active);
+        if (at < 0) {
+            var key = sbRowKey(active);
+            for (var i = 0; i < names.length; i++)
+                if (sbRowKey(names[i]) === key)
+                    at = i;
+        }
+        var next = names[Math.max(0, Math.min(names.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
+        if (next) {
+            e.preventDefault();
+            next.focus();
+        }
+    }
+    function sbViewOpen() {
+        if (sbView.root) {
+            sbView.root.focus();
+            return;
+        }
+        if (!document.body)
+            return;
+        var root = sbView.root = sbViewBuild();
+        sbView.sig = '';
+        sbView.optSig = '';
+        document.body.appendChild(root);
+        /* as opening the dropdown: a fresh count of this list's servers, within the probe limits */
+        sbRefreshCounts();
+        sbViewRender(sbContext());
+        var q = root.querySelector('.lm-sbv-q');
+        if (q)
+            q.focus();
+    }
+    /* closed: its element goes, and a scan it started stops */
+    function sbViewClose() {
+        var root = sbView.root;
+        if (!root)
+            return;
+        sbView.root = null;
+        if (root.parentNode)
+            root.parentNode.removeChild(root);
+        if (sbView.scanFromView && sbScan.running)
+            sbCancelScan();
+        sbView.scanFromView = false;
+        sbView.details.clear();
+        sbViewRows.clear();
+        var select = document.getElementById('lm-server-list');
+        if (select && document.activeElement === document.body)
+            select.focus();
+        sbRender();
+    }
+    /** @param {LmSbContext} ctx */
+    function sbViewRender(ctx) {
+        var root = sbView.root;
+        if (!root)
+            return;
+        var now = Date.now();
+        var all = sbBuildViews(ctx);
+        var views = sbSortViews(sbFilterViews(all, sbView), sbView.sort, sbView.desc, now);
+        sbSetText(root.querySelector('.lm-sbv-title'), lmT('game2.sbBrowseTitle'));
+        sbSetAttr(root, 'aria-label', lmT('game2.sbBrowseTitle'));
+        var x = root.querySelector('.lm-sbv-x');
+        sbSetAttr(x, 'title', lmT('core.close'));
+        sbSetAttr(x, 'aria-label', lmT('core.close'));
+        var tabs = { all: lmT('game2.sbTabAll'), favs: lmT('game2.sbTabFavs'), recent: lmT('game2.sbTabRecent') };
+        Array.prototype.forEach.call(root.querySelectorAll('.lm-sbv-tab'), function (b) {
+            var tab = b.getAttribute('data-tab') || 'all';
+            sbSetText(b, tabs[tab]);
+            sbSetAttr(b, 'aria-selected', tab === sbView.tab ? 'true' : 'false');
+        });
+        var q = root.querySelector('.lm-sbv-q');
+        sbSetAttr(q, 'placeholder', lmT('game2.sbSearch'));
+        sbSetAttr(q, 'aria-label', lmT('game2.sbSearch'));
+        /* the filters list the regions and modes of the known arenas (and the chosen ones) */
+        var regions = [], modes = [];
+        all.forEach(function (v) {
+            if (regions.indexOf(v.region) < 0)
+                regions.push(v.region);
+            if (modes.indexOf(v.mode) < 0)
+                modes.push(v.mode);
+        });
+        if (sbView.region && regions.indexOf(sbView.region) < 0)
+            regions.push(sbView.region);
+        if (sbView.mode && modes.indexOf(sbView.mode) < 0)
+            modes.push(sbView.mode);
+        regions.sort(sbCompareText);
+        modes.sort(sbCompareText);
+        var optSig = JSON.stringify([regions, modes, lmT('game2.sbAllRegions'), lmT('game2.sbAllModes'), modes.map(sbModeLabel)]);
+        var regionSel = root.querySelector('.lm-sbv-region');
+        var modeSel = root.querySelector('.lm-sbv-mode');
+        if (optSig !== sbView.optSig && regionSel && modeSel) {
+            sbView.optSig = optSig;
+            regionSel.innerHTML = '<option value="">' + sbEscHtml(lmT('game2.sbAllRegions')) + '</option>' +
+                regions.map(function (r) { return '<option value="' + sbEscHtml(r) + '">' + sbEscHtml(sbRegionLabel(r)) + '</option>'; }).join('');
+            modeSel.innerHTML = '<option value="">' + sbEscHtml(lmT('game2.sbAllModes')) + '</option>' +
+                modes.map(function (m) { return '<option value="' + sbEscHtml(m) + '">' + sbEscHtml(sbModeLabel(m)) + '</option>'; }).join('');
+        }
+        if (regionSel && regionSel.value !== sbView.region)
+            regionSel.value = sbView.region;
+        if (modeSel && modeSel.value !== sbView.mode)
+            modeSel.value = sbView.mode;
+        sbSetAttr(regionSel, 'aria-label', lmT('game2.sbAllRegions'));
+        sbSetAttr(modeSel, 'aria-label', lmT('game2.sbAllModes'));
+        /* the finder's scan button, with its rules */
+        var scanning = sbScan.running && sbScan.key === ctx.key;
+        var scanBtn = root.querySelector('.lm-sbv-scan');
+        if (scanBtn) {
+            var off = !ctx.scannable || !!sbJoin;
+            if (scanBtn.disabled !== off)
+                scanBtn.disabled = off;
+            sbSetText(scanBtn, scanning ? lmT('game2.sbStop') : lmT('game2.sbScan'));
+            sbSetAttr(scanBtn, 'title', ctx.scannable ? (scanning ? lmT('game2.sbStopTip') : lmT('game2.sbMoreTip', [sbRegionLabel(ctx.region) + ' ' + sbModeLabel(ctx.mode)])) : ctx.mode === ':party' ? lmT('game2.sbPartyNoScan') : lmT('game2.sbUnavailable'));
+        }
+        sbSetText(root.querySelector('.lm-sbv-upd'), sbScan.doneAt && sbScan.key === ctx.key ? lmT('game2.sbUpdated', [new Date(sbScan.doneAt).toLocaleTimeString()]) : '');
+        /* one state line: offline, not an agar.io region, Party, looking, an early end, nothing found */
+        var offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        var state = offline ? lmT('game2.sbOffline')
+            : !ctx.visible ? lmT('game2.sbUnavailable')
+                : ctx.mode === ':party' ? lmT('game2.sbPartyNoScan')
+                    : scanning && !views.length ? lmT('game2.sbLooking')
+                        : !scanning && sbScan.error && sbScan.key === ctx.key ? lmT('game2.sbPartial', [sbScan.error])
+                            : !views.length ? (sbView.tab === 'all' && !sbView.query && !sbView.region && !sbView.mode ? lmT('game2.sbNoneYet') : lmT('game2.sbEmpty'))
+                                : '';
+        sbSetText(root.querySelector('.lm-sbv-state'), state);
+        sbSetText(root.querySelector('.lm-sbv-foot'), lmT('game2.sbFoot'));
+        var heads = { name: lmT('game2.sbColArena'), region: lmT('game2.sbColRegion'), rtt: lmT('game2.sbColRtt'), pop: lmT('game2.sbColPop'), status: lmT('game2.sbColStatus') };
+        Array.prototype.forEach.call(root.querySelectorAll('th[data-sort]'), function (th) {
+            var key = th.getAttribute('data-sort') || '';
+            sbSetAttr(th, 'aria-sort', sbView.sort === key ? (sbView.desc ? 'descending' : 'ascending') : 'none');
+            sbSetText(th.querySelector('button'), heads[key] + (sbView.sort === key ? (sbView.desc ? ' ▼' : ' ▲') : ''));
+        });
+        sbSetText(root.querySelector('.lm-sbv-favh'), '★');
+        sbSetAttr(root.querySelector('.lm-sbv-favh'), 'title', lmT('game2.sbColFav'));
+        /* the rows: rebuilt only when what they show changed, never while a label is typed; the
+         * focused control is found again by its row's arena key */
+        sbViewRows.clear();
+        var rows = views.map(function (v) {
+            sbViewRows.set(v.key, v);
+            var rtt = sbMetricText(v.rtt, now, SB.rttFreshMs, v.rtt ? lmT('game2.sbMs', [Math.round(v.rtt.value)]) : '');
+            var pop = sbMetricText(v.population, now, SB.popFreshMs, v.population ? (v.population.kind === 'estimated' ? '≥ ' : '') + sbPopulationText(v.population.value, v.bots) : '');
+            var joining = !!sbJoin && sbJoin.host === v.host;
+            var status = joining ? lmT('game2.sbJoiningShort') : v.status === 'current' ? lmT('game2.sbStCurrent') : v.status === 'known' ? lmT('game2.sbStKnown') : v.status === 'unreachable' ? lmT('game2.sbStUnreachable') : lmT('game2.unknown');
+            var det = null;
+            if (sbView.details.has(v.key)) {
+                var hist = sbHistory(v.key);
+                det = [v.name + ' — ' + sbHostTail(v.host) + ' (agar.io)',
+                    lmT('game2.sbColPop') + ': ' + sbSourceText(v.population).replace(/\n/g, ' · ')];
+                if (v.population && v.population.kind === 'estimated')
+                    det.push(lmT('game2.sbPartialCount'));
+                if (v.bots)
+                    det.push(lmT('game2.sbBotsTip'));
+                det.push(lmT('game2.sbColRtt') + ': ' + sbSourceText(v.rtt).replace(/\n/g, ' · '));
+                if (hist.rtt)
+                    det.push(lmT('game2.sbRttMedian', [hist.rtt.value, hist.samples]));
+                if (hist.visits || hist.fails)
+                    det.push(lmT('game2.sbVisits', [hist.visits, hist.fails]));
+                if (v.entry && v.entry.status && v.entry.status !== 'live' && v.entry.status !== 'measured')
+                    det.push(lmT('game2.sbLastCheck', [v.entry.status === 'empty' ? lmT('game2.sbStEmpty') : v.entry.status === 'capped' ? lmT('game2.sbStCapped') : v.entry.status])); // i18n-ok: other statuses are error codes
+            }
+            return {
+                key: v.key, cur: v.status === 'current', name: v.label ? v.label : v.name, sub: v.label ? v.name : '',
+                place: sbRegionLabel(v.region) + ' · ' + sbModeLabel(v.mode),
+                rtt: rtt.text, rttOld: rtt.old, rttTip: v.rtt ? sbSourceText(v.rtt) : lmT('game2.unknown'),
+                pop: pop.text, popOld: pop.old, popTip: v.population ? sbSourceText(v.population) : lmT('game2.unknown'),
+                status: status, fav: v.fav, favTip: v.fav ? lmT('game2.sbFavRemove') : lmT('game2.sbFavAdd'),
+                join: v.joinable && !joining, joinTip: v.why || lmT('game2.sbJoin'), joinText: lmT('game2.sbJoin'),
+                det: det, detTip: lmT('game2.sbDetails'), label: v.fav ? v.label : null,
+                labelText: lmT('game2.sbLabel'), saveText: lmT('game2.sbSave')
+            };
+        });
+        var tbody = root.querySelector('tbody');
+        if (!tbody)
+            return;
+        var sig = JSON.stringify(rows);
+        if (sig === sbView.sig)
+            return;
+        var active = document.activeElement;
+        if (active && tbody.contains(active) && active.tagName === 'INPUT')
+            return;
+        var keep = active && tbody.contains(active) ? { key: sbRowKey(active), act: active.getAttribute('data-act') || '' } : null;
+        sbView.sig = sig;
+        tbody.innerHTML = rows.map(function (r) {
+            var k = sbEscHtml(r.key);
+            var html = '<tr data-key="' + k + '"' + (r.cur ? ' class="cur"' : '') + '>' +
+                '<td><button type="button" class="lm-sbv-name" data-act="det" aria-expanded="' + (r.det ? 'true' : 'false') + '" title="' + sbEscHtml(r.detTip) + '">' + (r.cur ? '★ ' : '') + sbEscHtml(r.name) + '</button>' +
+                (r.sub ? '<span class="lm-sbv-lbl">' + sbEscHtml(r.sub) + '</span>' : '') + '</td>' +
+                '<td>' + sbEscHtml(r.place) + '</td>' +
+                '<td' + (r.rttOld ? ' class="old"' : '') + ' title="' + sbEscHtml(r.rttTip) + '">' + sbEscHtml(r.rtt) + '</td>' +
+                '<td' + (r.popOld ? ' class="old"' : '') + ' title="' + sbEscHtml(r.popTip) + '">' + sbEscHtml(r.pop) + '</td>' +
+                '<td>' + sbEscHtml(r.status) + '</td>' +
+                '<td><button type="button" class="lm-sbv-star" data-act="fav" aria-pressed="' + (r.fav ? 'true' : 'false') + '" title="' + sbEscHtml(r.favTip) + '" aria-label="' + sbEscHtml(r.favTip) + '">' + (r.fav ? '★' : '☆') + '</button></td>' +
+                '<td><button type="button" data-act="join"' + (r.join ? '' : ' disabled') + ' title="' + sbEscHtml(r.joinTip) + '">' + sbEscHtml(r.joinText) + '</button></td>' +
+                '</tr>';
+            if (r.det) {
+                html += '<tr class="lm-sbv-det" data-key="' + k + '"><td colspan="7">' + sbEscHtml(r.det.join('\n')) +
+                    (r.label !== null ? '\n<input type="text" maxlength="' + SB_LIMITS.label + '" data-act="label-in" aria-label="' + sbEscHtml(r.labelText) + '" placeholder="' + sbEscHtml(r.labelText) + '" value="' + sbEscHtml(r.label) + '">' +
+                        '<button type="button" data-act="label">' + sbEscHtml(r.saveText) + '</button>' : '') +
+                    '</td></tr>';
+            }
+            return html;
+        }).join('');
+        if (keep) {
+            var controls = tbody.querySelectorAll('[data-act]');
+            for (var i = 0; i < controls.length; i++) {
+                if (sbRowKey(controls[i]) === keep.key && controls[i].getAttribute('data-act') === keep.act) {
+                    controls[i].focus();
+                    break;
+                }
+            }
+        }
+    }
     /* ---------- loop ---------- */
     function sbTick() {
         var ctx = sbContext();
@@ -1596,7 +2191,7 @@
                 sbQueueAll(true);
             }
         }
-        if (sbMenuShown)
+        if (sbMenuShown || sbView.root)
             sbRender(ctx);
     }
     function sbStart() {
@@ -1637,6 +2232,8 @@
         },
         refresh: sbRefreshCounts,
         join: sbRequestJoin,
+        open: sbViewOpen,
+        close: sbViewClose,
         helpers: {
             normalizeMode: sbNormalizeMode,
             hostKey: sbHostKey,
@@ -1654,6 +2251,9 @@
             toggleFav: sbToggleFav,
             setLabel: sbSetLabel,
             history: sbHistory,
+            buildViews: sbBuildViews,
+            filterViews: sbFilterViews,
+            sortViews: sbSortViews,
             /* the saved favourites and recent arenas are read again (a test changed localStorage) */
             prefsReset: function () { sbPrefs = null; },
             compareMetric: sbCompareMetric,

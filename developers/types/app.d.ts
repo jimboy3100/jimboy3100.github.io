@@ -1083,6 +1083,9 @@ interface LmServerBrowserApi {
     scan(): boolean;
     refresh(): void;
     join(host: string): boolean;
+    /* #123: the Browse servers window (built when opened, removed when closed) */
+    open(): void;
+    close(): void;
     helpers: Record<string, unknown>;
 }
 interface Window {
