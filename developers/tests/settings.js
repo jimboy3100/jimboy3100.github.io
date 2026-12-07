@@ -370,6 +370,37 @@ check('timeFormat is no setting: refused, and a saved value is skipped on load',
     clock._lmClockClear = function () { };
     clock.displayTime();
     check('clock: one format, the browser date and time, also with an old saved format', clock.timeHUD.textContent === 'DATE+TIME');
+    /* 115 G13: a hidden tab's tick writes nothing; a tick places the clock (a layout read) only on its
+     * first show, without a size watch, when marked, when its base top or its inline place changed or a
+     * HUD layout owns the leaderboard or the minimap; otherwise it only writes the time */
+    const ticks = [], doc = { hidden: false }, win = { _lmClockTop: 40 };
+    const cctx2 = Object.assign({}, cctx, { setInterval(f) { ticks.push(f); return 1; }, document: doc, window: win });
+    vm.createContext(cctx2);
+    const c2 = vm.runInContext('({' + csrc.trim().replace(/,\s*$/, '') + '})', cctx2);
+    let places = 0;
+    c2.timeHUD = { style: { top: '', right: '' } };
+    c2._lmLbFitRo = {};
+    c2._lmClockClear = function () { places++; this.timeHUD.style.top = '12px'; this._lmClockDirty = false; this._lmClockBase = win._lmClockTop; this._lmClockTopW = '12px'; this._lmClockRightW = ''; };
+    c2.displayTime();
+    const tick = () => { const p0 = places; ticks[0](); return places - p0; };
+    const seq = [tick(), tick()];
+    doc.hidden = true;
+    c2.timeHUD.textContent = 'old';
+    seq.push(tick());
+    const hiddenText = c2.timeHUD.textContent;
+    doc.hidden = false;
+    win._lmClockTop = 50;
+    seq.push(tick(), tick());
+    c2.timeHUD.style.top = '7px';
+    seq.push(tick());
+    c2._lmClockDirty = true;
+    seq.push(tick());
+    win.LMHudEditor = { owns: (id) => id === 'minimap' };
+    seq.push(tick(), tick());
+    delete win.LMHudEditor;
+    c2._lmLbFitRo = undefined;
+    seq.push(tick(), tick());
+    check('clock tick (115 G13): placed on the first show (' + places + ' placings), then only when needed; nothing while hidden (' + seq.join('') + ')', ticks.length === 1 && places === 8 && seq.join('') === '00010111111' && hiddenText === 'old' && c2.timeHUD.textContent === 'DATE+TIME', seq.join(''));
 }
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { recordReplays: false })));
 app.loadSettings();

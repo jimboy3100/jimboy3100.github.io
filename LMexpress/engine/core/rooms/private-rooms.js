@@ -1035,11 +1035,25 @@ window._lmNoteLeaguesReset = /* login field 19 / leagues reply (server data) */ 
     window._lmLeaguesResetAt = secs > 0 ? Date.now() + secs * 1000 : 0;
 };
 /* Chat popups had no limit: a spammer could cover the screen for 15 s per message.
- * Keep the newest 6 chat/command popups (system popups are not touched). */
+ * Keep the newest 6 chat/command popups (system popups are not touched). Whether a popup is a chat
+ * line is looked up once per popup and kept on it (115 G08: a jQuery find in every popup on every
+ * message); its content is set when toastr makes it. */
 window._lmTrimChatToasts = function () {
-    var chat = $('#toast-container > .toast').filter(function () { return $(this).find('.message-nick, .command-nick').length > 0; });
+    var box = document.getElementById('toast-container');
+    if (!box)
+        return;
+    var chat = [];
+    for (var c = box.firstElementChild; c; c = c.nextElementSibling) {
+        var t = c;
+        if (!t.classList.contains('toast'))
+            continue;
+        if (t._lmChatToast === undefined)
+            t._lmChatToast = !!t.querySelector('.message-nick, .command-nick');
+        if (t._lmChatToast)
+            chat.push(t);
+    }
     if (chat.length > 6)
-        chat.slice(0, chat.length - 6).remove();
+        $(chat.slice(0, chat.length - 6)).remove();
 };
 window._lmPurchaseFailToast = function (what, reason) {
     if (!window.toastr)

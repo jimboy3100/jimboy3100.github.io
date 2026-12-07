@@ -456,14 +456,7 @@
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
                         var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span></div>';
                         if (defaultmapsettings.showChatBox)
-                            return $('#chat-box').append(_lmMsgRowHtml),
-                                /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
-                                $('#chat-box .message').slice(0, -200).remove(),
-                                $('#chat-box').perfectScrollbar('update'),
-                                /* stop(): one 500 ms animation was queued per message, so a burst scrolled for seconds */
-                                (_lmAtBottom ? $('#chat-box').stop(true).animate({
-                                    'scrollTop': $('#chat-box').prop('scrollHeight')
-                                }, 200) : 0),
+                            return this._lmChatBoxAdd(_lmMsgRowHtml, _lmAtBottom),
                                 void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && plId != this.playerID && this.playSound(this.messageSound)); /* own messages: no sound */ /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
                         defaultmapsettings.hideChat || ((function (to) { if (_lmMention && to && to.addClass)
@@ -488,14 +481,7 @@
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
                         var _lmCmdRowHtml = '<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"command-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span></div>';
                         if (defaultmapsettings.showChatBox)
-                            return $('#chat-box').append(_lmCmdRowHtml),
-                                /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
-                                $('#chat-box .message').slice(0, -200).remove(),
-                                $('#chat-box').perfectScrollbar('update'),
-                                /* stop(): one 500 ms animation was queued per message, so a burst scrolled for seconds */
-                                (_lmAtBottom ? $('#chat-box').stop(true).animate({
-                                    'scrollTop': $('#chat-box').prop('scrollHeight')
-                                }, 200) : 0),
+                            return this._lmChatBoxAdd(_lmCmdRowHtml, _lmAtBottom),
                                 void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && plId != this.playerID && this.playSound(this.commandSound));
                         defaultmapsettings.hideChat || (toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r),
                             defaultmapsettings.chatSounds && plId != this.playerID && this.playSound(this.commandSound));
@@ -509,6 +495,52 @@
                     }
                 }
             }
+        },
+        /* One chat box line (chat and commands): appended, the box kept to its last 200 lines (it was
+         * never trimmed and grew for the whole session), the scrollbar updated and, when the reader was
+         * at the bottom, the scroll to the new line (stop(): one animation was queued per message, so a
+         * burst scrolled for seconds). 115 G08: the lines are a live list of the box, only the oldest
+         * goes (no query of every line per message); in a hidden tab the scrollbar and the scroll wait
+         * for the tab to show again, then one jump to the bottom, where the animation would have ended. */
+        _lmChatBoxAdd(html, atBottom) {
+            var $box = $('#chat-box');
+            $box.append(html);
+            var el = document.getElementById('chat-box');
+            if (el && typeof el.getElementsByClassName === 'function') {
+                if (this._lmChatLinesEl !== el || !this._lmChatLines) {
+                    this._lmChatLinesEl = el;
+                    this._lmChatLines = el.getElementsByClassName('message');
+                }
+                for (var lines = this._lmChatLines, k = lines.length - 200; k > 0 && lines.length; k--)
+                    $(lines[0]).remove();
+            }
+            else
+                $('#chat-box .message').slice(0, -200).remove();
+            if (document.hidden && typeof document.addEventListener === 'function') {
+                if (atBottom)
+                    this._lmChatTailBottom = true;
+                if (!this._lmChatTailWait) {
+                    var app = this;
+                    var onShow = function () {
+                        if (document.hidden)
+                            return;
+                        document.removeEventListener('visibilitychange', onShow);
+                        app._lmChatTailWait = false;
+                        var b = $('#chat-box');
+                        if (app._lmChatTailBottom) {
+                            app._lmChatTailBottom = false;
+                            b.stop(true).scrollTop(b.prop('scrollHeight'));
+                        }
+                        b.perfectScrollbar('update');
+                    };
+                    this._lmChatTailWait = true;
+                    document.addEventListener('visibilitychange', onShow);
+                }
+                return;
+            }
+            $box.perfectScrollbar('update');
+            if (atBottom)
+                $box.stop(true).animate({ 'scrollTop': $box.prop('scrollHeight') }, 200);
         },
         displayUserList(users, activeUser, html, isMute, o) {
             var text = '';

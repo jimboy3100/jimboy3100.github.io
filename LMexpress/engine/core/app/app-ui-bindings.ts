@@ -587,7 +587,62 @@
                 "positionClass": "toast-bottom-left",
                 "timeOut": 15000
             };
+            /* the toasts fade by CSS (_lmToastFades); without the two methods jQuery's fades stay */
+            if (app._lmToastFades(window.jQuery ? $.fn : null)) {
+                toastr.options.showMethod = 'lmToastIn';
+                toastr.options.hideMethod = 'lmToastOut';
+            }
 
+        },
+        /* The toast fades (toastr's showMethod / hideMethod, set in setUI; 115 G08): a CSS opacity
+         * animation in place of jQuery's fadeIn / fadeOut, whose ticks wrote the opacity from script on
+         * every frame (a chat burst: inside the game's frame time). The same 300 ms in and 1 s out on
+         * the same swing curve, from and to the toast's stylesheet opacity (.8, 1 while hovered); a timer
+         * ends the fade, also in a hidden tab, as jQuery's did. As jQuery's stop(true, true) did, a new
+         * fade first finishes the running one (its complete runs: a hover during the fade-out still ends
+         * that toast); a fade-out asked during the fade-in waits for it, as jQuery's fx queue did; a fade
+         * to the state the toast is already in only waits its time. fn: jQuery's $.fn; true when the two
+         * methods are in place. */
+        _lmToastFades(fn) {
+            if (!fn) return false;
+            if (fn.lmToastIn && fn.lmToastOut) return true;
+            if (!document.getElementById('lm-toast-fade-css')) {
+                var st = document.createElement('style');
+                st.id = 'lm-toast-fade-css';
+                st.textContent = '@keyframes lmToastIn{from{opacity:0}}@keyframes lmToastOut{to{opacity:0}}';
+                (document.head || document.documentElement).appendChild(st);
+            }
+            var end = function (el: LmToastFadeEl) {
+                var f = el._lmFade;
+                if (!f) return;
+                clearTimeout(f.t);
+                el._lmFade = null;
+                el.style.animation = '';
+                if (f.out) el.style.display = 'none';
+                if (f.done) f.done.call(el);
+            };
+            var start = function (el: LmToastFadeEl, out: boolean, o: LmToastFadeOpts | undefined) {
+                var cur = el._lmFade;
+                if (out && cur && !cur.out) { cur.next = o || {}; return; }
+                end(el);
+                var ms = o && typeof o.duration === 'number' && o.duration >= 0 ? o.duration : out ? 1000 : 300;
+                var shown = el.style.display !== 'none';
+                var f: LmToastFade = { out: out, t: 0, done: o && typeof o.complete === 'function' ? o.complete : null, next: null };
+                el._lmFade = f;
+                if (out ? shown : !shown) {
+                    if (!out) el.style.display = '';
+                    el.style.animation = (out ? 'lmToastOut ' : 'lmToastIn ') + ms + 'ms ' + (o && o.easing === 'linear' ? 'linear' : 'cubic-bezier(.37,0,.63,1)') + (out ? ' forwards' : '');
+                }
+                f.t = setTimeout(function () {
+                    if (el._lmFade !== f) return;
+                    var next = f.next;
+                    end(el);
+                    if (next) start(el, true, next);
+                }, ms);
+            };
+            fn.lmToastIn = function (this: LmJQuery, o?: LmToastFadeOpts) { return this.each(function (this: HTMLElement) { start(this, false, o); }); };
+            fn.lmToastOut = function (this: LmJQuery, o?: LmToastFadeOpts) { return this.each(function (this: HTMLElement) { start(this, true, o); }); };
+            return true;
         },
     });
     window._lmCore_app_ui_bindings = true;

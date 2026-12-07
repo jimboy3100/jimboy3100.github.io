@@ -312,6 +312,12 @@ interface LmApplication {
     /* the clock and leaderboard fit: phone (no fit), the minimap rows' top, the leaderboard observer */
     _lmClockPhone?: boolean;
     _lmClockClear(): void;
+    /* the clock's place to be redone (_lmLbFit), and the base top and inline top / right its last
+     * complete placing used and wrote (displayTime places it again only when they differ) */
+    _lmClockDirty?: boolean;
+    _lmClockBase?: number;
+    _lmClockTopW?: string;
+    _lmClockRightW?: string;
     _lmMmRowsTop(mm: HTMLElement, m: DOMRect): number;
     _lmLbFitWatch(lb: HTMLElement, mm: HTMLElement | null): void;
     _lmLbFitRo?: ResizeObserver;
