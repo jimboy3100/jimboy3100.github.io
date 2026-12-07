@@ -1833,5 +1833,171 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     console.log('     same type and consumers (' + groups.length + ' groups): ' + groups.map((g) => g.join(' = ')).join('; '));
 }
 
+// ── S10 #124 OBS statistics output (LMexpress/modules/obs-stats.js, run in a vm with fakes): its saved
+//    settings say only how it looks (no setting starts it, an import of hostile values starts nothing),
+//    nothing runs until Start, only allowlisted numbers reach the window, bounded updates, clean stop
+{
+    const obsKeys = Object.keys(D).filter((k) => /^obsStats/.test(k)).sort();
+    check('obs: its settings are only the look and the fields (none starts the output)', J(obsKeys) === J(['obsStatsBg', 'obsStatsFields', 'obsStatsFontSize', 'obsStatsLayout', 'obsStatsOther']), J(obsKeys));
+    check('obs: default fields mass, rank, cells, time; other contexts off', rd(D, 'obsStatsFields') === 'mass,rank,cells,time' && rd(D, 'obsStatsOther') === false);
+    check('obs: an imported layout / background / size outside the schema is refused or fitted', V('obsStatsLayout', 'evil') === undefined && V('obsStatsBg', 'url(x)') === undefined && V('obsStatsFontSize', 500) === 96 && V('obsStatsOther', 'yes') !== 'yes');
+
+    type FakeAnim = { currentTime: number; plays: number; cancelled: boolean; play(): void; cancel(): void };
+    type FakeNode = {
+        tag: string; style: Record<string, string>; textContent: string; children: FakeNode[]; attrs: Record<string, string>;
+        readonly firstChild: FakeNode | null; ownerDocument: FakeDoc; anim?: FakeAnim;
+        appendChild(c: FakeNode): FakeNode; removeChild(c: FakeNode): FakeNode;
+        setAttribute(k: string, v: string): void; getAttribute(k: string): string | null;
+        animate(): FakeAnim;
+    };
+    type FakeDoc = { title: string; body: FakeNode; documentElement: FakeNode; createElement(tag: string): FakeNode };
+    const mkDoc = (): FakeDoc => {
+        const doc = { title: '' } as FakeDoc;
+        const node = (tag: string): FakeNode => {
+            const n: FakeNode = {
+                tag, style: {}, textContent: '', children: [], attrs: {}, ownerDocument: doc,
+                get firstChild() { return n.children[0] || null; },
+                appendChild(c) { n.children.push(c); return c; },
+                removeChild(c) { n.children.splice(n.children.indexOf(c), 1); return c; },
+                setAttribute(k, v) { n.attrs[k] = String(v); },
+                getAttribute(k) { return Object.prototype.hasOwnProperty.call(n.attrs, k) ? n.attrs[k] : null; },
+                animate() {
+                    const a: FakeAnim = { currentTime: 0, plays: 1, cancelled: false, play() { a.plays++; }, cancel() { a.cancelled = true; } };
+                    n.anim = a;
+                    return a;
+                }
+            };
+            return n;
+        };
+        doc.createElement = node;
+        doc.documentElement = node('html');
+        doc.body = doc.documentElement.appendChild(node('body'));
+        return doc;
+    };
+    const text = (n: FakeNode): string => n.textContent + n.children.map(text).join(' ');
+    /* the game as the owners show it, with a nick, server and token that must never be shown */
+    const LMf = { play: true, playerMass: 1234.6, playerCells: [{}, {}], playerPosition: 3, nick: 'SECRET_NICK', ws: 'wss://10.0.0.1:443/?party=SECRET_PARTY&token=SECRET_TOKEN', open: true, isSocketOpen() { return LMf.open; } };
+    const unit = { player: true, active: false, playerMass: 500, playerCellIDs: [1, 2, 3], nick: 'SECRET_UNIT' };
+    const mbReg = { activeSlot: 1, get: (s: number) => (s === 1 ? LMf : s === 2 ? unit : null) };
+    let ctxName = 'live', clock = 1000000, opens = 0, tid = 0;
+    const listeners: Record<string, Array<() => void>> = {};
+    const timers: Array<{ id: number; at: number; fn: () => void }> = [];
+    const pageListeners: Record<string, Array<() => void>> = {};
+    type FakeWin = { closed: boolean; document: FakeDoc };
+    const W: { cur: FakeWin | null } = { cur: null };
+    const nListeners = (): number => Object.keys(listeners).reduce((a, k) => a + listeners[k].length, 0);
+    const g: Record<string, unknown> = {
+        console, Math, JSON, Object, Array, String, Number, Promise,
+        Date: { now: () => clock },
+        setTimeout: (fn: () => void, ms: number) => { tid++; timers.push({ id: tid, at: clock + ms, fn }); return tid; },
+        clearTimeout: (id: number) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0) timers.splice(i, 1); },
+        addEventListener: (n: string, fn: () => void) => { (pageListeners[n] = pageListeners[n] || []).push(fn); },
+        removeEventListener: (n: string, fn: () => void) => { pageListeners[n] = (pageListeners[n] || []).filter((f) => f !== fn); },
+        open: (url: string, name: string) => { opens++; if (url !== '' || name !== 'lm-obs-stats') return null; if (!W.cur || W.cur.closed) W.cur = { closed: false, document: mkDoc() }; return W.cur; },
+        lmT: (k: string) => k,
+        legendmod: LMf,
+        /* a hostile import: unknown fields, a font out of range, a layout and background not in the lists */
+        defaultmapsettings: { obsStatsFields: 'nick,mass,server,rank,cells,time,mass,token', obsStatsLayout: 'evil', obsStatsBg: 'url(x)', obsStatsFontSize: 9999, obsStatsOther: false },
+        lmMbPlayers: mbReg,
+        lmMbAlive: (p: { play?: boolean; player?: boolean; active?: boolean }) => (p === LMf ? !!LMf.play : p.player === true && p.active === true),
+        lmMbLiving: () => (LMf.play ? 1 : 0) + (unit.active ? 1 : 0),
+        lmTimeAlive: (p: unknown, n: number) => (Number.isNaN(n) ? (p === LMf ? 75000 : 12000) : -1),
+        lmSessionType: () => 'menu',
+        LMEvents: {
+            on: (n: string, fn: () => void) => { (listeners[n] = listeners[n] || []).push(fn); },
+            off: (n: string, fn: () => void) => { listeners[n] = (listeners[n] || []).filter((f) => f !== fn); },
+            api: { getContext: () => ctxName, isPlaying: () => !!LMf.play }
+        }
+    };
+    g.window = g;
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/obs-stats.js'), 'utf8'), vm.createContext(g), { filename: 'obs-stats.js' });
+    type ObsLine = { label: string; value: string };
+    type ObsApi = {
+        start(): boolean; stop(why?: string): void; clear(): void; running(): boolean; status(): string;
+        _pure: { parseFields(s: unknown): string[]; buildSnapshot(r: Record<string, unknown>): Record<string, unknown>; formatLines(s: Record<string, unknown>, f: string[], o: boolean): ObsLine[] };
+        _test: { session(): { writes: number; timer: boolean; text: string } | null; events: string[] };
+    };
+    const O = g.LMObsStats as ObsApi;
+    const run = (until: number): void => {
+        for (let guard = 0; guard < 100; guard++) {
+            timers.sort((a, b) => a.at - b.at);
+            const nx = timers[0];
+            if (!nx || nx.at > until) break;
+            timers.shift();
+            clock = Math.max(clock, nx.at);
+            nx.fn();
+        }
+        clock = Math.max(clock, until);
+    };
+    const shown = (): string => (W.cur ? text(W.cur.document.body) : '');
+    const writes = (): number => { const s = O._test.session(); return s ? s.writes : -1; };
+    const rootAnim = (): FakeAnim | undefined => (W.cur && W.cur.document.body.children[0] ? W.cur.document.body.children[0].anim : undefined);
+    check('obs: loaded with hostile saved settings: no window, listener, timer or page handler (zero idle work)', !!O && opens === 0 && nListeners() === 0 && timers.length === 0 && Object.keys(pageListeners).every((k) => pageListeners[k].length === 0));
+    const P = O._pure;
+    check('obs: the field list keeps only known fields, each once, in order; no text: the default', J(P.parseFields('nick,mass,server,rank,mass')) === J(['mass', 'rank']) && J(P.parseFields(null)) === J(['mass', 'rank', 'cells', 'time']) && J(P.parseFields('')) === J([]));
+    const hostile = P.buildSnapshot({ context: 'live', state: 'playing', mass: 1e12, rank: 0, cells: -1, aliveMs: NaN, slot: 9, living: 2, nick: 'SECRET_NICK', ip: '10.0.0.1' });
+    check('obs: the snapshot is built by allowlist (exactly its 8 fields, frozen), bad numbers are null, rank 0 is unlisted', J(Object.keys(hostile)) === J(['context', 'state', 'mass', 'rank', 'cells', 'aliveSeconds', 'activeSlot', 'livingPlayers']) && Object.isFrozen(hostile) &&
+        hostile.mass === null && hostile.rank === null && hostile.cells === null && hostile.aliveSeconds === null && hostile.activeSlot === null && hostile.livingPlayers === 2, J(hostile));
+    const menuSnap = P.buildSnapshot({ context: 'live', state: 'menu', mass: 50, rank: 2, cells: 1, aliveMs: 1000, slot: 1, living: 0 });
+    check('obs: not playing: no numbers and a blank window', menuSnap.mass === null && menuSnap.rank === null && P.formatLines(menuSnap, ['mass'], true).length === 0);
+    const pr = P.buildSnapshot({ context: 'practice', state: 'playing', mass: 50, rank: 2, cells: 1, aliveMs: 61000, slot: 1, living: 1 });
+    const rp = P.buildSnapshot({ context: 'replay', state: 'playing', mass: 50, rank: 2, cells: 1, aliveMs: 61000, slot: 1, living: 1 });
+    check('obs: Practice / Replay show nothing unless opted in, then with their tag first; a replay has no time alive', P.formatLines(pr, ['mass'], false).length === 0 && P.formatLines(rp, ['time'], false).length === 0 &&
+        J(P.formatLines(pr, ['time'], true)) === J([{ label: '', value: 'pkg.obs.tagPractice' }, { label: 'pkg.obs.f.time', value: '1:01' }]) && P.formatLines(rp, ['time'], true)[1].value === '-');
+
+    check('obs: Start opens the one named about:blank window once and shows the first numbers at once', O.start() === true && opens === 1 && O.running() && O.status() === 'running' && !!W.cur && W.cur.document.title === 'pkg.obs.winTitle');
+    check('obs: running: one listener per documented event, one page handler, one pending timer', nListeners() === O._test.events.length && O._test.events.every((n) => listeners[n].length === 1) && pageListeners.pagehide.length === 1 && timers.length === 1 && writes() === 1);
+    check('obs: the window shows the controlled player\'s mass, rank, cells and time alive (known fields only, hostile layout fell back)', shown().indexOf('1234') >= 0 && shown().indexOf('#3') >= 0 && shown().indexOf('1:15') >= 0 && shown().indexOf('pkg.obs.f.cells') >= 0, shown());
+    check('obs: no nick, server, address, party or token in the window (text or attributes)', !/SECRET|10\.0\.0\.1|wss:|token|party/.test(shown() + J(W.cur ? W.cur.document.body.children.map((c) => c.attrs) : null)));
+    /* a burst of events: one timer, at most 2 writes a second */
+    LMf.playerMass = 2000;
+    for (let i = 0; i < 20; i++) listeners.massUpdate[0]();
+    check('obs: 20 events at once leave one pending timer (latest value only)', timers.length === 1);
+    run(clock + 499);
+    const w1 = writes();
+    run(clock + 1);
+    check('obs: the update comes 500 ms after the last write, once', w1 === 1 && writes() === 2 && shown().indexOf('2000') >= 0, w1 + ' ' + writes());
+    run(clock + 1000);
+    const w2 = writes(), a0 = rootAnim(), plays = a0 ? a0.plays : 0;
+    run(clock + 3000);
+    const a1 = rootAnim();
+    check('obs: unchanged numbers are not written again; the heartbeat re-arms the window\'s fade-out each second', writes() === w2 && !!a1 && a1 === a0 && a1.plays >= plays + 3, writes() + ' ' + w2);
+    /* multibox: the main player died, P2 lives and is controlled */
+    LMf.play = false; unit.active = true; mbReg.activeSlot = 2;
+    listeners.playerDied[0]();
+    run(clock + 600);
+    check('obs: main dead while P2 lives and is controlled: still playing, P2\'s own mass and cells, no rank', shown().indexOf('500') >= 0 && shown().indexOf('#') < 0 && /pkg\.obs\.f\.cells 3/.test(shown()), shown());
+    LMf.open = false;
+    listeners.disconnect[0]();
+    run(clock + 600);
+    check('obs: a lost connection blanks the window at the next update', shown().trim() === '', shown());
+    LMf.open = true; LMf.play = true; unit.active = false; mbReg.activeSlot = 1;
+    ctxName = 'practice';
+    listeners.connectionReady[0]();
+    run(clock + 600);
+    check('obs: Practice without its option shows nothing', shown().trim() === '');
+    ctxName = 'live';
+    /* Stop: nothing stays; a stale timer callback of the old session writes nothing */
+    listeners.spawn[0]();
+    const stale = timers[0] ? timers[0].fn : null;
+    O.stop('stopped');
+    if (stale) stale();
+    const a2 = rootAnim();
+    check('obs: Stop removes every listener, the timer and the page handler and blanks the window', !O.running() && nListeners() === 0 && timers.length === 0 && pageListeners.pagehide.length === 0 && shown().trim() === '' && O.status() === 'stopped');
+    check('obs: Stop cancels the fade-out; a stale timer of the stopped session writes nothing', (!a2 || a2.cancelled) && shown().trim() === '' && !!stale);
+    O.start();
+    check('obs: Start again takes the same named window (no second window) with one set of listeners', opens === 2 && nListeners() === O._test.events.length && shown().indexOf('2000') >= 0);
+    pageListeners.pagehide[0]();
+    check('obs: leaving or reloading the page (pagehide) stops and blanks', !O.running() && nListeners() === 0 && timers.length === 0 && shown().trim() === '');
+    O.start();
+    if (W.cur) W.cur.closed = true;
+    run(clock + 1100);
+    check('obs: a closed capture window stops the output at its next tick', !O.running() && O.status() === 'closed' && nListeners() === 0 && timers.length === 0);
+    const savedOpen = g.open;
+    g.open = () => null;
+    check('obs: a blocked pop-up starts nothing and says so', O.start() === false && O.status() === 'blocked' && nListeners() === 0 && timers.length === 0);
+    g.open = savedOpen;
+}
+
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);
