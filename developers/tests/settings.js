@@ -1153,6 +1153,84 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         ctx.getComputedStyle = gcs0;
     }
 }
+// ── S5b3 the colour pickers of the Theme sub-panels wait too (the real _lmAddThemeColorBox with the real
+// _lmLazyWidgets / _lmPanelWidgets); a plugin call before then (an import, the Theme workshop) makes the picker first
+{
+    const els = [], made = [], calls = [], bound = [];
+    const mk = (name, inPanel, isPanel) => {
+        const e = {
+            name, inPanel, isPanel, attrs: {}, data: {},
+            closest(s) { return s !== '.submenu-panel' ? null : e.isPanel ? e : e.inPanel && e.inPanel.isPanel ? e.inPanel : null; },
+            setAttribute(k, v) { e.attrs[k] = v; },
+            getAttribute(k) { return k in e.attrs ? e.attrs[k] : null; },
+            hasAttribute(k) { return k in e.attrs; },
+            removeAttribute(k) { delete e.attrs[k]; },
+            querySelectorAll() { return els.filter((n) => n.inPanel === e && 'data-lm-lazy' in n.attrs); },
+            querySelector(s) { return e.querySelectorAll(s)[0] || null; }
+        };
+        els.push(e);
+        return e;
+    };
+    const panel = mk('theme-main', null, true), loose = mk('loose', null, false);
+    const pickers = { '#theme-main .bgColor-picker': mk('bgColor', panel, false), '#theme-main .hudColor-picker': mk('hudColor', panel, false), '#elsewhere .gridColor-picker': mk('gridColor', loose, false) };
+    const wrap = (list) => {
+        const w = {
+            get: () => list,
+            each(fn) { list.forEach((e) => fn.call(e)); return w; },
+            on(ev) { list.forEach((e) => bound.push(e.name + ':' + ev)); return w; },
+            val() { return w; }, append() { return w; },
+            data(k, ...v) { if (v.length) {
+                list.forEach((e) => { e.data[k] = v[0]; });
+                return w;
+            } return list[0] ? list[0].data[k] : undefined; },
+            removeData(k) { list.forEach((e) => { delete e.data[k]; }); return w; },
+            colorpicker(o, ...rest) {
+                let out = w;
+                list.forEach((e) => {
+                    const g = e.data.colorpicker;
+                    if (typeof o === 'string') {
+                        out = g[o](...rest);
+                        return;
+                    }
+                    if (g)
+                        return;
+                    made.push(e.name + ':' + o.format);
+                    e.data.colorpicker = { setValue(v) { calls.push(e.name + '=' + String(v)); } };
+                });
+                return out;
+            }
+        };
+        return w;
+    };
+    const roObserved = new Set();
+    const pctx = vm.createContext({
+        Array, defaultSettings: {}, textLanguage: {}, ogario: {}, _lmG1e: (s) => String(s),
+        ResizeObserver: function () { this.observe = (p) => { roObserved.add(p); }; this.unobserve = (p) => { roObserved.delete(p); }; },
+        getComputedStyle: () => ({ display: 'block' }),
+        $: (x) => (typeof x === 'string' ? wrap(pickers[x] ? [pickers[x]] : []) : wrap([x]))
+    });
+    pctx.window = pctx;
+    const LZ2 = vm.runInContext('({\n' + mainAst.through('_lmLazyWidgets', '_lmPanelWidgets') + '\n})', pctx);
+    pctx.application = LZ2;
+    const PS = vm.runInContext('({\n' + mainAst.span('_lmAddThemeColorBox', 'addColorBox') + '\n})', pctx);
+    PS._lmAddThemeColorBox('#theme-main', 'bgColor', undefined, 'hex');
+    PS._lmAddThemeColorBox('#theme-main', 'hudColor', undefined, 'rgba');
+    PS._lmAddThemeColorBox('#elsewhere', 'gridColor', undefined, 'hex');
+    const bg = pickers['#theme-main .bgColor-picker'], hud = pickers['#theme-main .hudColor-picker'];
+    check('colour pickers: one outside a Theme sub-panel is made at once, those inside wait (marked, a stand-in, the panel observed, the change handler bound)', J(made) === J(['gridColor:hex']) && bg.attrs['data-lm-lazy'] === 'colorpicker-hex' && hud.attrs['data-lm-lazy'] === 'colorpicker-rgba'
+        && !!bg.data.colorpicker && roObserved.has(panel) && bound.length === 3, J(made));
+    wrap([bg]).colorpicker('setValue', '#123456');
+    check('colour pickers: a setValue call before the panel is shown makes that picker (its format) and runs on it, once', J(made) === J(['gridColor:hex', 'bgColor:hex']) && J(calls) === J(['bgColor=#123456']) && !('data-lm-lazy' in bg.attrs), J([made, calls]));
+    wrap([bg]).colorpicker('setValue', '#654321');
+    LZ2._lmPanelWidgets(panel);
+    check('colour pickers: the panel shown makes the others with their format; the one made already is not made again', J(made) === J(['gridColor:hex', 'bgColor:hex', 'hudColor:rgba']) && J(calls) === J(['bgColor=#123456', 'bgColor=#654321']) && !roObserved.has(panel), J(made));
+    made.length = 0;
+    pctx.ResizeObserver = undefined;
+    const late = mk('late', panel, false);
+    pickers['#theme-main .late-picker'] = late;
+    PS._lmAddThemeColorBox('#theme-main', 'late', undefined, 'hex');
+    check('colour pickers: without a ResizeObserver a picker is made at once, no stand-in', J(made) === J(['late:hex']) && !('data-lm-lazy' in late.attrs), J(made));
+}
 // ── S5c one path for a value
 {
     const H = vm.runInContext('({\n' + ss + mainAst.span('toggleSkins', 'boardText') + '\n})', ctx);
