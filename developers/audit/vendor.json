@@ -274,10 +274,10 @@
     {
       "path": "LMexpress/vendor/TweenMax.min.js",
       "name": "GSAP TweenMax",
-      "version": "1.20.2",
-      "upstream": "npm:gsap@1.20.2/src/minified/TweenMax.min.js",
+      "version": "1.20.5",
+      "upstream": "npm:gsap@1.20.6/src/minified/TweenMax.min.js (its banner says 1.20.5: the last 1.x code; 1.20.6 changed only the package)",
       "match": "final-newline",
-      "sha256": "cf3246e01579ca65500e62dc6c88f8589f0098c083fd76bbc148b6e775308298",
+      "sha256": "c94bc2d03441fb621b90382615edf95045336d89f92590945042453ca3bce21b",
       "license": "LicenseRef-GreenSock-Standard-No-Charge",
       "notice": "header (terms at http://greensock.com/standard-license)",
       "consumers": [
