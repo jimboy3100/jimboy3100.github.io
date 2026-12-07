@@ -230,7 +230,13 @@ interface StepResult { name: string; ok: boolean; ms: number; out: string; skipp
 function runNode(root: string, args: string[], input?: string): Promise<{ status: number | null; out: string; ms: number }> {
     const t = Date.now();
     return new Promise((resolve) => {
-        const child = cp.spawn(process.execPath, args, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
+        /* git exports GIT_DIR (and GIT_WORK_TREE) to a hook; in a worktree it names this repository's
+         * worktree git dir, so a step that runs git in another checkout (public-url-contract's sibling
+         * repositories) read this one instead. The steps run in root, where git finds it unaided. */
+        const env = Object.assign({}, process.env);
+        delete env.GIT_DIR;
+        delete env.GIT_WORK_TREE;
+        const child = cp.spawn(process.execPath, args, { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] });
         let out = '';
         child.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });
         child.stderr.on('data', (d: Buffer) => { out += d.toString('utf8'); });
