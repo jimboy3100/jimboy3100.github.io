@@ -1694,6 +1694,10 @@
       "output": "developers/bench/pixi-mesh-page.js"
     },
     {
+      "source": "developers/physics-lab/capture.ts",
+      "output": "developers/physics-lab/capture.js"
+    },
+    {
       "source": "developers/tests/lib/bench-scene.ts",
       "output": "developers/tests/lib/bench-scene.js"
     },

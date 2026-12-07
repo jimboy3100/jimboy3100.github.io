@@ -572,6 +572,7 @@
         "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js",
         "developers/i18n/runtime.js",
         "developers/bench/pixi-mesh-page.js",
+        "developers/physics-lab/capture.js",
         "developers/tests/lib/bench-scene.js",
         "developers/tests/probes/boot-screen.js",
         "developers/tests/probes/expanding-land-local.js",
@@ -1031,6 +1032,7 @@
         "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts",
         "developers/i18n/runtime.ts",
         "developers/bench/pixi-mesh-page.ts",
+        "developers/physics-lab/capture.ts",
         "developers/tests/lib/bench-scene.ts",
         "developers/tsconfig.probes.json",
         "developers/tests/probes/probes.d.ts",
@@ -1129,7 +1131,9 @@
         "developers/tools/doctor.js",
         "developers/tools/hooks.js",
         "developers/bench/perf-budget.js",
-        "developers/tools/release.js"
+        "developers/tools/release.js",
+        "developers/physics-lab/measure-replay.js",
+        "developers/physics-lab/test.js"
       ],
       "inputs": [
         "developers/loader/build.ts",
@@ -1183,7 +1187,9 @@
         "developers/tools/doctor.ts",
         "developers/tools/hooks.ts",
         "developers/bench/perf-budget.ts",
-        "developers/tools/release.ts"
+        "developers/tools/release.ts",
+        "developers/physics-lab/measure-replay.ts",
+        "developers/physics-lab/test.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

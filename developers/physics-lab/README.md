@@ -4,12 +4,12 @@ Use the original replay recorder. No automated game inputs, new sockets, backgro
 
 ## Analyze existing .lm files
 
-Requires Node 22+ and this repository checkout:
+Requires Node 22+ and this repository checkout. The tools are TypeScript: edit `measure-replay.ts`, `test.ts` and `capture.ts`, never their generated `.js` (`node developers/tools/build-node-typescript.js --write` builds the two Node tools, `node developers/tools/build-typescript.js --write` the browser capture, a classic script of `developers/typescript.sources.json`):
 
 ```sh
-node developers/physics-lab/measure-replay.mjs game.lm > report.json
-node developers/physics-lab/measure-replay.mjs game.lm --events observations.jsonl > report.json
-node developers/physics-lab/measure-replay.mjs old-game.lm --assume-agario > report.json
+node developers/physics-lab/measure-replay.js game.lm > report.json
+node developers/physics-lab/measure-replay.js game.lm --events observations.jsonl > report.json
+node developers/physics-lab/measure-replay.js old-game.lm --assume-agario > report.json
 ```
 
 Only use the explicit assumption flag for a historical replay independently known to be from official Agar.io. The tool rejects recognized private protocols and clipped replays. Output contains no nicknames, skins, login or chat fields, only raw IDs/coordinates/radii and numeric events. Keep recordings and observations local; they may still contain information about other players. The JSONL output is opt-in and refuses to overwrite an existing file. It stops at 256 MiB and reports truncation explicitly while the summary continues to cover the full replay.
@@ -18,10 +18,11 @@ The existing production .lm reader, LZ4 decoder and world layout walker are used
 
 ## Enhanced experiment capture
 
-Use a locally served checkout of the research branch in a secure browser context. Join the desired official server in Legend Mod with its ordinary replay recording active, preferably before spawning. In the developer console:
+Use a locally served checkout of the research branch in a secure browser context. Join the desired official server in Legend Mod with its ordinary replay recording active, preferably before spawning. In the developer console, load the capture once through the feature loader (a same-origin classic script that defines `window.LMPhysicsLab`; the normal client never loads it):
 
 ```js
-const physics = (await import('/developers/physics-lab/capture.mjs')).capture;
+await window._lmLoader.load('physicsLab', '/developers/physics-lab/capture.js');
+const physics = window.LMPhysicsLab.capture;
 physics.start();
 ```
 
@@ -34,8 +35,8 @@ await physics.download();
 Also export the original **full** .lm replay using Replay Studio. Do not export a trimmed clip. The trace is an optional sidecar file, not a second recording. It is matched to the exact replay prefix by SHA-256 over length-prefixed raw packets; a full replay that continued recording after the trace stopped is supported. It includes monotonic callback timestamps, successful queued main-connection movement targets, split and eject inputs only. It never keeps auth, spawn/nick, chat, or key bytes. It stops on generation/recording changes and does not instrument secondary or spectator sockets. Call `physics.discard()` to release a trace without saving.
 
 ```sh
-node developers/physics-lab/measure-replay.mjs game.lm --trace legend-physics-....json --events observations.jsonl > report.json
-node developers/physics-lab/test.mjs
+node developers/physics-lab/measure-replay.js game.lm --trace legend-physics-....json --events observations.jsonl > report.json
+node developers/physics-lab/test.js
 ```
 
 ## Next scientific work
@@ -48,6 +49,6 @@ node developers/physics-lab/test.mjs
 
 The initial tool does not fit split/merge/virus/consumption/decay laws; it exports raw observations for those experiments and a first exploratory movement fit. No new physics constants have been asserted. Browser capture, full pinned TypeScript build, actual .lm samples, and live validation are release gates.
 
-## Verification performed in the preparation environment
+## Verification
 
-94 isolated assertions (including source-equality checks) passed on eight exact committed functions: raw packet walking/decoding, timing provenance, median and power-law fitting, capture controller and analysis screening. The capture test used a fake browser/crypto digest to verify exact length-prefixed digest input; the analysis test used decoded synthetic events. This is not a successful execution of the complete Node test file, production TypeScript build, browser integration or live server calibration. Run the focused Node test on a real repository checkout before considering integration.
+`node developers/physics-lab/test.js` runs on a repository checkout in a few seconds: raw packet walking and decoding with the production reader, LZ4 codec and world walker (every truncation of a world packet is rejected), timing provenance, median and power-law fitting, movement-window screening, trace validation and the capture controller with a fake window and Node's WebCrypto (exact length-prefixed digest input, budget and generation detaches). Browser integration and live server calibration are not covered by it.

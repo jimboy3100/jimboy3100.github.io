@@ -348,6 +348,28 @@ interface LmPhysicsTrace {
     beforeSend(conn: LmConnection, message: DataView): LmPhysicsInput | null;
     afterSend(conn: LmConnection, input: LmPhysicsInput): void;
 }
+/* the trace file of developers/physics-lab/capture.js stop() (read by measure-replay.js --trace) */
+interface LmPhysicsTraceFile {
+    version: 1; protocol: 'agario'; clock: 'performance.now receive callback';
+    packetCount: number; firstIndex: number; replayPrefixSha256: string;
+    reason: string | null; missingReceiveCount: number;
+    packetTimes: Array<[number, number]>; inputs: LmPhysicsInput[];
+}
+type LmPhysicsCaptureStatus = { active: false } |
+    { active: boolean; packets: number; inputs: number; missingReceiveCount: number; reason: string | null };
+interface LmPhysicsCaptureController {
+    start(): { firstIndex: number };
+    stop(): Promise<LmPhysicsTraceFile>;
+    download(): Promise<{ packetCount: number; inputs: number; reason: string | null }>;
+    discard(): void;
+    status(): LmPhysicsCaptureStatus;
+}
+/* developers/physics-lab/capture.js, loaded on demand from the console (never by the client) */
+interface LmPhysicsLab {
+    createCapture(win: Window): LmPhysicsCaptureController;
+    capture: LmPhysicsCaptureController;
+}
 interface Window {
     LMPhysicsCapture?: LmPhysicsTrace | undefined;
+    LMPhysicsLab?: LmPhysicsLab | undefined;
 }

@@ -72,6 +72,8 @@
     "bench/pixi-mesh.ts",
     "tools/doctor.ts",
     "tools/hooks.ts",
-    "tools/release.ts"
+    "tools/release.ts",
+    "physics-lab/measure-replay.ts",
+    "physics-lab/test.ts"
   ]
 }
