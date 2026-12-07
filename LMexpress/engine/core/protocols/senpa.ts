@@ -529,6 +529,7 @@
                             }
                         }
                     });
+                    if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(self); /* an accepted world update in the role timing (profiler-net.js) */
                     /* merge timing (LMexpress/engine/mergetimer.js): the whole packet is applied, an accepted update */
                     if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(self, self.playerCells, senpaPop);
                     // Anti-cheat answer the module stashes on CanvasCaptureMediaStreamTrack (Delta senpaModuleAlloc)

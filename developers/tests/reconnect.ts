@@ -404,10 +404,24 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     /* the real onOpen and onMessage (handleMessage, the packet switch, is not part of this) */
     const stub = mkStub(), noop = (): void => { };
     const base: Record<string, unknown> = { window: w.win, LM: L, console: { log: noop, warn: noop, error: noop }, Date: { now: () => w.now }, setTimeout: () => 0, clearTimeout: noop,
-        setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, undefined };
+        setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, DataView, undefined };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     const real = (new Function('scope', 'with (scope) { return ({' + srcAst.members('LM/onOpen', 'onError') + '}); }') as (sc: unknown) => { onOpen(): void; onMessage(e: { data: ArrayBuffer }): void })(scope);
     Object.assign(L, { onOpen: real.onOpen, onMessage: real.onMessage, handleMessage: noop, _lmNetDiagStart: noop });
+    /* 115 P07: the real onMessage gives the main socket's receipt and cb to the role timing around the
+     * family's reading (a reading that throws is still reported, and throws); off, nothing */
+    const pnet = (): string => {
+        const calls: string[] = [], ad = w.win.lmProtocolAdapterFor, sk = L.socket!;
+        const prof = { netOn: true, net: { receive: (c: unknown) => { calls.push(c === L ? 'rx' : 'rx?'); return 7; }, packet: (c: unknown, t0: number, v: { byteLength?: number } | null) => { calls.push('pk' + (c === L ? '' : '?') + ':' + t0 + ':' + (v ? v.byteLength : -1)); } } };
+        w.win.clientProfiler = prof;
+        sk.onmessage!({ data: new ArrayBuffer(5) });
+        w.win.lmProtocolAdapterFor = () => ({ onMessage: () => { calls.push('read'); throw new Error('read'); } });
+        try { sk.onmessage!({ data: new ArrayBuffer(6) }); calls.push('no throw'); } catch (_e) { calls.push('threw'); }
+        w.win.lmProtocolAdapterFor = ad; prof.netOn = false;
+        sk.onmessage!({ data: new ArrayBuffer(3) });
+        w.win.clientProfiler = undefined;
+        return calls.join();
+    };
     const to = L._lmConnTo;
     L._lmConnTo = function (this: WorldLM, n: string, why: string, from?: string): boolean { const r = to.call(this, n, why, from); if (r) seq.push(n); return r; };
     L.connect(EL); const s = L.socket!;
@@ -417,6 +431,8 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     const opened = L._lmConnState, live1 = liveSame() && L._lmConnIs('live');
     s.onmessage!({ data: new ArrayBuffer(4) });
     check("state: after the real onOpen and the first packet, _lmConnIs('live') equals connectionOpened with the socket open", live1 && liveSame() && L._lmConnIs('live'));
+    const pn = pnet();
+    check('115 P07: the real onMessage reports receipt then cb (bytes) to the role timing, also when the reading throws (which still throws); off, nothing (' + pn + ')', pn === 'rx,pk:7:5,rx,read,pk:7:6,threw');
     w.now = 10000; s.readyState = 3; s.onclose!({ code: 1006 });
     w.failAll();
     const head = seq.slice(0, 5).join(), tail = seq.slice(-3).join(), mid = seq.slice(5, -3).join();

@@ -344,6 +344,16 @@ frame step. `problems`: `prepSceneCaught` (a scene that threw in a frame still c
 `prepNoContext`, `invalidInputStamp`; `textureUploads` is the capture's share of
 `lmCounters.textureUploads`; `labels` says what the ambiguous rows measure. No live draw counter or
 texture memory estimate exists (no owner list of all textures).
+Receipts: `received` and `rxGap` per role are the browser's socket callbacks (not server send time,
+RTT or accepted-world jitter): the main socket in `onMessage` (ws-receive.js, whose whole synchronous
+handling is main's `cb` and bytes), a spect.js socket in its binding before the tile queue; a
+quarantined tile's (#116) count as `quarantined`, apart. Main's `apply` (the compressed opcode 16
+only; the uncompressed one is not timed) and `commitGap` (between accepted world updates:
+`net.commit` on its own line before each `onWorldCommit` in agar-world-updates.js,
+private-world-updates.js and senpa.js) count only inside a main socket message, so Replay Studio
+and Practice, which call `handleMessage` directly, do not feed them. `applyToSubmit`: an accepted
+world to the first PixiJS submission after it (not input-to-photon). For cadence, use one
+continuous capture, not netbench's alternating on/off rounds.
 `lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`), `mbHandoffGaps` (a change of the drawn copy the
 hand-over could not smooth; while the drawn places are only further apart than it eases, a verified old
 copy whose source still feeds in step with its transform stays drawn first, at most the animation time,

@@ -410,6 +410,21 @@ const L = client(_lmReadSource(srcFile));
 const feed = (bytes: number[]) => L.handleMessage(view(bytes));
 const run = (kind: string, pkts: number[][]) => { reset(L, kind); const out: string[] = []; for (const p of pkts) { feed(p); out.push(state(L)); } return out; };
 
+/* 115 P07: an accepted world update (agar.io, legacy) reports the role timing's net.commit right before
+ * the merge timing's onWorldCommit; a refused one reports neither */
+{
+    const seq: string[] = [];
+    L.g.clientProfiler = { netOn: true, net: { commit: (c: unknown) => { seq.push(c === L ? 'net' : 'net?'); } } };
+    L.g.MergeTimerController = { onWorldCommit: () => { seq.push('mt'); } };
+    const out: string[] = [];
+    reset(L, 'agario'); feed(AG[0]); out.push(seq.splice(0).join('.'));
+    const remCut = world([], [], [11, 12], false); remCut[remCut.length - 10] = 9;
+    feed(remCut); out.push(seq.splice(0).join('.'));
+    reset(L, 'private'); feed(LEG[0]); out.push(seq.splice(0).join('.'));
+    delete L.g.clientProfiler; delete L.g.MergeTimerController;
+    check('115 P07: an accepted world update reports net.commit before onWorldCommit (agar.io, legacy); a refused one nothing (' + out.join('|') + ')', out.join('|') === 'net.mt||net.mt');
+}
+
 /* ---- 1. golden packets: the same world as the parser before these checks ---- */
 const JIM = jimPackets();
 /* expandingland: the kept identities also hold the server's unscaled colour (srv) since then;
@@ -1050,7 +1065,7 @@ interface FmCtx {
         const ctx = fmEnv(), a = mk(ctx, {}), b = mk(ctx, { tile: 4 }), c = mk(ctx, { tile: 5 });
         let clock = 5000, shedCost = 0, posted = 0;
         class FakeDate extends Date { static override now(): number { return clock; } }
-        const waits: number[] = [], sl: number[][] = [], snap: number[][] = [];
+        const waits: number[] = [], sl: number[][] = [], snap: number[][] = [], ats: Array<number | undefined> = [], rxs: string[] = [];
         const Sp = vm.runInContext('Spect', ctx) as {
             _lmTQ: { q: unknown[]; head: number; shed: number; renewed: number; dropped: number; shedAt: number; lagMax: number; port: { postMessage(): void } | null };
             _lmTQRun(): void; _lmTQShed(now: number, force: boolean): boolean;
@@ -1060,7 +1075,7 @@ interface FmCtx {
         Q.port = { postMessage() { posted++; } };
         Object.assign(ctx, {
             performance: { now: () => clock }, Date: FakeDate,
-            clientProfiler: { netOn: true, net: { tileQWait: (w: number) => waits.push(w), tileQSlice: (d: number, ms: number, late: number) => { sl.push([d, ms, late]); snap.push([Q.head, Q.q.length, posted]); } } }
+            clientProfiler: { netOn: true, net: { receive: (t: FmTile, q: boolean) => { rxs.push(t.tile + (q ? 'q' : '')); }, tileQWait: (w: number, at?: number) => { waits.push(w); ats.push(at); }, tileQSlice: (d: number, ms: number, late: number) => { sl.push([d, ms, late]); snap.push([Q.head, Q.q.length, posted]); } } }
         });
         const send = (t: FmTile, ...tags: string[]) => { for (const tag of tags) t.socket!.onmessage!({ data: tag }); };
         const pump = (n = 1e4) => { for (let k = 0; k < n && Q.head < Q.q.length; k++) Sp._lmTQRun(); };
@@ -1072,6 +1087,8 @@ interface FmCtx {
         clock += 1100; shedCost = 7; posted = 0;
         const sockB = b.socket!, shed = Q.shed, renewed = Q.renewed;
         pump(1);
+        check('115 P07: the socket binding reports each receipt before the queue (' + rxs.join() + '); a queued wait carries its queue time (' + ats[0] + ')',
+            rxs.join() === '4,4,4,3,3' && ats[0] === 5000);
         check('P06 NET-TQRUN A: after a 7 ms age shed (tile 4 renewed, 3 shed) the first message waited 1107 ms (wait, lagMax, receive time), one handled, the slice 10 ms, reported after its repost',
             sockB.closed === 1 && Q.renewed - renewed === 1 && Q.shed - shed === 3 && waits[0] === 1107 && Q.lagMax === 1107 && ages.join() === '1107' &&
             handled.join() === 'k0' && sl.length === 1 && sl[0].join() === '5,10,0' && snap[0].join() === '5,10,1');
@@ -1116,6 +1133,14 @@ interface FmCtx {
         check('P06 NET-TQRUN E: 822 of 823 handled, the queue compacted (head 0, 1 left) and reposted before the slice reports [823, 3 ms]',
             handled.length === 822 && handled[821] === 'slow' && sl.length === 1 && sl[0].join() === '823,3,0' && snap[0].join() === '0,5,1');
         pump();
+        /* 115 P07: a quarantined tile's receipt (#116) is counted apart; a stale socket generation's not at all */
+        rxs.length = 0;
+        send(c, 'r0');
+        c._lmTQShut = c.socket; send(c, 'r1'); c._lmTQShut = null;
+        c.connectionGeneration++; send(c, 'r2'); c.connectionGeneration--;
+        check('115 P07: receipts: one of a tile, a quarantined one apart, none of a stale generation (' + rxs.join() + ')', rxs.join() === '5,5q');
+        /* r0 (no world bytes) goes out of the queue as a stale generation's, unhandled */
+        c.connectionGeneration++; pump(); c.connectionGeneration--;
     }
 }
 

@@ -124,6 +124,8 @@
             this._lmWuRemovals(view, offset, _lmIdMem);
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
+            if (window.clientProfiler && window.clientProfiler.netOn)
+                window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
             if (window.MergeTimerController)
                 window.MergeTimerController.onWorldCommit(this, this.playerCells, _lmMtPop); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
             this._lmOwnDeathCheck();

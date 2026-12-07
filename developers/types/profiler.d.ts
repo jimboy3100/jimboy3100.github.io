@@ -153,18 +153,21 @@ interface LmNetSource {
     protocolKey?: number | null | undefined;
 }
 /* one source's baselines in a capture (profiler-net.js st): the generation, role and protocol they
- * belong to, the last apply's start (at) and the last cursor timer run (tick); 0: none yet */
-interface LmNetSrcState { gen: unknown; r: number; pe: unknown; at: number; tick: number; }
+ * belong to, the last apply's start (at), cursor timer run (tick), receipt (rx) and accepted world
+ * (cm); 0: none yet */
+interface LmNetSrcState { gen: unknown; r: number; pe: unknown; at: number; tick: number; rx: number; cm: number; }
 /* one metric: samples, mean, bucket-top percentiles and max (ms, 3 decimals) */
 interface LmNetRow { n: number; mean: number; p50: number; p95: number; p99: number; max: number; }
 interface LmNetRoleReport {
     bytes: number; errors: number;
     cb: LmNetRow | null; apply: LmNetRow | null; gap: LmNetRow | null;
     shift: LmNetRow | null; lz4: LmNetRow | null; check: LmNetRow | null;
+    /* socket callbacks: their interval, how many, and those of a quarantined tile (#116, not counted in the others) */
+    rxGap: LmNetRow | null; received: number; quarantined: number;
 }
 type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 'renderCpu' | 'frameGap'
     | 'tileQWait' | 'tileQDepth' | 'tileQSlice' | 'tileQSlices'
-    | 'overlay' | 'pixiSubmit' | 'afterFrame' | 'rafGap' | 'rafCallbackLag' | 'rafCpu' | 'submitGap';
+    | 'overlay' | 'pixiSubmit' | 'afterFrame' | 'rafGap' | 'rafCallbackLag' | 'rafCpu' | 'submitGap' | 'commitGap' | 'applyToSubmit';
 /* the world frame step's phases and the whole step (clientProfiler.recordPhase / recordStep) */
 type LmNetPhaseName = LmFramePhase | 'step';
 /* tileQOverdue: the Full Map tile queue's messages handled past a slice's budget in this capture;
@@ -191,6 +194,10 @@ interface LmClientNet {
     stop(auto?: boolean): void;
     packet(c: LmNetSource, t0: number, v?: { readonly byteLength: number } | null): void;
     error(c: LmNetSource): void;
+    /* a socket message of c arrived (quarantined: a #116 quarantined tile's); returns its time */
+    receive(c: LmNetSource, quarantined?: boolean): number;
+    /* an accepted world update of c (main) */
+    commit(c: LmNetSource): void;
     /* stage s: 0 shift, 1 lz4, 2 check */
     stage(c: LmNetSource, s: number, t0: number): void;
     apply(c: LmNetSource, t0: number): void;

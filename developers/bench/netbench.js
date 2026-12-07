@@ -831,6 +831,37 @@ function profilerNetFailures(root) {
     const s0 = net.rafIn(ts + 7, 30);
     net.rafOut(s0, true);
     want('a skipped callback (hold or FPS limit) counts in rafSkipped, no rafCpu sample', R().rafSkipped === 1 && !row('rafCpu'));
+    /* the main gate (the Replay leak): main's apply and commit only inside its socket message; receipts, accepted worlds */
+    net.reset();
+    const main = W.legendmod, T = clock.t, rr = (r, k) => (R().roles[r] || {})[k];
+    clock.t += 5;
+    net.apply(main, clock.t - 1);
+    net.commit(main);
+    const leak = !R().roles.main && !row('commitGap');
+    const rx1 = net.receive(main);
+    clock.t += 1;
+    net.apply(main, rx1);
+    net.commit(main);
+    clock.t += 1;
+    net.packet(main, rx1, { byteLength: 12 });
+    net.apply(main, clock.t);
+    net.commit(main);
+    clock.t += 39;
+    const rx2 = net.receive(main);
+    clock.t += 1;
+    net.commit(main);
+    net.packet(main, rx2, null);
+    const m = R().roles.main, cg = row('commitGap');
+    want('main gate: an apply or commit outside a main socket message (a Replay / Practice feed) is not counted; inside: apply, cb, bytes, received, rxGap 41, commitGap 41', leak && !!m && rr('main', 'apply').n === 1 && rr('main', 'cb').n === 2 && m.bytes === 12 && m.received === 2 && rr('main', 'rxGap').max === 41 && !!cg && cg.n === 1 && cg.max === 41, [m, cg]);
+    net.rafSubmit(20000, T + 50);
+    net.rafSubmit(20007, T + 60);
+    net.rafSubmit(20014, -1);
+    const a2s = row('applyToSubmit');
+    want('applyToSubmit: the accepted world (+47) to the first submission after it (+50) only', !!a2s && a2s.n === 1 && a2s.max === 3, a2s);
+    const tile = { tile: 4, connectionGeneration: 1 };
+    net.receive(tile);
+    net.receive(tile, true);
+    want('the receipt of a quarantined tile is counted apart', R().roles.tile.received === 1 && R().roles.tile.quarantined === 1, R().roles.tile);
     want('labels: one object, rafGap and pixiSubmit named', R().labels === R().labels && /not display refresh/.test(String(R().labels.rafGap)) && /not GPU completion/.test(String(R().labels.pixiSubmit)));
     return f;
 }
@@ -1453,7 +1484,7 @@ function selfCheck(o, list) {
     if (pnetBad === null)
         console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
     else
-        ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines', !pnetBad.length);
+        ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds', !pnetBad.length);
     for (const e of pnetBad || [])
         console.log('     ' + e);
     const wireBad = wireIdentityFailures();

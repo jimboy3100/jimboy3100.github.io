@@ -193,10 +193,13 @@
                 if (this.socket === socket && this.connectionGeneration === generation) this.onopen();
             };
             /* a passive Full Map tile's message waits in the tile queue (_lmTQPut), so that a round of
-             * 15 tiles does not hold the input, the controlled player's packets and the frame */
+             * 15 tiles does not hold the input, the controlled player's packets and the frame; its
+             * receipt goes to the role timing first (profiler-net.js; off: this one check), a
+             * quarantined tile's (#116) counted apart */
             socket.onmessage = /** @param {MessageEvent} message */ (message: MessageEvent) => {
-                if (this.socket === socket && this.connectionGeneration === generation &&
-                    !(this.tile != null && this.player !== true && this._lmTQPut(message))) this.onmessage(message);
+                if (this.socket !== socket || this.connectionGeneration !== generation) return;
+                if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.receive(this, this._lmTileQuarantined());
+                if (!(this.tile != null && this.player !== true && this._lmTQPut(message))) this.onmessage(message);
             };
             socket.onerror = () => {
                 if (this.socket === socket && this.connectionGeneration === generation) this.onerror(socket, generation);

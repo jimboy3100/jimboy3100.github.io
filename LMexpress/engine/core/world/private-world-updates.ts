@@ -198,6 +198,7 @@
             /* bytes after the remove list (padding, extensions) are left as they are.
              * A world update for the freeze detector (drawRender.render): only a whole one */
             this._lmLastWorldUpdate = Date.now();
+            if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
             if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
 
             // Death check (eat / remove records may have ended the life)
@@ -459,6 +460,7 @@
             }
             /* a world update for the freeze detector (drawRender.render): only a whole one */
             this._lmLastWorldUpdate = Date.now();
+            if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
             if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
 
             // Death check (eat / remove records may have ended the life)

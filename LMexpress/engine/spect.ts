@@ -282,7 +282,7 @@ class Spect {
                 /* #116 A2: not a message of a socket quarantined since it was queued (a lost world
                  * delta, _lmQuarantineTileDelta, or the shed rule): its close is on the way */
                 if (sp.socket === sock && sp.connectionGeneration === gen && !(sp.socket && sp._lmTQShut === sp.socket)) {
-                    if (P) P.tileQWait(w);
+                    if (P) P.tileQWait(w, at);
                     /* its receive time on the Date.now() clock of the stamps (GQ-R02) */
                     sp._lmMsgRx = Date.now() - w;
                     sp.onmessage(m);

@@ -10,21 +10,30 @@
     window._lmMergeDescriptors(LM, {
         /** @param {LmSocketMessage | DataView} message the socket's message (its family's adapter reads it) */
         onMessage(message) {
-            /* when the page handled the last message (the play gate, lmPlayBlockReason) */
-            var _lmNd = this._lmND;
-            if (_lmNd)
-                _lmNd.msgAt = performance.now();
-            /* the first server data ends the connection watchdog (_lmConnWatch) */
-            if (this._lmConnWatchTimer) {
-                clearTimeout(this._lmConnWatchTimer);
-                this._lmConnWatchTimer = null;
+            /* the main connection's receive and cb in the role timing (core/world/profiler-net.js; off:
+             * this one check); the finally reports it also when the family's reading throws */
+            var _lmNp = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmRxT = _lmNp ? _lmNp.receive(this) : -1;
+            try {
+                /* when the page handled the last message (the play gate, lmPlayBlockReason) */
+                var _lmNd = this._lmND;
+                if (_lmNd)
+                    _lmNd.msgAt = performance.now();
+                /* the first server data ends the connection watchdog (_lmConnWatch) */
+                if (this._lmConnWatchTimer) {
+                    clearTimeout(this._lmConnWatchTimer);
+                    this._lmConnWatchTimer = null;
+                }
+                if (this._lmConnState === 'handshaking')
+                    this._lmConnRx();
+                //console.log(message.data)
+                /* the family's reading of the message: Sigmally and Senpa (their own parsers), Garix and the agar.io
+                 * family (the stream: cipher, handleMessage); their adapters (#80 A6, ../protocols/) */
+                window.lmProtocolAdapterFor(this).onMessage(this, /** @type {LmSocketMessage} */ (message));
             }
-            if (this._lmConnState === 'handshaking')
-                this._lmConnRx();
-            //console.log(message.data)
-            /* the family's reading of the message: Sigmally and Senpa (their own parsers), Garix and the agar.io
-             * family (the stream: cipher, handleMessage); their adapters (#80 A6, ../protocols/) */
-            window.lmProtocolAdapterFor(this).onMessage(this, /** @type {LmSocketMessage} */ (message));
+            finally {
+                if (_lmNp)
+                    _lmNp.packet(this, _lmRxT, message instanceof DataView ? message : message && message.data);
+            }
         },
         /* The one walk over a Senpa world update (onMessage opcode 20, raw: the whole packet with
          * its opcode; Delta ProtocolSenpa). Its own layout, not _lmWorldWalk's (counted records, a

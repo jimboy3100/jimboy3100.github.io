@@ -324,6 +324,27 @@ const run = (kind, pkts) => { reset(L, kind); const out = []; for (const p of pk
     feed(p);
     out.push(state(L));
 } return out; };
+/* 115 P07: an accepted world update (agar.io, legacy) reports the role timing's net.commit right before
+ * the merge timing's onWorldCommit; a refused one reports neither */
+{
+    const seq = [];
+    L.g.clientProfiler = { netOn: true, net: { commit: (c) => { seq.push(c === L ? 'net' : 'net?'); } } };
+    L.g.MergeTimerController = { onWorldCommit: () => { seq.push('mt'); } };
+    const out = [];
+    reset(L, 'agario');
+    feed(AG[0]);
+    out.push(seq.splice(0).join('.'));
+    const remCut = world([], [], [11, 12], false);
+    remCut[remCut.length - 10] = 9;
+    feed(remCut);
+    out.push(seq.splice(0).join('.'));
+    reset(L, 'private');
+    feed(LEG[0]);
+    out.push(seq.splice(0).join('.'));
+    delete L.g.clientProfiler;
+    delete L.g.MergeTimerController;
+    check('115 P07: an accepted world update reports net.commit before onWorldCommit (agar.io, legacy); a refused one nothing (' + out.join('|') + ')', out.join('|') === 'net.mt||net.mt');
+}
 /* ---- 1. golden packets: the same world as the parser before these checks ---- */
 const JIM = jimPackets();
 /* expandingland: the kept identities also hold the server's unscaled colour (srv) since then;
@@ -1036,14 +1057,14 @@ function timeIt(LL) {
         class FakeDate extends Date {
             static now() { return clock; }
         }
-        const waits = [], sl = [], snap = [];
+        const waits = [], sl = [], snap = [], ats = [], rxs = [];
         const Sp = vm.runInContext('Spect', ctx);
         const Q = Sp._lmTQ, shed0 = Sp._lmTQShed;
         Sp._lmTQShed = (now, force) => { clock += shedCost; return shed0.call(Sp, now, force); };
         Q.port = { postMessage() { posted++; } };
         Object.assign(ctx, {
             performance: { now: () => clock }, Date: FakeDate,
-            clientProfiler: { netOn: true, net: { tileQWait: (w) => waits.push(w), tileQSlice: (d, ms, late) => { sl.push([d, ms, late]); snap.push([Q.head, Q.q.length, posted]); } } }
+            clientProfiler: { netOn: true, net: { receive: (t, q) => { rxs.push(t.tile + (q ? 'q' : '')); }, tileQWait: (w, at) => { waits.push(w); ats.push(at); }, tileQSlice: (d, ms, late) => { sl.push([d, ms, late]); snap.push([Q.head, Q.q.length, posted]); } } }
         });
         const send = (t, ...tags) => { for (const tag of tags)
             t.socket.onmessage({ data: tag }); };
@@ -1060,6 +1081,7 @@ function timeIt(LL) {
         posted = 0;
         const sockB = b.socket, shed = Q.shed, renewed = Q.renewed;
         pump(1);
+        check('115 P07: the socket binding reports each receipt before the queue (' + rxs.join() + '); a queued wait carries its queue time (' + ats[0] + ')', rxs.join() === '4,4,4,3,3' && ats[0] === 5000);
         check('P06 NET-TQRUN A: after a 7 ms age shed (tile 4 renewed, 3 shed) the first message waited 1107 ms (wait, lagMax, receive time), one handled, the slice 10 ms, reported after its repost', sockB.closed === 1 && Q.renewed - renewed === 1 && Q.shed - shed === 3 && waits[0] === 1107 && Q.lagMax === 1107 && ages.join() === '1107' &&
             handled.join() === 'k0' && sl.length === 1 && sl[0].join() === '5,10,0' && snap[0].join() === '5,10,1');
         pump();
@@ -1110,6 +1132,20 @@ function timeIt(LL) {
         pump(1);
         check('P06 NET-TQRUN E: 822 of 823 handled, the queue compacted (head 0, 1 left) and reposted before the slice reports [823, 3 ms]', handled.length === 822 && handled[821] === 'slow' && sl.length === 1 && sl[0].join() === '823,3,0' && snap[0].join() === '0,5,1');
         pump();
+        /* 115 P07: a quarantined tile's receipt (#116) is counted apart; a stale socket generation's not at all */
+        rxs.length = 0;
+        send(c, 'r0');
+        c._lmTQShut = c.socket;
+        send(c, 'r1');
+        c._lmTQShut = null;
+        c.connectionGeneration++;
+        send(c, 'r2');
+        c.connectionGeneration--;
+        check('115 P07: receipts: one of a tile, a quarantined one apart, none of a stale generation (' + rxs.join() + ')', rxs.join() === '5,5q');
+        /* r0 (no world bytes) goes out of the queue as a stale generation's, unhandled */
+        c.connectionGeneration++;
+        pump();
+        c.connectionGeneration--;
     }
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');

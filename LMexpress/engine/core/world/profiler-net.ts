@@ -37,17 +37,28 @@
  * rafDiscontinuity, not a sample. setExpectedRafHz only feeds rafAligned / rafUnaligned (nothing
  * else reads it). problems: prepSceneCaught (a scene that threw inside a frame still prepared,
  * render-frame.js), prepNoContext (a frame without its 2D context), invalidInputStamp.
- * textureUploads: lmCounters' uploads in this capture. */
+ * textureUploads: lmCounters' uploads in this capture.
+ * Receipt (the socket callback's arrival, not server send time, RTT or accepted-world jitter):
+ * received and rxGap per role (the main socket: ws-receive.js onMessage, whose whole synchronous
+ * handling is main's cb; a spect.js socket: its binding, before the tile queue), a quarantined
+ * tile's (#116) counted apart. The main role's apply and accepted world (commit) count only inside a
+ * main socket message: a Replay Studio or Practice feed (handleMessage directly) is not the main
+ * socket. main.apply is the compressed opcode 16 only (the uncompressed one is not timed).
+ * commitGap: between two accepted world updates of the main socket; applyToSubmit: an accepted
+ * world to the first PixiJS submission after it (not input-to-photon). Nothing in the game reads
+ * these rows. */
 window._lmProfilerNet = (function () {
     var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
     /** @type {LmNetExtraName[]} */
     var EXTRA: LmNetExtraName[] = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap', 'tileQWait', 'tileQDepth', 'tileQSlice', 'tileQSlices',
-        'overlay', 'pixiSubmit', 'afterFrame', 'rafGap', 'rafCallbackLag', 'rafCpu', 'submitGap'];
+        'overlay', 'pixiSubmit', 'afterFrame', 'rafGap', 'rafCallbackLag', 'rafCpu', 'submitGap', 'commitGap', 'applyToSubmit'];
     var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
     /* the world frame step's phases (frame-step.js) and the whole step, after the stages */
     var PH: LmNetPhaseName[] = ['move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'step'], Z = Y + ROLES.length * STAGES.length;
     var PHI: Record<LmNetPhaseName, number> = { move: 0, camera: 1, cursor: 2, sort: 3, hide: 4, dl: 5, compare: 6, chat: 7, step: 8 };
-    var NB = 64, NM = Z + PH.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
+    /* rxGap per role, after the phases */
+    var RX = Z + PH.length;
+    var NB = 64, NM = RX + ROLES.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
     var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
     var since = 0, inAt = 0, lastFrame = 0, probe = 0, probeAt = 0, manual = false;
     /* the tile queue's slices since the last frame and its overdue messages (GQ-R05) */
@@ -58,16 +69,24 @@ window._lmProfilerNet = (function () {
     /* the RAF rows: the last callback's and the last submitted frame's timestamps, the limiter
      * interval of the last callback, the expected refresh (0: none) and the scalar counts */
     var lastTs = 0, lastSubTs = 0, lastIv = 0, expHz = 0, rafDisc = 0, rafSkip = 0, rafAl = 0, rafUn = 0;
+    /* receipts and quarantined receipts per role; the main connection while one of its socket
+     * messages is handled (receive .. packet); the last accepted main world and the last one a
+     * submission was measured from */
+    var recv = new Uint32Array(ROLES.length), qdrop = new Uint32Array(ROLES.length), cur: LmNetSource | null = null, lastCommit = 0, lastSubMark = 0;
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n: LmNetExtraName): number { return X + EXTRA.indexOf(n); }
-    var SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap');
+    var SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap'), CGAP = xi('commitGap'), A2S = xi('applyToSubmit');
     /* what each ambiguous row measures (report().labels, one object) */
     var LABELS: Readonly<Record<string, string>> = {
         frameGap: 'submission-end interval (not display refresh)',
         rafGap: 'RAF callback interval (not display refresh)',
         submitGap: 'submission interval (not physical presentation)',
         rafCpu: 'callback CPU (D-02 callback)',
-        pixiSubmit: 'main-thread _lmPixiPresent, not GPU completion'
+        pixiSubmit: 'main-thread _lmPixiPresent, not GPU completion',
+        rxGap: 'browser callback arrival (not server send time, RTT or accepted-world jitter)',
+        'main.apply': 'compressed opcode-16 apply only',
+        commitGap: 'accepted world updates of the main socket',
+        applyToSubmit: 'accepted world to first Pixi submission (not input-to-photon)'
     };
     /** @param {number} m the metric @param {number} ms */
     function put(m: number, ms: number) {
@@ -87,8 +106,8 @@ window._lmProfilerNet = (function () {
      * protocol key or none) starts them again in place */
     function st(c: LmNetSource, r: number): LmNetSrcState {
         var gen = r === 0 ? c._connectSeq : c.connectionGeneration, pe = r === 0 ? c.serverType : c.protocolKey == null ? 0 : 1, v = src.get(c);
-        if (!v) src.set(c, v = { gen: gen, r: r, pe: pe, at: 0, tick: 0 });
-        else if (v.gen !== gen || v.r !== r || v.pe !== pe) { v.gen = gen; v.r = r; v.pe = pe; v.at = 0; v.tick = 0; }
+        if (!v) src.set(c, v = { gen: gen, r: r, pe: pe, at: 0, tick: 0, rx: 0, cm: 0 });
+        else if (v.gen !== gen || v.r !== r || v.pe !== pe) { v.gen = gen; v.r = r; v.pe = pe; v.at = 0; v.tick = 0; v.rx = 0; v.cm = 0; }
         return v;
     }
     /** @param {number} m @param {number} q the fraction (0.5: p50) */
@@ -140,17 +159,39 @@ window._lmProfilerNet = (function () {
         },
         /* a socket message of connection c done (t0: its start; v: its view, for the bytes) */
         packet: function (c, t0, v) {
+            if (c === cur) cur = null;
             if (t0 < since) return;
             var r = role(c);
             put(r * 3, performance.now() - t0); bytes[r] += v && v.byteLength > 0 ? v.byteLength : 0;
         },
         error: function (c) { errs[role(c)]++; },
+        /* a socket message of c arrived (quarantined: a #116 quarantined tile's, counted apart);
+         * returns its time, the start of main's cb */
+        receive: function (c, quarantined) {
+            var now = performance.now(), r = role(c);
+            if (quarantined) { qdrop[r]++; return now; }
+            var v = st(c, r);
+            if (v.rx > 0) put(RX + r, now - v.rx);
+            v.rx = now; recv[r]++;
+            if (r === 0) cur = c;
+            return now;
+        },
+        /* an accepted world update of c (main: inside its socket message; the others have apply) */
+        commit: function (c) {
+            if (role(c) !== 0 || cur !== c) return;
+            var now = performance.now(), v = st(c, 0);
+            if (v.cm > 0) put(CGAP, now - v.cm);
+            v.cm = now; lastCommit = now;
+        },
         /* stage s (STAGES) of connection c's message done (t0: its start) */
         stage: function (c, s, t0) { if (t0 >= since) put(Y + role(c) * 3 + s, performance.now() - t0); },
         /* a whole world update of connection c applied (t0: its start) */
         apply: function (c, t0) {
             if (t0 < since) return;
-            var r = role(c), v = st(c, r);
+            var r = role(c);
+            /* the main role's only inside a main socket message (not a Replay / Practice feed) */
+            if (r === 0 && cur !== c) return;
+            var v = st(c, r);
             put(r * 3 + 1, performance.now() - t0);
             if (v.at > 0) put(r * 3 + 2, t0 - v.at);
             v.at = t0;
@@ -210,7 +251,9 @@ window._lmProfilerNet = (function () {
         },
         /* a frame submitted by PixiJS or shown by Canvas (D-14) at RAF time ts; tB: the end of its
          * PixiJS present (-1: none; no clock is read here) */
-        rafSubmit: function (ts, _tB) {
+        rafSubmit: function (ts, tB) {
+            /* the first PixiJS submission after an accepted world */
+            if (tB >= 0 && lastCommit > lastSubMark) { put(A2S, tB - lastCommit); lastSubMark = tB; }
             if (!(ts > 0)) return;
             if (lastSubTs > 0 && rafNext(ts - lastSubTs)) put(SGAP, ts - lastSubTs);
             lastSubTs = ts;
@@ -244,7 +287,7 @@ window._lmProfilerNet = (function () {
                 cursorLate: row(X), inputToSend: row(X + 1), inputDelay: row(X + 2), loopLag: row(X + 3), renderCpu: row(X + 4), frameGap: row(X + 5),
                 tileQWait: row(X + 6), tileQDepth: row(X + 7), tileQSlice: row(X + 8), tileQSlices: row(X + 9),
                 overlay: row(SPAN), pixiSubmit: row(SPAN + 1), afterFrame: row(SPAN + 2),
-                rafGap: row(RGAP), rafCallbackLag: row(RLAG), rafCpu: row(RCPU), submitGap: row(SGAP),
+                rafGap: row(RGAP), rafCallbackLag: row(RLAG), rafCpu: row(RCPU), submitGap: row(SGAP), commitGap: row(CGAP), applyToSubmit: row(A2S),
                 phases: { move: row(Z), camera: row(Z + 1), cursor: row(Z + 2), sort: row(Z + 3), hide: row(Z + 4), dl: row(Z + 5), compare: row(Z + 6), chat: row(Z + 7) },
                 step: row(Z + 8),
                 problems: { prepSceneCaught: probs[0], prepNoContext: probs[1], invalidInputStamp: probs[2] },
@@ -253,8 +296,8 @@ window._lmProfilerNet = (function () {
                 labels: LABELS
             };
             for (var r = 0; r < ROLES.length; r++) {
-                if (agg[r * 9] || agg[r * 9 + 3] || errs[r]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
-                    shift: row(Y + r * 3), lz4: row(Y + r * 3 + 1), check: row(Y + r * 3 + 2) };
+                if (agg[r * 9] || agg[r * 9 + 3] || errs[r] || recv[r] || qdrop[r]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
+                    shift: row(Y + r * 3), lz4: row(Y + r * 3 + 1), check: row(Y + r * 3 + 2), rxGap: row(RX + r), received: recv[r], quarantined: qdrop[r] };
             }
             return o;
         },
@@ -263,6 +306,7 @@ window._lmProfilerNet = (function () {
             since = performance.now(); inAt = 0; lastFrame = 0; tqSlices = 0; tqLate = 0;
             epoch++; src = new WeakMap(); texAt = texNow();
             lastTs = 0; lastSubTs = 0; lastIv = 0; expHz = 0; rafDisc = 0; rafSkip = 0; rafAl = 0; rafUn = 0;
+            recv.fill(0); qdrop.fill(0); cur = null; lastCommit = 0; lastSubMark = 0;
         }
     };
     return api;
