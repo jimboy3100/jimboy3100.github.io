@@ -71,11 +71,20 @@
          * read again (the next records of their cells update them). Expanding Land asks for its resync
          * (opcode 206: ClearAll and every cell added again, as the tab return does); the other servers
          * have none and keep their socket (reconnecting would end the player's life). */
-        /** @param {LmWuBuffer} view @param {number} offset @param {number} rem the remove list's offset */
-        _lmWuFault(view: LmWuBuffer, offset: number, rem: number) {
-            var mem = this._lmCellIdentity || null, left = 0, n, i;
-            if (!this._lmWuStep) for (n = view.readUInt16LE(offset), i = 0; i < n; i++) left += this._lmWuFaultDrop(/** @type {CellId} */ ((view.readUInt32LE(offset + 2 + 8 * i + 4)) as CellId), true, mem);
-            for (n = view.readUInt16LE(rem), i = 0; i < n; i++) left += this._lmWuFaultDrop(/** @type {CellId} */ ((view.readUInt32LE(rem + 2 + 4 * i)) as CellId), false, mem);
+        /* lay: the layout walked when not agar.io / protocol 6-10 (Sigmally: an eater 0 ends its eats;
+         * its pellets are not pooled, as its own removals do not pool them) */
+        /** @param {LmWuBuffer} view @param {number} offset @param {number} rem the remove list's offset @param {LmWuLayout} [lay] */
+        _lmWuFault(view: LmWuBuffer, offset: number, rem: number, lay?: LmWuLayout) {
+            var mem = this._lmCellIdentity || null, left = 0, n, i, pool = !lay;
+            if (!this._lmWuStep) for (n = view.readUInt16LE(offset), i = 0; i < n; i++) {
+                if (lay && lay.eat0 && view.readUInt32LE(offset + 2 + 8 * i) === 0) break;
+                left += this._lmWuFaultDrop(/** @type {CellId} */ ((view.readUInt32LE(offset + 2 + 8 * i + 4)) as CellId), true, mem, pool);
+            }
+            for (n = view.readUInt16LE(rem), i = 0; i < n; i++) {
+                var gone = view.readUInt32LE(rem + 2 + 4 * i);
+                if (lay && lay.rem0 && gone === 0) break;
+                left += this._lmWuFaultDrop(/** @type {CellId} */ ((gone) as CellId), false, mem, pool);
+            }
             /* the fault ring of the Full Map diagnostics (lmFmFaultSnapshot): source 0, this socket's
              * generation, the deletions that could not be applied */
             if (typeof lmFmFault === 'function') lmFmFault('delta-apply-fault', 0, this._connectSeq || 0, 0, left);
@@ -91,14 +100,14 @@
         },
         /* one deletion of _lmWuFault: the cell listed under id (also one whose removeCell threw before
          * it left the lookup) is removed; 1 when that throws */
-        /** @param {CellId} id @param {boolean} eaten @param {Map<number, LmCellIdentity> | null} mem @returns {number} */
-        _lmWuFaultDrop(id: CellId, eaten: boolean, mem: Map<number, LmCellIdentity> | null): number {
+        /** @param {CellId} id @param {boolean} eaten @param {Map<number, LmCellIdentity> | null} mem @param {boolean} pool @returns {number} */
+        _lmWuFaultDrop(id: CellId, eaten: boolean, mem: Map<number, LmCellIdentity> | null, pool: boolean): number {
             if (mem) mem.delete(id);
             var cell = this.indexedCells[id];
             if (!cell) return 0;
             try {
                 cell.removeCell(eaten);
-                if (cell.isFood && cell.spectator === false) lmPelletPut(lmMainFoodPool, cell);
+                if (pool && cell.isFood && cell.spectator === false) lmPelletPut(lmMainFoodPool, cell);
                 return 0;
             } catch (e) {
                 return 1;

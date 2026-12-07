@@ -71,6 +71,13 @@ function parts(src) {
     p.wi = block('        _lmWuIncomplete(server) {');
     /* the Sigmally board (decoded opcode 49), world-cell-updates.js */
     p.sg = block('        _handleSigmallyLeaderboard(data) {');
+    /* the Sigmally cell update and its apply (#119 F1; versions before it: none) */
+    try {
+        p.sgu = code.members('_handleSigmallyCellUpdate', '_handleSigmallyLeaderboard');
+    }
+    catch (e) {
+        p.sgu = null;
+    }
     /* the EL decay stats decoder of opcode 203 (packet-dispatcher.js; versions before it: inline) */
     p.el = block('        _lmReadElDecay(data, s, di) {');
     /* the world update reader _lmWorldWalk wraps (protocols/world-reader.js, #80 C3; versions before it: none) */
@@ -127,7 +134,7 @@ function client(src) {
         vm.runInContext(p.rd, gObj);
     if (p.or)
         vm.runInContext(p.or + ';', gObj);
-    vm.runInContext('with (__env) { __h = ({' + [p.dm, p.hm, p.sub, p.uc, p.fl].concat(p.sp ? [p.sp] : [], p.wi ? [p.wi] : [], p.sg ? [p.sg] : [], p.el ? [p.el] : []).join(',\n') + '}); }', gObj);
+    vm.runInContext('with (__env) { __h = ({' + [p.dm, p.hm, p.sub, p.uc, p.fl].concat(p.sp ? [p.sp] : [], p.wi ? [p.wi] : [], p.sg ? [p.sg] : [], p.sgu ? [p.sgu] : [], p.el ? [p.el] : []).join(',\n') + '}); }', gObj);
     const L = gObj.__h;
     L.pps = 0;
     Object.assign(L, {
@@ -1529,6 +1536,55 @@ function timeIt(LL) {
     check('#119: a fault while a valid world update is applied is not committed and still throws, and the packet\'s eat victims and removals are applied (also past a removal that throws); Expanding Land asks for its resync, once within 5 s (' + out.join(' | ') + ')', out.every((s) => /:1111111111 /.test(s)));
     delete L.g.lmFmFault;
     check('#119: each fault is one delta-apply-fault entry of the fault ring (source 0, the deletions that could not be applied: ' + faults.join() + ')', faults.join() === Array(3).fill('delta-apply-fault:0:0,delta-apply-fault:0:2,delta-apply-fault:0:0').join());
+}
+/* #119 F1: the same on Sigmally (its own layout: i16 position, 3 bytes and a string after the flags;
+ * an eater 0 ends its eats): a fault while a walked update is applied still applies its eats and
+ * removals, commits nothing and throws */
+{
+    const sig = (eats, recs, removes) => {
+        const w = writer();
+        w.u8(16).u16(eats.length);
+        eats.forEach((e) => { w.u32(e[0]); if (e[0])
+            w.u32(e[1]); }); /* an eater 0 is 4 bytes */
+        recs.forEach((r) => { w.u32(r.id).u16(r.id * 3).u16(r.id * 5).u16(r.size || 60).u8(2 | (r.name != null ? 8 : 0)).u8(0).u8(0).u8(0).str('').u8(r.id).u8(2).u8(3); if (r.name != null)
+            w.str(r.name); });
+        w.u32(0).u16(removes.length);
+        removes.forEach(w.u32);
+        return w.b;
+    };
+    let res = 'no Sigmally cell update in the source';
+    if (L._handleSigmallyCellUpdate) {
+        reset(L, 'sigmally');
+        const upd = (b) => L._handleSigmallyCellUpdate(view(b));
+        upd(sig([], [{ id: 51, name: 'Big' }, { id: 52, name: 'Eaten' }, { id: 53, name: 'Gone' }], []));
+        const stamp = L._lmLastWorldUpdate = 7, skins = L.vanillaskins;
+        L.vanillaskins = (name) => { if (name === 'Boom')
+            throw new Error('injected record fault'); };
+        let threw = '';
+        try {
+            upd(sig([[51, 52]], [{ id: 54, name: 'Boom' }, { id: 51, size: 70 }], [53]));
+        }
+        catch (e) {
+            threw = e.message;
+        }
+        const a = [threw === 'injected record fault', !L.indexedCells[52] && !L.indexedCells[53] && !!L.indexedCells[51], L._lmLastWorldUpdate === stamp];
+        /* a fault in the eats: the later eat (before the eater 0 end) and the removals still go */
+        upd(sig([], [{ id: 55, name: 'Stuck' }, { id: 56, name: 'Next' }, { id: 57, name: 'Gone' }], []));
+        L.indexedCells[55].removeCell = () => { throw new Error('injected removal fault'); };
+        L.vanillaskins = skins;
+        threw = '';
+        try {
+            upd(sig([[51, 55], [51, 56], [0]], [], [57]));
+        }
+        catch (e) {
+            threw = e.message;
+        }
+        a.push(threw === 'injected removal fault', !L.indexedCells[56] && !L.indexedCells[57] && !!L.indexedCells[55]);
+        upd(sig([], [{ id: 51, size: 80 }], []));
+        a.push(L._lmLastWorldUpdate !== stamp && L.indexedCells[51].targetSize === 80);
+        res = a.map((v) => v ? 1 : 0).join('');
+    }
+    check('#119 F1: Sigmally: a fault while a walked cell update is applied still applies its eats and removals (also past an eat that throws), commits nothing and throws; the next one commits (' + res + ')', res === '111111');
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

@@ -719,6 +719,7 @@ interface LmConnection {
     updateMultiboxUnitPositions(): void;
     /* LMexpress/engine/core/world/private-world-updates.ts */
     _handleSigmallyCellUpdate(data: DataView): boolean;
+    _lmSigmallyApply(data: DataView, u8: Uint8Array): boolean;
     _handleSigmallyLeaderboard(data: DataView): void;
     _lmWuBadAt?: number | undefined;
     _lmWuIncomplete(server: string): void;

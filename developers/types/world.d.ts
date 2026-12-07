@@ -85,8 +85,8 @@ interface LmConnection {
     _lmWuRemoveFx(cell: LmCell, id: CellId): void;
     _lmWuNearestEater(cell: LmCell, x: number, y: number, size: number): LmCell | null;
     /* #119: a fault while a whole update is applied (updateCells): its deletions, the resync request */
-    _lmWuFault(view: LmWuBuffer, offset: number, rem: number): void;
-    _lmWuFaultDrop(id: CellId, eaten: boolean, idMem: Map<number, LmCellIdentity> | null): number;
+    _lmWuFault(view: LmWuBuffer, offset: number, rem: number, lay?: LmWuLayout): void;
+    _lmWuFaultDrop(id: CellId, eaten: boolean, idMem: Map<number, LmCellIdentity> | null, pool: boolean): number;
     /* 1 once the eats of the update being applied are (_lmWuFault reads it) */
     _lmWuStep?: number;
     /* the last _lmWuFault console line (at most one each 5 s) */

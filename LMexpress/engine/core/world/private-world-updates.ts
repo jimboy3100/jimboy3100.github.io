@@ -247,13 +247,27 @@
          * ═══════════════════════════════════════════════════════════════ */
         /** @param {DataView} data @returns {boolean} false: incomplete, nothing applied */
         _handleSigmallyCellUpdate(data: DataView): boolean {
-            var offset = 1; // skip opcode byte
             var u8 = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-            if (this._lmWorldWalk(u8, offset, null, this._lmWuLay.sigmally) < 0) {
+            var rem = this._lmWorldWalk(u8, 1, null, this._lmWuLay.sigmally);
+            if (rem < 0) {
                 this._lmWuIncomplete('Sigmally');
                 this.countPps();
                 return false;
             }
+            /* #119: a fault while it is applied leaves it uncommitted and still throws, after its
+             * eats and removals are applied (_lmWuFault, as updateCells) */
+            this._lmWuStep = 0;
+            try {
+                return this._lmSigmallyApply(data, u8);
+            } catch (e) {
+                this._lmWuFault(new window.LmByteReader(data.buffer, data.byteOffset, data.byteLength), 1, rem, this._lmWuLay.sigmally);
+                throw e;
+            }
+        },
+        /* the apply of a Sigmally cell update _handleSigmallyCellUpdate walked whole */
+        /** @param {DataView} data @param {Uint8Array} u8 the same bytes @returns {boolean} true */
+        _lmSigmallyApply(data: DataView, u8: Uint8Array): boolean {
+            var offset = 1; // skip opcode byte
             this.megaFFAscore();
 
             var textDecoder = window._textDecoderSIMD || (window._textDecoderSIMD = new TextDecoder('utf-8'));
@@ -313,6 +327,7 @@
                     victim.removeCell(true);
                 }
             }
+            this._lmWuStep = 1; /* the eats are applied (_lmWuFault) */
 
             // 2. Cell update/add loop: u32 id (0 = terminator)
             for (; ;) {

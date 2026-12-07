@@ -159,7 +159,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   (`_lmWuLay`: `agar`, `legacy` (protocol 6-10), `garix`, `sigmally`); if any section does not fit,
   nothing changes (no eat, record, removal or own death) and the packet is counted once
   (`_lmWuIncomplete`, or `handleMessage`).
-  A fault while a whole packet is applied (a callback of a record or removal throws, #119) leaves it
+  A fault while a whole packet is applied (a callback of a record or removal throws, #119; `updateCells` and
+  `_handleSigmallyCellUpdate`, Garix not) leaves it
   uncommitted and still throws, after `_lmWuFault` applied its eats and removals (a delta sends each
   once; a lost one kept the cell for good); Expanding Land also asks for its resync (opcode 206).
   `_lmWorldWalk` is the one walk over that layout (it picks the default layout and calls the reader
