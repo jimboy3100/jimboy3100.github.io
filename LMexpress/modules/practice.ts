@@ -189,8 +189,9 @@
             return;
         }
         if (cmd.t === 'spectate') return;
-        /* the window is open: moves, splits and feeds are dropped (they would all fire on resume) */
-        if (ses.paused) return;
+        /* the window is open: moves, splits and feeds are dropped (they would all fire on resume);
+         * a finished run takes none either (only spawn above starts it again) */
+        if (ses.paused || ses.w.over) return;
         S.input(ses.w, cmd);
     }
     function loop() {

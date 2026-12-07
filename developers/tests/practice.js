@@ -938,6 +938,69 @@ S.SPLIT_MODES.forEach(mode => {
         }
         check('practice loop timing: 40 ms boundary, 4-step cap, 200 ms discard, hidden tab, idle frame while paused (' + [got.join(), quiet, fedQuiet, idle, fedIdle, err].join(' | ') + ')', !err && got.join() === '0,1,4,0,1,4,4,4' && quiet === 0 && fedQuiet === 0 && idle === 0 && fedIdle > 0);
     }
+    /* a finished run (w.over) takes no move, split or feed; spawn with the window closed starts it again */
+    {
+        const A = mkArena();
+        const worlds = [], ins = [];
+        const cw0 = A.PS.createWorld, in0 = A.PS.input;
+        A.PS.createWorld = function (c, o) { const nw = cw0.apply(this, [c, o]); worlds.push(nw); return nw; };
+        A.PS.input = function (pw, c) { ins.push(c.t); return in0.apply(this, [pw, c]); };
+        let err = '', over = '', again = '';
+        try {
+            A.P.start({}, { confirm: true });
+            const w0 = worlds[0];
+            if (w0)
+                w0.over = true;
+            A.send(17);
+            A.send(21);
+            over = ins.join();
+            ins.length = 0;
+            A.send(0);
+            A.send(17);
+            again = ins.join();
+            A.P.stop(false);
+        }
+        catch (e) {
+            err = String(e);
+        }
+        const w1 = worlds[1];
+        check('practice: a finished run drops split / feed, spawn with the window closed starts a new run that takes them (' + [over, worlds.length, again, err].join(' | ') + ')', !err && over === '' && worlds.length === 2 && !!w1 && !w1.over && again === 'split');
+    }
+    /* one result per run: the run's over is recorded once however long the loop keeps waking; a
+     * spawn after the window closes starts the next run, whose over is the second record */
+    {
+        const A = mkArena();
+        const N = 5;
+        let recs = 0, err = '';
+        const step0 = A.PS.step, rr0 = A.PS.recordRun;
+        A.PS.step = function (sw) { const r = step0.apply(this, [sw]); if (sw.tick >= N && !sw.over)
+            A.PS.finish(sw, 'time'); return r; };
+        A.PS.recordRun = function (st, key, res, g, t) { recs++; return rr0.apply(this, [st, key, res, g, t]); };
+        const seen = [];
+        try {
+            A.P.start({}, { confirm: true });
+            A.tick(160);
+            seen.push(recs);
+            A.tick(40);
+            seen.push(recs);
+            for (let i = 0; i < 5; i++)
+                A.tick(600);
+            seen.push(recs, A.P.isOpen() ? 1 : 0);
+            A.P.close();
+            A.send(0);
+            for (let i = 0; i < 6; i++)
+                A.tick(40);
+            seen.push(recs);
+            for (let i = 0; i < 5; i++)
+                A.tick(600);
+            seen.push(recs);
+            A.P.stop(false);
+        }
+        catch (e) {
+            err = String(e);
+        }
+        check('practice: one record per run (' + seen.join() + (err ? ' | ' + err : '') + ')', !err && seen.join() === '0,1,1,1,2,2');
+    }
 }
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */
 {
