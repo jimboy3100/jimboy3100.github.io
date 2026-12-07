@@ -200,7 +200,7 @@
     type DirectorTarget = { id: string, x: number, y: number };
     type DirectorTransition = { fx: number, fy: number, start: number, dur: number };
     type DirectorZoomTr = { from: number, to: number, start: number, dur: number };
-    type DirectorBookmark = { name: string, x: number, y: number, zoom: number };
+    type DirectorBookmark = { name: string, x: number, y: number, zoom: number, vnr?: 0 | 1 | 2 | 3 };
     type DirectorHideCfg = { hudButtons: boolean, bell: boolean, follow: boolean, netGraph: boolean };
     type DirectorNumKey = 'transitionMs' | 'followMs' | 'dwellSec' | 'hystPct' | 'overrideSec';
     type DirectorBoolKey = 'bcName' | 'bcMass' | 'bcRank' | 'bcTicker';
@@ -467,7 +467,8 @@
         return s.replace(/[\u0000-\u001f\u007f-\u009f\u2066-\u2069\u202a-\u202e\u2028\u2029]/g, '').slice(0, max);
     }
     /* { name, x, y, zoom } with numbers only (no strings), coordinates within COORD_MAX, zoom 0 (keep
-     * the zoom) or 0.01..40 like the game zoom; null when invalid */
+     * the zoom) or 0.01..40 like the game zoom, vnr (the Rotate Map orientation it was saved in, 0..3;
+     * absent on older ones); null when invalid */
     /** @param {unknown} b @returns {DirectorBookmark | null} */
     function validBookmark(b: unknown): DirectorBookmark | null {
         if (!isRec(b) || Array.isArray(b)) return null;
@@ -475,7 +476,25 @@
         if (!fin(x) || !fin(y) || Math.abs(x) > COORD_MAX || Math.abs(y) > COORD_MAX) return null;
         var z0 = b.zoom, z = z0 == null ? 0 : z0;
         if (!fin(z) || (z !== 0 && (z < 0.01 || z > 40))) return null;
-        return { name: cleanText(b.name, NAME_MAX).trim(), x: Math.round(x), y: Math.round(y), zoom: z ? Math.round(z * 1000) / 1000 : 0 };
+        var v = b.vnr;
+        if (v != null && !(v === 0 || v === 1 || v === 2 || v === 3)) return null;
+        /** @type {DirectorBookmark} */
+        var out: DirectorBookmark = { name: cleanText(b.name, NAME_MAX).trim(), x: Math.round(x), y: Math.round(y), zoom: z ? Math.round(z * 1000) / 1000 : 0 };
+        if (v != null) out.vnr = v;
+        return out;
+    }
+    /* where a bookmark is in the current orientation: one saved in another (vnr) is reflected on the axes the
+     * two differ in (LM.vector, the canonical table; the literal one when it is missing); an older one without
+     * vnr as saved; null when the result is not finite */
+    /** @param {DirectorBookmark} b @param {LmConnection | null} LM @returns {DirectorPoint | null} */
+    function markPoint(b: DirectorBookmark, LM: LmConnection | null): DirectorPoint | null {
+        if (b.vnr == null || !LM) return { x: b.x, y: b.y };
+        var V = LM.vector && LM.vector.length === 4 ? LM.vector : [[0, 0], [1, 0], [1, 1], [0, 1]];
+        var a = V[b.vnr], c = V[(+LM.vnr || 0) & 3], x = b.x, y = b.y;
+        if (!a || !c) return null;
+        if (!!a[0] !== !!c[0]) x = LM.translateX(x);
+        if (!!a[1] !== !!c[1]) y = LM.translateY(y);
+        return fin(x) && fin(y) ? { x: x, y: y } : null;
     }
     /** @param {unknown} raw @returns {unknown} */
     function parseJSON(raw: unknown): unknown {
@@ -663,7 +682,7 @@
     var pure = {
         ease: ease, EASINGS: EASINGS, isPlayerCell: isPlayerCell, groupKey: groupKey, groupCells: groupCells,
         updateTracks: updateTracks, scoreGroups: scoreGroups, pickFocus: pickFocus, followStep: followStep,
-        transitionPoint: transitionPoint, flipPt: flipPt, validBookmark: validBookmark, parseBookmarks: parseBookmarks,
+        transitionPoint: transitionPoint, flipPt: flipPt, validBookmark: validBookmark, markPoint: markPoint, parseBookmarks: parseBookmarks,
         validNick: validNick, nickKey: nickKey, parseWatch: parseWatch, parseConfig: parseConfig, lbSnapshot: lbSnapshot,
         diffLeaderboard: diffLeaderboard, pushHistory: pushHistory, rankSeries: rankSeries, pickSpot: pickSpot,
         LIMITS: { MAX_BOOKMARKS: MAX_BOOKMARKS, MAX_WATCH: MAX_WATCH, MAX_HISTORY: MAX_HISTORY, COORD_MAX: COORD_MAX }
@@ -1193,7 +1212,7 @@
         ensureEnabled();
         var LM = LMo(), cam = camera(LM);
         if (!cam) { toast(t('markNoView')); return -1; }
-        var i = addBookmark({ name: typeof name === 'string' ? name : '', x: cam.x, y: cam.y, zoom: LM && LM.zoomValue > 0 ? Math.min(40, Math.max(0.01, LM.zoomValue)) : 0 });
+        var i = addBookmark({ name: typeof name === 'string' ? name : '', x: cam.x, y: cam.y, zoom: LM && LM.zoomValue > 0 ? Math.min(40, Math.max(0.01, LM.zoomValue)) : 0, vnr: LM ? (+LM.vnr || 0) & 3 : undefined });
         if (i >= 0) toast(t('markSaved', i + 1));
         return i;
     }
@@ -1208,9 +1227,9 @@
     /** @param {number} i @returns {boolean} */
     function recallBookmark(i: number): boolean {
         ensureEnabled();
-        var b = marks[i];
-        if (!b) { toast(t('markNone', i + 1)); return false; }
-        setManual({ type: 'point', x: b.x, y: b.y, zoom: b.zoom, name: b.name || t('markN', i + 1) });
+        var b = marks[i], p = b ? markPoint(b, LMo()) : null;
+        if (!b || !p) { toast(t('markNone', i + 1)); return false; }
+        setManual({ type: 'point', x: p.x, y: p.y, zoom: b.zoom, name: b.name || t('markN', i + 1) });
         return true;
     }
 
@@ -1908,12 +1927,12 @@
                 this.list('lb', lb, lbSig);
             } else if (this.tab === 'marks') {
                 var curM = st.manual && st.manual.type === 'point' ? st.manual.x + ',' + st.manual.y : null;
-                sig = curM + '|' + marks.map(function (b) { return b.name + b.x + ',' + b.y + ',' + b.zoom; }).join(';');
+                sig = curM + '|' + marks.map(function (b) { return b.name + b.x + ',' + b.y + ',' + b.zoom + ',' + b.vnr; }).join(';');
                 for (i = 0; i < marks.length; i++) {
-                    var b = marks[i];
+                    var b = marks[i], mp = markPoint(b, LM);
                     rows.push(this.row((i < 5 ? '[' + (i + 1) + '] ' : '') + (b.name || t('markN', i + 1)),
                         b.x + ', ' + b.y + (b.zoom ? ' \u00b7 ' + b.zoom + 'x' : ''),
-                        [this.ibtn(t('go'), 'mgo', i), this.ibtn('\u00d7', 'mdel', i, null, t('del'))], curM === b.x + ',' + b.y));
+                        [this.ibtn(t('go'), 'mgo', i), this.ibtn('\u00d7', 'mdel', i, null, t('del'))], !!mp && curM === mp.x + ',' + mp.y));
                 }
                 this.list('marks', rows, sig);
             } else if (this.tab === 'history') {
@@ -2142,7 +2161,7 @@
     api.saveView = saveView;
     api.recallBookmark = needSpec(recallBookmark);
     api.removeBookmark = removeBookmark;
-    api.bookmarks = function () { return marks.map(function (b) { return { name: b.name, x: b.x, y: b.y, zoom: b.zoom }; }); };
+    api.bookmarks = function () { return marks.map(function (b) { var c: DirectorBookmark = { name: b.name, x: b.x, y: b.y, zoom: b.zoom }; if (b.vnr != null) c.vnr = b.vnr; return c; }); };
     api.addWatch = addWatch;
     api.removeWatch = removeWatch;
     api.watchlist = function () { return watch.slice(); };

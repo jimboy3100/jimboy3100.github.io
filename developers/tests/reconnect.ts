@@ -3658,7 +3658,7 @@ pending.push((async () => {
     interface DFlip { conn: DLM; x: boolean; y: boolean }
     interface DApi {
         enabled: boolean; camPoint(LM?: DLM | null): DPt | null; disable(): void; addWatch(n: string): boolean; watchNext(): void; watchlist(): string[];
-        addBookmark(b: unknown): number; saveView(n?: string): number; recallBookmark(i: number): boolean | undefined; bookmarks(): DMark[];
+        addBookmark(b: unknown): number; saveView(n?: string): number; recallBookmark(i: number): boolean | undefined; removeBookmark(i: number): boolean; bookmarks(): DMark[];
         config(): { transitionMs: number }; onMapFlip?(d: DFlip): void;
         _pure: { validBookmark(b: unknown): DMark | null; markPoint?(b: DMark, LM: DLM): DPt | null };
     }
@@ -3849,6 +3849,44 @@ pending.push((async () => {
             JSON.stringify([heldP, scoped, ended, ignored]));
         D.disable();
         check('115 P13 B008 the Director listens to mapFlip only while enabled', !rt.hooks.has('mapFlip'));
+    }
+    /* bookmarks keep the orientation they were saved in (vnr): validation (cap 20, vnr 0..3 or absent, an older one
+     * unchanged), save at each vnr and recall at each other, the API copy, invalid bounds fail safely */
+    {
+        const r = mk(), { LM, D, ctx } = r;
+        const V = D._pure.validBookmark, MP = D._pure.markPoint;
+        const legacy = V({ name: 'old', x: 10, y: -20, zoom: 0 });
+        const tagged = V({ name: 't', x: 10, y: -20, zoom: 1.5, vnr: 2 });
+        const badV = [V({ x: 1, y: 1, vnr: 4 }), V({ x: 1, y: 1, vnr: -1 }), V({ x: 1, y: 1, vnr: '1' }), V({ x: 1, y: 1, vnr: 1.5 })];
+        check('115 P13 B008 bookmark validation: vnr 0..3 kept, an invalid one rejected, an older one without vnr unchanged (no vnr key)',
+            JSON.stringify(legacy) === '{"name":"old","x":10,"y":-20,"zoom":0}' && !!tagged && tagged.vnr === 2 && badV.every((b) => b === null), JSON.stringify([legacy, tagged, badV]));
+        let cap = 0; for (let i = 0; i < 25; i++) if (D.addBookmark({ name: 'c' + i, x: i, y: i, zoom: 0, vnr: i & 3 }) >= 0) cap++;
+        const capOk = cap === 20 && D.bookmarks().length === 20 && D.bookmarks().every((b, i) => b.vnr === (i & 3));
+        for (let i = 19; i >= 0; i--) D.removeBookmark(i);
+        const R = ctx.drawRender || { camX: 0, camY: 0 };
+        const VEC = [[0, 0], [1, 0], [1, 1], [0, 1]];
+        const bad: string[] = [];
+        for (let sv = 0; sv < 4; sv++) for (let rv = 0; rv < 4; rv++) {
+            LM.vnr = sv; R.camX = 1234; R.camY = -321;
+            const i = D.saveView('v' + sv);
+            LM.vnr = rv;
+            D.recallBookmark(i);
+            const fx = VEC[sv][0] !== VEC[rv][0], fy = VEC[sv][1] !== VEC[rv][1];
+            const wx = fx ? LM.translateX(1234) : 1234, wy = fy ? LM.translateY(-321) : -321;
+            const p = r.run(200);
+            const mp = MP ? MP(D.bookmarks()[i], LM) : null;
+            if (!near(p, wx, wy, 1e-6) || !near(mp, wx, wy, 0) || D.bookmarks()[i].vnr !== sv) bad.push(sv + '>' + rv + ':' + JSON.stringify([p, mp]));
+            D.removeBookmark(i);
+        }
+        check('115 P13 B008 bookmarks: saved at each vnr, recalled at each other, the camera goes to the same map place (the API keeps vnr)', capOk && bad.length === 0, cap + ' ' + bad.slice(0, 2).join(' '));
+        const oldIdx = D.addBookmark({ name: 'old', x: 700, y: 800, zoom: 0 });
+        LM.vnr = 3; const oldP = MP ? MP(D.bookmarks()[oldIdx], LM) : null;
+        const noVec: DLM = Object.assign({}, LM, { vector: [] }); const litP = MP ? MP({ name: '', x: 1, y: 2, zoom: 0, vnr: 0 }, noVec) : null;
+        const nanLM: DLM = Object.assign({}, LM, { mapMaxY: NaN }); const nanP = MP ? MP({ name: '', x: 1, y: 2, zoom: 0, vnr: 0 }, nanLM) : 'x';
+        ctx.legendmod = nanLM; const nanIdx = D.addBookmark({ name: 'n', x: 1, y: 2, zoom: 0, vnr: 0 });
+        const nanRecall = D.recallBookmark(nanIdx); ctx.legendmod = LM;
+        check('115 P13 B008 bookmarks: an older one is used as saved; a missing LM.vector uses the literal table; invalid bounds give no point and recall nothing',
+            near(oldP, 700, 800, 0) && near(litP, 1, LM.translateY(2), 0) && nanP === null && nanRecall === false, JSON.stringify([oldP, litP, nanP, nanRecall]));
     }
     /* D-16 (characterised, unchanged): a watched nick in two colour groups, the preferred colour missing: the largest group */
     {
