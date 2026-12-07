@@ -2314,5 +2314,35 @@
   },
   "site.skins.skinchecker.batchReport": {
     "en": "Skipped files are listed in batch-report.txt."
+  },
+  "site.skins.skinchecker.fitSubject": {
+    "en": "Fit visible subject"
+  },
+  "site.skins.skinchecker.fitSubjectHelp": {
+    "en": "Centre the non-transparent part of a static image, including colour-key removal. Keeps rotation and flips. This is alpha-based framing, not face detection."
+  },
+  "site.skins.skinchecker.fitSubjectDone": {
+    "en": "Visible subject centred. Undo to restore your previous crop."
+  },
+  "site.skins.skinchecker.fitSubjectNone": {
+    "en": "No smaller visible subject found. Use colour-key removal or a transparent source."
+  },
+  "site.skins.skinchecker.fitSubjectLimit": {
+    "en": "The subject cannot fit within the current zoom and positioning limits."
+  },
+  "site.skins.skinchecker.sheetPlayback": {
+    "en": "Preview frame switching"
+  },
+  "site.skins.skinchecker.sheetStop": {
+    "en": "Stop preview"
+  },
+  "site.skins.skinchecker.sheetSwap": {
+    "en": "Swap frames"
+  },
+  "site.skins.skinchecker.sheetPlaybackHelp": {
+    "en": "Alternates captured frames every half second for inspection. Actual game timing can differ."
+  },
+  "site.skins.skinchecker.sheetPlaybackLabel": {
+    "en": "Two-frame playback preview"
   }
 }

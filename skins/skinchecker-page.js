@@ -260,6 +260,8 @@
     var sheetCapture = [requiredElement('sheet-capture-a', HTMLButtonElement), requiredElement('sheet-capture-b', HTMLButtonElement)];
     var sheetDownload = requiredElement('sheet-download', HTMLButtonElement), sheetClear = requiredElement('sheet-clear', HTMLButtonElement), sheetStatus = requiredElement('sheet-status', HTMLOutputElement);
     var sheetCaptured = [false, false], sheetBusy = false;
+    var fitSubjectBtn = requiredElement('fit-subject', HTMLButtonElement), sheetPlay = requiredElement('sheet-play', HTMLButtonElement), sheetSwap = requiredElement('sheet-swap', HTMLButtonElement), sheetMotion = requiredElement('sheet-motion', HTMLElement), sheetMotionCanvas = requiredElement('sheet-motion-canvas', HTMLCanvasElement);
+    var sheetTimer = 0, sheetIndex = 0;
     var keyEnabled = requiredElement('key-enabled', HTMLInputElement), keyColor = requiredElement('key-color', HTMLInputElement), keyTolerance = requiredElement('key-tolerance', HTMLInputElement), keySoftness = requiredElement('key-softness', HTMLInputElement), keySample = requiredElement('key-sample', HTMLButtonElement);
     var bgGradient = requiredElement('background-gradient', HTMLInputElement), bgSecond = requiredElement('background-second', HTMLInputElement), borderGradient = requiredElement('border-gradient', HTMLInputElement), borderSecond = requiredElement('border-second', HTMLInputElement), gradientAngle = requiredElement('gradient-angle', HTMLInputElement);
     var textFont = requiredElement('text-font', HTMLSelectElement), textItalic = requiredElement('text-italic', HTMLInputElement), textShadow = requiredElement('text-shadow', HTMLInputElement), textOutline = requiredElement('text-outline', HTMLInputElement), textOutlineColor = requiredElement('text-outline-color', HTMLInputElement);
@@ -543,6 +545,67 @@
         }
         catch (_) {
             note(studioText('autoToneUnavailable'), true);
+        }
+    }
+    function visibleBounds(data, w, h) {
+        var left = w, top = h, right = 0, bottom = 0;
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++) {
+                if (data[(y * w + x) * 4 + 3] < 16)
+                    continue;
+                left = Math.min(left, x);
+                top = Math.min(top, y);
+                right = Math.max(right, x + 1);
+                bottom = Math.max(bottom, y + 1);
+            }
+        if (right <= left || bottom <= top || (left === 0 && top === 0 && right === w && bottom === h))
+            return null;
+        return { left: left / w, top: top / h, right: right / w, bottom: bottom / h };
+    }
+    function subjectCrop(bounds, iw, ih, s) {
+        var width = (bounds.right - bounds.left) * iw, height = (bounds.bottom - bounds.top) * ih;
+        // The bounding-box diagonal is rotation invariant. Leave 10% circular padding.
+        var side = Math.min(iw, ih), zoom = Math.min(ZOOM_MAX, 0.9 * side / Math.max(1, Math.hypot(width, height)));
+        var cx = ((bounds.left + bounds.right) / 2 - 0.5) * iw * (s.flipX ? -1 : 1);
+        var cy = ((bounds.top + bounds.bottom) / 2 - 0.5) * ih * (s.flipY ? -1 : 1);
+        var rad = s.rot * Math.PI / 180, co = Math.cos(rad), si = Math.sin(rad);
+        var x = -(cx * co - cy * si) * zoom / side, y = -(cx * si + cy * co) * zoom / side;
+        if (zoom < ZOOM_MIN || Math.abs(x) > 2 || Math.abs(y) > 2) {
+            // Reduce zoom to satisfy offset limits without moving the subject off-centre.
+            var factor = Math.min(1, 2 / Math.max(Math.abs(x), Math.abs(y), 1e-12));
+            zoom *= factor;
+            x *= factor;
+            y *= factor;
+        }
+        if (zoom < ZOOM_MIN || !Number.isFinite(zoom + x + y))
+            return null;
+        return { x: x, y: y, zoom: zoom };
+    }
+    function fitVisibleSubject() {
+        if (!canExport() || !img || img instanceof HTMLVideoElement)
+            return;
+        try {
+            var d = dimensions(img), scale = Math.min(1, 512 / Math.max(d.x, d.y));
+            var canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(d.x * scale));
+            canvas.height = Math.max(1, Math.round(d.y * scale));
+            var ctx = context2d(canvas);
+            ctx.drawImage(keyedSource(img, state), 0, 0, canvas.width, canvas.height);
+            var bounds = visibleBounds(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+            if (!bounds) {
+                note(studioText('fitSubjectNone'), true);
+                return;
+            }
+            var crop = subjectCrop(bounds, d.x, d.y, state);
+            if (!crop) {
+                note(studioText('fitSubjectLimit'), true);
+                return;
+            }
+            edit(crop);
+            note(studioText('fitSubjectDone'));
+        }
+        catch (_) {
+            note(studioText('fitSubjectNone'), true);
         }
     }
     function drawImageAt(ctx, out, editState = state, source = img) {
@@ -860,6 +923,7 @@
         [brightnessIn, contrastIn, saturationIn, presetIn, filterReset].forEach(function (control) { control.disabled = loading || !img || !filterSupported; });
         requiredElement('filter-support', HTMLElement).hidden = filterSupported;
         fitWhole.disabled = loading || !img;
+        fitSubjectBtn.disabled = !canExport() || img instanceof HTMLVideoElement;
         autoToneBtn.disabled = !canExport() || !filterSupported;
         backgroundToggle.checked = !!state.background;
         if (state.background)
@@ -911,6 +975,8 @@
         sheetCapture.forEach(function (b) { b.disabled = dis || sheetBusy; });
         sheetDownload.disabled = sheetBusy || !sheetCaptured.every(Boolean);
         sheetClear.disabled = sheetBusy || !sheetCaptured.some(Boolean);
+        sheetPlay.disabled = sheetBusy || !sheetCaptured.every(Boolean);
+        sheetSwap.disabled = sheetBusy || !sheetCaptured.every(Boolean);
         gameSourceCopy.disabled = loading || !img || !gameProfileUrl(currentSource) || !navigator.clipboard?.writeText;
         draftSave.disabled = dis || draftBusy;
         draftRestore.disabled = loading || draftBusy || !draftExists;
@@ -1470,13 +1536,18 @@
     }
     // Standard ZIP32 stored entries (PNG is already compressed). ASCII names only,
     // CRC-32, bounded sizes and no dependency on a third-party archive library.
+    var zipCrcTable = null;
     function zipCrc32(bytes) {
-        var table = new Uint32Array(256);
-        for (var n = 0; n < 256; n++) {
-            var v = n;
-            for (var bit = 0; bit < 8; bit++)
-                v = (v >>> 1) ^ ((v & 1) ? 0xedb88320 : 0);
-            table[n] = v;
+        var table = zipCrcTable;
+        if (!table) {
+            table = new Uint32Array(256);
+            for (var n = 0; n < 256; n++) {
+                var v = n;
+                for (var bit = 0; bit < 8; bit++)
+                    v = (v >>> 1) ^ ((v & 1) ? 0xedb88320 : 0);
+                table[n] = v;
+            }
+            zipCrcTable = table;
         }
         var crc = 0xffffffff;
         for (var i = 0; i < bytes.length; i++)
@@ -1814,6 +1885,51 @@
             setStatus('copyBlocked', true);
         }
     }
+    function paintSheetMotion() {
+        var ctx = context2d(sheetMotionCanvas);
+        ctx.clearRect(0, 0, 192, 192);
+        ctx.drawImage(sheetFrames[sheetIndex], 0, 0, 192, 192);
+    }
+    function stopSheetMotion() {
+        if (sheetTimer)
+            clearInterval(sheetTimer);
+        sheetTimer = 0;
+        sheetMotion.hidden = true;
+        sheetPlay.setAttribute('data-i18n', 'site.skins.skinchecker.sheetPlayback');
+        sheetPlay.textContent = studioText('sheetPlayback');
+        context2d(sheetMotionCanvas).clearRect(0, 0, 192, 192);
+    }
+    function toggleSheetMotion() {
+        if (sheetTimer) {
+            stopSheetMotion();
+            return;
+        }
+        if (sheetBusy || !sheetCaptured.every(Boolean) || document.hidden)
+            return;
+        sheetIndex = 0;
+        sheetMotion.hidden = false;
+        paintSheetMotion();
+        sheetPlay.setAttribute('data-i18n', 'site.skins.skinchecker.sheetStop');
+        sheetPlay.textContent = studioText('sheetStop');
+        sheetTimer = window.setInterval(function () { if (document.hidden || !sheetMotion.closest('details')?.open) {
+            stopSheetMotion();
+            return;
+        } sheetIndex = 1 - sheetIndex; paintSheetMotion(); }, 500);
+    }
+    function swapSheetFrames() {
+        if (sheetBusy || !sheetCaptured.every(Boolean))
+            return;
+        var temp = document.createElement('canvas');
+        temp.width = temp.height = 512;
+        context2d(temp).drawImage(sheetFrames[0], 0, 0);
+        var a = context2d(sheetFrames[0]), b = context2d(sheetFrames[1]);
+        a.clearRect(0, 0, 512, 512);
+        a.drawImage(sheetFrames[1], 0, 0);
+        b.clearRect(0, 0, 512, 512);
+        b.drawImage(temp, 0, 0);
+        if (sheetTimer)
+            paintSheetMotion();
+    }
     function syncSheet() {
         var key = sheetCaptured.every(Boolean) ? 'sheetReady' : sheetCaptured.some(Boolean) ? 'sheetOne' : 'sheetEmpty';
         sheetStatus.value = studioText(key);
@@ -1830,6 +1946,8 @@
             ctx.clearRect(0, 0, 512, 512);
             ctx.drawImage(crop, 0, 0);
             sheetCaptured[index] = true;
+            if (sheetTimer)
+                paintSheetMotion();
             syncSheet();
         }
         catch (_) {
@@ -1863,6 +1981,7 @@
     function clearSheet() {
         if (sheetBusy)
             return;
+        stopSheetMotion();
         sheetFrames.forEach(function (canvas) { context2d(canvas).clearRect(0, 0, 512, 512); });
         sheetCaptured = [false, false];
         syncSheet();
@@ -3004,6 +3123,10 @@
     sheetCapture.forEach(function (btn, index) { btn.addEventListener('click', function () { captureSheetFrame(index); }); });
     sheetDownload.addEventListener('click', function () { void downloadSheet(); });
     sheetClear.addEventListener('click', clearSheet);
+    sheetPlay.addEventListener('click', toggleSheetMotion);
+    sheetSwap.addEventListener('click', swapSheetFrames);
+    sheetMotion.closest('details')?.addEventListener('toggle', function () { if (!sheetMotion.closest('details')?.open)
+        stopSheetMotion(); });
     gameSourceCopy.addEventListener('click', function () { var url = gameProfileUrl(currentSource); if (loading || !img || !url || !navigator.clipboard?.writeText)
         return; navigator.clipboard.writeText(url).then(function () { note(studioText('gameSourceCopied')); }, function () { setStatus('copyBlocked', true); }); });
     requiredElement('game-ready-preset', HTMLButtonElement).addEventListener('click', function () { resolutionIn.value = '512'; formatIn.value = 'png'; syncExportOptions(); scheduleDraft(); });
@@ -3026,6 +3149,7 @@
     requiredElement('flip-y', HTMLButtonElement).addEventListener('click', function () { edit({ flipY: !state.flipY }); });
     requiredElement('centre-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0 }); });
     requiredElement('fit-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0, zoom: 1 }); });
+    fitSubjectBtn.addEventListener('click', fitVisibleSubject);
     fitWhole.addEventListener('click', function () { if (!img || loading)
         return; var d = dimensions(img), zoom = wholeImageZoom(d.x, d.y); edit({ x: 0, y: 0, zoom: zoom }); if (zoom < ZOOM_MIN)
         note(studioText('fitLimit'), true); });
@@ -3050,7 +3174,8 @@
         img.currentTime = Number(seekIn.value);
         redraw(true);
     } });
-    document.addEventListener('visibilitychange', function () { if (document.hidden && img instanceof HTMLVideoElement)
+    document.addEventListener('visibilitychange', function () { if (document.hidden)
+        stopSheetMotion(); if (document.hidden && img instanceof HTMLVideoElement)
         img.pause();
     else
         scheduleMotion(); });
@@ -3182,7 +3307,7 @@
         styles = readStyles();
         renderStyles();
     } });
-    window.addEventListener('pagehide', function (e) { if (!e.persisted) {
+    window.addEventListener('pagehide', function (e) { stopSheetMotion(); if (!e.persisted) {
         batchJob?.abort();
         clearTimeout(draftTimer);
         motionJob?.abort();
