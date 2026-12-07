@@ -61,7 +61,7 @@ interface TLm {
     sendPosition(cell?: TCell | null, t2?: { x?: number; y?: number } | null): false | void;
     sendAction(a: number): boolean; sendSplit(): void; sendEject(): void; _senpaCanSend(): boolean;
 }
-interface TWorld { LM: TLm; log: string[]; hud: string[]; logs: string[]; clock: { t: number }; calc(): string; }
+interface TWorld { LM: TLm; log: string[]; hud: string[]; logs: string[]; clock: { t: number }; calc(): string; run(code: string): unknown; }
 
 let nextId = 1;
 function cell(x: number, y: number, mass: number, nick: string, extra?: Partial<TCell>): TCell {
@@ -120,7 +120,8 @@ function world(ownCells: TCell[], others: TCell[], food?: TCell[], o?: TOpts): T
     }
     return {
         LM, log, hud, logs, clock,
-        calc() { log.length = 0; vm.runInContext('calcTarget()', ctx); return log.join('; '); }
+        calc() { log.length = 0; vm.runInContext('calcTarget()', ctx); return log.join('; '); },
+        run(code) { return vm.runInContext(code, ctx); }
     };
 }
 function perms<T>(a: T[]): T[][] {
@@ -258,6 +259,29 @@ function perms<T>(a: T[]): T[][] {
     check('AP-17 16 cells where the server allows 32 (agar.io configuration): the virus is avoided', w.calc() === 'aim -7000,7000', w.log.join('; '));
     w = world(sixteen(), [cell(150, 0, 100, '', { isVirus: true })], [cell(-60, 0, 1, '', { isFood: true })], { serverType: 'agario' });
     check('AP-17 16 cells, no configured limit: 16 as before, no virus to avoid', w.calc() === 'aim -60,0', w.log.join('; '));
+}
+
+// ── AP-18 / AP-19: the HUD note and the console; autoplay's state per life, connection and switch-on
+{
+    const mate = cell(100, -300, 100, 'Mate');
+    let w = world([own(0, 0, 300)], [mate], [], { clanTag: 'T', mates: ['Mate'] });
+    for (let i = 0; i < 5; i++) { w.calc(); w.clock.t += 40; mate.targetX += 7; mate.x += 7; }
+    check('AP-18 feeding a teammate: nothing in the console', w.logs.length === 0, w.logs.join(' | '));
+    check('AP-18 feeding a moving teammate for 160 ms: one HUD write (same kind: at most every 200 ms)', w.hud.length === 1, w.hud.length);
+    w = world([own(0, 0, 200)], [cell(200, 30, 50, 'Prey')]);
+    w.calc();
+    w.clock.t += 40;
+    w.LM._lmLife++;
+    check('AP-19 a new life: the split cooldown of the last life is gone', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
+    w.clock.t += 40;
+    w.LM._connectSeq++;
+    check('AP-19 a reconnect / server change: the same', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
+    w.clock.t += 40;
+    w.run('window.autoPlay = true; window.autoPlay = false; window.autoPlay = true;');
+    check('AP-19 autoplay switched off and on: starts clean', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
+    w.clock.t += 40;
+    w.run('window.autoPlay = true;');
+    check('AP-19 the same life, still on: the 2 s split cooldown holds', w.calc() === 'aim 200,30', w.log.join('; '));
 }
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');

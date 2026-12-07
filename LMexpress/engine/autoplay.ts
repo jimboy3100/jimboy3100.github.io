@@ -19,7 +19,8 @@ var _apOn = false;
 Object.defineProperty(window, 'autoPlay', {
     configurable: true,
     get: function () { return _apOn; },
-    set: function (v: unknown) { _apOn = !!v; }
+    /* #129 AP-19: switching autoplay on or off starts it clean (_apReset) */
+    set: function (v: unknown) { var on = !!v; if (on !== _apOn) _apReset(); _apOn = on; }
 });
 /* Cooldown timestamps — replace boolean+setTimeout pattern.
  * A flag is 'ready' when performance.now() >= the timestamp. */
@@ -89,9 +90,46 @@ function _apMaxCells(): number {
 }
 
 
+/* #129 AP-19: autoplay's own state belongs to one life on one connection: its cooldowns (split,
+ * eject, the 1 s HUD notes), the teammates it fed and its HUD note start over at a new life, a
+ * reconnect or server change (_connectSeq, _lmLife) and when autoplay is switched on or off. Only
+ * autoplay's state: the other players (multibox) and the merge timer keep theirs. */
+var _apGen: number | undefined = -1, _apLife: number | undefined = -1;
+function _apReset(): void {
+    window._cooldownSplitUntil = 0;
+    window._cooldownVirusUntil = 0;
+    window._cooldownBiggerUntil = 0;
+    window._cooldownSmallerUntil = 0;
+    window._lmTeamFeedUntil = 0;
+    window.autoteammatenicks = [];
+    _apHudKey = '';
+    _apHudHtml = '';
+    _apHudAt = -Infinity;
+}
+/* #129 AP-18: the pause HUD note (#pause-hud) is written only when it changes: a new kind of note at
+ * once, a new text of the same kind at most every 200 ms (the teammate note, the corner, the
+ * sandwich and the shooting notes were written on every world update). The text is lmT's with the
+ * names escaped (_lmG1e) as before.
+ * @param {string} key the kind of note @param {string} html */
+var _apHudKey = '', _apHudHtml = '', _apHudAt = -Infinity;
+function _apHud(key: string, html: string): void {
+    var now = performance.now();
+    if (html === _apHudHtml || (key === _apHudKey && now - _apHudAt < 200)) return;
+    _apHudKey = key;
+    _apHudHtml = html;
+    _apHudAt = now;
+    $('#pause-hud').html(html);
+}
+
+
 function calcTarget(): void {
     //legendmod.zoomValue=0.3;
     var LM = window.legendmod;
+    if (LM._connectSeq !== _apGen || LM._lmLife !== _apLife) {
+        _apGen = LM._connectSeq;
+        _apLife = LM._lmLife;
+        _apReset();
+    }
     let target: LmCell | undefined;
     let bestDist = 10000;
     let bestDist2 = 10000;
@@ -245,7 +283,7 @@ function calcTarget(): void {
         PlayerCell = danger;
         if (now >= window._cooldownBiggerUntil) {
             window._cooldownBiggerUntil = now + 1000;
-            $('#pause-hud').html(lmT('game2.apClose', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
+            _apHud('close', lmT('game2.apClose', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
         }
         _apClear(_apEsc);
         if (window.SandwichCellCase != null) {
@@ -260,14 +298,13 @@ function calcTarget(): void {
         PlayerCell = virusTouch;
         if (now >= window._cooldownVirusUntil) {
             window._cooldownVirusUntil = now + 1000;
-            $('#pause-hud').html(lmT('game2.apVirusClose', { c: _lmG1e(PlayerCell.color), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
+            _apHud('virus', lmT('game2.apVirusClose', { c: _lmG1e(PlayerCell.color), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
         }
         _apCommit(GeneralAvoiding(_apClear(_apAim), PlayerCell), 0, 0);
     } else if (mate) {
         PlayerCell = mate;
-        console.log("feed!");
         (window.autoteammatenicks as LmApNamedMarks)[String(PlayerCell.name)] = true;
-        $('#pause-hud').html(lmT('game2.apTeammate', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
+        _apHud('mate', lmT('game2.apTeammate', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
         _apAim.x = _apX(PlayerCell);
         _apAim.y = _apY(PlayerCell);
         _apCommit(_apAim, mateFeed ? 21 : 0, 0);
@@ -275,7 +312,7 @@ function calcTarget(): void {
         PlayerCell = prey;
         if (now >= window._cooldownSmallerUntil) {
             window._cooldownSmallerUntil = now + 1000;
-            $('#pause-hud').html(lmT(preySplit ? 'game2.apSplitEat' : 'game2.apFollow', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
+            _apHud(preySplit ? 'split' : 'follow', lmT(preySplit ? 'game2.apSplitEat' : 'game2.apFollow', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
         }
         _apAim.x = _apX(PlayerCell);
         _apAim.y = _apY(PlayerCell);
@@ -482,7 +519,7 @@ function avoidCorners(biggercell: LmApOwnCandidate, target2: LmApTarget, PlayerC
             }
             defineCornercaseX = "left";
             distanceCornerX = PlayerCell.x - legendmod.mapMinX;
-            $('#pause-hud').html(lmT('game2.apCorner', ['X-', PlayerCell.x]));
+            _apHud('corner', lmT('game2.apCorner', ['X-', PlayerCell.x]));
         }
         if (PlayerCell.y < legendmod.mapMinY + 760) {
             if ((biggercell.x ?? NaN) < PlayerCell.x) { //if i am more left
@@ -492,7 +529,7 @@ function avoidCorners(biggercell: LmApOwnCandidate, target2: LmApTarget, PlayerC
             }
             defineCornercaseY = "up";
             distanceCornerY = PlayerCell.y - legendmod.mapMinY;
-            $('#pause-hud').html(lmT('game2.apCorner', ['Y-', PlayerCell.y]));
+            _apHud('corner', lmT('game2.apCorner', ['Y-', PlayerCell.y]));
         }
         if (PlayerCell.x > legendmod.mapMaxX - 760) {
             if ((biggercell.y ?? NaN) < PlayerCell.y) { //if i am more up
@@ -504,7 +541,7 @@ function avoidCorners(biggercell: LmApOwnCandidate, target2: LmApTarget, PlayerC
             /* distance to the RIGHT wall (it measured from the left wall, so the
              * "closest wall" choice below was wrong near the right side) */
             distanceCornerX = legendmod.mapMaxX - PlayerCell.x;
-            $('#pause-hud').html(lmT('game2.apCorner', ['X+', PlayerCell.x]));
+            _apHud('corner', lmT('game2.apCorner', ['X+', PlayerCell.x]));
         }
         if (PlayerCell.y > legendmod.mapMaxY - 760) {
             if ((biggercell.x ?? NaN) < PlayerCell.x) { //if i am more left
@@ -515,7 +552,7 @@ function avoidCorners(biggercell: LmApOwnCandidate, target2: LmApTarget, PlayerC
             defineCornercaseY = "down";
             /* distance to the BOTTOM wall (it measured from the top wall) */
             distanceCornerY = legendmod.mapMaxY - PlayerCell.y;
-            $('#pause-hud').html(lmT('game2.apCorner', ['Y+', PlayerCell.y]));
+            _apHud('corner', lmT('game2.apCorner', ['Y+', PlayerCell.y]));
         }
         //min are up left, max are down right
         /* distanceCornerX / Y: set with defineCornercaseX / Y, which each condition below checks */
@@ -573,7 +610,7 @@ function calcDistVirus(x: number, y: number, vx: number, vy: number): number {
  * @param {string} y a nick
  */
 function AnnounceDangerCellOpposite(x: string | undefined, y: string | undefined): void {
-    $('#pause-hud').html(lmT('game2.apDanger', [_lmG1e(x), _lmG1e(y)]));
+    _apHud('sandwich', lmT('game2.apDanger', [_lmG1e(x), _lmG1e(y)]));
 }
 
 /* the distances come from the window.*Distance* arrays (untyped page state, any) and parseInt reads them
@@ -586,5 +623,5 @@ function AnnounceDangerCellOpposite(x: string | undefined, y: string | undefined
  * @param {LmApParseValue} y
  */
 function AnnounceBadCellShooting(vx: LmApParseValue, vy: LmApParseValue, name: string | undefined, x: LmApParseValue, y: LmApParseValue): void {
-    $('#pause-hud').html(lmT('game2.apShooting', { name: _lmG1e(name), x: (parseInt as (value: LmApParseValue) => number)(x), y: (parseInt as (value: LmApParseValue) => number)(y), vx: (parseInt as (value: LmApParseValue) => number)(vx), vy: (parseInt as (value: LmApParseValue) => number)(vy) }));
+    _apHud('shoot', lmT('game2.apShooting', { name: _lmG1e(name), x: (parseInt as (value: LmApParseValue) => number)(x), y: (parseInt as (value: LmApParseValue) => number)(y), vx: (parseInt as (value: LmApParseValue) => number)(vx), vy: (parseInt as (value: LmApParseValue) => number)(vy) }));
 }
