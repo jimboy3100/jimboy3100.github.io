@@ -602,7 +602,9 @@
         }
     }
     function hudTick() {
-        if (!ses || !H) return;
+        /* text and graph only: nothing to see in a hidden tab (the stats line's 115 W8 U3 check);
+         * the run itself is loop(), and the next tick after the tab is shown repaints */
+        if (!ses || !H || document.hidden) return;
         var w = ses.w;
         H.l1.textContent = T('ex_' + ses.cfg.exercise) + ' \u00b7 ' + (ses.done ? T('finished') + (w.result ? ' ' + w.result.score : '') : ses.paused ? T('paused') : T('running'));
         H.l2.textContent = hudLine(w);
