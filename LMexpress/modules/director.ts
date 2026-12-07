@@ -213,7 +213,7 @@
     type DirectorManual = { type: 'player', nick: string, color?: DirectorColor } | { type: 'point', x: number, y: number, zoom: number, name: string };
     type DirectorObs = { at: number, gi: number, mass: number | null, x: number | null, y: number | null, status: number };
     type DirectorPos = { x: number, y: number, mass: number, color: DirectorColor };
-    type DirectorState = { enabled: boolean, auto: boolean, broadcast: boolean, sel: DirectorSel, ranked: DirectorCandidate[], tracks: DirectorTrackMap, lastScore: number, manual: DirectorManual | null, manualUntil: number, releasedUntil: number, lastId: string, tr: DirectorTransition | null, out: DirectorPoint, follow: DirectorPoint, has: boolean, lastT: number, lastHeld: number, hold: DirectorPoint | null, holdAt: number, zoomTr: DirectorZoomTr | null, hist: DirectorHistEntry[], ticker: DirectorTickerEntry[], lastSnap: string[] | null, lbSeq: number, watchIdx: number, picking: boolean, raf: number };
+    type DirectorState = { enabled: boolean, auto: boolean, broadcast: boolean, sel: DirectorSel, ranked: DirectorCandidate[], tracks: DirectorTrackMap, lastScore: number, manual: DirectorManual | null, manualUntil: number, releasedUntil: number, lastId: string, tr: DirectorTransition | null, out: DirectorPoint, follow: DirectorPoint, has: boolean, lastT: number, lastHeld: number, hold: DirectorPoint | null, holdAt: number, holdId: string, camLM: LmConnection | null, camSeq: number, camWatching: boolean, zoomTr: DirectorZoomTr | null, hist: DirectorHistEntry[], ticker: DirectorTickerEntry[], lastSnap: string[] | null, lbSeq: number, watchIdx: number, picking: boolean, raf: number };
     type DirectorTab = 'camera' | 'watch' | 'marks' | 'broadcast' | 'history';
     type DirectorRoot = HTMLDivElement & { _lmEsc?: boolean };
     type DirectorEls = { [key: string]: HTMLElement | undefined, body: HTMLDivElement, tabs: HTMLDivElement, status: HTMLDivElement, autoBtn: HTMLButtonElement, freeBtn: HTMLButtonElement, cands: HTMLUListElement, nick: HTMLInputElement, pickBtn: HTMLButtonElement, watch: HTMLUListElement, lb: HTMLUListElement, markName: HTMLInputElement, marks: HTMLUListElement, bcBtn: HTMLButtonElement, chart: HTMLCanvasElement, legend: HTMLDivElement, histNote: HTMLSpanElement, ticker: HTMLUListElement };
@@ -862,7 +862,8 @@
         manualUntil: 0,        /* auto camera: the manual choice holds until then */
         releasedUntil: 0,      /* manual override: the director leaves the camera alone until then */
         lastId: '', tr: null, out: { x: 0, y: 0 }, follow: { x: 0, y: 0 }, has: false, lastT: 0, lastHeld: 0,
-        hold: null, holdAt: 0, zoomTr: null,
+        hold: null, holdAt: 0, holdId: '', zoomTr: null,
+        camLM: null, camSeq: 0, camWatching: false,  /* camera scope: the connection, its _connectSeq and watching() the transient camera belongs to */
         hist: [], ticker: [], lastSnap: null, lbSeq: 0,
         watchIdx: -1, picking: false, raf: 0
     };
@@ -889,7 +890,7 @@
         var m = st.manual, p;
         if (m && st.auto && tm >= st.manualUntil) m = st.manual = null;
         if (m) {
-            if (m.type === 'point') { _tgt.id = 'b:' + m.x + ',' + m.y; _tgt.x = m.x; _tgt.y = m.y; return _tgt; }
+            if (m.type === 'point') { _tgt.id = 'b'; _tgt.x = m.x; _tgt.y = m.y; return _tgt; }
             p = playerPos(LM, m.nick, undefined, m.color);
             _tgt.id = 'w:' + m.nick;
             if (p) { m.color = p.color; return hold(p.x, p.y, tm); }
@@ -928,16 +929,27 @@
     /** @param {number} x @param {number} y @param {number} tm @returns {DirectorTarget} */
     function hold(x: number, y: number, tm: number): DirectorTarget {
         if (!st.hold) st.hold = { x: 0, y: 0 };
-        st.hold.x = x; st.hold.y = y; st.holdAt = tm;
+        st.hold.x = x; st.hold.y = y; st.holdAt = tm; st.holdId = _tgt.id;
         _tgt.x = x; _tgt.y = y;
         return _tgt;
     }
-    /* out of view: keep looking at the last spot (the auto camera switches after its grace time) */
+    /* out of view: keep looking at the last spot of the same target (_tgt.id) for 4 s (the auto camera switches after its grace time) */
     /** @param {number} tm @returns {DirectorTarget | null} */
     function held(tm: number): DirectorTarget | null {
-        if (!st.hold || tm - st.holdAt > 4000) return null;
+        var age = tm - st.holdAt;
+        if (!st.hold || st.holdId !== _tgt.id || !(age >= 0 && age <= 4000)) return null;
         _tgt.x = st.hold.x; _tgt.y = st.hold.y;
         return _tgt;
+    }
+    function clearHold() { st.hold = null; st.holdAt = 0; st.holdId = ''; }
+    /* the transient camera (glide, follow point, hold, zoom) belongs to one connection, socket (_connectSeq)
+     * and watch: another one, or the end of watching (play, Multibox, the menu), drops it (polled: camPoint, loop, setManual) */
+    function clearCameraTransient() { st.has = false; st.lastId = ''; st.lastT = 0; st.tr = null; st.zoomTr = null; clearHold(); }
+    /** @param {LmConnection} LM @param {boolean} w */
+    function syncCameraScope(LM: LmConnection, w: boolean) {
+        var seq = +(LM._connectSeq || 0);
+        if (LM !== st.camLM || seq !== st.camSeq || (st.camWatching && !w)) clearCameraTransient();
+        st.camLM = LM; st.camSeq = seq; st.camWatching = w;
     }
 
     /*
@@ -949,6 +961,7 @@
     function camPoint(LM?: LmConnection | null): DirectorPoint | null {
         LM = LM || LMo();
         if (!st.enabled || !LM) return null;
+        syncCameraScope(LM, watching(LM));
         var tm = now(), mode = camMode(LM);
         if (mode !== 'cam') {
             if (mode === 'follow') release(tm); /* a follow picked by hand counts as manual control */
@@ -959,7 +972,7 @@
         var tg = target(LM, tm);
         if (!tg) { st.has = false; st.lastId = ''; return null; }
         var dt = st.lastT ? tm - st.lastT : 16;
-        if (tm === st.lastT && st.has) return st.out;
+        if (tm === st.lastT && st.has && tg.id === st.lastId) return st.out;
         st.lastT = tm;
         if (tg.id !== st.lastId || !st.has) {
             /* a new target: glide there from where the camera is now */
@@ -1012,20 +1025,23 @@
     /** @param {DirectorManual | null} m */
     function setManual(m: DirectorManual | null) {
         var tm = now();
-        st.manual = m;
-        st.manualUntil = tm + cfg.overrideSec * 1000;
-        st.releasedUntil = 0;
-        if (m && m.type === 'point' && m.zoom) startZoom(m.zoom);
         ensureEnabled();
-        var LM = LMo(), mode = camMode(LM);
-        if (mode !== 'cam' && mode !== 'follow') toast(statusText(LM));
-        else if (mode === 'follow') {
-            /* the director's choice replaces a running free spectate follow */
+        var LM = LMo();
+        if (LM) syncCameraScope(LM, watching(LM));
+        st.manual = m; st.manualUntil = tm + cfg.overrideSec * 1000; st.releasedUntil = 0;
+        clearHold(); st.lastId = ''; st.zoomTr = null;
+        var mode = camMode(LM);
+        if (mode === 'follow') {
+            /* the director's choice replaces a running free spectate follow (_lmSpecLbCheck also drops its row and spot) */
             var lm = drNeed(LM);
-            if (lm._lmSpecLb != null) { lm._lmSpecLb = null; if (typeof lm._lmSpecLbHud === 'function') lm._lmSpecLbHud(); }
-            if (lm._lmSpecCell && typeof lm._lmSpecCellStop === 'function') lm._lmSpecCellStop();
-            st.releasedUntil = 0;
+            lm._lmSpecLb = null; lm._lmSpecLbCheck();
+            if (typeof lm._lmSpecLbHud === 'function') lm._lmSpecLbHud();
+            lm._lmSpecCellStop();
+            mode = camMode(LM);
         }
+        /* the zoom of a point is the director's only where it steers the camera */
+        if (mode !== 'cam') toast(statusText(LM));
+        else if (m && m.type === 'point' && m.zoom) startZoom(m.zoom);
         refresh();
     }
 
@@ -1246,7 +1262,7 @@
     function disable() {
         st.enabled = api.enabled = false;
         st.auto = false; st.broadcast = false; st.picking = false;
-        st.manual = null; st.has = false; st.lastId = ''; st.zoomTr = null; st.tr = null;
+        st.manual = null; clearCameraTransient(); st.camLM = null; st.camSeq = 0; st.camWatching = false;
         st.sel = { key: null, partner: null, since: 0, lostAt: null, changed: false };
         hookLb(false);
         clearHistory();        /* boards are not seen while off: on again, the history starts fresh */
@@ -1268,10 +1284,12 @@
         var LM = LMo(), tm = now();
         try {
             var spec = watching(LM);
+            if (LM) syncCameraScope(LM, spec);
             lbGate(LM, spec);
             if (LM && spec) {
                 if (tm - st.lastScore >= 200) { st.lastScore = tm; scoreTick(LM, tm); }
-                if (st.zoomTr) zoomStep(LM, tm);
+                /* the zoom only while the director steers (not locked, fixed, following, released): a cancelled one never resumes */
+                if (st.zoomTr) { if (camMode(LM) === 'cam' && tm >= st.releasedUntil) zoomStep(LM, tm); else st.zoomTr = null; }
             } else {
                 st.zoomTr = null;
                 if (st.ranked.length) { st.ranked = []; st.sel.key = null; }

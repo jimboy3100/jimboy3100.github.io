@@ -3467,6 +3467,208 @@ pending.push((async () => {
     flushHost.flushCellsData.call(mkStub());
     check('115 P13 B007 the main connection-level flush drops every unit\'s held box (a throwing unit flush does not skip the next); a packet flush keeps them', keptOnPacket && units.every((x) => x._lmCamLast === undefined), keptOnPacket + '/' + units.map((x) => !!x._lmCamLast).join(','));
 })();
+/* 115 P13 B008: the spectator Director (modules/director.js, the real code in a vm with a stub page and a fake
+ * clock): a hold is its target's only, a target change within one millisecond starts its glide, the transient
+ * camera belongs to one connection, socket and watch, the zoom runs only while the Director steers, and a
+ * choice made by hand ends a free spectate follow with its row and spot */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const libs = [rd('LMexpress/modules/utils/_namespace.js'), rd('LMexpress/modules/utils/html-escape.js'), rd('LMexpress/modules/director.js')];
+    const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
+    /* the real follow helpers of follow-target.js */
+    const follow = new Function('return ({' + ft.symbol('_lmSpecLbCheck') + ',\n' + ft.symbol('_lmSpecCellStop') + '});')();
+    const cell = (nick, id, x, y, size = 100, color = '#ff0000') => ({ id, nick, x, y, size, color });
+    const mk = () => {
+        const rt = { clock: 1000, rafs: [], writes: 0, hooks: new Map(), emits: 0 };
+        const store = new Map();
+        const doc = {
+            addEventListener() { }, removeEventListener() { }, getElementById() { return null; }, querySelectorAll() { return []; },
+            createElement() { return { style: {}, setAttribute() { }, appendChild() { }, classList: { toggle() { }, add() { } } }; },
+            body: { classList: { toggle() { } }, appendChild() { }, contains() { return false; } }, head: null
+        };
+        const ctx = {
+            Date, Math, Number, JSON, String, Array, Object, console, document: doc,
+            localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { rt.writes++; store.set(k, v); }, removeItem: (k) => { store.delete(k); } },
+            performance: { now: () => rt.clock }, requestAnimationFrame: (f) => { rt.rafs.push(f); return rt.rafs.length; },
+            setTimeout: () => 0, clearTimeout() { }, addEventListener() { }, removeEventListener() { }, getComputedStyle: () => ({}),
+            toastr: { info() { } }, LMEvents: { on() { }, off() { } }, lmGhostOfName: () => -1, innerWidth: 915, innerHeight: 412,
+            _lmHooks: {
+                on(n, f) { rt.hooks.set(n, f); return this; }, off(n) { rt.hooks.delete(n); return this; },
+                has: (n) => rt.hooks.has(n), emit(n, d) { rt.emits++; const f = rt.hooks.get(n); if (f)
+                    f(d); }
+            }
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        for (const code of libs)
+            vm.runInContext(code, ctx);
+        const LM = {
+            play: false, isFreeSpectate: true, isSpectateEnabled: true, playerCellsMulti: [], viewX: 0, viewY: 0, zoomValue: 1,
+            cells: [], leaderboard: [], ghostCells: [], _connectSeq: 1, vnr: 0, vector: [[0, 0], [1, 0], [1, 1], [0, 1]],
+            mapMinX: -7000, mapMaxX: 5000, mapMinY: -6000, mapMaxY: 4000,
+            translateX(x) { return this.mapMaxX - (x - this.mapMinX); }, translateY(y) { return this.mapMaxY - (y - this.mapMinY); },
+            _lmSpecLb: null, _lmSpecLbRow: null, _lmSpecLbPt: null, _lmSpecCell: null, _lmSpecLbGhost: () => false,
+            _lmSpecLbCheck: follow._lmSpecLbCheck, _lmSpecCellStop: follow._lmSpecCellStop
+        };
+        ctx.legendmod = LM;
+        ctx.drawRender = { camX: 0, camY: 0 };
+        const D = ctx.LMDirector;
+        if (!D)
+            throw new Error('director.js did not set window.LMDirector');
+        const frame = (ms) => { rt.clock += ms; rt.rafs.splice(0).forEach((f) => f()); };
+        /* frames until the camera arrived (or n frames) */
+        /* camPoint returns the Director's own point object: a copy of it */
+        const cam = (L) => { const p = D.camPoint(L); return p ? { x: p.x, y: p.y } : null; };
+        const run = (n) => { let p = null; for (let i = 0; i < n; i++) {
+            frame(16);
+            p = cam(LM);
+        } return p; };
+        return { ctx, LM, rt, D, frame, run, cam };
+    };
+    const near = (p, x, y, eps = 1e-6) => !!p && Math.abs(p.x - x) <= eps && Math.abs(p.y - y) <= eps;
+    /* holds: the same target within 4 s keeps its spot, then it expires; another target never gets it */
+    {
+        const r = mk(), { LM, D } = r;
+        LM.cells = [cell('A', 1, 100, 0)];
+        D.addWatch('A');
+        D.addWatch('B');
+        D.watchNext();
+        r.run(200);
+        LM.cells = [];
+        const t0 = r.rt.clock;
+        r.rt.clock = t0 + 3999;
+        const inHold = r.cam(LM);
+        r.rt.clock = t0 + 4001;
+        const expired = r.cam(LM);
+        LM.cells = [cell('A', 1, 100, 0)];
+        r.run(5);
+        LM.cells = [];
+        D.watchNext(); /* B, never seen */
+        const other = r.cam(LM);
+        check('115 P13 B008 a hold is its target\'s: kept within 4000 ms, expired after, never given to another (absent) target', near(inHold, 100, 0, 1) && expired === null && other === null, JSON.stringify([inHold, expired, other]));
+    }
+    /* a target change within one millisecond starts its glide at once */
+    {
+        const r = mk(), { LM, D } = r;
+        LM.cells = [cell('A', 1, 100, 0)];
+        D.addWatch('A');
+        D.watchNext();
+        r.run(200);
+        D.addBookmark({ name: 'm', x: 3000, y: -2000, zoom: 0 });
+        D.recallBookmark(0);
+        r.cam(LM); /* the same millisecond as the last camPoint */
+        r.rt.clock += D.config().transitionMs;
+        const p = r.cam(LM);
+        check('115 P13 B008 a target change in the same millisecond starts its glide (arrived after transitionMs)', near(p, 3000, -2000, 1e-6), JSON.stringify(p));
+    }
+    /* the camera scope: another _connectSeq, another connection object, the end of watching and disable drop the transient
+     * camera (a new glide starts from the camera, no old hold); config, bookmarks and watchlist stay */
+    {
+        const r = mk(), { LM, D, ctx } = r;
+        const R = ctx.drawRender || { camX: 0, camY: 0 };
+        LM.cells = [cell('A', 1, 100, 0)];
+        D.addWatch('A');
+        D.watchNext();
+        r.run(200);
+        D.addBookmark({ name: 'k', x: 1, y: 2, zoom: 0 });
+        R.camX = 5000;
+        R.camY = 0;
+        LM._connectSeq = 2;
+        const seqGlide = r.cam(LM);
+        r.run(200);
+        LM.cells = [];
+        LM._connectSeq = 3;
+        r.rt.clock += 16;
+        const seqHold = r.cam(LM);
+        LM.cells = [cell('A', 1, 100, 0)];
+        r.run(200);
+        const LM2 = Object.assign({}, LM);
+        ctx.legendmod = LM2;
+        r.rt.clock += 16;
+        const objGlide = r.cam(LM2);
+        ctx.legendmod = LM;
+        r.run(200);
+        LM.cells = [];
+        LM.play = true;
+        r.frame(16);
+        r.cam(LM);
+        LM.play = false;
+        r.rt.clock += 16;
+        const watchHold = r.cam(LM);
+        LM.cells = [cell('A', 1, 100, 0)];
+        r.run(200);
+        LM.cells = [];
+        const cfg0 = D.config().transitionMs;
+        D.disable();
+        D.watchNext();
+        r.rt.clock += 16;
+        const disHold = r.cam(LM);
+        check('115 P13 B008 camera scope: a _connectSeq change, another connection object, the end of watching and disable drop the glide and the hold', near(seqGlide, 5000, 0) && seqHold === null && near(objGlide, 5000, 0) && watchHold === null && disHold === null, JSON.stringify([seqGlide, seqHold, objGlide, watchHold, disHold]));
+        check('115 P13 B008 camera scope: config, bookmarks and watchlist survive it', D.config().transitionMs === cfg0 && D.bookmarks().length === 1 && D.watchlist().join() === 'A');
+    }
+    /* the zoom of a bookmark only while the Director steers: locked, following, playing, Multibox and fixed spectate
+     * write none, and a cancelled zoom never resumes */
+    {
+        const zoomRun = (stop, go) => {
+            const r = mk(), { LM, D, ctx } = r;
+            D.addBookmark({ name: 'z', x: 0, y: 0, zoom: 2 });
+            stop(LM, ctx);
+            D.recallBookmark(0);
+            r.frame(16);
+            r.frame(16);
+            go(LM, ctx);
+            for (let i = 0; i < 200; i++)
+                r.frame(16);
+            return LM.zoomValue;
+        };
+        const none = () => { };
+        const ownZoom = zoomRun(none, none);
+        const late = (f, undo) => {
+            const r = mk(), { LM, D, ctx } = r;
+            D.addBookmark({ name: 'z', x: 0, y: 0, zoom: 2 });
+            D.recallBookmark(0);
+            r.frame(16);
+            const z0 = LM.zoomValue;
+            f(LM, ctx);
+            r.frame(16);
+            r.frame(16);
+            const held = LM.zoomValue === z0;
+            undo(LM, ctx);
+            for (let i = 0; i < 200; i++)
+                r.frame(16);
+            return held && LM.zoomValue === z0 ? 1 : LM.zoomValue;
+        };
+        const res = {
+            own: ownZoom,
+            locked: late((_L, c) => { c.LMHudHelpers = { camLocked: true }; }, (_L, c) => { c.LMHudHelpers = { camLocked: false }; }),
+            follow: late((L) => { L._lmSpecCell = { nick: 'C' }; }, (L) => { L._lmSpecCell = null; }),
+            playing: late((L) => { L.play = true; }, (L) => { L.play = false; }),
+            multibox: late((L) => { L.playerCellsMulti = [1]; }, (L) => { L.playerCellsMulti = []; }),
+            fixed: zoomRun((L) => { L.isFreeSpectate = false; }, none)
+        };
+        check('115 P13 B008 zoom only in cam mode: a bookmark zoom runs (2) while steering; locked, follow, playing, Multibox stop it for good, fixed spectate never starts it', Math.abs(res.own - 2) < 1e-9 && res.locked === 1 && res.follow === 1 && res.playing === 1 && res.multibox === 1 && res.fixed === 1, JSON.stringify(res));
+    }
+    /* a choice made by hand ends a free spectate follow: leaderboard row, its spot and a clicked player */
+    {
+        const r = mk(), { LM, D } = r;
+        LM._lmSpecLb = 2;
+        LM._lmSpecLbRow = { nick: 'X' };
+        LM._lmSpecLbPt = { x: 5, y: 5 };
+        LM._lmSpecCell = { nick: 'C' };
+        D.addWatch('A');
+        D.watchNext();
+        check('115 P13 B008 setManual in follow mode clears _lmSpecLb, _lmSpecLbRow, _lmSpecLbPt and _lmSpecCell', LM._lmSpecLb === null && LM._lmSpecLbRow === null && LM._lmSpecLbPt === null && LM._lmSpecCell === null);
+    }
+    /* D-16 (characterised, unchanged): a watched nick in two colour groups, the preferred colour missing: the largest group */
+    {
+        const r = mk(), { LM, D } = r;
+        LM.cells = [cell('A', 1, 100, 0, 50, '#ff0000'), cell('A', 2, -3000, 0, 200, '#0000ff')];
+        D.addWatch('A');
+        D.watchNext();
+        const p = r.run(300);
+        check('115 P13 B008 D-16 playerPos: two same-nick colour groups, no preferred colour: the camera goes to the largest group', near(p, -3000, 0, 1), JSON.stringify(p));
+    }
+})();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);
