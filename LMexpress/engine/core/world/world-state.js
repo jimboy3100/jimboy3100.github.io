@@ -563,19 +563,19 @@
             maxAcceleration: 50,
             omega: 10,
             zeta: 0.55,
-            accelerationGain: 0.8,
-            maxOffset: 0.22,
-            maxInternalSpeed: 2.4,
+            accelerationGain: 1.2,
+            maxOffset: 0.3,
+            maxInternalSpeed: 3,
             maxSpin: 3.2,
             spinResponse: 2.4,
             spinDecay: 5.2,
             pressureDecay: 6,
             maxPressure: 1,
-            membraneLimit: 0.11,
+            membraneLimit: 0.16,
             membraneTau: 0.08,
             maxImpulses: 4,
-            impulseKick: 0.9,
-            maxContact: 0.06,
+            impulseKick: 1.4,
+            maxContact: 0.1,
             sleepEpsilon: 0.0005,
             maxSlots: 256,
             pairCap: 4096,
@@ -862,7 +862,7 @@
             s.pressure *= Math.exp(-K.pressureDecay * dt);
             var q = Math.sqrt(s.qx * s.qx + s.qy * s.qy), hc = 0, hs = 0;
             if (q > 1e-6) {
-                var ca = s.qx / q, cb = s.qy / q, amp = Math.min(K.membraneLimit * 0.75, q * 0.45);
+                var ca = s.qx / q, cb = s.qy / q, amp = Math.min(K.membraneLimit * 0.8, q * 0.6);
                 hc = amp * (ca * ca - cb * cb);
                 hs = amp * (2 * ca * cb);
             }
@@ -999,7 +999,7 @@
             var edge = t < 0.5 ? 2 * t : 2 * (1 - t);
             var env = edge * edge * (3 - 2 * edge);
             var nx = dx / d, ny = dy / d, max = this._lmLqK.maxContact;
-            var sa = Math.min(max, 0.25 * pen / a.rad) * env, sb = Math.min(max, 0.25 * pen / b.rad) * env;
+            var sa = Math.min(max, 0.4 * pen / a.rad) * env, sb = Math.min(max, 0.4 * pen / b.rad) * env;
             if (sa > a.cs || (sa === a.cs && b.stamp < a.co)) {
                 a.cx = nx;
                 a.cy = ny;
@@ -1125,7 +1125,7 @@
                             if (g <= 0)
                                 continue;
                             g *= g;
-                            dd += p.strength * e * e * g * g * lim * q;
+                            dd += p.strength * e * e * g * g * lim * 1.4 * q;
                         }
                         /* 0.9 of the limit: room for the area scale, so a strong shape is kept */
                         buf[i * 3 + 2] = dd < -lim * 0.9 ? -lim * 0.9 : dd > lim * 0.9 ? lim * 0.9 : dd;

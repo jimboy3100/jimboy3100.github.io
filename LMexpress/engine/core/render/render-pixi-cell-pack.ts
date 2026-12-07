@@ -453,23 +453,23 @@
                 n +
                 1;
             /* Liquid physics (#126): the interior lags behind the membrane (the centre vertex,
-             * and with it the skin's centre, moved by 0.45 of the slot's displacement: at most
-             * 0.05 of the skin across), the rim is up to about 16 % lighter where the material
-             * gathers and as much darker on the other side (the displacement at most 0.22 of the
-             * radius, world-state.js _lmLqK.maxOffset), and the centre up to 14 % lighter with
-             * the pressure. Only a cell holding a Liquid slot
+             * and with it the skin's centre, moved by 0.4 of the slot's displacement: at most
+             * 0.06 of the skin across), the rim is lighter where the material gathers and darker
+             * on the other side (about 20 % at a displacement of 0.15 of the radius; at most 0.3,
+             * world-state.js _lmLqK.maxOffset; never below 0.8), and the centre up to 18 %
+             * lighter with the pressure. Only a cell holding a Liquid slot
              * (world-state.js liquidContour: mx, my, mp); never a virus or ejected mass, and a
              * video skin (skinAlpha -2) keeps its mapping (no centre offset). */
             var lq = cell._lmLq;
             if (lq && lq.cell === cell && !cell.isVirus && !cell.isEjected && (lq.mx !== 0 || lq.my !== 0 || lq.mp !== 0)) {
                 var lqR = cell.size > 1 ? cell.size : 1;
-                var lqK = 0.16 / (0.22 * lqR);
+                var lqK = 0.2 / (0.15 * lqR);
                 o = start * stride;
                 if (skinAlpha !== -2) {
-                    d[o] += lq.mx * lqR * 0.45;
-                    d[o + 1] += lq.my * lqR * 0.45;
+                    d[o] += lq.mx * lqR * 0.4;
+                    d[o + 1] += lq.my * lqR * 0.4;
                 }
-                var lqC = 1 + 0.14 * (lq.mp < 1 ? lq.mp : 1);
+                var lqC = 1 + 0.18 * (lq.mp < 1 ? lq.mp : 1);
                 d[o + 4] = Math.min(1, r * lqC);
                 d[o + 5] = Math.min(1, g * lqC);
                 d[o + 6] = Math.min(1, b * lqC);

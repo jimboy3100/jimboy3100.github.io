@@ -522,7 +522,7 @@ function liquidChecks(J, check) {
     check('liquid: every contour keeps the area pi R^2', areaOk);
     check('liquid: every radius stays within the membrane limit', limitOk);
     check('liquid: accelerating bodies deform', a.deformed > 10);
-    check('liquid: clearly, the widest contour over 6 % out of round (' + ((a.spread - 1) * 100).toFixed(1) + ' %)', a.spread > 1.06);
+    check('liquid: clearly, the widest contour over 10 % out of round (' + ((a.spread - 1) * 100).toFixed(1) + ' %)', a.spread > 1.1);
     const b = run(90);
     check('liquid: two runs give identical contours', a.snap.length === b.snap.length && a.snap.every((v, i) => v === b.snap[i]));
     win._lmReplayPaused = true;
