@@ -1580,7 +1580,7 @@
             if (isMenuVisible())
                 return; /* B6 */
             if (prefs.tapHaptic)
-                vibrate(12);
+                vibrate(10);
             debounced(function () {
                 if (typeof application !== 'undefined' && application.doubleSplit)
                     application.doubleSplit();
@@ -1595,7 +1595,7 @@
             if (isMenuVisible())
                 return; /* B6 */
             if (prefs.tapHaptic)
-                vibrate(14);
+                vibrate(10);
             debounced(function () {
                 if (typeof application !== 'undefined' && application.split16)
                     application.split16();
