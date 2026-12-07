@@ -1033,16 +1033,10 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                         if (defaultmapsettings.videoSkins && _lmSkinKey) {
                             node2 = _lmSkinKey;
                             if (typeof node2 === 'string' && node2) {
-                                /* cached per URL (a string cannot carry a property: defineProperty threw
-                                 * for every skinned cell in every frame) */
-                                var _lmVc: Map<string, boolean> = window._lmVideoUrlCache || (window._lmVideoUrlCache = new Map<string, boolean>());
-                                node2IsVideo = _lmVc.get(node2);
-                                if (node2IsVideo === undefined) {
-                                    /* the GPU cell pass's test for a video skin */
-                                    node2IsVideo = /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(node2);
-                                    if (_lmVc.size > 2000) _lmVc.clear();
-                                    _lmVc.set(node2, node2IsVideo);
-                                }
+                                /* the GPU cell pass's test for a video skin, cached per URL (a string
+                                 * cannot carry a property: defineProperty threw for every skinned cell
+                                 * in every frame); its one owner: drawRender._lmVideoUrl */
+                                node2IsVideo = drawRender._lmVideoUrl(node2);
                             }
                         }
                         if (defaultmapsettings.transparentCells && defaultSettings.cellsAlpha < 0.99) {

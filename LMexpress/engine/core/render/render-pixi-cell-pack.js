@@ -41,9 +41,9 @@
          * PX-SKIN-VARIANT-DEMAND 2): the new canvas is uploaded on its own and takes the key once it
          * is up; the old layer is drawn until then. -1 (cannot be uploaded) is kept.
          */
-        /* Whether a skin URL names a video, for both packers (#115 G09): the test Cell.draw makes, read
-         * from the cache it fills (window._lmVideoUrlCache, one entry per URL, cleared past 2000) and
-         * filled here the same way, so the regex runs once per URL, not per skinned cell and frame. */
+        /* Whether a skin URL names a video, for both packers and Cell.draw (#115 G09, W9 C2): cached
+         * in window._lmVideoUrlCache (one entry per URL, cleared past 2000), so the regex runs once
+         * per URL, not per skinned cell and frame. */
         _lmVideoUrl(url) {
             var vc = window._lmVideoUrlCache || (window._lmVideoUrlCache = new Map());
             var v = vc.get(url);
