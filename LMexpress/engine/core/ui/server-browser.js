@@ -566,6 +566,9 @@
             return;
         sbCurrent.rtt = dr.ping;
         sbCurrent.rttAt = at;
+        /* #125 NET-04: with the jitter and count of the connection's last round trips (native-proto.js) */
+        sbCurrent.jitter = typeof dr.pingJitter === 'number' ? dr.pingJitter : null;
+        sbCurrent.samples = dr.pingSamples || 0;
         /* this visit's history sample takes its first round trip (one write per visit) */
         if (sbCurrent.sample) {
             sbCurrent.sample.rtt = Math.round(dr.ping);
@@ -2108,6 +2111,8 @@
                 if (v.bots)
                     det.push(lmT('game2.sbBotsTip'));
                 det.push(lmT('game2.sbColRtt') + ': ' + sbSourceText(v.rtt).replace(/\n/g, ' · '));
+                if (v.status === 'current' && typeof sbCurrent.jitter === 'number')
+                    det.push(lmT('game2.sbRttJitter', [Math.round(sbCurrent.jitter), sbCurrent.samples || 0]));
                 if (hist.rtt)
                     det.push(lmT('game2.sbRttMedian', [hist.rtt.value, hist.samples]));
                 if (hist.visits || hist.fails)

@@ -347,6 +347,9 @@
                     drawRender.ping = Math.round(pongRtt);
                     drawRender.pingApprox = this._lmPingApprox === true;
                     drawRender.pingAt = pongNow;
+                    /* #125 NET-04: the jitter and count of this connection's last round trips */
+                    drawRender.pingJitter = typeof this._lmPingJitter === 'number' ? this._lmPingJitter : null;
+                    drawRender.pingSamples = this._lmPingSamples || 0;
                 }
             }
         },

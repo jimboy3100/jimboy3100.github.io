@@ -195,7 +195,7 @@ function ReqPing() {
  * cannot grow the table; a pong of an old connection or an unknown id changes nothing. */
 /** @param {LmConnection} lm @param {number} id @param {number} now */
 function lmNativePingSent(lm: LmConnection, id: number, now: number) {
-    var t = (lm._lmPingWait as { seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined);
+    var t = lm._lmPingWait;
     if (!t || t.seq !== (lm._connectSeq || 0) || t.socket !== lm.socket) {
         t = lm._lmPingWait = { seq: lm._connectSeq || 0, socket: lm.socket, sent: {}, count: 0 };
     }
@@ -208,7 +208,7 @@ function lmNativePingSent(lm: LmConnection, id: number, now: number) {
 /* a ping that did not go out: no pong will answer it */
 /** @param {LmConnection} lm @param {number} id */
 function lmNativePingDrop(lm: LmConnection, id: number) {
-    var t = (lm._lmPingWait as { seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined);
+    var t = lm._lmPingWait;
     if (t && Object.prototype.hasOwnProperty.call(t.sent, id)) { delete t.sent[id]; t.count--; }
 }
 /* AP-03: the round trip of a pong, or null. A pong naming its ping is matched to it. A pong
@@ -217,7 +217,7 @@ function lmNativePingDrop(lm: LmConnection, id: number) {
  * (performance.now) of the last value, for its age. */
 /** @param {LmConnection} lm @param {{ pingId?: number } | null | undefined} pong @param {number} now @returns {number | null} */
 function lmNativePongRtt(lm: LmConnection, pong: { pingId?: number } | null | undefined, now: number): number | null {
-    var t = (lm._lmPingWait as { seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined);
+    var t = lm._lmPingWait;
     if (!pong || !t || t.seq !== (lm._connectSeq || 0) || t.socket !== lm.socket) return null;
     /** @type {string | number | undefined} */
     var id: string | number | undefined;
@@ -237,7 +237,24 @@ function lmNativePongRtt(lm: LmConnection, pong: { pingId?: number } | null | un
     if (!Number.isFinite(rtt) || rtt < 0 || rtt > 30000) return null;
     lm._lmPingApprox = approx;
     lm._lmPingAt = now;
+    /* #125 NET-04: the last 16 round trips of this connection (kept with its waiting pings, so a
+     * new connection starts an empty history; one ping every 3 s, protocols/agario.js: about 48 s),
+     * their count and jitter */
+    var hist = t.hist || (t.hist = []);
+    hist.push(rtt);
+    if (hist.length > 16) hist.shift();
+    lm._lmPingSamples = hist.length;
+    lm._lmPingJitter = lmRttJitter(hist);
     return rtt;
+}
+/* #125 NET-04: the jitter of round trips, oldest first: the mean change between one and the next (ms),
+ * as RFC 3550 counts it but not smoothed; null with fewer than two */
+/** @param {readonly number[]} hist @returns {number | null} */
+function lmRttJitter(hist: readonly number[]): number | null {
+    if (hist.length < 2) return null;
+    var sum = 0;
+    for (var i = 1; i < hist.length; i++) sum += Math.abs(hist[i] - hist[i - 1]);
+    return sum / (hist.length - 1);
 }
 window.lmNativePongRtt = lmNativePongRtt;
 

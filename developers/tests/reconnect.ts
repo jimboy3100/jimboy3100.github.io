@@ -4111,6 +4111,38 @@ pending.push((async () => {
         env.intervals.size + ' ' + env.doc.listenerCount());
 })();
 
+/* #125 NET-04: the native ping's round trips (world/native-proto.js lmNativePingSent / lmNativePongRtt /
+ * lmRttJitter): a bounded history of the last 16 per connection, its count and jitter; a duplicate,
+ * unknown or old connection's pong adds no sample; a new connection starts an empty history. */
+(function nativeRttHistory(): void {
+    interface RttLm { _connectSeq: number; socket: object; _lmPingSamples?: number; _lmPingJitter?: number | null; _lmPingWait?: { hist?: number[] } }
+    const np = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'native-proto.js'), 'utf8');
+    const code = ['function lmNativePingSent(', 'function lmNativePingDrop(', 'function lmNativePongRtt(', 'function lmRttJitter(']
+        .map((s) => differential.block(np, s) || '').join('\n');
+    const f = new Function(code + '\nreturn { sent: lmNativePingSent, pong: lmNativePongRtt };')() as {
+        sent(lm: RttLm, id: number, now: number): void;
+        pong(lm: RttLm, p: { pingId?: number } | null, now: number): number | null;
+    };
+    const lm: RttLm = { _connectSeq: 1, socket: {} };
+    const rt = (id: number, at: number, ms: number): number | null => { f.sent(lm, id, at); return f.pong(lm, { pingId: id }, at + ms); };
+    rt(1, 0, 100); rt(2, 3000, 120); rt(3, 6000, 90);
+    const three = [lm._lmPingSamples, lm._lmPingJitter];
+    const dup = f.pong(lm, { pingId: 3 }, 9000), unknown = f.pong(lm, { pingId: 77 }, 9000);
+    check('125 NET-04 round trips: 100, 120, 90 ms: 3 samples, jitter 25 ms; a duplicate or unknown pong adds none',
+        three[0] === 3 && three[1] === 25 && dup === null && unknown === null && lm._lmPingSamples === 3, JSON.stringify(three));
+    for (let i = 4; i < 30; i++) rt(i, i * 3000, 50);
+    check('125 NET-04 history bounded: 16 samples kept, steady 50 ms: jitter 0',
+        lm._lmPingSamples === 16 && !!lm._lmPingWait && !!lm._lmPingWait.hist && lm._lmPingWait.hist.length === 16 && lm._lmPingJitter === 0,
+        JSON.stringify([lm._lmPingSamples, lm._lmPingJitter]));
+    f.sent(lm, 40, 100000);
+    lm.socket = {}; lm._connectSeq = 2;
+    const stale = f.pong(lm, { pingId: 40 }, 100050);
+    const fresh = rt(41, 101000, 70);
+    check('125 NET-04 new connection: the old connection\'s pong is no sample; its history starts again (1 sample, no jitter)',
+        stale === null && fresh === 70 && lm._lmPingSamples === 1 && lm._lmPingJitter === null,
+        JSON.stringify([stale, fresh, lm._lmPingSamples, lm._lmPingJitter]));
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

@@ -557,6 +557,9 @@
         if (!sbMetricValid({ value: dr.ping, observedAt: at, source: 'live-protocol', kind: 'measured' }, Date.now(), SB.rttFreshMs) || dr.ping > 30000) return;
         sbCurrent.rtt = dr.ping;
         sbCurrent.rttAt = at;
+        /* #125 NET-04: with the jitter and count of the connection's last round trips (native-proto.js) */
+        sbCurrent.jitter = typeof dr.pingJitter === 'number' ? dr.pingJitter : null;
+        sbCurrent.samples = dr.pingSamples || 0;
         /* this visit's history sample takes its first round trip (one write per visit) */
         if (sbCurrent.sample) {
             sbCurrent.sample.rtt = Math.round(dr.ping);
@@ -1981,6 +1984,7 @@
                 if (v.population && v.population.kind === 'estimated') det.push(lmT('game2.sbPartialCount'));
                 if (v.bots) det.push(lmT('game2.sbBotsTip'));
                 det.push(lmT('game2.sbColRtt') + ': ' + sbSourceText(v.rtt).replace(/\n/g, ' · '));
+                if (v.status === 'current' && typeof sbCurrent.jitter === 'number') det.push(lmT('game2.sbRttJitter', [Math.round(sbCurrent.jitter), sbCurrent.samples || 0]));
                 if (hist.rtt) det.push(lmT('game2.sbRttMedian', [hist.rtt.value, hist.samples]));
                 if (hist.visits || hist.fails) det.push(lmT('game2.sbVisits', [hist.visits, hist.fails]));
                 if (v.entry && v.entry.status && v.entry.status !== 'live' && v.entry.status !== 'measured') det.push(lmT('game2.sbLastCheck', [v.entry.status === 'empty' ? lmT('game2.sbStEmpty') : v.entry.status === 'capped' ? lmT('game2.sbStCapped') : v.entry.status])); // i18n-ok: other statuses are error codes

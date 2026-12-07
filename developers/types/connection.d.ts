@@ -672,7 +672,11 @@ interface LmConnection {
     _lmPingApprox?: boolean | undefined;
     _lmPingAt?: number | undefined;
     _lmPingId?: number | undefined;
-    _lmPingWait?: { seq: number; socket: WebSocket | null; sent: Record<string, number>; count: number } | undefined;
+    /* #125 NET-04: the jitter (ms, null below two) and count of the round trips in _lmPingWait.hist */
+    _lmPingJitter?: number | null | undefined;
+    _lmPingSamples?: number | undefined;
+    /* hist: the last 16 round trips (ms) of this connection, oldest first */
+    _lmPingWait?: { seq: number; socket: WebSocket | null; sent: Record<string, number>; count: number; hist?: number[] | undefined } | undefined;
     /* LMexpress/engine/core/world/own-cell-lifecycle.ts */
     _elDeathUiTimer?: number | null | undefined;
     _lmOwnCellAdopt(cell: LmCell, color: string | null, rawServerColor: string | null): void;

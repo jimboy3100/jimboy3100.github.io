@@ -1013,6 +1013,8 @@ interface LmSbContext {
 interface LmSbCurrent {
     host: string; key: string; since: number; raw: number | null; rawAt: number; bots: number; fromLb: boolean; names?: string[];
     sincePerf: number; rtt: number | null; rttAt: number; sample?: LmSbSample | null;
+    /* #125 NET-04: the jitter (ms, null below two) and count of the connection's last round trips */
+    jitter?: number | null; samples?: number;
 }
 /* doneAt: when the last scan ended (Date.now; #123 Updated in the Browse servers window) */
 interface LmSbScan { token: number; running: boolean; key: string; attempt: number; error: string; timer: number | null; doneAt: number }

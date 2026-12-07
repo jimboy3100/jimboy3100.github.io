@@ -2572,8 +2572,11 @@ interface DrawRender {
     /* world/ws-client.js: the stall / freeze reports were logged */
     _lmStallLogged?: number;
     _lmFreezeLogged?: number;
-    /* world/packet-dispatcher.js: the last pong round trip (ms), approximate, Date.now() of it */
+    /* world/proto-account.js: the last pong round trip (ms), approximate, performance.now() of it */
     ping?: number;
     pingApprox?: boolean;
     pingAt?: number;
+    /* #125 NET-04: the jitter of the main connection's last round trips (ms, null below two) and their count */
+    pingJitter?: number | null;
+    pingSamples?: number;
 }

@@ -213,7 +213,27 @@ function lmNativePongRtt(lm, pong, now) {
         return null;
     lm._lmPingApprox = approx;
     lm._lmPingAt = now;
+    /* #125 NET-04: the last 16 round trips of this connection (kept with its waiting pings, so a
+     * new connection starts an empty history; one ping every 3 s, protocols/agario.js: about 48 s),
+     * their count and jitter */
+    var hist = t.hist || (t.hist = []);
+    hist.push(rtt);
+    if (hist.length > 16)
+        hist.shift();
+    lm._lmPingSamples = hist.length;
+    lm._lmPingJitter = lmRttJitter(hist);
     return rtt;
+}
+/* #125 NET-04: the jitter of round trips, oldest first: the mean change between one and the next (ms),
+ * as RFC 3550 counts it but not smoothed; null with fewer than two */
+/** @param {readonly number[]} hist @returns {number | null} */
+function lmRttJitter(hist) {
+    if (hist.length < 2)
+        return null;
+    var sum = 0;
+    for (var i = 1; i < hist.length; i++)
+        sum += Math.abs(hist[i] - hist[i - 1]);
+    return sum / (hist.length - 1);
 }
 window.lmNativePongRtt = lmNativePongRtt;
 /* LmPbNode (window._lmPbNode; moved from input-handlers.js, where it was Node): the protobuf reader of
