@@ -331,5 +331,27 @@ function perms<T>(a: T[]): T[][] {
     check('manual first: the feed ended: autoplay feeds again', w.calc() === 'aim 100,-300; act 21', w.log.join('; '));
 }
 
+// ── your own input first: a split macro (double, triple, 16 split) of the real _lmSplitRun
+// (app-input-actions.js): no autoplay split or eject between its splits, again after its end
+{
+    const actSrc = _lmReadSource('LMexpress/engine/core/app/app-input-actions.js');
+    const head = '        _lmSplitRun(gaps, send, guard, done) {';
+    const st = actSrc.indexOf(head);
+    const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(actSrc.slice(st + head.length));
+    const runSrc = mm ? actSrc.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
+    if (!runSrc) check('_lmSplitRun found in app-input-actions.js', false);
+    else {
+        const w = world([own(0, 0, 200)], [cell(200, 30, 50, 'Prey')]);
+        w.run('var _tT = []; function setTimeout(f, ms) { _tT.push(f); return _tT.length; } function lmClockMs() { return performance.now(); }\n' +
+            'Object.assign(application, { ' + runSrc + ' });\n' +
+            'application._lmSplitRun([0, 40, 80], function () { _tLog("macro split"); }, false);');
+        check('manual first: a double / triple / 16 split macro runs: the autoplay aim, no autoplay split between its splits', w.calc() === 'aim 200,30', w.log.join('; '));
+        const rest: string[] = [];
+        for (let i = 0; i < 2; i++) { w.clock.t += 40; w.log.length = 0; w.run('_tT.shift()()'); rest.push(w.log.join('; ')); }
+        check('manual first: the macro sends its own splits, then ends', rest.join(' | ') === 'macro split | macro split', rest.join(' | '));
+        w.clock.t += 40;
+        check('manual first: the macro ended: autoplay splits again', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
+    }
+}
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');
 process.exitCode = failed ? 1 : 0;

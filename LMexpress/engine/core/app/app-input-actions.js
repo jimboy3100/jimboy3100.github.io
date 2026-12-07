@@ -206,13 +206,19 @@
          * socket, connection, life or session (a reconnect, server switch, death or replay), and
          * any switch of the player you control (focus, lmMbPlayers.focusSeq): switched away and
          * back between two splits the rest is not sent either, to anyone. That is checked when
-         * each split is due. done() runs once at the end, also when the macro is ended early. */
+         * each split is due. done() runs once at the end, also when the macro is ended early.
+         * _lmSplitBusyUntil: while a macro runs (until its last split is due + 150 ms, or its end),
+         * autoplay sends no split or eject of its own between its splits (#129, your own input first) */
         _lmSplitRun(gaps, send, guard, done) {
             var app = this, id = guard ? this._lmMacroId() : null;
             var now = lmClockMs;
             var t0 = now(), last = t0, k = 1, ended = false;
+            var busy = t0 + gaps[gaps.length - 1] + 150;
+            if (!(busy <= (app._lmSplitBusyUntil || 0)))
+                app._lmSplitBusyUntil = busy;
             var end = function () { if (ended)
-                return; ended = true; if (done)
+                return; ended = true; if (app._lmSplitBusyUntil === busy)
+                app._lmSplitBusyUntil = 0; if (done)
                 done(); };
             /** @param {number} i */
             var dueOf = function (i) { return Math.max(t0 + gaps[i], last + (gaps[i] - gaps[i - 1]) / 2); };

@@ -207,6 +207,8 @@ interface LmApplication {
     _lmMacroSame(a: LmMacroId, b: LmMacroId): boolean;
     /* gaps[k]: ms from the first split to split k; send gets the macro id (null without guard) */
     _lmSplitRun(gaps: number[], send: (id: LmMacroId | null) => void, guard: boolean, done?: () => void): void;
+    /* while a split macro runs (performance.now() ms, 0 when none): autoplay adds no split or eject (#129) */
+    _lmSplitBusyUntil?: number;
     /* the skins hotkeys' toast text ('' when none was shown); the toast (toastr's jQuery element) */
     skinsModeMsg(modeChanged?: boolean): string;
     _lmSkinsToast?: { length: number };

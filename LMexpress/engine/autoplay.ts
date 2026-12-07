@@ -362,9 +362,10 @@ function _apCommit(aim: LmApTarget, action: 0 | 17 | 21, splitMs: number): void 
     var at = LM._lmLastCursorAt, gen = LM._connectSeq, life = LM._lmLife;
     LM.sendPosition(undefined, aim);
     /* your own input first (#129): while your held or permanent feed runs (application.macroFeedActive,
-     * feedIntervalPerm) autoplay adds no split or eject of its own; the aim goes on. A crazy double
-     * split holds the aim itself (sendPosition), so nothing follows it either. */
-    if (!action || application.macroFeedActive || application.feedIntervalPerm) return;
+     * feedIntervalPerm) or a split macro (double, triple, 16 split: _lmSplitBusyUntil, _lmSplitRun)
+     * autoplay adds no split or eject of its own; the aim goes on. A crazy double split holds the aim
+     * itself (sendPosition), so nothing follows it either. */
+    if (!action || application.macroFeedActive || application.feedIntervalPerm || (application._lmSplitBusyUntil || 0) > performance.now()) return;
     var v = LM.vector && LM.vector[LM.vnr];
     var cx = v && v[0] ? LM.translateX(x) : x, cy = v && v[1] ? LM.translateY(y) : y;
     if (LM._lmLastCursorAt === at || LM._lmLastCursorX !== cx || LM._lmLastCursorY !== cy ||
