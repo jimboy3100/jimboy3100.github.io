@@ -77,6 +77,9 @@ function loadJelly(opts = {}) {
         'var defaultmapsettings = { jellyPhisycs: true };\n' +
         'var LM_UNIT_ID_STEP = 1e9;\n' +
         'function lmMultiboxIdMaster() { return false; }\n' +
+        /* the replay clock (replay-runtime.js) the Liquid checks set through window._tReplay */
+        'function lmIsReplayConn() { return !!window._tReplay; }\n' +
+        'function lmReplayClockMs() { return window._tReplay ? window._tReplay.ms : null; }\n' +
         pqtSrc + '\n' + qtSrc + '\n' +
         'var LM = ({ quadtree: null,\n' + lmBody + '});\n' +
         'LM.cells = []; LM.viewX = 0; LM.viewY = 0; LM.camMinX = 0; LM.camMinY = 0; LM.camMaxX = 0; LM.camMaxY = 0; LM.hideSmallBots = false;\n' +
@@ -664,6 +667,80 @@ function liquidChecks(J, check) {
     check('liquid: reduced motion draws every contour round without slots', calm.deformed === 0 &&
         !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && out.length > 100);
     LM.clearLiquid(LM.cells);
+    replayChecks();
+    LM.clearLiquid(LM.cells);
+    /* #126 A25: a replay runs on the recording's clock (lmReplayClockMs), never the frame time: the
+     * accepted target positions on that clock move the material; a recording clock that stands
+     * still steps nothing while the frames go on; a jump of it (a seek) starts every slot at rest;
+     * no recorded time, or a seek handling the packets again (_lmReplayQuiet), is neutral (round,
+     * no slot) */
+    function replayChecks() {
+        const rp = { ms: 5000 };
+        win._tReplay = rp;
+        const cells = makeScene(J, 400, 100, 777);
+        t = 1000;
+        for (let f = 0; f < 90; f++) {
+            if (f % 3 === 0) {
+                rp.ms = rp.ms + 50;
+                for (let i = 0; i < cells.length; i++) {
+                    const c = cells[i];
+                    if (c.isFood)
+                        continue;
+                    if (f % 12 === 0 && (i & 1)) {
+                        c.vx = -c.vx;
+                        c.vy = -c.vy;
+                    }
+                    c.targetX = c.x;
+                    c.targetY = c.y;
+                    /* the handling-time velocity a replay must not use */
+                    c._lmVX = 1;
+                    c._lmVY = -1;
+                    c._lmVelocityAt = t;
+                }
+            }
+            stepWorld(J, cells);
+            frame();
+        }
+        let deformed = 0;
+        for (const c of out) {
+            let lo = Infinity, hi = 0;
+            for (const p of c.points) {
+                const rl = p.rl;
+                if (rl < lo)
+                    lo = rl;
+                if (rl > hi)
+                    hi = rl;
+            }
+            if (hi / lo > 1.002)
+                deformed++;
+        }
+        check('liquid: a replay deforms from its accepted positions on the recording clock (' + deformed + ' bodies)', deformed > 10);
+        const before = snapshot();
+        for (let f = 0; f < 10; f++)
+            frame();
+        const after = snapshot();
+        check('liquid: a replay whose recording clock stands still steps nothing while the frames go on', before.length === after.length && before.every((v, i) => v === after[i]));
+        const rt = LM._lmLqRt;
+        const awakeBefore = rt ? rt.live.filter((x) => x.awake).length : 0;
+        rp.ms = rp.ms + 5000;
+        frame();
+        const live = rt ? rt.live : [];
+        check('liquid: a replay seek (the recording clock jumps) starts every slot at rest', awakeBefore > 10 && live.length > 0 && live.every((x) => !x.awake && x.impulseCount === 0 && x.ux === 0 && x.uy === 0 && x.spin === 0));
+        const round = () => out.length > 100 && out.every((c) => {
+            const pts = c.points;
+            return pts.every((p) => p.rl === pts[0].rl);
+        });
+        rp.ms = null;
+        frame();
+        const unknown = !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && round();
+        rp.ms = 20000;
+        win._lmReplayQuiet = 1;
+        frame();
+        win._lmReplayQuiet = 0;
+        const quiet = !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && round();
+        check('liquid: a replay without a recorded time or during a seek is neutral (round, no slot)', unknown && quiet);
+        win._tReplay = undefined;
+    }
 }
 async function main() {
     const args = process.argv.slice(2);

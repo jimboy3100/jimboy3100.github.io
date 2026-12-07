@@ -546,7 +546,8 @@
          * virus' growth and the overlap of two drawn cells of one source. The other cells
          * get a round contour. A source, socket generation or display transform change
          * settles the slot; a gap over 0.35 s or a speed beyond the clamp restarts only
-         * the motion history; a paused replay freezes the material; the system's reduced
+         * the motion history; a replay runs on the recording's clock (lmReplayClockMs, neutral
+         * without one or during a seek), so a paused replay freezes the material; the system's reduced
          * motion preference draws every contour round. A contour keeps the area of the round
          * cell (pi R^2) within the membrane limit.
          */
@@ -607,7 +608,7 @@
             }
             var rt = {
                 slots: [], free: [], live: [], cand: [], order: [], feed: [],
-                frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm
+                frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm, replay: false
             };
             this._lmLqRt = rt;
             if (!this._lmJellyVisHook)
@@ -621,7 +622,7 @@
             for (var i = 0; i < this._lmLqK.maxImpulses; i++)
                 imp.push({ x: 0, y: 0, strength: 0, age: 0, life: 0 });
             var s = {
-                cell: null, stamp: 0, seen: 0, src: 0, gen: 0, xf: 0, xv: 0, velAt: 0, size: 0, sampled: false,
+                cell: null, stamp: 0, seen: 0, src: 0, gen: 0, xf: 0, xv: 0, velAt: 0, px: 0, py: 0, size: 0, sampled: false,
                 vx: 0, vy: 0, ax: 0, ay: 0, qx: 0, qy: 0, ux: 0, uy: 0, oldQx: 0, oldQy: 0,
                 phase: 0, oldPhase: 0, spin: 0, pressure: 0, oldPressure: 0,
                 h2c: 0, h2s: 0, oldH2c: 0, oldH2s: 0, contactX: 0, contactY: 0, contactStrength: 0,
@@ -720,13 +721,43 @@
          * A gap, a step back or a jump beyond the clamp restarts the history without a kick. */
         /** @param {LmLiquidSlot} s @param {LmCell} cell */
         liquidObserve: function (s, cell) {
-            var K = this._lmLqK;
             var at = cell._lmVelocityAt;
             if (!(at > 0) || at === s.velAt)
                 return;
             var wx = cell._lmVX, wy = cell._lmVY;
             if (typeof wx !== 'number' || typeof wy !== 'number')
                 return;
+            this.liquidSample(s, cell, at, wx, wy);
+        },
+        /* In a replay (#126 A25) the material's velocity comes from the accepted target position
+         * (targetX, targetY: the last world update handled) on the recording's clock (at,
+         * lmReplayClockMs), not from lmObsVelocity, whose times are when the packets were handled
+         * (another playback speed would scale it). The first position, a step back of the clock or a
+         * gap starts the history again without a kick; one clock time gives one sample. */
+        /** @param {LmLiquidSlot} s @param {LmCell} cell @param {number} at */
+        liquidTrack: function (s, cell, at) {
+            var x = cell.targetX, y = cell.targetY;
+            if (!(at > 0) || at === s.velAt || !isFinite(x) || !isFinite(y))
+                return;
+            if (!(s.velAt > 0) || at < s.velAt) {
+                s.px = x;
+                s.py = y;
+                s.velAt = at;
+                s.vx = s.vy = s.ax = s.ay = 0;
+                s.sampled = false;
+                return;
+            }
+            var prev = s.velAt, dt = at - prev;
+            this.liquidSample(s, cell, at, (x - s.px) / dt, (y - s.py) / dt);
+            if (s.velAt !== prev) {
+                s.px = x;
+                s.py = y;
+            }
+        },
+        /* One velocity sample (world units per ms) at time at (ms) into the slot's filter. */
+        /** @param {LmLiquidSlot} s @param {LmCell} cell @param {number} at @param {number} wx @param {number} wy */
+        liquidSample: function (s, cell, at, wx, wy) {
+            var K = this._lmLqK;
             var R = cell.size > K.minRadius ? cell.size : K.minRadius;
             var nx = wx * 1000 / R, ny = wy * 1000 / R;
             var speed = Math.sqrt(nx * nx + ny * ny);
@@ -1268,7 +1299,7 @@
         },
         /*
          * The Liquid frame (render-frame.js _lmFrameJelly while cellPhysicsMode is 'liquid'):
-         * the clock (fixed steps, none while a replay is paused), the drawn cells into out
+         * the clock (fixed steps; a replay's on its recording clock, none while it is paused), the drawn cells into out
          * (the cells Jelly prepares: not removed, food, hidden or a small bot hidden by
          * hideSmallBots, in the padded view), slots released, kept and admitted, the samples,
          * the contacts and the steps, then every contour. now: the frame time (ms).
@@ -1280,10 +1311,29 @@
             var frame = ++rt.frame;
             out.length = 0;
             var paused = !!window._lmReplayPaused;
+            /* A replay (#126 A25) runs on the recording's clock (lmReplayClockMs: the time of the
+             * packet last handled), never the frame time: a pause or another playback speed moves the
+             * material as it moves the world. Without a recorded time, or while a seek or a step back
+             * handles the packets again (_lmReplayQuiet), the replay is neutral: no step, no slot,
+             * every contour round. */
+            var replay = typeof lmIsReplayConn === 'function' && lmIsReplayConn(this), blocked = false;
+            if (replay) {
+                var rpMs = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(this) : null;
+                if (typeof rpMs === 'number' && isFinite(rpMs) && !window._lmReplayQuiet)
+                    now = rpMs;
+                else
+                    blocked = true;
+            }
+            /* the clock changed domain (a replay began or ended): no time between the two */
+            var turn = replay !== rt.replay;
+            rt.replay = replay;
             var dtMs = now - rt.clock, steps = 0;
-            rt.clock = now;
+            rt.clock = blocked ? NaN : now;
             /* a frame right after the last one (no stall, hidden tab or replay seek between) */
-            var cont = dtMs >= 0 && dtMs <= K.maxFrameMs;
+            var cont = !turn && !blocked && dtMs >= 0 && dtMs <= K.maxFrameMs;
+            /* a replay's clock that jumped (a seek, a step back, a gap) or a new clock domain: each
+             * slot starts at rest with no motion history (no old event shown at the new time) */
+            var rebase = !cont && (replay || turn);
             if (!cont) {
                 rt.acc = 0;
             }
@@ -1301,7 +1351,7 @@
                 scale = 1;
             /* the system asks for reduced motion: every contour round, no slot (Liquid stays the
              * selected physics; no Jelly runs) */
-            var detail = !(rt.calm && rt.calm.matches);
+            var detail = !blocked && !(rt.calm && rt.calm.matches);
             var hideSmall = !!this.hideSmallBots;
             var cand = rt.cand, i, cell, s;
             cand.length = 0;
@@ -1366,13 +1416,16 @@
                 var xf = typeof _lmMbXfEp !== 'undefined' ? (_lmMbXfEp[src] || 0) : 0;
                 var xv = typeof _lmMbXfEpV !== 'undefined' ? _lmMbXfEpV : 0;
                 var rekey = src !== s.src || cell._lmGen !== s.gen || xf !== s.xf || xv !== s.xv;
-                if (rekey) {
+                if (rekey || rebase) {
                     this.liquidReset(s);
                     this.liquidKeys(s, cell);
                     s.velAt = 0;
                 }
                 if (!paused) {
-                    this.liquidObserve(s, cell);
+                    if (replay)
+                        this.liquidTrack(s, cell, now);
+                    else
+                        this.liquidObserve(s, cell);
                     /* a virus that grew (fed) since the frame before: pressure from inside. Not
                      * across a gap or a new source / transform (a seek, a hand-over), whose size
                      * change is no feeding */

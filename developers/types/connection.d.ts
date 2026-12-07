@@ -409,12 +409,13 @@ interface LmLiquidConstants {
 interface LmLiquidImpulse { x: number; y: number; strength: number; age: number; life: number; }
 /* One Liquid slot: the cell it details this frame (null: free), its lifetime token (stamp), the
  * frame it was last seen, the continuity keys (source, socket generation, transform epochs), the
- * last accepted velocity sample time, the kernel state (old*: the previous step, for the
+ * last accepted velocity sample time (in a replay the recording's time of the accepted target
+ * position px, py), the kernel state (old*: the previous step, for the
  * interpolation), the contact sweep row (x .. co) and the fill's material values (mx, my, mp). */
 interface LmLiquidSlot {
     cell: LmCell | null; stamp: number; seen: number;
     src: number; gen: ConnectionGeneration | 0 | undefined; xf: number; xv: number;
-    velAt: number; size: number; sampled: boolean;
+    velAt: number; px: number; py: number; size: number; sampled: boolean;
     vx: number; vy: number; ax: number; ay: number; qx: number; qy: number; ux: number; uy: number;
     oldQx: number; oldQy: number; phase: number; oldPhase: number; spin: number;
     pressure: number; oldPressure: number; h2c: number; h2s: number; oldH2c: number; oldH2s: number;
@@ -434,6 +435,8 @@ interface LmLiquidRuntime {
     feed: LmCell[];
     /* the system's prefers-reduced-motion query (matches: round contours only) */
     calm: MediaQueryList | null;
+    /* the clock of the last frame was a replay's recording clock (lmReplayClockMs) */
+    replay: boolean;
 }
 /* The world and session fields of the connection and the members its world, app and protocol
  * files merge into it (each group: the file that defines it, or that writes it first) */
@@ -799,6 +802,8 @@ interface LmConnection {
     liquidRelease(rt: LmLiquidRuntime, s: LmLiquidSlot): void;
     liquidEvict(rt: LmLiquidRuntime): LmLiquidSlot | null;
     liquidObserve(s: LmLiquidSlot, cell: LmCell): void;
+    liquidTrack(s: LmLiquidSlot, cell: LmCell, at: number): void;
+    liquidSample(s: LmLiquidSlot, cell: LmCell, at: number, wx: number, wy: number): void;
     liquidImpulse(s: LmLiquidSlot, x: number, y: number, strength: number, life: number, press?: number): void;
     liquidStep(s: LmLiquidSlot, dt: number): void;
     liquidContacts(rt: LmLiquidRuntime): void;
