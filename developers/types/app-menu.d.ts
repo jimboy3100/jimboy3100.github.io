@@ -58,6 +58,14 @@ interface LmApplication {
     _lmSliderKnob(id: string): void;
     /* _lmSliderKnob runs: the plugin's 'input' is not a drag */
     _lmKnobSync?: boolean | undefined;
+    /* the Switchery switches and rangeslider sliders of a settings sub-panel are made when it is
+     * first shown (app-ui-bindings.js): kind names the maker, make makes one widget */
+    _lmLazyWidgets(els: ArrayLike<Element>, kind: string, make: (el: Element) => void): void;
+    /* makes the waiting widgets inside a shown panel (switchMenuTabs, the observer) */
+    _lmPanelWidgets(root: Element | null | undefined): void;
+    /* the makers by kind, and the observer of the sub-panels that have waiting widgets */
+    _lmWidgetMake?: Record<string, (el: Element) => void>;
+    _lmPanelRO?: ResizeObserver | null;
     /* the pending run of _lmDepRefresh (the "Needs: ..." dimming of the Settings tab) */
     _lmDepT?: number | null;
     /* a change while the menu was hidden: _lmDepRefresh runs when it shows */

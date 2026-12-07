@@ -39,6 +39,12 @@
                 $(o).stop(true).fadeIn(1000);
             }
             catch (error) { }
+            /* the switches and sliders of the panel now shown, the first time (_lmLazyWidgets);
+             * before the scroll bar measures it */
+            try {
+                this._lmPanelWidgets($(o).get(0));
+            }
+            catch (error) { }
             ogarhusettings();
             //ogarhusettingsImportExportMobile();
             $('.submenu-panel').perfectScrollbar('update');
@@ -77,9 +83,11 @@
             this.setParty();
             if (":party" === this.gameMode && window.location.hash)
                 $("#join-party-btn-2").click();
-            Array.prototype.slice.call(document.querySelectorAll(".js-switch-vanilla")).forEach(function (remove) {
-                new Switchery(remove, {
-                    "color": defaultSettings.menuMainColor,
+            /* #skipStats is in the Settings tab: made when it is first shown (_lmLazyWidgets) */
+            var swColor = defaultSettings.menuMainColor;
+            this._lmLazyWidgets(document.querySelectorAll(".js-switch-vanilla"), 'vanilla', function (el) {
+                new Switchery(el, {
+                    "color": swColor,
                     "size": "small"
                 });
             });

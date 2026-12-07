@@ -1116,6 +1116,65 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     }
 }
 
+// ── S5b2 the switches and sliders of a settings sub-panel are made when it is first shown (the real _lmLazyWidgets / _lmPanelWidgets)
+{
+    interface WEl {
+        name: string; parent: WEl | null; panel: boolean; display: string; attrs: Record<string, string>;
+        closest(s: string): WEl | null; setAttribute(k: string, v: string): void; getAttribute(k: string): string | null;
+        removeAttribute(k: string): void; querySelectorAll(s: string): WEl[]; querySelector(s: string): WEl | null;
+        classList: { contains(c: string): boolean };
+    }
+    type RoEntry = { target: WEl; contentRect: { width: number; height: number } };
+    const all: WEl[] = [];
+    const inside = (n: WEl, root: WEl): boolean => { for (let p = n.parent; p; p = p.parent) if (p === root) return true; return false; };
+    const mk = (name: string, parent: WEl | null, panel: boolean, display?: string): WEl => {
+        const e: WEl = {
+            name, parent, panel, display: display || 'block', attrs: {},
+            closest(s: string) { for (let n: WEl | null = e; n; n = n.parent) if (s === '.submenu-panel' && n.panel) return n; return null; },
+            setAttribute(k: string, v: string) { e.attrs[k] = v; },
+            getAttribute(k: string) { return k in e.attrs ? e.attrs[k] : null; },
+            removeAttribute(k: string) { delete e.attrs[k]; },
+            querySelectorAll() { return all.filter(n => 'data-lm-lazy' in n.attrs && inside(n, e)); },
+            querySelector(s: string) { return e.querySelectorAll(s)[0] || null; },
+            classList: { contains(c: string) { return c === 'submenu-panel' && e.panel; } }
+        };
+        all.push(e);
+        return e;
+    };
+    const menu = mk('menu', null, false), shownP = mk('shown', menu, true), hiddenP = mk('hidden', menu, true, 'none');
+    const a = mk('a', shownP, false), b = mk('b', hiddenP, false), out = mk('out', null, false);
+    const made: string[] = [], observed = new Set<WEl>(), ro: { cb: ((l: RoEntry[]) => void) | null } = { cb: null };
+    const ro0 = ctx.ResizeObserver, gcs0 = ctx.getComputedStyle;
+    ctx.ResizeObserver = function (this: { observe(p: WEl): void; unobserve(p: WEl): void }, cb: (l: RoEntry[]) => void) {
+        ro.cb = cb; this.observe = (p) => { observed.add(p); }; this.unobserve = (p) => { observed.delete(p); };
+    };
+    ctx.getComputedStyle = (e: WEl) => ({ display: e.display });
+    interface LazyApp { _lmLazyWidgets(els: WEl[], kind: string, make: (el: WEl) => void): void; _lmPanelWidgets(root: WEl): void }
+    const lazySrc = '({\n' + mainAst.through('_lmLazyWidgets', '_lmPanelWidgets') + '\n})';
+    try {
+        const LZ = vm.runInContext(lazySrc, ctx) as LazyApp;
+        LZ._lmLazyWidgets([a, b, out], 'switch', (el) => { made.push(el.name); });
+        check('lazy widgets: one outside the settings sub-panels is made at once, the others wait (marked, their panels observed)',
+            J(made) === J(['out']) && a.attrs['data-lm-lazy'] === 'switch' && b.attrs['data-lm-lazy'] === 'switch' && observed.has(shownP) && observed.has(hiddenP) && observed.size === 2, J(made));
+        LZ._lmPanelWidgets(menu);
+        LZ._lmPanelWidgets(menu);
+        check('lazy widgets: a shown menu panel makes those of its shown sub-panel, once; a hidden sub-panel keeps its widget waiting',
+            J(made) === J(['out', 'a']) && !('data-lm-lazy' in a.attrs) && b.attrs['data-lm-lazy'] === 'switch' && !observed.has(shownP) && observed.has(hiddenP), J(made));
+        hiddenP.display = 'block';
+        if (ro.cb) ro.cb([{ target: hiddenP, contentRect: { width: 0, height: 0 } }]);
+        const before = made.length;
+        if (ro.cb) ro.cb([{ target: hiddenP, contentRect: { width: 300, height: 200 } }]);
+        check('lazy widgets: a sub-panel shown another way (the observer, once it has a size) makes its widget; nothing is observed after',
+            before === 2 && J(made) === J(['out', 'a', 'b']) && observed.size === 0, J(made));
+        ctx.ResizeObserver = undefined;
+        made.length = 0;
+        (vm.runInContext(lazySrc, ctx) as LazyApp)._lmLazyWidgets([a, b, out], 'slider', (el) => { made.push(el.name); });
+        check('lazy widgets: without a ResizeObserver every widget is made at once', J(made) === J(['a', 'b', 'out']) && !('data-lm-lazy' in b.attrs), J(made));
+    } finally {
+        ctx.ResizeObserver = ro0; ctx.getComputedStyle = gcs0;
+    }
+}
+
 // ── S5c one path for a value
 {
     const H = vm.runInContext('({\n' + ss + mainAst.span('toggleSkins', 'boardText') + '\n})', ctx) as AppMenuObj;

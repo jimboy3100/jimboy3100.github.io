@@ -557,11 +557,20 @@
             $(".submenu-panel, #chat-box, #exp-imp-settings, #export-settings, #import-settings").perfectScrollbar({
                 "suppressScrollX": true
             });
-            Array.prototype.slice.call(document.querySelectorAll(".js-switch")).forEach(function (remove) {
-                new Switchery(remove, {
-                    "color": defaultSettings.menuMainColor,
+            /* the switches of a settings sub-panel are made when it is first shown (_lmLazyWidgets),
+             * in the colour of now; a switch made then is focusable too (the line below meets
+             * only the switches made now) */
+            var swColor = defaultSettings.menuMainColor;
+            this._lmLazyWidgets(document.querySelectorAll(".js-switch"), 'switch', function (el) {
+                new Switchery(el, {
+                    "color": swColor,
                     "size": "small"
                 });
+                var sw = el.nextElementSibling;
+                if (sw && sw.classList.contains('switchery')) {
+                    sw.setAttribute('tabindex', '0');
+                    sw.setAttribute('role', 'switch');
+                }
             });
             /* Switchery hides the real checkbox, so the switches could not be used with the
              * keyboard: make them focusable and toggle them with Space / Enter. Handled in the
@@ -581,18 +590,12 @@
                     }
                 }, true);
             }
-            $("input[type='range']").rangeslider({
-                "polyfill": false
-            });
             /* The menu is shrunk with a CSS transform on phones and short windows. The slider library
              * measures the pointer in screen pixels but the knob in unscaled pixels, so the knob lagged
              * behind the pointer and a click set a value away from it: give it both in unscaled pixels.
-             * Unscaled sliders keep the library's own code. */
-            (function () {
-                /** @type {LmRangeSlider | null} the rangeslider plugin of a slider */
-                var rs = null;
-                $("input[type='range']").each(/** @this {HTMLElement} */ function () { if (!rs)
-                    rs = $(this).data('plugin_rangeslider') || null; });
+             * Unscaled sliders keep the library's own code. Patched once, on the plugin's prototype,
+             * when the first slider is made. */
+            var scaleFix = /** @param {LmRangeSlider | null} rs the rangeslider plugin of a slider */ function (rs) {
                 var P = rs && Object.getPrototypeOf(rs);
                 if (!P || P._lmScaleFix || typeof P.getRelativePosition !== 'function' || typeof P.getPositionFromNode !== 'function')
                     return;
@@ -619,12 +622,87 @@
                         return node0.apply(this, arguments);
                     return sc.start + (n.getBoundingClientRect()[this.DIRECTION === 'top' ? 'top' : 'left'] - sc.start) / sc.k;
                 };
-            })();
+            };
+            /* the sliders of a settings sub-panel are made when it is first shown (_lmLazyWidgets) */
+            this._lmLazyWidgets(document.querySelectorAll("input[type='range']"), 'slider', function (el) {
+                var sl = $(el);
+                sl.rangeslider({
+                    "polyfill": false
+                });
+                scaleFix(sl.data('plugin_rangeslider') || null);
+            });
             toastr.options = {
                 "newestOnTop": false,
                 "positionClass": "toast-bottom-left",
                 "timeOut": 15000
             };
+        },
+        /* Switchery and rangeslider read the layout once for each widget they make (a forced
+         * layout each, about 250 while the mod started). A widget inside a settings sub-panel
+         * (.submenu-panel: the Settings tab, the Theme tabs) waits, marked data-lm-lazy, until
+         * that panel is first shown: switchMenuTabs makes it then, and a ResizeObserver when the
+         * panel shows any other way (before it is painted). Both widgets read the box's state
+         * when they are made, so a value set before (a profile, an import, a hotkey, a script)
+         * shows. The widgets outside the sub-panels are made now, and all of them without a
+         * ResizeObserver. kind names the maker (it keeps the options of its call). */
+        _lmLazyWidgets(els, kind, make) {
+            var app = this, RO = typeof ResizeObserver === 'function' ? ResizeObserver : null;
+            (app._lmWidgetMake || (app._lmWidgetMake = {}))[kind] = make;
+            for (var i = 0; i < els.length; i++) {
+                var el = els[i], panel = RO && typeof el.closest === 'function' ? el.closest('.submenu-panel') : null;
+                if (!panel || !RO) {
+                    make(el);
+                    continue;
+                }
+                el.setAttribute('data-lm-lazy', kind);
+                var ro = app._lmPanelRO || (app._lmPanelRO = new RO(function (list) {
+                    list.forEach(function (en) { if (en.contentRect.width > 0 || en.contentRect.height > 0)
+                        app._lmPanelWidgets(en.target); });
+                }));
+                ro.observe(panel);
+            }
+        },
+        /* Makes the waiting widgets inside root (a menu panel or sub-panel being shown), once;
+         * those of a hidden sub-panel of root keep waiting. */
+        _lmPanelWidgets(root) {
+            var make = this._lmWidgetMake, ro = this._lmPanelRO;
+            if (!make || !root || typeof root.querySelectorAll !== 'function')
+                return;
+            var list = root.querySelectorAll('[data-lm-lazy]');
+            if (!list.length) {
+                if (ro)
+                    ro.unobserve(root);
+                return;
+            }
+            /* a sub-panel of root: shown (its own display; root is being shown) */
+            var shown = new Map();
+            for (var i = 0; i < list.length; i++) {
+                var el = list[i], panel = el.closest('.submenu-panel');
+                if (panel && panel !== root) {
+                    var on = shown.get(panel);
+                    if (on === undefined) {
+                        on = getComputedStyle(panel).display !== 'none';
+                        shown.set(panel, on);
+                    }
+                    if (!on)
+                        continue;
+                }
+                var fn = make[el.getAttribute('data-lm-lazy') || ''];
+                el.removeAttribute('data-lm-lazy');
+                if (fn)
+                    try {
+                        fn(el);
+                    }
+                    catch (e) { }
+            }
+            if (!ro)
+                return;
+            var seen = [root];
+            shown.forEach(function (on, p) { if (on)
+                seen.push(p); });
+            for (var j = 0; j < seen.length; j++)
+                if (!seen[j].querySelector('[data-lm-lazy]'))
+                    ro.unobserve(seen[j]);
         },
     });
     window._lmCore_app_ui_bindings = true;
