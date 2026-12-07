@@ -803,6 +803,8 @@ var defaultSettings: LmThemeValues = {
     virusSpikesSize: 6,
     gameBrightness: 100,          /* 100 = unchanged (CSS filter on the game canvases) */
     gameSaturation: 100,
+    cellBrightness: 0,
+    cellSaturation: 0,
     namesScale: 1,
     massScale: 3,
     virMassScale: 3,
@@ -910,6 +912,7 @@ var defaultSettings: LmThemeValues = {
     miniMapTeammatesSize: 4,
     miniMapGhostCellsAlpha: 0.15,
     customBackground: '',
+    customMapLogo: '',
     customCursor: 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_02.cur',
     /* Theme > HUD: rounded menu and HUD corners (was the Tools tab button Rounded / Square HUD) */
     hudRoundedCorners: true
@@ -942,6 +945,8 @@ var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>> = (function () {
         virusSpikesSize: [1, 60, 1],
         gameBrightness: [50, 150, 5],
         gameSaturation: [0, 200, 5],
+        cellBrightness: [-100, 100, 5],
+        cellSaturation: [-100, 100, 5],
         virusStrokeSize: [2, 40, 1],
         bordersWidth: [2, 200, 2],
         borderGlowSize: [0, 40, 1],
@@ -1025,7 +1030,7 @@ function lmThemeValue(key: string, value: unknown): unknown {
                 return site + (n === 'iconJustWatchPro.png' ? 'LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png' : n === 'Lcclan33.jpg' ? 'Lc/articles/images/indonesia-inggris.jpg' : n === 'iconexpanding-land.png' ? 'banners/iconexpanding-land.png' : 'banners/expanding-land-50bots.png'); });
         if (rule && rule.choices) return rule.choices.indexOf(s) >= 0 ? s : undefined;
         if (rule && rule.color) return LM_THEME_COLOR.test(s) ? s : undefined;
-        if (/^(?:menuBg|customBackground|customCursor|commanderImage.*)$/.test(key) && s && _lmCssUrl(s) === 'none') return undefined;
+        if (/^(?:menuBg|customBackground|customMapLogo|customCursor|commanderImage.*)$/.test(key) && s && _lmCssUrl(s) === 'none') return undefined;
         return s;
     }
     if (typeof def === 'boolean') return lmSchemaBoolean(value);

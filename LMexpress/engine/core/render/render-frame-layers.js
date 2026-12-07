@@ -447,7 +447,7 @@
              * it, as Dying Light's side figures, and under the overlays at #canvas's place) */
             if (this.backgroundCtx &&
                 /* the same background drawCustomBackgrounds draws (Dying Light's scene) */
-                ((defaultSettings.customBackground && defaultmapsettings.showCustomMapBg !== false) || (_lmDl && lmDlBackground()))) {
+                ((defaultSettings.customBackground && defaultmapsettings.showCustomMapBg !== false) || defaultSettings.customMapLogo || (_lmDl && lmDlBackground()))) {
                 var bg = this.backgroundCtx;
                 this._lmBgDirty = true;
                 bg.setTransform(1, 0, 0, 1, 0, 0);

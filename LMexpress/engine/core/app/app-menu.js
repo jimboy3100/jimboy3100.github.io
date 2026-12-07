@@ -1056,6 +1056,15 @@
                             $('#time-hud').show();
                         this.displayTime();
                         break;
+                    case 'timeHudTemplate':
+                        this._lmChoiceSync('timeHudTemplate');
+                        this.displayTime();
+                        break;
+                    case 'showLbSectors':
+                        if (window.legendmod && typeof window.legendmod._lmRefreshLbGhostData === 'function') {
+                            window.legendmod._lmRefreshLbGhostData();
+                        }
+                        break;
                     case 'centeredLb':
                         this.setCenteredLb();
                         break;

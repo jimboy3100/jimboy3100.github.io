@@ -291,7 +291,9 @@
         },
         displayTime() {
             if (defaultmapsettings.showTime) {
-                this.timeHUD.textContent = new Date().toLocaleString();
+                var now = new Date();
+                var tpl = defaultmapsettings.timeHudTemplate ? String(defaultmapsettings.timeHudTemplate) : '';
+                this.timeHUD.textContent = tpl ? _lmFormatTimeTemplate(tpl, now) : now.toLocaleString();
                 /* the clock's place (_lmClockClear reads the layout; 115 G13: it ran on every tick): on
                  * its first show; the leaderboard / minimap / clock / window size watch (_lmLbFitWatch)
                  * places it at once. A tick still does when there is no watch (no ResizeObserver), when
@@ -727,6 +729,31 @@
     }
     if (window._lmHooks)
         window._lmHooks.on('elTeamsBoard', function (rows) { application.displayLeaderboard(_lmElTeamsBoardHtml(rows)); });
+    function _lmFormatTimeTemplate(tpl, d) {
+        var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+        var h24 = d.getHours(), h12 = h24 % 12 || 12, m = d.getMonth() + 1, day = d.getDate(), yr = d.getFullYear();
+        var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return tpl.replace(/%([YymndjHhisAaDF])/g, function (_all, ch) {
+            switch (ch) {
+                case 'Y': return '' + yr;
+                case 'y': return pad(yr % 100);
+                case 'm': return pad(m);
+                case 'n': return '' + m;
+                case 'd': return pad(day);
+                case 'j': return '' + day;
+                case 'H': return pad(h24);
+                case 'h': return pad(h12);
+                case 'i': return pad(d.getMinutes());
+                case 's': return pad(d.getSeconds());
+                case 'A': return h24 >= 12 ? 'PM' : 'AM';
+                case 'a': return h24 >= 12 ? 'pm' : 'am';
+                case 'D': return days[d.getDay()];
+                case 'F': return months[m - 1];
+                default: return _all;
+            }
+        });
+    }
     window._lmCore_app_hud = true;
 })();
 /* X position of the team pie (CSS px), for render-frame.js. On Expanding Land Teams the Leaderboard

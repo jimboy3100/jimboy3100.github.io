@@ -198,6 +198,8 @@
             this.addSliderBox('#theme-main', 'virusSpikesSize', 1, 60, 1);
             this.addSliderBox('#theme-main', 'gameBrightness', 50, 150, 5, 'setGameFilter');
             this.addSliderBox('#theme-main', 'gameSaturation', 0, 200, 5, 'setGameFilter');
+            this.addSliderBox('#theme-main', 'cellBrightness', -100, 100, 5);
+            this.addSliderBox('#theme-main', 'cellSaturation', -100, 100, 5);
             this.addSliderBox('#theme-main', 'virusStrokeSize', 2, 40, 1);
             this.addSliderBox('#theme-main', 'bordersWidth', 2, 200, 2);
             this.addSliderBox('#theme-main', 'borderGlowSize', 0, 40, 1);
@@ -277,6 +279,7 @@
             this.addSliderBox('#theme-minimap', 'miniMapTeammatesSize', 4, 10, 0.5);
             this.addSliderBox('#theme-minimap', 'miniMapGhostCellsAlpha', 0.01, 1, 0.01);
             this.addInputBox('#theme-images', 'customBackground', 'game1.ph.imageUrl', 'setCustomBackground');
+            this.addInputBox('#theme-images', 'customMapLogo', 'game1.ph.imageUrl', 'setCustomBackground');
             this.addSliderBox('#theme-images', 'backgroundAlpha', 0, 1, 0.01);
             this.addPresetBox('#theme-images', 'graphics', graphicMenus, 'graphics', 'changeGraphics');
             this.addInputBox('#theme-images', 'customCursor', 'game1.ph.cursorUrl', 'setCustomCursor');

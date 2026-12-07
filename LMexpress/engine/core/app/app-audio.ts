@@ -6,6 +6,7 @@
  */
 (function () {
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
+    var _lmMenuAudioCtx: AudioContext | null = null;
 
     window._lmMergeDescriptors(application, {
         /* ─── §4.19 Sound System ─── */
@@ -148,6 +149,28 @@
             var c = this._lmOptSoundCache;
             if (c) for (var k in c) if (c.hasOwnProperty(k) && c[k] === audio) return 'gameplay';
             return 'notifications';
+        },
+        playMenuSound() {
+            if (!defaultmapsettings.menuSounds || window._lmReplayQuiet || typeof window === 'undefined') return;
+            var vol = typeof lmSoundVolume === 'function' ? lmSoundVolume('volNotifications') : 1;
+            if (!(vol > 0)) return;
+            var Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+            if (!Ctx) return;
+            try {
+                if (!_lmMenuAudioCtx) _lmMenuAudioCtx = new Ctx();
+                var ctx = _lmMenuAudioCtx;
+                if (ctx.state === 'suspended' && typeof ctx.resume === 'function') void ctx.resume();
+                var now = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(640, now);
+                osc.frequency.exponentialRampToValueAtTime(420, now + 0.025);
+                gain.gain.setValueAtTime(Math.min(0.12, 0.05 * vol), now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.032);
+            } catch (e) { }
         },
     });
     window._lmCore_app_audio = true;

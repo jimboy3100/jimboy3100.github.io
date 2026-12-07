@@ -4,6 +4,7 @@
 interface LmSettingsValues {
     webgl2Acceleration: boolean; /* owner graphics, alias renderBackend */
     jellyPhisycs: boolean; /* owner graphics */
+    menuSounds: boolean; /* owner sounds */
     virusSound: boolean; /* owner sounds */
     onlineStatus: boolean; /* owner helpers */
     potionsDrinker: boolean; /* owner mass */
@@ -139,16 +140,19 @@ interface LmSettingsValues {
     showTop5: boolean; /* owner hud */
     showTargeting: boolean; /* owner hud */
     showLbData: boolean; /* owner hud */
+    showLbSectors: boolean; /* owner hud */
     showLbTotal: boolean; /* owner hud */
     showLbBots: boolean; /* owner hud */
     lbRightAlign: boolean; /* owner hud */
     lbHideBots: boolean; /* owner hud */
     lbPassToast: boolean; /* owner hud */
     showTime: boolean; /* owner stats */
+    timeHudTemplate: '' | '%H:%i:%s' | '%Y-%m-%d %H:%i:%s' | '%d.%m.%Y, %H:%i:%s' | '%m/%d/%Y %h:%i:%s %A' | '%d/%m/%Y %h:%i:%s %A'; /* owner stats */
     showDevConsole: boolean; /* owner stats */
     centeredLb: boolean; /* owner hud */
     tweenMaxEffect: boolean; /* owner hud */
     top5skins: boolean; /* owner hud */
+    massUpdateInterval: number; /* owner mass, range [0,700,25] */
     showStats: boolean; /* owner stats */
     showStatsMass: boolean; /* owner stats */
     showStatsESTE: boolean; /* owner stats */
@@ -274,6 +278,8 @@ type LmThemeValues = {
     virusSpikesSize: number; /* range [1,60,1] */
     gameBrightness: number; /* range [50,150,5] */
     gameSaturation: number; /* range [0,200,5] */
+    cellBrightness: number; /* range [-100,100,5] */
+    cellSaturation: number; /* range [-100,100,5] */
     namesScale: number; /* range [0.5,2,0.1] */
     massScale: number; /* range [1,5,1] */
     virMassScale: number; /* range [1,5,1] */
@@ -377,6 +383,7 @@ type LmThemeValues = {
     miniMapTeammatesSize: number; /* range [4,10,0.5] */
     miniMapGhostCellsAlpha: number; /* range [0.01,1,0.01] */
     customBackground: string;
+    customMapLogo: string;
     customCursor: string;
     hudRoundedCorners: boolean;
 };

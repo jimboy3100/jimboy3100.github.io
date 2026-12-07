@@ -963,6 +963,64 @@ function lmBodyColorOverride(cell: LmCell): string | null {
     var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
     return (ds && ds.foodColor) || null;
 }
+/** @type {Map<string, string>} */
+var _lmCellTintCache: Map<string, string> = new Map();
+/** @param {LmCell} cell @param {string} hex @returns {string} */
+function lmCellBodyTint(cell: LmCell, hex: string): string {
+    var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
+    if (!ds || !hex || (cell && (cell.isFood || cell.isVirus))) return hex;
+    var br = Number(ds.cellBrightness) || 0, sat = Number(ds.cellSaturation) || 0;
+    if (br === 0 && sat === 0) return hex;
+    if (hex.charCodeAt(0) !== 35 || (hex.length !== 7 && hex.length !== 4)) return hex;
+    var key = hex + '|' + br + '|' + sat;
+    var hit = _lmCellTintCache.get(key);
+    if (hit !== undefined) return hit;
+    var r = 0, g = 0, b = 0;
+    if (hex.length === 7) {
+        r = parseInt(hex.slice(1, 3), 16) / 255;
+        g = parseInt(hex.slice(3, 5), 16) / 255;
+        b = parseInt(hex.slice(5, 7), 16) / 255;
+    } else {
+        r = parseInt(hex.charAt(1) + hex.charAt(1), 16) / 255;
+        g = parseInt(hex.charAt(2) + hex.charAt(2), 16) / 255;
+        b = parseInt(hex.charAt(3) + hex.charAt(3), 16) / 255;
+    }
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return hex;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b), h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+        var d = max - min;
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        h /= 6;
+    }
+    if (sat > 0) s += (1 - s) * Math.min(1, sat / 100);
+    else if (sat < 0) s *= Math.max(0, 1 + sat / 100);
+    if (br > 0) l += (1 - l) * Math.min(1, br / 100);
+    else if (br < 0) l *= Math.max(0, 1 + br / 100);
+    var hue2rgb = function (p: number, q: number, t: number) {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1 / 6) return p + (q - p) * 6 * t;
+        if (t < 1 / 2) return q;
+        if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+        return p;
+    };
+    var nr = l, ng = l, nb = l;
+    if (s > 0) {
+        var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+        nr = hue2rgb(p, q, h + 1 / 3);
+        ng = hue2rgb(p, q, h);
+        nb = hue2rgb(p, q, h - 1 / 3);
+    }
+    var toHex = function (x: number) {
+        var v = Math.max(0, Math.min(255, Math.round(x * 255))).toString(16);
+        return v.length < 2 ? '0' + v : v;
+    };
+    var out = '#' + toHex(nr) + toHex(ng) + toHex(nb);
+    if (_lmCellTintCache.size >= 512) _lmCellTintCache.clear();
+    _lmCellTintCache.set(key, out);
+    return out;
+}
 /* "Player 1 & 2" glow (multiBoxShadow), on while a multibox unit is alive. lmMbShadowColor: an
  * own cell (the main player's, or a unit's on its own connection) glows in its player's profile
  * colour: the main player's profile (selectedProfile), a unit's its slot's (mbSlots[unit number],

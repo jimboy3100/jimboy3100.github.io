@@ -110,6 +110,24 @@
             }
         },
         sendChatMessage(type, message) {
+            if (!this._lmSendingTranslated && type === 101 && typeof message === 'string') {
+                var _lmTrMatch = /^\/(ar|az|bg|cs|da|de|el|en|es|fa|fi|fr|he|hi|hr|hu|id|it|ja|ko|lt|lv|nl|no|pl|pt|ro|ru|sk|sl|sq|sr|sv|th|tr|uk|vi|zh(?:-[a-z]{2})?)\s+([\s\S]+)$/i.exec(message);
+                if (_lmTrMatch && window.LM && window.LM.i18n && typeof window.LM.i18n.translateOutgoing === 'function') {
+                    var _chatApp = this, _trLang = _lmTrMatch[1].toLowerCase(), _trBody = _lmTrMatch[2].trim();
+                    if (!_trBody)
+                        return false;
+                    window.LM.i18n.translateOutgoing(_trLang, _trBody).then(function (translated) {
+                        _chatApp._lmSendingTranslated = true;
+                        try {
+                            _chatApp.sendChatMessage(type, translated || _trBody);
+                        }
+                        finally {
+                            _chatApp._lmSendingTranslated = false;
+                        }
+                    });
+                    return true;
+                }
+            }
             if (!(Date.now() - this.lastMessageSentTime < 500 || 0 === message.length)) {
                 var activeNick = ogarcopythelb.nick || 'Unnamed';
                 if (window.multiboxPlayerEnabled && typeof profiles !== 'undefined' && profiles) {

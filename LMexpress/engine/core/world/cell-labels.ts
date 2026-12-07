@@ -297,7 +297,9 @@ interface irenderfromagario {
             }
 
             this.mass = ~~(mass * mass / 100);
-            this.redrawMass = true;
+            var _lmMuMs = +defaultmapsettings.massUpdateInterval || 0;
+            var _lmMuDue = !(_lmMuMs > 0 && this._lmMassAt > 0 && Date.now() - this._lmMassAt < _lmMuMs);
+            this.redrawMass = _lmMuDue;
             if (this.isVirus) {
                 if (this.mass <= 200) {
                     this.virusColor = defaultSettings.virusColor;
@@ -835,6 +837,7 @@ interface irenderfromagario {
             if (!data) {
                 return;
             }
+            if (this.redrawMass) this._lmMassAt = Date.now();
 
             var dpr =
                 window.LM_DPR ||

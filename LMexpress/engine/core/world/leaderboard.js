@@ -322,7 +322,10 @@
                     text += '<span class=\"lb-data\" id= "' + 'leaderboardtargeting' + l2ngth + '" style="pointer-events: auto;" onclick="window.legendmod.targetingLead(' + l2ngth + ');">';
                     text += '<span class=\"top5-mass-color\">[' + application.shortMassFormat(_lmOb.mass) + ']</span>';
                 }
-                text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(Number(_lmOb.x) + legendmod.mapOffsetX, Number(_lmOb.y) + legendmod.mapOffsetY) + ']</span></span>';
+                if (defaultmapsettings.showLbSectors !== false) {
+                    text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(Number(_lmOb.x) + legendmod.mapOffsetX, Number(_lmOb.y) + legendmod.mapOffsetY) + ']</span>';
+                }
+                text += '</span>';
             }
             return text;
         },
