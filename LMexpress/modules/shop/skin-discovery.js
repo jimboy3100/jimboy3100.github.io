@@ -115,7 +115,11 @@
                 if (!row || String(row.tier) !== String(tier))
                     continue;
                 var amount = row[dealCurrency];
-                if (amount !== undefined && amount !== null && isFinite(Number(amount))) {
+                /* a number or a numeric text only, not negative: an empty cell ('', Number('') === 0),
+                 * true or [] of a custom or older config showed a real-money deal as $0.00 */
+                var amountOk = (typeof amount === 'number' || (typeof amount === 'string' && amount.trim() !== '')) &&
+                    isFinite(Number(amount)) && Number(amount) >= 0;
+                if (amountOk) {
                     return dealCurrency === 'USD'
                         ? '$' + Number(amount).toFixed(2)
                         : Number(amount).toFixed(2) + ' ' + dealCurrency;

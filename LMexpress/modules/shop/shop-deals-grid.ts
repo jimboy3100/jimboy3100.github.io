@@ -81,12 +81,22 @@
             }
         }
 
+        /* a custom config URL or an older library version may hold a section that is not a list, a null
+         * row or a number where a text is expected: such a row is skipped or read as text, as the library
+         * search does (deal-utils.js _extractLibVersionSummary). A throw here left the deals tab empty and
+         * stopped _onConfigReady (shop-config-loader.js) before the skins tab was built. */
         var dealsGc: LmGcSections = Object(window.GameConfiguration.gameConfig);
-        var iaps = dealsGc['Wallet - In-App Purchases'] || [];
-        var bundles = dealsGc['Visual - Bundles'] || [];
-        var softPurchases = dealsGc['Wallet - Soft Purchases'] || [];
-        var offerableBundles = dealsGc['Wallet - Offerable Bundles'] || [];
-        var bundleProducts = dealsGc['Wallet - Product Bundles'] || dealsGc['Wallet - Bundle Products'] || [];
+        var _rows = function (v: LmAgarConfigRows | undefined): LmAgarConfigRows { return Array.isArray(v) ? v : []; };
+        var iaps = _rows(dealsGc['Wallet - In-App Purchases']);
+        var bundles = _rows(dealsGc['Visual - Bundles']);
+        var softPurchases = _rows(dealsGc['Wallet - Soft Purchases']);
+        var offerableBundles = _rows(dealsGc['Wallet - Offerable Bundles']);
+        var bundleProducts = _rows(dealsGc['Wallet - Product Bundles'] || dealsGc['Wallet - Bundle Products']);
+        /** @param {LmGcVisualBundleRow} info @param {string} fallback @returns {string} the bundle's title text */
+        var _bundleDesc = function (info: LmGcVisualBundleRow, fallback: string): string {
+            var d = info.description == null ? '' : String(info.description);
+            return d && d !== 'na' ? d.replace(/_/g, ' ').replace(' name', '') : fallback;
+        };
 
         if (iaps.length === 0 && softPurchases.length === 0 && offerableBundles.length === 0) {
             grid.innerHTML = '<div style="text-align: center; color: ' + getShopTheme().tc2 + '; padding: 20px;">' + _lmsdE('lmx.sd.noDeals') + '</div>';
@@ -102,7 +112,7 @@
         /** @type {Record<string, LmGcVisualBundleRow>} */
         var bundleLookup: Record<string, LmGcVisualBundleRow> = {};
         for (var b = 0; b < bundles.length; b++) {
-            bundleLookup[bundles[b].bundleId] = bundles[b];
+            if (bundles[b] && bundles[b].bundleId) bundleLookup[bundles[b].bundleId] = bundles[b];
         }
 
         // Build product lookup for bundle contents
@@ -127,11 +137,11 @@
         }
         for (var i = 0; i < iaps.length; i++) {
             var deal = iaps[i];
+            if (!deal) continue;
             var bundleInfo = bundleLookup[deal.bundleId] || {};
             var price = (LM.shop && typeof LM.shop._sdDealPriceLabel === 'function') ? LM.shop._sdDealPriceLabel(deal.priceTier) : '';
-            var desc = (bundleInfo.description && bundleInfo.description !== 'na')
-                ? bundleInfo.description.replace(/_/g, ' ').replace(' name', '')
-                : String(deal.bundleId || deal.id || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
+            var desc = _bundleDesc(bundleInfo,
+                String(deal.bundleId || deal.id || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' '));
 
             // Resolve skins via Gameplay - Equippable Skins for proper names
             var resolvedSkins = (LM.shop && typeof LM.shop.getDealSkinEntries === 'function') ? LM.shop.getDealSkinEntries(deal.bundleId) : [];
@@ -154,7 +164,7 @@
             // Show non-skin products (coins, DNA, boosts, etc.)
             for (var c = 0; c < contents.length; c++) {
                 /** @type {string} */
-                var pid: string = contents[c].productId || '';
+                var pid: string = String(contents[c].productId || '');
                 var qty = contents[c].quantity || 1;
                 // Skip skin products already shown with resolved names above
                 var cleanPid = pid.replace(/^(shop_skin_|skin_)/, '');
@@ -211,8 +221,9 @@
         // --- Soft Purchases (DNA/Coins) ---
         for (var s = 0; s < softPurchases.length; s++) {
             var sp = softPurchases[s];
+            if (!sp) continue;
             /* Live config rows use id / currencyProductId (older ones purchaseId / currencyType). */
-            var spId = sp.purchaseId || sp.id;
+            var spId = String(sp.purchaseId || sp.id || '');
             if (!spId || !/^[\w.+\-]+$/.test(spId)) continue;
             sp = { purchaseId: spId, currencyType: sp.currencyType || sp.currencyProductId, currencyAmount: sp.currencyAmount };
             var spDesc = sp.purchaseId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
@@ -277,9 +288,7 @@
         for (var obi = 0; obi < activeOfferBundles.length; obi++) {
             var ob = activeOfferBundles[obi];
             var obBundle = bundleLookup[ob.bundleId] || {};
-            var obDesc = (obBundle.description && obBundle.description !== 'na')
-                ? obBundle.description.replace(/_/g, ' ').replace(' name', '')
-                : String(ob.bundleId || '').replace(/_/g, ' ');
+            var obDesc = _bundleDesc(obBundle, String(ob.bundleId || '').replace(/_/g, ' '));
 
             /* Check if this exact bundle is confirmed via live promo */
             var isConfirmed = promoActive && promoActive.config &&

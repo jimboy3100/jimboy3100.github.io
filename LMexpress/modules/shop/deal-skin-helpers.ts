@@ -45,10 +45,13 @@
             for (var s = 0; s < skins.length; s++) {
                 var skinItem = skins[s];
                 if (!skinItem || !skinItem.productId) continue;
+                /* a number in a custom or older config is read as text (its .replace threw and the
+                 * deals tab stayed empty) */
+                var skinPid = String(skinItem.productId);
 
-                var imgFile = skinItem.image || '';
-                if (imgFile === 'uses_spine' && window.SpineSkinMap && window.SpineSkinMap[skinItem.productId]) {
-                    imgFile = window.SpineSkinMap[skinItem.productId] + '.png';
+                var imgFile = skinItem.image ? String(skinItem.image) : '';
+                if (imgFile === 'uses_spine' && window.SpineSkinMap && window.SpineSkinMap[skinPid]) {
+                    imgFile = window.SpineSkinMap[skinPid] + '.png';
                 }
 
                 var imageUrl = '';
@@ -60,21 +63,21 @@
                     }
                 }
 
-                var cleanPid = skinItem.productId.replace(/^(shop_skin_|skin_)/, '');
+                var cleanPid = skinPid.replace(/^(shop_skin_|skin_)/, '');
                 var displayName =
-                    (skinItem.name && skinItem.name !== 'na' ? skinItem.name : cleanPid)
+                    (skinItem.name && skinItem.name !== 'na' ? String(skinItem.name) : cleanPid)
                         .replace(/_/g, ' ')
                         .replace(/\b\w/g, /** @param {string} c */ function(c: string) { return c.toUpperCase(); });
 
                 /** @type {LmDealSkinEntry} */
                 var meta: LmDealSkinEntry = {
-                    productId: skinItem.productId,
+                    productId: skinPid,
                     cleanProductId: cleanPid,
                     name: displayName,
                     imageUrl: imageUrl
                 };
 
-                skinMetaMap[skinItem.productId] = meta;
+                skinMetaMap[skinPid] = meta;
                 skinMetaMap[cleanPid] = meta;
             }
 
@@ -85,7 +88,7 @@
                 var bId = item.id || item.bundleId;
                 if (!bId) continue;
 
-                var pId = item.productId;
+                var pId = String(item.productId);
                 var cleanPId = pId.replace(/^(shop_skin_|skin_)/, '');
                 var meta = skinMetaMap[pId] || skinMetaMap[cleanPId];
 

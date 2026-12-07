@@ -13,6 +13,8 @@
  *      adapters onto LM.shop.resolveSkinAssetUrl and LM.utils.hexToRgb (DUP-01).
  *  16. LMexpress/engine/core/app/app-skin-jobs.js _lmSkinRedepth and app-skins.js
  *      _skinLoadQueue.dropQueued (the skin loader).
+ *  17. LMexpress/modules/shop/shop-deals-grid.js builds the deal cards from an odd config (null rows,
+ *      numbers for texts, a section that is not a list); an empty or negative price shows no $0.00.
  * node developers/tests/shopentry.js */
 import fs = require('fs');
 import path = require('path');
@@ -2644,6 +2646,53 @@ async function runRest(): Promise<void> {
         check('deals search: typing (debounced, bound once) shows the cards whose text or skin names hold the query, accents and case folded (\'pokemon\' finds Pokémon); headings hidden while searching; no card says so; empty query shows all; a grid with no card is left',
             typed && byTitle && none && cleared && noCards && shop.foldSkinName!('Pokémon') === 'pokemon',
             { typed, byTitle, none, cleared, noCards, shown: shown(), loads });
+    }
+
+    /* ═══ 17. the deals grid with an odd config (a custom config URL or an older library version): the
+     *     real shop-deals-grid.js, deal-skin-helpers.js and skin-discovery.js build the cards from a config
+     *     with null rows, numbers where texts are expected and a section that is not a list, and a price
+     *     cell that is empty or negative shows the checkout price, not $0.00 ═══ */
+    {
+        const grid = {
+            innerHTML: '', children: [] as unknown[],
+            addEventListener() { }, querySelectorAll: () => [] as unknown[], contains: () => true
+        };
+        const gCtx: Record<string, unknown> & { LM: { shop: Record<string, unknown> } } = {
+            Math, String, Array, Object, Number, JSON, Date, isFinite, isNaN, console,
+            $: () => ({ val: () => 'USD' }),
+            document: { getElementById: (id: string) => id === 'dealsGrid' ? grid : null },
+            setTimeout: () => 0, clearTimeout() { },
+            LM_CDN_BASE: () => 'https://cdn.test/',
+            LoadGameConfiguration() { },
+            GameConfiguration: { gameConfig: {
+                'Visual - Bundles': [null, { bundleId: 'b1', description: 42 }, { bundleId: 'b2', description: 'cool_pack name' }],
+                'Wallet - In-App Purchases': [null, { id: 'com.miniclip.agar.io.p1', bundleId: 'b1', priceTier: 1 }, { id: 'p2', bundleId: 'b2', priceTier: 2 }],
+                'Wallet - Soft Purchases': [null, { id: 12345, currencyAmount: 10, currencyProductId: 'coin' }],
+                'Wallet - Offerable Bundles': { bundleId: 'b2' },
+                'Wallet - Product Bundles': [null, { id: 'b1', productId: 'skin_a' }, { id: 'b1', productId: 7, quantity: 3 }, { id: 'b2', productId: 77 }],
+                'Gameplay - Equippable Skins': [null, { productId: 'skin_a', name: 5, image: 'a.png' }, { productId: 77, image: 'b.png' }],
+                'Prices - Matrix': [{ tier: 1, USD: '' }, { tier: 2, USD: 4.99 }, { tier: 3, USD: -1 }, { tier: 4, USD: '2.5' }, { tier: 5, USD: true }]
+            } },
+            LM: { shop: { getShopTheme: () => ({ mc: '#fff', pc2: '#111', tc2: '#aaa', b1: '#0af', b3: '#fa0', btc: '#000' }), _lmsdT: (k: string) => k, _lmsdE: (k: string) => k } }
+        };
+        gCtx.window = gCtx; gCtx.self = gCtx;
+        vm.createContext(gCtx);
+        for (const f of ['shop-deal-card.js', 'deal-skin-helpers.js', 'skin-discovery.js', 'shop-deals-grid.js']) {
+            vm.runInContext(rd('LMexpress/modules/shop/' + f), gCtx, { filename: f });
+        }
+        const gShop = gCtx.LM.shop as { populateDealsGrid?: () => void; _sdDealPriceLabel?: (tier: unknown) => string };
+        let thrown = '';
+        try { gShop.populateDealsGrid!(); } catch (e) { thrown = String(e); }
+        const html = grid.innerHTML;
+        const cards = !thrown && html.indexOf('data-deal-id="com.miniclip.agar.io.p1"') !== -1 && html.indexOf('data-deal-id="p2"') !== -1 &&
+            html.indexOf('>42<') !== -1 && html.indexOf('cool pack') !== -1 && html.indexOf('🎨 5') !== -1 && html.indexOf('3x 7') !== -1 &&
+            html.indexOf("buyDealSoft('12345', 10, 'coin')") !== -1 && html.indexOf('$4.99') !== -1;
+        check('deals grid: a config with null rows, numbers where texts are expected (bundle description, soft purchase id, product and skin ids, skin name) and a section that is not a list builds every card instead of throwing',
+            cards, { thrown, html: html.slice(0, 300) });
+        const label = gShop._sdDealPriceLabel!;
+        const prices = [1, 2, 3, 4, 5, 6].map((t) => label(t));
+        check('deals price: an empty, negative or non-number price cell (and no row) shows the checkout price, not $0.00; numbers and numeric texts show the price',
+            JSON.stringify(prices) === JSON.stringify(['lmx.sd.priceAtCheckout', '$4.99', 'lmx.sd.priceAtCheckout', '$2.50', 'lmx.sd.priceAtCheckout', 'lmx.sd.priceAtCheckout']), prices);
     }
 
     /* The animated effect skins stay Premium; the clan route is the ℄ symbol in the nick (U+2104) with
