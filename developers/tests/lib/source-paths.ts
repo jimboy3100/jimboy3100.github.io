@@ -176,7 +176,7 @@ function joinCellFamily(root: string, owner: string): string {
         protos += iife.slice(m.index + m[0].length, endAt) + '\n';
     }
     const at = afterHeader(owner, 'world/cell-model.js');
-    const txt = owner.slice(0, at) + tops['cell-labels'] + tops['cell-index'] + tops['cell-pool'] + tops['cell-entity'] + owner.slice(at);
+    const txt = owner.slice(0, at) + tops['cell-labels'] + tops['cell-index'] + tops['cell-pool'] + tops['cell-entity'] + tops['cell-motion'] + owner.slice(at);
     const m = CELL_PROTO_HEAD.exec(txt);
     if (!m) throw new Error('source-paths.js readEngineCore: world/cell-model.js no longer has its prototype block');
     const headEnd = m.index + m[0].length;
@@ -577,10 +577,26 @@ function readReplaySetters(root: string = ROOT): string {
 const NET_TICK_PER_ENTRY = 'var lmNetTick = { MS: 40, RANK_MAIN: 0, RANK_SPECT: 100, RANK_TILE: 200,\n' +
     ' add: function (fn, every) { return setInterval(fn, every); }, remove: function (id) { if (id) clearInterval(id); }, size: function () { return 0; } };\n';
 
+/* #115 P11: the shared motion helpers of world/cell-motion.js (between its LM_MOTION_HELPERS markers)
+ * from the source text given (the rebuilt ogario.v4.js or cell-motion.js itself), for a harness that runs
+ * a parser, moveCell or lmMbHandoff without the whole cell family. '' for a source from before them
+ * (glbatch --pixi's frozen reference); an error when the callers are there but the markers are not. */
+function readCellMotionHelpers(source: string): string {
+    const begin = '/* LM_MOTION_HELPERS_BEGIN */', end = '/* LM_MOTION_HELPERS_END */';
+    const a = source.indexOf(begin), b = source.indexOf(end);
+    if (a < 0 && b < 0) {
+        if (source.includes('lmMotionRetargetAt(') || source.includes('lmMotionEvaluate(')) throw new Error('source-paths.js readCellMotionHelpers: motion callers present but the helper markers are missing');
+        return '';
+    }
+    if (a < 0 || b < a) throw new Error('source-paths.js readCellMotionHelpers: incomplete cell-motion helper markers');
+    return source.slice(a + begin.length, b);
+}
+
 const api = {
     ROOT,
     NET_TICK_PER_ENTRY,
     readEngineCore,
+    readCellMotionHelpers,
     readProtocolAdapters,
     readOpcodeReaders,
     readByteReader,
