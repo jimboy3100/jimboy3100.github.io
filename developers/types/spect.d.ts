@@ -53,11 +53,13 @@ interface LmTileGroup {
 }
 /* Spect._lmTQ, the Full Map tile queue: 5 slots per message in q (the unit, its socket, the socket
  * generation, the message event, performance.now() when queued; the unit, socket and event slots
- * are null once handled), the MessageChannel ports and the counters for the debug console */
+ * are null once handled), the MessageChannel ports and the counters for the debug console; bytes /
+ * peakBytes: the queued events' data.byteLength now and at most (Spect._lmTQSize, T1-B005B) */
 type LmTileQSlot = Spect | WebSocket | MessageEvent | number | null;
 interface LmTileQueue {
     q: LmTileQSlot[]; head: number; port: MessagePort | null; rx: MessagePort | null; posted: boolean;
     n: number; slices: number; late: number; dropped: number; shed: number; renewed: number; shedAt: number; lagMax: number;
+    bytes: number; peakBytes: number;
 }
 /* the transform of a connection as a snapshot (Spect#_lmXf; lmXfFwd / lmXfInv): ok the border is
  * fixed, same the main frame, centre c, sign s, residual d and scale k per axis, the main centre m

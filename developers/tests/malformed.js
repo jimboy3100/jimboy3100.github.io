@@ -1147,6 +1147,46 @@ function timeIt(LL) {
         c.connectionGeneration++;
         pump();
         c.connectionGeneration--;
+        /* 115 P20 T1-B005B: the queued bytes (data.byteLength) after put, a slice, a slice with a stale
+         * drop, the shed's stale purge, more put, a renewal, a quarantined socket's message (nothing
+         * queued) and the drain; the peak since the page loaded */
+        const buf = (n) => ({ data: new ArrayBuffer(n) }), B = [], mark = () => { B.push(Q.bytes); };
+        const pk0 = Q.peakBytes;
+        handled.length = 0;
+        a.onmessage = (m) => { const d = m.data, n = d instanceof ArrayBuffer ? d.byteLength : -1; handled.push(n); if (n === 10 || n === 80)
+            clock += 3; };
+        c.onmessage = (m) => { handled.push(m.data); };
+        for (const n of [10, 20])
+            a.socket.onmessage(buf(n));
+        c.socket.onmessage(buf(40));
+        for (const n of [80, 160])
+            a.socket.onmessage(buf(n));
+        mark();
+        pump(1);
+        mark();
+        c.connectionGeneration++;
+        pump(1);
+        c.connectionGeneration--;
+        mark();
+        c.socket.onmessage(buf(320));
+        c.connectionGeneration++;
+        Q.shedAt = 0;
+        Sp._lmTQShed(clock, false);
+        c.connectionGeneration--;
+        mark();
+        for (const n of [640, 1280])
+            c.socket.onmessage(buf(n));
+        mark();
+        clock += 1100;
+        Q.shedAt = 0;
+        const ren = Q.renewed, shedN = Q.shed;
+        Sp._lmTQShed(clock, false);
+        mark();
+        c.socket.onmessage(buf(5000));
+        mark();
+        pump();
+        mark();
+        check('115 P20 T1-B005B: queued bytes ' + B.join() + ' (put 310, slice -10, stale drop -40 and -20 -80, purge -320 after +320, +1920, renewal -1920, quarantined +0, drain 0), peak ' + Q.peakBytes, pk0 === 0 && B.join() === '310,300,160,160,2080,160,160,0' && Q.peakBytes === 2080 && Q.renewed - ren === 1 && Q.shed - shedN === 2 && handled.join() === '10,20,80,160');
     }
     /* 115 P16 L1: the tile queue over rounds through its MessageChannel (a slice runs when its posted
      * port message is delivered: pump; each clock read 0.5 ms, so a round takes many slices). Each

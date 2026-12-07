@@ -1275,7 +1275,7 @@ function runLoop(o) {
         drainMs: Math.max(0, S.t - endT), queueDebt: debt < 0 ? 0 : debt,
         m: { inputDelay: quantiles(m.inputDelay), cursorLate: quantiles(m.cursorLate), frameDelay: quantiles(m.frameDelay), loopLag: quantiles(m.loopLag) },
         lag: {},
-        q: hasQ && tq ? { n: tq.n, slices: tq.slices, late: tq.late, dropped: tq.dropped, renewed: tq.renewed || 0, shed: tq.shed || 0, lagMax: tq.lagMax, sliceMax, sliceP99: sliceMs.length ? quantiles(sliceMs).p99 : 0 } : null,
+        q: hasQ && tq ? { n: tq.n, slices: tq.slices, late: tq.late, dropped: tq.dropped, renewed: tq.renewed || 0, shed: tq.shed || 0, lagMax: tq.lagMax, sliceMax, sliceP99: sliceMs.length ? quantiles(sliceMs).p99 : 0, peakBytes: tq.peakBytes || 0 } : null,
         cells: LM.cells.length, worldChecked: env.worldChecked, badUpdates: bad };
     for (const k of Object.keys(lag))
         if (lag[k].length)
@@ -1319,7 +1319,7 @@ function loopMain(o, list) {
     console.log('netbench --loop ' + HARNESS + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' rounds, render ' + o.render + ' ms/frame, ' + (o.model ? 'model ' + o.model + ' ms/message' : 'cpu x' + o.cpu) +
         ', medians of the runs\' p95 / p99 / max, ms; budget = Spect.LM_TILE_Q_MS (0: off); main = the controlled player\'s packets; q: run 1' +
         (o.acceptance ? '; acceptance ledger on: the numbers are probe-only' : ''));
-    console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late renewed slice p99 max | drain ms, debt');
+    console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late renewed slice p99 max peakKB | drain ms, debt');
     for (const s of list)
         for (const b of budgets) {
             const runs = raw[s + ' ' + b], med = (get) => median(runs.map(get));
@@ -1338,7 +1338,7 @@ function loopMain(o, list) {
             rows.push(row);
             console.log(s.padEnd(9) + ' ' + String(b).padStart(6) + ' |' + [row.inputDelay, row.cursorLate, row.frameDelay, row.main].map((q) => f(q.p95) + f(q.p99) + f(q.max)).join('  |') +
                 '  |' + f(row.tile.p50) + f(row.tile.p95) + f(row.tile.max) + '  | ' + String(row.dropped).padStart(4) + ' | ' + row.busy.toFixed(0).padStart(6) +
-                ' | ' + (row.q ? row.q.late + ' ' + row.q.renewed + ' ' + (row.q.sliceP99 || 0).toFixed(1) + ' ' + row.q.sliceMax.toFixed(1) : '-') +
+                ' | ' + (row.q ? row.q.late + ' ' + row.q.renewed + ' ' + (row.q.sliceP99 || 0).toFixed(1) + ' ' + row.q.sliceMax.toFixed(1) + ' ' + ((row.q.peakBytes || 0) / 1024).toFixed(0) : '-') +
                 ' | ' + row.drainMs.toFixed(1) + ', ' + row.queueDebt + (row.errors ? ' errors ' + row.errors : ''));
             if (row.consoleErrors.length)
                 console.log('   console errors: ' + row.consoleErrors.join(' | '));

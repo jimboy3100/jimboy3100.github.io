@@ -237,6 +237,8 @@ class Spect {
         }
         q.push(this, this.socket, this.connectionGeneration, message, performance.now());
         Q.n++;
+        Q.bytes += Spect._lmTQSize(message);
+        if (Q.bytes > Q.peakBytes) Q.peakBytes = Q.bytes;
         /* the memory backstop: a queue this long (the page did not run its slices) renews the tile
          * with the most queued messages (_lmTQShed), never handles the whole queue at once (that
          * held the page for as long as the queue was) */
@@ -278,6 +280,7 @@ class Spect {
                 sp = /** @type {Spect} slot 0: the unit */ ((q[i]) as Spect);
                 q[i] = q[i + 1] = q[i + 3] = null;
                 Q.head = i + 5;
+                Q.bytes -= Spect._lmTQSize(m);
                 if (w > Q.lagMax) Q.lagMax = w;
                 /* #116 A2: not a message of a socket quarantined since it was queued (a lost world
                  * delta, _lmQuarantineTileDelta, or the shed rule): its close is on the way */
@@ -299,7 +302,8 @@ class Spect {
             /* the slice's report comes last: its ms holds the shed, a handler that threw, the compaction
              * and the repost (one clock read, only with the timing on) */
             try {
-                if (Q.head >= q.length) { q.length = 0; Q.head = 0; }
+                /* drained: bytes 0 again (records a test pushed past _lmTQPut never counted) */
+                if (Q.head >= q.length) { q.length = 0; Q.head = 0; Q.bytes = 0; }
                 else {
                     if (Q.head >= 4096) { q.splice(0, Q.head); Q.head = 0; }
                     if (!Q.posted && Q.port) { Q.posted = true; Q.port.postMessage(0); }
@@ -328,6 +332,7 @@ class Spect {
             sp = /** @type {Spect} slot 0: the unit */ ((q[i]) as Spect);
             if (sp.socket !== q[i + 1] || sp.connectionGeneration !== q[i + 2] || (sp.socket && sp._lmTQShut === sp.socket)) {
                 Q.dropped++;
+                Q.bytes -= Spect._lmTQSize(q[i + 3]);
                 continue;
             }
             sp._lmTQN = 0;
@@ -345,7 +350,7 @@ class Spect {
         var sock = best.socket, gen = best.connectionGeneration, k = Q.head, n = 0;
         /* its messages out, the rest moved up in order (nothing allocated) */
         for (i = Q.head; i < q.length; i += 5) {
-            if (q[i] === best && q[i + 1] === sock && q[i + 2] === gen) { n++; continue; }
+            if (q[i] === best && q[i + 1] === sock && q[i + 2] === gen) { n++; Q.bytes -= Spect._lmTQSize(q[i + 3]); continue; }
             if (k !== i) { q[k] = q[i]; q[k + 1] = q[i + 1]; q[k + 2] = q[i + 2]; q[k + 3] = q[i + 3]; q[k + 4] = q[i + 4]; }
             k += 5;
         }
@@ -356,6 +361,14 @@ class Spect {
         best._lmTQShut = sock;
         try { if (sock) sock.close(); } catch (e) { }
         return true;
+    }
+    /** @param {LmTileQSlot} m slot 3 of a record @returns {number} */
+    /* the bytes of a queued message (its data.byteLength: tile sockets take arraybuffer; else 0), for
+     * Spect._lmTQ.bytes / peakBytes (T1-B005B) */
+    static _lmTQSize(m: LmTileQSlot): number {
+        if (!m || typeof m !== 'object' || !('data' in m)) return 0;
+        var d: unknown = m.data;
+        return typeof d === 'object' && d !== null && 'byteLength' in d && typeof d.byteLength === 'number' ? d.byteLength : 0;
     }
     /* socket (_lmDecodeError .. _lmDropOtherGenerations): spect/unit-socket.js (ARCH-A12) */
 
@@ -2349,14 +2362,15 @@ Spect._lmGridEpoch = 0;
  * _lmTQ: the queue (5 entries per message: unit, socket, generation, event, performance.now() when
  * queued), the MessageChannel and, for the debug console, n queued, slices, late (handled past the
  * slice time), dropped (their socket gone), shed (not handled: their tile renewed), renewed (tiles),
- * shedAt (performance.now() of the last renewal), lagMax (ms). */
+ * shedAt (performance.now() of the last renewal), lagMax (ms), bytes / peakBytes (the queued
+ * events' data.byteLength now and at most since the page loaded: _lmTQSize). */
 Spect.LM_TILE_Q_MS = 2;
 Spect.LM_TILE_Q_LAG_MS = 80;
 Spect.LM_TILE_Q_HARD_MS = 8;
 Spect.LM_TILE_Q_SHED_MS = 1000;
 Spect.LM_TILE_Q_MAX = 1500;
 /** @type {LmTileQueue} */
-Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, late: 0, dropped: 0, shed: 0, renewed: 0, shedAt: 0, lagMax: 0 };
+Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, late: 0, dropped: 0, shed: 0, renewed: 0, shedAt: 0, lagMax: 0, bytes: 0, peakBytes: 0 };
 /* A spectator's (Full Map tile, in-game spectator) _lmTileState transitions, rows [from, why, to] as
  * ws-client _lmConnTable ('*': any state, 'none' the unset one; '~': any of connecting / stalled /
  * calibrating / moving / live). A step from a state to itself is always legal. The one writer is
