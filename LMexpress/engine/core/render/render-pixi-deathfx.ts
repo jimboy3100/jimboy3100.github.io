@@ -118,9 +118,12 @@ function _elResolveDeathSkinNode(
         return null;
     }
 }
+/* one cell as a death piece in screen pixels: written into out (a piece of the last snapshot, 115 H06)
+ * when given, else into a new one */
 function _elScreenSnapshotForCell(
     cell: LmElCell | null,
-    renderer: LmElRenderView | null
+    renderer: LmElRenderView | null,
+    out?: LmElDeathPiece | null
 ): LmElDeathPiece | null {
     if (
         !cell ||
@@ -168,67 +171,29 @@ function _elScreenSnapshotForCell(
         ) ||
         window.innerHeight ||
         1;
-    return {
-        id:
-            cell.id,
-        screenX:
-            (
-                Number(
-                    cell.x
-                ) -
-                camX
-            ) *
-                scale +
-            width *
-                0.5,
-        screenY:
-            (
-                Number(
-                    cell.y
-                ) -
-                camY
-            ) *
-                scale +
-            height *
-                0.5,
-        screenR:
-            Math.max(
-                1,
-                Number(
-                    cell.size ||
-                    0
-                ) *
-                    scale
-            ),
-        worldX:
-            Number(
-                cell.x
-            ) || 0,
-        worldY:
-            Number(
-                cell.y
-            ) || 0,
-        worldR:
-            Number(
-                cell.size
-            ) || 0,
-        color:
-            (
-                typeof cell.color ===
-                    'string' &&
-                cell.color
-            )
-                ? cell.color
-                : '#808080',
-        skinNode:
-            _elResolveDeathSkinNode(
-                cell
-            )
-    };
+    var piece: LmElDeathPiece =
+        out ||
+        { id: 0, screenX: 0, screenY: 0, screenR: 0, worldX: 0, worldY: 0, worldR: 0, color: '', skinNode: null };
+    piece.id = cell.id;
+    piece.screenX = (Number(cell.x) - camX) * scale + width * 0.5;
+    piece.screenY = (Number(cell.y) - camY) * scale + height * 0.5;
+    piece.screenR = Math.max(1, Number(cell.size || 0) * scale);
+    piece.worldX = Number(cell.x) || 0;
+    piece.worldY = Number(cell.y) || 0;
+    piece.worldR = Number(cell.size) || 0;
+    piece.color = (typeof cell.color === 'string' && cell.color) ? cell.color : '#808080';
+    piece.skinNode = _elResolveDeathSkinNode(cell);
+    return piece;
 }
 /*
  * Remember the player every live frame BEFORE a death packet is capable
  * of deleting the player's cells.
+ *
+ * It runs on every world update packet but is read only at death
+ * (_startExpandingLandDeathVisual copies it), so the last snapshot's
+ * object, pieces array and piece objects are written again in place
+ * (115 H06): the same values, no new objects per packet. A packet with
+ * no live piece leaves the last snapshot as it was.
  */
 function _rememberExpandingLandPlayerVisual(
     client: LmElClient | null | undefined
@@ -247,8 +212,11 @@ function _rememberExpandingLandPlayerVisual(
     }
     var renderer =
         window.drawRender;
+    var last =
+        client._elLastPlayerVisualSnapshot;
     var pieces: LmElDeathPiece[] =
-        [];
+        last ? last.pieces : [];
+    var count = 0;
     var largestCell: LmElCell | null =
         null;
     for (
@@ -272,14 +240,14 @@ function _rememberExpandingLandPlayerVisual(
         var snapshot =
             _elScreenSnapshotForCell(
                 playerCell,
-                renderer
+                renderer,
+                count < pieces.length ? pieces[count] : null
             );
         if (!snapshot) {
             continue;
         }
-        pieces.push(
-            snapshot
-        );
+        pieces[count++] =
+            snapshot;
         if (
             !largestCell ||
             Number(
@@ -294,11 +262,12 @@ function _rememberExpandingLandPlayerVisual(
         }
     }
     if (
-        !pieces.length ||
+        !count ||
         !largestCell
     ) {
         return;
     }
+    pieces.length = count;
     /*
      * Search for the most plausible eater WHILE the live world still
      * exists.
@@ -382,21 +351,23 @@ function _rememberExpandingLandPlayerVisual(
                 candidate;
         }
     }
-    client
-        ._elLastPlayerVisualSnapshot =
-        {
-            capturedAt:
-                Date.now(),
-            pieces:
-                pieces,
-            eater:
-                eaterCell
-                    ? _elScreenSnapshotForCell(
-                        eaterCell,
-                        renderer
-                    )
-                    : null
-        };
+    var capturedAt =
+        Date.now();
+    var eater =
+        eaterCell
+            ? _elScreenSnapshotForCell(
+                eaterCell,
+                renderer,
+                last ? last.eater : null
+            )
+            : null;
+    if (last) {
+        last.capturedAt = capturedAt;
+        last.eater = eater;
+    }
+    else {
+        client._elLastPlayerVisualSnapshot = { capturedAt: capturedAt, pieces: pieces, eater: eater };
+    }
 }
 /*
  * Start the guaranteed top-layer death effect.
