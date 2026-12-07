@@ -159,10 +159,10 @@
     {
       "path": "LMexpress/vendor/switchery.min.js",
       "name": "Switchery",
-      "version": "0.8.1",
-      "upstream": "github:abpetkov/switchery@0.8.1/dist/switchery.min.js",
+      "version": "0.8.2",
+      "upstream": "github:abpetkov/switchery@0.8.2/dist/switchery.min.js",
       "match": "final-newline",
-      "sha256": "fe55621bc2159165d1f24a467b6b136f45fe3b320a8c400d2bf50c46812e83b3",
+      "sha256": "6dab54f9f16ddc5f74085585072732c6783c1eafd5ad6acbccb11428aa50e009",
       "license": "MIT",
       "notice": "LMexpress/vendor/switchery.LICENSE.txt",
       "consumers": [
@@ -174,8 +174,8 @@
     {
       "path": "LMexpress/vendor/switchery.min.css",
       "name": "Switchery",
-      "version": "0.8.1",
-      "upstream": "github:abpetkov/switchery@0.8.1/dist/switchery.min.css",
+      "version": "0.8.2",
+      "upstream": "github:abpetkov/switchery@0.8.2/dist/switchery.min.css",
       "match": "final-newline",
       "sha256": "95ec04463db2103272d7d852f296f8d66f96d609bb90efd02e440a070fe48113",
       "license": "MIT",
