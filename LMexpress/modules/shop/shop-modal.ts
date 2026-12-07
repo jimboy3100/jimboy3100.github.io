@@ -75,9 +75,9 @@
             '.active-skin-banner .info .name { font-size: 14px; font-weight: 700; color: ' + t.tc + '; font-family: "Roboto Condensed", sans-serif; }',
             '.active-skin-banner .unequip-btn { background: rgba(255,87,34,0.2); border: 1px solid ' + t.b4 + '; color: ' + t.b4 + '; padding: 4px 10px; font-size: 11px; font-weight: 700; border-radius:var(--lm-radius,6px); cursor: pointer; }',
             '.active-skin-banner .unequip-btn:hover { background: ' + t.b4 + '; color: ' + t.btc + '; }',
-            '#skinSearchBar { width: 100%; padding: 8px 12px; margin-bottom: 10px; border: 1px solid ' + t.pc2 + '; border-radius:var(--lm-radius-s,4px); background: rgba(0,0,0,0.4); color: ' + t.tc + '; font-size: 14px; outline: none; box-sizing: border-box; }',
-            '#skinSearchBar:focus { border-color: ' + t.mc + '; box-shadow: 0 0 5px ' + t.mc + '44; }',
-            '#skinSearchBar::placeholder { color: ' + t.tc2 + '; }',
+            '#skinSearchBar, #dealsSearchBar { width: 100%; padding: 8px 12px; margin-bottom: 10px; border: 1px solid ' + t.pc2 + '; border-radius:var(--lm-radius-s,4px); background: rgba(0,0,0,0.4); color: ' + t.tc + '; font-size: 14px; outline: none; box-sizing: border-box; }',
+            '#skinSearchBar:focus, #dealsSearchBar:focus { border-color: ' + t.mc + '; box-shadow: 0 0 5px ' + t.mc + '44; }',
+            '#skinSearchBar::placeholder, #dealsSearchBar::placeholder { color: ' + t.tc2 + '; }',
             '.skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 50vh; overflow-y: auto; padding: 4px; }',
             '.skin-grid::-webkit-scrollbar { width: 6px; }',
             '#specialShopModal .modal-content { max-height: calc(100vh - 16px); overflow-y: auto; min-width: min(340px, 100%); }',
@@ -302,6 +302,7 @@
                 '<div class="modal-body">' +
                 '<div id="dealsBalanceBar" style="font-size: 12px; color: ' + esc(t.mc) + '; font-weight: 700; margin-bottom: 10px; background: rgba(0,0,0,0.3); text-align: center; padding: 5px 12px; border-radius:var(--lm-radius,6px); border: 1px solid ' + esc(t.mc) + '4d;">' +
                 '🧬 <span data-i18n="lmx.sd.dnaLabel">' + _sdEscHtml('lmx.sd.dnaLabel') + '</span> <span id="dealsDnaCount">0</span> &nbsp;|&nbsp; 💰 <span data-i18n="lmx.sd.coinsLabel">' + _sdEscHtml('lmx.sd.coinsLabel') + '</span> <span id="dealsCoinsCount">0</span></div>' +
+                '<input type="text" id="dealsSearchBar" placeholder="&#x1F50D; ' + _sdEscHtml('lmx.sd.search') + '">' +
                 '<div id="dealsGrid" style="max-height: 260px; overflow-y: auto; margin-bottom: 10px;"></div>' +
                 '<details style="margin-top: 8px; border-top: 1px solid ' + esc(t.pc2) + '; padding-top: 8px;">' +
                 '<summary style="cursor: pointer; color: ' + esc(t.tc2) + '; font-size: 12px; font-weight: 700;">⚙️ <span data-i18n="lmx.sd.advanced">' + _sdEscHtml('lmx.sd.advanced') + '</span></summary>' +

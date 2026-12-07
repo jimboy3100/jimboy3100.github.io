@@ -46,6 +46,16 @@
             });
         }
 
+        /* the deals search (#dealsSearchBar, shop-modal.js): typing filters the cards shown, no rebuild */
+        var dealsSearch = document.getElementById('dealsSearchBar');
+        if (dealsSearch && !dealsSearch._lmDealSearchBound) {
+            dealsSearch._lmDealSearchBound = true;
+            dealsSearch.addEventListener('input', function () {
+                if (dealsSearchTimer) clearTimeout(dealsSearchTimer);
+                dealsSearchTimer = setTimeout(function () { dealsSearchTimer = 0; filterDealsGrid(); }, 140);
+            });
+        }
+
         if (!window.GameConfiguration || !window.GameConfiguration.gameConfig) {
             var destUrl = String(window.MiniclipConfigDestination || (typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '') || '');
             if (window.master && window.master.GameConfiguration && window.master.GameConfiguration.gameConfig &&
@@ -326,6 +336,50 @@
         }
 
         window._dealsShopBuilt = true;
+        /* a rebuild (currency, wallet or config change) keeps the search typed */
+        filterDealsGrid();
+    }
+
+    // ── filterDealsGrid: the deals search ───────────────────────────────
+
+    /* the input's debounce, as the skins search's (140 ms) */
+    var dealsSearchTimer: ReturnType<typeof setTimeout> | 0 = 0;
+
+    /* a card stays when its text (bundle title, skin names, contents) or a skin icon's name (title)
+     * holds the query, folded as the skins search (LM.shop.foldSkinName, skin-shop-core.js: accents
+     * and case ignored); the section headings show only without a query, and a query no card holds
+     * says so. A grid with no card (loading, no deals) is left as it is. */
+    function filterDealsGrid() {
+        var grid = document.getElementById('dealsGrid');
+        if (!grid) return;
+        var input = /** @type {HTMLInputElement | null} */ ((document.getElementById('dealsSearchBar')) as HTMLInputElement | null);
+        var fold = LM.shop && LM.shop.foldSkinName;
+        var raw = input ? String(input.value || '').trim() : '';
+        var kids = grid.children, note: HTMLElement | null = null, cards = 0, shown = 0, k: number;
+        for (k = 0; k < kids.length; k++) if (kids[k].classList.contains('deal-card')) cards++;
+        var q = raw && fold && cards ? fold(raw) : '';
+        for (k = 0; k < kids.length; k++) {
+            var el = /** @type {HTMLElement} */ ((kids[k]) as HTMLElement);
+            if (el.classList.contains('lm-deals-nomatch')) { note = el; continue; }
+            if (!el.classList.contains('deal-card')) { el.style.display = q ? 'none' : ''; continue; }
+            var hay = el.textContent || '';
+            var named = el.querySelectorAll('[title]');
+            for (var j = 0; j < named.length; j++) hay += ' ' + (named[j].getAttribute('title') || '');
+            var hit = !q || !fold || fold(hay).indexOf(q) !== -1;
+            el.style.display = hit ? '' : 'none';
+            if (hit) shown++;
+        }
+        if (q && !shown) {
+            if (!note) {
+                note = document.createElement('div');
+                note.className = 'lm-deals-nomatch';
+                note.style.cssText = 'text-align:center;padding:20px;font-size:13px;color:' + (getShopTheme().tc2 || '#888') + ';';
+                grid.appendChild(note);
+            }
+            note.textContent = _lmsdT('lmx.sd.nomatch', [raw]);
+        } else if (note) {
+            grid.removeChild(note);
+        }
     }
 
     // ── refreshDealsTab (companion function in same scope) ──────────────
@@ -374,6 +428,7 @@
 
     LM.shop.populateDealsGrid = populateDealsGrid;
     LM.shop.refreshDealsTab = refreshDealsTab;
+    LM.shop.filterDealsGrid = filterDealsGrid;
 
     // ── Backward-compat globals ─────────────────────────────────────────
 

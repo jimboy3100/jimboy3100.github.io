@@ -284,6 +284,8 @@ interface LmShop {
     /* shop-deals-grid.js */
     populateDealsGrid?: () => void;
     refreshDealsTab?: () => void;
+    /* the deals search (#dealsSearchBar) shows the cards whose text or skin names hold the query */
+    filterDealsGrid?: () => void;
     /* skin-config-resolver.js: skin rows, purchase routes, the cards' buy buttons */
     findSkinInConfig?: (productId: unknown) => LmShopSkinEntry | null;
     normalizeSkinProductId?: (productId: unknown) => string;
@@ -308,6 +310,8 @@ interface LmShop {
     refreshSkinGrid?: () => void;
     /* skin-shop-core.js: the grid's paging state (accessors on its closure; updatePaginationUI reads them) */
     populateSkins?: () => void;
+    /* the skins and deals searches' accent and case folding */
+    foldSkinName?: (s: string | null | undefined) => string;
     /* appendNextPage: add the next page, else rebuild the grid (also window.renderSkinPage) */
     renderSkinPage?: (appendNextPage?: boolean) => void;
     _skinShopFiltered?: LmShopSkinEntry[];
@@ -550,7 +554,7 @@ interface HTMLElement {
     /* shop-modal-factory.js createModal: closes the modal */
     _lmClose?: (e?: Event) => void;
     /* shop-deals-grid.js: the delegated listeners are bound once */
-    _lmDealBuyBound?: boolean; _lmDealPriceBound?: boolean; _lmOfferBundleBound?: boolean;
+    _lmDealBuyBound?: boolean; _lmDealPriceBound?: boolean; _lmOfferBundleBound?: boolean; _lmDealSearchBound?: boolean;
     /* shop-uploader.js: the drop zone listeners are bound once */
     _lmUploadDropBound?: boolean;
     /* skin-shop-core.js: the grid's scroll listener is bound once; a card image retried once */

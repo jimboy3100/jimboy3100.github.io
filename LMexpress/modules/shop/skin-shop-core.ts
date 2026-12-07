@@ -59,6 +59,16 @@
             window._skinSearchTimer = null;
         }
     }
+    /* search ignores accents and case: "pokemon" finds "Pokémon". The skins search and the deals
+     * search (shop-deals-grid.js, as LM.shop.foldSkinName) fold with it. The settings search folds the
+     * same way (app-menu.js norm): a copy on purpose, as the standalone shop page loads no engine
+     * (#80 F4.3) */
+    function _lmSkinFold(s: string | null | undefined): string {
+        s = String(s || '');
+        try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { }
+        return s.toLowerCase();
+    }
+    LM.shop.foldSkinName = _lmSkinFold;
     // ── populateSkins ───────────────────────────────────────────────────
     function populateSkins() {
         var shopGc: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
@@ -87,14 +97,6 @@
          * Load More calls this too, so it cannot operate on an empty/stale
          * global skinShopFiltered cache.
          */
-        /* search ignores accents and case: "pokemon" finds "Pokémon". The settings search folds the
-         * same way (app-menu.js norm): a copy on purpose, as the standalone shop page loads no engine
-         * (#80 F4.3) */
-        function _lmSkinFold(s: string | null | undefined): string {
-            s = String(s || '');
-            try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { }
-            return s.toLowerCase();
-        }
         function rebuildSkinShopFiltered() {
             var activeFilter =
                 $('.skin-filter-btn.active')

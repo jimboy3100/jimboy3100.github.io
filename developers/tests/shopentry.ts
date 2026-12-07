@@ -2584,6 +2584,66 @@ async function runRest(): Promise<void> {
             colorBad.length === 0 && delegated, { colorBad, delegated, seen });
     }
 
+    /* ═══ 15. the deals search: the real shop-deals-grid.js filters the deal cards by their text and
+     *     skin names, folded by the skins search's LM.shop.foldSkinName (skin-shop-core.js) ═══ */
+    {
+        class FakeEl {
+            className = ''; textContent = ''; style: Record<string, string> = {}; children: FakeEl[] = []; titles: string[] = [];
+            on: Record<string, Array<() => void>> = {}; innerHTML = ''; value = '';
+            constructor(cls?: string, text?: string, titles?: string[]) { this.className = cls || ''; this.textContent = text || ''; this.titles = titles || []; }
+            get classList() { const c = this.className.split(' '); return { contains: (x: string) => c.includes(x) }; }
+            querySelectorAll(sel: string) { return sel === '[title]' ? this.titles.map((t) => ({ getAttribute: () => t })) : []; }
+            appendChild(el: FakeEl) { this.children.push(el); return el; }
+            removeChild(el: FakeEl) { this.children.splice(this.children.indexOf(el), 1); return el; }
+            addEventListener(ev: string, fn: () => void) { (this.on[ev] = this.on[ev] || []).push(fn); }
+            contains() { return true; }
+        }
+        const grid = new FakeEl(), input = new FakeEl();
+        const heading = new FakeEl('', 'Your Boosts');
+        const a = new FakeEl('deal-card', '1800 dna 1 skin superstar 1 skin bad boy Superstar Bad Boy $19.99 Buy');
+        const b = new FakeEl('deal-card', '10000 coins 1 skin cactus flower $4.99 Buy');
+        const c = new FakeEl('deal-card', 'Starter bundle Buy', ['Pokémon Pikachu']);
+        grid.children.push(a, b, heading, c);
+        const timers: Array<() => void> = [];
+        let loads = 0;
+        const dCtx: Record<string, unknown> & { LM: { shop: Record<string, unknown> } } = {
+            Math, String, Array, Object, Number, JSON,
+            localStorage: { getItem: () => null, setItem() { } },
+            document: { getElementById: (id: string) => id === 'dealsGrid' ? grid : id === 'dealsSearchBar' ? input : null, createElement: () => new FakeEl() },
+            setTimeout: (fn: () => void) => { timers.push(fn); return timers.length; },
+            clearTimeout() { },
+            LoadGameConfiguration: () => { loads++; },
+            LM: { shop: { getShopTheme: () => ({ tc2: '#aaa' }), _lmsdT: (k: string, v?: string[]) => k + ':' + (v || []).join(), _lmsdE: (k: string) => k } }
+        };
+        dCtx.window = dCtx; dCtx.self = dCtx;
+        vm.createContext(dCtx);
+        vm.runInContext(rd('LMexpress/modules/shop/skin-shop-core.js'), dCtx, { filename: 'skin-shop-core.js' });
+        vm.runInContext(rd('LMexpress/modules/shop/shop-deals-grid.js'), dCtx, { filename: 'shop-deals-grid.js' });
+        const shop = dCtx.LM.shop as { filterDealsGrid?: () => void; populateDealsGrid?: () => void; foldSkinName?: (s: string) => string };
+        const shown = () => grid.children.filter((e) => e.classList.contains('deal-card') && e.style.display !== 'none').map((e) => e === a ? 'a' : e === b ? 'b' : 'c').join('');
+        const note = () => grid.children.find((e) => e.className === 'lm-deals-nomatch');
+        /* populateDealsGrid (no config: it asks for one) binds the input once; typing filters after the debounce */
+        shop.populateDealsGrid!(); shop.populateDealsGrid!();
+        input.value = '  BAD boy ';
+        (input.on.input || []).forEach((f) => f());
+        timers.splice(0).forEach((f) => f());
+        const typed = shown() === 'a' && heading.style.display === 'none' && (input.on.input || []).length === 1 && loads === 2;
+        input.value = 'pokemon'; shop.filterDealsGrid!();
+        const byTitle = shown() === 'c';
+        input.value = 'zzz'; shop.filterDealsGrid!();
+        const none = shown() === '' && !!note() && note()!.textContent === 'lmx.sd.nomatch:zzz';
+        input.value = ''; shop.filterDealsGrid!();
+        const cleared = shown() === 'abc' && heading.style.display === '' && !note();
+        /* a grid with no card (loading, no deals) is left as it is */
+        const loading = new FakeEl('', 'Loading deals');
+        grid.children.splice(0, grid.children.length, loading);
+        input.value = 'superstar'; shop.filterDealsGrid!();
+        const noCards = loading.style.display !== 'none' && !note();
+        check('deals search: typing (debounced, bound once) shows the cards whose text or skin names hold the query, accents and case folded (\'pokemon\' finds Pokémon); headings hidden while searching; no card says so; empty query shows all; a grid with no card is left',
+            typed && byTitle && none && cleared && noCards && shop.foldSkinName!('Pokémon') === 'pokemon',
+            { typed, byTitle, none, cleared, noCards, shown: shown(), loads });
+    }
+
     envConfigParseChecks();
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
