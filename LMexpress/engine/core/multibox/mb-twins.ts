@@ -128,7 +128,7 @@ function _lmMbNearest(idx: LmMbIndex, cell: LmCell, conn: number, notConn: numbe
     return best;
 }
 /** Frame-local scratch: source generations, display-transform signatures, source-loss pairs,
- * and same-source canonical collision repair maps (#112). */
+ * and the same-source canonical collision repair table (#112). */
 var _lmMbLossPairs: LmCell[] = [];
 var _lmMbSrcGen: (ConnectionGeneration | 0 | undefined)[] = [];
 var _lmMbXfPrev: number[] = [], _lmMbXfCur: number[] = [];
@@ -139,8 +139,10 @@ var _lmMbXfVnrPrev = -1, _lmMbXfVnrCur = -1;
 var _lmMbXfEp: number[] = [], _lmMbXfEpV = 0;
 /** @type {Map<LmCell, LmCell | null>} */
 var _lmMbLossTo: Map<LmCell, LmCell | null> = new Map();
-/** @type {Array<Map<number, LmCell> | undefined>} */
-var _lmMbCanonBySource: Array<Map<number, LmCell> | undefined> = [];
+/* G05: the canonical keys of one repair, (source, key) -> slot in LM.cells: open addressing, an
+ * entry stamped with its repair (gen; an older stamp is an empty slot), so nothing is cleared or
+ * made per frame; it holds numbers only, no cell */
+var _lmMbCanonT = { gen: 0, n: 0, mask: 255, id: new Float64Array(256), src: new Float64Array(256), at: new Int32Array(256), st: new Int32Array(256) };
 /** @type {Map<LmCell, number>} */
 var _lmMbCanonForks: Map<LmCell, number> = new Map();
 
@@ -313,39 +315,59 @@ function _lmMbHandSafe(from: LmCell, to: LmCell): boolean {
 /** Fork visibly colliding same-source canonical keys before rendering consumes them.
  * @param {LmConnection} LM */
 function _lmMbCanonRepair(LM: LmConnection): void {
-    var maps = _lmMbCanonBySource, forks = _lmMbCanonForks, i: number, c: LmCell;
-    forks.clear();
-    try {
-        for (i = 0; i < LM.cells.length; i++) {
-            c = LM.cells[i];
-            if (!c || !c._lmCanonId || c.invisible || c._lmOwnProxy || !_lmMbCanonTileCurrent(c, LM)) continue;
-            var s = c.spectator, map = maps[s];
-            if (!map) map = maps[s] = new Map<number, LmCell>();
-            var id = c._lmCanonId, a = map.get(id);
-            if (!a) { map.set(id, c); continue; }
-            if (a === c) continue;
-            if (!_lmMbCanonOrdinary(c) && !_lmMbCanonOrdinary(a)) continue;
-            if (_lmMbCanonKeeper(a, c)) {
-                _lmMbCanonFork(c);
-            } else {
-                _lmMbCanonFork(a);
-                map.set(id, c);
-            }
+    var T = _lmMbCanonT, forks = _lmMbCanonForks, cells = LM.cells, i: number, c: LmCell;
+    if (forks.size) forks.clear();
+    /* a new repair: every entry of the last one is an empty slot (LM.cells does not change in it) */
+    if (++T.gen > 0x3fffffff) { T.gen = 1; T.st.fill(0); }
+    T.n = 0;
+    for (i = 0; i < cells.length; i++) {
+        c = cells[i];
+        if (!c || !c._lmCanonId || c.invisible || c._lmOwnProxy || !_lmMbCanonTileCurrent(c, LM)) continue;
+        var s = c.spectator, id = c._lmCanonId, h = _lmMbCanonSlot(s, id);
+        if (T.st[h] !== T.gen) { _lmMbCanonPut(h, s, id, i); continue; }
+        var a = cells[T.at[h]];
+        if (a === c) continue;
+        if (!_lmMbCanonOrdinary(c) && !_lmMbCanonOrdinary(a)) continue;
+        if (_lmMbCanonKeeper(a, c)) {
+            _lmMbCanonFork(c);
+        } else {
+            _lmMbCanonFork(a);
+            T.at[h] = i;
         }
-        if (!forks.size) return;
-        for (i = 0; i < LM.cells.length; i++) {
-            c = LM.cells[i];
-            var tw = c && c._lmMbTwin;
-            if (!_lmMbCanonCurrent(c, LM) || !tw || !forks.has(tw) || !c.invisible || !c._lmMbPosDup ||
-                !_lmMbCanonOrdinary(c) || c._lmMbAmb || !_lmMbFeeds(c)) continue;
-            if (_lmMbPhysicalClear(c, tw)) {
-                c._lmCanonId = tw._lmCanonId;
-            } else if (c._lmCanonId === forks.get(tw)) {
-                c._lmCanonId = undefined;
-            }
+    }
+    if (!forks.size) return;
+    for (i = 0; i < cells.length; i++) {
+        c = cells[i];
+        var tw = c && c._lmMbTwin;
+        if (!_lmMbCanonCurrent(c, LM) || !tw || !forks.has(tw) || !c.invisible || !c._lmMbPosDup ||
+            !_lmMbCanonOrdinary(c) || c._lmMbAmb || !_lmMbFeeds(c)) continue;
+        if (_lmMbPhysicalClear(c, tw)) {
+            c._lmCanonId = tw._lmCanonId;
+        } else if (c._lmCanonId === forks.get(tw)) {
+            c._lmCanonId = undefined;
         }
-    } finally {
-        for (i = 0; i < maps.length; i++) if (maps[i]) maps[i]!.clear();
+    }
+}
+/** the slot of (source s, key id) in this repair's table: its entry, else the free slot for it
+ * @param {number} s @param {number} id @returns {number} */
+function _lmMbCanonSlot(s: number, id: number): number {
+    var T = _lmMbCanonT, m = T.mask, g = T.gen, h = (Math.imul((id | 0) ^ Math.imul(s | 0, 0x45d9f3b), 0x9e3779b1) >>> 0) & m;
+    while (T.st[h] === g && (T.id[h] !== id || T.src[h] !== s)) h = (h + 1) & m;
+    return h;
+}
+/** a new entry in free slot h (the table doubles past half full)
+ * @param {number} h @param {number} s @param {number} id @param {number} at @returns {void} */
+function _lmMbCanonPut(h: number, s: number, id: number, at: number): void {
+    var T = _lmMbCanonT;
+    T.st[h] = T.gen; T.src[h] = s; T.id[h] = id; T.at[h] = at;
+    if (++T.n * 2 <= T.mask) return;
+    var oid = T.id, osrc = T.src, oat = T.at, ost = T.st, k = T.mask + 1, g = T.gen;
+    T.mask = 2 * k - 1;
+    T.id = new Float64Array(2 * k); T.src = new Float64Array(2 * k); T.at = new Int32Array(2 * k); T.st = new Int32Array(2 * k);
+    for (var j = 0; j < k; j++) {
+        if (ost[j] !== g) continue;
+        var q = _lmMbCanonSlot(osrc[j], oid[j]);
+        T.st[q] = g; T.src[q] = osrc[j]; T.id[q] = oid[j]; T.at[q] = oat[j];
     }
 }
 /** @param {LmCell} c @param {number} now @param {boolean} stalled @returns {boolean} */
@@ -997,7 +1019,7 @@ function lmMbFrameHide(): void {
         lossTo.clear();
         _lmMbLossPairs.length = 0;
     }
-    _lmMbCanonForks.clear();
+    if (_lmMbCanonForks.size) _lmMbCanonForks.clear();
     /* a copy that left its connection's view while another connection has the cell (it came
      * into that one's view between two frames, or a frame later, so nothing hid behind the copy
      * that left): its removal fade would be drawn over the live cell */
