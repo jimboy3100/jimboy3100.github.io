@@ -3449,38 +3449,45 @@
                 var cv = document.createElement('canvas'), g = cv.getContext('2d');
                 if (!g) return null;
                 cv.width = cv.height = side;
-                var T = this._lmPixiCanvasTexture!(cv, side, side) as { src: LmPixiSlotSource; tex: LmPixiSlotTexture };
-                e = { key: key, canvas: cv, src: T.src, tex: T.tex, side: side, lx: half + fx, ly: half + fy, f: f };
-                /* the shapes a canvas and more to the right, their shadows moved back onto it */
-                var off = side + 2 * Math.ceil(E) + 64;
-                g.shadowOffsetX = -off;
-                g.shadowOffsetY = 0;
-                g.setTransform(px, 0, 0, px, e.lx + off - c.x * px, e.ly - c.y * px);
-                g.globalAlpha = fa;
-                g.fillStyle = fill;
-                g.shadowColor = ds.cellShadowColor || 'rgba(0,0,0,0.35)';
-                g.shadowBlur = b1;
-                g.beginPath();
-                c.lmStaticVirusBodyPath(g);
-                /* (Cell.draw closes it: the stroke has a join at its start) */
-                g.closePath();
-                g.fill();
-                g.globalAlpha = 1;
-                g.lineWidth = w;
-                g.lineJoin = 'miter';
-                g.lineCap = 'butt';
-                g.miterLimit = 10;
-                g.strokeStyle = stroke;
-                if (glow) {
-                    g.shadowBlur = gb;
-                    g.shadowColor = ds.virusGlowColor;
-                }
-                if (ms.virusSpikes) {
+                /* one transaction: a throw leaves no texture, entry or sized canvas behind, and is rethrown */
+                try {
+                    var T = this._lmPixiCanvasTexture!(cv, side, side) as { src: LmPixiSlotSource; tex: LmPixiSlotTexture };
+                    e = { key: key, canvas: cv, src: T.src, tex: T.tex, side: side, lx: half + fx, ly: half + fy, f: f };
+                    /* the shapes a canvas and more to the right, their shadows moved back onto it */
+                    var off = side + 2 * Math.ceil(E) + 64;
+                    g.shadowOffsetX = -off;
+                    g.shadowOffsetY = 0;
+                    g.setTransform(px, 0, 0, px, e.lx + off - c.x * px, e.ly - c.y * px);
+                    g.globalAlpha = fa;
+                    g.fillStyle = fill;
+                    g.shadowColor = ds.cellShadowColor || 'rgba(0,0,0,0.35)';
+                    g.shadowBlur = b1;
                     g.beginPath();
-                    c.lmVirusSpikePath!(g, c.x, c.y, c.size - 2, ds.virusSpikesSize);
+                    c.lmStaticVirusBodyPath(g);
+                    /* (Cell.draw closes it: the stroke has a join at its start) */
+                    g.closePath();
+                    g.fill();
+                    g.globalAlpha = 1;
+                    g.lineWidth = w;
+                    g.lineJoin = 'miter';
+                    g.lineCap = 'butt';
+                    g.miterLimit = 10;
+                    g.strokeStyle = stroke;
+                    if (glow) {
+                        g.shadowBlur = gb;
+                        g.shadowColor = ds.virusGlowColor;
+                    }
+                    if (ms.virusSpikes) {
+                        g.beginPath();
+                        c.lmVirusSpikePath!(g, c.x, c.y, c.size - 2, ds.virusSpikesSize);
+                    }
+                    g.stroke();
+                    e.src.update();
+                } catch (err) {
+                    if (e && map.get(key) === e) map.delete(key);
+                    try { if (e) this._lmPixiVirusShadowDrop(e); else cv.width = cv.height = 0; } catch (cleanup) { }
+                    throw err;
                 }
-                g.stroke();
-                e.src.update();
                 map.set(key, e);
             }
             e.f = f;
@@ -3521,7 +3528,7 @@
             try {
                 if (e.tex && !e.tex.destroyed) e.tex.destroy(true);
                 else if (e.src && !e.src.destroyed) e.src.destroy();
-            } catch (err) { }
+            } catch (err) { try { if (e.src && !e.src.destroyed) e.src.destroy(); } catch (cleanup) { } }
             e.canvas.width = e.canvas.height = 0;
         },
         /* teardown: the pictures and their sprites */
