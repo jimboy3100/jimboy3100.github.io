@@ -1454,10 +1454,10 @@
             }
         },
         /* The 2D draw calls on #canvas are counted (P.ink: this frame, P.inkN: all): renderFrame
-         * clears it at the start of every frame, so in a frame without one it is empty and the
-         * bridge is neither uploaded nor drawn. While P.inkClip is set (renderFrame: a cell whose
-         * centre is off screen) a drawImage wholly outside the canvas is not counted (P.inkOff), nor
-         * made: it would change no pixel (_lmPixiInkSkip: only a source that cannot throw).
+         * clears it at the start of every frame (_lmPixiInkClear: unless it provably holds no pixel),
+         * so in a frame without one it is empty and the bridge is neither uploaded nor drawn. While
+         * P.inkClip is set (renderFrame: a cell whose centre is off screen) a drawImage wholly
+         * outside the canvas is not counted (P.inkOff), nor made: it would change no pixel (_lmPixiInkSkip: only a source that cannot throw).
          * The calls that change the transform (and save / restore) count its changes
          * (ctx._lmPxTv), so _lmPixiInkOut reads it (getTransform: a new DOMMatrix, ~1 us) once per
          * change, not for every drawImage: about one read a frame for ~240 tests. */
@@ -1468,6 +1468,8 @@
             ctx._lmPxInk = true;
             ctx._lmPxInkOwner = P;
             P.inkCtx = ctx;
+            /* what was drawn before is not known: the next clear is made (_lmPixiInkClear) */
+            P.inkClear = null;
             var orig = ctx._lmPxInkOrig = ({});
             ['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage', 'putImageData'].forEach(function (k) {
                 var f = ctx[k];
@@ -1514,7 +1516,12 @@
                 } : k === 'restore' ? function () {
                     if (ctx._lmPxInkOwner !== P)
                         return f.apply(ctx, arguments);
-                    var v = ts.length ? ts.pop() : -1;
+                    var v = -1;
+                    /* a restore with no save of ours: it may give back a clip of before the frame (_lmPixiInkClear) */
+                    if (ts.length)
+                        v = ts.pop();
+                    else
+                        ctx._lmPxRu = (ctx._lmPxRu || 0) + 1;
                     if (v !== ctx._lmPxTv)
                         ctx._lmPxTv = (ctx._lmPxTn = (ctx._lmPxTn || 1) + 1);
                     return f.apply(ctx, arguments);
@@ -1549,6 +1556,9 @@
          * wrapped are the context's own again (one a page script wrapped since is left as it is) */
         _lmPixiInkOff(P) {
             var ctx = (P && P.inkCtx) || (this.canvas && this.canvas.getContext('2d'));
+            /* no longer counted: every clear is made again (_lmPixiInkClear) */
+            if (P)
+                P.inkClear = null;
             if (P && P.inkCtx === ctx)
                 P.inkCtx = null;
             if (!ctx || !ctx._lmPxInk || (P && ctx._lmPxInkOwner && ctx._lmPxInkOwner !== P))
@@ -1569,6 +1579,56 @@
             ctx._lmPxTv = 0;
             ctx._lmPxTs = null;
             ctx._lmPxT = null;
+        },
+        /* renderFrame's clear of #canvas (115 G04): clearRect(0, 0, w, h), left out only while #canvas
+         * provably holds no pixel. All of these hold then:
+         * - PixiJS draws the frame on a backend whose bridge shows #canvas only in a frame with ink
+         *   (WebGL2, WebGPU; the canvas backend and the Canvas2D frames always clear);
+         * - the counters of _lmPixiInk are on this.ctx and are P's, and every method it wrapped (the
+         *   draws and restore among them) is still its own (_lmPixiInkHeld: a method a page script
+         *   put over one, or a new context after setCanvas, clears again);
+         * - the last clear covered the whole canvas: an axis-aligned transform, and no save of ours
+         *   open then (ctx._lmPxTs empty: renderFrame clears before its own save and restores it in
+         *   a finally; _lmPixiFrameStart empties the list), so a clip left over from before is given
+         *   back only by a restore with no save of ours, which ctx._lmPxRu counts;
+         * - since then neither the canvas nor the clear changed size (a resize, a DPR change), no
+         *   such restore was made and no draw was counted: P.inkN + P.ink counts every draw, also
+         *   one between two frames (_lmPixiFrameStart moves P.ink to P.inkN); a drawImage that
+         *   P.inkOff counts instead covers no pixel (_lmPixiInkOut).
+         * Otherwise it clears exactly as before. A clear of an empty canvas still made the canvas
+         * new for the compositor on every frame. P.inkClearSkip: the clears left out. */
+        _lmPixiInkClear(w, h) {
+            var ctx = this.ctx, P = this._lmPixi;
+            var ic = P ? P.inkCtx : null, cv = ctx.canvas, W = cv ? cv.width : -1, H = cv ? cv.height : -1;
+            var on = !!(P && ic && ic === ctx && ic._lmPxInk && ic._lmPxInkOwner === P && ic._lmPxTs && this._lmPixiActive() &&
+                this._lmPixiBackendOf(P) !== 'canvas');
+            var n = on ? (P.inkN || 0) + (P.ink || 0) : -1, ru = on ? ic._lmPxRu || 0 : -1, E = on ? P.inkClear : null;
+            if (E && E.n === n && E.ru === ru && E.W === W && E.H === H && E.w === w && E.h === h && this._lmPixiInkHeld(ic)) {
+                P.inkClearSkip = (P.inkClearSkip || 0) + 1;
+                return;
+            }
+            ctx.clearRect(0, 0, w, h);
+            if (!P)
+                return;
+            P.inkClear = null;
+            if (!on || ic._lmPxTs.length !== 0 || typeof ctx.getTransform !== 'function')
+                return;
+            var t = ctx.getTransform(), x0 = t.e, x1 = t.e + t.a * w, y0 = t.f, y1 = t.f + t.d * h;
+            if (t.b === 0 && t.c === 0 && Math.min(x0, x1) <= 0 && Math.max(x0, x1) >= W && Math.min(y0, y1) <= 0 && Math.max(y0, y1) >= H)
+                P.inkClear = { n: n, ru: ru, W: W, H: H, w: w, h: h };
+        },
+        /* every method _lmPixiInk wrapped on ctx (the draws, the transform calls, save and restore) is
+         * still its own wrapper */
+        _lmPixiInkHeld(ctx) {
+            var orig = ctx._lmPxInkOrig;
+            if (!orig)
+                return false;
+            for (var k in orig) {
+                var m = ctx[k];
+                if (typeof m !== 'function' || !m._lmPxInkW)
+                    return false;
+            }
+            return true;
         },
         /* a drawImage (its arguments a) that covers no pixel of ctx's canvas: its destination
          * rectangle through the current transform, and its shadow (moved by the shadow offset and

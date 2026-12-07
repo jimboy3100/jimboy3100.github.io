@@ -1296,10 +1296,14 @@ interface LmPixiInkMatrix {
     v: number | undefined; W: number; H: number;
     a: number; b: number; c: number; d: number; e: number; f: number;
 }
+/* #canvas's last whole clear (_lmPixiInkClear): the ink count then (P.inkN + P.ink), the count of restores with no save (ctx._lmPxRu), the canvas and the clear sizes */
+interface LmPixiInkClear { n: number; ru: number; W: number; H: number; w: number; h: number }
 interface LmPixiInkContext extends CanvasRenderingContext2D {
     _lmPxInk?: boolean; _lmPxInkOwner?: LmPixiInitState | null;
     _lmPxInkOrig?: Record<string, LmPixiInkMethod> | null;
     _lmPxTv?: number; _lmPxTn?: number; _lmPxTs?: number[] | null; _lmPxT?: LmPixiInkMatrix | null;
+    /* the restores made with no save of ours (_lmPixiInkClear) */
+    _lmPxRu?: number;
     [k: string]: unknown;
 }
 interface LmPixiInkImage {
@@ -1338,6 +1342,8 @@ interface LmPixiInitState extends LmPixiState {
     presentErr?: number; linkFail?: string; frames?: number; bridgeSkip?: number;
     rawGl?: boolean; text?: boolean; skins?: boolean; land?: boolean;
     inkCtx?: LmPixiInkContext | null; inkN?: number;
+    /* renderFrame's #canvas clear (_lmPixiInkClear, 115 G04): the last whole clear (null: the next is made), the clears left out */
+    inkClear?: LmPixiInkClear | null; inkClearSkip?: number;
     food?: (LmPixiOwnedPool & { S?: LmFoodInstSlot; box?: LmPixiDestroyable; runs?: (LmPixiOwnedPool & { ctr: LmPixiDestroyable & { filters: unknown }; af: LmPixiDestroyable | null })[] })[] | null;
     fx?: LmPixiOwnedFx[] | null; arenas?: Record<string, LmPixiTextArena> | null;
     pxSeq?: LmPixiInitContainer[] | null;
@@ -1888,6 +1894,7 @@ interface DrawRender {
     _lmPixiBridgeSync(B: LmPixiBridgeLive): void;
     _lmPixiInk(P: LmPixiInitState): void; _lmPixiInkSkip(img: unknown): boolean;
     _lmPixiInkOff(P: LmPixiInitState): void; _lmPixiInkOut(ctx: LmPixiInkContext, a: ArrayLike<unknown>): boolean;
+    _lmPixiInkClear(w: number, h: number): void; _lmPixiInkHeld(ctx: LmPixiInkContext): boolean;
     _lmPixiExtras(P: LmPixiInitState, on: boolean): void;
     _lmPixiOverlay(P: LmPixiInitState): void;
     _lmPixiOverlayFade(P: LmPixiInitState, L: LmPixiInitContainer): boolean;

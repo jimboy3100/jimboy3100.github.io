@@ -606,7 +606,12 @@
                     window.clientProfiler.net.prob(1);
                 return;
             }
-            this.ctx.clearRect(0, 0, this.canvasWidth * (this.dpr || 1), this.canvasHeight * (this.dpr || 1));
+            /* #canvas cleared, unless it provably holds no pixel since its last clear (_lmPixiInkClear, 115 G04) */
+            var _lmClrW = this.canvasWidth * (this.dpr || 1), _lmClrH = this.canvasHeight * (this.dpr || 1);
+            if (typeof this._lmPixiInkClear === 'function')
+                this._lmPixiInkClear(_lmClrW, _lmClrH);
+            else
+                this.ctx.clearRect(0, 0, _lmClrW, _lmClrH);
             this.ctx.save();
             this.ctx.scale(this.dpr || 1, this.dpr || 1);
             this.ctx.save();
