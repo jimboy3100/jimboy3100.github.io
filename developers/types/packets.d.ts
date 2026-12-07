@@ -398,7 +398,6 @@ declare let legendmod5: LmSettingsValues;
 /* modules/admin/ban-system.js (window.UIDcontroller); tested before UIDfunction runs */
 declare let UIDcontroller: (() => void) | undefined;
 /* callEveryFullHourCoinDigger, LegendModDeath, UIDfunction: agar-config/agar-actions.js (checked) */
-declare var UIDInstructions: string;                 /* agar-config/agar-actions.js: implicit global for UIDfunction */
 
 /* the loaded flags of the protobuf handler files split out of packet-dispatcher.js (ARCH-A5) */
 interface Window {

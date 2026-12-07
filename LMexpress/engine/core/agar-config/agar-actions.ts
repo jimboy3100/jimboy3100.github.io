@@ -1178,9 +1178,11 @@ function callEveryFullHourCoinDigger() {
     }, difference);
 }
 
-UIDInstructions = atob("VUlEY29udHJvbGxlcigpOw==");
-/** @type {() => unknown} */
-var UIDfunction = (new Function(UIDInstructions) as () => unknown);
+/* the account UID check of modules/admin/ban-system.js (window.UIDcontroller), called once by
+ * packet-dispatcher.js at the first account UID: a direct call, guarded while that module is not loaded */
+var UIDfunction = function (): void {
+    if (typeof UIDcontroller === 'function') UIDcontroller();
+};
 
 /*
  * Install the official Agar.io promotion capture listener as early as possible.

@@ -931,9 +931,12 @@ function callEveryFullHourCoinDigger() {
         callEveryFullHourCoinDigger();
     }, difference);
 }
-UIDInstructions = atob("VUlEY29udHJvbGxlcigpOw==");
-/** @type {() => unknown} */
-var UIDfunction = new Function(UIDInstructions);
+/* the account UID check of modules/admin/ban-system.js (window.UIDcontroller), called once by
+ * packet-dispatcher.js at the first account UID: a direct call, guarded while that module is not loaded */
+var UIDfunction = function () {
+    if (typeof UIDcontroller === 'function')
+        UIDcontroller();
+};
 /*
  * Install the official Agar.io promotion capture listener as early as possible.
  * ogario.v4.js runs synchronously before Agar.io's own bundles, so this
