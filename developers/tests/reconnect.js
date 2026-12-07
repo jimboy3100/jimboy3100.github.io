@@ -10,6 +10,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *    reopens the server after the retries gave up;
  * 4. the late error/close of the replay URL socket does not wipe a playing replay;
  * 5. text typed into the Join box does not stop the live recording.
+ * (#123: the server finder, ui/server-browser.js: its sort, favourites store and join binding, at the end.)
  * The real LM.connect, _finishConnect, onClose, closeConnection, the 'online' listener,
  * master.onDisconnect / onConnect / setNick, lmPlayBlockReason and the recording step of
  * _lmHandlePacket run with stubs and a fake clock.
@@ -24,6 +25,7 @@ const hostHelpers = require("./lib/host-helpers");
 const differential = require("./lib/differential");
 const inlineFixture = require("./lib/inline-fixture");
 const sourceAst = require("./lib/source-ast");
+const fakedom = require("./lib/fakedom");
 const _lmReadSource = sourcePaths.readSource;
 /* the protocol adapters (#80 A6, engine/core/protocols/): LM.onOpen / onMessage / _clearKeepalives call them
  * through window, and lmStateTable of lib-guard.js (STATE-2), the body of LM._lmConnTo; each stubbed
@@ -3842,6 +3844,128 @@ pending.push((async () => {
         const p = r.run(300);
         check('115 P13 B008 D-16 playerPos: two same-nick colour groups, no preferred colour: the camera goes to the largest group', near(p, -3000, 0, 1), JSON.stringify(p));
     }
+})();
+/* #123 Server Discovery: LMexpress/engine/core/ui/server-browser.js (window.LMServerBrowser) in a fake window
+ * (no #server-info: no row is drawn): compareMetric and the view sort (unknown and old values last both ways,
+ * current arena pinned, ties by key), the favourites / recent store (bounded, cleaned, unreadable data starts
+ * again, public keys only), recent arenas on connectionReady only, Party never scanned, the join confirmation
+ * while P2 lives with P1 dead, a join ended by connectionReady of its arena and dropped by a server picked
+ * since, count refreshes only while the menu shows, and no timer or listener of the closed window. */
+(function serverBrowser() {
+    const living = { n: 0 }, confirms = [], warnings = [], requests = [], connects = [];
+    let confirmAnswer = false;
+    const hooks = {};
+    const master = {
+        region: 'EU-London', gameMode: ':ffa', connectionGeneration: 1, curValidFindServer: 0, findServerTimer: null, serverIP: 'arena-a.agar.io',
+        _lmDirectGen: null, backoffPeriod: 0, _lmFindGaveUp: false,
+        setRequestMsg: () => 'msg',
+        makeMasterRequest(url, _body, ok) {
+            requests.push(url);
+            ok({ endpoints: { https: 'arena-' + 'bcd'.charAt((requests.length - 1) % 3) + '.agar.io:443' } });
+        },
+        connect(endpoint, generation) { connects.push(endpoint + '@' + generation); }
+    };
+    const lm = { ws: 'wss://arena-a.agar.io', serverType: 'agario', socket: { readyState: 1 }, play: false, leaderboard: [], _lmLbAt: 0, ghostCells: [], ghostCellsTime: 0 };
+    const quiet = { log() { }, warn() { }, error() { } };
+    const env = fakedom.makeEnv({}, {
+        console: quiet, master: master, legendmod: lm,
+        lmT: (k, a) => k + (a ? '(' + a.join(',') + ')' : ''),
+        _lmTH: (k) => k, _lmG1e: (v) => String(v), _lmG2Tag: () => '',
+        lmMbLiving: () => living.n,
+        confirm: (t) => { confirms.push(t); return confirmAnswer; },
+        toastr: { warning(t) { warnings.push(t); }, info() { } },
+        _lmHooks: { on(n, f) { hooks[n] = f; } }
+    });
+    env.run(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'ui', 'server-browser.js'), 'utf8'));
+    const B = env.ctx.LMServerBrowser, H = B.helpers;
+    const store = env.ctx.localStorage;
+    const listenersAtLoad = env.doc.listenerCount();
+    /* compareMetric and the sort */
+    const now = 1e12;
+    const M = (v, ago) => ({ value: v, observedAt: now - ago, source: 'existing-probe', kind: 'reported' });
+    const cm = (a, b, desc) => H.compareMetric(a, b, now, 60000, desc);
+    check('123 compareMetric: unknown, old (> max age), future, NaN and negative values sort last in both directions; valid ones by value', cm(null, M(5, 0), false) > 0 && cm(null, M(5, 0), true) > 0 && cm(M(5, 0), null, true) < 0 &&
+        cm(M(99, 120000), M(1, 0), true) > 0 && cm(M(99, 120000), M(1, 0), false) > 0 &&
+        cm(M(1, -5000), M(2, 0), false) > 0 && cm(M(NaN, 0), M(2, 0), true) > 0 && cm(M(-1, 0), M(2, 0), false) > 0 &&
+        cm(null, M(1, 999999), true) === 0 && cm(M(1, 0), M(2, 0), false) < 0 && cm(M(1, 0), M(2, 0), true) > 0);
+    const V = (key, status, pop) => ({ key: key, status: status, name: key, label: '', region: 'EU-London', mode: ':ffa', recent: -1, population: pop, rtt: null });
+    const views = [V('agario:c', 'known', null), V('agario:b', 'known', M(10, 0)), V('agario:e', 'known', M(20, 0)), V('agario:z', 'current', null), V('agario:a', 'known', M(10, 0)), V('agario:d', 'known', M(50, 200000))];
+    const order = (desc) => H.sortViews(views, 'pop', desc, now).map((v) => v.key.slice(7)).join('');
+    check('123 view sort: the current arena first, then by population, unknown and old (d) last both ways, ties by arena key', order(true) === 'zeabcd' && order(false) === 'zabecd', order(true) + ' ' + order(false));
+    /* the store */
+    store.setItem('lmServerBrowser', '{not json');
+    H.prefsReset();
+    const recovered = H.prefsLoad();
+    check('123 favourites store: unreadable data starts again (empty, the key removed)', recovered.favs.length === 0 && recovered.recent.length === 0 && store.getItem('lmServerBrowser') === null);
+    const fav = (k, extra) => Object.assign({ k: 'agario:' + k, r: 'EU-London', m: ':ffa', l: '', t: 1 }, extra || {});
+    const raw = {
+        v: 1,
+        favs: [fav('x.agar.io/?token=1'), fav('y.agar.io', { m: ':party' }), fav('q.agar.io', { r: 'not a region' }), fav('user@h.agar.io'),
+            fav('w.agar.io', { l: '  <b>My</b>\u0007  arena‮ with a label much longer than thirty-two  ', nick: 'Bob', token: 'secret' })]
+            .concat(Array.from({ length: 60 }, (_x, i) => fav('arena-' + i + '.agar.io'))),
+        recent: Array.from({ length: 40 }, (_x, i) => ({ k: 'agario:r' + i + '.agar.io', r: 'EU-London', m: ':ffa', t: 5 })).concat([{ k: 'agario:r0.agar.io', r: 'EU-London', m: ':ffa', t: 5 }]),
+        hist: { 'agario:h.agar.io': Array.from({ length: 30 }, (_x, i) => ({ t: 10 + i, o: i % 2 ? 'ok' : 'timeout', rtt: i === 1 ? 1e9 : 40, ip: '1.2.3.4' })) }
+    };
+    const clean = H.prefsSanitize(raw);
+    const w = clean.favs[0];
+    check('123 favourites store: 50 favourites, 30 recent, 20 samples; keys with a query, party mode, bad region or credentials dropped; label cleaned to 32; only k/r/m/l/t kept', clean.favs.length === 50 && clean.recent.length === 30 && clean.hist['agario:h.agar.io'].length === 20 &&
+        w.k === 'agario:w.agar.io' && w.l === '<b>My</b> arena with a label muc' && Object.keys(w).join() === 'k,r,m,l,t' &&
+        clean.hist['agario:h.agar.io'].every((s) => Object.keys(s).every((k) => k === 't' || k === 'o' || k === 'rtt') && (s.rtt === undefined || s.rtt <= 30000)) &&
+        H.prefsSanitize({ v: 2, favs: [fav('ok.agar.io')] }).favs.length === 0, JSON.stringify([clean.favs.length, clean.recent.length, w]));
+    /* the finder: current arena, a scan, recents, Party, joins */
+    H.tick();
+    let guard = 0;
+    while (requests.length < 12 && guard++ < 20)
+        env.flush();
+    const list = B.lists.get('EU-London|:ffa');
+    check('123 scan (the existing finder): at most 12 findServer requests, the arenas listed; no recent arena before connectionReady', requests.length > 0 && requests.length <= 12 && !!list && list.servers.has('arena-b.agar.io') && H.prefsLoad().recent.length === 0, requests.length + ' ' + (list ? Array.from(list.servers.keys()).join() : ''));
+    env.ctx.LMEvents.emit('connectionReady', {});
+    const afterReady = H.prefsLoad();
+    check('123 connectionReady: the arena you are on is the newest recent one with an ok sample (saved)', afterReady.recent.length === 1 && afterReady.recent[0].k === 'agario:arena-a.agar.io' && afterReady.hist['agario:arena-a.agar.io'][0].o === 'ok' &&
+        (store.getItem('lmServerBrowser') || '').indexOf('arena-a') > 0);
+    master.gameMode = ':party';
+    H.tick();
+    const partyReq = requests.length;
+    check('123 Party: never scanned (no findServer, which would create a party)', B.scan() === false && requests.length === partyReq);
+    master.gameMode = ':ffa';
+    H.tick();
+    living.n = 1; /* P2 alive, P1 (legendmod.play) dead */
+    const gen0 = master.connectionGeneration;
+    const refused = B.join('arena-b.agar.io');
+    check('123 join while P2 lives and P1 is dead: asks first; cancelled, nothing changes (no connect, same generation)', refused === false && confirms.length === 1 && connects.length === 0 && master.connectionGeneration === gen0);
+    confirmAnswer = true;
+    const joined = B.join('arena-b.agar.io');
+    living.n = 0;
+    const busy = B.join('arena-c.agar.io');
+    env.ctx.LMEvents.emit('connectionReady', {}); /* still arena-a */
+    H.tick();
+    const stillBusy = B.join('arena-c.agar.io');
+    lm.ws = 'wss://arena-b.agar.io:443';
+    env.ctx.LMEvents.emit('connectionReady', {});
+    H.tick();
+    check('123 join: confirmed, one connect with a new generation; a second pick waits; another arena\'s connectionReady does not end it, its own does (recent: arena-b first)', joined && connects.join() === 'arena-b.agar.io:443@' + (gen0 + 1) && !busy && !stillBusy && H.prefsLoad().recent[0].k === 'agario:arena-b.agar.io', connects.join() + ' ' + JSON.stringify(H.prefsLoad().recent));
+    const joinedC = B.join('arena-c.agar.io');
+    master.connectionGeneration++;
+    master._lmDirectGen = master.connectionGeneration; /* a token / ?sip= join of the user (core.connect -> _lmSupersede) */
+    H.tick();
+    const hC = H.prefsLoad().hist['agario:arena-c.agar.io'];
+    check('123 join superseded by a server picked since: dropped without a warning or a failure sample; the next pick is free', joinedC && warnings.length === 0 && !hC && B.join('arena-d.agar.io'), JSON.stringify([warnings, hC]));
+    /* counts refresh only while seen */
+    lm.ws = 'wss://arena-b.agar.io:443';
+    master.connectionGeneration++;
+    master._lmDirectGen = master.connectionGeneration;
+    H.tick();
+    const entryC = list ? list.servers.get('arena-c.agar.io') : undefined;
+    const vis = (env.doc._ls.visibilitychange || [])[0];
+    if (entryC)
+        entryC.lastAttempt = 0;
+    hooks.menuVisibility({ visible: false });
+    if (vis)
+        vis();
+    const hiddenAttempt = entryC ? entryC.lastAttempt : -1;
+    hooks.menuVisibility({ visible: true });
+    check('123 count refresh: none while the menu (and the Browse window) is hidden; showing the menu refreshes at once', !!entryC && !!vis && hiddenAttempt === 0 && entryC.lastAttempt > 0, hiddenAttempt + ' ' + (entryC ? entryC.lastAttempt : ''));
+    check('123 closed Browse window: no element, timer or listener of its own (one 1 s tick, the load-time document listeners)', env.doc.getElementById('lm-sbv') === null && env.intervals.size === 1 && env.doc.listenerCount() === listenersAtLoad && listenersAtLoad === 2, env.intervals.size + ' ' + env.doc.listenerCount());
 })();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
