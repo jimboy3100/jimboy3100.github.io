@@ -769,6 +769,7 @@
                     it.addClass('lm-dep-off').attr('data-lm-why', why).attr('title', why);
                 };
                 var refresh = function () {
+                    app._lmDepStale = false;
                     keys.forEach(function (k) {
                         var it = itemOf(k);
                         if (!it)
@@ -802,6 +803,10 @@
                 /* hotkeys, profiles and the server change it without a change event: check again on view */
                 $('#og-settings').on('mouseenter', refresh);
                 $(document).on('click', 'a[href="#og-settings"]', function () { setTimeout(refresh, 0); });
+                /* a switch a hotkey moved while the menu was hidden (_lmOptionUi): once it shows */
+                if (window._lmHooks)
+                    window._lmHooks.on('menuVisibility', function (d) { if (d.visible && app._lmDepStale)
+                        refresh(); });
                 try {
                     /* connectionReady (once per connection, the server type is known then); not serverChange:
                      * the common game events have no listener unless a feature is switched on */
