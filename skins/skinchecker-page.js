@@ -227,6 +227,7 @@
     var previewFood = requiredElement('preview-food', HTMLInputElement);
     var previewRing = requiredElement('preview-ring', HTMLInputElement);
     var previewOpacity = requiredElement('preview-opacity', HTMLInputElement);
+    var previewTexture = requiredElement('preview-texture', HTMLSelectElement), previewSmall = requiredElement('preview-small', HTMLInputElement), previewSmallHint = requiredElement('preview-small-hint', HTMLElement), autoToneBtn = requiredElement('auto-tone', HTMLButtonElement);
     var beforeToggle = requiredElement('editor-before', HTMLInputElement);
     var beforeState = null;
     var hueIn = requiredElement('hue-range', HTMLInputElement), grayIn = requiredElement('gray-range', HTMLInputElement), sepiaIn = requiredElement('sepia-range', HTMLInputElement), invertIn = requiredElement('invert-range', HTMLInputElement), vignetteIn = requiredElement('vignette-range', HTMLInputElement);
@@ -483,6 +484,64 @@
         g.addColorStop(1, second);
         return g;
     }
+    // Bounded crop histogram; ignore transparent pixels and percentile outliers.
+    function recommendTone(data) {
+        var hist = new Uint32Array(256), count = 0;
+        for (var i = 0; i + 3 < data.length; i += 4) {
+            if (data[i + 3] < 128)
+                continue;
+            var lum = Math.round((54 * data[i] + 183 * data[i + 1] + 19 * data[i + 2]) / 256);
+            hist[lum]++;
+            count++;
+        }
+        if (count < 64)
+            return null;
+        function quantile(q) {
+            var target = Math.ceil(count * q), sum = 0;
+            for (var x = 0; x < 256; x++) {
+                sum += hist[x];
+                if (sum >= target)
+                    return x;
+            }
+            return 255;
+        }
+        var lo = quantile(0.1), hi = quantile(0.9), range = hi - lo;
+        if (range < 16)
+            return null;
+        if (range >= 190)
+            return { brightness: 100, contrast: 100 };
+        var mid = (lo + hi) / 2;
+        var brightness = Math.round(Math.max(80, Math.min(140, 12800 / Math.max(1, mid))));
+        var contrast = Math.round(Math.max(100, Math.min(160, 18000 / (range * brightness / 100))));
+        return { brightness: brightness, contrast: contrast };
+    }
+    function applyAutoTone() {
+        if (!canExport() || !img || !filterSupported) {
+            note(studioText('autoToneUnavailable'), true);
+            return;
+        }
+        try {
+            var sample = document.createElement('canvas');
+            sample.width = sample.height = 128;
+            var ctx = context2d(sample);
+            ctx.imageSmoothingQuality = 'high';
+            ctx.beginPath();
+            ctx.arc(64, 64, 64, 0, Math.PI * 2);
+            ctx.clip();
+            // Measure source crop, independent of decorative overlays and existing filters.
+            drawImageAt(ctx, 128, { ...state, brightness: 100, contrast: 100, saturation: 100, hue: 0, grayscale: 0, sepia: 0, invert: 0 });
+            var suggestion = recommendTone(ctx.getImageData(0, 0, 128, 128).data);
+            if (!suggestion) {
+                note(studioText('autoToneFlat'), true);
+                return;
+            }
+            edit(suggestion);
+            note(studioText('autoToneDone'));
+        }
+        catch (_) {
+            note(studioText('autoToneUnavailable'), true);
+        }
+    }
     function drawImageAt(ctx, out, editState = state, source = img) {
         if (!source || (source instanceof HTMLVideoElement && source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA))
             return;
@@ -574,6 +633,7 @@
             c.width = c.height = size;
         var ctx = context2d(c);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.imageSmoothingQuality = 'high';
         ctx.clearRect(0, 0, size, size);
         if (!img)
             return c;
@@ -667,7 +727,10 @@
     function drawPreview() {
         var nick = nameIn.value.slice(0, 30) || 'Skinchecker';
         var cellColor = colorSel.value;
-        var previews = previewCells(customMass.value, previewSplit.value);
+        var previews = previewSmall.checked ? [8, 16, 32, 64].map(function (r) { return { size: r, r: r }; }) : previewCells(customMass.value, previewSplit.value);
+        var depth = Number(previewTexture.value);
+        if (![64, 128, 256, 512].includes(depth))
+            depth = 256;
         var gap = 14, w = gap, h = 0;
         var columns = Math.min(previews.length, 4);
         var rowHeight = Math.max(...previews.map(function (p) { return p.r * 2; })) + gap;
@@ -682,6 +745,7 @@
         pvCv.style.height = 'auto';
         pvCv.style.aspectRatio = w + ' / ' + h;
         var ctx = context2d(pvCv);
+        ctx.imageSmoothingQuality = 'high';
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
         ctx.fillStyle = lightToggle.checked ? '#e5e7eb' : '#000a11';
@@ -709,8 +773,8 @@
                 ctx.fill();
             }
         }
-        if (frameAvailable(img) && (cropDirty || !outCache)) {
-            outCache = renderOut(256, outCache);
+        if (frameAvailable(img) && (cropDirty || !outCache || outCache.width !== depth)) {
+            outCache = renderOut(depth, outCache);
             cropDirty = false;
         }
         if (!img)
@@ -793,6 +857,7 @@
         [brightnessIn, contrastIn, saturationIn, presetIn, filterReset].forEach(function (control) { control.disabled = loading || !img || !filterSupported; });
         requiredElement('filter-support', HTMLElement).hidden = filterSupported;
         fitWhole.disabled = loading || !img;
+        autoToneBtn.disabled = !canExport() || !filterSupported;
         backgroundToggle.checked = !!state.background;
         if (state.background)
             backgroundIn.value = state.background;
@@ -2801,7 +2866,10 @@
     motionCancel.addEventListener('click', function () { motionJob?.abort(); });
     requiredElement('motion-current', HTMLButtonElement).addEventListener('click', function () { if (!motionJob && img instanceof HTMLVideoElement)
         motionStart.value = String(Math.floor(img.currentTime * 10) / 10); });
-    requiredElement('preview-reset', HTMLButtonElement).addEventListener('click', function () { previewNameScale.value = previewMassScale.value = previewOpacity.value = '100'; previewShort.checked = nameToggle.checked = massToggle.checked = true; previewTextColor.value = '#ffffff'; previewOutlineColor.value = '#000000'; previewRingColor.value = '#ff6565'; previewGrid.checked = previewFood.checked = previewRing.checked = lightToggle.checked = false; previewSplit.value = '1'; customMass.value = '0'; redraw(false); });
+    requiredElement('preview-reset', HTMLButtonElement).addEventListener('click', function () { previewNameScale.value = previewMassScale.value = previewOpacity.value = '100'; previewShort.checked = nameToggle.checked = massToggle.checked = true; previewTextColor.value = '#ffffff'; previewOutlineColor.value = '#000000'; previewRingColor.value = '#ff6565'; previewGrid.checked = previewFood.checked = previewRing.checked = lightToggle.checked = false; previewSplit.value = '1'; customMass.value = '0'; previewTexture.value = '256'; previewSmall.checked = false; syncPreviewMode(); redraw(false); });
+    function syncPreviewMode() { previewSmallHint.hidden = !previewSmall.checked; previewSplit.disabled = customMass.disabled = previewSmall.checked; redraw(false); }
+    previewSmall.addEventListener('change', syncPreviewMode);
+    previewTexture.addEventListener('change', function () { redraw(false); });
     [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity, previewNameScale, previewMassScale, previewShort, previewTextColor, previewOutlineColor, previewRingColor].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
     beforeToggle.addEventListener('change', function () { redraw(false, true); });
     backgroundToggle.addEventListener('change', function () { edit({ background: backgroundToggle.checked ? backgroundIn.value : '' }); });
@@ -2816,6 +2884,7 @@
     var filterPresets = { neutral: {}, vivid: { contrast: 115, saturation: 150 }, mono: { grayscale: 100, contrast: 110 }, warm: { sepia: 35, saturation: 115 }, cool: { hue: -18, saturation: 115 }, noir: { grayscale: 100, contrast: 155, brightness: 88, vignette: 65 } };
     presetIn.addEventListener('change', function () { var chosen = presetIn.value; edit({ ...neutralFilters, ...filterPresets[chosen] }); presetIn.value = chosen; });
     filterReset.addEventListener('click', function () { edit(neutralFilters); });
+    autoToneBtn.addEventListener('click', applyAutoTone);
     [hueIn, grayIn, sepiaIn, invertIn, vignetteIn].forEach(function (control) { control.addEventListener('input', function () { edit({ hue: Number(hueIn.value), grayscale: Number(grayIn.value), sepia: Number(sepiaIn.value), invert: Number(invertIn.value), vignette: Number(vignetteIn.value) }, false); }); });
     [brightnessIn, contrastIn, saturationIn].forEach(function (control) {
         control.addEventListener('input', function () { edit({ brightness: Number(brightnessIn.value), contrast: Number(contrastIn.value), saturation: Number(saturationIn.value) }, false); });

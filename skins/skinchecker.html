@@ -185,7 +185,7 @@
 <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
 <script src="/lib/lm-public-utilities.js?v=b22522ba6483" defer></script>
         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:48eede3b1f33"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:1323c733f085"></script>
 </head>
     <body class="lm-public-utility lm-checker">
         <div class="topbar lm-utility-nav">
@@ -287,6 +287,7 @@
                     <div class="row"><label for="preview-mass-scale" data-i18n="site.skins.skinchecker.previewMassScale">Mass text size</label><input type="range" id="preview-mass-scale" min="25" max="200" value="100" step="5"></div>
                     <div class="row"><label><input type="checkbox" id="preview-short" checked> <span data-i18n="site.skins.skinchecker.previewShort">Abbreviate mass</span></label><label for="preview-text-color" data-i18n="site.skins.skinchecker.previewTextColor">Text colour</label><input type="color" id="preview-text-color" value="#ffffff" aria-label="Text colour" data-i18n-aria-label="site.skins.skinchecker.previewTextColor"></div>
                     <div class="row"><label for="preview-outline-color" data-i18n="site.skins.skinchecker.previewOutline">Text outline colour</label><input type="color" id="preview-outline-color" value="#000000" aria-label="Text outline colour" data-i18n-aria-label="site.skins.skinchecker.previewOutline"><label for="preview-ring-color" data-i18n="site.skins.skinchecker.previewRingColor">Ring colour</label><input type="color" id="preview-ring-color" value="#ff6565" aria-label="Ring colour" data-i18n-aria-label="site.skins.skinchecker.previewRingColor"><button class="btn" type="button" id="preview-reset" data-i18n="site.skins.skinchecker.previewReset">Reset preview settings</button></div></details>
+                    <div class="row"><label for="preview-texture" data-i18n="site.skins.skinchecker.previewTexture">Texture resolution</label><select id="preview-texture"><option value="64">64 × 64</option><option value="128">128 × 128</option><option value="256" selected>256 × 256</option><option value="512">512 × 512</option></select></div><p class="studio-hint" data-i18n="site.skins.skinchecker.previewTextureHelp">Simulates a selected raster size. The game uses a 512-pixel base, smaller textures at reduced quality and a 64-pixel thumbnail. This is a Canvas preview, not a live game capture.</p><div class="row"><label><input id="preview-small" type="checkbox"> <span data-i18n="site.skins.skinchecker.previewSmall">Small-cell readability</span></label></div><p id="preview-small-hint" class="studio-hint" hidden data-i18n="site.skins.skinchecker.previewSmallHelp">Compare the same skin at 16, 32, 64 and 128 CSS-pixel diameters. Narrow screens may scale the preview to fit.</p>
                     <canvas id="preview-canvas" role="img" aria-label="Preview of the skin on game cells" data-i18n-aria-label="site.skins.skinchecker.previewDescription"></canvas>
                     <div class="row"><button class="btn" type="button" id="preview-download" disabled data-i18n="site.skins.skinchecker.exportPreview">Download game preview</button></div><p class="studio-hint" data-i18n="site.skins.skinchecker.previewExportHelp">The game preview includes nickname, mass and decorations. It is not a skin file.</p>
                 </div>
@@ -296,7 +297,7 @@
                     <div class="row"><label for="contrast-range" data-i18n="site.skins.skinchecker.contrast">Contrast</label><input id="contrast-range" type="range" min="0" max="200" value="100" step="1"></div>
                     <div class="row"><label for="saturation-range" data-i18n="site.skins.skinchecker.saturation">Saturation</label><input id="saturation-range" type="range" min="0" max="200" value="100" step="1"></div>
                     <details class="studio-advanced"><summary data-i18n="site.skins.skinchecker.advancedFilters">Advanced filters</summary>
-                    <div class="row"><label for="filter-preset" data-i18n="site.skins.skinchecker.filterPreset">Colour preset</label><select id="filter-preset"><option value="neutral" data-i18n="site.skins.skinchecker.neutral">Neutral</option><option value="vivid" data-i18n="site.skins.skinchecker.vivid">Vivid</option><option value="mono" data-i18n="site.skins.skinchecker.mono">Monochrome</option><option value="warm" data-i18n="site.skins.skinchecker.warm">Warm</option><option value="cool" data-i18n="site.skins.skinchecker.cool">Cool</option><option value="noir" data-i18n="site.skins.skinchecker.noir">Noir</option></select><button class="btn" type="button" id="filter-reset" data-i18n="site.skins.skinchecker.resetFilters">Reset filters</button></div>
+                    <div class="row"><label for="filter-preset" data-i18n="site.skins.skinchecker.filterPreset">Colour preset</label><select id="filter-preset"><option value="neutral" data-i18n="site.skins.skinchecker.neutral">Neutral</option><option value="vivid" data-i18n="site.skins.skinchecker.vivid">Vivid</option><option value="mono" data-i18n="site.skins.skinchecker.mono">Monochrome</option><option value="warm" data-i18n="site.skins.skinchecker.warm">Warm</option><option value="cool" data-i18n="site.skins.skinchecker.cool">Cool</option><option value="noir" data-i18n="site.skins.skinchecker.noir">Noir</option></select><button class="btn" type="button" id="filter-reset" data-i18n="site.skins.skinchecker.resetFilters">Reset filters</button></div><div class="row"><button class="btn" type="button" id="auto-tone" disabled data-i18n="site.skins.skinchecker.autoTone">Auto brightness and contrast</button></div><p class="studio-hint" data-i18n="site.skins.skinchecker.autoToneHelp">Analyse the visible crop and adjust brightness and contrast only. Other artwork settings stay unchanged.</p>
                     <div class="row"><label for="hue-range" data-i18n="site.skins.skinchecker.hue">Hue rotation</label><input type="range" id="hue-range" min="-180" max="180" value="0" step="1"><output id="hue-range-value" for="hue-range">0</output></div>
                     <div class="row"><label for="gray-range" data-i18n="site.skins.skinchecker.grayscale">Grayscale</label><input type="range" id="gray-range" min="0" max="100" value="0" step="1"><output id="gray-range-value" for="gray-range">0</output></div>
                     <div class="row"><label for="sepia-range" data-i18n="site.skins.skinchecker.sepia">Sepia</label><input type="range" id="sepia-range" min="0" max="100" value="0" step="1"><output id="sepia-range-value" for="sepia-range">0</output></div>
@@ -601,6 +602,7 @@
     var previewFood = requiredElement('preview-food', HTMLInputElement);
     var previewRing = requiredElement('preview-ring', HTMLInputElement);
     var previewOpacity = requiredElement('preview-opacity', HTMLInputElement);
+    var previewTexture = requiredElement('preview-texture', HTMLSelectElement), previewSmall = requiredElement('preview-small', HTMLInputElement), previewSmallHint = requiredElement('preview-small-hint', HTMLElement), autoToneBtn = requiredElement('auto-tone', HTMLButtonElement);
     var beforeToggle = requiredElement('editor-before', HTMLInputElement);
     var beforeState = null;
     var hueIn = requiredElement('hue-range', HTMLInputElement), grayIn = requiredElement('gray-range', HTMLInputElement), sepiaIn = requiredElement('sepia-range', HTMLInputElement), invertIn = requiredElement('invert-range', HTMLInputElement), vignetteIn = requiredElement('vignette-range', HTMLInputElement);
@@ -857,6 +859,64 @@
         g.addColorStop(1, second);
         return g;
     }
+    // Bounded crop histogram; ignore transparent pixels and percentile outliers.
+    function recommendTone(data) {
+        var hist = new Uint32Array(256), count = 0;
+        for (var i = 0; i + 3 < data.length; i += 4) {
+            if (data[i + 3] < 128)
+                continue;
+            var lum = Math.round((54 * data[i] + 183 * data[i + 1] + 19 * data[i + 2]) / 256);
+            hist[lum]++;
+            count++;
+        }
+        if (count < 64)
+            return null;
+        function quantile(q) {
+            var target = Math.ceil(count * q), sum = 0;
+            for (var x = 0; x < 256; x++) {
+                sum += hist[x];
+                if (sum >= target)
+                    return x;
+            }
+            return 255;
+        }
+        var lo = quantile(0.1), hi = quantile(0.9), range = hi - lo;
+        if (range < 16)
+            return null;
+        if (range >= 190)
+            return { brightness: 100, contrast: 100 };
+        var mid = (lo + hi) / 2;
+        var brightness = Math.round(Math.max(80, Math.min(140, 12800 / Math.max(1, mid))));
+        var contrast = Math.round(Math.max(100, Math.min(160, 18000 / (range * brightness / 100))));
+        return { brightness: brightness, contrast: contrast };
+    }
+    function applyAutoTone() {
+        if (!canExport() || !img || !filterSupported) {
+            note(studioText('autoToneUnavailable'), true);
+            return;
+        }
+        try {
+            var sample = document.createElement('canvas');
+            sample.width = sample.height = 128;
+            var ctx = context2d(sample);
+            ctx.imageSmoothingQuality = 'high';
+            ctx.beginPath();
+            ctx.arc(64, 64, 64, 0, Math.PI * 2);
+            ctx.clip();
+            // Measure source crop, independent of decorative overlays and existing filters.
+            drawImageAt(ctx, 128, { ...state, brightness: 100, contrast: 100, saturation: 100, hue: 0, grayscale: 0, sepia: 0, invert: 0 });
+            var suggestion = recommendTone(ctx.getImageData(0, 0, 128, 128).data);
+            if (!suggestion) {
+                note(studioText('autoToneFlat'), true);
+                return;
+            }
+            edit(suggestion);
+            note(studioText('autoToneDone'));
+        }
+        catch (_) {
+            note(studioText('autoToneUnavailable'), true);
+        }
+    }
     function drawImageAt(ctx, out, editState = state, source = img) {
         if (!source || (source instanceof HTMLVideoElement && source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA))
             return;
@@ -948,6 +1008,7 @@
             c.width = c.height = size;
         var ctx = context2d(c);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.imageSmoothingQuality = 'high';
         ctx.clearRect(0, 0, size, size);
         if (!img)
             return c;
@@ -1041,7 +1102,10 @@
     function drawPreview() {
         var nick = nameIn.value.slice(0, 30) || 'Skinchecker';
         var cellColor = colorSel.value;
-        var previews = previewCells(customMass.value, previewSplit.value);
+        var previews = previewSmall.checked ? [8, 16, 32, 64].map(function (r) { return { size: r, r: r }; }) : previewCells(customMass.value, previewSplit.value);
+        var depth = Number(previewTexture.value);
+        if (![64, 128, 256, 512].includes(depth))
+            depth = 256;
         var gap = 14, w = gap, h = 0;
         var columns = Math.min(previews.length, 4);
         var rowHeight = Math.max(...previews.map(function (p) { return p.r * 2; })) + gap;
@@ -1056,6 +1120,7 @@
         pvCv.style.height = 'auto';
         pvCv.style.aspectRatio = w + ' / ' + h;
         var ctx = context2d(pvCv);
+        ctx.imageSmoothingQuality = 'high';
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
         ctx.fillStyle = lightToggle.checked ? '#e5e7eb' : '#000a11';
@@ -1083,8 +1148,8 @@
                 ctx.fill();
             }
         }
-        if (frameAvailable(img) && (cropDirty || !outCache)) {
-            outCache = renderOut(256, outCache);
+        if (frameAvailable(img) && (cropDirty || !outCache || outCache.width !== depth)) {
+            outCache = renderOut(depth, outCache);
             cropDirty = false;
         }
         if (!img)
@@ -1167,6 +1232,7 @@
         [brightnessIn, contrastIn, saturationIn, presetIn, filterReset].forEach(function (control) { control.disabled = loading || !img || !filterSupported; });
         requiredElement('filter-support', HTMLElement).hidden = filterSupported;
         fitWhole.disabled = loading || !img;
+        autoToneBtn.disabled = !canExport() || !filterSupported;
         backgroundToggle.checked = !!state.background;
         if (state.background)
             backgroundIn.value = state.background;
@@ -3175,7 +3241,10 @@
     motionCancel.addEventListener('click', function () { motionJob?.abort(); });
     requiredElement('motion-current', HTMLButtonElement).addEventListener('click', function () { if (!motionJob && img instanceof HTMLVideoElement)
         motionStart.value = String(Math.floor(img.currentTime * 10) / 10); });
-    requiredElement('preview-reset', HTMLButtonElement).addEventListener('click', function () { previewNameScale.value = previewMassScale.value = previewOpacity.value = '100'; previewShort.checked = nameToggle.checked = massToggle.checked = true; previewTextColor.value = '#ffffff'; previewOutlineColor.value = '#000000'; previewRingColor.value = '#ff6565'; previewGrid.checked = previewFood.checked = previewRing.checked = lightToggle.checked = false; previewSplit.value = '1'; customMass.value = '0'; redraw(false); });
+    requiredElement('preview-reset', HTMLButtonElement).addEventListener('click', function () { previewNameScale.value = previewMassScale.value = previewOpacity.value = '100'; previewShort.checked = nameToggle.checked = massToggle.checked = true; previewTextColor.value = '#ffffff'; previewOutlineColor.value = '#000000'; previewRingColor.value = '#ff6565'; previewGrid.checked = previewFood.checked = previewRing.checked = lightToggle.checked = false; previewSplit.value = '1'; customMass.value = '0'; previewTexture.value = '256'; previewSmall.checked = false; syncPreviewMode(); redraw(false); });
+    function syncPreviewMode() { previewSmallHint.hidden = !previewSmall.checked; previewSplit.disabled = customMass.disabled = previewSmall.checked; redraw(false); }
+    previewSmall.addEventListener('change', syncPreviewMode);
+    previewTexture.addEventListener('change', function () { redraw(false); });
     [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity, previewNameScale, previewMassScale, previewShort, previewTextColor, previewOutlineColor, previewRingColor].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
     beforeToggle.addEventListener('change', function () { redraw(false, true); });
     backgroundToggle.addEventListener('change', function () { edit({ background: backgroundToggle.checked ? backgroundIn.value : '' }); });
@@ -3190,6 +3259,7 @@
     var filterPresets = { neutral: {}, vivid: { contrast: 115, saturation: 150 }, mono: { grayscale: 100, contrast: 110 }, warm: { sepia: 35, saturation: 115 }, cool: { hue: -18, saturation: 115 }, noir: { grayscale: 100, contrast: 155, brightness: 88, vignette: 65 } };
     presetIn.addEventListener('change', function () { var chosen = presetIn.value; edit({ ...neutralFilters, ...filterPresets[chosen] }); presetIn.value = chosen; });
     filterReset.addEventListener('click', function () { edit(neutralFilters); });
+    autoToneBtn.addEventListener('click', applyAutoTone);
     [hueIn, grayIn, sepiaIn, invertIn, vignetteIn].forEach(function (control) { control.addEventListener('input', function () { edit({ hue: Number(hueIn.value), grayscale: Number(grayIn.value), sepia: Number(sepiaIn.value), invert: Number(invertIn.value), vignette: Number(vignetteIn.value) }, false); }); });
     [brightnessIn, contrastIn, saturationIn].forEach(function (control) {
         control.addEventListener('input', function () { edit({ brightness: Number(brightnessIn.value), contrast: Number(contrastIn.value), saturation: Number(saturationIn.value) }, false); });

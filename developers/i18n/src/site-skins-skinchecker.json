@@ -2236,5 +2236,32 @@
   },
   "site.skins.skinchecker.stylesTransferHelp": {
     "en": "Transfer your named styles in a small .lmstyles file. Existing names are kept; the 12-style limit applies to the combined library."
+  },
+  "site.skins.skinchecker.previewTexture": {
+    "en": "Texture resolution"
+  },
+  "site.skins.skinchecker.previewTextureHelp": {
+    "en": "Simulates a selected raster size. The game uses a 512-pixel base, smaller textures at reduced quality and a 64-pixel thumbnail. This is a Canvas preview, not a live game capture."
+  },
+  "site.skins.skinchecker.previewSmall": {
+    "en": "Small-cell readability"
+  },
+  "site.skins.skinchecker.previewSmallHelp": {
+    "en": "Compare the same skin at 16, 32, 64 and 128 CSS-pixel diameters. Narrow screens may scale the preview to fit."
+  },
+  "site.skins.skinchecker.autoTone": {
+    "en": "Auto brightness and contrast"
+  },
+  "site.skins.skinchecker.autoToneHelp": {
+    "en": "Analyse the visible crop and adjust brightness and contrast only. Other artwork settings stay unchanged."
+  },
+  "site.skins.skinchecker.autoToneDone": {
+    "en": "Brightness and contrast adjusted. Undo to restore the previous settings."
+  },
+  "site.skins.skinchecker.autoToneFlat": {
+    "en": "Not enough tonal variation or visible pixels for reliable automatic correction."
+  },
+  "site.skins.skinchecker.autoToneUnavailable": {
+    "en": "Automatic correction requires a readable image or video frame."
   }
 }
