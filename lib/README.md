@@ -18,7 +18,7 @@ Licence notices that the minified files lack are next to them as `LMexpress/vend
 | jQuery | `lib/jquery-3.8.0.min.js` | 3.8.0 | play.html, LMexpress/LMexpress.html (the site pages run native code without jQuery) |
 | jQuery UI | `LMexpress/vendor/jquery-ui-1.14.2-draggable.js` | 1.14.2, Draggable only | play.html, LMexpress/LMexpress.html (Legend Mod uses only `.draggable()`) |
 | Bootstrap (JS) | `LMexpress/vendor/bootstrap-3.4.1.min.js` | 3.4.1, with the Legend Mod security patches its header names | play.html, LMexpress/LMexpress.html, the library guard in LMexpress/engine/core/boot/lib-guard.js |
-| Bootstrap Colorpicker | `LMexpress/vendor/bootstrap-colorpicker.min.js`, `LMexpress/vendor/bootstrap-colorpicker.min.css` | 2.3.3 (Apache-2.0) | play.html, LMexpress/LMexpress.html, library guard |
+| Bootstrap Colorpicker | `LMexpress/vendor/bootstrap-colorpicker.min.js`, `LMexpress/vendor/bootstrap-colorpicker.min.css` | 2.3.6 (Apache-2.0) | play.html, LMexpress/LMexpress.html, library guard |
 | perfect-scrollbar | `LMexpress/vendor/perfect-scrollbar.jquery.min.js`, `LMexpress/vendor/perfect-scrollbar.min.css` | 0.6.12 | play.html, LMexpress/LMexpress.html, library guard |
 | rangeslider.js | `LMexpress/vendor/rangeslider.min.js`, `LMexpress/vendor/rangeslider.css` | 2.3.3 (without the window resize handler; see developers/audit/vendor.json) | play.html, LMexpress/LMexpress.html, library guard |
 | Switchery | `LMexpress/vendor/switchery.min.js`, `LMexpress/vendor/switchery.min.css` (notice: `LMexpress/vendor/switchery.LICENSE.txt`) | 0.8.2 | play.html, LMexpress/LMexpress.html, library guard |

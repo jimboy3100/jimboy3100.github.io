@@ -73,10 +73,10 @@
     {
       "path": "LMexpress/vendor/bootstrap-colorpicker.min.js",
       "name": "Bootstrap Colorpicker",
-      "version": "2.3.3",
-      "upstream": "npm:bootstrap-colorpicker@2.3.3/dist/js/bootstrap-colorpicker.min.js",
+      "version": "2.3.6",
+      "upstream": "npm:bootstrap-colorpicker@2.3.6/dist/js/bootstrap-colorpicker.min.js",
       "match": "final-newline",
-      "sha256": "4c4b7317e7af04edd383948776685c95b582830f77ac1f088836a87e4687231d",
+      "sha256": "3c2810ae5c9efc2e57c4432d88c4cbeeb5babaeab60be46eccd05e647f77bb2d",
       "license": "Apache-2.0",
       "notice": "header of LMexpress/vendor/bootstrap-colorpicker.min.css (the JS header names no licence)",
       "consumers": [
@@ -88,11 +88,11 @@
     {
       "path": "LMexpress/vendor/bootstrap-colorpicker.min.css",
       "name": "Bootstrap Colorpicker",
-      "version": "2.3.3",
-      "upstream": "npm:bootstrap-colorpicker@2.3.3/dist/css/bootstrap-colorpicker.min.css",
+      "version": "2.3.6",
+      "upstream": "npm:bootstrap-colorpicker@2.3.6/dist/css/bootstrap-colorpicker.min.css",
       "match": "modified",
-      "changes": "The 6 image URLs ../img/ point to ../assets/img/ (0401a9bb8), plus a final newline.",
-      "sha256": "da786cb04842f19d43fe0b8d39af2790ba4d27a21413c89f221c8aea63a92f5e",
+      "changes": "The 6 image URLs ../img/ point to ../assets/img/ (as in the 2.3.3 copy, 0401a9bb8), plus a final newline.",
+      "sha256": "9de755ca2359a9f8ce2f2bb5a796b9d76097e87b869cf16f8f8d30aeec0678d9",
       "license": "Apache-2.0",
       "notice": "header",
       "consumers": [
@@ -103,12 +103,11 @@
     {
       "path": "LMexpress/vendor/bootstrap-colorpicker.min.css.map",
       "name": "Bootstrap Colorpicker source map",
-      "version": "3.1.2",
-      "upstream": "npm:bootstrap-colorpicker@3.1.2/dist/css/bootstrap-colorpicker.min.css.map",
+      "version": "2.3.6",
+      "upstream": "npm:bootstrap-colorpicker@2.3.6/dist/css/bootstrap-colorpicker.min.css.map",
       "match": "exact",
-      "changes": "This is the map of the 3.1.2 stylesheet (added 384bff219, 2020), not of the 2.3.3 stylesheet that names it; only developer tools read it.",
-      "sha256": "0ade635317552a0c0e59149fc7ab0de368e04bd2c237e67b6bc1be23568cd592",
-      "license": "MIT",
+      "sha256": "cbdec68063a3977d59d37049f8f2149d66e17d2955ca0f8d8c0ca6f4c182eeee",
+      "license": "Apache-2.0",
       "notice": "none (source map)",
       "consumers": [
         "LMexpress/vendor/bootstrap-colorpicker.min.css"
