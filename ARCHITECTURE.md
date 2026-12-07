@@ -102,6 +102,20 @@ engine objects (`window.legendmod`, `window.application`, `Settings`, `drawRende
 file takes them (`var application = window.application`, `var LM = window.legendmod`) and does not create them again, so the files do
 not depend on each other through them (#80 A10, A15). Do not add a global that more than one file creates.
 
+On agar.io the userscript and the extension write this page with its scripts as inert placeholders; their
+ordered runner (`developers/loader/shared.ts` `lmxPrepareOrderedWrite`) adds them batch by batch in the same
+order (an inline tag ends a batch) and preloads the scripts of the later batches as soon as the first batch
+starts (#121).
+
+Startup milestones are user timing marks (`performance.getEntriesByType('mark')`, #121); add a missing one
+here rather than a second timer. Once per page: `lm:engine-start`, `lm:boot:<step>` at the end of each
+`core-init.js` step (`input handlers`, `Settings.init`, `application.init`, `hotkeysSetup.init`, `LM.init`,
+`drawRender.init`, ...), `lm:engine-ready`, `lm:menu-ready` (`modules/boot/init.js` startLM),
+`lm:boot-screen-hidden`; `lm:renderer-ready` at each PixiJS adoption; once per main connection (flags in
+its `_lmND` record): `lm:connection-open`, `lm:first-world-update`, `lm:first-world-frame` (the first frame
+drawn after it) and `lm:play-allowed` (the play gate on an open game socket). The local boot cost ends at
+`lm:menu-ready`; the server search, captcha and handshake waits come after it, so measure them apart.
+
 ## State ownership
 
 One owner per state domain; other code reads it or calls the owner. Files are under
