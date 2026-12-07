@@ -31,7 +31,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
  
      function record(value: unknown): Record<string, unknown> {
          return typeof value === 'object' && value !== null
-@@ -45,6 +59,10 @@
+@@ -45,6 +59,11 @@
      var SAVE_SIZES = [256, 192, 128];
      var EXPORT_SIZE = 512;
      var MAX_FILE = 20 * 1024 * 1024;
@@ -39,10 +39,11 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +    var MAX_SIDE = 8192;
 +    var LOAD_TIMEOUT = 15000;
 +    var MAX_HISTORY = 30;
++    var MAX_COPY_CHARS = 8 * 1024 * 1024;
      var ZOOM_MIN = 0.2, ZOOM_MAX = 8;
      var PREVIEW = [{ size: 60, r: 24 }, { size: 160, r: 44 }, { size: 500, r: 68 }];
  
-@@ -57,9 +75,12 @@
+@@ -57,15 +76,25 @@
          r = ((r + 180) % 360 + 360) % 360 - 180;
          return Math.round(r * 10) / 10;
      }
@@ -56,7 +57,20 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
      }
      function transform(state: SkinState, iw: number, ih: number, out: number) {
          var s = cleanState(state);
-@@ -87,7 +108,7 @@
+         var side = Math.max(1, Math.min(iw || 1, ih || 1));
+         return { tx: out / 2 + s.x * out, ty: out / 2 + s.y * out, rad: s.rot * Math.PI / 180, scale: s.zoom * out / side };
+     }
++    function previewCells(rawMass: unknown, rawSplit: unknown): { size: number; r: number }[] {
++        var chosen = clamp(rawMass, 0, 100000, 0), split = Number(rawSplit);
++        if (split !== 2 && split !== 4 && split !== 8 && split !== 16) split = 1;
++        if (split === 1) return chosen > 0 ? [{ size: Math.sqrt(chosen * 100), r: 68 }] : PREVIEW;
++        var total = chosen > 0 ? chosen : 2500;
++        return Array.from({ length: split }, function () { return { size: Math.sqrt(total * 100 / split), r: split >= 8 ? 25 : split === 4 ? 34 : 50 }; });
++    }
+     function massText(size: number, shortMass?: boolean): string {
+         var m = ~~(size * size / 100);
+         if (shortMass && m >= 1000) return (Math.round(m / 100) / 10) + 'k';
+@@ -87,7 +116,7 @@
      }
      var PNG_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
      function isPngDataUrl(s: unknown): s is string { return typeof s === 'string' && s.length <= MAX_ITEM && PNG_RE.test(s); }
@@ -65,7 +79,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
      function cleanList(raw: unknown): SavedSkin[] {
          var arr: unknown = raw;
          if (typeof raw === 'string') {
-@@ -113,9 +134,10 @@
+@@ -113,9 +142,10 @@
      }
      function validSrc(raw: unknown): string {
          var u = String(raw == null ? '' : raw).trim();
@@ -78,7 +92,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
      }
      function fileName(nick: unknown, now?: number): string {
          var n = cleanName(nick).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
-@@ -155,18 +177,112 @@
+@@ -155,18 +185,134 @@
  
      /* ═══ State ═══ */
  
@@ -108,6 +122,8 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
      var outCache: HTMLCanvasElement | null = null;
 +    var cropDirty = true;
 +    var lastMotionTime = -1;
++    var frameOwner: HTMLVideoElement | null = null;
++    var frameCallbackId: number | null = null;
      var drawQueued = false;
      var pointers: Record<string, SkinPoint | undefined> = {};
      var pinch: SkinPinch | null = null;
@@ -176,16 +192,36 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +        if (source instanceof HTMLVideoElement) { source.pause(); source.removeAttribute('src'); source.load(); }
 +    }
 +    function revoke(url: string | null): void { if (url) URL.revokeObjectURL(url); }
-+    function stopMotion(): void { if (motionFrame) cancelAnimationFrame(motionFrame); motionFrame = 0; lastMotionTime = -1; }
-+    function scheduleMotion(): void {
-+        if (motionFrame || document.hidden || !(img instanceof HTMLVideoElement) || img.paused) return;
-+        motionFrame = requestAnimationFrame(function () {
-+            motionFrame = 0;
-+            if (!(img instanceof HTMLVideoElement) || img.paused || document.hidden) return;
-+            if (img.currentTime !== lastMotionTime) { lastMotionTime = img.currentTime; seekIn.value = String(img.currentTime); redraw(true); }
-+            scheduleMotion();
-+        });
++    function stopMotion(): void {
++        if (motionFrame) cancelAnimationFrame(motionFrame);
++        if (frameOwner && frameCallbackId !== null && typeof frameOwner.cancelVideoFrameCallback === 'function') frameOwner.cancelVideoFrameCallback(frameCallbackId);
++        motionFrame = 0; frameOwner = null; frameCallbackId = null; lastMotionTime = -1;
 +    }
++    function scheduleMotion(): void {
++        if (motionFrame || frameCallbackId !== null || document.hidden || !(img instanceof HTMLVideoElement) || img.paused) return;
++        var video = img;
++        function tick(time: number): void {
++            if (img !== video || video.paused || document.hidden) return;
++            if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && time !== lastMotionTime) {
++                lastMotionTime = time; seekIn.value = String(video.currentTime); redraw(true);
++            }
++            scheduleMotion();
++        }
++        if (typeof video.requestVideoFrameCallback === 'function') {
++            frameOwner = video;
++            frameCallbackId = video.requestVideoFrameCallback(function (_now, meta) {
++                if (frameOwner !== video) return;
++                frameOwner = null; frameCallbackId = null; tick(meta.mediaTime);
++            });
++        } else {
++            motionFrame = requestAnimationFrame(function () { motionFrame = 0; tick(video.currentTime); });
++        }
++    }
++    function frameAvailable(source: SkinSource | null): boolean {
++        return !!source && (!(source instanceof HTMLVideoElement) || (!source.seeking && source.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA));
++    }
++    function canExport(): boolean { return !loading && !tainted && frameAvailable(img); }
++    function exportSize(): number { var n = Number(resolutionIn.value); return [128, 256, 512, 1024].includes(n) ? n : EXPORT_SIZE; }
  
      function edSize() {
 -        var h = window.innerHeight || 500, w = window.innerWidth || 920;
@@ -195,15 +231,16 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
      }
      /* key: a text of the language packs (site.skins.skinchecker.<key>); it stays on the element, so a
       * language switch (LMi18n.apply) shows the same message in the new language */
-@@ -185,31 +301,55 @@
+@@ -185,31 +331,55 @@
  
      /* ═══ Rendering ═══ */
  
 -    function drawImageAt(ctx: CanvasRenderingContext2D, out: number): void {
 +    function drawImageAt(ctx: CanvasRenderingContext2D, out: number, editState = state): void {
          var source = img;
-         if (!source) return;
+-        if (!source) return;
 -        var tr = transform(state, source.naturalWidth || source.width, source.naturalHeight || source.height, out);
++        if (!source || (source instanceof HTMLVideoElement && source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)) return;
 +        var dim = dimensions(source);
 +        var tr = transform(editState, dim.x, dim.y, out);
          ctx.save();
@@ -266,7 +303,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
          return c;
      }
      function drawEditor() {
-@@ -221,17 +361,21 @@
+@@ -221,17 +391,21 @@
          ctx.clearRect(0, 0, css, css);
          ctx.fillStyle = '#111b24';
          ctx.fillRect(0, 0, css, css);
@@ -295,21 +332,17 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
              ctx.restore();
          } else {
              ctx.fillStyle = 'rgba(255,255,255,.55)';
-@@ -262,41 +406,66 @@
+@@ -262,41 +436,62 @@
      }
      function drawPreview() {
          var nick = nameIn.value.slice(0, 30) || 'Skinchecker';
 -        var cellColor = colorSel.value || '#01d9cc';
 +        var cellColor = colorSel.value;
-+        var chosen = clamp(customMass.value, 0, 100000, 0);
-+        var split = Number(previewSplit.value);
-+        if (split !== 2 && split !== 4 && split !== 8 && split !== 16) split = 1;
-+        var total = chosen > 0 ? chosen : 2500;
-+        var previews = split > 1 ? Array.from({ length: split }, function () { return { size: Math.sqrt(total * 100 / split), r: split >= 8 ? 25 : split === 4 ? 34 : 50 }; }) : chosen > 0 ? [{ size: Math.sqrt(chosen * 100), r: 68 }] : PREVIEW;
++        var previews = previewCells(customMass.value, previewSplit.value);
          var gap = 14, w = gap, h = 0;
 -        PREVIEW.forEach(function (p) { w += p.r * 2 + gap; h = Math.max(h, p.r * 2); });
 -        h += 20;
-+        var columns = split > 1 ? Math.min(split, 4) : previews.length;
++        var columns = Math.min(previews.length, 4);
 +        var rowHeight = Math.max(...previews.map(function (p) { return p.r * 2; })) + gap;
 +        previews.slice(0, columns).forEach(function (p) { w += p.r * 2 + gap; });
 +        h = Math.ceil(previews.length / columns) * rowHeight + gap;
@@ -339,7 +372,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +                ctx.fillStyle = foodColors[fi % foodColors.length]; ctx.fill();
 +            }
 +        }
-+        if (img && (cropDirty || !outCache)) { outCache = renderOut(256, outCache); cropDirty = false; }
++        if (frameAvailable(img) && (cropDirty || !outCache)) { outCache = renderOut(256, outCache); cropDirty = false; }
 +        if (!img) outCache = null;
          var x = gap;
 -        PREVIEW.forEach(function (p) {
@@ -378,7 +411,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
          if (window.requestAnimationFrame) window.requestAnimationFrame(go); else setTimeout(go, 16);
      }
      function syncControls() {
-@@ -304,12 +473,48 @@
+@@ -304,12 +499,48 @@
          rotIn.value = String(Math.round(state.rot));
          requiredElement("lm-zoom-value", HTMLOutputElement).value = zoomIn.value + "%";
          requiredElement("lm-rotation-value", HTMLOutputElement).value = rotIn.value + "\u00b0";
@@ -397,7 +430,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +        undoBtn.disabled = loading || !history.length;
 +        redoBtn.disabled = loading || !future.length;
 +        cancelBtn.disabled = !loading;
-+        var dis = !img || tainted || loading;
++        var dis = !canExport();
          dlBtn.disabled = dis;
 -        keepBtn.disabled = dis;
 +        keepBtn.disabled = dis || saving;
@@ -430,7 +463,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
  
      /* ═══ Storage ═══ */
  
-@@ -324,70 +529,140 @@
+@@ -324,70 +555,142 @@
  
      /* ═══ Loading ═══ */
  
@@ -476,7 +509,9 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +            if (project && Number.isFinite(im.duration)) { im.currentTime = clamp(project.time, 0, im.duration, 0); seekIn.value = String(im.currentTime); }
 +            im.addEventListener('play', function () { if (img === im) { videoLabel('pause'); scheduleMotion(); } });
 +            im.addEventListener('pause', function () { if (img === im) { videoLabel('play'); stopMotion(); redraw(true); } });
-+            im.addEventListener('seeked', function () { if (img === im) redraw(true); });
++            im.addEventListener('seeking', function () { if (img === im) syncControls(); });
++            im.addEventListener('seeked', function () { if (img === im) { syncControls(); redraw(true); } });
++            im.addEventListener('loadeddata', function () { if (img === im) { syncControls(); redraw(true); } });
 +        }
          syncControls();
          if (tainted) setStatus('tainted', true);
@@ -514,7 +549,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 -            im.onload = function () { if (seq === loadSeq) useImage(im); };
 +            if (im instanceof HTMLVideoElement) { im.muted = true; im.loop = true; im.playsInline = true; im.preload = 'auto'; }
 +            function ready(): void {
-+                if (seq !== loadSeq) return;
++                if (seq !== loadSeq || candidate !== im) return;
 +                if (!sourceWithinBudget(im)) { cancelLoad(false); note(studioText('dimensionLimit'), true); return; }
 +                clearTimeout(timer); detach(im); activeCleanup = null;
 +                if (onCommit) onCommit();
@@ -522,9 +557,10 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +            }
 +            if (im instanceof HTMLVideoElement) im.onloadeddata = ready; else im.onload = ready;
              im.onerror = function () {
-                 if (seq !== loadSeq) return;
+-                if (seq !== loadSeq) return;
 -                if (cors) tryLoad(false);
 -                else { setStatus('loadFailed', true); }
++                if (seq !== loadSeq || candidate !== im) return;
 +                detach(im); releaseSource(im);
 +                if (index + 1 < urls.length) { index++; attempt(cors); }
 +                else if (cors) { index = 0; attempt(false); }
@@ -543,7 +579,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 -        if (!u) { setStatus('needHttps', true); return; }
 -        loadSrc(u);
 +        if (!u) { cancelLoad(false); setStatus('needHttps', true); return; }
-+        var mode = modeIn.value === 'video' || window.LMSkinResolver?.classify(u) === 'video' ? 'video' : 'image';
++        var mode = window.LMSkinResolver?.classify(u) === 'video' || modeIn.value === 'video' ? 'video' : 'image';
 +        modeIn.value = mode; loadSrc(u, mode);
      }
      function loadFile(f: File | null | undefined): void {
@@ -585,8 +621,8 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 -        if (!img || tainted) return;
 -        var c = renderOut(EXPORT_SIZE), name = fileName(nameIn.value || 'Skinchecker');
 -        var save = function (href: string, revoke?: boolean): void {
-+        if (!img || tainted || loading) return;
-+        var size = [128, 256, 512, 1024].includes(Number(resolutionIn.value)) ? Number(resolutionIn.value) : EXPORT_SIZE;
++        if (!canExport()) return;
++        var size = exportSize();
 +        var mime = formatIn.value === 'webp' ? 'image/webp' : 'image/png';
 +        var c = renderOut(size), name = fileName(nameIn.value || 'Skinchecker'), seq = loadSeq;
 +        var save = function (href: string, revoke?: boolean, actualType = 'image/png'): void {
@@ -604,7 +640,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
              else save(c.toDataURL('image/png'));
          } catch (e) { setStatus('exportFailedTainted', true); }
      }
-@@ -398,20 +673,23 @@
+@@ -398,20 +701,25 @@
          }
          return '';
      }
@@ -625,14 +661,17 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
      }
      function copyDataUrl() {
 -        if (!img || tainted) return;
-+        if (!img || tainted || loading) return;
++        if (!canExport()) return;
          var d = '';
-         try { d = smallDataUrl(); } catch (e) { setStatus('exportFailed', true); return; }
+-        try { d = smallDataUrl(); } catch (e) { setStatus('exportFailed', true); return; }
++        var size = exportSize();
++        try { d = renderOut(size).toDataURL('image/png'); } catch (e) { setStatus('exportFailed', true); return; }
++        if (d.length > MAX_COPY_CHARS || !d.startsWith('data:image/png;base64,')) { setStatus('exportFailed', true); return; }
 +        if (!d) { setStatus('exportFailed', true); return; }
          var ok = function () { setStatus('dataUrlCopied'); };
          var bad = function () { setStatus('copyBlocked', true); };
          try {
-@@ -422,7 +700,7 @@
+@@ -422,7 +730,7 @@
  
      /* ═══ Saved list ═══ */
  
@@ -641,7 +680,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
          listEl.innerHTML = '';
          var list = loadList();
          if (!list.length) {
-@@ -433,13 +711,14 @@
+@@ -433,13 +741,14 @@
              listEl.appendChild(empty);
              return;
          }
@@ -659,7 +698,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
              var sp = document.createElement('span');
              sp.textContent = e.n;
              it.appendChild(sp);
-@@ -451,53 +730,304 @@
+@@ -451,53 +760,323 @@
              del.style.padding = '2px 6px';
              del.style.minHeight = '24px';
              del.addEventListener('click', function () {
@@ -793,6 +832,23 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +            } catch (e) { reject(e); }
 +        });
 +    }
++    function mutateCollection(db: IDBDatabase, id: string, change: (current: StudioSkin) => StudioSkin): Promise<void> {
++        return new Promise(function (resolve, reject) {
++            try {
++                var tx = db.transaction('skins', 'readwrite'), store = tx.objectStore('skins');
++                tx.oncomplete = function () { resolve(); };
++                tx.onerror = tx.onabort = function () { reject(tx.error || new Error('Skin collection update failed')); };
++                var request = store.get(id);
++                request.onsuccess = function () {
++                    var current = request.result as StudioSkin | undefined;
++                    if (!current) { tx.abort(); return; }
++                    // Metadata edits cannot change the image or the byte budget.
++                    var next = change(current);
++                    store.put({ ...current, n: cleanName(next.n), favorite: next.favorite === true });
++                };
++            } catch (e) { reject(e); }
++        });
++    }
 +    function removeCollection(db: IDBDatabase, id: string): Promise<void> {
 +        return new Promise(function (resolve, reject) {
 +            try {
@@ -831,16 +887,16 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +        return { v: 1, source: blob, kind: kind, mode: mode, state: cleanState(editState), nick: nick, color: color, time: time, resolution: resolution };
 +    }
 +    async function keep(): Promise<void> {
-+        if (!img || tainted || loading || saving) return;
++        if (!img || !canExport() || saving) return;
 +        saving = true; syncControls();
 +        var requestSeq = loadSeq;
 +        try {
 +            var db = await openCollection();
 +            if (requestSeq !== loadSeq) { note(studioText('sourceChanged'), true); return; }
 +            if (!db) { if (editableIn.checked) { note(studioText('originalUnavailable'), true); return; } keepLegacy(); return; }
-+            if (!img || tainted || loading) return;
++            if (!img || !canExport()) return;
 +            var seq = loadSeq, nick = cleanName(nameIn.value) || lmT('site.skins.skinchecker.defaultName');
-+            var size = [128, 256, 512, 1024].includes(Number(resolutionIn.value)) ? Number(resolutionIn.value) : EXPORT_SIZE;
++            var size = exportSize();
 +            var canvas = renderOut(size), thumb = document.createElement('canvas');
 +            thumb.width = thumb.height = 96; context2d(thumb).drawImage(canvas, 0, 0, 96, 96);
 +            var project: SkinProject | null = null;
@@ -900,13 +956,15 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
 +                    loadSrc(src, mode, src, function () { nameIn.value = item.n; urlIn.value = ''; modeIn.value = mode; }, original, project);
 +                });
 +                var title = document.createElement('span'); title.textContent = item.n; card.appendChild(title);
-+                var badge = document.createElement('span'); badge.className = 'studio-hint'; badge.textContent = studioText(validProject(item) ? 'editable' : 'flat'); card.appendChild(badge);
++                var savedProject = validProject(item);
++                var badge = document.createElement('span'); badge.className = 'studio-hint'; badge.textContent = studioText(savedProject ? 'editable' : 'flat');
++                if (savedProject) badge.title = studioText(savedProject.kind === 'media' ? 'sourceMedia' : 'sourceSnapshot'); card.appendChild(badge);
 +                var actions = document.createElement('div'); actions.className = 'studio-saved-actions'; card.appendChild(actions);
 +                function reportFailure(): void { setStatus('storageFull', true); }
-+                itemAction(actions, studioText(item.favorite ? 'unfavorite' : 'favorite'), function () { putCollection(db, { ...item, favorite: !item.favorite }).then(renderList, reportFailure); });
++                itemAction(actions, studioText(item.favorite ? 'unfavorite' : 'favorite'), function () { mutateCollection(db, item.id, function (current) { return { ...current, favorite: !current.favorite }; }).then(renderList, reportFailure); });
 +                itemAction(actions, studioText('rename'), function () {
 +                    var result = window.prompt(studioText('skinName'), item.n); if (result === null) return;
-+                    var name = cleanName(result); if (name) putCollection(db, { ...item, n: name }).then(renderList, reportFailure);
++                    var name = cleanName(result); if (name) mutateCollection(db, item.id, function (current) { return { ...current, n: name }; }).then(renderList, reportFailure);
 +                });
 +                itemAction(actions, studioText('duplicate'), function () { putCollection(db, { ...item, id: newSkinId(), t: Date.now() }).then(renderList, reportFailure); });
 +                itemAction(actions, studioText('downloadSkin'), function () { downloadSaved(item); });
@@ -973,7 +1031,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
      }
  
      /* ═══ Events ═══ */
-@@ -506,6 +1036,7 @@
+@@ -506,6 +1085,7 @@
      edCv.addEventListener('pointermove', onMove);
      edCv.addEventListener('pointerup', onUp);
      edCv.addEventListener('pointercancel', onUp);
@@ -981,7 +1039,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
      edCv.addEventListener('wheel', onWheel, { passive: false });
  
      urlIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') loadUrl(); });
-@@ -513,10 +1044,10 @@
+@@ -513,10 +1093,10 @@
      requiredElement('file-btn', HTMLButtonElement).addEventListener('click', function () { fileIn.click(); });
      fileIn.addEventListener('change', function () { loadFile(fileIn.files && fileIn.files[0]); fileIn.value = ''; });
  
@@ -996,7 +1054,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
      requiredElement('reset-btn', HTMLButtonElement).addEventListener('click', function () { setState(null); });
  
      nameIn.addEventListener('input', function () { redraw(false); });
-@@ -526,17 +1057,73 @@
+@@ -526,17 +1106,73 @@
      keepBtn.addEventListener('click', keep);
      copyBtn.addEventListener('click', copyDataUrl);
  
