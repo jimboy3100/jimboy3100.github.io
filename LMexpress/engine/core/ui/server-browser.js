@@ -18,7 +18,11 @@
         offlineAfterFails: 3, /* failed counts in a row before a server leaves the list */
         staleAfterScans: 2, /* scans without a hidden or failing server before it is forgotten */
         joinTimeoutMs: 15000,
-        tickMs: 1000
+        tickMs: 1000,
+        /* #123: a player count older than this is shown as old and sorts with the unknown ones (both
+         * directions); the same for a game round trip of an arena you played on */
+        popFreshMs: 60000,
+        rttFreshMs: 300000
     });
     /* getters: the names in the chosen language each time they are shown */
     /** @type {Record<string, string>} */
@@ -330,16 +334,40 @@
             (bytes[0] === 17 && bytes.length === 13) ||
             (bytes[0] === 64 && bytes.length >= 33);
     }
+    /* #123: a value that can be compared: finite, not negative, observed at most maxAge ago and not in
+     * the future. Anything else (unknown, old, broken) is not a value. */
+    /** @param {LmSbMetric | null} m @param {number} now @param {number} maxAge @returns {boolean} */
+    function sbMetricValid(m, now, maxAge) {
+        return m !== null && Number.isFinite(m.value) && m.value >= 0 &&
+            m.observedAt <= now && now - m.observedAt <= maxAge;
+    }
+    /* #123: unknown and old values sort last in both directions; two of them tie (the caller breaks
+     * ties by arena key). Compare only like values: a game round trip with a game round trip. */
+    /**
+     * @param {LmSbMetric | null} a @param {LmSbMetric | null} b
+     * @param {number} now @param {number} maxAge @param {boolean} descending @returns {number}
+     */
+    function sbCompareMetric(a, b, now, maxAge, descending) {
+        var av = sbMetricValid(a, now, maxAge), bv = sbMetricValid(b, now, maxAge);
+        if (!av || !bv)
+            return av ? -1 : bv ? 1 : 0;
+        /* both valid (checked just above) */
+        var x = a.value, y = b.value;
+        return descending ? y - x : x - y;
+    }
     /* ---------- state ---------- */
     /** @type {Map<string, LmSbList>} */
     var sbLists = new Map(); /* "region|mode" -> { region, mode, servers: Map(host -> entry), ... } */
     var sbActiveKey = '';
     /** @type {LmSbScan} */
-    var sbScan = { token: 0, running: false, key: '', attempt: 0, error: '', timer: null };
+    var sbScan = { token: 0, running: false, key: '', attempt: 0, error: '', timer: null, doneAt: 0 };
     /** @type {LmSbJoin | null} */
-    var sbJoin = null; /* { host, key, alias, startedAt } */
+    var sbJoin = null; /* { id, host, key, alias, startedAt, generation, ready } */
+    var sbJoinSeq = 0;
+    /* connectionReady ends a join (sbOnReady); without LMEvents an open socket on the arena does, as before */
+    var sbReadyHooked = false;
     /** @type {LmSbCurrent} */
-    var sbCurrent = { host: '', key: '', since: 0, raw: null, rawAt: 0, bots: 0, fromLb: false };
+    var sbCurrent = { host: '', key: '', since: 0, raw: null, rawAt: 0, bots: 0, fromLb: false, sincePerf: 0, rtt: null, rttAt: 0 };
     /** @type {LmSbProbeState} */
     var sbProbe = { frame: null, queue: [], active: 0, cancels: new Set(), lastCycle: 0 };
     var sbLastSignature = '';
@@ -455,7 +483,12 @@
                 old.checkedAt = sbCurrent.rawAt;
                 old.status = 'cached';
             }
-            sbCurrent = { host: host, key: ctx.key, since: Date.now(), raw: null, rawAt: 0, bots: 0, fromLb: false };
+            /* #123: and its last game round trip, as measured there (shown as old after SB.rttFreshMs) */
+            if (old && sbCurrent.rtt !== null) {
+                old.rtt = sbCurrent.rtt;
+                old.rttAt = sbCurrent.rttAt;
+            }
+            sbCurrent = { host: host, key: ctx.key, since: Date.now(), raw: null, rawAt: 0, bots: 0, fromLb: false, sincePerf: sbPerfNow(), rtt: null, rttAt: 0 };
             /* old is set only when oldList is */
             if (old && /** @type {LmSbList} */ (oldList).key === ctx.key)
                 sbQueueProbe(old, true);
@@ -480,6 +513,7 @@
             sbCurrent.rawAt = lm.ghostCellsTime;
             sbCurrent.fromLb = false;
         }
+        sbTrackRtt(ctx);
         /* The current arena joins this region + mode's list only when master (or this
          * list) connected to it for them: not after a token / ?sip= join, and not in
          * the moment between a mode change and master's reconnect. */
@@ -504,7 +538,34 @@
             }
             entry.checkedAt = sbCurrent.rawAt;
             entry.status = 'live';
+            entry.source = 'live-protocol';
+            /* the minimap list (the fallback before a leaderboard) stops at 20 */
+            entry.popKind = !sbCurrent.fromLb && sbCurrent.raw >= 20 ? 'estimated' : 'reported';
         }
+        if (sbCurrent.rtt !== null) {
+            entry.rtt = sbCurrent.rtt;
+            entry.rttAt = sbCurrent.rttAt;
+        }
+    }
+    /** @returns {number} performance.now(), or 0 where there is none */
+    function sbPerfNow() {
+        var perf = window.performance;
+        return perf && typeof perf.now === 'function' ? perf.now() : 0;
+    }
+    /* #123: the game round trip of the connection you are on: the pong of the native ping
+     * (proto-account.js _lmProtoPong: drawRender.ping, pingAt in performance.now() time). Only a
+     * value measured since this arena became current, finite and 0..30000 ms; never the time a
+     * socket took to open. */
+    /** @param {LmSbContext} ctx */
+    function sbTrackRtt(ctx) {
+        var dr = window.drawRender;
+        if (!ctx.connected || !dr || typeof dr.ping !== 'number' || typeof dr.pingAt !== 'number' || dr.pingAt < sbCurrent.sincePerf)
+            return;
+        var at = Date.now() - Math.max(0, sbPerfNow() - dr.pingAt);
+        if (!sbMetricValid({ value: dr.ping, observedAt: at, source: 'live-protocol', kind: 'measured' }, Date.now(), SB.rttFreshMs) || dr.ping > 30000)
+            return;
+        sbCurrent.rtt = dr.ping;
+        sbCurrent.rttAt = at;
     }
     /** @param {LmSbContext} ctx @returns {number | null} */
     function sbCurrentCount(ctx) {
@@ -557,6 +618,7 @@
             sbScan.timer = null;
             sbScan.running = false;
             sbScan.error = error || '';
+            sbScan.doneAt = Date.now();
             if (!error && seen.size)
                 sbForgetStale(list, seen);
             console.log('[Servers] ' + sbRegionLabel(list.region) + ' ' + SB_MODE_LABELS[list.mode] + ': ' +
@@ -714,6 +776,8 @@
             entry.names = result.names || null;
             entry.namesAt = result.names ? entry.checkedAt : 0;
             entry.status = result.count + (result.bots || 0) === 0 ? 'empty' : result.capped ? 'capped' : 'measured';
+            entry.source = 'existing-probe';
+            entry.popKind = result.capped ? 'estimated' : 'reported';
             entry.fails = 0;
             entry.offline = false;
         }
@@ -944,9 +1008,13 @@
             return false;
         sbCancelScan();
         sbStopProbes();
-        sbJoin = { host: host, key: ctx.key, alias: entry.alias, startedAt: Date.now() };
+        /* #123: the attempt and the connection generation it started: only connectionReady on this
+         * arena ends it as joined (sbOnReady); a server picked since (token, ?sip= link, private server),
+         * another region or mode drops it without a word */
+        var join = sbJoin = { id: ++sbJoinSeq, host: host, key: ctx.key, alias: entry.alias, startedAt: Date.now(), generation: 0, ready: false };
         try {
             var generation = ++m.connectionGeneration;
+            join.generation = generation;
             m.curValidFindServer++;
             clearTimeout(m.findServerTimer);
             m.findServerTimer = null;
@@ -973,16 +1041,28 @@
     function sbCheckJoin(ctx) {
         if (!sbJoin)
             return;
-        if (sbJoin.key !== ctx.key) {
+        var m = window.master;
+        if (sbJoin.key !== ctx.key || sbJoin.ready || (!sbReadyHooked && ctx.currentHost === sbJoin.host && ctx.connected)) {
             sbJoin = null;
         }
-        else if (ctx.currentHost === sbJoin.host && ctx.connected) {
+        else if (m && m.connectionGeneration !== sbJoin.generation && m._lmDirectGen === m.connectionGeneration) {
+            /* a server the user picked since owns the connection (core.connect -> master._lmSupersede) */
             sbJoin = null;
         }
         else if (Date.now() - sbJoin.startedAt > SB.joinTimeoutMs) {
             sbWarn(lmT('game2.sbJoinFailed', [sbJoin.alias]));
             sbJoin = null;
         }
+    }
+    /* #123: LMEvents connectionReady (map-bounds.js: once per connection, at its first map border, for
+     * the connection it names): the confirmed arena. It ends the join of that arena; an older attempt
+     * or another arena's connection changes nothing. */
+    function sbOnReady() {
+        var ctx = sbContext();
+        if (!ctx.currentHost)
+            return;
+        if (sbJoin && !sbJoin.ready && sbJoin.host === ctx.currentHost && sbJoin.key === ctx.key)
+            sbJoin.ready = true;
     }
     /* ---------- dropdown ---------- */
     function sbInstallStyles() {
@@ -1270,6 +1350,10 @@
                 setTimeout(sbTick, 0);
         });
         window.addEventListener('beforeunload', sbStopProbes);
+        if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+            window.LMEvents.on('connectionReady', sbOnReady);
+            sbReadyHooked = true;
+        }
         if (window._lmHooks)
             window._lmHooks.on('menuVisibility', function (d) {
                 sbMenuShown = d.visible;
@@ -1295,6 +1379,8 @@
             rotateKey: sbRotateKey,
             xor: sbXor,
             parseKeyPacket: sbParseKeyPacket,
+            metricValid: sbMetricValid,
+            compareMetric: sbCompareMetric,
             expand: sbExpand,
             readPopulation: sbReadPopulation,
             context: sbContext,

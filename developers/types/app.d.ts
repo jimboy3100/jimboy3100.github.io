@@ -964,7 +964,37 @@ interface LmSbEntry {
     players: number | null; bots?: number; checkedAt: number; status: string;
     queued: boolean; active: boolean; lastAttempt: number; fails: number; offline: boolean; seenScan: number;
     names?: string[] | null; namesAt?: number;
+    /* #123: where players came from (the connection you are on, or a spectator count) and whether that list
+     * was whole (reported) or the minimap list of at most 20 (estimated); rtt: the game round trip measured
+     * while you played there (ms), rttAt: when (Date.now) */
+    source?: LmSbMetricSource; popKind?: LmSbMetricKind; rtt?: number; rttAt?: number;
 }
+/* #123: one value of an arena with its provenance: live-protocol (the game connection you are on),
+ * existing-probe (the finder's spectator count), history (your own past visits) */
+type LmSbMetricSource = 'live-protocol' | 'existing-probe' | 'history';
+type LmSbMetricKind = 'measured' | 'reported' | 'estimated';
+interface LmSbMetric { readonly value: number; readonly observedAt: number; readonly source: LmSbMetricSource; readonly kind: LmSbMetricKind }
+/* #123: one arena of the Browse servers window (key: 'agario:' + host key, the public arena identity) */
+interface LmSbView {
+    key: string; host: string; region: string; mode: string; name: string; label: string;
+    rtt: LmSbMetric | null; population: LmSbMetric | null; bots: number;
+    status: 'current' | 'known' | 'unreachable' | 'unknown';
+    fav: boolean; recent: number; joinable: boolean; why: string; entry: LmSbEntry | null; samples: number;
+}
+type LmSbSortKey = 'name' | 'region' | 'rtt' | 'pop' | 'status' | 'recent';
+interface LmSbFilter { tab: 'all' | 'favs' | 'recent'; query: string; region: string; mode: string }
+/* #123: the Browse servers window (root: null while closed); details: the keys whose details are open */
+interface LmSbViewState extends LmSbFilter {
+    root: (HTMLDivElement & { _lmEsc?: boolean, _lmEscTop?: boolean }) | null;
+    sort: LmSbSortKey; desc: boolean; details: Set<string>; sig: string; optSig: string; scanFromView: boolean;
+}
+/* #123: localStorage lmServerBrowser (version 1), public arena keys only. favs: k key, r region, m mode, l your
+ * label, t added; recent: newest first, t its last confirmed connection; hist: per key at most 20 samples
+ * (t time, o outcome, rtt: the first game round trip of that visit) */
+interface LmSbFav { k: string; r: string; m: string; l: string; t: number }
+interface LmSbRecent { k: string; r: string; m: string; t: number }
+interface LmSbSample { t: number; o: 'ok' | 'timeout' | 'fail'; rtt?: number }
+interface LmSbPrefs { v: 1; favs: LmSbFav[]; recent: LmSbRecent[]; hist: Record<string, LmSbSample[]> }
 /* the list of one "region|mode" (servers by host key; aliasByHost keeps a forgotten server's number) */
 interface LmSbList {
     key: string; region: string; mode: string; servers: Map<string, LmSbEntry>; nextAlias: number;
@@ -976,9 +1006,16 @@ interface LmSbContext {
     currentHost: string; connected: boolean; alive: boolean; mainAlive: boolean;
 }
 /* the arena you are on (raw: its last player count, null: none yet; fromLb: counted from the leaderboard) */
-interface LmSbCurrent { host: string; key: string; since: number; raw: number | null; rawAt: number; bots: number; fromLb: boolean; names?: string[] }
-interface LmSbScan { token: number; running: boolean; key: string; attempt: number; error: string; timer: number | null }
-interface LmSbJoin { host: string; key: string; alias: string; startedAt: number }
+/* #123: sincePerf: performance.now() when it became current (a ping measured before is another arena's);
+ * rtt / rttAt: its last game round trip (ms) and when (Date.now); sample: this visit's history sample */
+interface LmSbCurrent {
+    host: string; key: string; since: number; raw: number | null; rawAt: number; bots: number; fromLb: boolean; names?: string[];
+    sincePerf: number; rtt: number | null; rttAt: number; sample?: LmSbSample | null;
+}
+/* doneAt: when the last scan ended (Date.now; #123 Updated in the Browse servers window) */
+interface LmSbScan { token: number; running: boolean; key: string; attempt: number; error: string; timer: number | null; doneAt: number }
+/* #123: id: the attempt number; generation: master.connectionGeneration of its connect; ready: connectionReady came on host */
+interface LmSbJoin { id: number; host: string; key: string; alias: string; startedAt: number; generation: number; ready: boolean }
 /* the hidden iframe whose WebSocket the probes use, the probe queue and the running probes' cancels */
 interface LmSbProbeState { frame: HTMLIFrameElement | null; queue: LmSbEntry[]; active: number; cancels: Set<() => void>; lastCycle: number }
 /* what a probe ends with */
