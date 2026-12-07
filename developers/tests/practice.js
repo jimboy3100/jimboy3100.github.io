@@ -999,6 +999,37 @@ S.SPLIT_MODES.forEach(mode => {
         }
         check('practice: one record per run (' + seen.join() + (err ? ' | ' + err : '') + ')', !err && seen.join() === '0,1,1,1,2,2');
     }
+    /* #129 (owner decision): a run with autoplay on at any time is no personal best: not recorded;
+     * the latch is the run's, the next run without autoplay is recorded again */
+    {
+        const A = mkArena();
+        const N = 5;
+        let recs = 0, err = '';
+        const step0 = A.PS.step, rr0 = A.PS.recordRun;
+        A.PS.step = function (sw) { const r = step0.apply(this, [sw]); if (sw.tick >= N && !sw.over)
+            A.PS.finish(sw, 'time'); return r; };
+        A.PS.recordRun = function (st, key, res, g, t) { recs++; return rr0.apply(this, [st, key, res, g, t]); };
+        const seen = [];
+        try {
+            A.P.start({}, { confirm: true });
+            A.page.autoPlay = true;
+            A.tick(40);
+            A.page.autoPlay = false;
+            A.tick(160);
+            A.tick(40);
+            seen.push(recs, A.P.isOpen() ? 1 : 0);
+            A.P.close();
+            A.send(0);
+            for (let i = 0; i < 6; i++)
+                A.tick(40);
+            seen.push(recs);
+            A.P.stop(false);
+        }
+        catch (e) {
+            err = String(e);
+        }
+        check('practice: a run with autoplay on for a moment is not recorded (no personal best), the next run without it is (' + seen.join() + (err ? ' | ' + err : '') + ')', !err && seen.join() === '0,1,1');
+    }
     /* re-entrancy: a listener inside handleMessage restarts the run on the first packet of a stepping
      * frame. No packet of the old world reaches the client after that (before: the rest of its frame),
      * its errors are not the new run's, and the old run's timer steps nothing any more */

@@ -11320,5 +11320,23 @@
     "id": "Skrip pengguna {0} tidak dijalankan: URL-nya bukan alamat http(s) biasa.",
     "ja": "ユーザースクリプト{0}は実行されませんでした：URL が通常の http(s) アドレスではありません。",
     "it": "Lo script utente {0} non è stato eseguito: il suo URL non è un semplice indirizzo http(s)."
+  },
+  "modules.practice.assisted": {
+    "en": "Autoplay was on: not counted as a personal best",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

@@ -210,6 +210,10 @@
             }
             return;
         }
+        /* #129: autoplay on at any time of this run (before the steps whose frames it acts on): the
+         * run is assisted, kept for the run (a new run is a new session) */
+        if (window.autoPlay === true)
+            run.assisted = true;
         var n = 0;
         while (run.acc >= S.TICK_MS && n < 4) {
             S.step(run.w);
@@ -476,6 +480,13 @@
     function finished(run) {
         var w = run.w, r = /** @type {PrResult} */ (w.result);
         run.done = true;
+        /* #129 (owner decision): a run played with autoplay is not a personal best: nothing is
+         * recorded (no best, ghost or history entry), no "new best"; the results say why */
+        if (run.assisted) {
+            run.lastRun = { r: r, best: false, prev: null, assisted: true };
+            open();
+            return;
+        }
         var res = S.recordRun(loadStore(), run.key, r, w.samples, Date.now());
         saveStore(res.store);
         run.lastRun = { r: r, best: res.best, prev: res.prev };
@@ -907,6 +918,8 @@
         var row = function (a, b) { var d = el('div'); d.appendChild(el('span', '', a)); d.appendChild(el('b', '', String(b))); box.appendChild(d); };
         row(T('score'), r.score + (ses && ses.lastRun && ses.lastRun.r === r && ses.lastRun.best ? ' \u2605' : ''));
         row(r.ok ? T('ok') : T('notOk'), r.reason === 'eaten' ? T('eaten') : '');
+        if (ses && ses.lastRun && ses.lastRun.r === r && ses.lastRun.assisted)
+            row(T('assisted'), '');
         (r.lines || []).forEach(function (l) { row(T('r_' + l[0]), l[1]); });
     }
     /** @param {number} t */

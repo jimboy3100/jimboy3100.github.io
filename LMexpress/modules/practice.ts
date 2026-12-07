@@ -45,7 +45,7 @@
     /* the stand-in socket (makeSocket); as legendmod.socket it stands for a WebSocket (it has the members legendmod uses) */
     /** @typedef {{ readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void }} PrSocket */
     /* a session: built in start() in two steps (the object first, then w, view, key, best, sock, timer) */
-    /** @typedef {{ cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null } }} PrSession */
+    /** @typedef {{ cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, assisted?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null, assisted?: boolean } }} PrSession */
     /* the HUD bar and the window: elements with their parts as extra properties */
     /** @typedef {HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement }} PrHud */
     /** @typedef {HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement }} PrWin */
@@ -65,7 +65,7 @@
     type PrSim = { TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null };
     type PrPrev = { ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string };
     type PrSocket = { readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void };
-    type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null } };
+    type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, assisted?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null, assisted?: boolean } };
     type PrHud = HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement };
     type PrWin = HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement };
     type PrLabel = string | (() => string);
@@ -215,6 +215,9 @@
             }
             return;
         }
+        /* #129: autoplay on at any time of this run (before the steps whose frames it acts on): the
+         * run is assisted, kept for the run (a new run is a new session) */
+        if (window.autoPlay === true) run.assisted = true;
         var n = 0;
         while (run.acc >= S.TICK_MS && n < 4) { S.step(run.w); run.acc -= S.TICK_MS; n++; }
         if (run.acc > 200) run.acc = 0;
@@ -398,6 +401,13 @@
     function finished(run: PrSession) {
         var w = run.w, r = /** @type {PrResult} */ ((w.result) as PrResult);
         run.done = true;
+        /* #129 (owner decision): a run played with autoplay is not a personal best: nothing is
+         * recorded (no best, ghost or history entry), no "new best"; the results say why */
+        if (run.assisted) {
+            run.lastRun = { r: r, best: false, prev: null, assisted: true };
+            open();
+            return;
+        }
         var res = S.recordRun(loadStore(), run.key, r, w.samples, Date.now());
         saveStore(res.store);
         run.lastRun = { r: r, best: res.best, prev: res.prev };
@@ -764,6 +774,7 @@
         var row = function (a: string, b: unknown) { var d = el('div'); d.appendChild(el('span', '', a)); d.appendChild(el('b', '', String(b))); box.appendChild(d); };
         row(T('score'), r.score + (ses && ses.lastRun && ses.lastRun.r === r && ses.lastRun.best ? ' \u2605' : ''));
         row(r.ok ? T('ok') : T('notOk'), r.reason === 'eaten' ? T('eaten') : '');
+        if (ses && ses.lastRun && ses.lastRun.r === r && ses.lastRun.assisted) row(T('assisted'), '');
         (r.lines || []).forEach(function (l) { row(T('r_' + l[0]), l[1]); });
     }
     /** @param {number} t */
