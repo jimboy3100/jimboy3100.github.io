@@ -750,6 +750,7 @@ function pageLib() {
         var Lm = { cells: [], playerCells: [], playerCellsMulti: [], play: true, showCustomSkins: true, gameMode: ':ffa', hideSmallBots: false,
             multiBoxPlayerExists: true, removedCells: [], sortCells: false, indexedCells: {} };
         var application = { gameMode: ':ffa', customSkinsMap: {}, customSkinsCache: {}, loadSkin: function () { }, _lmTouchSkin: function () { },
+            _lmUrlKeys: function (url) { return { c3: url + '_cached3', c: url + '_cached' }; },
             setAutoHideCellInfo: function (t) { return t <= 40 || (window.__glbScale || 0) < 0.5 && t < 550 && t < 25 / (window.__glbScale || 1); },
             getCustomSkin: function (nick) { return this.customSkinsMap[nick] || null; },
             /* stand-in for the shared lookup (application.customSkinKey): the name map only */
