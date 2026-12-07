@@ -40,7 +40,7 @@ html.lm-web-dark .lm-monitor :is(input,select) {color-scheme:dark;}
 .lm-monitor .lm-activity-legend i {display:inline-block;width:9px;height:9px;border-radius:3px;background:#14b8a6;margin-inline-end:5px;}
 .lm-monitor .lm-activity-legend span:nth-child(2) i {background:#8b5cf6;}
 .lm-monitor .table-wrap,.lm-monitor .player-detail {padding:0 0 18px;}
-.lm-monitor .table-container {background:var(--lmweb-panel);border:1px solid var(--lmweb-line);border-radius:12px;box-shadow:none;overflow:auto;max-height:70vh;}
+.lm-monitor .table-container {background:var(--lmweb-panel);border:1px solid var(--lmweb-line);border-radius:12px;box-shadow:none;overflow:auto;max-height:105vh;}
 .lm-monitor table {border-collapse:separate;border-spacing:0;min-width:900px;}
 .lm-monitor thead th {position:sticky;top:0;z-index:2;background:var(--lmweb-subtle);color:var(--lmweb-muted);border-color:var(--lmweb-line);font-size:11px;padding:12px 14px;}
 .lm-monitor thead th.sorted,.lm-monitor thead th:hover {color:var(--lmweb-link);}
