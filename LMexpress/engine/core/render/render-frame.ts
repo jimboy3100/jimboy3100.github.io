@@ -429,6 +429,8 @@
         _lmCellOffScreen(cell, st) {
             var s = cell.size, r = s + 160, nw = cell._lmNickW, nk = cell.targetNick;
             if (4 * s > r) r = 4 * s;
+            /* the body box is on screen: every margin below only grows r (115 P19) */
+            if (!(cell.x + r < st.minX || cell.x - r > st.maxX || cell.y + r < st.minY || cell.y - r > st.maxY)) return false;
             /* special effects (cell.drawSpecialSkin, with the eat pulse): the images lie within
              * 2.5 radii, inside the 4; the White Arrow grows to 11.5 radii in the first 5 s after
              * its first draw (_lmSpFxReach: 12 until window.testAnimatCells); a Panic At Disco
