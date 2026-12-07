@@ -1260,6 +1260,35 @@ interface FmCtx {
             !tickErr && !hidden.length && Q.shed === shed1 && Q.renewed === ren1 && renewedTiles.join() === '0,0,0,0,0,1' &&
             T.every((t, i) => t.socket === socks[i]) && ctx._timers.length === timers0 && ctx._ports.length === 1 && T.slice(0, 5).every((t) => t._lmFresh(clock)));
     }
+    /* #125 NET-07: a stall of the whole grid that is not silent (each tile still gets its camera
+     * twice a second, no world update from one moment on: a server that stops serving its views).
+     * The tiles stall together, so each one's 10 s (LM_TILE_RENEW_MS) ends in the same tick round:
+     * without a spacing of every renewal all 6 sockets were closed in one burst of 100 ms (and their
+     * backoffs reconnected them together). Now one renewal of the grid per LM_TILE_RENEW_GAP_MS,
+     * each tile still renewed (none waits for good); a lone stalled tile is as before (L2). */
+    {
+        const ctx = fmEnv();
+        let clock = Date.now();
+        class FakeDate extends Date { static override now(): number { return clock; } }
+        Object.assign(ctx, { Date: FakeDate, performance: { now: () => clock } });
+        const Sp = vm.runInContext('Spect', ctx) as { LM_TILE_Q_MS: number; LM_TILE_RENEW_GAP_MS: number };
+        Sp.LM_TILE_Q_MS = 0;   /* each message handled in its socket event */
+        ctx.lmSpecMode = 'full';
+        const T = [3, 4, 5, 6, 7, 8].map((tile) => mk(ctx, { tile }));
+        T.forEach((t) => { t._openedAt = clock - 60000; t.socket!.onmessage!(msg(wu16({ recs: [{ id: 100, x: 1 }] }))); t.socket!.onmessage!(cam17()); });
+        const firstClose: number[] = T.map(() => 0), t0 = clock;
+        let tickErr = '';
+        for (let step = 1; step <= 300; step++) {
+            clock += 100;
+            if (step % 5 === 0) T.forEach((t) => { if (t.socket!.readyState === 1) t.socket!.onmessage!(cam17()); });
+            try { T.forEach((t) => t._lmTileTick(clock)); } catch (e) { tickErr = tickErr || String(e); }
+            T.forEach((t, i) => { if (!firstClose[i] && t.socket!.closed > 0) firstClose[i] = clock - t0; });
+        }
+        const times = firstClose.slice().sort((a, b) => a - b);
+        const minGap = times.slice(1).reduce((m, v, i) => Math.min(m, v - times[i]), Infinity);
+        check('125 NET-07: 6 tiles stalled together with cameras still coming (not silent): renewed one at a time, at least ' + Sp.LM_TILE_RENEW_GAP_MS + ' ms apart, every one of them (first closes at ' + firstClose.join() + ' ms' + (tickErr ? ' | ' + tickErr : '') + ')',
+            !tickErr && times[0] > 10000 && times.every((v) => v > 0) && minGap >= Sp.LM_TILE_RENEW_GAP_MS);
+    }
 }
 
 /* ---- 9. #116 D2 / D3: the look provenance diagnostics and the share gate ----

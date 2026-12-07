@@ -843,30 +843,29 @@ class Spect {
         return true;
     }
     /** @param {number} now @returns {boolean} */
-    /* May this stalled tile be renewed now (its LM_TILE_RENEW_MS are over)? Yes as before when
-     * no correlated delay is on (Spect._lmTileGroupNow) or this tile is not silent (its own stall;
-     * a silent one only waits out LM_TILE_RENEW_GAP_MS after a renewal of a delay). In a
-     * correlated delay a silent tile waits LM_TILE_GROUP_HOLD_MS from the first renewal held
-     * in this episode (the delay may end by itself: the queued packets of a resumed page, a short
-     * outage), then one renewal of the grid per LM_TILE_RENEW_GAP_MS, each through onclose's
-     * backoff and budget. Bounded: a tile waits at most the hold plus one gap per tile, never for
-     * good, also while the delay goes on. */
+    /* May this stalled tile be renewed now (its LM_TILE_RENEW_MS are over)? Yes when no other
+     * tile of the grid was renewed by its stall in the last LM_TILE_RENEW_GAP_MS (#125 NET-07:
+     * silent or not; tiles that stall together with packets still coming, cameras without world
+     * updates, all reached their LM_TILE_RENEW_MS in one tick round and were closed in one burst;
+     * a lone stalled tile is renewed as before). In a correlated delay (Spect._lmTileGroupNow) a
+     * silent tile first waits LM_TILE_GROUP_HOLD_MS from the first renewal held in this episode
+     * (the delay may end by itself: the queued packets of a resumed page, a short outage). So one
+     * renewal of the grid per LM_TILE_RENEW_GAP_MS, each through onclose's backoff and budget.
+     * Bounded: a tile waits at most the hold plus one gap per tile, never for good, also while the
+     * delay goes on. */
     _lmRenewOk(now) {
         var g = Spect._lmTileGroupNow(now);
-        if (!this._lmSilent(now))
-            return true;
-        if (g.since) {
+        if (g.since && this._lmSilent(now)) {
             if (!g.holdAt || now < g.holdAt)
                 g.holdAt = now;
             if (now - g.holdAt < Spect.LM_TILE_GROUP_HOLD_MS)
                 return false;
         }
-        /* spaced from the last renewal of a delay, also the last tile of it (its episode ended
-         * when it was the only silent one left) */
+        /* spaced from the last stall renewal of the grid, also the last tile of a delay (its episode
+         * ended when it was the only silent one left) */
         if (g.renewAt > 0 && now >= g.renewAt && now - g.renewAt < Spect.LM_TILE_RENEW_GAP_MS)
             return false;
-        if (g.since)
-            g.renewAt = now;
+        g.renewAt = now;
         return true;
     }
     /** @param {number} [now] */
@@ -2669,9 +2668,10 @@ class Spect {
  * Silence is LM_TILE_STALE_MS (3 s) without a valid packet, against world updates about every
  * 40 ms and a camera at least once a second (LM_CAM_FRESH_MS). A correlated delay holds the
  * renewals one renewal period more (a short outage or a resumed page gets 20 s instead of 10
- * before its first renewal; the queued packets of a resumed page are handled right away), then
- * one tile per second: onclose's first backoff step and the tile sender's settled refresh
- * (LM_TILE_REFRESH_MS), so 15 tiles are renewed over about 15 s instead of in one burst. */
+ * before its first renewal; the queued packets of a resumed page are handled right away). Every
+ * stall renewal of the grid, silent or not (#125 NET-07), is one tile per second: onclose's first
+ * backoff step and the tile sender's settled refresh (LM_TILE_REFRESH_MS), so 15 tiles are renewed
+ * over about 15 s instead of in one burst. */
 Spect.LM_TILE_RENEW_MS = 10000;
 Spect.LM_TILE_GROUP_TICK_MS = 100;
 Spect.LM_TILE_GROUP_HOLD_MS = 10000;
