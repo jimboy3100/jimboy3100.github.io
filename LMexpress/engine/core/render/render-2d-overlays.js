@@ -225,7 +225,8 @@
                                      * socket kept its last camera for good). The time of its last whole
                                      * world update (_lmWorldStamp), not of its last packet: a socket that
                                      * still gets packets but no world update has no current view. */
-                                    if (typeof _gSp._lmCoverageOk === 'function' ? !_gSp._lmCoverageOk(_ghostNow) : (!_gSp._lmFeedOk() || !_gSp.isSocketOpen()))
+                                    /* (on its own clock, performance.now(): #125 NET-10) */
+                                    if (typeof _gSp._lmCoverageOk === 'function' ? !_gSp._lmCoverageOk() : (!_gSp._lmFeedOk() || !_gSp.isSocketOpen()))
                                         continue;
                                     /* a source the reconciliation leaves out (lmSrcContributes, the frame's
                                      * hide step test: stalled against the main socket, no world update for
