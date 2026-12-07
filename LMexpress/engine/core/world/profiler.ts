@@ -490,14 +490,15 @@
          * Spect._lmTileTable, Spect#_lmTileTo); the Full Map tile queue (spect.js Spect._lmTQRun /
          * _lmTQShed, GQ-R01): tileQOverdue (messages handled past a slice's budget, having waited
          * LM_TILE_Q_LAG_MS), tileQRenewals (tiles renewed because the queue could not keep up),
-         * tileQShed (their queued messages, not handled); stateCellRefused (a value or step refused
+         * tileQShed (their queued messages, not handled); aimDeferred (a periodic aim held back for one tick
+         * because its socket's browser send buffer held 16 KiB or more, lmAimBackpressure, #125 NET-01); stateCellRefused (a value or step refused
          * by an lmStateCell of lib-guard.js that names no counter of its own); pixiResets (PixiJS
          * renderer state resets after raw GL calls on its context, drawRender._lmPixiRawReset). */
         counters: (function () {
             /** @type {LmCounterName[]} */
             var NAMES: LmCounterName[] = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
                 'mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'mbLookConverged', 'mbLookApart', 'mbLookKept', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
-                'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets', 'protoQueueOverflow'];
+                'aimDeferred', 'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets', 'protoQueueOverflow'];
             var v = /** @type {LmCounterValues} */ ((Object.create(null)) as LmCounterValues), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
             function snapshot() {

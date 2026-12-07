@@ -196,6 +196,25 @@ function lmSendViewBytes(socket: { send(data: ArrayBufferLike): void } | null | 
     }
     return true;
 }
+/* #125 NET-01: outgoing backpressure for the periodic aim only (the cursor timer's LM.sendPosition,
+ * a unit's cursor loop, sendCursor). WebSocket.bufferedAmount: the bytes the browser accepted and has
+ * not handed to the network yet (not TCP occupancy or remote congestion: 0 can come with a high RTT).
+ * At or over 16 KiB (the largest candidate of 1 / 4 / 16 KiB until measured) a periodic aim is not
+ * built, encrypted or sent: nothing is committed (last aim, time, key, keep-moving offset, profiler
+ * success) and the next tick computes it from the input of then (no queue, no catch-up). Unknown (no
+ * finite number: a native adapter, the Practice socket) sends as before. Splits, feeds and their aims,
+ * spawn, handshake, keepalives and every other send never ask. Each deferred aim counts
+ * (lmCounters aimDeferred). */
+/**
+ * @param {{ readonly bufferedAmount?: unknown } | null | undefined} socket
+ * @returns {boolean} true: hold this periodic aim back
+ */
+function lmAimBackpressure(socket: { readonly bufferedAmount?: unknown } | null | undefined): boolean {
+    var q = socket ? socket.bufferedAmount : undefined;
+    if (typeof q !== 'number' || !Number.isFinite(q) || q < 16384) return false;
+    if (window.lmCounters) window.lmCounters.inc('aimDeferred');
+    return true;
+}
 /* #80 A2: shared encrypt -> sendBuffer -> protocol audit -> shiftKey sequence for LM and Spect */
 /**
  * @param {LmAuditSource & { clientKey: number | null, shiftMessage(view: DataView, key: number, write?: boolean): DataView, shiftKey(key: number): number, sendBuffer(data: ArrayBufferView | null | undefined): boolean }} sender

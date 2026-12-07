@@ -2,7 +2,7 @@
  * inc of an unknown name throws while window._lmCountersStrict is set, else it is ignored. */
 type LmCounterName = 'invalidPackets' | 'obsoleteSocketCallbacks' | 'obsoleteAsyncProto' | 'textureUploads' | 'duplicateLoadRequests' | 'leaderboardUpdates' | 'illegalConnTransitions' | 'mbInvariantViolations' | 'mbIllegalUnitStep'
     | 'mbHandoffs' | 'mbHandoffGaps' | 'mbTransferRefused' | 'mbLookConverged' | 'mbLookApart' | 'mbLookKept' | 'ghostRejudged' | 'ghostHeld' | 'calibChecks' | 'illegalTileSteps'
-    | 'tileQOverdue' | 'tileQRenewals' | 'tileQShed'
+    | 'tileQOverdue' | 'tileQRenewals' | 'tileQShed' | 'aimDeferred'
     | 'quickRespSpawned' | 'quickRespCancelled' | 'quickRespFailed' | 'stateCellRefused' | 'pixiResets' | 'protoQueueOverflow';
 type LmCounterValues = Record<LmCounterName, number>;
 interface LmCounters {

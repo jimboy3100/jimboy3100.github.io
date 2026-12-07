@@ -333,10 +333,10 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
     const st = v4.indexOf(head);
     const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(v4.slice(st + head.length));
     const sendPos = mm ? v4.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
-    const cursorM = block(sp, '    sendCursor() {'), rule = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {')];
+    const cursorM = block(sp, '    sendCursor() {'), rule = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {'), block(v4, 'function lmAimBackpressure(socket) {')];
     /* the unit's real aim (_lmAimSend, _lmKeepAim, _lmAimTarget): Keep moving runs on by the aim it sent */
     const aimM = ['    _lmAimSend() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimTarget() {', '    _lmAimPtOk() {'].map((m) => block(sp, m));
-    if (!sendPos || !cursorM || rule.some((m) => !m) || aimM.some((m) => !m)) check('sendPosition / sendCursor / _lmAimSend / lmMbInactiveMoves / lmMbInactiveMode found', false);
+    if (!sendPos || !cursorM || rule.some((m) => !m) || aimM.some((m) => !m)) check('sendPosition / sendCursor / _lmAimSend / lmMbInactiveMoves / lmMbInactiveMode / lmAimBackpressure found', false);
     else {
         /* P1 (legendmod) and one unit (P2) with the real send code; the tick of P2's cursor loop is
          * c.tick() after u.sendCursor() */
@@ -546,6 +546,30 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
                 }
                 check('#125 NET-03: Sigmally / Senpa / Garix aim commits only when queued (closed or throwing socket: no last aim, point or offset; a queued one is skipped for 35 ms)', bad.length === 0, bad.join('; '));
             }
+        }
+        /* #125 NET-01: a socket whose browser send buffer holds 16 KiB or more: the periodic aim of P1 and
+         * a unit's cursor loop send nothing and commit nothing (counted aimDeferred); a direct aim (split,
+         * feed) still goes; an unknown bufferedAmount (none, NaN) or one under 16 KiB sends as before; the
+         * first tick after the buffer drained sends the aim of then */
+        {
+            const { c, sent, u } = mk('target');
+            const lm = c.legendmod as unknown as { socket: { bufferedAmount?: number } | null; cursorX: number; cursorY: number; _lmLastCursorAt: number; _lmAimPt: unknown; sendPosition(a?: unknown, b?: unknown, cc?: unknown, d?: unknown): void };
+            let deferred = 0;
+            (c as unknown as { lmCounters: { inc(n: string): void } }).lmCounters = { inc(n: string) { if (n === 'aimDeferred') deferred++; } };
+            const out: string[] = [];
+            const p1 = (periodic: boolean, q?: number): void => { sent.length = 0; lm.socket = q === undefined ? {} : { bufferedAmount: q }; lm.sendPosition(undefined, undefined, undefined, periodic); out.push(sent.join() || '-'); };
+            lm.cursorX = 4000; lm.cursorY = 1000; lm._lmLastCursorAt = 0; lm._lmAimPt = null;
+            p1(true, 20000);
+            const held = lm._lmLastCursorAt === 0 && lm._lmAimPt === null;
+            p1(false, 20000);
+            lm.cursorX = 4100; p1(true, 16384);
+            lm.cursorX = 4200; p1(true, NaN);
+            lm.cursorX = 4300; p1(true);
+            lm.cursorX = 4400; p1(true, 16383);
+            (u as unknown as { socket: { readyState: number; OPEN: number; bufferedAmount: number } }).socket = { readyState: 1, OPEN: 1, bufferedAmount: 1 << 20 };
+            u.sendCursor(); sent.length = 0; c.tick!(); out.push(sent.join() || '-');
+            check('#125 NET-01: periodic aim held back at 16 KiB buffered (P1 and a unit), a direct aim goes, unknown / lower sends (' + out.join(' ') + '; deferred ' + deferred + ')',
+                held && out.join(' ') === '- P1 4000,1000 - P1 4200,1000 P1 4300,1000 P1 4400,1000 -' && deferred === 3);
         }
         /* #76: P6 secondary world->raw mirror + Rotate Map, conflicted transform, stale centre,
          * Follow mouse, Crazy split lock ownership (_lmLockBy.to), and Full Map tile never taking target mode */

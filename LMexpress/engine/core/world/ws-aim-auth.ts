@@ -209,6 +209,9 @@
                     _lmCursorNow - (this._lmLastCursorAt || 0) < 35) {
                     return;
                 }
+                /* #125 NET-01: the browser still holds 16 KiB or more for this socket: the timer's aim
+                 * waits for the next tick (computed again then); a direct aim (split, feed) goes */
+                if (periodic && lmAimBackpressure(this.socket)) return;
                 /* _lmCommitAim: the packet was queued on the open socket (#125 NET-03: every protocol
                  * through lmSendViewBytes / sendBuffer / sendMessage, a closed socket, a false or a
                  * thrown send is no commit: no last-sent aim, time, keep-moving offset or point) */
