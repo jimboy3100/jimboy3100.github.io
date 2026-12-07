@@ -18,6 +18,8 @@
  * 14. (#130) the server side: server/lm-server/moderation.js (the store behind /moderation/* and the relay's
  *      restriction event) and its legacy import, on an in-memory SQLite (node:sqlite) with a fake clock; strict
  *      bodies and list parameters, a write that fails half way commits nothing, a restart keeps the replays.
+ * 15. the relay of server/lm-server/server.js on fake ws / http / geoip-lite modules and better-sqlite3 on
+ *      node:sqlite: malformed messages throw nothing, a close leaves no entry, the learned clan tags stay capped.
  * node developers/tests/fblogin.js */
 import fs = require('fs');
 import path = require('path');
@@ -947,6 +949,103 @@ interface ModModule {
         loaded.status('agar', 'ffff-6666').restricted && wrote.alreadyActive === 1 && wrote.imported === 2 && mod.decodeLegacyList('{"x":"a"}') === null,
         JSON.stringify({ dry, real, rerun }));
     check('    ... the admin key is never logged', logs.length > 0 && !logs.some((l) => l.includes('right-key')), logs.join('|'));
+}
+
+/* 15. The relay of server/lm-server/server.js, loaded as its module function with fake ws (a server and
+ * sockets that are event emitters), http (never listens), geoip-lite and setInterval, and better-sqlite3 on an
+ * in-memory node:sqlite; the function also returns its private maps. */
+interface RelayInternals { tagKnown: Map<string, string>; clients: Map<unknown, unknown>; liveOwners: Map<string, unknown>; TAG_KNOWN_MAX: number }
+{
+    const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+    const { EventEmitter } = require('events') as typeof import('events');
+    const dir = path.join(root, 'server', 'lm-server');
+    const quiet = <T>(f: () => T): T => {
+        const log = console.log, err = console.error;
+        console.log = console.error = (): void => {};
+        try { return f(); } finally { console.log = log; console.error = err; }
+    };
+    let raw: import('node:sqlite').DatabaseSync | null = null;
+    const betterSqlite = function (): unknown {
+        const d = new DatabaseSync(':memory:');
+        raw = d;
+        type Fn = (...p: unknown[]) => unknown;
+        const wrap = (st: import('node:sqlite').StatementSync) => ({
+            run: (...a: unknown[]) => (st.run as Fn).apply(st, a),
+            get: (...a: unknown[]) => (st.get as Fn).apply(st, a),
+            all: (...a: unknown[]) => (st.all as Fn).apply(st, a)
+        });
+        return {
+            pragma(s: string, o?: { simple?: boolean }): unknown {
+                const rows = d.prepare('PRAGMA ' + s).all();
+                return o && o.simple ? (rows[0] ? Object.values(rows[0])[0] : undefined) : rows;
+            },
+            exec(s: string): unknown { d.exec(s); return this; },
+            prepare: (s: string) => wrap(d.prepare(s)),
+            transaction: (fn: Fn) => (...a: unknown[]): unknown => {
+                d.exec('BEGIN');
+                try { const r = fn(...a); d.exec('COMMIT'); return r; } catch (e) { d.exec('ROLLBACK'); throw e; }
+            },
+            close(): unknown { d.close(); return this; }
+        };
+    };
+    const wss = Object.assign(new EventEmitter(), { clients: new Set<unknown>(), close: (): void => {} });
+    class Sock extends EventEmitter {
+        readyState = 1;
+        bufferedAmount = 0;
+        send(): void {}
+        terminate(): void { if (this.readyState === 3) return; this.readyState = 3; wss.clients.delete(this); this.emit('close'); }
+        close(): void { this.terminate(); }
+    }
+    const fakes: Record<string, unknown> = {
+        ws: { WebSocketServer: function () { return wss; }, WebSocket: { OPEN: 1 } },
+        'better-sqlite3': betterSqlite,
+        'geoip-lite': { lookup: () => null },
+        http: { createServer: () => ({ listen(): void {}, close(): void {} }) }
+    };
+    const load = (m: string): unknown => m in fakes ? fakes[m] : require(m === './moderation' ? path.join(dir, 'moderation.js') : m);
+    const src = fs.readFileSync(path.join(dir, 'server.js'), 'utf8');
+    const factory = new Function('exports', 'require', 'module', '__filename', '__dirname', 'setInterval', 'clearInterval',
+        src + '\n;return { tagKnown, clients, liveOwners, TAG_KNOWN_MAX: typeof TAG_KNOWN_MAX === "number" ? TAG_KNOWN_MAX : 20000 };') as
+        (...a: unknown[]) => RelayInternals;
+    const mod = { exports: {} };
+    const relay = quiet(() => factory(mod.exports, load, mod, path.join(dir, 'server.js'), dir, () => ({ unref(): void {} }), () => {}));
+    process.removeAllListeners('SIGTERM');
+    process.removeAllListeners('SIGINT');
+    const connect = (): Sock => {
+        const s = new Sock();
+        wss.clients.add(s);
+        wss.emit('connection', s, { headers: {}, socket: { remoteAddress: '198.51.100.7' } });
+        return s;
+    };
+    const send = (s: Sock, m: unknown): string => {
+        try { quiet(() => s.emit('message', Buffer.from(typeof m === 'string' ? m : JSON.stringify(m)))); return ''; } catch (e) { return (e as Error).message; }
+    };
+    const row = (sid: string): { tag: string; tag_plain: string } | undefined =>
+        raw!.prepare('SELECT tag, tag_plain FROM players WHERE session_id = ?').get(sid) as { tag: string; tag_plain: string } | undefined;
+
+    const a = connect();
+    const thrown = ['', 'x', 'null', '5', '[]', '{"type":5}', { type: 'update_details' }, { type: 'update_details', data: [] },
+        { type: 'update_details', id: { toString: 1 }, data: {} }, { type: 'update_details', data: { nickname: { toString: 'x' } } },
+        { type: 'search', data: {} }, { type: 'pong' }, { type: 'update_details', id: 'sid-a', data: { nickname: 7, tag: ['x'], agarioUID: 5, features: '99' } }]
+        .map((m) => send(a, m)).filter(Boolean);
+    const ownedA = relay.liveOwners.has('sid-a') && relay.clients.size === 1;
+    a.terminate();
+    check('15. relay: malformed messages (not JSON, no type, wrong field types, an object whose toString is not a function) throw nothing; a close leaves no client, owner or live row',
+        thrown.length === 0 && ownedA && relay.clients.size === 0 && relay.liveOwners.size === 0 && !row('sid-a'), thrown.join('|'));
+
+    // A long-running relay that has already learned TAG_KNOWN_MAX tags; each update_details sends a new made-up tag.
+    const cap = relay.TAG_KNOWN_MAX;
+    for (let i = 0; i < cap; i++) relay.tagKnown.set('h:old' + i, 'old' + i);
+    const b = connect();
+    for (let i = 0; i < 30; i++) send(b, { type: 'update_details', id: 'sid-b', data: { nickname: 'n', tag: 'clan' + i } });
+    const learned = row('sid-b');
+    const c = connect();
+    send(c, { type: 'update_details', id: 'sid-c', data: { nickname: 'm', tag: learned ? learned.tag : '' } });
+    check('    ... the learned clan tags stay capped (oldest forgotten first) however many made-up tags clients send; a hash-only client still gets the newest tag filled in',
+        relay.tagKnown.size <= cap && !relay.tagKnown.has('h:old0') && learned?.tag_plain === 'clan29' && row('sid-c')?.tag_plain === 'clan29',
+        relay.tagKnown.size + ' > ' + cap);
+    b.terminate();
+    c.terminate();
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');

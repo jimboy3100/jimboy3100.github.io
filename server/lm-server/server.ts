@@ -405,15 +405,26 @@ const moderation = moderationStore.createModeration(db, { adminKey: process.env.
 // send only the hash. Everyone with the same clan tag has the same hash, so the
 // tag is learned from any row that sent both and filled in for the others, both
 // when a row is written and when /stats or /history return it.
+// Every update_details can teach it a new tag, so it is capped: past TAG_KNOWN_MAX the tag
+// learned longest ago is forgotten (a tag seen again moves to the newest end).
+const TAG_KNOWN_MAX = 20000;
 const tagKnown = new Map<string, string>();
+function learnTag(hash: string, plain: string): void {
+  tagKnown.delete(hash);
+  tagKnown.set(hash, plain);
+  if (tagKnown.size > TAG_KNOWN_MAX) {
+    const oldest = tagKnown.keys().next();
+    if (!oldest.done) tagKnown.delete(oldest.value);
+  }
+}
 for (const table of ['players', 'player_events']) {
   for (const r of db.prepare<{ tag: string; tag_plain: string }>(`SELECT tag, tag_plain FROM ${table} WHERE tag LIKE 'h:%' AND tag_plain IS NOT NULL AND tag_plain != '' GROUP BY tag`).all()) {
-    if (tagHash(r.tag_plain) === r.tag) tagKnown.set(r.tag, r.tag_plain);
+    if (tagHash(r.tag_plain) === r.tag) learnTag(r.tag, r.tag_plain);
   }
 }
 function tagPlainFor(data: UpdateData, hash: string): string {
   const plain = tagPlain(data);
-  if (plain && hash && hash.startsWith('h:') && tagHash(plain) === hash) tagKnown.set(hash, plain);
+  if (plain && hash && hash.startsWith('h:') && tagHash(plain) === hash) learnTag(hash, plain);
   return plain || (hash && tagKnown.get(hash)) || '';
 }
 function tagFill(v: unknown, depth?: number): unknown {
