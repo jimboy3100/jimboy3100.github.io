@@ -355,9 +355,8 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
      * from, or an older caller's bare nameless look, is not passed). */
     var raw = c._lmServerColor || c._lmRawColor, src = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator :
         /** @type {ConnectionId} the main connection */ ((0) as ConnectionId), gen = c._lmGen;
-    var nm = lmMbLookName(c, src, gen, raw), se = c._lmMbLookSE;
-    if (c._lmMbLookSC === c.color && c._lmMbLookST === c._lmMbLookT && c._lmMbLookSR === raw &&
-        c._lmMbLookSN === nm && c._lmMbLookSS === src && c._lmMbLookSG === gen && se && se === c._lmMbLookE && (!force || se.f)) {
+    var nm = lmMbLookName(c, src, gen, raw), same = _lmMbLookParts(c, raw, src, gen, nm), se = _lmMbLookHeld(c, same);
+    if (se && (!force || se.f)) {
         if (se.ep === _lmMbLooksEp) return se;
         if (_lmMbLooks.get(c._lmMbLookSK!) === se) {
             se.ep = _lmMbLooksEp;
@@ -366,8 +365,7 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
     }
     /* the key string of the last store, while its parts are the same (two pieces of one player
      * on one connection store their looks in turn, each frame) */
-    var k = c._lmMbLookSK !== undefined && c._lmMbLookSS === src && c._lmMbLookSG === gen && c._lmMbLookSR === raw &&
-        c._lmMbLookSN === nm ? c._lmMbLookSK : _lmMbLookKey(src, gen, raw, nm);
+    var k = c._lmMbLookSK !== undefined && same ? c._lmMbLookSK : _lmMbLookKey(src, gen, raw, nm);
     /* (FM-C01: a piece on the look of its account under these parts keeps it, _lmMbLookAccount) */
     var ae = c._lmMbLookE;
     if (k && nm && ae && ae.ka && ae.ka === c.accID && ae.k === k + '\u0003' + ae.ka && _lmMbLooks.get(ae.k) === ae) k = ae.k;
@@ -414,6 +412,41 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
     c._lmMbLookST = c._lmMbLookT;
     c._lmMbLookSE = e;
     return e;
+}
+/** are a piece's look parts (exact server colour, connection, socket, player) those of its last
+ * store (_lmMbLookSet's _lmMbLookS*)
+ * @param {LmCell} c
+ * @param {string | null | undefined} raw
+ * @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string} nm
+ * @returns {boolean} */
+function _lmMbLookParts(c: LmCell, raw: string | null | undefined, src: ConnectionId, gen: ConnectionGeneration | 0 | undefined, nm: string): boolean {
+    return c._lmMbLookSR === raw && c._lmMbLookSN === nm && c._lmMbLookSS === src && c._lmMbLookSG === gen;
+}
+/** the look of the last store while the parts (same), colour and time are its own and the piece
+ * still has it, else null
+ * @param {LmCell} c
+ * @param {boolean} same _lmMbLookParts
+ * @returns {LmMbLook | null} */
+function _lmMbLookHeld(c: LmCell, same: boolean): LmMbLook | null {
+    var se = c._lmMbLookSE;
+    return same && c._lmMbLookSC === c.color && c._lmMbLookST === c._lmMbLookT && se && se === c._lmMbLookE ? se : null;
+}
+/* #115 PERF-04b C-share: what _lmMbLookSet(c, false) returns when it is known to write nothing,
+ * found with no write and no map read (undefined: not known, the store is to be made). With no
+ * renumbering due (the map's size is the one noted) and the parts of the last store: its look while
+ * that store passes it as it is (_lmMbLookHeld and its entry still in the map, ep), or null when
+ * that store kept it under no key and no look (it writes the same parts again and returns null). */
+/** @param {LmCell} c
+ * @returns {LmMbLook | null | undefined} */
+function _lmMbLookKnown(c: LmCell): LmMbLook | null | undefined {
+    if (_lmMbLooks.size !== _lmMbLooksN) return undefined;
+    var raw = c._lmServerColor || c._lmRawColor, src = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator :
+        /** @type {ConnectionId} the main connection */ ((0) as ConnectionId), gen = c._lmGen;
+    var same = _lmMbLookParts(c, raw, src, gen, lmMbLookName(c, src, gen, raw)), se = _lmMbLookHeld(c, same);
+    if (se) return se.ep === _lmMbLooksEp ? se : undefined;
+    return same && !c._lmMbLookSE && c._lmMbLookSK === null ? null : undefined;
 }
 /* The player a piece's look is kept under, for both parsers and the share step (CC-12): its server
  * name, else the named player whose look it was given (a nameless split piece: lmMbRawName,
