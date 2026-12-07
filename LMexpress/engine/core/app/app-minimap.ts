@@ -177,9 +177,8 @@
                 this.miniMapCtx.globalAlpha = 1;
                 this.miniMapCtx.fillStyle = defaultSettings.miniMapSectorColor;
                 this.miniMapCtx.fillText(this.currentSector, defaultSettings.miniMapWidth - 32, e);
-                if (!this.miniMapSectors) {
-                    this.drawMiniMapSectors(defaultSettings.sectorsX, defaultSettings.sectorsY, o, s, a);
-                }
+                var _lmSx = defaultSettings.sectorsX, _lmSy = defaultSettings.sectorsY;
+                if (!this._lmMmSectorsCurrent(_lmSx, _lmSy, o, s, a)) this.drawMiniMapSectors(_lmSx, _lmSy, o, s, a);
                 this.miniMapCtx.save();
                 try {
                     this.miniMapCtx.translate(9.5, a);
@@ -262,7 +261,8 @@
                         this.miniMapCtx.lineTo(o - 1, d);
                         this.miniMapCtx.stroke();
                     }
-                    if (defaultmapsettings.showExtraMiniMapGuides) {
+                    var guideCanvas = application.miniMapSectors;
+                    if (defaultmapsettings.showExtraMiniMapGuides && guideCanvas) {
                         u = Math.round((ogario.playerX + r) * n);
                         d = Math.round((ogario.playerY + l) * n);
 
@@ -274,9 +274,8 @@
                         var mapRangeY = legendmod.mapMaxY - legendmod.mapMinY;
                         var miniax = (mapRangeX && legendmod.viewScale) ? legendmod.canvasWidth / mapRangeX / legendmod.viewScale : 0; //CORRECT — guarded
                         var miniay = (mapRangeY && legendmod.viewScale) ? legendmod.canvasHeight / mapRangeY / legendmod.viewScale : 0; //CORRECT — guarded
-                        /* drawMiniMapSectors above found it (#minimap-sectors is in the HUD) */
-                        var minidaxx = /** @type {HTMLCanvasElement} */ ((application.miniMapSectors) as HTMLCanvasElement).width * miniax;
-                        var minidayy = /** @type {HTMLCanvasElement} */ ((application.miniMapSectors) as HTMLCanvasElement).width * miniay;
+                        var minidaxx = guideCanvas.width * miniax;
+                        var minidayy = guideCanvas.width * miniay;
 
                         var fixminidaxx = u - (minidaxx / 2);
                         var fixminidayy = d - (minidayy / 2);
@@ -416,19 +415,52 @@
                 }
             }
         },
+        /* the sectors canvas is current: painted for these inputs (grid, map mode, colour and font
+         * included), on this canvas, still in the page, its backing size untouched and no web font
+         * loaded since (window._lmFontRev). Explicit resets (resetMiniMapSectors) stay the contract;
+         * a same-size external clear and a lost context cannot be seen here. */
+        _lmMmSectorsCurrent(x, y, size, height, scale) {
+            var m = this._lmMmSectorsMemo, c = this.miniMapSectors;
+            return !!(m && c && m.canvas === c && c.isConnected && c.width === m.pixelW && c.height === m.pixelH &&
+                m.rev === (window._lmFontRev || 0) && m.x === x && m.y === y && m.size === size && m.height === height &&
+                m.scale === scale && m.grid === !!defaultmapsettings.showMiniMapGrid && m.fixed === !!ogario.mapOffsetFixed &&
+                m.color === defaultSettings.miniMapSectorsColor && m.fontWeight === defaultSettings.miniMapFontWeight &&
+                m.fontFamily === defaultSettings.miniMapFontFamily);
+        },
         drawMiniMapSectors(x, y, size, height, scale) {
-            this.miniMapSectors = /** @type {HTMLCanvasElement | null} */ ((document.getElementById('minimap-sectors')) as HTMLCanvasElement | null); /* the sectors canvas */
-            if (!this.miniMapSectors) return;
-            const ctx = /** @type {LmOgarioCtx} */ ((this.miniMapSectors.getContext('2d')) as LmOgarioCtx); /* a 2d canvas */
-            ctx.ogarioCtx = true;
-            this.miniMapSectors.width = size;
-            this.miniMapSectors.height = height;
-            ctx.fillStyle = '#FFFFFF';
-            this.dTok(ctx, size - 1);
-            drawRender.drawSectors(ctx, ogario.mapOffsetFixed, x, y, 0.5, scale, size - 0.5, height - 9.5, defaultSettings.miniMapSectorsColor, defaultSettings.miniMapSectorsColor, 1, false);
+            /* published only after a complete paint: a missing canvas or 2d context, or a paint that
+             * throws, leaves both null and the next tick tries again. A throw is logged once (until a
+             * paint completes) and the rest of the minimap is still drawn. */
+            this.miniMapSectors = null;
+            this._lmMmSectorsMemo = null;
+            const cv = /** @type {HTMLCanvasElement | null} */ ((document.getElementById('minimap-sectors')) as HTMLCanvasElement | null); /* the sectors canvas */
+            if (!cv) return;
+            const ctx = /** @type {LmOgarioCtx | null} */ ((cv.getContext('2d')) as LmOgarioCtx | null); /* a 2d canvas */
+            if (!ctx) return;
+            var color = defaultSettings.miniMapSectorsColor, rev = window._lmFontRev || 0;
+            try {
+                ctx.ogarioCtx = true;
+                cv.width = size;
+                cv.height = height;
+                ctx.fillStyle = '#FFFFFF';
+                this.dTok(ctx, size - 1);
+                drawRender.drawSectors(ctx, ogario.mapOffsetFixed, x, y, 0.5, scale, size - 0.5, height - 9.5, color, color, 1, false);
+            } catch (eSectors) {
+                if (!this._lmMmSectorsErr) console.error('[OGARIO MINIMAP SECTORS EXCEPTION]', eSectors);
+                this._lmMmSectorsErr = true;
+                return;
+            }
+            this._lmMmSectorsErr = false;
+            this.miniMapSectors = cv;
+            this._lmMmSectorsMemo = {
+                canvas: cv, rev: rev, pixelW: cv.width, pixelH: cv.height, x: x, y: y, size: size, height: height, scale: scale,
+                grid: !!defaultmapsettings.showMiniMapGrid, fixed: !!ogario.mapOffsetFixed, color: color,
+                fontWeight: defaultSettings.miniMapFontWeight, fontFamily: defaultSettings.miniMapFontFamily
+            };
         },
         resetMiniMapSectors() {
             this.miniMapSectors = null;
+            this._lmMmSectorsMemo = null;
         },
         drawSelectedCell(ctx) {
             if (ogario.play && ogario.playerSplitCells > 1 && (defaultmapsettings.splitRange || defaultmapsettings.oppColors || defaultmapsettings.oppRings || defaultmapsettings.showStatsSTE)) {

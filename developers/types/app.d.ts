@@ -564,6 +564,8 @@ interface LmApplication {
     _lmMmSpecPE(): void;
     _lmMmSpecClick(e: MouseEvent): void;
     drawMiniMap(): void;
+    /* the sectors canvas is still painted for these inputs (see LmMiniMapSectorsMemo) */
+    _lmMmSectorsCurrent(x: number, y: number, size: number, height: number, scale: number): boolean;
     drawMiniMapSectors(x: number, y: number, size: number, height: number, scale: number): void;
     resetMiniMapSectors(): void;
     drawSelectedCell(ctx: CanvasRenderingContext2D): void;
@@ -682,6 +684,14 @@ declare var LMHudHelpers: {
 /* lmGhostListExpired (multibox/mb-ghosts.js), LM_MINIMAP_TRAIL_MS, lmMiniMapTrail and lmMbMiniMapMarkers
  * (multibox/mb-camera-hud.js): checked, typed by their JSDoc */
 
+/* the inputs the minimap sectors canvas was last painted with (drawMiniMapSectors publishes it only
+ * after a complete paint); _lmMmSectorsCurrent compares them each tick */
+interface LmMiniMapSectorsMemo {
+    canvas: HTMLCanvasElement; rev: number; pixelW: number; pixelH: number;
+    x: number; y: number; size: number; height: number; scale: number; grid: boolean; fixed: boolean;
+    color: string; fontWeight: number; fontFamily: string;
+}
+
 /* fields and methods of the unchecked app files */
 interface LmApplication {
     /* (app-skins.js) app-core.js: the skin caches and their canvas queues (url -> picture, nick -> url;
@@ -707,6 +717,10 @@ interface LmApplication {
     miniMap: HTMLCanvasElement | null;
     miniMapCtx: LmOgarioCtx;
     miniMapSectors: HTMLCanvasElement | null;
+    /* the paint inputs of miniMapSectors (null while nothing is published) and the one-time log latch of
+     * a sectors paint that threw (cleared by the next complete paint) */
+    _lmMmSectorsMemo?: LmMiniMapSectorsMemo | null;
+    _lmMmSectorsErr?: boolean;
     currentSector: string;
     pi2: number;
     /* the camera position drawMiniMap and the teamboard last used */
