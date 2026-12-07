@@ -901,7 +901,9 @@
         function step() {
             if (token !== sbScan.token)
                 return;
-            if (sbContext().key !== list.key) {
+            /* #123: also when one of your players lives (P1-P6): no matchmaking requests while you play */
+            var stepCtx = sbContext();
+            if (stepCtx.key !== list.key || stepCtx.alive) {
                 finish();
                 return;
             }
@@ -2186,7 +2188,11 @@
             if (ctx.connected && (!list || !list.autoScanned) && !sbScan.running) {
                 sbStartScan(false);
             }
-            else if (Date.now() - sbProbe.lastCycle >= SB.probeRefreshMs) {
+            else if ((sbMenuShown || sbView.root) && Date.now() - sbProbe.lastCycle >= SB.probeRefreshMs) {
+                /* #123: the counts are refreshed only while they can be seen (the menu or the Browse
+                 * servers window): no spectator sockets behind a hidden menu. Showing the menu again
+                 * ticks at once and refreshes counts older than probeRefreshMs. The first scan of a
+                 * list on connecting is unchanged. */
                 sbProbe.lastCycle = Date.now();
                 sbQueueAll(true);
             }
