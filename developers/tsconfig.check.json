@@ -340,6 +340,7 @@
     "../LMexpress/modules/theme/theme-sync.ts",
     "../LMexpress/modules/theme/ui-kit.ts",
     "../LMexpress/modules/themeworkshop.ts",
+    "../LMexpress/modules/obs-stats.ts",
     "../LMexpress/modules/ui/button-hover.ts",
     "../LMexpress/modules/ui/copy-tools.ts",
     "../LMexpress/modules/ui/effects.ts",

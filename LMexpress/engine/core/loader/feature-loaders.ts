@@ -479,6 +479,15 @@
         }, function () { return !!window._lmThemeWorkshopLoaded && !!window.LMThemeWorkshop && typeof window.LMThemeWorkshop.open === 'function'; },
         function (action) { return window.LMThemeWorkshop[action](); }, 'game2.themeWorkshopFailed');
         if (!window._lmThemeWorkshopLoaded) window.LMThemeWorkshop = { open: function () { _lmTwRun('open'); }, toggle: function () { _lmTwRun('toggle'); } };
+        /* OBS statistics output panel (#124; its one entry: the link at the end of Settings > Stats):
+         * loaded the first time it is opened, nothing of it runs before. The file puts its own
+         * LMObsStats in place of this one; its output starts only from the panel's Start button. */
+        var _lmObsRun = lazy(function () {
+            if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
+            return L.load('obsStats', 'https://www.legendmod.ml/LMexpress/modules/obs-stats.js?v=' + v());
+        }, function () { return !!window._lmObsStatsLoaded && !!window.LMObsStats && typeof window.LMObsStats.open === 'function'; },
+        function () { var o = window.LMObsStats; return o && o.open ? o.open() : undefined; }, 'pkg.obs.loadFailed');
+        if (!window._lmObsStatsLoaded) window.LMObsStats = { open: function () { _lmObsRun('open'); } };
     }
     lazyWindowStandIns();
     /* Window stacking: the window opened or touched last comes in front of the other open ones */

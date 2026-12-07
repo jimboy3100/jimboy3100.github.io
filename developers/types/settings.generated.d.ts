@@ -230,6 +230,11 @@ interface LmSettingsValues {
     dyingLightVolume: number; /* owner dying light (modules/dyinglight), range [0,1,0.05] */
     dyingLightCycle: boolean; /* owner dying light (modules/dyinglight) */
     dyingLightScares: boolean; /* owner dying light (modules/dyinglight) */
+    obsStatsFields: string; /* owner OBS statistics output (modules/obs-stats) */
+    obsStatsLayout: 'row' | 'stack' | 'minimal'; /* owner OBS statistics output (modules/obs-stats) */
+    obsStatsBg: 'green' | 'magenta' | 'black' | 'theme'; /* owner OBS statistics output (modules/obs-stats) */
+    obsStatsFontSize: number; /* owner OBS statistics output (modules/obs-stats), range [12,96,1] */
+    obsStatsOther: boolean; /* owner OBS statistics output (modules/obs-stats) */
     FacebookIDs: string; /* owner social (Facebook friends) */
 }
 

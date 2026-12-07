@@ -993,6 +993,19 @@ interface LmDirectorApi {
     enabled: boolean;
     camPoint: (LM?: LmConnection | null) => { x: number; y: number } | null;
 }
+/* window.LMObsStats (#124): the stand-in of engine/core/loader/feature-loaders.js (open() loads
+ * modules/obs-stats.js and opens its panel), then the API that file puts in its place (developers/tests/settings.js
+ * reads _pure and _test) */
+interface LmObsStatsApi {
+    open(): void;
+    start?: () => boolean;
+    stop?: (why?: string) => void;
+    clear?: () => void;
+    running?: () => boolean;
+    status?: () => string;
+    _pure?: object;
+    _test?: object;
+}
 /* window.LMThemeWorkshop:the stand-in of engine/core/loader/feature-loaders.js (open and toggle load
  * modules/themeworkshop.js and run the action), then the API that file puts in its place: its window
  * actions, which feature-loaders.js runs by name, and settle() (themeworkshop.js only: ends a theme
@@ -1306,6 +1319,9 @@ interface Window {
     /* modules/deathrecap.js */
     _lmDeathRecapLoaded?: boolean;
     _lmDROn?: boolean;
+    /* modules/obs-stats.js; engine/core/loader/feature-loaders.js writes the stand-in it replaces */
+    _lmObsStatsLoaded?: boolean;
+    LMObsStats?: LmObsStatsApi;
     /* modules/director.js */
     _lmDirectorLoaded?: boolean;
     LMDirector?: LmDirectorApi;

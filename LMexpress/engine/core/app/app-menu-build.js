@@ -624,6 +624,16 @@
                 ['%m/%d/%Y %h:%i:%s %A', 'settings.timeFmtUs'],
                 ['%d/%m/%Y %h:%i:%s %A', 'settings.timeFmtUk']
             ]);
+            /* OBS statistics output (#124): one plain text link, no switch; its panel (modules/obs-stats.js)
+             * loads on the first click and starts nothing by itself */
+            var _lmObsRow = $('<div class="lm-obs-entry" style="margin-top:6px;font-size:11px;opacity:.8;"></div>');
+            $('<a href="#" role="button"></a>').attr('data-i18n', 'pkg.obs.entry').text(lmT('pkg.obs.entry')).appendTo(_lmObsRow)
+                .on('click', /** @param {Event} e */ function (e) {
+                e.preventDefault();
+                if (window.LMObsStats && typeof window.LMObsStats.open === 'function')
+                    window.LMObsStats.open();
+            });
+            $(".statsGroup").append(_lmObsRow);
             this.addOptions(["oneColoredSpectator", "multiBoxShadow", "middleMultiViewWhenClose", "middleMultiView", "mbSkipCameraScroll", "mbSwitchAfterDeath", "mbAutoRespawn", "cameraSmoothLerp", "mbOffscreenArrows", "mbOffscreenDistance"], "multiBox");
             /* what the players you do not control do (the old switches "Inactive unit keeps moving"
              * and "Freeze inactive multibox unit", lmFoldMbInactive) */

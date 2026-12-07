@@ -305,6 +305,14 @@ var defaultmapsettings = {
     dyingLightVolume: 1,
     dyingLightCycle: true,
     dyingLightScares: true,
+    /* OBS statistics output (LMexpress/modules/obs-stats.js, its panel opens from the link at the end of
+     * Settings > Stats): only what its capture window shows and how. No setting starts it (only its
+     * Start button), so an import, profile, preset or cloud sync never opens or feeds a window */
+    obsStatsFields: 'mass,rank,cells,time',
+    obsStatsLayout: 'row',
+    obsStatsBg: 'green',
+    obsStatsFontSize: 32,
+    obsStatsOther: false,
     //
     FacebookIDs: ''
 };
@@ -568,6 +576,12 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     dyingLightVolume: { owner: 'dying light (modules/dyinglight)', range: [0, 1, 0.05], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
     dyingLightCycle: { owner: 'dying light (modules/dyinglight)', consumers: ['runtime-globals', 'modules/dyinglight/dyinglight', 'utils/dyinglight'] },
     dyingLightScares: { owner: 'dying light (modules/dyinglight)', consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
+    /* the field list is checked by obs-stats.js itself (known fields only, each once) */
+    obsStatsFields: { owner: 'OBS statistics output (modules/obs-stats)', consumers: ['obs-stats'] },
+    obsStatsLayout: { owner: 'OBS statistics output (modules/obs-stats)', choices: ['row', 'stack', 'minimal'], consumers: ['obs-stats'] },
+    obsStatsBg: { owner: 'OBS statistics output (modules/obs-stats)', choices: ['green', 'magenta', 'black', 'theme'], consumers: ['obs-stats'] },
+    obsStatsFontSize: { owner: 'OBS statistics output (modules/obs-stats)', range: [12, 96, 1], consumers: ['obs-stats'] },
+    obsStatsOther: { owner: 'OBS statistics output (modules/obs-stats)', consumers: ['obs-stats'] },
     FacebookIDs: { owner: 'social (Facebook friends)', consumers: ['app-core', 'app-targeting', 'ws-actions', 'smalltools'] }
 });
 /* the number of decimals of a step or bound (0.05 -> 2), to drop float noise after snapping */
