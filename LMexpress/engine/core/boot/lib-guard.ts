@@ -506,18 +506,15 @@ function lmSetFreeSpectate(conn: LmFreeSpectateConn | null | undefined, on: bool
 }
 /* lmSetAutoPlay: the one writer of window.autoPlay (event-driven EV-6): application.setAutoPlay
  * (app-visibility.js, the J key and the phone's AI button) and the ?autoplayer= launch (auto-join.js).
- * It holds the display autoplay needs (LM_AUTOPLAY_DISPLAY) as the 'autoplay' session override of
- * setting-writer.js while autoplay runs, and clears that owner's overrides (the display and the launch
- * settings of auto-join.js) on every set to off (STATE-10). Returns whether the value changed; a change, and only a change, emits the
+ * Every set to off clears the 'autoplay' session overrides of setting-writer.js (the launch settings of
+ * auto-join.js) (STATE-10); autoplay forces no display (#129 AP-07: it reads the server's record of each
+ * cell, not the drawn masses and names). Returns whether the value changed; a change, and only a change, emits the
  * autoPlayChange hook (_lmHooks), so LMmobile.js's AI and Pause buttons follow it without polling.
  * A classic script's top-level function: window.lmSetAutoPlay. */
 function lmSetAutoPlay(on: boolean): boolean {
     var next = !!on, prev = window.autoPlay === true;
     window.autoPlay = next; /* the one write */
-    if (typeof lmSettingsOverride === 'function') {
-        if (next) lmSettingsOverride('autoplay', LM_AUTOPLAY_DISPLAY);
-        else lmSettingsClearOverrides('autoplay');
-    }
+    if (!next && typeof lmSettingsClearOverrides === 'function') lmSettingsClearOverrides('autoplay');
     if (prev === next) return false;
     var H = window._lmHooks;
     if (H && H.has('autoPlayChange')) H.emit('autoPlayChange', { on: next });

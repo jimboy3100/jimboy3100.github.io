@@ -8,9 +8,9 @@ interface LmApNamedMarks extends Array<unknown> { [name: string]: unknown; }
 
 window.autoteammatenicks = [];
 window.targetFood = null;
-/* The display settings autoplay needs (LM_AUTOPLAY_DISPLAY, setting-writer.js) are a session
- * override that lmSetAutoPlay (lib-guard.js) sets when autoplay starts and clears when it stops:
- * never saved, the player's values come back (STATE-10). */
+/* Autoplay forces no display setting (#129 AP-07: it reads the server's record of each cell, _apX ..
+ * _apNick); the ?autoplayplayer= launch settings (auto-join.js) are a session override that
+ * lmSetAutoPlay (lib-guard.js) clears when it stops: never saved (STATE-10). */
 /* Where autoplay measures from: P1's own centre (autoplay drives the main player), filled at the
  * start of each calcTarget (lmPlayerPoint). Not LM.playerX/Y: that is the camera, which with
  * "View on middle of the players" sits between the players. */

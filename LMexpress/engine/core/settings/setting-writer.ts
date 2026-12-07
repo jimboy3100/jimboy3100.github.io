@@ -24,19 +24,14 @@ function lmSettingSet<K extends LmSettingKey>(key: K, value: unknown, why: strin
     try { return window.application.saveSettings(defaultmapsettings, 'ogarioSettings') !== false; } catch (e) { return false; }
 }
 /* STATE-10: the session override layer. An owner forces some settings for a while (autoplay: the
- * ?autoplayplayer= launch settings, auto-join.js, and the display it needs, LM_AUTOPLAY_DISPLAY);
+ * ?autoplayplayer= launch settings, auto-join.js);
  * readers see the forced value, but lmSettingsUserView (map-settings.js: the save, the load commit and
  * the export) reports the player's value, so a save never stores a forced value and sends no
  * settingsChange for it. A held key the player (or a load, an import, lmSettingSet) changes during the
  * override is the player's choice: it is saved, and clearing keeps it. One holder per key: a later
  * owner takes it over and keeps the first player's value. */
-/* the display autoplay needs (it reads masses and names on the screen): lmSetAutoPlay (lib-guard.js)
- * holds it for owner 'autoplay' while autoplay runs; was autoplay.js _apForcedDisplay */
-var LM_AUTOPLAY_DISPLAY: Readonly<Partial<LmSettingsValues>> = Object.freeze({
-    virMassShots: true, noNames: false, autoHideNames: false, autoHideMass: false,
-    hideMyName: false, hideTeammatesNames: false, showMass: true, hideEnemiesMass: false,
-    autoHideFood: false, autoHideFoodOnZoom: false
-});
+/* (#129 AP-07: autoplay no longer forces a display, LM_AUTOPLAY_DISPLAY: it decides on the server's
+ * record of each cell, not on the drawn masses and names) */
 /* the held keys: who holds each, the value it forced and the player's value under it */
 var _lmSettingsHeld: Record<string, { owner: string; forced: unknown; user: unknown }> = {};
 /* force the settings of map (keys of LM_SETTINGS_DEFAULTS; a value lmSettingValue refuses is left

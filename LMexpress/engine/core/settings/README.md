@@ -13,7 +13,8 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `application.saveSettings` unless `save` is false (STATE-11). The session override layer (STATE-10):
   `lmSettingsOverride(owner, map)` forces values that readers see while `lmSettingsUserView()` (save,
   load commit, export) keeps the player's, `lmSettingsClearOverrides(owner)` gives them back; autoplay
-  (`lmSetAutoPlay`, `auto-join.js`) is its owner (`LM_AUTOPLAY_DISPLAY`).
+  (`lmSetAutoPlay`, `auto-join.js`) is its owner (the `?autoplayplayer=` launch settings; autoplay forces no
+  display, #129).
 - `render-backend-pref.js` (loaded just after `setting-writer.js`): the renderer setting `renderBackend`:
   `lmRenderBackendPref`, its fold `lmFoldRenderBackend` (called by `lmFoldLegacySettings`) and notice
   `lmRenderBackendNote`, the Renderer select (`lmRenderBackendMenu`) and its change (a `settingApplied` listener of
