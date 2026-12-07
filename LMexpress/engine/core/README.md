@@ -124,6 +124,15 @@ outside, e.g. a Practice start: `LMReplayStudio.rejectPendingJoin()`).
 `LMReplayStudio.committedPosition(lm)` gives the packets handled between the slices of a rebuild
 (`lmReplayClockMs` reads it).
 
+Replay known limitations (kept, no format change): the legacy sidecar cursor `c` is stride 3 without
+an orientation (recordings are not reinterpreted or migrated; raw-v1 `cFrame` excluded); a clip does not
+rebase the time of opcode 242 by `cutInterval`; a carried map event keeps its time and centre as recorded
+(`mapEvent.centerX/centerY` are not mirrored by a checkpoint's rotation), and carried ghost cells keep
+their `Date.now()` expiry; without packet times `_lmMapEventElapsed` falls back to `Date.now()`
+(`world/map-event.js`). Other host tests that still look for "replay" in an address (app-hud,
+app-play-entry, mb-camera-hud, private-rooms, spect-controller, agar-world-updates, profiler,
+proto-account) are a follow-up.
+
 Recording budgets are in `boot/runtime-globals.js`; Replay Studio is the lazy feature
 `LMexpress/modules/replaystudio.js` ([loader README](loader/README.md)). Tests:
 `replaystudio.js`; `node developers/tools/verify.js replay`.

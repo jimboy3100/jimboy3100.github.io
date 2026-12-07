@@ -32,6 +32,8 @@
                 var rp = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(this) : null;
                 if (rp !== null) return rp - me.replayStart;
             }
+            /* known limitation (115 P14, RP-LIMITS): a recording without packet times has no clock here, so
+             * a replay falls back to the wall clock too; no time is made up */
             return Date.now() - me.startTime;
         },
         /* ── Expanding Land: Handle map resize events (opcode 200) ── */
