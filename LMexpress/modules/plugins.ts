@@ -57,6 +57,11 @@ declare var module: { exports: unknown } | undefined;
     type PlSetting = { key: string, type: string, label: string, default?: boolean | number | string, min?: number, max?: number, maxLength?: number };
     type PlSlot = { n: number, empty: boolean, url: string, badUrl: boolean, official: boolean, pasted: boolean, name: string, enabled: boolean,
   meta: PlMeta | null };
+    /* one entry of a plugin's settings list as the plugin gave it (validateSchema checks each field) */
+    type PlSettingIn = { key?: unknown, type?: unknown, label?: unknown, default?: unknown, min?: unknown, max?: unknown, maxLength?: unknown };
+    /* one entry of the stored lmPluginApproved map (JSON): its readers test that it is an object before they
+     * read u and h (an entry that is not one is skipped) */
+    type PlApprovedIn = { u?: unknown, h?: unknown };
     var SET_KEY = 'lmPluginSettings.';
     var SLOTS = 5;
     var MAX_CODE = 200000;      /* characters of a script that is read for its header */
@@ -270,7 +275,8 @@ declare var module: { exports: unknown } | undefined;
         var out: PlSetting[] = [], seen: Record<string, number> = {};
         if (!Array.isArray(list)) return out;
         for (var i = 0; i < list.length && out.length < MAX_SETTINGS; i++) {
-            var s = list[i];
+            /* list: Array.isArray's any[] (a compatibility boundary): each entry is checked below */
+            var s: PlSettingIn | null | undefined = list[i];
             if (!s || typeof s !== 'object') continue;
             var key = typeof s.key === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,30}$/.test(s.key) ? s.key : '';
             if (!key || hasOwn(seen, key)) continue;
@@ -417,7 +423,9 @@ declare var module: { exports: unknown } | undefined;
         var u = window.LM && window.LM.ui; if (u && typeof u.toast === 'function') u.toast(type, text);
     }
     function ogVer() { return +window.OgVer || 0; }
-    function jq() { return window.jQuery || null; }
+    /* window.jQuery is untyped (LmJqUntypedValue, config.d.ts): that any compatibility boundary ends here;
+     * every caller tests the result */
+    function jq(): LmJQueryStatic | null { return window.jQuery || null; }
 
 
     /* ---------- the slots (LMexpress/LMexpress.sniff2.js) ---------- */
@@ -476,7 +484,8 @@ declare var module: { exports: unknown } | undefined;
 
     /* slot -> { u: URL, h: SHA-256 } of the third-party code last approved (lmPluginApproved) */
     var APPROVED_KEY = 'lmPluginApproved';
-    function approvedAll() {
+    /* JSON.parse's any (a compatibility boundary): the map is checked to be an object here, each entry by its reader */
+    function approvedAll(): Record<string, PlApprovedIn> {
         var o = null;
         try { o = JSON.parse(lsGet(APPROVED_KEY) || 'null'); } catch (e) { }
         return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
@@ -605,7 +614,7 @@ declare var module: { exports: unknown } | undefined;
             if (ta && code) ta.value = code;
             /* already confirmed here: the triggered Load is not asked again */
             confirmed[n] = code || (ta ? ta.value : '');
-            $('#userscriptBtn' + n).trigger('click');
+            $!('#userscriptBtn' + n).trigger('click');
         };
         if (s.url) fetchText(s.url).then(go, function () { toast('error', tx('readFail')); });
         else go(slotCode(n));

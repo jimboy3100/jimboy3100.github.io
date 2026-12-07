@@ -18,12 +18,12 @@
  *     or take text().split().pop() as a string (shop-modal.js, skin-grid-helpers.js findSDescription);
  *   - an element of a collection ([n], get(n), get(), toArray(), $.find): the callers read the
  *     element they know it is without a narrowing (video.play() in skins.js, input.value in
- *     DiscordSIP.user.js, select.selectedIndex in runtime-globals.js, the window flags _lmEsc and
- *     _lmCloseCallback in themeworkshop.js and modal-chrome.js, a text node's nodeValue in
- *     LanguagePackHandler.js);
+ *     DiscordSIP.user.js, select.selectedIndex in runtime-globals.js, a text node's nodeValue in
+ *     LanguagePackHandler.js; themeworkshop.js and modal-chrome.js name the element type they read);
  *   - window.$ and window.jQuery (engine.d.ts): the scripts test them before use (typed, the test is
- *     an error: always true), and the callers of the jq() helpers of plugins.js and themeworkshop.js
- *     call its result (jQuery or null) without a test. */
+ *     an error: always true). The jq() helpers of plugins.js and themeworkshop.js type their result
+ *     (LmJQueryStatic | null in plugins.js, whose callers test it; LmJQueryStatic in themeworkshop.js,
+ *     whose callers run after ready() found it). */
 type LmJqUntypedValue = any;
 /* what $() takes: a selector or HTML text, an element, the window or the document, a list of
  * elements, a collection, or a function to run when the page is ready (it gets jQuery) */

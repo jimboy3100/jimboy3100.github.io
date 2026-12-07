@@ -296,6 +296,7 @@
         if (!Array.isArray(list))
             return out;
         for (var i = 0; i < list.length && out.length < MAX_SETTINGS; i++) {
+            /* list: Array.isArray's any[] (a compatibility boundary): each entry is checked below */
             var s = list[i];
             if (!s || typeof s !== 'object')
                 continue;
@@ -478,6 +479,8 @@
             u.toast(type, text);
     }
     function ogVer() { return +window.OgVer || 0; }
+    /* window.jQuery is untyped (LmJqUntypedValue, config.d.ts): that any compatibility boundary ends here;
+     * every caller tests the result */
     function jq() { return window.jQuery || null; }
     /* ---------- the slots (LMexpress/LMexpress.sniff2.js) ---------- */
     /** @param {number} n */
@@ -547,6 +550,7 @@
     function needText(c) { return c.reason === 'old' ? tx('needOld', c.need) : tx('needNew', c.need); }
     /* slot -> { u: URL, h: SHA-256 } of the third-party code last approved (lmPluginApproved) */
     var APPROVED_KEY = 'lmPluginApproved';
+    /* JSON.parse's any (a compatibility boundary): the map is checked to be an object here, each entry by its reader */
     function approvedAll() {
         var o = null;
         try {

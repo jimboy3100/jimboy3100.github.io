@@ -328,7 +328,7 @@
             .off('keydown.lmModal')
             .on('keydown.lmModal', /** @param {{ which: number, key: string, originalEvent?: Event }} e jQuery event */ function (e: { which: number, key: string, originalEvent?: Event }) {
                 if (e.which !== 27 && e.key !== 'Escape') return;
-                var overlays = $('.lm-modal-overlay').toArray().reverse();
+                var overlays: (HTMLElement & { _lmCloseCallback?: (why: string) => void })[] = $('.lm-modal-overlay').toArray().reverse();
                 /* with the window stack (winstack.js): the newest overlay whose Esc it is closes, i.e. the
                  * one in front (an older overlay brought to the front, a store detail over its modal); a
                  * window in front of all of them closes instead. escFor takes the key press, so only one

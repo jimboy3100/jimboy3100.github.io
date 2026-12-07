@@ -575,7 +575,10 @@
     /** @returns {Record<string, unknown> | null} defaultSettings: the live theme settings (LmThemeValues), or null before the core loads */
     function T(): Record<string, unknown> | null { return isObj(W.defaultSettings) ? W.defaultSettings : null; }
     function S() { return W.legendmod5 || W.defaultmapsettings || null; }
-    function jq() { return W.jQuery || W.$ || null; }
+    /* the page's jQuery. window.jQuery and window.$ are untyped (LmJqUntypedValue, config.d.ts): that any
+     * compatibility boundary ends here. It is null only before jQuery loads, and every caller runs after
+     * ready() found it (init waits for it; relabel tests it) */
+    function jq(): LmJQueryStatic { return W.jQuery || W.$ || null; }
     function ready() { return !!(T() && schema() && jq() && W.Settings && typeof W.lmThemeValue === 'function'); }
     /** @param {string} kind @param {string} html */
     function toast(kind: LmToastType, html: string) {
@@ -913,7 +916,7 @@
             if (fld === 'cmpA' || fld === 'cmpB') render();
         });
         /* Esc closes it wherever the focus is (onEsc) */
-        f[0]._lmEsc = true;
+        (f[0] as HTMLDivElement & { _lmEsc?: boolean })._lmEsc = true;
         W.addEventListener('keydown', onEsc, true);
         shield(f[0]);
         $('body').append(f);
@@ -1020,8 +1023,8 @@
         else if (tab === 'compare') renderCompare(body);
         else renderMine(body);
     }
-    /** @param {unknown} body the window body (a jQuery element) */
-    function renderPending(body: unknown) {
+    /** @param {LmJQuery} body the window body (a jQuery element) */
+    function renderPending(body: LmJQuery) {
         var $ = jq();
         var box = $('<div class="lm-tw-urls"></div>').appendTo(body);
         $('<div></div>').text(tx('urlsTitle')).appendTo(box);
@@ -1036,8 +1039,8 @@
         btn(tx('go'), 'pv-go', null, 'lm-tw-go').appendTo(row);
         btn(tx('cancel'), 'pv-cancel').appendTo(row);
     }
-    /** @param {unknown} body the window body (a jQuery element) */
-    function renderMine(body: unknown) {
+    /** @param {LmJQuery} body the window body (a jQuery element) */
+    function renderMine(body: LmJQuery) {
         var $ = jq(), list = loadStore().themes;
         var row = $('<div class="lm-tw-row"></div>').appendTo(body);
         $('<input type="text" id="lm-tw-name" maxlength="40">').attr('placeholder', tx('namePh')).appendTo(row);
@@ -1072,8 +1075,8 @@
             }
         });
     }
-    /** @param {unknown} body the window body (a jQuery element) */
-    function renderBuiltins(body: unknown) {
+    /** @param {LmJQuery} body the window body (a jQuery element) */
+    function renderBuiltins(body: LmJQuery) {
         var $ = jq(), list = builtins(), base = captureBody();
         if (!list.length) return;
         $('<h6></h6>').text(tx('builtinTitle')).appendTo(body);
@@ -1093,8 +1096,8 @@
         });
         $('<h6></h6>').text(tx('galleryTitle')).appendTo(body);
     }
-    /** @param {unknown} body the window body (a jQuery element) */
-    function renderGallery(body: unknown) {
+    /** @param {LmJQuery} body the window body (a jQuery element) */
+    function renderGallery(body: LmJQuery) {
         var $ = jq();
         renderBuiltins(body);
         $('<div class="lm-tw-note"></div>').text(tx('galleryNote')).appendTo(body);
@@ -1162,16 +1165,16 @@
         var s = String(v);
         return s.length > 80 ? s.slice(0, 77) + '...' : s;
     }
-    /** @param {unknown} td a table cell (a jQuery element) @param {unknown} v @param {string} key */
-    function valueCell(td: unknown, v: unknown, key: string) {
+    /** @param {LmJQuery} td a table cell (a jQuery element) @param {unknown} v @param {string} key */
+    function valueCell(td: LmJQuery, v: unknown, key: string) {
         var $ = jq(), defs = schema() || {};
         if (typeof v === 'string' && typeof defs[key] === 'string' && COLOR_DEFAULT.test(defs[key] as string) && COLOR_VALUE.test(v)) {
             $('<span class="lm-tw-chip"></span>').css('background', v).appendTo(td);
         }
         $('<span></span>').text(fmt(v)).appendTo(td);
     }
-    /** @param {unknown} body the window body (a jQuery element) */
-    function renderCompare(body: unknown) {
+    /** @param {LmJQuery} body the window body (a jQuery element) */
+    function renderCompare(body: LmJQuery) {
         var $ = jq(), src = sources();
         if (!src.some(function (s) { return s.v === cmpA; })) cmpA = 'cur';
         if (!cmpB || !src.some(function (s) { return s.v === cmpB; })) cmpB = (src[1] && src[1].v) || 'cur';
