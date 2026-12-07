@@ -502,7 +502,7 @@
             this.addOptions([], "boardGroup");
             /* "Spawn special effects" is gone: its effect was taken out, and the switch only made every frame use the Canvas renderer */
             this.addOptions(["quickResp", "autoResp"], "respGroup");
-            this.addOptions(["noNames", "optimizedNames", "autoHideNames", "hideMyName", "hideTeammatesNames", "namesStroke"], "namesGroup");
+            this.addOptions(["noNames", "optimizedNames", "autoHideNames", "hideMyName", "hideTeammatesNames", "namesStroke", "fitLongNames"], "namesGroup");
             this.addOptions(["showMass", "mergeTimer", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "virMassShots", "massStroke", "potionsDrinker", "autobrewing", "hudRelativeMass"], "massGroup");
             this.addOptions(["noSkins", "customSkins", "vanillaSkins", "ownVanillaSkin", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion"], "skinsGroup");
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");

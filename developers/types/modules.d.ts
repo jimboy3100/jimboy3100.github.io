@@ -638,10 +638,21 @@ interface LmSettingsModule {
     importSwitchOff?: (slots: number[]) => void;
     importUserscripts?: (ls: Record<string, unknown>) => void;
     IMPORT_LIVE_KEYS?: Record<string, number>;          /* the keys an import leaves as they are (value 1) */
+    recordHistory?: (bag: LmSettingsHistoryBag, current: object, coalesce?: boolean) => void;
+    getHistory?: () => LmSettingsHistoryEntry[];
+    rollbackHistory?: (id: string) => boolean;
+    clearHistory?: () => void;
     /* settings/settings-ui.js (switch: the Switchery of the Legend part) */
     initUI?: () => void;
     firstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked?(): boolean } | undefined) => object | undefined;
     importSettings?: (switcheryLegendSwitch2: { isChecked?(): boolean } | undefined) => void;
+}
+type LmSettingsHistoryBag = 'ogarioSettings' | 'ogarioThemeSettings' | 'ogarioHotkeys';
+interface LmSettingsHistoryEntry {
+    id: string;
+    t: number;
+    bag: LmSettingsHistoryBag;
+    diff: Record<string, [unknown, unknown]>;
 }
 /* modules/ui/effects.js preventcanvasimagecrash(): the original drawImage, kept on the prototype
  * before the zero-size guard replaces it (absent until the guard is installed) */

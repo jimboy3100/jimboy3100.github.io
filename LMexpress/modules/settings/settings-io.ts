@@ -372,6 +372,258 @@
         importUserscripts(ls);
     }
 
+    /* ---- settings history journal & rollback ---------------------------- */
+
+    var HISTORY_KEY = 'lmSettingsHistory';
+    var HISTORY_MAX = 60;
+    var HISTORY_BURST_MS = 1000;
+    var HISTORY_BAGS: LmSettingsHistoryBag[] = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys'];
+    var _histPaused = false;
+    var _histSeq = 0;
+    /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>>} */
+    var _histBaseline: Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>> = {};
+
+    /** @param {unknown} v */
+    function isPlainRecord(v: unknown): v is Record<string, unknown> {
+        return !!v && typeof v === 'object' && !Array.isArray(v);
+    }
+
+    /** @param {string} k */
+    function isSafeHistKey(k: string): boolean {
+        return !!k && k.charAt(0) !== '_' && !Object.prototype.hasOwnProperty.call(Object.prototype, k) && k !== 'prototype';
+    }
+
+    /** @param {unknown} v */
+    function cloneHistVal(v: unknown): unknown {
+        if (v === null || v === undefined || typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') return v;
+        try { return JSON.parse(JSON.stringify(v)); } catch (e) { return String(v); }
+    }
+
+    /** @param {unknown} a @param {unknown} b */
+    function sameHistVal(a: unknown, b: unknown): boolean {
+        if (a === b) return true;
+        if (typeof a !== typeof b) return false;
+        try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; }
+    }
+
+    /** @param {object} src */
+    function snapshotHistBag(src: object): Record<string, unknown> {
+        /** @type {Record<string, unknown>} */
+        var out: Record<string, unknown> = Object.create(null);
+        var keys = Object.keys(src);
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i];
+            if (!isSafeHistKey(k)) continue;
+            out[k] = cloneHistVal((src as Record<string, unknown>)[k]);
+        }
+        return out;
+    }
+
+    /** @param {LmSettingsHistoryBag} bag */
+    function readStoredBag(bag: LmSettingsHistoryBag): Record<string, unknown> {
+        try {
+            var raw = localStorage.getItem(bag);
+            if (!raw) return Object.create(null);
+            var parsed: unknown = JSON.parse(raw);
+            return isPlainRecord(parsed) ? snapshotHistBag(parsed) : Object.create(null);
+        } catch (e) {
+            return Object.create(null);
+        }
+    }
+
+    // Seed baselines from what localStorage holds at load before live edits run.
+    (function initHistoryBaselines() {
+        for (var i = 0; i < HISTORY_BAGS.length; i++) {
+            var bag = HISTORY_BAGS[i];
+            try {
+                if (localStorage.getItem(bag) !== null) _histBaseline[bag] = readStoredBag(bag);
+            } catch (e) { }
+        }
+    })();
+
+    /** @returns {LmSettingsHistoryEntry[]} */
+    function readHistory(): LmSettingsHistoryEntry[] {
+        try {
+            var raw = localStorage.getItem(HISTORY_KEY);
+            if (!raw) return [];
+            var parsed: unknown = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            /** @type {LmSettingsHistoryEntry[]} */
+            var out: LmSettingsHistoryEntry[] = [];
+            for (var i = 0; i < parsed.length && out.length < HISTORY_MAX; i++) {
+                var item: unknown = parsed[i];
+                if (!isPlainRecord(item)) continue;
+                var bag = item.bag;
+                if (bag !== 'ogarioSettings' && bag !== 'ogarioThemeSettings' && bag !== 'ogarioHotkeys') continue;
+                if (typeof item.id !== 'string' || typeof item.t !== 'number' || !Number.isFinite(item.t) || !isPlainRecord(item.diff)) continue;
+                out.push({ id: item.id, t: item.t, bag: bag, diff: item.diff as Record<string, [unknown, unknown]> });
+            }
+            return out;
+        } catch (e) {
+            return [];
+        }
+    }
+
+    /** @param {LmSettingsHistoryEntry[]} list */
+    function writeHistory(list: LmSettingsHistoryEntry[]) {
+        var copy = list.slice(0, HISTORY_MAX);
+        while (copy.length >= 0) {
+            try {
+                if (copy.length) localStorage.setItem(HISTORY_KEY, JSON.stringify(copy));
+                else localStorage.removeItem(HISTORY_KEY);
+                return;
+            } catch (e) {
+                if (!copy.length) return;
+                copy.pop();
+            }
+        }
+    }
+
+    /** @param {LmSettingsHistoryBag} bag @param {object} current @param {boolean} [coalesce] */
+    function recordHistory(bag: LmSettingsHistoryBag, current: object, coalesce?: boolean) {
+        if (_histPaused || !current || typeof current !== 'object') return;
+        var nextSnap = snapshotHistBag(current);
+        var prevSnap = _histBaseline[bag];
+        if (!prevSnap) {
+            _histBaseline[bag] = nextSnap;
+            return;
+        }
+        /** @type {Record<string, [unknown, unknown]>} */
+        var diff: Record<string, [unknown, unknown]> = Object.create(null);
+        var hasDiff = false;
+        var nextKeys = Object.keys(nextSnap);
+        for (var i = 0; i < nextKeys.length; i++) {
+            var k = nextKeys[i];
+            var had = Object.prototype.hasOwnProperty.call(prevSnap, k);
+            var oldV = had ? prevSnap[k] : undefined;
+            var newV = nextSnap[k];
+            if (!had || !sameHistVal(oldV, newV)) {
+                diff[k] = [oldV === undefined ? null : oldV, newV];
+                hasDiff = true;
+            }
+        }
+        var prevKeys = Object.keys(prevSnap);
+        for (var j = 0; j < prevKeys.length; j++) {
+            var pk = prevKeys[j];
+            if (!Object.prototype.hasOwnProperty.call(nextSnap, pk)) {
+                diff[pk] = [prevSnap[pk], null];
+                hasDiff = true;
+            }
+        }
+        _histBaseline[bag] = nextSnap;
+        if (!hasDiff) return;
+        var now = Date.now();
+        var list = readHistory();
+        if (coalesce !== false && list.length > 0 && list[0].bag === bag && now - list[0].t >= 0 && now - list[0].t <= HISTORY_BURST_MS) {
+            var head = list[0];
+            var dKeys = Object.keys(diff);
+            for (var m = 0; m < dKeys.length; m++) {
+                var dk = dKeys[m];
+                if (Object.prototype.hasOwnProperty.call(head.diff, dk)) {
+                    var origBefore = head.diff[dk][0];
+                    if (sameHistVal(origBefore, diff[dk][1])) delete head.diff[dk];
+                    else head.diff[dk][1] = diff[dk][1];
+                } else {
+                    head.diff[dk] = diff[dk];
+                }
+            }
+            head.t = now;
+            if (!Object.keys(head.diff).length) list.shift();
+        } else {
+            list.unshift({ id: String(now) + '-' + (++_histSeq), t: now, bag: bag, diff: diff });
+            if (list.length > HISTORY_MAX) list.length = HISTORY_MAX;
+        }
+        writeHistory(list);
+    }
+
+    /** @param {string} id @returns {boolean} */
+    function rollbackHistory(id: string): boolean {
+        var list = readHistory();
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === id) { idx = i; break; }
+        }
+        if (idx < 0) return false;
+        /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>>} */
+        var targets: Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>> = Object.create(null);
+        for (var r = 0; r <= idx; r++) {
+            var entry = list[r];
+            var bag = entry.bag;
+            var cur = targets[bag] || (targets[bag] = readStoredBag(bag));
+            var dKeys = Object.keys(entry.diff);
+            for (var j = 0; j < dKeys.length; j++) {
+                var dk = dKeys[j];
+                if (!isSafeHistKey(dk)) continue;
+                var beforeVal = entry.diff[dk][0];
+                if (beforeVal === null || beforeVal === undefined) delete cur[dk];
+                else cur[dk] = cloneHistVal(beforeVal);
+            }
+        }
+        _histPaused = true;
+        try {
+            var app = window.application;
+            if (targets.ogarioSettings) {
+                var gs = targets.ogarioSettings;
+                localStorage.setItem('ogarioSettings', JSON.stringify(gs));
+                var liveG = window.defaultmapsettings as LmSettingsByName | undefined;
+                if (liveG) {
+                    var gKeys = Object.keys(gs);
+                    for (var gi = 0; gi < gKeys.length; gi++) {
+                        var gk = gKeys[gi];
+                        if (Object.prototype.hasOwnProperty.call(liveG, gk)) {
+                            if (app && typeof app.setSettings === 'function') app.setSettings(gk, gs[gk]);
+                            else liveG[gk] = gs[gk];
+                        }
+                    }
+                    if (app && typeof app.saveSettings === 'function') app.saveSettings(window.defaultmapsettings, 'ogarioSettings');
+                }
+                _histBaseline.ogarioSettings = readStoredBag('ogarioSettings');
+            }
+            if (targets.ogarioThemeSettings) {
+                var ts = targets.ogarioThemeSettings;
+                localStorage.setItem('ogarioThemeSettings', JSON.stringify(ts));
+                var liveT = window.defaultSettings as Record<string, unknown> | undefined;
+                if (liveT) {
+                    var tKeys = Object.keys(ts);
+                    for (var ti = 0; ti < tKeys.length; ti++) {
+                        var tk = tKeys[ti];
+                        if (Object.prototype.hasOwnProperty.call(liveT, tk)) liveT[tk] = ts[tk];
+                    }
+                    var st = window.Settings;
+                    if (st) {
+                        if (typeof st.setTheme === 'function') st.setTheme();
+                        if (typeof st.setThemeMenu === 'function') st.setThemeMenu();
+                    }
+                }
+                _histBaseline.ogarioThemeSettings = readStoredBag('ogarioThemeSettings');
+            }
+            if (targets.ogarioHotkeys) {
+                var hk = targets.ogarioHotkeys;
+                localStorage.setItem('ogarioHotkeys', JSON.stringify(hk));
+                var liveHk = window.hotkeys as Record<string, unknown> | undefined;
+                if (liveHk) {
+                    var curHkKeys = Object.keys(liveHk);
+                    for (var hi = 0; hi < curHkKeys.length; hi++) delete liveHk[curHkKeys[hi]];
+                    var nextHkKeys = Object.keys(hk);
+                    for (var hj = 0; hj < nextHkKeys.length; hj++) liveHk[nextHkKeys[hj]] = hk[nextHkKeys[hj]];
+                }
+                var hs = window.hotkeysSetup;
+                if (hs && typeof hs.setHotkeysMenu === 'function') hs.setHotkeysMenu();
+                _histBaseline.ogarioHotkeys = readStoredBag('ogarioHotkeys');
+            }
+            writeHistory(list.slice(idx + 1));
+            return true;
+        } catch (e) {
+            return false;
+        } finally {
+            _histPaused = false;
+        }
+    }
+
+    function clearHistory() {
+        try { localStorage.removeItem(HISTORY_KEY); } catch (e) { }
+    }
+
     /* ---- namespace registration ---------------------------------------- */
 
     LM.settings.KEYS              = { SIMPLE_KEYS: SIMPLE_KEYS, MAPPED_KEYS: MAPPED_KEYS, SLOT_TYPES: SLOT_TYPES, SLOT_SUFFIXES: SLOT_SUFFIXES };
@@ -384,6 +636,10 @@
     LM.settings.importSwitchOff   = importSwitchOff;
     LM.settings.importUserscripts = importUserscripts;
     LM.settings.IMPORT_LIVE_KEYS  = IMPORT_LIVE_KEYS;
+    LM.settings.recordHistory     = recordHistory;
+    LM.settings.getHistory        = readHistory;
+    LM.settings.rollbackHistory   = rollbackHistory;
+    LM.settings.clearHistory      = clearHistory;
 
     /* ---- backward-compat window globals -------------------------------- */
 

@@ -104,6 +104,7 @@ interface LmSettingsValues {
     massFormat: number; /* owner mass, range [1,3,1] */
     virusesRange: boolean; /* owner helpers */
     namesStroke: boolean; /* owner names */
+    fitLongNames: boolean; /* owner names */
     massStroke: boolean; /* owner mass */
     bubbleCursorTracker: boolean; /* owner helpers */
     bubbleInd: boolean; /* owner helpers */

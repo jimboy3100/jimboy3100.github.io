@@ -241,6 +241,9 @@
                     window.localStorage.setItem(keys[i], values[i]);
                     written.push(i);
                 }
+                if (written.length && window.LM && window.LM.settings && typeof window.LM.settings.recordHistory === 'function') {
+                    window.LM.settings.recordHistory('ogarioHotkeys', hotkeys, true);
+                }
                 return true;
             } catch (e) {
                 if (before.length !== keys.length) this._lmHotkeysReadBlocked = true;

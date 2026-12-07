@@ -1395,6 +1395,7 @@
             var nickWorldH = 0;
             /* the nick font of the Canvas2D label in CSS pixels (Cell.setFontSize) */
             var nickPx = Math.max(6, Math.round(nickWorldFontSize * viewScale));
+            var nickPxFit = nickPx;
             if (showNick) {
                 /* the nick raster font is made only for a nick that is drawn (#74 PX-TEXT-EXACT-WORK A).
                  * Raster size in ~12.5% steps (power-of-1.125 buckets): the on-screen size comes from
@@ -1410,8 +1411,17 @@
                     cell._lmNickKey || (cell._lmNickKey = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '' }));
                 if (nickEntry) {
                     nickWorldH = nickWorldFontSize * 1.4;
+                    if (defaultmapsettings.fitLongNames && cellSize > 0 && nickEntry.w > 0 && nickEntry.h > 0) {
+                        var nickWorldW = nickWorldH * (nickEntry.w / nickEntry.h);
+                        var maxNickWorldW = cellSize * 2 * 1.5;
+                        if (nickWorldW > maxNickWorldW) {
+                            var nickFit = maxNickWorldW / nickWorldW;
+                            nickWorldH *= nickFit;
+                            nickPxFit = Math.max(1, Math.round(nickPx * nickFit));
+                        }
+                    }
                     /* the Canvas2D baseline less the texture's (_lmRasterText) */
-                    var nickDy = this._lmLabelBase(nickPx) / viewScale - this._lmLabelBase(nickFontSize) * nickWorldH / Math.ceil(nickFontSize * 1.4);
+                    var nickDy = this._lmLabelBase(nickPxFit) / viewScale - this._lmLabelBase(nickFontSize) * nickWorldH / Math.ceil(nickFontSize * 1.4);
                     this.drawPixiTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);
                 } else if (this._lmPixi) {
                     /* showNick already passed visibility rules: a missing required
@@ -1617,7 +1627,7 @@
                         : Math.max(1, Math.round(nickPx * 0.85 * normalizedMassScale));
                     var massOffsetY =
                         (nickWorldH > 0
-                            ? (nickPx + 2 * ~~(nickPx * 0.2) + massPx + 2 * ~~(massPx * 0.2)) * 0.5 / viewScale
+                            ? (nickPxFit + 2 * ~~(nickPxFit * 0.2) + massPx + 2 * ~~(massPx * 0.2)) * 0.5 / viewScale
                             : 0) +
                         this._lmLabelBase(massPx) / viewScale -
                         this._lmLabelBase(massFontSize) * massWorldH / Math.ceil(massFontSize * 1.4);

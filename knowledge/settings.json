@@ -856,6 +856,11 @@
       "owner": "names",
       "default": true
     },
+    "fitLongNames": {
+      "label": "Fit long names",
+      "owner": "names",
+      "default": false
+    },
     "massStroke": {
       "label": "Mass stroke",
       "owner": "mass",
