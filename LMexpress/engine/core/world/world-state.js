@@ -543,7 +543,7 @@
          * over 100 ms is dropped; the contour is interpolated between two steps). Its
          * inputs are only what the client observed: the packet velocity (lmObsVelocity:
          * _lmVX, _lmVY, _lmVelocityAt), the eats of the main connection (liquidEat), a
-         * virus' growth and the overlap of two drawn cells of one source. The other cells
+         * virus' accepted growth (targetSize) and the overlap of two drawn cells of one source. The other cells
          * get a round contour. A source, socket generation or display transform change
          * settles the slot; a gap over 0.35 s or a speed beyond the clamp restarts only
          * the motion history; a replay runs on the recording's clock (lmReplayClockMs, neutral
@@ -681,7 +681,7 @@
             s.seen = rt.frame;
             this.liquidKeys(s, cell);
             s.velAt = 0;
-            s.size = cell.size;
+            s.size = cell.targetSize;
             /* a fixed start phase per slot life (golden angle): no random numbers */
             s.phase = (s.stamp * 2.399963229728653) % (2 * Math.PI);
             s.oldPhase = s.phase;
@@ -1426,15 +1426,16 @@
                         this.liquidTrack(s, cell, now);
                     else
                         this.liquidObserve(s, cell);
-                    /* a virus that grew (fed) since the frame before: pressure from inside. Not
-                     * across a gap or a new source / transform (a seek, a hand-over), whose size
-                     * change is no feeding */
-                    if (cont && !rekey && cell.isVirus && s.size > 0 && cell.size > s.size) {
-                        s.pressure = Math.min(K.maxPressure, s.pressure + 6 * (cell.size - s.size) / cell.size);
+                    /* a virus that grew (fed): pressure from inside, once per accepted radius change
+                     * (targetSize: the radius of the world update handled; #126 A24/A25), never from
+                     * the drawn size easing toward it frame by frame. Not across a gap or a new
+                     * source / transform (a seek, a hand-over), whose size change is no feeding */
+                    if (cont && !rekey && cell.isVirus && s.size > 0 && cell.targetSize > s.size) {
+                        s.pressure = Math.min(K.maxPressure, s.pressure + 6 * (cell.targetSize - s.size) / cell.targetSize);
                         s.awake = true;
                     }
                 }
-                s.size = cell.size;
+                s.size = cell.targetSize;
             }
             if (steps > 0) {
                 this.liquidContacts(rt);

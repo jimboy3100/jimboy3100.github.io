@@ -410,7 +410,7 @@ interface LmLiquidImpulse { x: number; y: number; strength: number; age: number;
 /* One Liquid slot: the cell it details this frame (null: free), its lifetime token (stamp), the
  * frame it was last seen, the continuity keys (source, socket generation, transform epochs), the
  * last accepted velocity sample time (in a replay the recording's time of the accepted target
- * position px, py), the kernel state (old*: the previous step, for the
+ * position px, py), the last accepted radius (size: targetSize), the kernel state (old*: the previous step, for the
  * interpolation), the contact sweep row (x .. co) and the fill's material values (mx, my, mp). */
 interface LmLiquidSlot {
     cell: LmCell | null; stamp: number; seen: number;

@@ -588,18 +588,25 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         return pts.every((p) => p.rl === pts[0].rl);
     });
     check('liquid: resting bodies sleep and draw round', asleep.length > live.length / 2 && round);
-    /* a virus that grew feeds pressure only from the frame before: not across a gap (a seek) */
+    /* a virus that grew feeds pressure once per accepted (server) radius change (targetSize), from
+     * the frame before only: not across a gap (a seek), never from the drawn size easing toward it */
     const vs = asleep.find((x) => !!x.cell && x.cell.isVirus);
-    let gapP = -1, contP = -1;
+    let gapP = -1, drawnP = -1, contP = -1, onceP = -1;
     if (vs && vs.cell) {
-        const vc = vs.cell;
-        vc.size += 8; t += 1000; frame();
+        const vc = vs.cell, size0 = vc.size;
+        vc.targetSize = size0; frame();
+        vc.targetSize += 8; t += 1000; frame();
         gapP = vs.pressure;
-        vc.size += 8; frame();
+        vc.size += 8; frame(); vc.size += 4; frame();
+        drawnP = vs.pressure;
+        vc.targetSize += 8; frame();
         contP = vs.pressure;
-        vc.size -= 16;
+        frame(); frame();
+        onceP = vs.pressure;
+        vc.size = vc.targetSize = size0;
     }
-    check('liquid: a virus growing over a gap gets no pressure, growing frame to frame does', !!vs && gapP === 0 && contP > 0);
+    check('liquid: a virus gets pressure once per accepted radius growth: none over a gap or from its drawn size, then it only decays',
+        !!vs && gapP === 0 && drawnP === 0 && contP > 0 && onceP < contP);
     for (let f = 0; f < 300; f++) frame();
     const s = asleep.find((x) => !!x.cell && !x.cell.isVirus);
     const food = J.LM.cells.find((c) => c.isFood);
