@@ -3,8 +3,9 @@
  * (LMexpress/engine/core/settings/theme-presets.js). Do not edit: run node developers/tools/gen-settings-types.js. */
 interface LmSettingsValues {
     webgl2Acceleration: boolean; /* owner graphics, alias renderBackend */
-    jellyPhisycs: boolean; /* owner graphics */
+    jellyPhisycs: boolean; /* owner graphics, alias cellPhysicsMode */
     menuSounds: boolean; /* owner sounds */
+    cellPhysicsMode: 'classic' | 'jelly' | 'liquid'; /* owner graphics */
     virusSound: boolean; /* owner sounds */
     onlineStatus: boolean; /* owner helpers */
     potionsDrinker: boolean; /* owner mass */

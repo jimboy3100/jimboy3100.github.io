@@ -375,6 +375,11 @@
     }
   ],
   "schemaFacts": {
+    "menuSounds": {
+      "label": "Menu sounds",
+      "owner": "sounds",
+      "default": false
+    },
     "cellPhysicsMode": {
       "label": "Cell physics",
       "owner": "graphics",
@@ -384,11 +389,6 @@
         "jelly",
         "liquid"
       ]
-    },
-    "menuSounds": {
-      "label": "Menu sounds",
-      "owner": "sounds",
-      "default": false
     },
     "virusSound": {
       "label": "Virus sound (a virus is shot, you pop or eat one)",

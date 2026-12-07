@@ -441,6 +441,35 @@
                 start +
                     n +
                     1;
+            /* Liquid physics (#126): the interior lags behind the membrane (the centre vertex,
+             * and with it the skin's centre, moved by 0.4 of the slot's displacement: at most
+             * 0.024 of the skin across), the rim is up to 5 % lighter where the material gathers
+             * and the centre up to 6 % with the pressure. Only a cell holding a Liquid slot
+             * (world-state.js liquidContour: mx, my, mp); never a virus or ejected mass, and a
+             * video skin (skinAlpha -2) keeps its mapping (no centre offset). */
+            var lq = cell._lmLq;
+            if (lq && lq.cell === cell && !cell.isVirus && !cell.isEjected && (lq.mx !== 0 || lq.my !== 0 || lq.mp !== 0)) {
+                var lqR = cell.size > 1 ? cell.size : 1;
+                var lqK = 0.05 / (0.12 * lqR);
+                o = start * stride;
+                if (skinAlpha !== -2) {
+                    d[o] += lq.mx * lqR * 0.4;
+                    d[o + 1] += lq.my * lqR * 0.4;
+                }
+                var lqC = 1 + 0.06 * (lq.mp < 1 ? lq.mp : 1);
+                d[o + 4] = Math.min(1, r * lqC);
+                d[o + 5] = Math.min(1, g * lqC);
+                d[o + 6] = Math.min(1, b * lqC);
+                for (i = 0; i < n; i++) {
+                    o += stride;
+                    var lqF = 1 + lqK * ((points[i * 3] - cx) * lq.mx + (points[i * 3 + 1] - cy) * lq.my);
+                    if (lqF < 0.95)
+                        lqF = 0.95;
+                    d[o + 4] = Math.min(1, r * lqF);
+                    d[o + 5] = Math.min(1, g * lqF);
+                    d[o + 6] = Math.min(1, b * lqF);
+                }
+            }
             return start;
         },
         /*

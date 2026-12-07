@@ -186,6 +186,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
      * Jelly (cell-jelly.js) and the point grid's slot (wasm_quadtree.js): */
     this._jellyFrameId = this._jellyFrameId;
     this._lmJellyTouching = this._lmJellyTouching;
+    this._lmLq = this._lmLq;
     this._lmJellyQtBuild = this._lmJellyQtBuild;
     this._lmJellyQtOrd = this._lmJellyQtOrd;
     /* the PixiJS packers' colour caches, index and depth (render-pixi-cell-pack.js) */
@@ -344,6 +345,8 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
             this._lmJa = this.points;
             this.maxPointRad = 0;
             this._lmJellyCX = this._lmJellyCY = NaN;
+            /* a recycled object is another cell: its Liquid slot is released on the next frame */
+            this._lmLq = null;
             this._lmJellyHeld = false;
             this._lmJellyFrom = null;
             /* a reused object starts outside every indexed list */

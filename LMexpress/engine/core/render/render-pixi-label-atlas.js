@@ -1234,7 +1234,7 @@
                         y *= this._lmEatPulseK(cell, Date.now());
                 }
                 if (which === 0) {
-                    if (deform && !ms.jellyPhisycs) {
+                    if (deform && !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid')) {
                         /* drawn with the moved cell centre, as cell.draw */
                         c.dx = 0;
                         c.dy = 0;
@@ -1264,7 +1264,7 @@
                 cell.setDrawingScale();
                 if (defaultSettings.textAlpha != 1)
                     c.globalAlpha *= defaultSettings.textAlpha;
-                if (deform && !ms.jellyPhisycs) {
+                if (deform && !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid')) {
                     /* drawn with the moved cell centre there (it is rounded to whole units) */
                     c.dx = 0;
                     c.dy = 0;
@@ -1323,7 +1323,7 @@
                     return;
                 if (defaultSettings.textAlpha != 1)
                     c.globalAlpha *= defaultSettings.textAlpha;
-                if (deform && !ms.jellyPhisycs) {
+                if (deform && !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid')) {
                     /* drawn with the moved cell centre there */
                     c.dx = 0;
                     c.dy = 0;

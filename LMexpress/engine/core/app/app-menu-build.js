@@ -349,7 +349,7 @@
                     /* tip: what it changes and what it leaves (not a privacy guarantee: nothing drawn
                      * in the game is hidden) */
                     streamer: { key: 'lmPresetStreamer', en: 'Streamer', tip: 'pkg.pt.streamerTip', set: { hidecountry: true, showChat: false, showChatImages: false, showChatVideos: false, showDevConsole: false, streamMode: true, hideSkinUrl: true }, lbl: { streamMode: 'pkg.pt.streamMode', hideSkinUrl: 'pkg.pt.hideSkinUrl' } },
-                    reducedMotion: { key: 'lmPresetReducedMotion', en: 'Reduced motion', set: { reducedMotion: true, jellyPhisycs: false, suckAnimation: false, animatedRainbowColor: false, rainbowMapBorders: false, tweenMaxEffect: false } },
+                    reducedMotion: { key: 'lmPresetReducedMotion', en: 'Reduced motion', set: { reducedMotion: true, cellPhysicsMode: 'classic', suckAnimation: false, animatedRainbowColor: false, rainbowMapBorders: false, tweenMaxEffect: false } },
                     cleanHud: { key: 'lmPresetCleanHud', en: 'Clean HUD', set: { showTop5: false, showTargeting: false, showTime: false, showLbData: false, top5skins: false, showStatsN16: false, showStatsWorldSize: false, showStatsDecayInfo: false, showStatsServerHz: false, showMiniMapGuides: false, showExtraMiniMapGuides: false } },
                     ffa: { key: 'pkg.pt.presetFfa', en: 'FFA', set: { oppColors: true, oppRings: true, splitRange: true, virusesRange: true, virMassShots: true, showMass: true, mergeRings: true, showTop5: false, showTargeting: false } },
                     teams: { key: 'pkg.pt.presetTeams', en: 'Teams', set: { showTop5: true, teammatesInd: true, showTargeting: true, showMiniMap: true, showMiniMapGhostCells: true, hideTeammatesNames: false, oneColoredTeammates: false, showChat: true } },
@@ -425,8 +425,11 @@
                     var keys = Object.keys(p.set).filter(function (k) { return defaultmapsettings.hasOwnProperty(k); });
                     var lines = keys.map(function (k) {
                         var v = p.set[k];
-                        /* a choice (a dropdown): the text of its option, not the stored value */
-                        var vOpt = typeof v === 'string' && document.getElementById(k) ? $('#' + k + ' option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === v; }).first().text() : '';
+                        /* a choice (a dropdown or a radio row): the text of its option, not the stored value */
+                        var vEl = typeof v === 'string' ? document.getElementById(k) : null;
+                        var vOpt = !vEl ? '' : typeof vEl.getAttribute === 'function' && vEl.getAttribute('role') === 'radiogroup'
+                            ? $(vEl).find('input[type=radio]').filter(/** @this {HTMLInputElement} */ function () { return this.value === v; }).first().closest('label').text()
+                            : $('#' + k + ' option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === v; }).first().text();
                         return '- ' + String(textLanguage[k] || (p.lbl && p.lbl[k] && _lmTx(p.lbl[k], '')) || k).replace(/<[^>]*>/g, '').trim() + ': ' + (v === true ? lmT('modules.discovery.on') : v === false ? lmT('modules.discovery.off') : vOpt || v);
                     });
                     var tip = p.tip ? _lmTx(p.tip, '') : '';
@@ -470,7 +473,8 @@
                         var pMore = false;
                         Object.keys(pBefore).forEach(function (k) {
                             var now = /** @type {LmSettingsByName} */ (defaultmapsettings)[k];
-                            if (snap.hasOwnProperty(k) || now === pBefore[k] || JSON.stringify(now) === JSON.stringify(pBefore[k]))
+                            /* jellyPhisycs: the copy of the cell physics choice, which Undo puts back itself */
+                            if (k === 'jellyPhisycs' || snap.hasOwnProperty(k) || now === pBefore[k] || JSON.stringify(now) === JSON.stringify(pBefore[k]))
                                 return;
                             snap[k] = pBefore[k];
                             pMore = true;
@@ -564,8 +568,10 @@
             /* Settings menu layout: one place per option. Ids and stored keys did not change when
              * options moved (reducedMotion to Expanding Land, the gameplay
              * sounds to Sounds, merge options to Merging, click spectate and the stream overlay to
-             * Spectating, jelly physics and the eat animation from Skins to Animation). */
-            this.addOptions(["highDPI", "glAntialias", "jellyPhisycs", "suckAnimation"], "animationGroup");
+             * Spectating, jelly physics and the eat animation from Skins to Animation). The cell physics
+             * is one choice of three radios (#126; it was the Jelly physics switch). */
+            this.addOptions(["highDPI", "glAntialias", "suckAnimation"], "animationGroup");
+            this.addChoiceBox(".animationGroup", "cellPhysicsMode", "settings.cellPhysicsMode", [['classic', 'settings.cellPhysicsClassic'], ['jelly', 'settings.jellyPhisycs'], ['liquid', 'settings.cellPhysicsLiquid']], true);
             lmRenderBackendMenu(this); /* the Renderer select (render-backend-pref.js) */
             this.addOptions(["autoZoom", "centerWeightCamera"], "zoomGroup");
             this.addOptions([], "boardGroup");
