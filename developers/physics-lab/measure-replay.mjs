@@ -115,7 +115,6 @@ export function decodePacket(packet, readers) {
         if (!Number.isInteger(offset)||offset<7||offset+10>v.byteLength||seen.has(r.id)) throw Error('invalid or duplicate cell record');
         seen.add(r.id);
         const size=v.getUint16(offset+8,true);
-        if (!size) throw Error('zero cell radius');
         cells.push({id:r.id,x:v.getInt32(offset,true),y:v.getInt32(offset+4,true),
             r:size,kind:(r.flags&1)?'virus':(r.flags&32)?'ejected':(r.ext&1)?'food':'cell'});
     },AGAR_LAYOUT);
@@ -205,7 +204,7 @@ export function analyzeReplay(packets,readers,clock,{emit=()=>{},inputs=[]}={}) 
         for(const id of p.removed){if(owned.has(id))ownInteraction=true;owned.delete(id);visible.delete(id);}
         stats.eats+=p.eats.length;stats.removed+=p.removed.length;
         if(visible.size>MAX_CELLS){invalidate(i,'world-state cap');continue;}
-        const ownObserved=p.cells.filter(c=>owned.has(c.id)&&c.kind==='cell');
+        const ownObserved=p.cells.filter(c=>owned.has(c.id)&&c.kind==='cell'&&c.r>0);
         if(ownershipCertain&&owned.size!==prevOwnCount){
             stats.ownershipChanges++;
             if(prevOwnCount>0&&owned.size>prevOwnCount)stats.ownIncreases++;

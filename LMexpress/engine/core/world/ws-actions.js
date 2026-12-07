@@ -31,16 +31,27 @@
             /* The client key steps once per message that went out (as the server's does): only
              * after sendBuffer took it (lmSendCipherSequence, runtime-globals.js). */
             var _lmPhysicsTrace = window.LMPhysicsCapture;
-            if (!_lmPhysicsTrace) return lmSendCipherSequence(this, message, !!(this.connectionOpened && this.connectionIntegrity), true);
+            if (!_lmPhysicsTrace)
+                return lmSendCipherSequence(this, message, !!(this.connectionOpened && this.connectionIntegrity), true);
             /* Only the trace decodes whitelisted movement/split/eject inputs before ciphering.
              * The ordinary sender is called once; failed sends never become recorded inputs. */
             var _lmPhysicsInput = null;
-            try { _lmPhysicsInput = _lmPhysicsTrace.beforeSend(this, message); }
-            catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
+            try {
+                _lmPhysicsInput = _lmPhysicsTrace.beforeSend(this, message);
+            }
+            catch (e) {
+                if (window.LMPhysicsCapture === _lmPhysicsTrace)
+                    window.LMPhysicsCapture = undefined;
+            }
             var _lmPhysicsSent = lmSendCipherSequence(this, message, !!(this.connectionOpened && this.connectionIntegrity), true);
             if (_lmPhysicsSent && _lmPhysicsInput && window.LMPhysicsCapture === _lmPhysicsTrace) {
-                try { _lmPhysicsTrace.afterSend(this, _lmPhysicsInput); }
-                catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
+                try {
+                    _lmPhysicsTrace.afterSend(this, _lmPhysicsInput);
+                }
+                catch (e) {
+                    if (window.LMPhysicsCapture === _lmPhysicsTrace)
+                        window.LMPhysicsCapture = undefined;
+                }
             }
             return _lmPhysicsSent;
         },

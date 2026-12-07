@@ -15,8 +15,13 @@
             /* Opt-in developer research: record the callback time before decoding. */
             var _lmPhysicsTrace = window.LMPhysicsCapture;
             if (_lmPhysicsTrace) {
-                try { _lmPhysicsTrace.onReceive(this); }
-                catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
+                try {
+                    _lmPhysicsTrace.onReceive(this);
+                }
+                catch (e) {
+                    if (window.LMPhysicsCapture === _lmPhysicsTrace)
+                        window.LMPhysicsCapture = undefined;
+                }
             }
             var _lmNp = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmRxT = _lmNp ? _lmNp.receive(this) : -1;
             try {
@@ -38,8 +43,13 @@
             }
             finally {
                 if (_lmPhysicsTrace) {
-                    try { _lmPhysicsTrace.afterReceive(this); }
-                    catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
+                    try {
+                        _lmPhysicsTrace.afterReceive(this);
+                    }
+                    catch (e) {
+                        if (window.LMPhysicsCapture === _lmPhysicsTrace)
+                            window.LMPhysicsCapture = undefined;
+                    }
                 }
                 if (_lmNp)
                     _lmNp.packet(this, _lmRxT, message instanceof DataView ? message : message && message.data);
