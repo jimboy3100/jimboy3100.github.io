@@ -739,6 +739,25 @@
             }
             if (targets.ogarioThemeSettings) {
                 var ts = targets.ogarioThemeSettings;
+                var defT = typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS : null;
+                /* a value of an older entry (or of the stored theme the first entry was compared with)
+                 * that the theme no longer takes, e.g. a border glow above its range: fitted, or the
+                 * default, as the load does (lmThemeValue); never put into the game as it was */
+                if (defT && typeof lmThemeValue === 'function') {
+                    var tDelBag = deletedByBag.ogarioThemeSettings || (deletedByBag.ogarioThemeSettings = Object.create(null));
+                    var tCheck = Object.keys(ts);
+                    for (var tc = 0; tc < tCheck.length; tc++) {
+                        if (!Object.prototype.hasOwnProperty.call(defT, tCheck[tc]))
+                            continue;
+                        var tFit = lmThemeValue(tCheck[tc], ts[tCheck[tc]]);
+                        if (tFit === undefined) {
+                            delete ts[tCheck[tc]];
+                            tDelBag[tCheck[tc]] = true;
+                        }
+                        else
+                            ts[tCheck[tc]] = tFit;
+                    }
+                }
                 localStorage.setItem('ogarioThemeSettings', JSON.stringify(ts));
                 var liveT = window.defaultSettings;
                 if (liveT) {
@@ -752,7 +771,6 @@
                         }
                     }
                     var tDelKeys = deletedByBag.ogarioThemeSettings ? Object.keys(deletedByBag.ogarioThemeSettings) : [];
-                    var defT = typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS : null;
                     for (var td = 0; td < tDelKeys.length; td++) {
                         var tdk = tDelKeys[td];
                         if (defT && Object.prototype.hasOwnProperty.call(liveT, tdk) && Object.prototype.hasOwnProperty.call(defT, tdk)) {
@@ -766,6 +784,10 @@
             }
             if (targets.ogarioHotkeys) {
                 var hk = targets.ogarioHotkeys;
+                /* a binding is a command name: anything else of a damaged entry is left out (as the
+                 * load and the sync pull do) */
+                Object.keys(hk).forEach(function (k) { if (typeof hk[k] !== 'string')
+                    delete hk[k]; });
                 localStorage.setItem('ogarioHotkeys', JSON.stringify(hk));
                 var liveHk = window.hotkeys;
                 if (liveHk) {
@@ -891,6 +913,8 @@
         try {
             var liveG = window.defaultmapsettings;
             var prevG = liveG ? snapshotHistBag(liveG) : null;
+            /* the player's values before the pull, as the save compares them (lmSettingsCommit) */
+            var prevView = liveG && typeof lmSettingsUserView === 'function' ? Object.assign({}, lmSettingsUserView()) : null;
             var liveT = window.defaultSettings;
             var prevT = liveT ? snapshotHistBag(liveT) : null;
             for (var i = 0; i < keys.length; i++) {
@@ -934,6 +958,18 @@
                         finally {
                             app._lmBatchSave = wasB;
                         }
+                    }
+                    /* loadSettings took the pulled values as the saved ones, so no settingsChange
+                     * was sent and the add-ons that follow it (text size, notification centre, ...)
+                     * kept the old values: compared with the values before the pull, the save
+                     * announces each changed setting once, as an import does */
+                    if (prevView && typeof lmSettingsCommit === 'function' && typeof app.saveSettings === 'function') {
+                        _lmSettingsSeen = null;
+                        lmSettingsCommit(prevView);
+                        try {
+                            app.saveSettings(window.defaultmapsettings, 'ogarioSettings');
+                        }
+                        catch (eSave) { }
                     }
                 }
                 if (changedKeys.ogarioThemeSettings && liveT) {
@@ -1121,6 +1157,8 @@
     LM.settings._syncHelpers = {
         isAllowedSyncOrigin: isAllowedSyncOrigin,
         stripSecretsFromSyncBag: stripSecretsFromSyncBag,
+        /* developers/tests/settings.js: a pull without the frames of another site */
+        applyPulledSync: applyPulledSync,
         ALLOWED_ORIGINS: SYNC_ORIGINS
     };
     /* ---- backward-compat window globals -------------------------------- */

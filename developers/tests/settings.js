@@ -2208,5 +2208,69 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('obs: a blocked pop-up starts nothing and says so', O.start() === false && O.status() === 'blocked' && nListeners() === 0 && timers.length === 0);
     g.open = savedOpen;
 }
+// ── settings history Undo and the cross-site sync pull (the real modules/settings/settings-io.js)
+{
+    const g = ctx;
+    ctx.localStorage = makeStorage();
+    g.lmWinGet = (n) => g[n];
+    g.lmWinSet = (n, v) => { g[n] = v; };
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), ctx, { filename: 'settings-io.js' });
+    const io = g.LM.settings;
+    const T = ctx.defaultSettings;
+    const TD = vm.runInContext('LM_THEME_DEFAULTS', ctx);
+    /* an entry of an older version (or compared with a stored theme the load had fitted): a border glow
+     * above its range now, a damaged scale, a hotkey entry with a damaged binding */
+    ctx.localStorage.setItem('ogarioThemeSettings', JSON.stringify(Object.assign({}, TD, { borderGlowSize: 10 })));
+    ctx.localStorage.setItem('ogarioHotkeys', JSON.stringify({ Q: 'hk-split' }));
+    ctx.hotkeys = { Q: 'hk-split' };
+    const now = Date.now();
+    ctx.localStorage.setItem('lmSettingsHistory', JSON.stringify([
+        { id: 'h0', t: now, bag: 'ogarioHotkeys', diff: { Q: [{ bad: 1 }, 'hk-split'], W: ['hk-feed', null] } },
+        { id: 'h1', t: now - 5000, bag: 'ogarioThemeSettings', diff: { borderGlowSize: [100, 10], hudScale: ['x', TD.hudScale] } }
+    ]));
+    const rolled = io.rollbackHistory('h1');
+    const storedT = JSON.parse(ctx.localStorage.getItem('ogarioThemeSettings'));
+    check('history Undo: a theme value is fitted to its range as the load does (border glow 100 -> 40), an unusable one is the default, live and stored', rolled && T.borderGlowSize === 40 && storedT.borderGlowSize === 40 && T.hudScale === TD.hudScale && !('hudScale' in storedT), J([T.borderGlowSize, T.hudScale, storedT.borderGlowSize]));
+    check('history Undo: a hotkey binding that is not a command name is left out, the others come back', J(ctx.hotkeys) === J({ W: 'hk-feed' }) && ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed' }), J(ctx.hotkeys));
+    T.borderGlowSize = TD.borderGlowSize;
+    /* a pull of newer settings from another Legend Mod site: each changed setting is announced
+     * (settingsChange), so the add-ons that follow it (text size, notification centre) take it */
+    const syncApp = Object.assign({}, app, app2, { _lmSettingsReadBlocked: false, _lmSettingsLoadPending: false, _lmBatchSave: false });
+    ctx.application = syncApp;
+    ctx.LMEvents.listen = true;
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(S));
+    syncApp.loadSettings();
+    const mf = S.macroFeeding === 5 ? 6 : 5, grid = !S.showGrid;
+    events.length = 0;
+    io._syncHelpers.applyPulledSync({ ogarioSettings: JSON.stringify(Object.assign({}, S, { macroFeeding: mf, showGrid: grid })) }, now, 'https://jimboy3100.github.io');
+    check('sync pull: the changed settings are in effect and each is announced once (settingsChange), nothing else', S.macroFeeding === mf && S.showGrid === grid && J(events.map((e) => e[1]).sort()) === J(['macroFeeding', 'showGrid']), J(events));
+}
+// ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting
+//    for it when the page is left or reloaded is saved (pagehide), as the Settings tab's and the Hotkeys window's
+{
+    const a = main.indexOf('var _lmThemeSaveT'), b = main.indexOf("$('#theme').append(", a);
+    let saves = 0, onInput = null;
+    const page = [], timers = [];
+    const St = { saveThemeSettings() { saves++; } };
+    const tctx = vm.createContext({
+        Settings: St, document: {}, lmT: (k) => k,
+        $: () => ({ on(_ev, _sel, fn) { onInput = fn; } }),
+        setTimeout: (f) => timers.push(f), clearTimeout() { },
+        window: { addEventListener(t, f) { if (t === 'pagehide')
+                page.push(f); } }
+    });
+    if (a > 0 && b > a)
+        vm.runInContext(main.slice(a, b), tctx);
+    const input = () => { if (onInput)
+        onInput(); };
+    input();
+    page.forEach((f) => f());
+    check('theme tab: a change waiting for its auto-save is saved when the page is left or reloaded (pagehide), once', saves === 1 && page.length === 1, saves);
+    page.forEach((f) => f());
+    input();
+    St._lmThemeSaveCancel();
+    page.forEach((f) => f());
+    check('theme tab: nothing pending, or the wait cancelled (Restore theme): the page leaving saves nothing', saves === 1, saves);
+}
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

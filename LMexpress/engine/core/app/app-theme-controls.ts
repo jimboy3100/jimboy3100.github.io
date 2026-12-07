@@ -356,6 +356,9 @@
                 _lmThemeSaveT = null;
                 _lmThemeAutoSave();
             };
+            /* leaving or reloading the page before the wait is over: the change is saved now, as the
+             * Settings tab's pending save and the Hotkeys window do (it was lost) */
+            window.addEventListener('pagehide', function () { if (typeof Settings.lmFlushThemeSave === 'function') Settings.lmFlushThemeSave(); });
             $('#theme').append('<div class=\"restore-settings\"><a href=\"#\" id=\"lm-restore-theme\">' + _lmG1e(textLanguage.restoreThemeSettings) + '</a></div>'),
                 $(document).on('click', '#theme .restore-settings a',  function (e: Event) {
                     e.preventDefault();
