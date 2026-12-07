@@ -103,6 +103,23 @@ function _lmEvReplay(on: boolean, reason?: string, start?: number | string) {
  * are still in the chat box, else 0) */
 function lmSetReplayPaused(on: boolean): void { var w: LmReplayFlagsWrite = window; w._lmReplayPaused = !!on; }
 function lmSetReplayQuiet(q: 0 | 1 | 2): void { var w: LmReplayFlagsWrite = window; w._lmReplayQuiet = q; }
+/* the one reader of window.LMReplayStudio in this file (null until replaystudio.js has run); here, with
+ * lmReplayLeave, inside the part the tests take with the setters (lib/source-paths.ts readReplaySetters) */
+function lmReplayStudioApi(): LmReplayStudioApi | null { return window.LMReplayStudio || null; }
+/* lmReplayLeave: the replay is left, the one owner of that sequence (issue 115 P15). Callers:
+ * world/ws-replay.js replayfunctions (a live server was joined) and modules/practice.js start (Practice
+ * started, its first start only, once its stand-in URL is set, so Replay Studio sees no replay). Replay
+ * Studio ends its session ('left': skins back, Dying Light, overlay; a pending join stays with its
+ * holder), replayStop 'left' is sent once (_lmEvReplay is idempotent; the Studio sends it itself when it
+ * drives), the pause flag goes, and the replay watched last is no longer kept from the memory budget as
+ * the playing one. */
+function lmReplayLeave(lm: LmConnection | null | undefined): void {
+    var rs = lmReplayStudioApi();
+    if (rs && typeof rs.dispose === 'function') { try { rs.dispose('left'); } catch (e) { } }
+    if (window._lmEvReplayOn && typeof _lmEvReplay === 'function') { try { _lmEvReplay(false, 'left'); } catch (e) { } }
+    lmSetReplayPaused(false);
+    if (lm) lm.playingReplayServer = null;
+}
 window._lmEvReplay = _lmEvReplay;
 /* Replay packets are read as the server they were recorded on sends them (legendmod.serverType).
  * The replay URL imsolo.pro.replay made every replay Imsolo, so agar.io cell updates were read
@@ -166,8 +183,6 @@ function lmIsReplayConn(lm: { readonly _lmConnState?: LmConnState | undefined, r
     return typeof _lmAddrParts === 'function' ? _lmAddrParts(lm.ws).host === 'imsolo.pro.replay' : /^(?:wss?:\/\/)?imsolo\.pro\.replay(?:[:/?#]|$)/i.test(lm.ws);
 }
 window.lmIsReplayConn = lmIsReplayConn;
-/* the one reader of window.LMReplayStudio in this file (null until replaystudio.js has run) */
-function lmReplayStudioApi(): LmReplayStudioApi | null { return window.LMReplayStudio || null; }
 /* RP-CARRY: what a Replay Studio checkpoint (its grab) keeps besides the copied fields, read here so
  * the module reads no private connection member: the orientation (vnr) it was taken in and whether
  * the Expanding Land Teams state was this socket's. No socket is stored. */

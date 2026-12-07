@@ -15,15 +15,10 @@
             var _rfIsReplay = _rfHost === 'imsolo.pro.replay' || this._lmConnState === 'replay';
             var _rfIsPractice = this._lmConnState === 'practice' || (typeof this.ws === 'string' && this.ws.indexOf('lm-practice:') === 0);
             /* a live server was joined: the replay is left (Replay Studio ends its session at once:
-             * the recording's skins go before the live cells come, replayStop 'left') */
-            if (this.ws && !_rfIsReplay) {
-                if (window.LMReplayStudio && typeof window.LMReplayStudio.dispose === 'function') { try { window.LMReplayStudio.dispose('left'); } catch (e) { } }
-                if (window._lmEvReplayOn && typeof _lmEvReplay === 'function') _lmEvReplay(false, 'left');
-                lmSetReplayPaused(false);
-                /* no replay plays any more: the one watched last is not kept from the memory budget
-                 * as the playing one (it was, until the next replay) */
-                this.playingReplayServer = null;
-            }
+             * the recording's skins go before the live cells come, replayStop 'left', the pause flag,
+             * and the one watched last is not kept from the memory budget as the playing one): the
+             * one leave owner, replay/replay-runtime.js lmReplayLeave (Practice's start uses it too) */
+            if (this.ws && !_rfIsReplay && typeof lmReplayLeave === 'function') lmReplayLeave(this);
             /* Use authoritative connection identity for replay/practice/excluded-port detection and live
              * slot naming (application.serverToken for this.ws, else this.ws), redacting room tickets. */
             var _rfImsolo2109 = typeof this.ws === 'string' && _rfHost === 'imsolo.pro' &&

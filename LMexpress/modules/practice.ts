@@ -261,7 +261,7 @@
             return false;
         }
         leaveArmed = 0;
-        var prev = ses ? ses.prev : null;
+        var prev = ses ? ses.prev : null, first = !prev;
         if (ses) teardown(false, true);
         if (!prev) {
             var tok = /** @type {HTMLInputElement | null} */ ((document.getElementById('server-token')) as HTMLInputElement | null);
@@ -278,6 +278,11 @@
             l._reconnAttempts = 0; l._reconnStartTime = 0; l._lmReconnWs = null;
             if (l._accountDomainSwitchTimer) { clearTimeout(l._accountDomainSwitchTimer); l._accountDomainSwitchTimer = null; }
             l._connectSeq = /** @type {ConnectionGeneration} */ (((l._connectSeq || 0) + 1) as ConnectionGeneration);
+            /* a replay join still pending (Replay Studio's ticket, the app's 500 ms request) never plays
+             * into the session: dropped as core.disconnect drops it (RP-PENDING) */
+            var rs = window.LMReplayStudio;
+            if (rs && typeof rs.rejectPendingJoin === 'function') { try { rs.rejectPendingJoin(); } catch (e) { } }
+            if (window.application && typeof application.cancelReplayJoin === 'function') application.cancelReplayJoin();
             try { l.closeConnection(); } catch (e) { }
             if (tok) tok.value = '';
         }
@@ -299,6 +304,10 @@
         l.connectionIntegrity = false;
         l.connectionOpened = true;
         if (typeof l._lmConnTo === 'function') l._lmConnTo('practice', 'practice start');
+        /* entered from a Replay (playing, paused with Replay Studio closed, stopped or mid-seek): it is left
+         * as a live join leaves it (world/ws-replay.js replayfunctions), once per session, now that the
+         * stand-in URL is set (the Studio sees no replay and sends replayStop 'left' itself) */
+        if (first && typeof lmReplayLeave === 'function') lmReplayLeave(l);
         l.protocolKey = 0;
         l.clientKey = null;
         window.lmSetLegendWorld(false, 'practice start');

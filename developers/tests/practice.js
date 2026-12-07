@@ -1135,6 +1135,55 @@ S.SPLIT_MODES.forEach(mode => {
         }
         check('practice: keepOpen starts paused behind the open window, closing it resumes; input queued before a pause survives it (' + got.join() + (err ? ' | ' + err : '') + ')', !err && got.join() === 'true,true,true,-,false,split,eject,1,0,321/-45');
     }
+    /* Replay -> Practice: the first start leaves the replay through the one leave owner
+     * (replay-runtime.js lmReplayLeave, also replayfunctions'): Replay Studio's dispose('left') once,
+     * at the stand-in URL, replayStop 'left' once, the pause flag and playingReplayServer cleared, a
+     * pending replay join dropped (Studio ticket and app request); a restart does none of it again,
+     * and Back to game never joins the replay URL */
+    {
+        const rt = fs.readFileSync(path.join(root, 'LMexpress/engine/core/replay/replay-runtime.js'), 'utf8').replace(/\r\n/g, '\n');
+        const evA = rt.indexOf('function _lmEvReplay('), evB = rt.indexOf('window._lmEvReplay = _lmEvReplay;', evA);
+        const evSrc = rt.slice(evA, evB) + 'window._lmEvReplay = _lmEvReplay;\n';
+        const res = [], want = [];
+        for (const sc of [{ name: 'playing', on: true, paused: false, studio: true }, { name: 'paused', on: true, paused: true, studio: true },
+            { name: 'stopped', on: false, paused: false, studio: true }, { name: 'no Studio', on: true, paused: true, studio: false }]) {
+            const log = [], evs = [];
+            const A = mkArena({
+                LMEvents: { _has: () => true, emit(n, d) { evs.push(n + ':' + String(d.reason)); } },
+                application: { cancelReplayJoin(t) { log.push('cancelJoin:' + (t === undefined ? 'any' : 'ticket')); }, gameServerJoin(ws) { log.push('join:' + ws); } },
+                _lmJoinPrevServer: () => { log.push('prevServer'); return true; }
+            });
+            let out = '';
+            try {
+                vm.runInContext(evSrc, A.page);
+                const ev = vm.runInContext('_lmEvReplay', A.page);
+                /* the Studio as replaystudio.js: its dispose sends replayStop itself once the connection is no replay */
+                if (sc.studio)
+                    A.page.LMReplayStudio = { lib: {}, dispose(r) { log.push('dispose:' + r + '@' + A.lm.ws); if (A.page._lmEvReplayOn && !/replay/.test(A.lm.ws))
+                            ev(false, r); }, rejectPendingJoin() { log.push('reject'); } };
+                A.page._lmEvReplayOn = sc.on;
+                vm.runInContext('lmSetReplayPaused(' + sc.paused + ')', A.page);
+                Object.assign(A.lm, { ws: 'wss://imsolo.pro.replay:2000', playingReplayServer: 'k', _lmConnState: 'replay' });
+                A.lm._lmConnTo = (s) => { A.lm._lmConnState = s; };
+                A.P.start({}, { confirm: true });
+                out = [log.join(), evs.join() || '-', String(A.page._lmReplayPaused), String(A.lm.playingReplayServer)].join(' ');
+                log.length = 0;
+                evs.length = 0;
+                A.P.restart();
+                out += ' | restart ' + (log.join() || '-') + ' ' + (evs.join() || '-');
+                log.length = 0;
+                A.P.stop(true);
+                out += ' | back ' + log.join();
+            }
+            catch (e) {
+                out += ' threw ' + String(e);
+            }
+            res.push(sc.name + ': ' + out);
+            want.push(sc.name + ': ' + (sc.studio ? 'reject,' : '') + 'cancelJoin:any' + (sc.studio ? ',dispose:left@lm-practice://local' : '') + ' ' +
+                (sc.on ? 'replayStop:left' : '-') + ' false null | restart - - | back prevServer');
+        }
+        check('practice: Replay -> Practice leaves the replay once (Studio dispose, replayStop left, pause flag, playing replay, pending join), restart repeats nothing, Back never joins the replay URL', res.join(' || ') === want.join(' || '), res.join(' || '));
+    }
 }
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */
 {

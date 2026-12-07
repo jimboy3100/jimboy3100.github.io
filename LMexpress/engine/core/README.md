@@ -110,7 +110,9 @@ Every input binding lives in the Hotkeys window only; the commands themselves ar
   `lmReplayGuessType`, `lmReplaySourceType`), the replay connection test `lmIsReplayConn` (the connection
   state `'replay'` or the exact host `imsolo.pro.replay`, never "replay" in a live address) and the
   checkpoint helpers of Replay Studio (`lmReplayCarryStamp`, `lmReplayCarryRestore`: orientation, full
-  border epoch, Teams socket).
+  border epoch, Teams socket), and the one replay leave `lmReplayLeave` (Replay Studio `dispose('left')`,
+  `replayStop` `'left'` once, the pause flag, `playingReplayServer`): `world/ws-replay.js` `replayfunctions` calls it
+  when a live server is joined, `modules/practice.js` at a session's first start.
 
 Replay joins (issue 115 P14): Replay Studio's pending request is a ticket (`RsPending`, compared by
 identity). The Studio hands it to the app with `application.offerReplayTicket(token, ticket)` before it
