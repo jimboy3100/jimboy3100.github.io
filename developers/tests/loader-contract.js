@@ -1059,6 +1059,29 @@ function verifyStartupCoordination() {
     pipeCtx.loadericon = () => { pipeLogs.push('immed'); };
     pipeCtx.runImmediateStartup();
     assert(!pipeLogs.includes('immed'), 'AL3: runImmediateStartup aborts when engineFailed()');
+    {
+        /* #121 M2: startLM hands the boot screen its hide as soon as init is ready (once; the screen
+         * checks its own conditions); a throwing hide does not fail the init */
+        const hides = [];
+        const readyBoot = { buildDom() { }, bindEvents() { } };
+        const readyCtx = {
+            window: null,
+            console: { error() { }, warn() { }, log() { } },
+            LM: { boot: readyBoot },
+            document: pipeCtx.document,
+            setTimeout() { return 1; },
+            clearTimeout() { },
+            $: pipeCtx.$,
+            jQuery: {},
+            localStorage: { getItem: () => null, setItem() { } },
+            _lmBootHide() { hides.push(readyBoot.initState || ''); throw new Error('hide'); }
+        };
+        readyCtx.window = readyCtx;
+        vm.runInNewContext(initSrc, readyCtx);
+        readyCtx.init('1.9');
+        assert.equal(readyBoot.initState, 'ready', '#121 M2: init reaches ready with a throwing boot screen hide');
+        assert.deepEqual(hides, ['ready'], '#121 M2: the boot screen hide runs once, after initState is ready');
+    }
     /* 4) AM2/AO3: application.init one-shot guard, atomic timer rollback, uploader/sound isolation */
     /* app-chat-upload.js and the owners split out of it (#80 E2: the sounds in app-audio.js, init in app-skin-upload.js) */
     const chatUploadSrc = ['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/' + n + '.js'), 'utf8').replace(/\r\n/g, '\n')).join('\n');

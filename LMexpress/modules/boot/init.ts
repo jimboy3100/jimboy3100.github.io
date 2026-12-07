@@ -204,6 +204,11 @@
             publishInitState('ready');
             /* #121: the menu is built and its events bound (user timing mark, once: startLM runs once) */
             try { performance.mark('lm:menu-ready'); } catch (eMark) { }
+            /* the boot screen (play.html) goes now, not at its next 200 ms check; it checks every
+             * condition itself (files, init state, menu) and keeps polling when one is still missing */
+            if (typeof window._lmBootHide === 'function') {
+                try { window._lmBootHide(); } catch (eHide) { console.warn('[LM boot] Boot screen hide failed:', eHide); }
+            }
             return result;
         } catch (e) {
             failInitState(e);
