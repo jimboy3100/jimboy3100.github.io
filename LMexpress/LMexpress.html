@@ -50,6 +50,9 @@
   <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/css/ogario.v3.css">
   <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/context-menu.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.2.1/css/flag-icon.min.css">
+  <!-- PixiJS downloads while the scripts below run; the loader still runs it (as in play.html: the same URL as
+       render-pixi-init.js _lmPixiUrl, no crossorigin or integrity, so the browser fetches it once) -->
+  <link rel="preload" as="script" href="https://www.legendmod.ml/LMexpress/vendor/pixi-8.23.0.min.js">
   <!--script src="https://deltav4.gitlab.io/standby-server.js"></script-->
   <!--script src="https://deltav4.gitlab.io/standby-server.js"></script-->
   <script src="https://www.legendmod.ml/LMexpress/standby-server.js"></script>
@@ -196,7 +199,7 @@
  <script src="https://www.legendmod.ml/LMexpress/engine/master/master-client.js" charset="utf-8"></script>
  <script src="https://www.legendmod.ml/LMexpress/engine/master/master-oauth.js" charset="utf-8"></script>
  <script src="https://www.legendmod.ml/LMexpress/engine/ogario.v4.master.js" charset="utf-8"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js" integrity="sha384-Y5xukbGJwykbHHkTbLJykYLcBPFxrwipTbEh0puxhkz9CZ90raTPGe2Ks4vCxsYU" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js" integrity="sha384-Y5xukbGJwykbHHkTbLJykYLcBPFxrwipTbEh0puxhkz9CZ90raTPGe2Ks4vCxsYU" crossorigin="anonymous" async></script>
   <script src="https://www.legendmod.ml/LMexpress/vendor/DisMojiPicker.js"></script>		 
   <!--script type="text/javascript" id="cookieinfo" src="//cookieinfoscript.com/js/cookieinfo.min.js" data-bg="#645862" data-fg="#FFFFFF" data-link="#F1D600" data-height= "50" data-cookie="CookieInfoScript" data-text-align="left" data-close-text="Got it!" data-message="We use cookies to enhance your experience. By continuing using our scripts, you agree to our use of cookies."></script-->
   <script src="https://www.legendmod.ml/LMexpress/vendor/TweenMax.min.js"></script>
