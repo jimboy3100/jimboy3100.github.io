@@ -2371,7 +2371,7 @@ interface DrawRender {
     /* the vertex / index writer of the jelly batch: 1, 0 (no body), -1 (Canvas2D) */
     _lmJellyPack(cellsArray: ArrayLike<LmCell | null | undefined>): number;
     _lmJellyU: LmJellyFrame | undefined;
-    /* a stroke band (points: _lmJellyPacked; toFill: into the fill buffer); the vertices written */
+    /* a stroke band (points: _lmJellyPacked; toFill: into the fill buffer): 1 when a band was written, 0 when n < 3 (normalsReady: reuse glJellyNormX/Y of the previous band of the same cell and points) */
     writeWebGLJellyStrokeBand(cell: LmCell, points: LmJellyPacked, innerOffset: number, outerOffset: number, r: number, g: number, b: number, innerA: number, outerA: number, z: number, toFill?: boolean, normalsReady?: boolean): number;
     _isDuplicateWebGLSpectatorCell(cell: LmCell | null | undefined): boolean;
     /* the skin of a jelly cell (one reused result object) */
