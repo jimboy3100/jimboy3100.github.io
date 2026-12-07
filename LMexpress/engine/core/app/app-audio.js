@@ -142,6 +142,7 @@
                     },
         */
         playSound(audio) {
+            var worldX = arguments.length > 1 && typeof arguments[1] === 'number' ? arguments[1] : undefined;
             /* none from the packets Replay Studio handles again to rebuild (see lmReplayChatCut) */
             if (audio && audio.play && !window._lmReplayQuiet) {
                 audio.pause();
@@ -156,6 +157,9 @@
                         audio.volume = _lmVol;
                 }
                 catch (eVol) { }
+                var _lmPan = this._lmComputeStereoPan ? this._lmComputeStereoPan(worldX) : 0;
+                if (this._lmApplyElementPan)
+                    this._lmApplyElementPan(audio, _lmPan, typeof worldX === 'number' && isFinite(worldX));
                 //audio.play();
                 var nopromise = {
                     catch: new Function()
@@ -188,21 +192,100 @@
                         return 'gameplay';
             return 'notifications';
         },
+        _lmEnsureAudioCtx() {
+            if (typeof window === 'undefined')
+                return null;
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx)
+                return null;
+            if (!_lmMenuAudioCtx)
+                _lmMenuAudioCtx = new Ctx();
+            if (_lmMenuAudioCtx.state === 'suspended' && typeof _lmMenuAudioCtx.resume === 'function') {
+                void _lmMenuAudioCtx.resume();
+            }
+            return _lmMenuAudioCtx;
+        },
+        _lmComputeStereoPan(worldX) {
+            if (typeof worldX !== 'number' || !isFinite(worldX))
+                return 0;
+            try {
+                var lg = window.legendmod;
+                var dr = window.drawRender;
+                var camX = dr && typeof dr.camX === 'number' && isFinite(dr.camX)
+                    ? dr.camX
+                    : (lg && typeof lg.viewX === 'number' && isFinite(lg.viewX) ? lg.viewX : NaN);
+                if (!isFinite(camX))
+                    return 0;
+                var halfW = 0;
+                if (lg && typeof lg.camMaxX === 'number' && typeof lg.camMinX === 'number') {
+                    halfW = (lg.camMaxX - lg.camMinX) * 0.5;
+                }
+                if (!(halfW > 0) && dr && dr.canvasWidth && dr.scale) {
+                    halfW = (dr.canvasWidth / dr.scale) * 0.5;
+                }
+                if (!(halfW > 0))
+                    halfW = 960;
+                var pan = (worldX - camX) / halfW;
+                if (!isFinite(pan))
+                    return 0;
+                return Math.max(-0.85, Math.min(0.85, pan));
+            }
+            catch (e) {
+                return 0;
+            }
+        },
+        _lmCanPanElement(audio) {
+            try {
+                var src = audio.currentSrc || audio.src || '';
+                if (!src)
+                    return false;
+                if (src.startsWith('data:') || src.startsWith('blob:'))
+                    return true;
+                if (typeof location !== 'undefined' && location.origin && src.startsWith(location.origin + '/'))
+                    return true;
+                return src.startsWith('https://www.legendmod.ml/');
+            }
+            catch (e) {
+                return false;
+            }
+        },
+        _lmApplyElementPan(audio, pan, wantPan) {
+            if (!this._lmAudioGraphMap && typeof WeakMap === 'function')
+                this._lmAudioGraphMap = new WeakMap();
+            if (!this._lmAudioGraphMap)
+                return;
+            try {
+                var existing = this._lmAudioGraphMap.get(audio);
+                if (existing) {
+                    var ctx0 = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
+                    if (ctx0)
+                        existing.panner.pan.setValueAtTime(pan, ctx0.currentTime);
+                    return;
+                }
+                if (!wantPan || !(this._lmCanPanElement && this._lmCanPanElement(audio)))
+                    return;
+                var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
+                if (!ctx || typeof ctx.createMediaElementSource !== 'function' || typeof ctx.createStereoPanner !== 'function')
+                    return;
+                var srcNode = ctx.createMediaElementSource(audio);
+                var panner = ctx.createStereoPanner();
+                panner.pan.setValueAtTime(pan, ctx.currentTime);
+                srcNode.connect(panner);
+                panner.connect(ctx.destination);
+                this._lmAudioGraphMap.set(audio, { panner: panner });
+            }
+            catch (e) { }
+        },
         playMenuSound() {
             if (!defaultmapsettings.menuSounds || window._lmReplayQuiet || typeof window === 'undefined')
                 return;
             var vol = typeof lmSoundVolume === 'function' ? lmSoundVolume('volNotifications') : 1;
             if (!(vol > 0))
                 return;
-            var Ctx = window.AudioContext || window.webkitAudioContext;
-            if (!Ctx)
-                return;
             try {
-                if (!_lmMenuAudioCtx)
-                    _lmMenuAudioCtx = new Ctx();
-                var ctx = _lmMenuAudioCtx;
-                if (ctx.state === 'suspended' && typeof ctx.resume === 'function')
-                    void ctx.resume();
+                var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
+                if (!ctx)
+                    return;
                 var now = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(640, now);
@@ -216,21 +299,16 @@
             }
             catch (e) { }
         },
-        playVirusFeedSound() {
+        playVirusFeedSound(worldX) {
             if (!defaultmapsettings.virusFeedSound || window._lmReplayQuiet || typeof window === 'undefined')
                 return;
             var vol = typeof lmSoundVolume === 'function' ? lmSoundVolume('volGameplay') : 1;
             if (!(vol > 0))
                 return;
-            var Ctx = window.AudioContext || window.webkitAudioContext;
-            if (!Ctx)
-                return;
             try {
-                if (!_lmMenuAudioCtx)
-                    _lmMenuAudioCtx = new Ctx();
-                var ctx = _lmMenuAudioCtx;
-                if (ctx.state === 'suspended' && typeof ctx.resume === 'function')
-                    void ctx.resume();
+                var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
+                if (!ctx)
+                    return;
                 var now = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
                 osc.type = 'triangle';
                 osc.frequency.setValueAtTime(520, now);
@@ -238,7 +316,16 @@
                 gain.gain.setValueAtTime(Math.min(0.18, 0.09 * vol), now);
                 gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
                 osc.connect(gain);
-                gain.connect(ctx.destination);
+                var pan = this._lmComputeStereoPan ? this._lmComputeStereoPan(worldX) : 0;
+                if (typeof ctx.createStereoPanner === 'function' && Math.abs(pan) > 0.01) {
+                    var panner = ctx.createStereoPanner();
+                    panner.pan.setValueAtTime(pan, now);
+                    gain.connect(panner);
+                    panner.connect(ctx.destination);
+                }
+                else {
+                    gain.connect(ctx.destination);
+                }
                 osc.start(now);
                 osc.stop(now + 0.06);
             }

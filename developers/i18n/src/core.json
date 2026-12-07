@@ -1331,6 +1331,9 @@
     "ja": "リンクをコピー",
     "it": "Copia link"
   },
+  "roomQrBtn": {
+    "en": "QR"
+  },
   "roomCopied": {
     "en": "Copied",
     "el": "Αντιγράφηκε",

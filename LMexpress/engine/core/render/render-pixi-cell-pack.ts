@@ -1043,14 +1043,14 @@
                 var virusSoundNow = Date.now();
                 if (!cell._virusSoundAt || virusSoundNow - cell._virusSoundAt > 300) {
                     cell._virusSoundAt = virusSoundNow;
-                    void application.playSound(application.virusSoundurl);
+                    void application.playSound(application.virusSoundurl, cell.x);
                 }
             }
             if (defaultmapsettings.virusFeedSound && cell._virusSoundMass && rawVirusMass > cell._virusSoundMass) {
                 var _vfNow = Date.now();
                 if (!cell._virusFeedSoundAt || _vfNow - cell._virusFeedSoundAt > 300) {
                     cell._virusFeedSoundAt = _vfNow;
-                    if (typeof application.playVirusFeedSound === 'function') void application.playVirusFeedSound();
+                    if (typeof application.playVirusFeedSound === 'function') void application.playVirusFeedSound(cell.x);
                 }
             }
             cell._virusSoundMass = rawVirusMass;

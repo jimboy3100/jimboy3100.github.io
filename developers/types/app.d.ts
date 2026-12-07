@@ -79,9 +79,14 @@ interface LmApplication {
     toggleCustomMapBg(): void;
     /* null: no URL */
     setSound(audioUrl: string | null | undefined): HTMLAudioElement | null;
-    playSound(audio: HTMLAudioElement | null | undefined): void;
+    playSound(audio: HTMLAudioElement | null | undefined, worldX?: number): void;
     playMenuSound?(): void;
-    playVirusFeedSound(): void;
+    playVirusFeedSound(worldX?: number): void;
+    _lmAudioGraphMap?: WeakMap<HTMLAudioElement, { panner: StereoPannerNode }> | null;
+    _lmEnsureAudioCtx?(): AudioContext | null;
+    _lmComputeStereoPan?(worldX?: number): number;
+    _lmCanPanElement?(audio: HTMLAudioElement): boolean;
+    _lmApplyElementPan?(audio: HTMLAudioElement, pan: number, wantPan: boolean): void;
     setHideUserForms(): void;
     /* mixer channel -> its volume setting */
     _lmSoundVolKeys: Record<LmSoundChannel, string>;

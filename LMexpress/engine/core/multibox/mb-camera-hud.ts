@@ -831,8 +831,10 @@ function lmPieceSound(p: LmConnection | LmMbUnit, n: number, alive: boolean): vo
     var d = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
     if (alive && n > 0 && d && (d.x16Sound || d.non16Sound) && window.application) {
         var prev = Number(p._lmPrevCells) | 0;
-        if (d.x16Sound && prev < 16 && n >= 16) application.playSound(application._lmOptSound('x16'));
-        else if (d.non16Sound && prev >= 16 && n < 16) application.playSound(application._lmOptSound('non16'));
+        var pos = p as { playerX?: number; viewX?: number };
+        var wx = typeof pos.playerX === 'number' && isFinite(pos.playerX) ? pos.playerX : pos.viewX;
+        if (d.x16Sound && prev < 16 && n >= 16) application.playSound(application._lmOptSound('x16'), wx);
+        else if (d.non16Sound && prev >= 16 && n < 16) application.playSound(application._lmOptSound('non16'), wx);
     }
     p._lmPrevCells = n;
 }

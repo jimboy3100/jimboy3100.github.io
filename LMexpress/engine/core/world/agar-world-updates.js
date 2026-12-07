@@ -432,7 +432,7 @@
             if (eaterID && victimID.isVirus && (eaterID.isPlayerCell || eaterID.isPlayerCellMulti) && window.application &&
                 defaultmapsettings.virusSound && Date.now() - (this._lmVirSndAt || 0) > 300) {
                 this._lmVirSndAt = Date.now();
-                application.playSound(application.virusSoundurl);
+                application.playSound(application.virusSoundurl, victimID.x);
             }
             /* Death recap (LMexpress/modules/deathrecap.js): exact eats by and of my cells
              * (merges, viruses, kills, who ate my pieces); one flag check while its options are off */

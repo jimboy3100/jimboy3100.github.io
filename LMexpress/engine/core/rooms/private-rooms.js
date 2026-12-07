@@ -135,6 +135,300 @@ function _lmRoomUrlOk(u) { return typeof u === 'string' && u.length < 600 && /^w
 function _lmRoomUrlCode(u) { var m = /\/el-room\/([A-HJ-NP-Z2-9]{6})\?/.exec(String(u || '')); return m ? m[1] : ''; }
 function _lmRoomShareLink(code) { return 'https://www.legendmod.ml/play.html?room=' + code; }
 window._lmRoomShareLink = _lmRoomShareLink;
+/* Offline ISO 18004 Byte-mode ECC-M QR generator (Versions 1..6, up to 106 UTF-8 bytes). */
+function _lmQrSvg(text) {
+    var bytes = [];
+    for (var ci = 0; ci < text.length; ci++) {
+        var cp = text.charCodeAt(ci);
+        if (cp < 0x80)
+            bytes.push(cp);
+        else if (cp < 0x800) {
+            bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+        }
+        else {
+            bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+        }
+    }
+    var specs = [
+        { ver: 1, total: 26, data: 16, ecPer: 10, blocks: 1, rem: 0, align: [] },
+        { ver: 2, total: 44, data: 28, ecPer: 16, blocks: 1, rem: 7, align: [6, 18] },
+        { ver: 3, total: 70, data: 44, ecPer: 26, blocks: 1, rem: 7, align: [6, 22] },
+        { ver: 4, total: 100, data: 64, ecPer: 18, blocks: 2, rem: 7, align: [6, 26] },
+        { ver: 5, total: 134, data: 86, ecPer: 24, blocks: 2, rem: 7, align: [6, 30] },
+        { ver: 6, total: 172, data: 108, ecPer: 16, blocks: 4, rem: 7, align: [6, 34] }
+    ];
+    var sp = specs[specs.length - 1];
+    for (var si = 0; si < specs.length; si++) {
+        if (bytes.length + 2 <= specs[si].data) {
+            sp = specs[si];
+            break;
+        }
+    }
+    if (bytes.length + 2 > sp.data)
+        bytes = bytes.slice(0, sp.data - 2);
+    var bitBuf = [];
+    var pushBits = function (val, len) {
+        for (var bi = len - 1; bi >= 0; bi--)
+            bitBuf.push((val >> bi) & 1);
+    };
+    pushBits(4, 4);
+    pushBits(bytes.length, 8);
+    for (var bIdx = 0; bIdx < bytes.length; bIdx++)
+        pushBits(bytes[bIdx], 8);
+    var maxBits = sp.data * 8;
+    pushBits(0, Math.min(4, maxBits - bitBuf.length));
+    while (bitBuf.length % 8 !== 0)
+        bitBuf.push(0);
+    var padToggle = 0;
+    while (bitBuf.length < maxBits) {
+        pushBits(padToggle ? 0x11 : 0xec, 8);
+        padToggle ^= 1;
+    }
+    var codewords = [];
+    for (var wi = 0; wi < bitBuf.length; wi += 8) {
+        var cw = 0;
+        for (var k = 0; k < 8; k++)
+            cw = (cw << 1) | bitBuf[wi + k];
+        codewords.push(cw);
+    }
+    var gfMul = function (x, y) {
+        var r = 0;
+        for (var bit = 7; bit >= 0; bit--) {
+            r = (r << 1) ^ ((r >> 7) * 0x11d);
+            if ((y >> bit) & 1)
+                r ^= x;
+        }
+        return r;
+    };
+    var rsDiv = function (deg) {
+        var res = [];
+        for (var i = 0; i < deg; i++)
+            res.push(0);
+        res[deg - 1] = 1;
+        var root = 1;
+        for (var d = 0; d < deg; d++) {
+            for (var j = 0; j < deg; j++) {
+                res[j] = gfMul(res[j], root);
+                if (j + 1 < deg)
+                    res[j] ^= res[j + 1];
+            }
+            root = gfMul(root, 0x02);
+        }
+        return res;
+    };
+    var rsCompute = function (data, div) {
+        var deg = div.length;
+        var rem = [];
+        for (var i = 0; i < deg; i++)
+            rem.push(0);
+        for (var di = 0; di < data.length; di++) {
+            var factor = data[di] ^ rem.shift();
+            rem.push(0);
+            for (var rj = 0; rj < deg; rj++)
+                rem[rj] ^= gfMul(div[rj], factor);
+        }
+        return rem;
+    };
+    var blockLen = Math.floor(sp.data / sp.blocks);
+    var div = rsDiv(sp.ecPer);
+    var dataBlocks = [];
+    var ecBlocks = [];
+    for (var bl = 0; bl < sp.blocks; bl++) {
+        var slice = codewords.slice(bl * blockLen, (bl + 1) * blockLen);
+        dataBlocks.push(slice);
+        ecBlocks.push(rsCompute(slice, div));
+    }
+    var streamBits = [];
+    var emitByte = function (b) { for (var k = 7; k >= 0; k--)
+        streamBits.push((b >> k) & 1); };
+    for (var col = 0; col < blockLen; col++) {
+        for (var bl2 = 0; bl2 < sp.blocks; bl2++)
+            emitByte(dataBlocks[bl2][col]);
+    }
+    for (var ecol = 0; ecol < sp.ecPer; ecol++) {
+        for (var bl3 = 0; bl3 < sp.blocks; bl3++)
+            emitByte(ecBlocks[bl3][ecol]);
+    }
+    for (var rm = 0; rm < sp.rem; rm++)
+        streamBits.push(0);
+    var size = sp.ver * 4 + 17;
+    var mods = [];
+    var isFn = [];
+    for (var row = 0; row < size; row++) {
+        mods.push([]);
+        isFn.push([]);
+        for (var col2 = 0; col2 < size; col2++) {
+            mods[row].push(0);
+            isFn[row].push(false);
+        }
+    }
+    var setFn = function (r, c, dark) {
+        if (r >= 0 && r < size && c >= 0 && c < size) {
+            mods[r][c] = dark ? 1 : 0;
+            isFn[r][c] = true;
+        }
+    };
+    var drawFinder = function (tr, tc) {
+        for (var dr = -1; dr <= 7; dr++) {
+            for (var dc = -1; dc <= 7; dc++) {
+                var dist = Math.max(Math.abs(dr - 3), Math.abs(dc - 3));
+                setFn(tr + dr, tc + dc, dist !== 2 && dist !== 4);
+            }
+        }
+    };
+    drawFinder(0, 0);
+    drawFinder(0, size - 7);
+    drawFinder(size - 7, 0);
+    for (var ti = 8; ti < size - 8; ti++) {
+        setFn(6, ti, ti % 2 === 0);
+        setFn(ti, 6, ti % 2 === 0);
+    }
+    for (var ai = 0; ai < sp.align.length; ai++) {
+        for (var aj = 0; aj < sp.align.length; aj++) {
+            var ar = sp.align[ai], ac = sp.align[aj];
+            if ((ar < 9 && ac < 9) || (ar < 9 && ac >= size - 8) || (ar >= size - 8 && ac < 9))
+                continue;
+            for (var dr2 = -2; dr2 <= 2; dr2++) {
+                for (var dc2 = -2; dc2 <= 2; dc2++) {
+                    setFn(ar + dr2, ac + dc2, Math.max(Math.abs(dr2), Math.abs(dc2)) !== 1);
+                }
+            }
+        }
+    }
+    /* Reserve format info areas before zig-zag data placement */
+    for (var fi = 0; fi < 9; fi++) {
+        if (fi !== 6) {
+            setFn(8, fi, false);
+            setFn(fi, 8, false);
+        }
+    }
+    for (var fj = 0; fj < 8; fj++)
+        setFn(8, size - 1 - fj, false);
+    for (var fk = 0; fk < 7; fk++)
+        setFn(size - 1 - fk, 8, false);
+    setFn(size - 8, 8, true);
+    /* Place bitstream in upward/downward 2-column zig-zag */
+    var bitPos = 0, dirUp = true;
+    for (var right = size - 1; right >= 1; right -= 2) {
+        if (right === 6)
+            right = 5;
+        for (var step = 0; step < size; step++) {
+            var rr = dirUp ? size - 1 - step : step;
+            for (var off = 0; off < 2; off++) {
+                var cc = right - off;
+                if (!isFn[rr][cc] && bitPos < streamBits.length) {
+                    mods[rr][cc] = streamBits[bitPos++];
+                }
+            }
+        }
+        dirUp = !dirUp;
+    }
+    var maskBit = function (m, r, c) {
+        if (m === 0)
+            return (r + c) % 2 === 0 ? 1 : 0;
+        if (m === 1)
+            return r % 2 === 0 ? 1 : 0;
+        if (m === 2)
+            return c % 3 === 0 ? 1 : 0;
+        if (m === 3)
+            return (r + c) % 3 === 0 ? 1 : 0;
+        if (m === 4)
+            return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0 ? 1 : 0;
+        if (m === 5)
+            return ((r * c) % 2) + ((r * c) % 3) === 0 ? 1 : 0;
+        if (m === 6)
+            return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0 ? 1 : 0;
+        return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0 ? 1 : 0;
+    };
+    var writeFormat = function (grid, m) {
+        var fmtData = (0 << 3) | m; /* ECC M = 00 */
+        var rem = fmtData;
+        for (var rbi = 0; rbi < 10; rbi++)
+            rem = (rem << 1) ^ ((rem >> 9) * 0x537);
+        var fmt = ((fmtData << 10) | rem) ^ 0x5412;
+        for (var i = 0; i < 6; i++)
+            grid[8][i] = (fmt >> i) & 1;
+        grid[8][7] = (fmt >> 6) & 1;
+        grid[8][8] = (fmt >> 7) & 1;
+        grid[7][8] = (fmt >> 8) & 1;
+        for (var j = 9; j < 15; j++)
+            grid[14 - j][8] = (fmt >> j) & 1;
+        for (var k = 0; k < 8; k++)
+            grid[8][size - 1 - k] = (fmt >> k) & 1;
+        for (var l = 8; l < 15; l++)
+            grid[size - 15 + l][8] = (fmt >> l) & 1;
+        grid[size - 8][8] = 1;
+    };
+    var bestMask = 0, bestPenalty = Infinity, bestGrid = mods;
+    for (var mIdx = 0; mIdx < 8; mIdx++) {
+        var g = [];
+        for (var mr = 0; mr < size; mr++) {
+            g.push([]);
+            for (var mc = 0; mc < size; mc++)
+                g[mr].push(isFn[mr][mc] ? mods[mr][mc] : (mods[mr][mc] ^ maskBit(mIdx, mr, mc)));
+        }
+        writeFormat(g, mIdx);
+        var pen = 0, darkCount = 0;
+        for (var pr = 0; pr < size; pr++) {
+            var runH = 1, runV = 1;
+            for (var pc = 0; pc < size; pc++) {
+                if (g[pr][pc])
+                    darkCount++;
+                if (pc > 0) {
+                    if (g[pr][pc] === g[pr][pc - 1]) {
+                        runH++;
+                        if (runH === 5)
+                            pen += 3;
+                        else if (runH > 5)
+                            pen += 1;
+                    }
+                    else
+                        runH = 1;
+                    if (g[pc][pr] === g[pc - 1][pr]) {
+                        runV++;
+                        if (runV === 5)
+                            pen += 3;
+                        else if (runV > 5)
+                            pen += 1;
+                    }
+                    else
+                        runV = 1;
+                }
+                if (pr + 1 < size && pc + 1 < size) {
+                    var c0 = g[pr][pc];
+                    if (c0 === g[pr][pc + 1] && c0 === g[pr + 1][pc] && c0 === g[pr + 1][pc + 1])
+                        pen += 3;
+                }
+            }
+        }
+        pen += Math.floor(Math.abs(darkCount * 100 / (size * size) - 50) / 5) * 10;
+        if (pen < bestPenalty) {
+            bestPenalty = pen;
+            bestMask = mIdx;
+            bestGrid = g;
+        }
+    }
+    void bestMask;
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size);
+    svg.setAttribute('width', '148');
+    svg.setAttribute('height', '148');
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.display = 'block';
+    var dParts = [];
+    for (var sr = 0; sr < size; sr++) {
+        for (var sc = 0; sc < size; sc++) {
+            if (bestGrid[sr][sc])
+                dParts.push('M' + sc + ',' + sr + 'h1v1h-1z');
+        }
+    }
+    var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('fill', '#000000');
+    path.setAttribute('d', dParts.join(''));
+    svg.appendChild(path);
+    return svg;
+}
 /* Close room: the create reply holds an owner key, the only way to close the room. It is kept in
  * memory and per room code in localStorage 'lmRoomOwnerKeys' ({CODE: {k, t}}, dropped after 6 h,
  * the longest a room lives), so the owner can still close the room after a reload. Never shown or logged. */
@@ -476,6 +770,26 @@ function _lmRoomOpen(tab, code) {
         bShare.type = 'button';
         cbtns.appendChild(bShare);
     }
+    var bQr = el('button', btn2Css, _lmMhT('roomQrBtn', 'QR'));
+    bQr.id = 'lm-room-qrbtn';
+    bQr.type = 'button';
+    bQr.setAttribute('aria-expanded', 'false');
+    cbtns.appendChild(bQr);
+    var qrWrap = el('div', 'display:none;margin:8px auto 4px;padding:10px;background:#ffffff;border-radius:8px;width:fit-content;');
+    qrWrap.id = 'lm-room-qr';
+    var qrOpen = false;
+    var renderQr = function () {
+        while (qrWrap.firstChild)
+            qrWrap.removeChild(qrWrap.firstChild);
+        if (!qrOpen || !_lmRoomState.code) {
+            qrWrap.style.display = 'none';
+            bQr.setAttribute('aria-expanded', 'false');
+            return;
+        }
+        qrWrap.appendChild(_lmQrSvg(_lmRoomShareLink(_lmRoomState.code)));
+        qrWrap.style.display = 'block';
+        bQr.setAttribute('aria-expanded', 'true');
+    };
     var link = el('input', inCss + 'font-size:12px;text-align:center;min-height:28px;padding:3px 6px;');
     link.id = 'lm-room-link';
     link.readOnly = true;
@@ -487,6 +801,7 @@ function _lmRoomOpen(tab, code) {
     cur.appendChild(curName);
     cur.appendChild(curCode);
     cur.appendChild(cbtns);
+    cur.appendChild(qrWrap);
     cur.appendChild(link);
     cur.appendChild(curInfo);
     cur.appendChild(bRejoin);
@@ -691,6 +1006,7 @@ function _lmRoomOpen(tab, code) {
             curCode.textContent = s.code;
             curName.textContent = (s.name ? s.name + ' · ' : '') + (s.mode === 'teams' ? _lmMhT('roomTeams', 'Teams') : 'FFA');
             link.value = _lmRoomShareLink(s.code);
+            renderQr();
             curInfo.textContent = _lmMhT('roomShare', 'Share the code or link with your friends.') +
                 (s.idleMin > 0 ? ' ' + _lmMhT('roomIdle', 'The room closes after {n} minutes without players.').replace('{n}', String(s.idleMin)) : '');
             bRejoin.style.display = s.lost || !_lmRoomConnected() ? '' : 'none';
@@ -946,6 +1262,11 @@ function _lmRoomOpen(tab, code) {
             }
             catch (err) { }
         });
+    bQr.addEventListener('click', function (e) {
+        e.stopPropagation();
+        qrOpen = !qrOpen;
+        renderQr();
+    });
     /* typing here never reaches the game hotkeys */
     (['keydown', 'keyup', 'keypress']).forEach(function (t) { md.addEventListener(t, function (e) { if (e.key !== 'Escape' && e.keyCode !== 27)
         e.stopPropagation(); }); });

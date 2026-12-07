@@ -920,10 +920,12 @@ function lmPieceSound(p, n, alive) {
     var d = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
     if (alive && n > 0 && d && (d.x16Sound || d.non16Sound) && window.application) {
         var prev = Number(p._lmPrevCells) | 0;
+        var pos = p;
+        var wx = typeof pos.playerX === 'number' && isFinite(pos.playerX) ? pos.playerX : pos.viewX;
         if (d.x16Sound && prev < 16 && n >= 16)
-            application.playSound(application._lmOptSound('x16'));
+            application.playSound(application._lmOptSound('x16'), wx);
         else if (d.non16Sound && prev >= 16 && n < 16)
-            application.playSound(application._lmOptSound('non16'));
+            application.playSound(application._lmOptSound('non16'), wx);
     }
     p._lmPrevCells = n;
 }
