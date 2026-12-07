@@ -57,6 +57,7 @@
         },
         setMenu() {
             this.setMenuOpacity();
+            this.setMenuBlur();
             this.setMenuMainColor();
             this.setMenuPanelColor();
             this.setMenuTextColor();
@@ -84,6 +85,12 @@
                 '@media (max-width:1100px){#lm-hk-title{display:none}}' +
                 /* windows and pages that fade with the menu read the opacity from here */
                 ':root{--lm-op:' + _lmCssNum(defaultSettings.menuOpacity, 0.1, 1, 0.96) + '}');
+        },
+        setMenuBlur() {
+            var blur = _lmCssNum(defaultSettings.menuBlur, 0, 8, 0);
+            this.addCustomCSS('menuBlurCSS', Number(blur) > 0
+                ? '#main-menu,.agario-side-panel{backdrop-filter:blur(' + blur + 'px);-webkit-backdrop-filter:blur(' + blur + 'px)}'
+                : '');
         },
         setMenuMainColor() {
             var S = lmThemeEffective();
@@ -165,6 +172,7 @@
             this.setHudColors();
             this.setHudFont();
             this.setHudScale();
+            this.setHudTransparency();
             this.setHudCorners();
         },
         /* Theme > HUD "Rounded corners" (hudRoundedCorners, rounded by default): --lm-radius (10px
@@ -215,6 +223,12 @@
             /* in-game panels (HUD helpers, death recap, ...) read these */
             css += ':root{--lm-hud-mc:' + mc + ';--lm-hud-bg:' + _lmCssVal(S.hudColor, 'rgba(0,0,0,0.4)') + ';--lm-hud-tc:' + _lmCssVal(S.hudTextColor, '#ffffff') + '}';
             this.addCustomCSS('hudCSS', css);
+        },
+        setHudTransparency() {
+            var op = _lmCssNum(defaultSettings.hudTransparency, 0.3, 1, 1);
+            this.addCustomCSS('hudTransparencyCSS', Number(op) < 1
+                ? '#leaderboard-hud,#top5-hud,#minimap-hud,#stats-hud,#time-hud,#pause-hud{opacity:' + op + '}'
+                : '');
         },
         setHudFont() {
             this.setFont('hudFont', defaultSettings.hudFont);
@@ -309,7 +323,10 @@
                 el.textContent = css;
         },
         setChatScale() {
-            var message = Math.round(14 * defaultSettings.chatScale);
+            var textMult = Number(defaultSettings.chatTextScale);
+            if (!Number.isFinite(textMult) || textMult <= 0)
+                textMult = 1;
+            var message = Math.round(14 * defaultSettings.chatScale * textMult);
             var toastContainer = Math.round(280 * defaultSettings.chatScale);
             var messageBox = Math.round(350 * defaultSettings.chatScale);
             var chatBox = Math.round(300 * defaultSettings.chatScale);

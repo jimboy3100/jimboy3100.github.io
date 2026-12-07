@@ -174,7 +174,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._colorSrc = this._colorSrcSet = this._colorResolved = this._colorFallback = (undefined);
     this._virusCachedPath = this._virusCachedPathKey = this._virusCachedPathRatio = this._virusCachedPathX = this._virusCachedPathY = (undefined);
     this._virusCachedPathPoints = this._virusCachedPathParams = (undefined);
-    this._virusSoundAt = this._virusSoundMass = this.SpecialEffect = this.SpecialEffect2 = this._specialEffectNick = this._specialEffectRaw = (undefined);
+    this._virusSoundAt = this._virusFeedSoundAt = this._virusSoundMass = this.SpecialEffect = this.SpecialEffect2 = this._specialEffectNick = this._specialEffectRaw = (undefined);
     this.splitTime = (undefined);
     /* the frame canUseWebGLScene put its "Player 1 & 2" glow on the overlay (_lmCellGlow) */
     this._lmGlowFg = 0;

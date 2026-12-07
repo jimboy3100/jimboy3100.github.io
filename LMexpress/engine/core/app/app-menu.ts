@@ -819,6 +819,24 @@
                     case 'showDevConsole':
                         this._lmChoiceSync('cellPhysicsMode');
                         break;
+                    case 'virMassShots':
+                        lmSettingSet('virMassType', checked ? 2 : 1, 'virMassShots', false);
+                        this._lmChoiceSync('virMassType');
+                        break;
+                    case 'virMassType':
+                        lmSettingSet('virMassShots', checked === 2, 'virMassType', false);
+                        this._lmChoiceSync('virMassType');
+                        break;
+                    case 'textScaleMode':
+                        this._lmChoiceSync('textScaleMode');
+                        break;
+                    case 'showStatsPING':
+                    case 'showStatsScore':
+                        if (!_lmSame && defaultmapsettings.showStats) this.displayStats();
+                        break;
+                    case 'hideUserForms':
+                        this.setHideUserForms();
+                        break;
                     /* the bubble is a look of Cursor tracking: choosing it turns Cursor tracking on, and
                      * Cursor tracking off takes it off too, so a save never holds the bubble alone
                      * (older versions drew it alone: lmFoldLegacySettings turns Cursor tracking on then) */
@@ -1093,6 +1111,21 @@
                             .attr('title', lmT('game1.skin.loadFailed'));
                     };
                 }
+            }
+        },
+        setHideUserForms() {
+            if (typeof document === 'undefined' || !document.head) return;
+            var id = 'lm-hide-user-forms-css';
+            var el = document.getElementById(id);
+            if (!defaultmapsettings.hideUserForms) {
+                if (el && el.parentNode) el.parentNode.removeChild(el);
+                return;
+            }
+            if (!el) {
+                el = document.createElement('style');
+                el.id = id;
+                el.textContent = '#profile .agario-profile-panel:not(#exp-bar),#profile .agario-panel-freecoins,#profile .agario-panel-gifting,#profile .agario-shop-panel,#profile #dailyquests-panel,#main-panel .btn-login-play{display:none!important}';
+                document.head.appendChild(el);
             }
         },
         setCustomBgSectorsSymbol() {

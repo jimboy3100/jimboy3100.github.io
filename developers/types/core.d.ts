@@ -53,6 +53,7 @@ interface LmCell extends ogarbasicassembly {
     _virusCachedPathPoints: Float64Array | undefined;
     _virusCachedPathParams: { radius: number; depth: number; pi2: number } | undefined;
     _virusSoundAt: number | undefined;
+    _virusFeedSoundAt: number | undefined;
     _virusSoundMass: number | undefined;
     SpecialEffect: string | null | undefined;
     SpecialEffect2: string | null | undefined;

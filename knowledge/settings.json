@@ -395,6 +395,11 @@
       "owner": "sounds",
       "default": false
     },
+    "virusFeedSound": {
+      "label": "Virus feed sound",
+      "owner": "sounds",
+      "default": false
+    },
     "onlineStatus": {
       "label": "Show me online (Facebook)",
       "owner": "helpers",
@@ -576,6 +581,11 @@
       "owner": "multibox",
       "default": true
     },
+    "mbSkipCameraScroll": {
+      "label": "Skip multibox camera scroll",
+      "owner": "multibox",
+      "default": false
+    },
     "mbOffscreenArrows": {
       "label": "Arrows toward my multibox players off screen",
       "owner": "multibox",
@@ -606,10 +616,25 @@
       "owner": "cells",
       "default": false
     },
-    "virMassShots": {
-      "label": "Virus shots",
+    "virMassType": {
+      "label": "Virus mass display",
       "owner": "mass",
-      "default": true
+      "default": 2,
+      "choices": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "textScaleMode": {
+      "label": "Text scale mode",
+      "owner": "names",
+      "default": 1,
+      "choices": [
+        1,
+        0
+      ]
     },
     "hideMyMass": {
       "label": "Hide my mass",
@@ -1174,6 +1199,16 @@
       "owner": "stats",
       "default": true
     },
+    "showStatsPING": {
+      "label": "Show PING",
+      "owner": "stats",
+      "default": true
+    },
+    "showStatsScore": {
+      "label": "Show Score",
+      "owner": "stats",
+      "default": false
+    },
     "showStatsAlive": {
       "label": "Time alive (this life)",
       "owner": "stats",
@@ -1237,6 +1272,11 @@
     "coachToast": {
       "label": "Coach tip after each game (score and a suggestion)",
       "owner": "coach (modules/analytics)",
+      "default": false
+    },
+    "hideUserForms": {
+      "label": "Hide account forms",
+      "owner": "menu",
       "default": false
     },
     "animation": {

@@ -254,6 +254,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _virusCachedPathPoints: Float64Array | undefined;
     _virusCachedPathParams: { radius: number; depth: number; pi2: number } | undefined;
     _virusSoundAt: number | undefined;
+    _virusFeedSoundAt: number | undefined;
     _virusSoundMass: number | undefined;
     SpecialEffect: string | null | undefined;
     SpecialEffect2: string | null | undefined;
@@ -1512,9 +1513,27 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                             }
 
 
+                            if (defaultmapsettings.virMassType === 3 && this.size > 100 && this.size < 148) {
+                                var _lmFillR = Math.min(this.size - 2, 3 * (this.size - 100));
+                                if (_lmFillR > 0) {
+                                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                        drawRender._lmPixiSuffixBarrier(this);
+                                    }
+                                    style.save();
+                                    style.beginPath();
+                                    style.arc(this.x, this.y, _lmFillR, 0, this.pi2, false);
+                                    style.fillStyle = this.virusStroke || defaultSettings.virusStrokeColor;
+                                    style.globalAlpha = 0.45 * value;
+                                    style.fill();
+                                    style.restore();
+                                }
+                            }
+
                             if (
                                 defaultmapsettings
-                                    .showMass
+                                    .showMass &&
+                                defaultmapsettings.virMassType !== 0 &&
+                                !(defaultmapsettings.virMassType === 3 && this.size < 148)
                             ) {
                                 this.setDrawing();
 
@@ -2105,7 +2124,7 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                                         _nickDone = true;
                                     }
                                 }
-                                if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || this.isPlayerCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !this.isPlayerCell && !this.isVirus)) {
+                                if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || this.isPlayerCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !this.isPlayerCell && !this.isVirus || (this.isVirus && (defaultmapsettings.virMassType === 0 || (defaultmapsettings.virMassType === 3 && this.size < 148))))) {
                                     if (this.setMass(this.size)) {
 
                                         this.drawMass(_tc);

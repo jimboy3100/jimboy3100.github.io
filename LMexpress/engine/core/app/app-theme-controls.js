@@ -228,6 +228,7 @@
             this.addSliderBox('#theme-main', 'ghostCellsAlpha', 0.01, 1, 0.01);
             this.addPresetBox('#theme-main', 'indicators', indicatorMenus, 'indicators', 'changeIndicators');
             this.addSliderBox('#theme-menu', 'menuOpacity', 0.1, 1, 0.01, 'setMenuOpacity');
+            this.addSliderBox('#theme-menu', 'menuBlur', 0, 8, 0.5, 'setMenuBlur');
             this.addColorBox('#theme-menu', 'menuMainColor', 'setMenuMainColor');
             this.addColorBox('#theme-menu', 'menuBtnTextColor', 'setMenuButtons');
             this.addColorBox('#theme-menu', 'menuPanelColor', 'setMenuPanelColor');
@@ -256,6 +257,7 @@
             /* from 0.3 like the phone's two-finger HUD zoom and the theme schema: from 0.5 a pinched
              * 0.3 showed the thumb at 0.5 next to the label 0.3 */
             this.addSliderBox('#theme-hud', 'hudScale', 0.3, hudScaleLimit, 0.01, 'setHudScale');
+            this.addSliderBox('#theme-hud', 'hudTransparency', 0.3, 1, 0.01, 'setHudTransparency');
             /* HUD text size next to the HUD scale it multiplies: a gameplay setting (its key and
              * storage stay, ogario/modules/accessibility.js applies it), so the gameplay slider */
             if (window.application && typeof window.application.addSliderBox === 'function')
@@ -271,6 +273,7 @@
             this.addColorBox('#theme-chat', 'commandsNickColor', 'setChatColors');
             this.addRgbaColorBox('#theme-chat', 'chatBoxColor', 'setChatColors');
             this.addSliderBox('#theme-chat', 'chatScale', 1, 2, 0.01, 'setChatScale');
+            this.addSliderBox('#theme-chat', 'chatTextScale', 0.6, 2, 0.01, 'setChatScale');
             this.addColorBox('#theme-minimap', 'miniMapSectorsColor', 'setMiniMapSectorsColor');
             this.addColorBox('#theme-minimap', 'miniMapSectorColor');
             this.addColorBox('#theme-minimap', 'miniMapNickColor');

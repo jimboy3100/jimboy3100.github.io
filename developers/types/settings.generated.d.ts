@@ -7,6 +7,7 @@ interface LmSettingsValues {
     menuSounds: boolean; /* owner sounds */
     cellPhysicsMode: 'classic' | 'jelly' | 'liquid'; /* owner graphics */
     virusSound: boolean; /* owner sounds */
+    virusFeedSound: boolean; /* owner sounds */
     onlineStatus: boolean; /* owner helpers */
     potionsDrinker: boolean; /* owner mass */
     autobrewing: boolean; /* owner mass */
@@ -43,6 +44,7 @@ interface LmSettingsValues {
     mbSwitchAfterDeath: boolean; /* owner multibox */
     mbAutoRespawn: boolean; /* owner multibox */
     cameraSmoothLerp: boolean; /* owner multibox */
+    mbSkipCameraScroll: boolean; /* owner multibox */
     mbOffscreenArrows: boolean; /* owner multibox */
     mbOffscreenDistance: boolean; /* owner multibox */
     centerWeightCamera: boolean; /* owner camera */
@@ -50,7 +52,9 @@ interface LmSettingsValues {
     shortMass: boolean; /* owner mass, alias massFormat */
     cellContours: boolean; /* owner cells */
     cellStrokePlayer: boolean; /* owner cells */
-    virMassShots: boolean; /* owner mass */
+    virMassShots: boolean; /* owner mass, alias virMassType */
+    virMassType: 0 | 1 | 2 | 3; /* owner mass */
+    textScaleMode: 1 | 0; /* owner names */
     hideMyMass: boolean; /* owner mass */
     hideEnemiesMass: boolean; /* owner mass */
     vanillaSkins: boolean; /* owner skins */
@@ -166,6 +170,8 @@ interface LmSettingsValues {
     showStatsWorldSize: boolean; /* owner expanding land */
     showStatsDecayInfo: boolean; /* owner expanding land */
     showStatsFPS: boolean; /* owner stats */
+    showStatsPING: boolean; /* owner stats */
+    showStatsScore: boolean; /* owner stats */
     showStatsAlive: boolean; /* owner stats */
     mergeRings: boolean; /* owner merge */
     mentionNotify: boolean; /* owner chat */
@@ -183,6 +189,7 @@ interface LmSettingsValues {
     showQuickMenu: boolean; /* owner menu */
     showQuickBots: boolean; /* owner menu */
     showSkinsPanel: boolean; /* owner menu */
+    hideUserForms: boolean; /* owner menu */
     animation: number; /* owner graphics, range [5,200,1] */
     macroFeeding: number; /* owner macros, range [1,160,1] */
     macroSplitDelay: number; /* owner macros, range [20,120,1] */
@@ -325,6 +332,8 @@ type LmThemeValues = {
     btn4Color2: string; /* color */
     menuBg: string;
     menuOpacity: number; /* range [0.1,1,0.01] */
+    menuBlur: number; /* range [0,8,0.5] */
+    hudTransparency: number; /* range [0.3,1,0.01] */
     hudMainColor: string; /* color */
     hudColor: string; /* color */
     hudTextColor: string; /* color */
@@ -348,6 +357,7 @@ type LmThemeValues = {
     commandsNickColor: string; /* color */
     chatBoxColor: string; /* color */
     chatScale: number; /* range [1,2,0.01] */
+    chatTextScale: number; /* range [0.6,2,0.01] */
     miniMapSectorsColor: string; /* color */
     miniMapSectorColor: string; /* color */
     miniMapGuidesColor: string; /* color */

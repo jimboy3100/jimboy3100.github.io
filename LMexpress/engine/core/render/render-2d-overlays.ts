@@ -326,6 +326,14 @@
                             }
                         }
                         if (defaultmapsettings.ghostCellsNames) {
+                            if (defaultmapsettings.fitLongNames && this.ghostcellstext && sz > 0) {
+                                var ghostW = this.ctx.measureText(this.ghostcellstext).width;
+                                var maxGhostW = sz * 2 * 1.4;
+                                if (ghostW > maxGhostW && maxGhostW > 0) {
+                                    var fitSz = Math.max(8, ~~(this.nickSize * (maxGhostW / ghostW)));
+                                    this.ctx.font = defaultSettings.namesFontWeight + " " + fitSz + "px " + defaultSettings.namesFontFamily;
+                                }
+                            }
                             this.drawTextAlongArc(this.ctx, this.ghostcellstext, x, y, sz * this.pi2 / 6, angle, defaultmapsettings.namesStroke);
                         }
                     }

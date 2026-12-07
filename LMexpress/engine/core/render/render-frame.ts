@@ -189,7 +189,7 @@
             var _lmCamSwitched = this._lmCamUnit !== undefined && this._lmCamUnit !== _lmCamUnit;
             this._lmCamUnit = _lmCamUnit;
             if (activeHasCells) {
-                if ((this.camX == null && this.camY == null) || Math.hypot(targetCamX - this.camX, targetCamY - this.camY) > 1500 || (_lmCamSwitched && !defaultmapsettings.cameraSmoothLerp)) {
+                if ((this.camX == null && this.camY == null) || Math.hypot(targetCamX - this.camX, targetCamY - this.camY) > 1500 || (_lmCamSwitched && (!defaultmapsettings.cameraSmoothLerp || (defaultmapsettings.mbSkipCameraScroll && !defaultmapsettings.middleMultiView)))) {
                     this.camX = targetCamX;
                     this.camY = targetCamY;
                 } else {

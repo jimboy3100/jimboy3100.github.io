@@ -242,7 +242,8 @@ function irenderfromagario() {
                     this.virusStroke = defaultSettings.mVirusStrokeColor;
                 }
                 var rawVirusMass = this.mass;
-                if (this.virMassShots && rawVirusMass < 200) {
+                var _vmt = defaultmapsettings.virMassType;
+                if ((_vmt === 2 || (_vmt === undefined && this.virMassShots)) && rawVirusMass < 200) {
                     this.mass = ~~((200 - rawVirusMass) / 14);
                 }
                 // Compare raw masses tracked here (this.mass may be "shots left").
@@ -253,6 +254,14 @@ function irenderfromagario() {
                     if (!this._virusSoundAt || virusSoundNow - this._virusSoundAt > 300) {
                         this._virusSoundAt = virusSoundNow;
                         void application.playSound(application.virusSoundurl);
+                    }
+                }
+                if (defaultmapsettings.virusFeedSound && this._virusSoundMass && rawVirusMass > this._virusSoundMass) {
+                    var _vfNow = Date.now();
+                    if (!this._virusFeedSoundAt || _vfNow - this._virusFeedSoundAt > 300) {
+                        this._virusFeedSoundAt = _vfNow;
+                        if (typeof application.playVirusFeedSound === 'function')
+                            void application.playVirusFeedSound();
                     }
                 }
                 this._virusSoundMass = rawVirusMass;
@@ -288,8 +297,10 @@ function irenderfromagario() {
         /** @this {LmCell} @param {number} scale @param {number} nickScale @param {number} massScale
          * @param {number} virusScale @param {number} strokeScale */
         this.setScale = function (scale, nickScale, massScale, virusScale, strokeScale) {
-            /* Use exact scale instead of quantizing to 0.1 steps.
-             * Quantization caused visible text-size jumping during zoom. */
+            /* Quantize text scaling when Stepped (0) mode is selected; keep continuous Linear (1) otherwise. */
+            if (defaultmapsettings.textScaleMode === 0) {
+                scale = Math.max(0.2, Math.round(scale * 5) / 5);
+            }
             this.rescale = false;
             if (this.scale !== scale) {
                 this.scale = scale;
@@ -418,6 +429,11 @@ function irenderfromagario() {
                     var nickFit = maxNickW / nickW;
                     nickW = Math.max(1, ~~(nickW * nickFit));
                     nickH = Math.max(1, ~~(nickH * nickFit));
+                }
+                else if (nickW < nickH) {
+                    var nickBoost = Math.min(maxNickW / nickW, nickH / nickW);
+                    nickW = Math.max(1, ~~(nickW * nickBoost));
+                    nickH = Math.max(1, ~~(nickH * nickBoost));
                 }
             }
             this._lmNickW = nickW;

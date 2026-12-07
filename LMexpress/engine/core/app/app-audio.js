@@ -216,6 +216,34 @@
             }
             catch (e) { }
         },
+        playVirusFeedSound() {
+            if (!defaultmapsettings.virusFeedSound || window._lmReplayQuiet || typeof window === 'undefined')
+                return;
+            var vol = typeof lmSoundVolume === 'function' ? lmSoundVolume('volGameplay') : 1;
+            if (!(vol > 0))
+                return;
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx)
+                return;
+            try {
+                if (!_lmMenuAudioCtx)
+                    _lmMenuAudioCtx = new Ctx();
+                var ctx = _lmMenuAudioCtx;
+                if (ctx.state === 'suspended' && typeof ctx.resume === 'function')
+                    void ctx.resume();
+                var now = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.exponentialRampToValueAtTime(860, now + 0.045);
+                gain.gain.setValueAtTime(Math.min(0.18, 0.09 * vol), now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.06);
+            }
+            catch (e) { }
+        },
     });
     window._lmCore_app_audio = true;
 })();

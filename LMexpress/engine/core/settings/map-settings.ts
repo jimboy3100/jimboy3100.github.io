@@ -20,6 +20,7 @@ var defaultmapsettings: LmSettingsValues = {
      * physics, cell-jelly.js) or liquid (Liquid physics, world-state.js); one at a time */
     cellPhysicsMode: 'jelly',
     virusSound: false,
+    virusFeedSound: false,
     onlineStatus: true,
     potionsDrinker: true,
     /* any login (agar.io Facebook/Google, Expanding Land Discord/Google/Facebook): brew an obtained potion as soon as no slot is brewing
@@ -66,6 +67,7 @@ var defaultmapsettings: LmSettingsValues = {
     mbSwitchAfterDeath: true,
     mbAutoRespawn: false,
     cameraSmoothLerp: true,
+    mbSkipCameraScroll: false,
     /* an arrow at the screen edge toward each of your other multibox players off the screen, in its
      * slot colour (modules/hudhelpers.js, lmMbOffscreen); with mbOffscreenDistance also how far */
     mbOffscreenArrows: true,
@@ -76,6 +78,8 @@ var defaultmapsettings: LmSettingsValues = {
     cellContours: false,
     cellStrokePlayer: false,
     virMassShots: true,
+    virMassType: 2,
+    textScaleMode: 1,
     hideMyMass: false,
     hideEnemiesMass: false,
     vanillaSkins: true,
@@ -214,6 +218,8 @@ var defaultmapsettings: LmSettingsValues = {
     showStatsWorldSize: true,
     showStatsDecayInfo: true,
     showStatsFPS: true,
+    showStatsPING: true,
+    showStatsScore: false,
     showStatsAlive: false,        /* stats HUD: time alive in this life */
     mergeRings: true,             /* merge progress rings on own cells (shown before this setting existed) */
     mentionNotify: false,         /* desktop notification for chat mentions while the tab is hidden */
@@ -243,6 +249,7 @@ var defaultmapsettings: LmSettingsValues = {
     showQuickMenu: true,
     showQuickBots: false,
     showSkinsPanel: true,
+    hideUserForms: false,
     animation: 120,
     macroFeeding: 80,
     macroSplitDelay: 40,          /* ms between the splits of double/triple/16 split macros */
@@ -332,6 +339,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
     cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-pixi-cell-pack', 'map-settings', 'cell-labels', 'agar-world-updates'] },
+    virusFeedSound: { owner: 'sounds', consumers: ['app-audio', 'render-pixi-cell-pack', 'cell-labels'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'app-theme-apply'] },
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
     autobrewing: { owner: 'mass', consumers: ['app-menu', 'potions'] },
@@ -372,6 +380,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     mbSwitchAfterDeath: { owner: 'multibox', consumers: ['app-menu-build', 'app-life-events', 'mb-players', 'private-world-updates'] },
     mbAutoRespawn: { owner: 'multibox', consumers: ['app-respawn', 'app-menu-build', 'app-life-events', 'spect', 'unit-spawn'] },
     cameraSmoothLerp: { owner: 'multibox', consumers: ['app-menu-build', 'render-frame'] },
+    mbSkipCameraScroll: { owner: 'multibox', consumers: ['render-frame'] },
     mbOffscreenArrows: { owner: 'multibox', consumers: ['hudhelpers'] },
     mbOffscreenDistance: { owner: 'multibox', consumers: ['hudhelpers'] },
     centerWeightCamera: { owner: 'camera', consumers: ['render-frame'] },
@@ -379,7 +388,9 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['app-menu', 'render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
     cellContours: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
     cellStrokePlayer: { owner: 'cells', consumers: ['mb-camera-hud', 'render-scene-gate', 'render-pixi-cells', 'render-pixi-fx'] },
-    virMassShots: { owner: 'mass', consumers: ['setting-writer', 'app-menu-build', 'render-frame', 'render-pixi-label-atlas', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
+    virMassShots: { owner: 'mass', alias: 'virMassType', consumers: ['app-menu', 'render-frame', 'render-pixi-label-atlas', 'cell-labels', 'map-settings', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
+    virMassType: { owner: 'mass', choices: [0, 1, 2, 3], consumers: ['app-menu', 'app-menu-build', 'cell-labels', 'cell-model', 'render-pixi-label-atlas'] },
+    textScaleMode: { owner: 'names', choices: [1, 0], consumers: ['app-menu', 'app-menu-build', 'cell-labels', 'render-pixi-label-atlas'] },
     hideMyMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     hideEnemiesMass: { owner: 'mass', consumers: ['setting-writer', 'app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     vanillaSkins: { owner: 'skins', consumers: ['app-visibility', 'app-visual-controls', 'app-menu', 'app-profile-identity', 'app-menu-build', 'app-skin-lookup', 'runtime-globals', 'gui-context-chat'] },
@@ -443,7 +454,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     massFormat: { owner: 'mass', range: [1, 3, 1], from: ['shortMass'], consumers: ['app-menu', 'app-minimap', 'app-menu-build', 'render-scene-gate', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'match-results', 'hudhelpers'] },
     virusesRange: { owner: 'helpers', consumers: ['app-menu-build', 'render-frame', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'auto-join'] },
     namesStroke: { owner: 'names', consumers: ['render-2d-overlays', 'render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-labels'] },
-    fitLongNames: { owner: 'names', consumers: ['render-pixi-label-atlas', 'cell-labels'] },
+    fitLongNames: { owner: 'names', consumers: ['render-pixi-label-atlas', 'render-2d-overlays', 'cell-labels'] },
     massStroke: { owner: 'mass', consumers: ['render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-labels'] },
     bubbleCursorTracker: { owner: 'helpers', consumers: ['app-menu', 'render-2d-guides', 'render-frame-layers', 'map-settings'] },
     bubbleInd: { owner: 'helpers', consumers: ['app-menu-build', 'render-2d-guides'] },
@@ -497,6 +508,8 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     showStatsWorldSize: { owner: 'expanding land', consumers: ['app-hud', 'app-menu-build'] },
     showStatsDecayInfo: { owner: 'expanding land', consumers: ['app-hud', 'app-menu-build'] },
     showStatsFPS: { owner: 'stats', consumers: ['app-hud', 'app-menu-build', 'utils/dyinglight'] },
+    showStatsPING: { owner: 'stats', consumers: ['app-hud', 'app-menu-build'] },
+    showStatsScore: { owner: 'stats', consumers: ['app-hud', 'app-menu-build'] },
     showStatsAlive: { owner: 'stats', consumers: ['app-hud', 'app-menu-build'] },
     mergeRings: { owner: 'merge', consumers: ['render-2d-guides', 'render-frame-layers', 'map-settings', 'mergetimer'] },
     mentionNotify: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu'] },
@@ -514,6 +527,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     showQuickMenu: { owner: 'menu', consumers: ['app-menu', 'app-menu-panels'] },
     showQuickBots: { owner: 'menu', consumers: ['app-menu', 'app-menu-panels', 'gui-context-chat'] },
     showSkinsPanel: { owner: 'menu', consumers: ['app-menu', 'app-ui-bindings', 'app-play-controls'] },
+    hideUserForms: { owner: 'menu', consumers: ['app-menu'] },
     animation: { owner: 'graphics', range: [5, 200, 1], consumers: ['app-ui-bindings', 'cell-motion', 'mb-twins'] },
     macroFeeding: { owner: 'macros', range: [1, 160, 1], consumers: ['app-input-actions'] },
     macroSplitDelay: { owner: 'macros', range: [20, 120, 1], consumers: ['history-badges'] },
@@ -720,6 +734,20 @@ function lmFoldLegacySettings(s: LmStoredSettings | null | undefined, undo?: unk
         }
         var mfOk = lmSettingValue('massFormat', s.massFormat);
         if (mfOk !== undefined) s.shortMass = mfOk === 2;
+    }
+    if (has('virMassShots') || has('virMassType')) {
+        if (!has('virMassType')) {
+            var vs = lmSettingValue('virMassShots', s.virMassShots);
+            if (vs !== undefined) {
+                s.virMassType = vs ? 2 : 1;
+                changed = true;
+            }
+        }
+        var vtOk = lmSettingValue('virMassType', s.virMassType);
+        if (vtOk !== undefined && s.virMassShots !== (vtOk === 2)) {
+            s.virMassShots = vtOk === 2;
+            changed = true;
+        }
     }
     if (lmFoldRenderBackend(s)) changed = true;
     if (lmFoldCellPhysics(s)) changed = true;

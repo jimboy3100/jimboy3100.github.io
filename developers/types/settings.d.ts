@@ -28,7 +28,7 @@ declare var defaultmapsettings: LmSettingsValues;
 /* the <style> elements addCustomCSS makes on first use (one per theme CSS builder) */
 type LmThemeCssName =
     | 'menuMainColorCSS' | 'menuPanelColorCSS' | 'menuTextlColorCSS' | 'menuTextColorCSS' | 'menuButtonsCSS'
-    | 'menuBgCSS' | 'menuBgVarCSS' | 'hudCSS' | 'hudFontVarCSS' | 'hudScaleVarCSS' | 'chatCSS' | 'chatScaleCSS'
+    | 'menuBgCSS' | 'menuBgVarCSS' | 'menuBlurCSS' | 'hudCSS' | 'hudFontVarCSS' | 'hudScaleVarCSS' | 'hudTransparencyCSS' | 'chatCSS' | 'chatScaleCSS'
     | 'cursorCSS' | 'lmWinCSS';
 /* the jQuery wrapper of one such <style> (the calls addCustomCSS makes) */
 interface LmThemeStyle {
@@ -38,8 +38,8 @@ interface LmThemeStyle {
 /* the theme method a control calls after a change (the add*Box callback names): one taking no
  * argument, or for addPresetBox one taking the chosen preset */
 type LmThemeSetter =
-    | 'setBgColor' | 'setFoodColor' | 'setIndicatorColor' | 'setSectorsCount' | 'setGameFilter' | 'setMenuOpacity'
-    | 'setMenuMainColor' | 'setMenuButtons' | 'setMenuPanelColor' | 'setMenuTextColor' | 'setMenuBg' | 'setHudColors'
+    | 'setBgColor' | 'setFoodColor' | 'setIndicatorColor' | 'setSectorsCount' | 'setGameFilter' | 'setMenuOpacity' | 'setMenuBlur'
+    | 'setMenuMainColor' | 'setMenuButtons' | 'setMenuPanelColor' | 'setMenuTextColor' | 'setMenuBg' | 'setHudColors' | 'setHudTransparency'
     | 'setHudFont' | 'setHudScale' | 'setHudCorners' | 'setChatColors' | 'setChatScale' | 'setMiniMapSectorsColor'
     | 'setMiniMapFont' | 'setMiniMapWidth' | 'setMiniMapSectorsOpacity' | 'setCustomBackground' | 'setCustomCursor';
 type LmThemeValueSetter = 'changeIndicators' | 'changeGraphics';
@@ -86,6 +86,7 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     changeIndicators(value: string): void;
     changeGraphics(value: string): void;
     setMenuOpacity(): void;
+    setMenuBlur(): void;
     setMenuMainColor(): void;
     setMenuPanelColor(): void;
     setMenuTextColor(): void;
@@ -94,6 +95,7 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     setHud(): void;
     setHudCorners(): void;
     setHudColors(): void;
+    setHudTransparency(): void;
     setHudFont(): void;
     setHudScale(): void;
     setChat(): void;

@@ -1044,6 +1044,13 @@
                     void application.playSound(application.virusSoundurl);
                 }
             }
+            if (defaultmapsettings.virusFeedSound && cell._virusSoundMass && rawVirusMass > cell._virusSoundMass) {
+                var _vfNow = Date.now();
+                if (!cell._virusFeedSoundAt || _vfNow - cell._virusFeedSoundAt > 300) {
+                    cell._virusFeedSoundAt = _vfNow;
+                    if (typeof application.playVirusFeedSound === 'function') void application.playVirusFeedSound();
+                }
+            }
             cell._virusSoundMass = rawVirusMass;
             /* normal-virus / mother-virus thresholds */
             if (rawVirusMass <= 200) {

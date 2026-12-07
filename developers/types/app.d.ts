@@ -81,6 +81,8 @@ interface LmApplication {
     setSound(audioUrl: string | null | undefined): HTMLAudioElement | null;
     playSound(audio: HTMLAudioElement | null | undefined): void;
     playMenuSound?(): void;
+    playVirusFeedSound(): void;
+    setHideUserForms(): void;
     /* mixer channel -> its volume setting */
     _lmSoundVolKeys: Record<LmSoundChannel, string>;
     _lmSoundChannel(audio: HTMLAudioElement): LmSoundChannel;

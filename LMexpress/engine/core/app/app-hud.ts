@@ -70,8 +70,7 @@
                         //t += textLanguage.mass + ': ' + i.playerMass + ' | '
                         t += Languageletter49 + ': ' + controlledUnit.playerMass + ' | '
                     }
-                    if (controlledUnit.playerScore) {
-                        //t += textLanguage.score + ': ' + i.playerScore
+                    if (defaultmapsettings.showStatsScore && controlledUnit.playerScore) {
                         t += Languageletter366 + ': ' + controlledUnit.playerScore
                     }
                     /* the controlled unit's own time alive */
@@ -99,8 +98,8 @@
                     if (defaultmapsettings.showStatsPTE && controlledUnit.PTE) {
                         t += ' | ➚◎➘: ' + controlledUnit.PTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsFPS) {
-                        t += ' | '
+                    if (defaultmapsettings.showStatsFPS || defaultmapsettings.showStatsPING) {
+                        if (t && !t.endsWith(' | ')) t += ' | ';
                     }
                 } else if (ogario.play) {
                     if (defaultmapsettings.showStatsMass && ogario.playerMass) {
@@ -108,8 +107,7 @@
                         t += Languageletter49 + ': ' + ogario.playerMass + ' | '
                     }
 
-                    if (ogario.playerScore) {
-                        //t += textLanguage.score + ': ' + i.playerScore
+                    if (defaultmapsettings.showStatsScore && ogario.playerScore) {
                         t += Languageletter366 + ': ' + ogario.playerScore
                     }
                     /* from the first own cell; nothing before it (spawning, spectating, menu) */
@@ -137,8 +135,8 @@
                     if (defaultmapsettings.showStatsPTE && ogario.PTE) {
                         t += ' | ➚◎➘: ' + ogario.PTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsFPS) {
-                        t += ' | '
+                    if (defaultmapsettings.showStatsFPS || defaultmapsettings.showStatsPING) {
+                        if (t && !t.endsWith(' | ')) t += ' | ';
                     }
                 }
                 if (defaultmapsettings.showStatsWorldSize && LM.isLegendWorld && LM.mapTier >= 0) {
@@ -210,6 +208,8 @@
                      * first second is counted */
                     if (defaultmapsettings.showStatsFrameTime) t += drawRender.fps > 0 ? (1000 / drawRender.fps).toFixed(1) + ' ms' : '-- ms';
                     else t += 'FPS: ' + drawRender.fps;
+                }
+                if (defaultmapsettings.showStatsPING) {
                     var activeSpect = typeof spects !== 'undefined' ? controlledUnit : null;
                     var currentPing = (activeSpect && activeSpect.ping != null) ? activeSpect.ping : drawRender.ping;
                     /* no ping while a replay plays: its recorded pongs answer no ping of this page
@@ -217,16 +217,20 @@
                      * without an id, matched to the only ping waiting); ? when the main ping is stale:
                      * ReqPing goes out every 3000 ms (pingInterval), so no pong for 9000 ms (pingAt)
                      * is three missed in a row and the value is an old one */
-                    if (currentPing && !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(LM) : !!(LM.ws && String(LM.ws).indexOf('replay') !== -1))) t += ' | PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
-                    /* [MB slot/players]: the slot of the player you control (P1 the main one) and how
-                     * many players are open, in that player's colour */
-                    if (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists) {
-                        var _lmMbSl = window.multiboxPlayerEnabled ? lmMultiboxControlledPlayer() : 1;
-                        t += ' | <span style="color:' + (lmMbSlotColor(_lmMbSl) || '#fff') + ';font-weight:bold">[MB ' + _lmMbSl + '/' + (lmMbUnits(_lmMbList).length + 1) + ']</span>';
+                    if (currentPing && !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(LM) : !!(LM.ws && String(LM.ws).indexOf('replay') !== -1))) {
+                        if (t && !t.endsWith(' | ')) t += ' | ';
+                        t += 'PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
                     }
                 }
+                if ((defaultmapsettings.showStatsFPS || defaultmapsettings.showStatsPING) && (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists)) {
+                    /* [MB slot/players]: the slot of the player you control (P1 the main one) and how
+                     * many players are open, in that player's colour */
+                    var _lmMbSl = window.multiboxPlayerEnabled ? lmMultiboxControlledPlayer() : 1;
+                    if (t && !t.endsWith(' | ')) t += ' | ';
+                    t += '<span style="color:' + (lmMbSlotColor(_lmMbSl) || '#fff') + ';font-weight:bold">[MB ' + _lmMbSl + '/' + (lmMbUnits(_lmMbList).length + 1) + ']</span>';
+                }
                 if (defaultmapsettings.showStatsPPS && LM.pps > 0) {
-                    if (defaultmapsettings.showStatsFPS || ogario.play) t += ' | ';
+                    if (t && !t.endsWith(' | ')) t += ' | ';
                     var color = '';
                     if (LM.pps < 23 || LM.pps > 29) color = 'color:#ff4c4c';
                     if (LM.pps < 20 || LM.pps > 32) color = 'color:red';

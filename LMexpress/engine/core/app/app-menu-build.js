@@ -578,7 +578,9 @@
             /* "Spawn special effects" is gone: its effect was taken out, and the switch only made every frame use the Canvas renderer */
             this.addOptions(["quickResp", "autoResp"], "respGroup");
             this.addOptions(["noNames", "optimizedNames", "autoHideNames", "hideMyName", "hideTeammatesNames", "namesStroke", "fitLongNames"], "namesGroup");
-            this.addOptions(["showMass", "mergeTimer", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "virMassShots", "massStroke", "potionsDrinker", "autobrewing", "hudRelativeMass"], "massGroup");
+            this.addChoiceBox(".namesGroup", "textScaleMode", "settings.textScaleMode", [[1, 'settings.textScaleLinear'], [0, 'settings.textScaleOff']]);
+            this.addOptions(["showMass", "mergeTimer", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "massStroke", "potionsDrinker", "autobrewing", "hudRelativeMass"], "massGroup");
+            this.addChoiceBox(".massGroup", "virMassType", "settings.virMassType", [[0, 'settings.virMassOff'], [1, 'settings.virMassFull'], [2, 'settings.virMassShort'], [3, 'settings.virMassSimple']]);
             this.addSliderBox(".massGroup", "massUpdateInterval", 0, 700, 25);
             this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion"], "skinsGroup");
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
@@ -592,7 +594,7 @@
              * without it; the video skin volume timer); all 1 = unchanged, audio ducking off by default.
              * The virus sound is one switch: a virus shot, and an own cell popping or eating one
              * (the separate virusPopSound / virusEatSound switches became it, lmFoldLegacySettings). */
-            this.addOptions(["menuSounds", "virusSound", "x16Sound", "non16Sound", "audioDucking"], "soundsGroup");
+            this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "audioDucking"], "soundsGroup");
             this.addSliderBox(".soundsGroup", "volMaster", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volChat", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volCommands", 0, 1, 0.01);
@@ -613,7 +615,7 @@
              * (buildHotkeysControls): all input bindings live there, none in Settings. */
             //this.addOptions(["showTop5", "showTargeting", "showLbData", "centeredLb", "normalLb", "fpsAtTop", "tweenMaxEffect"], "hudGroup"),
             this.addOptions(["showTop5", "showTargeting", "showLbData", "showLbSectors", "showLbTotal", "showLbBots", "lbRightAlign", "lbHideBots", "lbPassToast", "centeredLb", "tweenMaxEffect", "top5skins", "notificationCentre", "settingsAutoSync"], "hudGroup");
-            this.addOptions(["showStats", "showStatsMass", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsFrameTime", "showStatsPPS", "showStatsAlive", "gameOverStats", "coachToast", "showTime", "showDevConsole"], "statsGroup");
+            this.addOptions(["showStats", "showStatsMass", "showStatsScore", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsFrameTime", "showStatsPING", "showStatsPPS", "showStatsAlive", "gameOverStats", "coachToast", "showTime", "showDevConsole"], "statsGroup");
             this.addChoiceBox(".statsGroup", "timeHudTemplate", "settings.timeHudTemplate", [
                 ['', 'settings.timeFmtDefault'],
                 ['%H:%i:%s', 'settings.timeFmtClock'],
@@ -622,7 +624,7 @@
                 ['%m/%d/%Y %h:%i:%s %A', 'settings.timeFmtUs'],
                 ['%d/%m/%Y %h:%i:%s %A', 'settings.timeFmtUk']
             ]);
-            this.addOptions(["oneColoredSpectator", "multiBoxShadow", "middleMultiViewWhenClose", "middleMultiView", "mbSwitchAfterDeath", "mbAutoRespawn", "cameraSmoothLerp", "mbOffscreenArrows", "mbOffscreenDistance"], "multiBox");
+            this.addOptions(["oneColoredSpectator", "multiBoxShadow", "middleMultiViewWhenClose", "middleMultiView", "mbSkipCameraScroll", "mbSwitchAfterDeath", "mbAutoRespawn", "cameraSmoothLerp", "mbOffscreenArrows", "mbOffscreenDistance"], "multiBox");
             /* what the players you do not control do (the old switches "Inactive unit keeps moving"
              * and "Freeze inactive multibox unit", lmFoldMbInactive) */
             this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [['target', 'settings.mbInactiveTarget'], ['move', 'settings.mbInactiveMove'], ['stay', 'settings.mbInactiveStay']]);
@@ -647,9 +649,10 @@
             /* Configuration: keeps the 'profiles' class (the probes find the section by it) */
             this.addOptions([], "profiles", "configGroup");
             if (!this.protocolMode) {
-                this.addOptions(["blockPopups"], "extrasGroup");
+                this.addOptions(["blockPopups", "hideUserForms"], "extrasGroup");
             }
             else {
+                this.addOptions(["hideUserForms"], "extrasGroup");
                 /* noSkins and noColors are LM's own checkboxes (created by addOptions with
                  * class js-switch): they already get a Switchery from the js-switch loop.
                  * Adding js-switch-vanilla to them caused a SECOND Switchery (duplicate toggle).
@@ -686,7 +689,7 @@
             (function (app) {
                 /** @type {Record<string, string[]>} */
                 var DEPS = {
-                    showStats: ['showStatsMass', 'showStatsWorldSize', 'showStatsDecayInfo', 'showStatsServerHz', 'showStatsESTE', 'showStatsEMTE', 'showStatsMTE', 'showStatsSTE', 'showStatsTTE', 'showStatsPTE', 'showStatsN16', 'showStatsFPS', 'showStatsPPS', 'showStatsAlive'],
+                    showStats: ['showStatsMass', 'showStatsScore', 'showStatsWorldSize', 'showStatsDecayInfo', 'showStatsServerHz', 'showStatsESTE', 'showStatsEMTE', 'showStatsMTE', 'showStatsSTE', 'showStatsTTE', 'showStatsPTE', 'showStatsN16', 'showStatsFPS', 'showStatsPING', 'showStatsPPS', 'showStatsAlive'],
                     showStatsFPS: ['showStatsFrameTime'],
                     showMiniMap: ['showMiniMapGrid', 'showMiniMapGuides', 'showExtraMiniMapGuides', 'showMiniMapGhostCells', 'showMiniMapTrail'],
                     /* not Mass format: it also sets the team list, leaderboard and target
@@ -960,6 +963,7 @@
                     $("#profile-" + e).addClass("selected");
                 }
             }
+            this.setHideUserForms();
         },
     });
     /* ── Persistent Agario Ad Suppression (called from setMenu) ──

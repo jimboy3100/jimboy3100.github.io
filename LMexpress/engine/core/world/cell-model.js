@@ -1240,8 +1240,25 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 }
                                 style.stroke();
                             }
+                            if (defaultmapsettings.virMassType === 3 && this.size > 100 && this.size < 148) {
+                                var _lmFillR = Math.min(this.size - 2, 3 * (this.size - 100));
+                                if (_lmFillR > 0) {
+                                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                        drawRender._lmPixiSuffixBarrier(this);
+                                    }
+                                    style.save();
+                                    style.beginPath();
+                                    style.arc(this.x, this.y, _lmFillR, 0, this.pi2, false);
+                                    style.fillStyle = this.virusStroke || defaultSettings.virusStrokeColor;
+                                    style.globalAlpha = 0.45 * value;
+                                    style.fill();
+                                    style.restore();
+                                }
+                            }
                             if (defaultmapsettings
-                                .showMass) {
+                                .showMass &&
+                                defaultmapsettings.virMassType !== 0 &&
+                                !(defaultmapsettings.virMassType === 3 && this.size < 148)) {
                                 this.setDrawing();
                                 this.setDrawingScale();
                                 this.setMass(this.size);
@@ -1738,7 +1755,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                                         _nickDone = true;
                                     }
                                 }
-                                if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || this.isPlayerCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !this.isPlayerCell && !this.isVirus)) {
+                                if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || this.isPlayerCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !this.isPlayerCell && !this.isVirus || (this.isVirus && (defaultmapsettings.virMassType === 0 || (defaultmapsettings.virMassType === 3 && this.size < 148))))) {
                                     if (this.setMass(this.size)) {
                                         this.drawMass(_tc);
                                         if (window.ExternalScripts && window.legendmod5.mergeTimer) {

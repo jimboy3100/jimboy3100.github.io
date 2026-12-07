@@ -130,6 +130,7 @@
          * (also over a hold and Pause); else nothing while its crazy double split holds the position;
          * Pause holds it on its centre; else the cursor. */
         _lmAimSend(): boolean {
+            if (this.player === true && !this._lmCentreOk()) return false;
             var lined = (window.followStraight || legendmod.dance) && !legendmod.lineSplitActive && window.multiboxPlayerEnabled === this.number;
             /* a crazy double split holds the position: nothing goes out, the keep-moving offset stays */
             if (!lined && this._lmAimHeld()) return false;

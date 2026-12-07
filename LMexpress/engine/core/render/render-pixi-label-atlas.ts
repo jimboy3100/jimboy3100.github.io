@@ -1390,7 +1390,8 @@
                 && cellSize > 40
                 && !(recursive && defaultmapsettings.autoHideMass)
                 && !(ownCell && defaultmapsettings.hideMyMass)
-                && !(defaultmapsettings.hideEnemiesMass && !ownCell && !cell.isVirus);
+                && !(defaultmapsettings.hideEnemiesMass && !ownCell && !cell.isVirus)
+                && !(cell.isVirus && (defaultmapsettings.virMassType === 0 || (defaultmapsettings.virMassType === 3 && cellSize < 148)));
             if (!showNick && !showMass) return;
             /* Canvas2D geometry (Cell.layoutNick, drawMass, irenderfromagario.drawTxt):
              * - nick box centred on the cell, mass box right below it (centred without a nick);
@@ -1408,7 +1409,8 @@
                  * nickWorldH, so this only affects sharpness, and a zoom no longer makes a new texture
                  * for every whole pixel (20->40 px: 7 textures per name instead of 21). */
                 /* times the canvas pixel ratio (as drawTxt does): the GL canvas has dpr pixels per CSS pixel */
-                var _lmNickRaw = nickWorldFontSize * viewScale * (this.dpr || 1);
+                var _lmTextScale = defaultmapsettings.textScaleMode === 0 ? Math.max(0.2, Math.round(viewScale * 5) / 5) : viewScale;
+                var _lmNickRaw = nickWorldFontSize * _lmTextScale * (this.dpr || 1);
                 var nickFontSize = Math.max(6, Math.round(Math.pow(1.125, Math.round(Math.log(_lmNickRaw) / Math.log(1.125)))));
                 var nickFont = this._lmNickFont(fontWeight, nickFontSize, fontFamily);
                 var nickStrokeW = defaultmapsettings.namesStroke
@@ -1424,6 +1426,10 @@
                             var nickFit = maxNickWorldW / nickWorldW;
                             nickWorldH *= nickFit;
                             nickPxFit = Math.max(1, Math.round(nickPx * nickFit));
+                        } else if (nickWorldW < nickWorldH) {
+                            var nickBoost = Math.min(maxNickWorldW / nickWorldW, nickWorldH / nickWorldW);
+                            nickWorldH *= nickBoost;
+                            nickPxFit = Math.max(1, Math.round(nickPx * nickBoost));
                         }
                     }
                     /* the Canvas2D baseline less the texture's (_lmRasterText) */
@@ -1561,8 +1567,9 @@
                      * Only convert viruses below 200 raw mass,
                      * exactly like the original implementation.
                      */
+                    var _glVmt = defaultmapsettings.virMassType;
                     if (
-                        defaultmapsettings.virMassShots &&
+                        (_glVmt === 2 || (_glVmt === undefined && defaultmapsettings.virMassShots)) &&
                         rawVirusMass <
                         200
                     ) {
