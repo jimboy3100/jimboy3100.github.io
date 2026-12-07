@@ -246,6 +246,9 @@
     var draftAuto = requiredElement('draft-auto', HTMLInputElement), draftSave = requiredElement('draft-save', HTMLButtonElement), draftRestore = requiredElement('draft-restore', HTMLButtonElement), draftClear = requiredElement('draft-clear', HTMLButtonElement), draftStatus = requiredElement('draft-status', HTMLOutputElement);
     var draftTimer = 0, draftBusy = false, draftExists = false, draftSerial = 0;
     var DRAFT_KEY = 'skin-studio-recovery-v1';
+    var batchFiles = requiredElement('batch-files', HTMLInputElement), batchStyle = requiredElement('batch-style', HTMLInputElement), batchFit = requiredElement('batch-fit', HTMLInputElement), batchSize = requiredElement('batch-size', HTMLSelectElement), batchRun = requiredElement('batch-run', HTMLButtonElement), batchCancel = requiredElement('batch-cancel', HTMLButtonElement), batchProgress = requiredElement('batch-progress', HTMLProgressElement), batchStatus = requiredElement('batch-status', HTMLOutputElement);
+    var batchJob = null;
+    var cachedExport = null;
     var cropX = requiredElement('crop-x', HTMLInputElement), cropY = requiredElement('crop-y', HTMLInputElement), cropZoom = requiredElement('crop-zoom', HTMLInputElement), cropRotation = requiredElement('crop-rotation', HTMLInputElement);
     var styleName = requiredElement('style-name', HTMLInputElement), styleSelect = requiredElement('style-select', HTMLSelectElement), styleSave = requiredElement('style-save', HTMLButtonElement), styleApply = requiredElement('style-apply', HTMLButtonElement), styleDelete = requiredElement('style-delete', HTMLButtonElement), styleReset = requiredElement('style-reset', HTMLButtonElement);
     var STYLE_KEY = 'lmSkinStudioStylesV1', STYLE_LIMIT = 12;
@@ -902,6 +905,7 @@
         projectImport.disabled = portableBusy;
         keepBtn.disabled = dis || saving;
         copyBtn.disabled = dis;
+        syncBatchControls();
         copyPngBtn.disabled = dis || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write;
         shareBtn.disabled = loading || !img || !shareableSource(currentSource) || !navigator.clipboard?.writeText;
         sheetCapture.forEach(function (b) { b.disabled = dis || sheetBusy; });
@@ -925,8 +929,13 @@
     function setState(s, track = true) {
         if (loading || !img)
             return;
-        var previous = state;
-        state = cleanState(s);
+        var previous = state, next = cleanState(s);
+        if (JSON.stringify(previous) === JSON.stringify(next)) {
+            syncControls();
+            return;
+        }
+        state = next;
+        cachedExport = null;
         editRevision++;
         estimateOut.value = '';
         presetIn.value = 'neutral';
@@ -1013,6 +1022,7 @@
         loadDuration = Math.round(performance.now() - loadStarted);
         activeOriginal = original;
         activeProjectKind = project?.kind || (original ? 'media' : null);
+        cachedExport = null;
         outCache = null;
         editorEffects = null;
         keyCanvas = null;
@@ -1445,6 +1455,182 @@
             syncControls();
         }
     }
+    // Independent sequential batch processing. No active source, undo history,
+    // draft, collection or shared colour-key cache is changed.
+    var BATCH_INPUT_LIMIT = 40 * 1024 * 1024, BATCH_OUTPUT_LIMIT = 32 * 1024 * 1024;
+    function selectedBatch() { return Array.from(batchFiles.files || []); }
+    function validBatch(files) {
+        return files.length > 0 && files.length <= 12 && files.every(function (file) { return file.size > 0 && file.size <= MAX_FILE; }) && files.reduce(function (n, file) { return n + file.size; }, 0) <= BATCH_INPUT_LIMIT;
+    }
+    function syncBatchControls() {
+        batchRun.disabled = !!batchJob || !validBatch(selectedBatch());
+        batchCancel.disabled = !batchJob;
+        batchFiles.disabled = batchFit.disabled = batchSize.disabled = !!batchJob;
+        batchStyle.disabled = !!batchJob || loading || !img;
+    }
+    // Standard ZIP32 stored entries (PNG is already compressed). ASCII names only,
+    // CRC-32, bounded sizes and no dependency on a third-party archive library.
+    function zipCrc32(bytes) {
+        var table = new Uint32Array(256);
+        for (var n = 0; n < 256; n++) {
+            var v = n;
+            for (var bit = 0; bit < 8; bit++)
+                v = (v >>> 1) ^ ((v & 1) ? 0xedb88320 : 0);
+            table[n] = v;
+        }
+        var crc = 0xffffffff;
+        for (var i = 0; i < bytes.length; i++)
+            crc = (crc >>> 8) ^ table[(crc ^ bytes[i]) & 255];
+        return (crc ^ 0xffffffff) >>> 0;
+    }
+    function makeStoredZip(entries) {
+        var parts = [], central = [], offset = 0, centralSize = 0;
+        var encoder = new TextEncoder();
+        for (var entry of entries) {
+            var name = encoder.encode(entry.name), data = entry.bytes, crc = zipCrc32(data);
+            var local = new Uint8Array(30 + name.length), l = new DataView(local.buffer);
+            l.setUint32(0, 0x04034b50, true);
+            l.setUint16(4, 20, true);
+            l.setUint16(12, 33, true);
+            l.setUint32(14, crc, true);
+            l.setUint32(18, data.length, true);
+            l.setUint32(22, data.length, true);
+            l.setUint16(26, name.length, true);
+            local.set(name, 30);
+            var recordHeader = new Uint8Array(46 + name.length), c = new DataView(recordHeader.buffer);
+            c.setUint32(0, 0x02014b50, true);
+            c.setUint16(4, 20, true);
+            c.setUint16(6, 20, true);
+            c.setUint16(14, 33, true);
+            c.setUint32(16, crc, true);
+            c.setUint32(20, data.length, true);
+            c.setUint32(24, data.length, true);
+            c.setUint16(28, name.length, true);
+            c.setUint32(42, offset, true);
+            recordHeader.set(name, 46);
+            parts.push(local, data);
+            central.push(recordHeader);
+            offset += local.length + data.length;
+            centralSize += recordHeader.length;
+        }
+        var end = new Uint8Array(22), e = new DataView(end.buffer);
+        e.setUint32(0, 0x06054b50, true);
+        e.setUint16(8, entries.length, true);
+        e.setUint16(10, entries.length, true);
+        e.setUint32(12, centralSize, true);
+        e.setUint32(16, offset, true);
+        return new Blob([...parts, ...central, end], { type: 'application/zip' });
+    }
+    function loadBatchImage(file, url, signal) {
+        return new Promise(function (resolve, reject) {
+            var im = new Image(), timer = window.setTimeout(function () { finish(false); }, 10000);
+            function finish(ok) {
+                clearTimeout(timer);
+                im.onload = im.onerror = null;
+                signal.removeEventListener('abort', abort);
+                if (ok && !signal.aborted)
+                    resolve(im);
+                else {
+                    im.removeAttribute('src');
+                    reject(new Error('decode ' + file.name));
+                }
+            }
+            function abort() { finish(false); }
+            im.onload = function () { finish(true); };
+            im.onerror = function () { finish(false); };
+            signal.addEventListener('abort', abort, { once: true });
+            if (signal.aborted)
+                abort();
+            else
+                im.src = url;
+        });
+    }
+    async function exportBatch() {
+        if (batchJob)
+            return;
+        var files = selectedBatch();
+        if (!validBatch(files)) {
+            batchStatus.value = studioText('batchInvalid');
+            return;
+        }
+        var size = Number(batchSize.value);
+        if (![128, 256, 512, 1024].includes(size))
+            size = 512;
+        var style = batchStyle.checked && img && !loading ? artworkOnly(state) : {}, fit = batchFit.checked;
+        var job = new AbortController(), signal = job.signal, entries = [], skipped = [], total = 0;
+        batchJob = job;
+        syncBatchControls();
+        batchProgress.max = files.length;
+        batchProgress.value = 0;
+        batchProgress.hidden = false;
+        var canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        var ctx = context2d(canvas);
+        ctx.imageSmoothingQuality = 'high';
+        try {
+            for (var i = 0; i < files.length; i++) {
+                if (signal.aborted)
+                    throw new Error('cancel');
+                var file = files[i], url = URL.createObjectURL(file), image = null;
+                batchStatus.value = studioText('batchProgress', [i + 1, files.length]);
+                try {
+                    image = await loadBatchImage(file, url, signal);
+                    if (!sourceWithinBudget(image))
+                        throw new Error('dimensions');
+                    var d = dimensions(image), crop = cleanState({ ...style, zoom: fit ? wholeImageZoom(d.x, d.y) : 1, keyEnabled: false });
+                    ctx.clearRect(0, 0, size, size);
+                    drawArtwork(ctx, size, crop, image);
+                    var blob = await encodePng(canvas), bytes = new Uint8Array(await blob.arrayBuffer());
+                    if (signal.aborted)
+                        throw new Error('cancel');
+                    total += bytes.length;
+                    if (total > BATCH_OUTPUT_LIMIT)
+                        throw new Error('budget');
+                    var stem = file.name.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 50) || 'skin';
+                    entries.push({ name: String(i + 1).padStart(2, '0') + '-' + stem + '.png', bytes: bytes });
+                }
+                catch (error) {
+                    if (signal.aborted || (error instanceof Error && error.message === 'budget'))
+                        throw error;
+                    skipped.push(file.name.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 180));
+                    // Clear taint/backing store after an unreadable source.
+                    canvas.width = size;
+                    ctx.imageSmoothingQuality = 'high';
+                }
+                finally {
+                    if (image)
+                        image.removeAttribute('src');
+                    URL.revokeObjectURL(url);
+                }
+                batchProgress.value = i + 1;
+                // Yield so progress and cancellation remain responsive.
+                await new Promise(function (resolve) { window.setTimeout(resolve, 0); });
+            }
+            if (signal.aborted)
+                throw new Error('cancel');
+            if (!entries.length) {
+                batchStatus.value = studioText('batchNone');
+                return;
+            }
+            var count = entries.length;
+            if (skipped.length)
+                entries.push({ name: 'batch-report.txt', bytes: new TextEncoder().encode('Skipped unreadable or oversized images:\n' + skipped.join('\n') + '\n') });
+            var zip = makeStoredZip(entries);
+            if (zip.size > BATCH_OUTPUT_LIMIT)
+                throw new Error('budget');
+            saveBlob(zip, 'legend-skins-' + new Date().toISOString().slice(0, 10) + '.zip');
+            batchStatus.value = studioText('batchDone', [count, skipped.length]);
+        }
+        catch (error) {
+            batchStatus.value = studioText(signal.aborted ? 'batchCancelled' : error instanceof Error && error.message === 'budget' ? 'batchTooLarge' : 'batchFailed');
+        }
+        finally {
+            canvas.width = canvas.height = 1;
+            batchJob = null;
+            batchProgress.hidden = true;
+            syncBatchControls();
+        }
+    }
     function saveBlob(blob, name) {
         var url = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = url;
@@ -1504,9 +1690,12 @@
         syncControls();
         estimateOut.value = studioText('exportWorking');
         try {
-            var canvas = renderOut(size), blob = await encodeExport(canvas, mime, quality, target);
+            var key = [seq, revision, size, mime, quality, target].join('|'), still = !(img instanceof HTMLVideoElement);
+            var blob = still && cachedExport?.key === key ? cachedExport.blob : await encodeExport(renderOut(size), mime, quality, target);
             if (seq !== loadSeq || revision !== editRevision)
                 return;
+            if (still && blob.size <= 8 * 1024 * 1024)
+                cachedExport = { key: key, blob: blob };
             var kb = Math.round(blob.size / 1024);
             estimateOut.value = studioText('exportEstimate', [size, kb, blob.type]);
             if (target && blob.size > target)
@@ -2766,11 +2955,14 @@
     projectImport.addEventListener('click', function () { projectFile.click(); });
     projectFile.addEventListener('change', function () { var file = projectFile.files?.[0]; if (file)
         void importPortable(file); projectFile.value = ''; });
-    function syncExportOptions() { webpOptions.hidden = formatIn.value !== 'webp'; requiredElement('webp-quality-value', HTMLOutputElement).value = qualityIn.value + '%'; estimateOut.value = ''; editRevision++; }
+    function syncExportOptions() { cachedExport = null; webpOptions.hidden = formatIn.value !== 'webp'; requiredElement('webp-quality-value', HTMLOutputElement).value = qualityIn.value + '%'; estimateOut.value = ''; editRevision++; }
     [formatIn, resolutionIn, qualityIn, targetIn].forEach(function (control) { control.addEventListener('input', syncExportOptions); });
     syncExportOptions();
     keepBtn.addEventListener('click', keep);
     copyBtn.addEventListener('click', copyDataUrl);
+    batchFiles.addEventListener('change', function () { var files = selectedBatch(); batchStatus.value = studioText(validBatch(files) ? 'batchSelected' : 'batchInvalid', [files.length]); syncBatchControls(); });
+    batchRun.addEventListener('click', function () { void exportBatch(); });
+    batchCancel.addEventListener('click', function () { batchJob?.abort(); });
     [cropX, cropY, cropZoom, cropRotation].forEach(function (control, index) {
         function commit() {
             if (loading || !img)
@@ -2991,6 +3183,7 @@
         renderStyles();
     } });
     window.addEventListener('pagehide', function (e) { if (!e.persisted) {
+        batchJob?.abort();
         clearTimeout(draftTimer);
         motionJob?.abort();
         cancelLoad(false);

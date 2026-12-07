@@ -2263,5 +2263,56 @@
   },
   "site.skins.skinchecker.autoToneUnavailable": {
     "en": "Automatic correction requires a readable image or video frame."
+  },
+  "site.skins.skinchecker.batchTitle": {
+    "en": "Batch skin export"
+  },
+  "site.skins.skinchecker.batchHelp": {
+    "en": "Convert up to 12 local images into separate game-ready PNGs in one ZIP. Apply the current artwork style if desired; each image gets its own centred crop. The editor and saved collection remain unchanged."
+  },
+  "site.skins.skinchecker.batchFiles": {
+    "en": "Choose images"
+  },
+  "site.skins.skinchecker.batchSelected": {
+    "en": "{0} images selected"
+  },
+  "site.skins.skinchecker.batchStyle": {
+    "en": "Apply current artwork style"
+  },
+  "site.skins.skinchecker.batchFit": {
+    "en": "Fit whole image inside circle"
+  },
+  "site.skins.skinchecker.batchSize": {
+    "en": "PNG resolution"
+  },
+  "site.skins.skinchecker.batchRun": {
+    "en": "Export ZIP"
+  },
+  "site.skins.skinchecker.batchCancel": {
+    "en": "Cancel batch"
+  },
+  "site.skins.skinchecker.batchInvalid": {
+    "en": "Select 1–12 images, up to 20 MiB each and 40 MiB total."
+  },
+  "site.skins.skinchecker.batchProgress": {
+    "en": "Processing image {0} of {1}…"
+  },
+  "site.skins.skinchecker.batchDone": {
+    "en": "Exported {0} skins; skipped {1} unreadable images."
+  },
+  "site.skins.skinchecker.batchNone": {
+    "en": "No readable images were found."
+  },
+  "site.skins.skinchecker.batchTooLarge": {
+    "en": "The batch exceeds the 32 MiB output budget. Choose a smaller resolution or fewer images."
+  },
+  "site.skins.skinchecker.batchCancelled": {
+    "en": "Batch cancelled. No ZIP was downloaded."
+  },
+  "site.skins.skinchecker.batchFailed": {
+    "en": "Batch export failed."
+  },
+  "site.skins.skinchecker.batchReport": {
+    "en": "Skipped files are listed in batch-report.txt."
   }
 }
