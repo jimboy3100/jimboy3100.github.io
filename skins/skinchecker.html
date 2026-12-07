@@ -140,6 +140,7 @@
         .studio-advanced { margin-top: 10px; } .studio-advanced summary { cursor: pointer; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
         .studio-advanced output, #webp-options output, #video-time { min-width: 42px; font-size: 12px; text-align: end; font-variant-numeric: tabular-nums; }
         #webp-target { max-width: 110px; } #export-estimate { font-size: 12px; overflow-wrap: anywhere; }
+        .studio-jump { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; max-width:1100px; margin:12px auto; padding:0 12px; } .studio-jump a { color:inherit; border:1px solid rgba(127,127,127,.4); border-radius:6px; padding:8px 12px; text-decoration:none; } .studio-jump a:hover { background:rgba(127,127,127,.15); } #motion-card[hidden] { display:none !important; } #motion-result { font-size:12px; overflow-wrap:anywhere; } #motion-start,#motion-length { max-width:100px; }
         .studio-heading { font-size: clamp(20px, 3vw, 29px); text-align: center; }
         .studio-hint { font-size: 12px; line-height: 1.5; opacity: .8; }
         .studio-toolbar { justify-content: center; width: 100%; }
@@ -182,7 +183,7 @@
 <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
 <script src="/lib/lm-public-utilities.js?v=b22522ba6483" defer></script>
         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:f4ff4e69c939"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:e4705c8764b1"></script>
 </head>
     <body class="lm-public-utility lm-checker">
         <div class="topbar lm-utility-nav">
@@ -192,6 +193,7 @@
             <span class="lang" data-lm-lang-picker></span><button type="button" class="lm-utility-theme" aria-label="Toggle theme" data-i18n-aria-label="site.toggleTheme"></button>
         </div>
 
+        <nav class="studio-jump" aria-label="Skin Studio"><a href="#skin-drop-zone" data-i18n="site.skins.skinchecker.jumpEditor">Editor</a><a href="#studio-preview" data-i18n="site.skins.skinchecker.jumpPreview">Game preview</a><a href="#studio-artwork" data-i18n="site.skins.skinchecker.jumpArtwork">Artwork</a><a href="#studio-export" data-i18n="site.skins.skinchecker.jumpExport">Export</a><a href="#studio-collection" data-i18n="site.skins.skinchecker.jumpCollection">Collection</a></nav>
         <main class="app">
             <div class="col-left" id="skin-drop-zone">
                 <h1 class="studio-heading" data-i18n="site.skins.skinchecker.studioTitle">Legend Skin Studio</h1>
@@ -245,7 +247,7 @@
                 </div>
 
                 <div class="card">
-                    <div data-i18n="site.skins.skinchecker.preview" class="sub">Preview</div>
+                    <div id="studio-preview" data-i18n="site.skins.skinchecker.preview" class="sub">Preview</div>
                     <div class="row studio-preview-options">
                         <label><input id="preview-name" type="checkbox" checked> <span data-i18n="site.skins.skinchecker.nickname">Nickname</span></label>
                         <label><input id="preview-mass" type="checkbox" checked> <span data-i18n="site.skins.skinchecker.mass">Mass</span></label>
@@ -274,6 +276,11 @@
                         <label><input id="preview-ring" type="checkbox"> <span data-i18n="site.skins.skinchecker.ring">Opponent ring</span></label>
                     </div>
                     <div class="row"><label for="preview-opacity" data-i18n="site.skins.skinchecker.opacity">Skin opacity</label><input type="range" id="preview-opacity" min="0" max="100" step="1" value="100"></div>
+                    <details class="studio-advanced"><summary data-i18n="site.skins.skinchecker.jumpPreview">Game preview</summary>
+                    <div class="row"><label for="preview-name-scale" data-i18n="site.skins.skinchecker.previewNameScale">Nickname size</label><input type="range" id="preview-name-scale" min="25" max="200" value="100" step="5"></div>
+                    <div class="row"><label for="preview-mass-scale" data-i18n="site.skins.skinchecker.previewMassScale">Mass text size</label><input type="range" id="preview-mass-scale" min="25" max="200" value="100" step="5"></div>
+                    <div class="row"><label><input type="checkbox" id="preview-short" checked> <span data-i18n="site.skins.skinchecker.previewShort">Abbreviate mass</span></label><label for="preview-text-color" data-i18n="site.skins.skinchecker.previewTextColor">Text colour</label><input type="color" id="preview-text-color" value="#ffffff" aria-label="Text colour" data-i18n-aria-label="site.skins.skinchecker.previewTextColor"></div>
+                    <div class="row"><label for="preview-outline-color" data-i18n="site.skins.skinchecker.previewOutline">Text outline colour</label><input type="color" id="preview-outline-color" value="#000000" aria-label="Text outline colour" data-i18n-aria-label="site.skins.skinchecker.previewOutline"><label for="preview-ring-color" data-i18n="site.skins.skinchecker.previewRingColor">Ring colour</label><input type="color" id="preview-ring-color" value="#ff6565" aria-label="Ring colour" data-i18n-aria-label="site.skins.skinchecker.previewRingColor"><button class="btn" type="button" id="preview-reset" data-i18n="site.skins.skinchecker.previewReset">Reset preview settings</button></div></details>
                     <canvas id="preview-canvas" role="img" aria-label="Preview of the skin on game cells" data-i18n-aria-label="site.skins.skinchecker.previewDescription"></canvas>
                     <div class="row"><button class="btn" type="button" id="preview-download" disabled data-i18n="site.skins.skinchecker.exportPreview">Download game preview</button></div><p class="studio-hint" data-i18n="site.skins.skinchecker.previewExportHelp">The game preview includes nickname, mass and decorations. It is not a skin file.</p>
                 </div>
@@ -293,7 +300,7 @@
                     <p id="filter-support" class="studio-hint" hidden data-i18n="site.skins.skinchecker.filterUnavailable">This browser does not support canvas colour filters. Colour filters are disabled.</p></details>
                 </div>
                 <div class="card">
-                    <h2 class="sub" data-i18n="site.skins.skinchecker.artwork">Artwork</h2>
+                    <h2 id="studio-artwork" class="sub" data-i18n="site.skins.skinchecker.artwork">Artwork</h2>
                     <details class="studio-advanced"><summary data-i18n="site.skins.skinchecker.cutout">Colour-key transparency</summary><p class="studio-hint" data-i18n="site.skins.skinchecker.cutoutHelp">Remove a selected colour from a static image (up to 2048 pixels per side). Matching subject colours may disappear too.</p><div class="row"><label><input type="checkbox" id="key-enabled"> <span data-i18n="site.skins.skinchecker.cutoutEnabled">Remove selected colour</span></label><input type="color" id="key-color" value="#ffffff" aria-label="Colour to remove" data-i18n-aria-label="site.skins.skinchecker.keyColor"><button class="btn" type="button" id="key-sample" data-i18n="site.skins.skinchecker.sampleCorner">Sample top-left colour</button></div>
                     <div class="row"><label for="key-tolerance" data-i18n="site.skins.skinchecker.keyTolerance">Colour tolerance</label><input type="range" id="key-tolerance" min="0" max="100" value="12" step="1"><output id="key-tolerance-value" for="key-tolerance">12</output></div>
                     <div class="row"><label for="key-softness" data-i18n="site.skins.skinchecker.keySoftness">Edge softness</label><input type="range" id="key-softness" min="0" max="100" value="8" step="1"><output id="key-softness-value" for="key-softness">8</output></div></details>
@@ -315,7 +322,7 @@
                     <p class="studio-hint" data-i18n="site.skins.skinchecker.compatibilityHint">This tests the current browser, not the live game or other players' devices.</p>
                 </div>
                 <div class="card">
-                    <h2 class="sub" data-i18n="site.skins.skinchecker.exportStatic">Export static skin</h2>
+                    <h2 id="studio-export" class="sub" data-i18n="site.skins.skinchecker.exportStatic">Export static skin</h2>
                     <div class="row"><label for="export-size" data-i18n="site.skins.skinchecker.resolution">Resolution</label><select id="export-size"><option value="128">128 × 128</option><option value="256">256 × 256</option><option value="512" selected>512 × 512</option><option value="1024">1024 × 1024</option><option value="2048">2048 × 2048</option></select></div>
                     <div class="row"><label for="export-format" data-i18n="site.skins.skinchecker.format">Format</label><select id="export-format"><option value="png" data-i18n="site.skins.skinchecker.pngRecommended">PNG (recommended)</option><option value="webp" data-i18n="site.skins.skinchecker.webpSupport">WebP (check game support)</option></select></div>
                     <div id="webp-options" hidden>
@@ -329,9 +336,16 @@
                     </div>
                 </div>
 
+                <div class="card" id="motion-card" hidden><h2 class="sub" data-i18n="site.skins.skinchecker.motionExport">Export animated skin</h2><p class="studio-hint" data-i18n="site.skins.skinchecker.motionHelp">Export a muted WebM clip using the current crop and artwork. Keep this tab visible while recording. The game must support the video URL and codec. Transparency is not guaranteed.</p>
+                    <div class="row"><label for="motion-start" data-i18n="site.skins.skinchecker.motionStart">Start (seconds)</label><input type="number" id="motion-start" min="0" max="86400" value="0" step="0.1"></div><div class="row"><button class="btn" type="button" id="motion-current" data-i18n="site.skins.skinchecker.motionCurrent">Use current position</button></div>
+                    <div class="row"><label for="motion-length" data-i18n="site.skins.skinchecker.motionLength">Duration (seconds)</label><input type="number" id="motion-length" min="0.5" max="10" value="3" step="0.1"></div>
+                    <div class="row"><label for="motion-size" data-i18n="site.skins.skinchecker.motionSize">Video resolution</label><select id="motion-size"><option value="256">256 × 256</option><option value="512" selected>512 × 512</option><option value="1024">1024 × 1024</option></select></div>
+                    <div class="row"><label for="motion-fps" data-i18n="site.skins.skinchecker.motionFps">Frames per second</label><select id="motion-fps"><option value="15">15</option><option value="24" selected>24</option><option value="30">30</option></select></div>
+                    <div class="row"><label for="motion-bitrate" data-i18n="site.skins.skinchecker.motionBitrate">Video quality (Mbps)</label><select id="motion-bitrate"><option value="0.5">0.5</option><option value="1.5" selected>1.5</option><option value="3">3</option></select></div>
+                    <div class="row"><button class="btn" type="button" id="motion-save" disabled data-i18n="site.skins.skinchecker.motionSave">Record and download WebM</button><button class="btn" type="button" id="motion-cancel" disabled data-i18n="site.skins.skinchecker.motionCancel">Cancel recording</button></div><progress id="motion-progress" max="100" value="0" style="width:100%" hidden></progress><output id="motion-result" role="status"></output></div>
                 <div class="card"><h2 class="sub" data-i18n="site.skins.skinchecker.projectTransfer">Portable projects</h2><p class="studio-hint" data-i18n="site.skins.skinchecker.projectHelp">Save an editable .lmskin file to move your artwork and source media to another computer. Files are processed locally.</p><div class="row"><button class="btn" type="button" id="project-export" disabled data-i18n="site.skins.skinchecker.saveProject">Export project</button><button class="btn" type="button" id="project-import" data-i18n="site.skins.skinchecker.openProject">Import project</button><input id="project-file" type="file" accept=".lmskin" hidden></div></div>
                 <div class="card">
-                    <div data-i18n="site.skins.skinchecker.keptInThisBrowser" class="sub">Kept in this browser (local only)</div>
+                    <div id="studio-collection" data-i18n="site.skins.skinchecker.keptInThisBrowser" class="sub">Kept in this browser (local only)</div>
                     <p class="studio-hint" data-i18n="site.skins.skinchecker.collectionHelp">Saved skins stay in this browser. Supported browsers retain editable projects and full-size exported crops.</p>
                     <div class="row"><label><input id="save-editable" type="checkbox" checked> <span data-i18n="site.skins.skinchecker.saveEditable">Keep editable source</span></label><span id="collection-budget" class="studio-hint" role="status"></span></div>
                     <div class="row"><label for="saved-search" data-i18n="site.skins.skinchecker.search">Search</label><input id="saved-search" type="text" placeholder="Search" data-i18n-placeholder="site.skins.skinchecker.search" autocomplete="off"></div>
@@ -588,6 +602,9 @@
     var videoTime = requiredElement('video-time', HTMLOutputElement), videoRate = requiredElement('video-rate', HTMLSelectElement);
     var filterSupported = 'filter' in context2d(edCv), encoding = false, portableBusy = false, editRevision = 0;
     var PROJECT_MAGIC = 'LMSKIN1\n', MAX_PROJECT_HEADER = 16384;
+    var previewNameScale = requiredElement('preview-name-scale', HTMLInputElement), previewMassScale = requiredElement('preview-mass-scale', HTMLInputElement), previewShort = requiredElement('preview-short', HTMLInputElement), previewTextColor = requiredElement('preview-text-color', HTMLInputElement), previewOutlineColor = requiredElement('preview-outline-color', HTMLInputElement), previewRingColor = requiredElement('preview-ring-color', HTMLInputElement);
+    var motionCard = requiredElement('motion-card', HTMLElement), motionStart = requiredElement('motion-start', HTMLInputElement), motionLength = requiredElement('motion-length', HTMLInputElement), motionSize = requiredElement('motion-size', HTMLSelectElement), motionFps = requiredElement('motion-fps', HTMLSelectElement), motionBitrate = requiredElement('motion-bitrate', HTMLSelectElement), motionSave = requiredElement('motion-save', HTMLButtonElement), motionCancel = requiredElement('motion-cancel', HTMLButtonElement), motionProgress = requiredElement('motion-progress', HTMLProgressElement), motionResult = requiredElement('motion-result', HTMLOutputElement);
+    var motionJob = null;
     var keyEnabled = requiredElement('key-enabled', HTMLInputElement), keyColor = requiredElement('key-color', HTMLInputElement), keyTolerance = requiredElement('key-tolerance', HTMLInputElement), keySoftness = requiredElement('key-softness', HTMLInputElement), keySample = requiredElement('key-sample', HTMLButtonElement);
     var bgGradient = requiredElement('background-gradient', HTMLInputElement), bgSecond = requiredElement('background-second', HTMLInputElement), borderGradient = requiredElement('border-gradient', HTMLInputElement), borderSecond = requiredElement('border-second', HTMLInputElement), gradientAngle = requiredElement('gradient-angle', HTMLInputElement);
     var textFont = requiredElement('text-font', HTMLSelectElement), textItalic = requiredElement('text-italic', HTMLInputElement), textShadow = requiredElement('text-shadow', HTMLInputElement), textOutline = requiredElement('text-outline', HTMLInputElement), textOutlineColor = requiredElement('text-outline-color', HTMLInputElement);
@@ -742,8 +759,7 @@
         g.addColorStop(1, second);
         return g;
     }
-    function drawImageAt(ctx, out, editState = state) {
-        var source = img;
+    function drawImageAt(ctx, out, editState = state, source = img) {
         if (!source || (source instanceof HTMLVideoElement && source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA))
             return;
         var dim = dimensions(source);
@@ -767,8 +783,8 @@
     }
     // Artwork effects use normalized crop coordinates and are shared by editor, preview,
     // saved crops and export. The preview-only game decorations never enter this path.
-    function drawArtwork(ctx, out, editState = state) {
-        if (!img)
+    function drawArtwork(ctx, out, editState = state, source = img) {
+        if (!source)
             return;
         ctx.save();
         try {
@@ -779,7 +795,7 @@
                 ctx.fillStyle = editState.backgroundGradient ? artworkGradient(ctx, out, editState.background, editState.backgroundSecond || '#000000', editState.gradientAngle || 0) : editState.background;
                 ctx.fillRect(0, 0, out, out);
             }
-            drawImageAt(ctx, out, editState);
+            drawImageAt(ctx, out, editState, source);
             var shade = clamp(editState.vignette, 0, 100, 0) / 100;
             if (shade > 0) {
                 // Darken existing artwork without making transparent pixels opaque.
@@ -999,14 +1015,18 @@
                 ctx.beginPath();
                 ctx.arc(0, 0, p.size + 3 / k, 0, Math.PI * 2);
                 ctx.lineWidth = 1.5 / k;
-                ctx.strokeStyle = '#ff6565';
+                ctx.strokeStyle = previewRingColor.value;
                 ctx.stroke();
             }
-            var lay = textLayout(p.size, { showName: nameToggle.checked, showMass: massToggle.checked, shortMass: true, nick: nick });
-            if (lay.name)
-                drawText(ctx, nick, lay.name, '#ffffff', '#000000');
-            if (lay.massT)
-                drawText(ctx, lay.massTxt, lay.massT, '#ffffff', '#000000');
+            var lay = textLayout(p.size, { showName: nameToggle.checked, showMass: massToggle.checked, shortMass: previewShort.checked, nick: nick });
+            if (lay.name) {
+                var ns = clamp(previewNameScale.value, 25, 200, 100) / 100;
+                drawText(ctx, nick, { ...lay.name, size: lay.name.size * ns, stroke: lay.name.stroke * ns }, previewTextColor.value, previewOutlineColor.value);
+            }
+            if (lay.massT) {
+                var ms = clamp(previewMassScale.value, 25, 200, 100) / 100;
+                drawText(ctx, lay.massTxt, { ...lay.massT, size: lay.massT.size * ms, stroke: lay.massT.stroke * ms }, previewTextColor.value, previewOutlineColor.value);
+            }
             ctx.restore();
             x += p.r * 2 + gap;
         });
@@ -1067,6 +1087,10 @@
         [keyTolerance, keySoftness, gradientAngle, textOutline].forEach(function (control) { requiredElement(control.id + '-value', HTMLOutputElement).value = control.value; });
         backupBtn.disabled = collectionBusy;
         restoreBtn.disabled = collectionBusy;
+        motionCard.hidden = !(img instanceof HTMLVideoElement);
+        motionSave.disabled = !!motionJob || !canExport() || !(img instanceof HTMLVideoElement) || !motionMime();
+        motionCancel.disabled = !motionJob;
+        [motionStart, motionLength, motionSize, motionFps, motionBitrate].forEach(function (control) { control.disabled = !!motionJob; });
         undoBtn.disabled = loading || !history.length;
         redoBtn.disabled = loading || !future.length;
         cancelBtn.disabled = !loading;
@@ -1165,6 +1189,7 @@
             setStatus('cancelled');
     }
     function useImage(im, src, ownedUrl, networkUrl, kind, original, project) {
+        motionJob?.abort();
         var previous = img;
         img = null;
         stopMotion();
@@ -1209,6 +1234,9 @@
         }
         var d = dimensions(im);
         videoControls.hidden = !(im instanceof HTMLVideoElement);
+        motionStart.value = '0';
+        motionLength.value = String(im instanceof HTMLVideoElement && Number.isFinite(im.duration) ? Math.min(3, Math.max(0.5, im.duration)) : 3);
+        motionResult.value = '';
         if (im instanceof HTMLVideoElement) {
             seekIn.max = String(Number.isFinite(im.duration) ? im.duration : 0);
             seekIn.value = '0';
@@ -1417,6 +1445,181 @@
         }
     }
     /* ═══ Export ═══ */
+    // Record a separate muted decoder into a bounded canvas stream. The editor's source,
+    // playback position, and undo history are never changed by recording.
+    function motionMime() {
+        if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function')
+            return '';
+        return ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'].find(function (mime) { return MediaRecorder.isTypeSupported(mime); }) || '';
+    }
+    function waitMedia(video, event, signal) {
+        return new Promise(function (resolve, reject) {
+            var timer = window.setTimeout(function () { finish(new Error('media timeout')); }, 10000);
+            function finish(error) {
+                clearTimeout(timer);
+                video.removeEventListener(event, ready);
+                video.removeEventListener('error', failed);
+                signal.removeEventListener('abort', aborted);
+                if (error)
+                    reject(error);
+                else
+                    resolve();
+            }
+            function ready() { finish(); }
+            function failed() { finish(new Error('media error')); }
+            function aborted() { finish(new Error('cancel')); }
+            video.addEventListener(event, ready, { once: true });
+            video.addEventListener('error', failed, { once: true });
+            signal.addEventListener('abort', aborted, { once: true });
+            if (signal.aborted)
+                aborted();
+        });
+    }
+    async function recordMotion() {
+        if (motionJob || !canExport() || !(img instanceof HTMLVideoElement)) {
+            note(studioText('motionInvalid'), true);
+            return;
+        }
+        var mime = motionMime();
+        if (!mime) {
+            note(studioText('motionUnsupported'), true);
+            return;
+        }
+        var source = img, seq = loadSeq, editState = cleanState(state);
+        var start = Number(motionStart.value), length = Number(motionLength.value);
+        if (!Number.isFinite(start) || start < 0 || start > 86400 || !Number.isFinite(length) || length < 0.5 || length > 10 || (Number.isFinite(source.duration) && start >= source.duration - 0.1)) {
+            note(studioText('motionInvalid'), true);
+            return;
+        }
+        if (Number.isFinite(source.duration))
+            length = Math.min(length, source.duration - start);
+        var size = Number(motionSize.value);
+        if (![256, 512, 1024].includes(size))
+            size = 512;
+        var fps = Number(motionFps.value);
+        if (![15, 24, 30].includes(fps))
+            fps = 24;
+        var bitrate = Math.round(clamp(motionBitrate.value, 0.5, 3, 1.5) * 1000000);
+        var name = fileName(nameIn.value || 'Skinchecker').replace(/\.png$/, '.webm');
+        var controller = new AbortController(), signal = controller.signal;
+        motionJob = controller;
+        motionProgress.hidden = false;
+        motionProgress.value = 0;
+        motionResult.value = studioText('motionProgress', [0]);
+        syncControls();
+        var video = document.createElement('video'), stream = null, recorder = null, frame = 0, timer = 0;
+        var chunks = [], total = 0, oversized = false;
+        function stopForVisibility() { if (document.hidden)
+            controller.abort(); }
+        document.addEventListener('visibilitychange', stopForVisibility);
+        try {
+            if (document.hidden)
+                throw new Error('hidden');
+            video.muted = true;
+            video.playsInline = true;
+            video.preload = 'auto';
+            video.loop = false;
+            if (source.crossOrigin !== null)
+                video.crossOrigin = source.crossOrigin;
+            var loaded = waitMedia(video, 'loadeddata', signal);
+            video.src = source.currentSrc || source.src;
+            await loaded;
+            if (!sourceWithinBudget(video) || signal.aborted || seq !== loadSeq)
+                throw new Error('source changed');
+            if (start > 0) {
+                var seeked = waitMedia(video, 'seeked', signal);
+                video.currentTime = start;
+                await seeked;
+            }
+            var canvas = document.createElement('canvas');
+            canvas.width = canvas.height = size;
+            var ctx = context2d(canvas);
+            function paint() { ctx.clearRect(0, 0, size, size); drawArtwork(ctx, size, editState, video); ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, size, size); ctx.restore(); }
+            paint();
+            ctx.getImageData(0, 0, 1, 1);
+            stream = canvas.captureStream(fps);
+            recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
+            var activeRecorder = recorder;
+            var result = new Promise(function (resolve, reject) {
+                function stop() { if (activeRecorder.state !== 'inactive')
+                    activeRecorder.stop(); }
+                function abort() { stop(); reject(new Error('cancel')); }
+                signal.addEventListener('abort', abort, { once: true });
+                activeRecorder.ondataavailable = function (e) { if (!e.data.size)
+                    return; total += e.data.size; if (total > MAX_FILE) {
+                    oversized = true;
+                    controller.abort();
+                    return;
+                } chunks.push(e.data); };
+                activeRecorder.onerror = function () { reject(new Error('recorder')); };
+                activeRecorder.onstop = function () { signal.removeEventListener('abort', abort); if (signal.aborted || !total)
+                    reject(new Error('cancel'));
+                else
+                    resolve(new Blob(chunks, { type: activeRecorder.mimeType || mime })); };
+                var started = performance.now(), previousFrame = -Infinity;
+                function tick(now) {
+                    if (signal.aborted || seq !== loadSeq) {
+                        controller.abort();
+                        return;
+                    }
+                    var elapsed = Math.max(0, video.currentTime - start);
+                    if (now - previousFrame >= 1000 / fps - 2 && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+                        try {
+                            paint();
+                        }
+                        catch (_) {
+                            controller.abort();
+                            return;
+                        }
+                        previousFrame = now;
+                        var percent = Math.min(100, Math.round(100 * elapsed / length));
+                        motionProgress.value = percent;
+                        motionResult.value = studioText('motionProgress', [percent]);
+                    }
+                    if (elapsed >= length || video.ended) {
+                        stop();
+                        return;
+                    }
+                    if (now - started > (length + 8) * 1000) {
+                        controller.abort();
+                        return;
+                    }
+                    frame = requestAnimationFrame(tick);
+                }
+                timer = window.setTimeout(function () { controller.abort(); }, (length + 10) * 1000);
+                activeRecorder.start(250);
+                video.play().then(function () { if (!signal.aborted)
+                    frame = requestAnimationFrame(tick); }, function () { controller.abort(); });
+            });
+            var blob = await result;
+            if (!signal.aborted && seq === loadSeq) {
+                saveBlob(blob, name);
+                motionProgress.value = 100;
+                motionResult.value = studioText('motionComplete', [Math.ceil(blob.size / 1024)]);
+            }
+        }
+        catch (_) {
+            if (seq === loadSeq)
+                motionResult.value = studioText(oversized ? 'motionLimit' : signal.aborted ? 'motionCancelled' : 'motionFailed');
+        }
+        finally {
+            cancelAnimationFrame(frame);
+            clearTimeout(timer);
+            if (recorder && recorder.state !== 'inactive') {
+                try {
+                    recorder.stop();
+                }
+                catch (_) { }
+            }
+            stream?.getTracks().forEach(function (track) { track.stop(); });
+            releaseSource(video);
+            document.removeEventListener('visibilitychange', stopForVisibility);
+            if (motionJob === controller)
+                motionJob = null;
+            motionProgress.hidden = true;
+            syncControls();
+        }
+    }
     function saveBlob(blob, name) {
         var url = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = url;
@@ -2402,7 +2605,12 @@
         img.pause();
     else
         scheduleMotion(); });
-    [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
+    motionSave.addEventListener('click', function () { void recordMotion(); });
+    motionCancel.addEventListener('click', function () { motionJob?.abort(); });
+    requiredElement('motion-current', HTMLButtonElement).addEventListener('click', function () { if (!motionJob && img instanceof HTMLVideoElement)
+        motionStart.value = String(Math.floor(img.currentTime * 10) / 10); });
+    requiredElement('preview-reset', HTMLButtonElement).addEventListener('click', function () { previewNameScale.value = previewMassScale.value = previewOpacity.value = '100'; previewShort.checked = nameToggle.checked = massToggle.checked = true; previewTextColor.value = '#ffffff'; previewOutlineColor.value = '#000000'; previewRingColor.value = '#ff6565'; previewGrid.checked = previewFood.checked = previewRing.checked = lightToggle.checked = false; previewSplit.value = '1'; customMass.value = '0'; redraw(false); });
+    [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity, previewNameScale, previewMassScale, previewShort, previewTextColor, previewOutlineColor, previewRingColor].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
     beforeToggle.addEventListener('change', function () { redraw(false, true); });
     backgroundToggle.addEventListener('change', function () { edit({ background: backgroundToggle.checked ? backgroundIn.value : '' }); });
     backgroundIn.addEventListener('change', function () { edit({ background: backgroundIn.value }); });
@@ -2518,6 +2726,7 @@
     window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null)
         renderList(); });
     window.addEventListener('pagehide', function (e) { if (!e.persisted) {
+        motionJob?.abort();
         cancelLoad(false);
         var previous = img;
         img = null;

@@ -275,6 +275,9 @@
     var videoTime = requiredElement('video-time', HTMLOutputElement), videoRate = requiredElement('video-rate', HTMLSelectElement);
     var filterSupported = 'filter' in context2d(edCv), encoding = false, portableBusy = false, editRevision = 0;
     var PROJECT_MAGIC = 'LMSKIN1\n', MAX_PROJECT_HEADER = 16384;
+    var previewNameScale = requiredElement('preview-name-scale', HTMLInputElement), previewMassScale = requiredElement('preview-mass-scale', HTMLInputElement), previewShort = requiredElement('preview-short', HTMLInputElement), previewTextColor = requiredElement('preview-text-color', HTMLInputElement), previewOutlineColor = requiredElement('preview-outline-color', HTMLInputElement), previewRingColor = requiredElement('preview-ring-color', HTMLInputElement);
+    var motionCard = requiredElement('motion-card', HTMLElement), motionStart = requiredElement('motion-start', HTMLInputElement), motionLength = requiredElement('motion-length', HTMLInputElement), motionSize = requiredElement('motion-size', HTMLSelectElement), motionFps = requiredElement('motion-fps', HTMLSelectElement), motionBitrate = requiredElement('motion-bitrate', HTMLSelectElement), motionSave = requiredElement('motion-save', HTMLButtonElement), motionCancel = requiredElement('motion-cancel', HTMLButtonElement), motionProgress = requiredElement('motion-progress', HTMLProgressElement), motionResult = requiredElement('motion-result', HTMLOutputElement);
+    var motionJob: AbortController | null = null;
     var keyEnabled = requiredElement('key-enabled', HTMLInputElement), keyColor = requiredElement('key-color', HTMLInputElement), keyTolerance = requiredElement('key-tolerance', HTMLInputElement), keySoftness = requiredElement('key-softness', HTMLInputElement), keySample = requiredElement('key-sample', HTMLButtonElement);
     var bgGradient = requiredElement('background-gradient', HTMLInputElement), bgSecond = requiredElement('background-second', HTMLInputElement), borderGradient = requiredElement('border-gradient', HTMLInputElement), borderSecond = requiredElement('border-second', HTMLInputElement), gradientAngle = requiredElement('gradient-angle', HTMLInputElement);
     var textFont = requiredElement('text-font', HTMLSelectElement), textItalic = requiredElement('text-italic', HTMLInputElement), textShadow = requiredElement('text-shadow', HTMLInputElement), textOutline = requiredElement('text-outline', HTMLInputElement), textOutlineColor = requiredElement('text-outline-color', HTMLInputElement);
@@ -390,8 +393,7 @@
         var g = ctx.createLinearGradient(out / 2 - x, out / 2 - y, out / 2 + x, out / 2 + y);
         g.addColorStop(0, first); g.addColorStop(1, second); return g;
     }
-    function drawImageAt(ctx: CanvasRenderingContext2D, out: number, editState = state): void {
-        var source = img;
+    function drawImageAt(ctx: CanvasRenderingContext2D, out: number, editState = state, source: SkinSource | null = img): void {
         if (!source || (source instanceof HTMLVideoElement && source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)) return;
         var dim = dimensions(source);
         var tr = transform(editState, dim.x, dim.y, out);
@@ -407,13 +409,13 @@
     }
     // Artwork effects use normalized crop coordinates and are shared by editor, preview,
     // saved crops and export. The preview-only game decorations never enter this path.
-    function drawArtwork(ctx: CanvasRenderingContext2D, out: number, editState = state): void {
-        if (!img) return;
+    function drawArtwork(ctx: CanvasRenderingContext2D, out: number, editState = state, source: SkinSource | null = img): void {
+        if (!source) return;
         ctx.save();
         try {
             ctx.beginPath(); ctx.arc(out / 2, out / 2, out / 2, 0, Math.PI * 2); ctx.clip();
             if (editState.background) { ctx.fillStyle = editState.backgroundGradient ? artworkGradient(ctx, out, editState.background, editState.backgroundSecond || '#000000', editState.gradientAngle || 0) : editState.background; ctx.fillRect(0, 0, out, out); }
-            drawImageAt(ctx, out, editState);
+            drawImageAt(ctx, out, editState, source);
             var shade = clamp(editState.vignette, 0, 100, 0) / 100;
             if (shade > 0) {
                 // Darken existing artwork without making transparent pixels opaque.
@@ -555,10 +557,10 @@
             ctx.arc(0, 0, p.size, 0, Math.PI * 2);
             if (cellColor) { ctx.fillStyle = cellColor; ctx.fill(); }
             if (outCache) { ctx.save(); ctx.globalAlpha = clamp(previewOpacity.value, 0, 100, 100) / 100; ctx.drawImage(outCache, -p.size, -p.size, p.size * 2, p.size * 2); ctx.restore(); }
-            if (previewRing.checked) { ctx.beginPath(); ctx.arc(0, 0, p.size + 3 / k, 0, Math.PI * 2); ctx.lineWidth = 1.5 / k; ctx.strokeStyle = '#ff6565'; ctx.stroke(); }
-            var lay = textLayout(p.size, { showName: nameToggle.checked, showMass: massToggle.checked, shortMass: true, nick: nick });
-            if (lay.name) drawText(ctx, nick, lay.name, '#ffffff', '#000000');
-            if (lay.massT) drawText(ctx, lay.massTxt, lay.massT, '#ffffff', '#000000');
+            if (previewRing.checked) { ctx.beginPath(); ctx.arc(0, 0, p.size + 3 / k, 0, Math.PI * 2); ctx.lineWidth = 1.5 / k; ctx.strokeStyle = previewRingColor.value; ctx.stroke(); }
+            var lay = textLayout(p.size, { showName: nameToggle.checked, showMass: massToggle.checked, shortMass: previewShort.checked, nick: nick });
+            if (lay.name) { var ns = clamp(previewNameScale.value, 25, 200, 100) / 100; drawText(ctx, nick, { ...lay.name, size: lay.name.size * ns, stroke: lay.name.stroke * ns }, previewTextColor.value, previewOutlineColor.value); }
+            if (lay.massT) { var ms = clamp(previewMassScale.value, 25, 200, 100) / 100; drawText(ctx, lay.massTxt, { ...lay.massT, size: lay.massT.size * ms, stroke: lay.massT.stroke * ms }, previewTextColor.value, previewOutlineColor.value); }
             ctx.restore();
             x += p.r * 2 + gap;
         });
@@ -600,6 +602,10 @@
         textFont.value = state.overlayFont || 'sans'; textItalic.checked = !!state.overlayItalic; textShadow.checked = !!state.overlayShadow; textOutline.value = String(state.overlayOutline); textOutlineColor.value = state.overlayOutlineColor || '#000000';
         [keyTolerance, keySoftness, gradientAngle, textOutline].forEach(function (control) { requiredElement(control.id + '-value', HTMLOutputElement).value = control.value; });
         backupBtn.disabled = collectionBusy; restoreBtn.disabled = collectionBusy;
+        motionCard.hidden = !(img instanceof HTMLVideoElement);
+        motionSave.disabled = !!motionJob || !canExport() || !(img instanceof HTMLVideoElement) || !motionMime();
+        motionCancel.disabled = !motionJob;
+        [motionStart, motionLength, motionSize, motionFps, motionBitrate].forEach(function (control) { control.disabled = !!motionJob; });
         undoBtn.disabled = loading || !history.length;
         redoBtn.disabled = loading || !future.length;
         cancelBtn.disabled = !loading;
@@ -663,6 +669,7 @@
         if (show) setStatus('cancelled');
     }
     function useImage(im: SkinSource, src: string, ownedUrl: string | null, networkUrl: string, kind: string, original: Blob | null, project: SkinProject | null): void {
+        motionJob?.abort();
         var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl);
         img = im; activeObjectUrl = ownedUrl; currentSource = src; resolvedSource = networkUrl; resolverKind = kind; loadDuration = Math.round(performance.now() - loadStarted);
         activeOriginal = original; activeProjectKind = project?.kind || (original ? 'media' : null);
@@ -676,6 +683,7 @@
         if (project) { nameIn.value = project.nick; colorSel.value = project.color; resolutionIn.value = String(project.resolution); }
         var d = dimensions(im);
         videoControls.hidden = !(im instanceof HTMLVideoElement);
+        motionStart.value = '0'; motionLength.value = String(im instanceof HTMLVideoElement && Number.isFinite(im.duration) ? Math.min(3, Math.max(0.5, im.duration)) : 3); motionResult.value = '';
         if (im instanceof HTMLVideoElement) {
             seekIn.max = String(Number.isFinite(im.duration) ? im.duration : 0); seekIn.value = '0'; videoLabel('play');
             if (project && Number.isFinite(im.duration)) { im.currentTime = clamp(project.time, 0, im.duration, 0); seekIn.value = String(im.currentTime); }
@@ -776,6 +784,93 @@
 
     /* ═══ Export ═══ */
 
+    // Record a separate muted decoder into a bounded canvas stream. The editor's source,
+    // playback position, and undo history are never changed by recording.
+    function motionMime(): string {
+        if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') return '';
+        return ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'].find(function (mime) { return MediaRecorder.isTypeSupported(mime); }) || '';
+    }
+    function waitMedia(video: HTMLVideoElement, event: string, signal: AbortSignal): Promise<void> {
+        return new Promise(function (resolve, reject) {
+            var timer = window.setTimeout(function () { finish(new Error('media timeout')); }, 10000);
+            function finish(error?: Error): void {
+                clearTimeout(timer); video.removeEventListener(event, ready); video.removeEventListener('error', failed); signal.removeEventListener('abort', aborted);
+                if (error) reject(error); else resolve();
+            }
+            function ready(): void { finish(); }
+            function failed(): void { finish(new Error('media error')); }
+            function aborted(): void { finish(new Error('cancel')); }
+            video.addEventListener(event, ready, { once: true }); video.addEventListener('error', failed, { once: true }); signal.addEventListener('abort', aborted, { once: true });
+            if (signal.aborted) aborted();
+        });
+    }
+    async function recordMotion(): Promise<void> {
+        if (motionJob || !canExport() || !(img instanceof HTMLVideoElement)) { note(studioText('motionInvalid'), true); return; }
+        var mime = motionMime();
+        if (!mime) { note(studioText('motionUnsupported'), true); return; }
+        var source = img, seq = loadSeq, editState = cleanState(state);
+        var start = Number(motionStart.value), length = Number(motionLength.value);
+        if (!Number.isFinite(start) || start < 0 || start > 86400 || !Number.isFinite(length) || length < 0.5 || length > 10 || (Number.isFinite(source.duration) && start >= source.duration - 0.1)) { note(studioText('motionInvalid'), true); return; }
+        if (Number.isFinite(source.duration)) length = Math.min(length, source.duration - start);
+        var size = Number(motionSize.value); if (![256, 512, 1024].includes(size)) size = 512;
+        var fps = Number(motionFps.value); if (![15, 24, 30].includes(fps)) fps = 24;
+        var bitrate = Math.round(clamp(motionBitrate.value, 0.5, 3, 1.5) * 1000000);
+        var name = fileName(nameIn.value || 'Skinchecker').replace(/\.png$/, '.webm');
+        var controller = new AbortController(), signal = controller.signal;
+        motionJob = controller; motionProgress.hidden = false; motionProgress.value = 0; motionResult.value = studioText('motionProgress', [0]); syncControls();
+        var video = document.createElement('video'), stream: MediaStream | null = null, recorder: MediaRecorder | null = null, frame = 0, timer = 0;
+        var chunks: Blob[] = [], total = 0, oversized = false;
+        function stopForVisibility(): void { if (document.hidden) controller.abort(); }
+        document.addEventListener('visibilitychange', stopForVisibility);
+        try {
+            if (document.hidden) throw new Error('hidden');
+            video.muted = true; video.playsInline = true; video.preload = 'auto'; video.loop = false;
+            if (source.crossOrigin !== null) video.crossOrigin = source.crossOrigin;
+            var loaded = waitMedia(video, 'loadeddata', signal);
+            video.src = source.currentSrc || source.src; await loaded;
+            if (!sourceWithinBudget(video) || signal.aborted || seq !== loadSeq) throw new Error('source changed');
+            if (start > 0) { var seeked = waitMedia(video, 'seeked', signal); video.currentTime = start; await seeked; }
+            var canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+            var ctx = context2d(canvas);
+            function paint(): void { ctx.clearRect(0, 0, size, size); drawArtwork(ctx, size, editState, video); ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, size, size); ctx.restore(); }
+            paint(); ctx.getImageData(0, 0, 1, 1);
+            stream = canvas.captureStream(fps); recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
+            var activeRecorder = recorder;
+            var result = new Promise<Blob>(function (resolve, reject) {
+                function stop(): void { if (activeRecorder.state !== 'inactive') activeRecorder.stop(); }
+                function abort(): void { stop(); reject(new Error('cancel')); }
+                signal.addEventListener('abort', abort, { once: true });
+                activeRecorder.ondataavailable = function (e) { if (!e.data.size) return; total += e.data.size; if (total > MAX_FILE) { oversized = true; controller.abort(); return; } chunks.push(e.data); };
+                activeRecorder.onerror = function () { reject(new Error('recorder')); };
+                activeRecorder.onstop = function () { signal.removeEventListener('abort', abort); if (signal.aborted || !total) reject(new Error('cancel')); else resolve(new Blob(chunks, { type: activeRecorder.mimeType || mime })); };
+                var started = performance.now(), previousFrame = -Infinity;
+                function tick(now: number): void {
+                    if (signal.aborted || seq !== loadSeq) { controller.abort(); return; }
+                    var elapsed = Math.max(0, video.currentTime - start);
+                    if (now - previousFrame >= 1000 / fps - 2 && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+                        try { paint(); } catch (_) { controller.abort(); return; }
+                        previousFrame = now;
+                        var percent = Math.min(100, Math.round(100 * elapsed / length)); motionProgress.value = percent; motionResult.value = studioText('motionProgress', [percent]);
+                    }
+                    if (elapsed >= length || video.ended) { stop(); return; }
+                    if (now - started > (length + 8) * 1000) { controller.abort(); return; }
+                    frame = requestAnimationFrame(tick);
+                }
+                timer = window.setTimeout(function () { controller.abort(); }, (length + 10) * 1000);
+                activeRecorder.start(250);
+                video.play().then(function () { if (!signal.aborted) frame = requestAnimationFrame(tick); }, function () { controller.abort(); });
+            });
+            var blob = await result;
+            if (!signal.aborted && seq === loadSeq) { saveBlob(blob, name); motionProgress.value = 100; motionResult.value = studioText('motionComplete', [Math.ceil(blob.size / 1024)]); }
+        } catch (_) { if (seq === loadSeq) motionResult.value = studioText(oversized ? 'motionLimit' : signal.aborted ? 'motionCancelled' : 'motionFailed'); }
+        finally {
+            cancelAnimationFrame(frame); clearTimeout(timer);
+            if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch (_) {} }
+            stream?.getTracks().forEach(function (track) { track.stop(); }); releaseSource(video);
+            document.removeEventListener('visibilitychange', stopForVisibility);
+            if (motionJob === controller) motionJob = null; motionProgress.hidden = true; syncControls();
+        }
+    }
     function saveBlob(blob: Blob, name: string): void {
         var url = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = url; a.download = name; a.rel = 'noopener'; a.style.display = 'none';
@@ -1410,7 +1505,11 @@
     videoRate.addEventListener('change', function () { if (img instanceof HTMLVideoElement) img.playbackRate = clamp(videoRate.value, 0.25, 2, 1); });
     seekIn.addEventListener('input', function () { if (img instanceof HTMLVideoElement && Number.isFinite(img.duration)) { img.currentTime = Number(seekIn.value); redraw(true); } });
     document.addEventListener('visibilitychange', function () { if (document.hidden && img instanceof HTMLVideoElement) img.pause(); else scheduleMotion(); });
-    [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
+    motionSave.addEventListener('click', function () { void recordMotion(); });
+    motionCancel.addEventListener('click', function () { motionJob?.abort(); });
+    requiredElement('motion-current', HTMLButtonElement).addEventListener('click', function () { if (!motionJob && img instanceof HTMLVideoElement) motionStart.value = String(Math.floor(img.currentTime * 10) / 10); });
+    requiredElement('preview-reset', HTMLButtonElement).addEventListener('click', function () { previewNameScale.value = previewMassScale.value = previewOpacity.value = '100'; previewShort.checked = nameToggle.checked = massToggle.checked = true; previewTextColor.value = '#ffffff'; previewOutlineColor.value = '#000000'; previewRingColor.value = '#ff6565'; previewGrid.checked = previewFood.checked = previewRing.checked = lightToggle.checked = false; previewSplit.value = '1'; customMass.value = '0'; redraw(false); });
+    [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity, previewNameScale, previewMassScale, previewShort, previewTextColor, previewOutlineColor, previewRingColor].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
     beforeToggle.addEventListener('change', function () { redraw(false, true); });
     backgroundToggle.addEventListener('change', function () { edit({ background: backgroundToggle.checked ? backgroundIn.value : '' }); });
     backgroundIn.addEventListener('change', function () { edit({ background: backgroundIn.value }); });
@@ -1481,7 +1580,7 @@
         navigator.clipboard.writeText(url).then(function () { note(studioText('originalCopied')); }, function () { setStatus('copyBlocked', true); });
     });
     window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) renderList(); });
-    window.addEventListener('pagehide', function (e) { if (!e.persisted) { cancelLoad(false); var previous = img; img = null; activeOriginal = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl); clearThumbnailUrls(); } });
+    window.addEventListener('pagehide', function (e) { if (!e.persisted) { motionJob?.abort(); cancelLoad(false); var previous = img; img = null; activeOriginal = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl); clearThumbnailUrls(); } });
 
     /* ═══ URL param: ?skin=... preloads ═══ */
     try {

@@ -1891,5 +1891,92 @@
   },
   "site.skins.skinchecker.alphabetical": {
     "en": "Name A–Z"
+  },
+  "site.skins.skinchecker.motionExport": {
+    "en": "Export animated skin"
+  },
+  "site.skins.skinchecker.motionHelp": {
+    "en": "Export a muted WebM clip using the current crop and artwork. Keep this tab visible while recording. The game must support the video URL and codec. Transparency is not guaranteed."
+  },
+  "site.skins.skinchecker.motionStart": {
+    "en": "Start (seconds)"
+  },
+  "site.skins.skinchecker.motionLength": {
+    "en": "Duration (seconds)"
+  },
+  "site.skins.skinchecker.motionCurrent": {
+    "en": "Use current position"
+  },
+  "site.skins.skinchecker.motionSize": {
+    "en": "Video resolution"
+  },
+  "site.skins.skinchecker.motionFps": {
+    "en": "Frames per second"
+  },
+  "site.skins.skinchecker.motionBitrate": {
+    "en": "Video quality (Mbps)"
+  },
+  "site.skins.skinchecker.motionSave": {
+    "en": "Record and download WebM"
+  },
+  "site.skins.skinchecker.motionCancel": {
+    "en": "Cancel recording"
+  },
+  "site.skins.skinchecker.motionUnsupported": {
+    "en": "Video export is not supported by this browser."
+  },
+  "site.skins.skinchecker.motionInvalid": {
+    "en": "Choose a readable video and a valid clip range."
+  },
+  "site.skins.skinchecker.motionProgress": {
+    "en": "Recording {0}%"
+  },
+  "site.skins.skinchecker.motionComplete": {
+    "en": "WebM exported: {0} KiB."
+  },
+  "site.skins.skinchecker.motionFailed": {
+    "en": "Video export failed. Check source, codec and tab visibility."
+  },
+  "site.skins.skinchecker.motionCancelled": {
+    "en": "Video export cancelled."
+  },
+  "site.skins.skinchecker.motionLimit": {
+    "en": "Recording exceeds the 20 MiB output limit."
+  },
+  "site.skins.skinchecker.previewNameScale": {
+    "en": "Nickname size"
+  },
+  "site.skins.skinchecker.previewMassScale": {
+    "en": "Mass text size"
+  },
+  "site.skins.skinchecker.previewShort": {
+    "en": "Abbreviate mass"
+  },
+  "site.skins.skinchecker.previewTextColor": {
+    "en": "Text colour"
+  },
+  "site.skins.skinchecker.previewOutline": {
+    "en": "Text outline colour"
+  },
+  "site.skins.skinchecker.previewRingColor": {
+    "en": "Ring colour"
+  },
+  "site.skins.skinchecker.previewReset": {
+    "en": "Reset preview settings"
+  },
+  "site.skins.skinchecker.jumpEditor": {
+    "en": "Editor"
+  },
+  "site.skins.skinchecker.jumpPreview": {
+    "en": "Game preview"
+  },
+  "site.skins.skinchecker.jumpArtwork": {
+    "en": "Artwork"
+  },
+  "site.skins.skinchecker.jumpExport": {
+    "en": "Export"
+  },
+  "site.skins.skinchecker.jumpCollection": {
+    "en": "Collection"
   }
 }
