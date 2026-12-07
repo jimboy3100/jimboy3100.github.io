@@ -102,6 +102,9 @@
                 _lmTs.miniMapTop = Math.round(20 * this._lmMiniBigOrig / 200);
             }
             window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
+            var _histMod = window.LM && window.LM.settings;
+            if (_histMod && typeof _histMod.recordHistory === 'function')
+                _histMod.recordHistory('ogarioThemeSettings', _lmTs, true);
         },
         /* Hotkey (no default key): enlarge the minimap to ~1.8x, press again to restore.
          * Not saved; moving the width slider ends it. */

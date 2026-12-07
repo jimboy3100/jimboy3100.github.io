@@ -99,6 +99,8 @@
                     if (!this._lmSettingsReadBlocked) {
                         window.localStorage.setItem(name, JSON.stringify(view));
                         saved = true;
+                        var _histMod = window.LM && window.LM.settings;
+                        if (_histMod && typeof _histMod.recordHistory === 'function') _histMod.recordHistory('ogarioSettings', view, true);
                     }
                 } finally {
                     /* in effect but not kept: the player is told once until a save works again;

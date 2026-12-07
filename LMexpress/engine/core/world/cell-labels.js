@@ -408,8 +408,18 @@ function irenderfromagario() {
             nickCanvas.setScale(this.scale);
             var nickImg = nickCanvas.drawTxt();
             var _dpr = window.LM_DPR || 1;
-            this._lmNickW = ~~(nickImg.width / (this.scale * _dpr));
-            this._lmNickH = ~~(nickImg.height / (this.scale * _dpr));
+            var nickW = ~~(nickImg.width / (this.scale * _dpr));
+            var nickH = ~~(nickImg.height / (this.scale * _dpr));
+            if (defaultmapsettings.fitLongNames && this.size > 0 && nickW > 0 && nickH > 0) {
+                var maxNickW = this.size * 2 * 1.5;
+                if (nickW > maxNickW) {
+                    var nickFit = maxNickW / nickW;
+                    nickW = Math.max(1, ~~(nickW * nickFit));
+                    nickH = Math.max(1, ~~(nickH * nickFit));
+                }
+            }
+            this._lmNickW = nickW;
+            this._lmNickH = nickH;
             /* what it was laid out for: the Canvas2D cull scales the width by the cell's growth
              * and the zoom out since (the nick font has a minimum screen size) */
             this._lmNickR = this.size;

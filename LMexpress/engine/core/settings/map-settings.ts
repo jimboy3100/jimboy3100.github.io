@@ -146,6 +146,7 @@ var defaultmapsettings: LmSettingsValues = {
     massFormat: 2,                /* mass text: 1 exact, 2 12.3k from 1000 (was Short mass), 3 auto; 0 of older versions = Short mass */
     virusesRange: false,
     namesStroke: true,
+    fitLongNames: false,
     massStroke: true,
     bubbleCursorTracker: false,
     bubbleInd: false,
@@ -414,6 +415,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     massFormat: { owner: 'mass', range: [1, 3, 1], from: ['shortMass'], consumers: ['app-menu', 'app-minimap', 'app-menu-build', 'render-scene-gate', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'match-results', 'hudhelpers'] },
     virusesRange: { owner: 'helpers', consumers: ['app-menu-build', 'render-frame', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'auto-join'] },
     namesStroke: { owner: 'names', consumers: ['render-2d-overlays', 'render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-labels'] },
+    fitLongNames: { owner: 'names', consumers: ['render-pixi-label-atlas', 'cell-labels'] },
     massStroke: { owner: 'mass', consumers: ['render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-labels'] },
     bubbleCursorTracker: { owner: 'helpers', consumers: ['app-menu', 'render-2d-guides', 'render-frame-layers', 'map-settings'] },
     bubbleInd: { owner: 'helpers', consumers: ['app-menu-build', 'render-2d-guides'] },

@@ -257,6 +257,11 @@
                 if (_impSelected('ogarioThemeSettings') && window.Settings) window.Settings._lmThemeReadBlocked = false;
                 if (window.legendmod6 && _impSelected('ogarioHotkeys')) window.legendmod6._lmHotkeysReadBlocked = false;
                 if (window.legendmod6 && _impSelected('ogarioCommands')) window.legendmod6._lmCommandsReadBlocked = false;
+                if (_impIo && typeof _impIo.recordHistory === 'function') {
+                    if (_impSelected('ogarioSettings') && lmStoredObjectView(importValue.ogarioSettings)) _impIo.recordHistory('ogarioSettings', importValue.ogarioSettings, false);
+                    if (_impSelected('ogarioThemeSettings') && lmStoredObjectView(importValue.ogarioThemeSettings)) _impIo.recordHistory('ogarioThemeSettings', importValue.ogarioThemeSettings, false);
+                    if (_impSelected('ogarioHotkeys') && lmStoredObjectView(importValue.ogarioHotkeys)) _impIo.recordHistory('ogarioHotkeys', importValue.ogarioHotkeys, false);
+                }
                 if (_impLegend && typeof _impLegend.lang === 'string' && _impIo && typeof _impIo.importLanguage === 'function') _impIo.importLanguage(_impLegend.lang);
                 if (_impLegend && _impLegend.off && _impLegend.off.length && _impIo && typeof _impIo.importSwitchOff === 'function') _impIo.importSwitchOff(_impLegend.off);
                 /* Applied at once, without reloading the page (owner, 2026-11-28): what was just

@@ -82,6 +82,9 @@
                     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
                 }
             });
+            $('<button id="lm-settings-history-btn" class="btn btn-block btn-info" type="button" data-i18n="lmx.ex.historyBtn">' + xE('lmx.ex.historyBtn') + '</button>')
+                .insertAfter('#lm-export-download')
+                .on('click', function () { openHistoryModal(); });
             var fileIn = $('<input type="file" accept=".json,.txt,application/json,text/plain" style="display:none">');
             $('<button id="lm-import-file" class="btn btn-block btn-primary" type="button" data-i18n="lmx.ex.loadSettingsFile">' + xE('lmx.ex.loadSettingsFile') + '</button>')
                 .insertBefore('#import-settings')
@@ -241,6 +244,155 @@
             window._lmImportReload = null;
             $('#import-settings-btn').click();
         }
+    }
+    /** @param {unknown} v */
+    function fmtHistVal(v) {
+        if (v === null || v === undefined)
+            return '—';
+        if (typeof v === 'boolean')
+            return v ? 'ON' : 'OFF';
+        var s = typeof v === 'string' ? v : JSON.stringify(v);
+        if (s === undefined)
+            return '—';
+        return s.length > 24 ? s.slice(0, 21) + '...' : s;
+    }
+    /** @param {LmSettingsHistoryBag} bag */
+    function histBagLabel(bag) {
+        if (bag === 'ogarioThemeSettings')
+            return xT('lmx.ex.historyBagTheme');
+        if (bag === 'ogarioHotkeys')
+            return xT('lmx.ex.historyBagHotkeys');
+        return xT('lmx.ex.historyBagSettings');
+    }
+    function ensureHistoryStyle() {
+        if (document.getElementById('lm-history-style'))
+            return;
+        var st = document.createElement('style');
+        st.id = 'lm-history-style';
+        st.textContent =
+            '#lm-history-backdrop{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.68);display:flex;align-items:center;justify-content:center;padding:16px}' +
+                '#lm-history-box{width:min(620px,96vw);max-height:82vh;display:flex;flex-direction:column;background:var(--lm-bg-panel,#161b22);color:var(--lm-text,#e6edf3);border:1px solid rgba(255,255,255,.14);border-radius:8px;box-shadow:0 16px 48px rgba(0,0,0,.55);overflow:hidden}' +
+                '#lm-history-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.1)}' +
+                '#lm-history-head h3{margin:0;font-size:15px;font-weight:600}' +
+                '#lm-history-list{flex:1;overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px}' +
+                '.lm-hist-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}' +
+                '.lm-hist-meta{font-size:11px;opacity:.75;display:flex;align-items:center;gap:6px;margin-bottom:4px}' +
+                '.lm-hist-bag{padding:1px 6px;border-radius:4px;background:rgba(88,166,255,.18);color:#79c0ff;font-weight:600;text-transform:uppercase;font-size:10px}' +
+                '.lm-hist-diffs{font-size:12px;line-height:1.45;word-break:break-word}' +
+                '.lm-hist-empty{padding:26px 12px;text-align:center;opacity:.7;font-size:13px}' +
+                '#lm-history-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid rgba(255,255,255,.1)}';
+        document.head.appendChild(st);
+    }
+    function openHistoryModal() {
+        ensureHistoryStyle();
+        var old = document.getElementById('lm-history-backdrop');
+        if (old)
+            old.remove();
+        var backdrop = document.createElement('div');
+        backdrop.id = 'lm-history-backdrop';
+        var box = document.createElement('div');
+        box.id = 'lm-history-box';
+        var head = document.createElement('div');
+        head.id = 'lm-history-head';
+        var title = document.createElement('h3');
+        title.textContent = xT('lmx.ex.historyTitle');
+        var closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn btn-xs btn-danger';
+        closeBtn.textContent = '×';
+        head.appendChild(title);
+        head.appendChild(closeBtn);
+        var listEl = document.createElement('div');
+        listEl.id = 'lm-history-list';
+        var foot = document.createElement('div');
+        foot.id = 'lm-history-foot';
+        var clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'btn btn-sm btn-warning';
+        clearBtn.textContent = xT('lmx.ex.historyClear');
+        foot.appendChild(clearBtn);
+        box.appendChild(head);
+        box.appendChild(listEl);
+        box.appendChild(foot);
+        backdrop.appendChild(box);
+        document.body.appendChild(backdrop);
+        function close() {
+            document.removeEventListener('keydown', onKey);
+            backdrop.remove();
+        }
+        /** @param {KeyboardEvent} ev */
+        function onKey(ev) {
+            if (ev.key === 'Escape')
+                close();
+        }
+        document.addEventListener('keydown', onKey);
+        closeBtn.addEventListener('click', close);
+        backdrop.addEventListener('click', function (ev) { if (ev.target === backdrop)
+            close(); });
+        function renderRows() {
+            listEl.textContent = '';
+            var items = LM.settings && typeof LM.settings.getHistory === 'function' ? LM.settings.getHistory() : [];
+            clearBtn.style.display = items.length ? '' : 'none';
+            if (!items.length) {
+                var empty = document.createElement('div');
+                empty.className = 'lm-hist-empty';
+                empty.textContent = xT('lmx.ex.historyEmpty');
+                listEl.appendChild(empty);
+                return;
+            }
+            for (var i = 0; i < items.length; i++) {
+                (function (entry) {
+                    var row = document.createElement('div');
+                    row.className = 'lm-hist-row';
+                    var info = document.createElement('div');
+                    info.style.minWidth = '0';
+                    var meta = document.createElement('div');
+                    meta.className = 'lm-hist-meta';
+                    var badge = document.createElement('span');
+                    badge.className = 'lm-hist-bag';
+                    badge.textContent = histBagLabel(entry.bag);
+                    var ts = document.createElement('span');
+                    ts.textContent = new Date(entry.t).toLocaleString();
+                    meta.appendChild(badge);
+                    meta.appendChild(ts);
+                    var diffs = document.createElement('div');
+                    diffs.className = 'lm-hist-diffs';
+                    var dKeys = Object.keys(entry.diff);
+                    var parts = [];
+                    var shown = Math.min(3, dKeys.length);
+                    for (var j = 0; j < shown; j++) {
+                        var dk = dKeys[j];
+                        var pair = entry.diff[dk];
+                        parts.push(dk + ': ' + fmtHistVal(pair[0]) + ' -> ' + fmtHistVal(pair[1]));
+                    }
+                    if (dKeys.length > shown)
+                        parts.push(xT('lmx.ex.historyMore', [String(dKeys.length - shown)]));
+                    diffs.textContent = parts.join(' | ');
+                    info.appendChild(meta);
+                    info.appendChild(diffs);
+                    var btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'btn btn-xs btn-success';
+                    btn.textContent = xT('lmx.ex.historyRestore');
+                    btn.addEventListener('click', function () {
+                        if (LM.settings && typeof LM.settings.rollbackHistory === 'function' && LM.settings.rollbackHistory(entry.id)) {
+                            if (window.toastr)
+                                toastr.success(xT('lmx.ex.historyRestored'));
+                            renderRows();
+                        }
+                    });
+                    row.appendChild(info);
+                    row.appendChild(btn);
+                    listEl.appendChild(row);
+                })(items[i]);
+            }
+        }
+        clearBtn.addEventListener('click', function () {
+            if (LM.settings && typeof LM.settings.clearHistory === 'function')
+                LM.settings.clearHistory();
+            renderRows();
+        });
+        renderRows();
     }
     LM.settings.initUI = LegendSettingsfirst;
     LM.settings.firstAPI = LegendSettingsfirstAPI;
