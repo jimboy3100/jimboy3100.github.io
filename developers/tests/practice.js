@@ -887,6 +887,57 @@ S.SPLIT_MODES.forEach(mode => {
         }
         check('practice: ' + N + ' start / stop cycles with Esc leave no timer, frame, overlay painter, listener or socket (in use during a cycle: ' + held.join() + ')', !errs && !leftover.length && held[0] === JSON.stringify({ intervals: 2, listeners: 1 }), errs + leftover.join(' | '));
     }
+    const mkArena = (extra) => {
+        const clock = { T: 1000 };
+        let tickFn = null;
+        const page = Object.assign(mkWin(), {
+            performance: { now: () => clock.T },
+            setInterval: (fn, ms) => { if (ms === 15)
+                tickFn = fn; return 7; }
+        }, extra || {});
+        page.window = page;
+        vm.createContext(page);
+        i18n(page);
+        vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), page);
+        vm.runInContext(simSrc, page);
+        vm.runInContext(uiSrc, page);
+        const fed = [];
+        const lm = { handleMessage(dv) { fed.push(dv.buffer); }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { } };
+        page.legendmod = lm;
+        const P = vm.runInContext('LMPractice', page);
+        const PS = vm.runInContext('LMPracticeSim', page);
+        const tick = (dt) => { clock.T += dt; if (tickFn)
+            tickFn(); };
+        const send = (op) => { if (lm.socket)
+            lm.socket.send(new Uint8Array([op]).buffer); };
+        return { page, clock, P, PS, lm, fed, tick, send };
+    };
+    /* the loop's timing: a 40 ms tick reached exactly, at most 4 steps per wake, more than 200 ms behind
+     * dropped (a spike, a hidden tab), and while the window is open an empty frame every 500 ms */
+    {
+        const A = mkArena();
+        let steps = 0, err = '';
+        const step0 = A.PS.step;
+        A.PS.step = function (sw) { steps++; return step0.apply(this, [sw]); };
+        const n = (dt) => { steps = 0; A.tick(dt); return steps; };
+        let got = [], quiet = -1, fedQuiet = -1, idle = -1, fedIdle = -1;
+        try {
+            A.P.start({}, { confirm: true });
+            got = [n(39.5), n(0.5), n(5000), n(39), n(1), n(1000), n(1000), n(1000)];
+            A.P.open();
+            let at = A.fed.length;
+            quiet = n(400);
+            fedQuiet = A.fed.length - at;
+            at = A.fed.length;
+            idle = n(101);
+            fedIdle = A.fed.length - at;
+            A.P.stop(false);
+        }
+        catch (e) {
+            err = String(e);
+        }
+        check('practice loop timing: 40 ms boundary, 4-step cap, 200 ms discard, hidden tab, idle frame while paused (' + [got.join(), quiet, fedQuiet, idle, fedIdle, err].join(' | ') + ')', !err && got.join() === '0,1,4,0,1,4,4,4' && quiet === 0 && fedQuiet === 0 && idle === 0 && fedIdle > 0);
+    }
 }
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */
 {
