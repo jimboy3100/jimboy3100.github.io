@@ -1176,6 +1176,12 @@ interface LmPixiExtrasState {
     main: HTMLCanvasElement | null; par: ParentNode | null;
     obs: MutationObserver | null; dirty: boolean; list: HTMLCanvasElement[];
 }
+/* _lmPixiTexMemEstimate (#115 P07): bytes per owner, width x height x 4 of its live textures (an
+ * RGBA8 estimate, not measured GPU memory) */
+interface LmTexMemEstimate {
+    labelAtlas: number; labels: number; skins: number; slots: number;
+    fx: number; virusShadows: number; renderTargets: number; total: number;
+}
 interface LmPixiInitState extends LmPixiState {
     renderer: LmPixiInitRenderer | null;
     /* the backend this candidate was made for (_lmPixiSetCanvas), and its renderer's name once made */
@@ -1745,6 +1751,8 @@ interface DrawRender {
     _lmPixiStart(): LmPixiInitState['promise'];
     _lmPixiAdopt(P: LmPixiInitState): void;
     _lmPixiCachesReset(): void;
+    /* #115 P07: the profiler report's texture memory estimate (render-pixi-init.js); null without PixiJS */
+    _lmPixiTexMemEstimate(): LmTexMemEstimate | null;
     _lmPixiWaitEnd(P: LmPixiInitState): void;
     _lmPixiDrop(): void; _lmPixiBuild(P: LmPixiInitState): void;
     _lmPixiRefreshSpecialMaxTextureSize(P: LmPixiInitState): void;

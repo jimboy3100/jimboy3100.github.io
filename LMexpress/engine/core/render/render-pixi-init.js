@@ -917,6 +917,72 @@
             if (this.canvas)
                 this.canvas.style.filter = '';
         },
+        /* #115 P07: an estimate of the texture memory the PixiJS renderer of the mod holds, in bytes:
+         * width x height x 4 (RGBA8, base level, every layer of a texture array) of the live textures
+         * that their owners keep in their own maps and arrays. Made only for the profiler report
+         * (clientProfiler.printReport), never in a frame. Not measured GPU memory: no mipmaps, driver
+         * padding, PixiJS internals or the backing Canvas2D canvases; null while PixiJS is not running. */
+        _lmPixiTexMemEstimate() {
+            var P = this._lmPixi;
+            if (!P || !P.renderer)
+                return null;
+            var C = P, W = P;
+            var src = function (s) {
+                return s && !s.destroyed ? (s.pixelWidth || 0) * (s.pixelHeight || 0) * Math.max(1, s.arrayLayerCount || 1) * 4 : 0;
+            };
+            var rt = function (t) {
+                return t && typeof t === 'object' && 'source' in t ? src(t.source) : 0;
+            };
+            var est = { labelAtlas: 0, labels: 0, skins: 0, slots: 0, fx: 0, virusShadows: 0, renderTargets: 0, total: 0 };
+            /* the label atlas pages (render-pixi-label-atlas.js), its staging texture, and the labels
+             * with a texture of their own (no atlas slot) */
+            var a = this._lmTextAtlas;
+            if (a) {
+                for (var b = 0; b < a.banks.length; b++) {
+                    var bk = a.banks[b];
+                    if (bk)
+                        est.labelAtlas += a.w * a.h * bk.n * 4;
+                }
+                if (a.stage && a.stage.tex)
+                    est.labelAtlas += a.stage.canvas.width * a.stage.canvas.height * 4;
+            }
+            var own = function (e) {
+                if (e.slot)
+                    return;
+                est.labels += e.pxSrc ? src(e.pxSrc) : e.tex ? e.w * e.h * 4 : 0;
+            };
+            if (this.glTextCache)
+                this.glTextCache.forEach(own);
+            if (this._lmMassTex)
+                this._lmMassTex.forEach(own);
+            /* the skin texture arrays (render-pixi-skin-gpu.js), the second one when it was made */
+            var ss = this._lmSkinSrc;
+            if (ss) {
+                est.skins += src(ss[0]);
+                if (ss[1] && ss[1] !== ss[0])
+                    est.skins += src(ss[1]);
+            }
+            /* the ordered raster slots and the virus shadow pictures (render-pixi-cells.js) */
+            if (C.slots)
+                for (var i = 0; i < C.slots.length; i++) {
+                    var sl = C.slots[i];
+                    if (sl)
+                        est.slots += src(sl.src);
+                }
+            if (C.vshPics)
+                C.vshPics.forEach(function (pic) { est.virusShadows += src(pic.src); });
+            /* the effect picture textures (bigTex; removedTex only counts some of them again) */
+            if (P.bigTex)
+                P.bigTex.forEach(function (e) { if (typeof e !== 'number' && e)
+                    est.fx += src(e.src); });
+            /* the render textures: the grid's and the ghost mask's */
+            est.renderTargets += rt(W.gridRT);
+            var gm = P.ghostMask;
+            if (gm)
+                est.renderTargets += rt(gm.maskRT) + rt(gm.hRT);
+            est.total = est.labelAtlas + est.labels + est.skins + est.slots + est.fx + est.virusShadows + est.renderTargets;
+            return est;
+        },
         /* PixiJS cannot run on this backend: it is let go and the Canvas2D painters draw on #canvas,
          * one console note. Then the failure chain (_lmPixiFailStep): the same backend is made once
          * more on a fresh canvas (its skins and label atlas uploaded again: the caches dropped with
