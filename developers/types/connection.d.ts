@@ -401,7 +401,7 @@ interface LmLiquidConstants {
     velocityTau: number; accelerationTau: number; maxVelocity: number; maxAcceleration: number;
     omega: number; zeta: number; accelerationGain: number; maxOffset: number; maxInternalSpeed: number;
     maxSpin: number; spinResponse: number; spinDecay: number; pressureDecay: number; maxPressure: number;
-    membraneLimit: number; membraneTau: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
+    membraneLimit: number; membraneTau: number; contactTau: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
     maxSlots: number; pairCap: number; minDiameter: number;
     splitAmp: number; splitLife: number; feedAmp: number; feedLife: number; reactMinDiameter: number; feedCap: number;
 }

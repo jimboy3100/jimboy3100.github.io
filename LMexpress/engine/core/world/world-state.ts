@@ -762,6 +762,8 @@
             maxPressure: 1,
             membraneLimit: 0.16,
             membraneTau: 0.08,
+            /* the time constant of the contact vector's blend (#126 A24) */
+            contactTau: 0.08,
             maxImpulses: 4,
             impulseKick: 1.4,
             maxContact: 0.1,
@@ -830,6 +832,7 @@
         /** @param {LmLiquidSlot} s */
         liquidReset: function (s: LmLiquidSlot) {
             this.liquidRest(s);
+            s.cs = s.cx = s.cy = 0;
             s.vx = s.vy = 0;
             s.sampled = false;
         },
@@ -1002,20 +1005,28 @@
             s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.45 * pk);
             s.awake = true;
         },
-        /* One fixed step (dt at most 1/60 s) of a slot: the frame's contact, the semi-implicit
+        /* One fixed step (dt at most 1/60 s) of a slot: the contact vector eased toward the
+         * frame's deepest one (cx, cy times cs; #126 A24: a blend over contactTau, never a snap to
+         * a peak or a sudden turn; it fades the same way when the contact ends), the semi-implicit
          * damped oscillator driven by the acceleration, spin and pressure decay, the second
          * harmonic toward the displacement and away from the strongest contact, impulse
          * ageing, then sleep (the velocity history stays for the next sample). */
         /** @param {LmLiquidSlot} s @param {number} dt */
         liquidStep: function (s: LmLiquidSlot, dt: number) {
             var K = this._lmLqK;
-            if (s.cs > s.contactStrength) {
-                s.contactX = s.cx; s.contactY = s.cy; s.contactStrength = s.cs;
-                s.awake = true;
-            }
+            if (s.cs > 0) s.awake = true;
             if (!s.awake) return;
             s.oldQx = s.qx; s.oldQy = s.qy; s.oldPhase = s.phase;
             s.oldPressure = s.pressure; s.oldH2c = s.h2c; s.oldH2s = s.h2s;
+            var cw = -Math.expm1(-dt / K.contactTau);
+            var ox = s.contactX * s.contactStrength, oy = s.contactY * s.contactStrength;
+            var tx = ox + (s.cx * s.cs - ox) * cw, ty = oy + (s.cy * s.cs - oy) * cw;
+            var clen = Math.sqrt(tx * tx + ty * ty);
+            if (clen > 1e-10 && isFinite(clen)) {
+                s.contactStrength = clen < K.maxContact ? clen : K.maxContact;
+                s.contactX = tx / clen; s.contactY = ty / clen;
+            }
+            else s.contactStrength = s.contactX = s.contactY = 0;
             var k = K.omega * K.omega, d = 2 * K.zeta * K.omega;
             s.ux += (-k * s.qx - d * s.ux - K.accelerationGain * s.ax) * dt;
             s.uy += (-k * s.qy - d * s.uy - K.accelerationGain * s.ay) * dt;
@@ -1052,7 +1063,6 @@
             var w = -Math.expm1(-dt / K.membraneTau);
             s.h2c += (hc - s.h2c) * w;
             s.h2s += (hs - s.h2s) * w;
-            s.contactStrength *= Math.exp(-10 * dt);
             for (var i = s.impulseCount - 1; i >= 0; i--) {
                 var p = s.impulses[i] as LmLiquidImpulse;
                 p.age += dt;

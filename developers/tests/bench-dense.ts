@@ -68,6 +68,11 @@ interface LiquidSlotView {
     awake: boolean;
     pressure: number;
     cs: number;
+    cx: number;
+    cy: number;
+    contactX: number;
+    contactY: number;
+    contactStrength: number;
     ux: number;
     uy: number;
     spin: number;
@@ -109,6 +114,7 @@ interface JellyLm {
     clearLiquid(cells: JellyCell[]): void;
     liquidEat(eater: JellyCell, victim: JellyCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
     liquidSplit(cell: object, dx: number, dy: number): void;
+    liquidStep(s: LiquidSlotView, dt: number): void;
     liquidFeedSeen(cell: object): void;
     liquidFeeds(own: object[]): void;
 }
@@ -659,6 +665,26 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
                 refusedFeed === 0 && feed === 1 && feedAmp === K.feedAmp && K.feedAmp < K.splitAmp && K.feedLife <= 0.25 && rs.impulseCount === 0);
         }
         check('liquid: no split or feed reaction during a replay seek or on a cell too small on the screen', !!rs && quiet === 0 && small === 0 && quietFeed === 0);
+    }
+    /* #126 A24: the contact is a blended vector: a new contact eases in (no snap to its peak), a
+     * deeper one in another direction turns it gradually, and it fades when the contact ends */
+    {
+        const cs = (LM._lmLqRt ? LM._lmLqRt.live : []).find((x) => !!x.cell && !x.cell.isVirus && x !== s);
+        let first = -1, firstX = -1, turnX = -1, turnY = -1, faded = -1;
+        if (cs) {
+            cs.contactX = cs.contactY = cs.contactStrength = 0;
+            cs.cs = 0.08; cs.cx = 1; cs.cy = 0;
+            LM.liquidStep(cs, 1 / 60);
+            first = cs.contactStrength; firstX = cs.contactX;
+            cs.cs = 0.09; cs.cx = 0; cs.cy = 1;
+            LM.liquidStep(cs, 1 / 60);
+            turnX = cs.contactX; turnY = cs.contactY;
+            cs.cs = 0;
+            for (let k = 0; k < 60; k++) LM.liquidStep(cs, 1 / 60);
+            faded = cs.contactStrength;
+        }
+        check('liquid: a contact eases in and turns as a blended vector (no snap to its peak), then fades',
+            !!cs && first > 0 && first < 0.08 && firstX === 1 && turnX > 0 && turnY > 0 && turnY < 1 && faded < 1e-4);
     }
     /* ejected mass has no material: a body becoming ejected mass loses its slot, drawn round */
     const ej = s && s.cell;
