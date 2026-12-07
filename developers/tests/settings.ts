@@ -1568,7 +1568,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('imgurProxy off: an Imgur skin is tried at Imgur only', offImg === J([img, [img]]));
     ms.imgurProxy = true;
     const proxy = 'https://wsrv.nl/?url=' + encodeURIComponent(img) + '&n=-1';
-    check('imgurProxy on: the proxy first, then Imgur, under the same key', pick(img) === J([img, [proxy, img]]) && R.next(img, proxy) === img && R.next(img, img) === '');
+    check('imgurProxy on: the proxy first, then Imgur, under the same key (kind proxy: the skin preview uses it only then)', pick(img) === J([img, [proxy, img]]) && R.next(img, proxy) === img && R.next(img, img) === '' && R.resolve(img)!.kind === 'proxy');
     check('imgurProxy on: http too; other hosts and Imgur videos unchanged',
         pick('http://i.imgur.com/x.gif') === J(['http://i.imgur.com/x.gif', ['https://wsrv.nl/?url=' + encodeURIComponent('http://i.imgur.com/x.gif') + '&n=-1', 'http://i.imgur.com/x.gif']]) &&
         pick(other) === offOther && pick(vid) === J([vid, [vid]]) && pick('https://imgur.com/AbC12xy') === J(['https://imgur.com/AbC12xy', ['https://imgur.com/AbC12xy']]));

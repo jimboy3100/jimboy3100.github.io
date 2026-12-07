@@ -161,7 +161,7 @@
             return entry(s, [s], '', 'video');
         /* n=-1: wsrv.nl keeps every frame of an animated picture */
         if (proxyOn && IMGUR.test(s))
-            return entry(s, ['https://wsrv.nl/?url=' + encodeURIComponent(s) + '&n=-1', s], '', 'other');
+            return entry(s, ['https://wsrv.nl/?url=' + encodeURIComponent(s) + '&n=-1', s], '', 'proxy');
         var host = SAME_SITE.exec(s) || MIRROR.exec(s);
         if (host) {
             var rest = s.slice(host[0].length);

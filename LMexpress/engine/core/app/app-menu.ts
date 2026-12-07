@@ -1015,8 +1015,10 @@
                     o.crossOrigin = 'anonymous';
                     o.referrerPolicy = 'no-referrer';
                     o.referrer = 'no-referrer';
-                    /* the first place the skin loader tries (skinresolver.js: the Imgur proxy when it is on) */
-                    o.src = (_lmSkinRes().resolve(t) || { cands: [t] }).cands[0] || t;
+                    /* an Imgur skin through the proxy when imgurProxy is on (skinresolver.js, kind 'proxy'),
+                     * Imgur itself if the proxy fails; any other skin from its own URL */
+                    var pv = _lmSkinRes().resolve(t), pvTry = !!(pv && pv.kind === 'proxy' && pv.cands[0]);
+                    o.src = pvTry && pv ? pv.cands[0] : t;
                     // o = new Image();
 
                     o.onload = function () {
@@ -1026,6 +1028,7 @@
                     /* a dead link or a host that blocks cross-origin use failed silently */
                     o.onerror = function () {
                         if (previewReqs[e] !== req) return;
+                        if (pvTry) { pvTry = false; o.src = t; return; }
                         if (!document.getElementById('lm-skin-err-css')) {
                             var _lmCss = document.createElement('style');
                             _lmCss.id = 'lm-skin-err-css';
