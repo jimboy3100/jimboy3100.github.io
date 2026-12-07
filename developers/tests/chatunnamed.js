@@ -52,6 +52,8 @@ const helpers = (() => {
 /* the opcode 99 method of the packet handler (packet-dispatcher.js _lmOp99) */
 const op99 = mainAst.members('_lmOp99');
 const dcm = mainAst.members('displayChatMessage');
+/* the repeat grouping displayChatMessage calls as this._lmChatRepeat (app-chat-upload.js) */
+const repeat = mainAst.members('_lmChatRepeat');
 /* the chat lookup of the world frame step (core/world/frame-step.js lmWorldChatLookup) */
 const lookup = mainAst.symbol('lmWorldChatLookup');
 const fancy = fnFrom(master, 'function fancyCount2(');
@@ -98,6 +100,7 @@ function boot(lang) {
     i18n(ctx, lang);
     vm.runInContext(fancy + '\n' + helpers, ctx);
     vm.runInContext('application.displayChatMessage = function ' + dcm + ';', ctx);
+    vm.runInContext('application._lmChatRepeat = function ' + repeat + ';', ctx);
     vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
     vm.runInContext('application.readChatMessage = function ' + rcm.replace(/^readChatMessage/, '') + ';', ctx);
     /* the opcode 99 method run as the packet handler runs it */
@@ -589,11 +592,12 @@ const msgText = (html) => {
     check('command chat: invalid colour dropped and timestamp escaped', b.box[1].includes('color:"') && !b.box[1].includes('invalid=') && b.box[1].includes('[&lt;time&gt;]'));
     b.ctx.defaultmapsettings.showChatBox = false;
     b.ctx.defaultmapsettings.hideChat = false;
+    /* a text not sent before: the same line again would be a repeat, counted on its first line */
     for (const kind of [101, 102])
-        b.app.displayChatMessage('12:34', kind, 2, 'Alice: hello');
+        b.app.displayChatMessage('12:34', kind, 2, 'Alice: hello in a popup');
     check('chat and command toasts: invalid colour dropped in both paths', b.toasts.length === 2 && b.toasts.every(t => t.includes('color:"') && !t.includes('invalid=')));
     b.ctx.legendmod.cellcolors.Alice = 'rgb(12, 34, 56)';
-    b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello');
+    b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello in rgb');
     check('chat toast: CSS rgb colour preserved', b.toasts[2].includes('color:rgb(12, 34, 56)'));
 }
 /* Chat source provenance must come from the input path, not a nick or numeric sender ID. */
@@ -629,6 +633,63 @@ const msgText = (html) => {
     b.ctx._lmRpAt = -1;
     b.app.displayChatMessage('12:34', 101, null, 'Bob: unknown');
     check('unknown caller with no mute button: public', source(b.toasts.at(-1)) === 'public');
+}
+/* Repeated lines: the same text again from the same sender is counted on its first line (×N): one chat
+ * box line, one history entry, one popup, also with other lines in between; another text, another
+ * sender or 30 s of quiet start a new line; replayed lines are never grouped. */
+{
+    const b = boot();
+    for (let i = 0; i < 6; i++)
+        b.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
+    check('six identical lines: one chat box line', b.box.length === 1, b.box.length);
+    check('six identical lines: one history entry counting 6', b.app.chatHistory.length === 1 && b.app.chatHistory[0].count === 6, JSON.stringify(b.app.chatHistory));
+    b.app.displayChatMessage('12:00', 101, 8, 'Other: hello');
+    b.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
+    check('a repeat after another line still joins its group', b.box.length === 2 && b.app.chatHistory[0].count === 7, b.box.length);
+    b.app.displayChatMessage('12:00', 101, 9, 'Spammer: something else');
+    b.app.displayChatMessage('12:00', 101, 5, 'Spammer: buy gold');
+    check('another text, or another sender with the same nick and text, is a new line', b.box.length === 4, b.box.length);
+    b.app.displayChatMessage('12:00', 102, 9, 'Spammer: buy gold');
+    check('a command is not grouped with a chat line of the same text', b.app.commandHistory.length === 1);
+    const groups = b.app._lmChatRepeats;
+    groups.forEach(g => { g.at -= 31000; });
+    b.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
+    check('after 30 s of quiet the same text is a new line', b.box.length === 6 && b.app.chatHistory.at(-1).count === undefined, b.box.length);
+    /* the popups (chat box off): one popup for six repeats */
+    const p = boot();
+    p.ctx.defaultmapsettings.showChatBox = false;
+    p.ctx.defaultmapsettings.hideChat = false;
+    for (let i = 0; i < 6; i++)
+        p.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
+    check('six identical lines: one popup', p.toasts.length === 1, p.toasts.length);
+    for (let i = 0; i < 3; i++)
+        p.app.displayChatMessage('12:00', 102, 9, 'Spammer: split now');
+    check('three identical commands: one popup', p.toasts.length === 2 && p.app.commandHistory.length === 1, p.toasts.length);
+    /* the ×N mark: put once after the line's text, then only its count changes */
+    const made = [];
+    p.ctx.document.createElement = () => { const e = { style: {}, className: '', textContent: '' }; made.push(e); return e; };
+    let placed = null;
+    const row = {
+        isConnected: true,
+        querySelector: (s) => (s === '.lm-chat-repeat' ? made[0] || null : { insertAdjacentElement: (_w, e) => { placed = e; } }),
+        appendChild() { }
+    };
+    const gold = Array.from(p.app._lmChatRepeats.values())[0];
+    gold.row = row;
+    p.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
+    p.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
+    check('the row shows ×8 after the text, one mark', made.length === 1 && placed === made[0] && made[0].textContent === '×8' && made[0].className === 'lm-chat-repeat', JSON.stringify(made));
+    check('the repeats added no popup', p.toasts.length === 2, p.toasts.length);
+    gold.row = { isConnected: false, querySelector: () => { throw new Error('a removed row is not touched'); } };
+    p.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
+    check('a row the box dropped is left alone', gold.count === 9);
+    /* replayed lines keep one line each (Replay seeking cuts them by packet) */
+    const r = boot();
+    r.ctx._lmRpAt = 3;
+    r.ctx._lmRpSess = 1;
+    for (let i = 0; i < 3; i++)
+        r.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
+    check('replayed repeats are not grouped', r.box.length === 3, r.box.length);
 }
 console.log(failed ? failed + ' FAILED' : 'all ok');
 process.exit(failed ? 1 : 0);

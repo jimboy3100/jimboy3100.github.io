@@ -455,7 +455,10 @@
                     var r = '';
                     /* optional dim #id before the nick: relay player ids only (not 0 / server lines, whose ids are made up per nick from 0x40000001) */
                     var _lmIdTag = defaultmapsettings.chatShowId && plId != null && +plId > 0 && +plId < 0x40000000 ? '<span class="lm-chat-id" style="opacity:.5;font-size:85%;font-weight:normal;">#' + (+plId) + '</span> ' : '';
-                    if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), a = this.escapeHTML(a), 101 === caseof) {
+                    /* the same line again from the same sender: its first line counts it (×N), nothing new is shown */
+                    var _lmRep = 101 === caseof || 102 === caseof ? this._lmChatRepeat(caseof, plId, rawNick, rawText, _lmChatSource === 'replay') : null;
+                    if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), _lmRep && _lmRep.count > 1) return;
+                    if (a = this.escapeHTML(a), 101 === caseof) {
 
                         /* pushed first: the chat-box path returns early, so bubbles never appeared */
                         this.chatHistory.push({
@@ -469,6 +472,7 @@
                             'rp': _lmRpS,
                             'rpi': _lmRpI
                         });
+                        if (_lmRep) _lmRep.line = this.chatHistory[this.chatHistory.length - 1] || null;
                         this.chatHistory.length > window.chatLimit && this.chatHistory.shift();
                         /* highlight a line that mentions my nick (only a fixed class is added; the
                          * text stays escaped as before) */
@@ -492,6 +496,8 @@
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
                         var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span></div>';
                         if (defaultmapsettings.showChatBox) return $('#chat-box').append(_lmMsgRowHtml),
+                            /* the row a repeat of this line counts on */
+                            (_lmRep && (_lmRep.row = _lmBoxEl ? _lmBoxEl.lastElementChild : null)),
                             /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
                             $('#chat-box .message').slice(0, -200).remove(),
                             $('#chat-box').perfectScrollbar('update'),
@@ -501,7 +507,7 @@
                             }, 200) : 0),
                             void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && plId != this.playerID && this.playSound(this.messageSound)); /* own messages: no sound */ /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span>' + r)),
+                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span>' + r)),
                             defaultmapsettings.chatSounds && plId != this.playerID && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
@@ -515,12 +521,15 @@
                             'rp': _lmRpS,
                             'rpi': _lmRpI
                         });
+                        if (_lmRep) _lmRep.line = this.commandHistory[this.commandHistory.length - 1] || null;
                         this.commandHistory.length > 15 && this.commandHistory.shift();
                         /* scroll only if the reader is already at the bottom (it pulled readers back down) */
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
                         var _lmCmdRowHtml = '<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"command-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span></div>';
                         if (defaultmapsettings.showChatBox) return $('#chat-box').append(_lmCmdRowHtml),
+                            /* the row a repeat of this command counts on */
+                            (_lmRep && (_lmRep.row = _lmBoxEl ? _lmBoxEl.lastElementChild : null)),
                             /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
                             $('#chat-box .message').slice(0, -200).remove(),
                             $('#chat-box').perfectScrollbar('update'),
@@ -529,7 +538,7 @@
                                 'scrollTop': $('#chat-box').prop('scrollHeight')
                             }, 200) : 0),
                             void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && plId != this.playerID && this.playSound(this.commandSound));
-                        defaultmapsettings.hideChat || (toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r),
+                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; })(toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r)),
                             defaultmapsettings.chatSounds && plId != this.playerID && this.playSound(this.commandSound));
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     } else {
@@ -540,6 +549,43 @@
                     }
                 }
             }
+        },
+        /* Repeated chat lines. The same text again from the same sender (same chat or command type) within
+         * 30 s of its previous repeat belongs to that line's group, also with other lines in between: the
+         * group's first line (its history entry, chat box row and popup while it is on screen) shows ×N, and
+         * the repeat adds no line, popup, sound or bubble. The counter only changes the text: the popup keeps
+         * its animation and time on screen. Replayed lines are never grouped (Replay seeking cuts them by
+         * packet). Returns the group (count 1: a new line, which the caller shows and links), or null. */
+        _lmChatRepeat(caseof, plId, nick, text, replay) {
+            if (replay) return null;
+            var now = Date.now(), groups = this._lmChatRepeats || (this._lmChatRepeats = new Map());
+            var key = caseof + '\u0001' + (plId == null ? '' : String(plId)) + '\u0001' + nick + '\u0001' + text;
+            var g = groups.get(key);
+            if (g && now - g.at <= 30000) {
+                g.count++;
+                g.at = now;
+                if (g.line) g.line.count = g.count;
+                var hosts = [g.row, g.toast];
+                for (var i = 0; i < hosts.length; i++) {
+                    var el = hosts[i];
+                    if (!el || !el.isConnected) continue;
+                    var mark = el.querySelector('.lm-chat-repeat');
+                    if (!mark) {
+                        mark = document.createElement('span');
+                        mark.className = 'lm-chat-repeat';
+                        (mark as HTMLElement).style.cssText = 'margin-left:.35em;opacity:.8;font-weight:bold;';
+                        var body = el.querySelector('.message-text, .command-text');
+                        if (body) body.insertAdjacentElement('afterend', mark); else el.appendChild(mark);
+                    }
+                    mark.textContent = '×' + g.count;
+                }
+                return g;
+            }
+            /* a full map drops the groups that ended */
+            if (groups.size > 200) groups.forEach(function (v, k) { if (now - v.at > 30000) groups.delete(k); });
+            g = { count: 1, at: now, line: null, row: null, toast: null };
+            groups.set(key, g);
+            return g;
         },
         displayUserList(users, activeUser, html, isMute, o) {
             var text = '';
