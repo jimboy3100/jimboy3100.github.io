@@ -60,10 +60,14 @@
     $('#canvas').css('background-image', cbBg);
   } catch (e) { fail.push('screen image check: ' + e); }
   // cell animations in Animation, once each (the developer console is switched in the diagnostics window: probe perf-devconsole)
-  [['jellyPhisycs', 'animationGroup'], ['suckAnimation', 'animationGroup']].forEach((p) => {
+  [['suckAnimation', 'animationGroup']].forEach((p) => {
     if ($('#og-options [id="' + p[0] + '"]').length !== 1 || !$('#' + p[0]).closest('.options-box.' + p[1]).length) fail.push('#' + p[0] + ' not once in .' + p[1]);
     else if ($('#' + p[0]).prop('checked') !== !!sRec[p[0]]) fail.push('#' + p[0] + ' does not show its setting');
   });
+  // the cell physics: one row of three radios in Animation (#126; it was the Jelly physics switch), showing the choice
+  if ($('#og-options [id="cellPhysicsMode"]').length !== 1 || !$('#cellPhysicsMode').closest('.options-box.animationGroup').length ||
+    $('#cellPhysicsMode input[type=radio]').length !== 3 || $('#og-options #jellyPhisycs').length) fail.push('#cellPhysicsMode not one row of three radios in .animationGroup');
+  else if ($('#cellPhysicsMode input[type=radio]:checked').val() !== String(sRec.cellPhysicsMode)) fail.push('#cellPhysicsMode does not show its setting');
   // every checkbox option maps to a known setting
   const unknown: string[] = [];
   $('#og-options input[type=checkbox]').each(function (this: HTMLInputElement) {

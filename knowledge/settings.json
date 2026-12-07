@@ -375,10 +375,15 @@
     }
   ],
   "schemaFacts": {
-    "jellyPhisycs": {
-      "label": "Jelly physics",
+    "cellPhysicsMode": {
+      "label": "Cell physics",
       "owner": "graphics",
-      "default": true
+      "default": "jelly",
+      "choices": [
+        "classic",
+        "jelly",
+        "liquid"
+      ]
     },
     "menuSounds": {
       "label": "Menu sounds",
@@ -1579,9 +1584,9 @@
           "value": 60
         },
         {
-          "key": "jellyPhisycs",
-          "label": "Jelly physics",
-          "value": false
+          "key": "cellPhysicsMode",
+          "label": "Cell physics",
+          "value": "classic"
         },
         {
           "key": "videoSkins",
@@ -1684,9 +1689,9 @@
           "value": true
         },
         {
-          "key": "jellyPhisycs",
-          "label": "Jelly physics",
-          "value": false
+          "key": "cellPhysicsMode",
+          "label": "Cell physics",
+          "value": "classic"
         },
         {
           "key": "suckAnimation",

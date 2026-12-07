@@ -197,7 +197,7 @@
          * (setting-writer.js), never saved; lmSetAutoPlay(false) gives the player's values back (STATE-10) */
         if (typeof lmSettingsOverride === 'function')
             lmSettingsOverride('autoplay', {
-                customSkins: false, videoSkins: false, jellyPhisycs: false, rainbowFood: false,
+                customSkins: false, videoSkins: false, cellPhysicsMode: 'classic', rainbowFood: false,
                 virusGlow: false, borderGlow: false, showBgSectors: false, showMapBorders: false,
                 showMiniMapGhostCells: false, showExtraMiniMapGuides: false, oppColors: false,
                 oppRings: false, virColors: false, splitRange: false, virusesRange: false,

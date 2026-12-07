@@ -637,6 +637,14 @@
              * Only the number 0 or the text "0": false, " " or [] also made 0 and switched an
              * auto mass format to 12.3k; they are refused below like any other wrong value. */
             if (id === 'massFormat' && (checked === 0 || (typeof checked === 'string' && checked.trim() !== '' && Number(checked) === 0))) checked = defaultmapsettings.massFormat === 1 ? 1 : 2;
+            /* "Jelly physics" of older scripts, imports and Undo copies: the cell physics choice it
+             * gives (true Jelly; false Classic from Jelly, else unchanged: lmCellPhysicsFromJelly, #126) */
+            if (id === 'jellyPhisycs' && null !== checked) {
+                var _lmJm = lmCellPhysicsFromJelly(checked, defaultmapsettings.cellPhysicsMode);
+                if (_lmJm === undefined) return;
+                id = 'cellPhysicsMode';
+                checked = _lmJm;
+            }
             /* scripts call this too: a known setting takes only a value that fits it (LM_SETTINGS_SCHEMA) */
             if (null !== checked && isSettingKey(id)) {
                 checked = lmSettingValue(id, checked);
@@ -798,6 +806,15 @@
                     case 'massFormat':
                         this._lmChoiceSync('massFormat');
                         break;
+                    /* the cell physics (#126): its copy jellyPhisycs follows (also in ogario), the player's
+                     * choice under an override (autoplay), its radios; the renderer reads it per frame
+                     * (render-frame.js _lmFrameJelly), so a switch needs no reload */
+                    case 'cellPhysicsMode':
+                        lmCellPhysicsSync(defaultmapsettings);
+                        if (ogario.hasOwnProperty('jellyPhisycs')) ogario.jellyPhisycs = defaultmapsettings.jellyPhisycs;
+                        lmSettingsHeldChoice('cellPhysicsMode', checked);
+                        this._lmChoiceSync('cellPhysicsMode');
+                        break;
                     /* the bubble is a look of Cursor tracking: choosing it turns Cursor tracking on, and
                      * Cursor tracking off takes it off too, so a save never holds the bubble alone
                      * (older versions drew it alone: lmFoldLegacySettings turns Cursor tracking on then) */
@@ -894,6 +911,9 @@
                 else if (typeof app._lmDepRefresh === 'function' && !app._lmDepT) app._lmDepT = setTimeout(function () { app._lmDepT = null; try { /** @type {() => void} checked when the timer was set */ ((app._lmDepRefresh) as () => void)(); } catch (e) { } }, 0);
             } else if (el && el.tagName === 'SELECT' && el.value !== String(v)) {
                 el.value = String(v);
+            } else if (el && typeof el.getAttribute === 'function' && el.getAttribute('role') === 'radiogroup') {
+                /* the radio row of a choice (addChoiceBox radio) */
+                if (Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, key)) this._lmChoiceSync(key as LmSettingKey);
             } else if (el && el.tagName === 'INPUT' && el.type === 'text' && el.value !== (v == null ? '' : String(v))) {
                 /* a text box of addInputBox (the sound URLs): its value, as a property (no HTML) */
                 el.value = v == null ? '' : String(v);

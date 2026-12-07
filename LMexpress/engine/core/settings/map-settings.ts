@@ -12,8 +12,13 @@ var defaultmapsettings: LmSettingsValues = {
      * are fine: loadSettings and importSettings skip keys that are not listed here. The same for
      * spawnSpecialEffects, unlockedFPS, rotateMap, textStroke and mouseInvert: no switch and no
      * effect any more (the settings test fails for a setting nothing uses). */
+    /* copy of cellPhysicsMode === 'jelly' for scripts and older versions (lmFoldCellPhysics writes it
+     * from the choice; setting it selects Jelly or, from Jelly, Classic) */
     jellyPhisycs: true,
     menuSounds: false,
+    /* the cell look (Settings > Animation "Cell physics", #126): classic (round bodies), jelly (Jelly
+     * physics, cell-jelly.js) or liquid (Liquid physics, world-state.js); one at a time */
+    cellPhysicsMode: 'jelly',
     virusSound: false,
     onlineStatus: true,
     potionsDrinker: true,
@@ -323,8 +328,9 @@ var LM_SETTINGS_DEFAULTS: Readonly<LmSettingsValues> = Object.freeze(Object.assi
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.freeze({
     webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
-    jellyPhisycs: { owner: 'graphics', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-frame', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model', 'auto-join'] },
+    jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-frame', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model', 'app-menu'] },
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
+    cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-pixi-cell-pack', 'map-settings', 'cell-labels', 'agar-world-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'app-theme-apply'] },
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
@@ -663,7 +669,7 @@ function lmSettingNames(keys: string[]): string {
  * the choice (scripts and older versions read it). A stored, imported or profile set from before
  * gets its choice from the old key once, before the values are checked; then the copy is
  * written from the choice. The same for the renderer (lmFoldRenderBackend, render-backend-pref.js).
- * Also folds the old video volume and the virus pop / eat sounds, and takes the one-time High DPI
+ * The same for the cell physics (lmFoldCellPhysics). Also folds the old video volume and the virus pop / eat sounds, and takes the one-time High DPI
  * step (lmFoldHiDpiOn; undo: the preset Undo copy that belongs to s).
  * Returns true when s changed. */
 /** @param {LmStoredSettings | null | undefined} s @param {unknown} [undo] @returns {boolean} */
@@ -716,12 +722,54 @@ function lmFoldLegacySettings(s: LmStoredSettings | null | undefined, undo?: unk
         if (mfOk !== undefined) s.shortMass = mfOk === 2;
     }
     if (lmFoldRenderBackend(s)) changed = true;
+    if (lmFoldCellPhysics(s)) changed = true;
     return changed || JSON.stringify([s.massFormat, s.shortMass]) !== was;
+}
+/* Cell physics (#126): "Jelly physics" (jellyPhisycs) became one choice of three, cellPhysicsMode
+ * (classic, jelly, liquid). The choice a stored, imported, profile or Undo set s holds: a valid
+ * cellPhysicsMode, else its old switch (true or "true" jelly, false or "false" classic), else
+ * undefined (neither key, or neither usable). */
+/** @param {LmStoredSettings} s @returns {LmSettingsValues['cellPhysicsMode'] | undefined} */
+function lmCellPhysicsOf(s: LmStoredSettings): LmSettingsValues['cellPhysicsMode'] | undefined {
+    var own = Object.prototype.hasOwnProperty;
+    var m = own.call(s, 'cellPhysicsMode') ? lmSettingValue('cellPhysicsMode', s.cellPhysicsMode) : undefined;
+    if (m !== undefined || !own.call(s, 'jellyPhisycs')) return m;
+    var j = lmSchemaBoolean(s.jellyPhisycs);
+    return j === undefined ? undefined : j ? 'jelly' : 'classic';
+}
+/* The cell physics part of lmFoldLegacySettings: a set with either key gets the choice (a valid
+ * cellPhysicsMode wins over the old switch; neither usable: jelly, the default) and the old switch as
+ * its copy (cellPhysicsMode === 'jelly'). A set without both keys (a partial import, an Undo copy of
+ * other settings) is left as it is. Returns true when s changed. */
+/** @param {LmStoredSettings} s @returns {boolean} */
+function lmFoldCellPhysics(s: LmStoredSettings): boolean {
+    var own = Object.prototype.hasOwnProperty;
+    if (!own.call(s, 'cellPhysicsMode') && !own.call(s, 'jellyPhisycs')) return false;
+    var m = lmCellPhysicsOf(s) || LM_SETTINGS_DEFAULTS.cellPhysicsMode, j = m === 'jelly';
+    if (s.cellPhysicsMode === m && s.jellyPhisycs === j) return false;
+    s.cellPhysicsMode = m;
+    s.jellyPhisycs = j;
+    return true;
+}
+/* The choice a write of the old switch jellyPhisycs gives (setSettings, lmSettingSet: a script, an older
+ * import or Undo copy; now: the choice in effect): true selects Jelly, false Classic while Jelly is the
+ * choice and else changes nothing (Classic and Liquid both have it false, so it never turns Liquid into
+ * Classic). undefined: not a switch value (refused). */
+/** @param {unknown} value @param {LmSettingsValues['cellPhysicsMode']} now @returns {LmSettingsValues['cellPhysicsMode'] | undefined} */
+function lmCellPhysicsFromJelly(value: unknown, now: LmSettingsValues['cellPhysicsMode']): LmSettingsValues['cellPhysicsMode'] | undefined {
+    var j = lmSchemaBoolean(value);
+    if (j === undefined) return undefined;
+    return j ? 'jelly' : now === 'jelly' ? 'classic' : now;
+}
+/* the old switch follows the choice (after a write of cellPhysicsMode) */
+/** @param {LmSettingsValues} s */
+function lmCellPhysicsSync(s: LmSettingsValues): void {
+    s.jellyPhisycs = s.cellPhysicsMode === 'jelly';
 }
 /* The values of the Battery saver preset (Settings > Presets: application.lmPresets.battery, app-menu.js
  * takes them from here), read by lmFoldHiDpiOn on load and import as well. */
 /** @type {Readonly<Record<string, boolean | number | string>>} */
-var LM_PRESET_BATTERY: Readonly<Record<string, boolean | number | string>> = Object.freeze({ fpsLimit: 60, jellyPhisycs: false, videoSkins: false, animatedRainbowColor: false, rainbowMapBorders: false, borderGlow: false, virusGlow: false, suckAnimation: false, showGhostCells: false, hudBlur: 0, highDPI: false, showBgSectors: false });
+var LM_PRESET_BATTERY: Readonly<Record<string, boolean | number | string>> = Object.freeze({ fpsLimit: 60, cellPhysicsMode: 'classic', videoSkins: false, animatedRainbowColor: false, rainbowMapBorders: false, borderGlow: false, virusGlow: false, suckAnimation: false, showGhostCells: false, hudBlur: 0, highDPI: false, showBgSectors: false });
 /* High DPI (highDPI) was off by default and is on now; every save holds every setting, so an older
  * save has it off mostly because that was the default. Once per stored or imported set (one without
  * the mark _hiDpiOn; the step sets it, and every save writes it after, as defaultmapsettings has it
@@ -748,7 +796,8 @@ function lmFoldHiDpiOn(s: LmStoredSettings | null | undefined, undo?: unknown): 
         var v = LM_PRESET_BATTERY[k];
         if (k === 'highDPI' || !Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, k) || /** @type {Record<string, unknown>} */ ((LM_SETTINGS_DEFAULTS) as Record<string, unknown>)[k] === v) continue;
         n++;
-        if (Object.prototype.hasOwnProperty.call(s, k) && lmSettingValue(k, s[k]) === v) same++;
+        /* the cell physics as the set holds it: its choice, or the old Jelly physics switch of an older save */
+        if (k === 'cellPhysicsMode' ? lmCellPhysicsOf(s) === v : Object.prototype.hasOwnProperty.call(s, k) && lmSettingValue(k, s[k]) === v) same++;
     }
     if (!(n > 0 && same * 2 > n)) s.highDPI = true;
     return true;

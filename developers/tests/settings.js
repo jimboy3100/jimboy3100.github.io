@@ -851,8 +851,9 @@ check('setSettings on and off: two events, the new value each time', J(events) =
             hide: () => { o.shown = false; return o; },
             on: function (...a) { o.handlers.push(a[a.length - 1]); return o; }
         };
-        ['append', 'appendTo', 'text', 'attr'].forEach((f) => {
-            o[f] = function (...args) { return f === 'attr' && typeof args[0] === 'string' && args.length === 1 ? undefined : o; };
+        /* filter, first, find, closest: the option text of a choice in a preset's confirmation (text() of nothing found: '') */
+        ['append', 'appendTo', 'text', 'attr', 'filter', 'first', 'find', 'closest'].forEach((f) => {
+            o[f] = function (...args) { return f === 'attr' && typeof args[0] === 'string' && args.length === 1 ? undefined : f === 'text' && !args.length ? '' : o; };
         });
         return o;
     };
@@ -1642,6 +1643,51 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     ctx.application = keepApp;
     X._lmRenderBackend.page = undefined;
     ctx.localStorage.removeItem('lmRenderer');
+    Object.assign(S, keepS);
+    app.saveSettings(S, 'ogarioSettings');
+    events.length = 0;
+}
+// β”€β”€ the cell physics (#126): one choice cellPhysicsMode (classic, jelly, liquid), jellyPhisycs its copy
+{
+    const S = ctx.defaultmapsettings, keepS = Object.assign({}, S);
+    const run = (code) => vm.runInContext(code, ctx);
+    const cp = (o) => { const f = lfold(o); return [f.cellPhysicsMode, f.jellyPhisycs].join(); };
+    check('cell physics: jelly by default, choices classic / jelly / liquid, folded from jellyPhisycs, which stays as its copy', D.cellPhysicsMode === 'jelly' && D.jellyPhisycs === true && J(SCH.cellPhysicsMode.choices) === J(['classic', 'jelly', 'liquid']) &&
+        J(SCH.cellPhysicsMode.from) === J(['jellyPhisycs']) && SCH.jellyPhisycs.alias === 'cellPhysicsMode' && V('cellPhysicsMode', 'Jelly') === undefined);
+    check('cell physics fold: the old switch (also "true" / "false") gives Jelly or Classic; a valid choice wins over it; nothing usable: Jelly; without both keys nothing is added', cp({ jellyPhisycs: false }) === 'classic,false' && cp({ jellyPhisycs: 'true' }) === 'jelly,true' && cp({ jellyPhisycs: 'false' }) === 'classic,false' &&
+        cp({ cellPhysicsMode: 'liquid', jellyPhisycs: true }) === 'liquid,false' && cp({ jellyPhisycs: false, cellPhysicsMode: 'liquid' }) === 'liquid,false' &&
+        cp({ cellPhysicsMode: 'water', jellyPhisycs: false }) === 'classic,false' && cp({ cellPhysicsMode: 'water' }) === 'jelly,true' &&
+        J(lfold({ showMass: true })) === J({ showMass: true }));
+    const st = () => [S.cellPhysicsMode, S.jellyPhisycs].join();
+    app2.setSettings('cellPhysicsMode', 'liquid');
+    const s1 = st();
+    app2.setSettings('jellyPhisycs', false);
+    const s2 = st();
+    app2.setSettings('jellyPhisycs', true);
+    const s3 = st();
+    app2.setSettings('jellyPhisycs', 'false');
+    const s4 = st();
+    app2.setSettings('cellPhysicsMode', 'water');
+    app2.setSettings('jellyPhisycs', 'x');
+    check('cell physics setSettings: the choice writes its copy; the old switch from a script: true Jelly, false Classic only from Jelly (Liquid stays); a wrong value: nothing', s1 === 'liquid,false' && s2 === 'liquid,false' && s3 === 'jelly,true' && s4 === 'classic,false' && st() === 'classic,false', [s1, s2, s3, s4, st()]);
+    app2.setSettings('cellPhysicsMode', 'liquid');
+    app2.setSettings('jellyPhisycs', false);
+    app2.setSettings('cellPhysicsMode', 'liquid');
+    check('cell physics import order: a set with Liquid and its copy (false) in either order stays Liquid', st() === 'liquid,false');
+    run("lmSettingSet('jellyPhisycs', true, 'test', false)");
+    const w1 = st();
+    run("lmSettingSet('cellPhysicsMode', 'liquid', 'test', false)");
+    check('cell physics lmSettingSet: the old switch writes the choice, the choice its copy', w1 === 'jelly,true' && st() === 'liquid,false');
+    run("lmSettingsOverride('t126', { jellyPhisycs: false })");
+    const o1 = st(), u1 = run('lmSettingsUserView()');
+    run("lmSettingsClearOverrides('t126')");
+    const o2 = st();
+    run("lmSettingsOverride('t126', { cellPhysicsMode: 'classic' })");
+    app2.setSettings('cellPhysicsMode', 'classic');
+    run("lmSettingsClearOverrides('t126')");
+    check('cell physics override: an old switch off forces Classic (copy false), the player\'s Liquid stays in the user view and comes back; choosing the forced value keeps it', o1 === 'classic,false' && u1.cellPhysicsMode === 'liquid' && u1.jellyPhisycs === false && o2 === 'liquid,false' && st() === 'classic,false', [o1, o2, st()]);
+    const bat = (o) => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f.highDPI; };
+    check('cell physics and the one-time High DPI step: an older Battery saver set (Jelly physics off) is still recognised, a set with Jelly on is not', bat({ jellyPhisycs: false }) === false && bat({ jellyPhisycs: true, videoSkins: true }) === true, [bat({ jellyPhisycs: false }), bat({ jellyPhisycs: true, videoSkins: true })]);
     Object.assign(S, keepS);
     app.saveSettings(S, 'ogarioSettings');
     events.length = 0;

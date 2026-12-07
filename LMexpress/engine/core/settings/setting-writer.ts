@@ -10,9 +10,15 @@
  * failed save returns false (the value stays in effect for this session, as saveSettings keeps it). */
 /** @template {LmSettingKey} K @param {K} key @param {unknown} value @param {string} why @param {boolean} [save] */
 function lmSettingSet<K extends LmSettingKey>(key: K, value: unknown, why: string, save?: boolean): boolean {
+    /* the old Jelly physics switch writes the cell physics choice (lmCellPhysicsFromJelly, #126) */
+    if ((key as LmSettingKey) === 'jellyPhisycs') {
+        var m = lmCellPhysicsFromJelly(value, defaultmapsettings.cellPhysicsMode);
+        if (m !== undefined) return lmSettingSet('cellPhysicsMode', m, why, save);
+    }
     var v = lmSettingValue(key, value);
     if (v === undefined) { try { console.warn('[LM] setting ' + key + ': value refused (' + why + ')'); } catch (e) { } return false; }
     defaultmapsettings[key] = v;
+    if ((key as LmSettingKey) === 'cellPhysicsMode') lmCellPhysicsSync(defaultmapsettings);
     if (save === false) return true;
     try { return window.application.saveSettings(defaultmapsettings, 'ogarioSettings') !== false; } catch (e) { return false; }
 }
@@ -37,7 +43,17 @@ var _lmSettingsHeld: Record<string, { owner: string; forced: unknown; user: unkn
 function lmSettingsOverride(owner: string, map: Readonly<Partial<LmSettingsValues>>): void {
     var live = defaultmapsettings as LmSettingsByName;
     Object.keys(map).forEach(function (k) {
-        var v = lmSettingValue(k, (map as Record<string, unknown>)[k]);
+        var raw = (map as Record<string, unknown>)[k];
+        /* the old Jelly physics switch forces the cell physics choice (#126): off is Classic; held
+         * only as cellPhysicsMode, whose copy follows below */
+        if (k === 'jellyPhisycs') {
+            if (Object.prototype.hasOwnProperty.call(map, 'cellPhysicsMode')) return;
+            var j = lmSchemaBoolean(raw);
+            if (j === undefined) return;
+            k = 'cellPhysicsMode';
+            raw = j ? 'jelly' : 'classic';
+        }
+        var v = lmSettingValue(k, raw);
         if (v === undefined) return;
         var held = _lmSettingsHeld[k];
         /* not held yet, or changed outside the layer since it was forced: that value is the player's */
@@ -45,6 +61,7 @@ function lmSettingsOverride(owner: string, map: Readonly<Partial<LmSettingsValue
         _lmSettingsHeld[k] = { owner: owner, forced: v, user: user };
         live[k] = v;
     });
+    lmCellPhysicsSync(defaultmapsettings);
 }
 /* end owner's overrides: a key still at its forced value gets the player's value back, a key the
  * player changed meanwhile keeps it. No save: the stored copy holds the player's values already. */
@@ -56,6 +73,14 @@ function lmSettingsClearOverrides(owner: string): void {
         if (live[k] === held.forced) live[k] = held.user;
         delete _lmSettingsHeld[k];
     });
+    lmCellPhysicsSync(defaultmapsettings);
+}
+/* A setting the player chose (setSettings) while an owner holds it: the player's value under the
+ * override, also when it equals the forced one (live === forced cannot tell that choice apart).
+ * Used for the cell physics (#126), whose radios show the player's choice. */
+function lmSettingsHeldChoice(key: string, value: unknown): void {
+    var held = _lmSettingsHeld[key];
+    if (held) held.user = value;
 }
 /* the player's values (lmSettingsUserView): defaultmapsettings itself while nothing is held, else a
  * copy with the player's value for each key still at its forced value */
@@ -68,6 +93,8 @@ function lmSettingsOverrideView(): LmSettingsValues {
         var held = _lmSettingsHeld[k];
         if (held && live[k] === held.forced) view[k] = held.user;
     });
+    /* the old switch is the copy of the player's choice */
+    lmCellPhysicsSync(view as LmSettingsValues);
     return view;
 }
 window._lmCore_setting_writer = true;
