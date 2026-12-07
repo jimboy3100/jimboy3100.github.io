@@ -1,0 +1,182 @@
+name: Skin Studio integration (one-time)
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/skin-studio-integration.yml'
+      - 'temp/skin-studio-motion-release.patch'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: skin-studio-integration
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply exact candidate and install pinned tools
+        run: |
+          set -euo pipefail
+          git apply --check temp/skin-studio-motion-release.patch
+          git apply temp/skin-studio-motion-release.patch
+          npm ci --prefix developers
+      - name: Generate and verify
+        run: |
+          set -euo pipefail
+          node developers/i18n/build.js
+          node developers/i18n/extension.js
+          node developers/tools/build-typescript.js --write
+          node developers/website/build-public-versions.cjs
+          node developers/tools/build-typescript.js --check
+          node developers/i18n/build.js --check
+          node developers/website/build-public-versions.cjs --check
+          node --check skins/skinchecker-page.js
+      - name: Set up Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+      - name: Smoke test actual compiled editor in headless Chrome
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('fs'), http = require('http'), path = require('path'), os = require('os'), cp = require('child_process');
+          const root = process.cwd();
+          const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-skin-smoke-'));
+          const mime = {'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.woff2':'font/woff2'};
+          let chrome, server, socket;
+          const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+          async function until(fn, timeout=15000) { const end=Date.now()+timeout; do { try { const r=await fn(); if(r) return r; } catch {} await sleep(100); } while(Date.now()<end); throw Error('Timed out waiting for condition'); }
+          (async () => {
+            server = http.createServer((req,res) => {
+              const u = new URL(req.url,'http://127.0.0.1'), rel = decodeURIComponent(u.pathname).replace(/^\/+/,''), f=path.resolve(root,rel);
+              if(!f.startsWith(root+path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) {res.writeHead(404);res.end();return;}
+              let data=fs.readFileSync(f);
+              if(/\.(html|js|css)$/.test(f)) data=Buffer.from(data.toString('utf8').replace(/https:\/\/www\.legendmod\.ml\//g,'/'));
+              res.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);
+            });
+            await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+            const origin='http://127.0.0.1:'+server.address().port;
+            let browserLog='';
+            const binary=process.env.CHROME_PATH||'google-chrome';
+            console.log('Chrome binary '+binary+'; '+cp.execFileSync(binary,['--version'],{encoding:'utf8'}).trim());
+            const port=9222;
+            chrome=cp.spawn(binary,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--user-data-dir='+dir,'about:blank'],{stdio:['ignore','ignore','pipe']});
+            chrome.stderr.on('data',d=>{browserLog=(browserLog+d.toString()).slice(-8000)});
+            chrome.on('error',e=>console.error('Chrome spawn error:',e));
+            try { await until(async()=>{if(chrome.exitCode!==null)throw Error('Chrome exited '+chrome.exitCode);const r=await fetch('http://127.0.0.1:'+port+'/json/version');return r.ok;},25000); }
+            catch(e){console.error('Chrome startup stderr: '+browserLog);throw e;}
+            const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+            socket=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);
+            await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
+            let id=0; const pending=new Map(), errors=[];
+            socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [ok,bad]=pending.get(m.id);pending.delete(m.id);if(m.error)bad(Error(m.error.message));else ok(m.result);}else if(m.method==='Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text+' '+(m.params.exceptionDetails.exception?.description||''));});
+            function send(method,params={}){return new Promise((ok,bad)=>{const n=++id;pending.set(n,[ok,bad]);socket.send(JSON.stringify({id:n,method,params}));});}
+            await send('Runtime.enable');await send('Page.enable');await send('Page.navigate',{url:origin+'/skins/skinchecker.html'});
+            async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+            await until(()=>ev("document.readyState==='complete' && !!document.getElementById('preview-split')"));
+            let count=0; function assert(ok,msg){if(!ok)throw Error(msg);console.log('SMOKE PASS '+msg);count++;}
+            assert(await ev("document.querySelector('.studio-heading')?.textContent.includes('Legend Skin Studio')"),'new interface loaded');
+            assert(await ev("document.getElementById('download-btn').disabled"),'empty export disabled');
+            await ev("(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#ff0000';x.fillRect(0,0,64,64);document.getElementById('url-input').value=c.toDataURL();document.getElementById('load-btn').click();return true})()");
+            await until(()=>ev("!document.getElementById('download-btn').disabled"));
+            assert(await ev("document.getElementById('skin-diagnostics').textContent.includes('64 × 64')"),'real image decoded and diagnostic updated');
+            await ev("document.getElementById('flip-x').click()");
+            assert(await ev("!document.getElementById('undo-btn').disabled"),'artwork edits enter undo history');
+            await ev("document.getElementById('undo-btn').click()");
+            assert(await ev("!document.getElementById('redo-btn').disabled"),'undo enables redo');
+            const original=await ev("document.getElementById('preview-canvas').height");
+            await ev("(()=>{const s=document.getElementById('preview-split');s.value='16';s.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+            await until(()=>ev("document.getElementById('preview-canvas').height>"+original));
+            assert(true,'16-cell preview renders multiple rows');
+            await ev("document.getElementById('keep-btn').click()");
+            await until(()=>ev("document.querySelectorAll('.studio-saved-card').length===1"));
+            assert(await ev("document.getElementById('collection-budget').textContent.includes('1 / 50')"),'editable project stored and counted');
+            await ev("document.querySelector('.studio-saved-card .saved-open').click()");
+            await until(()=>ev("!document.getElementById('download-btn').disabled"));
+            assert(await ev("document.querySelector('.studio-saved-card')!==null"),'saved project reopens');
+            await ev("document.getElementById('fit-whole').click()");
+            assert(await ev("Number(document.getElementById('zoom-range').value)===71"),'whole image fits inside circular crop');
+            await ev("(()=>{const p=document.getElementById('filter-preset');p.value='noir';p.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+            assert(await ev("document.getElementById('gray-range').value==='100' && document.getElementById('vignette-range').value==='65'"),'advanced filter preset applied');
+            await ev("document.getElementById('undo-btn').click()");
+            assert(await ev("document.getElementById('gray-range').value==='0'"),'advanced filter undo restores state');
+            await ev("(()=>{const p=document.getElementById('export-format');p.value='webp';p.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('estimate-btn').click();return true})()");
+            await until(()=>ev("document.getElementById('export-estimate').value.includes('image/webp')"));
+            assert(true,'actual WebP export size measured');
+            await ev("(()=>{window.__studioFiles=[];const original=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith('.lmskin')){window.__studioFiles.push(fetch(this.href).then(r=>r.blob()));return;}return original.call(this);};document.getElementById('project-export').click();return true})()");
+            await until(()=>ev("window.__studioFiles.length===1"));
+            assert(await ev("(async()=>{const blob=await window.__studioFiles[0];return (await blob.slice(0,7).text())==='LMSKIN1'})()"),'portable project has correct binary magic');
+            await ev("(async()=>{const blob=await window.__studioFiles[0];const dt=new DataTransfer();dt.items.add(new File([blob],'test.lmskin'));const f=document.getElementById('project-file');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+            await until(()=>ev("!document.getElementById('download-btn').disabled && !document.getElementById('project-import').disabled"));
+            assert(await ev("Number(document.getElementById('zoom-range').value)===71"),'portable project reopens with edit state');
+            await ev("document.getElementById('key-sample').click()");
+            assert(await ev("document.getElementById('key-enabled').checked && document.getElementById('key-color').value==='#ff0000'"),'key colour sampled from original red image');
+            await ev("(()=>{window.__pngFiles=[];const prev=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith('.png')){window.__pngFiles.push(fetch(this.href).then(r=>r.blob()));return;}return prev.call(this);};const fmt=document.getElementById('export-format');fmt.value='png';fmt.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('download-btn').click();return true})()");
+            await until(()=>ev("window.__pngFiles.length===1"));
+            assert(await ev("(async()=>{const im=await createImageBitmap(await window.__pngFiles[0]);const c=document.createElement('canvas');c.width=c.height=im.width;const x=c.getContext('2d');x.drawImage(im,0,0);const a=x.getImageData(im.width/2,im.height/2,1,1).data[3];im.close();return a===0})()"),'colour-key export removes matching pixel alpha');
+            await ev("document.getElementById('undo-btn').click()");
+            assert(await ev("!document.getElementById('key-enabled').checked"),'colour-key undo restores original');
+            await ev("document.getElementById('background-gradient').click()");
+            assert(await ev("document.getElementById('skin-background-enabled').checked && document.getElementById('background-gradient').checked"),'gradient enables artwork background');
+            await ev("(()=>{const s=document.getElementById('text-font');s.value='serif';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+            assert(await ev("document.getElementById('text-font').value==='serif'"),'text font setting persists');
+            await ev("(()=>{window.__backups=[];const prev=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith('.lmcollection')){window.__backups.push(fetch(this.href).then(r=>r.blob()));return;}return prev.call(this);};document.getElementById('collection-backup').click();return true})()");
+            await until(()=>ev("window.__backups.length===1"));
+            assert(await ev("(async()=>{const b=await window.__backups[0];return (await b.slice(0,7).text())==='LMCOLL1'})()"),'collection backup binary format');
+            await ev("(async()=>{const b=await window.__backups[0];const dt=new DataTransfer();dt.items.add(new File([b],'backup.lmcollection'));const f=document.getElementById('collection-file');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+            await until(()=>ev("document.getElementById('status').textContent.includes('skipped 1')"));
+            assert(await ev("document.querySelectorAll('.studio-saved-card').length===1"),'backup restore skips existing records');
+            await ev("(async()=>{const db=await new Promise((ok,bad)=>{const r=indexedDB.open('lmSkinStudio');r.onsuccess=()=>ok(r.result);r.onerror=bad});await new Promise((ok,bad)=>{const t=db.transaction('skins','readwrite');t.objectStore('skins').clear();t.oncomplete=ok;t.onerror=bad});db.close();const b=await window.__backups[0];const dt=new DataTransfer();dt.items.add(new File([b],'backup.lmcollection'));const f=document.getElementById('collection-file');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+            await until(()=>ev("document.getElementById('status').textContent.includes('Restored 1') && document.getElementById('collection-budget').textContent.includes('1 / 50')"));
+            assert(true,'backup restores deleted record');
+            assert(await ev("document.getElementById('motion-card').hidden"),'video tools hidden for static artwork');
+            await ev("(()=>{const s=document.getElementById('preview-name-scale');s.value='150';s.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+            await ev("document.getElementById('preview-reset').click()");
+            assert(await ev("document.getElementById('preview-name-scale').value==='100' && document.getElementById('preview-split').value==='1'"),'preview style reset');
+            await ev("(async()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='red';x.fillRect(0,0,64,64);const stream=c.captureStream(24);const recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8'});const chunks=[];const done=new Promise(ok=>{recorder.ondataavailable=e=>chunks.push(e.data);recorder.onstop=()=>ok(new Blob(chunks,{type:'video/webm'}))});recorder.start(100);let i=0;const timer=setInterval(()=>{x.fillStyle=i++%2?'red':'blue';x.fillRect(0,0,64,64)},40);await new Promise(ok=>setTimeout(ok,1600));clearInterval(timer);recorder.stop();const b=await done;stream.getTracks().forEach(t=>t.stop());const dt=new DataTransfer();dt.items.add(new File([b],'fixture.webm',{type:'video/webm'}));const f=document.getElementById('file-input');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+            await until(()=>ev("!document.getElementById('motion-card').hidden && !document.getElementById('motion-save').disabled"));
+            assert(true,'real WebM source loaded and export enabled');
+            await ev("(()=>{window.__webmFiles=[];const prev=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith('.webm')){window.__webmFiles.push(fetch(this.href).then(r=>r.blob()));return;}return prev.call(this);};document.getElementById('motion-length').value='0.5';document.getElementById('motion-size').value='256';document.getElementById('motion-save').click();return true})()");
+            await until(()=>ev("window.__webmFiles.length===1"),20000);
+            assert(await ev("(async()=>{const b=await window.__webmFiles[0];const a=new Uint8Array(await b.slice(0,4).arrayBuffer());return b.size>100 && a.join(',')==='26,69,223,163'})()"),'real WebM export has EBML header');
+            assert(await ev("(async()=>{const b=await window.__webmFiles[0];const v=document.createElement('video');v.muted=true;const u=URL.createObjectURL(b);try{const p=new Promise((ok,bad)=>{v.onloadeddata=ok;v.onerror=bad});v.src=u;await p;return v.videoWidth===256 && v.videoHeight===256;}finally{v.removeAttribute('src');v.load();URL.revokeObjectURL(u)}})()"),'recorded clip decodes at selected resolution');
+            await until(()=>ev("!document.getElementById('motion-save').disabled"));
+            await ev("(()=>{document.getElementById('motion-save').click();document.getElementById('motion-cancel').click();return true})()");
+            await until(()=>ev("!document.getElementById('motion-save').disabled"));
+            assert(await ev("window.__webmFiles.length===1 && document.getElementById('motion-result').value.includes('cancelled')"),'recording cancellation discards output');
+            assert(errors.length===0,'no uncaught runtime exceptions: '+errors.join('; '));
+            console.log('SMOKE COMPLETE '+count);
+          })().catch(err=>{console.error(err);process.exitCode=1;}).finally(()=>{socket?.close();chrome?.kill();server?.close();setTimeout(()=>{fs.rmSync(dir,{recursive:true,force:true});process.exit(process.exitCode||0)},1000);});
+          NODE
+      - name: Emit verified files for atomic master commit
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const cp = require('child_process');
+          const crypto = require('crypto');
+          const changed = cp.execFileSync('git', ['diff', '--name-only', '-z'], {encoding:'utf8'}).split('\0').filter(Boolean);
+          const required = ['skins/skinchecker-page.ts','skins/skinchecker-page.js','skins/skinchecker.html','developers/i18n/src/site-skins-skinchecker.json','developers/tests/fixtures/generated-hashes.json'];
+          for (const p of required) if (!changed.includes(p)) throw Error('Missing expected generated/source change: '+p);
+          for (const p of changed) {
+            if (!required.includes(p) && !/^languages\/lm-site-skins-skinchecker-[a-z]+\.js$/.test(p)) throw Error('Unrelated change: '+p);
+            const bytes = fs.readFileSync(p);
+            const b64 = bytes.toString('base64');
+            const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+            console.log('LM_BUILD_FILE '+JSON.stringify({path:p,hash,size:bytes.length}));
+            for (let offset=0;offset<b64.length;offset+=3000) console.log('LM_BUILD_CHUNK '+b64.slice(offset,offset+3000));
+            console.log('LM_BUILD_END');
+          }
+          console.log('LM_BUILD_COMPLETE '+changed.length);
+          NODE
