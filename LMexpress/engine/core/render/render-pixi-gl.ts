@@ -1,6 +1,6 @@
 // @ts-check
 /* render-pixi-gl.js — the raw WebGL2 calls of the renderer, on the PixiJS renderer's own context
- * only (renderer.gl: _lmSkinGl / _lmTextGl, a draw callback's r.gl; rawGl / resetState): skin arrays
+ * only (renderer.gl: _lmSkinGl / _lmTextGl, a draw callback's r.gl; rawGl / resetState: _lmPixiRawReset): skin arrays
  * and put program, label atlas copies, program link and cache, depth function, instance pointers.
  * No other file of LMexpress/engine calls gl.* (boundaries.js raw-gl; render README). */
 (function () {
@@ -23,6 +23,13 @@
             if (!P || !P.text || P.lost) return null;
             if (!peek) P.rawGl = true;
             return  ((P.gl) as WebGL2RenderingContext);
+        },
+        /* PixiJS's state cache reset after raw GL calls on its context (rawGl), counted (lmCounters pixiResets) */
+        _lmPixiRawReset(P) {
+            if (!P || !P.rawGl) return;
+            if (P.renderer && typeof P.renderer.resetState === 'function') P.renderer.resetState();
+            P.rawGl = false;
+            if (window.lmCounters) window.lmCounters.inc('pixiResets');
         },
         /* gl is there and lost */
         _lmRawGlLost(gl) {

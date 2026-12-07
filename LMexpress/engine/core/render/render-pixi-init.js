@@ -1798,11 +1798,8 @@
                     if (P.linkFail)
                         throw new Error(P.linkFail);
                     /* all raw GL calls (label atlas, _lmTextGl, FX/slot flushes) must reset before Pixi renders */
-                    if (P.rawGl) {
-                        if (typeof P.renderer.resetState === 'function')
-                            P.renderer.resetState();
-                        P.rawGl = false;
-                    }
+                    if (P.rawGl)
+                        this._lmPixiRawReset(P);
                     /* the frame's children and parts as it drew them (before the first render) */
                     this._lmPxSettle(P);
                     if (P.gridGroup)

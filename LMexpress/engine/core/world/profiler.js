@@ -612,12 +612,13 @@
          * _lmTQShed, GQ-R01): tileQOverdue (messages handled past a slice's budget, having waited
          * LM_TILE_Q_LAG_MS), tileQRenewals (tiles renewed because the queue could not keep up),
          * tileQShed (their queued messages, not handled); stateCellRefused (a value or step refused
-         * by an lmStateCell of lib-guard.js that names no counter of its own). */
+         * by an lmStateCell of lib-guard.js that names no counter of its own); pixiResets (PixiJS
+         * renderer state resets after raw GL calls on its context, drawRender._lmPixiRawReset). */
         counters: (function () {
             /** @type {LmCounterName[]} */
             var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
                 'mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'mbLookConverged', 'mbLookApart', 'mbLookKept', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
-                'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused'];
+                'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets'];
             var v = /** @type {LmCounterValues} */ (Object.create(null)), since = Date.now();
             for (var i = 0; i < NAMES.length; i++)
                 v[NAMES[i]] = 0;

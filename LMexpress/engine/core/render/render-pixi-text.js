@@ -389,10 +389,7 @@
                     this._lmTextBatchN = 0;
                 }
                 /* the atlas uploads were raw GL calls on PixiJS's context */
-                if (P.rawGl) {
-                    P.renderer.resetState();
-                    P.rawGl = false;
-                }
+                this._lmPixiRawReset(P);
             }
             if (this._lmPixiTextMiss || P.textBadFrame === P.frameN) {
                 this._lmPxRestart(P, P.textPool);

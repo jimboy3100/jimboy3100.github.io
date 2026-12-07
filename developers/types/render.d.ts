@@ -1785,6 +1785,8 @@ interface DrawRender {
     _lmGlProgram(gl: WebGL2RenderingContext, prog: WebGLProgram | null): void;
     /* gl is there and lost */
     _lmRawGlLost(gl: WebGL2RenderingContext | null | undefined): boolean;
+    /* 115 P19: PixiJS's state cache reset after raw GL calls (P.rawGl), counted in lmCounters pixiResets */
+    _lmPixiRawReset(P: { rawGl?: boolean; renderer?: { resetState?: () => void } | null } | null | undefined): void;
     /* MAX_TEXTURE_SIZE (0: not known) / MAX_ARRAY_TEXTURE_LAYERS (0: not known) */
     _lmRawGlMaxTex(gl: WebGL2RenderingContext | null | undefined): number;
     _lmRawGlMaxLayers(gl: WebGL2RenderingContext): number;
