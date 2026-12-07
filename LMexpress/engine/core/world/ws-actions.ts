@@ -31,12 +31,13 @@
             var _lmPhysicsTrace = window.LMPhysicsCapture;
             if (!_lmPhysicsTrace) return lmSendCipherSequence(this, message, !!(this.connectionOpened && this.connectionIntegrity), true);
             /* Only the trace decodes whitelisted movement/split/eject inputs before ciphering.
-             * The ordinary sender is called once; failed sends never become recorded inputs. */
+             * The ordinary sender is called once; failed sends never become recorded inputs, and
+             * afterSend drops the input of a trace that was detached meanwhile. */
             var _lmPhysicsInput: LmPhysicsInput | null = null;
             try { _lmPhysicsInput = _lmPhysicsTrace.beforeSend(this, message); }
             catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
             var _lmPhysicsSent = lmSendCipherSequence(this, message, !!(this.connectionOpened && this.connectionIntegrity), true);
-            if (_lmPhysicsSent && _lmPhysicsInput && window.LMPhysicsCapture === _lmPhysicsTrace) {
+            if (_lmPhysicsSent && _lmPhysicsInput) {
                 try { _lmPhysicsTrace.afterSend(this, _lmPhysicsInput); }
                 catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
             }

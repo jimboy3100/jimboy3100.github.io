@@ -14,19 +14,18 @@ interface FakeConn { serverType: string; socket: { readyState: number }; _connec
 interface Hooks {
     onReceive(conn: FakeConn): void;
     afterReceive(conn: FakeConn): void;
-    onRecord(conn: FakeConn, index: number): void;
     beforeSend(conn: FakeConn, message: DataView): unknown[] | null;
     afterSend(conn: FakeConn, input: unknown[]): void;
 }
 interface FakeWin {
     legendmod: FakeConn; _lmRecLive: boolean; _lmRecFull?: boolean; temporaryRecordedProtocol: string;
     RecordedProtocol: { game: DataView[] }; performance: { now(): number }; crypto: unknown;
-    LMPhysicsCapture?: Hooks | undefined;
+    LMPhysicsCapture?: Hooks | undefined; catholicCalculator: number;
 }
 interface Trace { replayPrefixSha256: string; packetTimes: unknown[]; inputs: unknown[]; [k: string]: unknown; }
 interface Capture {
     start(): { firstIndex: number }; stop(): Promise<Trace>; discard(): void;
-    status(): { active: boolean; reason?: string | null };
+    status(): { active: boolean; packets?: number; reason?: string | null };
 }
 function loadCapture(): (win: FakeWin) => Capture {
     const file=path.join(__dirname,'capture.js');
@@ -85,10 +84,12 @@ assert.ok(fit!==null&&Math.abs(fit.A-500)<1e-8);
 assert.ok(Math.abs(fit.B-0.45)<1e-8);
 const conn: FakeConn={serverType:'agario',socket:{readyState:1},_connectSeq:1};
 let now=10;
-const win: FakeWin={legendmod:conn,_lmRecLive:true,temporaryRecordedProtocol:'game',RecordedProtocol:{game:[border(),own(7)]},performance:{now:()=>now},crypto:crypto.webcrypto};
+const win: FakeWin={legendmod:conn,_lmRecLive:true,temporaryRecordedProtocol:'game',RecordedProtocol:{game:[border(),own(7)]},catholicCalculator:2,performance:{now:()=>now},crypto:crypto.webcrypto};
 const cap=createCapture(win);cap.start();
 now=20;hooksOf(win).onReceive(conn);
-win.RecordedProtocol.game.push(world(7,100,100,80));hooksOf(win).onRecord(conn,2);hooksOf(win).afterReceive(conn);
+win.RecordedProtocol.game.push(world(7,100,100,80));win.catholicCalculator++;hooksOf(win).afterReceive(conn);
+/* a message the recorder did not keep adds no packet time */
+now=22;hooksOf(win).onReceive(conn);hooksOf(win).afterReceive(conn);assert.equal(cap.status().packets,1);
 const aim=new DataView(new ArrayBuffer(13));aim.setUint8(0,16);aim.setInt32(1,-1000,true);aim.setInt32(5,2000,true);
 now=25;const input=hooksOf(win).beforeSend(conn,aim);
 assert.deepEqual(input,[15,16,-1000,2000]);if(input)hooksOf(win).afterSend(conn,input);
@@ -106,6 +107,9 @@ cap.start();const hook=hooksOf(win);conn._connectSeq++;
 hook.onReceive(conn);assert.equal(cap.status().active,false);assert.equal(win.LMPhysicsCapture,undefined);cap.discard();
 cap.start();win._lmRecFull=true;hooksOf(win).onReceive(conn);
 assert.equal(cap.status().reason,'replay-budget');cap.discard();win._lmRecFull=false;
+/* the replay index moved past this message by more than one (a packet recorded outside it): the trace stops */
+cap.start();hooksOf(win).onReceive(conn);win.catholicCalculator+=2;hooksOf(win).afterReceive(conn);
+assert.equal(cap.status().reason,'packet-index-discontinuity-or-cap');cap.discard();
 const side=readers.replay.makeSidecar({t:new Array<undefined>(100).fill(undefined)},100);
 assert.equal(readers.replay.readSidecar(side,100).est,true);
 const validSide=readers.replay.makeSidecar({t:[0,32,76]},3);

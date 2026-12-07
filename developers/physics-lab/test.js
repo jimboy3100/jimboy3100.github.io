@@ -79,14 +79,19 @@ async function main() {
     assert.ok(Math.abs(fit.B - 0.45) < 1e-8);
     const conn = { serverType: 'agario', socket: { readyState: 1 }, _connectSeq: 1 };
     let now = 10;
-    const win = { legendmod: conn, _lmRecLive: true, temporaryRecordedProtocol: 'game', RecordedProtocol: { game: [border(), own(7)] }, performance: { now: () => now }, crypto: crypto.webcrypto };
+    const win = { legendmod: conn, _lmRecLive: true, temporaryRecordedProtocol: 'game', RecordedProtocol: { game: [border(), own(7)] }, catholicCalculator: 2, performance: { now: () => now }, crypto: crypto.webcrypto };
     const cap = createCapture(win);
     cap.start();
     now = 20;
     hooksOf(win).onReceive(conn);
     win.RecordedProtocol.game.push(world(7, 100, 100, 80));
-    hooksOf(win).onRecord(conn, 2);
+    win.catholicCalculator++;
     hooksOf(win).afterReceive(conn);
+    /* a message the recorder did not keep adds no packet time */
+    now = 22;
+    hooksOf(win).onReceive(conn);
+    hooksOf(win).afterReceive(conn);
+    assert.equal(cap.status().packets, 1);
     const aim = new DataView(new ArrayBuffer(13));
     aim.setUint8(0, 16);
     aim.setInt32(1, -1000, true);
@@ -119,6 +124,13 @@ async function main() {
     assert.equal(cap.status().reason, 'replay-budget');
     cap.discard();
     win._lmRecFull = false;
+    /* the replay index moved past this message by more than one (a packet recorded outside it): the trace stops */
+    cap.start();
+    hooksOf(win).onReceive(conn);
+    win.catholicCalculator += 2;
+    hooksOf(win).afterReceive(conn);
+    assert.equal(cap.status().reason, 'packet-index-discontinuity-or-cap');
+    cap.discard();
     const side = readers.replay.makeSidecar({ t: new Array(100).fill(undefined) }, 100);
     assert.equal(readers.replay.readSidecar(side, 100).est, true);
     const validSide = readers.replay.makeSidecar({ t: [0, 32, 76] }, 3);

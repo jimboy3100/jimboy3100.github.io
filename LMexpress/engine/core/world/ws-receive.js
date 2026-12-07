@@ -10,9 +10,9 @@
     window._lmMergeDescriptors(LM, {
         /** @param {LmSocketMessage | DataView} message the socket's message (its family's adapter reads it) */
         onMessage(message) {
-            /* the main connection's receive and cb in the role timing (core/world/profiler-net.js; off:
-             * this one check); the finally reports it also when the family's reading throws */
-            /* Opt-in developer research: record the callback time before decoding. */
+            /* Opt-in developer research (developers/physics-lab/capture.js; off: this one read and check per
+             * message): the callback time before decoding, then in the finally the replay index the message
+             * was recorded at (the recorder's packet index, packet-dispatcher.js, moved past it) */
             var _lmPhysicsTrace = window.LMPhysicsCapture;
             if (_lmPhysicsTrace) {
                 try {
@@ -23,6 +23,8 @@
                         window.LMPhysicsCapture = undefined;
                 }
             }
+            /* the main connection's receive and cb in the role timing (core/world/profiler-net.js; off:
+             * this one check); the finally reports it also when the family's reading throws */
             var _lmNp = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmRxT = _lmNp ? _lmNp.receive(this) : -1;
             try {
                 /* when the page handled the last message (the play gate, lmPlayBlockReason) */

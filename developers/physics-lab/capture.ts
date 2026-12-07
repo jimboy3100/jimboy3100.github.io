@@ -14,7 +14,7 @@
 
     interface CaptureState {
         conn: LmConnection; socket: WebSocket | null; generation: number | undefined; arr: LmRecording;
-        firstIndex: number; lastIndex: number; origin: number; rx: number | null; reason: string | null;
+        firstIndex: number; lastIndex: number; origin: number; rx: number | null; rxIndex: number | null; reason: string | null;
         endCount: number | null; packetTimes: Array<[number, number]>; inputs: LmPhysicsInput[];
         missingReceiveCount: number;
     }
@@ -31,6 +31,11 @@
         function valid(conn: LmConnection): CaptureState | null {
             const s = state;
             if (!s || s.reason || conn !== s.conn) return null;
+            /* a hook the engine dropped (a hook threw) and the page still holds in a local */
+            if (win.LMPhysicsCapture !== hooks) {
+                detach(s, 'hook-detached');
+                return null;
+            }
             if (!win._lmRecLive || conn.socket !== s.socket ||
                 conn._connectSeq !== s.generation || conn.serverType !== 'agario' ||
                 win.RecordedProtocol?.[String(win.temporaryRecordedProtocol)] !== s.arr) {
@@ -46,24 +51,32 @@
             }
             return true;
         }
+        /* The engine reads window.LMPhysicsCapture once per received message (ws-receive.js: onReceive
+         * before decoding, afterReceive in its finally) and once per sent one (ws-actions.js). A message
+         * of the main connection was recorded when the recorder's packet index (window.catholicCalculator,
+         * packet-dispatcher.js) moved from the index onReceive saw to the next one. */
         const hooks: LmPhysicsTrace = {
             onReceive(conn) {
                 const s = valid(conn);
-                if (s && budgetAvailable(s)) s.rx = win.performance.now() - s.origin;
+                if (s && budgetAvailable(s)) {
+                    s.rx = win.performance.now() - s.origin;
+                    s.rxIndex = win.catholicCalculator;
+                }
             },
             afterReceive(conn) {
-                if (state && conn === state.conn) state.rx = null;
-            },
-            onRecord(conn, index) {
-                const s = valid(conn);
-                if (!s) return;
-                if (!Number.isInteger(index) || index !== s.lastIndex + 1 || index >= MAX_PACKETS) {
+                const s = state;
+                if (!s || conn !== s.conn) return;
+                const rx = s.rx, index = s.rxIndex;
+                s.rx = s.rxIndex = null;
+                if (index === null || win.catholicCalculator === index || !valid(conn)) return;
+                if (!Number.isInteger(index) || win.catholicCalculator !== index + 1 ||
+                    index !== s.lastIndex + 1 || index >= MAX_PACKETS) {
                     detach(s, 'packet-index-discontinuity-or-cap');
                     return;
                 }
                 s.lastIndex = index;
-                if (s.rx === null || !Number.isFinite(s.rx) || s.rx < 0) s.missingReceiveCount++;
-                else s.packetTimes.push([index, s.rx]);
+                if (rx === null || !Number.isFinite(rx) || rx < 0) s.missingReceiveCount++;
+                else s.packetTimes.push([index, rx]);
             },
             beforeSend(conn, message) {
                 const s = valid(conn);
@@ -101,7 +114,7 @@
             state = {
                 conn, socket: conn.socket, generation: conn._connectSeq, arr,
                 firstIndex: arr.length, lastIndex: arr.length - 1,
-                origin: win.performance.now(), rx: null, reason: null, endCount: null,
+                origin: win.performance.now(), rx: null, rxIndex: null, reason: null, endCount: null,
                 packetTimes: [], inputs: [], missingReceiveCount: 0
             };
             win.LMPhysicsCapture = hooks;

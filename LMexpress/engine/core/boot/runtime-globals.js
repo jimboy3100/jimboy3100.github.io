@@ -19,6 +19,10 @@ window.RecordedProtocol = Object.assign([], {});
 window.RecordedProtocolArenas = [];
 window.RecordedArenasSpecifications = Object.assign([], {});
 window.catholicCalculator = 0;
+/* the Physics Lab capture hook (developers/physics-lab/capture.js sets it while a trace runs): an own
+ * property from the start, so the one read per message and send (ws-receive.js, ws-actions.js) does
+ * not search the window's prototype chain */
+window.LMPhysicsCapture = undefined;
 /* Replay Studio data recorded next to the packets (LMexpress/modules/replaystudio.js reads it):
  * the time of every packet (ms since the recording started) and a few cheap samples: mass,
  * cells and leaderboard place (4/s, while playing), the cursor (at most 10/s, while playing),
