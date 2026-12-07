@@ -6,7 +6,7 @@
  *
  *   restriction: one subject (provider + subject id, a composite key), scope 'service' (the LM services),
  *     a public reason, a private note, created/updated in server ms, expires_at (null = permanent),
- *     revoked_at (a revoke never deletes), revision (per record). One active restriction per subject and
+ *     revoked_at and revoke_reason (a revoke never deletes), revision (per record). One active restriction per subject and
  *     scope: creating a second one answers 409; an expired one does not count.
  *   events: the audit trail (create, revoke, import), each with the global change revision it made.
  *   idempotency: per actor and Idempotency-Key, the digest of the request and the committed answer; the
@@ -49,6 +49,7 @@ interface RestrictionRow {
   updated_at: number;
   expires_at: number | null;
   revoked_at: number | null;
+  revoke_reason: string;
   revision: number;
 }
 
@@ -227,7 +228,7 @@ function adminOf(r: RestrictionRow, now: number) {
   return {
     id: r.id, provider: r.provider, subjectId: r.subject_id, scope: r.scope, reason: r.reason, note: r.note,
     source: r.source, createdAt: r.created_at, updatedAt: r.updated_at, expiresAt: r.expires_at,
-    revokedAt: r.revoked_at, revision: r.revision, active: isActive(r, now)
+    revokedAt: r.revoked_at, revokeReason: r.revoke_reason, revision: r.revision, active: isActive(r, now)
   };
 }
 function text(raw: unknown, max: number): string | null {

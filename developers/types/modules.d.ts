@@ -519,8 +519,9 @@ interface LmAdmin {
     verifyBanAdminKey?: (key: string, done: (state: LmBanKeyState) => void) => void;
     postBanList?: () => void;
     resyncBanList?: () => void;
-    addBannedUID?: (UID: string) => void;
-    removeBannedUID?: (UID: string | null) => void;
+    /* opts: the reason (add, remove) and the duration in ms (add; 0 or none = permanent) the moderator chose */
+    addBannedUID?: (UID: string, opts?: { reason?: unknown; durationMs?: unknown }) => void;
+    removeBannedUID?: (UID: string | null, opts?: { reason?: unknown }) => void;
     showBannedUIDsModal?: () => void;
     populateBanList?: () => void;
     /* the one restriction panel of a banned browser (bannedUID.js shows it) and the list's state (#130) */

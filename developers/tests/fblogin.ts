@@ -485,8 +485,8 @@ interface BanAdmin {
     loadBannedUIDs(onLoaded?: () => void): void;
     resyncBanList(): void;
     checkBannedUID(): void;
-    addBannedUID(uid: string): void;
-    removeBannedUID(uid: string | null): void;
+    addBannedUID(uid: string, opts?: { reason?: unknown; durationMs?: unknown }): void;
+    removeBannedUID(uid: string | null, opts?: { reason?: unknown }): void;
     banListStatus(): { loaded: boolean; fresh: boolean; checking: boolean; busy: boolean };
     UIDcontroller(): void;
     onRelayRestriction(data: unknown): void;
@@ -678,6 +678,35 @@ function banPage(stored: Record<string, string>, uid: string) {
         !p.storage.has('lmBanAdminKey') && p.toasts.some((t) => /banWrongKey/.test(t.msg)) && p.s.AdminRights === 0);
 }
 {
+    /* the modal's reason and duration (add), the revoke reason, and its rows as text (BAN-12) */
+    const p = banPage({ lmBanAdminKey: 'test-key' }, 'zzzz-0000');
+    p.s.Option = function (this: { text: string; value: string }, text: string, value: string) { this.text = text; this.value = value; };
+    const sel = Object.assign(new BanEl('select'), { options: [] as Array<{ text: string; value: string }>, value: '', title: '' });
+    sel.id = 'ss-select-BannedUIDS';
+    p.find('helloContainer')?.parentNode?.appendChild(sel);
+    p.admin().addBannedUID('bbbb-2222', { reason: ' cheat\u0001ing ', durationMs: '86400000' });
+    const add = p.last();
+    p.reply(add, 201, JSON.stringify({ restriction: { id: '11111111-2222-4333-8444-555555555555', subjectId: 'bbbb-2222', revision: 1 } }));
+    p.reply(p.last(), 200, JSON.stringify({ items: [
+        { id: '11111111-2222-4333-8444-555555555555', subjectId: 'bbbb-2222', revision: 1, reason: '<img src=x onerror=alert(1)>', createdAt: 1_000_000, expiresAt: 87_400_000 },
+        { id: '11111111-2222-4333-8444-666666666666', subjectId: 'cccc-3333', revision: 1, reason: '', createdAt: 1_000_000, expiresAt: null }] }));
+    const o = sel.options;
+    check('12c. admin add with a reason and a duration: ONE POST with the cleaned reason and durationMs; the rows show reason, expiry or permanent, created time, as text',
+        add.body === JSON.stringify({ provider: 'agar', subjectId: 'bbbb-2222', scope: 'service', reason: 'cheat ing', durationMs: 86400000 }) &&
+        o.length === 2 && o[0]?.value === 'bbbb-2222' && o[0].text.indexOf('bbbb-2222 | <img src=x onerror=alert(1)> | lmx.ex.banUntil') === 0 && /lmx\.ex\.banSince/.test(o[0].text) &&
+        o[1]?.value === 'cccc-3333' && o[1].text.indexOf('cccc-3333 | lmx.ex.banNoReason | lmx.ex.banPermanent | lmx.ex.banSince') === 0,
+        add.body + ' ' + JSON.stringify(o));
+    p.admin().addBannedUID('dddd-4444', { reason: '', durationMs: 12345 });
+    check('    ... a duration that is not one of the choices and an empty reason: a permanent add with no reason',
+        p.last().body === JSON.stringify({ provider: 'agar', subjectId: 'dddd-4444', scope: 'service' }), p.last().body);
+    p.reply(p.last(), 201, JSON.stringify({ restriction: { id: '11111111-2222-4333-8444-777777777777', subjectId: 'dddd-4444', revision: 1 } }));
+    p.reply(p.last(), 200, JSON.stringify({ items: [] }));
+    p.admin().removeBannedUID('bbbb-2222', { reason: 'appeal accepted' });
+    p.reply(p.last(), 200, JSON.stringify({ items: [{ id: '11111111-2222-4333-8444-555555555555', subjectId: 'bbbb-2222', revision: 1 }] }));
+    check('    ... remove with a reason: the revoke carries it with the revision',
+        p.last().body === JSON.stringify({ expectedRevision: 1, reason: 'appeal accepted' }), p.last().body);
+}
+{
     /* the admin tools' unlock (admin.js): only the key the server accepts; no password in the client */
     const p = banPage({ lmBanAdminKey: 'stored-key' }, 'zzzz-0000');
     const verify = (p.admin() as unknown as { verifyBanAdminKey?: (k: string, done: (s: string) => void) => void }).verifyBanAdminKey ||
@@ -808,8 +837,9 @@ interface ModModule {
     const made = call('POST', '/moderation/bans', { ...ban, reason: 'cheating', note: 'private evidence' }, admin('key-create1'));
     const rec = made.body.restriction as Record<string, unknown>;
     const replay = call('POST', '/moderation/bans', { ...ban, reason: 'cheating', note: 'private evidence' }, admin('key-create1'));
-    check('    ... create: 201 with the stored record (UID trimmed, permanent, revision 1); the same key and request again replays it: one row, one audit event, one commit',
+    check('    ... create: 201 with the stored record (UID trimmed, reason, note, created time, permanent, not revoked, revision 1); the same key and request again replays it: one row, one audit event, one commit',
         made.status === 201 && rec.subjectId === 'aaaa-1111' && rec.expiresAt === null && rec.revision === 1 && rec.active === true &&
+        rec.reason === 'cheating' && rec.note === 'private evidence' && rec.createdAt === 1_000_000 && rec.revokedAt === null && rec.revokeReason === '' &&
         replay.status === 201 && (replay.body.restriction as Record<string, unknown>).id === rec.id && replay.headers?.['Idempotent-Replayed'] === 'true' &&
         count('SELECT COUNT(*) AS n FROM moderation_restrictions') === 1 && count("SELECT COUNT(*) AS n FROM moderation_events WHERE action = 'create'") === 1 &&
         commits.join() === 'aaaa-1111', JSON.stringify(made.body));
@@ -838,6 +868,10 @@ interface ModModule {
     const again = call('POST', '/moderation/bans/' + id + '/revoke', {}, admin('key-revoke2'));
     const replayRevoke = call('POST', '/moderation/bans/' + id + '/revoke', { expectedRevision: 1, reason: 'appeal accepted' }, admin('key-revoke1'));
     const relay3 = store.relayUpdate('aaaa-1111', relay1.sent);
+    const revRec = (revoked.body.restriction || {}) as Record<string, unknown>;
+    check('    ... the revoked record keeps its reason and note and returns revokedAt and the revoke reason (also in the audit trail)',
+        revRec.reason === 'cheating' && revRec.note === 'private evidence' && revRec.revokedAt === 1_000_000 && revRec.revokeReason === 'appeal accepted' &&
+        revRec.active === false && count("SELECT COUNT(*) AS n FROM moderation_events WHERE action = 'revoke' AND detail = 'appeal accepted'") === 1, JSON.stringify(revRec));
     check('    ... revoke: a stale revision 409, then 200 (revision 2, kept with revoked_at), a second revoke 409, its replay the same answer; the relay says once that it ended',
         stale.status === 409 && revoked.status === 200 && (revoked.body.restriction as Record<string, unknown>).revision === 2 && again.status === 409 &&
         replayRevoke.status === 200 && replayRevoke.headers?.['Idempotent-Replayed'] === 'true' && !store.status('agar', 'aaaa-1111').restricted &&
@@ -851,9 +885,14 @@ interface ModModule {
     clock = 2_060_000;
     const after = store.status('agar', 'aaaa-1111').restricted;
     const activeList = call('GET', '/moderation/bans?status=active', null, { 'x-lm-admin': 'right-key' });
+    const expiredRows = (call('GET', '/moderation/bans?status=all&subject=aaaa-1111', null, { 'x-lm-admin': 'right-key' }).body.items || []) as Array<Record<string, unknown>>;
+    const expired = expiredRows.find((x) => x.id === (temp.body.restriction as Record<string, unknown>).id) || {};
     const renewed = call('POST', '/moderation/bans', { subjectId: 'aaaa-1111' }, admin('key-renew1')).status;
     check('    ... expiry by the server clock: active 1 ms before expiresAt, not at it (no timer), gone from the active list; an expired one does not block a new one',
         temp.status === 201 && before && !after && (activeList.body.items as unknown[]).length === 0 && renewed === 201, [temp.status, before, after, renewed].join());
+    check('    ... the temporary record stores expiresAt = created + durationMs; once expired, status=all still lists it, inactive and not revoked',
+        (temp.body.restriction as Record<string, unknown>).expiresAt === 2_060_000 && (temp.body.restriction as Record<string, unknown>).createdAt === 2_000_000 &&
+        expired.expiresAt === 2_060_000 && expired.active === false && expired.revokedAt === null, JSON.stringify(expired));
 
     for (const uid of ['dddd-0001', 'dddd-0002', 'dddd-0003']) call('POST', '/moderation/bans', { subjectId: uid }, admin('key-' + uid));
     const page1 = call('GET', '/moderation/bans?status=active&limit=2', null, { 'x-lm-admin': 'right-key' });

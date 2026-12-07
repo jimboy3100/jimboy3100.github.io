@@ -33,7 +33,9 @@ expiresAt? }`, none = permanent) and `POST /moderation/bans/<id>/revoke` (`{ exp
 need the `x-lm-admin` header equal to `LM_MODERATION_KEY` (unset: 503; no header 401, wrong key 403,
 the 21st wrong key from an address in 10 minutes 429) and the writes an `Idempotency-Key` header (the
 same key replays the committed answer, with another request it is a 409). One active restriction per
-subject (a second one 409); expiry is checked on every read with the server clock. The relay sends
+subject (a second one 409); expiry is checked on every read with the server clock. An admin record carries
+`reason`, `note`, `source`, `createdAt`, `updatedAt`, `expiresAt` (null = permanent), `revokedAt`, `revokeReason`,
+`revision` and `active`. The relay sends
 `{ type: "restriction", ... }` with the own public state only to a socket whose `update_details`
 carried a restricted `agarioUID`, once per change. `node import-bans.js <legacy-list.json> [--write]`
 imports the old lm-settings list once (dry run without `--write`; run it with the server stopped).

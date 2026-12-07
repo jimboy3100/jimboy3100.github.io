@@ -19,6 +19,9 @@
  *  - admin add/remove: POST /moderation/bans and POST /moderation/bans/<id>/revoke with the admin key
  *    (header x-lm-admin) and an Idempotency-Key that is reused when the answer was not known (a retry
  *    commits once); done only after the server's committed answer. The old whole-list write is gone.
+ *    The modal sends a reason and a duration (permanent or one of BAN_DURATIONS: durationMs) with an add
+ *    and an optional reason with a revoke; its rows show each restriction's reason, expiry and created
+ *    time (option text: never HTML).
  *
  * The legacy list (read only now; lm-settings: one stored JSON list, frozen at the import):
  *  - one loader (refreshBanList) behind AgarBannedUIDs and AgarBannedUIDsResync: one request at a time,
@@ -54,6 +57,10 @@
     var MOD_URL = 'https://api.legendmod.ml/moderation';
     var OWN_CACHE_MAX = 8;
     var ADMIN_PAGE = 200;
+    var REASON_MAX = 300;
+    /* the modal's duration choices (0 = permanent; the others are sent as durationMs) */
+    var BAN_DURATIONS = [[0, 'lmx.ex.banPermanent'], [3600000, 'lmx.ex.banFor1h'], [86400000, 'lmx.ex.banFor1d'],
+        [7 * 86400000, 'lmx.ex.banFor7d'], [30 * 86400000, 'lmx.ex.banFor30d']];
     /* the list: loaded = a valid list was installed, fresh = the last load gave one, failed = it did not */
     var banIndex = new Set();
     var banLoaded = false;
@@ -553,7 +560,11 @@
                     var it = items[i];
                     var uid = it ? listUid(it.subjectId) : null;
                     if (it && uid !== null && typeof it.id === 'string' && typeof it.revision === 'number')
-                        rows.push({ id: it.id, subjectId: uid, revision: it.revision });
+                        rows.push({
+                            id: it.id, subjectId: uid, revision: it.revision,
+                            reason: typeof it.reason === 'string' ? it.reason.slice(0, REASON_MAX) : '',
+                            createdAt: timeOf(it.createdAt), expiresAt: timeOf(it.expiresAt)
+                        });
                 }
                 adminRows = rows;
                 adminLoaded = true;
@@ -565,6 +576,39 @@
             if (done)
                 done(status === 200 && !!items, status);
         });
+    }
+    /* a server time in ms, or null (none, or not a time) */
+    function timeOf(raw) {
+        return typeof raw === 'number' && isFinite(raw) && raw > 0 ? raw : null;
+    }
+    /** @param {number} ms */
+    function when(ms) {
+        try {
+            return new Date(ms).toLocaleString();
+        }
+        catch (e) {
+            return String(ms);
+        }
+    }
+    /* one admin row as text: UID | reason | permanent or until <expiry> | added <created> */
+    function rowLabel(r) {
+        var parts = [r.subjectId, r.reason || _lmxT('lmx.ex.banNoReason'),
+            r.expiresAt === null ? _lmxT('lmx.ex.banPermanent') : _lmxT('lmx.ex.banUntil', [when(r.expiresAt)])];
+        if (r.createdAt !== null)
+            parts.push(_lmxT('lmx.ex.banSince', [when(r.createdAt)]));
+        return parts.join(' | ');
+    }
+    /* a reason the admin typed: one line, trimmed, at most REASON_MAX characters ('' = none) */
+    function reasonOf(raw) {
+        return typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, REASON_MAX) : '';
+    }
+    /* a duration of the modal's choices in ms (0 = permanent; anything else is permanent too) */
+    function durationOf(raw) {
+        var ms = Number(raw);
+        for (var i = 0; i < BAN_DURATIONS.length; i++)
+            if (BAN_DURATIONS[i][0] === ms)
+                return ms;
+        return 0;
     }
     /* the answer to a committed-or-not write: done only after the server's committed answer */
     function afterWrite(kind, uid, change, status, key) {
@@ -610,8 +654,9 @@
         }
     }
     /* Add or remove one UID in the moderation store: checked first, one change at a time. A remove looks
-     * the UID's active restriction up just before and revokes that one (with its revision). */
-    function changeBanList(kind, raw) {
+     * the UID's active restriction up just before and revokes that one (with its revision). opts: the
+     * reason (add and remove) and the duration (add) the admin chose; none = no reason, permanent. */
+    function changeBanList(kind, raw, opts) {
         if (banBusy)
             return;
         var checked = kind === 'add' ? inputUid(raw) : listUid(raw);
@@ -627,10 +672,18 @@
             toastr.error(_lmxT('lmx.ex.banNoKey'));
             return;
         }
-        var change = kind + ' ' + uid;
+        var reason = reasonOf(opts && opts.reason);
+        var durationMs = kind === 'add' ? durationOf(opts && opts.durationMs) : 0;
+        /* another reason or duration is another request: it gets its own Idempotency-Key */
+        var change = kind + ' ' + uid + (reason || durationMs ? '\u0000' + reason + '\u0000' + durationMs : '');
         setBusy(true);
         if (kind === 'add') {
-            modRequest('POST', '/bans', { provider: 'agar', subjectId: uid, scope: 'service' }, key, opKeyFor(change), function (status) {
+            var add = { provider: 'agar', subjectId: uid, scope: 'service' };
+            if (reason)
+                add.reason = reason;
+            if (durationMs)
+                add.durationMs = durationMs;
+            modRequest('POST', '/bans', add, key, opKeyFor(change), function (status) {
                 setBusy(false);
                 afterWrite(kind, uid, change, status, key);
             });
@@ -653,7 +706,10 @@
                 toastr.info(_lmxT('lmx.ex.banNotOnList', [_lmEscHtml(uid)]));
                 return;
             }
-            modRequest('POST', '/bans/' + row.id + '/revoke', { expectedRevision: row.revision }, key, opKeyFor(change), function (rstatus) {
+            var revoke = { expectedRevision: row.revision };
+            if (reason)
+                revoke.reason = reason;
+            modRequest('POST', '/bans/' + row.id + '/revoke', revoke, key, opKeyFor(change), function (rstatus) {
                 setBusy(false);
                 afterWrite(kind, uid, change, rstatus, key);
             });
@@ -671,13 +727,13 @@
                 toastr.error(_lmxT('lmx.ex.banListError'));
         });
     }
-    /** @param {string} UID */
-    function AddAgarBannedUIDs(UID) {
-        changeBanList('add', UID);
+    /** @param {string} UID @param {BanChangeOptions} [opts] */
+    function AddAgarBannedUIDs(UID, opts) {
+        changeBanList('add', UID, opts);
     }
-    /** @param {string | null} UID */
-    function RemoveAgarBannedUIDs(UID) {
-        changeBanList('remove', UID);
+    /** @param {string | null} UID @param {BanChangeOptions} [opts] */
+    function RemoveAgarBannedUIDs(UID, opts) {
+        changeBanList('remove', UID, opts);
     }
     function BannedUIDS() {
         if (AdminRights != 1) {
@@ -698,10 +754,14 @@
                 '<h4 class="modal-title" style="font-family: var(--lm-hud-font, Roboto Condensed, sans-serif)">' + _lmxE('lmx.ex.bannedIds') + '</h4>' +
                 '</div>' +
                 '<div class="modal-body"><input type="text" class="form-control" id="Bannedagario_uid_input" placeholder="*' + _lmxE('lmx.ex.uidToBan') + '" style="width: 85%; display: inline-block">' +
+                '<input type="text" class="form-control" id="BannedReason_input" maxlength="' + REASON_MAX + '" placeholder="' + _lmxE('lmx.ex.banReason') + '" aria-label="' + _lmxE('lmx.ex.banReason') + '" style="width: 85%; display: inline-block; margin-top: 4px">' +
+                '<select id="BannedDuration_select" class="form-control" title="' + _lmxE('lmx.ex.banDuration') + '" aria-label="' + _lmxE('lmx.ex.banDuration') + '" style="width: 85%; display: inline-block; margin-top: 4px">' +
+                BAN_DURATIONS.map(function (d) { return '<option value="' + d[0] + '">' + _lmxE(d[1]) + '</option>'; }).join('') + '</select>' +
                 '<button id="AddBannedUID" type="submit" class="btn btn-primary btn 2" style="margin-top: 2px; display: block; width: 20%; padding: 4px 0px 6px; text-transform: capitalize;">' + _lmxE('lmx.ex.add') + '</button>' +
                 '<br><span style="display:inline; color: red;"> <b>' + _lmxE('lmx.ex.bannedUids') + ':</b></span>' +
                 '<br><br>' +
                 '<select id="ss-select-BannedUIDS" class="form-control" required="" style="display:inline; width: 80%; margin-top: -30px;"></select>' +
+                '<input type="text" class="form-control" id="RevokeReason_input" maxlength="' + REASON_MAX + '" placeholder="' + _lmxE('lmx.ex.banRevokeReason') + '" aria-label="' + _lmxE('lmx.ex.banRevokeReason') + '" style="width: 80%; display: inline-block; margin-top: 4px">' +
                 '<button id="RemoveBannedUID" type="submit" class="btn btn-primary btn 2" style="margin-top: 2px; display: block; width: 20%; padding: 4px 0px 6px; text-transform: capitalize;">' + _lmxE('lmx.ex.remove') + '</button>' +
                 '<br>' +
                 '<p class="alert-warning text-center">' + _lmxE('lmx.ex.careUids') + '<br>' + _lmxE('lmx.ex.yourUid') + ': <span class="alert-success" id="exp-uid">' + _lmEscHtml(window.agarioUID) + '</span></p>' +
@@ -711,8 +771,11 @@
                 '</div>');
             lmPromoChrome("#BannedUIDSModal");
             $("#CloseBannedUIDS").click(function () { $("#BannedUIDSModal").remove(); });
-            $("#AddBannedUID").click(function () { changeBanList('add', $("#Bannedagario_uid_input").val()); });
-            $("#RemoveBannedUID").click(function () { changeBanList('remove', $("#ss-select-BannedUIDS").val()); });
+            $("#AddBannedUID").click(function () {
+                changeBanList('add', $("#Bannedagario_uid_input").val(), { reason: $("#BannedReason_input").val(), durationMs: $("#BannedDuration_select").val() });
+            });
+            $("#RemoveBannedUID").click(function () { changeBanList('remove', $("#ss-select-BannedUIDS").val(), { reason: $("#RevokeReason_input").val() }); });
+            $("#ss-select-BannedUIDS").on('change', populateBanListConfig);
         }
         populateBanListConfig();
         setBusy(banBusy);
@@ -726,19 +789,23 @@
                     toastr.warning(_lmEscHtml(_lmxT('lmx.ex.banUnavailable')));
             });
     }
-    /* the open modal's list = the moderation store's active rows (before they load: the legacy list, read
-     * only); the selected UID stays selected */
+    /* the open modal's list = the moderation store's active rows, each with its reason, expiry and created
+     * time as text (before they load: the legacy list's UIDs, read only); the value stays the UID and the
+     * selected UID stays selected (its whole row is the list's tooltip) */
     function populateBanListConfig() {
         var select = document.getElementById("ss-select-BannedUIDS");
         if (!select)
             return;
         var selected = select.value;
         var uids = adminLoaded ? adminRows.map(function (r) { return r.subjectId; }) : Array.from(banIndex);
+        var labels = adminLoaded ? adminRows.map(rowLabel) : uids;
         select.options.length = 0;
         for (var i = 0; i < uids.length; i++)
-            select.options[select.options.length] = new Option(uids[i]);
+            select.options[select.options.length] = new Option(labels[i], uids[i]);
         if (selected && uids.indexOf(selected) >= 0)
             select.value = selected;
+        var at = uids.indexOf(select.value);
+        select.title = at >= 0 ? labels[at] : '';
     }
     /* a later login (another account): checked against what is known now, and its own status is loaded
      * (once per UID; the same UID again loads nothing while its answer is fresh) */
