@@ -638,7 +638,7 @@
             if (prev && prev !== size)
                 return null;
             var charge = prev > 0 || stored === undefined;
-            var total = P.removedTexBytes || 0;
+            var total = P.removedTexBytes ?? 0;
             if (!Number.isSafeInteger(total) || total < prev)
                 return null;
             var projected = total - prev + size;
@@ -680,7 +680,7 @@
             var size = w * h * 4;
             if (!(size > 0 && size <= 4 * 1024 * 1024))
                 return null;
-            var total = P.removedTexBytes || 0;
+            var total = P.removedTexBytes ?? 0;
             if (!Number.isSafeInteger(total) || total < prev)
                 return null;
             var cached = B?.get(img);
