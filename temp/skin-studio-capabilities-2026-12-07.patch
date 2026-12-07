@@ -334,7 +334,7 @@ diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
                  });
                  itemAction(actions, studioText('duplicate'), function () { putCollection(db, { ...item, id: newSkinId(), t: Date.now() }).then(renderList, reportFailure); });
                  itemAction(actions, studioText('downloadSkin'), function () { downloadSaved(item); });
-+                if (savedProject) itemAction(actions, studioText('saveProject'), function () { try { saveBlob(packPortable({ ...savedProject, nick: item.n }), fileName(item.n).replace(/\.png$/, '.lmskin')); } catch (_) { note(studioText('projectUnsupported'), true); } });
++                if (savedProject) itemAction(actions, studioText('saveProject'), function () { if (!savedProject) return; try { saveBlob(packPortable({ ...savedProject, nick: item.n }), fileName(item.n).replace(/\.png$/, '.lmskin')); } catch (_) { note(studioText('projectUnsupported'), true); } });
                  itemAction(actions, lmT('site.skins.skinchecker.delete'), function () {
                      if (window.confirm(studioText('deleteConfirm'))) removeCollection(db, item.id).then(renderList, reportFailure);
                  });
