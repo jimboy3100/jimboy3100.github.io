@@ -204,8 +204,8 @@
             this._lmLastWorldUpdate = Date.now();
             if (window.clientProfiler && window.clientProfiler.netOn)
                 window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
-            if (window.MergeTimerController)
-                window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
+            if (window._lmHooks && window._lmHooks.has('worldCommitted'))
+                window._lmHooks.emit('worldCommitted', { conn: this, cells: this.playerCells, pop: false }); /* an accepted update: the merge timing follows it (mergetimer.js) */
             // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
                 /* application.switchToNextLivingUnit never existed, so this always forced unit 1
@@ -463,8 +463,8 @@
             this._lmLastWorldUpdate = Date.now();
             if (window.clientProfiler && window.clientProfiler.netOn)
                 window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
-            if (window.MergeTimerController)
-                window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
+            if (window._lmHooks && window._lmHooks.has('worldCommitted'))
+                window._lmHooks.emit('worldCommitted', { conn: this, cells: this.playerCells, pop: false }); /* an accepted update: the merge timing follows it (mergetimer.js) */
             // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
                 this.play = false;

@@ -129,10 +129,11 @@ interface LmMergeRec {
 }
 
 /* window.MergeTimerController: the public API. Writers: the main client's world update parsers
- * and Spect.updateCells (onWorldCommit), the split sends (onSplitRequest), the lifecycle resets
+ * (onWorldCommit) and split sends (onSplitRequest) through the worldCommitted and splitSent hooks,
+ * Spect.updateCells and the unit's split sends directly, the lifecycle resets through their hooks
  * (reset: app-life-events.js death, ws-lifecycle.js close, world-session.js flushCellsData, packet-dispatcher.js
  * ClearOwned, replay-runtime.js lmReplayResetWorld; resetOwner / forgetCell: spect.js; forgetCell:
- * cell-entity.js reset, a pooled cell reused) and its own settingApplied listener (app-menu.js setSettings, settingsChanged). Readers: cell-model.js and render-scene-gate.js (seconds),
+ * cell-entity.js reset, a pooled cell reused, through ownCellForgotten) and its own settingApplied listener (app-menu.js setSettings, settingsChanged). Readers: cell-model.js and render-scene-gate.js (seconds),
  * render-2d-guides.js (remaining, progress), modules/hudhelpers.js (remaining, armSeq). */
 interface LmMergeTimerApi {
     start(): void;

@@ -157,6 +157,9 @@ interface SettingsCtx extends vm.Context {
     $?: ((x?: unknown) => unknown) | undefined;
     legendmod?: Record<string, unknown>;
     _lmG1tag?: () => string;
+    /* lib-guard.js _lmHooks and mergetimer.js (EVT-LIFEHOOKS D below) */
+    _lmHooks?: { emit(n: string, d: unknown): void; has(n: string): boolean };
+    MergeTimerController?: unknown;
     document: {
         getElementById(id: string): unknown;
         addEventListener?: () => void;
@@ -776,6 +779,22 @@ if (!ctx.document) ctx.document = { getElementById: () => null };
     vm.runInContext(rbp.slice(rbpStart, rbpEnd), ctx);
     ctx.legendmod5 = S;
     ctx.application = app2;
+}
+/* EVT-LIFEHOOKS D: the core's merge timing steps reach window.MergeTimerController (looked up when each
+ * comes, as the core's direct calls did) through the hooks mergetimer.js subscribes */
+{
+    const real = ctx.MergeTimerController, H = ctx._lmHooks!, calls: string[] = [], conn = {}, cells = [{}], cell = {};
+    ctx.MergeTimerController = {
+        onWorldCommit: (o: unknown, c: unknown, p: unknown) => { calls.push('commit' + (o === conn && c === cells ? '' : '?') + (p === true ? ':pop' : '')); },
+        onSplitRequest: (o: unknown) => { calls.push('split' + (o === conn ? '' : '?')); },
+        forgetCell: (c: unknown) => { calls.push('forget' + (c === cell ? '' : '?')); },
+        reset: () => { calls.push('reset'); }
+    };
+    H.emit('worldCommitted', { conn, cells, pop: true }); H.emit('splitSent', { conn }); H.emit('ownCellForgotten', { cell });
+    for (const n of ['ownCellsCleared', 'worldFlush', 'connectionClosed', 'lifeEnded', 'replayWorldReset']) H.emit(n, { conn });
+    const listened = H.has('worldCommitted') && H.has('ownCellForgotten') && H.has('splitSent');
+    ctx.MergeTimerController = real;
+    check('EVT-LIFEHOOKS D: worldCommitted, splitSent and ownCellForgotten drive MergeTimerController, the five lifecycle hooks reset it (' + calls.join(',') + ')', listened && calls.join(',') === 'commit:pop,split,forget,reset,reset,reset,reset,reset');
 }
 events.length = 0;
 let setThrew: unknown = null;

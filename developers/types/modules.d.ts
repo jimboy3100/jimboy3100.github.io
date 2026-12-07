@@ -181,6 +181,18 @@ interface LmHookMap {
     /* replayWorldReset: replay/replay-runtime.js lmReplayResetWorld, the empty world before a replay
      * starts or a seek rebuilds it (delivered during the quiet rebuild too) */
     replayWorldReset: Record<string, never>;
+    /* the steps that drive the main client's merge timing (EV-3, EVT-LIFEHOOKS D); each is sent where the
+     * core called MergeTimerController before, at the same position. Listener: mergetimer.js (the matching
+     * MergeTimerController method). Spect units still call it directly (spect.js, spect/unit-*.js).
+     * worldCommitted: an accepted world update, applied whole (world/agar-world-updates.js, both world
+     * updates of world/private-world-updates.js, protocols/senpa.js), right after the role timing's
+     * net.commit; cells: the connection's own cells, pop: an own cell ate a virus (a pop, not a split).
+     * Sent on every world update: the sender checks has() first, so nothing is built while nobody listens */
+    worldCommitted: { readonly conn: LmConnection; readonly cells: readonly LmCell[]; readonly pop: boolean };
+    /* ownCellForgotten: world/cell-entity.js reset, an own cell object reused for a new cell (has() first) */
+    ownCellForgotten: { readonly cell: LmCell };
+    /* splitSent: world/ws-actions.js _lmSplitSent, a split request of the main connection went out */
+    splitSent: { readonly conn: LmConnection };
     /* the connection steps Quick Respawn follows (event-driven EV-4): the core sends them where it
      * called application._lmQuick* before, at the same position; the listener is app/app-respawn.js
      * (it reads window.application when each one comes). Payloads are passed as they are and the

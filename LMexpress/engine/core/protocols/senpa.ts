@@ -515,8 +515,8 @@
                         }
                     });
                     if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(self); /* an accepted world update in the role timing (profiler-net.js) */
-                    /* merge timing (LMexpress/engine/mergetimer.js): the whole packet is applied, an accepted update */
-                    if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(self, self.playerCells, senpaPop);
+                    /* the whole packet is applied, an accepted update: the merge timing follows it (mergetimer.js) */
+                    if (window._lmHooks && window._lmHooks.has('worldCommitted')) window._lmHooks.emit('worldCommitted', { conn: self, cells: self.playerCells, pop: senpaPop });
                     // Anti-cheat answer the module stashes on CanvasCaptureMediaStreamTrack (Delta senpaModuleAlloc)
                     try {
                         var ccmst = /** @type {LmSenpaAcStash | undefined} */ ((window.CanvasCaptureMediaStreamTrack) as LmSenpaAcStash | undefined);

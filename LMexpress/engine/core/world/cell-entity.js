@@ -251,8 +251,8 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
         this.reset = function (id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
             /* an own cell object reused for a new cell: not the old one's merge countdown, even
              * under the same id (mergetimer.js) */
-            if (this.isPlayerCell && window.MergeTimerController && window.MergeTimerController.forgetCell)
-                window.MergeTimerController.forgetCell(this);
+            if (this.isPlayerCell && window._lmHooks && window._lmHooks.has('ownCellForgotten'))
+                window._lmHooks.emit('ownCellForgotten', { cell: this });
             this.id = id;
             this.x = e;
             this.y = s;

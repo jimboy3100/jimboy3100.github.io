@@ -327,11 +327,12 @@ const run = (kind, pkts) => { reset(L, kind); const out = []; for (const p of pk
     out.push(state(L));
 } return out; };
 /* 115 P07: an accepted world update (agar.io, legacy) reports the role timing's net.commit right before
- * the merge timing's onWorldCommit; a refused one reports neither */
+ * the merge timing's worldCommitted hook (EVT-LIFEHOOKS D: this connection, its own cells, the pop flag);
+ * a refused one reports neither */
 {
     const seq = [];
     L.g.clientProfiler = { netOn: true, net: { commit: (c) => { seq.push(c === L ? 'net' : 'net?'); } } };
-    L.g.MergeTimerController = { onWorldCommit: () => { seq.push('mt'); } };
+    L.g._lmHooks = { has: (n) => n === 'worldCommitted', emit: (n, d) => { seq.push(n === 'worldCommitted' && d.conn === L && d.cells === L.playerCells && d.pop === false ? 'mt' : 'mt?'); } };
     const out = [];
     reset(L, 'agario');
     feed(AG[0]);
@@ -344,8 +345,8 @@ const run = (kind, pkts) => { reset(L, kind); const out = []; for (const p of pk
     feed(LEG[0]);
     out.push(seq.splice(0).join('.'));
     delete L.g.clientProfiler;
-    delete L.g.MergeTimerController;
-    check('115 P07: an accepted world update reports net.commit before onWorldCommit (agar.io, legacy); a refused one nothing (' + out.join('|') + ')', out.join('|') === 'net.mt||net.mt');
+    delete L.g._lmHooks;
+    check('115 P07: an accepted world update reports net.commit before worldCommitted (agar.io, legacy); a refused one nothing (' + out.join('|') + ')', out.join('|') === 'net.mt||net.mt');
 }
 /* 115 P11: the main parser's packets start a cell's segment from the old one sampled at the packet
  * time (the stub cells are never drawn, so x stays where the cell was made), never write the drawn

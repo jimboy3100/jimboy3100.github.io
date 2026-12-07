@@ -683,6 +683,25 @@ if (!ctx.document)
     ctx.legendmod5 = S;
     ctx.application = app2;
 }
+/* EVT-LIFEHOOKS D: the core's merge timing steps reach window.MergeTimerController (looked up when each
+ * comes, as the core's direct calls did) through the hooks mergetimer.js subscribes */
+{
+    const real = ctx.MergeTimerController, H = ctx._lmHooks, calls = [], conn = {}, cells = [{}], cell = {};
+    ctx.MergeTimerController = {
+        onWorldCommit: (o, c, p) => { calls.push('commit' + (o === conn && c === cells ? '' : '?') + (p === true ? ':pop' : '')); },
+        onSplitRequest: (o) => { calls.push('split' + (o === conn ? '' : '?')); },
+        forgetCell: (c) => { calls.push('forget' + (c === cell ? '' : '?')); },
+        reset: () => { calls.push('reset'); }
+    };
+    H.emit('worldCommitted', { conn, cells, pop: true });
+    H.emit('splitSent', { conn });
+    H.emit('ownCellForgotten', { cell });
+    for (const n of ['ownCellsCleared', 'worldFlush', 'connectionClosed', 'lifeEnded', 'replayWorldReset'])
+        H.emit(n, { conn });
+    const listened = H.has('worldCommitted') && H.has('ownCellForgotten') && H.has('splitSent');
+    ctx.MergeTimerController = real;
+    check('EVT-LIFEHOOKS D: worldCommitted, splitSent and ownCellForgotten drive MergeTimerController, the five lifecycle hooks reset it (' + calls.join(',') + ')', listened && calls.join(',') === 'commit:pop,split,forget,reset,reset,reset,reset,reset');
+}
 events.length = 0;
 let setThrew = null;
 try {

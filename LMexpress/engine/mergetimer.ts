@@ -702,4 +702,13 @@ window.ExternalScripts = true;
     function resetHook() { var mt = window.MergeTimerController; if (mt) mt.reset(); }
     var resetOn: LmHookName[] = ['ownCellsCleared', 'worldFlush', 'connectionClosed', 'lifeEnded', 'replayWorldReset'];
     resetOn.forEach(function (n) { if (window._lmHooks) window._lmHooks.on(n, resetHook); });
+    /* the main client's accepted world updates, its split requests and its reused own cells drive the
+     * merge timing (EVT-LIFEHOOKS D): each through window.MergeTimerController, as the core's direct
+     * calls did */
+    var H = window._lmHooks;
+    if (H) {
+        H.on('worldCommitted', function (d) { var mt = window.MergeTimerController; if (mt) mt.onWorldCommit(d.conn, d.cells, d.pop); });
+        H.on('splitSent', function (d) { var mt = window.MergeTimerController; if (mt) mt.onSplitRequest(d.conn); });
+        H.on('ownCellForgotten', function (d) { var mt = window.MergeTimerController; if (mt) mt.forgetCell(d.cell); });
+    }
 })();

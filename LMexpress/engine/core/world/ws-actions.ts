@@ -33,8 +33,8 @@
         sendAction(action) {
             /* true when the action went out, false when nothing was sent. A split that went out
              * (17, and 28 / 26 / 27, the double / triple / quad split of private servers) is told
-             * to the merge timing state (MergeTimerController.onSplitRequest: the cause of the split
-             * the next world updates confirm; no send proves the server split). */
+             * by the splitSent hook, which the merge timing state follows (MergeTimerController.onSplitRequest:
+             * the cause of the split the next world updates confirm; no send proves the server split). */
 
             if (!this.isSocketOpen()) {
                 return false;
@@ -68,9 +68,10 @@
             if (sent && (action === 17 || (action >= 26 && action <= 28))) this._lmSplitSent();
             return sent;
         },
-        /* a split request went out (sendAction; Senpa's split opcode 22 in sendSplit and the macros) */
+        /* a split request went out (sendAction; Senpa's split opcode 22 in sendSplit and the macros): the
+         * splitSent hook, which mergetimer.js follows (same position as its direct call before) */
         _lmSplitSent() {
-            if (window.MergeTimerController && typeof window.MergeTimerController.onSplitRequest === 'function') window.MergeTimerController.onSplitRequest(this);
+            if (window._lmHooks) window._lmHooks.emit('splitSent', { conn: this });
         },
         sendSpectate() {
             this._lmSpecLb = null;

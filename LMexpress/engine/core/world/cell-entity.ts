@@ -225,7 +225,7 @@
         this.reset = function (this: LmCell, id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell {
             /* an own cell object reused for a new cell: not the old one's merge countdown, even
              * under the same id (mergetimer.js) */
-            if (this.isPlayerCell && window.MergeTimerController && window.MergeTimerController.forgetCell) window.MergeTimerController.forgetCell(this);
+            if (this.isPlayerCell && window._lmHooks && window._lmHooks.has('ownCellForgotten')) window._lmHooks.emit('ownCellForgotten', { cell: this });
             this.id = id;
 
             this.x = e;
