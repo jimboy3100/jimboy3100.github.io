@@ -73,8 +73,17 @@
  *     --old FILE|DIR reference ogario.v4.js from a file, or the engine of a checkout, instead of git
  *     --out DIR      also write the differences to the goldens as JSON there
  *     --dump DIR     write both pictures of every case as PNG there
+ *     --only TEXT    (needs --pixi) only the --pixi cases and groups whose name contains TEXT (case-sensitive
+ *                    substring; also with --labels, --dlvirus and the opt-in flags); rejected with
+ *                    --jelly-mask-gate, without TEXT, twice and as --only=TEXT; it implies --require-browser,
+ *                    and no matching case fails ("glbatch selected cases/groups: N" is printed). The old
+ *                    default-mode --dlvirus --only X is now --pixi --dlvirus --only X
+ *     --self-test    no Chrome, seconds: the selection and browser flags fail closed (child runs)
+ *     --require-browser  a missing or non-starting Chrome or a missing reference version exits 1
+ *                    (without it and --only: skipped, exit 0). A selected count proves that a browser ran,
+ *                    not GPU rendering or pixel success
  * Needs Node 22+ and Chrome (CHROME_PATH or the usual install places); without Chrome it only
- * prints that it was skipped. */
+ * prints that it was skipped (exit 0), unless --require-browser or --only asks for the browser. */
 'use strict';
 const cp = require("child_process");
 const fs = require("fs");
@@ -99,8 +108,46 @@ const FX = args.indexOf('--fx') >= 0;
 const DLVIRUS = args.indexOf('--dlvirus') >= 0;
 const LABELS = args.indexOf('--labels') >= 0;
 const PIXI = args.indexOf('--pixi') >= 0;
-/* --only TEXT: only the --pixi cases whose name has TEXT */
-const ONLY = args.indexOf('--only') >= 0 ? args[args.indexOf('--only') + 1] : null;
+/* --only TEXT: only the --pixi cases whose name has TEXT (case-sensitive substring); it implies
+ * --require-browser. Pure values only: about a dozen tests require('./glbatch') under their own argv,
+ * so nothing here exits or throws; main() checks the selection (glbFilterError) before any browser. */
+const ONLY_AT = args.indexOf('--only');
+const ONLY = ONLY_AT >= 0 ? (args[ONLY_AT + 1] ?? '') : null;
+/* --require-browser: a missing or non-starting Chrome or a missing reference fails (exit 1) */
+const REQUIRE_BROWSER = args.includes('--require-browser');
+const STRICT = REQUIRE_BROWSER || ONLY_AT >= 0;
+/* the reason the selection flags cannot run, or null */
+function glbFilterError() {
+    if (args.some((a) => a.startsWith('--only=')))
+        return '--only=TEXT is not supported; use --only TEXT';
+    if (ONLY_AT < 0)
+        return null;
+    if (args.lastIndexOf('--only') !== ONLY_AT)
+        return 'duplicate --only';
+    if (!ONLY || !ONLY.trim() || ONLY.startsWith('--'))
+        return '--only requires non-empty TEXT';
+    if (!PIXI)
+        return '--only requires --pixi';
+    if (args.includes('--jelly-mask-gate'))
+        return '--only is not supported with --jelly-mask-gate';
+    return null;
+}
+/* the cases and groups --only selected (each one when there is no --only) */
+let selectedCases = 0;
+function selectCase(name, alias) {
+    if (ONLY && name.indexOf(ONLY) < 0 && !(alias && alias.indexOf(ONLY) >= 0))
+        return false;
+    selectedCases++;
+    return true;
+}
+/* --only matched nothing: a failure (a filtered run is a browser acceptance run) */
+function noSelectedCases() {
+    if (ONLY_AT >= 0 && selectedCases === 0) {
+        console.log('FAIL glbatch: no cases matched --only ' + JSON.stringify(ONLY));
+        return true;
+    }
+    return false;
+}
 function findChrome() {
     if (process.env.CHROME_PATH)
         return process.env.CHROME_PATH;
@@ -513,13 +560,13 @@ function teamsGoldenScene(mode) {
 }
 /* the scenes on both backends; evaluate runs a page expression (window.__glb, __glbNew, __glbProto,
  * __glbDefaults set); returns the failed checks */
-async function cellGoldens(evaluate, only) {
+async function cellGoldens(evaluate) {
     let failed = 0;
     const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok)
         failed++; };
     const near = (a, b) => b.every((v, i) => Math.abs(v - a[i]) <= 4);
     for (const sc of [fullMapGoldenScene(), teamsGoldenScene(':teams'), teamsGoldenScene(':ffa')]) {
-        if (only && sc.name.indexOf(only) < 0)
+        if (!selectCase(sc.name))
             continue;
         check(sc.name + ': the scene (' + sc.info + ')', sc.ok);
         for (const backend of ['webgl', 'canvas']) {
@@ -5756,10 +5803,69 @@ const VIDEO_PAGE = String.raw `
         videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, videoReconcile: videoReconcile, freshnessControlled: freshnessControlled, fontFace: fontFace, overlayTop: overlayTop, refPicture: refPicture, cmpInside: cmpInside };
 })()
 `;
+/* --self-test (no Chrome, seconds): the selection and browser flags fail closed before any browser or
+ * profile (each case a child glbatch.js with a Chrome path that does not exist); a run without the
+ * flags still skips with exit 0. Returns the failed checks. */
+async function selfTest() {
+    let failed = 0;
+    const check = (name, ok, info) => {
+        console.log((ok ? 'ok   ' : 'FAIL ') + name + (!ok && info ? '\n     ' + info.trim().split('\n').join('\n     ') : ''));
+        if (!ok)
+            failed++;
+    };
+    const tmp = os.tmpdir();
+    const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
+    const before = new Set(profiles());
+    const noChrome = path.join(tmp, 'lm-glbatch-selftest-no-chrome', 'chrome.exe');
+    const run = (a) => {
+        const r = cp.spawnSync(process.execPath, [__filename, ...a], { env: { ...process.env, CHROME_PATH: noChrome }, encoding: 'utf8', timeout: 60000 });
+        return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
+    };
+    const rows = [
+        [['--pixi', '--only', ''], 1, 'FAIL glbatch: --only requires non-empty TEXT'],
+        [['--pixi', '--only'], 1, 'FAIL glbatch: --only requires non-empty TEXT'],
+        [['--only', '--pixi'], 1, 'FAIL glbatch: --only requires non-empty TEXT'],
+        [['--pixi', '--only', 'X', '--only', 'Y'], 1, 'FAIL glbatch: duplicate --only'],
+        [['--only', 'X'], 1, 'FAIL glbatch: --only requires --pixi'],
+        [['--dlvirus', '--only', 'X'], 1, 'FAIL glbatch: --only requires --pixi'],
+        [['--pixi', '--jelly-mask-gate', '--only', 'X'], 1, 'FAIL glbatch: --only is not supported with --jelly-mask-gate'],
+        [['--pixi', '--only=X'], 1, 'FAIL glbatch: --only=TEXT is not supported'],
+        [['--pixi', '--require-browser'], 1, 'FAIL glbatch: Chrome not found'],
+        [['--pixi', '--only', 'Teams colours'], 1, 'FAIL glbatch: Chrome not found'],
+        [['--require-browser'], 1, 'FAIL glbatch: Chrome not found'],
+        [['--pixi'], 0, 'glbatch: skipped (Chrome not found'],
+        [[], 0, 'glbatch: skipped (Chrome not found']
+    ];
+    for (const [a, code, want] of rows) {
+        const r = run(a);
+        check('glbatch.js ' + JSON.stringify(a.join(' ')) + ': exit ' + code + ', "' + want + '"', r.status === code && r.out.indexOf(want) >= 0, 'exit ' + r.status + ': ' + r.out);
+    }
+    check('no lm-glbatch-* profile made by those runs', profiles().every((n) => before.has(n)));
+    return failed;
+}
 async function main() {
+    if (args.includes('--self-test')) {
+        const nf = await selfTest();
+        console.log(nf ? 'FAIL glbatch --self-test: ' + nf + ' check(s) failed' : 'glbatch --self-test ok');
+        process.exitCode = nf ? 1 : 0;
+        return;
+    }
+    /* a bad selection fails before any browser or profile */
+    const fe = glbFilterError();
+    if (fe) {
+        console.log('FAIL glbatch: ' + fe);
+        process.exitCode = 1;
+        return;
+    }
+    /* (CHROME_PATH naming no file: not found) */
     const chrome = findChrome();
-    if (!chrome) {
-        console.log('glbatch: skipped (Chrome not found; set CHROME_PATH)');
+    if (!chrome || !fs.existsSync(chrome)) {
+        if (STRICT) {
+            console.log('FAIL glbatch: Chrome not found; set CHROME_PATH');
+            process.exitCode = 1;
+        }
+        else
+            console.log('glbatch: skipped (Chrome not found; set CHROME_PATH)');
         return;
     }
     let oldText;
@@ -5769,8 +5875,8 @@ async function main() {
     catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         /* --pixi: without its frozen reference the gate has nothing to compare the bodies with */
-        if (PIXI) {
-            console.log('FAIL glbatch --pixi: reference version not available (' + msg.split('\n')[0] + '; --ref REF or --old FILE|DIR)');
+        if (PIXI || REQUIRE_BROWSER) {
+            console.log('FAIL glbatch' + (PIXI ? ' --pixi' : '') + ': reference version not available (' + msg.split('\n')[0] + '; --ref REF or --old FILE|DIR)');
             process.exitCode = 1;
             return;
         }
@@ -5822,8 +5928,8 @@ async function main() {
             }
         }
         if (!ver) {
-            console.log('glbatch: skipped (Chrome did not start)');
-            return done(0);
+            console.log(STRICT ? 'FAIL glbatch: Chrome did not start' : 'glbatch: skipped (Chrome did not start)');
+            return done(STRICT ? 1 : 0);
         }
         const list = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
         const page = list.find((t) => t.type === 'page');
@@ -5930,7 +6036,7 @@ async function main() {
                 for (const jelly of [false, true]) {
                     for (const tr of [false, true]) {
                         const nm = 'V1-9 Dying Light virus picture on PixiJS, ' + (removed ? 'removed (fading out)' : 'live') + ', jelly ' + (jelly ? 'on' : 'off') + (tr ? ', transparent viruses 0.4' : '');
-                        if (ONLY && nm.indexOf(ONLY) < 0)
+                        if (!selectCase(nm))
                             continue;
                         const dumpDir = opt('--dump', null);
                         const cfg = { scale: 1, jelly: jelly, removed: removed, dump: !!dumpDir, map: { virColors: false, virusGlow: false, showMass: false, showCellShadows: false, transparentViruses: tr }, settings: { virusAlpha: 0.4 } };
@@ -5955,7 +6061,7 @@ async function main() {
                 }
             }
             /* Dying Light off: the virus body is its colour only (nothing pictured in either) */
-            if (!ONLY || 'Dying Light off'.indexOf(ONLY) >= 0) {
+            if (selectCase('Dying Light off')) {
                 const off = await evaluate('__glb.pixiDlVirus(__glbNewDl, __glbDefaults, ' + JSON.stringify({ scale: 1, jelly: false, off: true, map: { virColors: false, virusGlow: false, showMass: false, showCellShadows: false } }) + ')');
                 const okOff = !off.why && off.ok && off.pixiGlError === 0 && off.pictured === 0 && off.glPictured === 0 && off.over8 === 0;
                 if (!okOff)
@@ -6372,7 +6478,8 @@ async function main() {
                     let atlas = null;
                     for (const own of [null, 'direct', 'staged']) {
                         const nm = base + ' ' + (own || 'atlas (the oracle)');
-                        if (ONLY && own && nm.indexOf(ONLY) < 0)
+                        /* (the atlas oracle row runs as a dependency of the others, not counted) */
+                        if (own && !selectCase(nm))
                             continue;
                         const la = await evaluate('__glb.labelAlign(__glbNew, __glbDefaults, ' + JSON.stringify(Object.assign({ pixi: true, ownLabels: own }, lc)) + ', __glbC2d)');
                         if (la.why) {
@@ -6481,7 +6588,7 @@ async function main() {
                     }
                     let nf = 0;
                     for (const c of r.checks) {
-                        if (ONLY && (label + ' ' + c.name).indexOf(ONLY) < 0)
+                        if (!selectCase(label + ' ' + c.name))
                             continue;
                         if (c.info)
                             console.log('     ' + label + ' ' + c.name + ': ' + c.info);
@@ -6550,6 +6657,9 @@ async function main() {
                     else if (flag === '--standalone-labels')
                         pf2 += await standaloneLabels();
                 }
+                if (noSelectedCases())
+                    pf2++;
+                console.log('glbatch selected cases/groups: ' + selectedCases);
                 if (errors.length) {
                     console.log('page errors:\n  ' + errors.join('\n  '));
                     pf2++;
@@ -6558,7 +6668,11 @@ async function main() {
                 return done(pf2 ? 1 : 0);
             }
             if (LABELS) {
-                pf2 += await pixiLabels();
+                if (selectCase('labels where Canvas2D has them'))
+                    pf2 += await pixiLabels();
+                if (noSelectedCases())
+                    pf2++;
+                console.log('glbatch selected cases/groups: ' + selectedCases);
                 if (errors.length) {
                     console.log('page errors:\n  ' + errors.join('\n  '));
                     pf2++;
@@ -6568,6 +6682,9 @@ async function main() {
             }
             if (DLVIRUS) {
                 pf2 += await pixiDl();
+                if (noSelectedCases())
+                    pf2++;
+                console.log('glbatch selected cases/groups: ' + selectedCases);
                 if (errors.length) {
                     console.log('page errors:\n  ' + errors.join('\n  '));
                     pf2++;
@@ -6602,7 +6719,7 @@ async function main() {
                 { name: 'V1-10 ejected mass among the cells, jelly on, skins and labels on, zoomed in', jelly: true, skins: true, labels: true, ejected: true, scale: 1.1, camX: 300, camY: -200 }
             ];
             for (const c of pcases) {
-                if (ONLY && c.name.indexOf(ONLY) < 0)
+                if (!selectCase(c.name))
                     continue;
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ scale: 0.35, dump: !!dumpDir }, c);
@@ -6651,7 +6768,7 @@ async function main() {
                 { fmName: 'V1-20 Full Map rounds on PixiJS with special effects on 60 cells (six kinds) and the live suffix route on', cfg: { scale: 0.13, rounds: 6, labels: true, specials: true, probe: true } }
             ]) {
                 const fmName = fmc.fmName;
-                if (ONLY && 'Full Map rounds'.indexOf(ONLY) < 0 && fmName.indexOf(ONLY) < 0)
+                if (!selectCase(fmName, 'Full Map rounds'))
                     continue;
                 const r = await evaluate('__glb.pixiFullMap(__glbNew, __glbDefaults, ' + JSON.stringify(fmc.cfg) + ')');
                 if (r.why) {
@@ -6737,7 +6854,7 @@ async function main() {
             await evaluate('window.__glbC2d = ' + JSON.stringify(cellLabels(_lmReadSource('ogario/ogario.v4.js'))) + '; true');
             await evaluate('window.__glbVirusFns = ' + JSON.stringify(cellMethods(_lmReadSource('ogario/ogario.v4.js'), ['lmStaticVirusBodyPath', 'lmVirusSpikePath'], '')) + '; true');
             for (const c of ocases) {
-                if (ONLY && c.name.indexOf(ONLY) < 0)
+                if (!selectCase(c.name))
                     continue;
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ scale: 0.35, dump: !!dumpDir }, c);
@@ -6787,7 +6904,7 @@ async function main() {
                 { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke), the live suffix route on (C2), unskinned jelly body (barrier)', scale: 1, jelly: true, special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: false },
                 { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke), the live suffix route on (C2), jelly body with a skin (native)', scale: 1, jelly: true, skin: 'jelly', special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: true }
             ]) {
-                if (ONLY && ls.name.indexOf(ONLY) < 0)
+                if (!selectCase(ls.name))
                     continue;
                 const r = await evaluate('__glb.pixiLiveSuffixCompare(__glbNew, __glbDefaults, ' + JSON.stringify(ls) + ')');
                 if (r.why) {
@@ -6810,7 +6927,7 @@ async function main() {
             }
             /* V1-14: a live video skin, pending then ready */
             const vName = 'V1-14 live video skin on PixiJS';
-            if (!ONLY || vName.indexOf(ONLY) >= 0) {
+            if (selectCase(vName)) {
                 const r = await evaluate('__glb.pixiVideoSkin(__glbNew, __glbDefaults, ' + JSON.stringify({ scale: 1 }) + ')');
                 if (r.why) {
                     console.log('FAIL ' + vName + ': ' + r.why);
@@ -6829,7 +6946,7 @@ async function main() {
                         pf2++;
                 }
             }
-            if (!ONLY || 'stroke replay'.indexOf(ONLY) >= 0) {
+            if (selectCase('stroke replay')) {
                 const sr = await evaluate('__glb.pixiStrokeReplay(__glbNew, __glbDefaults)');
                 for (const row of sr.rows || []) {
                     if (!row.ok)
@@ -6846,7 +6963,7 @@ async function main() {
              * URLs that decode at 90 x 50, 50 x 50 and 150 x 150 in the teammate colour; a colour
              * change makes new Image objects and leaves the old ones' src as it was */
             const indName = 'indicator pictures (setIndicatorColor)';
-            if (!ONLY || indName.indexOf(ONLY) >= 0) {
+            if (selectCase(indName)) {
                 const core = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
                 const si = core.indexOf('setIndicatorColor() {');
                 if (si < 0) {
@@ -6919,7 +7036,7 @@ async function main() {
                 { name: 'grid, helper rings and food', scale: 0.35, rings: true }, { name: 'grid, helper rings and food, canvas without multisampling', scale: 0.35, rings: true, map: { glAntialias: false } },
                 { name: 'grid, helper rings and food, through the render texture', scale: 0.35, rings: true, ringRtAt: 0 }
             ]) {
-                if (ONLY && wc.name.indexOf(ONLY) < 0)
+                if (!selectCase(wc.name))
                     continue;
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ dump: !!dumpDir }, wc);
@@ -7863,7 +7980,7 @@ async function main() {
                 }))
             ];
             for (const fc of FXS) {
-                if (ONLY && fc.name.indexOf(ONLY) < 0)
+                if (!selectCase(fc.name))
                     continue;
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ dump: !!dumpDir }, fc);
@@ -7951,7 +8068,7 @@ async function main() {
             if (fbOk)
                 await evaluate('window.__glbFallback = (function () {\n' + fbParts.join('\n') + '\nreturn _getFallbackGradient;\n})(); true');
             for (const st of STACK) {
-                if (ONLY && st.name.indexOf(ONLY) < 0)
+                if (!selectCase(st.name))
                     continue;
                 if (st.layer === 0) {
                     console.log('FAIL ' + st.name + ": no _lmPixiWith(k, 'drawViewPorts') in renderFrame");
@@ -7999,7 +8116,7 @@ async function main() {
                 { name: 'Expanding Land land and debris', scale: 0.15, debris: true }].map((c) => Object.assign(c, { map: { glAntialias: false } })).concat(
             /* a multisampled canvas: the land's triangles through the render texture (_lmPixiGridGroup) */
             [{ name: 'Expanding Land land and debris, multisampled canvas', scale: 0.15, debris: true, map: { glAntialias: true } }])) {
-                if (ONLY && lc.name.indexOf(ONLY) < 0)
+                if (!selectCase(lc.name))
                     continue;
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ dump: !!dumpDir }, lc);
@@ -8023,10 +8140,13 @@ async function main() {
                     pf2++;
             }
             pf2 += await pixiDl();
-            if (!ONLY || 'labels where Canvas2D has them'.indexOf(ONLY) >= 0)
+            if (selectCase('labels where Canvas2D has them'))
                 pf2 += await pixiLabels();
             /* Full Map hidden copies and Teams colours on PixiJS WebGL2 and the canvas backend (TEST-GOLDENS2) */
-            pf2 += await cellGoldens(evaluate, ONLY);
+            pf2 += await cellGoldens(evaluate);
+            if (noSelectedCases())
+                pf2++;
+            console.log('glbatch selected cases/groups: ' + selectedCases);
             if (errors.length) {
                 console.log('page errors:\n  ' + errors.join('\n  '));
                 pf2++;
@@ -8107,7 +8227,7 @@ async function main() {
             check('labels are drawn (labels on and off differ)', hashes['jelly-labels'] !== hashes['jelly-nolabels'] && hashes['circles-labels'] !== hashes['circles-nolabels']);
         /* Full Map hidden copies and Teams colours on PixiJS WebGL2 and the canvas backend (TEST-GOLDENS2) */
         if (!FX)
-            failed += await cellGoldens(evaluate, null);
+            failed += await cellGoldens(evaluate);
         /* teammate indicator, chat bubble and merge timer in the PixiJS label pass (_lmGlMarks, _lmGlMerge) against Canvas2D */
         for (const mc of [{ scale: 1, jelly: true }, { scale: 0.6, jelly: false }, { scale: 1.3, jelly: true, dpr: 2 }, { scale: 1, jelly: true, textAlpha: 0.6 }, { scale: 0.6, jelly: true, noAtlas: true, textAlpha: 0.8 },
             { scale: 1, jelly: true, merge: true }, { scale: 0.6, jelly: false, merge: true, textAlpha: 0.7 }, { scale: 1.3, jelly: true, dpr: 2, merge: true }, { scale: 1, jelly: true, merge: true, noAtlas: true }]) {
