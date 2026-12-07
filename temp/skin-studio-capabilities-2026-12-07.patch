@@ -1,0 +1,617 @@
+diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
+--- a/skins/skinchecker-page.ts
++++ b/skins/skinchecker-page.ts
+@@ -12,6 +12,11 @@
+         brightness?: number;
+         contrast?: number;
+         saturation?: number;
++        hue?: number;
++        grayscale?: number;
++        sepia?: number;
++        invert?: number;
++        vignette?: number;
+         background?: string;
+         borderColor?: string;
+         borderWidth?: number;
+@@ -64,7 +69,7 @@
+     var LOAD_TIMEOUT = 15000;
+     var MAX_HISTORY = 30;
+     var MAX_COPY_CHARS = 8 * 1024 * 1024;
+-    var ZOOM_MIN = 0.2, ZOOM_MAX = 8;
++    var ZOOM_MIN = 0.02, ZOOM_MAX = 8;
+     var PREVIEW = [{ size: 60, r: 24 }, { size: 160, r: 44 }, { size: 500, r: 68 }];
+ 
+     /* ═══ Pure helpers ═══ */
+@@ -81,13 +86,17 @@
+     }
+     function cleanState(raw?: unknown): SkinState {
+         var s = record(raw);
+-        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20) };
++        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), hue: clamp(s.hue, -180, 180, 0), grayscale: clamp(s.grayscale, 0, 100, 0), sepia: clamp(s.sepia, 0, 100, 0), invert: clamp(s.invert, 0, 100, 0), vignette: clamp(s.vignette, 0, 100, 0), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20) };
+     }
+     function transform(state: SkinState, iw: number, ih: number, out: number) {
+         var s = cleanState(state);
+         var side = Math.max(1, Math.min(iw || 1, ih || 1));
+         return { tx: out / 2 + s.x * out, ty: out / 2 + s.y * out, rad: s.rot * Math.PI / 180, scale: s.zoom * out / side };
+     }
++    function wholeImageZoom(iw: number, ih: number): number {
++        return Math.min(iw, ih) / Math.max(1, Math.hypot(iw, ih));
++    }
++    function validResolution(raw: unknown): number { var n = Number(raw); return [128, 256, 512, 1024, 2048].includes(n) ? n : EXPORT_SIZE; }
+     function previewCells(rawMass: unknown, rawSplit: unknown): { size: number; r: number }[] {
+         var chosen = clamp(rawMass, 0, 100000, 0), split = Number(rawSplit);
+         if (split !== 2 && split !== 4 && split !== 8 && split !== 16) split = 1;
+@@ -208,6 +217,7 @@
+     var saving = false;
+     var tainted = false, state = cleanState();
+     var outCache: HTMLCanvasElement | null = null;
++    var editorEffects: HTMLCanvasElement | null = null;
+     var cropDirty = true;
+     var lastMotionTime = -1;
+     var frameOwner: HTMLVideoElement | null = null;
+@@ -253,6 +263,15 @@
+     var previewOpacity = requiredElement('preview-opacity', HTMLInputElement);
+     var beforeToggle = requiredElement('editor-before', HTMLInputElement);
+     var beforeState: SkinState | null = null;
++    var hueIn = requiredElement('hue-range', HTMLInputElement), grayIn = requiredElement('gray-range', HTMLInputElement), sepiaIn = requiredElement('sepia-range', HTMLInputElement), invertIn = requiredElement('invert-range', HTMLInputElement), vignetteIn = requiredElement('vignette-range', HTMLInputElement);
++    var presetIn = requiredElement('filter-preset', HTMLSelectElement), filterReset = requiredElement('filter-reset', HTMLButtonElement);
++    var safeArea = requiredElement('editor-safe-area', HTMLInputElement), fitWhole = requiredElement('fit-whole', HTMLButtonElement);
++    var qualityIn = requiredElement('webp-quality', HTMLInputElement), targetIn = requiredElement('webp-target', HTMLInputElement), webpOptions = requiredElement('webp-options', HTMLElement);
++    var estimateBtn = requiredElement('estimate-btn', HTMLButtonElement), estimateOut = requiredElement('export-estimate', HTMLOutputElement), previewDownload = requiredElement('preview-download', HTMLButtonElement);
++    var projectExport = requiredElement('project-export', HTMLButtonElement), projectImport = requiredElement('project-import', HTMLButtonElement), projectFile = requiredElement('project-file', HTMLInputElement);
++    var videoTime = requiredElement('video-time', HTMLOutputElement), videoRate = requiredElement('video-rate', HTMLSelectElement);
++    var filterSupported = 'filter' in context2d(edCv), encoding = false, portableBusy = false, editRevision = 0;
++    var PROJECT_MAGIC = 'LMSKIN1\n', MAX_PROJECT_HEADER = 16384;
+     var MAX_SNAPSHOT_SIDE = 2048;
+     function dimensions(source: SkinSource): SkinPoint {
+         return source instanceof HTMLVideoElement ? { x: source.videoWidth, y: source.videoHeight } : { x: source.naturalWidth, y: source.naturalHeight };
+@@ -308,7 +327,7 @@
+         return !!source && (!(source instanceof HTMLVideoElement) || (!source.seeking && source.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA));
+     }
+     function canExport(): boolean { return !loading && !tainted && frameAvailable(img); }
+-    function exportSize(): number { var n = Number(resolutionIn.value); return [128, 256, 512, 1024].includes(n) ? n : EXPORT_SIZE; }
++    function exportSize(): number { return validResolution(resolutionIn.value); }
+ 
+     function edSize() {
+         var w = edCv.parentElement?.clientWidth || window.innerWidth || 920;
+@@ -340,7 +359,7 @@
+         ctx.translate(tr.tx, tr.ty);
+         ctx.rotate(tr.rad);
+         ctx.scale(tr.scale * (editState.flipX ? -1 : 1), tr.scale * (editState.flipY ? -1 : 1));
+-        if ('filter' in ctx) ctx.filter = 'brightness(' + editState.brightness + '%) contrast(' + editState.contrast + '%) saturate(' + editState.saturation + '%)';
++        if ('filter' in ctx) ctx.filter = 'brightness(' + editState.brightness + '%) contrast(' + editState.contrast + '%) saturate(' + editState.saturation + '%) hue-rotate(' + editState.hue + 'deg) grayscale(' + editState.grayscale + '%) sepia(' + editState.sepia + '%) invert(' + editState.invert + '%)';
+         ctx.imageSmoothingEnabled = true;
+         if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+         var w = dim.x, h = dim.y;
+@@ -355,6 +374,14 @@
+             ctx.beginPath(); ctx.arc(out / 2, out / 2, out / 2, 0, Math.PI * 2); ctx.clip();
+             if (editState.background) { ctx.fillStyle = editState.background; ctx.fillRect(0, 0, out, out); }
+             drawImageAt(ctx, out, editState);
++            var shade = clamp(editState.vignette, 0, 100, 0) / 100;
++            if (shade > 0) {
++                // Darken existing artwork without making transparent pixels opaque.
++                ctx.save(); ctx.globalCompositeOperation = 'source-atop';
++                var gradient = ctx.createRadialGradient(out / 2, out / 2, out * 0.18, out / 2, out / 2, out / 2);
++                gradient.addColorStop(0, 'rgba(0,0,0,0)'); gradient.addColorStop(1, 'rgba(0,0,0,' + shade + ')');
++                ctx.fillStyle = gradient; ctx.fillRect(0, 0, out, out); ctx.restore();
++            }
+             var border = clamp(editState.borderWidth, 0, 12, 0) * out / 100;
+             if (border > 0) {
+                 ctx.beginPath(); ctx.arc(out / 2, out / 2, (out - border) / 2, 0, Math.PI * 2);
+@@ -405,7 +432,13 @@
+             ctx.save();
+             ctx.beginPath(); ctx.rect(-off, -off, css, css); ctx.arc(dia / 2, dia / 2, dia / 2, 0, Math.PI * 2);
+             ctx.clip('evenodd'); ctx.globalAlpha = 0.35; drawImageAt(ctx, dia, shownState); ctx.restore();
+-            drawArtwork(ctx, dia, shownState);
++            if (clamp(shownState.vignette, 0, 100, 0) > 0) {
++                var side = Math.max(1, Math.ceil(dia * dpr));
++                if (!editorEffects) editorEffects = document.createElement('canvas');
++                if (editorEffects.width !== side || editorEffects.height !== side) editorEffects.width = editorEffects.height = side;
++                var fx = context2d(editorEffects); fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, side, side); drawArtwork(fx, side, shownState);
++                ctx.drawImage(editorEffects, 0, 0, dia, dia);
++            } else drawArtwork(ctx, dia, shownState);
+             ctx.restore();
+         } else {
+             ctx.fillStyle = 'rgba(255,255,255,.55)';
+@@ -420,6 +453,7 @@
+         ctx.setLineDash([6, 4]);
+         ctx.stroke();
+         ctx.setLineDash([]);
++        if (safeArea.checked) { ctx.beginPath(); ctx.arc(css / 2, css / 2, dia * 0.4, 0, Math.PI * 2); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]); ctx.stroke(); ctx.setLineDash([]); }
+     }
+     function drawText(ctx: CanvasRenderingContext2D, txt: string, spec: SkinTextSpec, fill: string, stroke: string): void {
+         ctx.font = '700 ' + spec.size + 'px Segoe UI, Ubuntu, sans-serif';
+@@ -502,6 +536,12 @@
+         brightnessIn.value = String(state.brightness);
+         contrastIn.value = String(state.contrast);
+         saturationIn.value = String(state.saturation);
++        var advanced = [hueIn, grayIn, sepiaIn, invertIn, vignetteIn];
++        var values = [state.hue, state.grayscale, state.sepia, state.invert, state.vignette];
++        advanced.forEach(function (control, i) { control.value = String(values[i]); requiredElement(control.id + '-value', HTMLOutputElement).value = control.value; control.disabled = loading || !img || (control !== vignetteIn && !filterSupported); });
++        [brightnessIn, contrastIn, saturationIn, presetIn, filterReset].forEach(function (control) { control.disabled = loading || !img || !filterSupported; });
++        requiredElement('filter-support', HTMLElement).hidden = filterSupported;
++        fitWhole.disabled = loading || !img;
+         backgroundToggle.checked = !!state.background;
+         if (state.background) backgroundIn.value = state.background;
+         borderIn.value = String(state.borderWidth);
+@@ -514,7 +554,11 @@
+         redoBtn.disabled = loading || !future.length;
+         cancelBtn.disabled = !loading;
+         var dis = !canExport();
+-        dlBtn.disabled = dis;
++        dlBtn.disabled = dis || encoding;
++        estimateBtn.disabled = dis || encoding;
++        previewDownload.disabled = dis;
++        projectExport.disabled = dis || portableBusy;
++        projectImport.disabled = portableBusy;
+         keepBtn.disabled = dis || saving;
+         copyBtn.disabled = dis;
+         copyLinkBtn.disabled = loading || !/^https:\/\//i.test(currentSource);
+@@ -525,7 +569,7 @@
+     }
+     function setState(s: SkinState | null, track = true): void {
+         if (loading || !img) return;
+-        var previous = state; state = cleanState(s);
++        var previous = state; state = cleanState(s); editRevision++; estimateOut.value = ''; presetIn.value = 'neutral';
+         if (track) remember(previous);
+         syncControls(); redraw(true);
+     }
+@@ -572,7 +616,7 @@
+         var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl);
+         img = im; activeObjectUrl = ownedUrl; currentSource = src; resolvedSource = networkUrl; resolverKind = kind; loadDuration = Math.round(performance.now() - loadStarted);
+         activeOriginal = original; activeProjectKind = project?.kind || (original ? 'media' : null);
+-        outCache = null; cropDirty = true;
++        outCache = null; editorEffects = null; cropDirty = true; editRevision++; estimateOut.value = '';
+         // A tainted canvas remains tainted after clearRect. Reset backing stores on source replacement.
+         edCv.width = edCv.width; pvCv.width = pvCv.width;
+         tainted = checkTaint(im); state = cleanState(project?.state); history = []; future = []; gestureStart = null; pointers = {}; pinch = null;
+@@ -587,7 +631,11 @@
+             im.addEventListener('play', function () { if (img === im) { videoLabel('pause'); scheduleMotion(); } });
+             im.addEventListener('pause', function () { if (img === im) { videoLabel('play'); stopMotion(); redraw(true); } });
+             im.addEventListener('seeking', function () { if (img === im) syncControls(); });
+-            im.addEventListener('seeked', function () { if (img === im) { syncControls(); redraw(true); } });
++            im.playbackRate = clamp(videoRate.value, 0.25, 2, 1);
++            var video = im;
++            function updateVideoTime(): void { if (img === video) { seekIn.value = String(video.currentTime); videoTime.value = studioText('videoTime', [video.currentTime.toFixed(1), Number.isFinite(video.duration) ? video.duration.toFixed(1) : '?']); } }
++            im.addEventListener('timeupdate', updateVideoTime); im.addEventListener('durationchange', updateVideoTime); updateVideoTime();
++            im.addEventListener('seeked', function () { if (img === im) { updateVideoTime(); syncControls(); redraw(true); } });
+             im.addEventListener('loadeddata', function () { if (img === im) { syncControls(); redraw(true); } });
+         }
+         syncControls();
+@@ -647,6 +695,7 @@
+     }
+     function loadFile(f: File | null | undefined): void {
+         if (!f) return;
++        if (/\.lmskin$/i.test(f.name)) { void importPortable(f); return; }
+         var video = /^video\//.test(f.type || '') || /\.(mp4|webm|mov|ogv)$/i.test(f.name);
+         var image = /^image\//.test(f.type || '') || /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(f.name);
+         if (!video && !image) { setStatus('notAnImage', true); return; }
+@@ -676,24 +725,56 @@
+ 
+     /* ═══ Export ═══ */
+ 
+-    function download() {
+-        if (!canExport()) return;
+-        var size = exportSize();
+-        var mime = formatIn.value === 'webp' ? 'image/webp' : 'image/png';
+-        var c = renderOut(size), name = fileName(nameIn.value || 'Skinchecker'), seq = loadSeq;
+-        var save = function (href: string, revoke?: boolean, actualType = 'image/png'): void {
+-            var a = document.createElement('a');
+-            a.href = href; a.download = actualType === 'image/webp' ? name.replace(/\.png$/, '.webp') : name; a.rel = 'noopener';
+-            a.style.display = 'none';
+-            document.body.appendChild(a);
+-            a.click();
+-            setTimeout(function () { a.remove(); if (revoke) try { URL.revokeObjectURL(href); } catch (e) { } }, 1500);
+-        };
++    function saveBlob(blob: Blob, name: string): void {
++        var url = URL.createObjectURL(blob), a = document.createElement('a');
++        a.href = url; a.download = name; a.rel = 'noopener'; a.style.display = 'none';
++        document.body.appendChild(a); a.click(); a.remove();
++        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
++    }
++    function encodeCanvas(canvas: HTMLCanvasElement, mime: string, quality?: number): Promise<Blob> {
++        return new Promise(function (resolve, reject) {
++            try { canvas.toBlob(function (blob) { if (blob) resolve(blob); else reject(new Error('encoding failed')); }, mime, quality); }
++            catch (e) { reject(e); }
++        });
++    }
++    async function encodeExport(canvas: HTMLCanvasElement, mime: string, quality: number, target: number): Promise<Blob> {
++        var high = clamp(quality, 0.1, 1, 0.9);
++        var best = await encodeCanvas(canvas, mime, high);
++        if (!target || mime !== 'image/webp' || best.type !== mime || best.size <= target) return best;
++        var low = 0.1, smallest = await encodeCanvas(canvas, mime, low), feasible: Blob | null = smallest.size <= target ? smallest : null;
++        if (smallest.type !== mime) return smallest;
++        if (smallest.size < best.size) best = smallest;
++        for (var i = 0; i < 6; i++) {
++            var mid = (low + high) / 2, blob = await encodeCanvas(canvas, mime, mid);
++            if (blob.type !== mime) return blob;
++            if (blob.size < best.size) best = blob;
++            if (blob.size <= target) { feasible = blob; low = mid; } else high = mid;
++        }
++        return feasible || best;
++    }
++    async function exportImage(estimateOnly: boolean): Promise<void> {
++        if (!canExport() || encoding) return;
++        var seq = loadSeq, revision = editRevision, size = exportSize(), mime = formatIn.value === 'webp' ? 'image/webp' : 'image/png';
++        var quality = clamp(qualityIn.value, 10, 100, 90) / 100, target = mime === 'image/webp' ? Math.round(clamp(targetIn.value, 0, 4096, 0)) * 1024 : 0;
++        var name = fileName(nameIn.value || 'Skinchecker');
++        encoding = true; syncControls(); estimateOut.value = studioText('exportWorking');
+         try {
+-            if (c.toBlob) c.toBlob(function (b) { if (b) { save(URL.createObjectURL(b), true, b.type); if (seq === loadSeq) note(studioText('exported', [size, Math.round(b.size / 1024), b.type])); } else setStatus('exportFailed', true); }, mime, 0.9);
+-            else save(c.toDataURL('image/png'));
+-        } catch (e) { setStatus('exportFailedTainted', true); }
++            var canvas = renderOut(size), blob = await encodeExport(canvas, mime, quality, target);
++            if (seq !== loadSeq || revision !== editRevision) return;
++            var kb = Math.round(blob.size / 1024);
++            estimateOut.value = studioText('exportEstimate', [size, kb, blob.type]);
++            if (target && blob.size > target) note(studioText('targetMiss', [kb, target / 1024]), true);
++            if (!estimateOnly) saveBlob(blob, blob.type === 'image/webp' ? name.replace(/\.png$/, '.webp') : name);
++        } catch (_) { if (seq === loadSeq) setStatus('exportFailed', true); }
++        finally { encoding = false; syncControls(); }
+     }
++    function download() { void exportImage(false); }
++    async function downloadPreview(): Promise<void> {
++        if (!canExport()) return;
++        var seq = loadSeq, canvas = document.createElement('canvas'); canvas.width = pvCv.width; canvas.height = pvCv.height;
++        try { drawPreview(); canvas.width = pvCv.width; canvas.height = pvCv.height; context2d(canvas).drawImage(pvCv, 0, 0); var blob = await encodePng(canvas); if (seq === loadSeq) { saveBlob(blob, fileName(nameIn.value || 'Skinchecker').replace(/\.png$/, '-preview.png')); note(studioText('previewExported')); } }
++        catch (_) { setStatus('exportFailed', true); }
++    }
+     function smallDataUrl() {
+         for (var i = 0; i < SAVE_SIZES.length; i++) {
+             var d = renderOut(SAVE_SIZES[i]).toDataURL('image/png');
+@@ -794,7 +875,7 @@
+     function validProject(item: StudioSkin): SkinProject | null {
+         var p = item.project;
+         if (!p || p.v !== 1 || !(p.source instanceof Blob) || p.source.size <= 0 || p.source.size > MAX_FILE || (p.mode !== 'image' && p.mode !== 'video') || (p.kind !== 'media' && p.kind !== 'snapshot')) return null;
+-        return { v: 1, source: p.source, kind: p.kind, mode: p.mode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: [128, 256, 512, 1024].includes(p.resolution) ? p.resolution : EXPORT_SIZE };
++        return { v: 1, source: p.source, kind: p.kind, mode: p.mode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: validResolution(p.resolution) };
+     }
+     var DB_COUNT = 50;
+     var DB_BYTES = 50 * 1024 * 1024;
+@@ -943,6 +1024,61 @@
+         if (!blob.size || blob.size > MAX_FILE) throw new Error('editable source size');
+         return { v: 1, source: blob, kind: kind, mode: mode, state: cleanState(editState), nick: nick, color: color, time: time, resolution: resolution };
+     }
++    // Portable format: 8-byte magic, little-endian uint32 JSON length, UTF-8 metadata, raw media.
++    // No executable payloads, external URL references, or base64 expansion.
++    function portableMime(mime: string, mode: SkinMode): string {
++        var type = mime.toLowerCase().split(';')[0].trim();
++        if (mode === 'image' && /^(image\/(png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|heic|heif))$/.test(type)) return type;
++        if (mode === 'video' && /^(video\/(mp4|webm|ogg|quicktime|x-m4v))$/.test(type)) return type;
++        return '';
++    }
++    function packPortable(project: SkinProject): Blob {
++        var mime = portableMime(project.source.type, project.mode);
++        if (!mime) throw new Error('unsupported mime');
++        if (project.source.size <= 0 || project.source.size > MAX_FILE) throw new Error('source budget');
++        var header = new TextEncoder().encode(JSON.stringify({ v: 1, mime: mime, size: project.source.size, mode: project.mode, kind: project.kind, state: cleanState(project.state), nick: cleanName(project.nick), color: hexColor(project.color, ''), time: project.time, resolution: validResolution(project.resolution) }));
++        if (header.length > MAX_PROJECT_HEADER) throw new Error('header budget');
++        var prefix = new Uint8Array(12); prefix.set(new TextEncoder().encode(PROJECT_MAGIC)); new DataView(prefix.buffer).setUint32(8, header.length, true);
++        return new Blob([prefix, header, project.source], { type: 'application/octet-stream' });
++    }
++    async function unpackPortable(file: Blob): Promise<SkinProject> {
++        if (file.size < 13 || file.size > MAX_FILE + MAX_PROJECT_HEADER + 12) throw new Error('project budget');
++        var prefix = new Uint8Array(await file.slice(0, 12).arrayBuffer());
++        if (new TextDecoder().decode(prefix.subarray(0, 8)) !== PROJECT_MAGIC) throw new Error('magic');
++        var length = new DataView(prefix.buffer).getUint32(8, true);
++        if (!length || length > MAX_PROJECT_HEADER || 12 + length >= file.size) throw new Error('header length');
++        var data = record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.slice(12, 12 + length).arrayBuffer())));
++        if (data.v !== 1 || (data.mode !== 'image' && data.mode !== 'video') || (data.kind !== 'media' && data.kind !== 'snapshot')) throw new Error('schema');
++        var mime = typeof data.mime === 'string' ? portableMime(data.mime, data.mode) : '';
++        var size = file.size - 12 - length;
++        if (!mime || data.size !== size || size > MAX_FILE || (data.kind === 'snapshot' && data.mode !== 'image')) throw new Error('payload');
++        return { v: 1, source: file.slice(12 + length, file.size, mime), mode: data.mode, kind: data.kind, state: cleanState(data.state), nick: cleanName(data.nick), color: hexColor(data.color, ''), time: clamp(data.time, 0, 86400, 0), resolution: validResolution(data.resolution) };
++    }
++    async function exportPortable(): Promise<void> {
++        if (!img || !canExport() || portableBusy) return;
++        var seq = loadSeq, revision = editRevision;
++        portableBusy = true; syncControls();
++        try {
++            var p = await makeProject(img, state, cleanName(nameIn.value), colorSel.value, exportSize(), activeOriginal);
++            if (seq !== loadSeq || revision !== editRevision) return;
++            saveBlob(packPortable(p), fileName(p.nick || 'Skinchecker').replace(/\.png$/, '.lmskin'));
++            note(studioText(p.kind === 'snapshot' ? 'projectSnapshot' : 'projectSaved'));
++        } catch (_) { if (seq === loadSeq) note(studioText('projectUnsupported'), true); }
++        finally { portableBusy = false; syncControls(); }
++    }
++    async function importPortable(file: File): Promise<void> {
++        if (portableBusy) return;
++        if (file.size > MAX_FILE + MAX_PROJECT_HEADER + 12) { note(studioText('projectTooLarge'), true); return; }
++        cancelLoad(false); var seq = loadSeq;
++        portableBusy = true; syncControls(); note(studioText('projectImporting'));
++        try {
++            var p = await unpackPortable(file);
++            if (seq !== loadSeq) return;
++            var url = URL.createObjectURL(p.source);
++            loadSrc(url, p.mode, url, function () { urlIn.value = ''; modeIn.value = p.mode; }, p.source, p);
++        } catch (_) { if (seq === loadSeq) note(studioText('projectInvalid'), true); }
++        finally { portableBusy = false; syncControls(); }
++    }
+     async function keep(): Promise<void> {
+         if (!img || !canExport() || saving) return;
+         saving = true; syncControls();
+@@ -1025,6 +1161,7 @@
+                 });
+                 itemAction(actions, studioText('duplicate'), function () { putCollection(db, { ...item, id: newSkinId(), t: Date.now() }).then(renderList, reportFailure); });
+                 itemAction(actions, studioText('downloadSkin'), function () { downloadSaved(item); });
++                if (savedProject) itemAction(actions, studioText('saveProject'), function () { try { saveBlob(packPortable({ ...savedProject, nick: item.n }), fileName(item.n).replace(/\.png$/, '.lmskin')); } catch (_) { note(studioText('projectUnsupported'), true); } });
+                 itemAction(actions, lmT('site.skins.skinchecker.delete'), function () {
+                     if (window.confirm(studioText('deleteConfirm'))) removeCollection(db, item.id).then(renderList, reportFailure);
+                 });
+@@ -1103,6 +1240,14 @@
+     colorSel.addEventListener('change', function () { redraw(false); });
+ 
+     dlBtn.addEventListener('click', download);
++    estimateBtn.addEventListener('click', function () { void exportImage(true); });
++    previewDownload.addEventListener('click', function () { void downloadPreview(); });
++    projectExport.addEventListener('click', function () { void exportPortable(); });
++    projectImport.addEventListener('click', function () { projectFile.click(); });
++    projectFile.addEventListener('change', function () { var file = projectFile.files?.[0]; if (file) void importPortable(file); projectFile.value = ''; });
++    function syncExportOptions(): void { webpOptions.hidden = formatIn.value !== 'webp'; requiredElement('webp-quality-value', HTMLOutputElement).value = qualityIn.value + '%'; estimateOut.value = ''; editRevision++; }
++    [formatIn, resolutionIn, qualityIn, targetIn].forEach(function (control) { control.addEventListener('input', syncExportOptions); });
++    syncExportOptions();
+     keepBtn.addEventListener('click', keep);
+     copyBtn.addEventListener('click', copyDataUrl);
+ 
+@@ -1116,8 +1261,14 @@
+     requiredElement('flip-y', HTMLButtonElement).addEventListener('click', function () { edit({ flipY: !state.flipY }); });
+     requiredElement('centre-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0 }); });
+     requiredElement('fit-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0, zoom: 1 }); });
++    fitWhole.addEventListener('click', function () { if (!img || loading) return; var d = dimensions(img), zoom = wholeImageZoom(d.x, d.y); edit({ x: 0, y: 0, zoom: zoom }); if (zoom < ZOOM_MIN) note(studioText('fitLimit'), true); });
++    safeArea.addEventListener('change', function () { redraw(false, true); });
+     requiredElement('webgl-test', HTMLButtonElement).addEventListener('click', checkWebGL);
+     videoBtn.addEventListener('click', function () { if (img instanceof HTMLVideoElement) { if (img.paused) img.play().catch(function () { note(studioText('playBlocked'), true); }); else img.pause(); } });
++    function seekVideo(delta: number): void { if (img instanceof HTMLVideoElement && Number.isFinite(img.duration)) { img.pause(); img.currentTime = clamp(img.currentTime + delta, 0, img.duration, 0); syncControls(); } }
++    requiredElement('video-back', HTMLButtonElement).addEventListener('click', function () { seekVideo(-0.1); });
++    requiredElement('video-forward', HTMLButtonElement).addEventListener('click', function () { seekVideo(0.1); });
++    videoRate.addEventListener('change', function () { if (img instanceof HTMLVideoElement) img.playbackRate = clamp(videoRate.value, 0.25, 2, 1); });
+     seekIn.addEventListener('input', function () { if (img instanceof HTMLVideoElement && Number.isFinite(img.duration)) { img.currentTime = Number(seekIn.value); redraw(true); } });
+     document.addEventListener('visibilitychange', function () { if (document.hidden && img instanceof HTMLVideoElement) img.pause(); else scheduleMotion(); });
+     [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
+@@ -1130,10 +1281,15 @@
+     overlayColorIn.addEventListener('change', function () { edit({ overlayColor: overlayColorIn.value }); });
+     overlaySizeIn.addEventListener('input', function () { edit({ overlaySize: Number(overlaySizeIn.value) }, false); });
+     overlayYIn.addEventListener('input', function () { edit({ overlayY: Number(overlayYIn.value) }, false); });
++    var neutralFilters: Partial<SkinState> = { brightness: 100, contrast: 100, saturation: 100, hue: 0, grayscale: 0, sepia: 0, invert: 0, vignette: 0 };
++    var filterPresets: Record<string, Partial<SkinState>> = { neutral: {}, vivid: { contrast: 115, saturation: 150 }, mono: { grayscale: 100, contrast: 110 }, warm: { sepia: 35, saturation: 115 }, cool: { hue: -18, saturation: 115 }, noir: { grayscale: 100, contrast: 155, brightness: 88, vignette: 65 } };
++    presetIn.addEventListener('change', function () { var chosen = presetIn.value; edit({ ...neutralFilters, ...filterPresets[chosen] }); presetIn.value = chosen; });
++    filterReset.addEventListener('click', function () { edit(neutralFilters); });
++    [hueIn, grayIn, sepiaIn, invertIn, vignetteIn].forEach(function (control) { control.addEventListener('input', function () { edit({ hue: Number(hueIn.value), grayscale: Number(grayIn.value), sepia: Number(sepiaIn.value), invert: Number(invertIn.value), vignette: Number(vignetteIn.value) }, false); }); });
+     [brightnessIn, contrastIn, saturationIn].forEach(function (control) {
+         control.addEventListener('input', function () { edit({ brightness: Number(brightnessIn.value), contrast: Number(contrastIn.value), saturation: Number(saturationIn.value) }, false); });
+     });
+-    [zoomIn, rotIn, brightnessIn, contrastIn, saturationIn, borderIn, overlaySizeIn, overlayYIn].forEach(function (control) {
++    [zoomIn, rotIn, brightnessIn, contrastIn, saturationIn, borderIn, overlaySizeIn, overlayYIn, hueIn, grayIn, sepiaIn, invertIn, vignetteIn].forEach(function (control) {
+         var previous: SkinState | null = null;
+         control.addEventListener('pointerdown', function () { previous = state; });
+         control.addEventListener('keydown', function () { if (!previous) previous = state; });
+diff --git a/skins/skinchecker.html b/skins/skinchecker.html
+--- a/skins/skinchecker.html
++++ b/skins/skinchecker.html
+@@ -137,6 +137,9 @@
+     <style>
+         .app { max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 20px; }
+         .app .col-left, .app .col-right { min-width: 0; width: 100%; }
++        .studio-advanced { margin-top: 10px; } .studio-advanced summary { cursor: pointer; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
++        .studio-advanced output, #webp-options output, #video-time { min-width: 42px; font-size: 12px; text-align: end; font-variant-numeric: tabular-nums; }
++        #webp-target { max-width: 110px; } #export-estimate { font-size: 12px; overflow-wrap: anywhere; }
+         .studio-heading { font-size: clamp(20px, 3vw, 29px); text-align: center; }
+         .studio-hint { font-size: 12px; line-height: 1.5; opacity: .8; }
+         .studio-toolbar { justify-content: center; width: 100%; }
+@@ -199,15 +202,19 @@
+                     <button class="btn" type="button" id="redo-btn" disabled data-i18n="site.skins.skinchecker.redo">Redo</button>
+                     <button class="btn" type="button" id="centre-btn" data-i18n="site.skins.skinchecker.centre">Centre</button>
+                     <button class="btn" type="button" id="fit-btn" data-i18n="site.skins.skinchecker.fillCrop">Fill crop</button>
++                    <button class="btn" type="button" id="fit-whole" data-i18n="site.skins.skinchecker.fitWhole">Fit whole image</button>
+                     <button class="btn" type="button" id="flip-x" data-i18n="site.skins.skinchecker.flipX">Flip H</button>
+                     <button class="btn" type="button" id="flip-y" data-i18n="site.skins.skinchecker.flipY">Flip V</button>
+                 </div>
+                 <label class="studio-hint"><input type="checkbox" id="editor-before"> <span data-i18n="site.skins.skinchecker.before">Before edits</span></label>
+                 <label class="studio-hint"><input type="checkbox" id="editor-transparency"> <span data-i18n="site.skins.skinchecker.transparencyGrid">Show transparency grid</span></label>
++                <label class="studio-hint"><input type="checkbox" id="editor-safe-area"> <span data-i18n="site.skins.skinchecker.safeArea">Safe-area guide</span></label>
+                 <div id="video-controls" hidden>
+                     <button class="btn" type="button" id="video-play" data-i18n="site.skins.skinchecker.play">Play</button>
+                     <label for="video-seek" data-i18n="site.skins.skinchecker.framePosition">Frame position</label>
+-                    <input type="range" id="video-seek" min="0" max="0" value="0" step="0.05">
++                    <input type="range" id="video-seek" min="0" max="0" value="0" step="0.05"><output id="video-time" for="video-seek"></output>
++                    <button class="btn" type="button" id="video-back" data-i18n="site.skins.skinchecker.stepBack">Back 0.1 s</button><button class="btn" type="button" id="video-forward" data-i18n="site.skins.skinchecker.stepForward">Forward 0.1 s</button>
++                    <label for="video-rate" data-i18n="site.skins.skinchecker.playbackRate">Playback speed</label><select id="video-rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+                 </div>
+                 <div data-i18n="site.skins.skinchecker.loadAnImageUrl" id="status" class="status" role="status">Load an image (URL or file) to get started</div>
+             </div>
+@@ -220,13 +227,13 @@
+                     <div class="row">
+                         <input data-i18n-placeholder="site.skins.skinchecker.imageUrlHttps" type="url" id="url-input" aria-label="Image URL (https://...)" data-i18n-aria-label="site.skins.skinchecker.imageUrlHttps" placeholder="Image URL (https://...)" autocomplete="off">
+                         <button data-i18n="site.skins.skinchecker.load" class="btn" id="load-btn">Load</button>
+-                        <input type="file" id="file-input" aria-label="Image or video file" data-i18n-aria-label="site.skins.skinchecker.fileMedia" accept="image/*,video/*">
++                        <input type="file" id="file-input" aria-label="Image or video file" data-i18n-aria-label="site.skins.skinchecker.fileMedia" accept="image/*,video/*,.lmskin">
+                         <button data-i18n="site.skins.skinchecker.file" class="btn" id="file-btn">File…</button>
+                     </div>
+                     <div class="row"><label for="source-mode" data-i18n="site.skins.skinchecker.mediaType">Media type</label><select id="source-mode"><option value="image" data-i18n="site.skins.skinchecker.image">Image</option><option value="video" data-i18n="site.skins.skinchecker.video">Video</option></select><button class="btn" type="button" id="cancel-load" disabled data-i18n="site.skins.skinchecker.cancelLoad">Cancel load</button></div>
+                     <div class="row">
+                         <label for="zoom-range" data-i18n="site.skins.skinchecker.zoom">Zoom</label>
+-                        <input type="range" id="zoom-range" min="20" max="800" value="100" step="1"><output id="lm-zoom-value" for="zoom-range">100%</output>
++                        <input type="range" id="zoom-range" min="2" max="800" value="100" step="1"><output id="lm-zoom-value" for="zoom-range">100%</output>
+                     </div>
+                     <div class="row">
+                         <label for="rot-range" data-i18n="site.skins.skinchecker.rotate">Rotate</label>
+@@ -268,6 +275,7 @@
+                     </div>
+                     <div class="row"><label for="preview-opacity" data-i18n="site.skins.skinchecker.opacity">Skin opacity</label><input type="range" id="preview-opacity" min="0" max="100" step="1" value="100"></div>
+                     <canvas id="preview-canvas" role="img" aria-label="Preview of the skin on game cells" data-i18n-aria-label="site.skins.skinchecker.previewDescription"></canvas>
++                    <div class="row"><button class="btn" type="button" id="preview-download" disabled data-i18n="site.skins.skinchecker.exportPreview">Download game preview</button></div><p class="studio-hint" data-i18n="site.skins.skinchecker.previewExportHelp">The game preview includes nickname, mass and decorations. It is not a skin file.</p>
+                 </div>
+ 
+                 <div class="card">
+@@ -275,6 +283,14 @@
+                     <div class="row"><label for="brightness-range" data-i18n="site.skins.skinchecker.brightness">Brightness</label><input id="brightness-range" type="range" min="0" max="200" value="100" step="1"></div>
+                     <div class="row"><label for="contrast-range" data-i18n="site.skins.skinchecker.contrast">Contrast</label><input id="contrast-range" type="range" min="0" max="200" value="100" step="1"></div>
+                     <div class="row"><label for="saturation-range" data-i18n="site.skins.skinchecker.saturation">Saturation</label><input id="saturation-range" type="range" min="0" max="200" value="100" step="1"></div>
++                    <details class="studio-advanced"><summary data-i18n="site.skins.skinchecker.advancedFilters">Advanced filters</summary>
++                    <div class="row"><label for="filter-preset" data-i18n="site.skins.skinchecker.filterPreset">Colour preset</label><select id="filter-preset"><option value="neutral" data-i18n="site.skins.skinchecker.neutral">Neutral</option><option value="vivid" data-i18n="site.skins.skinchecker.vivid">Vivid</option><option value="mono" data-i18n="site.skins.skinchecker.mono">Monochrome</option><option value="warm" data-i18n="site.skins.skinchecker.warm">Warm</option><option value="cool" data-i18n="site.skins.skinchecker.cool">Cool</option><option value="noir" data-i18n="site.skins.skinchecker.noir">Noir</option></select><button class="btn" type="button" id="filter-reset" data-i18n="site.skins.skinchecker.resetFilters">Reset filters</button></div>
++                    <div class="row"><label for="hue-range" data-i18n="site.skins.skinchecker.hue">Hue rotation</label><input type="range" id="hue-range" min="-180" max="180" value="0" step="1"><output id="hue-range-value" for="hue-range">0</output></div>
++                    <div class="row"><label for="gray-range" data-i18n="site.skins.skinchecker.grayscale">Grayscale</label><input type="range" id="gray-range" min="0" max="100" value="0" step="1"><output id="gray-range-value" for="gray-range">0</output></div>
++                    <div class="row"><label for="sepia-range" data-i18n="site.skins.skinchecker.sepia">Sepia</label><input type="range" id="sepia-range" min="0" max="100" value="0" step="1"><output id="sepia-range-value" for="sepia-range">0</output></div>
++                    <div class="row"><label for="invert-range" data-i18n="site.skins.skinchecker.invert">Invert colours</label><input type="range" id="invert-range" min="0" max="100" value="0" step="1"><output id="invert-range-value" for="invert-range">0</output></div>
++                    <div class="row"><label for="vignette-range" data-i18n="site.skins.skinchecker.vignette">Vignette</label><input type="range" id="vignette-range" min="0" max="100" value="0" step="1"><output id="vignette-range-value" for="vignette-range">0</output></div>
++                    <p id="filter-support" class="studio-hint" hidden data-i18n="site.skins.skinchecker.filterUnavailable">This browser does not support canvas colour filters. Colour filters are disabled.</p></details>
+                 </div>
+                 <div class="card">
+                     <h2 class="sub" data-i18n="site.skins.skinchecker.artwork">Artwork</h2>
+@@ -292,8 +308,12 @@
+                 </div>
+                 <div class="card">
+                     <h2 class="sub" data-i18n="site.skins.skinchecker.exportStatic">Export static skin</h2>
+-                    <div class="row"><label for="export-size" data-i18n="site.skins.skinchecker.resolution">Resolution</label><select id="export-size"><option value="128">128 × 128</option><option value="256">256 × 256</option><option value="512" selected>512 × 512</option><option value="1024">1024 × 1024</option></select></div>
++                    <div class="row"><label for="export-size" data-i18n="site.skins.skinchecker.resolution">Resolution</label><select id="export-size"><option value="128">128 × 128</option><option value="256">256 × 256</option><option value="512" selected>512 × 512</option><option value="1024">1024 × 1024</option><option value="2048">2048 × 2048</option></select></div>
+                     <div class="row"><label for="export-format" data-i18n="site.skins.skinchecker.format">Format</label><select id="export-format"><option value="png" data-i18n="site.skins.skinchecker.pngRecommended">PNG (recommended)</option><option value="webp" data-i18n="site.skins.skinchecker.webpSupport">WebP (check game support)</option></select></div>
++                    <div id="webp-options" hidden>
++                    <div class="row"><label for="webp-quality" data-i18n="site.skins.skinchecker.quality">WebP quality</label><input type="range" id="webp-quality" min="10" max="100" value="90" step="1"><output id="webp-quality-value" for="webp-quality">90</output></div>
++                    <div class="row"><label for="webp-target" data-i18n="site.skins.skinchecker.targetSize">WebP target (KiB)</label><input id="webp-target" type="number" min="0" max="4096" step="1" value="0"></div><p class="studio-hint" data-i18n="site.skins.skinchecker.targetHelp">0 = use quality setting. A size target is best-effort; lower the resolution if necessary.</p></div>
++                    <div class="row"><button class="btn" type="button" id="estimate-btn" disabled data-i18n="site.skins.skinchecker.estimate">Check export size</button><output id="export-estimate" role="status"></output></div>
+                     <div class="row">
+                         <button class="btn primary" id="download-btn" disabled data-i18n="site.skins.skinchecker.downloadSkin">Download skin</button>
+                         <button data-i18n="site.skins.skinchecker.keepInBrowser" class="btn" id="keep-btn" disabled>Keep in browser</button>
+@@ -301,6 +321,7 @@
+                     </div>
+                 </div>
+ 
++                <div class="card"><h2 class="sub" data-i18n="site.skins.skinchecker.projectTransfer">Portable projects</h2><p class="studio-hint" data-i18n="site.skins.skinchecker.projectHelp">Save an editable .lmskin file to move your artwork and source media to another computer. Files are processed locally.</p><div class="row"><button class="btn" type="button" id="project-export" disabled data-i18n="site.skins.skinchecker.saveProject">Export project</button><button class="btn" type="button" id="project-import" data-i18n="site.skins.skinchecker.openProject">Import project</button><input id="project-file" type="file" accept=".lmskin" hidden></div></div>
+                 <div class="card">
+                     <div data-i18n="site.skins.skinchecker.keptInThisBrowser" class="sub">Kept in this browser (local only)</div>
+                     <p class="studio-hint" data-i18n="site.skins.skinchecker.collectionHelp">Saved skins stay in this browser. Supported browsers retain editable projects and full-size exported crops.</p>
+diff --git a/developers/i18n/src/site-skins-skinchecker.json b/developers/i18n/src/site-skins-skinchecker.json
+--- a/developers/i18n/src/site-skins-skinchecker.json
++++ b/developers/i18n/src/site-skins-skinchecker.json
+@@ -1663,5 +1663,131 @@
+   },
+   "site.skins.skinchecker.sourceSnapshot": {
+     "en": "Unedited source snapshot"
++  },
++  "site.skins.skinchecker.advancedFilters": {
++    "en": "Advanced filters"
++  },
++  "site.skins.skinchecker.hue": {
++    "en": "Hue rotation"
++  },
++  "site.skins.skinchecker.grayscale": {
++    "en": "Grayscale"
++  },
++  "site.skins.skinchecker.sepia": {
++    "en": "Sepia"
++  },
++  "site.skins.skinchecker.invert": {
++    "en": "Invert colours"
++  },
++  "site.skins.skinchecker.vignette": {
++    "en": "Vignette"
++  },
++  "site.skins.skinchecker.filterPreset": {
++    "en": "Colour preset"
++  },
++  "site.skins.skinchecker.neutral": {
++    "en": "Neutral"
++  },
++  "site.skins.skinchecker.vivid": {
++    "en": "Vivid"
++  },
++  "site.skins.skinchecker.mono": {
++    "en": "Monochrome"
++  },
++  "site.skins.skinchecker.warm": {
++    "en": "Warm"
++  },
++  "site.skins.skinchecker.cool": {
++    "en": "Cool"
++  },
++  "site.skins.skinchecker.noir": {
++    "en": "Noir"
++  },
++  "site.skins.skinchecker.resetFilters": {
++    "en": "Reset filters"
++  },
++  "site.skins.skinchecker.filterUnavailable": {
++    "en": "This browser does not support canvas colour filters. Colour filters are disabled."
++  },
++  "site.skins.skinchecker.fitWhole": {
++    "en": "Fit whole image"
++  },
++  "site.skins.skinchecker.fitLimit": {
++    "en": "The source is too elongated to fit entirely at the minimum zoom."
++  },
++  "site.skins.skinchecker.safeArea": {
++    "en": "Safe-area guide"
++  },
++  "site.skins.skinchecker.projectTransfer": {
++    "en": "Portable projects"
++  },
++  "site.skins.skinchecker.projectHelp": {
++    "en": "Save an editable .lmskin file to move your artwork and source media to another computer. Files are processed locally."
++  },
++  "site.skins.skinchecker.saveProject": {
++    "en": "Export project"
++  },
++  "site.skins.skinchecker.openProject": {
++    "en": "Import project"
++  },
++  "site.skins.skinchecker.projectSaved": {
++    "en": "Editable project exported."
++  },
++  "site.skins.skinchecker.projectInvalid": {
++    "en": "Invalid or unsupported .lmskin project."
++  },
++  "site.skins.skinchecker.projectTooLarge": {
++    "en": "The project exceeds the 20 MiB source limit."
++  },
++  "site.skins.skinchecker.projectUnsupported": {
++    "en": "This source format cannot be packaged as a portable project."
++  },
++  "site.skins.skinchecker.quality": {
++    "en": "WebP quality"
++  },
++  "site.skins.skinchecker.targetSize": {
++    "en": "WebP target (KiB)"
++  },
++  "site.skins.skinchecker.targetHelp": {
++    "en": "0 = use quality setting. A size target is best-effort; lower the resolution if necessary."
++  },
++  "site.skins.skinchecker.estimate": {
++    "en": "Check export size"
++  },
++  "site.skins.skinchecker.exportEstimate": {
++    "en": "{0} × {0} · {1} KiB · {2}"
++  },
++  "site.skins.skinchecker.targetMiss": {
++    "en": "The smallest tested WebP is {0} KiB, above the requested {1} KiB. Reduce the resolution or target a larger file."
++  },
++  "site.skins.skinchecker.exportWorking": {
++    "en": "Encoding image…"
++  },
++  "site.skins.skinchecker.stepBack": {
++    "en": "Back 0.1 s"
++  },
++  "site.skins.skinchecker.stepForward": {
++    "en": "Forward 0.1 s"
++  },
++  "site.skins.skinchecker.playbackRate": {
++    "en": "Playback speed"
++  },
++  "site.skins.skinchecker.videoTime": {
++    "en": "{0} / {1} s"
++  },
++  "site.skins.skinchecker.projectSnapshot": {
++    "en": "Remote media is stored as a bounded unedited still image in portable projects."
++  },
++  "site.skins.skinchecker.projectImporting": {
++    "en": "Reading project…"
++  },
++  "site.skins.skinchecker.exportPreview": {
++    "en": "Download game preview"
++  },
++  "site.skins.skinchecker.previewExported": {
++    "en": "Game preview downloaded."
++  },
++  "site.skins.skinchecker.previewExportHelp": {
++    "en": "The game preview includes nickname, mass and decorations. It is not a skin file."
+   }
+ }
