@@ -923,8 +923,10 @@
                 }
                 if (s + 2 <= data.byteLength) {
                     var aliveTotal = data.getUint16(s, true); s += 2;
-                    if (this.top5totalPlayers) {
-                        this.top5totalPlayers.textContent = String(aliveTotal);
+                    /* written only when it changed, as _lmTop5Write does (app-hud.js) */
+                    var _lmAliveTxt = String(aliveTotal);
+                    if (this.top5totalPlayers && this.top5totalPlayers.textContent !== _lmAliveTxt) {
+                        this.top5totalPlayers.textContent = _lmAliveTxt;
                     }
                 }
 
