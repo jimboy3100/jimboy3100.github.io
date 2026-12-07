@@ -52,18 +52,30 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE, 
     var cur = stale && _lmMbGridRev === _lmMbPktRev, lim = cur ? reach : wide;
     var gx = Math.floor(px / LM_MB_BUCKET), gy = Math.floor(py / LM_MB_BUCKET);
     var rb = Math.max(1, Math.ceil(wide / LM_MB_BUCKET));
+    /* T1-B010B: in a fresh or current index (a cell the tests below take is within wide of (px, py)
+     * by its stored place, which keys its bucket) with a start table, only the columns and rows of
+     * buckets within wide, never more than the rb square (1e-6: the rounding of px +- wide; |p| +
+     * wide <= 2^20). The same cells in the same order as the whole square, so the same match. */
+    var ox0 = -rb, ox1 = rb, oy0 = -rb, oy1 = rb;
+    if (idx.sh && (!stale || cur) && wide >= 0 && Math.abs(px) + wide <= 1048576 && Math.abs(py) + wide <= 1048576) {
+        var e = wide + 1e-6;
+        ox0 = Math.max(-rb, Math.floor((px - e) / LM_MB_BUCKET) - gx);
+        ox1 = Math.min(rb, Math.floor((px + e) / LM_MB_BUCKET) - gx);
+        oy0 = Math.max(-rb, Math.floor((py - e) / LM_MB_BUCKET) - gy);
+        oy1 = Math.min(rb, Math.floor((py + e) / LM_MB_BUCKET) - gy);
+    }
     var keys = idx.keys, list = idx.cells, conns = idx.conns, xs = idx.px, ys = idx.py, lo = 0, best = null, bestD = Infinity;
     /* bestU: the copy found is an unverified unit's own cell; own0 / own1: the connection of the
      * first own cell matched (verified / not), amb0 / amb1: one of another connection too */
     var bestU = 0, own0 = -1, own1 = -1, amb0 = false, amb1 = false;
     /* the start table's row of the first bucket of each column (sh 0: binary search) */
-    var st = idx.start, sh = idx.sh, sw = idx.sw, sx = idx.sx, ry = gy - rb;
+    var st = idx.start, sh = idx.sh, sw = idx.sw, sx = idx.sx, ry = gy + oy0;
     if (!(ry >= -idx.srow && ry <= idx.srow))
         sh = 0;
     ry = ry < idx.sy ? 0 : ry - idx.sy >= sh ? sh - 1 : ry - idx.sy;
-    for (var ox = -rb; ox <= rb; ox++) {
-        /* buckets (gx + ox, gy - rb .. gy + rb): consecutive keys */
-        var base = (gx + ox) * 65536 + gy, k0 = base - rb, k1 = base + rb;
+    for (var ox = ox0; ox <= ox1; ox++) {
+        /* buckets (gx + ox, gy + oy0 .. gy + oy1): consecutive keys */
+        var base = (gx + ox) * 65536 + gy, k0 = base + oy0, k1 = base + oy1;
         if (k1 < idx.minKey)
             continue;
         if (k0 > idx.maxKey)
