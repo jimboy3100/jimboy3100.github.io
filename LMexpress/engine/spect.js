@@ -217,10 +217,11 @@ class Spect {
         Q.bytes += Spect._lmTQSize(message);
         if (Q.bytes > Q.peakBytes)
             Q.peakBytes = Q.bytes;
-        /* the memory backstop: a queue this long (the page did not run its slices) renews the tile
-         * with the most queued messages (_lmTQShed), never handles the whole queue at once (that
-         * held the page for as long as the queue was) */
-        if (q.length - Q.head >= 5 * Spect.LM_TILE_Q_MAX)
+        /* the memory backstop: a queue this long or this big (the page did not run its slices;
+         * #125 NET-06: LM_TILE_Q_MAX messages or LM_TILE_Q_MAX_BYTES of payload) renews the tile
+         * with the most queued messages, or bytes when only the bytes are over (_lmTQShed), never
+         * handles the whole queue at once (that held the page for as long as the queue was) */
+        if (Spect._lmTQOver(q.length - Q.head, Q.bytes))
             Spect._lmTQShed(performance.now(), true);
         if (!Q.posted && q.length > Q.head) {
             Q.posted = true; /** @type {MessagePort} made with the first message */
@@ -324,10 +325,11 @@ class Spect {
      * (world updates are deltas: applying the ones after a gap would build a wrong world), counted
      * (Spect._lmTQ.shed, lmCounters tileQShed / tileQRenewals) and logged once; the other tiles'
      * order holds. At most one per LM_TILE_RENEW_GAP_MS, the spacing of the grid's renewals (force:
-     * the memory backstop, LM_TILE_Q_MAX queued). Deterministic: the queue alone decides. Returns
-     * whether one was renewed. */
+     * the memory backstop, LM_TILE_Q_MAX queued or LM_TILE_Q_MAX_BYTES of payload, _lmTQOver; with
+     * only the bytes over, the tile with the most queued bytes goes, #125 NET-06). Deterministic: the
+     * queue alone decides. Returns whether one was renewed. */
     static _lmTQShed(now, force) {
-        var Q = Spect._lmTQ, q = Q.q, i, sp, best = null;
+        var Q = Spect._lmTQ, q = Q.q, i, sp, best = null, byBytes = false;
         if (!force && Q.shedAt > 0 && now - Q.shedAt < Spect.LM_TILE_RENEW_GAP_MS)
             return false;
         var out = Q.head;
@@ -339,6 +341,7 @@ class Spect {
                 continue;
             }
             sp._lmTQN = 0;
+            sp._lmTQB = 0;
             if (out !== i) {
                 q[out] = q[i];
                 q[out + 1] = q[i + 1];
@@ -351,11 +354,18 @@ class Spect {
         q.length = out;
         if (q.length === Q.head)
             return false;
-        if (force ? q.length - Q.head < 5 * Spect.LM_TILE_Q_MAX : now - /** @type {number} slot 4: the time queued */ (q[Q.head + 4]) < Spect.LM_TILE_Q_SHED_MS)
+        if (force) {
+            if (!Spect._lmTQOver(q.length - Q.head, Q.bytes))
+                return false;
+            byBytes = q.length - Q.head < 5 * Spect.LM_TILE_Q_MAX;
+        }
+        else if (now - /** @type {number} slot 4: the time queued */ (q[Q.head + 4]) < Spect.LM_TILE_Q_SHED_MS)
             return false;
         for (i = Q.head; i < q.length; i += 5) {
             sp = /** @type {Spect} slot 0: the unit */ (q[i]);
-            if (++sp._lmTQN > (best ? best._lmTQN : 0))
+            sp._lmTQN++;
+            sp._lmTQB += Spect._lmTQSize(q[i + 3]);
+            if (byBytes ? sp._lmTQB > (best ? best._lmTQB : 0) : sp._lmTQN > (best ? best._lmTQN : 0))
                 best = sp;
         }
         if (!best)
@@ -393,6 +403,13 @@ class Spect {
         }
         catch (e) { }
         return true;
+    }
+    /** @param {number} count records queued @param {number} bytes their payload @returns {boolean} */
+    /* #125 NET-06: the tile queue's memory backstop (_lmTQPut, the forced _lmTQShed): over by its
+     * message count or by its queued payload bytes (Spect._lmTQ.bytes: the payload only, not the
+     * decoder's or the page's memory) */
+    static _lmTQOver(count, bytes) {
+        return count >= 5 * Spect.LM_TILE_Q_MAX || bytes >= Spect.LM_TILE_Q_MAX_BYTES;
     }
     /** @param {LmTileQSlot} m slot 3 of a record @returns {number} */
     /* the bytes of a queued message (its data.byteLength: tile sockets take arraybuffer; else 0), for
@@ -2708,7 +2725,9 @@ Spect._lmGridEpoch = 0;
  * (GQ-R01: half a 60 Hz frame, so a backlog is worked off at most 8 ms per task, the input and the
  * frame between); LM_TILE_Q_SHED_MS: a message waited this long, the queue renews a tile
  * (_lmTQShed; it is the age at which a source stops being drawn, LM_MB_STALL_MS: its view is of no
- * use by then); LM_TILE_Q_MAX: messages queued that renew a tile at once (the memory backstop).
+ * use by then); LM_TILE_Q_MAX: messages queued that renew a tile at once (the memory backstop);
+ * LM_TILE_Q_MAX_BYTES: payload bytes queued that do the same (#125 NET-06; 32 MiB, the largest of the
+ * candidates 8 / 16 / 32 MiB until measured packet sizes say otherwise).
  * _lmTQ: the queue (5 entries per message: unit, socket, generation, event, performance.now() when
  * queued), the MessageChannel and, for the debug console, n queued, slices, late (handled past the
  * slice time), dropped (their socket gone), shed (not handled: their tile renewed), renewed (tiles),
@@ -2719,6 +2738,7 @@ Spect.LM_TILE_Q_LAG_MS = 80;
 Spect.LM_TILE_Q_HARD_MS = 8;
 Spect.LM_TILE_Q_SHED_MS = 1000;
 Spect.LM_TILE_Q_MAX = 1500;
+Spect.LM_TILE_Q_MAX_BYTES = 32 * 1024 * 1024;
 /** @type {LmTileQueue} */
 Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, late: 0, dropped: 0, shed: 0, renewed: 0, shedAt: 0, lagMax: 0, bytes: 0, peakBytes: 0 };
 /* A spectator's (Full Map tile, in-game spectator) _lmTileState transitions, rows [from, why, to] as
