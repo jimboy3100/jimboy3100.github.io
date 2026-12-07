@@ -846,6 +846,38 @@ if (!ctx.document) ctx.document = { getElementById: () => null };
     for (const n of ['ownCellsCleared', 'worldFlush', 'connectionClosed', 'lifeEnded', 'replayWorldReset']) H.emit(n, { conn });
     const listened = H.has('worldCommitted') && H.has('ownCellForgotten') && H.has('splitSent');
     ctx.MergeTimerController = real;
+    /* #126 (owner decision): a confirmed own split gives its parent a very slight Liquid bulge toward
+     * the piece (LM.liquidSplit); a split request the server refused (no piece, no mass lost) none,
+     * nor a split while Liquid does not run (Classic, Jelly) */
+    {
+        const MT = real as { onWorldCommit(o: unknown, c: unknown[]): void; onSplitRequest(o: unknown): void };
+        const keepLm = ctx.legendmod, keepRules = ctx.lmPhysicsRules, keepPerf = ctx.performance, got: unknown[][] = [];
+        let tNow = 1000;
+        ctx.performance = { now: () => (tNow += 50) };
+        ctx.lmPhysicsRules = keepRules || { singleSplitReach: (r: number) => r + 760 };
+        const lmStub = { _lmLqRt: {} as object | null, liquidSplit: (...a: unknown[]) => { got.push(a); } };
+        ctx.legendmod = lmStub;
+        const run3 = (owner: object): { refused: number; split: number; a: Record<string, unknown> } => {
+            const a: Record<string, unknown> = { id: 1, targetSize: 200, targetX: 0, targetY: 0 };
+            got.length = 0;
+            MT.onWorldCommit(owner, [a]);
+            MT.onSplitRequest(owner);
+            a.targetX = 5;
+            MT.onWorldCommit(owner, [a]);
+            const refused = got.length;
+            MT.onSplitRequest(owner);
+            a.targetSize = 141.4;
+            MT.onWorldCommit(owner, [a, { id: 2, targetSize: 141.4, targetX: 405, targetY: 0 }]);
+            return { refused, split: got.length, a };
+        };
+        const on = run3({ _connectSeq: 1 });
+        const hit = got[0] || [];
+        lmStub._lmLqRt = null;
+        const off = run3({ _connectSeq: 2 });
+        ctx.legendmod = keepLm; ctx.lmPhysicsRules = keepRules; ctx.performance = keepPerf;
+        check('#126: a confirmed own split bulges the parent toward its piece (LM.liquidSplit); a refused split request none; none while Liquid does not run',
+            on.refused === 0 && on.split === 1 && hit[0] === on.a && (hit[1] as number) > 0 && hit[2] === 0 && off.split === 0, [on.refused, on.split, off.split]);
+    }
     check('EVT-LIFEHOOKS D: worldCommitted, splitSent and ownCellForgotten drive MergeTimerController, the five lifecycle hooks reset it (' + calls.join(',') + ')', listened && calls.join(',') === 'commit:pop,split,forget,reset,reset,reset,reset,reset');
 }
 events.length = 0;

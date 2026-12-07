@@ -397,6 +397,7 @@ interface LmLiquidConstants {
     maxSpin: number; spinResponse: number; spinDecay: number; pressureDecay: number; maxPressure: number;
     membraneLimit: number; membraneTau: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
     maxSlots: number; pairCap: number; minDiameter: number;
+    splitAmp: number; splitLife: number; feedAmp: number; feedLife: number; reactMinDiameter: number; feedCap: number;
 }
 /* one impulse of a slot: direction (x, y) in cell radii, strength -1..1, age and life in seconds */
 interface LmLiquidImpulse { x: number; y: number; strength: number; age: number; life: number; }
@@ -423,6 +424,8 @@ interface LmLiquidSlot {
 interface LmLiquidRuntime {
     slots: LmLiquidSlot[]; free: LmLiquidSlot[]; live: LmLiquidSlot[]; cand: LmCell[]; order: LmLiquidSlot[];
     frame: number; clock: number; acc: number; alpha: number; stamp: number;
+    /* the new ejected cells of the world update being applied (liquidFeeds) */
+    feed: LmCell[];
     /* the system's prefers-reduced-motion query (matches: round contours only) */
     calm: MediaQueryList | null;
 }
@@ -790,12 +793,16 @@ interface LmConnection {
     liquidRelease(rt: LmLiquidRuntime, s: LmLiquidSlot): void;
     liquidEvict(rt: LmLiquidRuntime): LmLiquidSlot | null;
     liquidObserve(s: LmLiquidSlot, cell: LmCell): void;
-    liquidImpulse(s: LmLiquidSlot, x: number, y: number, strength: number, life: number): void;
+    liquidImpulse(s: LmLiquidSlot, x: number, y: number, strength: number, life: number, press?: number): void;
     liquidStep(s: LmLiquidSlot, dt: number): void;
     liquidContacts(rt: LmLiquidRuntime): void;
     liquidSink(ord: LmLiquidSlot[], i: number, end: number): void;
     liquidPair(a: LmLiquidSlot, b: LmLiquidSlot): void;
     liquidEat(eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
+    liquidReact(s: LmLiquidSlot, x: number, y: number, amp: number, life: number): void;
+    liquidSplit(cell: object, dx: number, dy: number): void;
+    liquidFeedSeen(cell: LmCell): void;
+    liquidFeeds(own: LmCell[]): void;
     liquidContour(cell: LmCell, n: number, s: LmLiquidSlot | null, alpha: number, q: number): void;
     prepareLiquidCells(cells: LmCell[], out: LmCell[], now: number, pad: number): LmCell[];
     clearLiquid(cells: LmCell[]): void;

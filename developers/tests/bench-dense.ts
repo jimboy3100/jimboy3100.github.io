@@ -65,6 +65,10 @@ interface LiquidSlotView {
     awake: boolean;
     pressure: number;
     cs: number;
+    ux: number;
+    uy: number;
+    spin: number;
+    impulses: { strength: number; life: number }[];
 }
 interface QuadNode {
     children?: Array<QuadNode | null>;
@@ -97,10 +101,13 @@ interface JellyLm {
     prepareJellyCells(cells: JellyCell[], scratch: JellyCell[]): JellyCell[];
     updateQuadtree(cells: JellyCell[]): void;
     _lmLqRt?: { slots: LiquidSlotView[]; live: LiquidSlotView[] } | null;
-    _lmLqK: { membraneLimit: number };
+    _lmLqK: { membraneLimit: number; splitAmp: number; splitLife: number; feedAmp: number; feedLife: number; reactMinDiameter: number };
     prepareLiquidCells(cells: JellyCell[], out: JellyCell[], now: number, pad: number): JellyCell[];
     clearLiquid(cells: JellyCell[]): void;
     liquidEat(eater: JellyCell, victim: JellyCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
+    liquidSplit(cell: object, dx: number, dy: number): void;
+    liquidFeedSeen(cell: object): void;
+    liquidFeeds(own: object[]): void;
 }
 interface JellyDrawRender {
     scale: number;
@@ -597,6 +604,49 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
     check('liquid: an eat during a replay seek gives no impulse', !!s && s.impulseCount === 0 && !s.awake);
     if (s && s.cell && food) LM.liquidEat(s.cell, food, s.cell.x + s.cell.size, s.cell.y, 12, false);
     check('liquid: an eat gives the eater an impulse', !!s && s.impulseCount === 1 && s.awake);
+    /* an own split and an own feed (owner: "very slight"): a membrane bulge only, below a pellet
+     * eat's, gone within its life; none during a replay seek, on a cell too small on the screen,
+     * for a feed without the mass lost (a refused send), or while Liquid does not run */
+    {
+        type RCell = JellyCell & { targetX: number; targetY: number; targetSize: number; startSize: number; isEjected?: boolean; removed?: boolean };
+        for (let f = 0; f < 60; f++) frame();
+        const K = LM._lmLqK, lim = K.membraneLimit;
+        const rs = (LM._lmLqRt ? LM._lmLqRt.live : []).find((x) => !!x.cell && !x.cell.isVirus && !x.awake && 2 * x.cell.size * d.scale >= K.reactMinDiameter && x !== s);
+        const c = rs && rs.cell as RCell | null;
+        /* out of round: the widest over the narrowest radius (a round polygon of n points is a bit
+         * wider than R to keep the area pi R^2) */
+        const dev = (): number => { if (!c) return 0; let lo = Infinity, hi = 0; for (const p of c.points as Array<JellyPoint & { rl: number }>) { lo = Math.min(lo, p.rl); hi = Math.max(hi, p.rl); } return hi / lo - 1; };
+        let quiet = -1, small = -1, peak = 0, after = -1, still = false, quietFeed = -1, feed = -1, feedAmp = 0;
+        if (rs && c) {
+            win._lmReplayQuiet = 1; LM.liquidSplit(c, 1, 0); win._lmReplayQuiet = 0;
+            quiet = rs.impulseCount;
+            const sc = d.scale; d.scale = (K.reactMinDiameter - 1) / (2 * c.size); LM.liquidSplit(c, 1, 0); d.scale = sc;
+            small = rs.impulseCount;
+            LM.liquidSplit(c, 1, 0);
+            const amp = rs.impulseCount === 1 ? rs.impulses[0].strength : -1;
+            still = rs.pressure === 0 && rs.ux === 0 && rs.uy === 0 && rs.spin === 0;
+            for (let f = 0; f < 4; f++) { frame(); peak = Math.max(peak, dev()); }
+            for (let f = 0; f < 30; f++) frame();
+            after = rs.impulseCount;
+            for (let f = 0; f < 120; f++) frame();
+            check('liquid: an own split bulges very slightly (below a pellet eat), no push, spin or pressure; gone within its life, then round again (peak ' + (peak * 100).toFixed(2) + ' % of the radius)',
+                amp === K.splitAmp && amp < 0.1 && K.splitLife <= 0.25 && still && peak > 0 && peak <= K.splitAmp * lim * 1.4 * 1.05 && after === 0 && dev() < 1e-9);
+            /* the feed: a new ejected cell at the edge of an own cell that lost about its mass */
+            c.targetX = c.x; c.targetY = c.y; c.targetSize = c.size; c.startSize = c.size;
+            const ej = { isEjected: true, removed: false, targetSize: 0.25 * c.size, targetX: c.x + c.size, targetY: c.y };
+            LM.liquidFeedSeen(ej); LM.liquidFeeds([c]);
+            const refusedFeed = rs.impulseCount;
+            c.startSize = Math.sqrt(c.size * c.size + ej.targetSize * ej.targetSize);
+            win._lmReplayQuiet = 1; LM.liquidFeedSeen(ej); LM.liquidFeeds([c]); win._lmReplayQuiet = 0;
+            quietFeed = rs.impulseCount;
+            LM.liquidFeedSeen(ej); LM.liquidFeeds([c]);
+            feed = rs.impulseCount; feedAmp = feed === 1 ? rs.impulses[0].strength : -1;
+            for (let f = 0; f < 30; f++) frame();
+            check('liquid: an own feed bulges very slightly (smaller than a split), only with the mass lost (a refused send: none), gone within its life',
+                refusedFeed === 0 && feed === 1 && feedAmp === K.feedAmp && K.feedAmp < K.splitAmp && K.feedLife <= 0.25 && rs.impulseCount === 0);
+        }
+        check('liquid: no split or feed reaction during a replay seek or on a cell too small on the screen', !!rs && quiet === 0 && small === 0 && quietFeed === 0);
+    }
     /* ejected mass has no material: a body becoming ejected mass loses its slot, drawn round */
     const ej = s && s.cell;
     if (ej) { (ej as JellyCell & { isEjected?: boolean }).isEjected = true; frame(); }
@@ -605,6 +655,10 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
     LM.clearLiquid(LM.cells);
     check('liquid: clearLiquid drops the runtime and every perimeter', !LM._lmLqRt &&
         LM.cells.every((c) => !c.points.length && !c._lmLq));
+    /* Classic or Jelly (no runtime): a split or feed changes nothing and starts nothing */
+    const anyCell = LM.cells.find((c) => !c.isFood);
+    if (anyCell) { LM.liquidSplit(anyCell, 1, 0); LM.liquidFeedSeen(anyCell); LM.liquidFeeds([anyCell]); }
+    check('liquid: no split or feed reaction while Liquid does not run', !!anyCell && !LM._lmLqRt && !anyCell._lmLq);
     /* the system asks for reduced motion: round contours, no slot */
     win.matchMedia = (): { matches: boolean } => ({ matches: true });
     const calm = run(30);

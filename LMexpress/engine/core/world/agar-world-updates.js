@@ -55,6 +55,9 @@
             if (typeof lmMbWorldPacket === 'function')
                 lmMbWorldPacket();
             this._lmWuStep = 0;
+            /* Liquid physics: the new ejected cells of this update only (liquidFeeds) */
+            if (this._lmLqRt)
+                this._lmLqRt.feed.length = 0;
             try {
                 this._lmUpdateCellsRun(view, offset);
             }
@@ -197,6 +200,13 @@
             this._lmWuRemovals(view, offset, _lmIdMem);
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
+            /* Liquid physics: an own feed of this committed update (a look only, never thrown) */
+            if (this._lmLqRt && this._lmLqRt.feed.length) {
+                try {
+                    this.liquidFeeds(this.playerCells);
+                }
+                catch (eLq) { }
+            }
             if (window.clientProfiler && window.clientProfiler.netOn)
                 window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
             if (window._lmHooks && window._lmHooks.has('worldCommitted'))
@@ -697,7 +707,11 @@
                 rec.isNew = false;
                 this._lmWuRecIdentity(rec, id, _lmIdMem);
                 this._lmWuRecLook(rec, id);
-                this._lmWuRecApply(rec, id, this._lmWuRecCell(rec, id));
+                var _lmRc = this._lmWuRecCell(rec, id);
+                this._lmWuRecApply(rec, id, _lmRc);
+                /* Liquid physics: a new ejected cell, for the feed reaction at the commit (liquidFeeds) */
+                if (rec.isNew && rec.isEjected && this._lmLqRt)
+                    this.liquidFeedSeen(_lmRc);
             }
             /* (no cell kept past the packet) */
             rec.look = null;

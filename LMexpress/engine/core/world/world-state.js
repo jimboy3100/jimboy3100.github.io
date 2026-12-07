@@ -579,7 +579,20 @@
             sleepEpsilon: 0.0005,
             maxSlots: 256,
             pairCap: 4096,
-            minDiameter: 20
+            minDiameter: 20,
+            /* An own split and an own feed (owner: "very slight", a professional game): a short
+             * membrane bulge only, no interior push, spin or pressure, so the cell's place, size
+             * (the contour keeps pi R^2), mass text and skin read as before. 0.06 and 0.04 are 6 %
+             * and 4 % of a cell eat's bulge (1) and below a pellet's (0.1): at most 0.06 x 0.16 x
+             * 1.4 = 1.3 % (split) and 0.9 % (feed) of the radius, fading as (1 - age / life)^2 over
+             * 0.22 s and 0.16 s (no overshoot). Only on a cell at least 48 px across on the screen
+             * (smaller ones would show it as noise); at most 16 new ejected cells looked at per update. */
+            splitAmp: 0.06,
+            splitLife: 0.22,
+            feedAmp: 0.04,
+            feedLife: 0.16,
+            reactMinDiameter: 48,
+            feedCap: 16
         },
         _lmLqRt: null,
         /* the runtime of the Liquid frames (made on the first one, dropped by clearLiquid) */
@@ -593,7 +606,7 @@
                 mm = null;
             }
             var rt = {
-                slots: [], free: [], live: [], cand: [], order: [],
+                slots: [], free: [], live: [], cand: [], order: [], feed: [],
                 frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm
             };
             this._lmLqRt = rt;
@@ -763,8 +776,10 @@
         /* An impulse at the direction (x, y) (cell radii, at most 1 long) of strength -1..1
          * (positive: the membrane bulges there) living life seconds. Nearby recent impulses of
          * one sign merge; with four alive the weakest gives way to a stronger one. */
-        /** @param {LmLiquidSlot} s @param {number} x @param {number} y @param {number} strength @param {number} life */
-        liquidImpulse: function (s, x, y, strength, life) {
+        /* press: the share of the interior pressure it adds (1; 0 for a membrane bulge only) */
+        /** @param {LmLiquidSlot} s @param {number} x @param {number} y @param {number} strength @param {number} life @param {number} [press] */
+        liquidImpulse: function (s, x, y, strength, life, press) {
+            var pk = press === undefined ? 1 : press;
             var K = this._lmLqK;
             if (!isFinite(x) || !isFinite(y) || !isFinite(strength) || !(life > 0))
                 return;
@@ -789,7 +804,7 @@
                     /* the merged bulge lives on for the newer impulse's life, at most 0.7 s */
                     var left = p.age + life;
                     p.life = left > p.life ? (left < 0.7 ? left : 0.7) : p.life;
-                    s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.25);
+                    s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.25 * pk);
                     s.awake = true;
                     return;
                 }
@@ -809,7 +824,7 @@
             p.strength = amp;
             p.age = 0;
             p.life = life;
-            s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.45);
+            s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.45 * pk);
             s.awake = true;
         },
         /* One fixed step (dt at most 1/60 s) of a slot: the frame's contact, the semi-implicit
@@ -1070,6 +1085,78 @@
             cross = cross > 1 ? 1 : cross < -1 ? -1 : cross;
             var max = this._lmLqK.maxSpin, spin = s.spin + cross * amp * 0.55;
             s.spin = spin > max ? max : spin < -max ? -max : spin;
+        },
+        /* The very slight reaction of an own split or feed (_lmLqK splitAmp / feedAmp): a membrane
+         * bulge toward (x, y) (a direction), nothing else; only a slot of a cell big enough on the
+         * screen, none while a replay is paused or re-handles its packets for a seek. */
+        /** @param {LmLiquidSlot} s @param {number} x @param {number} y @param {number} amp @param {number} life */
+        liquidReact: function (s, x, y, amp, life) {
+            var c = s.cell;
+            if (!c || c._lmLq !== s || c.removed || window._lmReplayPaused || window._lmReplayQuiet)
+                return;
+            var scale = Number(drawRender.scale);
+            if (!(2 * c.size * (scale > 0 ? scale : 1) >= this._lmLqK.reactMinDiameter))
+                return;
+            var len = Math.sqrt(x * x + y * y);
+            if (!(len > 0) || !isFinite(len))
+                return;
+            this.liquidImpulse(s, x / len, y / len, amp, life, 0);
+        },
+        /* A confirmed split (mergetimer.js match: a set whose masses add up, after a split request
+         * that went out; a refused request splits nothing and arms nothing): the parent cell's
+         * membrane bulges very slightly toward its pieces (dx, dy). cell: an own cell of any player
+         * (main or multibox unit); only the drawn one holding a slot reacts. */
+        /** @param {object} cell @param {number} dx @param {number} dy */
+        liquidSplit: function (cell, dx, dy) {
+            var rt = this._lmLqRt;
+            if (!rt || !cell)
+                return;
+            for (var i = 0; i < rt.live.length; i++) {
+                var s = rt.live[i];
+                if (s.cell === cell) {
+                    this.liquidReact(s, dx, dy, this._lmLqK.splitAmp, this._lmLqK.splitLife);
+                    return;
+                }
+            }
+        },
+        /* A new ejected cell of a main world update (agar-world-updates.js _lmWuRecords, only while
+         * Liquid runs): kept for liquidFeeds at the update's commit (at most feedCap) */
+        /** @param {LmCell} cell */
+        liquidFeedSeen: function (cell) {
+            var rt = this._lmLqRt;
+            if (rt && rt.feed.length < this._lmLqK.feedCap)
+                rt.feed.push(cell);
+        },
+        /* A committed main world update (after its records and removals): an own cell that lost at
+         * least about the mass of a new ejected cell at its edge in this update fed it (an eject
+         * request alone is nothing: a refused one shows no new mass). Its membrane bulges very
+         * slightly toward it, once per update. The new ejected cells are then forgotten. */
+        /** @param {LmCell[]} own */
+        liquidFeeds: function (own) {
+            var rt = this._lmLqRt;
+            if (!rt)
+                return;
+            var f = rt.feed, K = this._lmLqK;
+            for (var i = 0; f.length && own && i < own.length; i++) {
+                var c = own[i], s = c ? c._lmLq : null;
+                if (!c || !s || s.cell !== c || c.removed)
+                    continue;
+                var R = c.targetSize, R0 = typeof c.startSize === 'number' ? c.startSize : 0;
+                if (!(R > 0) || !(R0 > R))
+                    continue;
+                for (var j = 0; j < f.length; j++) {
+                    var e = f[j];
+                    if (!e || e.removed || !e.isEjected)
+                        continue;
+                    var er = e.targetSize, dx = e.targetX - c.targetX, dy = e.targetY - c.targetY;
+                    var d = Math.sqrt(dx * dx + dy * dy);
+                    if (!(er > 0) || !(d >= 0.7 * R) || d > R + 1.5 * er || R0 * R0 - R * R < 0.8 * er * er)
+                        continue;
+                    this.liquidReact(s, dx, dy, K.feedAmp, K.feedLife);
+                    break;
+                }
+            }
+            f.length = 0;
         },
         /* The perimeter of one Liquid cell: n points (jellyFit) around its centre at radius
          * R * (1 + d), d the interpolated (alpha) second harmonic, contact flattening, a third

@@ -252,6 +252,42 @@ window.ExternalScripts = true;
         if (st.armed.indexOf(cell) === -1)
             st.armed.push(cell);
     }
+    /* Liquid physics (#126, owner decision): a confirmed split ('split': its masses add up after a
+     * request that went out) gives each parent of the set a very slight bulge toward its pieces'
+     * centre (world-state.js liquidSplit; nothing while Liquid does not run: Classic, Jelly) */
+    /** @param {LmMergeOwnerState} st @param {number[]} uf @param {number} g @param {number} P @param {number} F */
+    function liquidSplit(st, uf, g, P, F) {
+        var LM = window.legendmod;
+        if (!LM || !LM._lmLqRt || typeof LM.liquidSplit !== 'function')
+            return;
+        var sx = 0, sy = 0, sm = 0, j, a, k;
+        for (j = 0; j < F; j++) {
+            if (root(uf, P + j) !== g)
+                continue;
+            k = st.fresh[j];
+            var m = st.cMass[k];
+            if (!(m > 0) || !Number.isFinite(st.cX[k]) || !Number.isFinite(st.cY[k]))
+                continue;
+            sx += st.cX[k] * m;
+            sy += st.cY[k] * m;
+            sm += m;
+        }
+        if (!(sm > 0))
+            return;
+        sx /= sm;
+        sy /= sm;
+        for (a = 0; a < P; a++) {
+            if (root(uf, a) !== g)
+                continue;
+            k = st.pend[a].j;
+            if (!Number.isFinite(st.cX[k]) || !Number.isFinite(st.cY[k]))
+                continue;
+            try {
+                LM.liquidSplit(st.cCell[k], sx - st.cX[k], sy - st.cY[k]);
+            }
+            catch (e) { }
+        }
+    }
     /** @param {number[]} uf @param {number} a @returns {number} */
     function root(uf, a) {
         while (uf[a] !== a) {
@@ -351,6 +387,8 @@ window.ExternalScripts = true;
                 armCell(st, cCell[pend[a].j], cMass[pend[a].j], at, seq, kind);
                 pend[a].until = -1;
             }
+            if (kind === 'split')
+                liquidSplit(st, uf, i, P, F);
         }
         /* the parents of an armed group are no longer pending */
         for (i = 0; i < P; i++)
