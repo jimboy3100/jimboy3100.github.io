@@ -189,12 +189,15 @@ jobs:
             const shared=await ev("window.__link");
             const payload=JSON.parse(decodeURIComponent(new URL(shared).hash.slice(8)));
             assert(payload.url===publicUrl && payload.nick==='Shared test' && payload.v===1,'share link contains bounded versioned edit settings');
+            await send('Page.navigate',{url:'about:blank'});
+            await until(()=>ev("location.href==='about:blank'"));
             await send('Page.navigate',{url:shared});
-            await send('Page.reload');
-            await until(()=>ev("document.readyState==='complete' && !document.getElementById('download-btn').disabled && document.getElementById('name-input').value==='Shared test'"));
+            try { await until(()=>ev("document.readyState==='complete' && !document.getElementById('download-btn').disabled && document.getElementById('name-input').value==='Shared test'")); }
+            catch(err) { console.log('SHARE DIAGNOSTIC '+JSON.stringify(await ev("({url:location.href.slice(0,160),ready:document.readyState,status:document.getElementById('status')?.textContent,nick:document.getElementById('name-input')?.value,diag:document.getElementById('skin-diagnostics')?.textContent,disabled:document.getElementById('download-btn')?.disabled,hash:location.hash.length})"))); throw err; }
             assert(await ev("document.getElementById('zoom-range').value==='71'"),'shared link reload restores crop');
+            await send('Page.navigate',{url:'about:blank'});
+            await until(()=>ev("location.href==='about:blank'"));
             await send('Page.navigate',{url:origin+'/skins/skinchecker.html#design='+encodeURIComponent(JSON.stringify({v:1,url:'javascript:alert(1)',mode:'image'}))});
-            await send('Page.reload');
             await until(()=>ev("document.readyState==='complete' && document.getElementById('status').textContent.includes('invalid')"));
             assert(await ev("document.getElementById('download-btn').disabled"),'invalid shared URL rejected');
             assert(errors.length===0,'no uncaught runtime exceptions: '+errors.join('; '));
