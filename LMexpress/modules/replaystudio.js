@@ -947,7 +947,8 @@
         var k = window.temporaryRecordedProtocol, a = recArr(k);
         return window._lmRecLive && a && k != null ? k : null; /* a: k is a key */
     }
-    function inReplay() { var l = LM(); return !!(l && String(l.ws || '').indexOf('replay') !== -1); }
+    /* RP-HOST: the replay connection (its state, or the exact host imsolo.pro.replay), never "replay" anywhere in a live address */
+    function inReplay() { var l = LM(); return typeof lmIsReplayConn === 'function' ? lmIsReplayConn(l) : !!(l && typeof _lmAddrParts === 'function' && _lmAddrParts(l.ws || '').host === 'imsolo.pro.replay'); }
     /* the replay connection plays this recording: playReplayLM set playingReplayServer from the joined
      * token (a live server joined clears it, replayfunctions); the Join box is not read, typing in it
      * during a replay changes nothing until Join */
@@ -1067,7 +1068,7 @@
     /* dir: 1 forwards, -1 backwards; stopAt: pause there (the End packet of a ?replay= link) */
     /* driving: the playback session (the Studio plays the replay connection shown); playing / paused /
      * at the end is only the transport inside it. base, cpRec: the starting states (see CARRY) */
-    var P = { driving: false, playing: false, pos: 0, speed: 1, dir: 1, stopAt: 0, baseWall: 0, baseT: 0, timer: 0, ff: null, pending: null, warnCount: 0, inMs: null, outMs: null, base: null, cpRec: null, cpN: 0, chatTo: 0 };
+    var P = { driving: false, playing: false, pos: 0, speed: 1, dir: 1, stopAt: 0, baseWall: 0, baseT: 0, timer: 0, ff: null, pending: null, warnCount: 0, inMs: null, outMs: null, base: null, cpRec: null, cpN: 0, chatTo: 0, resumeT: null, origin: null };
     var SPEEDS = [0.25, 0.5, 1, 2, 4];
     /* fx: colour filter of the replay's cells ('' none, grey, sepia, hue) */
     var FX = ['', 'grey', 'sepia', 'hue'];
@@ -1106,6 +1107,9 @@
     applyFx();
     /* where the playback is (ms of the recording) at the time now */
     function vNow(now) { return P.baseT + (now - P.baseWall) * P.speed * P.dir; }
+    /* RP-TRANSPORT: the time the playback goes on from (read here only, never LM.time): the clock while
+     * playing, where a pause stopped it (P.resumeT, between two packets), else the position's packet */
+    function committedTime() { return P.playing ? vNow(performance.now()) : P.resumeT != null ? P.resumeT : tAt(P.pos); }
     /* the replay bar and the phone pause button show the paused state */
     function setPaused(on) { lmSetReplayPaused(!!on); }
     /* Dying Light in a replay: a recording made with the theme on (REC.side.dl, see cleanDl) is
@@ -1201,8 +1205,11 @@
         if (typeof window._lmEvReplay === 'function')
             window._lmEvReplay(on, reason, start == null ? P.pos : start);
     }
+    /* RP-ORIGIN: the session's replay connection is still the one its packet-zero state was taken on
+     * (the same client, socket and connection generation; never readyState: that socket never opens) */
+    function originMatches(l) { var o = P.origin; return !!(o && l && o.lm === l && l.socket === o.socket && (l._connectSeq || 0) === o.seq); }
     function active() {
-        return !!(P.driving && REC && inReplayOf(REC.key) && recArr(REC.key) === REC.arr);
+        return !!(P.driving && originMatches(LM()) && REC && inReplayOf(REC.key) && recArr(REC.key) === REC.arr);
     }
     function stopTimers() {
         if (P.timer) {
@@ -1223,10 +1230,14 @@
         P.driving = false;
         P.playing = false;
         P.stopAt = 0;
-        P.base = P.cpRec = null;
+        P.resumeT = P.cpRec = null;
         P.cpN = 0;
-        if (reason === 'left')
-            P.pending = null;
+        /* RP-ORIGIN: a stop on the same replay socket keeps its packet-zero state for a restart there; a
+         * live server joined or another connection: gone. A pending join (P.pending) stays: the live join
+         * already dropped the app's request, its only holder, and a replay join's own Private switch
+         * (#74 gate 7) also comes here as 'left' */
+        if (reason === 'left' || !originMatches(LM()))
+            P.base = P.origin = null;
         setPaused(false);
         restoreSkins();
         dlEnd();
@@ -1248,7 +1259,7 @@
     /** @type {(keyof LmConnection)[]} */ var CARRY = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
         'mapSize', 'mapTier', 'viewMinX', 'viewMinY', 'viewMaxX', 'viewMaxY', '_lmServerBorder', 'isLegendWorld', 'gameMode',
         'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors', 'mapEvent',
-        'playerCellIDs'];
+        'playerCellIDs', '_lmServerClock', 'serverTime', '_lmFullBorder', '_lmBorderCX', '_lmBorderCY', '_lmBorderKX', '_lmBorderKY'];
     var CP_MAX = 64;
     /* a copy one level deep (leaderboard rows, colours by name); frozen values are shared */
     function copy1(v) {
@@ -1269,20 +1280,27 @@
             return null;
         for (var i = 0; i < CARRY.length; i++)
             o[CARRY[i]] = copy1(l[CARRY[i]]);
+        if (typeof lmReplayCarryStamp === 'function')
+            lmReplayCarryStamp(l, o);
         return o;
     }
     /** @param {RsCarry | null | undefined} o (the game mode goes back through its writer world-state.js lmSetGameMode: a change sends gameModeChange, EV-10a) */
+    /* RP-CARRY: false (nothing changed) for a checkpoint that cannot be put back (lmReplayCarryRestore: its orientation, bounds) */
     function putBack(o) {
         var l = LM();
         if (!l || !o)
-            return;
+            return false;
         /** @type {RsCarry} */ var u = {};
-        for (var i = 0, v; i < CARRY.length; i++)
-            if (CARRY[i] === 'gameMode' && typeof (v = copy1(o.gameMode)) === 'string' && typeof window.lmSetGameMode === 'function')
-                window.lmSetGameMode(v, 'replay seek');
-            else
-                u[CARRY[i]] = copy1(o[CARRY[i]]);
+        for (var i = 0; i < CARRY.length; i++)
+            u[CARRY[i]] = copy1(o[CARRY[i]]);
+        if (typeof lmReplayCarryRestore === 'function' && !lmReplayCarryRestore(l, o, u, originMatches(l)))
+            return false;
+        if (typeof u.gameMode === 'string' && typeof window.lmSetGameMode === 'function') {
+            window.lmSetGameMode(u.gameMode, 'replay seek');
+            delete u.gameMode;
+        }
         Object.assign(l, u);
+        return true;
     }
     /* the newest checkpoint at or before packet i whose starting state is known (else 0) */
     function startFor(i) {
@@ -1294,12 +1312,17 @@
         return 0;
     }
     /* an empty world as it was before the newest complete starting point for target; returns it */
+    /* RP-CARRY: a checkpoint that cannot be put back is dropped and an older one tried; without P.base
+     * (or one that cannot be put back) the reset world itself is the start (the neutral origin, packet 0) */
     function rebuildAt(target) {
-        var c = target > 0 ? startFor(target - 1) : 0;
         if (window.lmReplayResetWorld)
             window.lmReplayResetWorld();
-        /* c > 0 only for a checkpoint whose state P.cpRec has (startFor) */
-        putBack(c ? rsNeed(P.cpRec)[c] : P.base);
+        for (var c = target > 0 ? startFor(target - 1) : 0; c > 0 && !putBack(rsNeed(P.cpRec)[c]); c = startFor(target - 1)) {
+            delete rsNeed(P.cpRec)[c];
+            P.cpN--;
+        }
+        if (!c)
+            putBack(P.base);
         P.pos = c; /* the replay bar follows the rebuild (setPos) */
         return c;
     }
@@ -1454,6 +1477,7 @@
         }
         if (P.ff) {
             P.ff.resume = true;
+            P.ff.held = false;
             return;
         }
         if (P.dir > 0 && P.pos >= REC.n) {
@@ -1467,7 +1491,9 @@
         }
         setPaused(false);
         P.playing = true;
-        P.baseT = tAt(P.pos);
+        /* resumed where the pause stopped the clock, not at the last packet's time */
+        P.baseT = P.resumeT != null ? P.resumeT : tAt(P.pos);
+        P.resumeT = null;
         P.baseWall = performance.now();
         if (P.timer)
             clearTimeout(P.timer);
@@ -1494,6 +1520,9 @@
         ui();
     }
     function pause() {
+        /* the clock stops between the packet handled and the next one (backwards: the one before) */
+        if (P.playing)
+            P.resumeT = Math.max(tAt(P.dir < 0 ? P.pos - 1 : P.pos), Math.min(tAt(P.dir < 0 ? P.pos : P.pos + 1), committedTime()));
         P.playing = false;
         if (P.driving)
             setPaused(true);
@@ -1501,8 +1530,15 @@
             clearTimeout(P.timer);
             P.timer = 0;
         }
-        if (P.ff)
-            P.ff.resume = false;
+        if (P.ff) {
+            /* a seek or step backwards still rebuilt goes on to its target, paused there (held: asked to) */
+            var l = LM(), rev = P.ff.rev;
+            P.ff.resume = P.ff.rev = false;
+            P.ff.held = true;
+            /* the replay bar shows the packets handled again, not the step's target */
+            if (rev && l && active())
+                l.playingReplayRecord = P.pos;
+        }
         ui();
     }
     /* run packets until target (packets handled), in slices of ~25 ms; rev: a step of playing backwards */
@@ -1520,6 +1556,9 @@
             P.stopAt = 0;
         stopTimers();
         P.playing = false;
+        /* a seek asked for starts at its packet's time (a step of playing backwards keeps the clock) */
+        if (!rev)
+            P.resumeT = null;
         /* back: the packets only add, change and remove, so the world is emptied and rebuilt from a
          * complete starting point (cells of the later position would stay as ghosts) */
         /* the chat lines of the packets from target on go too (they come again when played) */
@@ -1545,18 +1584,29 @@
             var t0 = performance.now(), toasts = hushToasts();
             try {
                 while (P.pos < job.target) {
-                    handle(P.pos, true);
-                    setPos(P.pos + 1);
-                    /* P1 fix #41: check the 25ms budget every 4 packets instead of every 16.
-                     * Heavy world-update packets can take 15-20ms each, so 16 of them
-                     * could lock the UI for 240-320ms before yielding. */
-                    if ((P.pos & 3) === 0 && performance.now() - t0 > 25)
+                    if (P.ff !== job || !active())
+                        break;
+                    var at = P.pos;
+                    handle(at, true);
+                    /* a callback of the packet sought or ended the session: this job handles nothing more */
+                    if (P.ff !== job)
+                        return;
+                    setPos(at + 1);
+                    /* D-17: the 25 ms budget after every packet (one packet cannot be split; a heavy
+                     * world update takes 15-20 ms, four of them ran past 60 ms) */
+                    if (performance.now() - t0 > 25)
                         break;
                 }
             }
             finally {
                 if (toasts)
                     window.toastr = toasts;
+            }
+            if (P.ff !== job)
+                return;
+            if (!active()) {
+                dispose('stopped');
+                return;
             }
             if (P.pos < job.target) {
                 window._lmReplayHoldUntil = performance.now() + HOLD_MS;
@@ -1576,6 +1626,8 @@
                 ui();
             overlayOn();
         };
+        /* the frame is held from the first slice on (a slice that ends the job lets go again) */
+        window._lmReplayHoldUntil = performance.now() + HOLD_MS;
         step();
     }
     function seekTime(ms, resume) { if (REC)
@@ -1591,6 +1643,7 @@
         }
         var at = shownPos();
         pause();
+        P.resumeT = null;
         if (dir > 0 && !P.ff) {
             if (P.pos < REC.n) {
                 handle(P.pos);
@@ -1606,13 +1659,14 @@
     /* opens the replay connection (the live server is left) and takes over in takeOver() */
     /* quiet: joined for the player (a link, Death recap), not added to the recent servers */
     function startReplay(key, pos, autoplay, quiet) {
-        var l = LM();
-        if (!l || !recArr(key))
+        var l = LM(), arr = recArr(key);
+        if (!l || !arr)
             return;
         if (inReplayOf(key)) {
-            P.pending = { key: key, pos: pos, autoplay: autoplay, at: Date.now() };
+            /* RP-PENDING: the ticket (compared by identity) the take-over must show; the same socket: at once */
+            var t = P.pending = { key: key, arr: arr, pos: pos, autoplay: autoplay, at: Date.now() };
             if (typeof window.playReplayLM === 'function')
-                window.playReplayLM(key, 0);
+                window.playReplayLM(key, 0, t);
             return;
         }
         /* a live game played (also by a multibox unit only): the first Play asks before leaving it */
@@ -1622,7 +1676,10 @@
             return;
         }
         leaveAt = 0;
-        P.pending = { key: key, pos: pos, autoplay: autoplay, at: Date.now() };
+        var tj = P.pending = { key: key, arr: arr, pos: pos, autoplay: autoplay, at: Date.now() };
+        /* the app's join request carries it to playReplayLM (its 500 ms timer) */
+        if (window.application && typeof application.offerReplayTicket === 'function')
+            application.offerReplayTicket('replay^' + key, tj);
         $('#server-token').val('replay^' + key);
         if (quiet && window.application && typeof application.gameServerJoin === 'function')
             application.gameServerJoin('replay^' + key);
@@ -1645,30 +1702,64 @@
         startReplay(key, pos, true, true);
         return true;
     }
-    /* called by playReplayLM after it emptied the world: true = the Studio plays this replay */
-    RS.takeOver = function (key, _startAt) {
-        var p = P.pending;
-        P.pending = null;
-        if (!p || p.key !== key || Date.now() - p.at > 30000 || !recArr(key)) {
+    /* RP-PENDING: the join asked for last (P.pending, by identity), for this recording as it is now, at most 30 s old */
+    function ticketOk(t, key) { var p = P.pending; return !!p && t === p && p.key === key && p.arr === recArr(key) && Date.now() - p.at <= 30000; }
+    /* RP-PENDING: a join asked for is not wanted any more (the Studio closed, another recording, an import,
+     * a link, the library, the recording evicted): the app drops its request, a later playReplayLM with it changes nothing */
+    function rejectPendingJoin(t) {
+        if (!t)
+            return;
+        if (P.pending === t)
+            P.pending = null;
+        if (window.application && typeof application.cancelReplayJoin === 'function')
+            application.cancelReplayJoin(t);
+    }
+    /* RP-ORIGIN: the world playReplayLM has just emptied: on the session's replay socket its packet-zero state
+     * comes back (not the leftovers of the world before, which a grab would take); the first take-over on a
+     * new replay connection takes it; a replay world nobody joined (a hot reload) is refused */
+    function prepareWorld(l) {
+        P.cpRec = {};
+        P.cpN = 0;
+        if (P.origin && P.base && originMatches(l)) {
+            putBack(P.base);
+            return 'restored';
+        }
+        if (!l || l._lmConnState !== 'replay')
+            return 'rejected';
+        P.origin = { lm: l, socket: l.socket, seq: l._connectSeq || 0 };
+        P.base = grab();
+        return 'fresh';
+    }
+    /* called by playReplayLM before it empties the world: the ticket is the join asked for last (the transport stops) */
+    RS.acceptJoin = function (key, t) { if (!ticketOk(t, key))
+        return false; stopTimers(); return true; };
+    /* called by playReplayLM after it emptied the world: true = the Studio plays this replay. Untagged
+     * (a replay^ token joined some other way): false, a pending ticket stays; playReplayLM opens watch */
+    RS.takeOver = function (key, _startAt, t) {
+        if (t === undefined || !ticketOk(t, key)) {
             if (P.driving)
                 dispose('stopped');
             return false;
         }
+        var p = rsNeed(P.pending);
+        P.pending = null;
         if (P.driving && REC && REC.key !== key)
             dispose('stopped');
         stopTimers();
         openRec(key);
         P.driving = true;
         P.playing = false;
+        P.resumeT = null;
         P.warnCount = 0;
+        /* the state before packet 0, no checkpoints yet */
+        if (prepareWorld(LM()) === 'rejected') {
+            dispose('stopped');
+            return false;
+        }
         setPos(0);
         /* a new session: its chat lines are told apart from earlier ones (lmReplayChatCut) */
         window._lmRpSess = (+window._lmRpSess || 0) + 1;
         P.chatTo = 0;
-        /* playReplayLM has just emptied the world: the state before packet 0, no checkpoints yet */
-        P.base = grab();
-        P.cpRec = {};
-        P.cpN = 0;
         DLS.noLoad = false;
         applySkins(rsNeed(REC).spec);
         /* one replayStart per recording shown (switching recordings: the old one stops first) */
@@ -1681,6 +1772,8 @@
         ui();
         return true;
     };
+    /* RP-PENDING: drop the Studio's pending join and the app's request of it (Practice start, scripts) */
+    RS.rejectPendingJoin = function () { rejectPendingJoin(P.pending); };
     RS.isDriving = function () { return active(); };
     /* ogario.v4.js (replayfunctions): a live server was joined, the replay is left */
     RS.dispose = function (reason) { dispose(reason === 'left' ? 'left' : 'stopped'); };
@@ -1705,6 +1798,10 @@
         return false;
     };
     function setSpeed(v) {
+        /* NaN or Infinity (a script, a stored value): nothing changes, nothing is saved */
+        v = +v;
+        if (!Number.isFinite(v))
+            return;
         v = Math.max(0.25, Math.min(4, v));
         /* playing backwards, the clock also runs while a step is rebuilt */
         if (P.playing || (P.ff && P.ff.rev && P.ff.resume)) {
@@ -2250,6 +2347,7 @@
     var activeImportReader = null;
     function cancelPendingSelection() {
         selectionGeneration++;
+        rejectPendingJoin(P.pending);
         if (activeImportReader) {
             var reader = activeImportReader;
             activeImportReader = null;
@@ -2397,15 +2495,26 @@
                 delete REC.side.live.p;
         }
         if (active() && typeof window.lmReplayApplyType === 'function') {
-            window.lmReplayApplyType(REC.key);
-            /* the packets so far were read the other way: read them again up to here */
-            var at = P.pos, go = P.playing || !!(P.ff && P.ff.resume);
-            /* starting states kept at "clear all" packets were read the other way too */
-            if (P.cpRec) {
-                P.cpRec = {};
-                P.cpN = 0;
+            /* RP-PROTO: the packets so far were read the other way: from packet zero (the target asked for, read
+             * before the job stops; never a partial index), the type set on that world, then read again up to there.
+             * Starting states kept at "clear all" packets were read the other way too. No new session or replayStart */
+            var rec = REC, at = shownPos(), go = P.playing || !!(P.ff && P.ff.resume);
+            stopTimers();
+            P.playing = false;
+            P.resumeT = null;
+            P.cpRec = {};
+            P.cpN = 0;
+            rebuildAt(0);
+            window.lmReplayApplyType(rec.key);
+            if (REC !== rec || !active()) {
+                ui();
+                return;
             }
-            seekTo(0, false);
+            setPos(0);
+            if (P.chatTo > 0 && window.lmReplayChatCut) {
+                window.lmReplayChatCut(+window._lmRpSess || 0, 0);
+                P.chatTo = 0;
+            }
             seekTo(at, go);
         }
         ui();
@@ -2496,14 +2605,17 @@
             return;
         cancelPendingSelection();
         urlJob.cancel();
-        /* another recording (chosen, imported, from the library): the playing one's session ends */
-        if (P.driving && REC && REC.key !== key)
+        /* another recording (chosen, imported, from the library; RP-ORIGIN: also a new array under the same key):
+         * the playing one's session ends, the new one opens at its start */
+        var arr = recArr(key);
+        if (P.driving && REC && (REC.key !== key || REC.arr !== arr))
             dispose('stopped');
-        if (!REC || REC.key !== key || REC.arr !== recArr(key)) {
+        if (!REC || REC.key !== key || REC.arr !== arr) {
             openRec(key);
             P.pos = P.driving ? P.pos : 0;
             P.inMs = P.outMs = null;
             P.stopAt = 0;
+            P.resumeT = null;
             if (RS.ui)
                 RS.ui.marksReset();
         }
@@ -2606,6 +2718,8 @@
     RS.open = open;
     RS.close = close;
     RS.recordingEvicted = function (key) {
+        if (P.pending && P.pending.key === key)
+            rejectPendingJoin(P.pending);
         if (REC && REC.key === key && recArr(key) !== REC.arr) {
             REC = null;
             if (P.driving)
@@ -2616,8 +2730,11 @@
     };
     /* the library for scripts and the smoke test */
     RS.store = { list: libList, get: libGet, put: libPut, update: libUpdateMeta, remove: libDelete };
+    /* RP-CLOCK (replay-runtime.js lmReplayClockMs): the packets handled of the session the main client plays,
+     * also between the slices of a rebuild (the replay bar holds a step's target meanwhile); else null */
+    RS.committedPosition = function (lm) { return lm && lm === LM() && active() && REC && lm.playingReplayServer === REC.key ? P.pos : null; };
     RS.state = function () {
-        return { open: isOpen(), key: REC && REC.key, pos: P.pos, n: REC ? REC.n : 0, playing: P.playing, driving: P.driving, speed: P.speed, dir: P.dir, fx: OPT.fx, stopAt: P.stopAt, marks: REC ? REC.marks.length : 0, seeking: !!P.ff };
+        return { open: isOpen(), key: REC && REC.key, pos: P.pos, n: REC ? REC.n : 0, playing: P.playing, driving: P.driving, speed: P.speed, dir: P.dir, fx: OPT.fx, stopAt: P.stopAt, marks: REC ? REC.marks.length : 0, seeking: !!P.ff, held: !!(P.ff && P.ff.held) };
     };
     /* the transport without the window, for scripts and developers/tests/replaystudio.js */
     RS.drive = { play: play, pause: pause, seek: seekTo, step: stepPacket, speed: setSpeed, select: select, clip: /** @param {number | null} inMs @param {number | null} outMs */ function (inMs, outMs) { P.inMs = inMs; P.outMs = outMs; return makeClip(); } };

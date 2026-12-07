@@ -107,7 +107,22 @@ Every input binding lives in the Hotkeys window only; the commands themselves ar
   (`playReplayLM`, `lmReplayTogglePause`, `lmReplaySeek`, `lmReplayWatchAt`, the bar `lmReplayBarTick`),
   the empty world before a replay (`lmReplayResetWorld`: the `'replay'` scope of
   `world/world-session.js` `_lmWorldReset`) and the protocol of a recording (`LM_REPLAY_PROTOCOLS`,
-  `lmReplayGuessType`, `lmReplaySourceType`).
+  `lmReplayGuessType`, `lmReplaySourceType`), the replay connection test `lmIsReplayConn` (the connection
+  state `'replay'` or the exact host `imsolo.pro.replay`, never "replay" in a live address) and the
+  checkpoint helpers of Replay Studio (`lmReplayCarryStamp`, `lmReplayCarryRestore`: orientation, full
+  border epoch, Teams socket).
+
+Replay joins (issue 115 P14): Replay Studio's pending request is a ticket (`RsPending`, compared by
+identity). The Studio hands it to the app with `application.offerReplayTicket(token, ticket)` before it
+joins (`app/app-server-session.js`; the next `recreateWS` of that token attaches it to the 500 ms
+request) or passes it directly on the same socket; `playReplayLM(key, startAt, ticket)` asks
+`LMReplayStudio.acceptJoin(key, ticket)` before it resets the world and never falls back to `watch`
+for a tagged call. To drop a pending join: `application.cancelReplayJoin(ticket)` (no ticket: any;
+`core.disconnect` calls it before closing the socket), and inside the Studio `rejectPendingJoin`
+(through `cancelPendingSelection`: close, another recording, import, link, library, eviction; from
+outside, e.g. a Practice start: `LMReplayStudio.rejectPendingJoin()`).
+`LMReplayStudio.committedPosition(lm)` gives the packets handled between the slices of a rebuild
+(`lmReplayClockMs` reads it).
 
 Recording budgets are in `boot/runtime-globals.js`; Replay Studio is the lazy feature
 `LMexpress/modules/replaystudio.js` ([loader README](loader/README.md)). Tests:

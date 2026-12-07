@@ -9,8 +9,9 @@
 (function () {
     var application = /** @type {LmApplication} */ (window.application);
     var replayJoinSeq = 0;
-    /** @type {{ seq: number, token: string, acceptedGen: number | null } | null} */
+    /* ticket: Replay Studio's join ticket (RP-PENDING; undefined: untagged); _lmReplayOffer: see offerReplayTicket */
     var _lmPendingReplay = null;
+    var _lmReplayOffer = null;
     window._lmMergeDescriptors(application, {
         /* ─── §4.12 WebSocket Management ─── */
         getWS(ws) {
@@ -47,6 +48,8 @@
             var joinSeq = ++replayJoinSeq;
             _lmPendingReplay = null;
             window.replayToken = null;
+            var offer = _lmReplayOffer;
+            _lmReplayOffer = null;
             if (!token)
                 return null;
             //const serverFormat30072024 = /web-arenas-live-v25-0-(.+)\.agario\.miniclippt\.com\/(\d+-\d+-\d+-\d+)/            // 30/8/2024 
@@ -72,7 +75,7 @@
                 if (/^replay\^/i.test(token)) {
                     specialReplay = token.slice(token.indexOf('^') + 1);
                 }
-                var replayReq = { seq: joinSeq, token: token, acceptedGen: /** @type {number | null} */ (null) };
+                var replayReq = { seq: joinSeq, token: token, acceptedGen: /** @type {number | null} */ (null), ticket: offer && offer.token === token ? offer.ticket : undefined };
                 _lmPendingReplay = replayReq;
                 setTimeout(function () {
                     if (joinSeq !== replayJoinSeq)
@@ -98,7 +101,7 @@
                         window.replayToken = null;
                     //console.log("replay")
                     /* undefined (a plain replay token) is handled by playReplayLM's own check (temp && ...) */
-                    playReplayLM(/** @type {string} */ (specialReplay));
+                    playReplayLM(/** @type {string} */ (specialReplay), undefined, replayReq.ticket);
                 }, 500);
                 //return null
             }
@@ -108,6 +111,25 @@
                 return decoded.ws;
             }
             return text;
+        },
+        /* RP-PENDING: the one preparing ticket (_lmReplayOffer), offered by Replay Studio just before it joins
+         * token, taken by the next recreateWS before its synchronous Private switch (#74 gate 7: its getWS
+         * drops the pending request, never the offer) */
+        offerReplayTicket(token, ticket) {
+            _lmReplayOffer = { token: String(token), ticket: ticket };
+        },
+        /* RP-PENDING: the replay join of this ticket (none given: any, core.disconnect) is not wanted any
+         * more: its request (the 500 ms timer plays nothing) and its offer go, at once */
+        cancelReplayJoin(ticket) {
+            var any = ticket === undefined;
+            if (_lmPendingReplay && (any || _lmPendingReplay.ticket === ticket)) {
+                replayJoinSeq++;
+                _lmPendingReplay = null;
+                if (window.replayToken && /^replay/i.test(String(window.replayToken)))
+                    window.replayToken = null;
+            }
+            if (_lmReplayOffer && (any || _lmReplayOffer.ticket === ticket))
+                _lmReplayOffer = null;
         },
         createServerToken() {
             this.tokenNeedToBtoa = false;

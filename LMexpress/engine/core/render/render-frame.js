@@ -578,7 +578,7 @@
             if (typeof application !== 'undefined' && application)
                 application._lmTouchNow = _now;
             /* Per-frame caches — avoids per-cell string scans and Date allocations */
-            LM._isReplay = !!(LM.ws && LM.ws.includes("replay"));
+            LM._isReplay = LM._lmConnState === 'replay'; /* RP-HOST: the replay connection's state, not "replay" anywhere in an address */
             this._frameSeconds = ~~(_now / 1000) % 60; /* Date.getSeconds() equivalent */
             this._lmFrameHours(_now); /* only once per frame, not per cell */
             /* The world frame step (core/world/frame-step.js): the background-tab recovery, the cell moves, the game mode

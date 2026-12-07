@@ -772,7 +772,14 @@ interface LmAnalyticsApi {
  * open and close (developers/tests/probes/probes.d.ts adds the members the probes call) */
 interface LmReplayStudioApi {
     lib: object;
-    takeOver?: (key: string, startAt?: number) => boolean;
+    /* ticket: the Studio's pending join (RP-PENDING, opaque to the engine); undefined: an untagged join */
+    takeOver?: (key: string, startAt?: number, ticket?: unknown) => boolean;
+    /* RP-PENDING: playReplayLM asks before it resets the world; false: a stale ticket */
+    acceptJoin?: (key: string, ticket: unknown) => boolean;
+    /* RP-CLOCK: the packets handled of the session the main client plays (null: not it, no session) */
+    committedPosition?: (lm: LmConnection | null | undefined) => number | null;
+    /* RP-PENDING: the Studio's pending join is not wanted (its ticket, the app's request of it) */
+    rejectPendingJoin?: () => void;
     isDriving?: () => boolean;
     dispose?: (reason?: string) => void;
     recordingEvicted?: (key: string) => void;
@@ -814,9 +821,12 @@ type RsRec = { key: string, arr: RsRecording, spec: RsSpec, side: RsSide, n: num
 /* the starting state of a world reset (grab): the CARRY fields of window.legendmod */
 type RsCarry = Record<string, unknown>;
 type RsCps = Record<number, RsCarry | null>;
-type RsJob = { target: number, resume: boolean, timer: number, from: number, rev: boolean, t0: number };
-type RsPending = { key: string, pos: number, autoplay: boolean, at: number };
-type RsPlay = { driving: boolean, playing: boolean, pos: number, speed: number, dir: number, stopAt: number, baseWall: number, baseT: number, timer: number, ff: RsJob | null, pending: RsPending | null, warnCount: number, inMs: number | null, outMs: number | null, base: RsCarry | null, cpRec: RsCps | null, cpN: number, chatTo: number };
+type RsJob = { target: number, resume: boolean, timer: number, from: number, rev: boolean, t0: number, held?: boolean };
+/* a join ticket (RP-PENDING): compared by identity; arr: the recording it was asked for */
+type RsPending = { key: string, arr: RsRecording, pos: number, autoplay: boolean, at: number };
+/* RP-ORIGIN: the replay connection a session's packet-zero state (P.base) belongs to */
+type RsOrigin = { lm: LmConnection, socket: WebSocket | null, seq: number };
+type RsPlay = { driving: boolean, playing: boolean, pos: number, speed: number, dir: number, stopAt: number, baseWall: number, baseT: number, timer: number, ff: RsJob | null, pending: RsPending | null, warnCount: number, inMs: number | null, outMs: number | null, base: RsCarry | null, cpRec: RsCps | null, cpN: number, chatTo: number, resumeT: number | null, origin: RsOrigin | null };
 /* the window's options (localStorage lmReplayStudio) */
 type RsOpt = { cur: boolean, spl: boolean, compact: boolean, speed: number, sort: string, fx: string };
 type RsHost = HTMLDivElement & { _lmAnView?: string | null };

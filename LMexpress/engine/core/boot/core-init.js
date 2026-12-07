@@ -37,6 +37,10 @@
                     clearTimeout(LM._accountDomainSwitchTimer);
                     LM._accountDomainSwitchTimer = null;
                 }
+                /* D-20: a replay join still pending (its 500 ms timer, Replay Studio's offered ticket) is
+                 * cancelled before the socket goes: it never plays after this disconnect */
+                if (application && typeof application.cancelReplayJoin === 'function')
+                    application.cancelReplayJoin();
                 LM.closeConnection();
                 if (typeof LM._lmConnTo === "function")
                     LM._lmConnTo('idle', 'disconnect');

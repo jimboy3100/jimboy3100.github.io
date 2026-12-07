@@ -589,6 +589,11 @@ interface LmApplication {
     getWS(ws: string | null): void;
     /* the address of a server token (null: none) */
     recreateWS(token: string): string | null;
+    /* RP-PENDING (app-server-session.js): Replay Studio offers its join ticket for the replay token it is
+     * about to join (the next recreateWS of that token attaches it to the request); cancelReplayJoin drops
+     * the pending request and offer of that ticket (none given: any; core.disconnect, Practice) */
+    offerReplayTicket(token: string, ticket: unknown): void;
+    cancelReplayJoin(ticket?: unknown): void;
     createServerToken(): void;
     updateServerInfo(): void;
     gameServerConnect(ws: string): void;

@@ -229,7 +229,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         wreset: cut4('        _lmWorldReset(scope, why) {\n', '        _lmMbStop() {'),
         ev: cut4('function _lmEvReplay(on, reason, start) {', 'window._lmEvReplay = _lmEvReplay;'),
         types: cut4('var LM_REPLAY_PROTOCOLS = ', '/* The replay connection (token replay^<key>)'),
-        play: cut4('function playReplayLM(temp, startAt) {', '/* Replay controls of the replay bar'),
+        play: cut4('function playReplayLM(temp, startAt, ticket) {', '/* Replay controls of the replay bar'),
         rf: cut4('        replayfunctions() {\n', '        closeConnection() {'),
         eviction: cut4('function lmRecCanEvict(', '/* called every MiB of recorded packets'),
         /* the Join box value replayfunctions names the recording after (missing in older cores) */
@@ -436,7 +436,16 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                         g.RecordedArenasSpecifications[k].push(JSON.stringify(this.customSkinsMap));
                     this.customSkinsMap = Object.create(null);
                 },
-                gameServerJoin(t2) { token = t2; g.setTimeout(() => connect(t2), 5); }
+                gameServerJoin(t2) { token = t2; g.setTimeout(() => connect(t2), 5); },
+                offerReplayTicket(t2, tk) { env.offer = { token: t2, ticket: tk }; },
+                cancelReplayJoin(tk) {
+                    if (env.joinReq && (tk === undefined || env.joinReq.ticket === tk)) {
+                        env.joinReq.live = false;
+                        env.joinReq = null;
+                    }
+                    if (env.offer && (tk === undefined || env.offer.ticket === tk))
+                        env.offer = null;
+                }
             },
             $: () => ({ val: () => '', trigger() { }, hide() { }, text: () => '' }),
             legendmod: null
@@ -445,6 +454,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const l = g.legendmod = {
             ws: 'wss://live.example:443', play: false, indexedCells: {}, cells: [], playerCells: [], playerCellIDs: [], food: [], viruses: [], removedCells: [], cellcolors: Object.create(null),
             mapMinX: -500, mapMaxX: 500, mapSize: 1000, _lmServerBorder: null, viewX: 77, scale: 1, leaderboard: [{ nick: 'live', id: 9 }], playerPosition: 3, isLegendWorld: !!o.el,
+            vnr: 0, _connectSeq: 0, socket: null,
             mapEvent: { active: false, phase: 0 }, decayInfo: { active: false }, gameMode: ':ffa',
             handleMessage(dv) { env.handled++; env.seenCtx.push(!!g._lmEvReplayOn); if (env.costMs) {
                 clock += env.costMs;
@@ -473,9 +483,16 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             steps = client;
             client.connect.call(self, url);
         };
+        /* a connect: a new socket and connection generation (ws-client.js connect), its state; a replay
+         * token's request takes the offered ticket (recreateWS) and plays after 500 ms (its timer) */
         const connect = (t2) => {
             token = t2;
             const rf = vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', g);
+            const offer = env.offer;
+            env.offer = null;
+            env.joinReq = null;
+            l._connectSeq = (l._connectSeq || 0) + 1;
+            l.socket = { n: l._connectSeq };
             if (t2.indexOf('replay') !== -1) {
                 if (o.realConnect)
                     realConnect('wss://imsolo.pro.replay:2000', rf);
@@ -483,16 +500,21 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     l.ws = 'wss://imsolo.pro.replay:2000';
                     rf.call(l);
                 }
-                g.setTimeout(() => { if (String(l.ws).indexOf('replay') !== -1)
-                    g.playReplayLM(t2.split('^')[1]); }, 500);
+                l._lmConnState = 'replay';
+                const req = env.joinReq = { ticket: offer && offer.token === t2 ? offer.ticket : undefined, live: true };
+                g.setTimeout(() => { if (req.live && env.joinReq === req && String(l.ws).indexOf('replay') !== -1) {
+                    env.joinReq = null;
+                    g.playReplayLM(t2.split('^')[1], undefined, req.ticket);
+                } }, 500);
             }
             else {
                 l.ws = t2;
+                l._lmConnState = 'open';
                 rf.call(l);
             }
         };
         const env = {
-            g, l, RS: null, handled: 0, seenCtx: [], log: [], ctxLog: [], hist: [], costMs: o.costMs || 0, busy: 0,
+            g, l, RS: null, handled: 0, seenCtx: [], log: [], ctxLog: [], hist: [], costMs: o.costMs || 0, busy: 0, offer: null, joinReq: null, played: [],
             spawned: () => g.LMEvents.emit('spawn', { time: clock }),
             died: () => g.LMEvents.emit('death', { time: clock, mass: 1, msAlive: 1 }),
             frame: () => { if (l.play)
@@ -535,7 +557,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 env.key = key;
                 env.RS.drive.select(key);
                 const to = env.RS.takeOver;
-                env.RS.takeOver = function (k, s) { env.base = cloneWorld(l); return to.call(this, k, s); };
+                env.RS.takeOver = function (k, s, t) { env.base = cloneWorld(l); return to.call(this, k, s, t); };
                 if (autoplay)
                     env.RS.drive.play(1);
                 else
@@ -684,7 +706,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         vm.runInContext(_lmReadSource(o.module || process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js'))), g);
         env.RS = g.LMReplayStudio;
         const take = g.playReplayLM;
-        g.playReplayLM = function (k, s) { env.key = k; return take(k, s); };
+        g.playReplayLM = function (k, s, t) { env.key = k; env.played.push(t); return take(k, s, t); };
         return env;
     }
     if (Object.values(coreSrc).every(Boolean)) {
@@ -854,6 +876,301 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         /* the lifecycle */
         const small = [pk(64, 50), pk(1, 1, 10, 5), pk(32, 1), pk(1, 2, 20, 5), pk(4, 1, 11), pk(4, 1, 12), pk(4, 1, 13), pk(4, 1, 14), pk(4, 1, 15), pk(4, 1, 16), pk(4, 1, 17), pk(4, 1, 18)];
         const noLive = (e) => e.ctxLog.filter((x) => /:live$/.test(x));
+        /* 115 P14 (Replay lifecycle): one session's transport, clock, checkpoints, origin, protocol order and join tickets */
+        {
+            const coreOf = (e) => e.RS.core;
+            const atOf = (e) => (typeof e.g._lmRpAt === 'number' ? e.g._lmRpAt : -1);
+            /* 1. a rebuild in slices: the exact packet order, each slice ends right after the first packet past 25 ms,
+             * nothing of a job after a reentrant seek; play, pause and direction changes while it runs */
+            const sliceBad = [];
+            [0, 2, 10, 20, 60].forEach((cost) => {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/slice' + cost, big);
+                e.start(k, big.length, false);
+                e.costMs = cost;
+                const order = [];
+                const h = e.l.handleMessage;
+                e.l.handleMessage = function (d) { order.push(atOf(e)); h.call(this, d); };
+                let n0 = 0;
+                const per = cost ? Math.floor(25 / cost) + 1 : Infinity;
+                const slice = () => { const n = order.length - n0; n0 = order.length; if (e.st().seeking && n && n !== per)
+                    sliceBad.push(cost + ':' + n); };
+                e.RS.drive.seek(12, false);
+                slice();
+                e.advance(5000, slice);
+                for (let i = 1; i < order.length; i++)
+                    if (order[i] !== order[i - 1] + 1 && order[i] > order[i - 1])
+                        sliceBad.push(cost + ' order ' + order[i - 1] + '>' + order[i]);
+                if (e.st().pos !== 12 || sig(e.l) !== e.ref(12))
+                    sliceBad.push(cost + ' world');
+                e.RS.drive.play(-1);
+                e.advance(700);
+                e.RS.drive.play(1);
+                e.advance(300);
+                e.RS.drive.play(-1);
+                e.advance(400);
+                e.RS.drive.pause();
+                e.costMs = 0;
+                e.advance(3000);
+                if (sig(e.l) !== e.ref(e.st().pos) || e.st().seeking)
+                    sliceBad.push(cost + ' turns at ' + e.st().pos);
+            });
+            check('P14: a rebuild runs in packet order, each slice ends after the first packet past 25 ms (cost 0/2/10/20/60), exact after play/pause/direction changes' + (sliceBad.length ? ' (' + sliceBad.slice(0, 4).join(', ') + ')' : ''), !sliceBad.length);
+            {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/reent', big);
+                e.start(k, 10, false);
+                e.costMs = 3;
+                const h = e.l.handleMessage;
+                const order2 = [];
+                let fired = 0, after = -1;
+                e.l.handleMessage = function (d) {
+                    h.call(this, d);
+                    if (atOf(e) === 30 && !fired++) {
+                        e.RS.drive.seek(20, false);
+                        after = order2.length;
+                    }
+                    order2.push(atOf(e));
+                };
+                e.RS.drive.seek(60, true);
+                e.costMs = 0;
+                e.advance(3000);
+                const oldAfter = order2.slice(after + 1).filter((i) => i > 30);
+                const okSeek = fired === 1 && e.st().pos === 20 && !e.st().playing && sig(e.l) === e.ref(20) && !oldAfter.length;
+                e.costMs = 3;
+                let held = false;
+                e.l.handleMessage = function (d) { h.call(this, d); if (atOf(e) === 40 && e.st().seeking) {
+                    e.RS.drive.pause();
+                    held = !!e.st().held;
+                } };
+                e.RS.drive.seek(60, true);
+                e.costMs = 0;
+                e.advance(3000);
+                check('P14: a reentrant seek inside a packet ends the old job (no packet of it after), a reentrant pause holds the job to its target, paused (' + [fired, e.st().pos, held].join() + ')', okSeek && held && e.st().pos === 60 && !e.st().playing && !e.st().seeking && sig(e.l) === e.ref(60));
+            }
+            /* 2. speed: NaN and Infinity change nothing and save nothing */
+            {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/speed', small);
+                e.start(k, 3, false);
+                let saves = 0;
+                e.g.localStorage = { getItem: () => null, setItem() { saves++; } };
+                const sp = e.st().speed, opt = coreOf(e).OPT.speed;
+                e.RS.drive.speed(NaN);
+                e.RS.drive.speed(Infinity);
+                e.RS.drive.speed(-Infinity);
+                const same0 = e.st().speed === sp && coreOf(e).OPT.speed === opt && saves === 0;
+                e.RS.drive.speed(2);
+                check('P14: speed NaN / Infinity: speed and its option unchanged, nothing saved; 2 is taken', same0 && e.st().speed === 2 && saves === 1);
+            }
+            /* 3. pause / resume keeps the time between two packets (40 ms apart) */
+            {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/resume', small);
+                e.start(k, 0, false);
+                e.RS.drive.play(1);
+                e.advance(60);
+                const p2 = e.st().pos;
+                e.RS.drive.pause();
+                e.advance(1000);
+                e.RS.drive.play(1);
+                e.advance(19);
+                const still = e.st().pos;
+                e.advance(2);
+                check('P14: pause at 60 ms and play again: the next packet (80 ms) comes 20 ms later, not 40 (' + [p2, still, e.st().pos].join() + ')', p2 === 2 && still === 2 && e.st().pos === 3);
+            }
+            /* 4. the committed clock between the slices of a rebuild; the 242 anchor before a "clear all" checkpoint */
+            {
+                const e = driverEnv();
+                const list = big.slice();
+                const at242 = list.findIndex((d, i) => i > 30 && d.getUint8(0) === 18) - 2;
+                list.splice(at242, 0, pk(242, 7));
+                const k = e.add('wss://p14.example/clock', list);
+                const t = e.g.RecordedProtocol[k]._lmSide.t;
+                const h = e.l.handleMessage;
+                e.l.handleMessage = function (d) {
+                    if (d.getUint8(0) === 242)
+                        e.l._lmServerClock = { generation: e.l._connectSeq, serverMs: d.getUint8(1) * 1000, receivedMono: 0, replayMs: t[atOf(e)] };
+                    h.call(this, d);
+                };
+                e.start(k, list.length, false);
+                e.costMs = 6;
+                const clockBad = [];
+                const watch = () => {
+                    if (!e.st().seeking)
+                        return;
+                    const want = e.st().pos > 0 ? t[e.st().pos - 1] : null;
+                    if (e.g.lmReplayClockMs(e.l) !== want)
+                        clockBad.push(e.st().pos + '/' + e.l.playingReplayRecord);
+                };
+                e.RS.drive.play(-1);
+                e.advance(4000, watch);
+                e.RS.drive.pause();
+                e.costMs = 0;
+                e.advance(1000);
+                e.RS.drive.seek(list.length - 3, false);
+                const cpAfter = list.findIndex((d, i) => i > at242 && d.getUint8(0) === 18);
+                e.RS.drive.seek(cpAfter + 2, false);
+                const sc = e.l._lmServerClock;
+                const spect = { ws: 'wss://imsolo.pro.replay:2000', playingReplayServer: k, playingReplayRecord: 5 };
+                const live = { ws: 'wss://x.example/replay', _lmConnState: 'open', playingReplayServer: k, playingReplayRecord: 5 };
+                check('P14: between reverse slices the clock is the packets handled, never the target (' + clockBad.slice(0, 3).join(' ') + '); the 242 anchor before a checkpoint comes back with it; a Spect unit reads the public count, a live "replay" address none', !clockBad.length && !!sc && sc.serverMs === 7000 && e.g.lmReplayClockMs(spect) === t[4] && e.g.lmReplayClockMs(live) === null && e.RS.committedPosition(spect) === null);
+            }
+            /* 5. checkpoints: all 16 orientation pairs mirror the camera and ghosts on copies; invalid ones are refused */
+            {
+                const e = driverEnv();
+                const restore = e.g.lmReplayCarryRestore;
+                const flips = [[0, 0], [1, 0], [1, 1], [0, 1]];
+                const sock = {};
+                const bad = [];
+                for (let ov = 0; ov < 4; ov++)
+                    for (let cv = 0; cv < 4; cv++) {
+                        const o = { _lmCarryVnr: ov, _lmCarryTeams: true, mapMinX: -100, mapMaxX: 300, mapMinY: -50, mapMaxY: 450, viewX: 10, viewXTrue: 11, viewY: 20, viewYTrue: 21,
+                            ghostCells: [{ x: 5, y: 6, mass: 1 }], isLegendWorld: true, _lmFullBorder: { epoch: 3 }, _lmBorderCX: 1 };
+                        const u = { viewX: 10, viewXTrue: 11, viewY: 20, viewYTrue: 21, ghostCells: o.ghostCells, isLegendWorld: true, _lmFullBorder: o._lmFullBorder, _lmBorderCX: 1 };
+                        const l = { vnr: cv, _connectSeq: 3, socket: sock, isLegendWorld: false, _lmElTeamsSocket: null };
+                        const fx = flips[ov][0] ^ flips[cv][0], fy = flips[ov][1] ^ flips[cv][1];
+                        const g0 = u.ghostCells;
+                        const ok = restore(l, o, u, true);
+                        const g1 = u.ghostCells[0];
+                        if (!ok || u.viewX !== (fx ? 190 : 10) || u.viewXTrue !== (fx ? 189 : 11) || u.viewY !== (fy ? 380 : 20) || u.viewYTrue !== (fy ? 379 : 21) ||
+                            g1.x !== (fx ? 195 : 5) || g1.y !== (fy ? 394 : 6) || o.ghostCells[0].x !== 5 || o.ghostCells[0].y !== 6 || ((fx || fy) && g0 === u.ghostCells) ||
+                            u._lmFullBorder !== o._lmFullBorder || 'isLegendWorld' in u || l.isLegendWorld !== true || l._lmElTeamsSocket !== sock)
+                            bad.push(ov + '>' + cv);
+                    }
+                const lw = { vnr: 1, _connectSeq: 4, socket: sock, _lmElTeamsSocket: sock };
+                const u2 = { _lmFullBorder: { epoch: 3 }, _lmBorderCX: 1 };
+                const wrongEpoch = restore(lw, { _lmCarryVnr: 1, _lmCarryTeams: true }, u2, false) && u2._lmFullBorder === null && u2._lmBorderCX === null && lw._lmElTeamsSocket === null;
+                const refused = [{}, { _lmCarryVnr: 4 }, { _lmCarryVnr: 1.5 }, { _lmCarryVnr: 0, mapMinX: 5, mapMaxX: 5, mapMinY: 0, mapMaxY: 9 }].every((o) => !restore({ vnr: 1, socket: null }, o, { viewX: 1 }, true));
+                check('P14: all 16 vnr pairs mirror view and ghosts about min + max on copies (' + (bad.join(' ') || 'ok') + '); another connection\'s full border and another socket\'s Teams state are dropped; a missing or bad vnr or bounds are refused', !bad.length && wrongEpoch && refused);
+                /* in the driver: bad checkpoints are dropped and the rebuild goes from packet zero, exact */
+                const k = e.add('wss://p14.example/cp', big);
+                e.start(k, big.length, false);
+                const P = coreOf(e).P;
+                const cps = Object.keys(P.cpRec || {}).map(Number);
+                cps.forEach((c) => { const r = P.cpRec[c]; if (r)
+                    r._lmCarryVnr = 9; });
+                const h0 = e.handled;
+                e.RS.drive.seek(big.length - 2, false);
+                const fromZero = e.handled - h0 === big.length - 2 && sig(e.l) === e.ref(big.length - 2) && cps.length > 0 && Object.keys(P.cpRec || {}).filter((c) => P.cpRec[+c] && P.cpRec[+c]._lmCarryVnr === 9).length === 0;
+                e.l.vnr = 2;
+                const h1 = e.handled;
+                e.RS.drive.seek(big.length - 4, false);
+                check('P14: checkpoints that cannot be put back are dropped and the rebuild starts at packet zero, exact (' + (e.handled - h0) + ' packets); a rotation since then still rebuilds (' + (e.handled - h1) + ')', fromZero && e.st().pos === big.length - 4 && e.handled - h1 > 0);
+            }
+            /* 6. the replay connection: the exact host or its state, never "replay" in a live address */
+            {
+                const e = driverEnv();
+                const C = coreOf(e);
+                const host = (ws, st) => { e.l.ws = ws; if (st)
+                    e.l._lmConnState = st;
+                else
+                    delete e.l._lmConnState; return C.inReplay(); };
+                const res = [host('wss://x/replay', 'open'), host('wss://live.example/replay?x=1', 'open'), host('wss://imsolo.pro.replay:2000'), host('', 'replay'), host('lm-practice:1', 'practice'), host('wss://eu.example:443', 'open')];
+                check('P14: inReplay: live /replay addresses false, imsolo.pro.replay and the replay state true, Practice and live false (' + res.join() + ')', res.join() === 'false,false,true,true,false,false');
+            }
+            /* 7. a new array under the same key, while playing and while a seek runs: the session ends, the new one opens at 0;
+             * a restart on the same socket puts back the packet-zero state, it is not taken again */
+            {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/arr', big);
+                e.start(k, 10, false);
+                const P = coreOf(e).P;
+                const base0 = P.base;
+                e.RS.close();
+                e.l.viewX = 999;
+                e.RS.drive.seek(5, false);
+                e.advance(100);
+                const restart = e.st().driving && P.base === base0 && e.st().pos === 5 && sig(e.l) === e.ref(5);
+                e.RS.drive.play(1);
+                e.advance(100);
+                e.g.RecordedProtocol[k] = Object.assign(big.slice(), { _lmSide: e.g.RecordedProtocol[k]._lmSide });
+                e.advance(400);
+                const offTimer = !e.st().driving && !e.st().playing;
+                e.RS.drive.select(k);
+                const atZero = e.st().pos === 0 && e.st().key === k && !e.st().driving;
+                e.RS.drive.seek(big.length, false);
+                e.advance(700);
+                e.costMs = 20;
+                e.RS.drive.seek(3, false);
+                e.g.RecordedProtocol[k] = Object.assign(big.slice(), { _lmSide: e.g.RecordedProtocol[k]._lmSide });
+                e.advance(400);
+                check('P14: same-key new array during the timer and during a seek ends the session, the new array opens at 0; a same-socket restart reuses the packet-zero state (' + [restart, offTimer, atZero, e.st().driving, e.st().seeking].join() + ')', restart && offTimer && atZero && !e.st().driving && !e.st().seeking);
+            }
+            /* 8. the protocol chosen again: from packet zero, the type, then back to the target asked for (never a
+             * partial index), at 0, during a seek, going backwards, paused and at the end; no new replayStart */
+            {
+                const protoBad = [];
+                ['zero', 'seek', 'reverse', 'paused', 'end'].forEach((when, i) => {
+                    const e = driverEnv();
+                    const k = e.add('wss://p14.example/proto' + i, big);
+                    e.start(k, when === 'zero' ? 0 : when === 'end' ? big.length : 40, false);
+                    if (when === 'seek') {
+                        e.costMs = 20;
+                        e.RS.drive.seek(12, false);
+                        e.advance(30);
+                    }
+                    if (when === 'reverse') {
+                        e.costMs = 20;
+                        e.RS.drive.play(-1);
+                        e.advance(250);
+                        for (let j = 0; j < 100 && !e.st().seeking; j++)
+                            e.advance(10);
+                    }
+                    const C = coreOf(e);
+                    const at = C.shownPos(), starts = e.log.filter((x) => x === 'replayStart').length;
+                    if ((when === 'seek' || when === 'reverse') && !e.st().seeking)
+                        protoBad.push(when + ': no job');
+                    C.setProto(i % 2 ? 'imsolo' : 'agario');
+                    e.RS.drive.pause();
+                    e.costMs = 0;
+                    e.advance(2000);
+                    if (e.st().pos !== at || sig(e.l) !== e.ref(at) || e.log.filter((x) => x === 'replayStart').length !== starts || e.l.serverType !== (i % 2 ? 'imsolo' : 'agario'))
+                        protoBad.push(when + ' ' + at + '>' + e.st().pos);
+                });
+                check('P14: protocol override at 0, during a seek, going backwards, paused and at the end keeps the target, exact, no new replayStart' + (protoBad.length ? ' (' + protoBad.join(', ') + ')' : ''), !protoBad.length);
+            }
+            /* 10. an untagged playReplayLM opens watch, which makes exactly one tagged request; a stale ticket returns before the reset */
+            {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/tag', big);
+                e.start(k, 10, false);
+                e.RS.close();
+                let resets = 0;
+                e.g._lmHooks.on('replayWorldReset', () => { resets++; });
+                e.g.lmReplayStudio = (a, arg) => e.RS.run(a, arg);
+                e.played.length = 0;
+                e.g.playReplayLM(k);
+                e.advance(200);
+                const tagged = e.played.length === 2 && e.played[0] === undefined && !!e.played[1] && typeof e.played[1] === 'object' && resets === 2 && e.st().driving;
+                const s0 = sig(e.l), r0 = resets, pos0 = e.st().pos;
+                e.g.playReplayLM(k, 0, {});
+                e.g.playReplayLM(k, 0, e.played[1]);
+                check('P14: untagged join: watch makes one tagged request (' + e.played.length + ' calls, ' + r0 + ' resets); stale tickets (a new one, a used one) return before the reset', tagged && resets === r0 && sig(e.l) === s0 && e.st().pos === pos0 && e.st().driving);
+            }
+            /* 11. core.disconnect while a join is pending: the request goes, nothing plays; replayStop once */
+            {
+                const e = driverEnv();
+                const k1 = e.add('wss://p14.example/d1', small), k2 = e.add('wss://p14.example/d2', small);
+                e.start(k1, 3, false);
+                e.RS.drive.select(k2);
+                e.RS.drive.play(1);
+                e.advance(100);
+                const pending = !!e.joinReq && e.joinReq.ticket === coreOf(e).P.pending && !!e.joinReq.ticket;
+                const n0 = e.played.length;
+                /* core-init.js disconnect: a new generation, the cancel (D-20), closeConnection, idle */
+                e.l._connectSeq = (e.l._connectSeq || 0) + 1;
+                e.g.application.cancelReplayJoin();
+                e.l.socket = null;
+                e.l.ws = '';
+                e.l._lmConnState = 'idle';
+                e.advance(1000);
+                e.connect('wss://live.example:443');
+                e.advance(100);
+                const stops = e.log.filter((x) => /^replayStop/.test(x)).length;
+                check('P14: core.disconnect during a pending join: request cancelled, no playReplayLM, one replayStop (' + e.log.join(' ') + ')', pending && e.played.length === n0 && !e.joinReq && stops === 1 && !e.st().driving);
+            }
+        }
         {
             const e = driverEnv();
             const k = e.add('wss://d.example/1', small);
@@ -1201,7 +1518,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     deleteGamemode() { }, changeUrl() { },
                     clearTimeout: (id) => { timers = timers.filter((tm) => tm.id !== id); },
                     setTimeout: (fn, ms) => { const id = ++tid; timers.push({ id, at: clock + (ms || 0), fn }); return id; },
-                    playReplayLM: (key) => { lastPlayed.push({ key, tokAtPlay: tokenBox, replayTokAtPlay: gSkins.replayToken }); },
+                    playReplayLM: (key, _s, t) => { lastPlayed.push({ key, tokAtPlay: tokenBox, replayTokAtPlay: gSkins.replayToken, ticket: t }); },
                     LMEvents: { _has: () => false, emit() { } },
                     $: (sel) => ({ val: (v) => v === undefined ? tokenBox : (sel === '#server-token' ? (tokenBox = v) : v), trigger() { } }),
                     core: {
@@ -1218,7 +1535,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 };
                 gSkins.window = gSkins;
                 vm.createContext(gSkins);
-                vm.runInContext(rangeTables + codecSrc + '\nvar replayJoinSeq = 0, _lmPendingReplay = null;\nvar application = { serverToken: "", tokenNeedToBtoa: false,\n' +
+                vm.runInContext(rangeTables + codecSrc + '\nvar replayJoinSeq = 0, _lmPendingReplay = null, _lmReplayOffer = null;\nvar application = { serverToken: "", tokenNeedToBtoa: false,\n' +
                     wsMethods + ',\nflushData() { }, flushCells() { } };\nwindow.application = application;', gSkins);
                 const app = vm.runInContext('application', gSkins);
                 const advance = (ms) => {
@@ -1291,6 +1608,55 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             eGm.app.gameServerJoin('replay^G');
             eGm.advance(600);
             check('#74 gate 7: a replay join whose Private server switch connects first still plays the replay once ' + JSON.stringify({ played: eGm.lastPlayed.map((p) => p.key), connects: eGm.coreConnects, tok: eGm.getTokenBox() }), eGm.lastPlayed.length === 1 && eGm.lastPlayed[0].key === 'G' && eGm.coreConnects.join() === 'wss://ffa.legendmod.ml:8080,wss://imsolo.pro.replay:2000' && eGm.getTokenBox() === 'replay^G' && eGm.g.replayToken === null);
+            /* 115 P14 RP-PENDING: Replay Studio's join ticket through the real app: offered, taken by recreateWS (also past the
+             * Private switch of #74 gate 7), played with the timer; 11 actions at 0 / 1 / 100 / 499 ms of its 500 ms */
+            {
+                const ciJs = _lmReadSource('LMexpress/engine/core/boot/core-init.js').replace(/\r\n/g, '\n');
+                const discSrc = ciJs.slice(ciJs.indexOf('        disconnect() {'), ciJs.indexOf('        sendNick(nick) {'));
+                /* core-init.js disconnect() itself, on this env's connection and application */
+                const disconnect = (x) => {
+                    const lmx = x.lm;
+                    lmx.closeConnection = () => { lmx.ws = ''; };
+                    lmx._lmConnTo = (s) => { lmx._lmConnState = s; };
+                    vm.runInContext('(function () { var LM = legendmod; var application = window.application; return ({' + discSrc.replace(/,\s*$/, '') + '}); })()', x.g).disconnect();
+                };
+                const T2 = { t: 2 };
+                const appBad = [];
+                const reject = (x, T) => x.app.cancelReplayJoin(T);
+                const actions = [
+                    ['close', reject, ''], ['select other', reject, ''], ['import', reject, ''], ['URL load', reject, ''], ['library play', reject, ''], ['eviction', reject, ''],
+                    ['core.disconnect', (x) => { disconnect(x); if (x.g.replayToken !== null)
+                            appBad.push('disconnect left the token'); }, ''],
+                    ['live getWS', (x) => x.g.core.connect('wss://live2.example:443'), ''],
+                    ['second join', (x) => { x.app.offerReplayTicket('replay^B', T2); x.app.gameServerJoin('replay^B'); }, 'B:2'],
+                    /* the app plays it; the Studio's acceptJoin refuses a ticket of the replaced array */
+                    ['same-key array', () => { }, 'A:1'],
+                    ['play again', (x, T) => { x.app.cancelReplayJoin(T); x.app.offerReplayTicket('replay^A', T2); x.app.gameServerJoin('replay^A'); }, 'A:2']
+                ];
+                [0, 1, 100, 499].forEach((d) => actions.forEach(([name, act, want]) => {
+                    const x = mkSkinsEnv();
+                    const T = { t: 1 };
+                    x.app.offerReplayTicket('replay^A', T);
+                    x.app.gameServerJoin('replay^A');
+                    x.advance(d);
+                    act(x, T);
+                    x.advance(1200);
+                    const got = x.lastPlayed.map((p) => p.key + ':' + (p.ticket === T ? 1 : p.ticket === T2 ? 2 : '-')).join();
+                    if (got !== want)
+                        appBad.push(d + ' ' + name + ' ' + got);
+                }));
+                const xg = mkSkinsEnv();
+                const Tg = { t: 1 };
+                xg.g.deleteGamemode = () => { xg.g.core.connect('wss://ffa.legendmod.ml:8080'); };
+                xg.app.offerReplayTicket('replay^G', Tg);
+                xg.app.gameServerJoin('replay^G');
+                xg.advance(600);
+                const xu = mkSkinsEnv();
+                xu.app.offerReplayTicket('replay^Z', Tg);
+                xu.app.gameServerJoin('replay^U');
+                xu.advance(600);
+                check('P14 RP-PENDING: the app carries the offered ticket to playReplayLM (past the Private switch: ' + xg.lastPlayed.length + '), only for its token, and 11 actions at 0/1/100/499 ms play what they should' + (appBad.length ? ' (' + appBad.slice(0, 4).join(', ') + ')' : ''), !appBad.length && xg.lastPlayed.length === 1 && xg.lastPlayed[0].ticket === Tg && xu.lastPlayed.length === 1 && xu.lastPlayed[0].ticket === undefined);
+            }
         }
         {
             /* a recording imported (or opened from the library) while another plays: the new one plays as its own replay */
@@ -2375,7 +2741,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         document: { createTextNode: makeNode }, editField() { }, exportLibrary() { },
         importText: (txt, name) => { selected.push([txt, name]); return name; }, select: (k) => { selected.push(k); },
         materialize: (m, _d) => { selected.push('materialize:' + m.id); return m.id; }, play: () => { plays++; },
-        setTab: (t2) => { c.tab = t2; }, dispose() { }, clearInterval() { },
+        setTab: (t2) => { c.tab = t2; }, dispose() { }, rejectPendingJoin() { }, clearInterval() { },
         setTimeout(fn, delay) { timers.set(++seq, delay); callbacks.set(seq, fn); return seq; }, clearTimeout: (id) => { timers.delete(id); },
         FileReader: (_a = class {
                 constructor() {

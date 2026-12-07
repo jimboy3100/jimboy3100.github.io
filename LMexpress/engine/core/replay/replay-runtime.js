@@ -36,7 +36,7 @@ window.lmReplayResetWorld = lmReplayResetWorld;
  * @returns {number | null}
  */
 function lmReplayClockMs(lm) {
-    if (!lm || typeof lm.ws !== 'string' || lm.ws.indexOf('imsolo.pro.replay') === -1)
+    if (!lm || !lmIsReplayConn(lm))
         return null;
     var arr = lm.playingReplayServer && window.RecordedProtocol ? window.RecordedProtocol[lm.playingReplayServer] : null;
     if (!arr)
@@ -44,7 +44,11 @@ function lmReplayClockMs(lm) {
     var side = arr._lmSide, t = side && side.t && side.t.length ? side.t : arr._lm && arr._lm.t;
     if (!t)
         return null;
-    var at = typeof window._lmRpAt === 'number' && window._lmRpAt >= 0 ? window._lmRpAt : (lm.playingReplayRecord | 0) - 1;
+    /* RP-CLOCK: between the slices of a seek or a step backwards the Studio's committed position (the
+     * packets handled, never the target the replay bar holds); null (not the main client, no session):
+     * the public count. 0 handled gives -1: unknown */
+    var rs = lmReplayStudioApi(), cp = rs && typeof rs.committedPosition === 'function' ? rs.committedPosition(lm) : null;
+    var at = typeof window._lmRpAt === 'number' && window._lmRpAt >= 0 ? window._lmRpAt : cp !== null ? cp - 1 : (lm.playingReplayRecord | 0) - 1;
     var v = at >= 0 ? t[at] : undefined;
     return typeof v === 'number' && isFinite(v) ? v : null;
 }
@@ -176,26 +180,102 @@ function lmReplayApplyType(key) {
 }
 window.lmReplayGuessType = lmReplayGuessType;
 window.lmReplayApplyType = lmReplayApplyType;
+/* RP-HOST: the connection is the replay connection: its state says so, or (a Spect unit has no state,
+ * the main client while it connects) its address's host is exactly imsolo.pro.replay. A live address
+ * with "replay" in its path (wss://x/replay, wss://live.example/replay?x=1) is not one. */
+function lmIsReplayConn(lm) {
+    if (!lm)
+        return false;
+    if (lm._lmConnState === 'replay')
+        return true;
+    if (typeof lm.ws !== 'string' || !lm.ws)
+        return false;
+    return typeof _lmAddrParts === 'function' ? _lmAddrParts(lm.ws).host === 'imsolo.pro.replay' : /^(?:wss?:\/\/)?imsolo\.pro\.replay(?:[:/?#]|$)/i.test(lm.ws);
+}
+window.lmIsReplayConn = lmIsReplayConn;
+/* the one reader of window.LMReplayStudio in this file (null until replaystudio.js has run) */
+function lmReplayStudioApi() { return window.LMReplayStudio || null; }
+/* RP-CARRY: what a Replay Studio checkpoint (its grab) keeps besides the copied fields, read here so
+ * the module reads no private connection member: the orientation (vnr) it was taken in and whether
+ * the Expanding Land Teams state was this socket's. No socket is stored. */
+function lmReplayCarryStamp(l, o) {
+    o._lmCarryVnr = l.vnr;
+    o._lmCarryTeams = !!(l.socket && l._lmElTeamsSocket === l.socket);
+}
+/* [flipX, flipY] of each vnr (app-ppv7.js _resetRotationVectorTable) */
+var LM_REPLAY_VNR_FLIPS = [[0, 0], [1, 0], [1, 1], [0, 1]];
+/* Puts checkpoint o back through u (its copied fields; the caller assigns u to l). false, with u and
+ * l unchanged, when it cannot be trusted (taken before the stamp, a vnr out of 0..3, the map bounds a
+ * flip needs missing): the caller rebuilds from an older point. A rotation since it was taken mirrors
+ * the camera and the ghost cells about the map's middle (translateX / translateY: min + max - x), on
+ * copies: the stored checkpoint never changes. The full border comes back only for this connection
+ * (its epoch), the Teams state only on the same socket; isLegendWorld through its one writer. */
+function lmReplayCarryRestore(l, o, u, sameSocket) {
+    var ov = o._lmCarryVnr, cv = l.vnr;
+    var vnrOk = function (v) { return typeof v === 'number' && (v | 0) === v && v >= 0 && v <= 3; };
+    var fin = function (v) { return typeof v === 'number' && isFinite(v); };
+    if (!vnrOk(ov) || !vnrOk(cv))
+        return false;
+    var fx = LM_REPLAY_VNR_FLIPS[ov][0] ^ LM_REPLAY_VNR_FLIPS[cv][0], fy = LM_REPLAY_VNR_FLIPS[ov][1] ^ LM_REPLAY_VNR_FLIPS[cv][1];
+    var x0 = o.mapMinX, x1 = o.mapMaxX, y0 = o.mapMinY, y1 = o.mapMaxY;
+    var sx = fin(x0) && fin(x1) && x1 > x0 ? x0 + x1 : NaN, sy = fin(y0) && fin(y1) && y1 > y0 ? y0 + y1 : NaN;
+    if ((fx && !isFinite(sx)) || (fy && !isFinite(sy)))
+        return false;
+    if (fx || fy) {
+        var mx = function (v) { return fx && typeof v === 'number' ? sx - v : v; };
+        var my = function (v) { return fy && typeof v === 'number' ? sy - v : v; };
+        u.viewX = mx(u.viewX);
+        u.viewXTrue = mx(u.viewXTrue);
+        u.viewY = my(u.viewY);
+        u.viewYTrue = my(u.viewYTrue);
+        if (Array.isArray(u.ghostCells))
+            u.ghostCells = u.ghostCells.map(function (c) {
+                if (!c || typeof c !== 'object')
+                    return c;
+                var g = c;
+                return Object.assign({}, c, { x: mx(g.x), y: my(g.y) });
+            });
+    }
+    var fb = u._lmFullBorder && typeof u._lmFullBorder === 'object' ? u._lmFullBorder : null;
+    if (!fb || fb.epoch !== (l._connectSeq || 0))
+        u._lmFullBorder = u._lmBorderCX = u._lmBorderCY = u._lmBorderKX = u._lmBorderKY = null;
+    if ('isLegendWorld' in u && typeof lmSetLegendWorld === 'function') {
+        delete u.isLegendWorld;
+        lmSetLegendWorld(o.isLegendWorld === true, 'replay seek', l);
+    }
+    l._lmElTeamsSocket = o._lmCarryTeams === true && sameSocket && l.socket ? l.socket : null;
+    return true;
+}
 /* The replay connection (token replay^<key>) is open: empty the world and let Replay Studio
- * (LMexpress/modules/replaystudio.js) play the recording. */
+ * (LMexpress/modules/replaystudio.js) play the recording. ticket (RP-PENDING): the join Replay Studio
+ * asked for (its pending request, through application.offerReplayTicket and the app's 500 ms timer, or
+ * directly on the same socket), checked before anything changes: a stale one (the Studio closed,
+ * another recording chosen, the join replaced) leaves the world alone. A tagged call never falls
+ * back to the Studio's watch (no second request, no recursion). */
 /**
  * @param {string} temp the replay key
  * @param {number} [startAt]
+ * @param {unknown} [ticket] opaque here: the Studio compares it by identity
  */
-function playReplayLM(temp, startAt) {
+function playReplayLM(temp, startAt, ticket) {
     if (temp && window.RecordedProtocol[temp]) {
+        var rs = lmReplayStudioApi();
+        if (ticket !== undefined && !(rs && typeof rs.acceptJoin === 'function' && rs.acceptJoin(temp, ticket)))
+            return;
         lmSetReplayPaused(false);
         lmReplayResetWorld();
         legendmod.playingReplayRecord = 0;
         legendmod.playingReplayServer = temp;
         lmReplayApplyType(temp);
         /* Replay Studio drives the playback it started itself (real packet times, stepping, seeking) */
-        if (window.LMReplayStudio && typeof window.LMReplayStudio.takeOver === 'function' && window.LMReplayStudio.takeOver(temp, startAt)) {
+        if (rs && typeof rs.takeOver === 'function' && rs.takeOver(temp, startAt, ticket)) {
             lmReplayBarTick.run();
             return;
         }
+        if (ticket !== undefined)
+            return;
         /* joined some other way (a typed replay^ token, the recent servers list): the Studio
-         * opens on this recording and plays it */
+         * opens on this recording and plays it (its own request is tagged) */
         if (typeof window.lmReplayStudio === 'function')
             window.lmReplayStudio('watch', [temp, startAt || 0]);
     }
@@ -203,7 +283,7 @@ function playReplayLM(temp, startAt) {
 /* Replay controls of the replay bar and the phone buttons: pause/resume and seek.
  * Replay Studio plays every replay and runs them. */
 function lmReplayActive() {
-    var rs = window.LMReplayStudio;
+    var rs = lmReplayStudioApi();
     return !!(rs && typeof rs.isDriving === 'function' && rs.isDriving());
 }
 function lmReplayNeedActive() {
@@ -216,13 +296,13 @@ function lmReplayNeedActive() {
 /* the Studio's command() once lmReplayNeedActive() said it drives: replaystudio.js adds isDriving and
  * command together, so the command test never fails there */
 function lmReplayTogglePause() {
-    var rs = lmReplayNeedActive() ? window.LMReplayStudio : null;
+    var rs = lmReplayNeedActive() ? lmReplayStudioApi() : null;
     if (rs && rs.command)
         rs.command('pause');
 }
 /** @param {number} delta */
 function lmReplaySeek(delta) {
-    var rs = lmReplayNeedActive() ? window.LMReplayStudio : null;
+    var rs = lmReplayNeedActive() ? lmReplayStudioApi() : null;
     if (rs && rs.command)
         rs.command('seek', delta);
 }
@@ -274,7 +354,7 @@ function lmReplayBarTick() {
             var last = window.RecordedProtocol[s].length - 2;
             /* to the packet clicked: a delta from playingReplayRecord missed it while a seek still
              * ran (the Studio adds a delta to the seek's target, the bar shows the packets handled) */
-            var rs = lmReplayNeedActive() ? window.LMReplayStudio : null;
+            var rs = lmReplayNeedActive() ? lmReplayStudioApi() : null;
             if (rs && rs.command)
                 rs.command('seekTo', Math.round(f * last));
         });
