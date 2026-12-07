@@ -40,7 +40,14 @@ jobs:
           node developers/i18n/build.js --check
           node developers/website/build-public-versions.cjs --check
           node --check skins/skinchecker-page.js
+      - name: Set up Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
       - name: Smoke test actual compiled editor in headless Chrome
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
         run: |
           set -euo pipefail
           node <<'NODE'
@@ -61,8 +68,15 @@ jobs:
             });
             await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
             const origin='http://127.0.0.1:'+server.address().port;
-            chrome=cp.spawn('google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+dir,'about:blank'],{stdio:'ignore'});
-            const port=await until(()=>{const f=path.join(dir,'DevToolsActivePort');return fs.existsSync(f)&&Number(fs.readFileSync(f,'utf8').split('\n')[0]);});
+            let browserLog='';
+            const binary=process.env.CHROME_PATH||'google-chrome';
+            console.log('Chrome binary '+binary+'; '+cp.execFileSync(binary,['--version'],{encoding:'utf8'}).trim());
+            const port=9222;
+            chrome=cp.spawn(binary,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--user-data-dir='+dir,'about:blank'],{stdio:['ignore','ignore','pipe']});
+            chrome.stderr.on('data',d=>{browserLog=(browserLog+d.toString()).slice(-8000)});
+            chrome.on('error',e=>console.error('Chrome spawn error:',e));
+            try { await until(async()=>{if(chrome.exitCode!==null)throw Error('Chrome exited '+chrome.exitCode);const r=await fetch('http://127.0.0.1:'+port+'/json/version');return r.ok;},25000); }
+            catch(e){console.error('Chrome startup stderr: '+browserLog);throw e;}
             const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
             socket=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);
             await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
