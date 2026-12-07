@@ -764,6 +764,37 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
         }
     }
 }
+/* #120: the user's own Play from the menu (the real application.onPlay, run once per menu Play) for the
+ * dead P1 in focus ("Auto-switch focus after death" off), P2 alive: the switch key goes to the living P2,
+ * and the switch key again before P1 spawns presses no second Play (it stays on P2); 15 s later it may.
+ * Play pressed while P1 lives (back to the game from the menu) holds nothing back. */
+{
+    const op = block(v4, '        onPlay() {');
+    const load = (c: SwapCtx): void => {
+        if (op) vm.runInContext('var _lmAddrHostIs = function () { return false; }, ogario = legendmod;\nObject.assign(application, {\n' + op + ',\nplay() { window.play(); } });', c);
+    };
+    const e = env({ focus: null, mainAlive: true, units: 1, slots: true });
+    const plays = p1Lobby(e.ctx);
+    e.ctx.defaultmapsettings = { mbSwitchAfterDeath: false };
+    load(e.ctx);
+    const app = e.ctx.application as SwapCtx['application'] & { onPlay?: () => void };
+    if (app.onPlay) app.onPlay();
+    const afterPlay = plays.n;
+    const sw1 = e.ctx.application.multiboxchange(), f1 = e.ctx.multiboxPlayerEnabled;
+    const sw2 = e.ctx.application.multiboxchange();
+    check('#120 two players, the dead P1 in focus, P2 alive: Play from the menu (one), the switch key to P2, the switch key again before P1 spawns: no second Play, P2 keeps the focus',
+        !!op && afterPlay === 1 && sw1 === true && f1 === 1 && sw2 === false && plays.n === 1 && e.ctx.multiboxPlayerEnabled === 1,
+        afterPlay + ' ' + sw1 + ' ' + f1 + ' ' + sw2 + ' ' + plays.n + ' ' + e.ctx.multiboxPlayerEnabled);
+    if (e.ctx.lmMbPlayers._lmP1Play) e.ctx.lmMbPlayers._lmP1Play.at -= 15000;
+    const swLate = e.ctx.application.multiboxchange();
+    check('    ... 15 s later, still dead on the same socket: the key chooses P1 and presses Play once', swLate === true && plays.n === 2 && !e.ctx.multiboxPlayerEnabled, swLate + ' ' + plays.n);
+    const a = env({ focus: null, mainAlive: true, units: 1, slots: true });
+    a.ctx.defaultmapsettings = {};
+    load(a.ctx);
+    const aApp = a.ctx.application as SwapCtx['application'] & { onPlay?: () => void };
+    if (aApp.onPlay) aApp.onPlay();
+    check('    ... Play from the menu while P1 lives: no Play stamped', !!op && !a.ctx.lmMbPlayers._lmP1Play, JSON.stringify(a.ctx.lmMbPlayers._lmP1Play));
+}
 /* more players: the switch keys pass dead (and connecting) ones; with nobody else alive they spawn
  * only a player confirmed dead on a socket that takes a spawn (#118: none here, their sockets are not
  * open); choosing a dead slot explicitly via roster spawns it. */

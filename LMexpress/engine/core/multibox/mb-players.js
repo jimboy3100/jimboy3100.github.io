@@ -1041,7 +1041,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * handshake or login, a first spawn or a respawn already asked for (an automatic one included:
      * it is joined, not sent again), its reset waiting, reconnecting, failed or removed; P1 in its
      * lobby on an open socket ready for a spawn, not spectating, with no Play of its own on the way
-     * (a Quick Respawn request of application, or a Play of a user's choice of P1 or of its
+     * (a Quick Respawn request of application, or a Play of a user's choice of P1, of the menu or of its
      * auto-respawn on this socket and life in the last 15 s, _lmP1Play: noteP1Play). The roster's
      * choice does not ask this: it recovers an offline unit too. Reads only; cold path (a switch key press).
      * @param {LmConnection | LmMbUnit | null | undefined} p @returns {boolean} */
@@ -1065,7 +1065,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         return st === ST.DEAD_IDLE || (st === ST.LOBBY && (+p._lmLife || 0) > 0);
     }
     /** The one writer of _lmP1Play: a Play of the dead P1 was pressed now (a user's choice of P1,
-     * application._lmMbFocus; its auto-respawn, application.autoResp), on its socket, connection
+     * application._lmMbFocus; the menu's Play, application.onPlay; its auto-respawn, application.autoResp), on its socket, connection
      * generation and life. switchRecoverable presses no second one for it within 15 s (#118, #120:
      * the switch key pressed while P1's auto-respawn spawn was on the way sent a second Play). */
     function noteP1Play() {
