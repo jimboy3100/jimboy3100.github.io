@@ -35,8 +35,10 @@
      * @param {string} username
      * @param {string} password
      * @param {(xhr: XMLHttpRequest) => void} [callback]
+     * @param {number} [timeoutMs] a deadline (#130, the ban list): after it the callback gets the request with
+     *        status 0, like a network error; without it the request waits as before (the other callers)
      */
-    function getSNEZ(server, username, password, callback) {
+    function getSNEZ(server, username, password, callback, timeoutMs) {
         var xhttp = new XMLHttpRequest();
         try {
             xhttp.open('GET', server, true);
@@ -46,6 +48,11 @@
                 callback(xhttp); };
             xhttp.onerror = function () { if (callback)
                 callback(xhttp); };
+            if (timeoutMs && timeoutMs > 0) {
+                xhttp.timeout = timeoutMs;
+                xhttp.ontimeout = function () { if (callback)
+                    callback(xhttp); };
+            }
             xhttp.send();
         }
         catch (e) {

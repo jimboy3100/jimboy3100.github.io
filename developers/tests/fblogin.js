@@ -14,6 +14,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *   7. a popup answer dropped by a logout or a newer login: a console line, "interrupted" after a click;
  *   8. the popup's token goes out at once on an open connection with its client key;
  *   9. a page whose boot failed: the Facebook button and logout() show a "reload the page" notice (AUTH-FB-2).
+ * 10-12. (#130) the UID ban list (modules/admin/ban-system.js, modules/server/snez-api.js, bannedUID.js): list
+ *      loading, the restriction panel, admin add/remove.
  * node developers/tests/fblogin.js */
 const fs = require("fs");
 const path = require("path");
@@ -411,6 +413,212 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const o = page({ fb: 'before', bootStatus: { stage: 'loading', failed: 0, executionFailed: 0, optionalFailed: 1 } });
     call(o, 'facebookLogin');
     check('    ... only an optional script failed: master-oauth.js runs as usual (FB.init, the popup opens)', o.fb.inits.length === 1 && o.fb.logins.length === 1 && !unavailable(o), JSON.stringify({ inits: o.fb.inits.length, toasts: o.toasts }));
+}
+/* 10. (#130) The UID ban list: the real modules/server/snez-api.js, modules/admin/ban-system.js and
+ * LMexpress/bannedUID.js against a stub page (a small element tree, localStorage, toasts) and a stub
+ * XMLHttpRequest the checks answer: one list loader with one request at a time and a request generation;
+ * a list answer replaces the list only when it is valid (errors, 403, 5xx, timeouts and malformed answers
+ * keep the last one and mark it stale); admin add/remove is checked first, waits for the server and does
+ * not append locally; a banned browser keeps its page and gets one restriction panel that can go again. */
+class BanEl {
+    constructor(tagName) {
+        this.tagName = tagName;
+        this.id = '';
+        this.textContent = '';
+        this.className = '';
+        this.type = '';
+        this.href = '';
+        this.target = '';
+        this.rel = '';
+        this.disabled = false;
+        this.style = { cssText: '' };
+        this.attrs = {};
+        this.children = [];
+        this.parentNode = null;
+        this.listeners = {};
+    }
+    get firstChild() { return this.children[0] || null; }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+    appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+    removeChild(c) { const i = this.children.indexOf(c); if (i >= 0)
+        this.children.splice(i, 1); c.parentNode = null; return c; }
+    focus() { }
+    click() { for (const fn of this.listeners.click || [])
+        fn({ stopPropagation() { } }); }
+}
+class BanXhr {
+    constructor() {
+        this.method = '';
+        this.url = '';
+        this.status = 0;
+        this.responseText = '';
+        this.timeout = 0;
+        this.body = null;
+        this.headers = {};
+        this.onload = null;
+        this.onerror = null;
+        this.ontimeout = null;
+        this.onabort = null;
+    }
+    open(m, u) { this.method = m; this.url = u; }
+    setRequestHeader(k, v) { this.headers[k] = v; }
+    send(b) { this.body = b === undefined ? null : b; BanXhr.sent.push(this); }
+}
+BanXhr.sent = [];
+const banSrc = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+function banPage(stored, uid) {
+    BanXhr.sent = [];
+    const xhrs = BanXhr.sent, toasts = [], logs = [], hooks = {};
+    const storage = new Map(Object.entries(stored));
+    const body = new BanEl('body');
+    body.appendChild(new BanEl('div')).id = 'helloContainer';
+    const find = (n, id) => {
+        if (n.id === id)
+            return n;
+        for (const c of n.children) {
+            const f = find(c, id);
+            if (f)
+                return f;
+        }
+        return null;
+    };
+    let reloads = 0;
+    const toast = (kind) => (msg) => { toasts.push({ kind, msg }); };
+    const s = {
+        localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => { storage.set(k, String(v)); }, removeItem: (k) => { storage.delete(k); } },
+        document: { body, getElementById: (id) => find(body, id), createElement: (tag) => new BanEl(tag) },
+        location: { reload: () => { reloads++; } },
+        XMLHttpRequest: BanXhr,
+        toastr: { info: toast('info'), success: toast('success'), warning: toast('warning'), error: toast('error') },
+        _lmxT: (k, v) => k + (v === undefined ? '' : ' ' + JSON.stringify(v)),
+        _lmxE: (k) => k,
+        _lmEscHtml: (v) => String(v == null ? '' : v).replace(/[&<>"'`]/g, (c) => '&#' + c.charCodeAt(0) + ';'),
+        _lmHooks: { on: (n, fn) => { hooks[n] = fn; } },
+        PremiumUsers() { },
+        confirm: () => false, prompt: () => null,
+        agarioUID: uid,
+        console: { log() { }, warn: (...a) => { logs.push(a.map(String).join(' ')); }, error() { } }
+    };
+    s.window = s;
+    s.lmWinGet = (n) => s[n];
+    s.lmWinSet = (n, v) => { s[n] = v; };
+    const scope = new Proxy(s, {
+        has: () => true,
+        get: (t, k) => (k === Symbol.unscopables ? undefined : typeof k === 'string' && k in t ? t[k] : Reflect.get(globalThis, k))
+    });
+    const run = (src) => { Reflect.apply(new Function('scope', 'with (scope) {\n' + src + '\n}'), undefined, [scope]); };
+    run(banSrc('LMexpress/modules/server/snez-api.js'));
+    run(banSrc('LMexpress/modules/admin/ban-system.js'));
+    const admin = () => {
+        const lm = s.LM;
+        if (!isRecord(lm) || !isRecord(lm.admin))
+            throw new Error('LM.admin is missing');
+        return lm.admin;
+    };
+    const last = () => nth(xhrs, xhrs.length - 1, 'request');
+    return {
+        s, xhrs, toasts, logs, storage, hooks, admin, last, run,
+        find: (id) => find(body, id),
+        reloads: () => reloads,
+        list: () => { const l = s.bannedUserUIDs; return Array.isArray(l) ? l.join() : 'none'; },
+        reply: (x, status, text) => { x.status = status; x.responseText = text || ''; (status ? x.onload : x.onerror)?.call(x); },
+        expire: (x) => { x.ontimeout?.call(x); }
+    };
+}
+{
+    const p = banPage({}, '');
+    p.admin().loadBannedUIDs();
+    p.admin().loadBannedUIDs();
+    const arr = p.s.bannedUserUIDs;
+    check('10. ban list: two loads send ONE GET (with an 8 s deadline)', p.xhrs.length === 1 && p.last().method === 'GET' && p.last().timeout === 8000, p.xhrs.length);
+    p.reply(p.last(), 200, JSON.stringify(['aaaa-1111', 'bbbb-2222', 'cccc-3333']));
+    p.admin().resyncBanList();
+    p.reply(p.last(), 200, JSON.stringify(['aaaa-1111', 'cccc-3333']));
+    check('    ... [A,B,C] then [A,C]: B is gone, in the same window.bannedUserUIDs array, the list is fresh', p.list() === 'aaaa-1111,cccc-3333' && p.s.bannedUserUIDs === arr && p.admin().banListStatus().fresh, p.list());
+    const bad = [['malformed JSON', 200, '[1,'], ['an object with a non-numeric key', 200, '{"x":"aaaa-1111"}'],
+        ['a string', 200, '"aaaa-1111"'], ['403', 403, 'Forbidden'], ['500', 500, ''], ['a network error', 0, ''], ['a timeout', -1, ''],
+        ['50001 entries', 200, JSON.stringify(Array.from({ length: 50001 }, (_, i) => 'uid-' + i + '-xxxx'))]];
+    const kept = [];
+    for (const [label, status, text] of bad) {
+        p.admin().resyncBanList();
+        if (status < 0)
+            p.expire(p.last());
+        else
+            p.reply(p.last(), status, text);
+        if (p.list() !== 'aaaa-1111,cccc-3333' || p.admin().banListStatus().fresh || p.s.AgarBannedUIDsAdded !== true)
+            kept.push(label + ': ' + p.list());
+    }
+    check('    ... ' + bad.map((b) => b[0]).join(', ') + ': the last list stays, marked stale, never an empty list', !kept.length, kept.join('; '));
+    p.admin().resyncBanList();
+    p.reply(p.last(), 200, '{"0":"aaaa-1111","2":"dddd-4444","3":null}');
+    check('    ... numeric keys with holes (PHP) are a list; an entry that is no UID is skipped and counted', p.list() === 'aaaa-1111,dddd-4444' && p.admin().banListStatus().fresh && p.logs.some((l) => /ban list: 1 /.test(l)), p.list() + ' ' + p.logs.join('|'));
+    p.admin().resyncBanList();
+    const older = p.last();
+    p.admin().resyncBanList();
+    const newer = p.last();
+    p.reply(newer, 200, '["eeee-5555"]');
+    p.reply(older, 200, '["ffff-6666"]');
+    check('    ... an older answer after a newer request is dropped', p.list() === 'eeee-5555', p.list());
+    p.admin().resyncBanList();
+    p.reply(p.last(), 404, 'Not Found');
+    check('    ... 404 (nothing stored) is the empty list', p.list() === '' && p.admin().banListStatus().fresh, p.list());
+}
+{
+    const p = banPage({ bannedUID: 'true', bannedUIDFor: 'bbbb-2222' }, '');
+    p.run(banSrc('LMexpress/bannedUID.js'));
+    p.run(banSrc('LMexpress/bannedUID.js'));
+    const panels = (p.find('helloContainer')?.parentNode?.children || []).filter((c) => c.id === 'lm-ban-notice').length;
+    check('11. a flagged browser: bannedUID.js shows ONE restriction panel (title as text), the page stays, one list check', panels === 1 && !!p.find('helloContainer') && p.find('lm-ban-notice-title')?.textContent === 'lmx.ex.banTitle' && p.xhrs.length === 1 &&
+        p.find('lm-ban-notice-status')?.textContent === 'lmx.ex.banChecking', JSON.stringify({ panels, xhrs: p.xhrs.length }));
+    p.reply(p.last(), 500, '');
+    const again = p.find('lm-ban-notice-again');
+    check('    ... the list cannot be loaded: the panel stays and says so, the flag stays', p.find('lm-ban-notice-status')?.textContent === 'lmx.ex.banUnavailable' && p.storage.get('bannedUID') === 'true' && !!again && !again.disabled);
+    again?.click();
+    check('    ... Check again loads it again (the button waits)', p.xhrs.length === 2 && !!again?.disabled, p.xhrs.length);
+    p.reply(p.last(), 200, '["aaaa-1111"]');
+    check('    ... a fresh list without the banned account: flag and panel go, no reload, the page is still there', !p.find('lm-ban-notice') && !p.storage.has('bannedUID') && !p.storage.has('bannedUIDFor') && p.reloads() === 0 && !!p.find('helloContainer'));
+}
+{
+    const p = banPage({}, 'bbbb-2222');
+    p.admin().loadBannedUIDs(() => p.admin().checkBannedUID());
+    p.reply(p.last(), 200, '["bbbb-2222"]');
+    check('    ... a listed account: the panel shows, the flag names the account', !!p.find('lm-ban-notice') && p.storage.get('bannedUID') === 'true' && p.storage.get('bannedUIDFor') === 'bbbb-2222' && !!p.find('helloContainer'));
+    const q = banPage({}, 'aaaa-1111');
+    q.admin().loadBannedUIDs();
+    q.reply(q.last(), 200, '["bbbb-2222"]');
+    const before = !q.find('lm-ban-notice');
+    q.s.agarioUID = 'bbbb-2222';
+    q.hooks.accountChanged?.({ uid: 'bbbb-2222' });
+    check('    ... a later login of a listed account (accountChanged): the panel, from the loaded list (no request)', before && !!q.find('lm-ban-notice') && q.xhrs.length === 1);
+}
+{
+    const p = banPage({ lmBanAdminKey: 'test-key' }, 'zzzz-0000');
+    p.admin().loadBannedUIDs();
+    p.reply(p.last(), 200, '["aaaa-1111"]');
+    p.admin().addBannedUID('  bbbb-2222 ');
+    p.admin().addBannedUID('bbbb-2222');
+    check('12. admin add: the list is loaded first, a second click waits, nothing is appended locally', p.xhrs.length === 2 && p.last().method === 'GET' && p.list() === 'aaaa-1111' && p.admin().banListStatus().busy, p.xhrs.length + ' ' + p.list());
+    p.reply(p.last(), 200, '["aaaa-1111","cccc-3333"]');
+    const post = p.last();
+    check('    ... then ONE POST of that list plus the UID; no "added" before the answer', post.method === 'POST' && post.body === JSON.stringify(['aaaa-1111', 'cccc-3333', 'bbbb-2222']) && post.timeout === 8000 && !p.toasts.some((t) => t.kind === 'success'), post.body);
+    p.reply(post, 200, '');
+    check('    ... 200: one "added" toast, the list has it, and it is loaded again', p.toasts.filter((t) => t.kind === 'success' && /banAdded/.test(t.msg)).length === 1 && p.list() === 'aaaa-1111,cccc-3333,bbbb-2222' && p.last().method === 'GET' && !p.admin().banListStatus().busy, JSON.stringify(p.toasts));
+    p.reply(p.last(), 200, '["aaaa-1111","cccc-3333","bbbb-2222"]');
+    p.admin().removeBannedUID('cccc-3333');
+    p.reply(p.last(), 200, '["aaaa-1111","cccc-3333","bbbb-2222"]');
+    p.expire(p.last());
+    check('    ... remove with no answer (timeout): "not known" warning, no "removed", the list unchanged until it is loaded again', p.toasts.some((t) => t.kind === 'warning' && /banUncertain/.test(t.msg)) && !p.toasts.some((t) => /banRemoved/.test(t.msg)) && p.list() === 'aaaa-1111,cccc-3333,bbbb-2222' && p.last().method === 'GET');
+    p.reply(p.last(), 200, '["aaaa-1111","bbbb-2222"]');
+    check('    ... the reload shows what the server stored', p.list() === 'aaaa-1111,bbbb-2222', p.list());
+    const n = p.xhrs.length;
+    for (const v of ['abc', '', '        ', 'null', 'ab\u0001c-defgh', 'x'.repeat(201) + '-y'])
+        p.admin().addBannedUID(v);
+    p.admin().addBannedUID('zzzz-0000');
+    check('    ... bad UIDs (short, empty, spaces, placeholder, control character, too long) and an unconfirmed own UID send nothing', p.xhrs.length === n && p.toasts.filter((t) => /banBadUid/.test(t.msg)).length === 6, p.xhrs.length - n);
+    p.admin().removeBannedUID('qqqq-9999');
+    p.reply(p.last(), 200, '["aaaa-1111","bbbb-2222"]');
+    check('    ... removing a UID that is not on the list: no POST, a notice', p.last().method === 'GET' && p.toasts.some((t) => /banNotOnList/.test(t.msg)));
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

@@ -289,7 +289,7 @@ declare function PremiumUsers(): void;               /* modules/boot/premium.js 
 declare function PremiumUsersLMscore(): void;        /* modules/boot/premium.js */
 declare function lmPromoChrome(sel: string): void;   /* modules/ui/promo.js (promoChrome) */
 declare function postSNEZ(server: string, username: string, password: string, data: string): void;  /* modules/server/snez-api.js */
-declare function getSNEZ(server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void): void; /* modules/server/snez-api.js */
+declare function getSNEZ(server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void, timeoutMs?: number): void; /* modules/server/snez-api.js */
 /* Normalized search result (parseSnezPlayerRecord) and search client of getSNEZServers (window.client2), owned by modules/server/snez-relay.ts. */
 type LmSnezRecord = { nickname: string, token: string, region: string, mode: string, country: string };
 type LmSnezClient = { server: string, ws: WebSocket | null, isOpen: boolean, generation: number, ifcalled: string | undefined, onOpenCallback: (() => void) | null, onCloseCallback: (() => void) | null, onMessageCallback: unknown, onDataReady: ((count: number, results: LmSnezRecord[]) => void) | null, isCurrent(): boolean, connect(): void, disconnect(): void, onMessage(event: MessageEvent): void, isEmpty(obj: unknown): boolean, updatePlayers(rawData: unknown): LmSnezClient, finish(results: LmSnezRecord[]): void, send(data: unknown): void };
@@ -489,7 +489,7 @@ interface LmServer {
     connectTo?: (message2: string, origin?: 'lm-launch') => void;
     /* server/snez-api.js: the SNEZ relay HTTP API */
     postSNEZ?: (server: string, username: string, password: string, data: string) => void;
-    getSNEZ?: (server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void) => void;
+    getSNEZ?: (server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void, timeoutMs?: number) => void;
     /* server/snez-relay.js: the presence relay and the player search client */
     presenceSkinURL?: () => string;
     startRelay?: () => void;
@@ -520,6 +520,9 @@ interface LmAdmin {
     removeBannedUID?: (UID: string | null) => void;
     showBannedUIDsModal?: () => void;
     populateBanList?: () => void;
+    /* the one restriction panel of a banned browser (bannedUID.js shows it) and the list's state (#130) */
+    showRestriction?: () => void;
+    banListStatus?: () => { loaded: boolean; fresh: boolean; checking: boolean; busy: boolean };
 }
 /* window.LM.social (social/friends.js): the friends list */
 interface LmSocial {
