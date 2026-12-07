@@ -162,7 +162,8 @@ interface LmHookMap {
      * or class mutation of #overlays / #helloContainer that changes nothing visible sends none), also for
      * the direct jQuery show/hide of own-cell-lifecycle, modules/ui/menu and app-respawn. Listeners:
      * LMmobile.js (_syncMenuState), profile-sync.js and economy-panel.js (their 5 s timers run only while
-     * the menu is shown) and i18n-bridge.js (the first-visit language chooser) (EVT-5) */
+     * the menu is shown), server-browser.js (its 1 s tick paints the row only while the menu is shown)
+     * and i18n-bridge.js (the first-visit language chooser) (EVT-5) */
     menuVisibility: { readonly visible: boolean };
     /* the lifecycle steps the merge timer and the cell timer follow (event-driven EV-3); each is sent
      * where the core called MergeTimerController.reset / celltimerstop before, at the same position.

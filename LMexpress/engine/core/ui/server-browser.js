@@ -344,6 +344,9 @@
     var sbProbe = { frame: null, queue: [], active: 0, cancels: new Set(), lastCycle: 0 };
     var sbLastSignature = '';
     var sbStarted = false;
+    /* the row lives in the menu (#server-info): the 1 s tick paints it only while the menu is
+     * shown (the menuVisibility hook of app-menu-visibility.js; the menu is up at load) */
+    var sbMenuShown = true;
     /* the main player or a multibox unit lives: lmMbLiving of mb-players.js, the one rule (a Full
      * Map tile or the in-game spectator is a window.spects entry too, never a player of ours) */
     function sbAnyoneAlive() {
@@ -1137,8 +1140,11 @@
             option.textContent = item.text;
         if (option.title !== item.title)
             option.title = item.title;
-        option.className = item.current ? 'lm-server-current' : '';
-        option.disabled = !!item.disabled;
+        var cls = item.current ? 'lm-server-current' : '';
+        if (option.className !== cls)
+            option.className = cls;
+        if (option.disabled !== !!item.disabled)
+            option.disabled = !!item.disabled;
     }
     /** @param {LmSbContext} [ctx] */
     function sbRender(ctx) {
@@ -1192,21 +1198,30 @@
                 sbLastSignature = signature;
             }
         }
-        select.disabled = !!sbJoin;
+        if (select.disabled !== !!sbJoin)
+            select.disabled = !!sbJoin;
         var button = /** @type {HTMLButtonElement} */ (row.querySelector('#lm-server-scan'));
         var scanning = sbScan.running && sbScan.key === ctx.key;
-        button.disabled = !ctx.scannable || !!sbJoin;
-        button.className = 'btn ' + (scanning ? 'btn-danger' : 'btn-primary');
-        button.title = ctx.scannable ? (scanning ? lmT('game2.sbStopTip') : lmT('game2.sbMoreTip', [sbRegionLabel(ctx.region) + ' ' + SB_MODE_LABELS[ctx.mode]])) : lmT('game2.sbPartyNoScan');
+        var btnDisabled = !ctx.scannable || !!sbJoin;
+        if (button.disabled !== btnDisabled)
+            button.disabled = btnDisabled;
+        var btnClass = 'btn ' + (scanning ? 'btn-danger' : 'btn-primary');
+        if (button.className !== btnClass)
+            button.className = btnClass;
+        var btnTitle = ctx.scannable ? (scanning ? lmT('game2.sbStopTip') : lmT('game2.sbMoreTip', [sbRegionLabel(ctx.region) + ' ' + SB_MODE_LABELS[ctx.mode]])) : lmT('game2.sbPartyNoScan');
         /* why the last scan failed, in the tooltip (the row has no status line) */
         if (!scanning && sbScan.error && sbScan.key === ctx.key)
-            button.title += '\n' + sbScan.error;
+            btnTitle += '\n' + sbScan.error;
+        if (button.title !== btnTitle)
+            button.title = btnTitle;
         var label = /** @type {HTMLSpanElement} */ (button.querySelector('span'));
         var icon = /** @type {HTMLElement} */ (button.querySelector('i'));
         var _lmSbLbl = scanning ? lmT('game2.sbStop') : lmT('game2.sbScan');
         if (label.textContent !== _lmSbLbl)
             label.textContent = _lmSbLbl;
-        icon.className = scanning ? 'fa fa-stop' : 'fa fa-search';
+        var iconClass = scanning ? 'fa fa-stop' : 'fa fa-search';
+        if (icon.className !== iconClass)
+            icon.className = iconClass;
     }
     /* ---------- loop ---------- */
     function sbTick() {
@@ -1234,7 +1249,8 @@
                 sbQueueAll(true);
             }
         }
-        sbRender(ctx);
+        if (sbMenuShown)
+            sbRender(ctx);
     }
     function sbStart() {
         if (sbStarted)
@@ -1254,6 +1270,12 @@
                 setTimeout(sbTick, 0);
         });
         window.addEventListener('beforeunload', sbStopProbes);
+        if (window._lmHooks)
+            window._lmHooks.on('menuVisibility', function (d) {
+                sbMenuShown = d.visible;
+                if (d.visible)
+                    sbTick();
+            });
         sbTick();
     }
     window.LMServerBrowser = {

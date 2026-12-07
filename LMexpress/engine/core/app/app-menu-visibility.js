@@ -123,7 +123,7 @@
      * so a MutationObserver on #overlays and #helloContainer (style / class) checks the menu after
      * each change and sends the menuVisibility hook once per real change. Mutations that change
      * nothing visible (the opacity steps of a fade) send nothing. Listeners: LMmobile, profile-sync,
-     * economy-panel, i18n-bridge (LmHookMap). */
+     * economy-panel, i18n-bridge, server-browser (LmHookMap). */
     var lastShown = null;
     /* the menu is up: #overlays is there, not display:none, and laid out (LMmobile isMenuVisible);
      * display is read first, so a fade's opacity steps cost no layout read while it is hidden */
