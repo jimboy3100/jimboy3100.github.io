@@ -217,7 +217,10 @@
                     _lmCursorNow - (this._lmLastCursorAt || 0) < 35) {
                     return;
                 }
-                var _lmCommitAim = false, _lmAimV = false, _lmSendX = Number(cursorX), _lmSendY = Number(cursorY); /* no aim: NaN, sent as 0 like undefined */
+                /* _lmCommitAim: the packet was queued on the open socket (#125 NET-03: every protocol
+                 * through lmSendViewBytes / sendBuffer / sendMessage, a closed socket, a false or a
+                 * thrown send is no commit: no last-sent aim, time, keep-moving offset or point) */
+                var _lmCommitAim = false, _lmSendX = Number(cursorX), _lmSendY = Number(cursorY); /* no aim: NaN, sent as 0 like undefined */
                 // Sigmally: cursor position via qe[16] + Int32 x,y + UInt32 0
                 if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
                     var sigBuf = new ArrayBuffer(13);
@@ -226,8 +229,7 @@
                     sigDv.setInt32(1, _lmSendX, true);
                     sigDv.setInt32(5, _lmSendY, true);
                     sigDv.setUint32(9, 0, true);
-                    this.isSocketOpen() && this.socket.send(sigBuf);
-                    _lmCommitAim = true;
+                    _lmCommitAim = this.isSocketOpen() && lmSendViewBytes(this.socket, sigDv);
                 }
                 else if (this.serverType === 'senpa') {
                     // Senpa: opcode 20 + spectate(u8) + [unitId(u8) if !spectate] + x(i32) + y(i32)
@@ -247,8 +249,7 @@
                     senpaDv.setInt32(so, _lmSendX, true);
                     so += 4;
                     senpaDv.setInt32(so, _lmSendY, true);
-                    this.isSocketOpen() && this.socket.send(senpaBuf);
-                    _lmCommitAim = true;
+                    _lmCommitAim = this.isSocketOpen() && lmSendViewBytes(this.socket, senpaDv);
                 }
                 else if (this.serverType === 'garix') {
                     // Garix: mouse packet includes tabID at bytes 1-2
@@ -259,8 +260,7 @@
                     gv.setInt32(3, _lmSendX, true);
                     gv.setInt32(7, _lmSendY, true);
                     // bytes 11-14 unused padding (server only checks length)
-                    this.sendBuffer(gv);
-                    _lmCommitAim = true;
+                    _lmCommitAim = this.sendBuffer(gv) === true;
                 }
                 else {
                     var view = this.createView(13);
@@ -269,11 +269,10 @@
                     view.setInt32(5, _lmSendY, true);
                     view.setUint32(9, /** @type {number} */ (this.protocolKey), true); /* none (null): 0 */
                     _lmCommitAim = this.sendMessage(view) === true;
-                    _lmAimV = true;
                 }
-                /* the committed-aim token of the role timing (profiler-net.js): only the agar.io family's send is verified */
+                /* the committed-aim token of the role timing (profiler-net.js): queued (1) or not (0) */
                 if (window.clientProfiler && window.clientProfiler.netOn)
-                    window.clientProfiler.net.aim(this, _lmAimV ? (_lmCommitAim ? 1 : 0) : 2);
+                    window.clientProfiler.net.aim(this, _lmCommitAim ? 1 : 0);
                 if (_lmCommitAim) {
                     this._lmLastCursorX = cursorX;
                     this._lmLastCursorY = cursorY;

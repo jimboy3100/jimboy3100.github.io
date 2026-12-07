@@ -52,9 +52,11 @@
             }
             // Sigmally: encode opcode through shuffle table
             if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
-                var sv = new ArrayBuffer(1);
-                new Uint8Array(sv)[0] = this.sigOpcodeMap[action];
-                this.socket.send(sv);
+                var sv = new DataView(new ArrayBuffer(1));
+                sv.setUint8(0, this.sigOpcodeMap[action]);
+                /* #125 NET-03: a send that throws went nowhere: false, no splitSent */
+                if (!lmSendViewBytes(this.socket, sv))
+                    return false;
                 if (action === 17 || (action >= 26 && action <= 28))
                     this._lmSplitSent();
                 return true;
@@ -182,7 +184,7 @@
                 ejDV.setUint8(1, 0); // unitId
                 ejDV.setUint8(2, 0); // isMacro = false
                 if (this._senpaCanSend())
-                    this.socket.send(ejBuf);
+                    lmSendViewBytes(this.socket, ejDV);
                 return;
             }
             this.sendAction(21);
@@ -200,10 +202,8 @@
                 spDV.setUint8(0, 22);
                 spDV.setUint8(1, 0); // unitId
                 spDV.setUint8(2, 1); // split count = 1
-                if (this._senpaCanSend()) {
-                    this.socket.send(spBuf);
+                if (this._senpaCanSend() && lmSendViewBytes(this.socket, spDV))
                     this._lmSplitSent();
-                }
                 return;
             }
             this.sendAction(17);
@@ -220,10 +220,8 @@
                 spDV.setUint8(0, 22);
                 spDV.setUint8(1, 0);
                 spDV.setUint8(2, 2);
-                if (this._senpaCanSend()) {
-                    this.socket.send(spBuf);
+                if (this._senpaCanSend() && lmSendViewBytes(this.socket, spDV))
                     this._lmSplitSent();
-                }
                 return;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
@@ -246,10 +244,8 @@
                 spDV.setUint8(0, 22);
                 spDV.setUint8(1, 0);
                 spDV.setUint8(2, 3);
-                if (this._senpaCanSend()) {
-                    this.socket.send(spBuf);
+                if (this._senpaCanSend() && lmSendViewBytes(this.socket, spDV))
                     this._lmSplitSent();
-                }
                 return;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
@@ -273,10 +269,8 @@
                 spDV.setUint8(0, 22);
                 spDV.setUint8(1, 0);
                 spDV.setUint8(2, 4);
-                if (this._senpaCanSend()) {
-                    this.socket.send(spBuf);
+                if (this._senpaCanSend() && lmSendViewBytes(this.socket, spDV))
                     this._lmSplitSent();
-                }
                 return;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {

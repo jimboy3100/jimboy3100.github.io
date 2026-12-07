@@ -53,7 +53,8 @@
  * player in control (lmActiveUnit(true): its source, socket, generation, life and focus), the next
  * ones only move its latest stamp; a send of that source consumes it (net.aim): sent and verified,
  * inputToCommittedAim (oldest input) and latestInputToCommittedAim; not sent keeps it; a send
- * without a verified result (Sigmally, Senpa, Garix) is aimUnverified; a focus, socket, generation
+ * without a verified result is aimUnverified (none since #125 NET-03: every protocol's aim reports
+ * whether it was queued; queued is not delivered or applied by the server); a focus, socket, generation
  * or life change, or a token older than AIM_MAX_AGE_MS (a diagnostic window), is aimDiscarded (not
  * network loss). A Practice socket's send is aimPractice and stamps the input for
  * practiceInputToApply (to the first applied world after it; not a network send). No input is

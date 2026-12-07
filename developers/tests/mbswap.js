@@ -210,7 +210,7 @@ for (const how of ['terminate', 'beforecalculation']) {
             c.clearInterval = () => { };
             vm.runInContext(rule.join('\n') + '\nObject.assign(legendmod, { ' + sendPos + ',\n' +
                 ' isSocketOpen() { return true; }, connectionOpened: true, _lmConnIs() { return true; }, clientKey: 1, integrity: false, vector: [[0, 0]], vnr: 0, serverType: "garix", pause: false,\n' +
-                ' createView(n) { return new DataView(new ArrayBuffer(n)); }, sendBuffer(v) { sent.push("P1 " + v.getInt32(3, true) + "," + v.getInt32(7, true)); },\n' +
+                ' createView(n) { return new DataView(new ArrayBuffer(n)); }, sendBuffer(v) { sent.push("P1 " + v.getInt32(3, true) + "," + v.getInt32(7, true)); return true; },\n' +
                 ' playerX: 1000, playerY: 1000, viewXTrue: 1000, viewYTrue: 1000, cursorX: 4000, cursorY: 1000, distX: 0, distY: 0 });\n' +
                 'window.userBots = {};\n' +
                 'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + ' }).prototype; Unit.prototype.sendCursor = _lmC.sendCursor;\n' +
@@ -248,7 +248,8 @@ for (const how of ['terminate', 'beforecalculation']) {
         const mv = run('move'), stt = run('stay'), def = run(undefined), ls = run('move', true);
         /* 115 P07: the role timing on (a recording clientProfiler.net) changes no byte, return or aim
          * state of the real sends (Garix and agar.io P1, the controlled unit); the committed-aim
-         * outcomes: Garix unverified (2), agar.io and the unit verified (1) */
+         * outcomes: Garix, agar.io and the unit each say whether it was queued (1; #125 NET-03: Garix was
+         * unverified, 2) */
         {
             const diff = (on) => {
                 const { c, sent } = mk('move'), aims = [], lm = c.legendmod;
@@ -269,7 +270,7 @@ for (const how of ['terminate', 'beforecalculation']) {
                 return [sent.join(), JSON.stringify([lm.distX, lm.distY, lm._lmAimPt || null]), aims.join()];
             };
             const off = diff(false), on = diff(true);
-            check('115 P07: diagnostics on: the same sends and aim state as off (' + on[0] + '); aim outcomes ' + on[2], off[0] === on[0] && off[1] === on[1] && on[2] === 'P1:2,P1:1,P1:1,P2:1' && !off[2], off.join(' | '));
+            check('115 P07: diagnostics on: the same sends and aim state as off (' + on[0] + '); aim outcomes ' + on[2], off[0] === on[0] && off[1] === on[1] && on[2] === 'P1:1,P1:1,P1:1,P2:1' && !off[2], off.join(' | '));
         }
         check('Keep moving: after the swap to P2, P1 runs on toward its cursor point (+3000, 0)', mv[0] === 'P1 4000,1000' && mv[2] === '1<0,0<1', mv.join(' | '));
         check('Keep moving: after the swap back, P2 runs on by its offset (+500, +300)', mv[1] === 'P2 2500,2300', mv[1]);
@@ -393,6 +394,57 @@ for (const how of ['terminate', 'beforecalculation']) {
             check('#76 official P1: failed send (false) neither retains B nor poisons distX/35ms retry; inactive sends A, then after B succeeds sends B', okA === 'P1 4000,1000' && failDirect === 'P1 6500,2200' && failPeriodic === 'P1 6500,2200' &&
                 ptAfterFail === '4000,1000' && dxAfterFail === 3000 &&
                 inactAfterFail === 'P1 4000,1000' && retryB === 'P1 6500,2200' && inactAfterB === 'P1 6500,2200', JSON.stringify({ okA, failDirect, failPeriodic, ptAfterFail, dxAfterFail, inactAfterFail, retryB, inactAfterB }));
+        }
+        /* #125 NET-03: Sigmally, Senpa and Garix (lmSendViewBytes, the real sendBuffer) commit the aim
+         * (_lmLastCursor*, _lmAimPt, distX) only when it was queued: a closed socket or a send that
+         * throws commits nothing, and the 35 ms periodic skip never holds back the aim that did not go */
+        {
+            const { c } = mk('target');
+            const lm = c.legendmod;
+            const svb = block(v4, 'function lmSendViewBytes(socket, data) {'), sbuf = block(v4, '        sendBuffer(data) {');
+            if (!svb || !sbuf)
+                check('#125 NET-03: lmSendViewBytes / sendBuffer found', false);
+            else {
+                vm.runInContext(svb + '\nObject.assign(legendmod, {' + sbuf + ', isSocketOpen() { return !!this.socket && this.socket.readyState === this.socket.OPEN; } });', c);
+                const wire = [];
+                let fail = '';
+                lm.socket = { readyState: 1, OPEN: 1, send(b) { if (fail === 'throw')
+                        throw new Error('tx'); wire.push(b.byteLength); } };
+                lm.sigOpcodeMap = new Uint8Array(256);
+                lm.garixTabID1 = 7;
+                const bad = [];
+                for (const type of ['sigmally', 'senpa', 'garix']) {
+                    lm.serverType = type;
+                    lm._lmLastCursorX = lm._lmLastCursorY = undefined;
+                    lm._lmLastCursorAt = 0;
+                    lm._lmAimPt = null;
+                    lm.distX = 11;
+                    lm.distY = 12;
+                    lm.cursorX = 4000;
+                    lm.cursorY = 1000;
+                    const keep = () => [lm._lmLastCursorAt, lm._lmAimPt ? 'pt' : 'none', lm.distX, lm.distY].join();
+                    for (const how of ['throw', 'closed']) {
+                        wire.length = 0;
+                        fail = how;
+                        lm.socket.readyState = how === 'closed' ? 3 : 1;
+                        lm.sendPosition(undefined, undefined, undefined, true);
+                        if (wire.length !== 0 || keep() !== '0,none,11,12')
+                            bad.push(type + ' ' + how + ': ' + wire.length + ' ' + keep());
+                    }
+                    wire.length = 0;
+                    fail = '';
+                    lm.socket.readyState = 1;
+                    lm.sendPosition(undefined, undefined, undefined, true);
+                    const pt = lm._lmAimPt;
+                    if (wire.length !== 1 || lm._lmLastCursorX !== 4000 || !(lm._lmLastCursorAt > 0) || !pt || pt.x !== 4000 || pt.y !== 1000)
+                        bad.push(type + ' ok: ' + wire.length + ' ' + keep());
+                    /* the same aim on the next tick within 35 ms: the periodic skip (it did go out) */
+                    lm.sendPosition(undefined, undefined, undefined, true);
+                    if (wire.length !== 1)
+                        bad.push(type + ' dedup: ' + wire.length);
+                }
+                check('#125 NET-03: Sigmally / Senpa / Garix aim commits only when queued (closed or throwing socket: no last aim, point or offset; a queued one is skipped for 35 ms)', bad.length === 0, bad.join('; '));
+            }
         }
         /* #76: P6 secondary world->raw mirror + Rotate Map, conflicted transform, stale centre,
          * Follow mouse, Crazy split lock ownership (_lmLockBy.to), and Full Map tile never taking target mode */
