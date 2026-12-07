@@ -16,9 +16,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *   9. a page whose boot failed: the Facebook button and logout() show a "reload the page" notice (AUTH-FB-2).
  * 10-13. (#130) the UID ban list (modules/admin/ban-system.js, modules/server/snez-api.js, bannedUID.js): the
  *      legacy list loading, the restriction panel, admin add/remove through the moderation store (POSTs with
- *      the admin key and an Idempotency-Key), the own status from GET /moderation/me and its legacy fallback.
+ *      the admin key and an Idempotency-Key), the own status from GET /moderation/me and its legacy fallback;
+ *      12b. the admin tools' unlock (admin.js): only an admin key the server accepts, no password in the client.
  * 14. (#130) the server side: server/lm-server/moderation.js (the store behind /moderation/* and the relay's
- *      restriction event) and its legacy import, on an in-memory SQLite (node:sqlite) with a fake clock.
+ *      restriction event) and its legacy import, on an in-memory SQLite (node:sqlite) with a fake clock; strict
+ *      bodies and list parameters, a write that fails half way commits nothing, a restart keeps the replays.
  * node developers/tests/fblogin.js */
 const fs = require("fs");
 const path = require("path");
@@ -645,9 +647,36 @@ function banPage(stored, uid) {
     p.admin().removeBannedUID('qqqq-9999');
     p.reply(p.last(), 200, JSON.stringify({ items: [] }));
     check('    ... removing a UID that has no active restriction: no POST, a notice', p.last().method === 'GET' && p.toasts.some((t) => /banNotOnList/.test(t.msg)));
+    p.s.AdminRights = 1;
     p.admin().addBannedUID('cccc-3333');
     p.reply(p.last(), 403, JSON.stringify({ error: 'wrong admin key' }));
-    check('    ... 403 (wrong key): the stored key is forgotten, "wrong key"', !p.storage.has('lmBanAdminKey') && p.toasts.some((t) => /banWrongKey/.test(t.msg)));
+    check('    ... 403 (wrong key): the stored key is forgotten, "wrong key", the admin tools lose their rights', !p.storage.has('lmBanAdminKey') && p.toasts.some((t) => /banWrongKey/.test(t.msg)) && p.s.AdminRights === 0);
+}
+{
+    /* the admin tools' unlock (admin.js): only the key the server accepts; no password in the client */
+    const p = banPage({ lmBanAdminKey: 'stored-key' }, 'zzzz-0000');
+    const verify = p.admin().verifyBanAdminKey ||
+        ((_k, done) => { done('missing'); });
+    const states = [];
+    verify('', (s) => { states.push(s); });
+    const probe = p.last();
+    p.reply(probe, 200, JSON.stringify({ items: [], nextCursor: null }));
+    verify('  typed-key ', (s) => { states.push(s); });
+    const typed = p.last();
+    p.reply(typed, 0);
+    verify('wrong-key', (s) => { states.push(s); });
+    p.s.AdminRights = 1;
+    p.reply(p.last(), 403, JSON.stringify({ error: 'wrong admin key' }));
+    const keptAfterOtherWrong = p.storage.get('lmBanAdminKey');
+    verify('', (s) => { states.push(s); });
+    p.reply(p.last(), 401, JSON.stringify({ error: 'admin key required' }));
+    const n = p.xhrs.length;
+    verify('', (s) => { states.push(s); });
+    const adminSrc = banSrc('LMexpress/modules/admin/admin.ts') + banSrc('LMexpress/modules/admin/admin.js');
+    check('12b. admin tools unlock: the stored key is checked by the server (GET /moderation/bans, header x-lm-admin): ok; no answer: unavailable; 403: rejected, rights 0', probe.method === 'GET' && probe.url === 'https://api.legendmod.ml/moderation/bans?status=active&limit=1' && probe.headers['x-lm-admin'] === 'stored-key' &&
+        typed.headers['x-lm-admin'] === 'typed-key' && states.join() === 'ok,unavailable,rejected,rejected,none' && p.s.AdminRights === 0, states.join());
+    check('    ... a wrong typed key keeps the stored one; the stored key rejected (401) is forgotten; nothing stored: no request', keptAfterOtherWrong === 'stored-key' && !p.storage.has('lmBanAdminKey') && p.xhrs.length === n, String(keptAfterOtherWrong));
+    check('    ... admin.js has no password (no LEGEND69, no base64 of it, no AdminPassword gate) and unlocks through verifyBanAdminKey', !/LEGEND69|TEVHRU5ENjk|AdminPassword\.val|window\.AdminPassword/.test(adminSrc) && /verifyBanAdminKey/.test(adminSrc));
 }
 {
     const meUrl = (uid) => 'https://api.legendmod.ml/moderation/me?provider=agar&subject=' + uid;
@@ -719,6 +748,10 @@ function banPage(stored, uid) {
         call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', durationMs: 1e300 }, admin('key-00007')).status,
         call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', scope: 'chat' }, admin('key-00008')).status];
     check('    ... 400: no Idempotency-Key, a short / control-character / placeholder UID, another provider, a negative or excessive duration, another scope', bad.every((x) => x === 400) && count('SELECT COUNT(*) AS n FROM moderation_restrictions') === 0, bad.join());
+    const strict = [call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', duration: 60000 }, admin('key-00009')),
+        call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', expectedRevision: 1 }, admin('key-00010')),
+        call('POST', '/moderation/bans', ['aaaa-1111'], admin('key-00011'))];
+    check('    ... 400 for a body field the route does not know (a misspelt "duration" is no permanent ban) and for a body that is no object', strict.every((x) => x.status === 400) && /unknown field "duration"/.test(String(strict[0]?.body.error)) && count('SELECT COUNT(*) AS n FROM moderation_restrictions') === 0, strict.map((x) => x.status + ' ' + JSON.stringify(x.body)).join(' | '));
     const made = call('POST', '/moderation/bans', { ...ban, reason: 'cheating', note: 'private evidence' }, admin('key-create1'));
     const rec = made.body.restriction;
     const replay = call('POST', '/moderation/bans', { ...ban, reason: 'cheating', note: 'private evidence' }, admin('key-create1'));
@@ -768,6 +801,34 @@ function banPage(stored, uid) {
     const ids = (a) => a.body.items.map((x) => x.subjectId).join();
     check('    ... admin list: newest first in pages of limit (a cursor to the next), status=all with the revoked and expired, a subject filter; private note only here', ids(page1) === 'dddd-0003,dddd-0002' && ids(page2) === 'dddd-0001,aaaa-1111' && all.body.items.length === 6 && ids(one) === 'dddd-0002' &&
         JSON.stringify(all.body).includes('private evidence'), ids(page1) + ' / ' + ids(page2));
+    const badQuery = ['cursor=1e3', 'cursor=0x10', 'cursor=-1', 'cursor=%205', 'limit=abc', 'limit=2.5', 'limit=0']
+        .map((q) => call('GET', '/moderation/bans?' + q, null, { 'x-lm-admin': 'right-key' }).status);
+    const unknownRevoke = call('POST', '/moderation/bans/' + id + '/revoke', { expectedRevision: 2, reson: 'typo' }, admin('key-revoke3')).status;
+    check('    ... 400 for a limit or cursor that is no plain positive decimal number, and for an unknown revoke field', badQuery.every((x) => x === 400) && unknownRevoke === 400, badQuery.join() + ' ' + unknownRevoke);
+    /* a failure inside the write (after the row and its audit event, before its Idempotency-Key) commits nothing */
+    const revBefore = store.status('agar', 'gggg-7777').revision;
+    const rowsBefore = count('SELECT COUNT(*) AS n FROM moderation_restrictions');
+    const eventsBefore = count('SELECT COUNT(*) AS n FROM moderation_events');
+    const commitsBefore = commits.length;
+    db.exec("CREATE TRIGGER reject_test_key BEFORE INSERT ON moderation_idempotency BEGIN SELECT RAISE(ABORT, 'test failure'); END;");
+    let threw = false;
+    try {
+        call('POST', '/moderation/bans', { subjectId: 'gggg-7777' }, admin('key-atomic1'));
+    }
+    catch (e) {
+        threw = /test failure/.test(e.message);
+    }
+    db.exec('DROP TRIGGER reject_test_key');
+    const atomic = threw && count('SELECT COUNT(*) AS n FROM moderation_restrictions') === rowsBefore && count('SELECT COUNT(*) AS n FROM moderation_events') === eventsBefore &&
+        commits.length === commitsBefore && !store.status('agar', 'gggg-7777').restricted && Number(db.prepare("SELECT value AS n FROM moderation_meta WHERE name = 'revision'").get().n) === revBefore;
+    const retried = call('POST', '/moderation/bans', { subjectId: 'gggg-7777' }, admin('key-atomic1'));
+    check('    ... a write that fails half way leaves no row, no audit event, no revision, no commit; the same Idempotency-Key then commits once', atomic && retried.status === 201 && !retried.headers?.['Idempotent-Replayed'] && store.status('agar', 'gggg-7777').restricted, String(threw) + ' ' + retried.status);
+    /* a restart (a new store on the same database) keeps the revision, the restrictions and the replays */
+    const restarted = mod.createModeration(db, { adminKey: 'right-key', now: () => clock, log: () => { } });
+    const replayAfter = restarted.handle({ method: 'POST', path: '/moderation/bans', query: new URLSearchParams(), headers: admin('key-create1'), body: JSON.stringify({ ...ban, reason: 'cheating', note: 'private evidence' }), ip: '198.51.100.1' });
+    check('    ... after a restart: the same revision and restrictions, an old Idempotency-Key replays its answer, no dangling audit reference', restarted.status('agar', 'gggg-7777').revision === store.status('agar', 'gggg-7777').revision && restarted.status('agar', 'gggg-7777').restricted &&
+        replayAfter.status === 201 && replayAfter.headers?.['Idempotent-Replayed'] === 'true' && replayAfter.body.restriction.id === rec.id &&
+        db.prepare('PRAGMA foreign_key_check').all().length === 0, replayAfter.status + ' ' + JSON.stringify(replayAfter.body).slice(0, 120));
     const legacyText = '{"0":"aaaa-1111","1":"eeee-5555","3":"eeee-5555","4":"null","5":7,"6":"ffff-6666"}';
     const entries = mod.decodeLegacyList(legacyText) || [];
     const ldb = new DatabaseSync(':memory:');

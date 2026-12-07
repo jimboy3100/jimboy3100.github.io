@@ -6,8 +6,14 @@
  * Extracted cleanly from LMexpress.js (L8070-8199). Ban list / UID checking
  * lives exclusively in admin/ban-system.js (no duplicated/stub BannedUIDS here).
  *
+ * The admin tools unlock only with the Ban 2.0 admin key that the server accepts (ban-system.js
+ * verifyBanAdminKey: GET /moderation/bans with header x-lm-admin; 401/403 = rejected). There is no password
+ * in this script: the key is typed once in the panel (or is already in localStorage lmBanAdminKey, kept by
+ * ban-system.js) and checked by the server on every page load. window.AdminRights = 1 only after the
+ * server accepted it; a rejected key sets it back to 0 (ban-system.js).
+ *
  * Depends on: theme/ui-kit.js (lmUiKit), theme/theme-data.js (lmThemeUrl),
- *             admin/ban-system.js (BannedUIDS), i18n/i18n-bridge.js (_lmxT, _lmxE)
+ *             admin/ban-system.js (BannedUIDS, verifyBanAdminKey), i18n/i18n-bridge.js (_lmxT, _lmxE)
  */
 (function () {
     'use strict';
@@ -20,6 +26,54 @@
     function xE(key) { return typeof window._lmxE === 'function' ? window._lmxE(key) : String(key); }
     /** @param {string} key @param {LmShopI18nVars} [args] _lmxT variables */
     function xT(key, args) { return typeof window._lmxT === 'function' ? window._lmxT(key, args) : String(key); }
+    /** The panel's key status line (text only). */
+    function keyStatus(key) {
+        var line = document.getElementById('AdminKeyStatus');
+        if (line)
+            line.textContent = key ? xT(key) : '';
+    }
+    /* The server accepted the key: the admin HUD (once) and the rights for the admin commands. */
+    function unlockAdmin() {
+        window.AdminRights = 1;
+        keyStatus('lmx.ex.adminKeyAccepted');
+        toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(/** @type {HTMLInputElement} */ (document.getElementById('nick')).value).html() + '</font>']) + '</b>');
+        $('#main-menu').show();
+        $('#skins-panel').show();
+        $('#quick-menu').show();
+        $('#exp-bar').show();
+        $('#administrationtools').hide();
+        if (!document.getElementById('administrationtool-hud'))
+            $('#minimap-hud').prepend('<div id="administrationtool-hud" class="hud" style="width: 55.5%; height: 30px; padding: 0px; pointer-events: auto; position: absolute; right: 0px; top: -120px; display: block;">' +
+                '<button id="administrationtool0" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="banlistLM();"><i id="administrationtool01" class="fa fa-address-book" style="padding-left: 0px;"></i></button>' +
+                '<button id="administrationtool1" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="disconnect2min();"><i id="administrationtool11" class="fa fa-bomb" style="padding-left: 0px;"></i></button>' +
+                '<button id="administrationtool2" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="disconnectnow();"><i id="administrationtoo21" class="fa fa-ban" style="padding-left: 0px;"></i></button>' +
+                '<button id="administrationtool4" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="showstatsphp2();"><i id="administrationtoo41" class="fa fa-wpexplorer" style="padding-left: 0px;"></i></button>' +
+                '</div>');
+    }
+    /* Check a key with the server ('' = the stored one; nothing stored: nothing happens). One check at a time. */
+    var keyChecking = false;
+    function checkAdminKey(typed) {
+        var verify = LM.admin && LM.admin.verifyBanAdminKey;
+        if (keyChecking || typeof verify !== 'function')
+            return;
+        keyChecking = true;
+        if (typed)
+            keyStatus('lmx.ex.adminKeyChecking');
+        verify(typed, function (state) {
+            keyChecking = false;
+            if (state === 'ok') {
+                unlockAdmin();
+            }
+            else if (state === 'rejected') {
+                window.AdminRights = 0;
+                keyStatus('lmx.ex.adminKeyRejected');
+                toastr.info(xT('lmx.ex.accessDenied'));
+            }
+            else if (state === 'unavailable') {
+                keyStatus('lmx.ex.adminKeyUnavailable');
+            }
+        });
+    }
     function adminstuff() {
         /* once, through the one feature loader (feature-loaders.js) */
         var L = window._lmLoader;
@@ -37,9 +91,10 @@
         $('#menu-footer').after('<div id="administrationtools" style="display: none;">' +
             '<div id="administrationtoolshud" style="display:block; margin-left: 10px; margin-right: 10px;">' +
             '<div id="administrationtoolshud1" align="middle"><h5 class="main-color">' + xE('lmx.ex.adminTools') + '</h5>' +
-            '<p align="middle">' + xE('lmx.ex.adminEnter') + '</p>' +
+            '<p align="middle">' + xE('lmx.ex.adminKeyEnter') + '</p>' +
             '<input id="AdminClanSymbol" class="form-control" placeholder="' + xE('lmx.ex.clanSymbol') + '" value="" style="margin-top: 2px; margin-right: 2px; width: 40%; display: inline;" data-toggle="tooltip" data-placement="top" data-original-title="' + xE('lmx.ex.clanSymbolTip') + '" >' +
-            '<input id="AdminPassword" type="password" class="form-control" placeholder="' + xE('roomPass') + '" value="" style="margin-top: 2px; margin-left: 2px; width: 40%; display: inline;" data-toggle="tooltip" data-placement="top" data-original-title="' + xE('lmx.ex.adminPasswordTip') + '" >' +
+            '<input id="AdminKey" type="password" autocomplete="off" class="form-control" placeholder="' + xE('lmx.ex.adminKeyPlaceholder') + '" value="" style="margin-top: 2px; margin-left: 2px; width: 40%; display: inline;" data-toggle="tooltip" data-placement="top" data-original-title="' + (typeof window._lmxE === 'function' ? window._lmxE('lmx.ex.banKeyPrompt', ['/etc/lm-settings/admin.key']) : '') + '" >' +
+            '<p id="AdminKeyStatus" align="middle" aria-live="polite"></p>' +
             '</div><p align="middle">' + xE('lmx.ex.adminNotice') + '</p>' +
             '</div></div>');
         $('#administrationtoolshud').after('<button id="AdminBacktomenu" onclick="administrationtools(); return false" class="btn btn-danger" style="margin-left: 10px;" data-original-title="" title="">' + xE('pack.close') + '</button>');
@@ -47,35 +102,25 @@
         if (localStorage.getItem('AdminClanSymbol') && localStorage.getItem('AdminClanSymbol') !== '') {
             $('#AdminClanSymbol').val(localStorage.getItem('AdminClanSymbol'));
         }
-        $('#AdminPassword').val(localStorage.getItem('AdminPassword'));
+        /* the old plaintext password of this panel is not used any more */
+        try {
+            localStorage.removeItem('AdminPassword');
+        }
+        catch (e) { }
         $('#AdminClanSymbol').blur(function () {
             window.AdminClanSymbol = $('#AdminClanSymbol').val();
             localStorage.setItem('AdminClanSymbol', window.AdminClanSymbol);
         });
-        $('#AdminPassword').blur(/** @returns {number | void} */ function () {
-            window.AdminPassword = $('#AdminPassword').val();
-            if ($('#AdminClanSymbol').val() !== '') {
-                if (window.AdminPassword == atob('TEVHRU5ENjk=')) {
-                    localStorage.setItem('AdminPassword', window.AdminPassword);
-                    toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(/** @type {HTMLInputElement} */ (document.getElementById('nick')).value).html() + '</font>']) + '</b>');
-                    $('#main-menu').show();
-                    $('#skins-panel').show();
-                    $('#quick-menu').show();
-                    $('#exp-bar').show();
-                    $('#administrationtools').hide();
-                    $('#minimap-hud').prepend('<div id="administrationtool-hud" class="hud" style="width: 55.5%; height: 30px; padding: 0px; pointer-events: auto; position: absolute; right: 0px; top: -120px; display: block;">' +
-                        '<button id="administrationtool0" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="banlistLM();"><i id="administrationtool01" class="fa fa-address-book" style="padding-left: 0px;"></i></button>' +
-                        '<button id="administrationtool1" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="disconnect2min();"><i id="administrationtool11" class="fa fa-bomb" style="padding-left: 0px;"></i></button>' +
-                        '<button id="administrationtool2" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="disconnectnow();"><i id="administrationtoo21" class="fa fa-ban" style="padding-left: 0px;"></i></button>' +
-                        '<button id="administrationtool4" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="showstatsphp2();"><i id="administrationtoo41" class="fa fa-wpexplorer" style="padding-left: 0px;"></i></button>' +
-                        '</div>');
-                    return (window.AdminRights = 1);
-                }
-                toastr.info(xT('lmx.ex.accessDenied'));
-            }
-            else {
+        $('#AdminKey').blur(function () {
+            var typed = String($('#AdminKey').val() || '').trim();
+            if (!typed)
+                return;
+            if ($('#AdminClanSymbol').val() === '') {
                 toastr.info(xT('lmx.ex.registerClanFirst'));
+                return;
             }
+            $('#AdminKey').val('');
+            checkAdminKey(typed);
         });
         $('#nick').blur(function () {
             if ($('#administrationtool-hud').is(':hidden') || $('#administrationtool-hud').length === 0) {
@@ -88,9 +133,8 @@
                 }
             }
         });
-        if ($('#AdminPassword').val() === 'LEGEND69') {
-            $('#AdminPassword').blur();
-        }
+        /* the key this browser already keeps (ban-system.js): the server checks it again */
+        checkAdminKey('');
     }
     function banlistLM() {
         if (typeof window.BannedUIDS === 'function')

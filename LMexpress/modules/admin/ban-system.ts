@@ -423,6 +423,34 @@
         return key;
     }
 
+    /* The server rejected the admin key (401/403): it is forgotten and the admin tools lose their rights
+     * (window.AdminRights: admin.js sets 1 only after the server accepted the key). */
+    function keyRejected() {
+        storageDel('lmBanAdminKey');
+        window.AdminRights = 0;
+    }
+
+    /* Does the server accept this admin key? The admin tools' unlock (admin.js): GET /moderation/bans (one
+     * row) with the key. key '' = the stored key ('none' without a request when there is none).
+     * 'ok': kept as the admin key; 'rejected' (401/403): forgotten; 'unavailable': no clear answer, a stored
+     * key stays. */
+    function _lmVerifyBanAdminKey(key: string, done: (state: LmBanKeyState) => void) {
+        var given = String(key || '').trim() || storageGet('lmBanAdminKey') || '';
+        if (!given) { done('none'); return; }
+        modRequest('GET', '/bans?status=active&limit=1', null, given, '', function (status, data) {
+            if (status === 200 && data && Array.isArray(data.items)) {
+                storageSet('lmBanAdminKey', given);
+                done('ok');
+            } else if (status === 401 || status === 403) {
+                if (storageGet('lmBanAdminKey') === given) keyRejected();
+                else window.AdminRights = 0;
+                done('rejected');
+            } else {
+                done('unavailable');
+            }
+        });
+    }
+
     /* an Idempotency-Key: one per change, kept while its outcome is not known */
     function opKeyFor(change: string): string {
         var known = opKeys.get(change);
@@ -435,7 +463,7 @@
     }
 
     /* the admin rows (active restrictions, newest first; at most ADMIN_PAGE of them) for the modal */
-    function loadAdminList(key: string, done?: (ok: boolean) => void) {
+    function loadAdminList(key: string, done?: (ok: boolean, status: number) => void) {
         modRequest('GET', '/bans?status=active&limit=' + ADMIN_PAGE, null, key, '', function (status, data) {
             var items = data && Array.isArray(data.items) ? data.items as unknown[] : null;
             if (status === 200 && items) {
@@ -449,9 +477,9 @@
                 adminLoaded = true;
                 populateBanListConfig();
             } else if (status === 401 || status === 403) {
-                storageDel('lmBanAdminKey');
+                keyRejected();
             }
-            if (done) done(status === 200 && !!items);
+            if (done) done(status === 200 && !!items, status);
         });
     }
 
@@ -466,7 +494,7 @@
         }
         if (status !== 0 && status < 500) opKeys.delete(change);
         if (status === 401 || status === 403) {
-            storageDel('lmBanAdminKey');
+            keyRejected();
             toastr.error(_lmxT('lmx.ex.banWrongKey'));
         } else if (status === -1) {
             toastr.error(_lmxT('lmx.ex.banNetwork'));
@@ -600,9 +628,11 @@
         }
         populateBanListConfig();
         setBusy(banBusy);
+        /* the admin key the admin tools were unlocked with (admin.js); a rejected one locks them again */
         var key = _lmBanAdminKey(false);
-        if (key) loadAdminList(key, function (ok) {
-            if (!ok) toastr.warning(_lmEscHtml(_lmxT('lmx.ex.banUnavailable')));
+        if (key) loadAdminList(key, function (ok, status) {
+            if (status === 401 || status === 403) toastr.error(_lmEscHtml(_lmxT('lmx.ex.adminKeyRejected')));
+            else if (!ok) toastr.warning(_lmEscHtml(_lmxT('lmx.ex.banUnavailable')));
         });
     }
 
@@ -632,6 +662,7 @@
     LM.admin.checkBannedUID       = _lmCheckBannedUID;
     LM.admin.loadBannedUIDs       = AgarBannedUIDs;
     LM.admin.banAdminKey          = _lmBanAdminKey;
+    LM.admin.verifyBanAdminKey    = _lmVerifyBanAdminKey;
     LM.admin.postBanList          = _lmPostBanList;
     LM.admin.resyncBanList        = AgarBannedUIDsResync;
     LM.admin.addBannedUID         = AddAgarBannedUIDs;

@@ -294,7 +294,9 @@ declare function getSNEZ(server: string, username: string, password: string, cal
 type LmSnezRecord = { nickname: string, token: string, region: string, mode: string, country: string };
 type LmSnezClient = { server: string, ws: WebSocket | null, isOpen: boolean, generation: number, ifcalled: string | undefined, onOpenCallback: (() => void) | null, onCloseCallback: (() => void) | null, onMessageCallback: unknown, onDataReady: ((count: number, results: LmSnezRecord[]) => void) | null, isCurrent(): boolean, connect(): void, disconnect(): void, onMessage(event: MessageEvent): void, isEmpty(obj: unknown): boolean, updatePlayers(rawData: unknown): LmSnezClient, finish(results: LmSnezRecord[]): void, send(data: unknown): void };
 declare var bannedUserUIDs: string[];                /* modules/admin/ban-system.js, ui/hud-fixes.js */
-declare var AdminRights: number;                     /* modules/boot/boot-state.js (0), admin/admin.js (1) */
+declare var AdminRights: number;                     /* modules/boot/boot-state.js (0), admin/admin.js (1: the server accepted the admin key), admin/ban-system.js (0: the server rejected it) */
+/* admin/ban-system.js verifyBanAdminKey: none = no key given or stored (no request), ok = accepted, rejected = 401/403, unavailable = no clear answer */
+type LmBanKeyState = 'none' | 'ok' | 'rejected' | 'unavailable';
 /* modules/boot/boot-state.js: localStorage 'languagemod', a language number as text ('1'..) or null; i18n-bridge.js
  * writes the Choose Language value or LMi18n.num(), and page scripts may write a number (compared loosely) */
 declare var languagemod: string | number | null;
@@ -514,6 +516,7 @@ interface LmAdmin {
     checkBannedUID?: () => void;
     loadBannedUIDs?: (onLoaded?: () => void) => void;
     banAdminKey?: (forcePrompt?: boolean) => string;
+    verifyBanAdminKey?: (key: string, done: (state: LmBanKeyState) => void) => void;
     postBanList?: () => void;
     resyncBanList?: () => void;
     addBannedUID?: (UID: string) => void;
@@ -1173,7 +1176,6 @@ interface Window {
     _lmAdminLoaded?: boolean;
     AdminClanSymbol: string;
     administrationtools?: () => void;
-    AdminPassword?: string;
     adminstuff?: () => void;
     banlistLM?: () => void;
     disconnect2min?: () => void;

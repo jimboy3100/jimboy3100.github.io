@@ -120,6 +120,9 @@ const RATE_MAP_MAX = 50000;
 const LEGACY_MAX_CHARS = 2000000;
 const LEGACY_MAX_UIDS = 50000;
 const ADMIN_ACTOR = 'admin-key';
+/* the fields a write's body may have (any other one is a 400) */
+const CREATE_FIELDS = Object.freeze(['provider', 'subjectId', 'scope', 'reason', 'note', 'durationMs', 'expiresAt']);
+const REVOKE_FIELDS = Object.freeze(['reason', 'expectedRevision']);
 
 /** A UID as stored and as a player's own status asks for it: kept exactly (no trimming, no case change);
  *  empty, too long, control characters and placeholders are no UID (the client's listUid). */
@@ -392,6 +395,12 @@ export function createModeration(db: SqlDb, options: ModerationOptions) {
       return v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
     } catch (e) { return null; }
   }
+  /** The first field of a write's body that the route does not know, or null. An unknown field is a 400,
+   *  never ignored: a misspelt "duration" must not silently make a permanent restriction. */
+  function unknownField(body: Record<string, unknown>, known: readonly string[]): string | null {
+    for (const k of Object.keys(body)) if (known.indexOf(k) < 0) return k;
+    return null;
+  }
 
   /** A committed write, once per Idempotency-Key: a replay answers what the first one committed. */
   function idempotent(req: ModRequest, op: () => ModResponse): ModResponse {
@@ -471,10 +480,13 @@ export function createModeration(db: SqlDb, options: ModerationOptions) {
 
   function list(req: ModRequest): ModResponse {
     const q = req.query;
-    const limitRaw = Number(q.get('limit') || PAGE_DEFAULT);
-    const limit = Number.isInteger(limitRaw) && limitRaw >= 1 ? Math.min(limitRaw, PAGE_MAX) : PAGE_DEFAULT;
-    const before = q.get('cursor') ? Number(q.get('cursor')) : Number.MAX_SAFE_INTEGER;
-    if (!Number.isSafeInteger(before) || before < 1) return fail(400, 'invalid cursor');
+    /* plain decimal numbers only ('1e3', '0x10', ' 5', '-1' are no limit or cursor) */
+    const limitText = q.get('limit') || '';
+    if (limitText && !/^[1-9][0-9]{0,8}$/.test(limitText)) return fail(400, 'invalid limit');
+    const limit = limitText ? Math.min(Number(limitText), PAGE_MAX) : PAGE_DEFAULT;
+    const cursorText = q.get('cursor') || '';
+    if (cursorText && !/^[1-9][0-9]{0,14}$/.test(cursorText)) return fail(400, 'invalid cursor');
+    const before = cursorText ? Number(cursorText) : Number.MAX_SAFE_INTEGER;
     const statusFilter = q.get('status') || 'active';
     if (statusFilter !== 'active' && statusFilter !== 'all') return fail(400, 'invalid status');
     const subjectRaw = q.get('subject') || '';
@@ -509,6 +521,8 @@ export function createModeration(db: SqlDb, options: ModerationOptions) {
     if (req.method !== 'POST') return fail(405, 'method not allowed');
     const body = parseBody(req);
     if (!body) return fail(400, 'body must be a JSON object of at most ' + MAX_BODY_BYTES + ' bytes');
+    const extra = unknownField(body, revokeMatch ? REVOKE_FIELDS : CREATE_FIELDS);
+    if (extra !== null) return fail(400, 'unknown field ' + JSON.stringify(extra.slice(0, 40)));
     const out = revokeMatch ? revokeOne(req, revokeMatch[1] as string, body) : create(req, body);
     if (out.subject) {
       log('[Moderation] ' + (revokeMatch ? 'revoke ' : 'create ') + ((out.res.body as { restriction?: { id?: string } }).restriction?.id || ''));
