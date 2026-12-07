@@ -64,10 +64,8 @@ declare var Externalletter2: string, Externalletter6: string, Externalletter7: s
     Languageletter361: string, Languageletter362: string, Languageletter363: string, Languageletter364: string, Premadeletter130: string, Premadeletter141: string, Premadeletter142: string, Premadeletter143: string, Premadeletter144: string,
     Premadeletter145: string, translator: string;
 
-/* engine/autoplay.js (the autoplay bot): the escape / chase / feed point calcTarget sends with the
- * food target (unset: no point) and the virus ids it keeps on window and reads by the bare name */
+/* engine/autoplay.js (the autoplay bot): the point calcTarget sends (unset: no point) */
 interface LmApTarget { x?: number; y?: number; }
-declare var FlagVirusCells: CellId[];
 
 /* engine/wasm_quadtree.js (the jelly collision index): a query box */
 interface LmQtBox { x: number; y: number; w: number; h: number; }
@@ -98,11 +96,5 @@ interface Window {
     _cooldownSmallerUntil: number;
     _lmTeamFeedUntil?: number;
     bestDist: number;
-    DistanceX: number[]; DistanceY: number[]; DistanceName: string[]; DistanceId: CellId[];
-    DangerDistanceX: number[]; DangerDistanceY: number[]; DangerDistanceName: string[];
-    VirusDistanceX: number[]; VirusDistanceY: number[];
-    BadCellsDistanceX: number[]; BadCellsDistanceY: number[]; BadCellsDistanceName: string[];
-    FlagDangerCells: CellId[]; FlagVirusCells: CellId[];
-    SandwichCellCase: 0 | 1 | 2 | 3 | null;
     teammatenicks: string[];
 }
