@@ -278,7 +278,8 @@
             },
             onMessage: function (message) {
                 try {
-                    var data = JSON.parse(message.data);
+                    /* the relay's JSON (a null packet throws into the catch below) */
+                    var data: { type?: unknown } = JSON.parse(message.data);
                     if (data.type === 'ping') socket.send({ type: 'pong' });
                     /* #130: the relay says this socket's account has a restriction (or no longer has one) */
                     else if (data.type === 'restriction') {
@@ -510,10 +511,8 @@
             ws: null,
             isOpen: false,
             generation: generation,
-            ifcalled: ifcalled,
             onOpenCallback: null,
             onCloseCallback: null,
-            onMessageCallback: null,
             onDataReady: null,
             isCurrent: function () {
                 return activeSnezClient === client && client.generation === snezClientGeneration;
@@ -553,18 +552,12 @@
             },
             onMessage: function (event) {
                 if (!client.isCurrent() || !event || typeof event.data !== 'string') return;
-                var packet;
+                var packet: { type?: unknown, data?: unknown } | null;
                 try { packet = JSON.parse(event.data); }
                 catch (error) { console.warn('[SNEZ] Invalid packet JSON:', error); return; }
                 if (!packet || typeof packet.type !== 'string') return;
                 if (packet.type === 'ping') { client.send({ type: 'pong' }); return; }
                 if (packet.type === 'players_list') client.updatePlayers(packet.data);
-            },
-            isEmpty: function (obj) {
-                if (obj === undefined || obj === null) return true;
-                if (typeof obj === 'string' || Array.isArray(obj)) return obj.length === 0;
-                if (typeof obj === 'object') return Object.keys(obj).length === 0;
-                return false;
             },
             updatePlayers: function (rawData) {
                 if (!client.isCurrent()) return client;
@@ -577,7 +570,8 @@
                 var searchValue = lookup != null ? lookup : String($('#searchInput').val() || '');
                 var results: LmSnezRecord[] = [];
                 for (var playerIndex = 0; playerIndex < data.length; playerIndex++) {
-                    var player = data[playerIndex];
+                    /* a players_list entry: any JSON value (the test below keeps the objects) */
+                    var player: { nickname?: unknown, server?: unknown } | null = data[playerIndex];
                     if (!player || typeof player !== 'object') continue;
                     var nickname = String(player.nickname || '');
                     var server = String(player.server || '');
@@ -590,7 +584,6 @@
                     if (lookup == null) appendSafeSnezLog(record);
                 }
                 window.showonceusers3 = results.length;
-                showonceusers3returner(window.showonceusers3);
                 if (results.length > 0 && ifcalled == null) toastr.info(window._lmxT('lmx.ex.resultFound'));
                 if (results.length === 0 && ifcalled == null) toastr.warning(window._lmxT('lmx.ex.notFound'));
                 client.finish(results);

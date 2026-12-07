@@ -116,7 +116,7 @@
             MSGCOMMANDS = /** @type {string} */ ((MSGCOMMANDS.split('[url]').pop()) as string).split('[/url]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
             if (!_lmSafeChatUrl(MSGCOMMANDS)) return;
-            if ($('#nick').val().includes('url') == false) _lmRemoveCmdMsg();
+            if (($('#nick').val() as string).includes('url') == false) _lmRemoveCmdMsg();
             var tUrl = toastr.warning(
                 esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + esc(window.Premadeletter63) +
                 ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
@@ -125,7 +125,7 @@
             ).css('width', '250px');
             bindAcceptance(tUrl, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
         } else if (MSGCOMMANDS.includes('[tag]') && MSGCOMMANDS.includes('[/tag]')) {
-            if ($('#nick').val().includes('tag') == false) _lmRemoveCmdMsg();
+            if (($('#nick').val() as string).includes('tag') == false) _lmRemoveCmdMsg();
             MSGCOMMANDS = /** @type {string} */ ((MSGCOMMANDS.split('[tag]').pop()) as string).split('[/tag]')[0];
             var tTag = toastr.warning(
                 esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + (MSGCOMMANDS != '' ? _lmxE('pack.wantsYouToUse') : _lmxE('pack.wantsYouToRemove')) +
@@ -147,7 +147,7 @@
             var yutList = typeof window.getParameterByName === 'function' ? window.getParameterByName('list', MSGCOMMANDS) : '';
             MSGCOMMANDS = 'https://www.youtube.com/watch?v=' + yutId +
                 (/^[A-Za-z0-9_-]{6,64}$/.test(String(yutList || '')) ? '&list=' + yutList : '');
-            if ($('#nick').val().includes('yut') == false) _lmRemoveCmdMsg();
+            if (($('#nick').val() as string).includes('yut') == false) _lmRemoveCmdMsg();
             var tYut = toastr.warning(
                 esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + esc(window.Premadeletter63) +
                 ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
@@ -160,7 +160,7 @@
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
             if (!_lmSafeChatUrl(MSGCOMMANDS)) return;
             if (_lmHostIs(MSGCOMMANDS, /(^|\.)(discord\.gg|discord\.com|discordapp\.com)$/)) {
-                if ($('#nick').val().includes('discord') == false) _lmRemoveCmdMsg();
+                if (($('#nick').val() as string).includes('discord') == false) _lmRemoveCmdMsg();
                 var tDc = toastr.warning(
                     '<img src="https://www.legendmod.ml/LMexpress/assets/icons/icondiscord.png" style="float:left;width:100px;height:100px;">' +
                     esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + esc(window.Premadeletter66) +
@@ -207,7 +207,7 @@
                  * only (the gate above), one at a time (a repeated Hello does not keep the nick or
                  * press Play again), and a toast says who renamed you */
                 if (window._lmHelloNick == null && $('#message-box').css('display') == 'none' && $('#clantag').val() != '') {
-                    var originalNick = $('#nick').val();
+                    var originalNick: string = $('#nick').val();
                     var hello = {};
                     helloOperation = hello;
                     window._lmHelloNick = originalNick;
@@ -285,7 +285,7 @@
             for (var ti = 0; ti < tactical.length; ti++) {
                 var item = tactical[ti];
                 if (!MSGCOMMANDS.includes('[' + item.tag + ']')) continue;
-                if ($('#nick').val().includes(item.nickFlag) == false) _lmRemoveCmdMsg();
+                if (($('#nick').val() as string).includes(item.nickFlag) == false) _lmRemoveCmdMsg();
                 /* team mates only (as Hello): a line not from the team (AgarTool, a replay) drew a
                  * commander target and its toast */
                 if (trusted !== true) return;
@@ -345,7 +345,6 @@
         var serverPass   = window.getParameterByName('pass', window.MSGCOMMANDS2);
 
         if (window.MSGCOMMANDS2.includes('agar.io/#')) {
-            MsgServCommandsreturner2(window.MSGCOMMANDS2a);
             window.MSGCOMMANDSA = '#' + window.MSGCOMMANDS2a.split('#').pop();
             var tParty = toastr.warning(
                 '<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
@@ -420,7 +419,7 @@
                 if (source !== 'team' && source !== 'public') continue;
                 if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) continue;
                 window.MSGCOMMANDS = msgEl.text();
-                window.MSGNICK = $el.find('.message-nick').first().text().replace(/: $/, '');
+                window.MSGNICK = ($el.find('.message-nick').first().text() as string).replace(/: $/, '');
                 if (!window.MSGCOMMANDS) continue;
                 try { MsgCommands1(window.MSGCOMMANDS, window.MSGNICK, isToast ? $el : msgEl, source === 'team'); }
                 catch (e) { console.warn('[LM] chat command failed:', e); }

@@ -333,6 +333,7 @@
             },
             onMessage: function (message) {
                 try {
+                    /* the relay's JSON (a null packet throws into the catch below) */
                     var data = JSON.parse(message.data);
                     if (data.type === 'ping')
                         socket.send({ type: 'pong' });
@@ -618,10 +619,8 @@
             ws: null,
             isOpen: false,
             generation: generation,
-            ifcalled: ifcalled,
             onOpenCallback: null,
             onCloseCallback: null,
-            onMessageCallback: null,
             onDataReady: null,
             isCurrent: function () {
                 return activeSnezClient === client && client.generation === snezClientGeneration;
@@ -702,15 +701,6 @@
                 if (packet.type === 'players_list')
                     client.updatePlayers(packet.data);
             },
-            isEmpty: function (obj) {
-                if (obj === undefined || obj === null)
-                    return true;
-                if (typeof obj === 'string' || Array.isArray(obj))
-                    return obj.length === 0;
-                if (typeof obj === 'object')
-                    return Object.keys(obj).length === 0;
-                return false;
-            },
             updatePlayers: function (rawData) {
                 if (!client.isCurrent())
                     return client;
@@ -732,6 +722,7 @@
                 var searchValue = lookup != null ? lookup : String($('#searchInput').val() || '');
                 var results = [];
                 for (var playerIndex = 0; playerIndex < data.length; playerIndex++) {
+                    /* a players_list entry: any JSON value (the test below keeps the objects) */
                     var player = data[playerIndex];
                     if (!player || typeof player !== 'object')
                         continue;
@@ -749,7 +740,6 @@
                         appendSafeSnezLog(record);
                 }
                 window.showonceusers3 = results.length;
-                showonceusers3returner(window.showonceusers3);
                 if (results.length > 0 && ifcalled == null)
                     toastr.info(window._lmxT('lmx.ex.resultFound'));
                 if (results.length === 0 && ifcalled == null)

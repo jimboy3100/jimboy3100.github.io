@@ -369,7 +369,6 @@
         var serverMode = window.getParameterByName('mode', window.MSGCOMMANDS2);
         var serverPass = window.getParameterByName('pass', window.MSGCOMMANDS2);
         if (window.MSGCOMMANDS2.includes('agar.io/#')) {
-            MsgServCommandsreturner2(window.MSGCOMMANDS2a);
             window.MSGCOMMANDSA = '#' + window.MSGCOMMANDS2a.split('#').pop();
             var tParty = toastr.warning('<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
                 esc(window.Premadeletter22) + ' ' + esc(messageNick) + ' ' + esc(window.Premadeletter67) +

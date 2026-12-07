@@ -71,8 +71,8 @@
 
     /** @param {number | string} n slot 1-6 */
     function setPicData(n: number | string) {
-        var $ = window.jQuery || window.$;
-        var val = $ ? $('#pic' + n + 'data').val() : '';
+        var $: LmJQueryStatic | undefined = window.jQuery || window.$;
+        var val: string = $ ? $('#pic' + n + 'data').val() : '';
         window.lmWinSet('pic' + n + 'dataimg', val);
         try { localStorage.setItem('pic' + n + 'dataimg', val); } catch (e) { }
         if ($ && $('#sendicon' + n).length) {
@@ -82,7 +82,7 @@
 
     /** @param {number | string} n slot 1-6 */
     function setPicUrl(n: number | string) {
-        var $ = window.jQuery || window.$;
+        var $: LmJQueryStatic | undefined = window.jQuery || window.$;
         var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
         var raw = $ ? String($('#pic' + n + 'url').val() || '').trim() : '';
         var val = raw || defaults['pic' + n + 'urlimg'] || '';
@@ -93,8 +93,8 @@
 
     /** @param {number | string} n slot 1-6 */
     function sendYt(n: number | string) {
-        var $ = window.jQuery || window.$;
-        var clantag = $ ? $('#clantag').val() : '';
+        var $: LmJQueryStatic | undefined = window.jQuery || window.$;
+        var clantag: string = $ ? $('#clantag').val() : '';
         if (clantag !== '') {
             var url = window.lmWinGet('yt' + n + 'url');
             if (url && window.application && typeof window.application.sendChatMessage === 'function') {
@@ -110,8 +110,8 @@
 
     /** @param {number | string} n slot 1-6 */
     function setYtData(n: number | string) {
-        var $ = window.jQuery || window.$;
-        var val = $ ? $('#yt' + n + 'data').val() : '';
+        var $: LmJQueryStatic | undefined = window.jQuery || window.$;
+        var val: string = $ ? $('#yt' + n + 'data').val() : '';
         window.lmWinSet('yt' + n + 'data', val);
         try { localStorage.setItem('yt' + n + 'dataimg', val); } catch (e) { }
         if ($ && $('#sendyt' + n).length) {
@@ -121,7 +121,7 @@
 
     /** @param {number | string} n slot 1-6 */
     function setYtUrl(n: number | string) {
-        var $ = window.jQuery || window.$;
+        var $: LmJQueryStatic | undefined = window.jQuery || window.$;
         var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
         var raw = ($ ? String($('#yt' + n + 'url').val() || '').trim() : '') || defaults['yt' + n + 'url'] || '';
         var parsed = (typeof window.getParameterByName === 'function') ? window.getParameterByName('v', raw) : null;
