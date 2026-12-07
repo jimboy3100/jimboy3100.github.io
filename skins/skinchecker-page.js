@@ -245,6 +245,11 @@
     var draftAuto = requiredElement('draft-auto', HTMLInputElement), draftSave = requiredElement('draft-save', HTMLButtonElement), draftRestore = requiredElement('draft-restore', HTMLButtonElement), draftClear = requiredElement('draft-clear', HTMLButtonElement), draftStatus = requiredElement('draft-status', HTMLOutputElement);
     var draftTimer = 0, draftBusy = false, draftExists = false, draftSerial = 0;
     var DRAFT_KEY = 'skin-studio-recovery-v1';
+    var gameSourceStatus = requiredElement('game-source-status', HTMLElement), gameSourceCopy = requiredElement('game-source-copy', HTMLButtonElement);
+    var sheetFrames = [requiredElement('sheet-frame-a', HTMLCanvasElement), requiredElement('sheet-frame-b', HTMLCanvasElement)];
+    var sheetCapture = [requiredElement('sheet-capture-a', HTMLButtonElement), requiredElement('sheet-capture-b', HTMLButtonElement)];
+    var sheetDownload = requiredElement('sheet-download', HTMLButtonElement), sheetClear = requiredElement('sheet-clear', HTMLButtonElement), sheetStatus = requiredElement('sheet-status', HTMLOutputElement);
+    var sheetCaptured = [false, false], sheetBusy = false;
     var keyEnabled = requiredElement('key-enabled', HTMLInputElement), keyColor = requiredElement('key-color', HTMLInputElement), keyTolerance = requiredElement('key-tolerance', HTMLInputElement), keySoftness = requiredElement('key-softness', HTMLInputElement), keySample = requiredElement('key-sample', HTMLButtonElement);
     var bgGradient = requiredElement('background-gradient', HTMLInputElement), bgSecond = requiredElement('background-second', HTMLInputElement), borderGradient = requiredElement('border-gradient', HTMLInputElement), borderSecond = requiredElement('border-second', HTMLInputElement), gradientAngle = requiredElement('gradient-angle', HTMLInputElement);
     var textFont = requiredElement('text-font', HTMLSelectElement), textItalic = requiredElement('text-italic', HTMLInputElement), textShadow = requiredElement('text-shadow', HTMLInputElement), textOutline = requiredElement('text-outline', HTMLInputElement), textOutlineColor = requiredElement('text-outline-color', HTMLInputElement);
@@ -261,7 +266,34 @@
     function note(message, warning = false) { setStatus('', warning); statusEl.textContent = message; }
     function studioText(key, vars) { return lmT('site.skins.skinchecker.' + key, vars); } /* i18n-ok: local keys defined in site-skins-skinchecker.json */
     function videoLabel(key) { videoBtn.setAttribute('data-i18n', 'site.skins.skinchecker.' + key); videoBtn.textContent = studioText(key); }
+    function gameProfileUrl(raw) {
+        var url = validSrc(raw);
+        if (!url.startsWith('https://') || url.length > 150)
+            return '';
+        // The game also rewrites bare Imgur page URLs into direct PNG URLs.
+        var page = /^https:\/\/(?:www\.|m\.)?imgur\.com\/([a-zA-Z0-9]{5,8})\/?(?:[?#].*)?$/i.exec(url);
+        return page ? 'https://i.imgur.com/' + page[1] + '.png' : url;
+    }
+    function showGameSource() {
+        gameSourceStatus.removeAttribute('data-i18n');
+        gameSourceCopy.disabled = loading || !img || !gameProfileUrl(currentSource) || !navigator.clipboard?.writeText;
+        if (!img) {
+            gameSourceStatus.textContent = studioText('gameSourceNone');
+            return;
+        }
+        var d = dimensions(img), items = [];
+        if (img instanceof HTMLVideoElement)
+            items.push(studioText('gameSourceVideo'));
+        else {
+            items.push(studioText(d.x > 2048 || d.y > 2048 ? 'gameSourceLarge' : 'gameSourceSize'));
+            if (d.x >= 1.5 * d.y)
+                items.push(studioText('gameSourceSheet'));
+        }
+        items.push(studioText(gameProfileUrl(currentSource) ? 'gameSourceUrl' : currentSource.startsWith('https://') ? 'gameSourceLong' : currentSource.startsWith('http://') ? 'gameSourceHttp' : 'gameSourceLocal'));
+        gameSourceStatus.textContent = items.join('\n');
+    }
     function showDiagnostics() {
+        showGameSource();
         if (!img) {
             var key = loading ? 'loading' : 'noSource';
             diagnostics.setAttribute('data-i18n', 'site.skins.skinchecker.' + key);
@@ -744,6 +776,10 @@
         copyBtn.disabled = dis;
         copyPngBtn.disabled = dis || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write;
         shareBtn.disabled = loading || !img || !shareableSource(currentSource) || !navigator.clipboard?.writeText;
+        sheetCapture.forEach(function (b) { b.disabled = dis || sheetBusy; });
+        sheetDownload.disabled = sheetBusy || !sheetCaptured.every(Boolean);
+        sheetClear.disabled = sheetBusy || !sheetCaptured.some(Boolean);
+        gameSourceCopy.disabled = loading || !img || !gameProfileUrl(currentSource) || !navigator.clipboard?.writeText;
         draftSave.disabled = dis || draftBusy;
         draftRestore.disabled = loading || draftBusy || !draftExists;
         draftClear.disabled = draftBusy || !draftExists;
@@ -1460,6 +1496,59 @@
         catch (_) {
             setStatus('copyBlocked', true);
         }
+    }
+    function syncSheet() {
+        var key = sheetCaptured.every(Boolean) ? 'sheetReady' : sheetCaptured.some(Boolean) ? 'sheetOne' : 'sheetEmpty';
+        sheetStatus.value = studioText(key);
+        syncControls();
+    }
+    function captureSheetFrame(index) {
+        if (!canExport() || sheetBusy || (index !== 0 && index !== 1))
+            return;
+        var canvas = sheetFrames[index], ctx = context2d(canvas);
+        try {
+            // Render into an independent canvas before replacing a previous capture.
+            var crop = renderOut(512);
+            context2d(crop).getImageData(0, 0, 1, 1);
+            ctx.clearRect(0, 0, 512, 512);
+            ctx.drawImage(crop, 0, 0);
+            sheetCaptured[index] = true;
+            syncSheet();
+        }
+        catch (_) {
+            setStatus('exportFailed', true);
+        }
+    }
+    async function downloadSheet() {
+        if (sheetBusy || !sheetCaptured.every(Boolean))
+            return;
+        sheetBusy = true;
+        syncControls();
+        try {
+            var canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 512;
+            var ctx = context2d(canvas);
+            ctx.drawImage(sheetFrames[0], 0, 0);
+            ctx.drawImage(sheetFrames[1], 512, 0);
+            var blob = await encodePng(canvas);
+            saveBlob(blob, fileName(nameIn.value || 'Skinchecker').replace(/\.png$/, '-2frame.png'));
+            note(studioText('sheetSaved'));
+        }
+        catch (_) {
+            setStatus('exportFailed', true);
+        }
+        finally {
+            sheetBusy = false;
+            syncSheet();
+        }
+    }
+    function clearSheet() {
+        if (sheetBusy)
+            return;
+        sheetFrames.forEach(function (canvas) { context2d(canvas).clearRect(0, 0, 512, 512); });
+        sheetCaptured = [false, false];
+        syncSheet();
     }
     function copyDataUrl() {
         if (!canExport())
@@ -2414,6 +2503,12 @@
     syncExportOptions();
     keepBtn.addEventListener('click', keep);
     copyBtn.addEventListener('click', copyDataUrl);
+    sheetCapture.forEach(function (btn, index) { btn.addEventListener('click', function () { captureSheetFrame(index); }); });
+    sheetDownload.addEventListener('click', function () { void downloadSheet(); });
+    sheetClear.addEventListener('click', clearSheet);
+    gameSourceCopy.addEventListener('click', function () { var url = gameProfileUrl(currentSource); if (loading || !img || !url || !navigator.clipboard?.writeText)
+        return; navigator.clipboard.writeText(url).then(function () { note(studioText('gameSourceCopied')); }, function () { setStatus('copyBlocked', true); }); });
+    requiredElement('game-ready-preset', HTMLButtonElement).addEventListener('click', function () { resolutionIn.value = '512'; formatIn.value = 'png'; syncExportOptions(); scheduleDraft(); });
     copyPngBtn.addEventListener('click', copyPng);
     shareBtn.addEventListener('click', copyDesign);
     draftAuto.addEventListener('change', scheduleDraft);
@@ -2425,7 +2520,7 @@
     window.addEventListener('resize', function () { redraw(false, true); });
     /* the hint drawn on the empty editor follows the language */
     if (window.LMi18n)
-        LMi18n.onChange(function () { redraw(false, true); showDiagnostics(); renderList(); });
+        LMi18n.onChange(function () { redraw(false, true); showDiagnostics(); syncSheet(); renderList(); });
     cancelBtn.addEventListener('click', function () { cancelLoad(); });
     undoBtn.addEventListener('click', undo);
     redoBtn.addEventListener('click', redo);
@@ -2616,6 +2711,8 @@
     }
     catch (e) { }
     /* ═══ Init ═══ */
+    document.querySelectorAll('.studio-jump a').forEach(function (link) { link.addEventListener('click', function () { var id = link.hash.slice(1), el = document.getElementById(id); var panel = el?.closest('details'); if (panel instanceof HTMLDetailsElement)
+        panel.open = true; }); });
     void refreshDraft();
     renderList();
     syncControls();

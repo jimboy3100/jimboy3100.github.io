@@ -2047,5 +2047,89 @@
   },
   "site.skins.skinchecker.draftDeleteConfirm": {
     "en": "Delete the local recovery draft?"
+  },
+  "site.skins.skinchecker.gameReady": {
+    "en": "Game-ready PNG (512 px)"
+  },
+  "site.skins.skinchecker.gameSource": {
+    "en": "Source compatibility with Legend Mod"
+  },
+  "site.skins.skinchecker.gameSourceNone": {
+    "en": "Load a source to check its dimensions and URL."
+  },
+  "site.skins.skinchecker.gameSourceLarge": {
+    "en": "Source exceeds the game's 2048-pixel static-image limit. Export a smaller PNG."
+  },
+  "site.skins.skinchecker.gameSourceSize": {
+    "en": "Source dimensions are within the game's static-image limit."
+  },
+  "site.skins.skinchecker.gameSourceSheet": {
+    "en": "Wide image: the game treats images at least 1.5 times wider than tall as two-frame sheets."
+  },
+  "site.skins.skinchecker.gameSourceVideo": {
+    "en": "Video compatibility depends on the game loader and codec."
+  },
+  "site.skins.skinchecker.gameSourceUrl": {
+    "en": "Hosted source URL fits the 150-character profile field."
+  },
+  "site.skins.skinchecker.gameSourceLong": {
+    "en": "Source URL exceeds the 150-character profile field."
+  },
+  "site.skins.skinchecker.gameSourceLocal": {
+    "en": "Local media must be exported and hosted to share with other players."
+  },
+  "site.skins.skinchecker.gameSourceHttp": {
+    "en": "Use an HTTPS host; the game upgrades HTTP URLs."
+  },
+  "site.skins.skinchecker.gameSourceCopy": {
+    "en": "Copy hosted skin URL"
+  },
+  "site.skins.skinchecker.gameSourceCopied": {
+    "en": "Hosted URL copied. Paste into the game's Skin URL field. This is the original source, not your edited artwork."
+  },
+  "site.skins.skinchecker.gameSourceHelp": {
+    "en": "For edited artwork, export first, host the file and paste its direct HTTPS URL into your profile. This does not change your current game profile."
+  },
+  "site.skins.skinchecker.sheetTitle": {
+    "en": "Two-frame game skin"
+  },
+  "site.skins.skinchecker.sheetHelp": {
+    "en": "Capture two edited frames, even from different images or videos. Legend Mod reads the left and right halves of a 2:1 image as separate frames. Host the exported PNG to use it in the game."
+  },
+  "site.skins.skinchecker.sheetA": {
+    "en": "Capture frame 1"
+  },
+  "site.skins.skinchecker.sheetB": {
+    "en": "Capture frame 2"
+  },
+  "site.skins.skinchecker.sheetDownload": {
+    "en": "Download two-frame PNG"
+  },
+  "site.skins.skinchecker.sheetClear": {
+    "en": "Clear frames"
+  },
+  "site.skins.skinchecker.sheetEmpty": {
+    "en": "Capture both frames to export."
+  },
+  "site.skins.skinchecker.sheetOne": {
+    "en": "One frame captured."
+  },
+  "site.skins.skinchecker.sheetReady": {
+    "en": "Both frames captured (1024 × 512 PNG)."
+  },
+  "site.skins.skinchecker.sheetSaved": {
+    "en": "Two-frame PNG downloaded."
+  },
+  "site.skins.skinchecker.sheetPreviewA": {
+    "en": "Frame 1 preview"
+  },
+  "site.skins.skinchecker.sheetPreviewB": {
+    "en": "Frame 2 preview"
+  },
+  "site.skins.skinchecker.advancedSections": {
+    "en": "Advanced panels"
+  },
+  "site.skins.skinchecker.advancedHelp": {
+    "en": "Open extra tools only when needed. Your edits are preserved when panels are collapsed."
   }
 }
