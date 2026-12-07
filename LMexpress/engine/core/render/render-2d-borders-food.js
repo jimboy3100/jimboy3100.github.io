@@ -650,12 +650,12 @@
                 this.isLegendWorldMapDeformationVisible();
             /* (read only under _foodDeform, which makes it) */
             var _foodDP = /** @type {LmElMapPoint} */ (_foodDeform ? { x: 0, y: 0 } : null);
+            var _fGlow = Number(defaultSettings.foodGlowSize) || 0;
             if (!defaultmapsettings.rainbowFood) {
                 var foodRad = ((food[0] && food[0].size) ? food[0].size : 10) + defaultSettings.foodSize;
                 ctx.lineCap = 'round';
                 ctx.lineWidth = foodRad * 2;
                 ctx.strokeStyle = defaultFoodColor;
-                var _fGlow = Number(defaultSettings.foodGlowSize) || 0;
                 if (_fGlow > 0) {
                     ctx.shadowBlur = _fGlow;
                     ctx.shadowColor = defaultFoodColor;
@@ -721,6 +721,10 @@
                     var col = batchKeys[ki];
                     var batch = batches[col];
                     ctx.fillStyle = col;
+                    if (_fGlow > 0) {
+                        ctx.shadowBlur = _fGlow;
+                        ctx.shadowColor = col;
+                    }
                     ctx.beginPath();
                     for (var b = 0; b < batch.length; b++) {
                         var item = batch[b];

@@ -613,6 +613,7 @@
                 _histBaseline.ogarioHotkeys = readStoredBag('ogarioHotkeys');
             }
             writeHistory(list.slice(idx + 1));
+            syncPushNow(false);
             return true;
         } catch (e) {
             return false;
@@ -730,6 +731,7 @@
                 if (app && typeof app.loadSettings === 'function') app.loadSettings();
                 var hs = window.hotkeysSetup;
                 if (hs && typeof hs.setHotkeysMenu === 'function') hs.setHotkeysMenu();
+                if (window.drawRender) window.drawRender._lmBgDirty = true;
                 for (var b = 0; b < HISTORY_BAGS.length; b++) {
                     _histBaseline[HISTORY_BAGS[b]] = readStoredBag(HISTORY_BAGS[b]);
                 }

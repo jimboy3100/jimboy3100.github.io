@@ -1749,6 +1749,8 @@
         /* GPU food goes on the PixiJS food layer, below the #canvas bridge: only where nothing
          * drawn on #canvas this frame before the food can lie under a pellet. false without PixiJS */
         _lmFoodGpuOk() {
+            if ((Number(defaultSettings.foodGlowSize) || 0) > 0)
+                return false;
             var s = this.scale;
             if (this._lmPixi) {
                 if (!this._lmPixiActive() || !this._lmPixi.food || !(s > 0) || this._lmPixiCanvasActive())

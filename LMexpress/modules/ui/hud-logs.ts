@@ -102,6 +102,7 @@
     var _fakeDb: IDBDatabase | null = null;
     var _fakeDbOpening = false;
     var _lastFakeToastAt = 0;
+    var _fakeModalRefresh: (() => void) | null = null;
 
     function fkT(key: string, vars?: Record<string, string>): string {
         var out = typeof window._lmxT === 'function' ? window._lmxT(key) : key;
@@ -197,6 +198,7 @@
                                     _fakeCache[r.k] = r;
                                 }
                             }
+                            if (typeof _fakeModalRefresh === 'function') _fakeModalRefresh();
                         }
                     };
                 } catch (eRead) { }
@@ -344,7 +346,11 @@
         closeBtn.type = 'button';
         closeBtn.className = 'btn btn-xs btn-default';
         closeBtn.textContent = '×';
-        closeBtn.addEventListener('click', function () { backdrop.remove(); });
+        function closeFakeModal() {
+            _fakeModalRefresh = null;
+            backdrop.remove();
+        }
+        closeBtn.addEventListener('click', closeFakeModal);
         head.appendChild(title);
         head.appendChild(closeBtn);
 
@@ -373,7 +379,7 @@
         doneBtn.type = 'button';
         doneBtn.className = 'btn btn-xs btn-default';
         doneBtn.textContent = fkT('lmx.ex.historyClose');
-        doneBtn.addEventListener('click', function () { backdrop.remove(); });
+        doneBtn.addEventListener('click', closeFakeModal);
         foot.appendChild(clearBtn);
         foot.appendChild(doneBtn);
 
@@ -382,7 +388,7 @@
         box.appendChild(listEl);
         box.appendChild(foot);
         backdrop.appendChild(box);
-        backdrop.addEventListener('click', function (ev) { if (ev.target === backdrop) backdrop.remove(); });
+        backdrop.addEventListener('click', function (ev) { if (ev.target === backdrop) closeFakeModal(); });
         document.body.appendChild(backdrop);
 
         function render() {
@@ -428,6 +434,7 @@
         scopeBtn.addEventListener('click', function () { onlyCurrent = !onlyCurrent; render(); });
         searchIn.addEventListener('input', render);
         clearBtn.addEventListener('click', function () { clearFakeHistory(); render(); });
+        _fakeModalRefresh = render;
         render();
     }
 
