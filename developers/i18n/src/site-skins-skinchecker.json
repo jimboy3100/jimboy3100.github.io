@@ -2131,5 +2131,80 @@
   },
   "site.skins.skinchecker.advancedHelp": {
     "en": "Open extra tools only when needed. Your edits are preserved when panels are collapsed."
+  },
+  "site.skins.skinchecker.preciseCrop": {
+    "en": "Precise crop"
+  },
+  "site.skins.skinchecker.cropX": {
+    "en": "Horizontal offset (%)"
+  },
+  "site.skins.skinchecker.cropY": {
+    "en": "Vertical offset (%)"
+  },
+  "site.skins.skinchecker.cropZoom": {
+    "en": "Exact zoom (%)"
+  },
+  "site.skins.skinchecker.cropRotation": {
+    "en": "Exact rotation (°)"
+  },
+  "site.skins.skinchecker.cropHelp": {
+    "en": "Offsets are percentages of the crop diameter. Rotation and position accept decimal values. Press Enter or leave a field to apply."
+  },
+  "site.skins.skinchecker.stylesTitle": {
+    "en": "Reusable artwork styles"
+  },
+  "site.skins.skinchecker.stylesHelp": {
+    "en": "Save filters, gradients, borders and typography for another skin. The current crop, source and colour-key selection stay unchanged. Styles are stored locally."
+  },
+  "site.skins.skinchecker.styleName": {
+    "en": "Style name"
+  },
+  "site.skins.skinchecker.styleChoose": {
+    "en": "Choose saved style"
+  },
+  "site.skins.skinchecker.styleSave": {
+    "en": "Save style"
+  },
+  "site.skins.skinchecker.styleApply": {
+    "en": "Apply style"
+  },
+  "site.skins.skinchecker.styleDelete": {
+    "en": "Delete style"
+  },
+  "site.skins.skinchecker.styleSaved": {
+    "en": "Artwork style saved."
+  },
+  "site.skins.skinchecker.styleApplied": {
+    "en": "Artwork style applied."
+  },
+  "site.skins.skinchecker.styleDeleted": {
+    "en": "Artwork style deleted."
+  },
+  "site.skins.skinchecker.styleFull": {
+    "en": "You can save up to 12 styles. Delete one to make room."
+  },
+  "site.skins.skinchecker.styleInvalid": {
+    "en": "Enter a style name."
+  },
+  "site.skins.skinchecker.styleReplace": {
+    "en": "Replace the style named {0}?"
+  },
+  "site.skins.skinchecker.styleDeleteConfirm": {
+    "en": "Delete the style named {0}?"
+  },
+  "site.skins.skinchecker.styleStorage": {
+    "en": "Could not write saved styles in this browser."
+  },
+  "site.skins.skinchecker.styleNone": {
+    "en": "No saved styles"
+  },
+  "site.skins.skinchecker.styleReset": {
+    "en": "Reset artwork only"
+  },
+  "site.skins.skinchecker.styleResetDone": {
+    "en": "Artwork reset; crop preserved."
+  },
+  "site.skins.skinchecker.openSource": {
+    "en": "Open source"
   }
 }

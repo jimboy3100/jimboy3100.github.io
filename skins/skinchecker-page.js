@@ -245,6 +245,10 @@
     var draftAuto = requiredElement('draft-auto', HTMLInputElement), draftSave = requiredElement('draft-save', HTMLButtonElement), draftRestore = requiredElement('draft-restore', HTMLButtonElement), draftClear = requiredElement('draft-clear', HTMLButtonElement), draftStatus = requiredElement('draft-status', HTMLOutputElement);
     var draftTimer = 0, draftBusy = false, draftExists = false, draftSerial = 0;
     var DRAFT_KEY = 'skin-studio-recovery-v1';
+    var cropX = requiredElement('crop-x', HTMLInputElement), cropY = requiredElement('crop-y', HTMLInputElement), cropZoom = requiredElement('crop-zoom', HTMLInputElement), cropRotation = requiredElement('crop-rotation', HTMLInputElement);
+    var styleName = requiredElement('style-name', HTMLInputElement), styleSelect = requiredElement('style-select', HTMLSelectElement), styleSave = requiredElement('style-save', HTMLButtonElement), styleApply = requiredElement('style-apply', HTMLButtonElement), styleDelete = requiredElement('style-delete', HTMLButtonElement), styleReset = requiredElement('style-reset', HTMLButtonElement);
+    var STYLE_KEY = 'lmSkinStudioStylesV1', STYLE_LIMIT = 12;
+    var styles = [];
     var gameSourceStatus = requiredElement('game-source-status', HTMLElement), gameSourceCopy = requiredElement('game-source-copy', HTMLButtonElement);
     var sheetFrames = [requiredElement('sheet-frame-a', HTMLCanvasElement), requiredElement('sheet-frame-b', HTMLCanvasElement)];
     var sheetCapture = [requiredElement('sheet-capture-a', HTMLButtonElement), requiredElement('sheet-capture-b', HTMLButtonElement)];
@@ -718,6 +722,12 @@
             setTimeout(go, 16);
     }
     function syncControls() {
+        var precise = [cropX, cropY, cropZoom, cropRotation], valuesExact = [state.x * 100, state.y * 100, state.zoom * 100, state.rot];
+        precise.forEach(function (control, i) { if (document.activeElement !== control)
+            control.value = String(Math.round(valuesExact[i] * 1000) / 1000); control.disabled = loading || !img; });
+        styleSave.disabled = styleReset.disabled = loading || !img;
+        styleApply.disabled = loading || !img || !styleSelect.value;
+        styleDelete.disabled = !styleSelect.value;
         zoomIn.value = String(Math.round(state.zoom * 100));
         rotIn.value = String(Math.round(state.rot));
         requiredElement("lm-zoom-value", HTMLOutputElement).value = zoomIn.value + "%";
@@ -1549,6 +1559,95 @@
         sheetFrames.forEach(function (canvas) { context2d(canvas).clearRect(0, 0, 512, 512); });
         sheetCaptured = [false, false];
         syncSheet();
+    }
+    // Whitelist artwork only: no position, scale, rotation, media reference or
+    // colour-key fields cross from one source to another.
+    function artworkOnly(raw) {
+        var s = cleanState(raw);
+        return { brightness: s.brightness, contrast: s.contrast, saturation: s.saturation, hue: s.hue, grayscale: s.grayscale, sepia: s.sepia, invert: s.invert, vignette: s.vignette, background: s.background, backgroundGradient: s.backgroundGradient, backgroundSecond: s.backgroundSecond, borderColor: s.borderColor, borderWidth: s.borderWidth, borderGradient: s.borderGradient, borderSecond: s.borderSecond, gradientAngle: s.gradientAngle, overlayText: s.overlayText, overlayColor: s.overlayColor, overlaySize: s.overlaySize, overlayY: s.overlayY, overlayFont: s.overlayFont, overlayItalic: s.overlayItalic, overlayShadow: s.overlayShadow, overlayOutline: s.overlayOutline, overlayOutlineColor: s.overlayOutlineColor };
+    }
+    function readStyles() {
+        try {
+            var raw = localStorage.getItem(STYLE_KEY);
+            if (!raw || raw.length > 65536)
+                return [];
+            var data = JSON.parse(raw);
+            if (!Array.isArray(data))
+                return [];
+            var result = [], seen = new Set();
+            for (var entry of data.slice(0, STYLE_LIMIT)) {
+                var item = record(entry), name = cleanName(item.name);
+                if (!name || seen.has(name))
+                    continue;
+                seen.add(name);
+                result.push({ name: name, artwork: artworkOnly(item.artwork) });
+            }
+            return result;
+        }
+        catch (_) {
+            return [];
+        }
+    }
+    function renderStyles(selected = styleSelect.value) {
+        styleSelect.replaceChildren();
+        var empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = studioText('styleNone');
+        styleSelect.appendChild(empty);
+        styles.forEach(function (item) { var option = document.createElement('option'); option.value = item.name; option.textContent = item.name; styleSelect.appendChild(option); });
+        styleSelect.value = styles.some(function (item) { return item.name === selected; }) ? selected : '';
+        syncControls();
+    }
+    function writeStyles(next, selected) {
+        try {
+            localStorage.setItem(STYLE_KEY, JSON.stringify(next));
+        }
+        catch (_) {
+            note(studioText('styleStorage'), true);
+            return false;
+        }
+        styles = next;
+        renderStyles(selected);
+        return true;
+    }
+    function saveArtworkStyle() {
+        if (loading || !img)
+            return;
+        var name = cleanName(styleName.value);
+        if (!name) {
+            note(studioText('styleInvalid'), true);
+            return;
+        }
+        var next = readStyles(), idx = next.findIndex(function (item) { return item.name === name; });
+        if (idx >= 0 && !window.confirm(studioText('styleReplace', [name])))
+            return;
+        if (idx < 0 && next.length >= STYLE_LIMIT) {
+            note(studioText('styleFull'), true);
+            return;
+        }
+        var item = { name: name, artwork: artworkOnly(state) };
+        if (idx >= 0)
+            next[idx] = item;
+        else
+            next.push(item);
+        if (writeStyles(next, name))
+            note(studioText('styleSaved'));
+    }
+    function applyArtworkStyle() {
+        if (loading || !img)
+            return;
+        var item = styles.find(function (s) { return s.name === styleSelect.value; });
+        if (!item)
+            return;
+        edit(item.artwork);
+        note(studioText('styleApplied'));
+    }
+    function deleteArtworkStyle() {
+        var name = styleSelect.value;
+        if (!name || !window.confirm(studioText('styleDeleteConfirm', [name])))
+            return;
+        if (writeStyles(readStyles().filter(function (item) { return item.name !== name; }), ''))
+            note(studioText('styleDeleted'));
     }
     function copyDataUrl() {
         if (!canExport())
@@ -2503,6 +2602,40 @@
     syncExportOptions();
     keepBtn.addEventListener('click', keep);
     copyBtn.addEventListener('click', copyDataUrl);
+    [cropX, cropY, cropZoom, cropRotation].forEach(function (control, index) {
+        function commit() {
+            if (loading || !img)
+                return;
+            if (!control.value.trim() || !Number.isFinite(control.valueAsNumber)) {
+                control.blur();
+                syncControls();
+                return;
+            }
+            var value = control.valueAsNumber;
+            if (index === 0)
+                edit({ x: value / 100 });
+            else if (index === 1)
+                edit({ y: value / 100 });
+            else if (index === 2)
+                edit({ zoom: value / 100 });
+            else
+                edit({ rot: value });
+            control.blur();
+            syncControls();
+        }
+        control.addEventListener('change', commit);
+        control.addEventListener('keydown', function (e) { if (e.key === 'Enter') {
+            e.preventDefault();
+            control.blur();
+        } });
+        control.addEventListener('blur', syncControls);
+    });
+    styleSave.addEventListener('click', saveArtworkStyle);
+    styleApply.addEventListener('click', applyArtworkStyle);
+    styleDelete.addEventListener('click', deleteArtworkStyle);
+    styleSelect.addEventListener('change', syncControls);
+    styleReset.addEventListener('click', function () { if (!img || loading)
+        return; edit(artworkOnly(cleanState())); note(studioText('styleResetDone')); });
     sheetCapture.forEach(function (btn, index) { btn.addEventListener('click', function () { captureSheetFrame(index); }); });
     sheetDownload.addEventListener('click', function () { void downloadSheet(); });
     sheetClear.addEventListener('click', clearSheet);
@@ -2520,7 +2653,7 @@
     window.addEventListener('resize', function () { redraw(false, true); });
     /* the hint drawn on the empty editor follows the language */
     if (window.LMi18n)
-        LMi18n.onChange(function () { redraw(false, true); showDiagnostics(); syncSheet(); renderList(); });
+        LMi18n.onChange(function () { redraw(false, true); showDiagnostics(); syncSheet(); renderStyles(); renderList(); });
     cancelBtn.addEventListener('click', function () { cancelLoad(); });
     undoBtn.addEventListener('click', undo);
     redoBtn.addEventListener('click', redo);
@@ -2675,7 +2808,10 @@
         navigator.clipboard.writeText(url).then(function () { note(studioText('originalCopied')); }, function () { setStatus('copyBlocked', true); });
     });
     window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null)
-        renderList(); });
+        renderList(); if (e.key === STYLE_KEY || e.key === null) {
+        styles = readStyles();
+        renderStyles();
+    } });
     window.addEventListener('pagehide', function (e) { if (!e.persisted) {
         clearTimeout(draftTimer);
         motionJob?.abort();
@@ -2713,6 +2849,8 @@
     /* ═══ Init ═══ */
     document.querySelectorAll('.studio-jump a').forEach(function (link) { link.addEventListener('click', function () { var id = link.hash.slice(1), el = document.getElementById(id); var panel = el?.closest('details'); if (panel instanceof HTMLDetailsElement)
         panel.open = true; }); });
+    styles = readStyles();
+    renderStyles();
     void refreshDraft();
     renderList();
     syncControls();
