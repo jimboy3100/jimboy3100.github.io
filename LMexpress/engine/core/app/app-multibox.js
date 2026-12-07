@@ -238,7 +238,7 @@
                 if (!legendmod.play && !window.multiboxPlayerEnabled) {
                     /* #118: this Play, on this socket and life: the switch keys press no second one for it */
                     if (selOrigin)
-                        lmMbPlayers._lmP1Play = { socket: legendmod.socket || null, gen: +(legendmod._connectSeq || 0) || 0, life: +legendmod._lmLife || 0, at: Date.now() };
+                        lmMbPlayers.noteP1Play();
                     play();
                 }
                 return true;

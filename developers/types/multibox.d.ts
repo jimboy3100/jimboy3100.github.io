@@ -170,8 +170,9 @@ interface LmMbPlayersCore {
     _epoch: number;
     _busy: boolean;
     _lmFocusCtx?: { origin: LmRespawnOrigin | 'select-only'; selectionSeq: number } | null;
-    /* #118: the Play pressed for a user's choice of the dead P1 (application._lmMbFocus): its socket, connection
-     * generation (_connectSeq), life and time; switchRecoverable sends no second one for it within 15 s */
+    /* #118, #120: the Play pressed for the dead P1 (a user's choice, application._lmMbFocus; its auto-respawn,
+     * application.autoResp; written by noteP1Play): its socket, connection generation (_connectSeq), life
+     * and time; switchRecoverable sends no second one for it within 15 s */
     _lmP1Play?: { socket: WebSocket | null; gen: number; life: number; at: number } | null;
     /* ordered and revision made again from slots (attach / release / releaseAll) */
     _rebuild(): void;
@@ -215,6 +216,8 @@ interface LmMbPlayers extends LmMbPlayersCore {
     /* #118: may the switch keys respawn this dead player ('switch-respawn'): a unit confirmed dead on its
      * open socket after a life, or P1 in its lobby on an open socket ready for a spawn with no Play on the way */
     switchRecoverable(p: LmConnection | LmMbUnit | null | undefined): boolean;
+    /* the one writer of _lmP1Play: a Play of the dead P1 was pressed now (a user's choice, its auto-respawn) */
+    noteP1Play(): void;
     /* the why of the last selection and how many there were */
     selectWhy: string;
     selectCount: number;

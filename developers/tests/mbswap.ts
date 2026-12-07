@@ -735,6 +735,34 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
     const swLife = e.ctx.application.multiboxchange();
     check('    ... a new life since (spawned and died again): the Play of the old life holds nothing back', swLife === true && plays.n === 3, swLife + ' ' + plays.n);
 }
+/* #120: the owner's sequence with "Background auto-respawn" on (the Multibox preset): P1 dies while
+ * P2 lives, the focus is on P2 and P1's auto-respawn presses Play at its death (the real
+ * application.autoResp). That Play is on the way like the one of a user's choice: the switch key
+ * pressed before P1 spawns sends no second one (it stays on the living P2). An auto-respawn that
+ * pressed nothing (no enabled Play button) holds nothing back. */
+{
+    const ar = block(v4, '        autoResp() {');
+    for (const clicked of [true, false]) {
+        const e = env({ focus: 1, mainAlive: true, units: 1, slots: true });
+        const plays = p1Lobby(e.ctx);
+        e.ctx.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
+        if (ar) vm.runInContext('Object.assign(application, {\n' + ar + ',\nsetAutoResp() { },\n_lmTriggerMenuPlay() { if (!' + clicked + ') return false; window.play(); return true; } });', e.ctx);
+        const app = e.ctx.application as SwapCtx['application'] & { autoResp?: () => void };
+        if (app.autoResp) app.autoResp();
+        const afterAuto = plays.n;
+        const sw = e.ctx.application.multiboxchange();
+        if (clicked) {
+            check('#120 two players, P1 dead beside the living, focused P2: its auto-respawn Play (one), then the switch key before P1 spawns: no second Play, P2 keeps the focus',
+                !!ar && afterAuto === 1 && sw === false && plays.n === 1 && e.ctx.multiboxPlayerEnabled === 1 && e.got.length === 0,
+                afterAuto + ' ' + sw + ' ' + plays.n + ' ' + e.ctx.multiboxPlayerEnabled + ' ' + e.got.join());
+            e.ctx.lmMbPlayers._lmP1Play!.at -= 15000;
+            const swLate = e.ctx.application.multiboxchange();
+            check('    ... 15 s later, still dead on the same socket: the key chooses P1 and presses Play once', swLate === true && plays.n === 2 && !e.ctx.multiboxPlayerEnabled, swLate + ' ' + plays.n);
+        } else {
+            check('    ... an auto-respawn that pressed no Play: the switch key chooses P1 and presses Play once', afterAuto === 0 && sw === true && plays.n === 1 && !e.ctx.multiboxPlayerEnabled, afterAuto + ' ' + sw + ' ' + plays.n);
+        }
+    }
+}
 /* more players: the switch keys pass dead (and connecting) ones; with nobody else alive they spawn
  * only a player confirmed dead on a socket that takes a spawn (#118: none here, their sockets are not
  * open); choosing a dead slot explicitly via roster spawns it. */
