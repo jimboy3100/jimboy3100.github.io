@@ -2161,6 +2161,85 @@ function userscriptTags(text, file) {
     }
     return tags;
 }
+function runOrderedRunner(html, preload) {
+    const sharedCtx = vm.createContext({ performance: { now: () => 0, timeOrigin: 1 }, sessionStorage: { getItem: () => null, setItem() { } }, document: {}, window: {} });
+    vm.runInContext(fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8'), sharedCtx);
+    const out = sharedCtx.lmxPrepareOrderedWrite(html);
+    const runner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(out);
+    assert.ok(runner, 'ordered runner written');
+    const log = [];
+    const parent = { replaceChild(n) { log.push(n); } };
+    const markers = [...out.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)">([\s\S]*?)<\/script>/g)].map((m) => ({
+        tagName: 'SCRIPT', parentNode: parent, isConnected: true, textContent: m[2], getAttribute: (k) => (k === 'data-lmx-script' ? m[1] : null)
+    }));
+    const make = (tag) => {
+        const listeners = {};
+        const t = {
+            tagName: tag.toUpperCase(),
+            setAttribute(k, v) { t[k] = v; },
+            addEventListener(k, fn) { (listeners[k] = listeners[k] || []).push(fn); },
+            removeEventListener(k, fn) { if (listeners[k])
+                listeners[k] = listeners[k].filter((f) => f !== fn); },
+            fire(k) { (listeners[k] || []).slice().forEach((f) => f()); }
+        };
+        if (tag === 'link' && preload)
+            t.relList = { supports: (v) => v === 'preload' };
+        return t;
+    };
+    const root0 = { contains: () => true };
+    const ctx = {
+        document: { documentElement: root0, head: { appendChild(l) { log.push(l); } }, createElement: make, querySelectorAll: () => markers },
+        setTimeout: () => 1, clearTimeout() { }
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(runner[1] ?? '', ctx);
+    /* every added script loads, batch after batch */
+    const drain = () => {
+        for (let fired = 0, guard = 0; guard < 100; guard++) {
+            const pending = log.filter((t) => t.tagName === 'SCRIPT' && t.src);
+            if (pending.length === fired)
+                break;
+            for (const t of pending.slice(fired))
+                t.fire('load');
+            fired = pending.length;
+        }
+    };
+    return { log, drain };
+}
+function verifyOrderedRunnerPreload() {
+    const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
+    const sharedCtx = vm.createContext({ performance: { now: () => 0, timeOrigin: 1 }, sessionStorage: { getItem: () => null, setItem() { } }, document: {}, window: {} });
+    vm.runInContext(fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8'), sharedCtx);
+    const steps = JSON.parse((/var steps=(\[[\s\S]*?\]),markers=/.exec(sharedCtx.lmxPrepareOrderedWrite(html)) ?? ['', '[]'])[1] ?? '[]');
+    let j = 0;
+    while (j < steps.length && steps[j].k !== 0)
+        j++;
+    const first = j;
+    while (j < steps.length && steps[j].k === 0)
+        j++;
+    const firstBatch = steps.slice(first, j).map((s) => s.s);
+    const later = steps.slice(j).filter((s) => s.k === 0 && !s.t).map((s) => s.s);
+    const allExternal = steps.filter((s) => s.k !== 1).map((s) => s.s); /* blocking (0) and async (2) */
+    assert.ok(firstBatch.length > 0 && later.length > 100, 'play.html: the runner has a first batch and later batches (' + firstBatch.length + ' + ' + later.length + ')');
+    const on = runOrderedRunner(html, true);
+    const links = on.log.filter((t) => t.tagName === 'LINK');
+    assert.deepEqual(links.map((l) => l.href), later, 'play.html: one preload per external script of the later batches, in page order');
+    assert.ok(links.every((l) => l.rel === 'preload' && l.as === 'script' && l.crossOrigin === undefined && l.integrity === undefined), 'play.html: as=script preloads, no crossorigin or integrity where the script has none');
+    const firstLink = on.log.indexOf(links[0]);
+    assert.deepEqual(on.log.slice(0, firstLink).filter((t) => t.tagName === 'SCRIPT' && t.src).map((t) => t.src), firstBatch, 'play.html: the first batch is added before the preloads');
+    assert.deepEqual(on.log.filter((t) => t.tagName === 'SCRIPT' && t.src).map((t) => t.src), firstBatch, 'play.html: later batches still wait for the first one');
+    on.drain();
+    assert.deepEqual(on.log.filter((t) => t.tagName === 'SCRIPT' && t.src).map((t) => t.src), allExternal, 'play.html: every script added once, in page order');
+    const off = runOrderedRunner(html, false);
+    off.drain();
+    assert.equal(off.log.filter((t) => t.tagName === 'LINK').length, 0, 'no preload support: no hint');
+    assert.deepEqual(off.log.filter((t) => t.tagName === 'SCRIPT' && t.src).map((t) => t.src), allExternal, 'no preload support: the same scripts in the same order');
+    const cors = runOrderedRunner('<body><script src="https://www.legendmod.ml/a.js"></script><script>1</script>' +
+        '<script src="https://cdn.example/b.js" crossorigin="anonymous" integrity="sha384-x" referrerpolicy="no-referrer"></script><script type="module" src="https://www.legendmod.ml/m.js"></script></body>', true);
+    const cl = cors.log.filter((t) => t.tagName === 'LINK');
+    assert.deepEqual(cl.map((l) => [l.href, l.crossOrigin, l.integrity, l.referrerPolicy]), [['https://cdn.example/b.js', 'anonymous', 'sha384-x', 'no-referrer']], 'a preload carries its script\'s crossorigin, integrity and referrer policy; no module preload');
+    console.log('ok ordered runner (userscript, extension): ' + later.length + ' later-batch scripts preloaded after the first batch of ' + firstBatch.length + ', order and batches unchanged');
+}
 function verifyUserscriptConnect() {
     const ts = sourceAst.loadCompiler();
     const usFile = 'developers/loader/userscript.ts';
@@ -2229,6 +2308,7 @@ if (require.main === module) {
     verifyRegistrations();
     verifyLoaderSources();
     verifyUserscriptConnect();
+    verifyOrderedRunnerPreload();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html'])
         verify(fs.readFileSync(path.join(root, name), 'utf8'), name);

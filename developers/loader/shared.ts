@@ -273,7 +273,14 @@ function lmxLoadErrorPage(url: string, problem: string, texts: LmxLoadErrorTexts
  * Chrome blocks parser-inserted cross-origin <script src=...> tags. Replacing scripts from the first
  * blocking external tag onward with inert placeholders and inserting each batch dynamically via
  * createElement('script') with async = false keeps exact execution order with zero parser-blocking
- * document.write intervention, while letting inline boot/guard tags before it run immediately. ---- */
+ * document.write intervention, while letting inline boot/guard tags before it run immediately.
+ * An inline tag between two external ones ends a batch, and the next batch was requested only when the
+ * previous one had run (play.html: 6 batches, 196 files in the last). Right after the first batch starts,
+ * one <link rel="preload" as="script"> per external script of the later batches (#121 M3; same URL,
+ * crossorigin, integrity and referrer policy as its script, so the script takes the preloaded response)
+ * requests them in parallel, as the HTML preload scanner does on the direct play.html; execution order
+ * and failure handling stay those of the batches. Nothing extra is requested: only the scripts the
+ * runner adds later; no preload support: nothing changes. ---- */
 function lmxDecodeAttr(text: unknown): string {
     return String(text)
         .replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(parseInt(n, 10)); })
@@ -465,7 +472,21 @@ function lmxPrepareOrderedWrite(html: string): string {
         'm.parentNode.replaceChild(el,m);' +
         '})(batch[n]);}' +
         '}' +
-        'pump();' +
+        'function hint(){' +
+        'try{' +
+        'var h=document.head,l0=document.createElement("link"),j=0;' +
+        'if(!h||!l0.relList||typeof l0.relList.supports!=="function"||!l0.relList.supports("preload"))return;' +
+        'while(steps.length>j&&steps[j].k!==0)j++;' +
+        'while(steps.length>j&&steps[j].k===0)j++;' +
+        'for(;steps.length>j&&live();j++){' +
+        'var st=steps[j];if(st.k!==0||st.t)continue;' +
+        'var l=document.createElement("link"),a=st.a||[],n;l.rel="preload";l.as="script";' +
+        'for(n=0;a.length>n;n++){var k=a[n][0],v=a[n][1];if(k==="crossorigin")l.crossOrigin=v||"anonymous";else if(k==="integrity")l.integrity=v;else if(k==="referrerpolicy")l.referrerPolicy=v;}' +
+        'l.href=st.s;h.appendChild(l);' +
+        '}' +
+        '}catch(e){}' +
+        '}' +
+        'pump();hint();' +
         '})();</script>';
     var bodyEnd = out.toLowerCase().lastIndexOf('</body>');
     if (bodyEnd === -1) return out + runner;
