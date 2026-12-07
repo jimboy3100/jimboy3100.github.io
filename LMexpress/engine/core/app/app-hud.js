@@ -654,11 +654,13 @@
         /* Teamboard DOM writes, skipped when nothing changed: rebuilding the list destroys and
          * recreates the skin images (blinking) and costs a layout each second. The totals are
          * compared with what the element shows because the server packet also writes the
-         * player count. */
+         * player count. The list memo keeps the element it was written to (a replaced #top5-pos is
+         * written again) and is stored only after the write (a write that throws is retried). */
         _lmTop5Write(html, mass, players) {
-            if (this._lastTop5Html !== html) {
-                this._lastTop5Html = html;
+            if (this._lastTop5Html !== html || this._lastTop5El !== this.top5pos) {
                 this.top5pos.innerHTML = html;
+                this._lastTop5Html = html;
+                this._lastTop5El = this.top5pos;
             }
             var m = String(this.shortMassFormat(mass));
             if (this.top5totalMass.textContent !== m)

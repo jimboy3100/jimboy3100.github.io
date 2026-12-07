@@ -316,6 +316,8 @@ interface LmApplication {
     _lmLbFitWatch(lb: HTMLElement, mm: HTMLElement | null): void;
     _lmLbFitRo?: ResizeObserver;
     _lastTop5Html?: string;
+    /* the teamboard list's element when _lastTop5Html was written (_lmTop5Write: stored only after the write) */
+    _lastTop5El?: HTMLElement;
     _lmTop5Write(html: string, mass: number, players: number): void;
     /* the URL the teamboard shows for a skin (its picture's own URL or the canonical key once ready) */
     _lmTeamboardSkinSrc(skinUrl: string, key: string): string;
