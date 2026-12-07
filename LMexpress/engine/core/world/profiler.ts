@@ -497,7 +497,7 @@
             /** @type {LmCounterName[]} */
             var NAMES: LmCounterName[] = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
                 'mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'mbLookConverged', 'mbLookApart', 'mbLookKept', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
-                'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets'];
+                'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets', 'protoQueueOverflow'];
             var v = /** @type {LmCounterValues} */ ((Object.create(null)) as LmCounterValues), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
             function snapshot() {

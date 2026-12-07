@@ -256,6 +256,8 @@
                     return NaN;
                 return Math.pow(Math.min(64 / size, 1), 0.4) * this.getZoom();
             }
+            if (!(LM.scale > 0 && LM.scale <= 25))
+                return NaN;
             return LM.scale * this.getZoom();
         },
         /* fit (0..1): zoom out to keep both multibox players on screen (getMultiboxFrame).
@@ -265,19 +267,21 @@
         setScale(size, fit, unitPlaying) {
             if (!(fit > 0 && fit < 1))
                 fit = 1;
+            var resScale = Math.max(1, (this.canvasWidth || 0) / 1080, (this.canvasHeight || 0) / 1920);
+            var maxScale = 200 * resScale;
             var target = this.getTargetScale(size, unitPlaying) * fit;
             /* #116 B3: only finite positive numbers move the zoom (valid inputs glide exactly as
              * before): an invalid target keeps the scale, an invalid scale restarts from the last
              * valid one (LM.viewScale, else 1). The first frame of such an episode is noted once in
              * the Full Map fault ring (lmFmFault), the next valid target ends the episode. */
             var prev = this.scale;
-            if (!(prev > 0 && prev <= 25))
-                prev = LM.viewScale > 0 && LM.viewScale <= 25 ? LM.viewScale : 1;
-            if (!(target > 0 && target <= 25) || prev !== this.scale) {
+            if (!(prev > 0 && prev <= maxScale))
+                prev = LM.viewScale > 0 && LM.viewScale <= maxScale ? LM.viewScale : 1;
+            if (!(target > 0 && target <= maxScale) || prev !== this.scale) {
                 if (!this._lmCamFault && typeof lmFmFault === 'function')
                     lmFmFault(size > 0 && size < Infinity ? 'camera-scale-invalid' : 'camera-size-invalid', +(window.multiboxPlayerEnabled || 0), 0, 0, +size, +this.scale, target, fit);
                 this._lmCamFault = true;
-                if (!(target > 0 && target <= 25)) {
+                if (!(target > 0 && target <= maxScale)) {
                     this.scale = prev;
                     LM.viewScale = prev;
                     return;
@@ -292,7 +296,7 @@
              * factor (0: no zoom; none yet, a direct call before any setView, or NaN: one 60 fps step) */
             var f = this._lmFrameF, k = 1 - Math.pow(fit < 1 && target < prev ? 1 / 3 : 0.9, Number.isFinite(f) && f >= 0 ? f : 1);
             var next = prev + (target - prev) * k;
-            this.scale = next > 0 && next <= 25 ? next : prev;
+            this.scale = next > 0 && next <= maxScale ? next : prev;
             LM.viewScale = this.scale;
             /* #116 B4: in the developer mode a sudden valid change is noted (_lmCamJumpNote) */
             if (typeof lmFmDevOn === 'function' && lmFmDevOn())
@@ -398,8 +402,9 @@
             var mode = defaultmapsettings.middleMultiView ? 2 : defaultmapsettings.middleMultiViewWhenClose ? 1 : 0;
             /* #116 B3: no fit without a valid zoom for the controlled player's size (it fitted with
              * a scale of 1): the camera stays on that player and setScale keeps the scale */
+            var resScale = Math.max(1, (this.canvasWidth || 0) / 1080, (this.canvasHeight || 0) / 1920);
             var baseScale = mode && f.n > 1 ? this.getTargetScale(act.size, true) : NaN;
-            if (baseScale > 0 && baseScale <= 25) {
+            if (baseScale > 0 && baseScale <= 200 * resScale) {
                 var cw = (this.canvasWidth || 1) * 0.9, ch = (this.canvasHeight || 1) * 0.9, bs = baseScale > 0 ? baseScale : 1;
                 var b, x0, x1, y0, y1, fit, w;
                 /* each other player's weight with the controlled one alone: no slot order */
@@ -463,7 +468,9 @@
             return out;
         },
         getZoom() {
-            return Math.max(this.canvasWidth / 1080, this.canvasHeight / 1920) * LM.zoomValue;
+            var zv = Number(LM.zoomValue);
+            var z = Number.isFinite(zv) ? Math.min(40, Math.max(0.01, zv)) : 1;
+            return Math.max(this.canvasWidth / 1080, this.canvasHeight / 1920) * z;
         },
         /* The screen cull of a cell: the Canvas2D cell pass of renderFrame and the WebGL jelly
          * packer (_lmJellyPack) leave out a cell of which nothing reaches the screen.

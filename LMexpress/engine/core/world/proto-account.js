@@ -52,13 +52,40 @@
                 var accountStillCurrent = this._lmAccountResponseContext();
                 var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
                 if ((selfLM._lmProtoTailLen || 0) >= 256) {
-                    window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                    window.lmCounters && window.lmCounters.inc('protoQueueOverflow');
+                    console.warn('[LM] Protobuf 102 queue overflow, resetting session state');
+                    if (typeof lmFmFault === 'function')
+                        lmFmFault('proto-queue-overflow', 0, curSeq, 0, selfLM._lmProtoTailLen || 0);
+                    selfLM._lmProtoEpoch = curEpoch + 1;
+                    selfLM._lmProtoTail = null;
+                    selfLM._lmProtoTailLen = 0;
+                    selfLM._lmProtoTailKey = '';
+                    var isRep = typeof lmIsReplayConn === 'function' ? lmIsReplayConn(selfLM) : !!(selfLM.ws && selfLM.ws.indexOf('replay') !== -1);
+                    if (!isRep && typeof selfLM.isSocketOpen === 'function' && selfLM.isSocketOpen() && typeof selfLM.closeConnection === 'function') {
+                        var recWs = selfLM.ws;
+                        selfLM.closeConnection();
+                        if (recWs && typeof selfLM.connect === 'function') {
+                            var recUrl = recWs;
+                            setTimeout(function () { if (!selfLM.socket)
+                                selfLM.connect(recUrl); }, 50);
+                        }
+                    }
                     return;
                 }
+                var rawDec;
+                if (compData) {
+                    try {
+                        rawDec = window.decodeCompressedMobileData(compData);
+                    }
+                    catch (syncInflateErr) {
+                        rawDec = Promise.reject(syncInflateErr);
+                    }
+                }
+                else {
+                    rawDec = Promise.resolve(response.uncompressedData);
+                }
+                var decPromise = Promise.resolve(rawDec).then(function (req) { return { ok: true, req: req }; }, function (inflateErr) { return { ok: false, err: inflateErr }; });
                 selfLM._lmProtoTailLen = (selfLM._lmProtoTailLen || 0) + 1;
-                var decPromise = compData
-                    ? window.decodeCompressedMobileData(compData).then(function (req) { return { ok: true, req: req }; }, function (inflateErr) { return { ok: false, err: inflateErr }; })
-                    : Promise.resolve({ ok: true, req: response.uncompressedData });
                 var prevTail = selfLM._lmProtoTail || Promise.resolve();
                 var nextTail = prevTail.catch(function () { }).then(function () { return decPromise; }).then(function (res) {
                     if (selfLM._lmProtoTailKey === curKey && selfLM._lmProtoTailLen)
@@ -74,12 +101,12 @@
                     var req = res.req;
                     if (!req)
                         return;
-                    /* Mixed gameplay packets (e.g. game over) still belong to the
-                     * live connection. Only the account-only responses below are
-                     * invalidated by an account transition on the same socket. */
-                    if (isCompressed && !accountStillCurrent(req.type === 11) && [11, 22, 71, 74, 75, 76, 78, 81, 83,
-                        101, 103, 104, 105, 111, 113, 115, 116, 118, 121, 123, 125,
-                        131, 132, 147, 151, 152, 170, 184, 186, 220, 1081].includes(req.type)) {
+                    /* Mixed gameplay/connection packets still belong to the live socket. Every other
+                     * response (accounts, login, wallet, inventory, friends, leagues, party 145)
+                     * requires matching account context whether originally compressed or deferred. */
+                    var isGameplayType = req.type === 20 || req.type === 31 || req.type === 33 ||
+                        req.type === 62 || req.type === 66 || req.type === 68 || req.type === 196;
+                    if (!isGameplayType && !accountStillCurrent(req.type === 11)) {
                         window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                         return;
                     }

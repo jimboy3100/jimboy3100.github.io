@@ -34,6 +34,7 @@
         },
         clearChatHistory(on) {
             $('#messages').empty();
+            if (this._lmChatRepeats) this._lmChatRepeats.clear();
             if (on) {
                 toastr.clear();
                 if (defaultmapsettings.showChatBox) {

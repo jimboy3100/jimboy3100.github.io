@@ -181,6 +181,10 @@ interface LmApplication {
     /* lost: the life ended (not only the focus moved) */
     _lmLifeInputEnd(lost?: boolean): void;
     _lmCreateTimer?: number;
+    _lmPlayPartyTimer?: number;
+    _lmJoinTimer?: number;
+    _lmJoinToken?: number;
+    _lmCancelPendingJoin?(): void;
     _lmCreateTries?: number;
     _lmSpawnTries?: number;
     /* one more at each death: a spawn retry of an older life stops */

@@ -53,6 +53,59 @@ window._lmTakePendingLeagueRequest = function (type, queueType) {
     }
     return list.length ? list.shift().type : 0;
 };
+/** Bounded decompressed payload limit (16 MiB) and concurrent inflate cap for opcode 102. */
+var LM_MAX_INFLATE_BYTES = 16 * 1024 * 1024;
+var LM_MAX_CONCURRENT_INFLATE = 4;
+var _lmActiveInflates = 0;
+var _lmInflateWaiters = [];
+function _lmWithInflateSlot(fn) {
+    var acquire = _lmActiveInflates < LM_MAX_CONCURRENT_INFLATE
+        ? (_lmActiveInflates++, Promise.resolve())
+        : new Promise(function (resolve) { _lmInflateWaiters.push(resolve); });
+    return acquire.then(fn).then(function (val) {
+        var next = _lmInflateWaiters.shift();
+        if (next)
+            next();
+        else if (_lmActiveInflates > 0)
+            _lmActiveInflates--;
+        return val;
+    }, function (err) {
+        var next = _lmInflateWaiters.shift();
+        if (next)
+            next();
+        else if (_lmActiveInflates > 0)
+            _lmActiveInflates--;
+        throw err;
+    });
+}
+function _lmReadBoundedStream(stream) {
+    var reader = stream.getReader();
+    var chunks = [];
+    var total = 0;
+    function pump() {
+        return reader.read().then(function (step) {
+            if (step.done) {
+                var out = new Uint8Array(total), off = 0;
+                for (var ci = 0; ci < chunks.length; ci++) {
+                    out.set(chunks[ci], off);
+                    off += chunks[ci].byteLength;
+                }
+                return out;
+            }
+            var chunk = step.value;
+            if (chunk && chunk.byteLength) {
+                if (total + chunk.byteLength > LM_MAX_INFLATE_BYTES) {
+                    reader.cancel().catch(function () { });
+                    throw new RangeError('Decompressed protobuf payload exceeds ' + LM_MAX_INFLATE_BYTES + ' bytes');
+                }
+                chunks.push(chunk);
+                total += chunk.byteLength;
+            }
+            return pump();
+        });
+    }
+    return pump();
+}
 /** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
 window.decodeCompressedMobileData = function (bytes) {
     if (typeof DecompressionStream !== 'function') {
@@ -65,15 +118,17 @@ window.decodeCompressedMobileData = function (bytes) {
     /** @param {number} i @returns {Promise<LmProtoMessage>} */
     var attempt = function (i) {
         var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(formats[i]));
-        return new Response(stream).arrayBuffer().then(function (buf) {
-            return compressed.decode(new Uint8Array(buf));
+        return _lmReadBoundedStream(stream).then(function (out) {
+            return compressed.decode(out);
         }).catch(function (err) {
+            if (err && err.name === 'RangeError')
+                throw err;
             if (i + 1 < formats.length)
                 return attempt(i + 1);
             throw err;
         });
     };
-    return attempt(0);
+    return _lmWithInflateSlot(function () { return attempt(0); });
 };
 /** @param {number} value @returns {number[]} */
 function encodeProtoVarint(value) {

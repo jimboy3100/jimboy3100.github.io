@@ -581,11 +581,19 @@
             if (replay)
                 return null;
             var now = Date.now(), groups = this._lmChatRepeats || (this._lmChatRepeats = new Map());
-            var key = caseof + '\u0001' + (plId == null ? '' : String(plId)) + '\u0001' + nick + '\u0001' + text;
+            var connSeq = window.legendmod ? (window.legendmod._connectSeq || 0) : 0;
+            if (this._lmChatRepeatSeq !== connSeq) {
+                groups.clear();
+                this._lmChatRepeatSeq = connSeq;
+            }
+            var idS = plId == null ? '' : String(plId), nickS = String(nick || ''), textS = String(text || '');
+            var key = caseof + ':' + idS.length + ':' + idS + ':' + nickS.length + ':' + nickS + ':' + textS;
             var g = groups.get(key);
             if (g && now - g.at <= 30000) {
                 g.count++;
                 g.at = now;
+                groups.delete(key);
+                groups.set(key, g);
                 if (g.line)
                     g.line.count = g.count;
                 var hosts = [g.row, g.toast];
@@ -608,10 +616,13 @@
                 }
                 return g;
             }
-            /* a full map drops the groups that ended */
-            if (groups.size > 200)
-                groups.forEach(function (v, k) { if (now - v.at > 30000)
-                    groups.delete(k); });
+            /* Strict O(1) bounded LRU capacity: evict oldest entry instead of O(N) scans under flood */
+            while (groups.size >= 200) {
+                var oldestKey = groups.keys().next().value;
+                if (oldestKey === undefined)
+                    break;
+                groups.delete(oldestKey);
+            }
             g = { count: 1, at: now, line: null, row: null, toast: null };
             groups.set(key, g);
             return g;

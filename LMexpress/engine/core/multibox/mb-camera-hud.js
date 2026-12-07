@@ -466,9 +466,9 @@ function lmMbBoxCells(cells, box) {
     box.minY = box.maxY = box.y;
     for (var i = 0; cells && i < cells.length; i++) {
         var c = cells[i];
-        if (!c || c.removed || !Number.isFinite(c.x) || !Number.isFinite(c.y))
+        if (!c || c.removed || !Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.size) || c.size <= 0)
             continue;
-        var r = Number.isFinite(c.size) && c.size > 0 ? c.size : 0;
+        var r = c.size;
         if (c.x - r < box.minX)
             box.minX = c.x - r;
         if (c.x + r > box.maxX)
@@ -535,7 +535,7 @@ function lmMbCameraBox(p, out) {
     var hasValidCell = function (cells) {
         for (var i = 0; cells && i < cells.length; i++) {
             var c = cells[i];
-            if (c && !c.removed && Number.isFinite(c.x) && Number.isFinite(c.y) && !(c.size <= 0))
+            if (c && !c.removed && Number.isFinite(c.x) && Number.isFinite(c.y) && Number.isFinite(c.size) && c.size > 0)
                 return true;
         }
         return false;

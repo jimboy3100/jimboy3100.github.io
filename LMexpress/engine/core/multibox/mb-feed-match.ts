@@ -45,7 +45,7 @@ function _lmMbFeeds(c: LmCell): boolean {
  * frame, render-frame.js setScale), with its camera snapshot (cam). */
 type LmFmFaultKind = 'delta-gap' | 'delta-apply-fault' | 'eat-hold-release' | 'index-mismatch' |
     'camera-size-invalid' | 'camera-scale-invalid' | 'removed-membership' |
-    'look-account-conflict' | 'look-key-change' | 'look-converged' | 'camera-jump';
+    'look-account-conflict' | 'look-key-change' | 'look-converged' | 'camera-jump' | 'proto-queue-overflow';
 /* #116 B4: the camera of a 'camera-jump' (0: the frame before, 1: this frame): the followed
  * player's size (its owned radius sum) and mass (its squared target radius sum / 100), the zoom
  * target (fit included) and scale, LM.zoomValue (the wheel) and the canvas size (a resize: getZoom),

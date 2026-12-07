@@ -41,6 +41,10 @@
             this._lmProtoTail = null;
             this._lmProtoTailLen = 0;
             this._lmProtoTailKey = '';
+            if (this === window.legendmod && typeof application !== 'undefined' && application) {
+                if (typeof application._lmCancelPendingJoin === 'function') application._lmCancelPendingJoin();
+                if (application._lmChatRepeats && typeof application._lmChatRepeats.clear === 'function') application._lmChatRepeats.clear();
+            }
             if (this._lmCloseWaitTimer) {
                 clearTimeout(this._lmCloseWaitTimer);
                 this._lmCloseWaitTimer = null;

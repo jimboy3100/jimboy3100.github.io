@@ -165,6 +165,7 @@ interface LmApplication {
     _lmMentionNotifAt?: number;
     /* sender + type + text -> its repeat group (_lmChatRepeat) */
     _lmChatRepeats?: Map<string, LmChatRepeat>;
+    _lmChatRepeatSeq?: number;
     _lmChatImgFb?: boolean;
     _lmIntervalsSet?: boolean;
     _lmAppInitState?: 'starting' | 'complete' | 'failed';

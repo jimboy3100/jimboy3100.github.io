@@ -56,10 +56,11 @@
              * agario arena servers, we need to wait for the old socket's TCP close to reach the server
              * before authenticating on the new one. Otherwise the backend sees two concurrent
              * authenticated sessions and fires disconnect reason 3 ("logged in elsewhere"). */
-            var _oldSocket = this.socket || (this._lmClosingSocket && this._lmClosingSocket.readyState <= WebSocket.OPEN ? this._lmClosingSocket : null);
+            var _closingState = typeof WebSocket !== 'undefined' && WebSocket.CLOSING !== undefined ? WebSocket.CLOSING : 2;
+            var _oldSocket = this.socket || (this._lmClosingSocket && this._lmClosingSocket.readyState <= _closingState ? this._lmClosingSocket : null);
             var _needCloseWait = Boolean(
                 _oldSocket &&
-                _oldSocket.readyState <= WebSocket.OPEN &&
+                _oldSocket.readyState <= _closingState &&
                 this.serverType === 'agario' &&
                 _earlyType === 'agario'
             );
@@ -125,6 +126,10 @@
                     _self._finishConnect(_connectUrl, app);
                 }
 
+                if (this._lmCloseWaitTimer) {
+                    clearTimeout(this._lmCloseWaitTimer);
+                    this._lmCloseWaitTimer = null;
+                }
                 _waitSocket.onclose = _resumeConnect;
                 var _fallbackTimer = setTimeout(_resumeConnect, 300);
                 this._lmCloseWaitTimer = _fallbackTimer;

@@ -10,6 +10,22 @@
     var ogario = window.ogario;
     window._lmMergeDescriptors(application, {
         /* ─── §4.8 Game Flow ─── */
+        _lmCancelPendingJoin() {
+            this._lmJoinToken = (this._lmJoinToken || 0) + 1;
+            this._lmCreateTries = 0;
+            if (this._lmPlayPartyTimer) {
+                clearTimeout(this._lmPlayPartyTimer);
+                this._lmPlayPartyTimer = 0;
+            }
+            if (this._lmJoinTimer) {
+                clearTimeout(this._lmJoinTimer);
+                this._lmJoinTimer = 0;
+            }
+            if (this._lmCreateTimer) {
+                clearTimeout(this._lmCreateTimer);
+                this._lmCreateTimer = 0;
+            }
+        },
         play() {
             if (window.noOgarioSocket) {
                 console.log('New Socket 3 data sent');
@@ -46,9 +62,17 @@
             if (this.isSocketOpen())
                 this.sendPartyData();
             else {
+                if (this._lmPlayPartyTimer) {
+                    clearTimeout(this._lmPlayPartyTimer);
+                    this._lmPlayPartyTimer = 0;
+                }
+                var _playTok = this._lmJoinToken = (this._lmJoinToken || 0) + 1;
                 this.connect();
                 var app = this, _playSeq = legendmod ? (legendmod._connectSeq || 0) : 0, _playWs = this.ws;
-                setTimeout(function () {
+                this._lmPlayPartyTimer = setTimeout(function () {
+                    app._lmPlayPartyTimer = 0;
+                    if (app._lmJoinToken !== _playTok)
+                        return;
                     if (legendmod && ((legendmod._connectSeq || 0) !== _playSeq || legendmod._lmConnState === 'idle' || legendmod._lmConnState === 'practice'))
                         return;
                     if (_playWs && app.ws !== _playWs)
@@ -58,6 +82,8 @@
             }
         },
         onPlay() {
+            if (this._lmCancelPendingJoin)
+                this._lmCancelPendingJoin();
             //                this.play(), this.hideMenu(), window.addKeyListeners && window.addKeyListeners(), defaultmapsettings.autoHideFood && (i.showFood = true), window['ga'] && window['ga']('create', 'UA-92655864-7', 'auto', 'ogarioTracker'), window['ga'] && window['ga']('ogarioTracker.send', 'pageview');
             /* ── Grey-cell fix: spawn transit gate ──
              * The server does NOT send ClearAll (opcode 0x12) during
@@ -127,6 +153,8 @@
             ;
         },
         onSpectate() {
+            if (this._lmCancelPendingJoin)
+                this._lmCancelPendingJoin();
             /* Spectating needs the main socket's cell updates (see onPlayerDeath). */
             if (window.lmMbPlayers)
                 window.lmMbPlayers.setMainHeld(false, 'spectate');
@@ -146,13 +174,25 @@
             this.sendPlayerDeath();
         },
         onJoin() {
+            if (this._lmJoinTimer) {
+                clearTimeout(this._lmJoinTimer);
+                this._lmJoinTimer = 0;
+            }
+            if (this._lmPlayPartyTimer) {
+                clearTimeout(this._lmPlayPartyTimer);
+                this._lmPlayPartyTimer = 0;
+            }
+            var _joinTok = this._lmJoinToken = (this._lmJoinToken || 0) + 1;
             this.setParty();
             if (this.isSocketOpen())
                 this.join();
             else {
                 this.connect();
                 var app = this, _joinSeq = legendmod ? (legendmod._connectSeq || 0) : 0, _joinWs = this.ws;
-                setTimeout(function () {
+                this._lmJoinTimer = setTimeout(function () {
+                    app._lmJoinTimer = 0;
+                    if (app._lmJoinToken !== _joinTok)
+                        return;
                     if (legendmod && ((legendmod._connectSeq || 0) !== _joinSeq || legendmod._lmConnState === 'idle' || legendmod._lmConnState === 'practice'))
                         return;
                     if (_joinWs && app.ws !== _joinWs)
@@ -174,9 +214,12 @@
                 this._lmCreateTries = 0;
                 return;
             }
-            var app = this, _crSeq = legendmod ? (legendmod._connectSeq || 0) : 0, _crWs = this.ws;
+            var app = this, _crTok = this._lmJoinToken || 0, _crSeq = legendmod ? (legendmod._connectSeq || 0) : 0, _crWs = this.ws;
             clearTimeout(this._lmCreateTimer);
             this._lmCreateTimer = setTimeout(function () {
+                app._lmCreateTimer = 0;
+                if ((app._lmJoinToken || 0) !== _crTok)
+                    return;
                 if (legendmod && (legendmod._connectSeq || 0) !== _crSeq)
                     return;
                 if (_crWs && app.ws !== _crWs)
@@ -185,6 +228,8 @@
             }, 100);
         },
         onCreate() {
+            if (this._lmCancelPendingJoin)
+                this._lmCancelPendingJoin();
             this._lmCreateTries = 0;
             this.create();
         },

@@ -435,8 +435,8 @@ function lmMbBoxCells<B extends LmMbBox>(cells: ArrayLike<LmCell | null | undefi
     box.minY = box.maxY = box.y;
     for (var i = 0; cells && i < cells.length; i++) {
         var c = cells[i];
-        if (!c || c.removed || !Number.isFinite(c.x) || !Number.isFinite(c.y)) continue;
-        var r = Number.isFinite(c.size) && c.size > 0 ? c.size : 0;
+        if (!c || c.removed || !Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.size) || c.size <= 0) continue;
+        var r = c.size;
         if (c.x - r < box.minX) box.minX = c.x - r;
         if (c.x + r > box.maxX) box.maxX = c.x + r;
         if (c.y - r < box.minY) box.minY = c.y - r;
@@ -490,7 +490,7 @@ function lmMbCameraBox(p: LmConnection | LmMbUnit | null | undefined, out: LmMbB
     var hasValidCell = function (cells: ArrayLike<LmCell | null | undefined> | null | undefined): boolean {
         for (var i = 0; cells && i < cells.length; i++) {
             var c = cells[i];
-            if (c && !c.removed && Number.isFinite(c.x) && Number.isFinite(c.y) && !(c.size <= 0)) return true;
+            if (c && !c.removed && Number.isFinite(c.x) && Number.isFinite(c.y) && Number.isFinite(c.size) && c.size > 0) return true;
         }
         return false;
     };
