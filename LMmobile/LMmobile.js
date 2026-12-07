@@ -215,6 +215,8 @@
             'width:18px;height:18px;border-radius:50%;background:var(--lm-mc,#01d9cc);cursor:pointer;' +
             'box-shadow:0 0 6px rgba(1,217,204,.4);box-shadow:0 0 6px color-mix(in srgb,var(--lm-mc,#01d9cc) 40%,transparent)}' +
             'body.lm-portrait-on #lm-sp{z-index:200002!important}' +
+            'body.lm-low-power .lm-b,body.lm-low-power .lm-u,body.lm-low-power .lm-s,body.lm-low-power #lm-sp{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
+            'body.lm-gp-on #lm-mc-r,body.lm-gp-on #lm-mc-s{opacity:.25!important;transition:opacity .2s}' +
             '.lm-jo{width:120px;height:120px;border-radius:50%;' +
             'background:rgba(0,36,62,.18);background:color-mix(in srgb,var(--lm-pc,#00243e) 18%,transparent);border:2px solid rgba(1,217,204,.22);border:2px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 22%,transparent);' +
             'position:fixed;display:none;z-index:99998;transform:translate(-50%,-50%);pointer-events:none}' +
@@ -595,7 +597,7 @@
          *  USER PREFERENCES (localStorage)
          * ═══════════════════════════════════════════════════════ */
         var PREF_KEY = 'lm-mobile-prefs';
-        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false };
+        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false, powerSaver: 'auto' };
         /* removed option (a saved value is skipped): the joystick dead zone (always 8 px) */
         /* the built-in values; readPrefs() starts from them, so a key missing in storage (a
          * removed or older store) falls back to its default */
@@ -655,6 +657,8 @@
                         prefs.zoomBtns = !!saved.zoomBtns;
                     if (saved.freeSpecBtn !== undefined)
                         prefs.freeSpecBtn = !!saved.freeSpecBtn;
+                    if (typeof saved.powerSaver === 'string' && /^(auto|on|off)$/.test(saved.powerSaver))
+                        prefs.powerSaver = saved.powerSaver;
                 }
             }
             catch (e) { }
@@ -729,6 +733,7 @@
                 '<label><input type="checkbox" id="lm-zoombtn"' + (prefs.zoomBtns ? ' checked' : '') + '> ' + spLbl('misc.mobile.zoomBtns', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-freespec"' + (prefs.freeSpecBtn ? ' checked' : '') + '> ' + spLbl('misc.mobile.freeSpec', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-respbtn"' + (prefs.respawnBtn ? ' checked' : '') + '> ' + spLbl('pkg.agm.respawnBtn', 'lm-t') + '</label>' +
+                '<label>' + spLbl('misc.mobile.powerSaver', 'lm-t') + ' <select id="lm-ps"><option value="auto"' + (prefs.powerSaver === 'auto' ? ' selected' : '') + '>' + escH(T('misc.mobile.powerAuto')) + '</option><option value="on"' + (prefs.powerSaver === 'on' ? ' selected' : '') + '>' + escH(T('misc.mobile.powerOn')) + '</option><option value="off"' + (prefs.powerSaver === 'off' ? ' selected' : '') + '>' + escH(T('misc.mobile.powerOff')) + '</option></select></label>' +
                 '<div class="lm-presets">' +
                 '<button type="button" id="lm-preset-std">' + spLbl('misc.mobile.presetStd') + '</button>' +
                 '<button type="button" id="lm-preset-cmp">' + spLbl('misc.mobile.presetCompact') + '</button>' +
@@ -941,6 +946,12 @@
         mmNeed(sp.querySelector('#lm-preset-std')).addEventListener('click', function () { applyMobilePreset('std'); });
         mmNeed(sp.querySelector('#lm-preset-cmp')).addEventListener('click', function () { applyMobilePreset('cmp'); });
         mmNeed(sp.querySelector('#lm-preset-pro')).addEventListener('click', function () { applyMobilePreset('pro'); });
+        var psSel = mmNeed(mmAsType(sp.querySelector('#lm-ps'), window.HTMLSelectElement));
+        psSel.addEventListener('change', function () {
+            prefs.powerSaver = this.value;
+            savePrefs();
+            syncPowerSaver();
+        });
         ctl('#lm-bs').addEventListener('input', function () {
             prefs.btnScale = parseInt(this.value, 10) / 100;
             mmNeed(sp.querySelector('#lm-bs-v')).textContent = this.value + '%';
@@ -2506,6 +2517,31 @@
             if (prefs.muteVibration && pattern !== 10)
                 return; /* 10 ms = the opt-in Split/Feed tap */
             try {
+                var nat = window.lmxNative;
+                if (nat && typeof nat.haptic === 'function') {
+                    if (Array.isArray(pattern)) {
+                        var heavy = (pattern[0] || 0) >= 60;
+                        nat.haptic(heavy ? 'heavy' : 'medium');
+                        if (pattern.length >= 3) {
+                            var delay = Math.min(250, Math.max(40, (pattern[0] || 40) + (pattern[1] || 30)));
+                            setTimeout(function () {
+                                try {
+                                    if (window.lmxNative && typeof window.lmxNative.haptic === 'function')
+                                        window.lmxNative.haptic(heavy ? 'heavy' : 'light');
+                                }
+                                catch (e2) { }
+                            }, delay);
+                        }
+                    }
+                    else {
+                        nat.haptic(pattern >= 50 ? 'heavy' : (pattern >= 20 ? 'medium' : 'light'));
+                    }
+                    if (nat.platform === 'ios')
+                        return;
+                }
+            }
+            catch (e) { }
+            try {
                 if (navigator.vibrate)
                     navigator.vibrate(pattern);
             }
@@ -3237,7 +3273,7 @@
         }
         /* EVT-5: the core detector sends menuVisibility once per real change of the menu */
         if (window._lmHooks)
-            window._lmHooks.on('menuVisibility', function () { _syncMenuState(); });
+            window._lmHooks.on('menuVisibility', function () { _syncMenuState(); syncPowerSaver(); });
         // Re-acquire wake lock when tab becomes visible again (browser releases it on hidden)
         document.addEventListener('visibilitychange', function () {
             if (document.hidden)
@@ -3332,6 +3368,99 @@
                 debouncedReposition();
             });
         }
+        /* ═══════════════════════════════════════════════════════
+         *  POWER / THERMAL AUTO-SCALER + CONTROLLER DIMMING
+         * ═══════════════════════════════════════════════════════ */
+        var _powerSaverActive = false;
+        var _powerSaverScaleApplied = false;
+        var _savedCanvasScale = null;
+        var _webBatteryLow = false;
+        function shouldUsePowerSaver() {
+            if (prefs.powerSaver === 'on')
+                return true;
+            if (prefs.powerSaver === 'off')
+                return false;
+            var dev = window.lmxNative && typeof window.lmxNative.getDeviceState === 'function'
+                ? window.lmxNative.getDeviceState()
+                : window.__lmxDeviceState;
+            if (dev) {
+                if (dev.lowPowerMode)
+                    return true;
+                if (dev.thermalState === 'serious' || dev.thermalState === 'critical')
+                    return true;
+                if (typeof dev.batteryPct === 'number' && dev.batteryPct >= 0 && dev.batteryPct <= 20 && !dev.charging)
+                    return true;
+            }
+            return _webBatteryLow;
+        }
+        function syncPowerSaver() {
+            var active = shouldUsePowerSaver();
+            if (active !== _powerSaverActive) {
+                _powerSaverActive = active;
+                document.body.classList.toggle('lm-low-power', active);
+            }
+            try {
+                if (typeof application !== 'undefined' && application && typeof application.setCanvasScale === 'function') {
+                    if (active && !_powerSaverScaleApplied) {
+                        var cur = typeof application.canvasScale === 'number' && isFinite(application.canvasScale) ? application.canvasScale : 1;
+                        _savedCanvasScale = cur;
+                        _powerSaverScaleApplied = true;
+                        if (cur > 0.75)
+                            application.setCanvasScale(0.75);
+                    }
+                    else if (!active && _powerSaverScaleApplied) {
+                        var restore = _savedCanvasScale;
+                        _savedCanvasScale = null;
+                        _powerSaverScaleApplied = false;
+                        if (restore !== null && application.canvasScale === 0.75 && restore > 0.75) {
+                            application.setCanvasScale(restore);
+                        }
+                    }
+                }
+            }
+            catch (e) { }
+        }
+        window.__lmxOnDeviceState = function (st) {
+            window.__lmxDeviceState = st;
+            syncPowerSaver();
+        };
+        (function initBatteryAndGamepadListeners() {
+            try {
+                var nav = navigator;
+                if (typeof nav.getBattery === 'function') {
+                    nav.getBattery().then(function (bat) {
+                        var upd = function () {
+                            _webBatteryLow = !bat.charging && typeof bat.level === 'number' && bat.level <= 0.2;
+                            syncPowerSaver();
+                        };
+                        upd();
+                        bat.addEventListener('levelchange', upd);
+                        bat.addEventListener('chargingchange', upd);
+                    }, function () { });
+                }
+            }
+            catch (e) { }
+            function syncGamepadDim() {
+                try {
+                    var pads = navigator.getGamepads ? navigator.getGamepads() : null;
+                    var has = false;
+                    if (pads) {
+                        for (var gi = 0; gi < pads.length; gi++) {
+                            if (pads[gi] && pads[gi]?.connected) {
+                                has = true;
+                                break;
+                            }
+                        }
+                    }
+                    document.body.classList.toggle('lm-gp-on', has);
+                }
+                catch (e) { }
+            }
+            window.addEventListener('gamepadconnected', syncGamepadDim);
+            window.addEventListener('gamepaddisconnected', syncGamepadDim);
+            syncGamepadDim();
+            syncPowerSaver();
+        })();
         /* ═══════════════════════════════════════════════════════
          *  LOW-END DEVICE DETECTION
          *  Disable expensive effects on ≤ 4 CPU cores

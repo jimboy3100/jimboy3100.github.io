@@ -452,7 +452,7 @@
 "site.index.alternateAndroidButton": "Download APK",
 "site.index.alternateIos": "Legend Mod iOS App",
 "site.index.alternateIosDesc": "iPhone and iPad browser app with built-in Legend Mod extension for official Agar.io and Expanding Land, plus mobile touch controls.",
-"site.index.alternateIosButton": "iOS App (iPhone / iPad)",
+"site.index.alternateIosButton": "Download iOS App",
 "site.index.catalogTitle": "Scripts and tools",
 "site.index.catalogIntro": "These are optional products, not required steps for installing the main Legend Mod userscript. Read each description before installing.",
 "site.index.catalogView": "View script or tool",

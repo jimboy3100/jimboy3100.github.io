@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "TEAMID.ml.legendmod.ios",
+        "paths": [
+          "/play.html",
+          "/play",
+          "/LMmobile/*",
+          "/LMmobile"
+        ]
+      }
+    ]
+  }
+}

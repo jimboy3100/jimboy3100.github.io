@@ -140,6 +140,25 @@ interface LmMobileEditorApi {
 
 /* the gear panel's settings (localStorage 'lm-mobile-prefs'); readPrefs copies the defaults key by
  * key, so a key read by name holds one of these kinds */
+interface LmDeviceState {
+    platform: 'ios' | 'android' | string;
+    lowPowerMode: boolean;
+    thermalState: string;
+    batteryPct: number;
+    charging: boolean;
+}
+interface LmNativeBridge {
+    platform: string;
+    haptic(kind: string): void;
+    getDeviceState(): LmDeviceState;
+}
+interface LmBatteryManager extends EventTarget {
+    level: number;
+    charging: boolean;
+}
+interface NavigatorWithBattery extends Navigator {
+    getBattery?: () => Promise<LmBatteryManager>;
+}
 interface LmMobilePrefs {
     [key: string]: number | boolean | string;
     jsSensitivity: number; btnOpacity: number; btnScale: number; hudFade: number;
@@ -148,6 +167,8 @@ interface LmMobilePrefs {
     /* 'linear' | 'ease' | 'aggressive' (readPrefs checks a stored one) */
     jsResponseCurve: string;
     zoomBtns: boolean; freeSpecBtn: boolean; jsSize: number; jsOpacity: number; respawnBtn: boolean;
+    /* 'auto' | 'on' | 'off' */
+    powerSaver: string;
 }
 /* a control group (the left row, the Split / Feed column, the 4x / 16x row): its opacity is set from
  * the number of the gear panel (the DOM turns it into text) */
@@ -241,4 +262,8 @@ interface Window {
      * (proto-account.js, spect.js) */
     _lmProtoRoot: LmProtobufRoot | undefined;
     decodeMobileData: (data: Uint8Array) => LmProtoEnvelope;
+    /* Native iOS WKWebView / Android WebView haptic + power telemetry bridge */
+    lmxNative?: LmNativeBridge;
+    __lmxDeviceState?: LmDeviceState;
+    __lmxOnDeviceState?: (state: LmDeviceState) => void;
 }

@@ -8,6 +8,6 @@
 "site.lmmobile.tipAddThePage": "Tip: add the page to your home screen to play full screen.",
 "site.lmmobile.gameplayVideoTitle": "Legend Mod mobile gameplay",
 "site.lmmobile.androidApp": "Android App (APK)",
-"site.lmmobile.iosApp": "iOS App (iPhone / iPad)"
+"site.lmmobile.iosApp": "Download iOS App"
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();

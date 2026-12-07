@@ -1,0 +1,37 @@
+{
+  "name": "Legend Mod iOS",
+  "identifier": "ml.legendmod.source",
+  "subtitle": "Legend Mod & Expanding Land for iPhone and iPad",
+  "website": "https://www.legendmod.ml/",
+  "iconURL": "https://www.legendmod.ml/LMexpress/assets/icons/icon512.png",
+  "apps": [
+    {
+      "name": "Legend Mod",
+      "bundleIdentifier": "ml.legendmod.ios",
+      "developerName": "Jimboy3100 & Expanding Land",
+      "subtitle": "Agar.io & Expanding Land browser with Legend Mod built in",
+      "localizedDescription": "Native Safari WKWebView app that runs official Agar.io and Expanding Land with the built-in Legend Mod extension, LMmobile touch controls, Taptic Engine haptics, controller dimming, and thermal/battery scaling.",
+      "iconURL": "https://www.legendmod.ml/LMexpress/assets/icons/icon512.png",
+      "tintColor": "#00243E",
+      "category": "games",
+      "versions": [
+        {
+          "version": "3.3.0",
+          "buildVersion": "10",
+          "date": "2026-12-07T22:00:00Z",
+          "localizedDescription": "v3.3.0: Native Taptic Engine haptics, Low Power & thermal auto-scaler, Bluetooth controller auto-dimming, Home Screen Quick Actions, and Universal Links.",
+          "downloadURL": "https://github.com/kyriakidisdimitrios/expandingland/releases/download/ios-latest/LegendMod-iOS.ipa",
+          "size": 1048576
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          {
+            "name": "com.apple.developer.associated-domains"
+          }
+        ]
+      }
+    }
+  ],
+  "news": []
+}
