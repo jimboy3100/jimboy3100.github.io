@@ -501,7 +501,10 @@ Plain Node: the real spect.js socket path (shift, LZ4 block, updateCells) of eve
 single, 2P, 6P and each with Full Map (15 tiles), on one seeded workload per connection, 25 updates a
 second. Prints per role the message ms (p50/p95/p99/max), the cost of one update round of all
 connections and per simulated second, and the overhead of `clientProfiler.net`; `--root` runs
-another checkout for before/after numbers. `--profile` then runs one more child per scenario under
+another checkout for before/after numbers. updateCells runs the production world validation: the
+reader of the core (`lmWalkWorldLayout`, `LM._lmWuLegacy` / `_lmWuLay` / `_lmWorldWalk`) is loaded and
+checked once per process (`--check` reports it per scenario). A `--root` older than that reader runs
+unchecked, as its core did, and is labelled `UNCHECKED`; it fails strict admission. `--profile` then runs one more child per scenario under
 `node:inspector`'s CPU profiler (100 µs samples, `clientProfiler.net` off) and prints the top 20
 functions by self time per role (main, unit, spect, tile; `other` = GC and program), each attributed
 by its role's delivery frame on the sample's stack; it does not change the plain table and is

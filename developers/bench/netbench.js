@@ -9,7 +9,10 @@
  * Date (throttles behave as live) and the real performance.now() for every duration. Each
  * connection is a real Spect fed through its real socket path, onmessage: protocol shift,
  * opcode 255 (LZ4 block, JS decoder), updateCells (check + apply), own-cell handling and the
- * player's beforecalculation. Every connection gets the same seeded workload profile, 25 updates
+ * player's beforecalculation. updateCells walks each packet whole first with the production world
+ * reader (lmWalkWorldLayout and LM._lmWuLegacy / _lmWuLay / _lmWorldWalk, taken from the core and
+ * checked once per process: the empty update reads whole, one cut short does not); a --root older than
+ * that reader runs unchecked, as its core did, and is labelled so. Every connection gets the same seeded workload profile, 25 updates
  * a second: a snapshot of 250 pellets, 60 player cells and 10 viruses, then per update every
  * player cell moved, 3 pellets eaten, 3 new, 2 players leaving and 2 coming (with names); a
  * player connection also 6 own cells.
@@ -204,9 +207,26 @@ function loadSource(root) {
     if (dmA < 0 || dmB < 0)
         throw new Error('decompressMessage not found in ogario.v4.js');
     const dm = '({' + core.slice(dmA, dmB).trim().replace(/,$/, '') + '})';
+    /* the production world reader that Spect#updateCells calls (LM._lmWorldWalk): the top-level walker and
+     * the three LM members, each to the end of its member; none of them: a --root from before the reader */
+    const member = (start) => {
+        const i = core.indexOf(start), j = i < 0 ? -1 : core.indexOf('\n        }', i);
+        if (i < 0 || j < 0)
+            throw new Error('netbench: world member ' + start.trim() + ' not found');
+        return core.slice(i, j + 10);
+    };
+    const worldMembers = ['        _lmWuLegacy() {', '        _lmWuLay: {', '        _lmWorldWalk(view, offset, onRec, lay) {'];
+    const hasWalker = core.indexOf('function lmWalkWorldLayout(') >= 0, nMembers = worldMembers.filter((m) => core.indexOf(m) >= 0).length;
+    let reader = '', world = 'null';
+    if (hasWalker || nMembers) {
+        if (!hasWalker || nMembers !== worldMembers.length)
+            throw new Error('netbench: incomplete world reader in ' + root);
+        reader = topFn('function lmWalkWorldLayout(');
+        world = '({' + worldMembers.map(member).join(',\n') + '})';
+    }
     /* lmStateTable of lib-guard.js (STATE-2): the body of a tile's and a unit's state steps */
-    const body = [stateTableOf(core), b, c, 'window.legendmod1 = ogarbasicassembly;', prof, shift, spect,
-        'return { Spect: Spect, unitId: typeof lmUnitCellId === "function" ? lmUnitCellId : null, decompress: (' + dm + ').decompressMessage };'].join('\n');
+    const body = [stateTableOf(core), b, c, 'window.legendmod1 = ogarbasicassembly;', prof, shift, reader, spect,
+        'return { Spect: Spect, unitId: typeof lmUnitCellId === "function" ? lmUnitCellId : null, decompress: (' + dm + ').decompressMessage, world: ' + world + ' };'].join('\n');
     return new Function('__W', '__Date', '__perf', '__console', PRELUDE + '\n' + body);
 }
 /* ---------------------------------------------------------------- environment */
@@ -250,7 +270,16 @@ function makeEnv(factory, perf) {
     W._lz4wasmLoading = true; /* the JS LZ4 decoder (no WASM here) */
     const api = factory(W, SimDate, perf || realPerf, quiet);
     LM.decompressMessage = api.decompress;
-    return { clock, W, LM, api, errors };
+    /* the production world validation on LM (Spect#updateCells reads legendmod._lmWorldWalk), checked
+     * before any run: the empty agar.io update reads whole (7), the same cut short does not (-1) */
+    let world = null;
+    if (api.world) {
+        const LMw = Object.assign(LM, api.world), empty = new Uint8Array([16, 0, 0, 0, 0, 0, 0, 0, 0]);
+        if (LMw._lmWorldWalk(empty, 1, null, LMw._lmWuLay.agar) !== 7 || LMw._lmWorldWalk(empty.subarray(0, 8), 1, null, LMw._lmWuLay.agar) !== -1)
+            throw new Error('netbench: production world validation unavailable');
+        world = LMw;
+    }
+    return { clock, W, LM, api, errors, world, worldChecked: world !== null };
 }
 /* ---------------------------------------------------------------- workload */
 function rng(seed) {
@@ -299,19 +328,22 @@ function body(eats, recs, removes) {
     }
     return b.subarray(0, o);
 }
-/* opcode 255: the size, then an LZ4 block of literals only; then the socket's protocol shift */
+/* opcode 255: the size, then an LZ4 block of literals only (token: the literal length, 15 and up in
+ * extension bytes ending below 255); then the socket's protocol shift. The input is not changed. */
 function wire(inner, key) {
-    let lit = inner.length - 15;
-    const ext = [];
-    while (lit >= 255) {
-        ext.push(255);
-        lit -= 255;
+    const len = inner.length, ext = [];
+    if (len >= 15) {
+        let lit = len - 15;
+        while (lit >= 255) {
+            ext.push(255);
+            lit -= 255;
+        }
+        ext.push(lit);
     }
-    ext.push(lit);
-    const out = Buffer.alloc(5 + 1 + ext.length + inner.length);
+    const out = Buffer.alloc(5 + 1 + ext.length + len);
     out.writeUInt8(255, 0);
-    out.writeUInt32LE(inner.length, 1);
-    out.writeUInt8(0xf0, 5);
+    out.writeUInt32LE(len, 1);
+    out.writeUInt8(Math.min(len, 15) << 4, 5);
     Buffer.from(ext).copy(out, 6);
     inner.copy(out, 6 + ext.length);
     for (let i = 0; i < out.length; i++)
@@ -437,7 +469,7 @@ function runChild(o, gcRec) {
     for (const c of conns)
         errs += c.sp._lmDecodeErrors || 0;
     const res = { scenario: o.child, conns: conns.length, ticks: o.ticks, errors: errs, consoleErrors: env.errors, roles: {}, burst: quantiles(burstOff), burstOn: quantiles(burstOn), hasNet,
-        cells: LM.cells.length, foodMulti: LM.foodMulti.length, msPerSimSecond: 0, overheadPct: null };
+        cells: LM.cells.length, foodMulti: LM.foodMulti.length, msPerSimSecond: 0, overheadPct: null, worldChecked: env.worldChecked };
     for (const k of Object.keys(roles))
         if (roles[k].length)
             res.roles[k] = quantiles(roles[k]);
@@ -713,7 +745,7 @@ function runLoop(o) {
         m: { inputDelay: quantiles(m.inputDelay), cursorLate: quantiles(m.cursorLate), frameDelay: quantiles(m.frameDelay), loopLag: quantiles(m.loopLag) },
         lag: {},
         q: hasQ && tq ? { n: tq.n, slices: tq.slices, late: tq.late, dropped: tq.dropped, renewed: tq.renewed || 0, shed: tq.shed || 0, lagMax: tq.lagMax, sliceMax, sliceP99: sliceMs.length ? quantiles(sliceMs).p99 : 0 } : null,
-        cells: LM.cells.length };
+        cells: LM.cells.length, worldChecked: env.worldChecked };
     for (const k of Object.keys(lag))
         if (lag[k].length)
             res.lag[k] = quantiles(lag[k]);
@@ -744,7 +776,7 @@ function loopMain(o, list) {
                 scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs[0].consoleErrors, q: runs[0].q,
                 inputDelay: mkM('inputDelay'), cursorLate: mkM('cursorLate'), frameDelay: mkM('frameDelay'), loopLag: mkM('loopLag'),
                 main: mkL('main'), unit: mkL('unit'), spect: mkL('spect'), tile: mkL('tile'),
-                dropped: med((x) => x.dropped), busy: med((x) => x.busyMsPerSec)
+                dropped: med((x) => x.dropped), busy: med((x) => x.busyMsPerSec), worldChecked: runs.every((x) => x.worldChecked === true)
             };
             rows.push(row);
             console.log(s.padEnd(9) + ' ' + String(b).padStart(6) + ' |' + [row.inputDelay, row.cursorLate, row.frameDelay, row.main].map((q) => f(q.p95) + f(q.p99) + f(q.max)).join('  |') +
@@ -795,12 +827,47 @@ function main() {
  * reported (plain --loop read the tile lag of scenarios without Full Map and threw); then the plain
  * rounds (--runs of them, CHECK_TICKS rounds after CHECK_WARM) against the budgets */
 const CHECK_WARM = 50, CHECK_TICKS = 250;
+/* NB-LOADER: wire() writes the short-literal form only below 15 bytes; every packet of the generated
+ * workloads (the nine scenarios at 10 + 25 rounds, 6p-fm at CHECK_WARM + CHECK_TICKS) is 15 bytes or
+ * more, so its bytes must be the old encoder's: token 0xf0, extension bytes [255 x n, (len - 15) % 255] */
+function wireIdentityFailures() {
+    const out = [], kb = (i) => (KEY >>> (i % 4 * 8)) & 255;
+    const sets = Object.keys(SCENARIOS).map((s) => [s, 35]);
+    sets.push(['6p-fm', CHECK_WARM + CHECK_TICKS]);
+    for (const [s, total] of sets) {
+        const cs = plan(s);
+        for (let k = 0; k < cs.length; k++) {
+            const c = cs[k], st = stream(17 + k, c.cx, c.cy, c.own, total);
+            st.packets.forEach((inner, t) => {
+                const len = inner.length, w = new Uint8Array(wire(inner, KEY));
+                const want = len >= 15 ? new Array(Math.floor((len - 15) / 255)).fill(255).concat([(len - 15) % 255]) : [];
+                let good = len >= 15 && w.length === 6 + want.length + len && (w[0] ^ kb(0)) === 255 && (w[5] ^ kb(5)) === 0xf0;
+                for (let i = 0; good && i < want.length; i++)
+                    good = (w[6 + i] ^ kb(6 + i)) === want[i];
+                if (!good)
+                    out.push(s + ' connection ' + (k + 1) + ' packet ' + t + ' (' + len + ' bytes)');
+            });
+        }
+    }
+    return out;
+}
 function selfCheck(o, list) {
     const calibrationMs = perfBudget.calibrate();
     const q = Object.assign({}, o, { runs: 1, warm: 10, ticks: 25, json: '' });
     let bad = 0;
     const ok = (name, c) => { console.log((c ? 'ok   ' : 'FAIL ') + name); if (!c)
         bad++; };
+    const wireBad = wireIdentityFailures();
+    ok('wire: every workload packet (nine scenarios at 10+25, 6p-fm at ' + CHECK_WARM + '+' + CHECK_TICKS + ') is the long-literal form, as before', !wireBad.length);
+    if (wireBad.length)
+        console.log('   ' + wireBad.slice(0, 5).join(' | '));
+    /* the production world validation: a --root from before the reader runs unchecked (a label) */
+    const world = (name, checked) => {
+        if (checked || !o.root)
+            ok(name + ': production world validation installed', checked);
+        else
+            console.log('UNCHECKED (no production world reader) ' + name);
+    };
     const plain = plainMain(Object.assign({}, q, { runs: o.runs, warm: CHECK_WARM, ticks: CHECK_TICKS }), list, calibrationMs);
     const loop = loopMain(Object.assign({}, q, { budgets: '0,2' }), list);
     for (const s of list) {
@@ -809,7 +876,9 @@ function selfCheck(o, list) {
         /* the tiles' apply step is timed, so its budget (tileApplyMean) is checked, not skipped */
         if (want.has('tile'))
             ok('plain ' + s + ': the tiles\' apply step timed (clientProfiler.net)', !!p && p.tileApplyMean !== null);
+        world('plain ' + s, !!p && p.worldChecked);
         for (const r of loop.filter((x) => x.scenario === s)) {
+            world('--loop ' + s + ' budget ' + r.budget, r.worldChecked);
             ok('--loop ' + s + ' budget ' + r.budget + ': input, frame and every role\'s lag measured, no error', !r.errors && !r.consoleErrors.length && r.inputDelay.p95 >= 0 && r.frameDelay.p95 >= 0 &&
                 ['main', 'unit', 'spect', 'tile'].every((k) => want.has(k) === (r[k].p95 >= 0)));
         }
@@ -855,7 +924,7 @@ function plainMain(o, list, calibrationMs) {
         const row = { scenario: s, conns: runs[0].conns, roles: {}, burst: { p50: 0, p95: 0, p99: 0, max: 0 }, msPerSimSecond: med((x) => x.msPerSimSecond),
             overheadPct: runs[0].hasNet ? med((x) => x.overheadPct ?? 0) : null,
             errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs[0].consoleErrors, net: runs[0].net || null, gc: perfBudget.meanGc(runs.map((x) => x.gc)),
-            tileApplyMean: null };
+            tileApplyMean: null, worldChecked: runs.every((x) => x.worldChecked === true) };
         const tileApply = runs.map((x) => { const a = x.net && x.net.roles && x.net.roles.tile && x.net.roles.tile.apply; return a && a.n ? a.mean : NaN; }).filter((v) => v === v);
         if (tileApply.length)
             row.tileApplyMean = median(tileApply);
