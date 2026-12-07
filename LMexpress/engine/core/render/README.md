@@ -31,8 +31,7 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   `_lmFrameOverlayCss`), `_lmFrameGrid`, the background canvas `_lmFrameBackground`, the sectors and
   border `_lmFrameMapLines`, `_lmFrameUnderCells` (virus ranges, waves, helpers, food, debris, ghosts),
   `_lmFrameRemoved`, `_lmFrameCompact`, `_lmFrameJelly` (the cell physics of `lmCellPhysicsLive`: Classic,
-  Jelly, or Liquid (#126; only in the developer mode until its look and cost are accepted, else a stored
-  Liquid runs Jelly), whose contours `LM.prepareLiquidCells` in `world/world-state.js` writes into the
+  Jelly, or Liquid (#126), whose contours `LM.prepareLiquidCells` in `world/world-state.js` writes into the
   same packed perimeter, so every reader of a jelly perimeter draws them; entering or leaving Liquid clears
   the perimeters, `LM.clearLiquid`; the jelly fill adds Liquid's interior offset and shading,
   `_lmJellyWriteFill`; the canvas backend draws its contour only), the cell scene `_lmFrameCellScene`, the overlay

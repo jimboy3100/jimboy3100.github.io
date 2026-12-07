@@ -1094,8 +1094,7 @@
             _jellyCells.length =
                 0;
             /*
-             * Cell physics (#126): Classic, Jelly or Liquid (only in the developer mode, else a
-             * stored Liquid runs Jelly: lmCellPhysicsLive). Liquid and Jelly share the packed
+             * Cell physics (#126): Classic, Jelly or Liquid (lmCellPhysicsLive). Liquid and Jelly share the packed
              * perimeter but never run together: entering or leaving Liquid gives every cell its
              * own round start (LM.clearLiquid), so neither sees the other's shape.
              */

@@ -808,21 +808,13 @@ function lmCellPhysicsFromJelly(value: unknown, now: LmSettingsValues['cellPhysi
 function lmCellPhysicsSync(s: LmSettingsValues): void {
     s.jellyPhisycs = s.cellPhysicsMode === 'jelly';
 }
-/* The cell physics a frame runs and the radios show (#126). Liquid stays behind the developer mode
- * (lmFmDevOn, multibox/mb-feed-match.js: the switch of #116 B4's developer-only notes) until its
- * look and cost are accepted: without it the Cell physics row offers Classic and Jelly, and a stored
- * 'liquid' (from the developer mode, an import or a preset) is drawn as Jelly. The stored value is
- * kept, so the developer mode brings Liquid back. */
+/* The cell physics a frame runs (#126, render-frame.js _lmFrameJelly): the choice, Liquid for every
+ * player who picks it (owner decision); the old switch decides Jelly or Classic otherwise, as it
+ * always did for scripts and tests that set it directly. */
 /** @param {LmSettingsValues} s @returns {'classic' | 'jelly' | 'liquid'} */
 function lmCellPhysicsLive(s: LmSettingsValues): 'classic' | 'jelly' | 'liquid' {
-    var liquid = s.cellPhysicsMode === 'liquid';
-    if (liquid && lmCellPhysicsLiquidOk()) return 'liquid';
-    return s.jellyPhisycs || liquid ? 'jelly' : 'classic';
-}
-/* whether Liquid may run and be chosen: the developer mode */
-/** @returns {boolean} */
-function lmCellPhysicsLiquidOk(): boolean {
-    return typeof lmFmDevOn === 'function' && lmFmDevOn();
+    if (s.cellPhysicsMode === 'liquid') return 'liquid';
+    return s.jellyPhisycs ? 'jelly' : 'classic';
 }
 /* The values of the Battery saver preset (Settings > Presets: application.lmPresets.battery, app-menu.js
  * takes them from here), read by lmFoldHiDpiOn on load and import as well. */

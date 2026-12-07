@@ -815,10 +815,6 @@
                         lmSettingsHeldChoice('cellPhysicsMode', checked);
                         this._lmChoiceSync('cellPhysicsMode');
                         break;
-                    /* the developer mode offers Liquid in the Cell physics row (lmCellPhysicsLive) */
-                    case 'showDevConsole':
-                        this._lmChoiceSync('cellPhysicsMode');
-                        break;
                     case 'virMassShots':
                         lmSettingSet('virMassType', checked ? 2 : 1, 'virMassShots', false);
                         this._lmChoiceSync('virMassType');
