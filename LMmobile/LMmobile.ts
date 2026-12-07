@@ -214,6 +214,8 @@
         'background:rgba(1,217,204,.25);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent);border-radius:2px;outline:none;margin-top:4px}' +
         '#lm-sp #lm-ed-open{min-height:40px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
         'background:rgba(1,217,204,.16);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 16%,transparent);color:#fff;font:700 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
+        '#lm-sp .lm-presets{display:flex;gap:6px;margin-top:4px}' +
+        '#lm-sp .lm-presets button{flex:1;min-height:32px;border-radius:var(--lm-radius,6px);border:1px solid rgba(1,217,204,.4);background:rgba(0,24,44,.75);color:#fff;font:600 11px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
         '#lm-mb-manage[hidden]{display:none!important}' +
         '#lm-sp select{background:rgba(0,24,44,.9);color:#fff;border:1px solid rgba(1,217,204,.4);border-radius:4px;font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);min-width:0;flex:0 1 110px;max-width:48%;padding:2px 4px}' +
         '#lm-sp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;' +
@@ -704,6 +706,11 @@
                 '<label><input type="checkbox" id="lm-zoombtn"' + (prefs.zoomBtns ? ' checked' : '') + '> ' + spLbl('misc.mobile.zoomBtns', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-freespec"' + (prefs.freeSpecBtn ? ' checked' : '') + '> ' + spLbl('misc.mobile.freeSpec', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-respbtn"' + (prefs.respawnBtn ? ' checked' : '') + '> ' + spLbl('pkg.agm.respawnBtn', 'lm-t') + '</label>' +
+                '<div class="lm-presets">' +
+                '<button type="button" id="lm-preset-std">' + spLbl('misc.mobile.presetStd') + '</button>' +
+                '<button type="button" id="lm-preset-cmp">' + spLbl('misc.mobile.presetCompact') + '</button>' +
+                '<button type="button" id="lm-preset-pro">' + spLbl('misc.mobile.presetPro') + '</button>' +
+                '</div>' +
                 '<button type="button" id="lm-ed-open">' + spLbl('misc.mobile.editControls') + '</button>';
         }
         function mountSettingsPanel() {
@@ -836,6 +843,36 @@
         });
         mmNeed(sp.querySelector('#lm-op')).addEventListener('change', function () { savePrefs(); });
         mmNeed(sp.querySelector('#lm-ed-open')).addEventListener('click', function () { openEditor(); });
+        function applyMobilePreset(kind: 'std' | 'cmp' | 'pro') {
+            if (kind === 'std') {
+                prefs.btnOpacity = 0.65; prefs.btnScale = 1.0; prefs.hudFade = 0.35;
+                prefs.lbCompact = false; prefs.tapHaptic = false; prefs.zoomBtns = false;
+                prefs.jsResponseCurve = 'linear'; prefs.fixedJoystick = false;
+            } else if (kind === 'cmp') {
+                prefs.btnOpacity = 0.55; prefs.btnScale = 0.85; prefs.hudFade = 0.2;
+                prefs.lbCompact = true; prefs.zoomBtns = false;
+            } else {
+                prefs.btnOpacity = 0.75; prefs.btnScale = 1.05; prefs.hudFade = 0.3;
+                prefs.lbCompact = true; prefs.tapHaptic = true; prefs.zoomBtns = true;
+                prefs.jsResponseCurve = 'aggressive'; prefs.fixedJoystick = false;
+            }
+            var syncRange = function (id: string, vId: string, pct: number) {
+                ctl(id).value = String(pct);
+                mmNeed(sp.querySelector(vId)).textContent = pct + '%';
+            };
+            syncRange('#lm-op', '#lm-op-v', Math.round(prefs.btnOpacity * 100));
+            syncRange('#lm-bs', '#lm-bs-v', Math.round(prefs.btnScale * 100));
+            syncRange('#lm-hf', '#lm-hf-v', Math.round(prefs.hudFade * 100));
+            ctl('#lm-lbc').checked = prefs.lbCompact;
+            ctl('#lm-taphap').checked = prefs.tapHaptic;
+            ctl('#lm-zoombtn').checked = prefs.zoomBtns;
+            ctl('#lm-fixjs').checked = prefs.fixedJoystick;
+            mmNeed(mmAsType(sp.querySelector('#lm-jrc'), window.HTMLSelectElement)).value = prefs.jsResponseCurve;
+            savePrefs(); applyPrefs(); applyLbCompact(); buildZoomButtons(); repositionButtons();
+        }
+        mmNeed(sp.querySelector('#lm-preset-std')).addEventListener('click', function () { applyMobilePreset('std'); });
+        mmNeed(sp.querySelector('#lm-preset-cmp')).addEventListener('click', function () { applyMobilePreset('cmp'); });
+        mmNeed(sp.querySelector('#lm-preset-pro')).addEventListener('click', function () { applyMobilePreset('pro'); });
         ctl('#lm-bs').addEventListener('input', function () {
             prefs.btnScale = parseInt(this.value, 10) / 100;
             mmNeed(sp.querySelector('#lm-bs-v')).textContent = this.value + '%';
