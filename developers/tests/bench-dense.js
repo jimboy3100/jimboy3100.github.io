@@ -548,6 +548,13 @@ function liquidChecks(J, check) {
     LM.clearLiquid(LM.cells);
     check('liquid: clearLiquid drops the runtime and every perimeter', !LM._lmLqRt &&
         LM.cells.every((c) => !c.points.length && !c._lmLq));
+    /* the system asks for reduced motion: round contours, no slot */
+    win.matchMedia = () => ({ matches: true });
+    const calm = run(30);
+    win.matchMedia = undefined;
+    check('liquid: reduced motion draws every contour round without slots', calm.deformed === 0 &&
+        !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && out.length > 100);
+    LM.clearLiquid(LM.cells);
 }
 async function main() {
     const args = process.argv.slice(2);

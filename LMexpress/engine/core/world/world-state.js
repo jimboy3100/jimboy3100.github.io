@@ -516,6 +516,9 @@
                 if (!document.hidden)
                     return;
                 self.clearJellyIndex();
+                /* Liquid's slots let go of their cells; the frame after the tab is shown starts calm */
+                if (self._lmLqRt)
+                    self.clearLiquid([]);
                 /* the frame's jelly list is refilled at the start of every jelly frame */
                 if (typeof drawRender !== "undefined" && drawRender && drawRender._jellyCellsScratch)
                     drawRender._jellyCellsScratch.length = 0;
@@ -543,8 +546,9 @@
          * virus' growth and the overlap of two drawn cells of one source. The other cells
          * get a round contour. A source, socket generation or display transform change
          * settles the slot; a gap over 0.35 s or a speed beyond the clamp restarts only
-         * the motion history; a paused replay freezes the material. A contour keeps the
-         * area of the round cell (pi R^2) within the membrane limit.
+         * the motion history; a paused replay freezes the material; the system's reduced
+         * motion preference draws every contour round. A contour keeps the area of the round
+         * cell (pi R^2) within the membrane limit.
          */
         _lmLqK: {
             step: 1 / 60,
@@ -579,11 +583,20 @@
         /* the runtime of the Liquid frames (made on the first one, dropped by clearLiquid) */
         /** @returns {LmLiquidRuntime} */
         liquidStart: function () {
+            var mm = null;
+            try {
+                mm = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+            }
+            catch (e) {
+                mm = null;
+            }
             var rt = {
                 slots: [], free: [], live: [], cand: [], order: [],
-                frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0
+                frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm
             };
             this._lmLqRt = rt;
+            if (!this._lmJellyVisHook)
+                this.hookJellyIndexHidden();
             return rt;
         },
         /* a new slot (at most maxSlots in a runtime; kept and reused until clearLiquid) */
@@ -1181,6 +1194,9 @@
             var scale = Number(drawRender.scale);
             if (!(scale > 0))
                 scale = 1;
+            /* the system asks for reduced motion: every contour round, no slot (Liquid stays the
+             * selected physics; no Jelly runs) */
+            var detail = !(rt.calm && rt.calm.matches);
             var hideSmall = !!this.hideSmallBots;
             var cand = rt.cand, i, cell, s;
             cand.length = 0;
@@ -1197,7 +1213,7 @@
                 if (!this.jellyInView(cell, pad))
                     continue;
                 s = cell._lmLq;
-                var big = 2 * cell.size * scale >= K.minDiameter;
+                var big = detail && 2 * cell.size * scale >= K.minDiameter;
                 if (s && s.cell === cell) {
                     if (big)
                         s.seen = frame;

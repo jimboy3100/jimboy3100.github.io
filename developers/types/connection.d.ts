@@ -423,6 +423,8 @@ interface LmLiquidSlot {
 interface LmLiquidRuntime {
     slots: LmLiquidSlot[]; free: LmLiquidSlot[]; live: LmLiquidSlot[]; cand: LmCell[]; order: LmLiquidSlot[];
     frame: number; clock: number; acc: number; alpha: number; stamp: number;
+    /* the system's prefers-reduced-motion query (matches: round contours only) */
+    calm: MediaQueryList | null;
 }
 /* The world and session fields of the connection and the members its world, app and protocol
  * files merge into it (each group: the file that defines it, or that writes it first) */
