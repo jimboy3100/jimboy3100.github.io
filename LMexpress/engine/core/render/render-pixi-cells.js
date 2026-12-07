@@ -293,6 +293,23 @@
         /* canUseWebGLScene with PixiJS: the normal frame, else the ordered one where it helps */
         _lmPixiCanScene(cells) {
             this._lmPxOrd = false;
+            /* (#115 G01) the last frame went ordered by drawPixiCellScene's packSlot retry (a video or
+             * tainted skin only Canvas2D can draw): the ordered gate first, as that retry would end
+             * there again, instead of a gate and a whole pack that are thrown away. P.ordHintF: the
+             * frame it was taken in; a frame with no such cell any more is gated and packed again as
+             * without it (_lmPixiOrdHintMiss) */
+            var P = this._lmPixi;
+            if (P && P.ordHint) {
+                if (this._lmPixiOrdOk()) {
+                    this._lmPxOrd = true;
+                    if (this.canUseWebGLScene(cells)) {
+                        P.ordHintF = this._glSkinFrame;
+                        return true;
+                    }
+                    this._lmPxOrd = false;
+                }
+                P.ordHint = false;
+            }
             if (this.canUseWebGLScene(cells))
                 return true;
             var G = this.GLW, w = this._lmGlWhy;
@@ -304,6 +321,22 @@
                 return true;
             this._lmPxOrd = false;
             return false;
+        },
+        /* (#115 G01) the ordered gate hint was stale: no cell of the frame went to a slot for its skin
+         * (P.packSlot). Its pack is undone and the frame gated and packed as without the hint (the
+         * normal frame where that is allowed), so it is drawn as before. The pack's count, -1 when
+         * that gate refuses the frame (packSlot then false: no retry). */
+        _lmPixiOrdHintMiss(cellsArray, jelly) {
+            var P = this._lmPixi;
+            P.ordHint = false;
+            /* (jelly: that pack changed the counts the uploaded index lists are compared with) */
+            this._lmAbortCellBatch(cellsArray, jelly ? 0 : undefined);
+            if (!this._lmPixiCanScene(cellsArray)) {
+                P.packSlot = false;
+                this._lmPackNoSkin = false;
+                return -1;
+            }
+            return jelly ? this._lmJellyPack(cellsArray) : this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
         },
         _lmPixiOrdOk() {
             var P = this._lmPixi, ms = defaultmapsettings;
@@ -1241,6 +1274,8 @@
         _lmPixiAbortCellScene(P) {
             if (!P)
                 return;
+            /* (#115 G01) a failed frame keeps no ordered gate hint */
+            P.ordHint = false;
             try {
                 if (P.textPool && typeof this._lmPxRestart === 'function')
                     this._lmPxRestart(P, P.textPool);
@@ -1322,6 +1357,11 @@
                 /* ordered mode (P7): the jelly bodies go with the labels in the cell order too */
                 var ordJ = !!this._lmPxOrd;
                 var jn = this._lmJellyPack(cellsArray);
+                /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
+                if (ordJ && P.ordHintF === this._glSkinFrame && jn >= 0 && P.packSlot !== true) {
+                    jn = this._lmPixiOrdHintMiss(cellsArray, true);
+                    ordJ = !!this._lmPxOrd;
+                }
                 /* a cell only Canvas2D can draw (C3, _lmCellPack): the frame as an ordered one */
                 if (jn < 0 && !ordJ && P.packSlot === true && this._lmPixiOrdOk()) {
                     /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
@@ -1329,6 +1369,9 @@
                     if (this.canUseWebGLScene(cellsArray)) {
                         ordJ = true;
                         jn = this._lmJellyPack(cellsArray);
+                        /* (#115 G01) the next frame tries the ordered gate first */
+                        if (jn >= 0)
+                            P.ordHint = true;
                     }
                     else
                         this._lmPxOrd = false;
@@ -1371,13 +1414,21 @@
             }
             /* skins only once the arrays are there (_lmPixiSkinsMake) */
             var n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
+            /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
+            if (this._lmPxOrd && P.ordHintF === this._glSkinFrame && n >= 0 && P.packSlot !== true) {
+                n = this._lmPixiOrdHintMiss(cellsArray, false);
+            }
             /* a cell whose skin or video only Canvas2D can draw (#74 PX-04a/B41 C3): this frame
              * again as an ordered one, that cell on a canvas of its own in its place */
             if (n < 0 && !this._lmPxOrd && P.packSlot === true && this._lmPixiOrdOk()) {
                 /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
                 this._lmPxOrd = true;
-                if (this.canUseWebGLScene(cellsArray))
+                if (this.canUseWebGLScene(cellsArray)) {
                     n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
+                    /* (#115 G01) the next frame tries the ordered gate first */
+                    if (n >= 0)
+                        P.ordHint = true;
+                }
                 else
                     this._lmPxOrd = false;
             }
@@ -1879,137 +1930,188 @@
                 return 'failed';
             }
             var anchorIdx = ch.indexOf(t.anchor);
-            var prefix = ch.slice(0, activeN);
-            var valid = (added, count) => {
-                if ((pool._lmPxN ?? 0) !== count || pool.children.length < activeN + added.length)
-                    return false;
-                var k = 0;
-                for (var i = 0; i < prefix.length; i++) {
-                    var p = prefix[i];
-                    if (pool.children[k++] !== p || p.parent !== pool)
-                        return false;
-                    if (i === anchorIdx)
-                        for (var n of added) {
-                            if (pool.children[k++] !== n || n.parent !== pool)
-                                return false;
-                        }
-                }
-                return true;
-            };
-            if (new Set(prefix).size !== activeN || !valid([], activeN)) {
-                t.P.linkFail = 'B36 invalid original active prefix';
-                return 'failed';
-            }
-            if (anchorIdx < 0 || anchorIdx >= activeN)
-                return 'failed';
-            for (var i = 0; i < nodes.length; i++) {
-                var nd = nodes[i];
-                if (!nd || nd.destroyed || !this._lmPixiLiveTailBorrowable(t.P, pool, nd))
-                    return 'failed';
-                for (var j = 0; j < i; j++)
-                    if (nodes[j] === nd)
-                        return 'failed';
-                // Borrow only unattached nodes or inactive children of this pool.
-                // The allocator must not detach a child from an unrelated owner.
-                var parent = nd.parent;
-                if (parent && parent !== pool)
-                    return 'failed';
-                if ((parent === pool) !== ch.includes(nd)) {
-                    t.P.linkFail = 'B36 inconsistent borrowed node parent';
-                    return 'failed';
-                }
-            }
-            var committed = false;
+            /* the active prefix before the insert (B36 checks it after each step): a scratch array of P
+             * (#115 G02), held by this call while it runs (a nested call takes a new one) */
+            var P = t.P, prefix = this._lmPixiPrefixInto(P.liveTailPrefix || [], ch, activeN);
+            P.liveTailPrefix = null;
             try {
-                for (var n of nodes) {
-                    var node = n;
-                    node.visible = false;
-                    if (node.visible)
-                        throw new Error('B36 staging failed');
-                    if (node.parent)
-                        node.parent.removeChild(node);
-                    if (node.parent || pool.children.includes(node))
-                        throw new Error('B36 staging detach failed');
-                    // Reserve helpers may reuse filtered nodes. Drop references before
-                    // configuration; filter ownership remains with the existing pool.
-                    if ('filters' in node)
-                        node.filters = null;
-                    if ('mask' in node && node.mask != null)
-                        throw new Error('B36 unexpected mask on borrowed node');
+                if (!this._lmPixiNodesDistinct(prefix) || !this._lmPixiLiveTailValid(pool, prefix, anchorIdx, null, activeN)) {
+                    t.P.linkFail = 'B36 invalid original active prefix';
+                    return 'failed';
                 }
-                configure();
-                if (!valid([], activeN))
-                    throw new Error('B36 configuration changed prefix');
-                for (var i = 0; i < nodes.length; i++)
-                    pool.addChildAt(nodes[i], anchorIdx + 1 + i);
-                // addChildAt may throw AFTER mutation. Do not rely on an inserted list.
-                if (!valid(nodes, activeN))
-                    throw new Error('B36 insertion changed prefix');
-                pool._lmPxN = activeN + nodes.length;
-                for (var n of nodes) {
-                    n.visible = true;
-                    if (!n.visible)
-                        throw new Error('B36 publication failed');
+                if (anchorIdx < 0 || anchorIdx >= activeN)
+                    return 'failed';
+                for (var i = 0; i < nodes.length; i++) {
+                    var nd = nodes[i];
+                    if (!nd || nd.destroyed || !this._lmPixiLiveTailBorrowable(t.P, pool, nd))
+                        return 'failed';
+                    for (var j = 0; j < i; j++)
+                        if (nodes[j] === nd)
+                            return 'failed';
+                    // Borrow only unattached nodes or inactive children of this pool.
+                    // The allocator must not detach a child from an unrelated owner.
+                    var parent = nd.parent;
+                    if (parent && parent !== pool)
+                        return 'failed';
+                    if ((parent === pool) !== ch.includes(nd)) {
+                        t.P.linkFail = 'B36 inconsistent borrowed node parent';
+                        return 'failed';
+                    }
                 }
-                if (!valid(nodes, activeN + nodes.length))
-                    throw new Error('B36 publication changed prefix');
-                t.committed.push(...nodes);
-                t.anchor = nodes[nodes.length - 1];
-                committed = true;
-                return 'committed';
-            }
-            catch (e) {
-                return 'failed';
+                var committed = false;
+                try {
+                    for (var n of nodes) {
+                        var node = n;
+                        node.visible = false;
+                        if (node.visible)
+                            throw new Error('B36 staging failed');
+                        if (node.parent)
+                            node.parent.removeChild(node);
+                        if (node.parent || pool.children.includes(node))
+                            throw new Error('B36 staging detach failed');
+                        // Reserve helpers may reuse filtered nodes. Drop references before
+                        // configuration; filter ownership remains with the existing pool.
+                        if ('filters' in node)
+                            node.filters = null;
+                        if ('mask' in node && node.mask != null)
+                            throw new Error('B36 unexpected mask on borrowed node');
+                    }
+                    configure();
+                    if (!this._lmPixiLiveTailValid(pool, prefix, anchorIdx, null, activeN))
+                        throw new Error('B36 configuration changed prefix');
+                    for (var i = 0; i < nodes.length; i++)
+                        pool.addChildAt(nodes[i], anchorIdx + 1 + i);
+                    // addChildAt may throw AFTER mutation. Do not rely on an inserted list.
+                    if (!this._lmPixiLiveTailValid(pool, prefix, anchorIdx, nodes, activeN))
+                        throw new Error('B36 insertion changed prefix');
+                    pool._lmPxN = activeN + nodes.length;
+                    for (var n of nodes) {
+                        n.visible = true;
+                        if (!n.visible)
+                            throw new Error('B36 publication failed');
+                    }
+                    if (!this._lmPixiLiveTailValid(pool, prefix, anchorIdx, nodes, activeN + nodes.length))
+                        throw new Error('B36 publication changed prefix');
+                    t.committed.push(...nodes);
+                    t.anchor = nodes[nodes.length - 1];
+                    committed = true;
+                    return 'committed';
+                }
+                catch (e) {
+                    return 'failed';
+                }
+                finally {
+                    if (!committed) {
+                        var unsafe = false;
+                        // Hide every staged candidate before detaching masks/filters and removing from pool.
+                        for (var n of nodes)
+                            try {
+                                n.visible = false;
+                            }
+                            catch (e) { /* verify below */ }
+                        for (var n of nodes) {
+                            var node = n;
+                            try {
+                                if ('mask' in node)
+                                    node.mask = null;
+                            }
+                            catch (e) { /* verify below */ }
+                            try {
+                                if ('filters' in node)
+                                    node.filters = null;
+                            }
+                            catch (e) { /* verify below */ }
+                        }
+                        for (var n of nodes) {
+                            var node = n;
+                            try {
+                                if (node.parent === pool || pool.children.includes(node))
+                                    pool.removeChild(node);
+                            }
+                            catch (e) { /* verify below */ }
+                            var clean = false;
+                            try {
+                                clean = !node.parent && !pool.children.includes(node) && !node.visible && !node.filters?.length && node.mask == null;
+                            }
+                            catch (e) { /* cannot prove clean */ }
+                            if (!clean) {
+                                unsafe = true;
+                                (t.P.liveSuffixQuarantine || (t.P.liveSuffixQuarantine = new Set())).add(n);
+                            }
+                        }
+                        // Restore count only if the original active order is exactly intact.
+                        var count = pool._lmPxN ?? 0;
+                        if (!this._lmPixiLiveTailValid(pool, prefix, anchorIdx, null, count))
+                            unsafe = true;
+                        if (unsafe)
+                            t.P.linkFail = 'B36 live suffix rollback could not prove original prefix';
+                        else
+                            pool._lmPxN = activeN;
+                    }
+                }
             }
             finally {
-                if (!committed) {
-                    var unsafe = false;
-                    // Hide every staged candidate before detaching masks/filters and removing from pool.
-                    for (var n of nodes)
-                        try {
-                            n.visible = false;
-                        }
-                        catch (e) { /* verify below */ }
-                    for (var n of nodes) {
-                        var node = n;
-                        try {
-                            if ('mask' in node)
-                                node.mask = null;
-                        }
-                        catch (e) { /* verify below */ }
-                        try {
-                            if ('filters' in node)
-                                node.filters = null;
-                        }
-                        catch (e) { /* verify below */ }
+                P.liveTailPrefix = prefix;
+            }
+        },
+        /* (#115 G02) _lmPixiLiveTailInsert's B36 check: pool's active count is count and its children begin
+         * with prefix in order, added right after prefix[anchorIdx], each a child of pool */
+        _lmPixiLiveTailValid(pool, prefix, anchorIdx, added, count) {
+            var addN = added ? added.length : 0;
+            if ((pool._lmPxN ?? 0) !== count || pool.children.length < prefix.length + addN)
+                return false;
+            var k = 0;
+            for (var i = 0; i < prefix.length; i++) {
+                var p = prefix[i];
+                if (pool.children[k++] !== p || p.parent !== pool)
+                    return false;
+                if (i === anchorIdx)
+                    for (var j = 0; j < addN; j++) {
+                        var n = added[j];
+                        if (pool.children[k++] !== n || n.parent !== pool)
+                            return false;
                     }
-                    for (var n of nodes) {
-                        var node = n;
-                        try {
-                            if (node.parent === pool || pool.children.includes(node))
-                                pool.removeChild(node);
-                        }
-                        catch (e) { /* verify below */ }
-                        var clean = false;
-                        try {
-                            clean = !node.parent && !pool.children.includes(node) && !node.visible && !node.filters?.length && node.mask == null;
-                        }
-                        catch (e) { /* cannot prove clean */ }
-                        if (!clean) {
-                            unsafe = true;
-                            (t.P.liveSuffixQuarantine || (t.P.liveSuffixQuarantine = new Set())).add(n);
-                        }
-                    }
-                    // Restore count only if the original active order is exactly intact.
-                    var count = pool._lmPxN ?? 0;
-                    if (!valid([], count))
-                        unsafe = true;
-                    if (unsafe)
-                        t.P.linkFail = 'B36 live suffix rollback could not prove original prefix';
-                    else
-                        pool._lmPxN = activeN;
+            }
+            return true;
+        },
+        /* (#115 G02) out holding the first n entries of list (no other entries): a scratch copy without a new array */
+        _lmPixiPrefixInto(out, list, n) {
+            if (out.length > n)
+                out.length = n;
+            for (var i = 0; i < n; i++) {
+                if (i < out.length)
+                    out[i] = list[i];
+                else
+                    out.push(list[i]);
+            }
+            return out;
+        },
+        /* (#115 G02) whether the nodes of list are all different (new Set(list).size === list.length) by a
+         * stamp per call instead of a Set (_lmPixiStampNodes; anything it cannot stamp: the Set) */
+        _lmPixiNodesDistinct(list) {
+            var r = this._lmPixiStampNodes(list, this._lmPxSeenN = (this._lmPxSeenN || 0) + 1);
+            return r < 0 ? new Set(list).size === list.length : r > 0;
+        },
+        /* (#115 G02) stamps the nodes of list with s (node._lmPxSeen): 0 when one already has it (a node twice
+         * under one stamp), -1 when an entry is no object or keeps no stamp (the caller then counts with a Set),
+         * else 1 */
+        _lmPixiStampNodes(list, s) {
+            try {
+                for (var i = 0; i < list.length; i++) {
+                    var n = list[i];
+                    if (n === null || (typeof n !== 'object' && typeof n !== 'function'))
+                        return -1;
+                    if (n._lmPxSeen === s)
+                        return 0;
+                    n._lmPxSeen = s;
+                    if (n._lmPxSeen !== s)
+                        return -1;
                 }
             }
+            catch (e) {
+                return -1;
+            }
+            return 1;
         },
         _lmPixiLiveBudgetFits(b, n, pixels, glows = 0, glowPixels = 0, polySlots = 0, polyPixels = 0) {
             const limits = [64, 4194304, 8, 1048576, 8, 1048576];
@@ -2666,11 +2768,27 @@
             var i = original.indexOf(slot);
             if (i < 0)
                 return false;
-            var expected = original.slice(0, i + 1).concat(t.committed, original.slice(i + 1));
-            var pool = t.pool;
-            return new Set(expected).size === expected.length &&
-                (pool._lmPxN ?? 0) === expected.length &&
-                expected.every((n, k) => pool.children[k] === n && n.parent === pool);
+            /* (#115 G02) the pool must hold original[0..i], the committed nodes, original[i+1..], all
+             * different, as its active prefix: walked in place, no expected list or Set */
+            var c = t.committed, len = original.length + c.length, pool = t.pool, ch = pool.children;
+            var s = this._lmPxSeenN = (this._lmPxSeenN || 0) + 1, r = this._lmPixiStampNodes(original, s);
+            if (r > 0)
+                r = this._lmPixiStampNodes(c, s);
+            if (r < 0) {
+                var expected = original.slice(0, i + 1).concat(c, original.slice(i + 1));
+                if (new Set(expected).size !== expected.length)
+                    return false;
+            }
+            else if (!r)
+                return false;
+            if ((pool._lmPxN ?? 0) !== len)
+                return false;
+            for (var k = 0; k < len; k++) {
+                var n = (k <= i ? original[k] : k <= i + c.length ? c[k - i - 1] : original[k - c.length]);
+                if (ch[k] !== n || n.parent !== pool)
+                    return false;
+            }
+            return true;
         },
         _lmPixiMirrorRollback(t) {
             var P = t.P, pool = t.pool;
@@ -2722,7 +2840,7 @@
             var t = null;
             var published = false;
             var attempted = false;
-            var originalPrefix = null;
+            var originalPrefix = null, prefixBuf = null;
             var slotSprite = S.sprite;
             try {
                 if (!this._lmPixiMirrorOwned(P, S, tx, f) || !slotSprite || slotSprite.visible !== true || S.nativeBodyF === tx.frame) {
@@ -2748,9 +2866,16 @@
                         P.linkFail = 'B39D invalid original prefix';
                     return;
                 }
-                originalPrefix = pool.children.slice(0, count);
-                if (new Set(originalPrefix).size !== count ||
-                    originalPrefix.some(n => n.parent !== pool)) {
+                /* (#115 G02) a scratch array of P, held by this finish until it ends */
+                prefixBuf = P.liveMirrorPrefix || [];
+                P.liveMirrorPrefix = null;
+                originalPrefix = this._lmPixiPrefixInto(prefixBuf, pool.children, count);
+                var prefixOk = this._lmPixiNodesDistinct(originalPrefix);
+                for (var q = 0; prefixOk && q < count; q++) {
+                    if (originalPrefix[q].parent !== pool)
+                        prefixOk = false;
+                }
+                if (!prefixOk) {
                     if (!P.linkFail)
                         P.linkFail = 'B39D inconsistent original prefix';
                     return;
@@ -2842,6 +2967,8 @@
                 }
                 if (attempted && P.mirrorPool === (t && t.pool))
                     P.mirrorPool = null;
+                if (prefixBuf)
+                    P.liveMirrorPrefix = prefixBuf;
             }
         },
         _lmPixiSuffixFinish(cell) {

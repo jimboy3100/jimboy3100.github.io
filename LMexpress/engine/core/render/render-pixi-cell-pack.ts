@@ -39,6 +39,19 @@
          * PX-SKIN-VARIANT-DEMAND 2): the new canvas is uploaded on its own and takes the key once it
          * is up; the old layer is drawn until then. -1 (cannot be uploaded) is kept.
          */
+        /* Whether a skin URL names a video, for both packers (#115 G09): the test Cell.draw makes, read
+         * from the cache it fills (window._lmVideoUrlCache, one entry per URL, cleared past 2000) and
+         * filled here the same way, so the regex runs once per URL, not per skinned cell and frame. */
+        _lmVideoUrl(url: string): boolean {
+            var vc: Map<string, boolean> = window._lmVideoUrlCache || (window._lmVideoUrlCache = new Map<string, boolean>());
+            var v = vc.get(url);
+            if (v === undefined) {
+                v = /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(url);
+                if (vc.size > 2000) vc.clear();
+                vc.set(url, v);
+            }
+            return v;
+        },
         _lmSkinLayerOf(key, node, own) {
             var layer = this.glSkinMap[key];
             if (!node || node._failed || !(/** @type {number} */ ((node.naturalWidth) as number) > 0 || node.width > 0)) return layer;
@@ -788,10 +801,7 @@
             if (
                 typeof skinUrl ===
                     'string' &&
-                /\.(mp4|webm|ogv)(?:[?#]|$)/i
-                    .test(
-                        skinUrl
-                    )
+                this._lmVideoUrl(skinUrl)
             ) {
                 if (!defaultmapsettings.videoSkins) {
                     return result;
@@ -1489,6 +1499,7 @@
                         /* PixiJS (#74 C3): a canvas of its own in an ordered frame (_lmCellPack) */
                         if (_pxJSlotCell) {
                             cell._lmFgLab = this._glSkinFrame;
+                            if (_pxJPack) _pxJPack.packSlot = true;
                             continue;
                         }
                         if (skinRes.video && this._lmPixiVideoCan && this._lmPixiVideoCan()) {
@@ -1785,7 +1796,8 @@
              * ordered frame it is left out of the batch and gets a canvas of its own in its place
              * of the cell order (_lmFgLab: _lmPixiOrdPass, _lmPixiSlotAdd; Cell.draw paints it
              * whole there); in another frame P.packSlot asks drawPixiCellScene for the ordered
-             * one. */
+             * one. An ordered frame sets P.packSlot too: it tells whether the ordered gate hint
+             * of _lmPixiCanScene was still needed (#115 G01). */
             var _pxPack = this._lmPixi, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
             if (_pxPack) _pxPack.packSlot = false;
             var count =
@@ -2187,6 +2199,7 @@
                         /* the backend has no skin layers yet (PixiJS, before P2) */
                         if (_pxSlotCell) {
                             cell._lmFgLab = this._glSkinFrame;
+                            if (_pxPack) _pxPack.packSlot = true;
                             continue;
                         }
                         if (_pxPack) _pxPack.packSlot = true;
@@ -2194,7 +2207,7 @@
                         return this._lmAbortCellBatch(cellsArray);
                     }
                     if (skinUrl) {
-                        var isVideo = typeof skinUrl === 'string' && /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(skinUrl);
+                        var isVideo = typeof skinUrl === 'string' && this._lmVideoUrl(skinUrl);
                         var mappedLayer = -1;
                         var activeKey = skinUrl;
                         if (isVideo) {
@@ -2204,6 +2217,7 @@
                                 if (!this._lmPixiVideoCan || !this._lmPixiVideoCan()) {
                                     if (_pxSlotCell) {
                                         cell._lmFgLab = this._glSkinFrame;
+                                        if (_pxPack) _pxPack.packSlot = true;
                                         continue;
                                     }
                                     if (_pxPack) _pxPack.packSlot = true;
@@ -2216,6 +2230,7 @@
                                 if (mappedLayer < 0) {
                                     if (_pxSlotCell) {
                                         cell._lmFgLab = this._glSkinFrame;
+                                        if (_pxPack) _pxPack.packSlot = true;
                                         continue;
                                     }
                                     videoIncomplete = true;
@@ -2245,6 +2260,7 @@
                             if (!(mappedLayer >= 0) && this.glSkinMap[activeKey] === -1) {
                                 if (_pxSlotCell) {
                                     cell._lmFgLab = this._glSkinFrame;
+                                    if (_pxPack) _pxPack.packSlot = true;
                                     continue;
                                 }
                                 if (_pxPack) _pxPack.packSlot = true;
@@ -2360,6 +2376,7 @@
                 if (cell.isVirus && _lmDlVirus && noSkins) {
                     if (_pxSlotCell) {
                         cell._lmFgLab = this._glSkinFrame;
+                        if (_pxPack) _pxPack.packSlot = true;
                         continue;
                     }
                     if (_pxPack) _pxPack.packSlot = true;
