@@ -987,6 +987,11 @@
                     case 'lbRightAlign':
                         this.setLbAlign();
                         break;
+                    case 'settingsAutoSync':
+                        if (checked && window.LM && window.LM.settings && typeof window.LM.settings.initAutoSync === 'function') {
+                            window.LM.settings.initAutoSync();
+                        }
+                        break;
                     /* Issue #19: clear trail data when the minimap trail is turned off */
                     case 'showMiniMapTrail':
                         if (!checked && this._lmTrail)

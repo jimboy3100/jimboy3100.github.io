@@ -537,6 +537,55 @@
         syncPushNow(false);
     }
 
+    /** @param {string[]} keys @param {Record<string, unknown>} liveT */
+    function syncThemeLiveAndUi(keys: string[], liveT: Record<string, unknown>) {
+        var st = window.Settings;
+        var oga = window.ogario as unknown as Record<string, unknown> | undefined;
+        var hasJq = typeof $ === 'function';
+        var wasQuiet = st ? st._lmThemeQuiet : undefined;
+        if (st) st._lmThemeQuiet = true;
+        try {
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i];
+                if (oga && Object.prototype.hasOwnProperty.call(oga, k)) oga[k] = liveT[k];
+                if (!hasJq) continue;
+                try {
+                    var pk = $('#theme .' + k + '-picker');
+                    if (pk.length && pk.colorpicker) pk.colorpicker('setValue', liveT[k] == null ? '' : String(liveT[k]));
+                    var sl = $('#' + k + '-slider');
+                    if (sl.length && sl.closest('#theme').length) {
+                        sl.val(liveT[k] == null ? '' : String(liveT[k])).trigger('change');
+                        $('#' + k + '-value').text(liveT[k] == null ? '' : String(liveT[k]));
+                    }
+                    var box = $('#theme input[type=text]#' + k + ', #theme select#' + k);
+                    if (box.length) box.val(liveT[k] == null ? '' : String(liveT[k]));
+                    var cb = $('#theme input[type=checkbox]#' + k);
+                    if (cb.length) cb.prop('checked', liveT[k] === true).trigger('change');
+                    if (k === 'customCursor') {
+                        $('#theme-images .cursor-box a').removeClass('active').filter(/** @this {HTMLElement} */ function (this: HTMLElement) {
+                            return $('img', this).attr('src') === liveT[k];
+                        }).addClass('active');
+                    }
+                } catch (eUi) { }
+            }
+            if (st) {
+                if (typeof st.setTheme === 'function') st.setTheme();
+                if (typeof st.setFoodColor === 'function') st.setFoodColor();
+                if (typeof st.setIndicatorColor === 'function') st.setIndicatorColor();
+            }
+            if (window.drawRender) window.drawRender._lmBgDirty = true;
+        } finally {
+            if (st) st._lmThemeQuiet = wasQuiet;
+        }
+    }
+
+    function refreshHotkeysLive() {
+        var hs = window.legendmod6 || window.hotkeysSetup;
+        if (!hs) return;
+        try { if (typeof hs.syncMessageKey === 'function') hs.syncMessageKey(); } catch (eSm) { }
+        try { if (typeof hs.refreshHotkeysMenu === 'function') hs.refreshHotkeysMenu(); } catch (eRh) { }
+    }
+
     /** @param {string} id @returns {boolean} */
     function rollbackHistory(id: string): boolean {
         var list = readHistory();
@@ -547,17 +596,25 @@
         if (idx < 0) return false;
         /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>>} */
         var targets: Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>> = Object.create(null);
+        /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, boolean>>>} */
+        var deletedByBag: Partial<Record<LmSettingsHistoryBag, Record<string, boolean>>> = Object.create(null);
         for (var r = 0; r <= idx; r++) {
             var entry = list[r];
             var bag = entry.bag;
             var cur = targets[bag] || (targets[bag] = readStoredBag(bag));
+            var del = deletedByBag[bag] || (deletedByBag[bag] = Object.create(null));
             var dKeys = Object.keys(entry.diff);
             for (var j = 0; j < dKeys.length; j++) {
                 var dk = dKeys[j];
                 if (!isSafeHistKey(dk)) continue;
                 var beforeVal = entry.diff[dk][0];
-                if (beforeVal === null || beforeVal === undefined) delete cur[dk];
-                else cur[dk] = cloneHistVal(beforeVal);
+                if (beforeVal === null || beforeVal === undefined) {
+                    delete cur[dk];
+                    del[dk] = true;
+                } else {
+                    cur[dk] = cloneHistVal(beforeVal);
+                    delete del[dk];
+                }
             }
         }
         _histPaused = true;
@@ -568,13 +625,28 @@
                 localStorage.setItem('ogarioSettings', JSON.stringify(gs));
                 var liveG = window.defaultmapsettings as LmSettingsByName | undefined;
                 if (liveG) {
-                    var gKeys = Object.keys(gs);
-                    for (var gi = 0; gi < gKeys.length; gi++) {
-                        var gk = gKeys[gi];
-                        if (Object.prototype.hasOwnProperty.call(liveG, gk)) {
-                            if (app && typeof app.setSettings === 'function') app.setSettings(gk, gs[gk]);
-                            else liveG[gk] = gs[gk];
+                    var wasBatch = app ? app._lmBatchSave : undefined;
+                    if (app) app._lmBatchSave = true;
+                    try {
+                        var gKeys = Object.keys(gs);
+                        for (var gi = 0; gi < gKeys.length; gi++) {
+                            var gk = gKeys[gi];
+                            if (Object.prototype.hasOwnProperty.call(liveG, gk)) {
+                                if (app && typeof app.setSettings === 'function') app.setSettings(gk, gs[gk]);
+                                else liveG[gk] = gs[gk];
+                            }
                         }
+                        var gDelKeys = deletedByBag.ogarioSettings ? Object.keys(deletedByBag.ogarioSettings) : [];
+                        var defG = typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? (LM_SETTINGS_DEFAULTS as Record<string, unknown>) : null;
+                        for (var gd = 0; gd < gDelKeys.length; gd++) {
+                            var gdk = gDelKeys[gd];
+                            if (defG && Object.prototype.hasOwnProperty.call(liveG, gdk) && Object.prototype.hasOwnProperty.call(defG, gdk)) {
+                                if (app && typeof app.setSettings === 'function') app.setSettings(gdk, defG[gdk]);
+                                else liveG[gdk] = defG[gdk];
+                            }
+                        }
+                    } finally {
+                        if (app) app._lmBatchSave = wasBatch;
                     }
                     if (app && typeof app.saveSettings === 'function') app.saveSettings(window.defaultmapsettings, 'ogarioSettings');
                 }
@@ -585,16 +657,25 @@
                 localStorage.setItem('ogarioThemeSettings', JSON.stringify(ts));
                 var liveT = window.defaultSettings as Record<string, unknown> | undefined;
                 if (liveT) {
+                    var tApplied: string[] = [];
                     var tKeys = Object.keys(ts);
                     for (var ti = 0; ti < tKeys.length; ti++) {
                         var tk = tKeys[ti];
-                        if (Object.prototype.hasOwnProperty.call(liveT, tk)) liveT[tk] = ts[tk];
+                        if (Object.prototype.hasOwnProperty.call(liveT, tk)) {
+                            liveT[tk] = ts[tk];
+                            tApplied.push(tk);
+                        }
                     }
-                    var st = window.Settings;
-                    if (st) {
-                        if (typeof st.setTheme === 'function') st.setTheme();
-                        if (typeof st.setThemeMenu === 'function') st.setThemeMenu();
+                    var tDelKeys = deletedByBag.ogarioThemeSettings ? Object.keys(deletedByBag.ogarioThemeSettings) : [];
+                    var defT = typeof LM_THEME_DEFAULTS !== 'undefined' ? (LM_THEME_DEFAULTS as Record<string, unknown>) : null;
+                    for (var td = 0; td < tDelKeys.length; td++) {
+                        var tdk = tDelKeys[td];
+                        if (defT && Object.prototype.hasOwnProperty.call(liveT, tdk) && Object.prototype.hasOwnProperty.call(defT, tdk)) {
+                            liveT[tdk] = defT[tdk];
+                            tApplied.push(tdk);
+                        }
                     }
+                    syncThemeLiveAndUi(tApplied, liveT);
                 }
                 _histBaseline.ogarioThemeSettings = readStoredBag('ogarioThemeSettings');
             }
@@ -608,8 +689,7 @@
                     var nextHkKeys = Object.keys(hk);
                     for (var hj = 0; hj < nextHkKeys.length; hj++) liveHk[nextHkKeys[hj]] = hk[nextHkKeys[hj]];
                 }
-                var hs = window.hotkeysSetup;
-                if (hs && typeof hs.setHotkeysMenu === 'function') hs.setHotkeysMenu();
+                refreshHotkeysLive();
                 _histBaseline.ogarioHotkeys = readStoredBag('ogarioHotkeys');
             }
             writeHistory(list.slice(idx + 1));
@@ -647,7 +727,7 @@
     var SYNC_META_KEY = '_lmSyncMeta';
     var SYNC_SECRET_RE = /webhook|token|secret|auth/i;
     var _syncTimer: ReturnType<typeof setTimeout> | null = null;
-    var _syncInited = false;
+    var _syncStarted = false;
     var _syncReceiving = false;
 
     /** @param {unknown} origin */
@@ -715,22 +795,76 @@
         if (!keys.length) return;
         _syncReceiving = true;
         _histPaused = true;
+        /** @type {Record<string, boolean>} */
+        var changedKeys: Record<string, boolean> = Object.create(null);
         var changed = false;
         try {
+            var liveG = window.defaultmapsettings as LmSettingsByName | undefined;
+            var prevG = liveG ? snapshotHistBag(liveG) : null;
+            var liveT = window.defaultSettings as Record<string, unknown> | undefined;
+            var prevT = liveT ? snapshotHistBag(liveT) : null;
             for (var i = 0; i < keys.length; i++) {
                 var k = keys[i];
                 var prev: string | null = null;
                 try { prev = localStorage.getItem(k); } catch (e) { }
                 if (prev !== clean[k]) {
-                    try { localStorage.setItem(k, clean[k]); changed = true; } catch (eSet) { }
+                    try { localStorage.setItem(k, clean[k]); changed = true; changedKeys[k] = true; } catch (eSet) { }
                 }
             }
             touchSyncTimestamp(remoteAt, srcOrigin);
             if (changed) {
                 var app = window.application;
-                if (app && typeof app.loadSettings === 'function') app.loadSettings();
-                var hs = window.hotkeysSetup;
-                if (hs && typeof hs.setHotkeysMenu === 'function') hs.setHotkeysMenu();
+                if (changedKeys.ogarioSettings && app && typeof app.loadSettings === 'function') {
+                    app.loadSettings();
+                    if (liveG && prevG) {
+                        var wasB = app._lmBatchSave;
+                        app._lmBatchSave = true;
+                        try {
+                            var sKeys = Object.keys(liveG);
+                            for (var si = 0; si < sKeys.length; si++) {
+                                var sk = sKeys[si];
+                                var nextVal = liveG[sk];
+                                if (!sameHistVal(prevG[sk], nextVal)) {
+                                    liveG[sk] = prevG[sk];
+                                    if (typeof app.setSettings === 'function') app.setSettings(sk, nextVal);
+                                    else liveG[sk] = nextVal;
+                                }
+                            }
+                        } finally {
+                            app._lmBatchSave = wasB;
+                        }
+                    }
+                }
+                if (changedKeys.ogarioThemeSettings && liveT) {
+                    var st = window.Settings;
+                    if (st && typeof st.loadThemeSettings === 'function') st.loadThemeSettings();
+                    var tChanged: string[] = [];
+                    var tAllKeys = Object.keys(liveT);
+                    for (var ti = 0; ti < tAllKeys.length; ti++) {
+                        var tk = tAllKeys[ti];
+                        if (!prevT || !sameHistVal(prevT[tk], liveT[tk])) tChanged.push(tk);
+                    }
+                    syncThemeLiveAndUi(tChanged, liveT);
+                }
+                if (changedKeys.ogarioHotkeys) {
+                    var pulledHk = readStoredBag('ogarioHotkeys');
+                    var liveHk = window.hotkeys as Record<string, unknown> | undefined;
+                    if (liveHk) {
+                        var oldHk = Object.keys(liveHk);
+                        for (var hi = 0; hi < oldHk.length; hi++) delete liveHk[oldHk[hi]];
+                        var newHk = Object.keys(pulledHk);
+                        for (var hj = 0; hj < newHk.length; hj++) {
+                            if (typeof pulledHk[newHk[hj]] === 'string') liveHk[newHk[hj]] = pulledHk[newHk[hj]];
+                        }
+                    }
+                    refreshHotkeysLive();
+                }
+                if (changedKeys.ogarioCommands && app && typeof app._lmImportCommandsLive === 'function') {
+                    try { app._lmImportCommandsLive(); } catch (eCmd) { }
+                }
+                if (changedKeys.ogarioPlayerProfiles && app && typeof app._lmImportProfilesLive === 'function') {
+                    try { app._lmImportProfilesLive(false, false); } catch (eProf) { }
+                }
                 if (window.drawRender) window.drawRender._lmBgDirty = true;
                 for (var b = 0; b < HISTORY_BAGS.length; b++) {
                     _histBaseline[HISTORY_BAGS[b]] = readStoredBag(HISTORY_BAGS[b]);
@@ -834,9 +968,8 @@
     }
 
     function initAutoSync() {
-        if (_syncInited || typeof window === 'undefined' || typeof document === 'undefined') return;
-        _syncInited = true;
-        if (!syncEnabled()) return;
+        if (_syncStarted || typeof window === 'undefined' || typeof document === 'undefined' || !syncEnabled()) return;
+        _syncStarted = true;
         var run = function () { setTimeout(function () { runBridgeExchange('pull'); }, 1500); };
         if (document.readyState === 'complete') run();
         else window.addEventListener('load', run, { once: true });

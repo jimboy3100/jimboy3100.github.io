@@ -195,7 +195,7 @@
                         teamText += '<span class="teammate">' + lmT('game2.friends') + ': ' + legendmod.friends + '</span>';
                     }
                 }
-                else {
+                else if (defaultmapsettings.showLbTotal !== false) {
                     teamText += '<span class="me">' + Premadeletter130 + ': ' + this.leaderboard.length + '</span>';
                 }
             }

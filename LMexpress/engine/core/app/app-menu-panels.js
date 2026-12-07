@@ -98,7 +98,7 @@
             if (!document.getElementById('lm-lb-align-style') && document.head) {
                 var st = document.createElement('style');
                 st.id = 'lm-lb-align-style';
-                st.textContent = '#leaderboard-hud.lm-lb-left{right:auto!important;left:10px!important}';
+                st.textContent = '#leaderboard-hud:where(.lm-lb-left){right:auto!important;left:10px!important;transform-origin:top left}';
                 document.head.appendChild(st);
             }
             var left = defaultmapsettings.lbRightAlign === false;

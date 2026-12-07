@@ -208,12 +208,37 @@
                     getAll.onsuccess = function () {
                         var rows = getAll.result;
                         if (Array.isArray(rows)) {
+                            var mergedLive = false;
                             for (var i = 0; i < rows.length; i++) {
                                 var r = rows[i];
-                                if (r && r.k && (!_fakeCache[r.k] || r.updatedAt > _fakeCache[r.k].updatedAt)) {
+                                if (!r || !r.k)
+                                    continue;
+                                var cur = _fakeCache[r.k];
+                                if (!cur) {
                                     _fakeCache[r.k] = r;
                                 }
+                                else if (r.updatedAt > cur.updatedAt) {
+                                    _fakeCache[r.k] = r;
+                                }
+                                else if (r.switches > 0 || (r.lastNick && cur.lastNick && r.lastNick !== cur.lastNick)) {
+                                    /* Session already observed this wireId before IDB opened: preserve earlier switches + transition. */
+                                    var prevHist = Array.isArray(r.history) ? r.history.slice() : [];
+                                    var curHist = Array.isArray(cur.history) ? cur.history : [];
+                                    for (var hi = 0; hi < curHist.length; hi++) {
+                                        var item = curHist[hi];
+                                        if (!prevHist.length || prevHist[prevHist.length - 1].nick !== item.nick)
+                                            prevHist.push(item);
+                                    }
+                                    while (prevHist.length > FAKE_MAX_HISTORY)
+                                        prevHist.shift();
+                                    cur.history = prevHist;
+                                    cur.switches = (r.switches || 0) + (cur.switches || 0) + (r.lastNick && cur.lastNick && r.lastNick !== cur.lastNick ? 1 : 0);
+                                    mergedLive = true;
+                                    putFakeDb(cur);
+                                }
                             }
+                            if (mergedLive)
+                                saveFakeLocal();
                             if (typeof _fakeModalRefresh === 'function')
                                 _fakeModalRefresh();
                         }
@@ -353,6 +378,8 @@
     }
     function openFakeDetectorModal() {
         ensureFakeModalStyle();
+        if (typeof _fakeModalRefresh === 'function')
+            _fakeModalRefresh = null;
         var old = document.getElementById('lm-fake-backdrop');
         if (old)
             old.remove();
@@ -369,11 +396,17 @@
         closeBtn.type = 'button';
         closeBtn.className = 'btn btn-xs btn-default';
         closeBtn.textContent = '×';
+        function onEsc(ev) {
+            if (ev.key === 'Escape')
+                closeFakeModal();
+        }
         function closeFakeModal() {
             _fakeModalRefresh = null;
+            document.removeEventListener('keydown', onEsc);
             backdrop.remove();
         }
         closeBtn.addEventListener('click', closeFakeModal);
+        document.addEventListener('keydown', onEsc);
         head.appendChild(title);
         head.appendChild(closeBtn);
         var controls = document.createElement('div');
