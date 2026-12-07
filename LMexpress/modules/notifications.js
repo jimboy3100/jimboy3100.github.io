@@ -987,6 +987,16 @@
      * the HUD editor, the phone buttons). */
     /** @type {number | null} */
     var pollTimer = null;
+    /* the 2 s look in a hidden tab: the toastr is still wrapped (a toast while hidden is kept),
+     * the bell is not placed (place() reads every HUD box); the first look when shown places it */
+    function pollTick() {
+        if (root.document && root.document.hidden) {
+            if (root.toastr && !root.toastr._lmNotifWrapped)
+                wrapToastr(root.toastr);
+            return;
+        }
+        refresh();
+    }
     function refresh() {
         if (root.toastr && !root.toastr._lmNotifWrapped)
             wrapToastr(root.toastr);
@@ -996,7 +1006,7 @@
         catch (e) { }
         var on = enabled() || !!ui.bell;
         if (on && !pollTimer && root.setInterval)
-            pollTimer = root.setInterval(refresh, 2000);
+            pollTimer = root.setInterval(pollTick, 2000);
         else if (!on && pollTimer) {
             root.clearInterval(pollTimer);
             pollTimer = null;
