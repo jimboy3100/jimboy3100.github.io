@@ -468,6 +468,8 @@ interface LmSkinRequest {
     queued: { index: number } | null;
     idb: '' | 'reading' | 'decoding' | 'done';
     netDone: boolean;
+    /* Date.now() of the last explicit (priority) demand while the request is open */
+    prioritySeen?: number;
 }
 /* one place (netCands[index]) in its download slot: ended once, its local cleanups then its slot
  * (done); stop: asks a running fetch to stop (its slot is freed when it settles or at its deadline) */

@@ -67,11 +67,13 @@
             if (!app._pendingSkinLoads)
                 app._pendingSkinLoads = new Set();
             if (app._pendingSkinLoads.has(url)) {
-                /* loaded, waiting for its canvases: a draw asking for it makes it go first */
-                if (isPriority && app._lmSkinJobMap) {
-                    var waitJob = app._lmSkinJobMap.get(url);
+                /* loaded, waiting for its canvases (or still loading: its open request keeps the ask for 1 s): a draw asking for it makes it go first */
+                if (isPriority) {
+                    var waitJob = app._lmSkinJobMap ? app._lmSkinJobMap.get(url) : undefined, openReq = app._lmSkinRequests ? app._lmSkinRequests.get(url) : undefined;
                     if (waitJob)
                         waitJob.seen = Date.now();
+                    else if (openReq && openReq.state === 'open')
+                        openReq.prioritySeen = Date.now();
                 }
                 return;
             }
@@ -219,7 +221,7 @@
                     animated = true;
                 }
                 try {
-                    app._lmSkinJobAdd(img, url, imageObj, animated, isPriority);
+                    app._lmSkinJobAdd(img, url, imageObj, animated, isPriority || (req.prioritySeen !== undefined && Date.now() - req.prioritySeen <= 1000));
                 }
                 catch (jobError) {
                     /* the CPU queue did not take it: no half-made job keeps the URL pending; the
@@ -911,7 +913,7 @@
                         return;
                     }
                     runAttempt(a);
-                }, isPriority, 
+                }, isPriority || (req.prioritySeen !== undefined && Date.now() - req.prioritySeen <= 1000), 
                 /* Dropped from the queue before it started (see _skinLoadQueue): the URL is no
                  * longer pending, so the next draw that needs it asks again (no negative cache) */
                 function () {
