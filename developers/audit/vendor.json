@@ -225,10 +225,10 @@
     {
       "path": "LMexpress/vendor/protobuf.min.js",
       "name": "protobuf.js",
-      "version": "7.6.5",
-      "upstream": "npm:protobufjs@7.6.5/dist/protobuf.min.js",
+      "version": "7.6.6",
+      "upstream": "npm:protobufjs@7.6.6/dist/protobuf.min.js",
       "match": "exact",
-      "sha256": "20ec795c1e65c18d54fb13a685574961ed9e601487f43811c543f019e70a6c60",
+      "sha256": "c7b991377d88cf50736bbfbd75592d6514c596b6ee195baf8ad2268316fe560a",
       "license": "BSD-3-Clause",
       "notice": "LMexpress/vendor/protobuf.LICENSE.txt",
       "consumers": [
@@ -239,10 +239,10 @@
     {
       "path": "LMexpress/vendor/protobuf.min.js.map",
       "name": "protobuf.js source map",
-      "version": "7.6.5",
-      "upstream": "npm:protobufjs@7.6.5/dist/protobuf.min.js.map",
+      "version": "7.6.6",
+      "upstream": "npm:protobufjs@7.6.6/dist/protobuf.min.js.map",
       "match": "exact",
-      "sha256": "233874647e68f1e5736d80bea8c0d960b4fccfe3ccdeae2aeade0c1e9b5d99f0",
+      "sha256": "dac3350bf3e4b633f2a4b38147e85a26413aa2619e3c6701080b44047e17ab67",
       "license": "BSD-3-Clause",
       "notice": "LMexpress/vendor/protobuf.LICENSE.txt",
       "consumers": [
