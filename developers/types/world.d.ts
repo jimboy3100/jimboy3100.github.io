@@ -338,3 +338,16 @@ interface Window {
     startProfile?: (label?: string) => void;
     stopProfile?: (label?: string) => void;
 }
+
+/* Opt-in developer capture: absent during normal gameplay. Only numeric input fields are kept. */
+type LmPhysicsInput = [number, 16 | 17 | 21, number?, number?];
+interface LmPhysicsTrace {
+    onReceive(conn: LmConnection): void;
+    afterReceive(conn: LmConnection): void;
+    onRecord(conn: LmConnection, packetIndex: number): void;
+    beforeSend(conn: LmConnection, message: DataView): LmPhysicsInput | null;
+    afterSend(conn: LmConnection, input: LmPhysicsInput): void;
+}
+interface Window {
+    LMPhysicsCapture?: LmPhysicsTrace | undefined;
+}

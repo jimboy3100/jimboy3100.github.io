@@ -12,6 +12,12 @@
         onMessage(message) {
             /* the main connection's receive and cb in the role timing (core/world/profiler-net.js; off:
              * this one check); the finally reports it also when the family's reading throws */
+            /* Opt-in developer research: record the callback time before decoding. */
+            var _lmPhysicsTrace = window.LMPhysicsCapture;
+            if (_lmPhysicsTrace) {
+                try { _lmPhysicsTrace.onReceive(this); }
+                catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
+            }
             var _lmNp = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmRxT = _lmNp ? _lmNp.receive(this) : -1;
             try {
                 /* when the page handled the last message (the play gate, lmPlayBlockReason) */
@@ -31,6 +37,10 @@
                 window.lmProtocolAdapterFor(this).onMessage(this, /** @type {LmSocketMessage} */ (message));
             }
             finally {
+                if (_lmPhysicsTrace) {
+                    try { _lmPhysicsTrace.afterReceive(this); }
+                    catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
+                }
                 if (_lmNp)
                     _lmNp.packet(this, _lmRxT, message instanceof DataView ? message : message && message.data);
             }
