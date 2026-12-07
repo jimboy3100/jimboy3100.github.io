@@ -35,6 +35,7 @@ interface LmJellyCellMethods {
     jellyBind(i: number): LmJellyView;
     jellyRetire(p: LmJellyView | null | undefined): void;
     jellyClear(): void;
+    jellyFit(n: number): number[];
 }
 
 
@@ -265,6 +266,8 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
      * set yet. No numeric or Boolean start value: undefined is not the same as one. */
     _jellyFrameId?: number | undefined;
     _lmJellyTouching?: boolean | undefined;
+    /* the Liquid slot detailing this cell (world-state.js prepareLiquidCells; null: none) */
+    _lmLq?: LmLiquidSlot | null | undefined;
     _lmDrawNoText?: boolean | undefined;
     _lmMgW?: number | undefined;
     _lmMgH?: number | undefined;

@@ -93,34 +93,7 @@
                     }
                     continue;
                 }
-                var inView = true;
-                if (typeof cell
-                    .isInView ===
-                    "function") {
-                    try {
-                        inView =
-                            cell
-                                .isInView();
-                        /* pad: the Expanding Land deformation cull pad of the renderer (it draws
-                         * cells up to ~700 from their position): the same widened test as its GL cull */
-                        if (!inView && pad > 0) {
-                            inView = cell.id > 0 &&
-                                cell.x + cell.size + 40 + pad > this.camMinX &&
-                                cell.y + cell.size + 40 + pad > this.camMinY &&
-                                cell.x - cell.size - 40 - pad < this.camMaxX &&
-                                cell.y - cell.size - 40 - pad < this.camMaxY;
-                        }
-                    }
-                    catch (jellyViewError) {
-                        /*
-                         * Rendering must not die merely because one
-                         * visibility helper threw.
-                         */
-                        inView =
-                            true;
-                    }
-                }
-                if (!inView) {
+                if (!this.jellyInView(cell, pad)) {
                     continue;
                 }
                 var hasPerimeter = !!(cell.points &&
@@ -175,6 +148,38 @@
                 }
             }
             return out;
+        },
+        /* The view test of the deformed perimeters (Jelly and Liquid): the cell's own isInView,
+         * widened by pad, the Expanding Land deformation cull pad of the renderer (it draws
+         * cells up to ~700 from their position): the same widened test as its GL cull. */
+        /** @param {LmCell} cell @param {number} pad @returns {boolean} */
+        jellyInView: function (cell, pad) {
+            var inView = true;
+            if (typeof cell
+                .isInView ===
+                "function") {
+                try {
+                    inView =
+                        cell
+                            .isInView();
+                    if (!inView && pad > 0) {
+                        inView = cell.id > 0 &&
+                            cell.x + cell.size + 40 + pad > this.camMinX &&
+                            cell.y + cell.size + 40 + pad > this.camMinY &&
+                            cell.x - cell.size - 40 - pad < this.camMaxX &&
+                            cell.y - cell.size - 40 - pad < this.camMaxY;
+                    }
+                }
+                catch (jellyViewError) {
+                    /*
+                     * Rendering must not die merely because one
+                     * visibility helper threw.
+                     */
+                    inView =
+                        true;
+                }
+            }
+            return inView;
         },
         /*
          * The copy a cell hid behind (_lmJellyFrom) is a link from an earlier frame. Its shape
@@ -515,6 +520,797 @@
                 if (typeof drawRender !== "undefined" && drawRender && drawRender._jellyCellsScratch)
                     drawRender._jellyCellsScratch.length = 0;
             });
+        },
+        /*
+         * ═══════════════════════════════════════════════════════════
+         * LIQUID PHYSICS (#126)
+         * ═══════════════════════════════════════════════════════════
+         *
+         * The third cell physics (cellPhysicsMode 'liquid'): a material response drawn
+         * on the cells, never a game force (positions, sizes, collisions and input are
+         * untouched). Every drawn non-food cell gets a closed contour in the shared
+         * packed perimeter (cell.points, jellyFit), so the PixiJS jelly meshes, the skin
+         * clip and the labels draw it as they draw a jelly perimeter. Nothing of Jelly
+         * runs: no movePoints, point grid, random wave or copied donor shapes.
+         *
+         * Up to 256 drawn cells at least 20 px across on the screen hold a slot (own cells
+         * first, then the cells that held one last frame, then the largest): a damped
+         * oscillator of one internal displacement q, a second harmonic, pressure, spin
+         * and four impulses, stepped at a fixed 1/60 s (at most 3 steps a frame; a frame
+         * over 100 ms is dropped; the contour is interpolated between two steps). Its
+         * inputs are only what the client observed: the packet velocity (lmObsVelocity:
+         * _lmVX, _lmVY, _lmVelocityAt), the eats of the main connection (liquidEat), a
+         * virus' growth and the overlap of two drawn cells of one source. The other cells
+         * get a round contour. A source, socket generation or display transform change
+         * settles the slot; a gap over 0.35 s or a speed beyond the clamp restarts only
+         * the motion history; a paused replay freezes the material. A contour keeps the
+         * area of the round cell (pi R^2) within the membrane limit.
+         */
+        _lmLqK: {
+            step: 1 / 60,
+            maxSteps: 3,
+            maxFrameMs: 100,
+            sampleGap: 0.35,
+            minSample: 1 / 240,
+            minRadius: 4,
+            velocityTau: 0.09,
+            accelerationTau: 0.12,
+            maxVelocity: 14,
+            maxAcceleration: 50,
+            omega: 15,
+            zeta: 0.82,
+            accelerationGain: 0.36,
+            maxOffset: 0.12,
+            maxInternalSpeed: 1.4,
+            maxSpin: 3.2,
+            spinDecay: 5.2,
+            pressureDecay: 6,
+            maxPressure: 1,
+            membraneLimit: 0.045,
+            membraneTau: 0.11,
+            maxImpulses: 4,
+            maxContact: 0.025,
+            sleepEpsilon: 0.0005,
+            maxSlots: 256,
+            pairCap: 4096,
+            minDiameter: 20
+        },
+        _lmLqRt: null,
+        /* the runtime of the Liquid frames (made on the first one, dropped by clearLiquid) */
+        /** @returns {LmLiquidRuntime} */
+        liquidStart: function () {
+            var rt = {
+                slots: [], free: [], live: [], cand: [], order: [],
+                frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0
+            };
+            this._lmLqRt = rt;
+            return rt;
+        },
+        /* a new slot (at most maxSlots in a runtime; kept and reused until clearLiquid) */
+        /** @param {LmLiquidRuntime} rt @returns {LmLiquidSlot} */
+        liquidSlotNew: function (rt) {
+            var imp = [];
+            for (var i = 0; i < this._lmLqK.maxImpulses; i++)
+                imp.push({ x: 0, y: 0, strength: 0, age: 0, life: 0 });
+            var s = {
+                cell: null, stamp: 0, seen: 0, src: 0, gen: 0, xf: 0, xv: 0, velAt: 0, size: 0, sampled: false,
+                vx: 0, vy: 0, ax: 0, ay: 0, qx: 0, qy: 0, ux: 0, uy: 0, oldQx: 0, oldQy: 0,
+                phase: 0, oldPhase: 0, spin: 0, pressure: 0, oldPressure: 0,
+                h2c: 0, h2s: 0, oldH2c: 0, oldH2s: 0, contactX: 0, contactY: 0, contactStrength: 0,
+                impulses: imp, impulseCount: 0, awake: false,
+                x: 0, y: 0, rad: 0, l: 0, r: 0, t: 0, b: 0, cx: 0, cy: 0, cs: 0, co: -1,
+                mx: 0, my: 0, mp: 0
+            };
+            rt.slots.push(s);
+            return s;
+        },
+        /* the visual dynamics at rest (the motion history stays) */
+        /** @param {LmLiquidSlot} s */
+        liquidRest: function (s) {
+            s.ax = s.ay = s.qx = s.qy = s.ux = s.uy = 0;
+            s.oldQx = s.oldQy = s.spin = s.pressure = s.oldPressure = 0;
+            s.h2c = s.h2s = s.oldH2c = s.oldH2s = 0;
+            s.contactX = s.contactY = s.contactStrength = 0;
+            s.oldPhase = s.phase;
+            s.impulseCount = 0;
+            s.mx = s.my = s.mp = 0;
+            s.awake = false;
+        },
+        /* at rest and without motion history: the next velocity sample starts it again */
+        /** @param {LmLiquidSlot} s */
+        liquidReset: function (s) {
+            this.liquidRest(s);
+            s.vx = s.vy = 0;
+            s.sampled = false;
+        },
+        /* the source of a cell: 0 the main connection, else its spectator connection */
+        /** @param {LmCell} cell @returns {number} */
+        liquidSrc: function (cell) {
+            return typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0;
+        },
+        /* the continuity keys of a slot: source, socket generation and the display transform
+         * epochs of that source and of the main view (mb-twins.js: Rotate Map, reprojection) */
+        /** @param {LmLiquidSlot} s @param {LmCell} cell */
+        liquidKeys: function (s, cell) {
+            s.src = this.liquidSrc(cell);
+            s.gen = cell._lmGen;
+            s.xf = typeof _lmMbXfEp !== 'undefined' ? (_lmMbXfEp[s.src] || 0) : 0;
+            s.xv = typeof _lmMbXfEpV !== 'undefined' ? _lmMbXfEpV : 0;
+        },
+        /* own cells first, then the larger (the admission order when slots run short) */
+        /** @param {LmCell} a @param {LmCell} b @returns {number} */
+        liquidRank: function (a, b) {
+            return ((b.isPlayerCell ? 1 : 0) - (a.isPlayerCell ? 1 : 0)) || (b.size - a.size);
+        },
+        /* the slot of cell, seen this frame, at rest */
+        /** @param {LmLiquidRuntime} rt @param {LmLiquidSlot} s @param {LmCell} cell */
+        liquidAdmit: function (rt, s, cell) {
+            this.liquidReset(s);
+            s.cell = cell;
+            cell._lmLq = s;
+            s.stamp = ++rt.stamp;
+            s.seen = rt.frame;
+            this.liquidKeys(s, cell);
+            s.velAt = 0;
+            s.size = cell.size;
+            /* a fixed start phase per slot life (golden angle): no random numbers */
+            s.phase = (s.stamp * 2.399963229728653) % (2 * Math.PI);
+            s.oldPhase = s.phase;
+        },
+        /** @param {LmLiquidRuntime} rt @param {LmLiquidSlot} s */
+        liquidRelease: function (rt, s) {
+            var c = s.cell;
+            if (!c)
+                return;
+            if (c._lmLq === s)
+                c._lmLq = null;
+            s.cell = null;
+            rt.free.push(s);
+        },
+        /* An own cell finds every slot taken: the smallest other cell of this frame gives its
+         * slot up (it is drawn round). Returns the freed slot or null. */
+        /** @param {LmLiquidRuntime} rt @returns {LmLiquidSlot | null} */
+        liquidEvict: function (rt) {
+            var live = rt.live, at = -1, min = Infinity;
+            for (var i = 0; i < live.length; i++) {
+                var c = live[i].cell;
+                if (c && !c.isPlayerCell && c.size < min) {
+                    min = c.size;
+                    at = i;
+                }
+            }
+            if (at < 0)
+                return null;
+            var s = live[at];
+            live[at] = live[live.length - 1];
+            live.length--;
+            this.liquidRelease(rt, s);
+            return rt.free.pop() || null;
+        },
+        /* A new velocity sample of the cell (lmObsVelocity), in radii per second: a smoothed
+         * velocity, its acceleration (the force on the material) and a bounded turn (spin).
+         * A gap, a step back or a jump beyond the clamp restarts the history without a kick. */
+        /** @param {LmLiquidSlot} s @param {LmCell} cell */
+        liquidObserve: function (s, cell) {
+            var K = this._lmLqK;
+            var at = cell._lmVelocityAt;
+            if (!(at > 0) || at === s.velAt)
+                return;
+            var wx = cell._lmVX, wy = cell._lmVY;
+            if (typeof wx !== 'number' || typeof wy !== 'number')
+                return;
+            var R = cell.size > K.minRadius ? cell.size : K.minRadius;
+            var nx = wx * 1000 / R, ny = wy * 1000 / R;
+            var speed = Math.sqrt(nx * nx + ny * ny);
+            var dt = (at - s.velAt) / 1000;
+            /* too close to the last sample: wait for a reliable interval */
+            if (s.sampled && s.velAt > 0 && dt > 0 && dt < K.minSample)
+                return;
+            var prev = s.velAt;
+            s.velAt = at;
+            if (!isFinite(speed) || speed > K.maxVelocity * 2.5) {
+                s.vx = s.vy = s.ax = s.ay = 0;
+                s.sampled = false;
+                return;
+            }
+            if (speed > K.maxVelocity) {
+                nx *= K.maxVelocity / speed;
+                ny *= K.maxVelocity / speed;
+            }
+            if (!s.sampled || !(prev > 0) || !(dt > 0) || dt > K.sampleGap) {
+                s.vx = nx;
+                s.vy = ny;
+                s.ax = s.ay = 0;
+                s.sampled = true;
+                return;
+            }
+            var ovx = s.vx, ovy = s.vy;
+            var w = -Math.expm1(-dt / K.velocityTau);
+            s.vx += (nx - s.vx) * w;
+            s.vy += (ny - s.vy) * w;
+            var ax = (s.vx - ovx) / dt, ay = (s.vy - ovy) / dt;
+            var a = Math.sqrt(ax * ax + ay * ay);
+            if (a > K.maxAcceleration) {
+                ax *= K.maxAcceleration / a;
+                ay *= K.maxAcceleration / a;
+            }
+            var wa = -Math.expm1(-dt / K.accelerationTau);
+            s.ax += (ax - s.ax) * wa;
+            s.ay += (ay - s.ay) * wa;
+            var den = ovx * ovx + ovy * ovy;
+            var turn = (ovx * s.vy - ovy * s.vx) / ((den > 0.5 ? den : 0.5) * dt);
+            turn = turn > K.maxSpin ? K.maxSpin : turn < -K.maxSpin ? -K.maxSpin : (turn || 0);
+            var spin = s.spin + turn * 0.16;
+            s.spin = spin > K.maxSpin ? K.maxSpin : spin < -K.maxSpin ? -K.maxSpin : spin;
+            s.awake = true;
+        },
+        /* An impulse at the direction (x, y) (cell radii, at most 1 long) of strength -1..1
+         * (positive: the membrane bulges there) living life seconds. Nearby recent impulses of
+         * one sign merge; with four alive the weakest gives way to a stronger one. */
+        /** @param {LmLiquidSlot} s @param {number} x @param {number} y @param {number} strength @param {number} life */
+        liquidImpulse: function (s, x, y, strength, life) {
+            var K = this._lmLqK;
+            if (!isFinite(x) || !isFinite(y) || !isFinite(strength) || !(life > 0))
+                return;
+            var len = Math.sqrt(x * x + y * y);
+            if (len > 1) {
+                x /= len;
+                y /= len;
+            }
+            var amp = strength > 1 ? 1 : strength < -1 ? -1 : strength;
+            if (Math.abs(amp) < 0.0001)
+                return;
+            life = life < 0.06 ? 0.06 : life > 0.7 ? 0.7 : life;
+            var index = -1, weakest = Infinity, i, p;
+            for (i = 0; i < s.impulseCount; i++) {
+                p = s.impulses[i];
+                if (p.age < 0.09 && p.strength * amp > 0 && (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) < 0.18) {
+                    var w = Math.abs(amp) / (Math.abs(p.strength) + Math.abs(amp));
+                    p.x += (x - p.x) * w;
+                    p.y += (y - p.y) * w;
+                    var sum = p.strength + amp;
+                    p.strength = sum > 1 ? 1 : sum < -1 ? -1 : sum;
+                    if (life > p.life)
+                        p.life = life;
+                    s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.25);
+                    s.awake = true;
+                    return;
+                }
+                var left = Math.abs(p.strength) * Math.max(0, 1 - p.age / p.life);
+                if (left < weakest) {
+                    weakest = left;
+                    index = i;
+                }
+            }
+            if (s.impulseCount < K.maxImpulses)
+                index = s.impulseCount++;
+            else if (Math.abs(amp) <= weakest)
+                return;
+            p = s.impulses[index];
+            p.x = x;
+            p.y = y;
+            p.strength = amp;
+            p.age = 0;
+            p.life = life;
+            s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.45);
+            s.awake = true;
+        },
+        /* One fixed step (dt at most 1/60 s) of a slot: the frame's contact, the semi-implicit
+         * damped oscillator driven by the acceleration, spin and pressure decay, the second
+         * harmonic toward the displacement and away from the strongest contact, impulse
+         * ageing, then sleep (the velocity history stays for the next sample). */
+        /** @param {LmLiquidSlot} s @param {number} dt */
+        liquidStep: function (s, dt) {
+            var K = this._lmLqK;
+            if (s.cs > s.contactStrength) {
+                s.contactX = s.cx;
+                s.contactY = s.cy;
+                s.contactStrength = s.cs;
+                s.awake = true;
+            }
+            if (!s.awake)
+                return;
+            s.oldQx = s.qx;
+            s.oldQy = s.qy;
+            s.oldPhase = s.phase;
+            s.oldPressure = s.pressure;
+            s.oldH2c = s.h2c;
+            s.oldH2s = s.h2s;
+            var k = K.omega * K.omega, d = 2 * K.zeta * K.omega;
+            s.ux += (-k * s.qx - d * s.ux - K.accelerationGain * s.ax) * dt;
+            s.uy += (-k * s.qy - d * s.uy - K.accelerationGain * s.ay) * dt;
+            var mag = Math.sqrt(s.ux * s.ux + s.uy * s.uy);
+            if (mag > K.maxInternalSpeed) {
+                s.ux *= K.maxInternalSpeed / mag;
+                s.uy *= K.maxInternalSpeed / mag;
+            }
+            s.qx += s.ux * dt;
+            s.qy += s.uy * dt;
+            mag = Math.sqrt(s.qx * s.qx + s.qy * s.qy);
+            if (mag > K.maxOffset) {
+                s.qx *= K.maxOffset / mag;
+                s.qy *= K.maxOffset / mag;
+                var outward = (s.ux * s.qx + s.uy * s.qy) / (K.maxOffset * K.maxOffset);
+                if (outward > 0) {
+                    s.ux -= outward * s.qx;
+                    s.uy -= outward * s.qy;
+                }
+            }
+            var decayA = Math.exp(-dt / K.accelerationTau);
+            s.ax *= decayA;
+            s.ay *= decayA;
+            s.spin *= Math.exp(-K.spinDecay * dt);
+            var tau = 2 * Math.PI, ph = s.phase + s.spin * dt;
+            s.phase = ph - tau * Math.floor(ph / tau);
+            s.pressure *= Math.exp(-K.pressureDecay * dt);
+            var q = Math.sqrt(s.qx * s.qx + s.qy * s.qy), hc = 0, hs = 0;
+            if (q > 1e-6) {
+                var ca = s.qx / q, cb = s.qy / q, amp = Math.min(K.membraneLimit * 0.65, q * 0.23);
+                hc = amp * (ca * ca - cb * cb);
+                hs = amp * (2 * ca * cb);
+            }
+            if (s.contactStrength > 0) {
+                hc -= s.contactStrength * (s.contactX * s.contactX - s.contactY * s.contactY);
+                hs -= s.contactStrength * (2 * s.contactX * s.contactY);
+            }
+            mag = Math.sqrt(hc * hc + hs * hs);
+            if (mag > K.membraneLimit * 0.8) {
+                hc *= K.membraneLimit * 0.8 / mag;
+                hs *= K.membraneLimit * 0.8 / mag;
+            }
+            var w = -Math.expm1(-dt / K.membraneTau);
+            s.h2c += (hc - s.h2c) * w;
+            s.h2s += (hs - s.h2s) * w;
+            s.contactStrength *= Math.exp(-10 * dt);
+            for (var i = s.impulseCount - 1; i >= 0; i--) {
+                var p = s.impulses[i];
+                p.age += dt;
+                if (p.age >= p.life) {
+                    var last = --s.impulseCount;
+                    s.impulses[i] = s.impulses[last];
+                    s.impulses[last] = p;
+                }
+            }
+            if (!isFinite(s.qx + s.qy + s.ux + s.uy + s.phase + s.h2c + s.h2s + s.pressure)) {
+                this.liquidReset(s);
+                return;
+            }
+            var activity = Math.abs(s.qx) + Math.abs(s.qy) + Math.abs(s.ux) + Math.abs(s.uy) +
+                Math.abs(s.ax) + Math.abs(s.ay) + Math.abs(s.spin) + s.pressure +
+                Math.abs(s.h2c) + Math.abs(s.h2s) + s.contactStrength;
+            if (!s.impulseCount && activity < K.sleepEpsilon) {
+                var vx = s.vx, vy = s.vy;
+                this.liquidRest(s);
+                s.vx = vx;
+                s.vy = vy;
+            }
+        },
+        /* The contacts of this frame's slots: a bounded sweep (sorted by left edge, at most
+         * pairCap pairs) over the drawn cells of one source and socket generation, never
+         * ejected mass. Each slot keeps its deepest shallow overlap (cx, cy toward the other
+         * cell, cs the radius-scaled depth); deep overlap or containment is no membrane
+         * contact. Past the pair budget no slot gets a contact this frame (no biased half). */
+        /** @param {LmLiquidRuntime} rt */
+        liquidContacts: function (rt) {
+            var K = this._lmLqK, live = rt.live, ord = rt.order, i, j, s;
+            ord.length = 0;
+            for (i = 0; i < live.length; i++) {
+                s = live[i];
+                s.cs = 0;
+                s.cx = 0;
+                s.cy = 0;
+                s.co = -1;
+                var c = s.cell;
+                if (!c || c.isEjected || !(c.size > 0) || !isFinite(c.x) || !isFinite(c.y))
+                    continue;
+                s.x = c.x;
+                s.y = c.y;
+                s.rad = c.size;
+                s.l = c.x - c.size;
+                s.r = c.x + c.size;
+                s.t = c.y - c.size;
+                s.b = c.y + c.size;
+                ord.push(s);
+            }
+            var n = ord.length;
+            if (n < 2)
+                return;
+            /* heap sort by left edge, then stamp: in place, no allocation */
+            for (i = (n >> 1) - 1; i >= 0; i--)
+                this.liquidSink(ord, i, n);
+            for (var end = n - 1; end > 0; end--) {
+                s = ord[0];
+                ord[0] = ord[end];
+                ord[end] = s;
+                this.liquidSink(ord, 0, end);
+            }
+            var pairs = 0, over = false;
+            outer: for (i = 0; i < n; i++) {
+                var a = ord[i];
+                for (j = i + 1; j < n; j++) {
+                    var b = ord[j];
+                    if (b.l >= a.r)
+                        break;
+                    if (pairs >= K.pairCap) {
+                        over = true;
+                        break outer;
+                    }
+                    pairs++;
+                    this.liquidPair(a, b);
+                }
+            }
+            if (over)
+                for (i = 0; i < n; i++) {
+                    s = ord[i];
+                    s.cs = 0;
+                    s.co = -1;
+                }
+        },
+        /** @param {LmLiquidSlot[]} ord @param {number} i @param {number} end */
+        liquidSink: function (ord, i, end) {
+            for (;;) {
+                var j = 2 * i + 1;
+                if (j >= end)
+                    return;
+                var x = ord[j], y;
+                if (j + 1 < end) {
+                    y = ord[j + 1];
+                    if (x.l < y.l || (x.l === y.l && x.stamp < y.stamp)) {
+                        j++;
+                        x = y;
+                    }
+                }
+                y = ord[i];
+                if (!(y.l < x.l || (y.l === x.l && y.stamp < x.stamp)))
+                    return;
+                ord[i] = x;
+                ord[j] = y;
+                i = j;
+            }
+        },
+        /** @param {LmLiquidSlot} a @param {LmLiquidSlot} b */
+        liquidPair: function (a, b) {
+            if (a.src !== b.src || a.gen !== b.gen || b.t >= a.b || b.b <= a.t)
+                return;
+            var dx = b.x - a.x, dy = b.y - a.y, sum = a.rad + b.rad, d2 = dx * dx + dy * dy;
+            if (!(d2 > 1e-12 && d2 < sum * sum))
+                return;
+            var d = Math.sqrt(d2), pen = sum - d, small = a.rad < b.rad ? a.rad : b.rad;
+            if (!(pen > 0 && pen < 0.24 * small))
+                return;
+            var t = pen / (0.24 * small);
+            var edge = t < 0.5 ? 2 * t : 2 * (1 - t);
+            var env = edge * edge * (3 - 2 * edge);
+            var nx = dx / d, ny = dy / d, max = this._lmLqK.maxContact;
+            var sa = Math.min(max, 0.12 * pen / a.rad) * env, sb = Math.min(max, 0.12 * pen / b.rad) * env;
+            if (sa > a.cs || (sa === a.cs && b.stamp < a.co)) {
+                a.cx = nx;
+                a.cy = ny;
+                a.cs = sa;
+                a.co = b.stamp;
+            }
+            if (sb > b.cs || (sb === b.cs && a.stamp < b.co)) {
+                b.cx = -nx;
+                b.cy = -ny;
+                b.cs = sb;
+                b.co = a.stamp;
+            }
+        },
+        /* An eat of the main connection (agar-world-updates.js _lmWuEat, only while Liquid runs):
+         * the eater's membrane bulges toward where the victim was (sx, sy; vSize its size before
+         * the eat), by kind and mass ratio. Only an eater holding a slot; nothing is queued. */
+        /** @param {LmCell} eater @param {LmCell} victim @param {number} sx @param {number} sy @param {number} vSize @param {boolean} wasPlayer */
+        liquidEat: function (eater, victim, sx, sy, vSize, wasPlayer) {
+            var s = eater._lmLq;
+            if (!s || s.cell !== eater || eater.removed || window._lmReplayPaused)
+                return;
+            var R = eater.size;
+            if (!(R > 0) || !(vSize >= 0))
+                return;
+            var m = Math.sqrt(Math.min(2, vSize * vSize / (R * R)));
+            var amp, life;
+            if (victim.isFood) {
+                amp = Math.min(0.045, 0.35 * m);
+                life = 0.12;
+            }
+            else if (victim.isEjected) {
+                amp = Math.min(0.18, 0.7 * m);
+                life = 0.22;
+            }
+            else if (victim.isVirus) {
+                amp = Math.min(0.55, 0.7 * m);
+                life = 0.42;
+            }
+            else if (wasPlayer && eater.isPlayerCell) {
+                amp = Math.min(0.7, 0.7 * m);
+                life = 0.55;
+            }
+            else {
+                amp = Math.min(0.8, 0.9 * m);
+                life = 0.55;
+            }
+            var x = (sx - eater.x) / R, y = (sy - eater.y) / R;
+            var len = Math.sqrt(x * x + y * y);
+            if (!isFinite(len) || amp < 0.0001)
+                return;
+            if (len > 1) {
+                x /= len;
+                y /= len;
+            }
+            this.liquidImpulse(s, x, y, amp, life);
+            var cross = s.vx * y - s.vy * x;
+            cross = cross > 1 ? 1 : cross < -1 ? -1 : cross;
+            var max = this._lmLqK.maxSpin, spin = s.spin + cross * amp * 0.55;
+            s.spin = spin > max ? max : spin < -max ? -max : spin;
+        },
+        /* The perimeter of one Liquid cell: n points (jellyFit) around its centre at radius
+         * R * (1 + d), d the interpolated (alpha) second harmonic, contact flattening, a third
+         * harmonic of pressure turned by the phase and the impulse bulges, all times the detail
+         * q (0: round) and within the membrane limit; then scaled to the area pi R^2 (a shape
+         * that cannot keep it inside the limit is halved up to four times, then drawn round).
+         * Viruses: 100 points, the spike on even points as Jelly lays them; rl (slot 2) is the
+         * radius without the spike, like movePoints. s.mx, s.my, s.mp: the interpolated
+         * displacement and pressure of the slot for the fill (render-pixi-cell-pack.js). */
+        /** @param {LmCell} cell @param {number} n @param {LmLiquidSlot | null} s @param {number} alpha @param {number} q */
+        liquidContour: function (cell, n, s, alpha, q) {
+            var K = this._lmLqK, lim = K.membraneLimit;
+            var buf = cell.jellyFit(n);
+            var T = cell.jellyTrig(n), C = T.c, S = T.s;
+            var i, o, dd;
+            /* the area of the regular polygon of unit radius is 0.5 n sin(2 pi / n) */
+            var sinD = S[1];
+            var shaped = false;
+            if (s && q > 0) {
+                var hc = (s.oldH2c + (s.h2c - s.oldH2c) * alpha) * q;
+                var hs = (s.oldH2s + (s.h2s - s.oldH2s) * alpha) * q;
+                var cs = (s.contactStrength > K.maxContact ? K.maxContact : s.contactStrength) * q;
+                var pr = (s.oldPressure + (s.pressure - s.oldPressure) * alpha) * q * lim * 0.35;
+                /* the shortest way from the old phase to the new one */
+                var tau = 2 * Math.PI, dph = s.phase - s.oldPhase + Math.PI;
+                var ph = s.oldPhase + (dph - tau * Math.floor(dph / tau) - Math.PI) * alpha;
+                var pc = Math.cos(ph), ps = Math.sin(ph);
+                var ni = s.impulseCount;
+                s.mx = (s.oldQx + (s.qx - s.oldQx) * alpha) * q;
+                s.my = (s.oldQy + (s.qy - s.oldQy) * alpha) * q;
+                s.mp = (s.oldPressure + (s.pressure - s.oldPressure) * alpha) * q;
+                if (hc !== 0 || hs !== 0 || cs > 0 || pr > 0 || ni > 0) {
+                    shaped = true;
+                    var ccx = s.contactX, ccy = s.contactY;
+                    for (i = 0; i < n; i++) {
+                        var c = C[i], sn = S[i];
+                        dd = hc * (c * c - sn * sn) + hs * (2 * c * sn);
+                        if (cs > 0) {
+                            var f = c * ccx + sn * ccy;
+                            if (f > 0) {
+                                f *= f;
+                                dd -= cs * f * f;
+                            }
+                        }
+                        if (pr > 0) {
+                            var k3 = (3 * i) % n;
+                            dd += pr * (C[k3] * pc - S[k3] * ps);
+                        }
+                        for (var j = 0; j < ni; j++) {
+                            var p = s.impulses[j];
+                            var e = 1 - p.age / p.life;
+                            if (!(e > 0))
+                                continue;
+                            var g = c * p.x + sn * p.y;
+                            if (g <= 0)
+                                continue;
+                            g *= g;
+                            dd += p.strength * e * e * g * g * lim * q;
+                        }
+                        buf[i * 3 + 2] = dd < -lim ? -lim : dd > lim ? lim : dd;
+                    }
+                    var scale = 1, ok = false, norm = 1;
+                    for (var attempt = 0; attempt < 4 && !ok; attempt++) {
+                        var sum = 0;
+                        for (i = 0; i < n; i++) {
+                            var nx = i + 1 < n ? i + 1 : 0;
+                            sum += (1 + buf[i * 3 + 2] * scale) * (1 + buf[nx * 3 + 2] * scale);
+                        }
+                        norm = Math.sqrt(Math.PI / (0.5 * sinD * sum));
+                        ok = isFinite(norm);
+                        for (i = 0; ok && i < n; i++) {
+                            var fr = (1 + buf[i * 3 + 2] * scale) * norm;
+                            if (!(fr >= 1 - lim && fr <= 1 + lim))
+                                ok = false;
+                        }
+                        if (!ok)
+                            scale *= 0.5;
+                    }
+                    if (ok)
+                        for (i = 0; i < n; i++)
+                            buf[i * 3 + 2] = (1 + buf[i * 3 + 2] * scale) * norm;
+                    else
+                        shaped = false;
+                }
+            }
+            else if (s) {
+                s.mx = s.my = s.mp = 0;
+            }
+            if (!shaped) {
+                var round = Math.sqrt(2 * Math.PI / (n * sinD));
+                for (i = 0; i < n; i++)
+                    buf[i * 3 + 2] = round;
+            }
+            var R = cell.size, x = cell.x, y = cell.y;
+            var spike = cell.isVirus ? (defaultSettings.virusSpikesSize || 6) : 0;
+            var maxR = 0;
+            for (i = 0; i < n; i++) {
+                o = i * 3;
+                var rl = R * buf[o + 2];
+                var rr = spike && (i & 1) === 0 ? rl + spike : rl;
+                buf[o] = x + C[i] * rr;
+                buf[o + 1] = y + S[i] * rr;
+                buf[o + 2] = rl;
+                if (rr > maxR)
+                    maxR = rr;
+            }
+            cell.maxPointRad = maxR;
+        },
+        /*
+         * The Liquid frame (render-frame.js _lmFrameJelly while cellPhysicsMode is 'liquid'):
+         * the clock (fixed steps, none while a replay is paused), the drawn cells into out
+         * (the cells Jelly prepares: not removed, food, hidden or a small bot hidden by
+         * hideSmallBots, in the padded view), slots released, kept and admitted, the samples,
+         * the contacts and the steps, then every contour. now: the frame time (ms).
+         */
+        /** @param {LmCell[]} cells @param {LmCell[]} out @param {number} now @param {number} pad @returns {LmCell[]} */
+        prepareLiquidCells: function (cells, out, now, pad) {
+            var K = this._lmLqK;
+            var rt = this._lmLqRt || this.liquidStart();
+            var frame = ++rt.frame;
+            out.length = 0;
+            var paused = !!window._lmReplayPaused;
+            var dtMs = now - rt.clock, steps = 0;
+            rt.clock = now;
+            if (!(dtMs >= 0) || dtMs > K.maxFrameMs) {
+                rt.acc = 0;
+            }
+            else if (!paused) {
+                var acc = rt.acc + dtMs / 1000;
+                while (acc >= K.step && steps < K.maxSteps) {
+                    acc -= K.step;
+                    steps++;
+                }
+                rt.acc = acc >= K.step ? acc % K.step : acc;
+                rt.alpha = rt.acc / K.step;
+            }
+            var scale = Number(drawRender.scale);
+            if (!(scale > 0))
+                scale = 1;
+            var hideSmall = !!this.hideSmallBots;
+            var cand = rt.cand, i, cell, s;
+            cand.length = 0;
+            for (i = 0; i < cells.length; i++) {
+                cell = cells[i];
+                if (!cell || cell.removed || cell.isFood || typeof cell.jellyFit !== "function")
+                    continue;
+                if (cell.invisible === true || (hideSmall && cell.size <= 36)) {
+                    /* not drawn: its records go back to the pool, its slot is released below */
+                    if (cell.points && cell.points.length)
+                        cell.jellyClear();
+                    continue;
+                }
+                if (!this.jellyInView(cell, pad))
+                    continue;
+                s = cell._lmLq;
+                var big = 2 * cell.size * scale >= K.minDiameter;
+                if (s && s.cell === cell) {
+                    if (big)
+                        s.seen = frame;
+                }
+                else {
+                    if (s)
+                        cell._lmLq = null;
+                    if (big)
+                        cand.push(cell);
+                }
+                out.push(cell);
+            }
+            var live = rt.live;
+            live.length = 0;
+            for (i = 0; i < rt.slots.length; i++) {
+                s = rt.slots[i];
+                if (!s.cell)
+                    continue;
+                if (s.seen !== frame || s.cell.removed || s.cell._lmLq !== s) {
+                    this.liquidRelease(rt, s);
+                    continue;
+                }
+                live.push(s);
+            }
+            if (cand.length) {
+                if (cand.length > rt.free.length + K.maxSlots - rt.slots.length)
+                    cand.sort(this.liquidRank);
+                for (i = 0; i < cand.length; i++) {
+                    cell = cand[i];
+                    s = rt.free.pop() || (rt.slots.length < K.maxSlots ? this.liquidSlotNew(rt) : null);
+                    if (!s && cell.isPlayerCell)
+                        s = this.liquidEvict(rt);
+                    if (!s)
+                        break;
+                    this.liquidAdmit(rt, s, cell);
+                    live.push(s);
+                }
+                cand.length = 0;
+            }
+            for (i = 0; i < live.length; i++) {
+                s = live[i];
+                cell = s.cell;
+                var src = this.liquidSrc(cell);
+                var xf = typeof _lmMbXfEp !== 'undefined' ? (_lmMbXfEp[src] || 0) : 0;
+                var xv = typeof _lmMbXfEpV !== 'undefined' ? _lmMbXfEpV : 0;
+                if (src !== s.src || cell._lmGen !== s.gen || xf !== s.xf || xv !== s.xv) {
+                    this.liquidReset(s);
+                    this.liquidKeys(s, cell);
+                    s.velAt = 0;
+                }
+                if (!paused) {
+                    this.liquidObserve(s, cell);
+                    /* a virus that grew (fed): pressure from inside */
+                    if (cell.isVirus && s.size > 0 && cell.size > s.size) {
+                        s.pressure = Math.min(K.maxPressure, s.pressure + 6 * (cell.size - s.size) / cell.size);
+                        s.awake = true;
+                    }
+                }
+                s.size = cell.size;
+            }
+            if (steps > 0) {
+                this.liquidContacts(rt);
+                for (var st = 0; st < steps; st++) {
+                    for (i = 0; i < live.length; i++)
+                        this.liquidStep(live[i], K.step);
+                }
+            }
+            var frameId = drawRender._jellyFrameId;
+            for (i = 0; i < out.length; i++) {
+                cell = out[i];
+                s = cell._lmLq;
+                if (s && s.cell !== cell)
+                    s = null;
+                var dia = 2 * cell.size * scale;
+                var n = cell.isVirus ? 100 : dia < 20 ? 12 : dia < 48 ? 24 : dia < 100 ? 32 : dia < 200 ? 48 : 64;
+                /* the detail: none below 20 px, all from 100 px (smoothstep) */
+                var t = (dia - 20) / 80;
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                this.liquidContour(cell, n, s || null, rt.alpha, t * t * (3 - 2 * t));
+                if (cell.pointsVel)
+                    cell.pointsVel.length = 0;
+                cell._jellyFrameId = frameId;
+                cell._lmJellyHeld = false;
+                cell._lmJellyCX = cell._lmJellyCY = NaN;
+            }
+            return out;
+        },
+        /* Liquid starts or ends (or the world is flushed): every slot released, the runtime
+         * dropped, and each cell's perimeter (Jelly's or Liquid's) back to the pool, so the
+         * next physics starts from its own round shape. */
+        /** @param {LmCell[]} cells */
+        clearLiquid: function (cells) {
+            var rt = this._lmLqRt;
+            if (rt) {
+                for (var k = 0; k < rt.slots.length; k++) {
+                    var s = rt.slots[k], c = s.cell;
+                    if (c && c._lmLq === s)
+                        c._lmLq = null;
+                    s.cell = null;
+                }
+                this._lmLqRt = null;
+            }
+            for (var i = 0; i < cells.length; i++) {
+                var cell = cells[i];
+                if (!cell || !cell.points || !cell.points.length || typeof cell.jellyClear !== "function")
+                    continue;
+                cell.jellyClear();
+                if (cell.pointsVel)
+                    cell.pointsVel.length = 0;
+                cell._lmJellyHeld = false;
+                cell._lmJellyCX = cell._lmJellyCY = NaN;
+                cell.maxPointRad = 0;
+            }
         },
         isFreeSpectate: false,
         isSpectateEnabled: false,

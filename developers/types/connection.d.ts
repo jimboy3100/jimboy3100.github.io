@@ -389,6 +389,41 @@ type LmSessionStats = {
     timeTotal?: number; longestTimeAlive?: number; timeInLeaderboard?: number; massConsumed?: number | LmProtoLong; foodEaten?: number;
     normalCellsEaten?: number; virusesEaten?: number;
 };
+/* Liquid physics (#126, world/world-state.js): the constants of the material kernel */
+interface LmLiquidConstants {
+    step: number; maxSteps: number; maxFrameMs: number; sampleGap: number; minSample: number; minRadius: number;
+    velocityTau: number; accelerationTau: number; maxVelocity: number; maxAcceleration: number;
+    omega: number; zeta: number; accelerationGain: number; maxOffset: number; maxInternalSpeed: number;
+    maxSpin: number; spinDecay: number; pressureDecay: number; maxPressure: number;
+    membraneLimit: number; membraneTau: number; maxImpulses: number; maxContact: number; sleepEpsilon: number;
+    maxSlots: number; pairCap: number; minDiameter: number;
+}
+/* one impulse of a slot: direction (x, y) in cell radii, strength -1..1, age and life in seconds */
+interface LmLiquidImpulse { x: number; y: number; strength: number; age: number; life: number; }
+/* One Liquid slot: the cell it details this frame (null: free), its lifetime token (stamp), the
+ * frame it was last seen, the continuity keys (source, socket generation, transform epochs), the
+ * last accepted velocity sample time, the kernel state (old*: the previous step, for the
+ * interpolation), the contact sweep row (x .. co) and the fill's material values (mx, my, mp). */
+interface LmLiquidSlot {
+    cell: LmCell | null; stamp: number; seen: number;
+    src: number; gen: ConnectionGeneration | 0 | undefined; xf: number; xv: number;
+    velAt: number; size: number; sampled: boolean;
+    vx: number; vy: number; ax: number; ay: number; qx: number; qy: number; ux: number; uy: number;
+    oldQx: number; oldQy: number; phase: number; oldPhase: number; spin: number;
+    pressure: number; oldPressure: number; h2c: number; h2s: number; oldH2c: number; oldH2s: number;
+    contactX: number; contactY: number; contactStrength: number;
+    impulses: LmLiquidImpulse[]; impulseCount: number; awake: boolean;
+    x: number; y: number; rad: number; l: number; r: number; t: number; b: number;
+    cx: number; cy: number; cs: number; co: number;
+    mx: number; my: number; mp: number;
+}
+/* The Liquid runtime: every slot made (at most maxSlots), the free ones, this frame's live ones,
+ * the admission and sweep scratch lists, the frame counter, the step clock (clock ms, acc s,
+ * alpha the interpolation between the last two steps) and the last stamp given. */
+interface LmLiquidRuntime {
+    slots: LmLiquidSlot[]; free: LmLiquidSlot[]; live: LmLiquidSlot[]; cand: LmCell[]; order: LmLiquidSlot[];
+    frame: number; clock: number; acc: number; alpha: number; stamp: number;
+}
 /* The world and session fields of the connection and the members its world, app and protocol
  * files merge into it (each group: the file that defines it, or that writes it first) */
 interface LmConnection {
@@ -734,6 +769,29 @@ interface LmConnection {
     _lmJellyClock?: number | undefined;
     _lmJellyPass?: number | undefined;
     _lmJellyVisHook?: boolean | undefined;
+    _lmLqK: LmLiquidConstants;
+    _lmLqRt: LmLiquidRuntime | null;
+    jellyInView(cell: LmCell, pad: number): boolean;
+    liquidStart(): LmLiquidRuntime;
+    liquidSlotNew(rt: LmLiquidRuntime): LmLiquidSlot;
+    liquidRest(s: LmLiquidSlot): void;
+    liquidReset(s: LmLiquidSlot): void;
+    liquidSrc(cell: LmCell): number;
+    liquidKeys(s: LmLiquidSlot, cell: LmCell): void;
+    liquidRank(a: LmCell, b: LmCell): number;
+    liquidAdmit(rt: LmLiquidRuntime, s: LmLiquidSlot, cell: LmCell): void;
+    liquidRelease(rt: LmLiquidRuntime, s: LmLiquidSlot): void;
+    liquidEvict(rt: LmLiquidRuntime): LmLiquidSlot | null;
+    liquidObserve(s: LmLiquidSlot, cell: LmCell): void;
+    liquidImpulse(s: LmLiquidSlot, x: number, y: number, strength: number, life: number): void;
+    liquidStep(s: LmLiquidSlot, dt: number): void;
+    liquidContacts(rt: LmLiquidRuntime): void;
+    liquidSink(ord: LmLiquidSlot[], i: number, end: number): void;
+    liquidPair(a: LmLiquidSlot, b: LmLiquidSlot): void;
+    liquidEat(eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
+    liquidContour(cell: LmCell, n: number, s: LmLiquidSlot | null, alpha: number, q: number): void;
+    prepareLiquidCells(cells: LmCell[], out: LmCell[], now: number, pad: number): LmCell[];
+    clearLiquid(cells: LmCell[]): void;
     _worldSpecPanX: number;
     _worldSpecPanY: number;
     _worldSpectatePending: boolean;

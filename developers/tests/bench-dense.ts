@@ -48,10 +48,22 @@ interface JellyCell {
     points: JellyPoint[];
     pointsVel: number[];
     maxPointRad: number;
+    /* Liquid physics (#126): the observed packet velocity and the slot */
+    _lmVX?: number;
+    _lmVY?: number;
+    _lmVelocityAt?: number;
+    _jellyFrameId?: number;
+    _lmLq?: LiquidSlotView | null;
     updateNumPoints(): void;
     isInView?(): boolean;
     movePoints(): void;
     sqDist(a: unknown, b: unknown): number;
+}
+interface LiquidSlotView {
+    cell: JellyCell | null;
+    impulseCount: number;
+    awake: boolean;
+    cs: number;
 }
 interface QuadNode {
     children?: Array<QuadNode | null>;
@@ -83,6 +95,10 @@ interface JellyLm {
     hideSmallBots: boolean;
     prepareJellyCells(cells: JellyCell[], scratch: JellyCell[]): JellyCell[];
     updateQuadtree(cells: JellyCell[]): void;
+    _lmLqRt?: { slots: LiquidSlotView[]; live: LiquidSlotView[] } | null;
+    prepareLiquidCells(cells: JellyCell[], out: JellyCell[], now: number, pad: number): JellyCell[];
+    clearLiquid(cells: JellyCell[]): void;
+    liquidEat(eater: JellyCell, victim: JellyCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
 }
 interface JellyDrawRender {
     scale: number;
@@ -473,6 +489,96 @@ async function benchScene(J: LoadedJelly, nBodies: number, nFood: number, frames
 
 function fmt(x: { p50: number; p95: number }): string { return x.p50.toFixed(2) + '/' + x.p95.toFixed(2); }
 
+/* #126 Liquid physics in the same harness (LM.prepareLiquidCells; no Jelly code runs): every drawn
+ * body gets this frame's perimeter, the slots stay bounded, each contour keeps the area pi R^2 and
+ * the membrane limit, accelerating bodies deform, two runs are identical, a paused replay freezes
+ * the contours, resting bodies settle round, an eat gives an impulse and clearLiquid drops it all. */
+function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): void {
+    const LM = J.LM, d = J.drawRender, win = J.window;
+    const counts = [12, 24, 32, 48, 64, 100];
+    let out: JellyCell[] = [];
+    let t = 1000;
+    const frame = (): void => {
+        d._jellyFrameId++;
+        t += 1000 / 60;
+        out = LM.prepareLiquidCells(LM.cells, out, t, 0);
+    };
+    const snapshot = (): number[] => {
+        const v: number[] = [];
+        for (const c of out) for (const p of c.points) v.push(p.x, p.y, (p as JellyPoint & { rl: number }).rl);
+        return v;
+    };
+    const run = (frames: number): { snap: number[]; deformed: number } => {
+        LM.clearLiquid(LM.cells);
+        const cells = makeScene(J, 400, 100, 777);
+        t = 1000;
+        let deformed = 0;
+        for (let f = 0; f < frames; f++) {
+            /* a packet every 3 frames; half of the bodies turn round every 12 frames */
+            if (f % 3 === 0) {
+                for (let i = 0; i < cells.length; i++) {
+                    const c = cells[i];
+                    if (c.isFood) continue;
+                    if (f % 12 === 0 && (i & 1)) { c.vx = -c.vx; c.vy = -c.vy; }
+                    c._lmVX = c.vx * 0.06; c._lmVY = c.vy * 0.06; c._lmVelocityAt = t;
+                }
+            }
+            stepWorld(J, cells);
+            frame();
+        }
+        for (const c of out) {
+            let lo = Infinity, hi = 0;
+            for (const p of c.points) { const rl = (p as JellyPoint & { rl: number }).rl; if (rl < lo) lo = rl; if (rl > hi) hi = rl; }
+            if (hi / lo > 1.002) deformed++;
+        }
+        return { snap: snapshot(), deformed };
+    };
+    const a = run(90);
+    const rt = LM._lmLqRt;
+    check('liquid: the drawn bodies get this frame\'s perimeter', out.length > 100 && out.every((c) =>
+        counts.indexOf(c.points.length) >= 0 && c.pointsVel.length === 0 && c._jellyFrameId === d._jellyFrameId && c.maxPointRad > 0));
+    check('liquid: at most 256 slots, some in use', !!rt && rt.slots.length <= 256 && rt.live.length > 0);
+    let areaOk = true, limitOk = true;
+    for (const c of out) {
+        const pts = c.points as Array<JellyPoint & { rl: number }>;
+        let area = 0;
+        for (let i = 0; i < pts.length; i++) {
+            const p = pts[i], q = pts[(i + 1) % pts.length];
+            area += (p.x - c.x) * (q.y - c.y) - (q.x - c.x) * (p.y - c.y);
+            if (!(p.rl / c.size >= 1 - 0.045 - 1e-9 && p.rl / c.size <= 1 + 0.045 + 1e-9)) limitOk = false;
+        }
+        if (!c.isVirus && Math.abs(area / 2 / (Math.PI * c.size * c.size) - 1) > 1e-9) areaOk = false;
+    }
+    check('liquid: every contour keeps the area pi R^2', areaOk);
+    check('liquid: every radius stays within the membrane limit', limitOk);
+    check('liquid: accelerating bodies deform', a.deformed > 10);
+    const b = run(90);
+    check('liquid: two runs give identical contours', a.snap.length === b.snap.length && a.snap.every((v, i) => v === b.snap[i]));
+    win._lmReplayPaused = true;
+    const before = snapshot();
+    for (let f = 0; f < 5; f++) frame();
+    const after = snapshot();
+    win._lmReplayPaused = false;
+    check('liquid: a paused replay freezes the contours', before.length === after.length && before.every((v, i) => v === after[i]));
+    for (let f = 0; f < 300; f++) frame();
+    const live = LM._lmLqRt ? LM._lmLqRt.live : [];
+    const asleep = live.filter((s) => !s.awake);
+    const round = asleep.every((s) => {
+        const c = s.cell;
+        if (!c) return false;
+        const pts = c.points as Array<JellyPoint & { rl: number }>;
+        return pts.every((p) => p.rl === pts[0].rl);
+    });
+    check('liquid: resting bodies sleep and draw round', asleep.length > live.length / 2 && round);
+    const s = asleep.find((x) => !!x.cell && !x.cell.isVirus);
+    const food = J.LM.cells.find((c) => c.isFood);
+    if (s && s.cell && food) LM.liquidEat(s.cell, food, s.cell.x + s.cell.size, s.cell.y, 12, false);
+    check('liquid: an eat gives the eater an impulse', !!s && s.impulseCount === 1 && s.awake);
+    LM.clearLiquid(LM.cells);
+    check('liquid: clearLiquid drops the runtime and every perimeter', !LM._lmLqRt &&
+        LM.cells.every((c) => !c.points.length && !c._lmLq));
+}
+
 async function main(): Promise<void> {
     const args = process.argv.slice(2);
     const opt = (name: string, def: string | null): string | null => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : def; };
@@ -488,6 +594,7 @@ async function main(): Promise<void> {
         check('100-body frame prepares cells with points', r.cells > 50 && r.points > r.cells * 5);
         check('every prepared point inside the view is indexed', r.indexed === r.inside && r.inside > r.points * 0.5);
         check('phases are timed', !!r.total && isFinite(r.total.p50) && r.total.p50 >= 0);
+        liquidChecks(J, check);
         if (fail) { console.log(fail + ' check(s) failed'); process.exit(1); }
         console.log('bench-dense quick check ok (run with --bench for the full table)');
         return;

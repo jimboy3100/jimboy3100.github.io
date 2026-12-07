@@ -440,6 +440,115 @@ async function benchScene(J, nBodies, nFood, frames, warm) {
     return out;
 }
 function fmt(x) { return x.p50.toFixed(2) + '/' + x.p95.toFixed(2); }
+/* #126 Liquid physics in the same harness (LM.prepareLiquidCells; no Jelly code runs): every drawn
+ * body gets this frame's perimeter, the slots stay bounded, each contour keeps the area pi R^2 and
+ * the membrane limit, accelerating bodies deform, two runs are identical, a paused replay freezes
+ * the contours, resting bodies settle round, an eat gives an impulse and clearLiquid drops it all. */
+function liquidChecks(J, check) {
+    const LM = J.LM, d = J.drawRender, win = J.window;
+    const counts = [12, 24, 32, 48, 64, 100];
+    let out = [];
+    let t = 1000;
+    const frame = () => {
+        d._jellyFrameId++;
+        t += 1000 / 60;
+        out = LM.prepareLiquidCells(LM.cells, out, t, 0);
+    };
+    const snapshot = () => {
+        const v = [];
+        for (const c of out)
+            for (const p of c.points)
+                v.push(p.x, p.y, p.rl);
+        return v;
+    };
+    const run = (frames) => {
+        LM.clearLiquid(LM.cells);
+        const cells = makeScene(J, 400, 100, 777);
+        t = 1000;
+        let deformed = 0;
+        for (let f = 0; f < frames; f++) {
+            /* a packet every 3 frames; half of the bodies turn round every 12 frames */
+            if (f % 3 === 0) {
+                for (let i = 0; i < cells.length; i++) {
+                    const c = cells[i];
+                    if (c.isFood)
+                        continue;
+                    if (f % 12 === 0 && (i & 1)) {
+                        c.vx = -c.vx;
+                        c.vy = -c.vy;
+                    }
+                    c._lmVX = c.vx * 0.06;
+                    c._lmVY = c.vy * 0.06;
+                    c._lmVelocityAt = t;
+                }
+            }
+            stepWorld(J, cells);
+            frame();
+        }
+        for (const c of out) {
+            let lo = Infinity, hi = 0;
+            for (const p of c.points) {
+                const rl = p.rl;
+                if (rl < lo)
+                    lo = rl;
+                if (rl > hi)
+                    hi = rl;
+            }
+            if (hi / lo > 1.002)
+                deformed++;
+        }
+        return { snap: snapshot(), deformed };
+    };
+    const a = run(90);
+    const rt = LM._lmLqRt;
+    check('liquid: the drawn bodies get this frame\'s perimeter', out.length > 100 && out.every((c) => counts.indexOf(c.points.length) >= 0 && c.pointsVel.length === 0 && c._jellyFrameId === d._jellyFrameId && c.maxPointRad > 0));
+    check('liquid: at most 256 slots, some in use', !!rt && rt.slots.length <= 256 && rt.live.length > 0);
+    let areaOk = true, limitOk = true;
+    for (const c of out) {
+        const pts = c.points;
+        let area = 0;
+        for (let i = 0; i < pts.length; i++) {
+            const p = pts[i], q = pts[(i + 1) % pts.length];
+            area += (p.x - c.x) * (q.y - c.y) - (q.x - c.x) * (p.y - c.y);
+            if (!(p.rl / c.size >= 1 - 0.045 - 1e-9 && p.rl / c.size <= 1 + 0.045 + 1e-9))
+                limitOk = false;
+        }
+        if (!c.isVirus && Math.abs(area / 2 / (Math.PI * c.size * c.size) - 1) > 1e-9)
+            areaOk = false;
+    }
+    check('liquid: every contour keeps the area pi R^2', areaOk);
+    check('liquid: every radius stays within the membrane limit', limitOk);
+    check('liquid: accelerating bodies deform', a.deformed > 10);
+    const b = run(90);
+    check('liquid: two runs give identical contours', a.snap.length === b.snap.length && a.snap.every((v, i) => v === b.snap[i]));
+    win._lmReplayPaused = true;
+    const before = snapshot();
+    for (let f = 0; f < 5; f++)
+        frame();
+    const after = snapshot();
+    win._lmReplayPaused = false;
+    check('liquid: a paused replay freezes the contours', before.length === after.length && before.every((v, i) => v === after[i]));
+    for (let f = 0; f < 300; f++)
+        frame();
+    const live = LM._lmLqRt ? LM._lmLqRt.live : [];
+    const asleep = live.filter((s) => !s.awake);
+    const round = asleep.every((s) => {
+        const c = s.cell;
+        if (!c)
+            return false;
+        const pts = c.points;
+        return pts.every((p) => p.rl === pts[0].rl);
+    });
+    check('liquid: resting bodies sleep and draw round', asleep.length > live.length / 2 && round);
+    const s = asleep.find((x) => !!x.cell && !x.cell.isVirus);
+    const food = J.LM.cells.find((c) => c.isFood);
+    if (s && s.cell && food)
+        LM.liquidEat(s.cell, food, s.cell.x + s.cell.size, s.cell.y, 12, false);
+    check('liquid: an eat gives the eater an impulse', !!s && s.impulseCount === 1 && s.awake);
+    LM.clearLiquid(LM.cells);
+    check('liquid: clearLiquid drops the runtime and every perimeter', !LM._lmLqRt &&
+        LM.cells.every((c) => !c.points.length && !c._lmLq));
+}
 async function main() {
     const args = process.argv.slice(2);
     const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : def; };
@@ -456,6 +565,7 @@ async function main() {
         check('100-body frame prepares cells with points', r.cells > 50 && r.points > r.cells * 5);
         check('every prepared point inside the view is indexed', r.indexed === r.inside && r.inside > r.points * 0.5);
         check('phases are timed', !!r.total && isFinite(r.total.p50) && r.total.p50 >= 0);
+        liquidChecks(J, check);
         if (fail) {
             console.log(fail + ' check(s) failed');
             process.exit(1);

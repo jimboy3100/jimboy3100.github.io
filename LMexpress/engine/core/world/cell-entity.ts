@@ -194,7 +194,7 @@
          * step). Each starts undefined as it read before (no reader uses `in`, hasOwnProperty or a
          * cell's keys); a pellet made new on its old object (_lmRenew) keeps them, as before.
          * Jelly (cell-jelly.js) and the point grid's slot (wasm_quadtree.js): */
-        this._jellyFrameId = this._jellyFrameId; this._lmJellyTouching = this._lmJellyTouching;
+        this._jellyFrameId = this._jellyFrameId; this._lmJellyTouching = this._lmJellyTouching; this._lmLq = this._lmLq;
         this._lmJellyQtBuild = this._lmJellyQtBuild; this._lmJellyQtOrd = this._lmJellyQtOrd;
         /* the PixiJS packers' colour caches, index and depth (render-pixi-cell-pack.js) */
         this._jellyBodyRGB = this._jellyBodyRGB; this._jellyBodyHex = this._jellyBodyHex; this._jellyBodyFb = this._jellyBodyFb;
@@ -340,6 +340,8 @@
 
             this.maxPointRad = 0;
             this._lmJellyCX = this._lmJellyCY = NaN;
+            /* a recycled object is another cell: its Liquid slot is released on the next frame */
+            this._lmLq = null;
             this._lmJellyHeld = false;
             this._lmJellyFrom = null;
 

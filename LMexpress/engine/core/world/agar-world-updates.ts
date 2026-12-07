@@ -379,6 +379,8 @@
             }
 
             this._lmWuEatEvents(eaterRawID, eaterID, victimRawID, victimID, _victimWasPlayer, _victimStartSize);
+            /* Liquid physics: the eater's membrane takes the eat (only while it runs) */
+            if (this._lmLqRt && eaterID) this.liquidEat(eaterID, victimID, _victimStartX, _victimStartY, _victimStartSize, !!_victimWasPlayer);
             /*
              * ========================================================
              * EXPANDING LAND CINEMATIC EAT EFFECTS

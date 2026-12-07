@@ -581,6 +581,26 @@
             pts.length = 0;
             this._lmJn = 0;
         };
+        /* Liquid physics (#126): exactly n perimeter points, the packed array returned for the
+         * caller to fill (values of kept slots stay, new slots hold their last values). Records
+         * leave or join through the shared pool, as in updateNumPoints; no velocity is kept. */
+        /** @this {LmCell} @param {number} n @returns {number[]} */
+        this.jellyFit = function (n) {
+            var pts = this.points || (this.points = []);
+            var len = this.jellySync();
+            var buf = this.jellyCap(n);
+            if (len !== n) {
+                for (var i = len - 1; i >= n; i--)
+                    this.jellyRetire(pts[i]);
+                if (len > n)
+                    pts.length = n;
+                for (i = len; i < n; i++)
+                    pts.push(this.jellyBind(i));
+                this._lmJa = pts;
+                this._lmJn = n;
+            }
+            return buf;
+        };
     }).call(ogarbasicassembly.prototype);
 })();
 window._lmCore_cell_jelly = true;
