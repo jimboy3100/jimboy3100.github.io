@@ -730,10 +730,12 @@ var _lmBootLoadingTexts = ["Loading... please wait", "\u03a6\u03cc\u03c1\u03c4\u
     <script src="https://www.legendmod.ml/LMexpress/engine/master/master-client.js?v=3.7091" charset="utf-8"></script>
     <script src="https://www.legendmod.ml/LMexpress/engine/master/master-oauth.js?v=3.7091" charset="utf-8"></script>
     <script src="https://www.legendmod.ml/LMexpress/engine/ogario.v4.master.js?v=3.7091" charset="utf-8"></script>
-    <!-- Pinned version with an integrity hash (was @latest, which could change under the mod at any time) -->
+    <!-- Pinned version with an integrity hash (was @latest, which could change under the mod at any time).
+         async: nothing waits for it (post-boot.js parses the emoji picker once window.twemoji is there, at the
+         latest on the page's load event, which waits for it), so a slow or blocked CDN no longer holds the scripts below. -->
     <script src="https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js"
         integrity="sha384-Y5xukbGJwykbHHkTbLJykYLcBPFxrwipTbEh0puxhkz9CZ90raTPGe2Ks4vCxsYU"
-        crossorigin="anonymous"></script>
+        crossorigin="anonymous" async></script>
     <script src="https://www.legendmod.ml/LMexpress/vendor/DisMojiPicker.js?v=3.7091"></script>
     <script src="https://www.legendmod.ml/LMexpress/vendor/context-menu.min.js?v=3.7091"></script>
     <script type="application/ld+json">

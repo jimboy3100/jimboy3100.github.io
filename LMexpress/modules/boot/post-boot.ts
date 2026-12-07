@@ -55,6 +55,11 @@
         });
         obs.observe(document.body, { childList: true, subtree: true });
     }
+    /* twemoji is an async script on play.html and LMexpress.html: it may arrive after the picker with no
+     * DOM change after it, but the page's load event waits for it, so one more try then */
+    if (document.readyState !== 'complete') window.addEventListener('load', function () {
+        if (parseEmojiLazy() && obs) obs.disconnect();
+    });
 
     LM.boot.openGamepad = opengamepad;
     if (typeof window.opengamepad === 'undefined') {
