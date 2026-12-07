@@ -382,7 +382,7 @@
          * texture deleted. Up to 8 a frame; a label that found no slot is not tried again at the
          * same size until another slot is freed (a smaller one may still fit: its own stamp) */
         _lmTextAdopt(e) {
-            var a = this._lmTextAtlas, gl = this._lmTextGl(), frame = this._lmTextFrame || 0;
+            var a = this._lmTextAtlas, gl = this._lmTextGl(true), frame = this._lmTextFrame || 0;
             if (!a || a.gl !== gl || !a.layers || !e.tex || e.slot || this._lmTextAtlasOff) return;
             if (e._lmAdoptFailAtlas === a && e._lmAdoptFailFreed === a.alloc.freed && e._lmAdoptFailW === e.w &&
                 e._lmAdoptFailH === e.h && e._lmAdoptFailMax === a.alloc.maxPages) return;
@@ -407,7 +407,7 @@
                 lmTextAtlasFree(a.alloc, slot);
                 return;
             }
-            /* the GPU copy (render-pixi-gl.js); a failed one gives the slot back */
+            this._lmTextGl(); /* PixiJS's state reset marked only now: the GPU copy follows (render-pixi-gl.js); a failed one gives the slot back */
             if (!this._lmRawGlAdopt(gl, a, e, slot, bank)) {
                 lmTextAtlasFree(a.alloc, slot);
                 return;
