@@ -1182,20 +1182,20 @@
                     try {
                         smaller = new Float32Array(target);
                         A.buf.data = smaller;
-                        A.data = smaller;
-                        // Pixi's GL uploader retains a larger allocation on
-                        // bufferSubData. Unload the private GPU allocation so
-                        // the next bind/upload allocates exactly the new size.
-                        // The GL geometry system caches VAOs by geometry and
-                        // shader, not by buffer resource ID. Invalidate those
-                        // bindings before retiring the private GL buffer.
-                        this._lmPxUnloadPrivateBuffers(A.geom, A.buf);
                     }
-                    catch (e) {
-                        // A Pixi change listener may throw after assigning data.
-                        // Keep the two owners coherent even in that case.
-                        if (smaller && A.buf.data === smaller)
-                            A.data = smaller;
+                    catch (e) { }
+                    // A Pixi change listener may throw after assigning data: the buffer holds the
+                    // smaller array either way, so both owners follow it and the GPU side is unloaded.
+                    // Pixi's GL uploader retains a larger allocation on bufferSubData: unload the
+                    // private GPU allocation so the next bind/upload allocates exactly the new size.
+                    // The GL geometry system caches VAOs by geometry and shader, not by buffer
+                    // resource ID: invalidate those bindings before retiring the private GL buffer.
+                    if (smaller && A.buf.data === smaller) {
+                        A.data = smaller;
+                        try {
+                            this._lmPxUnloadPrivateBuffers(A.geom, A.buf);
+                        }
+                        catch (e) { }
                     }
                     A.lowFrames = A.lowPeak = 0;
                 }
