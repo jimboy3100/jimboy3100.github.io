@@ -784,6 +784,14 @@
         var hud = D.getElementById('minimap-hud');
         if (!shown(hud))
             return;
+        /* the minimap is not redrawn while screenshot mode hides it (app-skin-upload.js): draw it now */
+        var app = W.application, dms = W.defaultmapsettings;
+        if (shot && dms && dms.showMiniMap && app && typeof app.drawMiniMap === 'function') {
+            try {
+                app.drawMiniMap();
+            }
+            catch (e) { }
+        }
         drawHudBox(ctx, hud, base, sx, sy);
         var cs = hud.querySelectorAll('canvas');
         for (var i = 0; i < cs.length; i++) {

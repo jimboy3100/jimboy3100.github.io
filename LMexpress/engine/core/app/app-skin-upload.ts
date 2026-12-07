@@ -1260,7 +1260,17 @@
                             if (document.hidden) return;
                             /* minimap switched off: it was still drawn 30x/s; only keep the sector
                              * (team chat %currentSector%, quadrant replies) up to date */
-                            if (!defaultmapsettings.showMiniMap) {
+                            var _lmMmOff = !defaultmapsettings.showMiniMap;
+                            /* the same while it is hidden (no layout read): Alt+H screenshot mode
+                             * (smalltools.js, it draws the minimap itself for a capture), the HUD box
+                             * hidden (setShowHUD without that module) or a HUD layout's hide while the
+                             * editor is closed. The trail is kept drawing: it gathers its points there. */
+                            if (!_lmMmOff && !defaultmapsettings.showMiniMapTrail) {
+                                var _lmOvHud = document.getElementById('overlays-hud'), _lmHed = window.LMHudEditor, _lmHee = null;
+                                _lmMmOff = document.body.classList.contains('lm-shot-on') || !!(_lmOvHud && _lmOvHud.style.display === 'none')
+                                    || !!(_lmHed && typeof _lmHed.isEditing === 'function' && typeof _lmHed.entry === 'function' && !_lmHed.isEditing() && (_lmHee = _lmHed.entry('minimap')) && _lmHee.hide);
+                            }
+                            if (_lmMmOff) {
                                 if (ogario.mapOffsetFixed) { var _lmSecP = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, false, app._lmSecPt || (app._lmSecPt = {})) : null; /* the controlled player, not the camera (a centred multibox frame) */ app.currentSector = app.calculateMapSector(_lmSecP ? _lmSecP.x : ogario.playerX, _lmSecP ? _lmSecP.y : ogario.playerY, true); }
                                 return;
                             }
