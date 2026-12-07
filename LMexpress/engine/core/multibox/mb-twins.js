@@ -559,26 +559,27 @@ function _lmMbKeepDrawn(tw, cell) {
     cell._lmMbHides = tw;
     return true;
 }
+/* the hand-over's own scratch pose (the recipient's segment sampled, lmMotionSampleBaseAt) */
+var _lmMotionHandoffPose = { x: 0, y: 0, size: 0, alpha: 0 };
 /* GP-03: the drawn copy of one matched cell changes from `from` to `to` (the hide step's order
  * changed, or `from` left its view and removeCell shows `to` in its place). Each copy moves by its
- * own connection's packets (moveCell: from where it is drawn to the packet's place over the
- * animation time), so `to` was drawn elsewhere (another socket's latency and packet phase: tens of
- * units for a moving cell, and its drawn size another phase of a size change) and the cell jumped
- * there. Instead `to` is drawn where `from` was, at its size, and that gap is eased out (_lmMbEase):
- * linearly by the end of `to`'s interpolation, as when its interpolation start was moved (GQ-B),
- * but over at least half the animation time, so a copy near or past the end of its interpolation
- * (no packet for a while: it stands at its packet's place, a new start did nothing, GQ-R04) eases
- * as well, no faster. Its own motion is not slowed: the gap is added to where moveCell draws it,
- * and its next packet starts from where it is drawn (as every copy does), which ends the easing.
- * Nothing of its packets, speed, colour or identity changes (the matching reads the packets'
- * places and sizes). The size (GQ-R03) only between copies the server gives one size (the twin
- * test's tolerance): a size one copy has and the other not yet (a split, a merge, an eat one
- * packet apart) is drawn at once. Not for own cells (always drawn), an eat (no hand-over: the cell
- * is gone), a death animation, a copy without that interpolation or a gap wider than twice the
- * twin tolerance (a real move: Rotate Map, a source's offset corrected). Called by the hide step
- * (_lmMbNoteHide) and by cell-model.js removeCell (the hand-over). The outcome (C04-A): true, the
- * continuity is prepared (or there is no gap); false, it is not available (the cases above), which
- * the callers count (lmCounters mbHandoffGaps). It never permits moving an invalid observation. */
+ * own connection's packets (moveCell: its segment, start -> target over the animation time), so `to`
+ * was drawn elsewhere (another socket's latency and packet phase: tens of units for a moving cell,
+ * and its drawn size another phase of a size change) and the cell jumped there. Instead `to` is
+ * drawn where `from` was, at its size, and that gap is eased out (_lmMbEase): linearly by the end of
+ * `to`'s interpolation, but over at least half the animation time. The gap is taken against `to`'s
+ * segment sampled at the hand-over (cell-motion.js lmMotionSampleBaseAt: a packet of `to` since the
+ * last frame counts, an earlier displacement is not added twice; the record is replaced, not
+ * accumulated). Its next packet samples the pose with the displacement at apply time
+ * (lmMotionCaptureAt) and retires the record by revision. Nothing of its packets, speed, colour or
+ * identity changes. The size (GQ-R03, both "Suck animation" policies) only between copies the server
+ * gives one size (the twin test's tolerance). Not for own cells (always drawn), an eat (no
+ * hand-over: the cell is gone), a death animation, a copy without a complete segment or a gap wider
+ * than twice the twin tolerance, drawn or analytic (a real move: Rotate Map, a source's offset
+ * corrected). Called by the hide step (_lmMbNoteHide, _lmMbLossHandoff) and by removeCell (the
+ * hand-over). The outcome (C04-A): true, the continuity is prepared (or there is no gap); false, it
+ * is not available (the cases above), which the callers count (lmCounters mbHandoffGaps). It never
+ * permits moving an invalid observation. */
 /** @param {LmCell | null | undefined} from
  * @param {LmCell | null | undefined} to
  * @returns {boolean} */
@@ -591,20 +592,21 @@ function lmMbHandoff(from, to) {
     var dx = from.x - to.x, dy = from.y - to.y, tol = 2 * _lmMbTwinTol(_lmMbCellRadius(to), from, to);
     if (!(dx * dx + dy * dy <= tol * tol))
         return false;
-    /* "Suck animation" on: moveCell eases the size from the one drawn (set once below); off: from
-     * startSize, so the size gap is eased like the place */
-    var dms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
-    var suck = !!dms && !!dms.suckAnimation;
-    var ra = _lmMbCellRadius(from), rb = _lmMbCellRadius(to), ds = from.size - to.size;
-    if (!(Math.abs(ra - rb) <= Math.max(4, 0.1 * Math.max(ra, rb))) || !Number.isFinite(ds) || (!suck && (to.startSize == null || to.targetSize == null)))
-        ds = 0;
-    if (!dx && !dy && !ds)
-        return true;
-    /* moveCell's animation time; how far `to` is through its interpolation */
-    var anim = (dms && dms.animation) || 120;
-    var d = (LM.time - (to.updateTime || to.time)) / anim;
-    if (!Number.isFinite(d))
+    /* moveCell's animation time; how far `to` is through its segment; the segment at the hand-over */
+    var anim = lmMotionDuration(to);
+    var start = to.updateTime || to.time, d = (LM.time - start) / anim;
+    if (!Number.isFinite(d) || !(anim > 0))
         return false;
+    var at = Math.max(LM.time, start), p = _lmMotionHandoffPose;
+    if (!lmMotionSampleBaseAt(to, at, p))
+        return false;
+    /* the offset against the recipient's segment, not its last drawn pose */
+    dx = from.x - p.x;
+    dy = from.y - p.y;
+    if (!(dx * dx + dy * dy <= tol * tol))
+        return false;
+    var ra = _lmMbCellRadius(from), rb = _lmMbCellRadius(to);
+    var carrySize = Math.abs(ra - rb) <= Math.max(4, 0.1 * Math.max(ra, rb)) && Number.isFinite(from.size) && from.size >= 0;
     var E = _lmMbEase, e = null, i, k = 0;
     for (i = 0; i < E.n; i++) {
         if (E.at[i].c === to) {
@@ -613,22 +615,30 @@ function lmMbHandoff(from, to) {
         }
     }
     /* `to` still easing an earlier gap (no packet since): check both timestamp and packet revision */
-    if (e && e.u === to.updateTime && e.rev === to._lmMbEaseRev) {
-        k = 1 - (LM.time - e.t) / e.w;
-        k = k > 1 ? 1 : k > 0 ? k : 0;
+    if (e && e.u === to.updateTime && e.rev === to._lmMbEaseRev)
+        k = Math.min(1, Math.max(0, 1 - (at - e.t) / e.w));
+    var ds = carrySize ? from.size - p.size : (e && k > 0 ? e.s * k : 0);
+    if (!Number.isFinite(ds))
+        ds = 0;
+    if (!dx && !dy && !ds) {
+        if (e)
+            e.c = null;
+        to.x = from.x;
+        to.y = from.y;
+        if (carrySize)
+            to.size = from.size;
+        return true;
     }
     if (!e) {
         if (E.n === E.at.length)
             E.at.push({ c: null, x: 0, y: 0, s: 0, t: 0, w: 1, u: 0, rev: 0 });
         e = E.at[E.n++];
     }
-    e.x = dx + (e.c === to ? e.x * k : 0);
-    e.y = dy + (e.c === to ? e.y * k : 0);
-    e.s = suck ? 0 : ds + (e.c === to ? e.s * k : 0);
     e.c = to;
-    /* from its packet's time when that is later (removeCell after a packet of `to` that came since
-     * the last frame: its interpolation starts there) */
-    e.t = d < 0 ? to.updateTime || to.time : LM.time;
+    e.x = dx;
+    e.y = dy;
+    e.s = ds;
+    e.t = at;
     e.w = anim * Math.max(1 - Math.max(d, 0), 0.5);
     e.u = to.updateTime;
     if (to._lmMbEaseRev === undefined)
@@ -636,7 +646,7 @@ function lmMbHandoff(from, to) {
     e.rev = to._lmMbEaseRev;
     to.x = from.x;
     to.y = from.y;
-    if (ds)
+    if (carrySize)
         to.size = from.size;
     /* counted (lmCounters mbHandoffs, the profiler's source handoffs) */
     if (window.lmCounters)
@@ -644,11 +654,12 @@ function lmMbHandoff(from, to) {
     return true;
 }
 /* The hand-overs still easing (lmMbHandoff), added once a frame by the hide step to where moveCell
- * drew each copy: at[i] (i < n) the copy (c), the gap to where the cell was drawn (x, y; s the size
- * with "Suck animation" off) at LM.time t, eased out linearly over w ms; u its packet time then. A
- * packet since starts its interpolation from where the cell is drawn (startX = x, startSize = size:
- * it holds the rest of the gap), so the easing ends there, as at a removal, a death animation and the
- * end of w. Records reused and kept between frames (a few at a time). */
+ * drew each copy: at[i] (i < n) the copy (c), the gap to where the cell was drawn (x, y; s the size,
+ * both "Suck animation" policies) at t, eased out linearly over w ms; u its packet time then, rev its
+ * packet revision. A packet since samples the previous complete pose at apply time (the segment plus
+ * this displacement, lmMotionCaptureAt), then retires the displacement by revision, so the easing
+ * ends there, as at a removal, a death animation and the end of w. Records reused and kept between
+ * frames (a few at a time). */
 /** @type {LmMbEase} */
 var _lmMbEase = {
     at: [],
@@ -683,7 +694,7 @@ var _lmMbEase = {
             c.x += e.x * k;
             c.y += e.y * k;
             if (e.s)
-                c.size += e.s * k;
+                c.size = Math.max(0, c.size + e.s * k);
         }
     }
 };
@@ -1555,7 +1566,7 @@ function _lmMbKeepOwnMotion(cell, own, radius) {
         cell._lmVelocityAt !== t1 || own._lmVelocityAt !== t2 ||
         !Number.isFinite(cell._lmVX) || !Number.isFinite(cell._lmVY) || !Number.isFinite(own._lmVX) || !Number.isFinite(own._lmVY) ||
         !(_lmMbSpeed(cell) + _lmMbSpeed(own) > 0) ||
-        !(_lmMbSizeNear(cell.startSize, radius) && _lmMbSizeNear(own.startSize, _lmMbCellRadius(own))))
+        !(_lmMbSizeNear(lmMotionMatchStartSize(cell), radius) && _lmMbSizeNear(lmMotionMatchStartSize(own), _lmMbCellRadius(own))))
         return false;
     var p = _lmMbPosOf(cell, _lmMbPos), q = _lmMbPosOf(own, _lmMbPosB), ax = p.x, ay = p.y, bx = q.x, by = q.y;
     var dx = ax - bx, dy = ay - by, d2 = dx * dx + dy * dy, tol = _lmMbTwinTol(radius, cell, own);

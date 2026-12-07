@@ -17,6 +17,7 @@ interface SourcePathsMod {
     readSource(target: string, root?: string): string;
     resolvePath(relPath: string, root?: string): string;
     readStateTable(root?: string): string;
+    readCellMotionHelpers(source: string): string;
 }
 interface SimCell {
     id: number;
@@ -87,7 +88,7 @@ interface LoadedSpectApi {
     win: { legendmod: SimMainClient; spects: CalibSpect[] };
 }
 
-const { readSource, resolvePath, readStateTable } = require('../tests/lib/source-paths') as SourcePathsMod;
+const { readSource, resolvePath, readStateTable, readCellMotionHelpers } = require('../tests/lib/source-paths') as SourcePathsMod;
 
 const arg = (n: string, d: string): string => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
 const SPECT = arg('--spect', resolvePath('ogario/spect.js')), SECS = +arg('--secs', '120'), RUNS = +arg('--runs', '3');
@@ -142,7 +143,9 @@ function load(src: string, LM: SimMainClient, clock: { t: number }): LoadedSpect
     };
     const names = Object.keys(env);
     /* lmStateTable of lib-guard.js (STATE-2): the body of a tile's state steps */
-    const f = new Function(...names, readStateTable() + src + '\nreturn { Spect: Spect, ref: function () { return _lmFoodRef; } };') as (...args: unknown[]) => Omit<LoadedSpectApi, 'win'>;
+    /* the shared motion helpers Spect.updateCells calls (core/world/cell-motion.js, #115 P11) */
+    const motion = 'var _DEATH_SLOWMO_ANIM = 600;\n' + readCellMotionHelpers(readSource('LMexpress/engine/core/world/cell-motion.js'));
+    const f = new Function(...names, readStateTable() + motion + '\n' + src + '\nreturn { Spect: Spect, ref: function () { return _lmFoodRef; } };') as (...args: unknown[]) => Omit<LoadedSpectApi, 'win'>;
     return Object.assign(f(...names.map((k) => env[k])), { win });
 }
 function packet(cells: readonly { id: number; x: number; y: number; size: number; food: boolean }[]): Buffer {

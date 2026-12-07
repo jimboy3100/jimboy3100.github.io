@@ -41,7 +41,7 @@ interface LmMbSrcQ {
 }
 
 /* _lmMbEase: the hand-overs of the drawn copy still easing (lmMbHandoff, GQ-R03 / R04). at[i] (i < n):
- * the copy c drawn now, the gap x / y / s (size, "Suck animation" off) to where the cell was drawn at
+ * the copy c drawn now, the gap x / y / s (size, both "Suck animation" policies) to where the cell was drawn at
  * LM.time t, eased out over w ms, u its packet time then; on(now): added to where moveCell drew them. */
 interface LmMbEaseAt {
     c: LmCell | null;

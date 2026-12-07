@@ -614,14 +614,14 @@ function _lmMbTwinTest(cell: LmCell, other: LmCell | null | undefined, anyOrder:
     if (!(Math.abs(radius - r2) <= Math.max(4, 0.1 * Math.max(radius, r2)))) {
         /* A split, a merge or an eat reaches the connections one packet apart: one copy has the
          * new size, the other not yet. When the two packets are at most LM_MB_SIZE_LAG_MS apart,
-         * each copy's size before its last packet (startSize) is compared with the other's size:
+         * each copy's size drawn when its last packet came (lmMotionMatchStartSize) is compared with the other's size:
          * the newer packet changed the size, or the older one did and the newer packet is a tick
          * behind (a cell that grew by an eat on one connection was drawn twice for 1-2 frames);
          * otherwise (or when those sizes differ too) these are two cells. */
         var nw = (cell.updateTime || 0) > (other.updateTime || 0) ? cell : other, ol = nw === cell ? other : cell;
         var rn = nw === cell ? radius : r2, ro = nw === cell ? r2 : radius;
         if (!(Number(nw.updateTime) - (ol.updateTime || 0) <= LM_MB_SIZE_LAG_MS &&
-            (_lmMbSizeNear(Number(nw.startSize), ro) || _lmMbSizeNear(Number(ol.startSize), rn)))) return false;
+            (_lmMbSizeNear(lmMotionMatchStartSize(nw), ro) || _lmMbSizeNear(lmMotionMatchStartSize(ol), rn)))) return false;
     }
     var a = _lmMbPosAt(cell, at === undefined ? _lmMbBuildT : at, _lmMbPos),
         b = _lmMbPosAt(other, at === undefined ? _lmMbBuildT : at, _lmMbPosB);

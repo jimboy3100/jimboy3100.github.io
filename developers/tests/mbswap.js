@@ -2109,6 +2109,60 @@ const p1Lobby = (c) => {
             askPick === '[[0,1,5],0,0,3]' && JSON.stringify(al.mbSlots) === JSON.stringify(app.mbSlots), JSON.stringify({ prom2, a2Slots: a2.mbSlots, askPick, loaded: al.mbSlots, expected: app.mbSlots }));
     }
 }
+/* #115 P11: the shared CPU motion (core/world/cell-motion.js) with the real multibox code of the
+ * scene: a packet samples the previous segment at its own time (not the last drawn frame), several in
+ * one ms keep that pose, an active hand-over is captured once and retired by revision, the hand-over
+ * takes its gap against the recipient's segment, the size-lag evidence is the radius drawn when the
+ * packet came, "Suck animation" stays finite at and past its end, and the eat and the 600 ms cinematic
+ * start from the sampled pose with their exact fade. The frame is moveCell's body (lmMotionEvaluate at
+ * LM.time) and then the hide step's _lmMbEase.on. */
+{
+    const s = MB.scene({ players: 1, v4: process.argv[2], sp: process.argv[3] });
+    if (vm.runInContext('typeof lmMotionRetargetAt', s.ctx) !== 'function')
+        console.log('note P11 motion: no lmMotionRetargetAt in this source (from before #115 P11)');
+    else {
+        const run = (suck, body) => vm.runInContext('(function () {\n' +
+            'var LM = window.legendmod; defaultmapsettings.animation = 120; defaultmapsettings.suckAnimation = ' + suck + '; _lmMbEase.n = 0; LM.time = 1000;\n' +
+            'function mk(x, y, r, sp) { return { id: 1, x: x, y: y, size: r, startX: x, startY: y, startSize: r, targetX: x, targetY: y, targetSize: r, updateTime: 1000, time: 1000,\n' +
+            '  removed: false, isFood: false, spectator: sp, isPlayerCell: false, isPlayerCellMulti: false, alpha: 0, _deathSlowMo: false, _lmMbEaseRev: undefined, _lmMatchStartSize: undefined, _lmMatchStartAt: undefined }; }\n' +
+            'function frame(t, cells) { LM.time = t; for (var i = 0; i < cells.length; i++) lmMotionEvaluate(cells[i], t, cells[i]); if (_lmMbEase.n) _lmMbEase.on(t); }\n' +
+            'function sample(c, t) { var p = { x: 0, y: 0, size: 0, alpha: 0 }; return lmMotionSampleAt(c, t, p) ? p : null; }\n' + body + '\n})()', s.ctx);
+        const near = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-6;
+        for (const suck of [false, true]) {
+            const r = run(suck, 'var a = mk(0, 0, 100, 0); lmMotionRetargetAt(a, 120, -120, 200, 1000, false); frame(1030, [a]);\n' +
+                'var shownX = a.x, shownR = a.size, p = sample(a, 1065); lmMotionRetargetAt(a, 200, 100, 120, 1065, false);\n' +
+                'var r = { shownX: shownX, startX: a.startX, startY: a.startY, startR: a.startSize, wantR: p.size, kept: a.x === shownX && a.size === shownR, stamp: lmMotionMatchStartSize(a), shownR: shownR };\n' +
+                'lmMotionRetargetAt(a, 250, 50, 180, 1065, false); lmMotionRetargetAt(a, 400, 100, 90, 1065, false); frame(1065, [a]);\n' +
+                'r.burstX = a.x; r.burstR = a.size; r.burstStamp = lmMotionMatchStartSize(a); r.target = a.targetX; r.targetR = a.targetSize;\n' +
+                'a.updateTime = 1070; r.unstamped = lmMotionMatchStartSize(a); r.startNow = a.startSize; return r;');
+            check('P11 motion: a packet between two frames starts from the segment at its time (65, not the drawn 30), the drawn pose is not written, suck ' + suck, near(r.shownX, 30) && near(r.startX, 65) && near(r.startY, -65) && near(r.startR, r.wantR) && r.kept === true, JSON.stringify(r));
+            check('    ... three packets in one ms keep that pose, the last target wins; the size-lag evidence is the radius drawn at the packet, startSize after a later updateTime write, suck ' + suck, near(r.burstX, 65) && near(r.burstR, r.wantR) && r.target === 400 && r.targetR === 90 && near(r.stamp, r.shownR) && near(r.burstStamp, r.shownR) &&
+                near(r.unstamped, r.startNow), JSON.stringify(r));
+            const h = run(suck, 'var a = mk(10, 6, 44, 1), b = mk(0, 0, 40, 2); var ok = lmMbHandoff(a, b), rev = b._lmMbEaseRev, p = sample(b, 1030);\n' +
+                'lmMotionRetargetAt(b, 100, 50, 60, 1030, false); frame(1030, [b]);\n' +
+                'return { ok: ok, rev: b._lmMbEaseRev - rev, sx: p.x, sr: p.size, startX: b.startX, startR: b.startSize, x: b.x, r: b.size, easing: _lmMbEase.n, target: b.targetX };');
+            check('    ... an active hand-over is sampled once by the next packet (x 7.5, radius 43), then retired by its revision, suck ' + suck, h.ok === true && h.rev === 1 && near(h.sx, 7.5) && near(h.sr, 43) && near(h.startX, 7.5) && near(h.startR, 43) && near(h.x, 7.5) && near(h.r, 43) &&
+                h.easing === 0 && h.target === 100, JSON.stringify(h));
+        }
+        const b = run(false, 'var a = mk(10, 0, 40, 1), b = mk(0, 0, 40, 2); lmMotionRetargetAt(b, 40, 0, 40, 1000, false); LM.time = 1030;\n' +
+            'var ok = lmMbHandoff(a, b), p = sample(b, 1030); frame(1030, [b]); return { ok: ok, sampled: p.x, x: b.x, target: b.targetX, easing: _lmMbEase.n };');
+        check('    ... a hand-over after a packet of the recipient takes the gap against its segment (10), not its stale drawn place (0)', b.ok === true && near(b.sampled, 10) && near(b.x, 10) && b.target === 40 && b.easing === 0, JSON.stringify(b));
+        const g = run(false, 'var a = mk(0, 0, 40, 0); lmMotionRetargetAt(a, 0, 0, 100, 1000, false); frame(1010, [a]); var drawn = a.size;\n' +
+            'lmMotionRetargetAt(a, 0, 0, 100, 1070, false); return { drawn: drawn, start: a.startSize, evidence: lmMotionMatchStartSize(a) };');
+        check('    ... radius 40 -> 100: the size-lag evidence is the radius drawn last (45), not the segment\'s start at the packet (75)', near(g.drawn, 45) && near(g.start, 75) && near(g.evidence, 45), JSON.stringify(g));
+        const u = run(true, 'var a = mk(0, 0, 100, 0); a.targetSize = 200; var o = { x: 0, y: 0, size: 0, alpha: 0 }, r = {};\n' +
+            '[400, 800, 5000].forEach(function (t) { lmMotionEvaluate(a, 1000 + t, o); r["s" + t] = o.size; }); return r;');
+        check('    ... "Suck animation" at and past its end (800 ms, 5 s) is the target, finite (no log1p(-1)), and between start and target before', near(u.s800, 200) && near(u.s5000, 200) && typeof u.s400 === 'number' && u.s400 > 100 && u.s400 < 200, JSON.stringify(u));
+        for (const cinematic of [false, true]) {
+            const e = run(false, 'var a = mk(0, 0, 100, 0); lmMotionRetargetAt(a, 120, 60, 80, 1000, false); var p = sample(a, 1040); lmMotionCaptureEatAt(a, 1040);\n' +
+                'a.targetX = 150; a.targetY = 100; a.targetSize = ' + (cinematic ? '0' : 'a.startSize') + '; a.updateTime = a.time = 1040; a.removed = true; a._deathSlowMo = ' + cinematic + ';\n' +
+                'frame(1040, [a]); var r = { x: a.x, wantX: p.x, r0: a.size, wantR: p.size, a0: a.alpha }; frame(1040 + ' + (cinematic ? 300 : 60) + ', [a]); r.mid = a.size; r.aMid = a.alpha;\n' +
+                'frame(1040 + ' + (cinematic ? 600 : 120) + ', [a]); r.end = a.size; r.aEnd = a.alpha; return r;');
+            check('    ... ' + (cinematic ? 'the 600 ms death cinematic' : 'an eat') + ' starts from the sampled pose and keeps its exact fade (0, 0.5, 1)', near(e.x, e.wantX) && near(e.r0, e.wantR) && near(e.a0, 0) && near(e.mid, cinematic ? Number(e.wantR) / 2 : e.wantR) && near(e.aMid, 0.5) &&
+                near(e.end, cinematic ? 0 : e.wantR) && near(e.aEnd, 1), JSON.stringify(e));
+        }
+    }
+}
 {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);

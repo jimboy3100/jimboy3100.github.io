@@ -120,6 +120,11 @@ interface LmCell extends ogarbasicassembly {
      * size (targetSize) that speed starts from (lmObsMotionConf's size-jump test) */
     _lmVelocityAt: number;
     _lmVelSize: number;
+    /* world/cell-motion.js lmMotionCaptureAt: the radius drawn when the last packet came and that
+     * packet's time (the multibox size-lag evidence, lmMotionMatchStartSize; read only while it equals
+     * updateTime; never geometry). Cleared by the constructor and reset (cell-entity.js). */
+    _lmMatchStartSize: number | undefined;
+    _lmMatchStartAt: number | undefined;
 }
 type LmCellConstructor = typeof ogarbasicassembly & {
     new(id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
@@ -156,3 +161,16 @@ interface LmPointQuadTree {
     some(box: LmJellyBox, test: (item: LmJellyPoint | null | undefined) => unknown): boolean;
 }
 declare var PointQuadTree: (new (x: number, y: number, w: number, h: number, maxPoints: number) => LmPointQuadTree) | undefined;
+/* world/cell-motion.js (#115 P11): a pose of the shared motion evaluator (lmMotionEvaluate: the
+ * caller's output, moveCell passes the cell) and what the segment's durations read */
+interface LmMotionPose {
+    x: number;
+    y: number;
+    size: number;
+    alpha: number;
+}
+interface LmMotionDurationView {
+    updateTime?: number | undefined;
+    time?: number | undefined;
+    _deathSlowMo?: boolean | undefined;
+}

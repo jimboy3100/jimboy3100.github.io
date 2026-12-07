@@ -100,6 +100,10 @@ interface MbFoodApi {
 interface LoadedMbApi {
     hide(): void;
     packet(): void;
+    /* the parsers' retarget (cell-motion.js lmMotionRetargetAt, #115 P11); null in a source from before it */
+    retarget: ((c: MbCell, x: number, y: number, size: number, at: number, trackVelocity: boolean) => void) | null;
+    /* the size-lag evidence of the multibox match (lmMotionMatchStartSize) */
+    matchStart: ((c: MbCell) => number) | null;
     feed: Record<number, boolean>;
     food: MbFoodApi | null;
 }
@@ -297,6 +301,7 @@ function load(file: string, spectFile: string, phases: boolean) {
     const body = PRELUDE + '\n' + stateTableOf(core) + (phases ? instrumentHide(mb) : mb) + '\n' + cls + '\nwindow.legendmod1 = ogarbasicassembly;\n' +
         'var _lmSortOwner = {\n' + sort + '};\nLM.sortCells = _lmSortOwner.sortCells; LM._lmCellOrder = _lmSortOwner._lmCellOrder; LM._lmRebuildCellsIdx = _lmSortOwner._lmRebuildCellsIdx;\n' +
         spect + '\nreturn { hide: lmMbFrameHide, packet: typeof lmMbWorldPacket === "function" ? lmMbWorldPacket : function () { }, feed: _lmMbFeed,' +
+        ' retarget: typeof lmMotionRetargetAt === "function" ? lmMotionRetargetAt : null, matchStart: typeof lmMotionMatchStartSize === "function" ? lmMotionMatchStartSize : null,' +
         /* --food: the food list's entry points; the stale sweep wrapped from inside (timed apart) */
         ' food: typeof lmFoodDrawList === "function" ? { draw: lmFoodDrawList, add: lmFoodAdd, remove: lmFoodRemove, track: lmObsTrack, untrack: lmObsUntrack, state: _lmFood,' +
         ' wrapSweep: function (w) { _lmFoodStaleSweep = w(_lmFoodStaleSweep); } } : null };';
@@ -471,9 +476,11 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
             pos(e, t, P); pos(e, t - 40, Q);
             for (const c of e.copies) {
                 if (c.spectator !== k) continue;
-                c.startX = c.x; c.startY = c.y; c.startSize = c.size;
-                c.targetX = P.x; c.targetY = P.y; c.targetSize = e.r + 2 * Math.sin((t - T0) / 900 + e.ph);
-                c._lmVX = (P.x - Q.x) / 40; c._lmVY = (P.y - Q.y) / 40; c.updateTime = t;
+                const size = e.r + 2 * Math.sin((t - T0) / 900 + e.ph);
+                /* as the parsers do: the new segment from the old one sampled at t (a source from before it: the drawn pose) */
+                if (api.retarget) api.retarget(c, P.x, P.y, size, t, false);
+                else { c.startX = c.x; c.startY = c.y; c.startSize = c.size; c.targetX = P.x; c.targetY = P.y; c.targetSize = size; c.updateTime = t; }
+                c._lmVX = (P.x - Q.x) / 40; c._lmVY = (P.y - Q.y) / 40;
             }
         }
         if (k === 0) LM._lmLastWorldUpdate = t;
@@ -551,6 +558,34 @@ function phaseSummary(prs: BodyChildResult[], rs: BodyChildResult[], plainHideMe
         ' (within 10%: ' + (Math.abs(phaseRatio - 1) <= 0.1 ? 'yes' : 'no') + ')');
     return { json: { phases, phaseSumMean, plainHideMean, phaseRatio }, lines };
 }
+/* --check's self-test of the shared motion (#115 P11) on the bench's own copy of the code (the real cell
+ * class): a cell made and a cell reused by reset start without a size-lag stamp, so a stale stamp of
+ * the object's last cell is never read for a new segment of the same time. Returns the failures. */
+function motionCheck(o: ParsedArgs): string[] {
+    const clock = { t: T0 }, quiet = { log() { }, warn() { }, info() { }, debug() { }, error() { } };
+    const LM = { cells: [], removedCells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], indexedCells: {}, time: T0, gameMode: ':ffa', integrity: true,
+        serverType: 'agario', ws: 'wss://bench.invalid', ghostCells: [], leaderboard: [], play: true, _lmLastWorldUpdate: 0, camMinX: NaN, camMinY: NaN, camMaxX: NaN, camMaxY: NaN } as unknown as MbWorldWindow['legendmod'];
+    const W = { legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: null, LMEvents: { _has: () => false, emit() { } },
+        application: { mbSlots: [0], teamPlayers: [], customSkinsCache: {} }, defaultmapsettings: { animation: 120, suckAnimation: false, showGhostCells: true, middleMultiViewWhenClose: true },
+        defaultSettings: {} } as unknown as MbWorldWindow;
+    W.window = W;
+    const api = load(o.src || _lmResolvePath('ogario/ogario.v4.js'), o.spect || _lmResolvePath('ogario/spect.js'), false)(W, Date, { now: () => clock.t - T0 }, quiet, () => { }, (f) => f);
+    if (!api.retarget || !api.matchStart) { console.log('note motion: no lmMotionRetargetAt in this source (from before #115 P11)'); return []; }
+    const fails: string[] = [];
+    type MotionCell = MbCell & { _lmMatchStartSize?: number; _lmMatchStartAt?: number; reset(id: number, x: number, y: number, size: number, color: string, isFood: boolean, isVirus: boolean, isPlayer: boolean, f1: boolean, f2: boolean): MbCell };
+    const c = new W.legendmod1(1, 0, 0, 40, '#33aa66', false, false, false, false, false) as MotionCell;
+    const fresh = c._lmMatchStartSize === undefined && c._lmMatchStartAt === undefined;
+    api.retarget(c, 10, 0, 60, T0, false);
+    const stamped = api.matchStart(c);
+    c.reset(2, 5, 5, 50, '#33aa66', false, false, false, false, false);
+    c.updateTime = T0; /* the stale stamp's time, written without a capture */
+    const reused = api.matchStart(c);
+    const ok = fresh && stamped === 40 && reused === 50;
+    console.log((ok ? 'ok   ' : 'FAIL ') + 'motion: a made cell has no size-lag stamp, a packet stamps the drawn radius (40), reset clears it (startSize 50, not the stale 40)' +
+        (ok ? '' : '  [' + [fresh, stamped, reused].join(', ') + ']'));
+    if (!ok) fails.push('motion stamp');
+    return fails;
+}
 function main(): void {
     const o = parseArgs(process.argv.slice(2));
     if (o.child) {
@@ -560,6 +595,8 @@ function main(): void {
     }
     const names = o.scenes.split(',').filter(Boolean), results: unknown[] = [], budgetRows: perfBudget.BudgetRow[] = [], gcAll = perfBudget.emptyGc();
     for (const name of names) if (!SCENES[name]) throw new Error('unknown scene ' + name);
+    /* --check: the motion self-test first (no timing) */
+    const motionFails = o.check ? motionCheck(o) : [];
     /* the machine's speed, before the scenes (each runs in its own process) */
     const calibrationMs = perfBudget.calibrate();
     console.log('mbframe' + (o.food ? ' --food' : '') + ': ' + o.runs + ' runs x ' + o.frames + ' frames, median of per-run p50/p95, calibrationMs ' + calibrationMs + (o.injectMs ? ', inject ' + o.injectMs + ' ms a frame' : '') +
@@ -628,6 +665,6 @@ function main(): void {
     for (const e of evidence) console.log((o.strictBudget ? 'FAIL evidence: ' : 'note evidence: ') + e);
     const check = o.check ? perfBudget.checkBudgets('mbframe', budgetRows, calibrationMs, o.budgetFile || undefined, undefined, o.strictBudget) : null;
     if (o.json) fs.writeFileSync(o.json, JSON.stringify({ bench: 'mbframe', node: process.version, stat: 'median of per-run p50/p95', strict: o.strictBudget, calibrationMs, gc: gcAll, injectMs: o.injectMs, runs: o.runs, frames: o.frames, rows: results, evidence, check }, null, 1));
-    if ((check && !check.ok) || (o.strictBudget && evidence.length)) process.exitCode = 1;
+    if ((check && !check.ok) || (o.strictBudget && evidence.length) || motionFails.length) process.exitCode = 1;
 }
 main();

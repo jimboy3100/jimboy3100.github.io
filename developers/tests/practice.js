@@ -336,6 +336,8 @@ check('determinism: every exercise runs and repeats exactly', allEx);
         vm.runInContext(sourcePaths.readOpcodeReaders(), gObj);
         /* the packet reader of the opcode 16 world updates (core/world/byte-reader.js) */
         vm.runInContext(sourcePaths.readByteReader(), gObj);
+        /* the shared motion helpers the parsers call (core/world/cell-motion.js, #115 P11) */
+        vm.runInContext('var _DEATH_SLOWMO_ANIM = 600;\n' + sourcePaths.readCellMotionHelpers(src), gObj);
         /* every other name the handler touches (EL effects, HUD hooks) resolves to a no-op */
         g.__h = null;
         g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t, k) => typeof k === 'string' && k in t ? t[k] : noop }); /* implicit globals of the handler (cell, cellUpdateCells) keep their values */

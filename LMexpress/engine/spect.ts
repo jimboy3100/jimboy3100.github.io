@@ -1679,13 +1679,12 @@ class Spect {
              * its view): the server sends no removal for it afterwards, so it stayed drawn. */
             if (victimCell) {
                 /* Same eat animation as the main connection: moveCell() runs from
-                 * start to target over the animation time, counted from updateTime. */
-                victimCell.startX = victimCell.x;
-                victimCell.startY = victimCell.y;
-                victimCell.startSize = victimCell.size;
-                victimCell.targetX = eaterCell ? eaterCell.x : victimCell.x;
-                victimCell.targetY = eaterCell ? eaterCell.y : victimCell.y;
-                victimCell.targetSize = victimCell.size;
+                 * start to target over the animation time, counted from updateTime;
+                 * the start is the segment sampled at this packet's time. */
+                lmMotionCaptureEatAt(victimCell, this.time);
+                victimCell.targetX = eaterCell ? eaterCell.x : Number(victimCell.startX);
+                victimCell.targetY = eaterCell ? eaterCell.y : Number(victimCell.startY);
+                victimCell.targetSize = Number(victimCell.startSize);
                 victimCell.time = victimCell.updateTime = this.time;
                 victimCell.removeCell(true);
                 if (victimCell.isFood) this._lmFoodRelease(victimCell);
@@ -1956,14 +1955,7 @@ class Spect {
             if (srvColor) cell._lmServerColor = srvColor;
             cell._lmRawX = rawX;
             cell._lmRawY = rawY;
-            if (!isFood) lmObsVelocity(cell, x, y, this.time);
-            cell.startX = cell.x;
-            cell.startY = cell.y;
-            cell.startSize = cell.size;
-            cell.targetX = x;
-            cell.targetY = y;
-            cell.targetSize = size;
-            cell.updateTime = this.time;
+            lmMotionRetargetAt(cell, x, y, size, this.time, !isFood);
             cell.isFood = isFood;
             cell.isVirus = isVirus;
             cell.isEjected = isEjected;

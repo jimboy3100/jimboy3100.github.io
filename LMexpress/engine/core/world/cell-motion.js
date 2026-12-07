@@ -7,6 +7,146 @@
  * cell-model.js last (the drawing, the window aliases, window.legendmod1 and window.lmCellIdx). The
  * prototype methods are added to ogarbasicassembly.prototype in their old order, one block per file.
  */
+/* LM_MOTION_HELPERS_BEGIN */
+/* The one CPU motion evaluator (#115 P11): moveCell, the packet capture and the multibox hand-over
+ * sample the same segment (start -> target from updateTime || time over the animation time; the
+ * 600 ms death cinematic; "Suck animation" as a closed form of the old per-frame recurrence). A
+ * packet starts its segment from the previous segment sampled at the packet time (not from the
+ * last drawn frame), so a packet between two frames or several in one ms do not pull the cell back.
+ * Sampling allocates nothing and reads no clock; LmMotionPose is the caller's output (pure samplers
+ * pass a scratch pose, never the cell). Top-level globals: mb-twins, mb-feed-match and the packet
+ * parsers call them. Known open points (not solved here): "Suck animation" switched mid-segment;
+ * the history-dependent fallback of a segment without a captured start (the incremental branch);
+ * the direct draw / preview callers (cell-model tick, render-el-map's draw-time target override);
+ * a live switch of the mode. Their types: LmMotionPose, LmMotionDurationView (core.d.ts). */
+/* the segment's length: Animation (0 still means 120) or the 600 ms death cinematic */
+function lmMotionDuration(c, base = defaultmapsettings.animation || 120) {
+    return c._deathSlowMo ? _DEATH_SLOWMO_ANIM : base;
+}
+/* the removal fade's length (today the segment's) */
+function lmMotionFadeDuration(c, base = defaultmapsettings.animation || 120) {
+    return c._deathSlowMo ? _DEATH_SLOWMO_ANIM : base;
+}
+/* the multibox size-lag evidence: the radius drawn when the last packet came (the stamp of
+ * lmMotionCaptureAt), else startSize; never geometry, never enough for identity */
+function lmMotionMatchStartSize(c) {
+    return Number(c._lmMatchStartSize !== undefined && c._lmMatchStartAt === c.updateTime ? c._lmMatchStartSize : c.startSize);
+}
+/* the segment's pose at `at` into out (out may be the cell: moveCell) */
+function lmMotionEvaluate(c, at, out) {
+    var anim = lmMotionDuration(c);
+    var time = at - (c.updateTime || c.time);
+    var delay = Math.min(1, Math.max(0, time / anim));
+    if (c.startX != null && c.targetX != null) {
+        out.x = c.startX + (c.targetX - c.startX) * delay;
+        out.y = Number(c.startY) + (c.targetY - Number(c.startY)) * delay;
+    }
+    else {
+        out.x = c.x + (c.targetX - c.x) * delay;
+        out.y = c.y + (c.targetY - c.y) * delay;
+    }
+    if (c._deathSlowMo || !defaultmapsettings.suckAnimation) {
+        out.size = c.startSize != null && c.targetSize != null
+            ? c.startSize + (c.targetSize - c.startSize) * delay
+            : c.size + (c.targetSize - c.size) * delay;
+        if (c._deathSlowMo && out.size < 0)
+            out.size = 0;
+    }
+    else if (c.startSize != null && c.targetSize != null) {
+        /* "Suck animation": the old recurrence size += (target - size) * t / 800 per frame, as one
+         * curve of the time since the packet (u >= 1: the target, no log1p(-1)) */
+        var u = Math.min(1, Math.max(0, time / 800));
+        if (u >= 1 || c.startSize === c.targetSize)
+            out.size = Math.max(0, c.targetSize);
+        else if (u <= 0)
+            out.size = Math.max(0, c.startSize);
+        else {
+            var l = Math.log1p(-u);
+            var remaining = Math.exp(-48 * (u + (1 - u) * l) + 0.5 * l);
+            out.size = Math.max(0, c.targetSize + (c.startSize - c.targetSize) * remaining);
+        }
+    }
+    else {
+        out.size = Math.max(0, c.size + (c.targetSize - c.size) * Math.min(1, Math.max(0, time / 800)));
+    }
+    /* removal PROGRESS, not opacity (draw: globalAlpha *= 1 - alpha) */
+    out.alpha = c.removed ? Math.min(1, Math.max(0, time / lmMotionFadeDuration(c))) : delay;
+}
+/* the segment alone at `at`: false without a complete finite segment, before its start or with a
+ * clock that is not finite */
+function lmMotionSampleBaseAt(c, at, out) {
+    var t = c.updateTime || c.time;
+    var anim = lmMotionDuration(c);
+    if (!Number.isFinite(at) || !Number.isFinite(t) || !(t > 0) || at < t ||
+        !Number.isFinite(anim) || !(anim > 0) ||
+        !Number.isFinite(c.startX) || !Number.isFinite(c.startY) ||
+        !Number.isFinite(c.startSize) || !Number.isFinite(c.targetX) ||
+        !Number.isFinite(c.targetY) || !Number.isFinite(c.targetSize) ||
+        Number(c.startSize) < 0 || c.targetSize < 0)
+        return false;
+    lmMotionEvaluate(c, at, out);
+    return Number.isFinite(out.x) && Number.isFinite(out.y) && Number.isFinite(out.size);
+}
+/* the segment plus its live hand-over displacement (_lmMbEase, the record of this packet revision) */
+function lmMotionSampleAt(c, at, out) {
+    if (!lmMotionSampleBaseAt(c, at, out))
+        return false;
+    if (c.removed || c._deathSlowMo || c._lmMbEaseRev === undefined ||
+        typeof _lmMbEase === 'undefined' || !_lmMbEase.n)
+        return true;
+    var E = _lmMbEase;
+    for (var i = 0; i < E.n; i++) {
+        var e = E.at[i];
+        if (e.c !== c || e.u !== c.updateTime || e.rev !== c._lmMbEaseRev)
+            continue;
+        var k = Math.min(1, Math.max(0, 1 - (at - e.t) / e.w));
+        if (!(k > 0))
+            break;
+        out.x += e.x * k;
+        out.y += e.y * k;
+        if (e.s)
+            out.size = Math.max(0, out.size + e.s * k);
+        break;
+    }
+    return Number.isFinite(out.x) && Number.isFinite(out.y) && Number.isFinite(out.size);
+}
+var _lmMotionPacketPose = { x: 0, y: 0, size: 0, alpha: 0 };
+/* a new segment's start: the old segment sampled at `at` (food, a removed cell, the cinematic or an
+ * incomplete segment: where it is drawn); first the match stamp, the radius drawn now */
+function lmMotionCaptureAt(c, at) {
+    c._lmMatchStartSize = c.size;
+    c._lmMatchStartAt = at;
+    var p = _lmMotionPacketPose;
+    var sampled = !c.isFood && !c.removed && !c._deathSlowMo && lmMotionSampleAt(c, at, p);
+    c.startX = sampled ? p.x : c.x;
+    c.startY = sampled ? p.y : c.y;
+    c.startSize = sampled ? p.size : c.size;
+    return sampled;
+}
+/* the hand-over displacement of the old segment ends (its revision moves on) */
+function lmMotionRetireHandoff(c) {
+    if (c._lmMbEaseRev !== undefined)
+        c._lmMbEaseRev++;
+}
+/* a packet's new place and size at `at`: capture, speed (or retire the hand-over), targets and
+ * updateTime; the drawn x / y / size / alpha are never written */
+function lmMotionRetargetAt(c, x, y, size, at, trackVelocity) {
+    lmMotionCaptureAt(c, at);
+    if (trackVelocity && typeof lmObsVelocity === 'function')
+        lmObsVelocity(c, x, y, at);
+    else
+        lmMotionRetireHandoff(c);
+    c.targetX = x;
+    c.targetY = y;
+    c.targetSize = size;
+    c.updateTime = at;
+}
+/* an eat: the victim's start from its segment at `at`, before any target, time or cinematic write */
+function lmMotionCaptureEatAt(c, at) {
+    lmMotionCaptureAt(c, at);
+    lmMotionRetireHandoff(c);
+}
+/* LM_MOTION_HELPERS_END */
 (function () {
     var LM = window.legendmod;
     ( /** @this {LmCell} */function () {
@@ -198,126 +338,14 @@
         };
         /** @this {LmCell} */
         this.moveCell = function () {
-            /* Every copy moves from its own connection's packets. Spectator and multibox copies
-             * used to be snapped onto the main socket's cell with the same raw id (x, y, size,
-             * targets, alpha): a different cell where the ids are per connection, and the
-             * unit's own cells took another cell's position and size. */
-            var anim = this._deathSlowMo
-                ? _DEATH_SLOWMO_ANIM
-                : (defaultmapsettings.animation || 120);
-            var time = LM.time - (this.updateTime || this.time);
-            var delay = time / anim;
-            if (delay < 0) {
-                delay = 0;
-            }
-            else if (delay > 1) {
-                delay = 1;
-            }
-            /*
-             * Position interpolation.
-             *
-             * Start from initial captured coords if available.
-             */
-            if (this.startX != null &&
-                this.targetX != null) {
-                this.x =
-                    this.startX +
-                        (this.targetX - this.startX) * delay;
-                this.y =
-                    this.startY +
-                        (this.targetY - this.startY) * delay;
-            }
-            else {
-                this.x +=
-                    (this.targetX - this.x) * delay;
-                this.y +=
-                    (this.targetY - this.y) * delay;
-            }
-            /*
-             * Size interpolation.
-             *
-             * _deathSlowMo must shrink to targetSize=0 smoothly over the 600 ms,
-             * even if defaultmapsettings.suckAnimation is enabled.
-             */
-            if (this._deathSlowMo) {
-                if (this.startSize != null &&
-                    this.targetSize != null) {
-                    this.size =
-                        this.startSize +
-                            (this.targetSize - this.startSize) * delay;
-                }
-                else {
-                    this.size +=
-                        (this.targetSize - this.size) * delay;
-                }
-                if (this.size < 0)
-                    this.size = 0;
-            }
-            else if (!defaultmapsettings.suckAnimation) {
-                if (this.startSize != null &&
-                    this.targetSize != null) {
-                    this.size =
-                        this.startSize +
-                            (this.targetSize - this.startSize) * delay;
-                }
-                else {
-                    this.size +=
-                        (this.targetSize - this.size) * delay;
-                }
-            }
-            else {
-                /* time is the total time since the last update, not a frame delta: clamp the
-                 * factor so it never exceeds 1 (it overshot and diverged after ~0.8-1.6 s). */
-                this.size +=
-                    (this.targetSize - this.size) * Math.min(1, Math.max(0, time / 800));
-                if (this.size < 0)
-                    this.size = 0;
-            }
-            /*
-             * ============================================================
-             * REMOVED-CELL FADE PROGRESS
-             * ============================================================
-             *
-             * draw() renders removed cells using:
-             *
-             *      style.globalAlpha *= 1 - this.alpha;
-             *
-             * Therefore this.alpha is NOT the actual visible opacity.
-             *
-             * It is the removal/fade PROGRESS:
-             *
-             *      delay = 0.00  -> visible alpha = 1.00
-             *      delay = 0.25  -> visible alpha = 0.75
-             *      delay = 0.50  -> visible alpha = 0.50
-             *      delay = 0.75  -> visible alpha = 0.25
-             *      delay = 1.00  -> visible alpha = 0.00
-             *
-             * This must also apply to _deathSlowMo.
-             *
-             * The cinematic player therefore simultaneously:
-             *
-             *      moves toward the eater
-             *      shrinks from startSize -> 0
-             *      fades from 100% -> 0%
-             *
-             * over _DEATH_SLOWMO_ANIM (600 ms).
-             *
-             * NEVER set this.alpha = 1.0 for _deathSlowMo here:
-             *
-             *      1 - 1.0 = 0
-             *
-             * which makes the dying cell completely invisible immediately.
-             */
-            this.alpha =
-                delay;
-            if (!this.removed) {
-                return;
-            }
-            /*
-             * Cleanup from removedCells once the interpolation/fade has
-             * completely finished.
-             */
-            if (delay >= 1)
+            /* Every copy moves from its own connection's packets (never snapped onto another
+             * connection's cell with the same raw id). The pose is the shared segment's at LM.time
+             * (lmMotionEvaluate). REMOVED-CELL FADE PROGRESS: alpha is the removal progress, not the
+             * opacity (draw: globalAlpha *= 1 - alpha; 0 shown, 1 gone), the death cinematic too: it
+             * moves to the eater, shrinks to 0 and fades over _DEATH_SLOWMO_ANIM (never alpha = 1 at
+             * its start: invisible at once). A removed cell leaves removedCells when its fade is over. */
+            lmMotionEvaluate(this, LM.time, this);
+            if (this.removed && this.alpha >= 1)
                 this._lmDropRemoved();
         };
         /* Leave removedCells in O(1) (swap with the last entry). */
@@ -325,11 +353,10 @@
         this._lmDropRemoved = function () {
             lmIdxRemove(LM.removedCells, this, '_removedIdx');
         };
-        /* The removal fade is over: the same test as delay >= 1 in moveCell(). */
+        /* The removal fade is over: the same test as alpha >= 1 in moveCell(). */
         /** @this {LmCell} */
         this._lmFadeDone = function () {
-            var anim = this._deathSlowMo ? _DEATH_SLOWMO_ANIM : (defaultmapsettings.animation || 120);
-            return LM.time - (this.updateTime || this.time) >= anim;
+            return LM.time - (this.updateTime || this.time) >= lmMotionFadeDuration(this);
         };
         /** @this {LmCell} */
         this.isInView = function () {

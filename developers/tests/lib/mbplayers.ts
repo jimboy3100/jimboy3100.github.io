@@ -243,7 +243,8 @@ function load(o?: SceneOpts): LoadedBundle {
         /* the world reset the death switch empties the main connection's world through (scope 'main-only') */
         ',\n' + need(block(v4, '        _lmWorldReset(scope, why) {'), '_lmWorldReset');
     const r: LoadedBundle = {
-        events: v4.slice(ea, eb), twin: v4.slice(ta, tb + 3),
+        /* with the shared motion helpers lmMbHandoff and the size-lag match call (cell-motion.js, #115 P11) */
+        events: v4.slice(ea, eb), twin: 'var _DEATH_SLOWMO_ANIM = 600;\n' + sourcePaths.readCellMotionHelpers(v4) + '\n' + v4.slice(ta, tb + 3),
         frame: 'function _lmFrame() { var LM = window.legendmod, i, cell;\nlmMbFrameHide();\n' + compact + '\n}',
         methods: methods.join('\n'), threshFn, slotsPackFn, gap: need((sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0], 'spect.js LM_MB_SPAWN_GAP_MS'), deathSwitch, idx: idx.join('\n'), app: app.join(',\n'), addBox, flush
     };

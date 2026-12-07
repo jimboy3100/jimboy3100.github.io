@@ -157,7 +157,7 @@
          * Their native contracts preserve the uninitialised and observed states. */
         this.spectator = this._lmSrc = this._lmGen = this._lmRawId = (undefined);
         this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = (undefined);
-        this._lmVX = this._lmVY = this.startX = this.startY = this.startSize = this.updateTime = (undefined);
+        this._lmVX = this._lmVY = this.startX = this.startY = this.startSize = this.updateTime = this._lmMatchStartSize = this._lmMatchStartAt = (undefined);
         /* the time of the last recomputed speed (0: none the threat may use) and the authoritative size it
          * starts from (mb-food-dedup.js lmObsVelocity, lmObsMotionConf) */
         this._lmVelocityAt = this._lmVelSize = 0;
@@ -351,7 +351,7 @@
              * startX / startY / startSize / updateTime are set above) */
             this.spectator = this._lmSrc = this._lmGen = this._lmRawId = undefined;
             this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = undefined;
-            this._lmVX = this._lmVY = undefined;
+            this._lmVX = this._lmVY = this._lmMatchStartSize = this._lmMatchStartAt = undefined;
             this._lmVelocityAt = this._lmVelSize = 0;
             this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
             this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
