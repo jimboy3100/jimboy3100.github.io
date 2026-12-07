@@ -766,6 +766,39 @@ if (!ctx.document)
         H.emit(n, { conn });
     const listened = H.has('worldCommitted') && H.has('ownCellForgotten') && H.has('splitSent');
     ctx.MergeTimerController = real;
+    /* #126 (owner decision): a confirmed own split gives its parent a very slight Liquid bulge toward
+     * the piece (LM.liquidSplit); a split request the server refused (no piece, no mass lost) none,
+     * nor a split while Liquid does not run (Classic, Jelly) */
+    {
+        const MT = real;
+        const keepLm = ctx.legendmod, keepRules = ctx.lmPhysicsRules, keepPerf = ctx.performance, got = [];
+        let tNow = 1000;
+        ctx.performance = { now: () => (tNow += 50) };
+        ctx.lmPhysicsRules = keepRules || { singleSplitReach: (r) => r + 760 };
+        const lmStub = { _lmLqRt: {}, liquidSplit: (...a) => { got.push(a); } };
+        ctx.legendmod = lmStub;
+        const run3 = (owner) => {
+            const a = { id: 1, targetSize: 200, targetX: 0, targetY: 0 };
+            got.length = 0;
+            MT.onWorldCommit(owner, [a]);
+            MT.onSplitRequest(owner);
+            a.targetX = 5;
+            MT.onWorldCommit(owner, [a]);
+            const refused = got.length;
+            MT.onSplitRequest(owner);
+            a.targetSize = 141.4;
+            MT.onWorldCommit(owner, [a, { id: 2, targetSize: 141.4, targetX: 405, targetY: 0 }]);
+            return { refused, split: got.length, a };
+        };
+        const on = run3({ _connectSeq: 1 });
+        const hit = got[0] || [];
+        lmStub._lmLqRt = null;
+        const off = run3({ _connectSeq: 2 });
+        ctx.legendmod = keepLm;
+        ctx.lmPhysicsRules = keepRules;
+        ctx.performance = keepPerf;
+        check('#126: a confirmed own split bulges the parent toward its piece (LM.liquidSplit); a refused split request none; none while Liquid does not run', on.refused === 0 && on.split === 1 && hit[0] === on.a && hit[1] > 0 && hit[2] === 0 && off.split === 0, [on.refused, on.split, off.split]);
+    }
     check('EVT-LIFEHOOKS D: worldCommitted, splitSent and ownCellForgotten drive MergeTimerController, the five lifecycle hooks reset it (' + calls.join(',') + ')', listened && calls.join(',') === 'commit:pop,split,forget,reset,reset,reset,reset,reset');
 }
 events.length = 0;
@@ -1764,6 +1797,38 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     app2.setSettings('cellPhysicsMode', 'classic');
     run("lmSettingsClearOverrides('t126')");
     check('cell physics override: an old switch off forces Classic (copy false), the player\'s Liquid stays in the user view and comes back; choosing the forced value keeps it', o1 === 'classic,false' && u1.cellPhysicsMode === 'liquid' && u1.jellyPhisycs === false && o2 === 'liquid,false' && st() === 'classic,false', [o1, o2, st()]);
+    app2.setSettings('cellPhysicsMode', 'liquid');
+    run("lmSettingsOverride('t126', { cellPhysicsMode: 'classic' })");
+    run("lmSettingSet('cellPhysicsMode', 'classic', 'test', false)");
+    run("lmSettingsClearOverrides('t126')");
+    check('cell physics override: lmSettingSet (a preset, an Undo, a script) choosing the forced value keeps it too', st() === 'classic,false', st());
+    /* the settings history rolled back over an entry from before the choice (only the old switch) */
+    const rb = (diff, cur, del) => {
+        ctx.__rb = [diff, cur, del];
+        run('lmCellPhysicsRollback(__rb[0], __rb[1], __rb[2])');
+        delete ctx.__rb;
+        return [cur.cellPhysicsMode, Object.keys(del).join('+')].join();
+    };
+    check('cell physics history rollback: an old entry with only the switch gives Classic or Jelly (not the default or Liquid); a newer entry is left alone', rb({ jellyPhisycs: [false, true] }, { cellPhysicsMode: 'liquid' }, { cellPhysicsMode: true }) === 'classic,' &&
+        rb({ jellyPhisycs: ['true', false] }, { cellPhysicsMode: 'liquid' }, {}) === 'jelly,' &&
+        rb({ jellyPhisycs: [true, false], cellPhysicsMode: ['jelly', 'liquid'] }, { cellPhysicsMode: 'jelly' }, {}) === 'jelly,' &&
+        rb({ jellyPhisycs: [null, true] }, { cellPhysicsMode: 'liquid' }, { cellPhysicsMode: true }) === 'liquid,cellPhysicsMode');
+    /* an export from before the choice (only the old switch) imported while Liquid is selected: its
+     * switch literally (owner decision: off is Classic); a newer export keeps its choice */
+    {
+        const imp = (o) => {
+            app2.setSettings('cellPhysicsMode', 'liquid');
+            ctx.__imp = o;
+            const sv = run("typeof lmCellPhysicsImport === 'function' ? lmCellPhysicsImport(__imp) : __imp");
+            delete ctx.__imp;
+            /* as _lmImportLive applies it: each key of the set through setSettings, in its order */
+            Object.keys(sv).forEach((k) => app2.setSettings(k, sv[k]));
+            return st() + (sv === o ? '' : '|copy') + (o.cellPhysicsMode === undefined && 'cellPhysicsMode' in o ? '|mutated' : '');
+        };
+        const r1 = imp({ jellyPhisycs: false, showMass: true }), r2 = imp({ jellyPhisycs: true }), r3 = imp({ cellPhysicsMode: 'liquid', jellyPhisycs: false }), r4 = imp({ showMass: true });
+        check('cell physics import: an old export (switch only) is followed literally, off Classic also from Liquid, on Jelly; a newer one keeps its choice; the import is read through lmCellPhysicsImport', r1 === 'classic,false|copy' && r2 === 'jelly,true|copy' && r3 === 'liquid,false' && r4 === 'liquid,false' &&
+            mainAst.span('_lmImportLive').indexOf('lmCellPhysicsImport(v.ogarioSettings)') >= 0, [r1, r2, r3, r4]);
+    }
     const bat = (o) => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f.highDPI; };
     check('cell physics and the one-time High DPI step: an older Battery saver set (Jelly physics off) is still recognised, a set with Jelly on is not', bat({ jellyPhisycs: false }) === false && bat({ jellyPhisycs: true, videoSkins: true }) === true, [bat({ jellyPhisycs: false }), bat({ jellyPhisycs: true, videoSkins: true })]);
     /* Liquid for every player (owner decision): the row shows the choice with all three offered, the
@@ -1786,6 +1851,46 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             check('cell physics for every player: Liquid offered, chosen and run without the developer mode; Classic and Jelly as before', liq === 'liquid;liquid|;liquid' && cl === 'classic|;classic' && je === 'jelly|;jelly', [liq, cl, je]);
         }
         finally {
+            ctx.document.getElementById = getWas;
+        }
+    }
+    /* the radio row as the menu builds it (addChoiceBox radio): it is in the page only after the
+     * append to its group, so it shows the choice from the start (smoke settings-menu probe) */
+    {
+        const node = (html) => ({ tag: ((/^<(\w+)/.exec(html) || [])[1] || 'div').toUpperCase(),
+            attrs: Object.fromEntries(Array.from(html.replace(/>[\s\S]*$/, '').matchAll(/([\w-]+)="([^"]*)"/g), (m) => [m[1], m[2]])), kids: [], inPage: false, value: '', checked: false });
+        const all = (n, out) => { out.push(n); n.kids.forEach((k) => all(k, out)); return out; };
+        const page = { tag: 'DIV', attrs: {}, kids: [], inPage: true, value: '', checked: false };
+        const wrap = (n) => {
+            const w = {
+                attr(o) { Object.assign(n.attrs, o); if (o.value !== undefined)
+                    n.value = o.value; return w; },
+                text() { return w; }, on() { return w; },
+                appendTo(p) { p._n.kids.push(n); return w; },
+                append(b) { const c = b._n; n.kids.push(c); if (n.inPage)
+                    all(c, []).forEach((x) => { x.inPage = true; }); return w; },
+                _n: n
+            };
+            return w;
+        };
+        const el = (n) => ({ tagName: n.tag, getAttribute: (a) => n.attrs[a] ?? null, querySelectorAll: () => all(n, []).filter((x) => x.attrs.type === 'radio') });
+        const old$ = ctx.$, getWas = ctx.document.getElementById;
+        ctx.$ = ((x) => wrap(x.charAt(0) === '<' ? node(x) : page));
+        ctx.document.getElementById = (id) => {
+            if (id === 'lm-choice-radios-style')
+                return {};
+            const f = all(page, []).find((x) => x.inPage && x.attrs.id === id);
+            return f ? el(f) : null;
+        };
+        try {
+            app2.setSettings('cellPhysicsMode', 'liquid');
+            const builder = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx);
+            builder.addChoiceBox('.animationGroup', 'cellPhysicsMode', 'settings.cellPhysicsMode', [['classic', 'a'], ['jelly', 'b'], ['liquid', 'c']], true);
+            const checkedNow = all(page, []).filter((x) => x.attrs.type === 'radio' && x.checked).map((x) => x.value).join();
+            check('cell physics radio row: built into its group, it shows the setting (one radio checked, the chosen one)', checkedNow === 'liquid', checkedNow);
+        }
+        finally {
+            ctx.$ = old$;
             ctx.document.getElementById = getWas;
         }
     }

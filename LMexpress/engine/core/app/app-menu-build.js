@@ -362,7 +362,8 @@
                      * callback, the copy in ogario, the save; the switch, list or slider follows
                      * silently. Through a change event sent to the switch a failing handler gave
                      * no error back, and without the menu the value was only stored. */
-                    if ( /** @type {LmSettingsByName} */(defaultmapsettings)[k] !== v)
+                    /* the cell physics also at its value: under an override (autoplay) it is the player's choice */
+                    if ( /** @type {LmSettingsByName} */(defaultmapsettings)[k] !== v || k === 'cellPhysicsMode')
                         application.setSettings(k, v);
                     /* the eye buttons next to the nick and the skin (no switch in Settings) */
                     /** @type {'' | 'setStreamMode' | 'setHideSkinUrl'} */

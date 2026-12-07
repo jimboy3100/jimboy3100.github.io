@@ -807,6 +807,33 @@ function lmCellPhysicsFromJelly(value, now) {
         return undefined;
     return j ? 'jelly' : now === 'jelly' ? 'classic' : now;
 }
+/* Rolling the settings history back (settings-io.js rollbackHistory) over an entry from before the
+ * choice: it changed only the old switch, so the choice it restores is the one that switch gave (true
+ * Jelly, false Classic), not the default or a later Liquid. diff: the entry's changes ([before, after]
+ * per key); cur: the gameplay settings being rolled back; del: their keys going back to the default. */
+/** @param {Record<string, unknown>} diff @param {Record<string, unknown>} cur @param {Record<string, boolean>} del */
+function lmCellPhysicsRollback(diff, cur, del) {
+    var own = Object.prototype.hasOwnProperty, pair = own.call(diff, 'jellyPhisycs') ? diff.jellyPhisycs : undefined;
+    if (!Array.isArray(pair) || own.call(diff, 'cellPhysicsMode'))
+        return;
+    var j = lmSchemaBoolean(pair[0]);
+    if (j === undefined)
+        return;
+    cur.cellPhysicsMode = j ? 'jelly' : 'classic';
+    delete del.cellPhysicsMode;
+}
+/* An imported settings set (app-menu.js _lmImportLive) from before the choice has only the old switch:
+ * it is followed literally (owner decision): false gives Classic, also while Liquid is selected, true
+ * Jelly. Returns a folded copy (the import keeps its own object), else s itself. */
+/** @param {LmStoredSettings} s @returns {LmStoredSettings} */
+function lmCellPhysicsImport(s) {
+    var own = Object.prototype.hasOwnProperty;
+    if (!own.call(s, 'jellyPhisycs') || own.call(s, 'cellPhysicsMode') || lmSchemaBoolean(s.jellyPhisycs) === undefined)
+        return s;
+    var c = Object.assign({}, s);
+    lmFoldCellPhysics(c);
+    return c;
+}
 /* the old switch follows the choice (after a write of cellPhysicsMode) */
 /** @param {LmSettingsValues} s */
 function lmCellPhysicsSync(s) {
