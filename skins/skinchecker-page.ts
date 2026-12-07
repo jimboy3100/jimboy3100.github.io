@@ -179,6 +179,13 @@
     var dirtyEditor = true;
     var motionFrame = 0;
     var webglResult = 'Not tested';
+    var resolvedSource = '';
+    var resolverKind = '';
+    var loadDuration = 0;
+    var dbReady: Promise<IDBDatabase | null> | null = null;
+    var listGeneration = 0;
+    var thumbnailUrls: string[] = [];
+    var saving = false;
     var tainted = false, state = cleanState();
     var outCache: HTMLCanvasElement | null = null;
     var drawQueued = false;
@@ -202,6 +209,9 @@
     var brightnessIn = requiredElement('brightness-range', HTMLInputElement);
     var contrastIn = requiredElement('contrast-range', HTMLInputElement);
     var saturationIn = requiredElement('saturation-range', HTMLInputElement);
+    var searchIn = requiredElement('saved-search', HTMLInputElement);
+    var copyLinkBtn = requiredElement('copy-source-url', HTMLButtonElement);
+    var transparencyToggle = requiredElement('editor-transparency', HTMLInputElement);
     function dimensions(source: SkinSource): SkinPoint {
         return source instanceof HTMLVideoElement ? { x: source.videoWidth, y: source.videoHeight } : { x: source.naturalWidth, y: source.naturalHeight };
     }
@@ -214,7 +224,7 @@
         if (!img) { diagnostics.textContent = loading ? 'Loading source…' : 'No source loaded.'; return; }
         var d = dimensions(img);
         var mode = img instanceof HTMLVideoElement ? 'Video' : 'Image';
-        diagnostics.textContent = [mode + ' · ' + d.x + ' × ' + d.y, /^(blob|data):/.test(currentSource) ? 'Local source' : 'Remote source', 'CORS / export: ' + (tainted ? 'blocked' : 'available'), 'WebGL texture: ' + webglResult, 'Game loader: not verified'].join('\n');
+        diagnostics.textContent = [mode + ' · ' + d.x + ' × ' + d.y, /^(blob|data):/.test(currentSource) ? 'Local source' : 'Remote source', 'Resolver: ' + (resolverKind || 'direct') + (resolvedSource && resolvedSource !== currentSource ? ' (alternative candidate)' : ''), 'CORS / export: ' + (tainted ? 'blocked' : 'available'), 'WebGL texture: ' + webglResult, 'Load time: ' + loadDuration + ' ms', 'Live game: not verified'].join('\n');
     }
     function releaseSource(source: SkinSource | null): void {
         if (source instanceof HTMLVideoElement) { source.pause(); source.removeAttribute('src'); source.load(); }
@@ -289,6 +299,12 @@
         ctx.clearRect(0, 0, css, css);
         ctx.fillStyle = '#111b24';
         ctx.fillRect(0, 0, css, css);
+        if (transparencyToggle.checked) {
+            var step = 12;
+            for (var y = 0; y < css; y += step) for (var x = 0; x < css; x += step) {
+                ctx.fillStyle = (x / step + y / step) % 2 ? '#999' : '#ddd'; ctx.fillRect(x, y, step, step);
+            }
+        }
         var dia = css * 0.82, off = (css - dia) / 2;
         if (img) {
             ctx.save();
@@ -383,8 +399,9 @@
         cancelBtn.disabled = !loading;
         var dis = !img || tainted || loading;
         dlBtn.disabled = dis;
-        keepBtn.disabled = dis;
+        keepBtn.disabled = dis || saving;
         copyBtn.disabled = dis;
+        copyLinkBtn.disabled = loading || !/^https:\/\//i.test(currentSource);
     }
     function remember(previous: SkinState): void {
         if (JSON.stringify(previous) === JSON.stringify(state)) return;
@@ -435,9 +452,9 @@
         activeCleanup = null; loading = false; syncControls(); showDiagnostics();
         if (show) note('Loading cancelled.');
     }
-    function useImage(im: SkinSource, src: string, ownedUrl: string | null): void {
+    function useImage(im: SkinSource, src: string, ownedUrl: string | null, networkUrl: string, kind: string): void {
         var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl);
-        img = im; activeObjectUrl = ownedUrl; currentSource = src;
+        img = im; activeObjectUrl = ownedUrl; currentSource = src; resolvedSource = networkUrl; resolverKind = kind; loadDuration = Math.round(performance.now() - loadStarted);
         tainted = checkTaint(im); state = cleanState(); history = []; future = []; gestureStart = null; pointers = {}; pinch = null;
         loading = false; webglResult = 'Not tested';
         var d = dimensions(im);
@@ -451,7 +468,7 @@
         syncControls();
         if (tainted) setStatus('tainted', true);
         else setStatus('loaded', false, [d.x + ' × ' + d.y]);
-        showDiagnostics(); diagnostics.textContent += '\nLoad time: ' + Math.round(performance.now() - loadStarted) + ' ms';
+        showDiagnostics();
         redraw(true);
     }
     function loadSrc(src: string, mode: SkinMode = 'image', ownedUrl: string | null = null, onCommit?: () => void): void {
@@ -459,6 +476,11 @@
         var seq = ++loadSeq;
         loading = true; loadStarted = performance.now(); syncControls(); note('Loading source…'); showDiagnostics();
         var local = /^(data|blob):/i.test(src);
+        var entry = local ? null : window.LMSkinResolver?.resolve(src);
+        var urls = entry?.cands?.filter(function (u) { return /^https?:\/\//i.test(u); }) || [];
+        if (!urls.length) urls = [src];
+        urls = Array.from(new Set(urls)).slice(0, 3);
+        var index = 0;
         var candidate: SkinSource | null = null;
         var timer = window.setTimeout(function () { if (seq === loadSeq) { cancelLoad(false); note('Loading timed out. Try again or open a local file.', true); } }, LOAD_TIMEOUT);
         function detach(source: SkinSource | null): void {
@@ -469,6 +491,7 @@
         activeCleanup = function () { clearTimeout(timer); detach(candidate); releaseSource(candidate); if (candidate instanceof HTMLImageElement) candidate.removeAttribute('src'); revoke(ownedUrl); };
         function attempt(cors: boolean): void {
             if (seq !== loadSeq) return;
+            var networkUrl = urls[index];
             var im: SkinSource = mode === 'video' ? document.createElement('video') : new Image(); candidate = im;
             if (cors) im.crossOrigin = 'anonymous';
             if (im instanceof HTMLVideoElement) { im.muted = true; im.loop = true; im.playsInline = true; im.preload = 'auto'; }
@@ -477,23 +500,25 @@
                 if (!sourceWithinBudget(im)) { cancelLoad(false); note('Image/video dimensions exceed the editor safety limit (24 megapixels, 8192 px per side).', true); return; }
                 clearTimeout(timer); detach(im); activeCleanup = null;
                 if (onCommit) onCommit();
-                useImage(im, src, ownedUrl);
+                useImage(im, src, ownedUrl, networkUrl, entry?.kind || 'direct');
             }
             if (im instanceof HTMLVideoElement) im.onloadeddata = ready; else im.onload = ready;
             im.onerror = function () {
                 if (seq !== loadSeq) return;
                 detach(im); releaseSource(im);
-                if (cors) attempt(false);
+                if (index + 1 < urls.length) { index++; attempt(cors); }
+                else if (cors) { index = 0; attempt(false); }
                 else { cancelLoad(false); setStatus('loadFailed', true); }
             };
-            im.src = src;
+            im.src = networkUrl;
         }
         attempt(!local);
     }
     function loadUrl(): void {
         var u = validSrc(urlIn.value);
         if (!u) { setStatus('needHttps', true); return; }
-        loadSrc(u, modeIn.value === 'video' ? 'video' : 'image');
+        var mode = modeIn.value === 'video' || window.LMSkinResolver?.classify(u) === 'video' ? 'video' : 'image';
+        modeIn.value = mode; loadSrc(u, mode);
     }
     function loadFile(f: File | null | undefined): void {
         if (!f) return;
@@ -551,7 +576,7 @@
         }
         return '';
     }
-    function keep() {
+    function keepLegacy() {
         if (!img || tainted || loading) return;
         var d = '';
         try { d = smallDataUrl(); } catch (e) { setStatus('exportFailedTainted', true); return; }
@@ -578,7 +603,7 @@
 
     /* ═══ Saved list ═══ */
 
-    function renderList() {
+    function renderLegacyList() {
         listEl.innerHTML = '';
         var list = loadList();
         if (!list.length) {
@@ -613,6 +638,191 @@
             it.appendChild(del);
             listEl.appendChild(it);
         });
+    }
+
+    /* IndexedDB is the preferred local collection; the legacy list is retained as a fallback. */
+    interface StudioSkin {
+        id: string;
+        n: string;
+        image: Blob;
+        thumbnail: Blob;
+        t: number;
+        favorite: boolean;
+    }
+    var DB_COUNT = 50;
+    var DB_BYTES = 50 * 1024 * 1024;
+    function openCollection(): Promise<IDBDatabase | null> {
+        if (dbReady) return dbReady;
+        dbReady = new Promise(function (resolve) {
+            var settled = false;
+            var timer = window.setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, 3000);
+            function finish(db: IDBDatabase | null): void {
+                if (settled) { if (db) db.close(); return; }
+                settled = true; clearTimeout(timer); resolve(db);
+            }
+            try {
+                var request = indexedDB.open('lmSkinStudio', 1);
+                request.onupgradeneeded = function () {
+                    var db = request.result;
+                    if (!db.objectStoreNames.contains('skins')) db.createObjectStore('skins', { keyPath: 'id' });
+                    if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+                };
+                request.onerror = function () { finish(null); };
+                request.onblocked = function () { finish(null); };
+                request.onsuccess = function () {
+                    var db = request.result;
+                    db.onversionchange = function () { db.close(); dbReady = null; };
+                    migrateLegacy(db).then(function () { finish(db); }, function () { db.close(); finish(null); });
+                };
+            } catch (_) { finish(null); }
+        });
+        return dbReady;
+    }
+    function dataBlob(value: string): Blob {
+        var encoded = value.slice(value.indexOf(',') + 1);
+        var bytes = atob(encoded), data = new Uint8Array(bytes.length);
+        for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
+        return new Blob([data], { type: 'image/png' });
+    }
+    function migrateLegacy(db: IDBDatabase): Promise<void> {
+        return new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction(['skins', 'meta'], 'readwrite');
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = tx.onabort = function () { reject(new Error('Skin collection migration failed')); };
+                var meta = tx.objectStore('meta'), store = tx.objectStore('skins');
+                var migrated = meta.get('legacy-v1');
+                migrated.onsuccess = function () {
+                    if (migrated.result) return;
+                    try {
+                        var list = loadList();
+                        list.forEach(function (item, i) {
+                            var blob = dataBlob(item.d);
+                            store.put({ id: 'legacy-' + i + '-' + item.t, n: item.n, image: blob, thumbnail: blob, t: item.t, favorite: false } satisfies StudioSkin);
+                        });
+                        meta.put(true, 'legacy-v1');
+                    } catch (_) { tx.abort(); }
+                };
+            } catch (e) { reject(e); }
+        });
+    }
+    function readCollection(db: IDBDatabase): Promise<StudioSkin[]> {
+        return new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction('skins', 'readonly'), req = tx.objectStore('skins').getAll();
+                req.onsuccess = function () { resolve((req.result as StudioSkin[]).filter(function (r) { return typeof r.id === 'string' && typeof r.n === 'string' && r.image instanceof Blob && r.thumbnail instanceof Blob; })); };
+                req.onerror = function () { reject(req.error); };
+            } catch (e) { reject(e); }
+        });
+    }
+    function putCollection(db: IDBDatabase, item: StudioSkin): Promise<void> {
+        return new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction('skins', 'readwrite'), store = tx.objectStore('skins');
+                var reason = 'Skin collection write failed';
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = tx.onabort = function () { reject(new Error(reason)); };
+                var request = store.getAll();
+                request.onsuccess = function () {
+                    var rest = (request.result as StudioSkin[]).filter(function (r) { return r.id !== item.id; });
+                    var bytes = rest.reduce(function (n, r) { return n + r.image.size + r.thumbnail.size; }, item.image.size + item.thumbnail.size);
+                    if (rest.length >= DB_COUNT || bytes > DB_BYTES) { reason = 'Skin collection is full. Delete a skin first.'; tx.abort(); return; }
+                    store.put(item);
+                };
+            } catch (e) { reject(e); }
+        });
+    }
+    function removeCollection(db: IDBDatabase, id: string): Promise<void> {
+        return new Promise(function (resolve, reject) {
+            try {
+                var tx = db.transaction('skins', 'readwrite');
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = tx.onabort = function () { reject(tx.error); };
+                tx.objectStore('skins').delete(id);
+            } catch (e) { reject(e); }
+        });
+    }
+    function encodePng(canvas: HTMLCanvasElement): Promise<Blob> {
+        return new Promise(function (resolve, reject) {
+            try { canvas.toBlob(function (blob) { if (blob) resolve(blob); else reject(new Error('Image encoding failed')); }, 'image/png'); }
+            catch (e) { reject(e); }
+        });
+    }
+    function newSkinId(): string {
+        if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+        var bytes = crypto.getRandomValues(new Uint8Array(16));
+        return Array.from(bytes).map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+    }
+    async function keep(): Promise<void> {
+        if (!img || tainted || loading || saving) return;
+        saving = true; syncControls();
+        try {
+            var db = await openCollection();
+            if (!db) { keepLegacy(); return; }
+            if (!img || tainted || loading) return;
+            var seq = loadSeq, nick = cleanName(nameIn.value) || lmT('site.skins.skinchecker.defaultName');
+            var size = [128, 256, 512, 1024].includes(Number(resolutionIn.value)) ? Number(resolutionIn.value) : EXPORT_SIZE;
+            var canvas = renderOut(size), thumb = document.createElement('canvas');
+            thumb.width = thumb.height = 96; context2d(thumb).drawImage(canvas, 0, 0, 96, 96);
+            var results = await Promise.all([encodePng(canvas), encodePng(thumb)]);
+            await putCollection(db, { id: newSkinId(), n: nick, image: results[0], thumbnail: results[1], t: Date.now(), favorite: false });
+            if (seq === loadSeq) setStatus('kept');
+            renderList();
+        } catch (_) { setStatus('storageFull', true); }
+        finally { saving = false; syncControls(); }
+    }
+    function clearThumbnailUrls(): void {
+        thumbnailUrls.forEach(function (url) { URL.revokeObjectURL(url); }); thumbnailUrls = [];
+    }
+    function itemAction(parent: HTMLElement, label: string, run: () => void): void {
+        var button = document.createElement('button'); button.type = 'button'; button.className = 'btn studio-saved-action'; button.textContent = label;
+        button.addEventListener('click', run); parent.appendChild(button);
+    }
+    function downloadSaved(item: StudioSkin): void {
+        var url = URL.createObjectURL(item.image), link = document.createElement('a');
+        link.href = url; link.download = fileName(item.n); link.style.display = 'none'; document.body.appendChild(link);
+        link.click(); link.remove(); window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    }
+    function renderList(): void {
+        var gen = ++listGeneration;
+        openCollection().then(async function (db) {
+            if (gen !== listGeneration) return;
+            if (!db) { clearThumbnailUrls(); renderLegacyList(); return; }
+            var items: StudioSkin[];
+            try { items = await readCollection(db); }
+            catch (_) { if (gen === listGeneration) { clearThumbnailUrls(); renderLegacyList(); } return; }
+            if (gen !== listGeneration) return;
+            clearThumbnailUrls(); listEl.textContent = '';
+            var query = searchIn.value.trim().toLocaleLowerCase();
+            items = items.filter(function (r) { return !query || r.n.toLocaleLowerCase().includes(query); });
+            items.sort(function (a, b) { return Number(b.favorite) - Number(a.favorite) || b.t - a.t; });
+            if (!items.length) { listEl.textContent = query ? 'No matching skins.' : lmT('site.skins.skinchecker.nothingKeptYet'); return; }
+            items.forEach(function (item) {
+                var card = document.createElement('div'); card.className = 'studio-saved-card';
+                var button = document.createElement('button'); button.type = 'button'; button.className = 'saved-open'; button.setAttribute('aria-label', item.n);
+                var preview = document.createElement('img'); preview.alt = item.n; preview.width = preview.height = 56;
+                var url = URL.createObjectURL(item.thumbnail); thumbnailUrls.push(url); preview.src = url;
+                button.appendChild(preview); card.appendChild(button);
+                button.addEventListener('click', function () {
+                    var src = URL.createObjectURL(item.image);
+                    loadSrc(src, 'image', src, function () { nameIn.value = item.n; urlIn.value = ''; modeIn.value = 'image'; });
+                });
+                var title = document.createElement('span'); title.textContent = item.n; card.appendChild(title);
+                var actions = document.createElement('div'); actions.className = 'studio-saved-actions'; card.appendChild(actions);
+                function reportFailure(): void { setStatus('storageFull', true); }
+                itemAction(actions, item.favorite ? 'Unfavorite' : 'Favorite', function () { putCollection(db, { ...item, favorite: !item.favorite }).then(renderList, reportFailure); });
+                itemAction(actions, 'Rename', function () {
+                    var result = window.prompt('Skin name', item.n); if (result === null) return;
+                    var name = cleanName(result); if (name) putCollection(db, { ...item, n: name }).then(renderList, reportFailure);
+                });
+                itemAction(actions, 'Duplicate', function () { putCollection(db, { ...item, id: newSkinId(), t: Date.now() }).then(renderList, reportFailure); });
+                itemAction(actions, 'Download', function () { downloadSaved(item); });
+                itemAction(actions, lmT('site.skins.skinchecker.delete'), function () {
+                    if (window.confirm('Delete this saved skin?')) removeCollection(db, item.id).then(renderList, reportFailure);
+                });
+                listEl.appendChild(card);
+            });
+        }).catch(function () { if (gen === listGeneration) { clearThumbnailUrls(); renderLegacyList(); } });
     }
 
     /* ═══ Pointer: drag to move, wheel / pinch to zoom ═══ */
@@ -727,6 +937,13 @@
         if (!e.clipboardData) return;
         var file = Array.from(e.clipboardData.files).find(function (f) { return /^image\//.test(f.type); });
         if (file) { e.preventDefault(); loadFile(file); }
+    });
+    searchIn.addEventListener('input', renderList);
+    transparencyToggle.addEventListener('change', function () { redraw(false, true); });
+    copyLinkBtn.addEventListener('click', function () {
+        if (loading || !/^https:\/\//i.test(currentSource)) return;
+        var url = currentSource;
+        navigator.clipboard?.writeText(url).then(function () { note('Original source URL copied. Local edits are not included.'); }, function () { setStatus('copyBlocked', true); });
     });
     window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) renderList(); });
 
