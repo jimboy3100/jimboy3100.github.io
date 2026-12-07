@@ -559,8 +559,12 @@ interface HTMLElement {
 /* shop-config-loader.js (window.LoadGameConfiguration) */
 declare function LoadGameConfiguration(): void;
 /* window.GameConfiguration by its bare name: only skin-grid-helpers.js populateSD / populateSDlines /
- * findSDescription read it so, without checks, after the config loaded (server JSON: any) */
-declare var GameConfiguration: any;
+ * findSDescription read it so, after the config loaded; the same type as the Window member (config.d.ts) */
+declare var GameConfiguration: LmGameConfiguration | null | undefined;
+/* a GameConfiguration's gameConfig (server JSON, unknown in the envelope) read through an Object() view:
+ * a section name -> its rows; a missing section reads undefined (each reader keeps its own fallback).
+ * Object() of an object is that object, so identity checks against gameConfig still hold */
+type LmGcSections = { [section: string]: LmAgarConfigRows | undefined };
 /* i18n/i18n-bridge.js (window._lmUR / _lmUE, the same functions as _lmxT / _lmxE): lmT, and lmT escaped for HTML */
 declare function _lmUR(key: string, vars?: LmShopI18nVars): string;
 declare function _lmUE(key: string, vars?: LmShopI18nVars): string;

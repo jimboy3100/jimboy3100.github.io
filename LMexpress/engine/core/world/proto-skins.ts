@@ -374,15 +374,10 @@
                             this.updateProducts(skinProducts);
                         }
 
+                        var customSkinSections: LmGcSections =
+                            Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
                         var customSkinConfig =
-                            window
-                                .GameConfiguration &&
-                            window
-                                .GameConfiguration
-                                .gameConfig &&
-                            window
-                                .GameConfiguration
-                                .gameConfig[
+                            customSkinSections[
                             'Gameplay - Equippable Skins'
                             ];
 

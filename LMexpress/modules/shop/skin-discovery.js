@@ -107,8 +107,8 @@
         var dealCurrency = String($('#BuyDealCurrency').val() || 'USD').trim().toUpperCase();
         if (!/^[A-Z]{3}$/.test(dealCurrency))
             dealCurrency = 'USD';
-        var config = window.GameConfiguration && window.GameConfiguration.gameConfig;
-        var matrix = config && config['Prices - Matrix'];
+        var config = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+        var matrix = config['Prices - Matrix'];
         if (Array.isArray(matrix)) {
             for (var m = 0; m < matrix.length; m++) {
                 var row = matrix[m];
@@ -133,12 +133,13 @@
         if (!window._skinDealPacksCache || window._skinDealPacksCacheConfig !== gc) {
             var cache = Object.create(null);
             var visual = Object.create(null);
-            var bundles = gc['Visual - Bundles'] || [];
+            var gcs = Object(gc);
+            var bundles = gcs['Visual - Bundles'] || [];
             for (var v = 0; v < bundles.length; v++) {
                 if (bundles[v] && bundles[v].bundleId)
                     visual[bundles[v].bundleId] = bundles[v];
             }
-            var iaps = gc['Wallet - In-App Purchases'] || [];
+            var iaps = gcs['Wallet - In-App Purchases'] || [];
             for (var i = 0; i < iaps.length; i++) {
                 var deal = iaps[i];
                 if (!deal || !deal.id || !deal.bundleId)

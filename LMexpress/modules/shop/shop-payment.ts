@@ -1209,8 +1209,8 @@
 
     /** @param {string} purchaseId @returns {{ hasTable: boolean, row: { cost: number, currencyKind: string } | null }} */
     function _resolveSoftDealInConfig(purchaseId: string): { hasTable: boolean, row: { cost: number, currencyKind: string } | null } {
-        var rows = window.GameConfiguration && window.GameConfiguration.gameConfig &&
-            window.GameConfiguration.gameConfig['Wallet - Soft Purchases'];
+        var softGc: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+        var rows = softGc['Wallet - Soft Purchases'];
         if (!Array.isArray(rows)) return { hasTable: false, row: null };
         for (var i = 0; i < rows.length; i++) {
             var sp = rows[i];
@@ -1363,8 +1363,8 @@
             return false;
         }
 
-        var gameConfig = window.GameConfiguration && window.GameConfiguration.gameConfig;
-        var configuredIaps = gameConfig ? (gameConfig['Wallet - In-App Purchases'] || []) : [];
+        var gameConfig: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+        var configuredIaps = gameConfig['Wallet - In-App Purchases'] || [];
 
         /*
          * Some historical configurations expose the same bundle through visual
@@ -1378,7 +1378,7 @@
             }
         }
 
-        var offerableBundles = gameConfig ? (gameConfig['Wallet - Offerable Bundles'] || []) : [];
+        var offerableBundles = gameConfig['Wallet - Offerable Bundles'] || [];
         var isOfferable = offerableBundles.some(/** @param {LmGcOfferableBundleRow | null} item */ function(item: LmGcOfferableBundleRow | null) {
             return item && String(item.bundleId) === String(bundleId);
         });

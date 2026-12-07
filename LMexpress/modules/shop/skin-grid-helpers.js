@@ -203,7 +203,8 @@
     /* ------------------------------------------------------------------ */
     /** @param {HTMLSelectElement} select @param {number} i an index of the config's IAP rows */
     function populateSDlines(select, i) {
-        var item = GameConfiguration.gameConfig["Wallet - In-App Purchases"][i];
+        var sdGc = Object(GameConfiguration && GameConfiguration.gameConfig);
+        var item = (sdGc["Wallet - In-App Purchases"] || [])[i];
         /** @type {Record<string, string>} tier -> USD */
         var priceMap = { '2': '1.99', '5': '4.99', '10': '9.99', '20': '19.99', '50': '49.99', '60': '99.99' };
         var price = priceMap[item.priceTier];
@@ -218,6 +219,8 @@
         var select = /** @type {HTMLSelectElement | null} */ (document.getElementById("ss-select-purchases"));
         if (!select || !agarVersionSelect)
             return; // Element no longer exists in new deals UI
+        var sdGc = Object(GameConfiguration && GameConfiguration.gameConfig);
+        var sdIaps = sdGc["Wallet - In-App Purchases"] || [];
         if (agarVersionSelect.options && agarVersionSelect.options[0] && agarVersionSelect.value !== agarVersionSelect.options[0].value) {
             // Check if an option with the same text already exists
             /** @type {Record<string, boolean>} */
@@ -225,8 +228,8 @@
             for (var j = 0; j < window.selectVariable.length; j++) {
                 existingIds[window.selectVariable[j].value] = true;
             }
-            for (var ik = 0; ik < GameConfiguration.gameConfig["Wallet - In-App Purchases"].length; ik++) {
-                var iapItem = GameConfiguration.gameConfig["Wallet - In-App Purchases"][ik];
+            for (var ik = 0; ik < sdIaps.length; ik++) {
+                var iapItem = sdIaps[ik];
                 if (!existingIds[iapItem.id]) {
                     populateSDlines(select, ik);
                 }
@@ -235,7 +238,7 @@
         else { //if selected value of #ss-select-agarVersionDestinations is the latest
             if (!window.selectVariable)
                 window.selectVariable = select.options;
-            for (var iq = 0; iq < GameConfiguration.gameConfig["Wallet - In-App Purchases"].length; iq++) {
+            for (var iq = 0; iq < sdIaps.length; iq++) {
                 populateSDlines(select, iq);
             }
         }
@@ -249,9 +252,11 @@
         var selectedText = $("#ss-select-purchases option:selected").text();
         var findSDiconlocationString2 = selectedText.split('=').pop();
         findSDiconlocationString2 = selectedText.replace(findSDiconlocationString2, '').replace(' =', '');
-        for (var i = 0; i < GameConfiguration.gameConfig["Visual - Bundles"].length; i++) {
-            if (GameConfiguration.gameConfig["Visual - Bundles"][i].bundleId == findSDiconlocationString2) {
-                var desc = GameConfiguration.gameConfig["Visual - Bundles"][i].description;
+        var sdGc = Object(GameConfiguration && GameConfiguration.gameConfig);
+        var sdBundles = sdGc["Visual - Bundles"] || [];
+        for (var i = 0; i < sdBundles.length; i++) {
+            if (sdBundles[i].bundleId == findSDiconlocationString2) {
+                var desc = sdBundles[i].description;
                 if (typeof desc === 'string' && desc !== 'na') {
                     $("#dealtype").text(desc.replace(/_/g, ' ').replace(' name', ''));
                 }

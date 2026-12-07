@@ -91,8 +91,9 @@
                 );
             }
 
+            var potionGc: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
             var rawItems = (window.PotionHelpConfig && window.PotionHelpConfig.length) ? window.PotionHelpConfig :
-                ((window.GameConfiguration && window.GameConfiguration.gameConfig && window.GameConfiguration.gameConfig['Visual - Potion Help']) ||
+                (potionGc['Visual - Potion Help'] ||
                  (window.LMAgarGameConfiguration && window.LMAgarGameConfiguration.gameConfig && window.LMAgarGameConfiguration.gameConfig['Visual - Potion Help']));
 
             var officialTiers = [

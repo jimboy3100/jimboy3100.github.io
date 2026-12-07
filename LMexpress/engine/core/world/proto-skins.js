@@ -236,14 +236,8 @@
                         if (skinProducts.length && typeof this.updateProducts === 'function') {
                             this.updateProducts(skinProducts);
                         }
-                        var customSkinConfig = window
-                            .GameConfiguration &&
-                            window
-                                .GameConfiguration
-                                .gameConfig &&
-                            window
-                                .GameConfiguration
-                                .gameConfig['Gameplay - Equippable Skins'];
+                        var customSkinSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+                        var customSkinConfig = customSkinSections['Gameplay - Equippable Skins'];
                         if (Array.isArray(customSkinConfig)) {
                             var customSkinExists = customSkinConfig
                                 .some(function (item) {

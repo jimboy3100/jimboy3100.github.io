@@ -64,7 +64,8 @@
     }
     // ── populateSkins ───────────────────────────────────────────────────
     function populateSkins() {
-        if (!window.GameConfiguration || !window.GameConfiguration.gameConfig || !window.GameConfiguration.gameConfig["Gameplay - Equippable Skins"]) {
+        var shopGc = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+        if (!window.GameConfiguration || !window.GameConfiguration.gameConfig || !shopGc["Gameplay - Equippable Skins"]) {
             if (_populateSkinsRetries++ < 6) {
                 setTimeout(populateSkins, 500);
             }
@@ -76,7 +77,7 @@
         cancelSkinSearch();
         _populateSkinsRetries = 0; // reset for next open
         window._skinPriceCache = null; // force price cache rebuild from fresh config
-        var skins = window.GameConfiguration.gameConfig["Gameplay - Equippable Skins"];
+        var skins = shopGc["Gameplay - Equippable Skins"];
         var currentFilter = 'all';
         /* the New Skins list of this build, taken before the All view marks the skins as seen (the
          * default All render did that first, so New always said up to date) */

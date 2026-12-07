@@ -29,8 +29,9 @@
             window._bundleSkinEntriesCacheConfig = window.GameConfiguration.gameConfig;
             window._bundleSkinEntriesCache = {};
             window._bundleSkinImagesCache = {};
-            var bundleProducts = window.GameConfiguration.gameConfig['Wallet - Product Bundles'] || window.GameConfiguration.gameConfig['Wallet - Bundle Products'] || [];
-            var skins = window.GameConfiguration.gameConfig['Gameplay - Equippable Skins'] || [];
+            var dealGc = Object(window.GameConfiguration.gameConfig);
+            var bundleProducts = dealGc['Wallet - Product Bundles'] || dealGc['Wallet - Bundle Products'] || [];
+            var skins = dealGc['Gameplay - Equippable Skins'] || [];
             var cdnBase = window.LM_CDN_BASE();
             // productId/cleanId -> { productId, name, imageUrl }
             /** @type {Record<string, LmDealSkinEntry>} */

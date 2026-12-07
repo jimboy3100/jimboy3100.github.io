@@ -61,7 +61,8 @@
     }
     // ── populateSkins ───────────────────────────────────────────────────
     function populateSkins() {
-        if (!window.GameConfiguration || !window.GameConfiguration.gameConfig || !window.GameConfiguration.gameConfig["Gameplay - Equippable Skins"]) {
+        var shopGc: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+        if (!window.GameConfiguration || !window.GameConfiguration.gameConfig || !shopGc["Gameplay - Equippable Skins"]) {
             if (_populateSkinsRetries++ < 6) {
                 setTimeout(populateSkins, 500);
             } else {
@@ -73,7 +74,7 @@
         _populateSkinsRetries = 0; // reset for next open
         window._skinPriceCache = null; // force price cache rebuild from fresh config
         var skins =
-            window.GameConfiguration.gameConfig[
+            shopGc[
                 "Gameplay - Equippable Skins"
             ];
         var currentFilter = 'all';

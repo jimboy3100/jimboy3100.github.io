@@ -749,8 +749,8 @@
     }
     /** @param {string} purchaseId @returns {{ hasTable: boolean, row: { cost: number, currencyKind: string } | null }} */
     function _resolveSoftDealInConfig(purchaseId) {
-        var rows = window.GameConfiguration && window.GameConfiguration.gameConfig &&
-            window.GameConfiguration.gameConfig['Wallet - Soft Purchases'];
+        var softGc = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+        var rows = softGc['Wallet - Soft Purchases'];
         if (!Array.isArray(rows))
             return { hasTable: false, row: null };
         for (var i = 0; i < rows.length; i++) {
@@ -901,8 +901,8 @@
                 toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return false;
         }
-        var gameConfig = window.GameConfiguration && window.GameConfiguration.gameConfig;
-        var configuredIaps = gameConfig ? (gameConfig['Wallet - In-App Purchases'] || []) : [];
+        var gameConfig = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+        var configuredIaps = gameConfig['Wallet - In-App Purchases'] || [];
         /*
          * Some historical configurations expose the same bundle through visual
          * metadata and an IAP entry. In that case, use the IAP purchase ID and
@@ -914,7 +914,7 @@
                 return buyDealIAP(historicalIap.id, dealDesc || historicalIap.bundleId);
             }
         }
-        var offerableBundles = gameConfig ? (gameConfig['Wallet - Offerable Bundles'] || []) : [];
+        var offerableBundles = gameConfig['Wallet - Offerable Bundles'] || [];
         var isOfferable = offerableBundles.some(/** @param {LmGcOfferableBundleRow | null} item */ function (item) {
             return item && String(item.bundleId) === String(bundleId);
         });

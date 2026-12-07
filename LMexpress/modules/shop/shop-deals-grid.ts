@@ -61,11 +61,12 @@
             }
         }
 
-        var iaps = window.GameConfiguration.gameConfig['Wallet - In-App Purchases'] || [];
-        var bundles = window.GameConfiguration.gameConfig['Visual - Bundles'] || [];
-        var softPurchases = window.GameConfiguration.gameConfig['Wallet - Soft Purchases'] || [];
-        var offerableBundles = window.GameConfiguration.gameConfig['Wallet - Offerable Bundles'] || [];
-        var bundleProducts = window.GameConfiguration.gameConfig['Wallet - Product Bundles'] || window.GameConfiguration.gameConfig['Wallet - Bundle Products'] || [];
+        var dealsGc: LmGcSections = Object(window.GameConfiguration.gameConfig);
+        var iaps = dealsGc['Wallet - In-App Purchases'] || [];
+        var bundles = dealsGc['Visual - Bundles'] || [];
+        var softPurchases = dealsGc['Wallet - Soft Purchases'] || [];
+        var offerableBundles = dealsGc['Wallet - Offerable Bundles'] || [];
+        var bundleProducts = dealsGc['Wallet - Product Bundles'] || dealsGc['Wallet - Bundle Products'] || [];
 
         if (iaps.length === 0 && softPurchases.length === 0 && offerableBundles.length === 0) {
             grid.innerHTML = '<div style="text-align: center; color: ' + getShopTheme().tc2 + '; padding: 20px;">' + _lmsdE('lmx.sd.noDeals') + '</div>';

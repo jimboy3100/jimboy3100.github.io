@@ -584,8 +584,8 @@
             textcropped1 = 'skin_' + textcropped1.substr(0, textcropped1.indexOf(' ')).replace(' ', '');
             textcropped1 = textcropped1.charAt(0) + textcropped1.slice(1);
 
-            var skinsList = (window.GameConfiguration && window.GameConfiguration.gameConfig &&
-                window.GameConfiguration.gameConfig['Gameplay - Equippable Skins']) || [];
+            var modalGc: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+            var skinsList = modalGc['Gameplay - Equippable Skins'] || [];
             var i;
             for (i = 0; i < skinsList.length; i++) {
                 if (skinsList[i].productId == textcropped1) {

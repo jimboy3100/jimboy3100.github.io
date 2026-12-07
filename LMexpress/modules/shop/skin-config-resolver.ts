@@ -83,7 +83,8 @@
             ? window.GameConfiguration.gameConfig : null;
         if (!config) return null;
 
-        var skins = config['Gameplay - Equippable Skins'] || [];
+        var configSections: LmGcSections = Object(config);
+        var skins = configSections['Gameplay - Equippable Skins'] || [];
         for (var i = 0; i < skins.length; i++) {
             if (skins[i] && skins[i].productId === id) return skins[i];
         }
@@ -102,7 +103,7 @@
             return window._skinPurchaseIndex;
         }
 
-        var gameConfig = configuration.gameConfig;
+        var gameConfig: LmGcSections = Object(configuration.gameConfig);
         var shopSkins = Array.isArray(gameConfig['Shop - Skins'])
             ? gameConfig['Shop - Skins'] : [];
         var softPurchases = Array.isArray(gameConfig['Wallet - Soft Purchases'])
