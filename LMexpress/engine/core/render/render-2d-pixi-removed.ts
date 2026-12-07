@@ -558,12 +558,21 @@
             if (!P) return null;
             var B = P.bigTex, own = P.removedTex || (P.removedTex = new Map<LmFxPicture, number>());
             var prev = own.get(img) || 0;
-            var w = img.videoWidth || img.naturalWidth || img.width || 0, h = img.videoHeight || img.naturalHeight || img.height || 0;
+            /* the same size precedence as _lmPixiFxSprite */
+            var w = img.naturalWidth || img.videoWidth || img.width || 0, h = img.naturalHeight || img.videoHeight || img.height || 0;
+            if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w <= 0 || h <= 0) return null;
             var size = w * h * 4;
             if (!(size > 0 && size <= 4 * 1024 * 1024)) return null;
+            var total = P.removedTexBytes || 0;
+            if (!Number.isSafeInteger(total) || total < prev) return null;
             var cached = B?.get(img);
-            var charge = prev > 0 || !cached || typeof cached === "number" || !!cached.tex.destroyed;
-            if (charge && ((!prev && own.size >= 64) || (P.removedTexBytes || 0) - prev + size > 32 * 1024 * 1024)) return null;
+            /* free only when _lmPixiFxSprite reuses the cached entry without allocating (a version change is an update) */
+            var live = cached !== undefined && typeof cached !== "number" ? cached : undefined;
+            var reuse = !!live && !!live.tex && !live.tex.destroyed && !!live.src && !live.src.destroyed &&
+                live.tex.source === live.src && live.w === w && live.h === h &&
+                live.u === (img.currentSrc || img.src || '') && live.tile === false;
+            var charge = prev > 0 || !reuse;
+            if (charge && ((!prev && own.size >= 64) || total - prev + size > 32 * 1024 * 1024)) return null;
             var sp = this._lmPixiFxSprite(Ly, img, false, frameVersion);
             // The cache owns a successfully constructed texture even if the
             // subsequent sprite constructor fails. Charge it until the shared
@@ -571,7 +580,7 @@
             const retained = P.bigTex?.get(img);
             if (charge && (sp || (retained && typeof retained !== 'number' && retained !== cached))) {
                 own.set(img, size);
-                P.removedTexBytes = (P.removedTexBytes || 0) - prev + size;
+                P.removedTexBytes = total - prev + size;
             }
             return sp;
         },

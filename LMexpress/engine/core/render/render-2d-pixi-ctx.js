@@ -902,8 +902,9 @@
             var f = this._glSkinFrame || 0;
             var stored = B.get(img);
             var e = typeof stored === "number" ? undefined : stored;
-            var tex = e && e.tex;
-            if (!e || !tex || tex.destroyed || e.w !== w || e.h !== h || e.u !== u || e.tile !== needTile) {
+            var tex = e && e.tex, oldSrc = e && e.src;
+            if (!e || !tex || tex.destroyed || !e.src || e.src.destroyed || tex.source !== e.src ||
+                e.w !== w || e.h !== h || e.u !== u || e.tile !== needTile) {
                 var oldTex = tex && !tex.destroyed && P ? tex : null;
                 var src = null, next = null;
                 try {
@@ -930,6 +931,13 @@
                 }
                 if (oldTex)
                     (P.bigTexRetire || (P.bigTexRetire = [])).push(oldTex);
+                /* a live source its texture no longer holds (texture dead or re-sourced) is freed once the replacement exists */
+                if (oldSrc && !oldSrc.destroyed && (!oldTex || oldTex.source !== oldSrc)) {
+                    try {
+                        oldSrc.destroy();
+                    }
+                    catch (eo) { }
+                }
             }
             else {
                 if (e.v !== v || e.vc !== vc || e.vk !== vk || e.ve !== ve) {
