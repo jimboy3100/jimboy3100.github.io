@@ -1462,6 +1462,7 @@ interface PoolCtx {
     for (const [kind, legacy] of [['agario', false], ['expandingland', false], ['private', true]] as [string, boolean][]) {
         reset(L, kind);
         resync = 0;
+        L._lmWuFaultAt = 0;
         L.lastValidPacket = 1;
         feed(world([], [
             { id: 31, x: 10, y: 10, size: 150, color: [9, 1, 1], name: 'Big' },
@@ -1493,11 +1494,13 @@ interface PoolCtx {
         /* the next update applies and commits as before */
         feed(world([], [{ id: 31, x: 14, y: 14, size: 152 }], [], legacy));
         a.push(L._lmLastWorldUpdate !== stamp && L.indexedCells[31]!.targetX === 14);
+        /* three faults within 5 s: Expanding Land was asked for one resync, not one per packet */
+        a.push(resync === (kind === 'expandingland' ? 1 : 0));
         out.push(kind + ':' + a.map((v) => v ? 1 : 0).join('') + ' [' + ids + ']');
     }
     delete app.sendResyncRequest;
-    check('#119: a fault while a valid world update is applied is not committed and still throws, and the packet\'s eat victims and removals are applied (also past a removal that throws); Expanding Land asks for its resync (' + out.join(' | ') + ')',
-        out.every((s) => /:111111111 /.test(s)));
+    check('#119: a fault while a valid world update is applied is not committed and still throws, and the packet\'s eat victims and removals are applied (also past a removal that throws); Expanding Land asks for its resync, once within 5 s (' + out.join(' | ') + ')',
+        out.every((s) => /:1111111111 /.test(s)));
     delete L.g.lmFmFault;
     check('#119: each fault is one delta-apply-fault entry of the fault ring (source 0, the deletions that could not be applied: ' + faults.join() + ')',
         faults.join() === Array(3).fill('delta-apply-fault:0:0,delta-apply-fault:0:2,delta-apply-fault:0:0').join());

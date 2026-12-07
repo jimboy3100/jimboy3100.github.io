@@ -79,12 +79,13 @@
             /* the fault ring of the Full Map diagnostics (lmFmFaultSnapshot): source 0, this socket's
              * generation, the deletions that could not be applied */
             if (typeof lmFmFault === 'function') lmFmFault('delta-apply-fault', 0, this._connectSeq || 0, 0, left);
-            /* (a replay has no server to ask) */
-            var el = _isExpandingLandClient(this) && !(typeof lmIsReplayConn === 'function' && lmIsReplayConn(this));
-            if (el && typeof application.sendResyncRequest === 'function') application.sendResyncRequest();
+            /* at most one resync request and one warning every 5 s: a fault that comes back with each
+             * packet asks the server once, not per packet (a replay has no server to ask) */
             var now = Date.now();
             if ((this._lmWuFaultAt || 0) > now - 5000) return;
             this._lmWuFaultAt = now;
+            var el = _isExpandingLandClient(this) && !(typeof lmIsReplayConn === 'function' && lmIsReplayConn(this));
+            if (el && typeof application.sendResyncRequest === 'function') application.sendResyncRequest();
             console.warn('[Protocol] A world update failed while it was applied: not committed, its eats and removals applied' +
                 (left ? ' (' + left + ' could not be)' : '') + (el ? ', resync requested' : ''));
         },
