@@ -51,6 +51,22 @@ it serves another checkout, such as that worktree.
 
 ## Measurement protocol (issue 115)
 
+### When to measure (owner decision 2026-12-07)
+
+- **Only speed changes on a hot path need an A/B.** A hot path runs per frame or per packet: renderer,
+  world update, multibox hide step, protocol decode. Only a change made there to gain speed needs one.
+- **Everything else ships on the AGENTS.md Verification steps.** That covers bug fixes, features,
+  cleanups, types, docs, boot order and diagnostics: build, type check and 1-3 node tests, no A/B.
+- **Measure once per batch.** One A,B,B,A of the base against the integrated branch decides a lane's
+  speed changes together. Single commits are measured only to find the one behind a regression the batch
+  run showed.
+- **Two pairs per decision.** Run again only when a run is spoiled (see below). A spoiled run is repeated,
+  never judged.
+- **The owner may postpone measuring.** Speed-only changes then wait in their branch, and everything
+  else ships.
+
+### How
+
 How a performance change is measured before it is kept. One candidate change at a time, against the
 base it starts from, on an idle machine; numbers taken while other headless Chrome tests or builds run
 are recorded, but a verdict waits for an idle rerun.

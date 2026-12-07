@@ -47,6 +47,10 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
   backend needs owner approval.
   One place per purpose: every input binding lives in the Hotkeys window only.
 - **No new features** unless the owner asked for them.
+- **Measure only speed changes on a hot path** (owner decision 2026-12-07). An A/B run is needed only
+  for a change made to gain speed in a per-frame or per-packet path, and it runs once per batch, not per
+  commit. Everything else ships on [Verification](#verification). See
+  [developers/bench/README.md](developers/bench/README.md#when-to-measure-owner-decision-2026-12-07).
 - **Minimal active context and complete issue-discussion ingestion (#68).** Read relevant open issues and canonical source only, but ALWAYS retrieve every issue's full body AND all paginated comments in chronological order (`gh issue view N --json number,title,body,comments,state,updatedAt` and `gh api --paginate repos/<owner>/<repo>/issues/N/comments --jq '.[]'`) with no head/tail truncation or body-only snapshots. Reconcile later comments against source/commits and record the last reviewed comment ID/timestamp plus each unique requirement's disposition (`implemented`, `outstanding`, `superseded`, `duplicate`, `deferred/owner decision`) with commit/test evidence; delegate complete relevant sections to workers rather than duplicating huge threads. Before closing any issue, re-fetch its full comment thread and verify no new in-scope requirements landed during implementation (do not treat GitHub `CLOSED` as proof; reopen only for reproduced/unimplemented defects). Mark implemented work Done with commit/source and existing test evidence; archive finished handoffs. Reuse existing results and one writer per shared owner. No Senpa/Garix-specific work; preserve shared compatibility.
 - **Work in a separate checkout**: a git worktree under `C:\Github_repos\lm-folders-to-be-merged\<branch>`
   (or any other separate clone), never in a checkout another session edits.
