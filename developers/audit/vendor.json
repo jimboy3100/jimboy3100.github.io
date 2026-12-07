@@ -37,6 +37,18 @@
       "sha256": "bb596bff28e23e8a9830cdf2b016d963d50f8191425931ca8cb0013baf7fe277",
       "license": "MIT",
       "notice": "header",
+      "consumers": []
+    },
+    {
+      "path": "LMexpress/vendor/jquery-ui-1.14.2-draggable.js",
+      "name": "jQuery UI (Draggable only)",
+      "version": "1.14.2",
+      "upstream": "npm:jquery-ui@1.14.2/ui/ (custom build of the version, widget, data, plugin, scroll-parent, mouse and draggable modules)",
+      "match": "custom-build",
+      "changes": "Concatenated from the official 1.14.2 ui/ modules in dependency order, each under a /* ---- ui/<file> ---- */ line, after the header in the file; no published file of the same bytes exists. 1.14 dropped the safe-active-element, safe-blur and ie modules that 1.13.3 needed.",
+      "sha256": "e9079c516eb5bbd7e9bc0102e39ac2da714d3c85555b93d975e3b78adefa9159",
+      "license": "MIT",
+      "notice": "header",
       "consumers": [
         "play.html",
         "LMexpress/LMexpress.html"
