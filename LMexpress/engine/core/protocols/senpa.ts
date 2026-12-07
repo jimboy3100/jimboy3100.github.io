@@ -61,8 +61,8 @@
                     var pw = new ArrayBuffer(1);
                     var pv = new DataView(pw);
                     pv.setUint8(0, 30); // Senpa ping opcode
-                    self.socket.send(pw);
-                    self.pingTime = Date.now();
+                    /* #125 NET-03: the round trip starts only for a ping that was queued */
+                    if (lmSendViewBytes(self.socket, pv)) self.pingTime = Date.now();
                 }
             }, 5000);
             console.log('%c[Senpa]%c Connected, waiting for server init', 'color:#fa3', 'color:inherit');

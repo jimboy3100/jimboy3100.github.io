@@ -32,8 +32,8 @@
                     var pv = new DataView(pw);
                     pv.setUint8(0, self.sigOpcodeMap[254]);
                     pv.setUint16(1, (self.sigPingId = (self.sigPingId + 1) % 65536), true);
-                    self.socket.send(pw);
-                    self.pingTime = Date.now();
+                    /* #125 NET-03: the round trip starts only for a ping that was queued */
+                    if (lmSendViewBytes(self.socket, pv)) self.pingTime = Date.now();
                 }
             }, 5000);
             console.log('%c[Sigmally]%c Handshake: sent hello "' + hello + '"', 'color:#3af', 'color:inherit');
