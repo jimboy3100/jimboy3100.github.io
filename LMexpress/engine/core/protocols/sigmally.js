@@ -130,6 +130,10 @@
                         var vx = data.getFloat32(1, true);
                         var vy = data.getFloat32(5, true);
                         var vs = data.getFloat32(9, true);
+                        /* #119: as agar.io's opcode 17, a camera that is not finite (or a scale not above 0) is
+                         * refused here, before the camera, zoom and world view take it */
+                        if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vs) || vs <= 0)
+                            break;
                         /* as agar.io's opcode 17: only a multibox frame keeps the camera */
                         if (!conn._lmMbFramed) {
                             conn.viewX = window.legendmod.vector[window.legendmod.vnr][0] ? conn.translateX(vx) : vx;

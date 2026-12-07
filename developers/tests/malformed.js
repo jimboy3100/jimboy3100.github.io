@@ -1586,6 +1586,24 @@ function timeIt(LL) {
     }
     check('#119 F1: Sigmally: a fault while a walked cell update is applied still applies its eats and removals (also past an eat that throws), commits nothing and throws; the next one commits (' + res + ')', res === '111111');
 }
+/* #119: Sigmally's camera (decoded opcode 17: f32 x, y, scale) is refused when not finite or its scale
+ * is not above 0, as agar.io's opcode 17 (packet-dispatcher.js _lmOp17): it went straight into the
+ * camera and the zoom (the sigmally.js adapter in a vm) */
+{
+    const ctx = { window: {}, Number, Math, Uint8Array, DataView, ArrayBuffer, Date, console: { log() { }, warn() { } } };
+    ctx.window.legendmod = { vector: [[0, 0]], vnr: 0 };
+    ctx.window.application = {};
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'protocols', 'sigmally.js'), 'utf8'), ctx);
+    const ad = ctx.window.lmProtocolAdapters.sigmally;
+    const conn = { sigHandshakeDone: true, sigOpcodeMapInverse: Uint8Array.from({ length: 256 }, (_v, i) => i), viewX: 5, viewY: 6, viewXTrue: 5, viewYTrue: 6, scale: 0.5, _lmMbFramed: false, bad: 0, _lmBadPacket() { this.bad++; } };
+    const cam = (x, y, sc) => { const b = new ArrayBuffer(13), d = new DataView(b); d.setUint8(0, 17); d.setFloat32(1, x, true); d.setFloat32(5, y, true); d.setFloat32(9, sc, true); return { data: b }; };
+    for (const m of [cam(NaN, 1, 1), cam(1, Infinity, 1), cam(1, 1, NaN), cam(1, 1, 0), cam(1, 1, -2), cam(1, 1, Infinity)])
+        ad.onMessage(conn, m);
+    const kept = conn.viewX === 5 && conn.viewY === 6 && conn.scale === 0.5 && conn.bad === 0;
+    ad.onMessage(conn, cam(100, 200, 0.25));
+    check('#119: a Sigmally camera that is not finite or has no positive scale is refused; a valid one is taken (' + [kept, conn.viewX === 100 && conn.viewY === 200 && conn.scale === 0.25].join() + ')', kept && conn.viewX === 100 && conn.viewY === 200 && conn.scale === 0.25);
+}
 {
     const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n'), END = '    }).call(ogarbasicassembly.prototype);\n';
     const P = client(src), g = P.g;
