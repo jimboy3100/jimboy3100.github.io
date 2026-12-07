@@ -717,6 +717,17 @@ S.messageSound = D.messageSound;
         return /\b(?:legendmod5|lm5|defaultmapsettings)\s*(?:\.[\w$]+|\[[^\]]*\])\s*=(?!=)/.test(src);
     });
     check('autoplay.js and auto-join.js write no setting directly (the override layer does)', noLm5.length === 0 || (console.log('   ' + noLm5.join(', ')), false));
+    /* #129 AP-07: autoplay reads the server's record of each cell, so switching it on forces no display;
+     * switching it off still clears the 'autoplay' owner (the ?autoplayplayer= launch settings) */
+    vm.runInContext(sourceAst.symbols(_lmReadSource('LMexpress/engine/core/boot/lib-guard.js'), 'lib-guard.js').symbol('lmSetAutoPlay'), ctx);
+    S.showMass = false;
+    S.noNames = true;
+    run('window.autoPlay = false; lmSetAutoPlay(true)');
+    check('lmSetAutoPlay(true): the display of the player stays (no forced mass or names)', S.showMass === false && S.noNames === true, J([S.showMass, S.noNames]));
+    run("lmSettingsOverride('autoplay', { macroFeeding: 3 }); lmSetAutoPlay(false)");
+    check('lmSetAutoPlay(false): the launch settings of the autoplay owner are given back', S.macroFeeding === 5 && run('lmSettingsUserView()') === S, S.macroFeeding);
+    S.noNames = D.noNames;
+    app.saveSettings(S, 'ogarioSettings');
 }
 // ── S5 the real setSettings
 const ss = mainAst.span('setSettings', 'profiling');

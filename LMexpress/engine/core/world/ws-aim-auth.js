@@ -129,14 +129,16 @@
                     //console.log('hi')
                     //cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.cursorX) : this.cursorX; //Sonia3
                     //cursorY=9999;					
-                    //} 
+                    //}
+                    /* the hold of a crazy double split pressed for this player (window._lmLockBy.to;
+                     * one pressed for a unit you switched away from holds that unit, not this one).
+                     * It holds autoplay's aim too (#129: your own input first; autoplay sent its next
+                     * point between the two splits, and its split or eject after it) */
+                    if (window.lockPosition && (!window._lmLockBy || !window._lmLockBy.to || window._lmLockBy.to === this)) {
+                        /* no log here: it ran every frame for 40 ms per crazy double split */
+                        return false;
+                    }
                     if (!window.autoPlay) {
-                        /* the hold of a crazy double split pressed for this player (window._lmLockBy.to;
-                         * one pressed for a unit you switched away from holds that unit, not this one) */
-                        if (window.lockPosition && (!window._lmLockBy || !window._lmLockBy.to || window._lmLockBy.to === this)) {
-                            /* no log here: it ran every frame for 40 ms per crazy double split */
-                            return false;
-                        }
                         cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.cursorX) : this.cursorX; //Sonia3
                         cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.cursorY) : this.cursorY; //Sonia3
                         /* a free spectate follow (leaderboard / clicked player) wins over teammate targeting */
