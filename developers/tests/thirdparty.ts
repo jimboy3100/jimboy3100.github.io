@@ -7,6 +7,8 @@
  * - Shop skin encoder (LMexpress/modules/shop/shop-uploader.ts): pako and UPNG.js carry the vendor.json SRI;
  *   the main-thread loader sets integrity and crossOrigin on its <script>, and the PNG8 worker runs a library
  *   only after its SHA-384 matches (wrong bytes or a failed fetch reject the job as fatal, nothing runs).
+ * - Served copies: every developers/audit/vendor.json files[] entry exists and its LF bytes have the recorded
+ *   sha256, so a library update cannot leave its version, upstream and hash behind.
  * A built-in self-test first proves that a page with an unpinned CDN script, one without crossorigin, an
  * unversioned URL or a hash other than the recorded one fails.
  * node developers/tests/thirdparty.js [--page FILE...]   (--page: check only these HTML files) */
@@ -276,8 +278,27 @@ async function checkShop(pins: Pin[]): Promise<void> {
     await checkShopWorker(pako, upng);
 }
 
+/* ---- the served third-party files: each vendor.json files[] entry is the file in the checkout ---- */
+function checkVendorFiles(): void {
+    const raw: unknown = JSON.parse(read(VENDOR));
+    const list: unknown = isObj(raw) ? raw.files : undefined;
+    const problems: string[] = [];
+    if (!Array.isArray(list)) problems.push(VENDOR + ': no files list');
+    else list.forEach((e: unknown, i: number) => {
+        if (!isObj(e) || !isStr(e.path) || !isStr(e.version) || !isStr(e.sha256)) { problems.push(VENDOR + ' files[' + i + ']: needs path, version and sha256'); return; }
+        let bytes: Buffer;
+        try { bytes = fs.readFileSync(path.join(ROOT, e.path)); } catch { problems.push(e.path + ': missing'); return; }
+        /* the LF bytes GitHub Pages serves (a Windows checkout may have CRLF) */
+        const lf = Buffer.from(bytes.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
+        const got = crypto.createHash('sha256').update(lf).digest('hex');
+        if (got !== e.sha256) problems.push(e.path + ': sha256 ' + got + ', ' + VENDOR + ' records ' + e.sha256 + ' (' + e.version + ')');
+    });
+    check(VENDOR + ': every recorded third-party file has the recorded sha256 (its version is the one named)', problems.length === 0, problems.join('\n       '));
+}
+
 /* ---- main ---- */
 async function main(): Promise<void> {
+    checkVendorFiles();
     const scan = loadScanner();
     const pins = loadPins();
     const exceptions = loadExceptions();
