@@ -2731,7 +2731,9 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.9\.3\n/);
+    assert.match(src, /\/\/ @version\s+1\.9\.4\n/);
+    // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
+    assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
     // the address bar keeps a private server's full address (no "live-arena-wss://….agar.io")
     assert.match(src, /const sip = t\.indexOf\("\."\) >= 0 \? t : "live-arena-" \+ t \+ "\.agar\.io";/, 'syncAdres keeps a full address');
     assert(!src.includes('"?sip=live-arena-" + t'), 'syncAdres does not wrap every address in live-arena-…agar.io');
@@ -2768,18 +2770,18 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const ws = 'wss://live-arena-3qvqyb5.agar.io:443';
     const server = 'live-arena-3qvqyb5.agar.io&?r=EU-London&?m=:ffa';
     // in a game: the nick of the active tab, playing, the token of the game socket
-    assert.deepEqual(report(menu('3qvqyb5'), { server: { connected: true, ws, gameMode: ':party' }, unitManager: { activeUnit: { nick: 'InGame', cells: [{}, {}] } } }, 'gr'), { nickname: 'InGame (DM)', server, tagPlain: 'LM', isPlaying: true, country: 'GR' });
+    assert.deepEqual(report(menu('3qvqyb5'), { server: { connected: true, ws, gameMode: ':party' }, unitManager: { activeUnit: { nick: 'InGame', cells: [{}, {}] } } }, 'gr'), { nickname: 'InGame', server, tagPlain: 'LM', isPlaying: true, country: 'GR' });
     // in the menu (dead): the menu nick; the server from ws even when the input shows a party code
-    assert.deepEqual(report(menu('ABC123'), { server: { connected: true, ws: ws + '?web-arenas-live-v25-0.agario.miniclippt.com/0/0' }, unitManager: { activeUnit: { cells: [] } } }, 'de'), { nickname: 'Jimbo (DM)', server, tagPlain: 'LM', isPlaying: false, country: 'DE' });
+    assert.deepEqual(report(menu('ABC123'), { server: { connected: true, ws: ws + '?web-arenas-live-v25-0.agario.miniclippt.com/0/0' }, unitManager: { activeUnit: { cells: [] } } }, 'de'), { nickname: 'Jimbo', server, tagPlain: 'LM', isPlaying: false, country: 'DE' });
     // no app global: the token input; an unknown country does not throw
-    assert.deepEqual(report(menu('3qvqyb5', ''), undefined, undefined), { nickname: 'Unnamed (DM)', server, tagPlain: 'LM', isPlaying: false, country: 'UN' });
+    assert.deepEqual(report(menu('3qvqyb5', ''), undefined, undefined), { nickname: 'Unnamed', server, tagPlain: 'LM', isPlaying: false, country: 'UN' });
     // no server: nothing is reported
     assert.equal(report(menu(''), { server: { connected: false, ws: '' } }, 'gr'), null);
     assert.equal(report(menu(''), undefined, 'gr'), null);
     assert.equal(report(menu('3qvqyb5'), { server: { connected: false, ws: '' } }, 'gr'), null);
     // Delta 8.8: no selects; the region from the global ServerSelectorModel, the mode from the numeric gameMode
     const selector = { roomRegion: 'EU-London' };
-    assert.deepEqual(report(menu('3qvqyb5', 'Jimbo', false), { server: { connected: true, ws, gameMode: 1 } }, 'gr', selector), { nickname: 'Jimbo (DM)', server, tagPlain: 'LM', isPlaying: false, country: 'GR' });
+    assert.deepEqual(report(menu('3qvqyb5', 'Jimbo', false), { server: { connected: true, ws, gameMode: 1 } }, 'gr', selector), { nickname: 'Jimbo', server, tagPlain: 'LM', isPlaying: false, country: 'GR' });
     assert.equal(report(menu('3qvqyb5', 'Jimbo', false), { server: { connected: true, ws, gameMode: 6 } }, 'gr', selector).server, 'live-arena-3qvqyb5.agar.io&?r=EU-London&?m=:battleroyale');
     // nothing known about region or mode: still reported, with both empty
     assert.equal(report(menu('3qvqyb5', 'Jimbo', false), { server: { connected: true, ws } }, 'gr').server, 'live-arena-3qvqyb5.agar.io&?r=&?m=');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.9.3
+// @version      1.9.4
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -78,7 +78,8 @@ function lmDeltaPresence(doc: Document, app: LmDeltaApp | null | undefined, coun
     const tagEl = lmDeltaInput(doc, "tag");
     const code = typeof country === "string" && country ? country : "un";
     return {
-        nickname: (unitNick || (nickEl ? nickEl.value.trim() : "") || "Unnamed") + " (DM)",
+        /* the plain nick: the monitor marks Delta players with its DELTA badge (features bit 32) */
+        nickname: unitNick || (nickEl ? nickEl.value.trim() : "") || "Unnamed",
         server: host + "&?r=" + region + "&?m=" + mode,
         tagPlain: tagEl ? tagEl.value.trim() : "",
         isPlaying: !!(unit && unit.cells && unit.cells.length > 0),
