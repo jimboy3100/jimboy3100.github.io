@@ -222,8 +222,11 @@
         return d.x > 0 && d.y > 0 && d.x <= MAX_SIDE && d.y <= MAX_SIDE && d.x * d.y <= MAX_PIXELS;
     }
     function note(message: string, warning = false): void { setStatus('', warning); statusEl.textContent = message; }
+    function studioText(key: string): string { return lmT('site.skins.skinchecker.' + key); } /* i18n-ok: local keys defined in site-skins-skinchecker.json */
+    function videoLabel(key: 'play' | 'pause'): void { videoBtn.setAttribute('data-i18n', 'site.skins.skinchecker.' + key); videoBtn.textContent = studioText(key); }
     function showDiagnostics(): void {
-        if (!img) { diagnostics.textContent = loading ? 'Loading source…' : 'No source loaded.'; return; }
+        if (!img) { var key = loading ? 'loading' : 'noSource'; diagnostics.setAttribute('data-i18n', 'site.skins.skinchecker.' + key); diagnostics.textContent = studioText(key); return; }
+        diagnostics.removeAttribute('data-i18n');
         var d = dimensions(img);
         var mode = img instanceof HTMLVideoElement ? 'Video' : 'Image';
         diagnostics.textContent = [mode + ' · ' + d.x + ' × ' + d.y, /^(blob|data):/.test(currentSource) ? 'Local source' : 'Remote source', 'Resolver: ' + (resolverKind || 'direct') + (resolvedSource && resolvedSource !== currentSource ? ' (alternative candidate)' : ''), 'CORS / export: ' + (tainted ? 'blocked' : 'available'), 'WebGL texture: ' + webglResult, 'Load time: ' + loadDuration + ' ms', 'Live game: not verified'].join('\n');
@@ -455,7 +458,7 @@
         ++loadSeq;
         if (activeCleanup) activeCleanup();
         activeCleanup = null; loading = false; syncControls(); showDiagnostics();
-        if (show) note('Loading cancelled.');
+        if (show) setStatus('cancelled');
     }
     function useImage(im: SkinSource, src: string, ownedUrl: string | null, networkUrl: string, kind: string): void {
         var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl);
@@ -466,9 +469,9 @@
         var d = dimensions(im);
         videoControls.hidden = !(im instanceof HTMLVideoElement);
         if (im instanceof HTMLVideoElement) {
-            seekIn.max = String(Number.isFinite(im.duration) ? im.duration : 0); seekIn.value = '0'; videoBtn.textContent = 'Play';
-            im.addEventListener('play', function () { if (img === im) { videoBtn.textContent = 'Pause'; scheduleMotion(); } });
-            im.addEventListener('pause', function () { if (img === im) { videoBtn.textContent = 'Play'; stopMotion(); redraw(true); } });
+            seekIn.max = String(Number.isFinite(im.duration) ? im.duration : 0); seekIn.value = '0'; videoLabel('play');
+            im.addEventListener('play', function () { if (img === im) { videoLabel('pause'); scheduleMotion(); } });
+            im.addEventListener('pause', function () { if (img === im) { videoLabel('play'); stopMotion(); redraw(true); } });
             im.addEventListener('seeked', function () { if (img === im) redraw(true); });
         }
         syncControls();
@@ -480,7 +483,7 @@
     function loadSrc(src: string, mode: SkinMode = 'image', ownedUrl: string | null = null, onCommit?: () => void): void {
         cancelLoad(false);
         var seq = ++loadSeq;
-        loading = true; loadStarted = performance.now(); syncControls(); note('Loading source…'); showDiagnostics();
+        loading = true; loadStarted = performance.now(); syncControls(); setStatus('loading'); showDiagnostics();
         var local = /^(data|blob):/i.test(src);
         var entry = local ? null : window.LMSkinResolver?.resolve(src);
         var urls = entry?.cands?.filter(function (u) { return /^https?:\/\//i.test(u); }) || [];
@@ -812,7 +815,7 @@
             var query = searchIn.value.trim().toLocaleLowerCase();
             items = items.filter(function (r) { return !query || r.n.toLocaleLowerCase().includes(query); });
             items.sort(function (a, b) { return Number(b.favorite) - Number(a.favorite) || b.t - a.t; });
-            if (!items.length) { listEl.textContent = query ? 'No matching skins.' : lmT('site.skins.skinchecker.nothingKeptYet'); return; }
+            if (!items.length) { listEl.textContent = query ? studioText('noMatches') : lmT('site.skins.skinchecker.nothingKeptYet'); return; }
             items.forEach(function (item) {
                 var card = document.createElement('div'); card.className = 'studio-saved-card';
                 var button = document.createElement('button'); button.type = 'button'; button.className = 'saved-open'; button.setAttribute('aria-label', item.n);
@@ -826,13 +829,13 @@
                 var title = document.createElement('span'); title.textContent = item.n; card.appendChild(title);
                 var actions = document.createElement('div'); actions.className = 'studio-saved-actions'; card.appendChild(actions);
                 function reportFailure(): void { setStatus('storageFull', true); }
-                itemAction(actions, item.favorite ? 'Unfavorite' : 'Favorite', function () { putCollection(db, { ...item, favorite: !item.favorite }).then(renderList, reportFailure); });
-                itemAction(actions, 'Rename', function () {
+                itemAction(actions, studioText(item.favorite ? 'unfavorite' : 'favorite'), function () { putCollection(db, { ...item, favorite: !item.favorite }).then(renderList, reportFailure); });
+                itemAction(actions, studioText('rename'), function () {
                     var result = window.prompt('Skin name', item.n); if (result === null) return;
                     var name = cleanName(result); if (name) putCollection(db, { ...item, n: name }).then(renderList, reportFailure);
                 });
-                itemAction(actions, 'Duplicate', function () { putCollection(db, { ...item, id: newSkinId(), t: Date.now() }).then(renderList, reportFailure); });
-                itemAction(actions, 'Download', function () { downloadSaved(item); });
+                itemAction(actions, studioText('duplicate'), function () { putCollection(db, { ...item, id: newSkinId(), t: Date.now() }).then(renderList, reportFailure); });
+                itemAction(actions, studioText('downloadSkin'), function () { downloadSaved(item); });
                 itemAction(actions, lmT('site.skins.skinchecker.delete'), function () {
                     if (window.confirm('Delete this saved skin?')) removeCollection(db, item.id).then(renderList, reportFailure);
                 });
@@ -916,7 +919,7 @@
 
     window.addEventListener('resize', function () { redraw(false, true); });
     /* the hint drawn on the empty editor follows the language */
-    if (window.LMi18n) LMi18n.onChange(function () { redraw(false, true); });
+    if (window.LMi18n) LMi18n.onChange(function () { redraw(false, true); showDiagnostics(); renderList(); });
 
     cancelBtn.addEventListener('click', function () { cancelLoad(); });
     undoBtn.addEventListener('click', undo); redoBtn.addEventListener('click', redo);
