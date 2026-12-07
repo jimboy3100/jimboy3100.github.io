@@ -33,6 +33,24 @@ window.bestDist = 10000;
  * > escape from the closest danger (with its corner split) > away from the virus we touch > feed a
  * teammate > chase or split-eat a smaller cell > the nearest food. The points (world coordinates):
  * _apEsc escape, _apAim the one that goes out. */
+/* #129 AP-02 / AP-03 / AP-11: the cells of the main connection's list autoplay reads. Never its own
+ * (P1's playerCells, _apOwn: by the cell, not by the nick: an enemy named like you is an enemy, and
+ * with an empty nick every unnamed cell and virus was skipped), never a cell of another of your players
+ * (the one ownership read, lmMbOwnUnitCell, mb-ghosts.js: a valid unit of its generation and ids, its
+ * twin or drawn proxy), never a copy from another connection (multibox units, Full Map tiles:
+ * spectator > 0; they repeat what the main socket sees, or sit where an unverified transform puts
+ * them), never a removed cell or one without a finite place and size. */
+var _apOwn = new Set();
+/** @param {LmCell | null | undefined} c @returns {c is LmCell} */
+function _apSeen(c) {
+    if (!c || c.removed || _apOwn.has(c))
+        return false;
+    if (typeof c.spectator === 'number' && c.spectator > 0)
+        return false;
+    if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || !(c.size > 0))
+        return false;
+    return !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(c, c.id));
+}
 var _apEsc = {};
 var _apAim = {};
 /** @param {LmApTarget} t @returns {LmApTarget} */
@@ -77,7 +95,9 @@ function calcTarget() {
     biggercell.mass = 0;
     smallercell.mass = 25000;
     window.SandwichCellCase = null;
+    _apOwn.clear();
     for (var i = 0; i < window.legendmod.playerCells.length; i++) {
+        _apOwn.add(window.legendmod.playerCells[i]);
         if (window.legendmod.playerCells[i].mass > biggercell.mass) {
             biggercell = window.legendmod.playerCells[i];
         }
@@ -86,7 +106,9 @@ function calcTarget() {
         }
     }
     Object.keys(window.legendmod.food).forEach(node => {
-        if (window.legendmod.food[node].isFood) { //not needed
+        var f = window.legendmod.food[node];
+        /* #129 AP-11: the main connection's live food only (as _apSeen) */
+        if (f && f.isFood && !f.removed && !(typeof f.spectator === 'number' && f.spectator > 0) && Number.isFinite(f.x) && Number.isFinite(f.y)) {
             let cell = window.legendmod.food[node];
             let distance = calcDist(cell.x, cell.y);
             if (distance < bestDist) {
@@ -100,54 +122,58 @@ function calcTarget() {
     var now = performance.now();
     Object.keys(window.legendmod.cells).forEach(node => {
         distcounterflag++;
-        PlayerCell = window.legendmod.cells[node];
+        var seen = window.legendmod.cells[node];
+        if (!_apSeen(seen))
+            return;
+        PlayerCell = seen;
         let distancePlayerCell = calcDist(PlayerCell.x, PlayerCell.y);
-        if (PlayerCell.nick != window.legendmod.playerNick) {
-            //remember cells
-            window.DistanceX[PlayerCell.id] = PlayerCell.x - _apMe.x;
-            window.DistanceY[PlayerCell.id] = PlayerCell.y - _apMe.y;
-            window.DistanceName[PlayerCell.id] = PlayerCell.nick;
-            window.DistanceId[distcounterflag] = PlayerCell.id; //not used
-            if (PlayerCell.isVirus) {
-                window.FlagVirusCells.push(PlayerCell.id);
+        /* #129 AP-03: flagged as someone's own but not confirmed by the ownership read (_apSeen): it
+         * may still be a danger, never a prey or a teammate to feed */
+        var sure = !(PlayerCell.isPlayerCell || PlayerCell.isPlayerCellMulti || PlayerCell._lmOwnProxy);
+        //remember cells
+        window.DistanceX[PlayerCell.id] = PlayerCell.x - _apMe.x;
+        window.DistanceY[PlayerCell.id] = PlayerCell.y - _apMe.y;
+        window.DistanceName[PlayerCell.id] = PlayerCell.nick;
+        window.DistanceId[distcounterflag] = PlayerCell.id; //not used
+        if (PlayerCell.isVirus) {
+            window.FlagVirusCells.push(PlayerCell.id);
+        }
+        if (distancePlayerCell < window.legendmod.playerSize + (PlayerCell.size) && biggercell.mass > 125 + 1.25 * ((7 - PlayerCell.mass) * 12) && PlayerCell.isVirus && window.legendmod.playerCells.length != 16) { //avoid viruses
+            //console.log(PlayerCell.mass, PlayerCell.size); //window.legendmod5.virMassShots=false-> 7, 100... 6, 105.9999999999999  .....    window.legendmod5.virMassShots=true->100,100... 112, 106
+            if (distancePlayerCell < virusTouchDist || (distancePlayerCell === virusTouchDist && virusTouch && PlayerCell.id < virusTouch.id)) {
+                virusTouch = PlayerCell;
+                virusTouchDist = distancePlayerCell;
             }
-            if (distancePlayerCell < window.legendmod.playerSize + (PlayerCell.size) && biggercell.mass > 125 + 1.25 * ((7 - PlayerCell.mass) * 12) && PlayerCell.isVirus && window.legendmod.playerCells.length != 16) { //avoid viruses
-                //console.log(PlayerCell.mass, PlayerCell.size); //window.legendmod5.virMassShots=false-> 7, 100... 6, 105.9999999999999  .....    window.legendmod5.virMassShots=true->100,100... 112, 106
-                if (distancePlayerCell < virusTouchDist || (distancePlayerCell === virusTouchDist && virusTouch && PlayerCell.id < virusTouch.id)) {
-                    virusTouch = PlayerCell;
-                    virusTouchDist = distancePlayerCell;
-                }
+        }
+        else if (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 760 && sure && window.teammatenicks.includes(PlayerCell.nick) && application.lastSentClanTag != "") { //feed teammates on tag
+            if (distancePlayerCell < mateDist || (distancePlayerCell === mateDist && mate && PlayerCell.id < mate.id)) {
+                mate = PlayerCell;
+                mateDist = distancePlayerCell;
+                /* it ejected on every update packet until the bot was tiny: keep at least
+                 * 200 mass and feed at most every 100 ms */
+                mateFeed = PlayerCell.mass != 0 && PlayerCell.mass != "0" && PlayerCell.name != "" && PlayerCell.nick != null &&
+                    !!biggercell && biggercell.mass > 200 && now >= (window._lmTeamFeedUntil || 0);
             }
-            else if (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 760 && window.teammatenicks.includes(PlayerCell.nick) && application.lastSentClanTag != "") { //feed teammates on tag
-                if (distancePlayerCell < mateDist || (distancePlayerCell === mateDist && mate && PlayerCell.id < mate.id)) {
-                    mate = PlayerCell;
-                    mateDist = distancePlayerCell;
-                    /* it ejected on every update packet until the bot was tiny: keep at least
-                     * 200 mass and feed at most every 100 ms */
-                    mateFeed = PlayerCell.mass != 0 && PlayerCell.mass != "0" && PlayerCell.name != "" && PlayerCell.nick != null &&
-                        !!biggercell && biggercell.mass > 200 && now >= (window._lmTeamFeedUntil || 0);
-                }
+        }
+        //window.legendmod.cells[0].isPlayerCell is our cell
+        else if ((distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 760 && PlayerCell.mass > biggercell.mass * 2.5) || (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 95 && PlayerCell.mass > biggercell.mass * 1.25)) { //avoid danger cells
+            window.DangerDistanceX[PlayerCell.id] = window.DistanceX[PlayerCell.id];
+            window.DangerDistanceY[PlayerCell.id] = window.DistanceY[PlayerCell.id];
+            window.DangerDistanceName[PlayerCell.id] = window.DistanceName[PlayerCell.id];
+            window.FlagDangerCells.push(PlayerCell.id);
+            /* the closest one (its edge): the escape is planned from it after the loop */
+            if (distancePlayerCell - PlayerCell.size < bestDist2 || (distancePlayerCell - PlayerCell.size === bestDist2 && danger && PlayerCell.id < danger.id)) {
+                bestDist2 = distancePlayerCell - PlayerCell.size;
+                danger = PlayerCell;
             }
-            //window.legendmod.cells[0].isPlayerCell is our cell
-            else if ((distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 760 && PlayerCell.mass > biggercell.mass * 2.5) || (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 95 && PlayerCell.mass > biggercell.mass * 1.25)) { //avoid danger cells
-                window.DangerDistanceX[PlayerCell.id] = window.DistanceX[PlayerCell.id];
-                window.DangerDistanceY[PlayerCell.id] = window.DistanceY[PlayerCell.id];
-                window.DangerDistanceName[PlayerCell.id] = window.DistanceName[PlayerCell.id];
-                window.FlagDangerCells.push(PlayerCell.id);
-                /* the closest one (its edge): the escape is planned from it after the loop */
-                if (distancePlayerCell - PlayerCell.size < bestDist2 || (distancePlayerCell - PlayerCell.size === bestDist2 && danger && PlayerCell.id < danger.id)) {
-                    bestDist2 = distancePlayerCell - PlayerCell.size;
-                    danger = PlayerCell;
-                }
-            }
-            else if (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 320 && PlayerCell.mass * 1.4 < biggercell.mass && biggercell.mass > 130 && !PlayerCell.isVirus) { //acting when you have the upper hand (never a virus: following one popped the bot)
-                var split = PlayerCell.mass != 0 && PlayerCell.nick != "" && PlayerCell.mass * 3 < biggercell.mass && window.legendmod.playerCells.length == 1 && !(PlayerCell.mass * 10 < biggercell.mass && biggercell.mass > 260); //split only when you have 1 cell
-                if (split || (PlayerCell.mass * 1.4 < biggercell.mass && !(PlayerCell.mass * 10 < biggercell.mass))) { //split-eat or follow cell
-                    if (distancePlayerCell < preyDist || (distancePlayerCell === preyDist && prey && PlayerCell.id < prey.id)) {
-                        prey = PlayerCell;
-                        preyDist = distancePlayerCell;
-                        preySplit = split && PlayerCell.mass != 0 && PlayerCell.mass != "0";
-                    }
+        }
+        else if (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 320 && PlayerCell.mass * 1.4 < biggercell.mass && biggercell.mass > 130 && !PlayerCell.isVirus && sure) { //acting when you have the upper hand (never a virus: following one popped the bot)
+            var split = PlayerCell.mass != 0 && PlayerCell.nick != "" && PlayerCell.mass * 3 < biggercell.mass && window.legendmod.playerCells.length == 1 && !(PlayerCell.mass * 10 < biggercell.mass && biggercell.mass > 260); //split only when you have 1 cell
+            if (split || (PlayerCell.mass * 1.4 < biggercell.mass && !(PlayerCell.mass * 10 < biggercell.mass))) { //split-eat or follow cell
+                if (distancePlayerCell < preyDist || (distancePlayerCell === preyDist && prey && PlayerCell.id < prey.id)) {
+                    prey = PlayerCell;
+                    preyDist = distancePlayerCell;
+                    preySplit = split && PlayerCell.mass != 0 && PlayerCell.mass != "0";
                 }
             }
         }

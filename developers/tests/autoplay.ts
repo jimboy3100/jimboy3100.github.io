@@ -9,9 +9,15 @@
 'use strict';
 import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/autoplay.js'));
+/* the one ownership read of another of your players' cells (mb-ghosts.js, mb-players.js), real code */
+const mbGhosts = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/multibox/mb-ghosts.js'), 'mb-ghosts.js');
+const mbPlayers = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/multibox/mb-players.js'), 'mb-players.js');
+const ownership = [mbGhosts.symbol('_lmMbOwnLive'), mbGhosts.symbol('lmMbOwnUnitCell'), mbPlayers.symbol('lmMbUnitValid'),
+    'function lmUnitCellId(raw, n) { return raw * 100 + n; }'].join('\n');
 let failed = 0;
 const check = (name: string, ok: unknown, info?: unknown): void => {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + String(info) + ']'));
@@ -22,8 +28,10 @@ interface TCell {
     id: number; x: number; y: number; size: number; mass: number; nick: string; name: string; color: string;
     targetX: number; targetY: number; targetSize: number; targetNick: string;
     isVirus?: boolean; isFood?: boolean; removed?: boolean; isPlayerCell?: boolean; isPlayerCellMulti?: boolean;
-    spectator?: number;
+    spectator?: number; _lmOwner?: TUnit; _lmGen?: number; _lmOwnProxy?: TCell;
 }
+/* a multibox unit (spect.js) as the ownership read sees it */
+interface TUnit { player: boolean; number: number; connectionGeneration: number; _lmOwnsId(id: number): boolean; }
 interface TOpts {
     /* the transport refuses the aim (nothing goes out, nothing stamped) */
     aimRefused?: boolean;
@@ -37,6 +45,9 @@ interface TOpts {
     leaderboard?: string[];
     clanTag?: string;
     mates?: string[];
+    playerNick?: string;
+    /* the multibox units listed in window.spects (the ownership read is loaded) */
+    units?: TUnit[];
 }
 interface TLm {
     playerCells: TCell[]; cells: TCell[]; food: TCell[]; playerNick: string;
@@ -63,7 +74,7 @@ function world(ownCells: TCell[], others: TCell[], food?: TCell[], o?: TOpts): T
     const clock = { t: 10000 };
     let stamp = 0;
     const LM: TLm = {
-        playerCells: ownCells, cells: ownCells.concat(others), food: food || [], playerNick: 'Me',
+        playerCells: ownCells, cells: ownCells.concat(others), food: food || [], playerNick: opt.playerNick === undefined ? 'Me' : opt.playerNick,
         mapMinX: -7000, mapMinY: -7000, mapMaxX: 7000, mapMaxY: 7000,
         leaderboard: (opt.leaderboard || []).map((nick) => ({ nick })),
         playerSize: ownCells.reduce((s, c) => s + c.size, 0), playerX: 0, playerY: 0, play: true,
@@ -100,6 +111,10 @@ function world(ownCells: TCell[], others: TCell[], food?: TCell[], o?: TOpts): T
     vm.runInContext(src, ctx, { filename: 'autoplay.js' });
     ctx.legendmod = LM;
     ctx.teammatenicks = opt.mates || [];
+    if (opt.units) {
+        ctx.spects = opt.units;
+        vm.runInContext(ownership, ctx, { filename: 'ownership.js' });
+    }
     return {
         LM, log, hud, logs, clock,
         calc() { log.length = 0; vm.runInContext('calcTarget()', ctx); return log.join('; '); }
@@ -173,6 +188,29 @@ function perms<T>(a: T[]): T[][] {
     });
     check('AP-13 three dangers in 6 orders: one escape', results.size === 1, [...results].join(' | '));
     check('AP-13 the opposite pair is found in every order', announced === 6, announced);
+}
+
+// ── AP-02 / AP-03 / AP-11: own cells by the cell, other players' cells by the ownership read, the main connection's observations only
+{
+    let w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Me')]);
+    check('AP-02 an enemy named like you (600 mass, 100 away): escape', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    w = world([cell(0, 0, 200, '', { isPlayerCell: true })], [cell(100, 50, 600, '')], [], { playerNick: '' });
+    check('AP-02 your nick empty: an unnamed danger is still a danger', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(200, 30, 50, 'Me')]);
+    check('AP-02 a small enemy named like you: chased and split on like any other', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
+    const unit: TUnit = { player: true, number: 2, connectionGeneration: 5, _lmOwnsId: (id) => id === 900 };
+    const p2 = cell(100, 50, 600, 'P2', { id: 900, isPlayerCell: true, isPlayerCellMulti: true, spectator: 2, _lmOwner: unit, _lmGen: 5 });
+    w = world([own(0, 0, 200)], [cell(100, 50, 600, 'P2', { _lmOwnProxy: p2 })], [cell(50, 0, 1, '', { isFood: true })], { units: [unit] });
+    check('AP-03 the main copy of your P2 (a valid unit, its generation and id): no escape from it, the food', w.calc() === 'aim 50,0', w.log.join('; '));
+    const old = cell(100, 50, 600, 'P2', { id: 901, isPlayerCell: true, isPlayerCellMulti: true, spectator: 2, _lmOwner: unit, _lmGen: 4 });
+    w = world([own(0, 0, 200)], [cell(100, 50, 600, 'P2', { _lmOwnProxy: old })], [], { units: [unit] });
+    check('AP-03 a proxy of an old generation is not yours: a danger', w.calc() === 'aim -7000,-7000', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(200, 30, 50, 'Slot', { isPlayerCell: true, isPlayerCellMulti: true })], [cell(-50, 0, 1, '', { isFood: true })], { units: [] });
+    check('AP-03 a small cell flagged as yours but not confirmed: never chased or split on', w.calc() === 'aim -50,0', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Tile', { spectator: 7 })], [cell(50, 0, 1, '', { isFood: true })]);
+    check('AP-11 a cell of another connection (Full Map tile, unit): not read', w.calc() === 'aim 50,0', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(100, 50, 600, 'Gone', { removed: true }), cell(-100, 50, 600, 'NaN', { x: NaN })], [cell(50, 0, 1, '', { isFood: true }), cell(20, 0, 1, '', { isFood: true, removed: true })]);
+    check('AP-11 removed cells and cells without a place: not read', w.calc() === 'aim 50,0', w.log.join('; '));
 }
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');
