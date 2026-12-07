@@ -1582,5 +1582,90 @@ interface RcCell extends Record<string, unknown> { id: number; removed: boolean 
         out.every((s) => /:1111111$/.test(s)));
 }
 
+/* ---- 13. #119 F3: twins, a hidden death fade and a valid huge cell (the real cell class) ----
+ * a: three copies of one cell (the drawn one and two hidden behind it, lmMultiboxPositionTwin) that
+ *    leave in one task in any order: exactly one copy plays the removal fade, and it is shown;
+ * b: a hidden copy's death fade (_deathSlowMo, never moved while hidden) leaves LM.removedCells when its
+ *    600 ms are over (renderFrame's removed cells, _lmFrameRemoved), not before; a hidden copy that
+ *    leaves without a death plays none;
+ * c: a cell of the largest size the packet can carry (u16 65535) is kept as sent (no clamp), on the
+ *    main connection; as an own cell its mass, size and the camera's zoom target and scale stay finite
+ *    and positive. */
+interface TwCell extends Record<string, unknown> { id: number; removed: boolean; invisible?: boolean; size: number; targetSize: number; removeCell(eaten?: boolean): void }
+{
+    const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n'), END = '    }).call(ogarbasicassembly.prototype);\n';
+    const P = client(src), g = P.g as unknown as vm.Context & Record<string, unknown>;
+    vm.runInContext('var _lmMbFrame = 0;\n' + src.slice(src.indexOf('    function quickSwapDelete('), src.indexOf(END) + END.length), g);
+    g._DEATH_SLOWMO_ANIM = 600;
+    g.lmTimeAlive = () => 0;
+    const code = sourceAst.symbols(src, 'ogario.v4.js');
+    const mkCell = (id: number, x: number): TwCell => {
+        const c = new (g.ogarbasicassembly as new (...a: unknown[]) => TwCell)(id, x, 0, 100, '#123456', false, false, false, false, false);
+        (g.indexedPush as (a: unknown[], c: TwCell, k: string) => void)(P.cells, c, '_cellsIdx');
+        (P.indexedCells as unknown as Record<number, TwCell>)[id] = c;
+        c.redrawed = 1;
+        c.time = c.updateTime = P.time as number;
+        return c;
+    };
+    /* a */
+    const orders = ['ABC', 'BCA', 'BAC', 'CBA', 'ACB', 'CAB'], res: string[] = [];
+    for (const order of orders) {
+        reset(P, 'agario');
+        P.time = 1000;
+        g._lmMbFrame = 5;
+        const A = mkCell(91, 0), B = mkCell(92, 1), C = mkCell(93, 2), by: Record<string, TwCell> = { A, B, C };
+        for (const h of [B, C]) Object.assign(h, { _lmMbPosDup: true, _lmMbTwin: A, invisible: true });
+        Object.assign(A, { _lmMbHidF: 5, _lmMbHidN: 2, _lmMbHides: C });
+        for (const k of order) by[k]!.removeCell();
+        const fades = P.removedCells as unknown as TwCell[];
+        const gone = [A, B, C].every((c) => c.removed && !P.cells.includes(c as unknown as MalformedCell) && !P.indexedCells[c.id]);
+        res.push(order + ':' + fades.map((c) => c.id - 90 + (c.invisible ? 'h' : '')).join('') + (gone ? '' : '!'));
+    }
+    check('#119 F3 a: three copies of one cell (one drawn, two hidden behind it) leaving in one task in any order: one fade, shown, all copies gone (' + res.join(' ') + ')',
+        res.every((s) => /^\w+:[123]$/.test(s)));
+    /* b */
+    let bRes = 'no _lmFrameRemoved';
+    try {
+        const fr = vm.runInContext('(function (LM) { return ({' + code.symbol('_lmFrameRemoved') + '}); })', g)(P) as { _lmFrameRemoved(): void };
+        Object.assign(fr, { ctx: {}, drawLegendWorldDeformedCanvasCell() { } });
+        reset(P, 'agario');
+        P.time = 1000;
+        g._lmMbFrame = 6;
+        const D = mkCell(94, 0), E = mkCell(95, 1), H = mkCell(96, 2);
+        for (const h of [D, H]) Object.assign(h, { _lmMbPosDup: true, _lmMbTwin: E, invisible: true });
+        D._deathSlowMo = true;
+        D.removeCell(true);
+        H.removeCell();
+        const list = P.removedCells as unknown as TwCell[];
+        const first = list.length === 1 && list[0] === D && D.invisible === true;
+        P.time = 1599; fr._lmFrameRemoved();
+        const kept = list.length === 1;
+        P.time = 1600; fr._lmFrameRemoved();
+        bRes = [first, kept, list.length === 0].map((v) => v ? 1 : 0).join('');
+    } catch (e) { bRes = String(e); }
+    check('#119 F3 b: a hidden copy\'s death fade is listed (still hidden), kept for its 600 ms and dropped after them; a hidden copy leaving without a death plays none (' + bRes + ')', bRes === '111');
+    /* c */
+    let cRes = '';
+    {
+        reset(P, 'agario');
+        P.playerCellIDs.push(97);
+        P.handleMessage(view(world([], [{ id: 97, x: 100, y: 100, size: 65535, color: [9, 1, 1], name: 'Me' }, { id: 98, x: 9000, y: 9000, size: 65535, color: [1, 9, 1], name: 'Huge' }], [])));
+        const own = P.indexedCells[97] as unknown as TwCell, other = P.indexedCells[98] as unknown as TwCell;
+        const kept = !!own && !!other && own.targetSize === 65535 && other.targetSize === 65535 && own.size === 65535 && P.playerCells.length === 1;
+        const env = 'with (__env) { (function (LM) { return ({' + code.members('calculatePlayerMassAndPosition', 'compareCells') + '}); }) }';
+        Object.assign(P, vm.runInContext(env, g)(P) as Record<string, unknown>);
+        g.lmPieceSound = () => { };
+        (P as unknown as { calculatePlayerMassAndPosition(): void }).calculatePlayerMassAndPosition();
+        const fin = (v: unknown): boolean => typeof v === 'number' && v > 0 && v < Infinity;
+        const cam = vm.runInContext('(function (LM) { return ({' + code.through('getTargetScale', 'setScale') + '}); })', g)(P) as { scale: number; _lmFrameF: number; getZoom(): number; setScale(s: number, f: number, u: boolean): void; getTargetScale(s: number, u: boolean): number };
+        Object.assign(cam, { scale: 1, _lmFrameF: 1, getZoom: () => 1 });
+        Object.assign(P, { autoZoom: true, play: true });
+        const target = cam.getTargetScale(P.playerSize as number, false);
+        for (let i = 0; i < 200; i++) cam.setScale(P.playerSize as number, 1, false);
+        cRes = [kept, fin(P.playerMass) && P.playerMass === Math.floor(65535 * 65535 / 100), fin(P.playerSize), fin(target) && target < 1, fin(cam.scale) && Math.abs(cam.scale - target) < 1e-6, fin(P.viewScale)].map((v) => v ? 1 : 0).join('');
+    }
+    check('#119 F3 c: a cell of size 65535 (u16 max) is kept as sent; as an own cell its mass, size, zoom target and scale stay finite and positive (' + cRes + ')', cRes === '111111');
+}
+
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);
