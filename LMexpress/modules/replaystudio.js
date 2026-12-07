@@ -177,7 +177,8 @@
     }
     /* Studio data for a file or library entry: { t (deltas), s, e, c, start } */
     function makeSidecar(meta, n, extra) {
-        var side = { lmrs: 1, t: meta && meta.t ? encodeTimes(cleanTimes(meta.t, n) || estTimes(n), n) : null };
+        var times = meta && meta.t ? cleanTimes(meta.t, n) : null;
+        var side = { lmrs: 1, t: times ? encodeTimes(times, n) : null };
         side.s = meta && meta.s ? meta.s.slice() : [];
         side.e = meta && meta.e ? meta.e.slice() : [];
         side.c = meta && meta.c ? meta.c.slice() : [];

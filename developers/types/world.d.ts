@@ -34,6 +34,7 @@ interface LmWuLayouts { agar: LmWuLayout; legacy: LmWuLayout; garix: LmWuLayout;
  * flags and extended flags, and the packet offsets of the colour, skin, name and account id (-1:
  * absent) */
 interface LmWuRecord {
+    bodyOffset?: number; // fixed record body, after the raw cell ID
     id: number; flags: number; ext: number;
     rgb: number; skin: number; name: number; acc: number;
 }
