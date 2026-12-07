@@ -3344,8 +3344,8 @@ pending.push((async () => {
         translateX(x) { return this.mapMaxX - (x - this.mapMinX); }, translateY(y) { return this.mapMaxY - (y - this.mapMinY); }
     };
     const win = { legendmod: LM, multiboxPlayerEnabled: 2 };
-    const api = new Function('window', ['lmMbBoxCells', 'lmMbCameraBox', 'lmMbCameraCollect', 'lmMbCameraHeld'].map((n) => cam.symbol(n)).join('\n') +
-        '\nreturn { collect: lmMbCameraCollect, held: lmMbCameraHeld };')(win);
+    const api = new Function('window', ['lmMbBoxCells', 'lmMbCameraBox', 'lmMbCameraCollect', 'lmMbCameraHeld', 'lmMbCameraHoldFlip'].map((n) => cam.symbol(n)).join('\n') +
+        '\nreturn { collect: lmMbCameraCollect, held: lmMbCameraHeld, holdFlip: lmMbCameraHoldFlip };')(win);
     const frame = () => ({ boxes: [], who: [], n: 0, units: 0, mainSize: 0, now: 0 });
     const mkUnit = () => {
         const u = {
@@ -3395,6 +3395,49 @@ pending.push((async () => {
     v.closedByUser = true;
     api.collect(v, 3, frame());
     check('115 P13 B007 a closed or removed unit does not take its box again (none is made for it)', closedKept && removedKept && v._lmCamLast === undefined, closedKept + '/' + removedKept + '/' + JSON.stringify(v._lmCamLast));
+    /* Rotate Map (app-ppv7.js _retranslateAllOnFlip, the real code; lmMbCameraHoldFlip): the held box follows the map
+     * for all 16 old / new orientations (an axis changes when old XOR new flips it), placed or not; an unplaced unit's
+     * raw playerX / playerY are not reflected */
+    const VEC = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const app = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const flipWin = { legendmod: LM, spects: [] };
+    const flipper = new Function('window', 'lmMbCameraHoldFlip', 'return ({' + app.symbol('_retranslateAllOnFlip') + '});')(flipWin, api.holdFlip);
+    const B0 = { x: -750, y: -650, size: 100, minX: -895, maxX: -645, minY: -780, maxY: -595, mainSeq: 4, slotEpoch: 6 };
+    const same = (a, b) => !!a && a.x === b.x && a.y === b.y && a.size === b.size && a.minX === b.minX && a.maxX === b.maxX && a.minY === b.minY && a.maxY === b.maxY;
+    const pairBad = [];
+    for (let o = 0; o < 4; o++)
+        for (let n = 0; n < 4; n++) {
+            const fx = VEC[o][0] !== VEC[n][0], fy = VEC[o][1] !== VEC[n][1];
+            const want = fx || fy ? {
+                x: fx ? LM.translateX(B0.x) : B0.x, y: fy ? LM.translateY(B0.y) : B0.y, size: B0.size,
+                minX: fx ? LM.translateX(B0.maxX) : B0.minX, maxX: fx ? LM.translateX(B0.minX) : B0.maxX,
+                minY: fy ? LM.translateY(B0.maxY) : B0.minY, maxY: fy ? LM.translateY(B0.minY) : B0.maxY
+            } : B0;
+            const w = mkUnit();
+            w.mapOffsetFixed = false;
+            w.playerX = 11;
+            w.playerY = 22;
+            w._lmCamLast = Object.assign({}, B0);
+            const p2 = mkUnit();
+            p2._lmCamLast = Object.assign({}, B0);
+            flipWin.spects = [w, p2];
+            flipper._retranslateAllOnFlip.call({}, VEC[o][0], VEC[o][1], VEC[n]);
+            const ok1 = same(w._lmCamLast, want) && same(p2._lmCamLast, want) && w.playerX === 11 && w.playerY === 22 &&
+                p2.playerX === (fx ? LM.translateX(100) : 100) && p2.playerY === (fy ? LM.translateY(50) : 50);
+            api.holdFlip(w, fx, fy, LM);
+            if (!ok1 || !same(w._lmCamLast, B0))
+                pairBad.push(o + '>' + n + ':' + JSON.stringify(w._lmCamLast));
+        }
+    check('115 P13 B007 Rotate Map: the held box follows the map for all 16 old/new orientations (centre reflected, min/max swapped, size kept, round trip), an unplaced unit\'s playerX/Y kept', pairBad.length === 0, pairBad.slice(0, 3).join(' '));
+    const r = mkUnit();
+    r.slotEpoch = 6;
+    unplace(r);
+    r._lmCamLast = Object.assign({}, B0);
+    flipWin.spects = [r];
+    flipper._retranslateAllOnFlip.call({}, 0, 0, VEC[1]);
+    f = frame();
+    api.collect(r, 2, f);
+    check('115 P13 B007 the focused reconnecting (unplaced) unit\'s frame follows the reflected box', f.n === 1 && f.boxes[0].x === 350 && f.boxes[0].y === -650 && f.boxes[0].minX === 245 && f.boxes[0].maxX === 495 && f.boxes[0].minY === -780 && f.boxes[0].maxY === -595 && f.boxes[0].size === 100, JSON.stringify(f.boxes[0]));
     /* the unit's closeConnection: the box goes first, also when a later step throws */
     const us = sourceAst.symbols(rd('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
     const box = () => ({ x: 1, y: 1, size: 1, minX: 0, maxX: 2, minY: 0, maxY: 2, mainSeq: 3, slotEpoch: 5 });

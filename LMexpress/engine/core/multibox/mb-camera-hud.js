@@ -586,6 +586,26 @@ function lmMbCameraHeld(p, LM) {
     var h = p._lmCamLast;
     return h && h.mainSeq === +(LM._connectSeq || 0) && h.slotEpoch === (Number(p.slotEpoch) || 0) ? h : null;
 }
+/** Rotate Map (_retranslateAllOnFlip 5b): a unit's held box follows the map, placed or not: centre
+ * reflected with legendmod.translateX/Y (the map bounds, not a sign flip), the mirrored min/max swapped,
+ * size kept */
+function lmMbCameraHoldFlip(sp, xFlipped, yFlipped, LM) {
+    var h = sp._lmCamLast, a;
+    if (!h)
+        return;
+    if (xFlipped) {
+        h.x = LM.translateX(h.x);
+        a = h.minX;
+        h.minX = LM.translateX(h.maxX);
+        h.maxX = LM.translateX(a);
+    }
+    if (yFlipped) {
+        h.y = LM.translateY(h.y);
+        a = h.minY;
+        h.minY = LM.translateY(h.maxY);
+        h.maxY = LM.translateY(a);
+    }
+}
 var _lmMbMm = { ctx: null, r: 0, l: 0, n: 0, th: null, active: null, drawn: 0, aIdx: -1,
     trail: false, seen: 0, map: 0, now: 0, dots: [],
     box: { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 } };

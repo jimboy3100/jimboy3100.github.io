@@ -528,6 +528,15 @@ function lmMbCameraHeld(p: LmConnection | LmMbUnit, LM: LmConnection): LmMbCamer
     var h = p._lmCamLast;
     return h && h.mainSeq === +(LM._connectSeq || 0) && h.slotEpoch === (Number(p.slotEpoch) || 0) ? h : null;
 }
+/** Rotate Map (_retranslateAllOnFlip 5b): a unit's held box follows the map, placed or not: centre
+ * reflected with legendmod.translateX/Y (the map bounds, not a sign flip), the mirrored min/max swapped,
+ * size kept */
+function lmMbCameraHoldFlip(sp: LmConnection | LmMbUnit, xFlipped: boolean, yFlipped: boolean, LM: LmConnection): void {
+    var h = sp._lmCamLast, a;
+    if (!h) return;
+    if (xFlipped) { h.x = LM.translateX(h.x); a = h.minX; h.minX = LM.translateX(h.maxX); h.maxX = LM.translateX(a); }
+    if (yFlipped) { h.y = LM.translateY(h.y); a = h.minY; h.minY = LM.translateY(h.maxY); h.maxY = LM.translateY(a); }
+}
 /*
  * Minimap: a dot for each of our players placed on the map (P1 and every playing unit, as the
  * camera places them), in its slot colour; the player you control full size with the own dot's

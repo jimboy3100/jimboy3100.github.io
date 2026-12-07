@@ -1772,7 +1772,7 @@
              * cursor loop sends every 40 ms (hold, freeze, keep moving, pause). Left,
              * the main socket and the units aimed at the mirrored place until the
              * next frame; a hidden tab draws none (teammate orientation still runs).
-             * Flipped, they keep aiming at the same server point.
+             * Flipped, they keep aiming at the same server point; each unit's held camera box too, placed or not (B007).
              */
             if (xFlipped && Number.isFinite(legendmod.cursorX))
                 legendmod.cursorX = legendmod.translateX(legendmod.cursorX);
@@ -1809,15 +1809,6 @@
                 if (yFlipped && Number.isFinite(legendmod.targetY))
                     legendmod.targetY = legendmod.translateY(legendmod.targetY);
             }
-            for (si = 0; sps && si < sps.length; si++) {
-                var sp = sps[si];
-                if (!sp || !sp.mapOffsetFixed)
-                    continue;
-                if (xFlipped && Number.isFinite(sp.playerX))
-                    sp.playerX = legendmod.translateX(sp.playerX);
-                if (yFlipped && Number.isFinite(sp.playerY))
-                    sp.playerY = legendmod.translateY(sp.playerY);
-            }
             /* the last Limit position direction (_lmLineDir: 0 up, then clockwise in eighths, drawn
              * coordinates), kept while the cursor rests on the cell: mirrored with the map, or the
              * cell turned to the mirrored server direction. The keep-moving offsets (distX/Y) are
@@ -1833,8 +1824,18 @@
                     o._lmLineDir = (12 - /** @type {number} */ (o._lmLineDir)) % 8;
             };
             flipDir(legendmod);
-            for (si = 0; sps && si < sps.length; si++)
-                flipDir(sps[si]);
+            for (si = 0; sps && si < sps.length; si++) {
+                var sp = sps[si];
+                flipDir(sp);
+                if (!sp)
+                    continue;
+                if (typeof lmMbCameraHoldFlip === 'function')
+                    lmMbCameraHoldFlip(sp, xFlipped, yFlipped, legendmod);
+                if (sp.mapOffsetFixed && xFlipped && Number.isFinite(sp.playerX))
+                    sp.playerX = legendmod.translateX(sp.playerX);
+                if (sp.mapOffsetFixed && yFlipped && Number.isFinite(sp.playerY))
+                    sp.playerY = legendmod.translateY(sp.playerY);
+            }
             /* 5c. the minimap trails (drawn positions of the last minute): P1's and each unit's */
             /** @param {{ x: number, y: number }[] | null | undefined} trail */
             var flipTrail = function (trail) {
