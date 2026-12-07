@@ -88,11 +88,393 @@
         });
     }
 
+    /* ---- Cross-library dynamic search across agarversionDestinations ---- */
+    /* Dynamically fetches & indexes GameConfiguration.json for each auto-updated
+     * library version on demand, caching only compact per-version summaries in
+     * IndexedDB + memory so searches never rely on a hardcoded static JSON. */
+    var _LIB_DB_NAME = 'lm_shop_lib_idx_v1';
+    var _LIB_STORE = 'versions';
+    var _libMemCache: Record<string, LmLibVersionSummary> = Object.create(null);
+    var _libDbPromise: Promise<IDBDatabase | null> | null = null;
+    var _libSearchSeq = 0;
+    var _libAbortCtrl: AbortController | null = null;
+
+    function _foldLibStr(s: string | null | undefined): string {
+        if (LM.shop && typeof LM.shop.foldSkinName === 'function') return LM.shop.foldSkinName(s);
+        var txt = String(s || '');
+        try { txt = txt.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { }
+        return txt.toLowerCase();
+    }
+
+    function _verSortNum(v: unknown): number {
+        var m = /^v(\d+)\/(\d+)\/$/.exec(String(v || ''));
+        return m ? Number(m[1]) * 1e7 + Number(m[2]) : -1;
+    }
+
+    function _listLibraryVersionsDesc(): string[] {
+        var dests = window.agarversionDestinations;
+        if (!dests) return [];
+        var seen: Record<string, boolean> = Object.create(null);
+        var out: string[] = [];
+        var keys = Object.keys(dests);
+        for (var i = 0; i < keys.length; i++) {
+            var v = dests[keys[i]];
+            if (typeof v === 'string' && _verSortNum(v) >= 0 && !seen[v]) {
+                seen[v] = true;
+                out.push(v);
+            }
+        }
+        out.sort(function (a, b) { return _verSortNum(b) - _verSortNum(a); });
+        return out;
+    }
+
+    function _openLibDb(): Promise<IDBDatabase | null> {
+        if (_libDbPromise) return _libDbPromise;
+        _libDbPromise = new Promise(function (resolve) {
+            try {
+                if (typeof indexedDB === 'undefined' || !indexedDB.open) { resolve(null); return; }
+                var req = indexedDB.open(_LIB_DB_NAME, 1);
+                req.onupgradeneeded = function () {
+                    try {
+                        var db = req.result;
+                        if (!db.objectStoreNames.contains(_LIB_STORE)) {
+                            db.createObjectStore(_LIB_STORE, { keyPath: 'ver' });
+                        }
+                    } catch (e) { }
+                };
+                req.onsuccess = function () { resolve(req.result); };
+                req.onerror = function () { resolve(null); };
+            } catch (e) { resolve(null); }
+        });
+        return _libDbPromise;
+    }
+
+    function _readLibIdb(ver: string): Promise<LmLibVersionSummary | null> {
+        if (_libMemCache[ver]) return Promise.resolve(_libMemCache[ver]);
+        return _openLibDb().then(function (db) {
+            if (!db) return null;
+            return new Promise<LmLibVersionSummary | null>(function (resolve) {
+                try {
+                    var tx = db.transaction(_LIB_STORE, 'readonly');
+                    var req = tx.objectStore(_LIB_STORE).get(ver);
+                    req.onsuccess = function () {
+                        var res = req.result as LmLibVersionSummary | undefined;
+                        if (res && res.ver && Array.isArray(res.deals) && Array.isArray(res.skins)) {
+                            _libMemCache[ver] = res;
+                            resolve(res);
+                        } else {
+                            resolve(null);
+                        }
+                    };
+                    req.onerror = function () { resolve(null); };
+                } catch (e) { resolve(null); }
+            });
+        });
+    }
+
+    function _writeLibIdb(summary: LmLibVersionSummary): void {
+        _libMemCache[summary.ver] = summary;
+        _openLibDb().then(function (db) {
+            if (!db) return;
+            try {
+                var tx = db.transaction(_LIB_STORE, 'readwrite');
+                tx.objectStore(_LIB_STORE).put(summary);
+            } catch (e) { }
+        });
+    }
+
+    function _extractLibVersionSummary(ver: string, rawConfig: LmGameConfiguration | null | undefined): LmLibVersionSummary | null {
+        if (!rawConfig || !rawConfig.gameConfig) return null;
+        var gc: LmGcSections = Object(rawConfig.gameConfig);
+        var skinsRaw = gc['Gameplay - Equippable Skins'] || [];
+        var bundlesRaw = gc['Visual - Bundles'] || [];
+        var bundleProductsRaw = gc['Wallet - Product Bundles'] || gc['Wallet - Bundle Products'] || [];
+        var iapsRaw = gc['Wallet - In-App Purchases'] || [];
+        var softRaw = gc['Wallet - Soft Purchases'] || [];
+
+        var skinList: LmLibSkinRecord[] = [];
+        var skinMeta: Record<string, { productId: string; name: string; image: string }> = Object.create(null);
+        for (var si = 0; si < skinsRaw.length; si++) {
+            var sk = skinsRaw[si];
+            if (!sk || !sk.productId || sk.productId === 'skin_empty') continue;
+            var cleanPid = String(sk.productId).replace(/^(shop_skin_|skin_)/, '');
+            var rawImg = typeof sk.image === 'string' && sk.image !== 'uses_spine' ? sk.image : '';
+            var dName = (sk.name && sk.name !== 'na' ? String(sk.name) : cleanPid)
+                .replace(/_/g, ' ')
+                .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+            var meta = { productId: String(sk.productId), name: dName, image: rawImg };
+            skinMeta[meta.productId] = meta;
+            skinMeta[cleanPid] = meta;
+            skinList.push({
+                productId: meta.productId,
+                name: dName,
+                image: rawImg,
+                hay: _foldLibStr(dName + ' ' + meta.productId)
+            });
+        }
+
+        var bundleLookup: Record<string, LmGcVisualBundleRow> = Object.create(null);
+        for (var bi = 0; bi < bundlesRaw.length; bi++) {
+            if (bundlesRaw[bi] && bundlesRaw[bi].bundleId) bundleLookup[bundlesRaw[bi].bundleId] = bundlesRaw[bi];
+        }
+        var productLookup: Record<string, LmGcBundleProductRow[]> = Object.create(null);
+        for (var bp = 0; bp < bundleProductsRaw.length; bp++) {
+            var row = bundleProductsRaw[bp];
+            if (!row) continue;
+            var bpId = row.id || row.bundleId;
+            if (!bpId) continue;
+            if (!productLookup[bpId]) productLookup[bpId] = [];
+            productLookup[bpId].push(row);
+        }
+
+        var dealsOut: LmLibDealRecord[] = [];
+        for (var ii = 0; ii < iapsRaw.length; ii++) {
+            var deal = iapsRaw[ii];
+            if (!deal || !deal.id) continue;
+            var bInfo = (deal.bundleId && bundleLookup[deal.bundleId]) || {};
+            var desc = (bInfo.description && bInfo.description !== 'na')
+                ? String(bInfo.description).replace(/_/g, ' ').replace(' name', '')
+                : String(deal.bundleId || deal.id || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
+            var contents = (deal.bundleId && productLookup[deal.bundleId]) || [];
+            var dealSkins: { name: string; image: string }[] = [];
+            var seenSkinPid: Record<string, boolean> = Object.create(null);
+            var sumParts: string[] = [];
+            var skinNamesAll: string[] = [];
+            for (var ci = 0; ci < contents.length; ci++) {
+                var c = contents[ci];
+                if (!c || !c.productId) continue;
+                var pid = String(c.productId);
+                var cClean = pid.replace(/^(shop_skin_|skin_)/, '');
+                var sMeta = skinMeta[pid] || skinMeta[cClean];
+                if (sMeta) {
+                    if (!seenSkinPid[sMeta.productId]) {
+                        seenSkinPid[sMeta.productId] = true;
+                        skinNamesAll.push(sMeta.name);
+                        if (dealSkins.length < 6) dealSkins.push({ name: sMeta.name, image: sMeta.image });
+                    }
+                    continue;
+                }
+                var qty = Number(c.quantity) || 1;
+                if (pid.indexOf('coins') !== -1) sumParts.push(qty.toLocaleString() + ' coins');
+                else if (pid.indexOf('dna') !== -1) sumParts.push(qty.toLocaleString() + ' dna');
+                else if (pid.indexOf('skin') !== -1) sumParts.push(cClean.replace(/_/g, ' '));
+                else sumParts.push(qty + 'x ' + pid.replace(/_/g, ' '));
+            }
+            var summary = sumParts.join(' · ');
+            var hay = _foldLibStr(desc + ' ' + deal.id + ' ' + (deal.bundleId || '') + ' ' + skinNamesAll.join(' ') + ' ' + summary);
+            dealsOut.push({
+                kind: 'iap',
+                id: String(deal.id),
+                bundleId: deal.bundleId ? String(deal.bundleId) : '',
+                priceTier: deal.priceTier,
+                desc: desc,
+                summary: summary,
+                skins: dealSkins,
+                hay: hay
+            });
+        }
+
+        for (var sj = 0; sj < softRaw.length; sj++) {
+            var sp = softRaw[sj];
+            if (!sp) continue;
+            var spId = sp.purchaseId || sp.id;
+            if (!spId || !/^[\w.+\-]+$/.test(spId)) continue;
+            if (spId.indexOf('skin_') !== -1 || spId.indexOf('potion') !== -1) continue;
+            var spDesc = spId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
+            var cRaw = String(sp.currencyType || sp.currencyProductId || '').toLowerCase().replace(/[^\w ]/g, '');
+            var amt = Number(sp.currencyAmount);
+            if (!isFinite(amt) || amt < 0) amt = 0;
+            dealsOut.push({
+                kind: 'soft',
+                id: String(spId),
+                cost: amt,
+                curKind: cRaw,
+                desc: spDesc,
+                summary: amt.toLocaleString() + ' ' + cRaw,
+                skins: [],
+                hay: _foldLibStr(spDesc + ' ' + spId + ' ' + amt + ' ' + cRaw)
+            });
+        }
+
+        return { ver: ver, deals: dealsOut, skins: skinList };
+    }
+
+    function stopLibrarySearch(): void {
+        _libSearchSeq++;
+        if (_libAbortCtrl) {
+            try { _libAbortCtrl.abort(); } catch (e) { }
+            _libAbortCtrl = null;
+        }
+    }
+
+    function switchLibraryVersion(ver: string): void {
+        if (!ver || _verSortNum(ver) < 0) return;
+        var sel = /** @type {HTMLSelectElement | null} */ ((document.getElementById('ss-select-agarVersionDestinations')) as HTMLSelectElement | null);
+        if (sel) {
+            var foundOpt = false;
+            for (var i = 0; i < sel.options.length; i++) {
+                if (sel.options[i].value === ver) { foundOpt = true; break; }
+            }
+            if (!foundOpt) {
+                var opt = document.createElement('option');
+                opt.text = ver;
+                opt.value = ver;
+                sel.add(opt);
+            }
+            if (typeof window.$ === 'function') {
+                $('#ss-select-agarVersionDestinations').val(ver).trigger('change');
+                return;
+            }
+            sel.value = ver;
+        }
+        var cdnBase = window.LM_CONFIG_CDN || 'https://configs-web.agario.miniclippt.com/live';
+        var newUrl = cdnBase + '/' + ver + 'GameConfiguration.json';
+        window.MiniclipConfigDestination = newUrl;
+        window._lmShopConfigUrlChosen = !(typeof window.LM_CONFIG_URL === 'function' && newUrl === window.LM_CONFIG_URL());
+        var urlInput = /** @type {HTMLInputElement | null} */ ((document.getElementById('GameConfigurationUrl')) as HTMLInputElement | null);
+        if (urlInput) urlInput.value = newUrl;
+        window.GameConfiguration = null;
+        if (LM.shop && typeof LM.shop._lmInvalidateConfigLoads === 'function') {
+            LM.shop._lmInvalidateConfigLoads(newUrl);
+        } else {
+            window._isLoadingGameConfig = false;
+        }
+        window._dealsShopBuilt = false;
+        window._skinShopBuilt = false;
+        if (typeof window.LoadGameConfiguration === 'function') window.LoadGameConfiguration();
+    }
+
+    function searchLibraryVersions(query: string, opts: LmLibSearchOpts): () => void {
+        stopLibrarySearch();
+        var mySeq = _libSearchSeq;
+        var q = _foldLibStr(String(query || '').trim());
+        var allVers = _listLibraryVersionsDesc().filter(function (v) { return v !== opts.skipVer; });
+        var total = allVers.length;
+        if (!q || !total) {
+            opts.onUpdate({ done: 0, total: 0, finished: true, deals: [], skins: [] });
+            return function () { };
+        }
+
+        var abortCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+        _libAbortCtrl = abortCtrl;
+        var cdnBase = window.LM_CONFIG_CDN || 'https://configs-web.agario.miniclippt.com/live';
+        var done = 0;
+        var dealHits: (LmLibDealRecord & { ver: string })[] = [];
+        var skinHits: (LmLibSkinRecord & { ver: string })[] = [];
+        var seenDeals: Record<string, boolean> = Object.create(null);
+        var seenSkins: Record<string, boolean> = Object.create(null);
+        var lastEmitAt = 0;
+        var emitTimer: ReturnType<typeof setTimeout> | 0 = 0;
+
+        function emit(force?: boolean) {
+            if (mySeq !== _libSearchSeq) return;
+            var finished = done >= total;
+            var now = Date.now();
+            if (!force && !finished && now - lastEmitAt < 140) {
+                if (!emitTimer) {
+                    emitTimer = setTimeout(function () {
+                        emitTimer = 0;
+                        emit(true);
+                    }, 150);
+                }
+                return;
+            }
+            if (emitTimer) { clearTimeout(emitTimer); emitTimer = 0; }
+            lastEmitAt = now;
+            opts.onUpdate({
+                done: done,
+                total: total,
+                finished: finished,
+                deals: dealHits.slice(),
+                skins: skinHits.slice()
+            });
+        }
+
+        function collectSummary(summary: LmLibVersionSummary | null) {
+            if (!summary) return;
+            if (opts.needDeals) {
+                for (var di = 0; di < summary.deals.length; di++) {
+                    var d = summary.deals[di];
+                    if (d.hay.indexOf(q) === -1) continue;
+                    var dk = d.kind + '|' + d.id + '|' + (d.bundleId || '');
+                    if (seenDeals[dk]) continue;
+                    seenDeals[dk] = true;
+                    dealHits.push(Object.assign({}, d, { ver: summary.ver }));
+                }
+            }
+            if (opts.needSkins) {
+                for (var si = 0; si < summary.skins.length; si++) {
+                    var sk = summary.skins[si];
+                    if (sk.hay.indexOf(q) === -1) continue;
+                    if (seenSkins[sk.productId]) continue;
+                    seenSkins[sk.productId] = true;
+                    skinHits.push(Object.assign({}, sk, { ver: summary.ver }));
+                }
+            }
+        }
+
+        function fetchVersion(ver: string): Promise<LmLibVersionSummary | null> {
+            return _readLibIdb(ver).then(function (cached) {
+                if (cached || mySeq !== _libSearchSeq) return cached;
+                if (typeof fetch !== 'function') return null;
+                var fetchOpts: RequestInit = abortCtrl ? { signal: abortCtrl.signal } : {};
+                return fetch(cdnBase + '/' + ver + 'GameConfiguration.json', fetchOpts)
+                    .then(function (res) { return res && res.ok ? res.json() : null; })
+                    .then(function (json) {
+                        var sum = _extractLibVersionSummary(ver, json as LmGameConfiguration);
+                        if (sum) _writeLibIdb(sum);
+                        return sum;
+                    })
+                    .catch(function () { return null; });
+            });
+        }
+
+        /* First drain cached entries synchronously/from IDB, then fetch uncached ones in a small worker pool */
+        var missingVers: string[] = [];
+        Promise.all(allVers.map(function (ver) {
+            return _readLibIdb(ver).then(function (cached) {
+                if (mySeq !== _libSearchSeq) return;
+                if (cached) {
+                    collectSummary(cached);
+                    done++;
+                } else {
+                    missingVers.push(ver);
+                }
+            });
+        })).then(function () {
+            if (mySeq !== _libSearchSeq) return;
+            missingVers.sort(function (a, b) { return _verSortNum(b) - _verSortNum(a); });
+            emit(true);
+            if (!missingVers.length) return;
+            var cursor = 0;
+            var concurrency = Math.min(4, missingVers.length);
+            function next(): Promise<void> {
+                if (mySeq !== _libSearchSeq || cursor >= missingVers.length) return Promise.resolve();
+                var ver = missingVers[cursor++];
+                return fetchVersion(ver).then(function (sum) {
+                    if (mySeq !== _libSearchSeq) return;
+                    collectSummary(sum);
+                    done++;
+                    emit(false);
+                    return next();
+                });
+            }
+            for (var w = 0; w < concurrency; w++) next();
+        });
+
+        return function () {
+            if (mySeq === _libSearchSeq) stopLibrarySearch();
+        };
+    }
+
     /* ---- Register on namespace ---- */
     LM.shop.escHtml           = _sdEscHtml;
     LM.shop.letterCount       = letterCount;
     LM.shop.populateLibConfig = populateLibConfig;
     LM.shop._showDealBuyConfirmationModal = _showDealBuyConfirmationModal;
+    LM.shop.searchLibraryVersions = searchLibraryVersions;
+    LM.shop.stopLibrarySearch     = stopLibrarySearch;
+    LM.shop.switchLibraryVersion  = switchLibraryVersion;
 
     /* Backward-compat window globals (the pre-split function was a page global) */
     if (typeof window._sdEscHtml === 'undefined') window._sdEscHtml = _sdEscHtml;

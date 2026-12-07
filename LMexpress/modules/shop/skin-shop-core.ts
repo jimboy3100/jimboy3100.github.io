@@ -171,6 +171,66 @@
             skinShopFiltered = keyedSkins.map(function (k) { return k.skin; });
             return skinShopFiltered;
         }
+        function _removeSkinLibBox() {
+            var stale = document.getElementById('lmSkinLibBox');
+            if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+        }
+
+        function _renderSkinLibBox(gridEl: HTMLElement, state: LmLibSearchState) {
+            var localPids: Record<string, boolean> = Object.create(null);
+            for (var li = 0; li < skins.length; li++) {
+                if (skins[li] && skins[li].productId) localPids[skins[li].productId] = true;
+            }
+            var extraSkins = state.skins.filter(function (sk) { return !localPids[sk.productId]; });
+            if (state.finished && extraSkins.length === 0) {
+                _removeSkinLibBox();
+                return;
+            }
+            var parent = gridEl.parentNode;
+            if (!parent) return;
+            var box = document.getElementById('lmSkinLibBox');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'lmSkinLibBox';
+                parent.insertBefore(box, gridEl.nextSibling);
+                box.addEventListener('click', function (ev) {
+                    var tgt = ev.target && /** @type {Element} */ ((ev.target) as Element);
+                    var el = tgt && tgt.closest ? tgt.closest('[data-lib-ver]') : null;
+                    if (!el || !box || !box.contains(el)) return;
+                    ev.preventDefault();
+                    if (LM.shop && typeof LM.shop.switchLibraryVersion === 'function') {
+                        LM.shop.switchLibraryVersion(el.getAttribute('data-lib-ver') || '');
+                    }
+                });
+            }
+            var t = getShopTheme();
+            var esc = (LM.shop && LM.shop.escHtml) || function (s: unknown) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); };
+            var cdnBase = typeof window.LM_CDN_BASE === 'function' ? window.LM_CDN_BASE() : '';
+            var status = !state.finished
+                ? _lmsdT('lmx.sd.libSearching', [state.done, state.total])
+                : _lmsdT('lmx.sd.libSearchedN', [state.total]);
+            var cards = '';
+            var cap = Math.min(extraSkins.length, 24);
+            for (var k = 0; k < cap; k++) {
+                var sk = extraSkins[k];
+                var imgUrl = sk.image ? (sk.image.indexOf('http://') === 0 || sk.image.indexOf('https://') === 0 ? sk.image : (cdnBase + sk.image)) : '';
+                cards += '<div data-lib-ver="' + esc(sk.ver) + '" title="' + esc(sk.name + ' (' + sk.ver + ')') + '" style="cursor:pointer;background:rgba(0,0,0,0.3);border:1px solid ' + (t.pc2 || '#333') + ';border-radius:var(--lm-radius,6px);padding:6px;text-align:center;">' +
+                    (imgUrl ? '<img loading="lazy" decoding="async" src="' + esc(imgUrl) + '" style="width:48px;height:48px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 4px;" onerror="this.style.display=\'none\'">' : '') +
+                    '<div style="font-size:10px;color:' + (t.tc || '#e0e0e0') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(sk.name) + '</div>' +
+                    '<div style="font-size:9px;color:' + (t.mc || '#fff') + ';font-weight:700;margin-top:2px;">' + _lmsdE('lmx.sd.libLoadVer', [sk.ver]) + '</div>' +
+                    '</div>';
+            }
+            box.style.marginTop = '8px';
+            box.style.paddingTop = '8px';
+            box.style.borderTop = '1px solid ' + (t.pc2 || '#333');
+            box.innerHTML =
+                '<div style="font-size:11px;font-weight:700;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;color:' + (t.mc || '#fff') + ';">' +
+                '<span>📚 ' + _lmsdE('lmx.sd.libResults', [extraSkins.length]) + '</span>' +
+                '<span style="font-weight:400;color:' + (t.tc2 || '#888') + ';">' + esc(status) + '</span>' +
+                '</div>' +
+                (cards ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:6px;max-height:190px;overflow-y:auto;">' + cards + '</div>' : '');
+        }
+
         /* false: keep the loaded pages */
         function applySkinFilters(resetPagination?: boolean, alreadyRebuilt?: boolean) {
             cancelSkinSearch();
@@ -181,6 +241,26 @@
             var grid = document.getElementById('skinGrid');
             if (!grid) return;
             grid.innerHTML = '';
+
+            var rawQ = String($('#skinSearchBar').val() || '').trim();
+            var runLibSkinSearch = !!(rawQ && currentFilter === 'all' && LM.shop && typeof LM.shop.searchLibraryVersions === 'function' &&
+                window.agarversionDestinations && Object.keys(window.agarversionDestinations).length > 1);
+            if (!runLibSkinSearch) {
+                _removeSkinLibBox();
+                if (LM.shop && typeof LM.shop.stopLibrarySearch === 'function') LM.shop.stopLibrarySearch();
+            } else if (LM.shop && typeof LM.shop.searchLibraryVersions === 'function') {
+                var mCur = /\/(v\d+\/\d+\/)GameConfiguration\.json/i.exec(String(window.MiniclipConfigDestination || (typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '') || ''));
+                LM.shop.searchLibraryVersions(rawQ, {
+                    skipVer: mCur ? mCur[1] : '',
+                    needSkins: true,
+                    onUpdate: function (state) {
+                        var activeGrid = document.getElementById('skinGrid');
+                        if (!activeGrid || String($('#skinSearchBar').val() || '').trim() !== rawQ || currentFilter !== 'all') return;
+                        _renderSkinLibBox(activeGrid, state);
+                    }
+                });
+            }
+
             if (currentFilter === 'owned' && skinShopFiltered.length === 0) {
                 grid.innerHTML =
                     '<div style="grid-column:1/-1;text-align:center;padding:30px;color:' +

@@ -194,6 +194,33 @@ interface LmShopDealCardOpts {
 }
 interface LmShopDealButtonOpts { label?: string; bg?: string | undefined; color?: string | undefined; classes?: string; attrs?: string; padding?: string; }
 interface LmShopButtonOpts { onDone?: () => void; selector?: string; }
+interface LmLibSkinRecord { productId: string; name: string; image: string; hay: string; }
+interface LmLibDealRecord {
+    kind: 'iap' | 'soft';
+    id: string;
+    bundleId?: string;
+    priceTier?: unknown;
+    cost?: number;
+    curKind?: string;
+    desc: string;
+    summary: string;
+    skins: { name: string; image: string }[];
+    hay: string;
+}
+interface LmLibVersionSummary { ver: string; deals: LmLibDealRecord[]; skins: LmLibSkinRecord[]; }
+interface LmLibSearchState {
+    done: number;
+    total: number;
+    finished: boolean;
+    deals: (LmLibDealRecord & { ver: string })[];
+    skins: (LmLibSkinRecord & { ver: string })[];
+}
+interface LmLibSearchOpts {
+    skipVer?: string;
+    needDeals?: boolean;
+    needSkins?: boolean;
+    onUpdate: (state: LmLibSearchState) => void;
+}
 interface LmShop {
     /* shop-i18n.js: the translate / escape owners (t, te, esc are the short names) */
     _lmsdT?: LmShopTranslate;
@@ -214,6 +241,9 @@ interface LmShop {
     escHtml?: (value: unknown) => string;
     letterCount?: (string: string, letter: string, caseSensitive?: boolean) => number;
     populateLibConfig?: () => void;
+    searchLibraryVersions?: (query: string, opts: LmLibSearchOpts) => () => void;
+    stopLibrarySearch?: () => void;
+    switchLibraryVersion?: (ver: string) => void;
     /* shop-auth-state.js: login / UID / connection checks and the upload tab's PNG */
     initShopEnvironment?: () => void;
     getProcessedSkinBuffer?: () => Uint8Array | null;
