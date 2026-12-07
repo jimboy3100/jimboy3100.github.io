@@ -1674,6 +1674,8 @@ class Spect {
         const hasLookName = typeof lmMbLookName === 'function', hasRawName = typeof lmMbRawName === 'function';
         const hasNickOwns = typeof lmMbNickOwns === 'function', hasLookPut = typeof lmMbLookPut === 'function';
         const ownAny = !this._lmOwnIds || this._lmOwnIds.size > 0;
+        /* the teammates' colours by nick for this packet (undefined: not made yet, null: none) */
+        let mateCols: Map<string, string> | null | undefined;
         for (length = 0; length < eatEventsLength; length++) {
             const eaterRaw = view.readUInt32LE(offset), victimRaw = view.readUInt32LE(offset + 4);
             const eaterKey = this.newID(eaterRaw);
@@ -1836,14 +1838,26 @@ class Spect {
                         ownOrTeamColor = ownCustom = true
                     }
                 } else if (nickColours) {
-                    const mates = application.teamPlayers;
                     /* two teammates of one nick (a multiboxer's profiles): the lower colour
-                     * string, as on the main connection (_teamColorMap) */
-                    for (let t = 0; mates && t < mates.length; t++) {
-                        if (mates[t] && mates[t].nick === colName && mates[t].color && mates[t]._lmColorSent && (!teamColour || /** @type {string} tested above */ ((mates[t].color) as string) < /** @type {string} a teammate's (teamColour) */ ((color) as string))) {
-                            color = mates[t].color
-                            ownOrTeamColor = teamColour = true
+                     * string, as on the main connection (_teamColorMap). #115 G11: the colours by
+                     * nick are made once per packet, at its first record that needs them (the
+                     * whole list was scanned for every named record); the local profile's nick
+                     * stays in, as it did here (the main connection's table leaves it out) */
+                    if (mateCols === undefined) {
+                        const mates = application.teamPlayers;
+                        mateCols = null;
+                        for (let t = 0; mates && t < mates.length; t++) {
+                            const m = mates[t];
+                            if (m && m.nick && m.color && m._lmColorSent) {
+                                const was: string | undefined = (mateCols || (mateCols = new Map())).get(m.nick);
+                                if (was === undefined || m.color < was) mateCols.set(m.nick, m.color);
+                            }
                         }
+                    }
+                    const mateColour = mateCols ? mateCols.get(colName) : undefined;
+                    if (mateColour !== undefined) {
+                        color = mateColour
+                        ownOrTeamColor = teamColour = true
                     }
                 }
                 if (nickColours) nickColour = legendmod.cellcolors[colName];
