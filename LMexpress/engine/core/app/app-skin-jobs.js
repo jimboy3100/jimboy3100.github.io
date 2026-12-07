@@ -453,7 +453,10 @@
          * skin job queue (the frame budget, as a finished download; no download), once per canvas
          * and size. The old canvas is drawn until the new one is published. A job of the URL that
          * waits (it may make other canvases only, e.g. the badge) makes this one too (the demand is
-         * merged), so a shared URL's game skin and badge are both made again.
+         * merged), so a shared URL's game skin and badge are both made again. Asked once: while its
+         * job waits, each look-up marks it asked for now (a draw's ask keeps a waiting job, which the
+         * job cap drops past a second unasked); a job dropped or one that made nothing is asked
+         * again after 30 s (it stayed at the old size for the session).
          */
         _lmSkinRedepth(url, raster) {
             var v = raster._lmVariant;
@@ -462,12 +465,22 @@
             var d = this._lmSkinDepthNow();
             if (!d || v.rev === d)
                 return;
-            if (raster._lmDepthAsk === d)
-                return;
+            var now = Date.now();
+            if (raster._lmDepthAsk === d) {
+                var waiting = this._lmSkinJobMap ? this._lmSkinJobMap.get(url) : undefined;
+                if (waiting) {
+                    waiting.seen = now;
+                    return;
+                }
+                var askAge = now - (raster._lmDepthAskAt || 0);
+                if (askAge >= 0 && askAge < 30000)
+                    return;
+            }
             var src = this.customSkinsCache[url];
             if (!src || src._failed)
                 return;
             raster._lmDepthAsk = d;
+            raster._lmDepthAskAt = now;
             var animated = v.purpose === 'badge' ? 'fbSkin' : v.purpose === 'legacy-whole' ? 'animatedSkins' : v.sheet ? true : undefined;
             this._lmSkinJobAdd(this.customSkinsCache, url, /** @type {LmSkinImage} */ (src), animated, true, lmSkinWant[v.purpose]);
         },

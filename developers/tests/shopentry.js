@@ -14,6 +14,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *   ...
  *  14. LMexpress/modules/skins/skin-utils.js LM.skins.resolveSkinAssetUrl / parseCellColor are
  *      adapters onto LM.shop.resolveSkinAssetUrl and LM.utils.hexToRgb (DUP-01).
+ *  16. LMexpress/engine/core/app/app-skin-jobs.js _lmSkinRedepth and app-skins.js
+ *      _skinLoadQueue.dropQueued (the skin loader).
  * node developers/tests/shopentry.js */
 const fs = require("fs");
 const path = require("path");
@@ -2081,6 +2083,88 @@ async function runRest() {
             mark();
         const removed = !markNow() && profile.children.length === 1;
         check('Profiles tab: the Premium Legend Mod Account line shows with a licence (level, giveaway), once, first in the tab, from the pack (data-i18n), and goes without one', typeof mark === 'function' && noneWithout && withLicence && once && giveaway && removed, { mark: typeof mark, noneWithout, withLicence, once, giveaway, removed });
+    }
+    /* ═══ 16. the skin loader: the real app-skin-jobs.js _lmSkinRedepth (a skin canvas made again at a
+     *     new graphics size: its waiting job is kept while it is drawn, a dropped one is asked again
+     *     after 30 s instead of never) and app-skins.js _skinLoadQueue.dropQueued (a server change drops
+     *     every waiting download, also one a draw asked for with priority) ═══ */
+    {
+        let now = 1000000;
+        const sCtx = {
+            console, Math, Object, Map, Set, WeakMap, WeakSet, Number, Array, Error, Promise, isFinite,
+            Date: { now: () => now }, performance: { now: () => now },
+            setTimeout: () => 0, clearTimeout() { }, requestAnimationFrame: () => 0,
+            navigator: { hardwareConcurrency: 1 },
+            document: { hidden: false, addEventListener() { }, createElement: () => ({ width: 0, height: 0, getContext: () => ({ beginPath() { }, arc() { }, clip() { }, drawImage() { } }) }) },
+            defaultSettings: { graphics: 'low' },
+            _lmBlankSkins: {},
+            _lmSkinRes: () => ({ resolve: (u) => ({ key: u, cands: [u] }) }),
+            /* downloads that never answer (no timer fires here): they stay started */
+            fetch: () => new Promise(() => { }),
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            application: {}
+        };
+        sCtx.window = sCtx;
+        vm.createContext(sCtx);
+        for (const f of ['app-helpers', 'app-skins', 'app-skin-jobs'])
+            vm.runInContext(rd('LMexpress/engine/core/app/' + f + '.js'), sCtx, { filename: f + '.js' });
+        const app = sCtx.application;
+        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _lmTrimSkinCache() { } });
+        /* 120 skins whose cell canvas was made at the 'low' size (64 px) */
+        const urls = [];
+        for (let i = 0; i < 120; i++) {
+            const u = 'https://skins.example/s' + i + '.png';
+            const src = { width: 512, height: 512, naturalWidth: 512, naturalHeight: 512, complete: true };
+            app.customSkinsCache[u] = src;
+            app.customSkinsCache[u + '_cached'] = { width: 64, height: 64, _lmVariant: { purpose: 'cell-first', src, crop: null, depth: 64, rev: 64, sheet: false } };
+            urls.push(u);
+        }
+        const drawAll = () => { for (const u of urls)
+            app._lmSkinFrameNeed(u, app.customSkinsCache[u + '_cached'], false); };
+        const drain = () => {
+            const js = (app._lmSkinDecodeWait || []).splice(0).concat((app._lmSkinJobs || []).splice(0));
+            for (const j of js)
+                app._lmSkinJobRun(j);
+        };
+        const sizeLeft = (d) => urls.filter((u) => app.customSkinsCache[u + '_cached']._lmVariant.rev !== d).length;
+        /* graphics 'high' (512 px): all 120 drawn every frame for 3 s while no job runs (a busy queue), then it drains */
+        sCtx.defaultSettings.graphics = 'high';
+        for (let f = 0; f < 180; f++) {
+            now += 16;
+            drawAll();
+            app._lmSkinJobTrim();
+        }
+        drain();
+        const keptWhileDrawn = sizeLeft(512);
+        /* graphics 'medium' (256 px): asked once, then 2 s not drawn: the job cap drops 24 of them; drawn
+         * again every second, they are asked again once 30 s passed */
+        sCtx.defaultSettings.graphics = 'medium';
+        drawAll();
+        now += 2000;
+        app._lmSkinJobTrim();
+        drain();
+        const droppedLeft = sizeLeft(256);
+        for (let s = 0; s < 31; s++) {
+            now += 1000;
+            drawAll();
+        }
+        drain();
+        const askedAgainLeft = sizeLeft(256);
+        check('skin loader: a skin canvas made again at a new graphics size keeps its waiting job while drawn, and one whose job was dropped is asked again after 30 s (it stayed at the old size)', keptWhileDrawn === 0 && droppedLeft === 24 && askedAgainLeft === 0, { keptWhileDrawn, droppedLeft, askedAgainLeft });
+        /* 10 downloads asked for by draws (priority): 6 start (the queue's minimum), 4 wait; a server change drops the 4 */
+        const dl = {};
+        for (let i = 0; i < 10; i++)
+            app.loadSkin(dl, 'https://skins.example/d' + i + '.png', undefined, true);
+        const q = sCtx._skinLoadQueue;
+        const waitingBefore = q ? q.queue.length : -1;
+        if (q)
+            q.dropQueued();
+        const pend = app._pendingSkinLoads || new Set();
+        let pendingLeft = 0;
+        for (let i = 0; i < 10; i++)
+            if (pend.has('https://skins.example/d' + i + '.png'))
+                pendingLeft++;
+        check('skin loader: a server change drops every waiting skin download, also those a draw asked for (no longer pending: asked again by their next draw); started ones go on', waitingBefore === 4 && !!q && q.queue.length === 0 && pendingLeft === 6, { waitingBefore, waitingAfter: q ? q.queue.length : -1, pendingLeft });
     }
     envConfigParseChecks();
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

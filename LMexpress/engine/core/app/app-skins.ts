@@ -294,9 +294,13 @@
                         if (this.queue.length > this.maxQueued) this.cancelAll(lmSkinQueueTrim(this.queue, this.maxQueued));
                         this.process();
                     },
-                    /* server change: downloads that have not started belong to the old server's cells */
+                    /* server change: downloads that have not started belong to the old server's cells,
+                     * the ones a draw asked for too (lmSkinQueueTrim keeps those: a draw asks with
+                     * priority, so they stayed queued and were downloaded after the change, before
+                     * the new server's skins asked for without it: cacheCustomSkin); a skin still
+                     * drawn is asked for again by its next draw */
                     dropQueued: function () {
-                        this.cancelAll(lmSkinQueueTrim(this.queue, 0));
+                        this.cancelAll(this.queue.splice(0, this.queue.length));
                     },
                     /** @param {LmSkinLoadTask[]} list */
                     cancelAll: function (list: LmSkinLoadTask[]) {
