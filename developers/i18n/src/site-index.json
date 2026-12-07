@@ -6976,6 +6976,15 @@
   "site.index.alternateBrowserButton": {
     "en": "Play in browser"
   },
+  "site.index.alternateAndroid": {
+    "en": "Legend Mod Android App"
+  },
+  "site.index.alternateAndroidDesc": {
+    "en": "Android browser app with built-in Legend Mod extension for official Agar.io and Expanding Land, plus mobile touch controls."
+  },
+  "site.index.alternateAndroidButton": {
+    "en": "Download APK"
+  },
   "site.index.catalogTitle": {
     "en": "Scripts and tools",
     "el": "Scripts και εργαλεία"

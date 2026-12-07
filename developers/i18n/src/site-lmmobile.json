@@ -73,5 +73,23 @@
   },
   "site.lmmobile.gameplayVideoTitle": {
     "en": "Legend Mod mobile gameplay"
+  },
+  "site.lmmobile.androidApp": {
+    "en": "Android App (APK)",
+    "el": "Εφαρμογή Android (APK)",
+    "es": "App para Android (APK)",
+    "bg": "Приложение за Android (APK)",
+    "fr": "Application Android (APK)",
+    "ar": "تطبيق Android (APK)",
+    "zh": "Android 應用程式 (APK)",
+    "ru": "Приложение для Android (APK)",
+    "de": "Android-App (APK)",
+    "tr": "Android Uygulaması (APK)",
+    "pl": "Aplikacja na Androida (APK)",
+    "nl": "Android-app (APK)",
+    "pt": "App para Android (APK)",
+    "id": "Aplikasi Android (APK)",
+    "ja": "Android アプリ (APK)",
+    "it": "App Android (APK)"
   }
 }
