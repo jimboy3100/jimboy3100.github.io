@@ -321,8 +321,6 @@
             O.from = O.to = O.tn = O.bn = O.shN = O.segN = O.sdN = O.slotN = 0;
             O.vsN = O.vPic = O.vDisc = 0;
             P.vshSpN = 0;
-            if (P.vshPics && P.vshPics.size)
-                this._lmPixiVirusShadowSweep(P, false);
             var ds = defaultSettings, ms = defaultmapsettings;
             /* jelly: the runs are ranges of the jelly index lists (_lmJellyPack, cell._lmJellyI) */
             O.jelly = !!ms.jellyPhisycs;

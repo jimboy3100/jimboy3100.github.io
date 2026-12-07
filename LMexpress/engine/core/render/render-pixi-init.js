@@ -1846,6 +1846,12 @@
                         throw new Error(P.linkFail);
                     P.frames = (P.frames || 0) + 1;
                     P.presentErr = 0;
+                    /* unused virus shadow pictures go after a presented frame, also with the ordered pass off (its own try: the frame stays presented) */
+                    try {
+                        if (cp.vshPics && cp.vshPics.size)
+                            this._lmPixiVirusShadowSweep(cp, false);
+                    }
+                    catch (es) { }
                 }
                 catch (e) {
                     /* #canvas is shown for this frame; non-loss submission failure hands over immediately to
