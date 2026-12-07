@@ -1113,7 +1113,7 @@
                 return null;
             const slots = g.polySlots || (g.polySlots = []);
             let slot = slots[idx];
-            if (!slot || slot.h.filter.destroyed || slot.v.filter.destroyed) {
+            if (!slot) {
                 let h = null, v = null;
                 try {
                     h = this._lmPixiRemovedGlowPass(g.program, [1, 0], [0, 0, 0, 1], 1, 1, [0, 0], 'on');
@@ -1123,12 +1123,12 @@
                 }
                 catch (e) {
                     try {
-                        if (h && h.filter && !h.filter.destroyed)
+                        if (h && h.filter)
                             h.filter.destroy(false);
                     }
                     catch (e1) { }
                     try {
-                        if (v && v.filter && !v.filter.destroyed)
+                        if (v && v.filter)
                             v.filter.destroy(false);
                     }
                     catch (e2) { }
@@ -1166,7 +1166,7 @@
         },
         _lmPixiPolygonShadowDraw(reserve, points, start, end, closed, left, top, scale, paintAlpha, width, join, cap, miterLimit, canvasW, canvasH, Ly) {
             const { shape, slot, filters, plan } = reserve;
-            if (!shape || shape.destroyed || slot.h.filter.destroyed || slot.v.filter.destroyed || !(end > start))
+            if (!shape || shape.destroyed || !(end > start))
                 return false;
             const ox = plan.spec.ox / plan.dpr, oy = plan.spec.oy / plan.dpr;
             const area = shape.filterArea;

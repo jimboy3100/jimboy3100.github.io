@@ -791,12 +791,12 @@
                 }
                 catch (e) {
                     try {
-                        if (filter && !filter.destroyed)
+                        if (filter)
                             filter.destroy(false);
                     }
                     catch (ef) { }
                     try {
-                        if (prog && !prog.destroyed)
+                        if (prog)
                             prog.destroy();
                     }
                     catch (ep) { }
@@ -861,12 +861,12 @@
             }
             catch (e) {
                 try {
-                    if (h && h.filter && !h.filter.destroyed)
+                    if (h && h.filter)
                         h.filter.destroy(false);
                 }
                 catch (eh) { }
                 try {
-                    if (prog && !prog.destroyed)
+                    if (prog)
                         prog.destroy();
                 }
                 catch (ep) { }
@@ -1005,7 +1005,7 @@
             if (stroke && (!g._lmVirusAlpha || !g._lmVirusFilters || !g.filterArea)) {
                 if (typeof X.AlphaFilter !== 'function')
                     return null;
-                var af = g._lmVirusAlpha && !g._lmVirusAlpha.destroyed ? g._lmVirusAlpha : null;
+                var af = g._lmVirusAlpha || null;
                 try {
                     if (!af)
                         af = new X.AlphaFilter({ alpha: 1, antialias: 'on', resolution: 'inherit' });
@@ -1016,7 +1016,7 @@
                 }
                 catch (filterErr) {
                     try {
-                        if (af && af !== g._lmVirusAlpha && !af.destroyed)
+                        if (af && af !== g._lmVirusAlpha)
                             af.destroy();
                     }
                     catch (cleanupErr) { }
@@ -1033,7 +1033,7 @@
             P.removedHue = P.removedGlow = P.removedReplay = null;
             function free(resource, keepProgram) {
                 try {
-                    if (resource && !resource.destroyed)
+                    if (resource)
                         resource.destroy(keepProgram);
                 }
                 catch (e) { }

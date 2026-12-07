@@ -644,12 +644,11 @@ type LmFxVideo = HTMLVideoElement & Pick<LmMarkSource,
 type LmFxPicture = LmMarkSource | LmFxVideo;
 interface LmFxVideoClock { presented: boolean; serial: number; epoch: number }
 interface LmFxFrameVersion { kind: 'canvas' | 'decoded' | 'time'; stamp: number; clock: LmFxVideoClock | null; epoch: number }
-/* PixiJS 8.23 keeps no destroyed flag on a GlProgram or a Filter (a Shader's is _destroyed), so the
- * destroyed guards LM has on them read undefined */
-type LmPixiNoDestroyedFlag = { readonly destroyed?: undefined };
-type LmFxProgram = import('pixi.js').GlProgram & LmPixiNoDestroyedFlag;
-type LmFxFilter = import('pixi.js').Filter & LmPixiNoDestroyedFlag;
-type LmFxAlphaFilter = import('pixi.js').AlphaFilter & LmPixiNoDestroyedFlag;
+/* PixiJS 8.23 keeps no destroyed flag on a GlProgram or a Filter (a Shader's is _destroyed and
+ * Shader.destroy returns when it is set), so LM keeps no destroyed guard on them */
+type LmFxProgram = import('pixi.js').GlProgram;
+type LmFxFilter = import('pixi.js').Filter;
+type LmFxAlphaFilter = import('pixi.js').AlphaFilter;
 type LmFxUniformGroup<K extends string> = LmPixiWorldUniformGroup<Record<K, Float32Array>>;
 type LmFxImageSource = import('pixi.js').ImageSource;
 type LmFxTexture = import('pixi.js').Texture;

@@ -826,7 +826,7 @@
             if (idx >= 8) return null;
             const slots = g.polySlots || (g.polySlots = []);
             let slot = slots[idx];
-            if (!slot || slot.h.filter.destroyed || slot.v.filter.destroyed) {
+            if (!slot) {
                 let h: LmFxGlowPass | null = null, v: LmFxGlowPass | null = null;
                 try {
                     h = this._lmPixiRemovedGlowPass(g.program, [1, 0], [0, 0, 0, 1], 1, 1, [0, 0], 'on');
@@ -834,8 +834,8 @@
                     slot = { h, v, filters: [h.filter, v.filter] };
                     slots[idx] = slot;
                 } catch (e) {
-                    try { if (h && h.filter && !h.filter.destroyed) h.filter.destroy(false); } catch (e1) { }
-                    try { if (v && v.filter && !v.filter.destroyed) v.filter.destroy(false); } catch (e2) { }
+                    try { if (h && h.filter) h.filter.destroy(false); } catch (e1) { }
+                    try { if (v && v.filter) v.filter.destroy(false); } catch (e2) { }
                     return null;
                 }
             }
@@ -866,7 +866,7 @@
         },
         _lmPixiPolygonShadowDraw(reserve: LmPolygonShadowReserve, points: ArrayLike<number>, start: number, end: number, closed: boolean, left: number, top: number, scale: number, paintAlpha: number, width: number, join: CanvasLineJoin, cap: CanvasLineCap, miterLimit: number, canvasW: number, canvasH: number, Ly: LmFxDrawLayer): boolean {
             const { shape, slot, filters, plan } = reserve;
-            if (!shape || shape.destroyed || slot.h.filter.destroyed || slot.v.filter.destroyed || !(end > start)) return false;
+            if (!shape || shape.destroyed || !(end > start)) return false;
             const ox = plan.spec.ox / plan.dpr, oy = plan.spec.oy / plan.dpr;
             const area = shape.filterArea;
             if (!area) return false;

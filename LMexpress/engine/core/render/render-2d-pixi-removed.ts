@@ -659,8 +659,8 @@
                     if (replay) P.removedReplay = h;
                     else P.removedHue = h;
                 } catch (e) {
-                    try { if (filter && !filter.destroyed) filter.destroy(false); } catch (ef) { }
-                    try { if (prog && !prog.destroyed) prog.destroy(); } catch (ep) { }
+                    try { if (filter) filter.destroy(false); } catch (ef) { }
+                    try { if (prog) prog.destroy(); } catch (ep) { }
                     return null;
                 }
             }
@@ -717,8 +717,8 @@
                 h = this._lmPixiRemovedGlowPass(prog, [1, 0], [0, 0, 0, 1], 1, 1, [10, 30], 'off');
                 return (P.removedGlow = { program: prog, h: h, slots: [], frame: -1, n: 0, polySlots: [], polyN: 0, polyFrame: -1 });
             } catch (e) {
-                try { if (h && h.filter && !h.filter.destroyed) h.filter.destroy(false); } catch (eh) { }
-                try { if (prog && !prog.destroyed) prog.destroy(); } catch (ep) { }
+                try { if (h && h.filter) h.filter.destroy(false); } catch (eh) { }
+                try { if (prog) prog.destroy(); } catch (ep) { }
                 return null;
             }
         },
@@ -816,14 +816,14 @@
             try { if (!g || g.destroyed) g = pool[n] = new X.Graphics(); } catch (e) { return null; }
             if (stroke && (!g._lmVirusAlpha || !g._lmVirusFilters || !g.filterArea)) {
                 if (typeof X.AlphaFilter !== 'function') return null;
-                var af: LmFxAlphaFilter | null = g._lmVirusAlpha && !g._lmVirusAlpha.destroyed ? g._lmVirusAlpha : null;
+                var af: LmFxAlphaFilter | null = g._lmVirusAlpha || null;
                 try {
                     if (!af) af = new X.AlphaFilter({ alpha: 1, antialias: 'on', resolution: 'inherit' });
                     if (!g.filterArea) g.filterArea = new X.Rectangle(0, 0, 1, 1);
                     g._lmVirusFilters = [af];
                     g._lmVirusAlpha = af;
                 } catch (filterErr) {
-                    try { if (af && af !== g._lmVirusAlpha && !af.destroyed) af.destroy(); } catch (cleanupErr) { }
+                    try { if (af && af !== g._lmVirusAlpha) af.destroy(); } catch (cleanupErr) { }
                     return null;
                 }
             }
@@ -836,7 +836,7 @@
             const h = P.removedHue, g = P.removedGlow, rp = P.removedReplay;
             P.removedHue = P.removedGlow = P.removedReplay = null;
             function free(resource: LmFxFilter | LmFxProgram | null | undefined, keepProgram?: false): void {
-                try { if (resource && !resource.destroyed) resource.destroy(keepProgram); } catch (e) { }
+                try { if (resource) resource.destroy(keepProgram); } catch (e) { }
             }
             if (h) { free(h.filter, false); free(h.program); }
             if (rp) { free(rp.filter, false); free(rp.program); }
