@@ -18,6 +18,11 @@
  * Identical files under several names (LMexpress/engine/skinregistry.js, generated from file hashes by
  * developers/skins/build-registry.js) are one resource: one download, one decode, one texture.
  * Everything is computed once per distinct input and kept in a bounded map; nothing runs per frame.
+ *
+ * Imgur proxy (setting imgurProxy, off by default): Imgur is blocked in some countries (the UK), so a
+ * player there can have i.imgur.com pictures loaded through https://wsrv.nl/ (an image proxy that
+ * sends Access-Control-Allow-Origin: *) first and the original after it. The cache key stays the
+ * original URL; only the places to try change.
  */
 (function () {
     'use strict';
@@ -30,6 +35,7 @@
     var MANAGED = /^(LMexpress\/skins\/vanilla|LMexpress\/skins\/lowres|vanillaskins2?|lowresskins|agario\/live\/flags)\/([^\/]+)$/;
     var AGAR_LIVE = /^https?:\/\/(configs(?:-web)?)\.agario\.miniclippt\.com\/live\/(?:[^?#]*\/)?([^\/?#]+)(?:[?#].*)?$/i;
     var VIDEO = /\.(mp4|webm|ogv)(?:[?#]|$)/i;
+    var IMGUR = /^https?:\/\/i\.imgur\.com\//i;
     var MAX_CANDIDATES = 3;
     var CACHE_MAX = 4000;
 
@@ -51,6 +57,8 @@
     var levelAlt: Record<string, string> = Object.create(null);
     /** @type {(() => unknown)[]} */
     var listeners: (() => unknown)[] = [];
+    /* imgurProxy as the cached entries were computed with */
+    var proxyOn = false;
 
     /** @param {unknown} s "a|b|c" @returns {NameSet} */
     function setOf(s: unknown): NameSet {
@@ -129,6 +137,8 @@
         var s = url.trim();
         if (!/^https?:\/\//i.test(s)) return entry(s, [s], '', /^(data:|blob:)/i.test(s) ? 'data' : 'other');
         if (VIDEO.test(s)) return entry(s, [s], '', 'video');
+        /* n=-1: wsrv.nl keeps every frame of an animated picture */
+        if (proxyOn && IMGUR.test(s)) return entry(s, ['https://wsrv.nl/?url=' + encodeURIComponent(s) + '&n=-1', s], '', 'other');
         var host = SAME_SITE.exec(s) || MIRROR.exec(s);
         if (host) {
             var rest = s.slice(host[0].length);
@@ -173,6 +183,10 @@
     /** @param {unknown} url @returns {SkinEntry | null} */
     function resolve(url: unknown): SkinEntry | null {
         if (!url || typeof url !== 'string') return null;
+        /* the settings may load after this file; a change of the switch drops the entries made without it */
+        var ms = window.defaultmapsettings;
+        var on = !!(ms && ms.imgurProxy === true);
+        if (on !== proxyOn) { proxyOn = on; cache.clear(); }
         var r = cache.get(url);
         if (r) return r;
         r = compute(url);

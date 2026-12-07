@@ -1551,6 +1551,31 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     events.length = 0;
 }
 
+// ── imgurProxy: i.imgur.com skins through wsrv.nl first, only when the player turns it on (the real skinresolver.js)
+{
+    check('imgurProxy: off by default, a switch (boolean)', D.imgurProxy === false && V('imgurProxy', true) === true);
+    const ms: Record<string, unknown> = { imgurProxy: false };
+    const rctx: Record<string, unknown> = { console, URL, Map, Set, defaultmapsettings: ms, document: { currentScript: null } };
+    rctx.window = rctx;
+    vm.createContext(rctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'skinregistry.js'), 'utf8'), rctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'skinresolver.js'), 'utf8'), rctx);
+    type Entry = { key: string; cands: string[]; kind: string } | null;
+    const R = rctx.LMSkinResolver as { resolve(u: string): Entry; next(u: string, n: string): string };
+    const img = 'https://i.imgur.com/AbC12xy.png', other = 'https://example.test/a.png', vid = 'https://i.imgur.com/AbC12xy.mp4';
+    const pick = (u: string): string => { const r = R.resolve(u); return r ? J([r.key, r.cands]) : 'null'; };
+    const offImg = pick(img), offOther = pick(other);
+    check('imgurProxy off: an Imgur skin is tried at Imgur only', offImg === J([img, [img]]));
+    ms.imgurProxy = true;
+    const proxy = 'https://wsrv.nl/?url=' + encodeURIComponent(img) + '&n=-1';
+    check('imgurProxy on: the proxy first, then Imgur, under the same key', pick(img) === J([img, [proxy, img]]) && R.next(img, proxy) === img && R.next(img, img) === '');
+    check('imgurProxy on: http too; other hosts and Imgur videos unchanged',
+        pick('http://i.imgur.com/x.gif') === J(['http://i.imgur.com/x.gif', ['https://wsrv.nl/?url=' + encodeURIComponent('http://i.imgur.com/x.gif') + '&n=-1', 'http://i.imgur.com/x.gif']]) &&
+        pick(other) === offOther && pick(vid) === J([vid, [vid]]) && pick('https://imgur.com/AbC12xy') === J(['https://imgur.com/AbC12xy', ['https://imgur.com/AbC12xy']]));
+    ms.imgurProxy = false;
+    check('imgurProxy off again: the cached entry is not kept (Imgur only again)', pick(img) === offImg);
+}
+
 // ── S9 who owns a setting and who uses it (LM_SETTINGS_SCHEMA owner / consumers)
 {
     const walk = (d: string, out: string[]): string[] => {

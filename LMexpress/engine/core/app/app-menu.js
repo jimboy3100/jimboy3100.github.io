@@ -1333,7 +1333,8 @@
                     o.crossOrigin = 'anonymous';
                     o.referrerPolicy = 'no-referrer';
                     o.referrer = 'no-referrer';
-                    o.src = t;
+                    /* the first place the skin loader tries (skinresolver.js: the Imgur proxy when it is on) */
+                    o.src = (_lmSkinRes().resolve(t) || { cands: [t] }).cands[0] || t;
                     // o = new Image();
                     o.onload = function () {
                         if (previewReqs[e] !== req)

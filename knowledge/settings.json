@@ -651,6 +651,11 @@
       "owner": "skins",
       "default": true
     },
+    "imgurProxy": {
+      "label": "Load Imgur skins through a proxy (where Imgur is blocked, e.g. the UK)",
+      "owner": "skins",
+      "default": false
+    },
     "myTransparentSkin": {
       "label": "My transparent skin",
       "owner": "cells",

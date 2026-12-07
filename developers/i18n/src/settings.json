@@ -10375,5 +10375,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "settings.imgurProxy": {
+    "en": "Load Imgur skins through a proxy (where Imgur is blocked, e.g. the UK)",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

@@ -81,6 +81,7 @@ var defaultmapsettings = {
     videoDestorted: false,
     videoSkinsMusic2: true,
     videoOthersSkinSoundLevelproportion: true,
+    imgurProxy: false, /* i.imgur.com skins through wsrv.nl first (Imgur is blocked in some countries, e.g. the UK); off: no skin goes to a third party */
     myTransparentSkin: false,
     myCustomColor: true,
     transparentCells: false,
@@ -364,6 +365,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     videoDestorted: { owner: 'skins', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-skin-gpu', 'cell-model'] },
     videoSkinsMusic2: { owner: 'skins', consumers: ['app-menu-build', 'render-frame', 'video-skins'] },
     videoOthersSkinSoundLevelproportion: { owner: 'skins', consumers: ['app-menu-build', 'video-skins'] },
+    imgurProxy: { owner: 'skins', consumers: ['skinresolver'] },
     myTransparentSkin: { owner: 'cells', consumers: ['render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model'] },
     myCustomColor: { owner: 'cells', consumers: ['app-menu', 'runtime-globals', 'agar-world-updates', 'own-cell-lifecycle', 'spect'] },
     transparentCells: { owner: 'cells', consumers: ['render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
