@@ -939,12 +939,14 @@ S.SPLIT_MODES.forEach(mode => {
     /* LC-5: N start / stop cycles, each with the window opened and closed by Esc, in a page whose
      * timers, animation frames, window listeners and sockets are kept in a resource ledger
      * (lib/resource-ledger.ts): after every cycle nothing the module took is left (session timer,
-     * hudTimer, overlay rAF, Esc keydown listener). The cycles vary the way a session ends: Stop,
+     * hudTimer, overlay painter, Esc keydown listener). The cycles vary the way a session ends: Stop,
      * Back to game, a new connection closing the stand-in socket, a restart first, the window still
      * open when the session ends. */
     {
         const N = 20, LG = ledger.ledger(), C = LG.clock;
-        const lObj: Record<string, unknown> = Object.assign(mkWin(), LG.globals(), { performance: { now: () => C.now } });
+        /* drawRender: the game frame the overlay painter registers on (no frame of its own) */
+        const dRen: { _lmPracticeOverlayFrame?: (() => void) | null } = {};
+        const lObj: Record<string, unknown> = Object.assign(mkWin(), LG.globals(), { performance: { now: () => C.now }, drawRender: dRen });
         lObj.window = lObj;
         vm.createContext(lObj);
         i18n(lObj);
@@ -973,6 +975,7 @@ S.SPLIT_MODES.forEach(mode => {
                 LP.open();
                 const inUse = LG.diff(base);
                 if (i === 0) held.push(JSON.stringify(inUse));
+                if (typeof dRen._lmPracticeOverlayFrame !== 'function') errs += 'cycle ' + i + ': no overlay painter; ';
                 C.advance(60);
                 esc();
                 if (LP.isOpen()) errs += 'cycle ' + i + ': Esc left the window open; ';
@@ -988,11 +991,12 @@ S.SPLIT_MODES.forEach(mode => {
                 C.advance(1000);
                 LG.frames.step();
                 const d = LG.diff(base);
+                if (dRen._lmPracticeOverlayFrame != null) errs += 'cycle ' + i + ': overlay painter left; ';
                 if (Object.keys(now).length || Object.keys(d).length || LP.state().on || LP.isOpen()) leftover.push(i + ':' + JSON.stringify(now) + ' ' + JSON.stringify(d) + (LP.state().on ? ' session on' : '') + (LP.isOpen() ? ' window open' : ''));
             } catch (e) { errs += 'cycle ' + i + ': ' + String(e) + '; '; }
         }
-        check('practice: ' + N + ' start / stop cycles with Esc leave no timer, frame, listener or socket (in use during a cycle: ' + held.join() + ')',
-            !errs && !leftover.length && held[0] === JSON.stringify({ intervals: 2, frames: 1, listeners: 1 }),
+        check('practice: ' + N + ' start / stop cycles with Esc leave no timer, frame, overlay painter, listener or socket (in use during a cycle: ' + held.join() + ')',
+            !errs && !leftover.length && held[0] === JSON.stringify({ intervals: 2, listeners: 1 }),
             errs + leftover.join(' | '));
     }
 }

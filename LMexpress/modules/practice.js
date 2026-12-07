@@ -462,31 +462,29 @@
     /* ------------------------------------------------------------------ */
     /* Overlay: ghost, goals, path, aim line                               */
     /* ------------------------------------------------------------------ */
-    var ov = null, ovRaf = 0;
-    function overlayOn() { if (!ovRaf)
-        ovRaf = requestAnimationFrame(drawOverlay); }
+    var ov = null;
+    /* the overlay is painted in the game frame (drawRender._lmPaintFrameOverlays), not by a loop of its own */
+    function overlayOn() { var dr = window.drawRender; if (dr)
+        dr._lmPracticeOverlayFrame = drawOverlay; }
     function overlayClear() { if (ov)
         prNeed(ov.getContext('2d')).clearRect(0, 0, ov.width, ov.height); }
     /* leaving practice: the overlay canvas goes away (made again by the next session) */
     function overlayRemove() {
-        if (ovRaf && typeof cancelAnimationFrame === 'function')
-            cancelAnimationFrame(ovRaf);
-        ovRaf = 0;
+        var dr = window.drawRender;
+        if (dr && dr._lmPracticeOverlayFrame === drawOverlay)
+            dr._lmPracticeOverlayFrame = null;
         if (ov && ov.parentNode)
             ov.parentNode.removeChild(ov);
         ov = null;
     }
     function drawOverlay() {
-        ovRaf = 0;
         if (!ses) {
             overlayClear();
             return;
         }
         var game = document.getElementById('canvas'), dr = window.drawRender;
-        if (!game || !dr) {
-            ovRaf = requestAnimationFrame(drawOverlay);
+        if (!game || !dr)
             return;
-        }
         var ui = /** @type {LmUi} */ (window.LM && window.LM.ui);
         ov = prNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-pr-overlay');
         var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -570,7 +568,6 @@
                 ctx.fillText(T('pbShort', [Math.round(g.m)]), sx(g.x), sy(g.y));
             }
         }
-        ovRaf = requestAnimationFrame(drawOverlay);
     }
     /* ------------------------------------------------------------------ */
     /* HUD: exercise, progress, current vs best mass graph, quick buttons  */

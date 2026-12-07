@@ -81,7 +81,8 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 ## Responsibilities
 
 - One `requestAnimationFrame` loop, asked for only by `drawRender._lmScheduleFrame` (one pending frame, a
-  flag): Replay Studio hold, FPS limit, then `renderFrame`.
+  flag): Replay Studio hold, FPS limit, then `renderFrame`, the Practice and Replay Studio overlays (painters
+  the modules register on `drawRender`, `_lmPaintFrameOverlays`) and the PixiJS present.
 - Per frame: the world frame step first (`core/world/frame-step.js` `lmWorldFrameStep`: cell moves, camera
   `setView` and the view box, cursor, sort, multibox hide step, Dying Light, `compareCells`, chat lookup),
   then the cell scene in PixiJS (or by the Canvas2D painters through the bridge), the overlay marks above it.

@@ -1770,17 +1770,17 @@
     /* ------------------------------------------------------------------ */
     /* Overlays: recorded cursor and split moments                         */
     /* ------------------------------------------------------------------ */
-    var ov = null, ovRaf = 0;
+    var ov = null;
+    /* painted in the game frame (drawRender._lmPaintFrameOverlays), not by a loop of its own */
     function overlayOn() {
-        if (ovRaf || !(OPT.cur || OPT.spl) || !P.driving)
-            return;
-        ovRaf = requestAnimationFrame(drawOverlay);
+        var dr = window.drawRender;
+        if (dr && (OPT.cur || OPT.spl) && P.driving)
+            dr._lmReplayOverlayFrame = drawOverlay;
     }
     function overlayClear() {
-        if (ovRaf) {
-            cancelAnimationFrame(ovRaf);
-            ovRaf = 0;
-        }
+        var dr = window.drawRender;
+        if (dr && dr._lmReplayOverlayFrame === drawOverlay)
+            dr._lmReplayOverlayFrame = null;
         /* P2 fix #87: remove the overlay canvas from the DOM when clearing,
          * preventing an orphaned canvas when the game canvas is replaced */
         if (ov) {
@@ -1808,16 +1808,13 @@
         return best;
     }
     function drawOverlay() {
-        ovRaf = 0;
         if (!P.driving || !active() || !(OPT.cur || OPT.spl)) {
             overlayClear();
             return;
         }
         /* a seek being rebuilt: the overlay of the last frame stays, like the game's (HOLD_MS) */
-        if (P.ff && window._lmReplayHoldUntil) {
-            ovRaf = requestAnimationFrame(drawOverlay);
+        if (P.ff && window._lmReplayHoldUntil)
             return;
-        }
         var game = document.getElementById('canvas'), dr = window.drawRender, l = LM();
         if (!game || !dr || !l)
             return;
@@ -1888,7 +1885,6 @@
                 break;
             }
         }
-        ovRaf = requestAnimationFrame(drawOverlay);
     }
     /* ------------------------------------------------------------------ */
     /* Library (IndexedDB: 'meta' entries for the list, 'data' packets)    */

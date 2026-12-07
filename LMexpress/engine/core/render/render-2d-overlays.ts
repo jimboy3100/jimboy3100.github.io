@@ -526,6 +526,9 @@
                 } finally {
                     drawRender._lmOuterTiming = false;
                     try {
+                        /* the Practice and Replay Studio overlays of this frame, before the present
+                         * uploads them as PixiJS extras (only on a prepared frame) */
+                        if (_lmPrepared) drawRender._lmPaintFrameOverlays();
                         /* the PixiJS stage, once per frame (render-pixi-init.js); its frame count
                          * (P.frames) is the only witness that a frame was submitted */
                         var _lmP = drawRender._lmPixi, _lmF0 = _lmP ? (_lmP.frames || 0) : 0;
@@ -662,6 +665,18 @@
             if (t + tol < due) return false;
             drawRender._lmNextDrawAt = due + (Math.floor((t + tol - due) / iv) + 1) * iv;
             return true;
+        },
+        /* the overlay painters the modules register on drawRender (modules/practice.js and
+         * modules/replaystudio.js; null when off): Practice first, then Replay, each on its own, a
+         * failure warned once until that painter works again (never a failed game frame) */
+        _lmPaintFrameOverlays() {
+            var bad = drawRender._lmOverlayFail || (drawRender._lmOverlayFail = [false, false]);
+            for (var i = 0; i < 2; i++) {
+                var fn = i ? drawRender._lmReplayOverlayFrame : drawRender._lmPracticeOverlayFrame;
+                if (typeof fn !== 'function') continue;
+                try { fn(); bad[i] = false; }
+                catch (e) { if (!bad[i]) { bad[i] = true; console.warn(i ? '[LM Replay] overlay failed:' : '[LM Practice] overlay failed:', e); } }
+            }
         },
         init() {
             if (this._lmRenderInitState === 'scheduled' || this._lmRenderInitState === 'starting') return;

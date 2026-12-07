@@ -479,7 +479,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         toastr?: Record<string, unknown>;
         __env?: Record<string, unknown>;
         /* its map deformation reset; the frame's jelly list the world reset empties (STATE-3 check) */
-        drawRender?: { resetLegendWorldMapDeformation?(): void; _jellyCellsScratch?: unknown[] };
+        drawRender?: { resetLegendWorldMapDeformation?(): void; _jellyCellsScratch?: unknown[]; _lmReplayOverlayFrame?: (() => void) | null };
         indexedDB?: { open(): Record<string, unknown> };
         LMDyingLight?: { _lm: number; replayLook(o: unknown, off?: boolean): boolean };
         lmDyingLightScript?: () => { then(ok: (a: unknown) => void, bad?: (e: Error) => void): void };
@@ -1052,10 +1052,15 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const e = driverEnv();
             const k1 = e.add('wss://e.example/1', small);
             const k2 = e.add('wss://e.example/2', small, { bob: 'https://rec2.example/bob.png' });
+            const dRen: { _lmReplayOverlayFrame?: (() => void) | null } = {};
+            e.g.drawRender = dRen;
             e.start(k1, 0, true);
             e.advance(200);
             const during = e.g.application.customSkinsMap.bob;
+            const ovOn = typeof dRen._lmReplayOverlayFrame === 'function';
             e.RS.drive.select(k2);
+            check('the replay overlay painter: registered on the game frame while a recording plays, gone when the session ends', ovOn && dRen._lmReplayOverlayFrame == null);
+            delete e.g.drawRender;
             const afterSel = e.g.application.customSkinsMap.bob;
             const selSt = e.st();
             e.RS.close();
@@ -1819,12 +1824,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     fps?: number; renderedFrames?: number; fpsLastRequest?: number | null; renderingDelay?: number;
                     _lmFrameOutcome?: string; _lastRenderErrorMsg?: string; _lmPixi?: { frames?: number; prepareErr?: number; lost?: boolean } | null;
                     _lmPixiPresent(): boolean; _lmPixiFail(e: unknown): void;
+                    _lmPracticeOverlayFrame?: (() => void) | null; _lmReplayOverlayFrame?: (() => void) | null;
                 }
                 const loopEnv = () => {
-                    const L = { clock: 5000, frames: 0, rafs: 0, q: [] as Array<(ts: number) => void>, log: [] as string[] };
+                    const L = { clock: 5000, frames: 0, rafs: 0, warns: 0, q: [] as Array<(ts: number) => void>, log: [] as string[] };
                     const dms: { fpsLimit?: number } = {};
                     const g2: Record<string, unknown> = {
-                        Math, Date, JSON, Object, Array, String, Number, Error, isFinite, console: { log() { }, warn() { }, error() { } },
+                        Math, Date, JSON, Object, Array, String, Number, Error, isFinite, console: { log() { }, warn() { L.warns++; }, error() { } },
                         performance: { now: () => L.clock },
                         requestAnimationFrame: (cb: (ts: number) => void) => { L.q.push(cb); L.rafs++; return 0; },
                         defaultmapsettings: dms, application: {},
@@ -1842,6 +1848,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 };
                 {
                     const { L, g2, dr, fire } = loopEnv();
+                    let paints = 0;
+                    dr._lmReplayOverlayFrame = () => { paints++; };
                     dr._lmScheduleFrame();
                     fire();
                     const f1 = L.frames;
@@ -1852,8 +1860,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     const f3 = L.frames;
                     g2._lmReplayHoldUntil = 0; fire();
                     dr.render();
-                    check('renderer: no frame drawn while a rebuild holds it (' + [f1, f2, f3, L.frames, L.rafs].join(',') + '), drawn again when its time is up or it ends, the next frame always asked for, once',
-                        f1 === 1 && f2 === 1 && f3 === 2 && L.frames === 3 && L.rafs === 6 && L.q.length === 1 && dr._lmRafPending === true);
+                    check('renderer: no frame (nor overlay) drawn while a rebuild holds it (' + [f1, f2, f3, L.frames, paints, L.rafs].join(',') + '), drawn again when its time is up or it ends, the next frame always asked for, once',
+                        f1 === 1 && f2 === 1 && f3 === 2 && L.frames === 3 && paints === 3 && L.rafs === 6 && L.q.length === 1 && dr._lmRafPending === true);
                 }
                 {
                     /* every way out of a frame asks for exactly one next frame; a direct or reentrant
@@ -1926,6 +1934,25 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                         'canvas:canvas:1:1:pv+.frame.rec.after.pv-', 'held:canvas:0:1:', 'due:submitted:1:1:pv+.frame.present.rec.after.pv-', 'capped:submitted:0:1:'];
                     check('frame outcomes: submitted only when P.frames moved, canvas, failed; failed frames not counted; a throwing profiler keeps the frame; held / capped refreshes write nothing (' + out.join(' ') + ')',
                         out.join('|') === want.join('|') && fails === 1 && prepErr === 1 && P.prepareErr === 0 && msgSame);
+                    /* the Practice and Replay overlays are painted in the frame, before the present
+                     * (Practice first), not on failed frames; a throwing painter fails nothing else
+                     * and warns once until it works again */
+                    let prThrow = true;
+                    dr._lmPracticeOverlayFrame = () => { L.log.push('pr'); if (prThrow) throw new Error('practice'); };
+                    dr._lmReplayOverlayFrame = () => { L.log.push('rs'); };
+                    out.length = 0;
+                    const fails0 = fails;
+                    frame('a'); frame('b'); frame('c');
+                    const warns3 = L.warns;
+                    prThrow = false; frame('ok');
+                    prThrow = true; frame('again');
+                    dr.renderFrame = () => { L.log.push('frame'); throw new Error('prepare'); }; frame('failed');
+                    dr.renderFrame = r0;
+                    dr._lmPracticeOverlayFrame = null; dr._lmReplayOverlayFrame = null; frame('none');
+                    const drawn = ':submitted:1:1:pv+.frame.pr.rs.present.rec.after.pv-';
+                    check('overlays in the frame: Practice, Replay, then the present; a throwing painter keeps the frame and the other painter, warned once per failure streak (' + warns3 + ',' + L.warns + '); none on a frame whose preparation failed (' + out.join(' ') + ')',
+                        out.join('|') === ['a', 'b', 'c', 'ok', 'again'].map((n) => n + drawn).join('|') + '|failed:failed:0:1:pv+.frame.after.pv-|none:submitted:1:1:pv+.frame.present.rec.after.pv-' &&
+                        warns3 === 1 && L.warns === 2 && P.prepareErr === 0 && fails === fails0);
                 }
                 {
                     /* countFps: frames shown per second, normalised by the window's real length */

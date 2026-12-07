@@ -2595,6 +2595,8 @@ interface DrawRender {
     _lmRafTick(ts: number): void;
     /* the FPS limit: is the frame of this requestAnimationFrame time due (D-01) */
     _lmFrameDue(ts: number): boolean;
+    /* paints the registered Practice / Replay Studio overlays of a prepared frame */
+    _lmPaintFrameOverlays(): void;
     init(): void;
     /* assigned only */
     _cellsColoredKeys: string[];
@@ -2645,6 +2647,11 @@ interface DrawRender {
     _lmNextDrawAt?: number | null;
     /* the outcome of the last drawn frame (not written on held or skipped refreshes) */
     _lmFrameOutcome?: 'submitted' | 'canvas' | 'failed';
+    /* per overlay painter (Practice, Replay): its failure was warned */
+    _lmOverlayFail?: boolean[];
+    /* the overlay painters of the frame: written by modules/practice.js and modules/replaystudio.js */
+    _lmPracticeOverlayFrame?: (() => void) | null;
+    _lmReplayOverlayFrame?: (() => void) | null;
     _lastRenderErrorLog: number;
     _lastRenderErrorMsg: string;
     _lmStallCount: number;
