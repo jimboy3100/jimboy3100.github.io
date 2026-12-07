@@ -333,7 +333,7 @@
     //* LOADER *///
     var timeStep = 2000; //  = n * 1000 ms
     var t123 = setInterval(function () {
-        timeStep == 2000 && (document.head.appendChild(document.createElement('script')).src = 'https://cdn.jsdelivr.net/npm/nipplejs@0.8.2/dist/nipplejs.min.js');
+        timeStep == 2000 && (document.head.appendChild(document.createElement('script')).src = 'https://cdn.jsdelivr.net/npm/nipplejs@0.10.2/dist/nipplejs.min.js');
         if (!!window.master && document.getElementById('animation-slider') && !!window.nipplejs) {
             clearInterval(t123);
             init();
