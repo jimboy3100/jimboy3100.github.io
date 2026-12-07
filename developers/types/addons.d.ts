@@ -150,7 +150,8 @@ interface LmDeltaApp {
         serverToken?: string;
         mapSizeH?: number;
         mapSizeV?: number;
-        gameMode?: string;
+        /** a token (":ffa") in older Delta; Delta 8.8: its numeric AgarioGamemodes (1 FFA, 3 party, ...) */
+        gameMode?: string | number;
         isAgario?: boolean;
         connected?: boolean;
     };
@@ -224,6 +225,8 @@ interface LmDeltaAddonWindow {
     url: string;
     agarioLEVEL?: number;
     app?: LmDeltaApp;
+    /** Delta 8.8 server selector (made global by Delta); roomRegion is the selected region, e.g. "EU-London" */
+    ServerSelectorModel?: unknown;
     application?: { connect?(url: string): void };
     leaderboard?: LmDeltaHudLeaderboard;
     ApiDelta?: {

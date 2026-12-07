@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.9.1
+// @version      1.9.2
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -39,10 +39,32 @@
         }
         return null;
     }
+    /* Delta's game modes by its numeric app.server.gameMode (Delta's AgarioGamemodeToken), as agar.io mode tokens */
+    const LM_DELTA_MODE_TOKENS = { 1: ":ffa", 3: ":party", 4: ":experimental", 5: ":teams", 6: ":battleroyale", 100: ":ragainsanity-32x", 101: ":ragax64-64x" };
+    /* Delta's region. Older Delta menus had a <select name="region">; Delta 8.8 has none: the region is the
+       room of its server selector (the global ServerSelectorModel, roomRegion, e.g. "EU-London"). "" if unknown. */
+    function lmDeltaRegion(doc, selector) {
+        const el = doc.getElementsByName("region")[0];
+        if (el && typeof el.value === "string" && el.value)
+            return el.value;
+        const room = selector && typeof selector === "object" ? selector.roomRegion : undefined;
+        return typeof room === "string" ? room : "";
+    }
+    /* Delta's game mode as an agar.io token (":ffa"). Older menus had a <select name="gamemode">; Delta 8.8 keeps
+       only its numeric app.server.gameMode (1 FFA, 3 party, ...). "" if unknown. */
+    function lmDeltaMode(doc, app) {
+        const el = doc.getElementsByName("gamemode")[0];
+        if (el && typeof el.value === "string" && el.value)
+            return el.value;
+        const mode = app && app.server ? app.server.gameMode : undefined;
+        if (typeof mode === "number")
+            return LM_DELTA_MODE_TOKENS[mode] || "";
+        return typeof mode === "string" ? mode : "";
+    }
     /* The presence report of a Delta player (lm-server update_details), or null with no server. The server
        comes from Delta's app.server.ws (live-arena-<token>.agar.io), else from the "serverToken" input that
-       Delta fills with the connected token; the region and mode from its "region" and "gamemode" selects. */
-    function lmDeltaPresence(doc, app, country) {
+       Delta fills with the connected token; the region and mode from lmDeltaRegion and lmDeltaMode. */
+    function lmDeltaPresence(doc, app, country, selector) {
         const server = app ? app.server : undefined;
         if (server && server.connected === false)
             return null;
@@ -53,12 +75,8 @@
         const host = arena ? "live-arena-" + arena[1] + ".agar.io" : token ? (token.indexOf(".") >= 0 ? token : "live-arena-" + token + ".agar.io") : "";
         if (!host)
             return null;
-        const pick = (name) => {
-            const el = doc.getElementsByName(name)[0];
-            return el && typeof el.value === "string" ? el.value : "";
-        };
-        const region = pick("region");
-        const mode = pick("gamemode") || (server && typeof server.gameMode === "string" ? server.gameMode : "");
+        const region = lmDeltaRegion(doc, selector);
+        const mode = lmDeltaMode(doc, app);
         const unit = app && app.unitManager ? app.unitManager.activeUnit : undefined;
         const unitNick = unit && typeof unit.nick === "string" ? unit.nick.trim() : "";
         const nickEl = lmDeltaInput(doc, "nick");
@@ -90,8 +108,8 @@
             const sipVal = document.querySelector('input[name="serverToken"]')?.value || "";
             const tagVal = lmDeltaInput(document, "tag")?.value || "";
             const nickVal = lmDeltaInput(document, "nick")?.value || "Guest";
-            const regVal = document.querySelector('select[name="region"]')?.value || "Unknown";
-            const modVal = document.querySelector('select[name="gamemode"]')?.value || ":ffa";
+            const regVal = lmDeltaRegion(document, win.ServerSelectorModel) || "Unknown";
+            const modVal = lmDeltaMode(document, win.app) || ":ffa";
             // Logic: Same server only updates current data. New server pushes old current to history.
             if (win.LM_Session.current.server === sipVal) {
                 win.LM_Session.current.nick = nickVal;
@@ -479,8 +497,12 @@
                             const modeParam = urlParams.get('m') || 'ffa';
                             const modeMap = { ffa: ':ffa', teams: ':teams', experimental: ':experimental' };
                             const correctMode = modeMap[modeParam] || ':ffa';
-                            if (app.server.gameMode !== correctMode) {
-                                app.server.gameMode = correctMode;
+                            /* Delta 8.8 keeps the mode as a number (1 FFA, 4 experimental, 5 teams): write its own
+                               kind, a string there would break Delta's mode checks; older Delta kept the token */
+                            const numericMode = { ':ffa': 1, ':teams': 5, ':experimental': 4 };
+                            const deltaMode = typeof app.server.gameMode === 'number' ? numericMode[correctMode] ?? 1 : correctMode;
+                            if (app.server.gameMode !== deltaMode) {
+                                app.server.gameMode = deltaMode;
                                 console.log(win.LOG_TAG + '✓ Fixed gameMode: ' + correctMode);
                             }
                             // Fix isAgario on server level
@@ -685,8 +707,8 @@
             const sip = customToken || document.querySelector('input[name="serverToken"]')?.value;
             const tag = lmDeltaInput(document, "tag")?.value || "";
             const nick = lmDeltaInput(document, "nick")?.value || "Guest";
-            const region = customRegion || document.querySelector('select[name="region"]')?.value || "Unknown";
-            const mode = customMode || document.querySelector('select[name="gamemode"]')?.value || ":ffa";
+            const region = customRegion || lmDeltaRegion(document, win.ServerSelectorModel) || "Unknown";
+            const mode = customMode || lmDeltaMode(document, win.app) || ":ffa";
             const avatarIcon = document.querySelector('img.avatar')?.src || win.FALLBACK_ICON;
             const manualSkin = document.querySelector('input[name="skinA"]')?.value ||
                 document.querySelector('input[name="skinB"]')?.value;
@@ -1013,7 +1035,7 @@
                     const socket = win.LM_MASTER.socket;
                     if (!socket || socket.readyState !== 1)
                         return;
-                    const p = lmDeltaPresence(document, win.app, win.LM_MASTER.myCountryCode);
+                    const p = lmDeltaPresence(document, win.app, win.LM_MASTER.myCountryCode, win.ServerSelectorModel);
                     if (!p)
                         return;
                     socket.send(JSON.stringify({
@@ -1088,8 +1110,8 @@
         win.syncAdres = function () {
             const t = document.querySelector('input[name="serverToken"]')?.value;
             const g = lmDeltaInput(document, "tag")?.value;
-            const r = document.querySelector('select[name="region"]')?.value;
-            const m = document.querySelector('select[name="gamemode"]')?.value;
+            const r = lmDeltaRegion(document, win.ServerSelectorModel);
+            const m = lmDeltaMode(document, win.app);
             if (!t || t.length < 3 || win.LM_MASTER.joinInProgress)
                 return;
             const u = win.location.origin + win.location.pathname + "?sip=live-arena-" + t + ".agar.io" + (g ? "&pass=" + g : "") + (r ? "&?r=" + r : "") + (m ? "&?m=" + m : "");
@@ -1097,7 +1119,8 @@
                 win.history.replaceState(null, "", u);
         };
         const boot = setInterval(() => {
-            if (document.querySelector('select[name="region"]') && document.querySelector('input[name="serverToken"]')) {
+            /* Delta's server address field; Delta 8.8 has no region select any more, so it is no longer awaited */
+            if (document.querySelector('input[name="serverToken"]')) {
                 clearInterval(boot);
                 /* the presence socket first: a HUD error, a failed or unanswered geo lookup must not keep it off */
                 initNetwork();
@@ -1158,8 +1181,8 @@
                                     return;
                                 const n = lmDeltaInput(document, "nick")?.value || "Guest";
                                 const t = lmDeltaInput(document, "tag")?.value || "";
-                                const r = document.querySelector('select[name="region"]')?.value || "Unknown";
-                                const m = document.querySelector('select[name="gamemode"]')?.value || ":ffa";
+                                const r = lmDeltaRegion(document, win.ServerSelectorModel) || "Unknown";
+                                const m = lmDeltaMode(document, win.app) || ":ffa";
                                 const session = win.LM_Session;
                                 // Same server: just update identity. New server: push to history.
                                 if (session.current.server === s) {

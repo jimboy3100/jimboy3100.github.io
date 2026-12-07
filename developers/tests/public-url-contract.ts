@@ -2595,9 +2595,13 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.9\.1\n/);
+    assert.match(src, /\/\/ @version\s+1\.9\.2\n/);
     // the timer reports through the builder, guarded, with the Delta feature bit
-    assert.match(src, /lmDeltaPresence\(document, win\.app, win\.LM_MASTER\.myCountryCode\)/);
+    assert.match(src, /lmDeltaPresence\(document, win\.app, win\.LM_MASTER\.myCountryCode, win\.ServerSelectorModel\)/);
+    // Delta 8.8 has no <select name="region">: boot (presence socket, search window, Backspace) waits only for
+    // the server address field, and no code reads the region or mode selects directly any more
+    assert.match(src, /if \(document\.querySelector\('input\[name="serverToken"\]'\)\) \{/, 'boot waits only for the server address field');
+    assert(!/querySelector\('select\[name="(region|gamemode)"\]'\)/.test(src), 'the region and mode come from lmDeltaRegion and lmDeltaMode');
     assert.match(src, /features: 32/);
     // Delta has no input[name="nickA"] / input[name="clantag"] (and lists the latter as a mod selector)
     assert(!/querySelector(All)?\([^)]*name="(clantag|nickA)"/.test(src), 'no query by the old input names');
@@ -2606,10 +2610,11 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
         ({ tagName, name, value, getAttribute: (n: string) => (n === 'placeholder' ? placeholder : null) });
     // ui/profileSelector.tsx names the tag and both nick inputs with its long notice text; Menu.tsx: serverToken
     const notice = 'STOP NOW!!! NOTICE — Delt.io client. Read this before continuing.';
-    const menu = (token: string, nick = 'Jimbo'): unknown => {
+    // selects: the region and mode selects of older Delta menus; Delta 8.8 has neither
+    const menu = (token: string, nick = 'Jimbo', selects = true): unknown => {
         const all = [
             el('INPUT', notice, 'LM', 'Tag'), el('INPUT', notice, nick, 'Nіck'), el('INPUT', notice, 'TabB', 'Nіck'),
-            el('INPUT', 'skinA', ''), el('SELECT', 'region', 'EU-London'), el('SELECT', 'gamemode', ':ffa'),
+            el('INPUT', 'skinA', ''), ...(selects ? [el('SELECT', 'region', 'EU-London'), el('SELECT', 'gamemode', ':ffa')] : []),
             el('INPUT', 'serverToken', token, 'Server address'), el('INPUT', '', '', 'Player, Tag, or Token...')
         ];
         const banned = (): never => { throw new Error('read by name and tag only'); };
@@ -2621,8 +2626,8 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     };
     const ctx = vm.createContext({});
     vm.runInContext(src.slice(start, end), ctx);
-    const build = vm.runInContext('lmDeltaPresence', ctx) as (doc: unknown, app: unknown, country: unknown) => unknown;
-    const report = (doc: unknown, app: unknown, country: unknown): unknown => JSON.parse(JSON.stringify(build(doc, app, country)) ?? 'null');
+    const build = vm.runInContext('lmDeltaPresence', ctx) as (doc: unknown, app: unknown, country: unknown, selector?: unknown) => unknown;
+    const report = (doc: unknown, app: unknown, country: unknown, selector?: unknown): unknown => JSON.parse(JSON.stringify(build(doc, app, country, selector)) ?? 'null');
     const ws = 'wss://live-arena-3qvqyb5.agar.io:443';
     const server = 'live-arena-3qvqyb5.agar.io&?r=EU-London&?m=:ffa';
     // in a game: the nick of the active tab, playing, the token of the game socket
@@ -2638,6 +2643,15 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     assert.equal(report(menu(''), { server: { connected: false, ws: '' } }, 'gr'), null);
     assert.equal(report(menu(''), undefined, 'gr'), null);
     assert.equal(report(menu('3qvqyb5'), { server: { connected: false, ws: '' } }, 'gr'), null);
+    // Delta 8.8: no selects; the region from the global ServerSelectorModel, the mode from the numeric gameMode
+    const selector = { roomRegion: 'EU-London' };
+    assert.deepEqual(report(menu('3qvqyb5', 'Jimbo', false), { server: { connected: true, ws, gameMode: 1 } }, 'gr', selector),
+        { nickname: 'Jimbo (DM)', server, tagPlain: 'LM', isPlaying: false, country: 'GR' });
+    assert.equal((report(menu('3qvqyb5', 'Jimbo', false), { server: { connected: true, ws, gameMode: 6 } }, 'gr', selector) as { server: string }).server,
+        'live-arena-3qvqyb5.agar.io&?r=EU-London&?m=:battleroyale');
+    // nothing known about region or mode: still reported, with both empty
+    assert.equal((report(menu('3qvqyb5', 'Jimbo', false), { server: { connected: true, ws } }, 'gr') as { server: string }).server,
+        'live-arena-3qvqyb5.agar.io&?r=&?m=');
 });
 
 check('Legend Mod for Delta rebuilds its search window after a Preact re-render', () => {
