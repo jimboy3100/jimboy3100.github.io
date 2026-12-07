@@ -119,6 +119,7 @@
         var FEATURE_BOTS = 2;
         var FEATURE_MULTIBOX = 4;
         var FEATURE_AUTOPLAY = 8;
+        var FEATURE_APP = 16;
         var FEATURE_ONLY_COOLDOWN_MS = 20000;
         var lastPresenceSentAt = 0;
         var hookFullMap = false;
@@ -180,6 +181,10 @@
             /* window.autoPlay: written only by lmSetAutoPlay (lib-guard.js); polled here like Multibox */
             if (window.autoPlay === true)
                 bits |= FEATURE_AUTOPLAY;
+            /* the Legend Mod Android app (expandingland apps/android/legendmod-android) adds its Java bridge
+             * __lmxAndroid to the agar.io page the mod is written into; static per page, not the user agent */
+            if ('__lmxAndroid' in window && !!window.__lmxAndroid)
+                bits |= FEATURE_APP;
             return bits;
         }
         // Report only existing release labels; no new identifiers or browser fingerprint.

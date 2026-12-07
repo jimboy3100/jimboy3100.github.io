@@ -380,6 +380,7 @@
         .lm-monitor .lm-mon-feat-bot {color:var(--lmweb-gold);}
         .lm-monitor .lm-mon-feat-mb {color:var(--lmweb-link);}
         .lm-monitor .lm-mon-feat-ap {color:var(--lmweb-green);}
+        .lm-monitor .lm-mon-feat-app {color:var(--lmweb-red);}
         .lm-monitor .lm-player-link {color:inherit;text-decoration:none;}
         .lm-monitor .lm-player-link:hover {text-decoration:underline;}
         .lm-monitor .lm-mon-build {font-size:11px;font-family:monospace;color:var(--lmweb-muted);white-space:nowrap;}
@@ -391,7 +392,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:22327863f5b0"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:869f0aca77a5"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=e148b0db09f4">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -520,7 +521,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             <label><span data-i18n="site.monitor.region">Region</span><select id="lm-live-region"><option value="" data-i18n="site.monitor.allRegions">All regions</option></select></label>
             <label><span data-i18n="site.monitor.mode">Mode</span><select id="lm-live-mode"><option value="" data-i18n="site.monitor.allModes">All modes</option></select></label>
             <label><span data-i18n="site.monitor.country">Country</span><select id="lm-live-country"><option value="" data-i18n="site.monitor.allCountries">All countries</option></select></label>
-            <label><span data-i18n="site.monitor.activity">Activity</span><select id="lm-live-activity"><option value="" data-i18n="site.monitor.allActivity">All activity</option><option value="playing" data-i18n="site.monitor.playing">Playing</option><option value="idle" data-i18n="site.monitor.idle">Not playing</option><option value="fullmap" data-i18n="site.monitor.fullMap">Full Map</option><option value="bots" data-i18n="site.monitor.bots">Bots</option><option value="multibox" data-i18n="site.monitor.multibox">Multibox</option><option value="autoplay" data-i18n="site.monitor.autoplay">Autoplay</option></select></label>
+            <label><span data-i18n="site.monitor.activity">Activity</span><select id="lm-live-activity"><option value="" data-i18n="site.monitor.allActivity">All activity</option><option value="playing" data-i18n="site.monitor.playing">Playing</option><option value="idle" data-i18n="site.monitor.idle">Not playing</option><option value="fullmap" data-i18n="site.monitor.fullMap">Full Map</option><option value="bots" data-i18n="site.monitor.bots">Bots</option><option value="multibox" data-i18n="site.monitor.multibox">Multibox</option><option value="autoplay" data-i18n="site.monitor.autoplay">Autoplay</option><option value="app" data-i18n="site.monitor.appShort">App</option></select></label>
         </div>
         <p class="lm-live-note" id="lm-live-server-filter"></p>
     </section>
@@ -889,10 +890,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (typeof value !== 'number' && typeof value !== 'string')
             return 0;
         const n = Number(value);
-        return Number.isSafeInteger(n) && n >= 0 ? (n & 15) : 0;
+        return Number.isSafeInteger(n) && n >= 0 ? (n & 31) : 0;
     }
     function renderFeatureBadges(mask) {
-        const m = mask & 15;
+        const m = mask & 31;
         if (!m)
             return '';
         const out = [];
@@ -911,6 +912,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (m & 8) {
             const label = _lmMonT('site.monitor.autoplay', 'Autoplay');
             out.push('<span class="lm-mon-feat lm-mon-feat-ap" title="' + esc(label) + '" aria-label="' + esc(label) + '">AP</span>'); // i18n-ok: compact technical abbreviation on monitor badge
+        }
+        if (m & 16) {
+            const label = _lmMonT('site.monitor.app', 'Legend Mod app');
+            out.push('<span class="lm-mon-feat lm-mon-feat-app" title="' + esc(label) + '" aria-label="' + esc(label) + '">APP</span>'); // i18n-ok: compact technical abbreviation on monitor badge
         }
         return '<span class="lm-mon-feats">' + out.join('') + '</span>';
     }
@@ -1698,6 +1703,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 return false;
             if (filter.activity === 'autoplay' && !(row.features & 8))
                 return false;
+            if (filter.activity === 'app' && !(row.features & 16))
+                return false;
             if (filter.server && row.server !== filter.server)
                 return false;
             return !terms.length || terms.every(term => liveSearchText(row).includes(term));
@@ -1758,17 +1765,20 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const botCount = rows.filter(r => (r.features & 2) !== 0).length;
         const mbCount = rows.filter(r => (r.features & 4) !== 0).length;
         const apCount = rows.filter(r => (r.features & 8) !== 0).length;
+        const appCount = rows.filter(r => (r.features & 16) !== 0).length;
         const fmLabel = _lmMonT('site.monitor.fullMap', 'Full Map');
         const botLabel = _lmMonT('site.monitor.bots', 'Bots');
         const mbLabel = _lmMonT('site.monitor.multibox', 'Multibox');
         const apLabel = _lmMonT('site.monitor.autoplay', 'Autoplay');
+        const appLabel = _lmMonT('site.monitor.appShort', 'App');
         const actEl = document.getElementById('lm-live-activity');
         if (actEl instanceof HTMLSelectElement && actEl.options) {
             const counts = {
                 fullmap: fmLabel + ' (' + fmCount + ')',
                 bots: botLabel + ' (' + botCount + ')',
                 multibox: mbLabel + ' (' + mbCount + ')',
-                autoplay: apLabel + ' (' + apCount + ')'
+                autoplay: apLabel + ' (' + apCount + ')',
+                app: appLabel + ' (' + appCount + ')'
             };
             for (let i = 0; i < actEl.options.length; i++) {
                 const opt = actEl.options[i];
@@ -1782,7 +1792,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 '<span><span class="lm-mon-feat lm-mon-feat-fm" aria-hidden="true">FM</span> ' + esc(fmLabel) + ': <strong>' + fmCount + '</strong></span>' +
                     '<span><span class="lm-mon-feat lm-mon-feat-bot" aria-hidden="true">BOT</span> ' + esc(botLabel) + ': <strong>' + botCount + '</strong></span>' +
                     '<span><span class="lm-mon-feat lm-mon-feat-mb" aria-hidden="true">MB</span> ' + esc(mbLabel) + ': <strong>' + mbCount + '</strong></span>' +
-                    '<span><span class="lm-mon-feat lm-mon-feat-ap" aria-hidden="true">AP</span> ' + esc(apLabel) + ': <strong>' + apCount + '</strong></span>';
+                    '<span><span class="lm-mon-feat lm-mon-feat-ap" aria-hidden="true">AP</span> ' + esc(apLabel) + ': <strong>' + apCount + '</strong></span>' +
+                    '<span><span class="lm-mon-feat lm-mon-feat-app" aria-hidden="true">APP</span> ' + esc(appLabel) + ': <strong>' + appCount + '</strong></span>';
         }
         required('lm-live-results').textContent = fmtMon(_lmMonT('site.monitor.resultsCount', '{filtered} / {total} online'), { filtered: filteredCount, total: rows.length });
         const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';
