@@ -763,11 +763,17 @@
                                 _drawExpandingLandDeathSnapshotCell(oCtx, pCell, curX, curY, curR, alpha);
                             }
                             if (_elDeathVisual.particles && _elDeathVisual.particles.length > 0) {
-                                var pAlive = 0;
-                                for (var pI = 0; pI < _elDeathVisual.particles.length; pI++) {
-                                    var pt = _elDeathVisual.particles[pI];
-                                    var ptAge = dNow - _elDeathVisual.startTime;
-                                    if (ptAge >= pt.duration) continue;
+                                /* expired ones pruned first (one stable pass), so a draw that throws neither duplicates
+                                 * particles nor leaves the list at its old length (as the world-space copy in render-frame.ts); then each live one is drawn
+                                 * in its own save/try/finally restore */
+                                var parts = _elDeathVisual.particles, ptAge = dNow - _elDeathVisual.startTime, pAlive = 0, pI = 0;
+                                for (pI = 0; pI < parts.length; pI++) {
+                                    if (ptAge >= parts[pI].duration) continue;
+                                    parts[pAlive++] = parts[pI];
+                                }
+                                parts.length = pAlive;
+                                for (pI = 0; pI < pAlive; pI++) {
+                                    var pt = parts[pI];
                                     var ptT = ptAge / pt.duration;
                                     var ptPosT = 1 - (1 - ptT) * (1 - ptT);
                                     var ptX = pt.x + pt.vx * ptPosT * (pt.duration / 1000);
@@ -775,14 +781,14 @@
                                     var ptAlpha = ptT < 0.3 ? 1.0 : 1.0 - (ptT - 0.3) / 0.7;
                                     var ptR = pt.r * (1.0 - ptT * 0.35);
                                     oCtx.save();
-                                    oCtx.globalAlpha = Math.max(0, Math.min(1, ptAlpha * alpha));
-                                    var blob = _getParticleBlob(pt.color);
-                                    oCtx.drawImage(blob, ptX - ptR, ptY - ptR, ptR * 2, ptR * 2);
-                                    oCtx.restore();
-                                    if (pAlive !== pI) _elDeathVisual.particles[pAlive] = pt;
-                                    pAlive++;
+                                    try {
+                                        oCtx.globalAlpha = Math.max(0, Math.min(1, ptAlpha * alpha));
+                                        var blob = _getParticleBlob(pt.color);
+                                        oCtx.drawImage(blob, ptX - ptR, ptY - ptR, ptR * 2, ptR * 2);
+                                    } finally {
+                                        oCtx.restore();
+                                    }
                                 }
-                                _elDeathVisual.particles.length = pAlive;
                             }
                         }
                     }
