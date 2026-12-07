@@ -91,5 +91,8 @@
     "id": "Aplikasi Android (APK)",
     "ja": "Android アプリ (APK)",
     "it": "App Android (APK)"
+  },
+  "site.lmmobile.iosApp": {
+    "en": "iOS App (iPhone / iPad)"
   }
 }

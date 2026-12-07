@@ -6985,6 +6985,15 @@
   "site.index.alternateAndroidButton": {
     "en": "Download APK"
   },
+  "site.index.alternateIos": {
+    "en": "Legend Mod iOS App"
+  },
+  "site.index.alternateIosDesc": {
+    "en": "iPhone and iPad browser app with built-in Legend Mod extension for official Agar.io and Expanding Land, plus mobile touch controls."
+  },
+  "site.index.alternateIosButton": {
+    "en": "iOS App (iPhone / iPad)"
+  },
   "site.index.catalogTitle": {
     "en": "Scripts and tools",
     "el": "Scripts και εργαλεία"

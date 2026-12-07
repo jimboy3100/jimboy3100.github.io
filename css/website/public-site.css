@@ -519,6 +519,7 @@ html.lm-web-legal-root.lm-themed-root.lm-bg-set {background:var(--lm-pc) var(--l
 .lm-web-mobile main,.lm-web-tutorial main {max-width:850px!important;}
 .lm-web-mobile .lm-mobile-intro {text-align:center;}
 .lm-web-mobile .lm-mobile-intro p {margin:12px auto;}
+.lm-web-mobile .lm-mobile-intro p.lm-mobile-apps {display:flex;justify-content:center;flex-wrap:wrap;gap:10px;}
 .lm-web-mobile .lm-doc-wordmark {width:min(100%,290px);height:auto;margin:0 auto 20px;display:block;}
 .lm-web-tutorial .lm-tutorial-steps {display:grid;gap:12px;}
 .lm-web-tutorial .lm-tutorial-step {padding:16px 18px;border:1px solid var(--lmweb-line);border-radius:10px;overflow-wrap:anywhere;line-height:1.8;}
