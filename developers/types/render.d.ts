@@ -731,6 +731,10 @@ interface LmFxPreviewStyle { globalAlpha: number; filter: string; save(): void; 
 type LmFxPreviewDraw = (this: LmCell, style: LmFxPreviewStyle, radius: number, preview: (name: string | null, img: LmFxPicture | null | undefined, w: number, h: number, filter: string) => void) => void;
 /* EXT_disjoint_timer_query_webgl2 (not in this TypeScript's lib.dom): the constants used (render-pixi-gl.js) */
 interface LmTimerQueryExt { readonly TIME_ELAPSED_EXT: number; readonly GPU_DISJOINT_EXT: number; }
+/* one PixiJS state's GPU timer queries (115 P22, render-pixi-gl.js _lmTimerBegin): the context generation
+ * (_lmGlGen) and extension they were made for, one query per clientProfiler.gpu ring slot (made at its
+ * first use, then reused), own: a bit per slot its query holds, the open slot (-1 none), the frame last polled */
+interface LmGpuTimerState { gen: number; ext: LmTimerQueryExt | null; q: (WebGLQuery | null)[]; own: number; open: number; polledF: number; }
 interface LmPixiState {
     zoomStill?: boolean;
     /* the pool a mirror finish is committing into (_lmPixiMirrorFinish); _lmPxRestart of it meanwhile clears it */
@@ -774,6 +778,9 @@ interface LmPixiState {
     videoCrop?: Float64Array | null;
     videoScratch?: LmSkinCanvas | null;
     initPending?: boolean;
+    /* the WebGL2 context of a WebGL2 backend; its GPU timer queries while clientProfiler.gpu captures (115 P22, render-pixi-gl.js) */
+    gl?: WebGL2RenderingContext | null;
+    timerQ?: LmGpuTimerState | null;
     /* 2D calls on #canvas this frame (the bridge is uploaded only with some); drawImage calls outside the canvas of cells with the centre off screen (render-frame.js: inkClip, inkOff) */
     ink?: number;
     inkOff?: number;
@@ -1832,6 +1839,13 @@ interface DrawRender {
     _lmRawGlDisjoint(gl: WebGL2RenderingContext, ext: LmTimerQueryExt): boolean;
     _lmRawGlQueryResult(gl: WebGL2RenderingContext, q: WebGLQuery): number;
     _lmRawGlQueryFree(gl: WebGL2RenderingContext, q: WebGLQuery): void;
+    /* the GPU scopes of the present (clientProfiler.gpu): a scope of label begun (its slot, -1: none;
+     * never throws), ended; the results polled (once per frame); P's queries let go */
+    _lmTimerBegin(P: LmPixiState, label: LmGpuScope): number;
+    _lmTimerEnd(P: LmPixiState, i: number): void;
+    _lmTimerPoll(P: LmPixiState, T: LmGpuTimerState, gl: WebGL2RenderingContext, ext: LmTimerQueryExt, g: LmClientGpu): void;
+    _lmTimerForget(T: LmGpuTimerState, g: LmClientGpu, why: LmGpuDrop): void;
+    _lmTimerDispose(P: LmPixiState): void;
     /* ---- render-scene-gate.js: canvases (setCanvas, initOverlayCanvas, resizeCanvas) and
      * canUseWebGLScene with its overlay mark boxes ---- */
     _lmGridGlView(scale: number, width: number, height: number): boolean;
@@ -1895,7 +1909,7 @@ interface DrawRender {
     /* the PixiJS backends of this page in order; the next one ('' when used up); the one of a state */
     _lmPixiChain(): LmPixiBackendKind[];
     _lmPixiKind(): LmPixiBackendKind | '';
-    _lmPixiBackendOf(P: LmPixiInitState): LmPixiBackendKind;
+    _lmPixiBackendOf(P: LmPixiState): LmPixiBackendKind;
     /* the step of _lmPixiChain the next candidate is made for (_lmPixiFail moves it) */
     _lmPixiStep?: number;
     _lmPixiCreate(P: LmPixiInitState, X: LmPixiInitApi, aa: boolean, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null;

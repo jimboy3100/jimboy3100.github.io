@@ -73,7 +73,7 @@
             return this._lmPixiChain()[this._lmPixiStep || 0] || '';
         },
         /* the backend a PixiJS state was made for (a state made before backends had kinds: WebGL2) */
-        _lmPixiBackendOf(P: LmPixiInitState): LmPixiBackendKind {
+        _lmPixiBackendOf(P: LmPixiState): LmPixiBackendKind {
             var k = P.backend || P.kind;
             return k === 'webgpu' || k === 'canvas' ? k : 'webgl';
         },
@@ -1485,7 +1485,10 @@
                             }
                         }
                     }
+                    /* the main stage's GPU scope while clientProfiler.gpu captures (render-pixi-gl.js; off: one read) */
+                    var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || P.timerQ) ? this._lmTimerBegin(P, 'stage') : -1;
                     P.renderer!.render({ container: P.stage!, clear: true });
+                    if (gq >= 0) this._lmTimerEnd(P, gq);
                     if (this._lmPixiPollLost(P)) throw new Error('Pixi context lost during presentation');
                     if (P.linkFail) throw new Error(P.linkFail);
                     P.frames = (P.frames || 0) + 1;

@@ -105,7 +105,10 @@
                 T = N;
             }
             if (P.gridSprite.texture !== T) P.gridSprite.texture = T;
+            /* its GPU scope while clientProfiler.gpu captures (render-pixi-gl.js _lmTimerBegin; off: one read) */
+            var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || P.timerQ) ? this._lmTimerBegin(P, 'grid') : -1;
             P.renderer.render({ container: P.gridGroup, target: T, clear: true, clearColor: [0, 0, 0, 0] });
+            if (gq >= 0) this._lmTimerEnd(P, gq);
             P.gridRTFrames = (P.gridRTFrames || 0) + 1;
             var cw = this.canvasWidth || w, ch = this.canvasHeight || h;
             /* y up (a render texture): the scale set itself, as PixiJS's height setter keeps the sign

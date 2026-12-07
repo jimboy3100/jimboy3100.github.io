@@ -1836,7 +1836,11 @@
                             }
                         }
                     }
+                    /* the main stage's GPU scope while clientProfiler.gpu captures (render-pixi-gl.js; off: one read) */
+                    var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || P.timerQ) ? this._lmTimerBegin(P, 'stage') : -1;
                     P.renderer.render({ container: P.stage, clear: true });
+                    if (gq >= 0)
+                        this._lmTimerEnd(P, gq);
                     if (this._lmPixiPollLost(P))
                         throw new Error('Pixi context lost during presentation');
                     if (P.linkFail)

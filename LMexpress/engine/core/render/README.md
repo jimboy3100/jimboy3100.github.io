@@ -99,6 +99,11 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   own before PixiJS exists and draws nothing). Each
   upload outside a PixiJS pass takes the context from `_lmSkinGl` / `_lmTextGl`, which set `P.rawGl`
   (PixiJS resets its state cache before it draws again); a draw callback uses its own `r.gl`.
+- The GPU scopes of the present (grid render texture, ghost mask, main stage; 115 P22) cost one read
+  while `clientProfiler.gpu` does not capture (`gpuOn` 0 and no `P.timerQ`: no GL call, no
+  `getExtension`). Capturing, `_lmTimerBegin` / `_lmTimerEnd` (render-pixi-gl.js) wrap the renders in
+  `TIME_ELAPSED` queries: never nested, never on another's active query, never a wait, and a failure
+  is counted, never thrown into `_lmPixiPresent` (no renderer fallback); what is drawn does not change.
 - The renderer and the rest of the engine use each other's private members (`._name`) only for
   the declared Pixi-renderer contract of
   the cell painter (`_lmPixiSuffix*`, `_lmRemoved*`, the shared paint rules on `DrawRender`) and typed

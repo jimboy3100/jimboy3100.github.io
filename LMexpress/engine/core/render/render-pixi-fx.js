@@ -583,8 +583,12 @@
                 !gpu.hMesh || !gpu.fMesh || gpu.hMesh.destroyed || gpu.fMesh.destroyed ||
                 !gpu.maskB || !gpu.maskB.mesh || gpu.maskB.mesh.destroyed)
                 return;
+            /* one GPU scope for both passes while clientProfiler.gpu captures (render-pixi-gl.js _lmTimerBegin; off: one read) */
+            var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || S.timerQ) ? this._lmTimerBegin(S, 'ghost') : -1;
             S.renderer.render({ container: gpu.maskContainer, target: gpu.maskRT, clear: true, clearColor: [0, 0, 0, 0] });
             S.renderer.render({ container: gpu.hContainer, target: gpu.hRT, clear: true, clearColor: [0, 0, 0, 0] });
+            if (gq >= 0)
+                this._lmTimerEnd(S, gq);
         },
         /* the multibox rings of the GPU cells after the bodies (buildWebGLMultiboxRingData) */
         _lmPixiMbRings() {

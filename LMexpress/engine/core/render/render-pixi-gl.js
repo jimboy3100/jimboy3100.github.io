@@ -749,6 +749,164 @@
         _lmRawGlQueryFree(gl, q) {
             gl.deleteQuery(q);
         },
+        /* ---- 115 P22: the GPU scopes of the present (grid render texture: render-pixi-world.js; ghost
+         * mask: render-pixi-fx.js; main stage: render-pixi-init.js), clientProfiler.gpu's (profiler.js).
+         * A call site: `cp && (cp.gpuOn || P.timerQ) ? this._lmTimerBegin(P, label) : -1` before its
+         * render(s), `if (i >= 0) this._lmTimerEnd(P, i)` after; capture off and no P.timerQ: that read
+         * only, no GL call. Never throws into the present (a failure is counted, never a renderer
+         * fallback), never ends or nests on another's active query, never waits (no finish, readPixels
+         * or getError). P.timerQ is made at P's first scope of a capture (LmGpuTimerState); own: the
+         * slots its queries hold. A P let go (_lmPixiDrop) leaves its queries to its context ---- */
+        _lmTimerBegin(P, label) {
+            var cp = window.clientProfiler;
+            if (!cp)
+                return -1;
+            var g = cp.gpu, T = P.timerQ;
+            try {
+                /* the capture sealed: P's queries let go */
+                if (!cp.gpuOn) {
+                    if (T)
+                        this._lmTimerDispose(P);
+                    return -1;
+                }
+                var k = this._lmPixiBackendOf(P);
+                if (k !== 'webgl') {
+                    g.unavailable(k);
+                    return -1;
+                }
+                var gl = P.gl;
+                /* lost: the queries are the dead context's (forgotten, not deleted) */
+                if (!gl || P.lost || this._lmRawGlLost(gl)) {
+                    if (T) {
+                        this._lmTimerForget(T, g, 'lost');
+                        P.timerQ = null;
+                    }
+                    return -1;
+                }
+                var gen = this._lmGlGen || 0;
+                if (!T || T.gen !== gen) {
+                    /* a restored context: the old queries forgotten, their results stale; the extension asked once per generation */
+                    if (T)
+                        this._lmTimerForget(T, g, 'stale');
+                    T = P.timerQ = { gen: gen, ext: this._lmRawGlTimerExt(gl), q: [null, null, null, null, null, null, null, null], own: 0, open: -1, polledF: -1 };
+                    if (!T.ext)
+                        g.unavailable('no-extension');
+                }
+                var ext = T.ext;
+                if (!ext)
+                    return -1;
+                if (T.polledF !== (P.frameN || 0))
+                    this._lmTimerPoll(P, T, gl, ext, g);
+                /* an own scope left open (a throw between begin and end) */
+                if (T.open >= 0) {
+                    var o = T.open;
+                    T.open = -1;
+                    T.own &= ~(1 << o);
+                    g.drop(o, 'endFail');
+                    this._lmRawGlQueryEnd(gl, ext);
+                }
+                if (cp.gpuOn !== 1)
+                    return -1;
+                if (this._lmRawGlQueryBusy(gl, ext)) {
+                    g.fail('foreignActive');
+                    return -1;
+                }
+                var i = g.issue(label, gen);
+                if (i < 0)
+                    return -1;
+                var q = T.q[i] || (T.q[i] = this._lmRawGlQueryNew(gl));
+                if (!q) {
+                    g.drop(i, 'allocFail');
+                    return -1;
+                }
+                try {
+                    this._lmRawGlQueryBegin(gl, ext, q);
+                }
+                catch (e) {
+                    g.drop(i, 'beginFail');
+                    return -1;
+                }
+                T.open = i;
+                T.own |= 1 << i;
+                return i;
+            }
+            catch (e) {
+                return -1;
+            }
+        },
+        _lmTimerEnd(P, i) {
+            var T = P.timerQ, cp = window.clientProfiler, gl = P.gl;
+            if (i < 0 || !T || T.open !== i || !cp || !gl || !T.ext)
+                return;
+            T.open = -1;
+            try {
+                this._lmRawGlQueryEnd(gl, T.ext);
+                cp.gpu.ended(i);
+            }
+            catch (e) {
+                T.own &= ~(1 << i);
+                cp.gpu.drop(i, 'endFail');
+            }
+        },
+        /* the ended queries' results, once per frame (the first scope): the disjoint flag read once
+         * (set: every ended one dropped); a result not available yet stays for the next poll (the
+         * owner times a slot out after 1 s) */
+        _lmTimerPoll(P, T, gl, ext, g) {
+            T.polledF = P.frameN || 0;
+            /* slots the owner freed (timeout, sealed, a new capture) are no longer P's */
+            for (var f = 0; f < T.q.length; f++)
+                if ((T.own & (1 << f)) && !g.slot(f))
+                    T.own &= ~(1 << f);
+            if (!T.own)
+                return;
+            try {
+                var disjoint = this._lmRawGlDisjoint(gl, ext);
+                for (var i = 0; i < T.q.length; i++) {
+                    var q = T.q[i];
+                    if (!(T.own & (1 << i)) || g.slot(i) !== 2 || !q)
+                        continue;
+                    if (disjoint) {
+                        T.own &= ~(1 << i);
+                        g.drop(i, 'disjoint');
+                        continue;
+                    }
+                    var r = this._lmRawGlQueryResult(gl, q);
+                    if (r >= 0) {
+                        T.own &= ~(1 << i);
+                        g.result(i, r, T.gen);
+                    }
+                }
+            }
+            catch (e) {
+                this._lmTimerForget(T, g, 'endFail');
+            }
+        },
+        /* T's slots dropped (why) and forgotten (their queries stay, reusable or the dead context's) */
+        _lmTimerForget(T, g, why) {
+            for (var i = 0; i < T.q.length; i++)
+                if (T.own & (1 << i))
+                    g.drop(i, why);
+            T.own = 0;
+        },
+        /* P's queries deleted: only those it made, on the live context of their generation */
+        _lmTimerDispose(P) {
+            var T = P.timerQ, gl = P.gl;
+            P.timerQ = null;
+            if (!T || !gl)
+                return;
+            try {
+                if (T.gen !== (this._lmGlGen || 0) || this._lmRawGlLost(gl))
+                    return;
+                if (T.open >= 0 && T.ext)
+                    this._lmRawGlQueryEnd(gl, T.ext);
+                for (var i = 0; i < T.q.length; i++) {
+                    var q = T.q[i];
+                    if (q)
+                        this._lmRawGlQueryFree(gl, q);
+                }
+            }
+            catch (e) { }
+        },
     });
     window._lmCore_render_pixi_gl = true;
 })();
