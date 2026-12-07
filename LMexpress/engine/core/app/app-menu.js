@@ -445,7 +445,8 @@
             app._lmImportSlotsPending = adoptImportedSlots || !!wasSlotsPending;
             try {
                 if (hasSettings && lmStoredObjectView(v.ogarioSettings)) {
-                    var sv = v.ogarioSettings;
+                    /* an export from before the cell physics choice: its old switch literally (#126) */
+                    var sv = lmCellPhysicsImport(v.ogarioSettings);
                     var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
                     /** @type {Record<string, LmAppSetter>} */
                     var AFTER = { streamMode: 'setStreamMode', hideSkinUrl: 'setHideSkinUrl', showQuickMenu: 'setShowQuickMenu', showQuickBots: 'setShowQuickBots', showSkinsPanel: 'setShowSkinsPanel', hideChat: 'setHideChat' };

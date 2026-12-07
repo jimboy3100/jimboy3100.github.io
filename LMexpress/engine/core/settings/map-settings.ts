@@ -816,6 +816,17 @@ function lmCellPhysicsRollback(diff: Record<string, unknown>, cur: Record<string
     cur.cellPhysicsMode = j ? 'jelly' : 'classic';
     delete del.cellPhysicsMode;
 }
+/* An imported settings set (app-menu.js _lmImportLive) from before the choice has only the old switch:
+ * it is followed literally (owner decision): false gives Classic, also while Liquid is selected, true
+ * Jelly. Returns a folded copy (the import keeps its own object), else s itself. */
+/** @param {LmStoredSettings} s @returns {LmStoredSettings} */
+function lmCellPhysicsImport(s: LmStoredSettings): LmStoredSettings {
+    var own = Object.prototype.hasOwnProperty;
+    if (!own.call(s, 'jellyPhisycs') || own.call(s, 'cellPhysicsMode') || lmSchemaBoolean(s.jellyPhisycs) === undefined) return s;
+    var c: LmStoredSettings = Object.assign({}, s);
+    lmFoldCellPhysics(c);
+    return c;
+}
 /* the old switch follows the choice (after a write of cellPhysicsMode) */
 /** @param {LmSettingsValues} s */
 function lmCellPhysicsSync(s: LmSettingsValues): void {

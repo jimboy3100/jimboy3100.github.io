@@ -1793,7 +1793,24 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         rb({ jellyPhisycs: ['true', false] }, { cellPhysicsMode: 'liquid' }, {}) === 'jelly,' &&
         rb({ jellyPhisycs: [true, false], cellPhysicsMode: ['jelly', 'liquid'] }, { cellPhysicsMode: 'jelly' }, {}) === 'jelly,' &&
         rb({ jellyPhisycs: [null, true] }, { cellPhysicsMode: 'liquid' }, { cellPhysicsMode: true }) === 'liquid,cellPhysicsMode');
-    const bat =(o: Record<string, unknown>): unknown => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f.highDPI; };
+    /* an export from before the choice (only the old switch) imported while Liquid is selected: its
+     * switch literally (owner decision: off is Classic); a newer export keeps its choice */
+    {
+        const imp = (o: Record<string, unknown>): string => {
+            app2.setSettings('cellPhysicsMode', 'liquid');
+            ctx.__imp = o;
+            const sv = run("typeof lmCellPhysicsImport === 'function' ? lmCellPhysicsImport(__imp) : __imp") as Record<string, unknown>;
+            delete ctx.__imp;
+            /* as _lmImportLive applies it: each key of the set through setSettings, in its order */
+            Object.keys(sv).forEach((k) => app2.setSettings(k, sv[k]));
+            return st() + (sv === o ? '' : '|copy') + (o.cellPhysicsMode === undefined && 'cellPhysicsMode' in o ? '|mutated' : '');
+        };
+        const r1 = imp({ jellyPhisycs: false, showMass: true }), r2 = imp({ jellyPhisycs: true }), r3 = imp({ cellPhysicsMode: 'liquid', jellyPhisycs: false }), r4 = imp({ showMass: true });
+        check('cell physics import: an old export (switch only) is followed literally, off Classic also from Liquid, on Jelly; a newer one keeps its choice; the import is read through lmCellPhysicsImport',
+            r1 === 'classic,false|copy' && r2 === 'jelly,true|copy' && r3 === 'liquid,false' && r4 === 'liquid,false' &&
+            mainAst.span('_lmImportLive').indexOf('lmCellPhysicsImport(v.ogarioSettings)') >= 0, [r1, r2, r3, r4]);
+    }
+    const bat = (o: Record<string, unknown>): unknown => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f.highDPI; };
     check('cell physics and the one-time High DPI step: an older Battery saver set (Jelly physics off) is still recognised, a set with Jelly on is not',
         bat({ jellyPhisycs: false }) === false && bat({ jellyPhisycs: true, videoSkins: true }) === true, [bat({ jellyPhisycs: false }), bat({ jellyPhisycs: true, videoSkins: true })]);
     /* Liquid for every player (owner decision): the row shows the choice with all three offered, the
