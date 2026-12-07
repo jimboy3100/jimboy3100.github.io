@@ -341,6 +341,18 @@
       "sha256": "300b184a4f9e805f5d7c3c7cf146530fd775c6f58d2dc92a6c92f622a8a56045",
       "license": "MIT",
       "notice": "LMexpress/vendor/fingerprintjs-3.4.1.LICENSE.txt",
+      "consumers": []
+    },
+    {
+      "path": "LMexpress/vendor/fingerprintjs-3.4.2.min.js",
+      "name": "FingerprintJS",
+      "version": "3.4.2",
+      "upstream": "npm:@fingerprintjs/fingerprintjs@3.4.2/dist/fp.min.js",
+      "match": "modified",
+      "changes": "The licence header is dropped (kept in the notice file); the code is otherwise identical.",
+      "sha256": "f6821144fbf02b4f2b235b3497494b43d26b21b6232bdc20c302f315c1df1f7c",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/fingerprintjs-3.4.2.LICENSE.txt",
       "consumers": [
         "developers/tools/build-typescript.ts"
       ],

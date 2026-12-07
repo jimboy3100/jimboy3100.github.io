@@ -1023,7 +1023,7 @@
         "LMexpress/addons/compatibility/Neoprivate.ts",
         "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.ts",
         "languages/LanguagePackHandlerExternals.ts",
-        "LMexpress/vendor/fingerprintjs-3.4.1.min.js",
+        "LMexpress/vendor/fingerprintjs-3.4.2.min.js",
         "LMexpress/standby-server.ts",
         "LMexpress/bots/botcore.ts",
         "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts",

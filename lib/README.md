@@ -27,7 +27,7 @@ Licence notices that the minified files lack are next to them as `LMexpress/vend
 | GSAP TweenMax | `LMexpress/vendor/TweenMax.min.js` | 1.20.2 | LMexpress/LMexpress.html (legacy page only; no Legend Mod code calls it since the HUD tilt uses the Web Animations API) |
 | context-menu | `LMexpress/vendor/context-menu.min.js`, `LMexpress/vendor/context-menu.min.css` (notice: `LMexpress/vendor/context-menu.LICENSE.txt`) | unversioned: a plain ES `class ContextMenu` (no jQuery) from a 2019 CodePen | play.html, LMexpress/LMexpress.html (the chat context menu of core/ui/gui-context-chat.ts) |
 | DisMojiPicker | `LMexpress/vendor/DisMojiPicker.js` | 16b62f40d6bd, the one commit of Je7z/disMojiPicker (no release; no licence stated) | play.html, LMexpress/LMexpress.html, nicks/emoji/index.html |
-| FingerprintJS | `LMexpress/vendor/fingerprintjs-3.4.1.min.js` (notice: `LMexpress/vendor/fingerprintjs-3.4.1.LICENSE.txt`) | 3.4.1 (MIT) | no page: developers/tools/build-typescript.js puts it at the head of LMexpress/standby-server.js |
+| FingerprintJS | `LMexpress/vendor/fingerprintjs-3.4.2.min.js` (notice: `LMexpress/vendor/fingerprintjs-3.4.2.LICENSE.txt`) | 3.4.2 (MIT; v4 and later are under a source-available licence and stay out) | no page: developers/tools/build-typescript.js puts it at the head of LMexpress/standby-server.js |
 | YouTube iframe API loader | `LMexpress/vendor/Youtubeiframe_api.js` (own code, generated from `Youtubeiframe_api.ts`; it loads https://www.youtube.com/iframe_api) | | no Legend page since the Youtube & Sounds tab was removed (d40101764); kept at its public address |
 | PixiJS | `LMexpress/vendor/pixi-8.23.0.min.js` (MIT, notice in `pixi-8.23.0.LICENSE.txt`) | 8.23.0, `dist/pixi.min.js` of the npm package without its source map line | the only game renderer (#74 R): loaded lazily by `L.load('pixi')` (render-pixi-init.js `_lmPixiBoot`, started by `setCanvas`) for every `renderBackend` choice: WebGL2 by default (`auto`, `webgl`), WebGPU opt-in (`webgpu`), its canvas backend (`canvas`, and devices without WebGL2) |
 | Legend language packs | `lib/lm-i18n.js` | generated | the site pages, expanding.land, help.expanding.land |
@@ -104,6 +104,8 @@ of the nickname pages are listed in [skins/README.md](../skins/README.md#page-sc
   older installed copies and other sites that load it. The pages load `lib/jquery-3.8.0.min.js`.
 - `LMexpress/vendor/jquery-ui-1.13.3-draggable.js` (the jQuery UI 1.13.3 Draggable build) likewise stays for older
   installed copies; the pages load `LMexpress/vendor/jquery-ui-1.14.2-draggable.js`.
+- `LMexpress/vendor/fingerprintjs-3.4.1.min.js` (with its notice) stays at its public address; the build embeds
+  `fingerprintjs-3.4.2.min.js` in `LMexpress/standby-server.js`.
 
 - Lazy Load 1.9.7 has no newer jQuery-plugin release; it works with jQuery 3.7.1 (its `.bind()` and
   `jQuery.expr[':']` calls are deprecated in jQuery 3 but still supported).

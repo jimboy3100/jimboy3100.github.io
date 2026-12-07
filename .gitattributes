@@ -814,6 +814,7 @@ ExampleScripts/libLM.user.js text eol=lf
 ExampleScripts/Neoprivate.js text eol=lf
 ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js text eol=lf
 LMexpress/vendor/fingerprintjs-3.4.1.min.js text eol=lf
+LMexpress/vendor/fingerprintjs-3.4.2.min.js text eol=lf
 LMexpress/standby-server.ts text eol=lf
 LMexpress/standby-server.js text eol=lf
 LMexpress/bots/botcore.ts text eol=lf
