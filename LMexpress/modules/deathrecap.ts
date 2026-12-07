@@ -572,9 +572,9 @@
         el._lmWide = wide;
         if (wide) {
             /* beside the card (a 915x412 phone has room for both; the card alone is already tall) */
-            el.style.cssText = 'position:absolute;left:calc(100% + 8px);top:0;width:252px;box-sizing:border-box;max-height:calc(100vh - 8px);overflow-y:auto;' +
+            el.style.cssText = 'position:absolute;left:calc(100% + 8px);top:0;width:276px;box-sizing:border-box;max-height:calc(100vh - 8px);overflow-x:hidden;overflow-y:auto;' +
                 'background:var(--lm-w-bg,' + th.v.pc + ');border:1px solid ' + th.v.pc2 + ';border-top:3px solid ' + th.v.mc + ';border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,0.5);padding:var(--lm-w-pad,8px 10px);color:' + th.v.tc + ';';
-            modal.style.marginLeft = '-130px';
+            modal.style.marginLeft = '-142px';
             modal.appendChild(el);
             try {
                 var r = el.getBoundingClientRect();
