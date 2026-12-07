@@ -484,6 +484,8 @@ interface LmTextMemo {
     text: string | null; font: string | null; fill: string | null; stroke: string | null; sw: number; key: string;
     /* the font revision of key (window._lmFontRev) */
     rev?: number;
+    /* the raster font size of key (a nick memo, _lmNickTexture; 0: not known) */
+    px?: number;
 }
 /* an image or canvas drawn as a mark (_lmGlMarkQuad): the mod keeps its cache keys on it */
 type LmMarkSource = (HTMLImageElement | (HTMLCanvasElement & { naturalWidth?: undefined; naturalHeight?: undefined; src?: undefined; crossOrigin?: undefined })) & {
@@ -1494,6 +1496,8 @@ interface DrawRender {
     drawPixiLineBatch(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
     /* memo: an object the caller keeps (per cell) with the last key */
     getOrCreateTextTexture(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, memo?: LmTextMemo | null): LmTextEntry | null;
+    _lmTextKey(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, rev: number): string;
+    _lmNickTexture(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, memo: LmTextMemo, px: number, weight: number | string, family: string): LmTextEntry | null;
     _lmNickFont(weight: number | string, px: number, family: string): string;
     /* on a miss the entry is made from src (an image or canvas: a mark) or from the text */
     _lmTextCached(cacheKey: string, src: LmMarkSource | null, text?: string, font?: string, fillStyle?: string, strokeStyle?: string | null, strokeWidth?: number, premul?: boolean): LmTextEntry | null;
@@ -1640,6 +1644,9 @@ interface DrawRender {
     _lmMassForced: number;
     _lmMassLag: number;
     _lmMassSpent: number;
+    /* the nick raster time of this frame (ms) and the nicks drawn from their last raster over it (_lmNickTexture) */
+    _lmNickSpent: number;
+    _lmNickDeferred: number;
     _lmMassStyleMemo: { font: string | null; fill: string | null; stroke: string | null; sw: number; fontRev: number; style: string };
     _lmMassTex: Map<LmCell, LmMassEntry> | null;
     _lmMassTouched: number;

@@ -802,6 +802,9 @@
             this._lmMassLag = lmMassLag(this._lmMassDeferred || 0, this._lmMassDrawn || 0, 16, _lmMuMin);
             this._lmMassDeferred = 0;
             this._lmMassDrawn = 0;
+            /* the nick raster budget of the frame (_lmNickTexture) and its deferrals */
+            this._lmNickSpent = 0;
+            this._lmNickDeferred = 0;
             this._lmTextPassAt = lmClockMs();
             /* how many textures the last frame drew (_lmTextTouched / _lmMassTouched) */
             var textDrawn = this._lmTextTouched || 0, massDrawn = this._lmMassTouched || 0;
@@ -1415,8 +1418,11 @@
                 var nickFont = this._lmNickFont(fontWeight, nickFontSize, fontFamily);
                 var nickStrokeW = defaultmapsettings.namesStroke
                     ? ~~(nickFontSize * 0.1 * strokeScale) : 0;
-                var nickEntry = this.getOrCreateTextTexture(cell.targetNick, nickFont, nickColor, nickStrokeColor, nickStrokeW,
-                    cell._lmNickKey || (cell._lmNickKey = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '' }));
+                /* (under the per-frame nick budget, a neighbouring size's raster for a frame or
+                 * two: nickRasterPx is the raster size of the entry drawn, _lmNickTexture) */
+                var nickMemo = cell._lmNickKey || (cell._lmNickKey = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 });
+                var nickEntry = this._lmNickTexture(cell.targetNick, nickFont, nickColor, nickStrokeColor, nickStrokeW, nickMemo, nickFontSize, fontWeight, fontFamily);
+                var nickRasterPx = nickMemo.px || nickFontSize;
                 if (nickEntry) {
                     nickWorldH = nickWorldFontSize * 1.4;
                     if (defaultmapsettings.fitLongNames && cellSize > 0 && nickEntry.w > 0 && nickEntry.h > 0) {
@@ -1433,7 +1439,7 @@
                         }
                     }
                     /* the Canvas2D baseline less the texture's (_lmRasterText) */
-                    var nickDy = this._lmLabelBase(nickPxFit) / viewScale - this._lmLabelBase(nickFontSize) * nickWorldH / Math.ceil(nickFontSize * 1.4);
+                    var nickDy = this._lmLabelBase(nickPxFit) / viewScale - this._lmLabelBase(nickRasterPx) * nickWorldH / Math.ceil(nickRasterPx * 1.4);
                     this.drawPixiTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);
                 } else if (this._lmPixi) {
                     /* showNick already passed visibility rules: a missing required
