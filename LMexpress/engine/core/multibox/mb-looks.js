@@ -747,12 +747,30 @@ function lmMbLooksDropSrc(src, gen) {
  * mostly with it, but a piece can come nameless and get its name a few packets later (live Full
  * Map capture), so there too a nameless piece takes the one named player of its colour; one that
  * cannot be told keeps its own until its name comes. */
+/* The raw colour key src + '.' + gen + '|' + raw, made once per server colour of a connection's
+ * socket generation (#115 W9 C3): lmMbRawName asks it for every nameless record of every packet,
+ * and a new string each time was concatenated, flattened and hashed for the map read. One table
+ * per connection, for its current generation (another generation: a new table); emptied past
+ * LM_MB_RAW_KEYS colours. */
+var _lmMbRawKeys = new Map();
+var LM_MB_RAW_KEYS = 2048;
 /** @param {ConnectionId} src
  * @param {ConnectionGeneration | 0 | undefined} gen
  * @param {string} raw
  * @returns {string} */
 function _lmMbRawKey(src, gen, raw) {
-    return src + '.' + (gen || 0) + '|' + raw;
+    var g = gen || 0, t = _lmMbRawKeys.get(src);
+    if (t === undefined || t.g !== g) {
+        t = { g: g, m: new Map() };
+        _lmMbRawKeys.set(src, t);
+    }
+    var k = t.m.get(raw);
+    if (k === undefined) {
+        if (t.m.size >= LM_MB_RAW_KEYS)
+            t.m.clear();
+        t.m.set(raw, k = src + '.' + g + '|' + raw);
+    }
+    return k;
 }
 /* (px, py, pr: the nameless record's place and size; a piece not near a live piece of that player
  * is not a split piece of it: a nameless player of the same exact colour that came later took
