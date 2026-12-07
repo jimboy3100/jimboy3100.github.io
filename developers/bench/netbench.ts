@@ -53,6 +53,17 @@
  *                    (a renewal is overload-only and fails its run). Without it the same evidence is
  *                    printed as notes and the verdict is the permissive one.
  *     The numbers are medians over the runs of each run's own quantiles (not pooled percentiles).
+ *     --check also runs, per scenario, the acceptance children (--child S --acceptance, 10 + 25 rounds:
+ *     one plain, two --loop at budgets 0 and 2, --model 0, no injection; their loop numbers are
+ *     probe-only): a ledger around every source's onmessage and updateCells proves each planned packet
+ *     offered, handled and committed exactly once (no refusal, fault, loss or duplicate; no late commit
+ *     in the measured rounds; the production walker called once per verdict), no bad update, decode
+ *     error, generation change or console error, and no tile queue renewal, shed or drop (a renewal is
+ *     overload-only: a FAIL, never retried). A negative control in a fresh environment commits the
+ *     9-byte empty update (the short-literal wire) and refuses it cut to 8 bytes (one bad update, no
+ *     decode error). The timed plain runs prove the profiler's even-round counts per native role
+ *     (clientProfiler.net cb and apply n, no error, main 0), not that off-round packets committed.
+ *     --acceptance  a child option only (not with --inject-ms, --model or --profile)
  *     --json FILE (plain and --check): { calibrationMs, gc: { minor, major, incremental, weak, count,
  *     ms } (the plain runs' measured rounds), rows (each with its gc per run), check }
  *     --root DIR   another checkout (e.g. a worktree of the revision before) for BEFORE numbers;
@@ -111,6 +122,8 @@ interface NetBenchOptions {
     profile: boolean;
     /* --strict-budget (parent only) */
     strictBudget: boolean;
+    /* --acceptance (a child option; --check runs the acceptance children) */
+    acceptance: boolean;
 }
 interface QuantileStats {
     n: number;
@@ -149,16 +162,36 @@ interface SpectInstance {
     ws: string;
     playerCellIDs: number[];
     _lmDecodeErrors?: number;
+    _lmBadUpdates?: number;
     connect(): void;
     onmessage(this: SpectInstance, m: { data: ArrayBuffer; at: number }): unknown;
+    updateCells(this: SpectInstance, view: Buffer, offset: number): boolean;
+    _lmTileQuarantined?(): boolean;
 }
+/* clientProfiler.net.report() rows (profiler.ts: a row is null without samples) */
 interface NetProfilerRole {
-    cb?: { n: number; p95: number };
-    apply?: { n: number; mean: number };
-    shift?: { mean: number };
-    lz4?: { mean: number };
-    check?: { mean: number };
+    cb?: { n: number; p95: number } | null;
+    apply?: { n: number; mean: number } | null;
+    shift?: { mean: number } | null;
+    lz4?: { mean: number } | null;
+    check?: { mean: number } | null;
+    errors?: number;
 }
+/* the acceptance ledger (--acceptance): one event as delivered, and what the ledger wraps (a Spect, or
+ * a stub in the self-test) */
+interface AcceptEvent { data: ArrayBuffer; at: number }
+interface AcceptTarget {
+    onmessage(m: AcceptEvent): unknown;
+    updateCells(view: Buffer, offset: number): boolean;
+    _lmTileQuarantined?(): boolean;
+}
+interface AcceptCounts { planned: number; offered: number; handled: number; committed: number; refused: number; faults: number; late: number; missing: number; invalid: number }
+/* walks: updateCells calls that ran the production walker (null: no walker to count); quarantined:
+ * refusals of a quarantined tile (#116: refused before the walk) */
+interface AcceptReport { warm: AcceptCounts; measured: AcceptCounts; unexpected: number; walks: number | null; quarantined: number }
+interface SourceAcceptance { number: number; role: RoleName; badUpdates: number; decodeErrors: number; generationChanged: boolean; evidence: AcceptReport }
+interface WalkProbe { depth: number; calls: number }
+interface AcceptChildRes { scenario: string; conns: number; consoleErrors: string[]; worldChecked: boolean; acceptance: SourceAcceptance[] }
 interface NetEnvWindow {
     legendmod: Record<string, unknown> & { ws: string; cells: unknown[]; foodMulti: unknown[]; decompressMessage?: unknown };
     spects: SpectInstance[];
@@ -218,6 +251,8 @@ interface ChildRes {
     gc?: perfBudget.GcStats;
     /* the production world validation was installed (makeEnv) */
     worldChecked: boolean;
+    /* the connections' _lmBadUpdates added in the run (refused world updates; apart from errors) */
+    badUpdates: number;
 }
 interface LoopRes {
     scenario: string;
@@ -236,11 +271,15 @@ interface LoopRes {
     q: { n: number; slices: number; late: number; dropped: number; renewed: number; shed: number; lagMax: number; sliceMax: number; sliceP99: number } | null;
     cells: number;
     worldChecked: boolean;
+    badUpdates: number;
+    /* --acceptance: the ledger of every source */
+    acceptance?: SourceAcceptance[];
 }
 interface LoopRow {
     scenario: string;
     budget: number;
     errors: number;
+    badUpdates: number;
     consoleErrors: string[];
     q: LoopRes['q'];
     inputDelay: { p95: number; p99: number; max: number };
@@ -263,6 +302,7 @@ interface LoopRow {
 interface PlainRunEvidence {
     run: number;
     errors: number;
+    badUpdates: number;
     roles: Partial<Record<RoleName, number>>;
     gcPresent: boolean;
     worldChecked: boolean;
@@ -271,6 +311,7 @@ interface PlainRunEvidence {
 interface LoopRunEvidence {
     run: number;
     errors: number;
+    badUpdates: number;
     q: LoopRes['q'];
     lag: Partial<Record<RoleName, number>>;
 }
@@ -282,6 +323,7 @@ interface PlainRow {
     msPerSimSecond: number;
     overheadPct: number | null;
     errors: number;
+    badUpdates: number;
     consoleErrors: string[];
     net: { roles?: Record<string, NetProfilerRole> } | null;
     gc: perfBudget.GcStats;
@@ -297,6 +339,8 @@ const { readSource, ROOT, stateTableOf } = require('../tests/lib/source-paths') 
 /* the harness revision: results of different revisions are never compared (h2: the production world
  * validation, all-run evidence, --loop busy time clipped to the measured window) */
 const HARNESS = 'netbench-h2';
+/* window.multiboxPlayerEnabled: connection 1 (the main stand-in) is the player in control */
+const MB_PLAYER = 1;
 
 /* [units, Full Map tiles, in-game spectators, main plays (default true)]. The spectate cases of the
  * handoff's matrix (section 15): B single-sp (P1 playing + the in-game spectator), H spect (the main
@@ -320,7 +364,7 @@ function plan(name: string): PlannedConn[] {
 }
 
 function parseArgs(argv: string[]): NetBenchOptions {
-    const o: NetBenchOptions = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0, budgetFile: '', injectMs: 0, profile: false, strictBudget: false };
+    const o: NetBenchOptions = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0, budgetFile: '', injectMs: 0, profile: false, strictBudget: false, acceptance: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--runs') { o.runs = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; } else if (a === '--ticks') { o.ticks = +v; i++; }
@@ -329,7 +373,7 @@ function parseArgs(argv: string[]): NetBenchOptions {
         else if (a === '--render') { o.render = +v; i++; } else if (a === '--cpu') { o.cpu = +v; i++; } else if (a === '--model') { o.model = +v; i++; }
         else if (a === '--child') { o.child = v; i++; } else if (a === '--root') { o.root = path.resolve(v); i++; }
         else if (a === '--budget-file') { o.budgetFile = v; i++; } else if (a === '--profile') o.profile = true;
-        else if (a === '--strict-budget') o.strictBudget = true;
+        else if (a === '--strict-budget') o.strictBudget = true; else if (a === '--acceptance') o.acceptance = true;
         else if (a === '--inject-ms') { o.injectMs = +v; i++; if (!(o.injectMs >= 0)) throw new Error('--inject-ms needs a number of ms'); }
         else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); }
         else throw new Error('unknown argument ' + a);
@@ -337,6 +381,8 @@ function parseArgs(argv: string[]): NetBenchOptions {
     if (o.profile && (o.check || o.loop || o.injectMs > 0)) throw new Error('--profile runs after the plain table: not with --check, --loop or --inject-ms');
     if (o.strictBudget && !o.check) throw new Error('--strict-budget needs --check');
     if (o.strictBudget && o.model > 0) throw new Error('--strict-budget times the real handlers: not with --model');
+    if (o.acceptance && !o.child) throw new Error('--acceptance is a child option (--check runs the acceptance children)');
+    if (o.acceptance && (o.injectMs > 0 || o.model > 0 || o.profile)) throw new Error('--acceptance runs the real handlers: not with --inject-ms, --model or --profile');
     return o;
 }
 
@@ -417,7 +463,7 @@ function makeEnv(factory: ReturnType<typeof loadSource>, perf?: { now(): number 
         rgb2Hex: function (r: number, g: number, b: number) { return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1); }, vanillaskins: function () { }
     };
     const W: NetEnvWindow = {
-        legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: 1, _lz4wasmLoading: true,
+        legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: MB_PLAYER, _lz4wasmLoading: true,
         LMEvents: { _has: () => false, emit() { } }, addEventListener() { },
         buffer: { Buffer: function (ab: ArrayBuffer, o?: number, l?: number) { return Buffer.from(ab, o, l); } },
         /* the packet reader of core/world/byte-reader.js (a --root from before it: window.buffer.Buffer above) */
@@ -570,7 +616,8 @@ function runChild(o: NetBenchOptions, gcRec?: { start(): void; stop(): void }): 
      * (--root of an older revision) runs every round off; the role numbers are the odd rounds'. */
     const P = W.clientProfiler, hasNet = !!(P && P.net);
     const roles: Record<RoleName, number[]> = { main: [], unit: [], spect: [], tile: [] }, burstOff: number[] = [], burstOn: number[] = [];
-    let errs = 0;
+    let errs = 0, bad = 0;
+    const bad0 = conns.map((c) => c.sp._lmBadUpdates ?? 0);
     for (let t = 0; t < total; t++) {
         const measure = t >= o.warm, on = measure && (t & 1) === 0;
         if (hasNet && P && P.net && t === o.warm) P.net.start();
@@ -590,14 +637,219 @@ function runChild(o: NetBenchOptions, gcRec?: { start(): void; stop(): void }): 
     }
     if (gcRec) gcRec.stop();
     for (const c of conns) errs += c.sp._lmDecodeErrors || 0;
+    conns.forEach((c, k) => { bad += (c.sp._lmBadUpdates ?? 0) - bad0[k]; });
     const res: ChildRes = { scenario: o.child, conns: conns.length, ticks: o.ticks, errors: errs, consoleErrors: env.errors, roles: {}, burst: quantiles(burstOff), burstOn: quantiles(burstOn), hasNet,
-        cells: LM.cells.length, foodMulti: LM.foodMulti.length, msPerSimSecond: 0, overheadPct: null, worldChecked: env.worldChecked };
+        cells: LM.cells.length, foodMulti: LM.foodMulti.length, msPerSimSecond: 0, overheadPct: null, worldChecked: env.worldChecked, badUpdates: bad };
     for (const k of Object.keys(roles) as RoleName[]) if (roles[k].length) res.roles[k] = quantiles(roles[k]);
     /* main-thread ms per simulated second (each round is 40 ms) */
     res.msPerSimSecond = res.burst.mean / 0.04;
     res.overheadPct = hasNet ? (res.burstOn.mean / res.burst.mean - 1) * 100 : null;
     if (hasNet && P && P.net) res.net = P.net.report();
     return res;
+}
+
+/* ---------------------------------------------------------------- acceptance (--acceptance) */
+/* the production walker counted while an updateCells runs (the acceptance children only): proves the
+ * checked path ran (a stage sample would not: profiler stage 2 is taken on the unchecked path too) */
+function walkProbe(world: NetWorldApi | null): WalkProbe | null {
+    if (!world) return null;
+    const probe: WalkProbe = { depth: 0, calls: 0 }, orig = world._lmWorldWalk;
+    world._lmWorldWalk = function (this: NetWorldApi, view: Uint8Array, offset: number, onRec: null, lay?: NetWorldLayout): number {
+        if (probe.depth > 0) probe.calls++;
+        return orig.call(this, view, offset, onRec, lay);
+    };
+    return probe;
+}
+/* The ledger of one source: every event is offered once with its arrival round (offer), then the
+ * wrappers of onmessage (handled) and updateCells (committed: true, late when afterWindow(); refused:
+ * false; a fault: it threw, rethrown) attribute each verdict to the event being handled. Both wrappers
+ * keep this, the arguments and the result; nothing else is stored on the source. report() splits the
+ * planned rounds into warm and measured by arrival round: missing = planned rounds never handled,
+ * invalid = planned rounds whose verdict is not exactly one offer, one handle and one commit. */
+function watchAcceptance(sp: AcceptTarget, warm: number, ticks: number, afterWindow: () => boolean, probe: WalkProbe | null) {
+    interface Rec { round: number; offered: number; handled: number; committed: number; refused: number; faults: number; late: number }
+    const rec = new WeakMap<object, Rec>(), offered: AcceptEvent[] = [], byRound = new Map<number, Rec[]>(), total = warm + ticks;
+    let current: AcceptEvent | null = null, unexpected = 0, walks = 0, quarantined = 0;
+    const origMsg = sp.onmessage, origCells = sp.updateCells;
+    sp.onmessage = function (this: AcceptTarget, m: AcceptEvent): unknown {
+        const r = rec.get(m), prev = current;
+        if (r) r.handled++; else unexpected++;
+        current = r ? m : null;
+        try { return origMsg.call(this, m); } finally { current = prev; }
+    };
+    sp.updateCells = function (this: AcceptTarget, view: Buffer, offset: number): boolean {
+        const r = current ? rec.get(current) : undefined, quar = typeof this._lmTileQuarantined === 'function' && this._lmTileQuarantined(), before = probe ? probe.calls : 0;
+        if (!r) unexpected++;
+        let res: boolean;
+        if (probe) probe.depth++;
+        try { res = origCells.call(this, view, offset); }
+        catch (e) { if (r) r.faults++; if (probe && probe.calls > before) walks++; throw e; }
+        finally { if (probe) probe.depth--; }
+        if (probe && probe.calls > before) walks++;
+        if (r && res === true) { r.committed++; if (afterWindow()) r.late++; }
+        else if (r) { r.refused++; if (quar) quarantined++; }
+        return res;
+    };
+    return {
+        offer(round: number, m: AcceptEvent): void {
+            if (rec.has(m) || !(Number.isInteger(round) && round >= 0 && round < total)) { unexpected++; return; }
+            const r: Rec = { round, offered: 1, handled: 0, committed: 0, refused: 0, faults: 0, late: 0 }, list = byRound.get(round);
+            rec.set(m, r); offered.push(m);
+            if (list) list.push(r); else byRound.set(round, [r]);
+        },
+        report(): AcceptReport {
+            const phase = (from: number, to: number): AcceptCounts => {
+                const c: AcceptCounts = { planned: to - from, offered: 0, handled: 0, committed: 0, refused: 0, faults: 0, late: 0, missing: 0, invalid: 0 };
+                for (let round = from; round < to; round++) {
+                    const rs = byRound.get(round) || [], one = rs[0];
+                    let handled = 0;
+                    for (const x of rs) { c.offered += x.offered; c.handled += x.handled; c.committed += x.committed; c.refused += x.refused; c.faults += x.faults; c.late += x.late; handled += x.handled; }
+                    if (!handled) c.missing++;
+                    if (rs.length !== 1 || !one || one.handled !== 1 || one.committed !== 1 || one.refused || one.faults) c.invalid++;
+                }
+                return c;
+            };
+            return { warm: phase(0, warm), measured: phase(warm, total), unexpected, walks: probe ? walks : null, quarantined };
+        }
+    };
+}
+type AcceptWatch = ReturnType<typeof watchAcceptance>;
+/* every planned packet offered, handled and committed once in both phases, nothing unexpected, no
+ * quarantined refusal, the walker once per verdict; late commits are reported apart */
+function acceptanceOK(rep: AcceptReport): boolean {
+    const phaseOK = (c: AcceptCounts): boolean => c.offered === c.planned && c.handled === c.planned && c.committed === c.planned &&
+        !c.refused && !c.faults && !c.missing && !c.invalid;
+    const verdicts = rep.warm.committed + rep.measured.committed + rep.warm.refused + rep.measured.refused - rep.quarantined + rep.warm.faults + rep.measured.faults;
+    return rep.unexpected === 0 && rep.quarantined === 0 && (rep.walks === null || rep.walks === verdicts) && phaseOK(rep.warm) && phaseOK(rep.measured);
+}
+interface AcceptSource { sp: SpectInstance; role: RoleName; gen: number; bad: number; decode: number; watch: AcceptWatch }
+function acceptSource(sp: SpectInstance, role: RoleName, watch: AcceptWatch): AcceptSource {
+    return { sp, role, gen: sp.connectionGeneration, bad: sp._lmBadUpdates ?? 0, decode: sp._lmDecodeErrors ?? 0, watch };
+}
+function acceptResult(a: AcceptSource): SourceAcceptance {
+    return { number: a.sp.number, role: a.role, badUpdates: (a.sp._lmBadUpdates ?? 0) - a.bad, decodeErrors: (a.sp._lmDecodeErrors ?? 0) - a.decode,
+        generationChanged: a.sp.connectionGeneration !== a.gen, evidence: a.watch.report() };
+}
+/* --child S --acceptance: the plain delivery of runChild (same order and clock), untimed, through the ledger */
+function acceptChild(o: NetBenchOptions): AcceptChildRes {
+    const { env, conns, total } = buildConns(o), probe = walkProbe(env.world);
+    const src = conns.map((c) => acceptSource(c.sp, c.role, watchAcceptance(c.sp, o.warm, o.ticks, () => false, probe)));
+    for (let t = 0; t < total; t++) {
+        env.clock.t += 40;
+        conns.forEach((c, k) => {
+            const m: AcceptEvent = { data: c.packets[t], at: env.clock.t };
+            src[k].watch.offer(t, m);
+            c.sp.onmessage(m);
+        });
+    }
+    return { scenario: o.child, conns: conns.length, consoleErrors: env.errors, worldChecked: env.worldChecked, acceptance: src.map(acceptResult) };
+}
+/* the acceptance evidence of one child (plain or --loop) of scenario s */
+function acceptanceFailures(res: { acceptance?: SourceAcceptance[]; consoleErrors: string[] }, s: string, warm: number, ticks: number, label: string): string[] {
+    const f: string[] = [], cs = plan(s), list = res.acceptance || [];
+    if (!res.acceptance) f.push(label + ': no acceptance ledger');
+    if (list.length !== cs.length) f.push(label + ': ' + list.length + ' sources, planned ' + cs.length);
+    list.forEach((a, k) => {
+        const tag = label + ' source ' + a.number + ': ', ev = a.evidence, want = cs[k];
+        if (a.number !== k + 1 || !want || a.role !== want.role) f.push(tag + 'not source ' + (k + 1) + ' (' + (want ? want.role : '-') + ') in plan order');
+        const counts = [a.badUpdates, a.decodeErrors, ev.unexpected, ev.quarantined].concat(Object.values(ev.warm), Object.values(ev.measured), ev.walks === null ? [] : [ev.walks]);
+        if (!counts.every((v) => Number.isInteger(v) && v >= 0)) f.push(tag + 'a counter is not a finite non-negative integer');
+        if (ev.warm.planned !== warm || ev.measured.planned !== ticks) f.push(tag + 'planned ' + ev.warm.planned + ' + ' + ev.measured.planned + ', want ' + warm + ' + ' + ticks);
+        if (ev.walks === null) f.push(tag + 'no production walker to count (the checked path is not proven)');
+        if (!acceptanceOK(ev)) f.push(tag + 'not every planned packet offered, handled and committed once: ' + JSON.stringify(ev));
+        if (ev.measured.late) f.push(tag + ev.measured.late + ' measured commits after the window');
+        if (a.badUpdates || a.decodeErrors) f.push(tag + a.badUpdates + ' bad updates, ' + a.decodeErrors + ' decode errors');
+        if (a.generationChanged) f.push(tag + 'its connection generation changed');
+    });
+    if (res.consoleErrors.length) f.push(label + ': console errors: ' + res.consoleErrors.join(' | '));
+    return f;
+}
+/* the ledger's own self-test: stubs { onmessage, updateCells } for a whole delivery (OK), a lost event,
+ * a duplicate delivery and a model bypass (a handler that never calls updateCells); then a synthetic
+ * --loop result with one tile renewal, which the run validator must fail as overload-only (D-11) */
+function ledgerSelfTestFailures(): string[] {
+    const f: string[] = [], buf = Buffer.alloc(1);
+    const stub = (calls: boolean): AcceptTarget => ({ onmessage(m: AcceptEvent): unknown { if (calls) this.updateCells(buf, 0); return m; }, updateCells(): boolean { return true; } });
+    const run = (calls: boolean, deliver: (t: AcceptTarget, a: AcceptEvent, b: AcceptEvent) => void): AcceptReport => {
+        const t = stub(calls), w = watchAcceptance(t, 0, 2, () => false, null), a: AcceptEvent = { data: new ArrayBuffer(1), at: 0 }, b: AcceptEvent = { data: new ArrayBuffer(1), at: 40 };
+        w.offer(0, a); w.offer(1, b);
+        deliver(t, a, b);
+        return w.report();
+    };
+    const good = run(true, (t, a, b) => { t.onmessage(a); t.onmessage(b); });
+    if (!acceptanceOK(good)) f.push('a whole delivery: not OK ' + JSON.stringify(good));
+    const lost = run(true, (t, a) => { t.onmessage(a); });
+    if (lost.measured.missing !== 1 || acceptanceOK(lost)) f.push('a lost event: missing ' + lost.measured.missing + ', want 1 and not OK');
+    const dup = run(true, (t, a, b) => { t.onmessage(a); t.onmessage(a); t.onmessage(b); });
+    if (dup.measured.invalid !== 1 || acceptanceOK(dup)) f.push('a duplicate delivery: invalid ' + dup.measured.invalid + ', want 1 and not OK');
+    const bypass = run(false, (t, a, b) => { t.onmessage(a); t.onmessage(b); });
+    if (bypass.measured.committed !== 0 || acceptanceOK(bypass)) f.push('a model bypass: committed ' + bypass.measured.committed + ', want 0 and not OK');
+    const qs = quantiles(new Array<number>(25).fill(1));
+    const renewed: LoopRes = { scenario: 'single', budget: 2, conns: 1, errors: 0, badUpdates: 0, consoleErrors: [], dropped: 0, busyMsPerSec: 0, drainMs: 0, queueDebt: 0,
+        m: { inputDelay: qs, cursorLate: qs, frameDelay: qs, loopLag: qs }, lag: { main: qs },
+        q: { n: 25, slices: 1, late: 0, dropped: 0, renewed: 1, shed: 3, lagMax: 0, sliceMax: 0, sliceP99: 0 }, cells: 0, worldChecked: true };
+    if (!loopRunFailures(renewed, 'single', 2, 25, 1).some((e) => e.indexOf('overload-only') >= 0)) f.push('a --loop run with a tile renewal passed the run validator');
+    return f;
+}
+/* The negative control (c77-8), in a fresh environment of the parent: a passive, non-queued Spect (no
+ * connect()) commits the 9-byte empty world update (the short-literal wire) and refuses it cut to 8
+ * bytes: one bad update, no decode error, the ledger not OK (one invalid). Only two packets: a third
+ * malformed one would renew. null: a root without the production world reader. */
+function verifyWireAcceptance(root: string): string[] | null {
+    const env = makeEnv(loadSource(root)), { W, LM, api, clock } = env, probe = walkProbe(env.world);
+    if (!probe) return null;
+    const sp = Object.create(api.Spect.prototype) as SpectInstance;
+    (sp as unknown as SpectProto).resetConnectionState();
+    Object.assign(sp, {
+        number: 1, player: false, tile: null, slotId: 0, integrity: true, connectionGeneration: 1, active: null, nick: '', socket: { readyState: 1, send() { } }, connectionOpened: true,
+        clientKey: 7, protocolKey: KEY ^ 31116, clientVersion: 31116, mapOffsetFixed: true, _lmOri: 'VERIFIED', foodCalibrated: true, _lmOwn: [], _lmLife: 1, closedByUser: false, ws: LM.ws, playerCellIDs: []
+    });
+    W.spects.push(sp);
+    const src = acceptSource(sp, 'spect', watchAcceptance(sp, 0, 2, () => false, probe)), f: string[] = [];
+    const empty = Buffer.from([16, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const m1: AcceptEvent = { data: wire(empty, KEY), at: clock.t };
+    src.watch.offer(0, m1);
+    sp.onmessage(m1);
+    const one = acceptResult(src);
+    if (one.evidence.measured.committed !== 1 || one.badUpdates !== 0 || one.decodeErrors !== 0) f.push('the 9-byte empty update: committed ' + one.evidence.measured.committed + ', bad +' + one.badUpdates + ', decode +' + one.decodeErrors + ' (want 1, 0, 0)');
+    clock.t += 40;
+    const m2: AcceptEvent = { data: wire(empty.subarray(0, 8), KEY), at: clock.t };
+    src.watch.offer(1, m2);
+    sp.onmessage(m2);
+    const two = acceptResult(src), c = two.evidence.measured;
+    const want: [string, number, number][] = [['planned', c.planned, 2], ['offered', c.offered, 2], ['handled', c.handled, 2], ['committed', c.committed, 1], ['refused', c.refused, 1],
+        ['faults', c.faults, 0], ['invalid', c.invalid, 1], ['missing', c.missing, 0], ['bad updates', two.badUpdates, 1], ['decode errors', two.decodeErrors, 0], ['walks', two.evidence.walks ?? -1, 2]];
+    for (const [k, got, w] of want) if (got !== w) f.push('cut to 8 bytes: ' + k + ' ' + got + ', want ' + w);
+    if (acceptanceOK(two.evidence)) f.push('cut to 8 bytes: the ledger is OK, want not OK');
+    return f;
+}
+/* the profiler's native role counts of a timed plain child: each source's role by the profiler's own
+ * rule (profiler.ts role(): player ? (multiboxPlayerEnabled === number ? unitCtl : unit) : tile != null ?
+ * tile : spect) with the fixture values, its messages on the even rounds (the role timing on); main 0
+ * (ws-client.js is not loaded) */
+function expectedProfileCounts(s: string, warm: number, ticks: number): Record<string, number> {
+    const even = ticks - oddRounds(warm, ticks), out: Record<string, number> = { main: 0 };
+    plan(s).forEach((c, k) => {
+        const role = c.player ? (MB_PLAYER === k + 1 ? 'unitCtl' : 'unit') : c.tile != null ? 'tile' : 'spect';
+        out[role] = (out[role] || 0) + even;
+    });
+    return out;
+}
+function profileFailures(x: ChildRes, s: string, warm: number, ticks: number, run: number): string[] {
+    const f: string[] = [], tag = s + ' run ' + run + ': ', roles = x.net && x.net.roles;
+    if (!roles) return [tag + 'no clientProfiler.net report'];
+    const want = expectedProfileCounts(s, warm, ticks);
+    for (const k of Object.keys(roles)) if (!Object.hasOwn(want, k)) f.push(tag + 'unexpected profiler role ' + k);
+    for (const [k, n] of Object.entries(want)) {
+        const r = Object.hasOwn(roles, k) ? roles[k] : undefined, cb = r && r.cb ? r.cb.n : 0, ap = r && r.apply ? r.apply.n : 0;
+        if (k === 'main') {
+            if (cb || ap || (r && r.errors)) f.push(tag + 'main counted (cb ' + cb + ', apply ' + ap + '), want 0');
+            continue;
+        }
+        if (cb !== n || ap !== n) f.push(tag + k + ' cb n ' + cb + ', apply n ' + ap + ', want ' + n);
+        if (!r || r.errors !== 0) f.push(tag + k + ' errors ' + (r ? r.errors : 'no row') + ', want 0');
+    }
+    return f;
 }
 
 /* ---------------------------------------------------------------- CPU profile (--profile) */
@@ -728,7 +980,7 @@ function runLoop(o: NetBenchOptions): LoopRes {
     const perf = { now: (): number => S.inTask ? S.base + spent() : S.t };
     const env = makeEnv(loadSource(o.root || ROOT), perf);
     const { W, LM, api, clock } = env;
-    const Spect = api.Spect, hasQ = 'LM_TILE_Q_MS' in Spect;
+    const Spect = api.Spect, hasQ = 'LM_TILE_Q_MS' in Spect, probe = o.acceptance ? walkProbe(env.world) : null;
     if (hasQ) Spect.LM_TILE_Q_MS = o.budget;
     interface ReadyTask { key?: number; seq?: number; kind: string; cost: number; fn: () => void; }
     const ready: ReadyTask[] = [];
@@ -749,7 +1001,7 @@ function runLoop(o: NetBenchOptions): LoopRes {
     };
     const total = o.warm + o.ticks, warmT = o.warm * 40, endT = total * 40;
     const lag: Record<RoleName, number[]> = { main: [], unit: [], spect: [], tile: [] };
-    const conns: { sp: SpectInstance; sock: { readyState: number; send(): void; close(): void; onmessage?: (m: { data: ArrayBuffer; at: number }) => void }; role: RoleName; packets: ArrayBuffer[] }[] = [];
+    const conns: { sp: SpectInstance; sock: { readyState: number; send(): void; close(): void; onmessage?: (m: { data: ArrayBuffer; at: number }) => void }; role: RoleName; packets: ArrayBuffer[]; src: AcceptSource | null }[] = [];
     const protoMsg = Spect.prototype.onmessage;
     for (let k = 0; k < cs.length; k++) {
         const { player, tile, role, cx, cy, own } = cs[k];
@@ -768,7 +1020,9 @@ function runLoop(o: NetBenchOptions): LoopRes {
         /* the arrival-to-handling lag, at the start of the real onmessage */
         sp.onmessage = function (this: SpectInstance, m: { data: ArrayBuffer; at: number }) { if (m.at >= warmT) lag[role].push(perf.now() - m.at); if (model) { S.acc += model; return; } return protoMsg.call(this, m); };
         W.spects.push(sp);
-        conns.push({ sp, sock, role, packets: st.packets.map((p) => wire(p, KEY)) });
+        /* --acceptance: the ledger outside the lag wrapper; a commit after the window's end is late */
+        const src = o.acceptance ? acceptSource(sp, role, watchAcceptance(sp, o.warm, o.ticks, () => perf.now() >= endT, probe)) : null;
+        conns.push({ sp, sock, role, packets: st.packets.map((p) => wire(p, KEY)), src });
     }
     /* the events, by time */
     const rnd = rng(991);
@@ -790,7 +1044,12 @@ function runLoop(o: NetBenchOptions): LoopRes {
         while (ei < ev.length && ev[ei].t <= S.t) {
             const e = ev[ei++];
             if (e.kind === 'input') input.push(e);
-            else if (e.kind === 'msg') enqueue(e.t, { kind: 'msg', cost: 0, fn: () => e.c.sock.onmessage && e.c.sock.onmessage({ data: e.c.packets[e.r], at: e.t }) });
+            else if (e.kind === 'msg' && e.c.src) {
+                /* --acceptance: offered at its arrival, before the socket's handler */
+                const m: AcceptEvent = { data: e.c.packets[e.r], at: e.t };
+                e.c.src.watch.offer(e.r, m);
+                enqueue(e.t, { kind: 'msg', cost: 0, fn: () => e.c.sock.onmessage && e.c.sock.onmessage(m) });
+            } else if (e.kind === 'msg') enqueue(e.t, { kind: 'msg', cost: 0, fn: () => e.c.sock.onmessage && e.c.sock.onmessage({ data: e.c.packets[e.r], at: e.t }) });
             else if (e.kind === 'vsync') {
                 if (framePending) { if (e.t >= warmT) dropped++; continue; }
                 framePending = true;
@@ -816,41 +1075,46 @@ function runLoop(o: NetBenchOptions): LoopRes {
     }
     let errs = 0;
     for (const c of conns) errs += c.sp._lmDecodeErrors || 0;
+    const bad = conns.reduce((n, c) => n + (c.sp._lmBadUpdates ?? 0), 0);
     const tq = Spect._lmTQ;
     const res: LoopRes = { scenario: o.child, budget: hasQ ? o.budget : null, conns: conns.length, errors: errs, consoleErrors: env.errors, dropped, busyMsPerSec: busy / (o.ticks * 0.04),
         drainMs: Math.max(0, S.t - endT), queueDebt: debt < 0 ? 0 : debt,
         m: { inputDelay: quantiles(m.inputDelay), cursorLate: quantiles(m.cursorLate), frameDelay: quantiles(m.frameDelay), loopLag: quantiles(m.loopLag) },
         lag: {},
         q: hasQ && tq ? { n: tq.n, slices: tq.slices, late: tq.late, dropped: tq.dropped, renewed: tq.renewed || 0, shed: tq.shed || 0, lagMax: tq.lagMax, sliceMax, sliceP99: sliceMs.length ? quantiles(sliceMs).p99 : 0 } : null,
-        cells: LM.cells.length, worldChecked: env.worldChecked };
+        cells: LM.cells.length, worldChecked: env.worldChecked, badUpdates: bad };
     for (const k of Object.keys(lag) as RoleName[]) if (lag[k].length) res.lag[k] = quantiles(lag[k]);
+    /* after the drain: every source's ledger */
+    if (o.acceptance) res.acceptance = conns.flatMap((c) => c.src ? [acceptResult(c.src)] : []);
     return res;
 }
 /* the evidence of one --loop run: every message of each role reached its handler (its lag), no
  * error, and no tile renewed (a renewal is overload-only: the run fails, D-11; never retried) */
-function loopRunFailures(x: LoopRes, s: string, b: number, o: NetBenchOptions, run: number): string[] {
+function loopRunFailures(x: LoopRes, s: string, b: number, ticks: number, run: number): string[] {
     const f: string[] = [], tag = s + ' budget ' + b + ' run ' + run + ': ';
     if (x.scenario !== s) f.push(tag + 'scenario ' + x.scenario);
     for (const [k, n] of roleConns(s)) {
         const st = x.lag[k];
-        if (!st || st.n !== n * o.ticks) f.push(tag + 'lag ' + k + ' n ' + (st ? st.n : 'none') + ', want ' + n * o.ticks);
+        if (!st || st.n !== n * ticks) f.push(tag + 'lag ' + k + ' n ' + (st ? st.n : 'none') + ', want ' + n * ticks);
     }
     if (x.errors !== 0) f.push(tag + x.errors + ' decode errors');
+    if (x.badUpdates !== 0) f.push(tag + x.badUpdates + ' bad world updates');
     if (x.q && x.q.renewed > 0) f.push(tag + 'overload-only: the tile queue renewed ' + x.q.renewed + ' tile(s) (D-11)');
     return f;
 }
-function loopMain(o: NetBenchOptions, list: readonly string[]): { rows: LoopRow[]; failures: string[] } {
+function loopMain(o: NetBenchOptions, list: readonly string[]): { rows: LoopRow[]; failures: string[]; raw: Record<string, LoopRes[]> } {
     const budgets = o.budgets.split(',').map(Number), raw: Record<string, LoopRes[]> = {};
     for (let r = 0; r < o.runs; r++) for (const s of list) for (const b of budgets) {
         const args = [__filename, '--child', s, '--loop', '--budget', String(b), '--render', String(o.render), '--cpu', String(o.cpu), '--model', String(o.model), '--warm', String(o.warm), '--ticks', String(o.ticks)]
-            .concat(o.root ? ['--root', o.root] : []);
+            .concat(o.root ? ['--root', o.root] : []).concat(o.acceptance ? ['--acceptance'] : []);
         const key = s + ' ' + b;
         (raw[key] || (raw[key] = [])).push(JSON.parse(String(cp.execFileSync(process.execPath, args, { maxBuffer: 1 << 26 }))) as LoopRes);
     }
     /* a role the scenario has not (no tile without Full Map, no unit in single): '-' */
     const f = (v: number): string => (v === v ? v.toFixed(2) : '-').padStart(6), rows: LoopRow[] = [], failures: string[] = [];
     console.log('netbench --loop ' + HARNESS + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' rounds, render ' + o.render + ' ms/frame, ' + (o.model ? 'model ' + o.model + ' ms/message' : 'cpu x' + o.cpu) +
-        ', medians of the runs\' p95 / p99 / max, ms; budget = Spect.LM_TILE_Q_MS (0: off); main = the controlled player\'s packets; q: run 1');
+        ', medians of the runs\' p95 / p99 / max, ms; budget = Spect.LM_TILE_Q_MS (0: off); main = the controlled player\'s packets; q: run 1' +
+        (o.acceptance ? '; acceptance ledger on: the numbers are probe-only' : ''));
     console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late renewed slice p99 max | drain ms, debt');
     for (const s of list) for (const b of budgets) {
         const runs = raw[s + ' ' + b], med = (get: (x: LoopRes) => number): number => median(runs.map(get));
@@ -858,13 +1122,13 @@ function loopMain(o: NetBenchOptions, list: readonly string[]): { rows: LoopRow[
         const mkM = (k: 'inputDelay' | 'cursorLate' | 'frameDelay' | 'loopLag') => ({ p95: med((x) => x.m[k].p95), p99: med((x) => x.m[k].p99), max: med((x) => x.m[k].max) });
         const mkL = (k: RoleName) => ({ p50: lq(k, 'p50'), p95: lq(k, 'p95'), p99: lq(k, 'p99'), max: lq(k, 'max') });
         const row: LoopRow = {
-            scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), q: runs[0].q,
+            scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), badUpdates: runs.reduce((n, x) => n + x.badUpdates, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), q: runs[0].q,
             inputDelay: mkM('inputDelay'), cursorLate: mkM('cursorLate'), frameDelay: mkM('frameDelay'), loopLag: mkM('loopLag'),
             main: mkL('main'), unit: mkL('unit'), spect: mkL('spect'), tile: mkL('tile'),
             dropped: med((x) => x.dropped), busy: med((x) => x.busyMsPerSec), drainMs: med((x) => x.drainMs), queueDebt: med((x) => x.queueDebt), worldChecked: runs.every((x) => x.worldChecked === true),
-            runEvidence: runs.map((x, i): LoopRunEvidence => ({ run: i + 1, errors: x.errors, q: x.q, lag: roleCounts(x.lag) }))
+            runEvidence: runs.map((x, i): LoopRunEvidence => ({ run: i + 1, errors: x.errors, badUpdates: x.badUpdates, q: x.q, lag: roleCounts(x.lag) }))
         };
-        const runFails = runs.flatMap((x, i) => loopRunFailures(x, s, b, o, i + 1));
+        const runFails = runs.flatMap((x, i) => loopRunFailures(x, s, b, o.ticks, i + 1));
         failures.push(...runFails);
         rows.push(row);
         console.log(s.padEnd(9) + ' ' + String(b).padStart(6) + ' |' + [row.inputDelay, row.cursorLate, row.frameDelay, row.main].map((q) => f(q.p95) + f(q.p99) + f(q.max)).join('  |') +
@@ -875,7 +1139,7 @@ function loopMain(o: NetBenchOptions, list: readonly string[]): { rows: LoopRow[
         for (const e of runFails) console.log('   evidence: ' + e);
     }
     if (o.json) fs.writeFileSync(o.json, JSON.stringify({ bench: 'netbench', mode: 'loop', harness: HARNESS, args: o, node: process.version, rows }, null, 1));
-    return { rows, failures };
+    return { rows, failures, raw };
 }
 
 /* ---------------------------------------------------------------- driver */
@@ -920,6 +1184,7 @@ function plainRunFailures(x: ChildRes, s: string, o: NetBenchOptions, run: numbe
     if (!finiteStats(x.burst) || !finiteStats(x.burstOn) || !Number.isFinite(x.msPerSimSecond)) f.push(tag + 'a round quantile is not finite');
     if (!perfBudget.gcComplete(x.gc)) f.push(tag + 'no complete GC record');
     if (x.errors !== 0) f.push(tag + x.errors + ' decode errors');
+    if (x.badUpdates !== 0) f.push(tag + x.badUpdates + ' bad world updates');
     if (x.hasNet && !(typeof x.overheadPct === 'number' && Number.isFinite(x.overheadPct))) f.push(tag + 'no role timing overhead');
     const tiles = want.get('tile') || 0;
     if (tiles) {
@@ -955,6 +1220,7 @@ function main(): void {
     const o = parseArgs(process.argv.slice(2));
     if (o.child && o.loop) { process.stdout.write(JSON.stringify(runLoop(o))); return; }
     if (o.child && o.profile) { profileChild(o); return; }
+    if (o.child && o.acceptance) { process.stdout.write(JSON.stringify(acceptChild(o))); return; }
     if (o.child) {
         const rec = perfBudget.gcRecorder(), res = runChild(o, rec);
         void rec.collect().then((gc) => { process.stdout.write(JSON.stringify(Object.assign(res, { gc }))); });
@@ -967,10 +1233,12 @@ function main(): void {
     plainMain(o, list, perfBudget.calibrate());
     if (o.profile) profileMain(o, list);
 }
-/* --check: every scenario once, plain and --loop (budgets 0 and 2), a few rounds each (seconds):
- * each runs without an error, every connection's messages are handled and each role it has is
- * reported (plain --loop read the tile lag of scenarios without Full Map and threw); then the plain
- * rounds (--runs of them, CHECK_TICKS rounds after CHECK_WARM) against the budgets */
+/* --check: the in-memory self-tests (budgets, wire identity, ledger stubs, the negative control);
+ * the plain rounds (--runs of them, CHECK_TICKS rounds after CHECK_WARM: roles, errors, profiler
+ * counts); every scenario's acceptance children, plain and --loop (budgets 0 and 2), a few rounds each
+ * (seconds): each runs without an error, every connection's messages are handled and committed and
+ * each role it has is reported (plain --loop read the tile lag of scenarios without Full Map and
+ * threw); then the plain rounds against the budgets */
 const CHECK_WARM = 50, CHECK_TICKS = 250;
 /* NB-LOADER: wire() writes the short-literal form only below 15 bytes; every packet of the generated
  * workloads (the nine scenarios at 10 + 25 rounds, 6p-fm at CHECK_WARM + CHECK_TICKS) is 15 bytes or
@@ -1009,6 +1277,9 @@ function selfCheck(o: NetBenchOptions, list: readonly string[]): void {
     const budgetBad = budgetSelfTestFailures();
     ok('perf-budget: strict and permissive verdicts of the in-memory cases', !budgetBad.length);
     for (const e of budgetBad) console.log('     ' + e);
+    const ledgerBad = ledgerSelfTestFailures();
+    ok('acceptance ledger: a whole delivery OK; a lost event, a duplicate and a model bypass not OK; a renewal is overload-only', !ledgerBad.length);
+    for (const e of ledgerBad) console.log('     ' + e);
     const wireBad = wireIdentityFailures();
     ok('wire: every workload packet (nine scenarios at 10+25, 6p-fm at ' + CHECK_WARM + '+' + CHECK_TICKS + ') is the long-literal form, as before', !wireBad.length);
     if (wireBad.length) console.log('   ' + wireBad.slice(0, 5).join(' | '));
@@ -1017,20 +1288,45 @@ function selfCheck(o: NetBenchOptions, list: readonly string[]): void {
         if (checked || !o.root || strict) ok(name + ': production world validation installed', checked);
         else console.log('UNCHECKED (no production world reader) ' + name);
     };
+    /* the negative control in a fresh environment (throws on any mismatch) */
+    const negative = verifyWireAcceptance(o.root || ROOT);
+    if (negative === null) world('the wire negative control', false);
+    else if (negative.length) throw new Error('netbench: the wire negative control: ' + negative.join('; '));
+    else ok('wire negative control: the 9-byte empty update committed, cut to 8 bytes refused (one bad update, no decode error, ledger not OK)', true);
     const plain = plainMain(Object.assign({}, q, { runs: o.runs, warm: CHECK_WARM, ticks: CHECK_TICKS }), list, calibrationMs);
-    const loopRun = loopMain(Object.assign({}, q, { budgets: '0,2' }), list), loop = loopRun.rows;
+    /* the acceptance children (10 + 25 rounds): one plain, two --loop (budgets 0 and 2, --model 0) */
+    const loopRun = loopMain(Object.assign({}, q, { budgets: '0,2', model: 0, acceptance: true }), list), loop = loopRun.rows;
     evidence('plain', plain.failures);
     evidence('--loop', loopRun.failures);
-    if (strict) for (const s of list) for (const b of [0, 2]) ok('--loop ' + s + ' budget ' + b + ': one result', loop.filter((r) => r.scenario === s && r.budget === b).length === 1);
+    /* the timed plain runs prove the profiler's even-round counts per native role, not commits */
+    const profBad = list.flatMap((s) => (plain.raw[s] || []).flatMap((x, i) => profileFailures(x, s, CHECK_WARM, CHECK_TICKS, i + 1)));
+    if (!profBad.length || !o.root || strict) {
+        ok('timed runs: clientProfiler.net counts per native role (cb and apply n on the even rounds, no error, main 0) in every run', !profBad.length);
+        for (const e of profBad) console.log('     ' + e);
+    } else for (const e of profBad) console.log('UNCHECKED (profiler role table) ' + e);
+    for (const s of list) {
+        const args = [__filename, '--child', s, '--acceptance', '--warm', String(q.warm), '--ticks', String(q.ticks)].concat(o.root ? ['--root', o.root] : []);
+        const res: AcceptChildRes = JSON.parse(String(cp.execFileSync(process.execPath, args, { maxBuffer: 1 << 26 })));
+        const fails = acceptanceFailures(res, s, q.warm, q.ticks, 'plain ' + s);
+        ok('acceptance plain ' + s + ': every planned packet of ' + res.acceptance.length + ' sources offered, handled and committed once (walker once per verdict)', !fails.length);
+        for (const e of fails) console.log('     ' + e);
+        for (const b of [0, 2]) {
+            const rs = loopRun.raw[s + ' ' + b] || [], x = rs[0], lf = x ? acceptanceFailures(x, s, q.warm, q.ticks, '--loop ' + s + ' budget ' + b) : [];
+            /* a renewal is overload-only: a FAIL (D-11), never retried */
+            if (x && x.q && (x.q.renewed || x.q.shed || x.q.dropped)) lf.push('--loop ' + s + ' budget ' + b + ': tile queue renewed ' + x.q.renewed + ', shed ' + x.q.shed + ', dropped ' + x.q.dropped + ' (overload-only)');
+            ok('acceptance --loop ' + s + ' budget ' + b + ': one result, every planned packet committed once, none late, no renewal', rs.length === 1 && !lf.length);
+            for (const e of lf) console.log('     ' + e);
+        }
+    }
     for (const s of list) {
         const want = new Set(plan(s).map((c) => c.role)), p = plain.rows.find((r) => r.scenario === s);
-        ok('plain ' + s + ': roles ' + [...want].join(',') + ', no error', !!p && !p.errors && !p.consoleErrors.length && [...want].every((k) => { const st = p.roles[k]; return !!st && st.n > 0 && st.n % plan(s).filter((c) => c.role === k).length === 0; }));
+        ok('plain ' + s + ': roles ' + [...want].join(',') + ', no error', !!p && !p.errors && !p.badUpdates && !p.consoleErrors.length && [...want].every((k) => { const st = p.roles[k]; return !!st && st.n > 0 && st.n % plan(s).filter((c) => c.role === k).length === 0; }));
         /* the tiles' apply step is timed, so its budget (tileApplyMean) is checked, not skipped */
         if (want.has('tile')) ok('plain ' + s + ': the tiles\' apply step timed (clientProfiler.net)', !!p && p.tileApplyMean !== null);
         world('plain ' + s, !!p && p.worldChecked);
         for (const r of loop.filter((x) => x.scenario === s)) {
             world('--loop ' + s + ' budget ' + r.budget, r.worldChecked);
-            ok('--loop ' + s + ' budget ' + r.budget + ': input, frame and every role\'s lag measured, no error', !r.errors && !r.consoleErrors.length && r.inputDelay.p95 >= 0 && r.frameDelay.p95 >= 0 &&
+            ok('--loop ' + s + ' budget ' + r.budget + ': input, frame and every role\'s lag measured, no error', !r.errors && !r.badUpdates && !r.consoleErrors.length && r.inputDelay.p95 >= 0 && r.frameDelay.p95 >= 0 &&
                 (['main', 'unit', 'spect', 'tile'] as RoleName[]).every((k) => want.has(k) === (r[k].p95 >= 0)));
         }
     }
@@ -1056,7 +1352,7 @@ function selfCheck(o: NetBenchOptions, list: readonly string[]): void {
     console.log(bad ? bad + ' FAILED' : 'all passed');
     process.exitCode = bad ? 1 : 0;
 }
-function plainMain(o: NetBenchOptions, list: readonly string[], calibrationMs: number): { rows: PlainRow[]; gc: perfBudget.GcStats; failures: string[] } {
+function plainMain(o: NetBenchOptions, list: readonly string[], calibrationMs: number): { rows: PlainRow[]; gc: perfBudget.GcStats; failures: string[]; raw: Record<string, ChildRes[]> } {
     const raw: Record<string, ChildRes[]> = {}, gcAll = perfBudget.emptyGc();
     for (let r = 0; r < o.runs; r++) for (const s of list) {
         const args = [__filename, '--child', s, '--warm', String(o.warm), '--ticks', String(o.ticks)].concat(o.root ? ['--root', o.root] : [])
@@ -1072,9 +1368,9 @@ function plainMain(o: NetBenchOptions, list: readonly string[], calibrationMs: n
         const runs = raw[s], med = (get: (x: ChildRes) => number): number => medianAll(runs.map(get)), runFails = runs.flatMap((x, i) => plainRunFailures(x, s, o, i + 1));
         const row: PlainRow = { scenario: s, conns: runs[0].conns, roles: {}, burst: { p50: 0, p95: 0, p99: 0, max: 0 }, msPerSimSecond: med((x) => x.msPerSimSecond),
             overheadPct: runs[0].hasNet ? med((x) => x.overheadPct ?? NaN) : null,
-            errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), net: runs[0].net || null, gc: perfBudget.meanGc(runs.map((x) => x.gc)),
+            errors: runs.reduce((n, x) => n + x.errors, 0), badUpdates: runs.reduce((n, x) => n + x.badUpdates, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), net: runs[0].net || null, gc: perfBudget.meanGc(runs.map((x) => x.gc)),
             tileApplyMean: null, worldChecked: runs.every((x) => x.worldChecked === true),
-            runEvidence: runs.map((x, i): PlainRunEvidence => ({ run: i + 1, errors: x.errors, roles: roleCounts(x.roles), gcPresent: perfBudget.gcComplete(x.gc), worldChecked: x.worldChecked === true, tileApply: tileApplyOf(x) })) };
+            runEvidence: runs.map((x, i): PlainRunEvidence => ({ run: i + 1, errors: x.errors, badUpdates: x.badUpdates, roles: roleCounts(x.roles), gcPresent: perfBudget.gcComplete(x.gc), worldChecked: x.worldChecked === true, tileApply: tileApplyOf(x) })) };
         /* the tiles' apply step: the median over the runs only when every run timed it whole (none skipped) */
         const tiles = roleConns(s).get('tile') || 0, tileApply = runs.map(tileApplyOf), tileN = tiles * (o.ticks - oddRounds(o.warm, o.ticks));
         if (tiles && tileApply.every((a) => !!a && a.n === tileN && Number.isFinite(a.mean))) row.tileApplyMean = median(tileApply.map((a) => a ? a.mean : NaN));
@@ -1110,6 +1406,6 @@ function plainMain(o: NetBenchOptions, list: readonly string[], calibrationMs: n
     }
     gcAll.ms = Math.round(gcAll.ms * 1000) / 1000;
     if (o.json) fs.writeFileSync(o.json, JSON.stringify({ bench: 'netbench', harness: HARNESS, args: o, node: process.version, calibrationMs, gc: gcAll, rows }, null, 1));
-    return { rows, gc: gcAll, failures };
+    return { rows, gc: gcAll, failures, raw };
 }
 main();

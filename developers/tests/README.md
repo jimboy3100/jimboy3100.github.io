@@ -538,6 +538,19 @@ simulated second counts only task time inside the measured window; the drain aft
 reported apart. Its `frameDelay` is the simulated vsync-to-task-start and `dropped` the simulated
 pending-frame skip: neither is a browser presentation interval.
 
+`netbench.js --check` proves two separate things. The acceptance children (`--child S --acceptance`,
+a child-only flag, rejected with `--inject-ms`, `--model` and `--profile`; per scenario one plain and
+two `--loop` children at budgets 0 and 2, 10 + 25 rounds, their loop numbers probe-only) prove
+commits: a ledger around every source's `onmessage` and `updateCells` requires each planned packet to
+be offered, handled and committed exactly once (no refusal, fault, loss or duplicate, no late commit
+in the measured rounds, the production walker called once per verdict), with no bad update, decode
+error, generation change or console error. A tile queue renewal, shed or drop in them is
+overload-only: a FAIL, never retried. A negative control in a fresh environment commits the 9-byte
+empty update and refuses it cut to 8 bytes (one bad update, no decode error). The timed plain runs
+prove only the profiler's counts per native role on the even rounds (`clientProfiler.net` cb and
+apply n, no error, main 0; a `--root` without the profiler is labelled, and fails strict admission);
+they do not prove that the off-round packets committed.
+
 `malformed.js` feeds the real handleMessage / updateCells / decompressMessage (agar.io, Expanding
 Land and private servers, opcode 16 plain and compressed in 255) the 979 world updates of
 developers/tests/fixtures/jim.lm (a real recording; the home page serves its copy
