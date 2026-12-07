@@ -463,21 +463,20 @@
             this.heartIndicator.src = canvas.toDataURL();
             canvas = null;
         },
-        /* frames drawn in the last second, counted always (one clock read): the FPS stat only
-         * shows it (showStatsFPS, app-core.js); the merge timer beat hint (anti.js celltimer),
-         * the commander animation (60 / fps) and the render time window read it too */
-        countFps(_fake) {
-            var Time = Date.now();
-            if (!this.fpsLastRequest) {
-                this.fpsLastRequest = Time;
-            }
-            if (Time - this.fpsLastRequest >= 1000) {
-                this.fps = this.renderedFrames;
+        /* frames shown per second (submitted or Canvas, not failed ones), counted always: the FPS
+         * stat only shows it (showStatsFPS, app-core.js); the merge timer beat hint (anti.js
+         * celltimer), the commander animation (60 / fps) and the render time window read it too.
+         * The window closes before this frame counts and is normalised by its real length; a
+         * clock going back starts a new one */
+        countFps() {
+            var now = performance.now(), last = this.fpsLastRequest;
+            if (last == null || !isFinite(last) || now < last) { this.fpsLastRequest = last = now; this.renderedFrames = 0; }
+            var el = now - last;
+            if (el >= 1000) {
+                this.fps = Math.round(this.renderedFrames * 1000 / el);
                 this.renderedFrames = 0;
-                //
-                this.renderingDelay = 0
-                //
-                this.fpsLastRequest = Time;
+                this.renderingDelay = 0;
+                this.fpsLastRequest = now;
             }
             this.renderedFrames++;
         },
@@ -512,7 +511,6 @@
             /* Always schedule the next frame (the finally below): one exception in renderFrame()
              * used to stop rendering permanently (frozen game). */
             try {
-                drawRender.countFps();
                 /* phones (LMmobile.js): their fainter grid and smaller food only while the frame is
                  * drawn, so the theme keeps the player's values; undone in the finally below */
                 var _lmPv = window._lmPhoneVis;
@@ -528,8 +526,9 @@
                 } finally {
                     drawRender._lmOuterTiming = false;
                     try {
-                        /* the PixiJS stage, once per frame (render-pixi-init.js) */
-                        var _lmP = drawRender._lmPixi;
+                        /* the PixiJS stage, once per frame (render-pixi-init.js); its frame count
+                         * (P.frames) is the only witness that a frame was submitted */
+                        var _lmP = drawRender._lmPixi, _lmF0 = _lmP ? (_lmP.frames || 0) : 0;
                         if (_lmP) {
                             if (_lmPrepared) {
                                 _lmP.prepareErr = 0;
@@ -548,7 +547,11 @@
                                 }
                             }
                         }
-                        if (_lmPrepared) drawRender._lmFinishRenderTiming(drawRender.renderStarted);
+                        /* one outcome per drawn frame (D-14): submitted by PixiJS, shown by Canvas
+                         * (PixiJS off or lost; no repaint is claimed), or failed (no second frame) */
+                        drawRender._lmFrameOutcome = !_lmPrepared ? 'failed' : (_lmP && drawRender._lmPixi === _lmP && (_lmP.frames || 0) !== _lmF0) ? 'submitted' : 'canvas';
+                        /* only shown frames count; a throwing profiler is not a failed frame */
+                        if (_lmPrepared) { drawRender.countFps(); try { drawRender._lmFinishRenderTiming(drawRender.renderStarted); } catch (_lmTmE) { } }
                     } finally {
                         if (_lmAf) { try { _lmAf(); } catch (_lmAfE) { } }
                     }
@@ -743,6 +746,7 @@
                 if (typeof drawRender !== 'undefined') {
                     drawRender.resizeCanvas();
                     drawRender.fpsLastRequest = null;
+                    drawRender.renderedFrames = 0;
                     drawRender._lmNextDrawAt = null;
                 }
 

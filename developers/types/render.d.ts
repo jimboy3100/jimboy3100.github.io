@@ -736,6 +736,8 @@ interface LmPixiState {
     renderer: unknown;
     food?: unknown;
     prepareErr?: number;
+    /* frames _lmPixiPresent submitted: drawRender.render's witness of a submitted frame (D-14) */
+    frames?: number;
     initContext?: WebGL2RenderingContext | null;
     frameN?: number;
     fxMiss?: number;
@@ -2584,8 +2586,8 @@ interface DrawRender {
     preDrawIndicator(): void;
     preDrawSmileIndicator(): void;
     preDrawHeartIndicator(): void;
-    /* fake: count a frame that was not drawn */
-    countFps(fake?: boolean): void;
+    /* one shown frame (submitted or Canvas) into the FPS window */
+    countFps(): void;
     /* the frame callback's work (rafTs: the time requestAnimationFrame passed) */
     render(rafTs?: number): void;
     /* the game loop's only requestAnimationFrame, one pending at a time, and its callback */
@@ -2641,6 +2643,8 @@ interface DrawRender {
     /* the FPS limit: the cap its deadline is for (0: off) and the next due time (null: start again) */
     _lmFpsCap?: number;
     _lmNextDrawAt?: number | null;
+    /* the outcome of the last drawn frame (not written on held or skipped refreshes) */
+    _lmFrameOutcome?: 'submitted' | 'canvas' | 'failed';
     _lastRenderErrorLog: number;
     _lastRenderErrorMsg: string;
     _lmStallCount: number;

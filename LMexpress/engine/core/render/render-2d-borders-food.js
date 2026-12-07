@@ -158,12 +158,14 @@
             }
         },
         updateCommander() {
-            LM.cRadius += 7 * (60 / drawRender.fps);
-            LM.cAngle += .007 * (60 / drawRender.fps);
-            LM.cAngle1 -= .006 * (60 / drawRender.fps);
-            LM.cAngle2 += .003 * (60 / drawRender.fps);
+            /* the step of one frame at 60 fps (1 until the first second is counted: fps is 0) */
+            var k = drawRender.fps > 0 ? 60 / drawRender.fps : 1;
+            LM.cRadius += 7 * k;
+            LM.cAngle += .007 * k;
+            LM.cAngle1 -= .006 * k;
+            LM.cAngle2 += .003 * k;
             if (2025 <= LM.cRadius) {
-                LM.cAlpha *= 1 - (1 * (60 / drawRender.fps) / 20);
+                LM.cAlpha *= 1 - (1 * k / 20);
                 //LM.cAlpha *= .95;
             }
             if (0.05 >= LM.cAlpha) {

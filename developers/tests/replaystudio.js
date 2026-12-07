@@ -255,7 +255,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         playTrig: cut4('        _lmPlayButton(sel) {\n', '        _lmQuickAudit('),
         resp: cut4('        autoResp() {\n', '        setAutoResp() {'),
         menu: cut4('        showMenu(value) {\n', '        escapeHTML: function'),
-        render: cut4('        render() {\n', '        init() {\n')
+        render: cut4('        render() {\n', '        init() {\n'),
+        /* the FPS count the game loop calls after a shown frame */
+        fps: cut4('        countFps() {\n', '        render() {\n')
     };
     const cutSrc = cut4('function lmReplayChatCut(sess, from) {', 'window.lmReplayChatCut = lmReplayChatCut;');
     const drSrc = _lmReadSource(process.argv[4] || _lmResolvePath('ogario/modules/' + ('deathrecap.js')));
@@ -1682,9 +1684,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     g2.window = g2;
                     g2.__env = new Proxy({}, { has: (_t, k2) => typeof k2 === 'string' && !(k2 in g2) && !(k2 in globalThis), get: (tgt, k2) => (typeof k2 === 'string' && k2 in tgt ? Reflect.get(tgt, k2) : () => { }) });
                     vm.createContext(g2);
-                    const dr = g2.drawRender = vm.runInContext('with (__env) { ({' + sideSrc.render.replace(/,\s*$/, '') + '}) }', g2);
+                    const dr = g2.drawRender = vm.runInContext('with (__env) { ({' + sideSrc.fps + sideSrc.render.replace(/,\s*$/, '') + '}) }', g2);
                     dr.renderFrame = () => { L.frames++; L.log.push('frame'); };
-                    dr.countFps = () => { };
                     dr._lmFinishRenderTiming = () => { };
                     /* fire the pending frame at the clock (or at ts) */
                     const fire = (ts) => { const cb = L.q.shift(); if (cb)
@@ -1741,6 +1742,84 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     delete g2.lmPlayGate;
                     step('drawn again');
                     check('game loop: one frame pending at a time; direct / reentrant render() dropped; one next frame after a frame, a throwing frame and a throwing play gate' + (bad.length ? ' (' + bad.join(', ') + ')' : ''), !bad.length);
+                }
+                {
+                    /* one outcome per drawn frame (D-14): only P.frames moving is a submitted frame;
+                     * failed frames are not counted, a throwing profiler does not fail a frame; the
+                     * phone look and the after-frame hook wrap drawn and failed frames only */
+                    const { L, g2, dr, fire, dms } = loopEnv();
+                    const P = { frames: 0, prepareErr: 0, lost: false };
+                    let present = () => { P.frames++; return true; }, profThrow = false, fails = 0;
+                    dr._lmPixi = P;
+                    dr._lmPixiPresent = () => { L.log.push('present'); return present(); };
+                    dr._lmPixiFail = () => { fails++; };
+                    dr._lmFinishRenderTiming = () => { L.log.push('rec'); if (profThrow)
+                        throw new Error('profiler'); };
+                    g2._lmPhoneVis = (on) => { L.log.push(on ? 'pv+' : 'pv-'); };
+                    g2._lmAfterFrame = () => { L.log.push('after'); };
+                    dr._lmScheduleFrame();
+                    const out = [];
+                    const frame = (name) => {
+                        const c0 = dr.renderedFrames || 0, r0 = L.rafs;
+                        L.log.length = 0;
+                        fire();
+                        out.push(name + ':' + dr._lmFrameOutcome + ':' + ((dr.renderedFrames || 0) - c0) + ':' + (L.rafs - r0) + ':' + L.log.join('.'));
+                    };
+                    frame('gpu');
+                    present = () => true;
+                    frame('still');
+                    present = () => false;
+                    frame('false');
+                    present = () => { throw new Error('present'); };
+                    frame('throw');
+                    present = () => { P.frames++; return true; };
+                    const r0 = dr.renderFrame;
+                    dr.renderFrame = () => { L.log.push('frame'); throw new Error('prepare'); };
+                    frame('prep');
+                    dr.renderFrame = r0;
+                    const prepErr = P.prepareErr;
+                    const msg0 = dr._lastRenderErrorMsg;
+                    profThrow = true;
+                    frame('prof');
+                    profThrow = false;
+                    const msgSame = dr._lastRenderErrorMsg === msg0;
+                    dr._lmPixi = null;
+                    frame('canvas');
+                    dr._lmPixi = P;
+                    g2._lmReplayHoldUntil = L.clock + 50;
+                    frame('held');
+                    g2._lmReplayHoldUntil = 0;
+                    dms.fpsLimit = 30;
+                    L.clock += 100;
+                    frame('due');
+                    L.clock += 5;
+                    frame('capped');
+                    dms.fpsLimit = 0;
+                    const want = ['gpu:submitted:1:1:pv+.frame.present.rec.after.pv-', 'still:canvas:1:1:pv+.frame.present.rec.after.pv-',
+                        'false:failed:0:1:pv+.frame.present.after.pv-', 'throw:failed:0:1:pv+.frame.present.after.pv-',
+                        'prep:failed:0:1:pv+.frame.after.pv-', 'prof:submitted:1:1:pv+.frame.present.rec.after.pv-',
+                        'canvas:canvas:1:1:pv+.frame.rec.after.pv-', 'held:canvas:0:1:', 'due:submitted:1:1:pv+.frame.present.rec.after.pv-', 'capped:submitted:0:1:'];
+                    check('frame outcomes: submitted only when P.frames moved, canvas, failed; failed frames not counted; a throwing profiler keeps the frame; held / capped refreshes write nothing (' + out.join(' ') + ')', out.join('|') === want.join('|') && fails === 1 && prepErr === 1 && P.prepareErr === 0 && msgSame);
+                }
+                {
+                    /* countFps: frames shown per second, normalised by the window's real length */
+                    const g3 = { performance: { now: () => t } };
+                    let t = 0;
+                    vm.createContext(g3);
+                    const c = vm.runInContext('({' + sideSrc.fps.replace(/\/\/[^\n]*\n/g, '\n').replace(/,\s*$/, '') + '})', g3);
+                    const at = (times) => { for (const x of times) {
+                        t = x;
+                        c.countFps();
+                    } return c.fps; };
+                    const r = [];
+                    c.renderingDelay = 7;
+                    r.push(at([...Array.from({ length: 50 }, (_, i) => 1000 + i * 20), 2000]), c.renderingDelay);
+                    c.fpsLastRequest = null;
+                    r.push(at([...Array.from({ length: 20 }, (_, i) => 10100 + i * 50), 11600]));
+                    c.fpsLastRequest = null;
+                    r.push(at([...Array.from({ length: 28 }, (_, i) => 20000 + i * 50), 21400]));
+                    r.push(at([500, 900, 1400]));
+                    check('countFps: 50 frames in a second 50 (renderingDelay 0), 20 frames in a late 1.5 s window 13, 28 in 1.4 s 20; a clock going back starts a new window (' + r.join(',') + ')', r.join() === '50,0,13,20,20');
                 }
                 {
                     /* the FPS limit (D-01) on the requestAnimationFrame time: the rate at a few refresh
