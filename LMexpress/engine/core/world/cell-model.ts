@@ -279,6 +279,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     fbID?: unknown;
     isFriend?: number | undefined;
     drawSpecialSkinDancerEnabled?: number | undefined;
+    _lmPoolN?: number | undefined;
     drawSpecialSkinDancer(style: LmCellSpecialContext, y: number): void;
     drawImageSpecialSkin(imageSpecial: LmSpecialIconName, b: number, c: number, d: number, e: number,
         style: LmCellSpecialContext, preview?: LmSpecialSkinPreview): void;

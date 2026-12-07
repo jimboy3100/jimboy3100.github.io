@@ -60,7 +60,8 @@ function lmAnchorReset(g) {
 /** @param {LmAnchorGrid} grid @param {number} x @param {number} y @param {number} size
  * @param {number} src the connection number (0: main) @param {LmFoodAnchor | null} a @param {Spect | null} u
  * @param {LmCell | null} [f] */
-/* one record: a = the anchor and u = the connection (another connection's pellet), f = the main food cell */
+/* one record: a = the anchor and u = the connection (another connection's pellet), f = the main food cell
+ * (gen: its object's pool count, lmPelletPut: a pellet made new on that object later is not this one) */
 function lmAnchorPut(grid, x, y, size, src, a, u, f) {
     if (grid.n === grid.cap)
         lmAnchorGrow(grid, grid.cap * 2);
@@ -95,7 +96,7 @@ function lmAnchorPut(grid, x, y, size, src, a, u, f) {
     grid.a[i] = a || null;
     grid.u[i] = u || null;
     grid.f[i] = f || null;
-    grid.gen[i] = a ? a.generation : 0;
+    grid.gen[i] = a ? a.generation : f ? f._lmPoolN || 0 : 0;
     grid.claimQ[i] = 0;
     if (ent < 0) {
         grid.ent[i] = i;
@@ -110,11 +111,12 @@ function lmAnchorPut(grid, x, y, size, src, a, u, f) {
     grid.head[h] = i;
 }
 /** @param {LmAnchorGrid} grid @param {number} i @returns {boolean} */
-/* a record counts while its pellet is there: checked at use, the reference is cached */
+/* a record counts while its pellet is there: checked at use, the reference is cached (a main pellet:
+ * not removed and not removed since, even when its object came back as a pellet from the pool) */
 function lmAnchorRecLive(grid, i) {
     var f = grid.f[i];
     if (f)
-        return !f.removed;
+        return !f.removed && (f._lmPoolN || 0) === grid.gen[i];
     var a = grid.a[i];
     return !a || lmAnchorLive(a, grid.gen[i]);
 }

@@ -46,7 +46,8 @@ function lmAnchorReset(g: LmAnchorGrid) {
 /** @param {LmAnchorGrid} grid @param {number} x @param {number} y @param {number} size
  * @param {number} src the connection number (0: main) @param {LmFoodAnchor | null} a @param {Spect | null} u
  * @param {LmCell | null} [f] */
-/* one record: a = the anchor and u = the connection (another connection's pellet), f = the main food cell */
+/* one record: a = the anchor and u = the connection (another connection's pellet), f = the main food cell
+ * (gen: its object's pool count, lmPelletPut: a pellet made new on that object later is not this one) */
 function lmAnchorPut(grid: LmAnchorGrid, x: number, y: number, size: number, src: number, a: LmFoodAnchor | null, u: Spect | null, f?: LmCell | null) {
     if (grid.n === grid.cap) lmAnchorGrow(grid, grid.cap * 2);
     var gx = Math.floor(x / LM_ANCHOR_CELL), gy = Math.floor(y / LM_ANCHOR_CELL), ent = -1;
@@ -67,17 +68,18 @@ function lmAnchorPut(grid: LmAnchorGrid, x: number, y: number, size: number, src
     }
     var i = grid.n++, h = lmAnchorSlot(gx, gy);
     grid.x[i] = x; grid.y[i] = y; grid.size[i] = size; grid.src[i] = src; grid.gx[i] = gx; grid.gy[i] = gy;
-    grid.a[i] = a || null; grid.u[i] = u || null; grid.f[i] = f || null; grid.gen[i] = a ? a.generation : 0;
+    grid.a[i] = a || null; grid.u[i] = u || null; grid.f[i] = f || null; grid.gen[i] = a ? a.generation : f ? f._lmPoolN || 0 : 0;
     grid.claimQ[i] = 0;
     if (ent < 0) { grid.ent[i] = i; grid.entNext[i] = -1; } else { grid.ent[i] = ent; grid.entNext[i] = grid.entNext[ent]; grid.entNext[ent] = i; }
     grid.next[i] = grid.head[h];
     grid.head[h] = i;
 }
 /** @param {LmAnchorGrid} grid @param {number} i @returns {boolean} */
-/* a record counts while its pellet is there: checked at use, the reference is cached */
+/* a record counts while its pellet is there: checked at use, the reference is cached (a main pellet:
+ * not removed and not removed since, even when its object came back as a pellet from the pool) */
 function lmAnchorRecLive(grid: LmAnchorGrid, i: number): boolean {
     var f = grid.f[i];
-    if (f) return !f.removed;
+    if (f) return !f.removed && (f._lmPoolN || 0) === grid.gen[i];
     var a = grid.a[i];
     return !a || lmAnchorLive(a, grid.gen[i]);
 }
