@@ -566,8 +566,6 @@
                         if (_lmPrepared) { drawRender.countFps(); try { drawRender._lmFinishRenderTiming(drawRender.renderStarted); } catch (_lmTmE) { } }
                     } finally {
                         if (_lmAf) { var _lmTf = _lmN ? performance.now() : -1; try { _lmAf(); if (_lmN) _lmN.span(2, _lmTf, performance.now()); } catch (_lmAfE) { } }
-                        /* the minimap at its 33 ms cadence, in the frame (app-skin-upload.js _lmMmFrame; 115 G07) */
-                        if (typeof application !== 'undefined' && application && typeof application._lmMmFrame === 'function') { try { application._lmMmFrame(drawRender._lmRafTs); } catch (_lmMmE) { } }
                     }
                 }
             } catch (renderError) {

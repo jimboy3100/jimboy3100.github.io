@@ -620,13 +620,6 @@
                             }
                             catch (_lmAfE) { }
                         }
-                        /* the minimap at its 33 ms cadence, in the frame (app-skin-upload.js _lmMmFrame; 115 G07) */
-                        if (typeof application !== 'undefined' && application && typeof application._lmMmFrame === 'function') {
-                            try {
-                                application._lmMmFrame(drawRender._lmRafTs);
-                            }
-                            catch (_lmMmE) { }
-                        }
                     }
                 }
             }

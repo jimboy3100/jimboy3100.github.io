@@ -2395,39 +2395,6 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                         out.join('|') === want.join('|'));
                 }
                 {
-                    /* 115 G07: the minimap's cadence (application._lmMmFrame) runs in the frame's after-frame
-                     * region, after the hook, with the frame time, on drawn and failed frames; not on held or
-                     * capped refreshes. Its 33 ms cadence: every second frame at 60 Hz, every fifth at 144 Hz,
-                     * none while hidden or with the minimap off, again after a clock that went back; a throwing
-                     * draw is logged once until a draw works */
-                    const { L, g2, dr, fire, dms } = loopEnv();
-                    const mmTs: number[] = [];
-                    g2.application = { _lmMmFrame: (ts: number) => { L.log.push('mm'); mmTs.push(ts); } };
-                    g2._lmAfterFrame = () => { L.log.push('after'); };
-                    dr._lmScheduleFrame();
-                    const out: string[] = [];
-                    const frame = (name: string): void => { L.log.length = 0; fire(); out.push(name + ':' + L.log.join('.')); };
-                    const r0 = dr.renderFrame;
-                    frame('a');
-                    dr.renderFrame = () => { L.log.push('frame'); throw new Error('prepare'); }; frame('failed'); dr.renderFrame = r0;
-                    g2._lmReplayHoldUntil = L.clock + 50; frame('held'); g2._lmReplayHoldUntil = 0;
-                    dms.fpsLimit = 30; L.clock += 100; frame('due'); L.clock += 5; frame('capped'); dms.fpsLimit = 0;
-                    const mmSrc = cut4('        _lmMmFrame(ts) {\n', '        /* ─── §4.22 Init');
-                    let warns = 0;
-                    const g3 = { document: { hidden: false }, defaultmapsettings: { showMiniMap: true }, performance: { now: () => 0 }, console: { warn() { warns++; } } };
-                    vm.createContext(g3);
-                    const a = vm.runInContext('({' + (mmSrc || '').replace(/,\s*$/, '') + ', draws: 0, fail: false, drawMiniMap() { if (this.fail) throw new Error("mm"); this.draws++; } })', g3) as { _lmMmFrame(ts: number): void; draws: number; fail: boolean };
-                    const run = (hz: number, n: number, t0: number): number => { const d0 = a.draws; for (let i = 0; i < n; i++) a._lmMmFrame(t0 + i * 1000 / hz); return a.draws - d0; };
-                    const r60 = run(60, 60, 1000), r144 = run(144, 144, 3000);
-                    g3.document.hidden = true; const rHid = run(60, 30, 5000); g3.document.hidden = false;
-                    g3.defaultmapsettings.showMiniMap = false; const rOff = run(60, 30, 6000); g3.defaultmapsettings.showMiniMap = true;
-                    const rBack = run(60, 1, 100);
-                    a.fail = true; run(60, 30, 8000); const w1 = warns; a.fail = false; run(60, 3, 9000); a.fail = true; run(60, 3, 9100); a.fail = false;
-                    check('minimap cadence in the frame: after the after-frame hook on drawn and failed frames, none held or capped (' + out.join(' ') + '); 60 Hz ' + r60 + ', 144 Hz ' + r144 + ' draws a second, hidden ' + rHid + ', off ' + rOff + ', clock back ' + rBack + ', warned ' + w1 + '/' + warns,
-                        out.join('|') === 'a:frame.after.mm|failed:frame.after.mm|held:|due:frame.after.mm|capped:' && mmTs.length === 3 && mmTs[0] === 5000 &&
-                        !!mmSrc && r60 === 30 && r144 === 29 && rHid === 0 && rOff === 0 && rBack === 1 && w1 === 1 && warns === 2);
-                }
-                {
                     /* countFps: frames shown per second, normalised by the window's real length */
                     const g3: Record<string, unknown> = { performance: { now: () => t } };
                     let t = 0;

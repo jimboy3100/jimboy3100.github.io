@@ -564,8 +564,6 @@ interface LmApplication {
     _lmMmSpecPE(): void;
     _lmMmSpecClick(e: MouseEvent): void;
     drawMiniMap(): void;
-    /* app-skin-upload.js: the minimap's 33 ms cadence run by the game frame (ts: the frame time) */
-    _lmMmFrame(ts: number): void;
     /* the sectors canvas is still painted for these inputs (see LmMiniMapSectorsMemo) */
     _lmMmSectorsCurrent(x: number, y: number, size: number, height: number, scale: number): boolean;
     drawMiniMapSectors(x: number, y: number, size: number, height: number, scale: number): void;
@@ -728,10 +726,6 @@ interface LmApplication {
      * a sectors paint that threw (cleared by the next complete paint) */
     _lmMmSectorsMemo?: LmMiniMapSectorsMemo | null;
     _lmMmSectorsErr?: boolean;
-    /* the time of the last minimap draw (_lmMmFrame or init()'s timer) and the one-time log latch of a
-     * frame draw that threw (cleared by the next draw that works) */
-    _lmMmDrawAt?: number;
-    _lmMmDrawErr?: boolean;
     currentSector: string;
     pi2: number;
     /* the camera position drawMiniMap and the teamboard last used */
