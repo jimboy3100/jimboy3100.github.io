@@ -366,8 +366,8 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                 params.radius === zeroSizeMax &&
                 params.depth === pixelSizeTargetMax &&
                 params.pi2 === this.pi2;
-            if (cacheHit) {
-                if (capture && exactHit && !this._virusCachedPathPoints) {
+            if (exactHit) {
+                if (capture && !this._virusCachedPathPoints) {
                     var recoveredHolder: { values: number[] | null } = { values: [] };
                     this.lmVirusSpikePath({
                         lineTo(x: number, y: number): void {
