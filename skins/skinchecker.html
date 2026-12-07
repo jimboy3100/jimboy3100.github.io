@@ -113,6 +113,19 @@
         /* ── Note ── */
         .note { font-size: 12px; line-height: 1.4; background: rgba(255,210,0,.1); border: 1px solid rgba(255,210,0,.35); border-radius: 6px; padding: 6px 8px; color: #ffe680; }
 
+        /* Keep the canvas and inputs within narrow viewports without changing the renderer. */
+        .lm-checker .app > .col-left { max-width: 100%; min-width: 0; }
+        .lm-checker .app > .col-right { min-width: min(280px, 100%); }
+        .lm-checker .card { min-width: 0; overflow-wrap: anywhere; }
+        .lm-checker .card .row > input, .lm-checker .card .row > select { max-width: 100%; }
+        .lm-checker #editor-canvas { max-width: 100%; }
+        .lm-checker #preview-canvas { max-width: 100%; height: auto !important; }
+        .lm-checker :focus-visible { outline: 2px solid var(--lm-mc, #01d9cc); outline-offset: 3px; }
+        @media (max-width: 600px) {
+            .lm-checker .card .btn { min-height: 44px; white-space: normal; }
+            .lm-checker .card input[type=text], .lm-checker .card input[type=url], .lm-checker .card select { min-height: 44px; }
+            .lm-checker .app { padding-inline: 12px; }
+        }
         /* ── File input hidden ── */
         #file-input { display: none; }
 
@@ -143,7 +156,6 @@
 <link rel="stylesheet" href="/css/website/public-utilities.css?v=15c1c09629f8">
 <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
 <script src="/lib/lm-public-utilities.js?v=b22522ba6483" defer></script>
-</head>
         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:c3354eaf83fd"></script>
 </head>

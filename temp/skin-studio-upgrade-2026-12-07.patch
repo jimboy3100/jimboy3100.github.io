@@ -1,5 +1,4 @@
 diff --git a/skins/skinchecker-page.ts b/skins/skinchecker-page.ts
-index 2fe861fa0742..769e23407d0d 100644
 --- a/skins/skinchecker-page.ts
 +++ b/skins/skinchecker-page.ts
 @@ -7,6 +7,18 @@
@@ -79,7 +78,7 @@ index 2fe861fa0742..769e23407d0d 100644
      }
      function fileName(nick: unknown, now?: number): string {
          var n = cleanName(nick).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
-@@ -155,18 +177,103 @@
+@@ -155,18 +177,112 @@
  
      /* ═══ State ═══ */
  
@@ -88,6 +87,8 @@ index 2fe861fa0742..769e23407d0d 100644
 +    var loading = false;
 +    var activeCleanup: (() => void) | null = null;
 +    var activeObjectUrl: string | null = null;
++    var activeOriginal: Blob | null = null;
++    var activeProjectKind: 'media' | 'snapshot' | null = null;
 +    var currentSource = '';
 +    var loadStarted = 0;
 +    var history: SkinState[] = [];
@@ -95,7 +96,7 @@ index 2fe861fa0742..769e23407d0d 100644
 +    var gestureStart: SkinState | null = null;
 +    var dirtyEditor = true;
 +    var motionFrame = 0;
-+    var webglResult = 'Not tested';
++    var webglResult = 'notTested';
 +    var resolvedSource = '';
 +    var resolverKind = '';
 +    var loadDuration = 0;
@@ -130,6 +131,8 @@ index 2fe861fa0742..769e23407d0d 100644
 +    var contrastIn = requiredElement('contrast-range', HTMLInputElement);
 +    var saturationIn = requiredElement('saturation-range', HTMLInputElement);
 +    var searchIn = requiredElement('saved-search', HTMLInputElement);
++    var editableIn = requiredElement('save-editable', HTMLInputElement);
++    var budgetEl = requiredElement('collection-budget', HTMLElement);
 +    var copyLinkBtn = requiredElement('copy-source-url', HTMLButtonElement);
 +    var transparencyToggle = requiredElement('editor-transparency', HTMLInputElement);
 +    var backgroundToggle = requiredElement('skin-background-enabled', HTMLInputElement);
@@ -147,6 +150,7 @@ index 2fe861fa0742..769e23407d0d 100644
 +    var previewOpacity = requiredElement('preview-opacity', HTMLInputElement);
 +    var beforeToggle = requiredElement('editor-before', HTMLInputElement);
 +    var beforeState: SkinState | null = null;
++    var MAX_SNAPSHOT_SIDE = 2048;
 +    function dimensions(source: SkinSource): SkinPoint {
 +        return source instanceof HTMLVideoElement ? { x: source.videoWidth, y: source.videoHeight } : { x: source.naturalWidth, y: source.naturalHeight };
 +    }
@@ -155,14 +159,18 @@ index 2fe861fa0742..769e23407d0d 100644
 +        return d.x > 0 && d.y > 0 && d.x <= MAX_SIDE && d.y <= MAX_SIDE && d.x * d.y <= MAX_PIXELS;
 +    }
 +    function note(message: string, warning = false): void { setStatus('', warning); statusEl.textContent = message; }
-+    function studioText(key: string): string { return lmT('site.skins.skinchecker.' + key); } /* i18n-ok: local keys defined in site-skins-skinchecker.json */
++    function studioText(key: string, vars?: unknown): string { return lmT('site.skins.skinchecker.' + key, vars); } /* i18n-ok: local keys defined in site-skins-skinchecker.json */
 +    function videoLabel(key: 'play' | 'pause'): void { videoBtn.setAttribute('data-i18n', 'site.skins.skinchecker.' + key); videoBtn.textContent = studioText(key); }
 +    function showDiagnostics(): void {
 +        if (!img) { var key = loading ? 'loading' : 'noSource'; diagnostics.setAttribute('data-i18n', 'site.skins.skinchecker.' + key); diagnostics.textContent = studioText(key); return; }
 +        diagnostics.removeAttribute('data-i18n');
 +        var d = dimensions(img);
-+        var mode = img instanceof HTMLVideoElement ? 'Video' : 'Image';
-+        diagnostics.textContent = [mode + ' · ' + d.x + ' × ' + d.y, /^(blob|data):/.test(currentSource) ? 'Local source' : 'Remote source', 'Resolver: ' + (resolverKind || 'direct') + (resolvedSource && resolvedSource !== currentSource ? ' (alternative candidate)' : ''), 'CORS / export: ' + (tainted ? 'blocked' : 'available'), 'WebGL texture: ' + webglResult, 'Load time: ' + loadDuration + ' ms', 'Live game: not verified'].join('\n');
++        var mode = studioText(img instanceof HTMLVideoElement ? 'video' : 'image');
++        diagnostics.textContent = [mode + ' · ' + d.x + ' × ' + d.y,
++            studioText(/^(blob|data):/.test(currentSource) ? 'localSource' : 'remoteSource'),
++            studioText('resolver', [resolverKind || 'direct']) + (resolvedSource && resolvedSource !== currentSource ? ' · ' + studioText('alternative') : ''),
++            studioText('cors', [studioText(tainted ? 'blocked' : 'available')]),
++            studioText('webgl', [studioText(webglResult)]), studioText('loadTime', [loadDuration]), studioText('gameUnverified')].join('\n');
 +    }
 +    function releaseSource(source: SkinSource | null): void {
 +        if (source instanceof HTMLVideoElement) { source.pause(); source.removeAttribute('src'); source.load(); }
@@ -187,7 +195,7 @@ index 2fe861fa0742..769e23407d0d 100644
      }
      /* key: a text of the language packs (site.skins.skinchecker.<key>); it stays on the element, so a
       * language switch (LMi18n.apply) shows the same message in the new language */
-@@ -185,31 +292,55 @@
+@@ -185,31 +301,55 @@
  
      /* ═══ Rendering ═══ */
  
@@ -258,34 +266,36 @@ index 2fe861fa0742..769e23407d0d 100644
          return c;
      }
      function drawEditor() {
-@@ -221,17 +352,21 @@
+@@ -221,17 +361,21 @@
          ctx.clearRect(0, 0, css, css);
          ctx.fillStyle = '#111b24';
          ctx.fillRect(0, 0, css, css);
 +        if (transparencyToggle.checked) {
 +            var step = 12;
 +            for (var y = 0; y < css; y += step) for (var x = 0; x < css; x += step) {
-+                ctx.fillStyle = (x / step + y / step) % 2 ? '#999' : '#ddd'; ctx.fillRect(x, y, step, step);
++                ctx.fillStyle = (Math.floor(x / step) + Math.floor(y / step)) % 2 ? '#999' : '#ddd'; ctx.fillRect(x, y, step, step);
 +            }
 +        }
          var dia = css * 0.82, off = (css - dia) / 2;
          if (img) {
              ctx.save();
              ctx.translate(off, off);
-+            var shownState = beforeToggle.checked ? (beforeState || cleanState()) : state;
-             ctx.globalAlpha = 0.35;
+-            ctx.globalAlpha = 0.35;
 -            drawImageAt(ctx, dia);
-+            drawImageAt(ctx, dia, shownState);
-             ctx.globalAlpha = 1;
+-            ctx.globalAlpha = 1;
 -            ctx.beginPath();
 -            ctx.arc(dia / 2, dia / 2, dia / 2, 0, Math.PI * 2);
 -            ctx.clip();
 -            drawImageAt(ctx, dia);
++            var shownState = beforeToggle.checked ? (beforeState || cleanState()) : state;
++            ctx.save();
++            ctx.beginPath(); ctx.rect(-off, -off, css, css); ctx.arc(dia / 2, dia / 2, dia / 2, 0, Math.PI * 2);
++            ctx.clip('evenodd'); ctx.globalAlpha = 0.35; drawImageAt(ctx, dia, shownState); ctx.restore();
 +            drawArtwork(ctx, dia, shownState);
              ctx.restore();
          } else {
              ctx.fillStyle = 'rgba(255,255,255,.55)';
-@@ -262,41 +397,66 @@
+@@ -262,41 +406,66 @@
      }
      function drawPreview() {
          var nick = nameIn.value.slice(0, 30) || 'Skinchecker';
@@ -368,7 +378,7 @@ index 2fe861fa0742..769e23407d0d 100644
          if (window.requestAnimationFrame) window.requestAnimationFrame(go); else setTimeout(go, 16);
      }
      function syncControls() {
-@@ -304,12 +464,48 @@
+@@ -304,12 +473,48 @@
          rotIn.value = String(Math.round(state.rot));
          requiredElement("lm-zoom-value", HTMLOutputElement).value = zoomIn.value + "%";
          requiredElement("lm-rotation-value", HTMLOutputElement).value = rotIn.value + "\u00b0";
@@ -420,7 +430,7 @@ index 2fe861fa0742..769e23407d0d 100644
  
      /* ═══ Storage ═══ */
  
-@@ -324,70 +520,135 @@
+@@ -324,70 +529,140 @@
  
      /* ═══ Loading ═══ */
  
@@ -448,17 +458,22 @@ index 2fe861fa0742..769e23407d0d 100644
 +        activeCleanup = null; loading = false; syncControls(); showDiagnostics();
 +        if (show) setStatus('cancelled');
 +    }
-+    function useImage(im: SkinSource, src: string, ownedUrl: string | null, networkUrl: string, kind: string): void {
++    function useImage(im: SkinSource, src: string, ownedUrl: string | null, networkUrl: string, kind: string, original: Blob | null, project: SkinProject | null): void {
 +        var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl);
 +        img = im; activeObjectUrl = ownedUrl; currentSource = src; resolvedSource = networkUrl; resolverKind = kind; loadDuration = Math.round(performance.now() - loadStarted);
++        activeOriginal = original; activeProjectKind = project?.kind || (original ? 'media' : null);
 +        outCache = null; cropDirty = true;
-+        tainted = checkTaint(im); state = cleanState(); history = []; future = []; gestureStart = null; pointers = {}; pinch = null;
-+        loading = false; webglResult = 'Not tested';
++        // A tainted canvas remains tainted after clearRect. Reset backing stores on source replacement.
++        edCv.width = edCv.width; pvCv.width = pvCv.width;
++        tainted = checkTaint(im); state = cleanState(project?.state); history = []; future = []; gestureStart = null; pointers = {}; pinch = null;
++        loading = false; webglResult = 'notTested';
 +        beforeState = cleanState(); beforeToggle.checked = false;
++        if (project) { nameIn.value = project.nick; colorSel.value = project.color; resolutionIn.value = String(project.resolution); }
 +        var d = dimensions(im);
 +        videoControls.hidden = !(im instanceof HTMLVideoElement);
 +        if (im instanceof HTMLVideoElement) {
 +            seekIn.max = String(Number.isFinite(im.duration) ? im.duration : 0); seekIn.value = '0'; videoLabel('play');
++            if (project && Number.isFinite(im.duration)) { im.currentTime = clamp(project.time, 0, im.duration, 0); seekIn.value = String(im.currentTime); }
 +            im.addEventListener('play', function () { if (img === im) { videoLabel('pause'); scheduleMotion(); } });
 +            im.addEventListener('pause', function () { if (img === im) { videoLabel('play'); stopMotion(); redraw(true); } });
 +            im.addEventListener('seeked', function () { if (img === im) redraw(true); });
@@ -471,7 +486,7 @@ index 2fe861fa0742..769e23407d0d 100644
          redraw(true);
      }
 -    function loadSrc(src: string): void {
-+    function loadSrc(src: string, mode: SkinMode = 'image', ownedUrl: string | null = null, onCommit?: () => void): void {
++    function loadSrc(src: string, mode: SkinMode = 'image', ownedUrl: string | null = null, onCommit?: () => void, original: Blob | null = null, project: SkinProject | null = null): void {
 +        cancelLoad(false);
          var seq = ++loadSeq;
 +        loading = true; loadStarted = performance.now(); syncControls(); setStatus('loading'); showDiagnostics();
@@ -484,7 +499,7 @@ index 2fe861fa0742..769e23407d0d 100644
 +        urls = Array.from(new Set(urls)).slice(0, 3);
 +        var index = 0;
 +        var candidate: SkinSource | null = null;
-+        var timer = window.setTimeout(function () { if (seq === loadSeq) { cancelLoad(false); note('Loading timed out. Try again or open a local file.', true); } }, LOAD_TIMEOUT);
++        var timer = window.setTimeout(function () { if (seq === loadSeq) { cancelLoad(false); note(studioText('timeout'), true); } }, LOAD_TIMEOUT);
 +        function detach(source: SkinSource | null): void {
 +            if (!source) return;
 +            source.onload = null; source.onerror = null;
@@ -500,10 +515,10 @@ index 2fe861fa0742..769e23407d0d 100644
 +            if (im instanceof HTMLVideoElement) { im.muted = true; im.loop = true; im.playsInline = true; im.preload = 'auto'; }
 +            function ready(): void {
 +                if (seq !== loadSeq) return;
-+                if (!sourceWithinBudget(im)) { cancelLoad(false); note('Image/video dimensions exceed the editor safety limit (24 megapixels, 8192 px per side).', true); return; }
++                if (!sourceWithinBudget(im)) { cancelLoad(false); note(studioText('dimensionLimit'), true); return; }
 +                clearTimeout(timer); detach(im); activeCleanup = null;
 +                if (onCommit) onCommit();
-+                useImage(im, src, ownedUrl, networkUrl, entry?.kind || 'direct');
++                useImage(im, src, ownedUrl, networkUrl, entry?.kind || 'direct', original, project);
 +            }
 +            if (im instanceof HTMLVideoElement) im.onloadeddata = ready; else im.onload = ready;
              im.onerror = function () {
@@ -543,24 +558,24 @@ index 2fe861fa0742..769e23407d0d 100644
 -        loadSrc(objUrl);
 +        try {
 +            var objectUrl = URL.createObjectURL(f); modeIn.value = video ? 'video' : 'image';
-+            loadSrc(objectUrl, video ? 'video' : 'image', objectUrl, function () { urlIn.value = ''; });
++            loadSrc(objectUrl, video ? 'video' : 'image', objectUrl, function () { urlIn.value = ''; }, f);
 +        } catch (_) { setStatus('loadFailed', true); }
      }
 +    function checkWebGL(): void {
 +        if (!img || loading) return;
-+        if (tainted) { webglResult = 'Blocked by CORS'; showDiagnostics(); return; }
++        if (tainted) { webglResult = 'corsBlocked'; showDiagnostics(); return; }
 +        var c = document.createElement('canvas'); c.width = c.height = 2;
 +        var gl = c.getContext('webgl');
-+        if (!gl) { webglResult = 'Unavailable'; showDiagnostics(); return; }
++        if (!gl) { webglResult = 'unavailable'; showDiagnostics(); return; }
 +        var texture = gl.createTexture();
 +        try {
 +            if (!texture) throw new Error('Texture allocation failed');
 +            var d = dimensions(img);
-+            if (Math.max(d.x, d.y) > Number(gl.getParameter(gl.MAX_TEXTURE_SIZE))) { webglResult = 'Source exceeds device texture limit'; return; }
++            if (Math.max(d.x, d.y) > Number(gl.getParameter(gl.MAX_TEXTURE_SIZE))) { webglResult = 'textureLimit'; return; }
 +            gl.bindTexture(gl.TEXTURE_2D, texture);
 +            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-+            webglResult = gl.getError() === gl.NO_ERROR ? 'Passed on this device' : 'Upload failed';
-+        } catch (_) { webglResult = 'Upload failed'; }
++            webglResult = gl.getError() === gl.NO_ERROR ? 'texturePassed' : 'textureFailed';
++        } catch (_) { webglResult = 'textureFailed'; }
 +        finally { if (texture) gl.deleteTexture(texture); gl.getExtension('WEBGL_lose_context')?.loseContext(); showDiagnostics(); }
 +    }
  
@@ -585,11 +600,11 @@ index 2fe861fa0742..769e23407d0d 100644
          };
          try {
 -            if (c.toBlob) c.toBlob(function (b) { if (b) save(URL.createObjectURL(b), true); else save(c.toDataURL('image/png')); }, 'image/png');
-+            if (c.toBlob) c.toBlob(function (b) { if (b) { save(URL.createObjectURL(b), true, b.type); if (seq === loadSeq) note('Exported ' + size + ' × ' + size + ' · ' + Math.round(b.size / 1024) + ' KiB · ' + b.type); } else setStatus('exportFailed', true); }, mime, 0.9);
++            if (c.toBlob) c.toBlob(function (b) { if (b) { save(URL.createObjectURL(b), true, b.type); if (seq === loadSeq) note(studioText('exported', [size, Math.round(b.size / 1024), b.type])); } else setStatus('exportFailed', true); }, mime, 0.9);
              else save(c.toDataURL('image/png'));
          } catch (e) { setStatus('exportFailedTainted', true); }
      }
-@@ -398,20 +659,23 @@
+@@ -398,20 +673,23 @@
          }
          return '';
      }
@@ -602,7 +617,7 @@ index 2fe861fa0742..769e23407d0d 100644
          if (!d) { setStatus('storageFull', true); return; }
 -        var list = addToList(loadList(), { n: nameIn.value || lmT('site.skins.skinchecker.defaultName'), d: d, t: Date.now() });
 +        var old = loadList();
-+        if (old.length >= MAX_SAVED && !old.some(function (item) { return item.d === d; })) { note('Saved skins are full. Delete an existing skin first.', true); return; }
++        if (old.length >= MAX_SAVED && !old.some(function (item) { return item.d === d; })) { note(studioText('collectionFull'), true); return; }
 +        var list = addToList(old, { n: nameIn.value || lmT('site.skins.skinchecker.defaultName'), d: d, t: Date.now() });
          if (storeList(list)) { setStatus('kept'); }
          else { setStatus('storageFull', true); }
@@ -617,7 +632,7 @@ index 2fe861fa0742..769e23407d0d 100644
          var ok = function () { setStatus('dataUrlCopied'); };
          var bad = function () { setStatus('copyBlocked', true); };
          try {
-@@ -422,7 +686,7 @@
+@@ -422,7 +700,7 @@
  
      /* ═══ Saved list ═══ */
  
@@ -626,7 +641,7 @@ index 2fe861fa0742..769e23407d0d 100644
          listEl.innerHTML = '';
          var list = loadList();
          if (!list.length) {
-@@ -433,13 +697,14 @@
+@@ -433,13 +711,14 @@
              listEl.appendChild(empty);
              return;
          }
@@ -644,7 +659,7 @@ index 2fe861fa0742..769e23407d0d 100644
              var sp = document.createElement('span');
              sp.textContent = e.n;
              it.appendChild(sp);
-@@ -451,53 +716,252 @@
+@@ -451,53 +730,304 @@
              del.style.padding = '2px 6px';
              del.style.minHeight = '24px';
              del.addEventListener('click', function () {
@@ -657,6 +672,17 @@ index 2fe861fa0742..769e23407d0d 100644
      }
  
 +    /* IndexedDB is the preferred local collection; the legacy list is retained as a fallback. */
++    interface SkinProject {
++        v: 1;
++        source: Blob;
++        kind: 'media' | 'snapshot';
++        mode: SkinMode;
++        state: SkinState;
++        nick: string;
++        color: string;
++        time: number;
++        resolution: number;
++    }
 +    interface StudioSkin {
 +        id: string;
 +        n: string;
@@ -664,6 +690,15 @@ index 2fe861fa0742..769e23407d0d 100644
 +        thumbnail: Blob;
 +        t: number;
 +        favorite: boolean;
++        project?: SkinProject;
++    }
++    function recordBytes(item: StudioSkin): number {
++        return item.image.size + item.thumbnail.size + (item.project?.source instanceof Blob ? item.project.source.size : 0);
++    }
++    function validProject(item: StudioSkin): SkinProject | null {
++        var p = item.project;
++        if (!p || p.v !== 1 || !(p.source instanceof Blob) || p.source.size <= 0 || p.source.size > MAX_FILE || (p.mode !== 'image' && p.mode !== 'video') || (p.kind !== 'media' && p.kind !== 'snapshot')) return null;
++        return { v: 1, source: p.source, kind: p.kind, mode: p.mode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: [128, 256, 512, 1024].includes(p.resolution) ? p.resolution : EXPORT_SIZE };
 +    }
 +    var DB_COUNT = 50;
 +    var DB_BYTES = 50 * 1024 * 1024;
@@ -722,7 +757,7 @@ index 2fe861fa0742..769e23407d0d 100644
 +                    var existing = request.result as StudioSkin[];
 +                    var ids = new Set(existing.map(function (item) { return item.id; }));
 +                    var fresh = records.filter(function (item) { return !ids.has(item.id); });
-+                    var bytes = existing.concat(fresh).reduce(function (n, item) { return n + item.image.size + item.thumbnail.size; }, 0);
++                    var bytes = existing.concat(fresh).reduce(function (n, item) { return n + recordBytes(item); }, 0);
 +                    if (existing.length + fresh.length > DB_COUNT || bytes > DB_BYTES) { tx.abort(); return; }
 +                    fresh.forEach(function (item) { store.put(item); });
 +                };
@@ -751,7 +786,7 @@ index 2fe861fa0742..769e23407d0d 100644
 +                var request = store.getAll();
 +                request.onsuccess = function () {
 +                    var rest = (request.result as StudioSkin[]).filter(function (r) { return r.id !== item.id; });
-+                    var bytes = rest.reduce(function (n, r) { return n + r.image.size + r.thumbnail.size; }, item.image.size + item.thumbnail.size);
++                    var bytes = rest.reduce(function (n, r) { return n + recordBytes(r); }, recordBytes(item));
 +                    if (rest.length >= DB_COUNT || bytes > DB_BYTES) { reason = 'Skin collection is full. Delete a skin first.'; tx.abort(); return; }
 +                    store.put(item);
 +                };
@@ -779,19 +814,46 @@ index 2fe861fa0742..769e23407d0d 100644
 +        var bytes = crypto.getRandomValues(new Uint8Array(16));
 +        return Array.from(bytes).map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
 +    }
++    async function makeProject(source: SkinSource, editState: SkinState, nick: string, color: string, resolution: number, original: Blob | null): Promise<SkinProject> {
++        var mode: SkinMode = source instanceof HTMLVideoElement ? 'video' : 'image';
++        var time = source instanceof HTMLVideoElement ? source.currentTime : 0;
++        var kind: SkinProject['kind'] = activeProjectKind || 'media';
++        var blob = original;
++        if (!blob) {
++            var d = dimensions(source);
++            var ratio = Math.min(1, MAX_SNAPSHOT_SIDE / Math.max(d.x, d.y));
++            var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(d.x * ratio)); c.height = Math.max(1, Math.round(d.y * ratio));
++            context2d(c).drawImage(source, 0, 0, c.width, c.height);
++            blob = await encodePng(c);
++            kind = 'snapshot'; mode = 'image'; time = 0;
++        }
++        if (!blob.size || blob.size > MAX_FILE) throw new Error('editable source size');
++        return { v: 1, source: blob, kind: kind, mode: mode, state: cleanState(editState), nick: nick, color: color, time: time, resolution: resolution };
++    }
 +    async function keep(): Promise<void> {
 +        if (!img || tainted || loading || saving) return;
 +        saving = true; syncControls();
++        var requestSeq = loadSeq;
 +        try {
 +            var db = await openCollection();
-+            if (!db) { keepLegacy(); return; }
++            if (requestSeq !== loadSeq) { note(studioText('sourceChanged'), true); return; }
++            if (!db) { if (editableIn.checked) { note(studioText('originalUnavailable'), true); return; } keepLegacy(); return; }
 +            if (!img || tainted || loading) return;
 +            var seq = loadSeq, nick = cleanName(nameIn.value) || lmT('site.skins.skinchecker.defaultName');
 +            var size = [128, 256, 512, 1024].includes(Number(resolutionIn.value)) ? Number(resolutionIn.value) : EXPORT_SIZE;
 +            var canvas = renderOut(size), thumb = document.createElement('canvas');
 +            thumb.width = thumb.height = 96; context2d(thumb).drawImage(canvas, 0, 0, 96, 96);
++            var project: SkinProject | null = null;
++            if (editableIn.checked) {
++                try { project = await makeProject(img, state, nick, colorSel.value, size, activeOriginal); }
++                catch (_) { note(studioText('originalUnavailable'), true); return; }
++            }
++            if (seq !== loadSeq) { note(studioText('sourceChanged'), true); return; }
 +            var results = await Promise.all([encodePng(canvas), encodePng(thumb)]);
-+            await putCollection(db, { id: newSkinId(), n: nick, image: results[0], thumbnail: results[1], t: Date.now(), favorite: false });
++            var item: StudioSkin = { id: newSkinId(), n: nick, image: results[0], thumbnail: results[1], t: Date.now(), favorite: false };
++            if (project) item.project = project;
++            if (seq !== loadSeq) { note(studioText('sourceChanged'), true); return; }
++            await putCollection(db, item);
 +            if (seq === loadSeq) setStatus('kept');
 +            renderList();
 +        } catch (_) { setStatus('storageFull', true); }
@@ -813,12 +875,13 @@ index 2fe861fa0742..769e23407d0d 100644
 +        var gen = ++listGeneration;
 +        openCollection().then(async function (db) {
 +            if (gen !== listGeneration) return;
-+            if (!db) { clearThumbnailUrls(); renderLegacyList(); return; }
++            if (!db) { budgetEl.textContent = studioText('fallbackCollection'); clearThumbnailUrls(); renderLegacyList(); return; }
 +            var items: StudioSkin[];
 +            try { items = await readCollection(db); }
 +            catch (_) { if (gen === listGeneration) { clearThumbnailUrls(); renderLegacyList(); } return; }
 +            if (gen !== listGeneration) return;
 +            clearThumbnailUrls(); listEl.textContent = '';
++            budgetEl.textContent = studioText('budget', [items.length, DB_COUNT, (items.reduce(function (n, item) { return n + recordBytes(item); }, 0) / 1048576).toFixed(1), DB_BYTES / 1048576]);
 +            var query = searchIn.value.trim().toLocaleLowerCase();
 +            items = items.filter(function (r) { return !query || r.n.toLocaleLowerCase().includes(query); });
 +            items.sort(function (a, b) { return Number(b.favorite) - Number(a.favorite) || b.t - a.t; });
@@ -830,21 +893,25 @@ index 2fe861fa0742..769e23407d0d 100644
 +                var url = URL.createObjectURL(item.thumbnail); thumbnailUrls.push(url); preview.src = url;
 +                button.appendChild(preview); card.appendChild(button);
 +                button.addEventListener('click', function () {
-+                    var src = URL.createObjectURL(item.image);
-+                    loadSrc(src, 'image', src, function () { nameIn.value = item.n; urlIn.value = ''; modeIn.value = 'image'; });
++                    var project = validProject(item);
++                    if (project) project.nick = item.n;
++                    var original = project?.source || item.image, mode = project?.mode || 'image';
++                    var src = URL.createObjectURL(original);
++                    loadSrc(src, mode, src, function () { nameIn.value = item.n; urlIn.value = ''; modeIn.value = mode; }, original, project);
 +                });
 +                var title = document.createElement('span'); title.textContent = item.n; card.appendChild(title);
++                var badge = document.createElement('span'); badge.className = 'studio-hint'; badge.textContent = studioText(validProject(item) ? 'editable' : 'flat'); card.appendChild(badge);
 +                var actions = document.createElement('div'); actions.className = 'studio-saved-actions'; card.appendChild(actions);
 +                function reportFailure(): void { setStatus('storageFull', true); }
 +                itemAction(actions, studioText(item.favorite ? 'unfavorite' : 'favorite'), function () { putCollection(db, { ...item, favorite: !item.favorite }).then(renderList, reportFailure); });
 +                itemAction(actions, studioText('rename'), function () {
-+                    var result = window.prompt('Skin name', item.n); if (result === null) return;
++                    var result = window.prompt(studioText('skinName'), item.n); if (result === null) return;
 +                    var name = cleanName(result); if (name) putCollection(db, { ...item, n: name }).then(renderList, reportFailure);
 +                });
 +                itemAction(actions, studioText('duplicate'), function () { putCollection(db, { ...item, id: newSkinId(), t: Date.now() }).then(renderList, reportFailure); });
 +                itemAction(actions, studioText('downloadSkin'), function () { downloadSaved(item); });
 +                itemAction(actions, lmT('site.skins.skinchecker.delete'), function () {
-+                    if (window.confirm('Delete this saved skin?')) removeCollection(db, item.id).then(renderList, reportFailure);
++                    if (window.confirm(studioText('deleteConfirm'))) removeCollection(db, item.id).then(renderList, reportFailure);
 +                });
 +                listEl.appendChild(card);
 +            });
@@ -906,7 +973,7 @@ index 2fe861fa0742..769e23407d0d 100644
      }
  
      /* ═══ Events ═══ */
-@@ -506,6 +970,7 @@
+@@ -506,6 +1036,7 @@
      edCv.addEventListener('pointermove', onMove);
      edCv.addEventListener('pointerup', onUp);
      edCv.addEventListener('pointercancel', onUp);
@@ -914,7 +981,7 @@ index 2fe861fa0742..769e23407d0d 100644
      edCv.addEventListener('wheel', onWheel, { passive: false });
  
      urlIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') loadUrl(); });
-@@ -513,10 +978,10 @@
+@@ -513,10 +1044,10 @@
      requiredElement('file-btn', HTMLButtonElement).addEventListener('click', function () { fileIn.click(); });
      fileIn.addEventListener('change', function () { loadFile(fileIn.files && fileIn.files[0]); fileIn.value = ''; });
  
@@ -929,7 +996,7 @@ index 2fe861fa0742..769e23407d0d 100644
      requiredElement('reset-btn', HTMLButtonElement).addEventListener('click', function () { setState(null); });
  
      nameIn.addEventListener('input', function () { redraw(false); });
-@@ -526,17 +991,73 @@
+@@ -526,17 +1057,73 @@
      keepBtn.addEventListener('click', keep);
      copyBtn.addEventListener('click', copyDataUrl);
  
@@ -946,7 +1013,7 @@ index 2fe861fa0742..769e23407d0d 100644
 +    requiredElement('centre-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0 }); });
 +    requiredElement('fit-btn', HTMLButtonElement).addEventListener('click', function () { edit({ x: 0, y: 0, zoom: 1 }); });
 +    requiredElement('webgl-test', HTMLButtonElement).addEventListener('click', checkWebGL);
-+    videoBtn.addEventListener('click', function () { if (img instanceof HTMLVideoElement) { if (img.paused) img.play().catch(function () { note('Playback was blocked.', true); }); else img.pause(); } });
++    videoBtn.addEventListener('click', function () { if (img instanceof HTMLVideoElement) { if (img.paused) img.play().catch(function () { note(studioText('playBlocked'), true); }); else img.pause(); } });
 +    seekIn.addEventListener('input', function () { if (img instanceof HTMLVideoElement && Number.isFinite(img.duration)) { img.currentTime = Number(seekIn.value); redraw(true); } });
 +    document.addEventListener('visibilitychange', function () { if (document.hidden && img instanceof HTMLVideoElement) img.pause(); else scheduleMotion(); });
 +    [nameToggle, massToggle, lightToggle, customMass, previewSplit, previewGrid, previewFood, previewRing, previewOpacity].forEach(function (control) { control.addEventListener('input', function () { redraw(false); }); });
@@ -990,10 +1057,10 @@ index 2fe861fa0742..769e23407d0d 100644
 +        if (loading || !/^https:\/\//i.test(currentSource)) return;
 +        var url = currentSource;
 +        if (!navigator.clipboard?.writeText) { setStatus('copyBlocked', true); return; }
-+        navigator.clipboard.writeText(url).then(function () { note('Original source URL copied. Local edits are not included.'); }, function () { setStatus('copyBlocked', true); });
++        navigator.clipboard.writeText(url).then(function () { note(studioText('originalCopied')); }, function () { setStatus('copyBlocked', true); });
 +    });
 +    window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) renderList(); });
-+    window.addEventListener('pagehide', function (e) { if (!e.persisted) { cancelLoad(false); var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl); clearThumbnailUrls(); } });
++    window.addEventListener('pagehide', function (e) { if (!e.persisted) { cancelLoad(false); var previous = img; img = null; activeOriginal = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl); clearThumbnailUrls(); } });
 +
      /* ═══ URL param: ?skin=... preloads ═══ */
      try {
@@ -1007,10 +1074,9 @@ index 2fe861fa0742..769e23407d0d 100644
      } catch (e) { }
  
 diff --git a/skins/skinchecker.html b/skins/skinchecker.html
-index b5ebdafb5096..4667660e31e2 100644
 --- a/skins/skinchecker.html
 +++ b/skins/skinchecker.html
-@@ -121,6 +121,28 @@
+@@ -134,6 +134,28 @@
              .col-right { min-width: 0; width: 100%; }
          }
      </style>
@@ -1039,15 +1105,7 @@ index b5ebdafb5096..4667660e31e2 100644
      <!-- opened from Legend Mod: the page follows the player's menu theme (#lm=...); direct visitors keep this design -->
      <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8" data-lm-css="site"></script>
      <style>
-@@ -143,7 +165,6 @@
- <link rel="stylesheet" href="/css/website/public-utilities.css?v=15c1c09629f8">
- <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
- <script src="/lib/lm-public-utilities.js?v=b22522ba6483" defer></script>
--</head>
-         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:c3354eaf83fd"></script>
- </head>
-@@ -156,8 +177,24 @@
+@@ -168,8 +190,25 @@
          </div>
  
          <main class="app">
@@ -1055,9 +1113,9 @@ index b5ebdafb5096..4667660e31e2 100644
 -                <canvas id="editor-canvas"></canvas>
 +            <div class="col-left" id="skin-drop-zone">
 +                <h1 class="studio-heading" data-i18n="site.skins.skinchecker.studioTitle">Legend Skin Studio</h1>
-+                <p class="studio-hint">Open an image or video, drop a file here, or paste an image from your clipboard.</p>
-+                <canvas id="editor-canvas" tabindex="0" aria-label="Circular crop editor. Drag, zoom, or use arrow keys to position the skin."></canvas>
-+                <div class="row studio-toolbar" role="group" aria-label="Editing history and positioning">
++                <p class="studio-hint" data-i18n="site.skins.skinchecker.importHint">Open an image or video, drop a file here, or paste an image from your clipboard.</p>
++                <canvas id="editor-canvas" tabindex="0" aria-label="Circular crop editor. Drag, zoom, or use arrow keys to position the skin." data-i18n-aria-label="site.skins.skinchecker.editorDescription"></canvas>
++                <div class="row studio-toolbar" role="group" aria-label="Editing history and positioning" data-i18n-aria-label="site.skins.skinchecker.editingGroup">
 +                    <button class="btn" type="button" id="undo-btn" disabled data-i18n="site.skins.skinchecker.undo">Undo</button>
 +                    <button class="btn" type="button" id="redo-btn" disabled data-i18n="site.skins.skinchecker.redo">Redo</button>
 +                    <button class="btn" type="button" id="centre-btn" data-i18n="site.skins.skinchecker.centre">Centre</button>
@@ -1065,6 +1123,7 @@ index b5ebdafb5096..4667660e31e2 100644
 +                    <button class="btn" type="button" id="flip-x" data-i18n="site.skins.skinchecker.flipX">Flip H</button>
 +                    <button class="btn" type="button" id="flip-y" data-i18n="site.skins.skinchecker.flipY">Flip V</button>
 +                </div>
++                <label class="studio-hint"><input type="checkbox" id="editor-before"> <span data-i18n="site.skins.skinchecker.before">Before edits</span></label>
 +                <label class="studio-hint"><input type="checkbox" id="editor-transparency"> <span data-i18n="site.skins.skinchecker.transparencyGrid">Show transparency grid</span></label>
 +                <div id="video-controls" hidden>
 +                    <button class="btn" type="button" id="video-play" data-i18n="site.skins.skinchecker.play">Play</button>
@@ -1074,19 +1133,19 @@ index b5ebdafb5096..4667660e31e2 100644
                  <div data-i18n="site.skins.skinchecker.loadAnImageUrl" id="status" class="status" role="status">Load an image (URL or file) to get started</div>
              </div>
              <div class="col-right">
-@@ -169,9 +206,10 @@
+@@ -181,9 +220,10 @@
                      <div class="row">
                          <input data-i18n-placeholder="site.skins.skinchecker.imageUrlHttps" type="url" id="url-input" aria-label="Image URL (https://...)" data-i18n-aria-label="site.skins.skinchecker.imageUrlHttps" placeholder="Image URL (https://...)" autocomplete="off">
                          <button data-i18n="site.skins.skinchecker.load" class="btn" id="load-btn">Load</button>
 -                        <input type="file" id="file-input" aria-label="Image file" data-i18n-aria-label="site.skins.skinchecker.file" accept="image/*">
-+                        <input type="file" id="file-input" aria-label="Image or video file" accept="image/*,video/*">
++                        <input type="file" id="file-input" aria-label="Image or video file" data-i18n-aria-label="site.skins.skinchecker.fileMedia" accept="image/*,video/*">
                          <button data-i18n="site.skins.skinchecker.file" class="btn" id="file-btn">File…</button>
                      </div>
 +                    <div class="row"><label for="source-mode" data-i18n="site.skins.skinchecker.mediaType">Media type</label><select id="source-mode"><option value="image" data-i18n="site.skins.skinchecker.image">Image</option><option value="video" data-i18n="site.skins.skinchecker.video">Video</option></select><button class="btn" type="button" id="cancel-load" disabled data-i18n="site.skins.skinchecker.cancelLoad">Cancel load</button></div>
                      <div class="row">
                          <label for="zoom-range" data-i18n="site.skins.skinchecker.zoom">Zoom</label>
                          <input type="range" id="zoom-range" min="20" max="800" value="100" step="1"><output id="lm-zoom-value" for="zoom-range">100%</output>
-@@ -187,6 +225,12 @@
+@@ -199,6 +239,12 @@
  
                  <div class="card">
                      <div data-i18n="site.skins.skinchecker.preview" class="sub">Preview</div>
@@ -1099,12 +1158,19 @@ index b5ebdafb5096..4667660e31e2 100644
                      <div class="row">
                          <input data-i18n-placeholder="site.skins.skinchecker.cellName" type="text" id="name-input" aria-label="Cell name" data-i18n-aria-label="site.skins.skinchecker.cellName" placeholder="Cell name" value="Skinchecker" maxlength="30">
                      </div>
-@@ -202,12 +246,27 @@
+@@ -214,12 +260,42 @@
                              <option data-i18n="site.skins.skinchecker.colorOrange" value="#ff8c00">Orange</option>
                          </select>
                      </div>
 -                    <canvas id="preview-canvas"></canvas>
-+                    <canvas id="preview-canvas" role="img" aria-label="Preview of the skin on game cells"></canvas>
++                    <div class="row"><label for="preview-split" data-i18n="site.skins.skinchecker.splitCells">Split cells</label><select id="preview-split"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16">16</option></select></div>
++                    <div class="row studio-preview-options">
++                        <label><input id="preview-grid" type="checkbox"> <span data-i18n="site.skins.skinchecker.grid">Grid</span></label>
++                        <label><input id="preview-food" type="checkbox"> <span data-i18n="site.skins.skinchecker.food">Food</span></label>
++                        <label><input id="preview-ring" type="checkbox"> <span data-i18n="site.skins.skinchecker.ring">Opponent ring</span></label>
++                    </div>
++                    <div class="row"><label for="preview-opacity" data-i18n="site.skins.skinchecker.opacity">Skin opacity</label><input type="range" id="preview-opacity" min="0" max="100" step="1" value="100"></div>
++                    <canvas id="preview-canvas" role="img" aria-label="Preview of the skin on game cells" data-i18n-aria-label="site.skins.skinchecker.previewDescription"></canvas>
                  </div>
  
                  <div class="card">
@@ -1114,31 +1180,40 @@ index b5ebdafb5096..4667660e31e2 100644
 +                    <div class="row"><label for="saturation-range" data-i18n="site.skins.skinchecker.saturation">Saturation</label><input id="saturation-range" type="range" min="0" max="200" value="100" step="1"></div>
 +                </div>
 +                <div class="card">
++                    <h2 class="sub" data-i18n="site.skins.skinchecker.artwork">Artwork</h2>
++                    <div class="row"><label><input type="checkbox" id="skin-background-enabled"> <span data-i18n="site.skins.skinchecker.background">Background</span></label><input type="color" id="skin-background-color" value="#111b24" aria-label="Background" data-i18n-aria-label="site.skins.skinchecker.background"></div>
++                    <div class="row"><label for="skin-border-width" data-i18n="site.skins.skinchecker.border">Border width</label><input type="range" id="skin-border-width" min="0" max="12" value="0" step="0.5"><input type="color" id="skin-border-color" value="#ffffff" aria-label="Border color" data-i18n-aria-label="site.skins.skinchecker.borderColor"></div>
++                    <div class="row"><label for="skin-overlay-text" data-i18n="site.skins.skinchecker.overlay">Text on skin</label><input type="text" id="skin-overlay-text" maxlength="80" autocomplete="off"><input type="color" id="skin-overlay-color" value="#ffffff" aria-label="Text color" data-i18n-aria-label="site.skins.skinchecker.overlayColor"></div>
++                    <div class="row"><label for="skin-overlay-size" data-i18n="site.skins.skinchecker.overlaySize">Text size</label><input type="range" id="skin-overlay-size" min="5" max="40" value="16" step="1"></div>
++                    <div class="row"><label for="skin-overlay-y" data-i18n="site.skins.skinchecker.overlayPosition">Text position</label><input type="range" id="skin-overlay-y" min="-35" max="35" value="20" step="1"></div>
++                </div>
++                <div class="card">
 +                    <h2 class="sub" data-i18n="site.skins.skinchecker.compatibility">Compatibility</h2>
 +                    <div id="skin-diagnostics" class="studio-diagnostics" role="status" data-i18n="site.skins.skinchecker.noSource">No source loaded.</div>
 +                    <div class="row"><button class="btn" type="button" id="webgl-test" data-i18n="site.skins.skinchecker.testWebgl">Test WebGL texture</button><button class="btn" type="button" id="copy-source-url" disabled data-i18n="site.skins.skinchecker.copyOriginal">Copy original URL</button></div>
-+                    <p class="studio-hint">This tests the current browser, not the live game or other players' devices.</p>
++                    <p class="studio-hint" data-i18n="site.skins.skinchecker.compatibilityHint">This tests the current browser, not the live game or other players' devices.</p>
 +                </div>
 +                <div class="card">
 +                    <h2 class="sub" data-i18n="site.skins.skinchecker.exportStatic">Export static skin</h2>
 +                    <div class="row"><label for="export-size" data-i18n="site.skins.skinchecker.resolution">Resolution</label><select id="export-size"><option value="128">128 × 128</option><option value="256">256 × 256</option><option value="512" selected>512 × 512</option><option value="1024">1024 × 1024</option></select></div>
-+                    <div class="row"><label for="export-format" data-i18n="site.skins.skinchecker.format">Format</label><select id="export-format"><option value="png">PNG (recommended)</option><option value="webp">WebP (check game support)</option></select></div>
++                    <div class="row"><label for="export-format" data-i18n="site.skins.skinchecker.format">Format</label><select id="export-format"><option value="png" data-i18n="site.skins.skinchecker.pngRecommended">PNG (recommended)</option><option value="webp" data-i18n="site.skins.skinchecker.webpSupport">WebP (check game support)</option></select></div>
                      <div class="row">
 -                        <button data-i18n="site.skins.skinchecker.downloadPng" class="btn primary" id="download-btn" disabled>Download PNG</button>
 +                        <button class="btn primary" id="download-btn" disabled data-i18n="site.skins.skinchecker.downloadSkin">Download skin</button>
                          <button data-i18n="site.skins.skinchecker.keepInBrowser" class="btn" id="keep-btn" disabled>Keep in browser</button>
                          <button data-i18n="site.skins.skinchecker.copyDataUrl" class="btn" id="copy-btn" disabled>Copy data URL</button>
                      </div>
-@@ -215,6 +274,8 @@
+@@ -227,6 +303,9 @@
  
                  <div class="card">
                      <div data-i18n="site.skins.skinchecker.keptInThisBrowser" class="sub">Kept in this browser (local only)</div>
-+                    <p class="studio-hint">Saved skins stay in this browser. Supported browsers keep full-size exported crops, with a six-item reduced-resolution fallback.</p>
++                    <p class="studio-hint" data-i18n="site.skins.skinchecker.collectionHelp">Saved skins stay in this browser. Supported browsers retain editable projects and full-size exported crops.</p>
++                    <div class="row"><label><input id="save-editable" type="checkbox" checked> <span data-i18n="site.skins.skinchecker.saveEditable">Keep editable source</span></label><span id="collection-budget" class="studio-hint" role="status"></span></div>
 +                    <div class="row"><label for="saved-search" data-i18n="site.skins.skinchecker.search">Search</label><input id="saved-search" type="text" placeholder="Search" data-i18n-placeholder="site.skins.skinchecker.search" autocomplete="off"></div>
                      <div id="saved-list" class="saved-list">
                          <div data-i18n="site.skins.skinchecker.nothingKeptYet" class="status">Nothing kept yet.</div>
                      </div>
-@@ -222,6 +283,8 @@
+@@ -234,6 +313,8 @@
              </div>
          </main>
  
@@ -1148,10 +1223,9 @@ index b5ebdafb5096..4667660e31e2 100644
  <script>
  // GENERATED by developers/tools/build-typescript.js from skins/skinchecker-page.ts
 diff --git a/developers/i18n/src/site-skins-skinchecker.json b/developers/i18n/src/site-skins-skinchecker.json
-index ca09bb45e2ad..b0a99b743f0d 100644
 --- a/developers/i18n/src/site-skins-skinchecker.json
 +++ b/developers/i18n/src/site-skins-skinchecker.json
-@@ -772,5 +772,725 @@
+@@ -772,5 +772,896 @@
      "id": "Hapus",
      "ja": "削除",
      "it": "Elimina"
@@ -1875,5 +1949,176 @@ index ca09bb45e2ad..b0a99b743f0d 100644
 +    "id": "Tidak ada skin yang cocok.",
 +    "ja": "一致するスキンがありません。",
 +    "it": "Nessuna skin corrispondente."
++  },
++  "site.skins.skinchecker.before": {
++    "en": "Before edits"
++  },
++  "site.skins.skinchecker.splitCells": {
++    "en": "Split cells"
++  },
++  "site.skins.skinchecker.grid": {
++    "en": "Grid"
++  },
++  "site.skins.skinchecker.food": {
++    "en": "Food"
++  },
++  "site.skins.skinchecker.ring": {
++    "en": "Opponent ring"
++  },
++  "site.skins.skinchecker.opacity": {
++    "en": "Skin opacity"
++  },
++  "site.skins.skinchecker.previewDescription": {
++    "en": "Preview of the skin on game cells"
++  },
++  "site.skins.skinchecker.artwork": {
++    "en": "Artwork"
++  },
++  "site.skins.skinchecker.background": {
++    "en": "Background"
++  },
++  "site.skins.skinchecker.border": {
++    "en": "Border width"
++  },
++  "site.skins.skinchecker.borderColor": {
++    "en": "Border color"
++  },
++  "site.skins.skinchecker.overlay": {
++    "en": "Text on skin"
++  },
++  "site.skins.skinchecker.overlayColor": {
++    "en": "Text color"
++  },
++  "site.skins.skinchecker.overlaySize": {
++    "en": "Text size"
++  },
++  "site.skins.skinchecker.overlayPosition": {
++    "en": "Text position"
++  },
++  "site.skins.skinchecker.collectionHelp": {
++    "en": "Saved skins stay in this browser. Supported browsers retain editable projects and full-size exported crops."
++  },
++  "site.skins.skinchecker.saveEditable": {
++    "en": "Keep editable source"
++  },
++  "site.skins.skinchecker.editable": {
++    "en": "Editable project"
++  },
++  "site.skins.skinchecker.flat": {
++    "en": "Static crop"
++  },
++  "site.skins.skinchecker.budget": {
++    "en": "{0} / {1} skins · {2} / {3} MiB"
++  },
++  "site.skins.skinchecker.originalUnavailable": {
++    "en": "Original source could not be retained; the skin was not saved. Disable Keep editable source to save a static crop."
++  },
++  "site.skins.skinchecker.sourceChanged": {
++    "en": "The source changed while saving. Please save again."
++  },
++  "site.skins.skinchecker.importHint": {
++    "en": "Open an image or video, drop a file here, or paste an image from your clipboard."
++  },
++  "site.skins.skinchecker.editingGroup": {
++    "en": "Editing history and positioning"
++  },
++  "site.skins.skinchecker.editorDescription": {
++    "en": "Circular crop editor. Drag, zoom, or use arrow keys to position the skin."
++  },
++  "site.skins.skinchecker.fileMedia": {
++    "en": "Image or video file"
++  },
++  "site.skins.skinchecker.compatibilityHint": {
++    "en": "This tests the current browser, not the live game or other players' devices."
++  },
++  "site.skins.skinchecker.pngRecommended": {
++    "en": "PNG (recommended)"
++  },
++  "site.skins.skinchecker.webpSupport": {
++    "en": "WebP (check game support)"
++  },
++  "site.skins.skinchecker.localSource": {
++    "en": "Local source"
++  },
++  "site.skins.skinchecker.remoteSource": {
++    "en": "Remote source"
++  },
++  "site.skins.skinchecker.resolver": {
++    "en": "Resolver: {0}"
++  },
++  "site.skins.skinchecker.alternative": {
++    "en": "Alternative candidate"
++  },
++  "site.skins.skinchecker.cors": {
++    "en": "CORS / export: {0}"
++  },
++  "site.skins.skinchecker.blocked": {
++    "en": "Blocked"
++  },
++  "site.skins.skinchecker.available": {
++    "en": "Available"
++  },
++  "site.skins.skinchecker.webgl": {
++    "en": "WebGL texture: {0}"
++  },
++  "site.skins.skinchecker.loadTime": {
++    "en": "Load time: {0} ms"
++  },
++  "site.skins.skinchecker.gameUnverified": {
++    "en": "Live game: not verified"
++  },
++  "site.skins.skinchecker.notTested": {
++    "en": "Not tested"
++  },
++  "site.skins.skinchecker.corsBlocked": {
++    "en": "Blocked by CORS"
++  },
++  "site.skins.skinchecker.unavailable": {
++    "en": "Unavailable"
++  },
++  "site.skins.skinchecker.textureLimit": {
++    "en": "Source exceeds device texture limit"
++  },
++  "site.skins.skinchecker.texturePassed": {
++    "en": "Passed on this device"
++  },
++  "site.skins.skinchecker.textureFailed": {
++    "en": "Upload failed"
++  },
++  "site.skins.skinchecker.timeout": {
++    "en": "Loading timed out. Try again or open a local file."
++  },
++  "site.skins.skinchecker.dimensionLimit": {
++    "en": "Image/video dimensions exceed the editor safety limit (24 megapixels, 8192 px per side)."
++  },
++  "site.skins.skinchecker.playBlocked": {
++    "en": "Playback was blocked."
++  },
++  "site.skins.skinchecker.originalCopied": {
++    "en": "Original source URL copied. Local edits are not included."
++  },
++  "site.skins.skinchecker.exported": {
++    "en": "Exported {0} × {0} · {1} KiB · {2}"
++  },
++  "site.skins.skinchecker.collectionFull": {
++    "en": "Saved skins are full. Delete an existing skin first."
++  },
++  "site.skins.skinchecker.skinName": {
++    "en": "Skin name"
++  },
++  "site.skins.skinchecker.deleteConfirm": {
++    "en": "Delete this saved skin?"
++  },
++  "site.skins.skinchecker.fallbackCollection": {
++    "en": "Limited local-storage collection"
++  },
++  "site.skins.skinchecker.projectFrame": {
++    "en": "Saved as editable still frame"
++  },
++  "site.skins.skinchecker.sourceMedia": {
++    "en": "Original media"
++  },
++  "site.skins.skinchecker.sourceSnapshot": {
++    "en": "Unedited source snapshot"
    }
  }
