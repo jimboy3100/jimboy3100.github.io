@@ -877,7 +877,10 @@
         b.textContent = '\ud83d\udcfa';
         b.title = typeof window.lmT === 'function' ? window.lmT('modules.hudhelpers.pipToggle') : 'Picture-in-Picture';
         b.setAttribute('aria-label', b.title);
-        b.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+        var stopOnly = function (e) { e.stopPropagation(); };
+        b.addEventListener('mousedown', stopOnly);
+        b.addEventListener('pointerdown', stopOnly);
+        b.addEventListener('touchstart', stopOnly, { passive: true });
         b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); togglePiP(); });
         mm.appendChild(b);
     }
@@ -936,8 +939,12 @@
             document.head.appendChild(st);
         }
         mountPipBtn();
-        if (!bindHudEvents())
-            document.addEventListener('DOMContentLoaded', function () { mountPipBtn(); bindHudEvents(); }, { once: true });
+        if (!bindHudEvents()) {
+            var retry = function () { mountPipBtn(); bindHudEvents(); };
+            document.addEventListener('DOMContentLoaded', retry, { once: true });
+            if (typeof window !== 'undefined' && typeof window.addEventListener === 'function')
+                window.addEventListener('load', retry, { once: true });
+        }
     }
     initHudEffects();
     window.LMHudHelpers = {

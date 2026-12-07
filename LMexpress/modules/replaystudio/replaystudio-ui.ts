@@ -106,13 +106,13 @@
         clipCap = null;
         if (cap.timer) clearTimeout(cap.timer);
         if (cap.tickTimer) clearInterval(cap.tickTimer);
-        if (discard) {
-            try { cap.rec.ondataavailable = null; cap.rec.onstop = null; } catch (e) { }
-        }
-        try { if (cap.rec.state !== 'inactive') cap.rec.stop(); } catch (e) { }
-        if (discard) {
+        if (discard || cap.rec.state === 'inactive') {
+            if (discard) {
+                try { cap.rec.ondataavailable = null; cap.rec.onstop = null; } catch (e) { }
+            }
             cap.stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (e) { } });
         }
+        try { if (cap.rec.state !== 'inactive') cap.rec.stop(); } catch (e) { }
         if (W && W.recClipB) ui();
     }
     function toggleVideoClip() {
@@ -166,7 +166,7 @@
     }
     function jumpNextHighlight() {
         if (!C.REC || !C.REC.marks.length) return;
-        var revJob = P.ff && P.ff.rev, cur = tAt(revJob ? rsNeed(P.ff).target : P.pos);
+        var cur = tAt(shownPos());
         var m = pickNextHighlight(C.REC.marks, cur);
         if (m) seekTime(Math.max(0, m.t - 2000));
     }
@@ -392,8 +392,9 @@
         L(function () { rsNeed(W).spd.title = T('speed'); });
         SPEEDS.forEach(function (v) { var o = el('option', '', v + 'x'); o.value = String(v); rsNeed(W).spd.appendChild(o); });
         W.spd.addEventListener('change', function () {
+            if (smartRamp) smartRamp = false;
             setSpeed(+rsNeed(W).spd.value);
-            if (smartRamp) rampSavedSpeed = P.speed;
+            ui();
         });
         r2.appendChild(W.spd);
         W.rampB = btn('\u26a1', K('smartRamp'), toggleSmartRamp);

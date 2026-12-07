@@ -961,9 +961,12 @@
             if (dec.l) {
                 try { localStorage.setItem('lm-mobile-layouts', JSON.stringify(dec.l)); } catch (e) { }
                 if (window.LMMobileEditor && typeof window.LMMobileEditor.reload === 'function') window.LMMobileEditor.reload();
+                else loadEditor();
             }
             reloadPrefs();
             savePrefs();
+            psSel.value = prefs.powerSaver;
+            syncPowerSaver();
             shareBox.value = '';
             shareBox.style.display = 'none';
             positionSettingsPanel();
