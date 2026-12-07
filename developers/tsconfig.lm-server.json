@@ -32,6 +32,8 @@
   },
   "files": [
     "types/node-lm-server.d.ts",
-    "../server/lm-server/server.ts"
+    "../server/lm-server/server.ts",
+    "../server/lm-server/moderation.ts",
+    "../server/lm-server/import-bans.ts"
   ]
 }

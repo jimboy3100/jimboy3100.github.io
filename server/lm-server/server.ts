@@ -6,6 +6,11 @@
  *      - GET  /  with headers username + password → read JSON body
  *      Drop-in replacement for the PHP lmsettings endpoint.
  *
+ *   1b. Moderation  (HTTP on port 63052, #130; moderation.ts owns the store)
+ *      GET  /moderation/me?provider=agar&subject=UID  → that subject's own public status
+ *      GET  /moderation/bans, POST /moderation/bans, POST /moderation/bans/:id/revoke  → admin key
+ *        (x-lm-admin header = LM_MODERATION_KEY from the environment) and Idempotency-Key on writes
+ *
  *   2. Player Tracker  (WebSocket on port 63051)
  *      JSON protocol compatible with the SNEZ client in LMexpress.js:
  *        Client → Server:
@@ -15,6 +20,8 @@
  *        Server → Client:
  *          { type: "ping" }
  *          { type: "players_list", data: [ ...players ] } ← response to search
+ *          { type: "restriction", provider, subjectId, restricted, restrictions, revision, serverTime }
+ *            ← only to the socket whose update_details carried that agarioUID, when its state changes (#130)
  *            (nickname, server, agario_level, country, isPlaying, updated, hidecountry,
  *             extra.ip_info.country; no clan tag)
  *
@@ -37,6 +44,7 @@ import Database = require('better-sqlite3');
 import path = require('path');
 import net = require('net');
 import geoip = require('geoip-lite');
+import moderationStore = require('./moderation');
 // The entry script exports nothing, as before: keep its empty CommonJS exports object (no __esModule marker).
 export = module.exports;
 
@@ -77,6 +85,9 @@ interface ClientInfo {
   lastNickname: string;
   lastServer: string;
   lastIsPlaying: boolean;
+  /* #130: the agarioUID this socket last sent and the restriction state last sent to it ('' = none) */
+  moderationUid: string;
+  restrictionSent: string;
 }
 interface MessageBudget {
   messageBudget: number;
@@ -385,6 +396,10 @@ for (const column of ['game_build', 'loader_version']) {
 if (!db.prepare<{ name: string }>('PRAGMA table_info(players)').all().some(c => c.name === 'features')) {
   db.exec('ALTER TABLE players ADD COLUMN features INTEGER NOT NULL DEFAULT 0');
 }
+
+// The moderation store (#130): restrictions, audit events, idempotency keys, in the same database.
+// LM_MODERATION_KEY (systemd EnvironmentFile, never in the repo) is the ban editor's admin key.
+const moderation = moderationStore.createModeration(db, { adminKey: process.env.LM_MODERATION_KEY || '' });
 
 // Clients without tagPlain (older Legend Mod builds still cached in a browser)
 // send only the hash. Everyone with the same clan tag has the same hash, so the
@@ -1185,7 +1200,7 @@ const httpServer = http.createServer((req, res) => {
   // CORS headers for cross-origin requests from agar.io
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'username, password, content-type, x-monitor-key');
+  res.setHeader('Access-Control-Allow-Headers', 'username, password, content-type, x-monitor-key, x-lm-admin, idempotency-key');
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -1389,6 +1404,37 @@ const httpServer = http.createServer((req, res) => {
     return;
   }
 
+  // --- /moderation/* (#130): own status, admin list and writes; moderation.ts answers ---
+  if (pathname.startsWith('/moderation/')) {
+    res.setHeader('Cache-Control', 'no-store');
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let tooLarge = false;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > moderationStore.MAX_BODY_BYTES) tooLarge = true;
+      else chunks.push(chunk);
+    });
+    req.on('end', () => {
+      let answer: moderationStore.ModResponse;
+      if (tooLarge) answer = { status: 413, body: { error: 'body too large' } };
+      else {
+        try {
+          answer = moderation.handle({
+            method: req.method || 'GET', path: pathname, query: parsedUrl.searchParams,
+            headers: req.headers, body: Buffer.concat(chunks).toString('utf8'), ip: clientIP
+          });
+        } catch (err) {
+          console.error('[Moderation] error:', (err as Error).message);
+          answer = { status: 500, body: { error: 'Internal error' } };
+        }
+      }
+      res.writeHead(answer.status, { ...(answer.headers || {}), 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(answer.body));
+    });
+    return;
+  }
+
   // All other requests → 404 (KV store is now handled by PHP)
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('Not Found');
@@ -1441,7 +1487,9 @@ wss.on('connection', (ws, req) => {
     accumulatedPlaySecs: 0,
     lastNickname: '',
     lastServer: '',
-    lastIsPlaying: false
+    lastIsPlaying: false,
+    moderationUid: '',
+    restrictionSent: ''
   });
 
   ws.on('message', (rawData) => {
@@ -1628,7 +1676,23 @@ function handleUpdateDetails(ws: RelaySocket, msg: Json, clientIP: string, count
   // Commit database history before publishing the next in-memory session state.
   try { Object.assign(info, updateHistoryTransaction({ ...info }, data, sid, clientIP, country)); }
   catch (err) { ++monitorHealth.dbWriteErrors; console.error('[History] event log error:', (err as Error).message); }
+
+  info.moderationUid = moderationStore.subjectUid(data.agarioUID) || '';
+  sendRestriction(ws, info);
 }
+
+// #130: a socket whose agarioUID (verified or not: the relay cannot tell) has an active restriction gets
+// one restriction event, and one more when that changes (revoked, expired: checked on its next update).
+// Only that socket, only its own public state; its play is not disconnected. An index lookup, no SQL.
+function sendRestriction(ws: RelaySocket, info: ClientInfo): void {
+  const next = moderation.relayUpdate(info.moderationUid, info.restrictionSent);
+  info.restrictionSent = next.sent;
+  if (next.packet) sendRelayPacket(ws, JSON.stringify(next.packet));
+}
+// After a committed create or revoke: the sockets of that subject hear it now (a rare admin action).
+moderation.onCommit((_provider, uid) => {
+  for (const [ws, info] of clients) if (info.moderationUid === uid) sendRestriction(ws, info);
+});
 
 const updateHistoryTransaction = db.transaction((info: ClientInfo, data: UpdateData, sid: string, clientIP: string, country: string): ClientInfo => {
     const nickname = sanitize(data.nickname, 100);

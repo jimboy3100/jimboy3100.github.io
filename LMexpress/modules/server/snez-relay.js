@@ -336,6 +336,12 @@
                     var data = JSON.parse(message.data);
                     if (data.type === 'ping')
                         socket.send({ type: 'pong' });
+                    /* #130: the relay says this socket's account has a restriction (or no longer has one) */
+                    else if (data.type === 'restriction') {
+                        var admin = window.LM && window.LM.admin;
+                        if (admin && typeof admin.onRelayRestriction === 'function')
+                            admin.onRelayRestriction(data);
+                    }
                 }
                 catch (e) {
                     console.log(e);

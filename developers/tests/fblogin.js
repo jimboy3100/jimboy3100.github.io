@@ -14,8 +14,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *   7. a popup answer dropped by a logout or a newer login: a console line, "interrupted" after a click;
  *   8. the popup's token goes out at once on an open connection with its client key;
  *   9. a page whose boot failed: the Facebook button and logout() show a "reload the page" notice (AUTH-FB-2).
- * 10-12. (#130) the UID ban list (modules/admin/ban-system.js, modules/server/snez-api.js, bannedUID.js): list
- *      loading, the restriction panel, admin add/remove.
+ * 10-13. (#130) the UID ban list (modules/admin/ban-system.js, modules/server/snez-api.js, bannedUID.js): the
+ *      legacy list loading, the restriction panel, admin add/remove through the moderation store (POSTs with
+ *      the admin key and an Idempotency-Key), the own status from GET /moderation/me and its legacy fallback.
+ * 14. (#130) the server side: server/lm-server/moderation.js (the store behind /moderation/* and the relay's
+ *      restriction event) and its legacy import, on an in-memory SQLite (node:sqlite) with a fake clock.
  * node developers/tests/fblogin.js */
 const fs = require("fs");
 const path = require("path");
@@ -575,13 +578,17 @@ function banPage(stored, uid) {
     const appeal = p.find('lm-ban-notice-appeal');
     check('    ... the panel says the player is banned and links the appeal: the Legend Mod Discord (new tab, noopener noreferrer)', !!appeal && appeal.tagName === 'a' && appeal.href === 'https://discord.com/invite/JUfpR9k' && appeal.target === '_blank' &&
         appeal.rel === 'noopener noreferrer' && appeal.textContent === 'lmx.ex.banDiscord', JSON.stringify(appeal && { href: appeal.href, rel: appeal.rel }));
+    const me = p.last();
+    check('    ... that check asks the moderation store for the flagged account only (GET /moderation/me, 8 s deadline)', me.method === 'GET' && me.url === 'https://api.legendmod.ml/moderation/me?provider=agar&subject=bbbb-2222' && me.timeout === 8000, me.url);
+    p.reply(me, 0);
+    check('    ... the store never answered (network error): the legacy list is loaded instead', p.xhrs.length === 2 && /lm-settings$/.test(p.last().url), p.last().url);
     p.reply(p.last(), 500, '');
     const again = p.find('lm-ban-notice-again');
-    check('    ... the list cannot be loaded: the panel stays and says so, the flag stays', p.find('lm-ban-notice-status')?.textContent === 'lmx.ex.banUnavailable' && p.storage.get('bannedUID') === 'true' && !!again && !again.disabled);
+    check('    ... neither can be loaded: the panel stays and says so, the flag stays', p.find('lm-ban-notice-status')?.textContent === 'lmx.ex.banUnavailable' && p.storage.get('bannedUID') === 'true' && !!again && !again.disabled);
     again?.click();
-    check('    ... Check again loads it again (the button waits)', p.xhrs.length === 2 && !!again?.disabled, p.xhrs.length);
-    p.reply(p.last(), 200, '["aaaa-1111"]');
-    check('    ... a fresh list without the banned account: flag and panel go, no reload, the page is still there', !p.find('lm-ban-notice') && !p.storage.has('bannedUID') && !p.storage.has('bannedUIDFor') && p.reloads() === 0 && !!p.find('helloContainer'));
+    check('    ... Check again asks the store again (the button waits)', p.xhrs.length === 3 && /\/moderation\/me\?/.test(p.last().url) && !!again?.disabled, p.xhrs.length);
+    p.reply(p.last(), 200, JSON.stringify({ provider: 'agar', subjectId: 'bbbb-2222', restricted: false, restrictions: [], revision: 4, serverTime: 1 }));
+    check('    ... the store says the account is not restricted: flag and panel go, no reload, the page is still there', !p.find('lm-ban-notice') && !p.storage.has('bannedUID') && !p.storage.has('bannedUIDFor') && p.reloads() === 0 && !!p.find('helloContainer'));
 }
 {
     const p = banPage({}, 'bbbb-2222');
@@ -594,35 +601,186 @@ function banPage(stored, uid) {
     const before = !q.find('lm-ban-notice');
     q.s.agarioUID = 'bbbb-2222';
     q.hooks.accountChanged?.({ uid: 'bbbb-2222' });
-    check('    ... a later login of a listed account (accountChanged): the panel, from the loaded list (no request)', before && !!q.find('lm-ban-notice') && q.xhrs.length === 1);
+    check('    ... a later login of a listed account (accountChanged): the panel at once from the loaded list, and ONE own-status request', before && !!q.find('lm-ban-notice') && q.xhrs.length === 2 && /subject=bbbb-2222$/.test(q.last().url), q.xhrs.length);
+    q.hooks.accountChanged?.({ uid: 'bbbb-2222' });
+    check('    ... the same account again while that request runs: no second request', q.xhrs.length === 2, q.xhrs.length);
 }
 {
     const p = banPage({ lmBanAdminKey: 'test-key' }, 'zzzz-0000');
-    p.admin().loadBannedUIDs();
-    p.reply(p.last(), 200, '["aaaa-1111"]');
     p.admin().addBannedUID('  bbbb-2222 ');
     p.admin().addBannedUID('bbbb-2222');
-    check('12. admin add: the list is loaded first, a second click waits, nothing is appended locally', p.xhrs.length === 2 && p.last().method === 'GET' && p.list() === 'aaaa-1111' && p.admin().banListStatus().busy, p.xhrs.length + ' ' + p.list());
-    p.reply(p.last(), 200, '["aaaa-1111","cccc-3333"]');
     const post = p.last();
-    check('    ... then ONE POST of that list plus the UID; no "added" before the answer', post.method === 'POST' && post.body === JSON.stringify(['aaaa-1111', 'cccc-3333', 'bbbb-2222']) && post.timeout === 8000 && !p.toasts.some((t) => t.kind === 'success'), post.body);
-    p.reply(post, 200, '');
-    check('    ... 200: one "added" toast, the list has it, and it is loaded again', p.toasts.filter((t) => t.kind === 'success' && /banAdded/.test(t.msg)).length === 1 && p.list() === 'aaaa-1111,cccc-3333,bbbb-2222' && p.last().method === 'GET' && !p.admin().banListStatus().busy, JSON.stringify(p.toasts));
-    p.reply(p.last(), 200, '["aaaa-1111","cccc-3333","bbbb-2222"]');
-    p.admin().removeBannedUID('cccc-3333');
-    p.reply(p.last(), 200, '["aaaa-1111","cccc-3333","bbbb-2222"]');
-    p.expire(p.last());
-    check('    ... remove with no answer (timeout): "not known" warning, no "removed", the list unchanged until it is loaded again', p.toasts.some((t) => t.kind === 'warning' && /banUncertain/.test(t.msg)) && !p.toasts.some((t) => /banRemoved/.test(t.msg)) && p.list() === 'aaaa-1111,cccc-3333,bbbb-2222' && p.last().method === 'GET');
-    p.reply(p.last(), 200, '["aaaa-1111","bbbb-2222"]');
-    check('    ... the reload shows what the server stored', p.list() === 'aaaa-1111,bbbb-2222', p.list());
+    const opKey = post.headers['idempotency-key'] || '';
+    check('12. admin add: ONE POST /moderation/bans (admin key header, Idempotency-Key, the trimmed UID), a second click waits, no "added" before the answer', p.xhrs.length === 1 && post.method === 'POST' && post.url === 'https://api.legendmod.ml/moderation/bans' && post.headers['x-lm-admin'] === 'test-key' &&
+        /^[A-Za-z0-9_-]{8,100}$/.test(opKey) && post.body === JSON.stringify({ provider: 'agar', subjectId: 'bbbb-2222', scope: 'service' }) && post.timeout === 8000 &&
+        p.admin().banListStatus().busy && !p.toasts.some((t) => t.kind === 'success'), post.body);
+    p.reply(post, 0);
+    check('    ... no answer: "not known" warning, no "added", the admin rows are loaded again', p.toasts.some((t) => t.kind === 'warning' && /banUncertain/.test(t.msg)) && !p.toasts.some((t) => /banAdded/.test(t.msg)) &&
+        p.last().method === 'GET' && /\/moderation\/bans\?status=active/.test(p.last().url) && !p.admin().banListStatus().busy);
+    p.reply(p.last(), 200, JSON.stringify({ items: [], nextCursor: null }));
+    p.admin().addBannedUID('bbbb-2222');
+    check('    ... the retry of that add sends the SAME Idempotency-Key (the server commits it once)', p.last().method === 'POST' && p.last().headers['idempotency-key'] === opKey);
+    p.reply(p.last(), 201, JSON.stringify({ restriction: { id: '11111111-2222-4333-8444-555555555555', subjectId: 'bbbb-2222', revision: 1 } }));
+    check('    ... 201 (committed): one "added" toast, the rows loaded again', p.toasts.filter((t) => t.kind === 'success' && /banAdded/.test(t.msg)).length === 1 && p.last().method === 'GET', JSON.stringify(p.toasts));
+    p.reply(p.last(), 200, JSON.stringify({ items: [{ id: '11111111-2222-4333-8444-555555555555', subjectId: 'bbbb-2222', revision: 1 }] }));
+    p.admin().addBannedUID('bbbb-2222');
+    check('    ... a new add of the same UID gets a new Idempotency-Key', p.last().headers['idempotency-key'] !== opKey);
+    p.reply(p.last(), 409, JSON.stringify({ error: 'subject already restricted' }));
+    check('    ... 409 (already restricted): a notice, no "added"', p.toasts.filter((t) => /banAdded/.test(t.msg)).length === 1 && p.toasts.some((t) => /banBadUid/.test(t.msg)));
+    p.reply(p.last(), 200, JSON.stringify({ items: [] }));
+    p.admin().removeBannedUID('bbbb-2222');
+    check('    ... remove: the UID\'s active restriction is looked up first', p.last().method === 'GET' && /status=active&limit=1&subject=bbbb-2222$/.test(p.last().url), p.last().url);
+    p.reply(p.last(), 200, JSON.stringify({ items: [{ id: '11111111-2222-4333-8444-555555555555', subjectId: 'bbbb-2222', revision: 1 }] }));
+    const revoke = p.last();
+    check('    ... then ONE POST .../revoke of that id with its revision', revoke.method === 'POST' && revoke.url === 'https://api.legendmod.ml/moderation/bans/11111111-2222-4333-8444-555555555555/revoke' &&
+        revoke.body === JSON.stringify({ expectedRevision: 1 }) && revoke.headers['x-lm-admin'] === 'test-key', revoke.url);
+    p.expire(revoke);
+    check('    ... remove with no answer (timeout): "not known" warning, no "removed"', p.toasts.filter((t) => /banUncertain/.test(t.msg)).length === 2 && !p.toasts.some((t) => /banRemoved/.test(t.msg)));
+    p.reply(p.last(), 200, JSON.stringify({ items: [] }));
     const n = p.xhrs.length;
     for (const v of ['abc', '', '        ', 'null', 'ab\u0001c-defgh', 'x'.repeat(201) + '-y'])
         p.admin().addBannedUID(v);
     p.admin().addBannedUID('zzzz-0000');
-    check('    ... bad UIDs (short, empty, spaces, placeholder, control character, too long) and an unconfirmed own UID send nothing', p.xhrs.length === n && p.toasts.filter((t) => /banBadUid/.test(t.msg)).length === 6, p.xhrs.length - n);
+    check('    ... bad UIDs (short, empty, spaces, placeholder, control character, too long) and an unconfirmed own UID send nothing', p.xhrs.length === n && p.toasts.filter((t) => /banBadUid/.test(t.msg)).length === 7, p.xhrs.length - n);
     p.admin().removeBannedUID('qqqq-9999');
-    p.reply(p.last(), 200, '["aaaa-1111","bbbb-2222"]');
-    check('    ... removing a UID that is not on the list: no POST, a notice', p.last().method === 'GET' && p.toasts.some((t) => /banNotOnList/.test(t.msg)));
+    p.reply(p.last(), 200, JSON.stringify({ items: [] }));
+    check('    ... removing a UID that has no active restriction: no POST, a notice', p.last().method === 'GET' && p.toasts.some((t) => /banNotOnList/.test(t.msg)));
+    p.admin().addBannedUID('cccc-3333');
+    p.reply(p.last(), 403, JSON.stringify({ error: 'wrong admin key' }));
+    check('    ... 403 (wrong key): the stored key is forgotten, "wrong key"', !p.storage.has('lmBanAdminKey') && p.toasts.some((t) => /banWrongKey/.test(t.msg)));
+}
+{
+    const meUrl = (uid) => 'https://api.legendmod.ml/moderation/me?provider=agar&subject=' + uid;
+    const status = (uid, restricted) => JSON.stringify({ provider: 'agar', subjectId: uid, restricted, restrictions: restricted ? [{ id: 'r1', scope: 'service', reason: '', expiresAt: null, revision: 1 }] : [], revision: 7, serverTime: 1 });
+    const p = banPage({}, 'cccc-3333');
+    p.admin().UIDcontroller();
+    check('13. own status: the first account UID asks the moderation store for that UID only; the legacy list is not downloaded', p.xhrs.length === 1 && p.last().url === meUrl('cccc-3333'), p.xhrs.map((x) => x.url).join());
+    p.reply(p.last(), 200, status('cccc-3333', true));
+    check('    ... restricted: the panel shows, the flag names the account', !!p.find('lm-ban-notice') && p.storage.get('bannedUIDFor') === 'cccc-3333' && p.s.AgarBannedUIDsAdded === true);
+    p.find('lm-ban-notice-again')?.click();
+    p.reply(p.last(), 500, '');
+    check('    ... a failed refresh keeps the last answer (stale, said so); no legacy download', !!p.find('lm-ban-notice') && p.xhrs.length === 2 && p.find('lm-ban-notice-status')?.textContent === 'lmx.ex.banUnavailable');
+    p.find('lm-ban-notice-again')?.click();
+    p.reply(p.last(), 200, status('dddd-4444', false));
+    check('    ... an answer for another UID is not used', !!p.find('lm-ban-notice') && p.storage.get('bannedUID') === 'true');
+    p.admin().onRelayRestriction({ type: 'restriction', subjectId: 'eeee-5555', restricted: false });
+    const n = p.xhrs.length;
+    p.admin().onRelayRestriction({ type: 'restriction', subjectId: 'cccc-3333', restricted: false });
+    check('    ... the relay\'s restriction event for this account (only) loads its status again', n === 3 && p.xhrs.length === 4 && p.last().url === meUrl('cccc-3333'), n + ' ' + p.xhrs.length);
+    p.reply(p.last(), 200, status('cccc-3333', false));
+    check('    ... revoked: flag and panel go', !p.find('lm-ban-notice') && !p.storage.has('bannedUID'));
+    const q = banPage({}, 'aaaa-1111');
+    q.admin().UIDcontroller();
+    const first = q.last();
+    q.s.agarioUID = 'bbbb-2222';
+    q.hooks.accountChanged?.({ uid: 'bbbb-2222' });
+    q.reply(first, 200, status('aaaa-1111', true));
+    check('    ... login A, then B while A\'s answer is pending: A\'s answer never restricts B', !q.find('lm-ban-notice') && !q.storage.has('bannedUID') && q.last().url === meUrl('bbbb-2222'));
+    const r = banPage({}, 'dddd-4444');
+    r.admin().UIDcontroller();
+    r.reply(r.last(), 404, 'Not Found');
+    check('    ... the store is not there (404): the legacy list decides (one download)', r.xhrs.length === 2 && /lm-settings$/.test(r.last().url));
+    r.reply(r.last(), 200, '["dddd-4444"]');
+    check('    ... and a UID on it gets the panel', !!r.find('lm-ban-notice') && r.storage.get('bannedUIDFor') === 'dddd-4444');
+}
+{
+    process.removeAllListeners('warning'); /* node:sqlite says it is experimental on every load */
+    // require() is untyped (any) at this boundary: both modules are cast to the shapes used here at once.
+    const { DatabaseSync } = require('node:sqlite');
+    const mod = require(path.join(root, 'server', 'lm-server', 'moderation.js'));
+    let clock = 1000000;
+    const db = new DatabaseSync(':memory:');
+    const logs = [];
+    const store = mod.createModeration(db, { adminKey: 'right-key', now: () => clock, log: (l) => { logs.push(l); } });
+    const commits = [];
+    store.onCommit((_p, uid) => { commits.push(uid); });
+    const call = (method, route, body, headers = {}, ip = '198.51.100.1') => {
+        const u = new URL(route, 'http://x');
+        return store.handle({ method, path: u.pathname, query: u.searchParams, headers, body: body === null ? '' : JSON.stringify(body), ip });
+    };
+    const admin = (k) => ({ 'x-lm-admin': 'right-key', 'idempotency-key': k });
+    const count = (sql) => Number(db.prepare(sql).get().n);
+    const ban = { provider: 'agar', subjectId: ' aaaa-1111 ' };
+    const statuses = [call('POST', '/moderation/bans', ban, { 'idempotency-key': 'key-00001' }).status,
+        call('POST', '/moderation/bans', ban, { 'x-lm-admin': 'wrong-key', 'idempotency-key': 'key-00001' }).status,
+        call('GET', '/moderation/bans', null).status];
+    const unset = mod.createModeration(new DatabaseSync(':memory:'), { adminKey: '' }).handle({ method: 'GET', path: '/moderation/bans', query: new URLSearchParams(), headers: { 'x-lm-admin': 'x' }, body: '', ip: 'a' }).status;
+    let limited = null;
+    for (let i = 0; i < 21; i++)
+        limited = call('GET', '/moderation/bans', null, { 'x-lm-admin': 'bad-' + i }, '203.0.113.9');
+    const afterLimit = call('GET', '/moderation/bans', null, { 'x-lm-admin': 'right-key' }, '203.0.113.9').status;
+    check('14. moderation store: no key 401, wrong key 403, list without key 401, no key configured 503, the 21st wrong key from one address 429 (Retry-After), then also the right key', statuses.join() === '401,403,401' && unset === 503 && limited?.status === 429 && !!limited.headers?.['Retry-After'] && afterLimit === 429 && count('SELECT COUNT(*) AS n FROM moderation_restrictions') === 0, statuses.join() + ' ' + unset + ' ' + (limited && limited.status) + ' ' + afterLimit);
+    const bad = [call('POST', '/moderation/bans', ban, { 'x-lm-admin': 'right-key' }).status,
+        call('POST', '/moderation/bans', { subjectId: 'abc' }, admin('key-00002')).status,
+        call('POST', '/moderation/bans', { subjectId: 'aa\u0001a-1111' }, admin('key-00003')).status,
+        call('POST', '/moderation/bans', { subjectId: 'null' }, admin('key-00004')).status,
+        call('POST', '/moderation/bans', { provider: 'steam', subjectId: 'aaaa-1111' }, admin('key-00005')).status,
+        call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', durationMs: -5 }, admin('key-00006')).status,
+        call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', durationMs: 1e300 }, admin('key-00007')).status,
+        call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', scope: 'chat' }, admin('key-00008')).status];
+    check('    ... 400: no Idempotency-Key, a short / control-character / placeholder UID, another provider, a negative or excessive duration, another scope', bad.every((x) => x === 400) && count('SELECT COUNT(*) AS n FROM moderation_restrictions') === 0, bad.join());
+    const made = call('POST', '/moderation/bans', { ...ban, reason: 'cheating', note: 'private evidence' }, admin('key-create1'));
+    const rec = made.body.restriction;
+    const replay = call('POST', '/moderation/bans', { ...ban, reason: 'cheating', note: 'private evidence' }, admin('key-create1'));
+    check('    ... create: 201 with the stored record (UID trimmed, permanent, revision 1); the same key and request again replays it: one row, one audit event, one commit', made.status === 201 && rec.subjectId === 'aaaa-1111' && rec.expiresAt === null && rec.revision === 1 && rec.active === true &&
+        replay.status === 201 && replay.body.restriction.id === rec.id && replay.headers?.['Idempotent-Replayed'] === 'true' &&
+        count('SELECT COUNT(*) AS n FROM moderation_restrictions') === 1 && count("SELECT COUNT(*) AS n FROM moderation_events WHERE action = 'create'") === 1 &&
+        commits.join() === 'aaaa-1111', JSON.stringify(made.body));
+    const reused = call('POST', '/moderation/bans', { subjectId: 'bbbb-2222' }, admin('key-create1')).status;
+    const dup = call('POST', '/moderation/bans', { subjectId: 'aaaa-1111' }, admin('key-create2')).status;
+    check('    ... the same Idempotency-Key with another request 409; a second active restriction of the subject 409', reused === 409 && dup === 409, reused + ' ' + dup);
+    const me = call('GET', '/moderation/me?provider=agar&subject=aaaa-1111', null);
+    const other = call('GET', '/moderation/me?subject=bbbb-2222', null);
+    const r0 = me.body.restrictions[0] || {};
+    check('    ... own status: only that subject, only public fields (no note, no list), no key needed', me.status === 200 && me.body.restricted === true && Object.keys(me.body).sort().join() === 'provider,restricted,restrictions,revision,serverTime,subjectId' &&
+        Object.keys(r0).sort().join() === 'createdAt,expiresAt,id,reason,revision,scope' && r0.reason === 'cheating' && !JSON.stringify(me.body).includes('private') &&
+        other.body.restricted === false && other.body.restrictions.length === 0 && call('GET', '/moderation/me?subject=', null).status === 400, JSON.stringify(me.body));
+    const relay1 = store.relayUpdate('aaaa-1111', '');
+    const relay2 = store.relayUpdate('aaaa-1111', relay1.sent);
+    const quiet = store.relayUpdate('cccc-3333', '');
+    check('    ... relay: a restricted UID gets ONE restriction event (its own public state), not again while unchanged; an unrestricted socket hears nothing', relay1.packet?.type === 'restriction' && relay1.packet.restricted === true && relay1.packet.subjectId === 'aaaa-1111' && !JSON.stringify(relay1.packet).includes('private') &&
+        relay2.packet === null && quiet.packet === null && quiet.sent === '', JSON.stringify(relay1));
+    const id = String(rec.id);
+    const stale = call('POST', '/moderation/bans/' + id + '/revoke', { expectedRevision: 5 }, admin('key-revoke0'));
+    const revoked = call('POST', '/moderation/bans/' + id + '/revoke', { expectedRevision: 1, reason: 'appeal accepted' }, admin('key-revoke1'));
+    const again = call('POST', '/moderation/bans/' + id + '/revoke', {}, admin('key-revoke2'));
+    const replayRevoke = call('POST', '/moderation/bans/' + id + '/revoke', { expectedRevision: 1, reason: 'appeal accepted' }, admin('key-revoke1'));
+    const relay3 = store.relayUpdate('aaaa-1111', relay1.sent);
+    check('    ... revoke: a stale revision 409, then 200 (revision 2, kept with revoked_at), a second revoke 409, its replay the same answer; the relay says once that it ended', stale.status === 409 && revoked.status === 200 && revoked.body.restriction.revision === 2 && again.status === 409 &&
+        replayRevoke.status === 200 && replayRevoke.headers?.['Idempotent-Replayed'] === 'true' && !store.status('agar', 'aaaa-1111').restricted &&
+        count('SELECT COUNT(*) AS n FROM moderation_restrictions WHERE revoked_at IS NOT NULL') === 1 && relay3.packet?.restricted === false && relay3.sent === '' &&
+        commits.join() === 'aaaa-1111,aaaa-1111', [stale.status, revoked.status, again.status, replayRevoke.status].join());
+    clock = 2000000;
+    const temp = call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', durationMs: 60000 }, admin('key-temp01'));
+    clock = 2059999;
+    const before = store.status('agar', 'aaaa-1111').restricted;
+    clock = 2060000;
+    const after = store.status('agar', 'aaaa-1111').restricted;
+    const activeList = call('GET', '/moderation/bans?status=active', null, { 'x-lm-admin': 'right-key' });
+    const renewed = call('POST', '/moderation/bans', { subjectId: 'aaaa-1111' }, admin('key-renew1')).status;
+    check('    ... expiry by the server clock: active 1 ms before expiresAt, not at it (no timer), gone from the active list; an expired one does not block a new one', temp.status === 201 && before && !after && activeList.body.items.length === 0 && renewed === 201, [temp.status, before, after, renewed].join());
+    for (const uid of ['dddd-0001', 'dddd-0002', 'dddd-0003'])
+        call('POST', '/moderation/bans', { subjectId: uid }, admin('key-' + uid));
+    const page1 = call('GET', '/moderation/bans?status=active&limit=2', null, { 'x-lm-admin': 'right-key' });
+    const page2 = call('GET', '/moderation/bans?status=active&limit=2&cursor=' + String(page1.body.nextCursor), null, { 'x-lm-admin': 'right-key' });
+    const all = call('GET', '/moderation/bans?status=all&limit=200', null, { 'x-lm-admin': 'right-key' });
+    const one = call('GET', '/moderation/bans?subject=dddd-0002', null, { 'x-lm-admin': 'right-key' });
+    const ids = (a) => a.body.items.map((x) => x.subjectId).join();
+    check('    ... admin list: newest first in pages of limit (a cursor to the next), status=all with the revoked and expired, a subject filter; private note only here', ids(page1) === 'dddd-0003,dddd-0002' && ids(page2) === 'dddd-0001,aaaa-1111' && all.body.items.length === 6 && ids(one) === 'dddd-0002' &&
+        JSON.stringify(all.body).includes('private evidence'), ids(page1) + ' / ' + ids(page2));
+    const legacyText = '{"0":"aaaa-1111","1":"eeee-5555","3":"eeee-5555","4":"null","5":7,"6":"ffff-6666"}';
+    const entries = mod.decodeLegacyList(legacyText) || [];
+    const ldb = new DatabaseSync(':memory:');
+    const dry = mod.importLegacy(ldb, entries, true, 5);
+    const noTables = ldb.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'moderation_restrictions'").get().n === 0;
+    const real = mod.importLegacy(ldb, entries, false, 5);
+    const rerun = mod.importLegacy(ldb, entries, false, 6);
+    const loaded = mod.createModeration(ldb, { adminKey: 'k' });
+    const wrote = mod.importLegacy(db, entries, false, clock);
+    check('    ... import: the PHP list (holes, a duplicate, a placeholder, a number) -> 3 valid UIDs; the dry run writes nothing; the real run imports them (parity); a rerun imports none', entries.length === 6 && dry.valid === 3 && dry.duplicates === 1 && dry.invalid.length === 2 && dry.imported === 3 && noTables &&
+        real.imported === 3 && real.parity && rerun.imported === 0 && rerun.alreadyActive === 3 && rerun.parity &&
+        loaded.status('agar', 'ffff-6666').restricted && wrote.alreadyActive === 1 && wrote.imported === 2 && mod.decodeLegacyList('{"x":"a"}') === null, JSON.stringify({ dry, real, rerun }));
+    check('    ... the admin key is never logged', logs.length > 0 && !logs.some((l) => l.includes('right-key')), logs.join('|'));
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

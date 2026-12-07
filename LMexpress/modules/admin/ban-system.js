@@ -7,7 +7,20 @@
  * They live on LM.admin.* and as the old window globals. UIDcontroller() runs once, at the first
  * account UID (packet-dispatcher.js); admin.js loads bannedUID.js at startLM().
  *
- * The list (#130, today's lm-settings API: one stored JSON list, replaced whole by an admin POST):
+ * Banning System 2.0 (#130): the moderation store of the lm-server (api.legendmod.ml/moderation) is the
+ * one writer and the authority:
+ *  - the own status: GET /moderation/me?provider=agar&subject=<UID> answers that UID's public state only
+ *    (refreshOwnStatus: one request per UID at a time, a generation drops older answers, the same
+ *    deadline). Its last valid answer per UID decides; a failed refresh keeps it, marked stale. Only when
+ *    the endpoint never answered for that UID (not deployed, down, timeout, malformed answer) the legacy
+ *    list below decides, with its own stale rules;
+ *  - the relay sends { type: 'restriction' } to the socket of a restricted UID (snez-relay.js calls
+ *    onRelayRestriction): the own status is loaded again, nothing is taken from the event itself;
+ *  - admin add/remove: POST /moderation/bans and POST /moderation/bans/<id>/revoke with the admin key
+ *    (header x-lm-admin) and an Idempotency-Key that is reused when the answer was not known (a retry
+ *    commits once); done only after the server's committed answer. The old whole-list write is gone.
+ *
+ * The legacy list (read only now; lm-settings: one stored JSON list, frozen at the import):
  *  - one loader (refreshBanList) behind AgarBannedUIDs and AgarBannedUIDsResync: one request at a time,
  *    a request generation (a newer request or a confirmed write drops the answer of an older one) and a
  *    deadline of BAN_TIMEOUT_MS;
@@ -18,10 +31,6 @@
  *    (server/lmsettings-master/index.php), and the loader always read it so;
  *  - membership is a Set; window.bannedUserUIDs stays the same array for its readers and is refilled
  *    from it on every valid answer (entries that are no UID are skipped and counted, not used);
- *  - admin add/remove: the UID is checked first, one change at a time (the buttons are disabled), the
- *    change is made on a list loaded just before, and it shows as done only after the server's 200.
- *    No answer or 5xx: the outcome is not known, so the list is loaded again before anything is claimed.
- *    Two admins writing at once can still overwrite each other: the API replaces the whole list.
  *  - a banned browser keeps its page: one restriction panel (text set with textContent) covers it, in
  *    place of emptying the document; a fresh list without the banned account removes the panel again.
  */
@@ -42,6 +51,9 @@
     var BAN_UID_MAX_LEN = 200;
     var NOTICE_ID = 'lm-ban-notice';
     var BAN_APPEAL_URL = 'https://discord.com/invite/JUfpR9k';
+    var MOD_URL = 'https://api.legendmod.ml/moderation';
+    var OWN_CACHE_MAX = 8;
+    var ADMIN_PAGE = 200;
     /* the list: loaded = a valid list was installed, fresh = the last load gave one, failed = it did not */
     var banIndex = new Set();
     var banLoaded = false;
@@ -51,6 +63,15 @@
     var banPending = null;
     /* an admin add/remove is running */
     var banBusy = false;
+    /* the moderation store's answers: the last valid own status per UID (fresh = the last refresh gave it) */
+    var ownStatus = new Map();
+    var ownGeneration = 0;
+    var ownPending = null;
+    /* the admin modal's rows (active restrictions, newest first) and the Idempotency-Keys of writes whose
+     * outcome is not known yet (a retry of the same change sends the same key) */
+    var adminRows = [];
+    var adminLoaded = false;
+    var opKeys = new Map();
     /** @param {string} key */
     function storageGet(key) { try {
         return localStorage.getItem(key);
@@ -195,26 +216,160 @@
             answer(null);
         }
     }
+    /* One request to the moderation store. done(status, data): the HTTP status (0 = no answer: error,
+     * timeout; -1 = not sent) and the JSON object of the answer (null when there is none). */
+    function modRequest(method, route, body, key, opKey, done) {
+        var settled = false;
+        var finish = function (status, textBody) {
+            if (settled)
+                return;
+            settled = true;
+            var data = null;
+            if (textBody && textBody.length <= BAN_MAX_CHARS) {
+                try {
+                    var parsed = JSON.parse(textBody);
+                    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed))
+                        data = parsed;
+                }
+                catch (e) { }
+            }
+            done(status, data);
+        };
+        try {
+            var xhttp = new XMLHttpRequest();
+            xhttp.open(method, MOD_URL + route, true);
+            xhttp.timeout = BAN_TIMEOUT_MS;
+            if (key)
+                xhttp.setRequestHeader('x-lm-admin', key);
+            if (opKey)
+                xhttp.setRequestHeader('idempotency-key', opKey);
+            if (body !== null)
+                xhttp.setRequestHeader('content-type', 'application/json');
+            xhttp.onload = function () { finish(xhttp.status, String(xhttp.responseText || '')); };
+            xhttp.onerror = xhttp.ontimeout = xhttp.onabort = function () { finish(0, ''); };
+            xhttp.send(body === null ? null : JSON.stringify(body));
+        }
+        catch (e) {
+            finish(-1, '');
+        }
+    }
+    /* the subject whose state the page shows: the banned account of the flag, else the current account */
+    function subjectUid() {
+        var uid = window.agarioUID;
+        return listUid(storageGet('bannedUID') == 'true' && storageGet('bannedUIDFor') || uid) || '';
+    }
+    /* Load one UID's own status from the moderation store. One request per UID at a time (a call for the
+     * same UID waits for it unless force); a newer request drops an older answer. A valid answer is kept for
+     * that UID; no valid answer keeps the last one (stale), or, when there never was one, loads the legacy
+     * list instead. done(ok): a valid answer (from either) was installed. */
+    function refreshOwnStatus(uid, done, force) {
+        var subject = listUid(uid);
+        if (subject === null) {
+            if (done)
+                done(false);
+            return;
+        }
+        var who = subject;
+        if (ownPending && ownPending.uid === who && !force) {
+            if (done)
+                ownPending.done.push(done);
+            return;
+        }
+        var waiters = ownPending && ownPending.uid === who ? ownPending.done : [];
+        if (done)
+            waiters.push(done);
+        var pending = { uid: who, gen: ++ownGeneration, done: waiters };
+        ownPending = pending;
+        updateNotice();
+        var settle = function (ok) {
+            updateNotice();
+            for (var i = 0; i < pending.done.length; i++) {
+                try {
+                    pending.done[i](ok);
+                }
+                catch (e) { }
+            }
+        };
+        modRequest('GET', '/me?provider=agar&subject=' + encodeURIComponent(who), null, '', '', function (status, data) {
+            if (ownPending !== pending || pending.gen !== ownGeneration)
+                return;
+            ownPending = null;
+            if (status === 200 && data && data.subjectId === who && typeof data.restricted === 'boolean') {
+                ownStatus.delete(who);
+                ownStatus.set(who, { restricted: data.restricted, fresh: true });
+                if (ownStatus.size > OWN_CACHE_MAX) {
+                    var oldest = ownStatus.keys().next();
+                    if (!oldest.done)
+                        ownStatus.delete(oldest.value);
+                }
+                window.AgarBannedUIDsAdded = true;
+                _lmCheckBannedUID();
+                settle(true);
+                return;
+            }
+            var known = ownStatus.get(who);
+            if (known) {
+                known.fresh = false;
+                _lmCheckBannedUID();
+                settle(false);
+                return;
+            }
+            /* the moderation store never answered for this UID: the legacy list decides */
+            if (banFresh && !banPending) {
+                _lmCheckBannedUID();
+                settle(true);
+                return;
+            }
+            refreshBanList(function (ok) {
+                _lmCheckBannedUID();
+                settle(ok);
+            });
+        });
+    }
+    /* a restriction event of the relay for this page's account: its status is loaded again */
+    function onRelayRestriction(data) {
+        if (data === null || typeof data !== 'object')
+            return;
+        var uid = listUid(data.subjectId);
+        if (uid !== null && (uid === window.agarioUID || uid === storageGet('bannedUIDFor')))
+            refreshOwnStatus(uid, undefined, true);
+    }
     function UIDcontroller() {
         PremiumUsers();
-        AgarBannedUIDs(_lmCheckBannedUID);
         _lmCheckBannedUID();
+        var uid = listUid(window.agarioUID);
+        if (uid !== null)
+            refreshOwnStatus(uid);
     }
-    /* The current account against the list, and the browser's flag (localStorage bannedUID = "true",
-     * bannedUIDFor = the banned account). The flag stays until a fresh list no longer holds that account
-     * (or, for a flag without it, the current account); while it stays, the restriction panel shows. */
+    /* what is known of one UID: banned or not, and whether that comes from a fresh answer; null = nothing */
+    function decision(uid) {
+        if (!uid)
+            return null;
+        var own = ownStatus.get(uid);
+        if (own)
+            return { banned: own.restricted, fresh: own.fresh };
+        if (banLoaded)
+            return { banned: banIndex.has(uid), fresh: banFresh };
+        return null;
+    }
+    /* The current account against the moderation store (or the legacy list), and the browser's flag
+     * (localStorage bannedUID = "true", bannedUIDFor = the banned account). The flag stays until a fresh
+     * answer no longer bans that account (or, for a flag without it, the current account); while it
+     * stays, the restriction panel shows. */
     function _lmCheckBannedUID() {
         var flagged = storageGet('bannedUID') == 'true';
         var uid = window.agarioUID;
         var bannedFor = storageGet('bannedUIDFor') || uid;
         var lifted = false;
-        if (flagged && banFresh && bannedFor && !banIndex.has(bannedFor)) {
+        var forFlag = decision(bannedFor);
+        if (flagged && forFlag && forFlag.fresh && !forFlag.banned) {
             storageDel('bannedUID');
             storageDel('bannedUIDFor');
             flagged = storageGet('bannedUID') == 'true';
             lifted = !flagged;
         }
-        var listed = !!uid && banLoaded && banIndex.has(uid);
+        var mine = decision(uid);
+        var listed = !!uid && !!mine && mine.banned;
         if (listed) {
             storageSet('bannedUID', 'true');
             storageSet('bannedUIDFor', uid);
@@ -229,11 +384,14 @@
     }
     /* the restriction panel's status line: checking / could not be checked / nothing (the list holds it) */
     function noticeStatus() {
-        if (banPending || (!banFresh && !banFailed))
+        if (ownPending || banPending)
             return _lmxT('lmx.ex.banChecking');
-        if (!banFresh)
-            return _lmxT('lmx.ex.banUnavailable');
-        return '';
+        var known = decision(subjectUid());
+        if (known && known.fresh)
+            return '';
+        if (!known && !banFailed && subjectUid())
+            return _lmxT('lmx.ex.banChecking');
+        return _lmxT('lmx.ex.banUnavailable');
     }
     function updateNotice() {
         var status = document.getElementById(NOTICE_ID + '-status');
@@ -241,7 +399,7 @@
             status.textContent = noticeStatus();
         var again = document.getElementById(NOTICE_ID + '-again');
         if (again)
-            again.disabled = !!banPending;
+            again.disabled = !!(ownPending || banPending);
     }
     /** @param {string} tag @param {string} [text] */
     function el(tag, text) {
@@ -251,7 +409,7 @@
         return node;
     }
     /* One restriction panel over the page (the page itself stays: nothing is removed). Idempotent; an
-     * unchecked flag starts one list load so the panel can go away when the account is not banned. */
+     * unchecked flag starts one status check so the panel can go away when the account is not banned. */
     function showRestriction() {
         var body = document.body;
         if (!body)
@@ -280,7 +438,7 @@
             again.id = NOTICE_ID + '-again';
             again.type = 'button';
             again.className = 'btn btn-primary';
-            again.addEventListener('click', function () { refreshBanList(undefined, true); });
+            again.addEventListener('click', function () { refreshOwnStatus(subjectUid(), undefined, true); });
             /* the appeal: the Legend Mod Discord (the invite the site and the old menu entry use) */
             var link = document.createElement('a');
             link.id = NOTICE_ID + '-appeal';
@@ -301,8 +459,9 @@
             }
             catch (e) { }
         }
-        if (!banPending && !banFresh && !banFailed)
-            refreshBanList();
+        var subject = subjectUid();
+        if (subject && !ownPending && !banPending && !decision(subject) && !banFailed)
+            refreshOwnStatus(subject);
         updateNotice();
     }
     /* The panel goes. A page emptied by an older bannedUID.js (still cached) comes back only by a reload. */
@@ -336,40 +495,57 @@
         }
         return key;
     }
-    /* Write the whole list (the API's only write). done(status): the HTTP status; 0 = no answer (error,
-     * timeout: the write may or may not have happened); -1 = not sent. */
-    function sendBanList(list, key, done) {
-        var settled = false;
-        var finish = function (status) {
-            if (settled)
-                return;
-            settled = true;
-            done(status);
-        };
+    /* an Idempotency-Key: one per change, kept while its outcome is not known */
+    function opKeyFor(change) {
+        var known = opKeys.get(change);
+        if (known)
+            return known;
+        var key = '';
         try {
-            var xhttp = new XMLHttpRequest();
-            xhttp.open('POST', BAN_URL, true);
-            xhttp.timeout = BAN_TIMEOUT_MS;
-            xhttp.setRequestHeader('username', BAN_USER);
-            xhttp.setRequestHeader('password', BAN_PASS);
-            xhttp.setRequestHeader('x-lm-admin', key);
-            xhttp.onload = function () { finish(xhttp.status); };
-            xhttp.onerror = xhttp.ontimeout = xhttp.onabort = function () { finish(0); };
-            xhttp.send(JSON.stringify(list));
+            key = crypto.randomUUID();
         }
-        catch (e) {
-            finish(-1);
-        }
+        catch (e) { }
+        if (!key)
+            key = 'k' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+        opKeys.set(change, key);
+        return key;
     }
-    /* the answer to a write: 200 shows done, then the stored list is installed and loaded again */
-    function afterWrite(status, list, doneText) {
-        if (status === 200) {
-            toastr.success(doneText);
-            installBanList(list);
-            refreshBanList(undefined, true);
+    /* the admin rows (active restrictions, newest first; at most ADMIN_PAGE of them) for the modal */
+    function loadAdminList(key, done) {
+        modRequest('GET', '/bans?status=active&limit=' + ADMIN_PAGE, null, key, '', function (status, data) {
+            var items = data && Array.isArray(data.items) ? data.items : null;
+            if (status === 200 && items) {
+                var rows = [];
+                for (var i = 0; i < items.length; i++) {
+                    var it = items[i];
+                    var uid = it ? listUid(it.subjectId) : null;
+                    if (it && uid !== null && typeof it.id === 'string' && typeof it.revision === 'number')
+                        rows.push({ id: it.id, subjectId: uid, revision: it.revision });
+                }
+                adminRows = rows;
+                adminLoaded = true;
+                populateBanListConfig();
+            }
+            else if (status === 401 || status === 403) {
+                storageDel('lmBanAdminKey');
+            }
+            if (done)
+                done(status === 200 && !!items);
+        });
+    }
+    /* the answer to a committed-or-not write: done only after the server's committed answer */
+    function afterWrite(kind, uid, change, status, key) {
+        if (status === 200 || status === 201) {
+            opKeys.delete(change);
+            toastr.success(_lmxT(kind === 'add' ? 'lmx.ex.banAdded' : 'lmx.ex.banRemoved', [_lmEscHtml(uid)]));
+            if (uid === window.agarioUID || uid === storageGet('bannedUIDFor'))
+                refreshOwnStatus(uid, undefined, true);
+            loadAdminList(key);
             return;
         }
-        if (status === 403) {
+        if (status !== 0 && status < 500)
+            opKeys.delete(change);
+        if (status === 401 || status === 403) {
             storageDel('lmBanAdminKey');
             toastr.error(_lmxT('lmx.ex.banWrongKey'));
         }
@@ -378,10 +554,16 @@
         }
         else if (status === 0 || status >= 500) {
             toastr.warning(_lmxT('lmx.ex.banUncertain'));
-            refreshBanList(undefined, true);
+            loadAdminList(key);
+        }
+        else if (status === 409 && kind === 'add') {
+            toastr.info(_lmxT('lmx.ex.banBadUid', [_lmEscHtml(uid)]));
+            loadAdminList(key);
         }
         else {
             toastr.error(_lmxT('lmx.ex.banHttp', [status]));
+            if (status === 409)
+                loadAdminList(key);
         }
     }
     /** @param {boolean} on */
@@ -394,7 +576,8 @@
                 button.disabled = on;
         }
     }
-    /* Add or remove one UID: checked first, on the list as loaded just now, one change at a time. */
+    /* Add or remove one UID in the moderation store: checked first, one change at a time. A remove looks
+     * the UID's active restriction up just before and revokes that one (with its revision). */
     function changeBanList(kind, raw) {
         if (banBusy)
             return;
@@ -411,52 +594,48 @@
             toastr.error(_lmxT('lmx.ex.banNoKey'));
             return;
         }
+        var change = kind + ' ' + uid;
         setBusy(true);
-        refreshBanList(function (ok) {
-            if (!ok) {
+        if (kind === 'add') {
+            modRequest('POST', '/bans', { provider: 'agar', subjectId: uid, scope: 'service' }, key, opKeyFor(change), function (status) {
                 setBusy(false);
-                toastr.error(_lmxT('lmx.ex.banListError'));
+                afterWrite(kind, uid, change, status, key);
+            });
+            return;
+        }
+        modRequest('GET', '/bans?status=active&limit=1&subject=' + encodeURIComponent(uid), null, key, '', function (status, data) {
+            var items = data && Array.isArray(data.items) ? data.items : null;
+            var row = items && items.length ? items[0] : null;
+            if (status !== 200 || !items) {
+                setBusy(false);
+                if (status === 401 || status === 403)
+                    afterWrite(kind, uid, change, status, key);
+                else
+                    toastr.error(_lmxT('lmx.ex.banListError'));
                 return;
             }
-            var has = banIndex.has(uid);
-            if (kind === 'add' ? has : !has) {
+            if (!row || typeof row.id !== 'string' || !/^[0-9a-f-]{36}$/.test(row.id) || typeof row.revision !== 'number') {
                 setBusy(false);
-                toastr.info(_lmxT(kind === 'add' ? 'lmx.ex.banBadUid' : 'lmx.ex.banNotOnList', [_lmEscHtml(uid)]));
+                opKeys.delete(change);
+                toastr.info(_lmxT('lmx.ex.banNotOnList', [_lmEscHtml(uid)]));
                 return;
             }
-            var next = Array.from(banIndex);
-            if (kind === 'add')
-                next.push(uid);
-            else
-                next = next.filter(function (x) { return x !== uid; });
-            if (next.length > BAN_MAX_UIDS) {
+            modRequest('POST', '/bans/' + row.id + '/revoke', { expectedRevision: row.revision }, key, opKeyFor(change), function (rstatus) {
                 setBusy(false);
-                toastr.error(_lmxT('lmx.ex.banListError'));
-                return;
-            }
-            sendBanList(next, key, function (status) {
-                setBusy(false);
-                afterWrite(status, next, _lmxT(kind === 'add' ? 'lmx.ex.banAdded' : 'lmx.ex.banRemoved', [_lmEscHtml(uid)]));
+                afterWrite(kind, uid, change, rstatus, key);
             });
         });
     }
-    /* the old "save the list" entry: writes the loaded list as it is */
+    /* the old "save the list" entry: the moderation store has no whole-list write; it loads the rows again */
     function _lmPostBanList() {
         var key = _lmBanAdminKey(false);
         if (!key) {
             toastr.error(_lmxT('lmx.ex.banNoKey'));
-            AgarBannedUIDsResync();
             return;
         }
-        if (!banLoaded || banBusy) {
-            toastr.error(_lmxT('lmx.ex.banListError'));
-            return;
-        }
-        var list = Array.from(banIndex);
-        setBusy(true);
-        sendBanList(list, key, function (status) {
-            setBusy(false);
-            afterWrite(status, list, _lmxT('lmx.ex.banSaved'));
+        loadAdminList(key, function (ok) {
+            if (!ok)
+                toastr.error(_lmxT('lmx.ex.banListError'));
         });
     }
     /** @param {string} UID */
@@ -504,28 +683,37 @@
         }
         populateBanListConfig();
         setBusy(banBusy);
-        refreshBanList(function (ok) {
-            if (!ok)
-                toastr.warning(_lmEscHtml(_lmxT('lmx.ex.banUnavailable')));
-        });
+        var key = _lmBanAdminKey(false);
+        if (key)
+            loadAdminList(key, function (ok) {
+                if (!ok)
+                    toastr.warning(_lmEscHtml(_lmxT('lmx.ex.banUnavailable')));
+            });
     }
-    /* the open modal's list = the loaded list (the selected UID stays selected) */
+    /* the open modal's list = the moderation store's active rows (before they load: the legacy list, read
+     * only); the selected UID stays selected */
     function populateBanListConfig() {
         var select = document.getElementById("ss-select-BannedUIDS");
         if (!select)
             return;
         var selected = select.value;
-        var uids = Array.from(banIndex);
+        var uids = adminLoaded ? adminRows.map(function (r) { return r.subjectId; }) : Array.from(banIndex);
         select.options.length = 0;
         for (var i = 0; i < uids.length; i++)
             select.options[select.options.length] = new Option(uids[i]);
-        if (selected && banIndex.has(selected))
+        if (selected && uids.indexOf(selected) >= 0)
             select.value = selected;
     }
-    /* a later login (another account) is checked against the loaded list; it loads nothing */
+    /* a later login (another account): checked against what is known now, and its own status is loaded
+     * (once per UID; the same UID again loads nothing while its answer is fresh) */
     if (window._lmHooks)
-        window._lmHooks.on('accountChanged', function () { if (banLoaded)
-            _lmCheckBannedUID(); });
+        window._lmHooks.on('accountChanged', function () {
+            _lmCheckBannedUID();
+            var uid = listUid(window.agarioUID);
+            var known = uid === null ? null : ownStatus.get(uid);
+            if (uid !== null && !(known && known.fresh))
+                refreshOwnStatus(uid);
+        });
     /* ---- Register on namespace ---- */
     LM.admin.UIDcontroller = UIDcontroller;
     LM.admin.checkBannedUID = _lmCheckBannedUID;
@@ -538,7 +726,9 @@
     LM.admin.showBannedUIDsModal = BannedUIDS;
     LM.admin.populateBanList = populateBanListConfig;
     LM.admin.showRestriction = showRestriction;
-    LM.admin.banListStatus = function () { return { loaded: banLoaded, fresh: banFresh, checking: !!banPending, busy: banBusy }; };
+    LM.admin.refreshOwnStatus = function (uid, force) { refreshOwnStatus(uid === undefined ? subjectUid() : uid, undefined, force); };
+    LM.admin.onRelayRestriction = onRelayRestriction;
+    LM.admin.banListStatus = function () { return { loaded: banLoaded, fresh: banFresh, checking: !!(banPending || ownPending), busy: banBusy }; };
     /* Backward-compat window globals */
     /** @type {Record<string, (...args: never[]) => unknown>} */
     var globals = {

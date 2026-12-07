@@ -522,6 +522,9 @@ interface LmAdmin {
     populateBanList?: () => void;
     /* the one restriction panel of a banned browser (bannedUID.js shows it) and the list's state (#130) */
     showRestriction?: () => void;
+    /* the own status from the moderation store (#130 v2; default: the flagged or current account) and the relay's restriction event */
+    refreshOwnStatus?: (uid?: string, force?: boolean) => void;
+    onRelayRestriction?: (data: unknown) => void;
     banListStatus?: () => { loaded: boolean; fresh: boolean; checking: boolean; busy: boolean };
 }
 /* window.LM.social (social/friends.js): the friends list */

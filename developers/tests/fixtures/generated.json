@@ -1391,7 +1391,9 @@
     {
       "id": "native-typescript-lm-server",
       "outputs": [
-        "server/lm-server/server.js"
+        "server/lm-server/server.js",
+        "server/lm-server/moderation.js",
+        "server/lm-server/import-bans.js"
       ],
       "inputs": [
         "developers/tsconfig.lm-server.json",
@@ -1403,7 +1405,9 @@
         "developers/tools/build-typescript.js",
         "developers/audit/inventory.js",
         "developers/tests/fixtures/generated.json",
-        "server/lm-server/server.ts"
+        "server/lm-server/server.ts",
+        "server/lm-server/moderation.ts",
+        "server/lm-server/import-bans.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
