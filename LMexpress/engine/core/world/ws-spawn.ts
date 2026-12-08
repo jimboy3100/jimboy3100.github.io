@@ -414,7 +414,9 @@
                 if (!window.cookieCaptchaOK && LM.integrity) {
                     if (self.socket !== _lmRetrySocket || !self.isSocketOpen() || ogario.play || self._lmSpawnRetrySeq !== _lmRetrySeq) return;
                     if (typeof self._lmSpawnReady === 'function' && !self._lmSpawnReady()) return;
-                    if (window.MultiPending) return;
+                    /* a multibox unit's login popup (window.MultiPending: always a unit, its token goes to
+                     * that unit's socket only) does not hold P1's own retry: no P1 login, token or socket
+                     * of it waits there (#136 DEP-02, LM-R01) */
                     /* a captcha the server asked for holds the request: no second spawn under it */
                     if (self._lmCaptchaDone) return;
                     var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';

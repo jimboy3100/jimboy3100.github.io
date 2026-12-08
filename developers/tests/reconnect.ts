@@ -3611,6 +3611,22 @@ pending.push((async () => {
     la.sendRecaptcha('ab');
     la.sendRecaptcha('cd');
     const tokenOk = answers.join() === 'true' && la._lmCaptchaDone === null && lm._sent.length === 3 && new Uint8Array(lm._sent[1].buffer)[0] === 86;
+    /* #136 DEP-02: a multibox unit's login popup (window.MultiPending) does not hold P1's own 1800 ms
+     * retry (still dead, same socket and sequence): one retry; a newer sequence still cancels it */
+    const mp = ctx as unknown as { MultiPending?: unknown };
+    mp.MultiPending = { number: 2, _lmPendId: 1 };
+    timers.length = 0; lm._sent.length = 0;
+    lm.sendNick('Nick5');
+    timers[0].fn();
+    const unitLoginOk = lm._sent.length === 2;
+    timers.length = 0; lm._sent.length = 0;
+    lm.sendNick('Nick6');
+    lm._lmSpawnRetrySeq++;
+    timers[0].fn();
+    const unitLoginSeqOk = lm._sent.length === 1;
+    delete mp.MultiPending;
+    check('#136 DEP-02 ws-client: a unit\'s pending login does not suppress P1\'s eligible 1800 ms retry (sent once); a newer spawn request still cancels it',
+        unitLoginOk && unitLoginSeqOk, JSON.stringify({ unitLoginOk, unitLoginSeqOk }));
     /* background P1 play while living multibox P2 is focused does not steal focus */
     ctx.spects.push({ number: 1, player: true, active: true });
     ctx.multiboxPlayerEnabled = 1;
