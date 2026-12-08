@@ -27,7 +27,10 @@
             var keep = carry === 'keep';
             preserveMapGeometry = keep || preserveMapGeometry === true;
             this.time = Date.now(); // prevent stale timestamp on first frame after switch
-            if (!LM.isLegendWorld && !keep) {
+            /* Expanding Land keeps its border only through its packet flushes (ClearAll resync, respawn:
+             * preserveMapGeometry); its connection-level flush (onClose / onError run it before the flag is
+             * reset) resets the geometry below, so the border is no longer valid either */
+            if ((!LM.isLegendWorld || !preserveMapGeometry) && !keep) {
                 this.mapOffsetFixed = false;
                 LM.mapOffsetFixed = false;
                 if (typeof ogario !== 'undefined') ogario.mapOffsetFixed = false;
