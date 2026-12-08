@@ -344,6 +344,22 @@ check('the label is in the language packs (English and Greek differ)', label() &
     check('EL stored tag, empty tag box: a nickless team mate\'s line is labelled once, without "Unnamed: "',
         (b.box[1] || '').indexOf(label() + ': </span>') !== -1 && (b.box[1] || '').indexOf('Unnamed: ') === -1 && (b.box[1] || '').indexOf('help') !== -1, all);
 }
+/* Expanding Land without a tag, before the first chat 99 of the connection (chatableServer false): the relay's
+ * echo of our first line is shown (readChatMessage), then the server's 99 echo of it was shown too (grouped ×2) */
+{
+    const b = boot();
+    Object.assign(b.client, { integrity: false, cellcolors: {} });
+    b.ctx.LM = b.client as unknown as Record<string, unknown>;
+    b.ctx.legendmod = b.client as unknown as ChatCtx['legendmod'];
+    b.app._lmElSentChat = [{ text: 'hello', at: Date.now(), socket: b.client.socket }];
+    b.relay('Me: hello', 1);
+    b.send('Me', 'hello');
+    b.send('Ann', 'hi');
+    check('EL first own line: the relay echo shows it once, the 99 echo adds no second line or ×2 (the next line shows)',
+        b.app.chatHistory.length === 2 && !(Number(b.app.chatHistory[0].count) > 1) && b.box.length === 2 && (b.app._lmElSentChat || []).length === 0,
+        JSON.stringify({ hist: b.app.chatHistory, box: b.box, echo: b.app._lmElSentChat }));
+}
+
 /* Expanding Land names longer than the 15-character nick limit: a logged-in player without a nick
  * is sent under the account name (LegendWorld server_send_chat: nick, else display_name), which
  * the server does not cut to 15 characters (player_set_identity only cuts nicks). */

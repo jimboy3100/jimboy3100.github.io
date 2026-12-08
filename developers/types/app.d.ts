@@ -29,7 +29,7 @@ type LmChatUserId = number | string;
  * language's default text and every language's default (re: a %currentSector% one, the sector caught) */
 interface LmCommandTable { lang: string; rows: { own: string; texts: { text: string; re: RegExp | null }[] }[] }
 /* a line this client sent on Expanding Land, to know the server's echo of it (team: sent as team chat 202) */
-interface LmElSentLine { text: string; at: number; socket: WebSocket | null; team?: boolean }
+interface LmElSentLine { text: string; at: number; socket: WebSocket | null; team?: boolean; shown?: boolean }
 /* parseSkinMeta: the fields of a skin's plist metadata that were found */
 interface LmSkinMeta { name?: string; color?: number; colorHex?: string; creationDate?: string }
 /* a mixer channel of the mod's sounds (LMNotifications.soundVolume) */

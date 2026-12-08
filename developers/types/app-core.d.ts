@@ -350,7 +350,7 @@ interface LmApplication {
     clearChatHistory(on: boolean): void;
     setHideChat(): void;
     /* the echo of a line this socket sent: true, 'team' for a team line, false: not ours */
-    _lmElOwnChatEcho(text: string, socket: WebSocket | null): boolean | 'team';
+    _lmElOwnChatEcho(text: string, socket: WebSocket | null): boolean | 'shown';
 }
 interface LmApplication {
     /* the base state of app-core.js's literal: name and version of the client, the minimap update

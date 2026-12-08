@@ -106,14 +106,15 @@
         },
         /* true once for the echo of a line this socket sent in the last 5 s (same text); the
          * echo then counts as our own line: no sound, mute button or mention.
-         * 'team' for a team line (202), which is already shown when it is sent */
+         * 'shown' for a line already shown: a team line (202) when it is sent, a chat 99 line by the
+         * relay's echo (readChatMessage, before the server's first chat 99: chatableServer) */
         _lmElOwnChatEcho(text, socket) {
             var q = this._lmElSentChat;
             if (!q || !q.length || !socket) return false;
             var now = Date.now();
             for (var i = 0; i < q.length; i++) {
                 if (now - q[i].at > 5000 || q[i].socket !== socket) { q.splice(i--, 1); continue; }
-                if (q[i].text === text) { var _lmTeam = q[i].team; q.splice(i, 1); return _lmTeam ? 'team' : true; }
+                if (q[i].text === text) { var _lmShown = q[i].team || q[i].shown; q.splice(i, 1); return _lmShown ? 'shown' : true; }
             }
             return false;
         },

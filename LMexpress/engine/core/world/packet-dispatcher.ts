@@ -1288,8 +1288,9 @@
             /* Expanding Land: the echo of what this socket just sent is our own line (the packet has
              * no sender id; the name alone could be anyone's): shown under our relay id */
             var _lmOwnEcho = this.isLegendWorld && !(flag & 0xE0) && application._lmElOwnChatEcho(message, this.socket);
-            /* our own team line (202) came back: it was shown when it was sent */
-            var _lmOwnTeamEcho = _lmOwnEcho === 'team';
+            /* our own line came back and was shown already: a team line (202) when it was sent, a chat 99
+             * line by the relay's echo before this connection's first chat 99 (it was shown twice, ×2) */
+            var _lmOwnTeamEcho = _lmOwnEcho === 'shown';
             if (message.includes("E = split bots")) {
                 message = lmT('game2.botCommandsHint')
             }

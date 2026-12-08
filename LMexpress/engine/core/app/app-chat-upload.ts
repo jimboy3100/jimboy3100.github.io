@@ -87,6 +87,14 @@
                     if (!_lmNickMuted && !pattern.test(_lmTxt) && !pattern2.test(_lmTxt) && !msg.includes(pattern3)) {
 
                         if (legendmod.integrity || !LM.chatableServer) {
+                            /* Expanding Land before the server's first chat 99 (chatableServer): the relay's echo of
+                             * our own line is shown here, so the server's 99 echo of its chat 99 copy is not shown
+                             * again (_lmElOwnChatEcho 'shown'; it made a second line, or ×2) */
+                            var _lmQ = LM.isLegendWorld && plId == this.playerID ? this._lmElSentChat : null;
+                            for (var _lmQi = 0; _lmQ && _lmQi < _lmQ.length; _lmQi++) {
+                                var _lmQe = _lmQ[_lmQi];
+                                if (!_lmQe.team && !_lmQe.shown && _lmQe.socket === LM.socket && msg.slice(-(_lmQe.text.length + 2)) === ': ' + _lmQe.text) { _lmQe.shown = true; break; }
+                            }
                             this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
                         }
                         //else if (!legendmod.integrity && application.chatHistory[application.chatHistory.length-1].message != msg.split(': ')[1]){
