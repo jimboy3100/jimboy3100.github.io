@@ -454,6 +454,7 @@
     "physics-lab/capture.ts",
     "tests/lib/bench-scene-types.d.ts",
     "tests/lib/bench-scene.ts",
-    "../lib/lm-anniversary.ts"
+    "../lib/lm-anniversary.ts",
+    "../lib/lm-practice-calendar.ts"
   ]
 }
