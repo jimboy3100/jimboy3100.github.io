@@ -1148,6 +1148,61 @@ const msgText = (html: string): string | null => {
         later.relay === 'one,two' && !later.shown && later.warned === 1, all);
 }
 
+/* a mouse button bound to a command (MOUSE LEFT: split) in the chat (the real input-handlers.js window.onmousedown):
+ * a click on chat box text (a nick, the scrollbar rail) or on a chat popup split while playing, as only links
+ * and buttons were left out; a click on the game (the canvas) still splits */
+{
+    const ihSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
+    type El = { tagName: string; id?: string; className?: string; parent?: El | undefined; closest?(sel: string): El | null };
+    /* closest() for the selectors input-handlers uses: tag, #id, .class and "A > B" */
+    const one = (e: El, s: string): boolean => s[0] === '#' ? e.id === s.slice(1) : s[0] === '.' ? (' ' + (e.className || '') + ' ').indexOf(' ' + s.slice(1) + ' ') >= 0 : e.tagName.toLowerCase() === s.toLowerCase();
+    const matches = (e: El, sel: string): boolean => {
+        const parts = sel.split('>').map((p) => p.trim());
+        return parts.length === 2 ? one(e, parts[1]) && !!e.parent && one(e.parent, parts[0]) : one(e, parts[0]);
+    };
+    const el = (tagName: string, o: Partial<El>, parent?: El): El => {
+        const e: El = Object.assign({ tagName, parent }, o);
+        e.closest = (sel: string) => { for (let c: El | undefined = e; c; c = c.parent) if (sel.split(',').some((s) => matches(c!, s.trim()))) return c; return null; };
+        return e;
+    };
+    const log: string[] = [];
+    const c: Record<string, unknown> = {
+        console, Object, Number, String, Math, isFinite, parseFloat, performance: { now: () => 1000 },
+        setTimeout: () => 0, document: { hidden: false, addEventListener() { }, activeElement: null, getElementById: () => null },
+        addEventListener() { }, location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
+        keyBlind: {}, hotkeys: { 'MOUSE LEFT': 'hk-split' },
+        hotkeysCommand: { 'hk-split': { keyDown() { log.push('split'); }, keyUp: null } },
+        hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: () => '', mouseKey: (w: number) => (w === 1 ? 'MOUSE LEFT' : '') },
+        legendmod: { play: true, _lmSpecClickAt() { } }, application: { protocolMode: true, showMenu() { } }, drawRender: { resizeCanvas() { } },
+        $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
+    };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(ihSrc, c);
+    (c._lmInitInputHandlers as () => void)();
+    const down = c.onmousedown as (e: unknown) => void, up = c.onmouseup as (e: unknown) => void;
+    const body = el('BODY', {});
+    const chatBox = el('DIV', { id: 'chat-box' }, body);
+    const row = el('DIV', { className: 'message' }, chatBox);
+    const toasts = el('DIV', { id: 'toast-container' }, body);
+    const popup = el('DIV', { className: 'toast toast-success' }, toasts);
+    const targets: Array<[string, El]> = [
+        ['nick', el('SPAN', { className: 'message-nick' }, row)],
+        ['rail', el('DIV', { className: 'ps-scrollbar-y-rail' }, chatBox)],
+        ['popup', el('SPAN', { className: 'message-text' }, popup)],
+        ['canvas', el('CANVAS', { id: 'canvas' }, body)]
+    ];
+    const got: string[] = [];
+    for (const [name, target] of targets) {
+        log.length = 0;
+        down({ which: 1, button: 0, target, preventDefault() { } });
+        up({ which: 1, button: 0, target, preventDefault() { } });
+        got.push(name + ':' + (log.join() || 'none'));
+    }
+    check('mouse hotkey: a click on chat box text, its scrollbar or a chat popup runs no MOUSE LEFT command; a click on the game does',
+        got.join(' ') === 'nick:none rail:none popup:none canvas:split', got.join(' '));
+}
+
 /* LMEvents.api.sendChat (lib-guard.js): a chat 99 line that did not go out (delt.io takes none, sendMessage
  * gives false) is not sent: sendChat answered true with the relay closed, and on Expanding Land started
  * the 2 s window and kept an echo that never comes, as the chat box's line did before (310fb869ee) */
