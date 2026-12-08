@@ -140,9 +140,14 @@ read more into them.
 `beforeCount`), `loss` (with `eaterMass`), `virus` (an independent cell consumed a pre-existing
 ordinary virus: `ordinaryNearby`, `beforeMass`), `capture`, `unknown-loss`. A split request is not a
 split; a virus seen near a cell is not a pop. When the protocol does not confirm splits itself, a
-`split` is reported only for new own cells that the server sent and that exactly one request, and
-nothing else the adapter can observe, explains; new own cells that more than one cause or no cause
-explains make the transaction `complete: false`. A confirmed split comes first in its transaction.
+`split` is reported only for new own cells that the server sent and that exactly one split step of
+the pending requests, and nothing else the adapter can observe, explains; new own cells that more
+than one cause or no cause explains make the transaction `complete: false`. Exactly one step is
+proven by one pending request and no more new cells than cells before, or, with more than one
+request pending, by one own cell before and one new cell (a split makes at most one new cell of each
+cell, so two steps of one cell make two or three); the split then answers the oldest request and the
+later ones stay pending. A split names no request: which one the server acted on is never claimed.
+A confirmed split comes first in its transaction.
 
 ### cooperativeMotion (`jump.motion`, `party.ownership`, `split.lineage`, `event.time-bounds`)
 

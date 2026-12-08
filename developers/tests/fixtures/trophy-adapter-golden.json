@@ -2,8 +2,8 @@
   "about": "node developers/tests/trophy-sdk.js --record-golden: the Legend Mod adapter message streams of check E1",
   "runs": {
     "existing": {
-      "messages": 98,
-      "sha256": "ccadbc603645a8805e8f4866edd36a84759c2de173d7aa99c5df48d37e19ae3a"
+      "messages": 102,
+      "sha256": "31ef86ede86f50226e64892d53d527231912dd2a421aa672443c70c49f234c66"
     },
     "fuzz-1": {
       "messages": 1393,
@@ -11,11 +11,11 @@
     },
     "fuzz-2": {
       "messages": 1386,
-      "sha256": "1a84e3a49e2a0f0865e11d4fbb03f2791bb2dba1084b72845070ea3e36dd2b0c"
+      "sha256": "462b9ddb2ca3cd442bec6221755ca23c1e72a52fdfda5512ed501a4d818fae2b"
     },
     "fuzz-3": {
       "messages": 1411,
-      "sha256": "394efc0734c504abb5bb79c4b97d2b4b11ab3113b0537525370bf7aeb7d35cdf"
+      "sha256": "633bc53e4e7ace7f04cbdd4d9be2c7ce709cd7a73f9adb934e5d63f79960c3e2"
     },
     "sdk-01-01": {
       "messages": 1267,

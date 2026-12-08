@@ -50,11 +50,15 @@ climb. The checkpoint schema (1) and every other predicate and threshold are unc
 ### January 2 double popsplits (owner decision 2026-12-08)
 
 Double splits stay uncredited when the evidence is ambiguous, as documented: the day counts only
-`split.confirmed` splits, and two split requests pending together (the usual quick double split)
-do not prove which request made which cell, so the Legend Mod adapter confirms neither and the
-packet is incomplete. A second request sent after the first split's cells arrived is a second
-confirmed split, evaluated by the day as usual. No rule of the day changed and none is relaxed for Legend Mod (notes
-in `../../days/01-02/r1/day.ts`; `trophy-sdk.js` D7 and D17 check both cases).
+`split.confirmed` splits. A second request sent after the first split's cells arrived is a second
+confirmed split, evaluated by the day as usual. Two split requests pending together (the usual quick
+double split) were all ambiguous until contract 1.2.2 (#143); since then the SDK's evidence builder
+proves one split step at a time where the count allows it (one own cell before, one new cell: the
+first split; the next update's cells: the second), and confirms nothing when both steps' cells
+arrive in one update or more than one own cell was there before. The note in
+`../../days/01-02/r1/day.ts`, kept byte for byte with the published package, describes the 1.2.1
+evidence. No rule of the day changed and none is relaxed for Legend Mod (`trophy-sdk.js` D7 and D17
+check the cases).
 
 ## Required capabilities
 

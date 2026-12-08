@@ -1,5 +1,22 @@
 # Daily Trophy SDK changelog
 
+## 1.2.2 (2026-12-08, #143)
+
+A fix that changes no guarantee: a `split` is still reported only for new own cells that exactly
+one split step explains. No message, field, capability, capability revision, day API, checkpoint or
+raw observation (version 1) changed.
+
+- The evidence builder confirms a split when more than one request is pending, if the count proves
+  one step: one own cell before and one new cell (a split makes at most one new cell of each cell,
+  so two steps of one cell make two or three). The split takes the oldest request and the later
+  ones stay pending, so the next update's new cells can be the second split. Before, any second
+  pending request made the update incomplete and dropped both, so a quick double split (Legend
+  Mod's double-split hotkey sends its two requests 40 ms apart) was never two confirmed splits.
+  With more than one own cell before, or more new cells than one step makes, nothing is confirmed,
+  as before (evidence.md "splitInteractions", observations.md, conformance `split-overlapping`).
+- Days are unchanged. Legend Mod's streams differ from 1.2.1 only in such updates (`trophy-sdk.js`
+  E1, re-recorded; D17, J2, J6).
+
 ## 1.2.1 (2026-12-08, #143)
 
 A fix that changes no guarantee: the SDK now enforces one capabilities.md already stated. No

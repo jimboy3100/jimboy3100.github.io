@@ -1,4 +1,4 @@
-/* Daily Trophy SDK: public declarations, contract 1.2.1 (#143).
+/* Daily Trophy SDK: public declarations, contract 1.2.2 (#143).
  *
  * Normative together with the documents in this folder (spec/README.md is the index). Engine
  * neutral: nothing here names a mod, an engine object, a socket opcode, the DOM or a renderer. A

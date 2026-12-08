@@ -5,7 +5,7 @@ slot n = n trophies, 15 a day). It is engine neutral: a mod plugs in through one
 same SDK build and the same daily packages run on every mod that implements that adapter. This
 file is the tour; the normative specification is [spec/](spec/README.md).
 
-Status: contract 1.2.1 (#143). The publication manifest (`../manifest.json`) lists January 1 and 2
+Status: contract 1.2.2 (#143). The publication manifest (`../manifest.json`) lists January 1 and 2
 (`../days/01-01/r1/`, `../days/01-02/r1/`, published with the owner's approval of 2026-12-08, before
 the Legend Mod adapter's certification on official captures); January 3 is a candidate only
 (`candidates/01-03-r1/`, not published).
@@ -40,10 +40,11 @@ A mod attaches one `TrophyGameEvidenceAdapter`. It can build the canonical evide
 | per committed update: consumption records, own cells with masses, other local lives, uncertainty (`remoteUnproven`, `unexplained`) | own-cell incarnation tokens, births, owners |
 | eats with the victim's and eater's roles and masses | combat records, remote owner tokens, unknown losses, accounting segments |
 | leaderboard own row and credited interval | board transactions, the fresh rank view (listed, outside, epoch) |
-| split requests sent (intent only) | split confirmation only for one request and no pop, else incomplete |
+| split requests sent (intent only) | split confirmation only for exactly one proven split step and no pop (one request, or one own cell before and one new cell), else incomplete |
 
 The Legend Mod adapter reports observations; its evidence streams are identical to its own former
-implementation (`trophy-sdk.js` E1). A Delta Mod adapter would provide the left column from Delta's
+implementation (`trophy-sdk.js` E1) except where contract 1.2.2 now proves a split step of
+overlapping requests. A Delta Mod adapter would provide the left column from Delta's
 own hooks.
 
 ## Five-minute tour

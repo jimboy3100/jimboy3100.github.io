@@ -25,7 +25,9 @@ Everything that identifies own cells, lives and units, classifies the roles of a
 eligibility and detects uncertainty (an unexplained own cell, an eater no kind describes, a multibox
 unit) is the collector's (`live-game.ts`). The streams this adapter publishes are identical to those of
 its implementation before the builder (`trophy-sdk.js` E1: the A and D tests, seeded random sessions
-and January 1 and 2 through the SDK; `live-trophies.js` the same streams, compared once in #143).
+and January 1 and 2 through the SDK; `live-trophies.js` the same streams, compared once in #143),
+except for the split steps of overlapping requests that contract 1.2.2 confirms (E1 re-recorded:
+one transaction in each of two seeded sessions, and D17's new steps).
 
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
@@ -47,7 +49,7 @@ negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one pla
 | `merge.natural` | an own cell eating an own cell is a recombination in Agar.io (the protocol has no other own-own eat) |
 | `rank.fresh` | each world transaction carries the own row of the leaderboard of the same stream at most 3 s old; `rank` is null when the own row is not listed (Agar.io lists 10 rows and sends no position outside them). Revision 2: `listed` (the rows of that leaderboard, 0 when not fresh) and `outside`, true when that fresh leaderboard has no own row and the transaction has own cells. The leaderboard is always of the current life: the collector reads one only while the main player plays, and the adapter forgets it at every life start and reset, so a spawn, a death or the time between lives is never `outside` |
 | `interference` | losses and unknown losses are always reported; nothing is filtered |
-| `split.confirmed` | a `split` record when exactly one split request (the `splitSent` hook of P1) is pending within 1 s, no own virus eat happened within 500 ms and the new own cells are no more than the cells before |
+| `split.confirmed` | a `split` record when the new own cells are exactly one split step of the split requests (the `splitSent` hook of P1) pending within 1 s and no own virus eat happened within 500 ms: one request pending and no more new cells than cells before, or several pending, one own cell before and one new cell (the oldest request's; the later ones stay pending) |
 | `virus.remote` | a player cell eating a virus that was in view: a `virus` record with the eater's mass; `ordinaryNearby` when the virus did not move in its last update |
 
 **Certification is pending**: real protocol captures and browser measurements
@@ -95,6 +97,20 @@ unit's cells stay in the world). Missing detail while it is needed is a `gap` (r
 Nothing is inferred to fill these gaps; a day that needs one is `unavailable` on Legend Mod with
 these reasons (`diagnostics().missing`, reason `declared`).
 
+What January 3 could get on official Party servers (assessment for #143, nothing changed):
+
+| Capability | Could Legend Mod collect it? |
+| --- | --- |
+| `source.agario.party` | The mode itself, yes: the connection knows its game mode, as for `source.agario.ffa`. It is declared unavailable because the registry makes it depend on `party.ownership`. |
+| `party.ownership` | Not for another human: the protocol sends no party membership. For an own Multibox unit as donor (the donor policy, still an owner decision), each unit's own socket names its own cells. Linking them to the remote cells P1 eats needs one cell id on every connection, not certified on official servers (COVERAGE-01-02.md "Multibox"). |
+| `split.lineage` | No parent is sent for a new cell. A Multibox donor's own socket would show its own cell count reach 16 after its split requests (its own `split.confirmed`), which is not lineage of a given fragment. |
+| `jump.motion` | No. Positions arrive per update with no velocity, split impulse or action marker; a continuous jump read from positions is geometry. |
+| `event.time-bounds` | No. The protocol carries no server time; receipt times bound only when an update arrived, not when its events happened. |
+
+So January 3 stays unavailable on Legend Mod, even with option A (an own Multibox unit as donor).
+It needs `jump.motion` and `event.time-bounds` evidence the protocol does not send, or a new day
+revision whose rules the owner approves.
+
 ## January 1-3 (`../../../days/01-01/r1/`, `../../../days/01-02/r1/`, `../../candidates/01-03-r1/`)
 
 | Day | Negotiates on Legend Mod | Missing (declared unavailable) |
@@ -111,13 +127,16 @@ Limits of what negotiates:
   listed rows counts as outside the top ten; January 1 requires revision 2, so a climb from unlisted
   to rank 1 in one life completes it (`trophy-sdk.js` D12).
 - 01-02: owner decision 2026-12-08: double splits stay uncredited when ambiguous, as documented.
-  Two split requests pending together (within 1 s, before the first one's new cells arrived: the
-  usual quick double split) do not say which request made which cell, so neither is confirmed, the
-  packet is incomplete and no double popsplit is credited; nothing is inferred. A second request
-  sent after the first split's cells arrived is a second confirmed split (`trophy-sdk.js` D17). Slot 2 (15
+  A second request sent after the first split's cells arrived is a second confirmed split. Since
+  contract 1.2.2 (#143) two requests pending together (the usual quick double split: the double-split
+  hotkey sends them 40 ms apart) are not ambiguous when the cells come in two updates: from one cell,
+  one new cell is exactly one split step, confirmed as the first split, and the second request stays
+  pending for the next update's cells (`trophy-sdk.js` D17). They stay ambiguous, and nothing is
+  confirmed or inferred, when both steps' cells arrive in one update (one cell becomes four: which
+  new cell came from which step is not sent) or when more than one own cell was there before. Slot 2 (15
   double popsplits) is not relaxed for Legend Mod. An automatic split of an oversized cell with no
-  request makes the packet incomplete. The genuine popsplits this leaves uncredited (overlapping
-  split intents, the target's incarnation lost after its pop, receipt timing and more) are listed and
+  request makes the packet incomplete. The genuine popsplits still uncredited (both steps in one
+  update, the target's incarnation lost after its pop, receipt timing, Multibox and more) are listed and
   measured in [COVERAGE-01-02.md](COVERAGE-01-02.md) (`trophy-sdk.js` J1-J7).
 - Remote owner tokens are per incarnation of the remote cell: they prove the eater is none of the
   local lives, not that two cells belong to different players.

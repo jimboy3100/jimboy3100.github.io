@@ -126,6 +126,34 @@
       ]
     },
     {
+      "id": "split-overlapping",
+      "title": "Two pending split requests at one own cell: its one new cell is one split step, the oldest request's split; the later request stays pending and the next update's new cells are its split. Two requests pending at more than one cell confirm nothing (incomplete)",
+      "capabilities": ["interference","lifecycle","ownership","split.confirmed","virus.remote","world.cells","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"cells","packet":1,"cells":[1,4000],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":4000,"count":1,"intervalMs":0},
+        {"kind":"split.sent"},
+        {"kind":"split.sent"},
+        {"kind":"cells","packet":2,"cells":[1,2000,2,2000],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":4000,"count":2,"intervalMs":40},
+        {"kind":"cells","packet":3,"cells":[1,1000,2,1000,3,1000,4,1000],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":3,"mass":4000,"count":4,"intervalMs":40},
+        {"kind":"split.sent"},
+        {"kind":"split.sent"},
+        {"kind":"cells","packet":4,"cells":[1,500,2,500,3,1000,4,1000,5,500,6,500],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":4,"mass":4000,"count":6,"intervalMs":40}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":4000,"count":1,"births":1,"cells":[{"id":"S.i1","mass":4000,"owner":"S.l1"}]},"splitInteractions":[],"generation":"g","seq":3,"at":1120},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":4000,"count":2,"births":1,"cells":[{"id":"S.i1","mass":2000,"owner":"S.l1"},{"id":"S.i2","mass":2000,"owner":"S.l1"}]},"splitInteractions":[{"kind":"split","owner":"S.l1","action":"S.a1","children":["S.i2"],"beforeMass":4000,"beforeCount":1}],"generation":"g","seq":4,"at":1280},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":3,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":4000,"count":4,"births":2,"cells":[{"id":"S.i1","mass":1000,"owner":"S.l1"},{"id":"S.i2","mass":1000,"owner":"S.l1"},{"id":"S.i3","mass":1000,"owner":"S.l1"},{"id":"S.i4","mass":1000,"owner":"S.l1"}]},"splitInteractions":[{"kind":"split","owner":"S.l1","action":"S.a2","children":["S.i3","S.i4"],"beforeMass":4000,"beforeCount":2}],"generation":"g","seq":5,"at":1360},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":4,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":false,"world":{"mass":4000,"count":6,"births":2,"cells":[{"id":"S.i1","mass":500,"owner":"S.l1"},{"id":"S.i2","mass":500,"owner":"S.l1"},{"id":"S.i3","mass":1000,"owner":"S.l1"},{"id":"S.i4","mass":1000,"owner":"S.l1"},{"id":"S.i5","mass":500,"owner":"S.l1"},{"id":"S.i6","mass":500,"owner":"S.l1"}]},"splitInteractions":[],"generation":"g","seq":6,"at":1520}
+      ]
+    },
+    {
       "id": "combat-roles",
       "title": "Eats with roles become combat and split interaction records: enemy and capture (remote owner per incarnation), loss, a natural merge, an unknown loss (a new eater token, owner null), a remote virus eat; an eater no kind describes makes the update incomplete; while a remote cell may be a unit's the records with remote cells are incomplete",
       "capabilities": ["combat.eats","interference","lifecycle","merge.natural","ownership","split.confirmed","virus.remote","world.mass"],

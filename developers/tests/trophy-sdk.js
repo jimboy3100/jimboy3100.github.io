@@ -1259,8 +1259,8 @@ async function detailTests() {
     doubleSplitTests();
 }
 /* January 2 double splits (owner decision 2026-12-08: uncredited when ambiguous): two requests
- * pending together confirm nothing; a request after the first split's cells arrived is a second
- * confirmed split */
+ * whose cells arrive in one update confirm nothing; a request after the first split's cells arrived
+ * is a second confirmed split; two requests pending at one cell are proven one step at a time */
 function doubleSplitTests() {
     const A = lmAdapter(), clock = { t: 1000 }, got = [];
     const h = A.createLegendModAdapter({ session: 'S', mono: () => clock.t, status: () => ({ scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' }) });
@@ -1276,8 +1276,19 @@ function doubleSplitTests() {
     pk(r, 4, [1, 1000, 5, 1000]);
     r.split();
     pk(r, 5, [1, 500, 5, 500, 6, 500, 7, 500]);
+    /* overlapping requests (#143): one cell and one new cell is one split step, the oldest request's;
+     * the later request stays pending for the next update's cells. With more cells before, the number
+     * of steps is unknown: nothing is confirmed */
+    pk(r, 6, [1, 4000]);
+    r.split();
+    r.split();
+    pk(r, 7, [1, 2000, 8, 2000]);
+    pk(r, 8, [1, 1000, 8, 1000, 9, 1000, 10, 1000]);
+    r.split();
+    r.split();
+    pk(r, 9, [1, 500, 8, 500, 9, 1000, 10, 1000, 11, 500, 12, 500]);
     const seq = worldTx(got).map(m => (m.complete ? 'C' : 'I') + (m.splitInteractions || []).map(e => e.kind === 'split' ? ':' + e.beforeCount : '').join(''));
-    check('D17 January 2 doubles: two split requests pending together confirm no split (incomplete); one request, its cells, then another request are two confirmed splits (1 then 2 cells before)', seq.join() === 'C,I,C,C:1,C:2', seq);
+    check('D17 January 2 doubles: two split requests whose cells arrive together confirm no split (incomplete); one request, its cells, then another request are two confirmed splits (1 then 2 cells before); two requests pending at one cell: its one new cell is the first split and the next update\'s cells the second; two requests pending at 4 cells confirm nothing', seq.join() === 'C,I,C,C:1,C:2,C,C:1,C:2,I', seq);
 }
 /* January 1 slot 5 `climbs` (owner decision 2026-12-08): rank.fresh revision 2's outside marker.
  * The stored checkpoint has slot 5 complete except climbs 9 of 10; one climb from unlisted to rank 1
@@ -1697,7 +1708,10 @@ const goldenOf = (list) => ({ messages: list.length, sha256: crypto.createHash('
 /* the streams of the adapter before its game-general logic moved into the core's evidence builder
  * (recorded once with --record-golden from that adapter): every message of the A and D tests above
  * and of three seeded random sessions must stay identical, seq, at, generation and frozen-ness
- * included */
+ * included. Re-recorded once for the overlapping split requests of #143 (one cell before, one new
+ * cell: a confirmed split): the only messages that changed were one transaction of fuzz-2 and one
+ * of fuzz-3 (each now carries that split) and D17's new steps; January 1 and 2 through the SDK
+ * (sdk-01-01, sdk-01-02) were unchanged */
 async function equivalenceTests(existing) {
     const runs = { existing: goldenOf(existing) };
     let records = 0;
@@ -1794,6 +1808,12 @@ function j2Ticks(o) {
             own.set(b + 1, 1000);
             own.set(b + 2, 1000);
             at(o.k1, []);
+        }
+        /* a second request that never acts, then an own cell pops on a virus (new cells b+7) */
+        if (v === 'second-pop') {
+            own.set(b + 1, 550);
+            own.set(b + 7, 550);
+            at(o.k1 + 2, [eatX(b + 960, b + 1, 'virus', 'own', 100, 1000)]);
         }
     }
     if (v === 'self-merge') {
@@ -1934,9 +1954,10 @@ async function popsplitCoverageTests() {
     /* O: overlapping split intents. A double with the second request g ms after the first (0..880,
      * step 40: the double split hotkey's default 40, the popsplit hotkey's 200); a single popsplit with
      * a second request the server ignores (a stray intent) g ms later. Overlapping: the second request
-     * went out before the first split's cells arrived */
+     * went out before the first split's cells arrived; same tick: both splits acted in one server tick,
+     * so their cells arrive in one update */
     R = j2Rng(202);
-    const ov = { n: 0, overlap: 0, pops: 0, doubles: 0, wrong: 0 }, st = { n: 0, overlap: 0, pops: 0, wrong: 0 };
+    const ov = { n: 0, overlap: 0, sameTick: 0, pops: 0, doubles: 0, wrong: 0 }, st = { n: 0, overlap: 0, pops: 0, doubles: 0, wrong: 0 };
     const at40 = { n: 0, pops: 0 }, at200 = { n: 0, pops: 0 };
     for (let g = 0; g <= 880; g += 40)
         for (let i = 0; i < 8; i++) {
@@ -1948,9 +1969,11 @@ async function popsplitCoverageTests() {
             ov.n++;
             if (overlap)
                 ov.overlap++;
+            if (k2 === k1)
+                ov.sameTick++;
             ov.pops += got.pops;
             ov.doubles += got.doubles;
-            if (got.pops !== (overlap ? 0 : 1) || got.doubles !== got.pops)
+            if (got.pops !== (k2 === k1 ? 0 : 1) || got.doubles !== got.pops)
                 ov.wrong++;
             if (g === 40) {
                 at40.n++;
@@ -1973,12 +1996,13 @@ async function popsplitCoverageTests() {
             if (overlap)
                 st.overlap++;
             st.pops += got.pops;
-            if (got.pops !== (overlap ? 0 : 1))
+            st.doubles += got.doubles;
+            if (got.pops !== 1 || got.doubles !== 0)
                 st.wrong++;
         }
     /* the numbers of COVERAGE-01-02.md: a change that moves them must update it */
-    check('J2 overlapping split intents: a double is credited exactly when its second request went out after the first split\'s cells arrived (' + ov.doubles + '/' + ov.n + ' doubles; ' + ov.overlap +
-        ' overlapping: neither a double nor a single popsplit; gap 40 ms ' + at40.pops + '/' + at40.n + ', 200 ms ' + at200.pops + '/' + at200.n + '); a stray request before the cells drops the single popsplit (' + st.pops + '/' + st.n + ', ' + st.overlap + ' overlapping)', ov.wrong === 0 && st.wrong === 0 && JSON.stringify([ov, st, at40, at200]) === JSON.stringify([{ n: 184, overlap: 51, pops: 133, doubles: 133, wrong: 0 }, { n: 184, overlap: 45, pops: 139, wrong: 0 }, { n: 8, pops: 0 }, { n: 8, pops: 3 }]), [ov, st, at40, at200]);
+    check('J2 overlapping split intents: a double is credited exactly when its two splits\' cells arrived in different updates (' + ov.doubles + '/' + ov.n + ' doubles; ' + ov.overlap +
+        ' overlapping; ' + ov.sameTick + ' in one server tick: neither a double nor a single popsplit; gap 40 ms ' + at40.pops + '/' + at40.n + ', 200 ms ' + at200.pops + '/' + at200.n + '); a stray request is never a second split (single popsplits ' + st.pops + '/' + st.n + ', ' + st.overlap + ' overlapping, doubles ' + st.doubles + ')', ov.wrong === 0 && st.wrong === 0 && JSON.stringify([ov, st, at40, at200]) === JSON.stringify([{ n: 184, overlap: 51, sameTick: 8, pops: 176, doubles: 176, wrong: 0 }, { n: 184, overlap: 45, pops: 184, doubles: 0, wrong: 0 }, { n: 8, pops: 8 }, { n: 8, pops: 8 }]), [ov, st, at40, at200]);
     /* I: the same target incarnation. 12 seeded networks per variant */
     R = j2Rng(203);
     const inc = {};
@@ -2076,19 +2100,19 @@ async function popsplitCoverageTests() {
     /* N: what must stay negative, each with the true positive's timing */
     R = j2Rng(206);
     const neg = {};
-    for (const v of ['remote-only', 'remote-after-split', 'other-target', 'unit-feed', 'unit-closed', 'self-merge', 'spectator']) {
+    for (const v of ['remote-only', 'remote-after-split', 'other-target', 'unit-feed', 'unit-closed', 'self-merge', 'spectator', 'second-pop']) {
         neg[v] = 0;
         for (let i = 0; i < 12; i++, variants++) {
             const n = j2Net(R), k1 = 5, bait = k1 + j2Int(R, 5, 25), pp = bait + j2Int(R, 3, 15), cap = pp + j2Int(R, 3, 20);
-            const shape = v === 'unit-feed' || v === 'unit-closed' || v === 'spectator' ? 'direct' : v;
-            const got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop: pp, cap, v: shape }), requests: [j2Request(R, k1, n.up)], r: n.r,
+            const shape = v === 'unit-feed' || v === 'unit-closed' || v === 'spectator' ? 'direct' : v, s1 = j2Request(R, k1, n.up);
+            const got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop: pp, cap, v: shape }), requests: v === 'second-pop' ? [s1, s1 + 40] : [s1], r: n.r,
                 multibox: v === 'unit-feed' || v === 'unit-closed', units: v === 'unit-feed' ? ['u2.g1.l1'] : [], idle: v === 'spectator' });
             neg[v] += got.pops + got.doubles;
         }
     }
     const d = s.att.diagnostics();
     await detachAll(s.att, s.e);
-    check('J6 never credited: a remote-player-only popsplit matched in time with a local request, a remote popsplit after an own split, another enemy cell popping and captured, an own Multibox unit eating the child (alive or closed under 60 s), an own cell eating the child, the whole sequence while not playing (spectating): 0 of 12 each', Object.values(neg).every(x => x === 0) && Object.keys(neg).length === 7, neg);
+    check('J6 never credited: a remote-player-only popsplit matched in time with a local request, a remote popsplit after an own split, another enemy cell popping and captured, an own Multibox unit eating the child (alive or closed under 60 s), an own cell eating the child, the whole sequence while not playing (spectating), a second request that never acts followed by an own virus pop\'s cells: 0 of 12 each', Object.values(neg).every(x => x === 0) && Object.keys(neg).length === 8, neg);
     check('J7 the ' + variants + ' coverage lives run through the SDK without a fault or a rejected message (' + (Date.now() - started) + ' ms)', d.counters.faults === 0 && d.counters.malformed === 0 && d.counters.stale === 0 && d.counters.duplicate === 0, d.counters);
 }
 async function main() {
