@@ -330,17 +330,32 @@
 			"serverToken": $('#server').val() as string,
 			"skinURL": cfg.ogar_skinURL,
 		};
-		stat.ogar = global.lib_ogar.create(opt);
-		stat.ogar.onchat = function(ev: LibLmChatEvent){
+		var ogar = global.lib_ogar.create(opt);
+		stat.ogar = ogar;
+		ogar.onchat = function(ev: LibLmChatEvent){
 			my.tgarChatAdd(ev);
 		};
 		stat.capture = true;
-		$("#at2o-capture").removeClass("disconnected").addClass("connected").text('🔙');
+		/* "connected" only once this capture's socket is open; until then the button shows it is
+		 * connecting, and a socket that closes first puts it back to disconnected (#133 G5) */
+		var markConnected = function(): void {
+			if (stat.ogar !== ogar || !stat.capture) return;
+			$("#at2o-capture").removeClass("disconnected connecting").addClass("connected").text('🔙');
+		};
+		var sock = ogar.socket;
+		if (sock && sock.readyState === 1) markConnected();
+		else if (sock && typeof sock.addEventListener === 'function') {
+			$("#at2o-capture").removeClass("disconnected connected").addClass("connecting").text('…');
+			sock.addEventListener('open', markConnected);
+			sock.addEventListener('close', function(){
+				if (stat.ogar === ogar && stat.capture && !$("#at2o-capture").hasClass("connected")) my.capture_end();
+			});
+		} else markConnected();
         stat.update_timerid = setInterval(my.update, _clampUpdateInterval(cfg.update_interval));
     };
     my.capture_end = function(){
         stat.capture = false;
-        $("#at2o-capture").removeClass("connected").addClass("disconnected")
+        $("#at2o-capture").removeClass("connected connecting").addClass("disconnected")
             .html('<img src="https://jimboy3100.github.io/LMexpress/assets/icons/icon16.png" alt="icon16.png">');
         if (stat.update_timerid != null) clearInterval(stat.update_timerid);
         stat.update_timerid = null;

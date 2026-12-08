@@ -180,10 +180,19 @@ setTimeout(function() {
                                         pMap[name] = wrappedFn;
                                     }
                                 };
+                                /* only a draw on the game canvas (#canvas) gets the video: the same
+                                 * placeholder drawn on another canvas of the page is left alone (#133 L8) */
+                                var gameCanvas: HTMLElement | null = null;
+                                var onGameCanvas = function(self: unknown): boolean {
+                                    var c = self && (self as { canvas?: unknown }).canvas;
+                                    if (!c) return false;
+                                    if (!gameCanvas || !gameCanvas.isConnected) gameCanvas = document.getElementById("canvas");
+                                    return !!gameCanvas && c === gameCanvas;
+                                };
                                 installHook("canvas", "drawImage", function(_self, args) {
                                     var first = args[0] as { src?: unknown } | null | undefined;
                                     var curVid = o.l.video, curCv = o.l.canvas, curCtx = o.l.context;
-                                    if (first && typeof first === "object" && "src" in first && first.src == o.l.placeholder && curVid && curCv && curCtx && curVid.videoWidth > 0 && curVid.videoHeight > 0) {
+                                    if (first && typeof first === "object" && onGameCanvas(_self) && "src" in first && first.src == o.l.placeholder && curVid && curCv && curCtx && curVid.videoWidth > 0 && curVid.videoHeight > 0) {
                                         if (o.l.lastFrameTime !== curVid.currentTime) {
                                             o.l.lastFrameTime = curVid.currentTime;
                                             var vw = curVid.videoWidth, vh = curVid.videoHeight;

@@ -3326,6 +3326,7 @@ function verifyUserscriptBatch3a(): void {
     const padSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/gamepad.user.js'), 'utf8');
     assert.doesNotMatch(padSrc, /window\.key(Down|Up)\s*=/, 'D2: the gamepad sets no window.keyDown / keyUp');
     assert.match(padSrc, /destroyJoystick\(\)/, 'D2: the joystick is destroyed on teardown');
+    assert.match(fs.readFileSync(path.join(root, 'LMexpress/addons/VidMod.user.js'), 'utf8'), /onGameCanvas\(_self\)/, 'L8: VidMod swaps the placeholder only on the game canvas');
 
     /* D4: VidMod injects serialized JS rather than boolean 'true' */
     const vidSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/VidMod.user.js'), 'utf8');
@@ -3428,6 +3429,18 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     const subBuf = new Uint8Array([99, 98, 10, 20, 30, 97]).subarray(2, 5);
     assert.equal(cli.sendBuffer(subBuf), true);
     assert.deepEqual(libWsList[0].sent.at(-1), [10, 20, 30], 'G2: sendBuffer slices exact typed-array view range');
+    /* G4: an existing window.stat of another script is not replaced; K5: the skin picture cache is bounded */
+    const statCtx: Record<string, unknown> = Object.assign({}, libCtx, { stat: { owner: 'other' } });
+    statCtx.window = statCtx;
+    vm.runInNewContext(libLmSrc, statCtx);
+    assert.deepEqual(statCtx.stat, { owner: 'other' }, 'G4: a foreign window.stat is left alone');
+    const skinCli = cli as unknown as { customSkinsCache: Record<string, unknown>; customSkinsMap: Record<string, string>; loadSkin(c: Record<string, unknown>, u: string): void };
+    skinCli.customSkinsMap = Object.assign(Object.create(null) as Record<string, string>, { keep: 'https://i.imgur.com/s0.png' });
+    for (let i = 0; i < 320; i++) skinCli.loadSkin(skinCli.customSkinsCache, 'https://i.imgur.com/s' + i + '.png');
+    const cachedUrls = Object.keys(skinCli.customSkinsCache).filter((k) => !k.endsWith('_cached'));
+    assert.equal(cachedUrls.length, 300, 'K5: at most 300 skin pictures are kept');
+    assert.ok(skinCli.customSkinsCache['https://i.imgur.com/s0.png'], 'K5: a skin a player uses is not evicted');
+    assert.ok(!skinCli.customSkinsCache['https://i.imgur.com/s1.png'], 'K5: the oldest unused skin goes first');
     cli.lastSentNick = 'Before';
     libWsList[0].readyState = 3;
     assert.equal(cli.sendPlayerData(0xa, 'lastSentNick', 'After'), false);
@@ -3466,6 +3479,7 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     const atMain = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/LMAgartool.js'), 'utf8');
     assert.match(atLoader, /at2o-bridge-script/, 'G5: LMAgartool.user guards duplicate injection');
     assert.match(atLoader, /tampTries\s*>=\s*300/, 'G5: LMAgartool.user bounds readiness polling');
+    assert.match(atMain, /addEventListener\('open', markConnected\)/, 'G5: the capture button shows connected only once its socket is open');
     assert.match(atMain, /JSON\.parse\(my\.storage_getValue\("config",\s*'\{\}'\)\)[\s\S]*_clampUpdateInterval/, 'G6: LMAgartool safe-parses config and clamps intervals');
     assert.ok(!atMain.includes('at2o-menu-chat-close\').remove();') && (atMain.match(/at2o-menu-chat-close/g) || []).length >= 2, 'G6: deduplicated chat-close button check');
     assert.match(atMain, /my\.ogarReposition\s*=\s*function[\s\S]{0,120}?if\s*\(!cfg\.tgar_user\b[\s\S]{0,60}?return;/, 'L1: ogarReposition gated on tgar_user');

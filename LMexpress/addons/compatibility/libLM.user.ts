@@ -13,8 +13,10 @@
 		"name": "lib Legend Mod",
 		"log": function(msg: string): void{ console.log(this.name + ":"+ msg); }
 	} as LibLmApi;
-	window.stat = my;
-	Object.assign(window.stat, {
+	/* the settings live on the library object itself; window.stat (a generic name another script
+	 * can own) is set only when it is free, for old readers, and never read back here (#133 G4) */
+	if (window.stat === undefined) window.stat = my;
+	Object.assign(my, {
         //'publicIP': "wss://wss.ogario.eu:3443",
         'publicIP': "wss://chat.delt.io/ws", /* Legend Mod relay (snez.org:8080 is gone) */
 		"miniMapTeammatesColor": "#01d9cc",
@@ -48,8 +50,8 @@
 			'<br/><textarea id="chat" cols="60" rows="10" ></textarea>'+
 			'');
 		$('#websocket').click(function(){
-			if ($('#websocket').val()=="snez") window.stat!.publicIP = "wss://chat.delt.io/ws"
-			else if ($('#websocket').val()=="ogario") window.stat!.publicIP = "wss://wss.ogario.eu:3443"
+			if ($('#websocket').val()=="snez") my.publicIP = "wss://chat.delt.io/ws"
+			else if ($('#websocket').val()=="ogario") my.publicIP = "wss://wss.ogario.eu:3443"
 		});
 		//window.ogario;
 		var winOgar = window as unknown as { ogario: LibLmInstance | null };
@@ -135,6 +137,7 @@
 		_connGen?: number;
 		_skinProcessing?: boolean;
 		_skinMeta?: Record<string, LibLmSkinState>;
+		_skinOrder?: string[];
 	}
 	function Tan1LibOgar(this: LibLmInternalInstance, opt_?: LibLmConnectOptions): void{
 		//this.opt = my.getOptFromWindow(opt_);
@@ -156,7 +159,7 @@
 	my.create = function(opt_?: LibLmConnectOptions): LibLmInstance{
 		var ogar = new (Tan1LibOgar as unknown as new (opt?: LibLmConnectOptions) => LibLmInternalInstance)(opt_);
 		var connGen = (ogar._connGen = (ogar._connGen || 0) + 1);
-		var ws = new WebSocket(window.stat!.publicIP!);
+		var ws = new WebSocket(my.publicIP!);
 		ogar.socket = ws;
 		ws.onopen = function() {
 			if (ogar._connGen !== connGen || ogar.socket !== ws) return;
@@ -311,7 +314,7 @@
 				this.lastY = 0x0;
 				this.mass = 0x0;
 				this.clanTag = '';
-				this.color = window.stat!.miniMapTeammatesColor!;
+				this.color = my.miniMapTeammatesColor!;
 				this.alive = false;
 				this.updateTime = null;
 				this.pi2 = 0x2 * Math.PI;
@@ -549,6 +552,26 @@
             : { state: 'loading', attempts: 0, nextRetryAt: 0 };
         meta.state = 'loading';
         metaMap[skinURL] = meta;
+
+        /* at most 300 skin pictures kept: the oldest one no player uses now goes (its picture, its
+         * cut copy and its state), so a long session does not keep every skin it saw (#133 K5) */
+        var order = ogar._skinOrder || (ogar._skinOrder = []);
+        if (order.indexOf(skinURL) === -1) {
+            order.push(skinURL);
+            if (order.length > 300) {
+                var inUse: Record<string, boolean> = Object.create(null) as Record<string, boolean>;
+                for (var sid in ogar.customSkinsMap) inUse[ogar.customSkinsMap[sid]] = true;
+                for (var oi = 0; oi < order.length && order.length > 300; oi++) {
+                    var old = order[oi];
+                    if (old === skinURL || inUse[old]) continue;
+                    delete skinsCache[old];
+                    delete skinsCache[old + "_cached"];
+                    delete metaMap[old];
+                    order.splice(oi, 1);
+                    oi--;
+                }
+            }
+        }
 
         var img = new Image();
         skinsCache[skinURL] = img;
