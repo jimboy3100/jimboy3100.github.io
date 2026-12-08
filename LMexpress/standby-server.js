@@ -265,6 +265,13 @@ if (!window.recovery) {
                 return;
             var opcode = message.getUint8(0);
             switch (opcode) {
+                /* the life state: spawn 1, death 2 and join 3 share one entry, so a reopen tells the
+                 * last of them (it cached the join only: a living player was told as joined, not alive) */
+                case 1:
+                case 2:
+                    if (message.byteLength === 1)
+                        self.cached[3] = new DataView(message.buffer.slice(0));
+                    break;
                 case 3:
                 case 10:
                 case 11:

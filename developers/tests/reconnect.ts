@@ -5982,7 +5982,8 @@ pending.push((async () => {
         return { made, logs, toasts, got, relay, C, win, fire, open, recv };
     }
 
-    /* off: the trace of the rollback tag's standby-server.js (recorded from it), byte for byte */
+    /* off: the trace of the rollback tag's standby-server.js (recorded from it), byte for byte, but for the relay
+     * fixes of 2026-12-09 in the wrapper's open-time replay */
     {
         const p = page(false), s0 = p.made[0]!;
         p.relay.send(u16(0, 401));
@@ -6000,7 +6001,8 @@ pending.push((async () => {
         const party = ['0b4c004d00', '0c680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e006700',
             '0d2300660066003000300030003000', '0f', '10360061006100760038006a007200', '0a4c006500670065006e006400',
             '0907360061006100760038006a007200024c004d0009450055002d004c006f006e0064006f006e00043a0066006600610000', '01'];
-        const replay = ['0a4c006500670065006e006400', '0b4c004d00', '0c680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e006700', '0f', '10360061006100760038006a007200'];
+        /* the cache replay; since 2026-12-09 the life state (01, the spawn this onopen sent) holds the join's place */
+        const replay = ['01', '0a4c006500670065006e006400', '0b4c004d00', '0c680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e006700', '0f', '10360061006100760038006a007200'];
         const want0 = ['009101', '009101', '051400'].concat(party, replay, [
             '144d0000004c006500670065006e0064000000680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e00670000002300660066003000300030003000000023006600660038003800300030000000',
             '1e4d0000006400000038ffffffdc050000', '64654d000000000000004c006500670065006e0064003a002000680065006c006c006f0020007400650061006d00',
@@ -6926,6 +6928,11 @@ pending.push((async () => {
     const elSent = sent('server change: an Expanding Land route', '#0'), reopenSent = sent('inner socket drop', '#1');
     check('relay fix 1: the party token emptied by the server change is sent (15 with no token) and no old token (ABC123) goes out again on the inner reopen',
         elSent.indexOf('0f') >= 0 && !reopenSent.some((f) => f.indexOf('0f') === 0 && f !== '0f'), JSON.stringify({ elSent, reopenSent }));
+    /* the last life state (spawn 01, death 02, join 03) a socket was told in a step */
+    const life = (frames: string[]): string => { const l = frames.filter((f) => f === '01' || f === '02' || f === '03'); return l.length ? l[l.length - 1]! : ''; };
+    const openSent = sent('open: handshake', '#0');
+    check('relay fix 2: after the first open and after an inner reopen the relay was last told a living player\'s spawn (01), not the join (03)',
+        life(openSent) === '01' && life(reopenSent) === '01', JSON.stringify({ open: life(openSent), reopen: life(reopenSent) }));
     if (Date.now() - started > 1000) console.log('RELAY-GOLDEN: took ' + (Date.now() - started) + ' ms (meant to stay under 1 s)');
 })();
 
