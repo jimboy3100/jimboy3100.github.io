@@ -88,7 +88,7 @@ function loadJelly(opts = {}) {
         'var LM = ({ quadtree: null,\n' + lmBody + '});\n' +
         'LM.cells = []; LM.viewX = 0; LM.viewY = 0; LM.camMinX = 0; LM.camMinY = 0; LM.camMaxX = 0; LM.camMaxY = 0; LM.hideSmallBots = false;\n' +
         'function Cell() {\n' + cellBody + '}\n' +
-        'return { LM: LM, Cell: Cell, drawRender: drawRender, defaultmapsettings: defaultmapsettings,\n' +
+        'return { LM: LM, Cell: Cell, drawRender: drawRender, defaultmapsettings: defaultmapsettings, defaultSettings: defaultSettings,\n' +
         '  getQT: function () { return WasmQuadTree; }, setQT: function (v) { WasmQuadTree = v; } };');
     const scope = factory(env);
     const wasmRef = scope.getQT();
@@ -99,6 +99,7 @@ function loadJelly(opts = {}) {
         Cell: scope.Cell,
         drawRender: scope.drawRender,
         defaultmapsettings: scope.defaultmapsettings,
+        defaultSettings: scope.defaultSettings,
         WasmQuadTree: wasmRef,
         hasPrepare: hasPrepare,
         initWasm: async function () {
@@ -718,6 +719,8 @@ function liquidChecks(J, check) {
     LM.clearLiquid(LM.cells);
     touchChecks();
     LM.clearLiquid(LM.cells);
+    modeChecks();
+    LM.clearLiquid(LM.cells);
     /* #126 A26 §3 / A28 §2: the map wall. A proven border (the map owner applied this socket's
      * current server border) flattens the side of a cell facing it, steadily (no growth, no wake
      * while resting), both walls in a corner, a sliding cell turns; no ray ever reaches past
@@ -1081,6 +1084,82 @@ function liquidChecks(J, check) {
             eater.isPlayerCell = false;
         }
         check('liquid touch: a confirmed merge mixes the victim\'s phase into the receiver by mass; an eaten cell without a slot leaves it', mixed && kept);
+    }
+    /* #126 A27 §3.1 / §4.1, A28 §5: one cell squeezed from both sides deforms along that axis about
+     * twice as much as by one neighbour (the contact tensor), contacts all round cancel (no round
+     * shrink); an Expanding Land potion takes no slot and its eat is a restrained absorption; a
+     * mother virus (the renderer's class) rings slower than a normal one from the same push. */
+    function modeChecks() {
+        setCamera(J);
+        let id = 11e6;
+        const mk = (x, y, size) => {
+            const c = new J.Cell();
+            c.id = id++;
+            c.x = c.targetX = x;
+            c.y = c.targetY = y;
+            c.size = c.targetSize = size;
+            c.isVirus = false;
+            c.isFood = false;
+            c.removed = false;
+            c.invisible = false;
+            c.points = [];
+            c.pointsVel = [];
+            c.maxPointRad = 0;
+            c.vx = 0;
+            c.vy = 0;
+            return c;
+        };
+        const slot = (c) => (c._lmLq ? c._lmLq : null);
+        /* one neighbour (left), two (left and right), four (all round); a depth of 5 on radius 100 */
+        const one = mk(-2000, -800, 100), oneL = mk(-2000 - 295, -800, 200);
+        const two = mk(0, -800, 100), twoL = mk(-295, -800, 200), twoR = mk(295, -800, 200);
+        const all = mk(2000, -800, 100), allL = mk(2000 - 295, -800, 200), allR = mk(2000 + 295, -800, 200), allT = mk(2000, -800 - 295, 200), allB = mk(2000, -800 + 295, 200);
+        const potion = mk(0, 900, 100);
+        potion.isPotion = true;
+        const vn = mk(-1200, 900, 100), vm = mk(1200, 900, 100);
+        vn.isVirus = vm.isVirus = true;
+        const ds = J.defaultSettings, keepV = ds.virusColor, keepM = ds.mVirusColor;
+        ds.virusColor = '#33ff33';
+        ds.mVirusColor = '#ff3333';
+        vn.virusColor = '#33ff33';
+        vm.virusColor = '#ff3333';
+        LM.cells = [one, oneL, two, twoL, twoR, all, allL, allR, allT, allB, potion, vn, vm];
+        t = 1000;
+        for (let f = 0; f < 60; f++)
+            frame();
+        const h1 = slot(one), h2 = slot(two), h4 = slot(all);
+        const sq1 = h1 ? -h1.h2c : 0, sq2 = h2 ? -h2.h2c : 0, sq4 = h4 ? Math.abs(h4.h2c) + Math.abs(h4.h2s) : 1;
+        check('liquid modes: squeezed from both sides a cell deforms along that axis about twice as much as by one neighbour (' + sq1.toFixed(4) + ' -> ' + sq2.toFixed(4) + '); contacts all round cancel', sq1 > 0 && sq2 > 1.8 * sq1 && sq4 < 1e-9);
+        /* the potion: no slot, drawn round; its eat a restrained absorption */
+        const eater = mk(0, 0, 200);
+        LM.cells.push(eater);
+        frame();
+        const es = slot(eater);
+        LM.liquidEat(eater, potion, 200, 0, 100, false);
+        const pAmp = es && es.impulseCount === 1 ? es.impulses[0].strength : -1;
+        check('liquid modes: an Expanding Land potion holds no slot (drawn round) and its eat is a restrained absorption (' + pAmp + ')', !potion._lmLq && out.indexOf(potion) >= 0 && potion.points.every((p) => p.rl === potion.points[0].rl) &&
+            pAmp > 0.1 && pAmp <= 0.2);
+        /* a mother virus rings slower: the same push, its displacement turns back later */
+        const sn = slot(vn), sm = slot(vm);
+        let turnN = -1, turnM = -1;
+        if (sn && sm) {
+            sn.ux = sm.ux = 1;
+            sn.awake = sm.awake = true;
+            let pn = 0, pm = 0;
+            for (let k = 1; k <= 60; k++) {
+                LM.liquidStep(sn, 1 / 60);
+                LM.liquidStep(sm, 1 / 60);
+                if (turnN < 0 && sn.qx < pn)
+                    turnN = k;
+                if (turnM < 0 && sm.qx < pm)
+                    turnM = k;
+                pn = sn.qx;
+                pm = sm.qx;
+            }
+        }
+        ds.virusColor = keepV;
+        ds.mVirusColor = keepM;
+        check('liquid modes: a mother virus (the renderer\'s class) rings slower than a normal one (turns back at step ' + turnM + ' vs ' + turnN + ')', turnN > 0 && turnM > turnN);
     }
     /* #126 A24 slot rules: only a current observation of its source holds a slot (a source that
      * does not contribute or an older socket generation: drawn round, no slot); with every slot

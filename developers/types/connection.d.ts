@@ -405,7 +405,7 @@ interface LmLiquidConstants {
     velocityTau: number; accelerationTau: number; maxVelocity: number; maxAcceleration: number;
     omega: number; zeta: number; accelerationGain: number; maxOffset: number; maxInternalSpeed: number;
     maxSpin: number; spinResponse: number; spinDecay: number; pressureDecay: number; maxPressure: number;
-    membraneLimit: number; membraneTau: number; contactTau: number; contactShear: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
+    membraneLimit: number; membraneTau: number; contactTau: number; contactShear: number; motherSlow: number; motherTau: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
     maxSlots: number; pairCap: number; minDiameter: number; swapRatio: number; swapCap: number;
     splitAmp: number; splitLife: number; feedAmp: number; feedLife: number; reactMinDiameter: number; feedCap: number;
     /* the map wall (#126 A26 §3): band, range and maximum of the flattening, approach gain, ease in
@@ -450,6 +450,9 @@ interface LmLiquidSlot {
     virAt: number; popAt: number; fed: number;
     /* the deepest contact's slide this frame (radii a second; liquidPair) */
     csh: number;
+    /* the contact tensor (#126 A27 §4.1): this frame's sum over every contact (t2c, t2s) and its blend
+     * (k2c, k2s); a mother virus: the class this frame (mt 0 or 1) and its eased share (mom) */
+    t2c: number; t2s: number; k2c: number; k2s: number; mom: number; mt: number;
 }
 /* The Liquid runtime: every slot made (at most maxSlots), the free ones, this frame's live ones,
  * the admission and sweep scratch lists, the frame counter, the step clock (clock ms, acc s,

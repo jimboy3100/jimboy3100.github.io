@@ -773,6 +773,12 @@
             /* two cells sliding past each other (#126 A26 §7): their deepest contact's tangential
              * relative speed (radii a second) turns each one's material, times this */
             contactShear: 1,
+            /* A mother virus (#126 A27 §3.1: the renderer's own class, render-pixi-cell-pack.js
+             * _lmGlVirus / setMass: mother colours over 220 mass, kept from 200 to 220) is heavier and
+             * calmer: its oscillator runs at (1 - motherSlow) of omega (frequency 0.75, relaxation
+             * 1.33 times), eased over motherTau seconds when the class changes. */
+            motherSlow: 0.25,
+            motherTau: 0.15,
             maxImpulses: 4,
             impulseKick: 1.4,
             maxContact: 0.1,
@@ -868,7 +874,8 @@
                 x: 0, y: 0, rad: 0, l: 0, r: 0, t: 0, b: 0, cx: 0, cy: 0, cs: 0, co: -1,
                 mx: 0, my: 0, mp: 0,
                 wall: new Float64Array(15), wnx: 0, wny: 0,
-                virAt: NaN, popAt: NaN, fed: 0, csh: 0
+                virAt: NaN, popAt: NaN, fed: 0, csh: 0,
+                t2c: 0, t2s: 0, k2c: 0, k2s: 0, mom: 0, mt: 0
             };
             rt.slots.push(s);
             return s;
@@ -880,6 +887,7 @@
             s.oldQx = s.oldQy = s.spin = s.pressure = s.oldPressure = 0;
             s.h2c = s.h2s = s.oldH2c = s.oldH2s = 0;
             s.contactX = s.contactY = s.contactStrength = 0;
+            s.k2c = s.k2s = 0;
             s.oldPhase = s.phase;
             s.impulseCount = 0;
             s.mx = s.my = s.mp = 0;
@@ -895,7 +903,8 @@
             /* no virus or pop evidence crosses a new life, source or clock */
             s.virAt = s.popAt = NaN;
             s.fed = 0;
-            s.cs = s.cx = s.cy = s.csh = 0;
+            s.cs = s.cx = s.cy = s.csh = s.t2c = s.t2s = 0;
+            s.mom = s.mt = 0;
             s.vx = s.vy = 0;
             s.sampled = false;
         },
@@ -1145,7 +1154,19 @@
                 s.contactX = tx / clen; s.contactY = ty / clen;
             }
             else s.contactStrength = s.contactX = s.contactY = 0;
-            var k = K.omega * K.omega, d = 2 * K.zeta * K.omega;
+            /* every contact of the frame as one second-harmonic tensor (#126 A27 §4.1): opposite
+             * contacts squeeze along their axis even where their directions cancel; contacts all
+             * round cancel (no round shrink); within maxContact, blended like the vector */
+            var t2c = s.t2c, t2s = s.t2s, t2 = Math.sqrt(t2c * t2c + t2s * t2s);
+            if (t2 > K.maxContact) { t2c *= K.maxContact / t2; t2s *= K.maxContact / t2; }
+            s.k2c += (t2c - s.k2c) * cw;
+            s.k2s += (t2s - s.k2s) * cw;
+            if (Math.abs(s.k2c) + Math.abs(s.k2s) < 1e-10) s.k2c = s.k2s = 0;
+            /* a mother virus' calmer material, eased in and out */
+            s.mom += (s.mt - s.mom) * -Math.expm1(-dt / K.motherTau);
+            if (Math.abs(s.mt - s.mom) < 1e-6) s.mom = s.mt;
+            var om = K.omega * (1 - K.motherSlow * s.mom);
+            var k = om * om, d = 2 * K.zeta * om;
             s.ux += (-k * s.qx - d * s.ux - K.accelerationGain * s.ax) * dt;
             s.uy += (-k * s.qy - d * s.uy - K.accelerationGain * s.ay) * dt;
             var mag = Math.sqrt(s.ux * s.ux + s.uy * s.uy);
@@ -1172,10 +1193,8 @@
                 hc = amp * (ca * ca - cb * cb);
                 hs = amp * (2 * ca * cb);
             }
-            if (s.contactStrength > 0) {
-                hc -= s.contactStrength * (s.contactX * s.contactX - s.contactY * s.contactY);
-                hs -= s.contactStrength * (2 * s.contactX * s.contactY);
-            }
+            hc -= s.k2c;
+            hs -= s.k2s;
             mag = Math.sqrt(hc * hc + hs * hs);
             if (mag > K.membraneLimit * 0.8) { hc *= K.membraneLimit * 0.8 / mag; hs *= K.membraneLimit * 0.8 / mag; }
             var w = -Math.expm1(-dt / K.membraneTau);
@@ -1196,7 +1215,7 @@
             }
             var activity = Math.abs(s.qx) + Math.abs(s.qy) + Math.abs(s.ux) + Math.abs(s.uy) +
                 Math.abs(s.ax) + Math.abs(s.ay) + Math.abs(s.spin) + s.pressure +
-                Math.abs(s.h2c) + Math.abs(s.h2s) + s.contactStrength;
+                Math.abs(s.h2c) + Math.abs(s.h2s) + s.contactStrength + Math.abs(s.k2c) + Math.abs(s.k2s) + Math.abs(s.mt - s.mom);
             if (!s.impulseCount && activity < K.sleepEpsilon) {
                 var vx = s.vx, vy = s.vy;
                 this.liquidRest(s);
@@ -1214,7 +1233,7 @@
             ord.length = 0;
             for (i = 0; i < live.length; i++) {
                 s = live[i] as LmLiquidSlot;
-                s.cs = 0; s.cx = 0; s.cy = 0; s.co = -1; s.csh = 0;
+                s.cs = 0; s.cx = 0; s.cy = 0; s.co = -1; s.csh = 0; s.t2c = s.t2s = 0;
                 var c = s.cell;
                 if (!c || c.isEjected || !(c.size > 0) || !isFinite(c.x) || !isFinite(c.y)) continue;
                 s.x = c.x; s.y = c.y; s.rad = c.size;
@@ -1242,7 +1261,7 @@
                     this.liquidPair(a, b);
                 }
             }
-            if (over) for (i = 0; i < n; i++) { s = ord[i] as LmLiquidSlot; s.cs = 0; s.co = -1; s.csh = 0; }
+            if (over) for (i = 0; i < n; i++) { s = ord[i] as LmLiquidSlot; s.cs = 0; s.co = -1; s.csh = 0; s.t2c = s.t2s = 0; }
         },
         /** @param {LmLiquidSlot[]} ord @param {number} i @param {number} end */
         liquidSink: function (ord: LmLiquidSlot[], i: number, end: number) {
@@ -1278,6 +1297,10 @@
             var wx = (b.sampled ? b.vx * b.rad : 0) - (a.sampled ? a.vx * a.rad : 0);
             var wy = (b.sampled ? b.vy * b.rad : 0) - (a.sampled ? a.vy * a.rad : 0);
             var cr = (nx * wy - ny * wx) * env;
+            /* each contact adds to both tensors (the axis, not the side: the same for both) */
+            var c2 = nx * nx - ny * ny, s2 = 2 * nx * ny;
+            a.t2c += sa * c2; a.t2s += sa * s2;
+            b.t2c += sb * c2; b.t2s += sb * s2;
             if (sa > a.cs || (sa === a.cs && b.stamp < a.co)) { a.cx = nx; a.cy = ny; a.cs = sa; a.co = b.stamp; a.csh = cr / a.rad; }
             if (sb > b.cs || (sb === b.cs && a.stamp < b.co)) { b.cx = -nx; b.cy = -ny; b.cs = sb; b.co = a.stamp; b.csh = cr / b.rad; }
         },
@@ -1435,6 +1458,9 @@
             var amp: number, life: number;
             if (victim.isFood) { amp = Math.min(0.1, 0.6 * m); life = 0.18; }
             else if (victim.isEjected) { amp = Math.min(0.35, 1.2 * m); life = 0.3; }
+            /* a pickup (#126 A28 §5: an Expanding Land potion): a restrained local absorption, above
+             * a pellet's and below a body's */
+            else if (victim.isPotion === true) { amp = Math.min(0.2, 0.8 * m); life = 0.25; }
             else if (victim.isVirus) { amp = Math.min(0.9, 1.2 * m); life = 0.55; }
             else if (wasPlayer && eater.isPlayerCell) { amp = Math.min(1, 1.1 * m); life = 0.7; }
             else { amp = Math.min(1, 1.3 * m); life = 0.7; }
@@ -1861,8 +1887,9 @@
                 }
                 if (!this.jellyInView(cell, pad)) continue;
                 s = cell._lmLq;
-                /* ejected mass has no material (LP-R2): drawn round, it takes no slot from a body */
-                var big = detail && !cell.isEjected && 2 * cell.size * scale >= K.minDiameter && this.liquidProven(cell);
+                /* ejected mass has no material (LP-R2), nor a pickup (#126 A28 §5: an Expanding Land
+                 * potion, isPotion): drawn round, they take no slot from a body */
+                var big = detail && !cell.isEjected && cell.isPotion !== true && 2 * cell.size * scale >= K.minDiameter && this.liquidProven(cell);
                 if (s && s.cell === cell) {
                     if (big) s.seen = frame;
                 }
@@ -1930,6 +1957,11 @@
                     }
                     /* the wall targets from the drawn centre and radius (O(1) per slot) */
                     this.liquidWall(rt, s, cell);
+                    /* the renderer's mother-virus class (its colour of the class, only when the two
+                     * classes have different colours): the calmer material */
+                    s.mt = cell.isVirus && !!defaultSettings.mVirusColor && defaultSettings.mVirusColor !== defaultSettings.virusColor &&
+                        cell.virusColor === defaultSettings.mVirusColor ? 1 : 0;
+                    if (s.mt !== s.mom) s.awake = true;
                 }
                 s.size = cell.targetSize;
             }
