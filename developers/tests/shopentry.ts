@@ -2926,6 +2926,14 @@ async function runRest(): Promise<void> {
         const failedAsked = !!(app._pendingSkinLoads && app._pendingSkinLoads.has(failed));
         check('teamboard: a teammate skin that failed, is malformed or still loads shows the Legend icon (no broken image), a ready one its picture; a failed URL is not asked again during its cooldown',
             tb.failed === '' && tb.cut === '' && tb.bad === '' && tb.loading === '' && tb.ready === ready && !failedAsked, { tb, failedAsked });
+
+        /* bh17: a URL that failed before the wall clock was set back a minute (its failure time now in the
+         * future): the negative time since it kept it in its cooldown for the whole jump; it is asked again */
+        const failedBack = 'https://skins.example/brokenBefore.png';
+        tApp._failedSkinURLs[failedBack] = Date.now() + 60000;
+        tApp._lmTeamboardSkinSrc(failedBack);
+        const backAsked = !!(app._pendingSkinLoads && app._pendingSkinLoads.has(failedBack));
+        check('bh17: a skin URL that failed before a wall clock set back is asked again (its cooldown does not last the jump)', backAsked, { backAsked });
     }
 
     envConfigParseChecks();

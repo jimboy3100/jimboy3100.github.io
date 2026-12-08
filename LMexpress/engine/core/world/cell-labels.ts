@@ -298,7 +298,9 @@ interface irenderfromagario {
 
             this.mass = ~~(mass * mass / 100);
             var _lmMuMs = +defaultmapsettings.massUpdateInterval || 0;
-            var _lmMuDue = !(_lmMuMs > 0 && this._lmMassAt > 0 && Date.now() - this._lmMassAt < _lmMuMs);
+            /* a mass drawn before a wall clock set back (a negative time since) is due: it froze until the clock caught up */
+            var _lmMuAge = Date.now() - this._lmMassAt;
+            var _lmMuDue = !(_lmMuMs > 0 && this._lmMassAt > 0 && _lmMuAge >= 0 && _lmMuAge < _lmMuMs);
             this.redrawMass = _lmMuDue;
             if (this.isVirus) {
                 if (this.mass <= 200) {

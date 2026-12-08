@@ -239,7 +239,9 @@
                 var isPending = !!(pendingSet && (pendingSet.has(reqKey) || pendingSet.has(skinUrl)));
                 var failTime = failedMap ? (failedMap[reqKey] || failedMap[skinUrl]) : 0;
                 var failRetries = (this._failedSkinRetries && (this._failedSkinRetries[reqKey] || this._failedSkinRetries[skinUrl])) || 0;
-                var retryReady = !!(failTime && (Date.now() - failTime) >= Math.min(30000 * Math.pow(2, failRetries), 600000));
+                /* a failure before a wall clock set back (a negative time since it) is ready too (as loadSkin) */
+                var failAge = Date.now() - (failTime || 0);
+                var retryReady = !!(failTime && !(failAge >= 0 && failAge < Math.min(30000 * Math.pow(2, failRetries), 600000)));
                 if (!isPending && (this._targetRequestedSkin !== reqKey || retryReady) && (!failTime || retryReady)) {
                     this._targetRequestedSkin = reqKey;
                     if (typeof this.loadSkin === 'function') {

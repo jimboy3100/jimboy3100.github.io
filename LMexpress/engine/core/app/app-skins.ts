@@ -81,9 +81,11 @@
             if (!app._failedSkinRetries) app._failedSkinRetries = {};
             var failRetries = app._failedSkinRetries[url] || 0;
 
+            /* a failure before a wall clock set back (a negative time since it) is past its cooldown: it lasted the whole jump */
+            var failAge = Date.now() - (failTime || 0);
             if (
-                failTime &&
-                (Date.now() - failTime) < Math.min(30000 * Math.pow(2, failRetries), 600000)
+                failTime && failAge >= 0 &&
+                failAge < Math.min(30000 * Math.pow(2, failRetries), 600000)
             ) {
                 return;
             }
@@ -399,7 +401,8 @@
                      * are forgotten with their retry count (asked again, they load as a new URL) */
                     if (Object.keys(_lmFails).length > 500) {
                         for (var _lmFk in _lmFails) {
-                            if (_lmFailNow - _lmFails[_lmFk] >= 600000) {
+                            /* or failed before a wall clock set back (a negative time): kept, the map grew past 500 */
+                            if (!(_lmFailNow - _lmFails[_lmFk] >= 0 && _lmFailNow - _lmFails[_lmFk] < 600000)) {
                                 delete _lmFails[_lmFk];
                                 if (app._failedSkinRetries) delete app._failedSkinRetries[_lmFk];
                             }
