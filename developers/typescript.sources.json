@@ -374,10 +374,6 @@
       "output": "LMexpress/utils/legendhelper.js"
     },
     {
-      "source": "LMexpress/vendor/Youtubeiframe_api.ts",
-      "output": "LMexpress/vendor/Youtubeiframe_api.js"
-    },
-    {
       "source": "LMexpress/modules/theme/modal-chrome.ts",
       "output": "LMexpress/modules/theme/modal-chrome.js"
     },

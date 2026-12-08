@@ -380,7 +380,6 @@
     "LMexpress/pages/helper.html",
     "quarantine/extras-old/2020.html",
     "quarantine/extras-old/banneranimatedLegendmod2020.html",
-    "quarantine/extras-old/bannermembers.html",
     "quarantine/extras-old/banneranimated9.html",
     "quarantine/extras-old/LcHistory/LcSlideshow.html",
     "LMexpress/utils/LcHistory/LcHistory.html",
@@ -556,7 +555,8 @@
     "quarantine/extras-old/index.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
     "quarantine/extras-old/index2.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
     "quarantine/extras-old/index3.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
-    "quarantine/extras-old/LcHistory/LcHistoryWebsite.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)"
+    "quarantine/extras-old/LcHistory/LcHistoryWebsite.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
+    "quarantine/extras-old/bannermembers.html": "no link anywhere (an old members banner kept as a historical record; retired on 2026-12-08)"
   },
   "deletedAssets": {
     "banners/legendpromo2.jpg": "extras/banneranimated5Lc.html",
@@ -732,29 +732,6 @@
       "Ali Gaber",
       "The following demo requires javascript to run. Please enable it and refresh the browser."
     ],
-    "extras/bannermembers.html": [
-      "Jimboy",
-      "Hano",
-      "JunkyXL",
-      "Dabous",
-      "Hilde",
-      "Yeti",
-      "NoSoup",
-      "Zen",
-      "Ilyes",
-      "ThèoXL",
-      "Auto",
-      "Farid",
-      "‎Ali",
-      "Snez",
-      "Efros",
-      "Zinou",
-      "Zebu",
-      "ᑭEᑎᑫᑌINL",
-      "Younes",
-      "Rogulz",
-      "Hunter"
-    ],
     "extras/LcHistory/LcSlideshow.html": [
       "PZA - Agar,Pizza&Fun",
       "♋ 69 Clan",
@@ -824,29 +801,6 @@
       "Mr. Clever",
       "Ali Gaber",
       "The following demo requires javascript to run. Please enable it and refresh the browser."
-    ],
-    "quarantine/extras-old/bannermembers.html": [
-      "Jimboy",
-      "Hano",
-      "JunkyXL",
-      "Dabous",
-      "Hilde",
-      "Yeti",
-      "NoSoup",
-      "Zen",
-      "Ilyes",
-      "ThèoXL",
-      "Auto",
-      "Farid",
-      "‎Ali",
-      "Snez",
-      "Efros",
-      "Zinou",
-      "Zebu",
-      "ᑭEᑎᑫᑌINL",
-      "Younes",
-      "Rogulz",
-      "Hunter"
     ],
     "quarantine/extras-old/LcHistory/LcSlideshow.html": [
       "PZA - Agar,Pizza&Fun",

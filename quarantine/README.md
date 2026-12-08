@@ -42,8 +42,8 @@ The dead content that nothing live used was retired on 2026-12-06 and stays in t
 old `ogario/` folder (`ogario-legacy/`), two patch files (`old-misc/`), and two older variants of the PHP
 settings store and a screenshot (`server-side/`).
 
-Still kept for reference until it is retired with a `developers/audit/manifest.json` record:
-`extras-old/bannermembers.html`.
+The old members banner `extras-old/bannermembers.html`, kept for reference, was retired on 2026-12-08
+(record in `developers/audit/manifest.json`).
 
 ## Server source
 

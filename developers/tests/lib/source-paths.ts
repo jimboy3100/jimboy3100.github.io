@@ -28,7 +28,6 @@ const LEGACY_MAP: Record<string, string> = {
     'extras/rotating500images.js': 'LMexpress/utils/rotating500images.js',
     'extras/jim.lm': 'developers/tests/fixtures/jim.lm',
     'agarscripts/DiscordSIP.user.js': 'LMexpress/utils/DiscordSIP.user.js',
-    'css/legend.css': 'LMexpress/css/legend.css',
     'css/ogario.v3.css': 'LMexpress/css/ogario.v3.css',
     'languages/LanguagePackHandler.js': 'LMexpress/utils/LanguagePackHandler.js',
     'lib/protobuf.min.js': 'LMexpress/vendor/protobuf.min.js'

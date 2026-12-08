@@ -28,18 +28,6 @@
       ]
     },
     {
-      "path": "LMexpress/vendor/jquery-ui-1.13.3-draggable.js",
-      "name": "jQuery UI (Draggable only)",
-      "version": "1.13.3",
-      "upstream": "npm:jquery-ui@1.13.3/ui/ (custom build of the core, mouse and draggable modules)",
-      "match": "custom-build",
-      "changes": "Concatenated from the official 1.13.3 ui/ modules (header in the file); no published file of the same bytes exists.",
-      "sha256": "bb596bff28e23e8a9830cdf2b016d963d50f8191425931ca8cb0013baf7fe277",
-      "license": "MIT",
-      "notice": "header",
-      "consumers": []
-    },
-    {
       "path": "LMexpress/vendor/jquery-ui-1.14.2-draggable.js",
       "name": "jQuery UI (Draggable only)",
       "version": "1.14.2",
@@ -331,18 +319,6 @@
       ]
     },
     {
-      "path": "LMexpress/vendor/fingerprintjs-3.4.1.min.js",
-      "name": "FingerprintJS",
-      "version": "3.4.1",
-      "upstream": "npm:@fingerprintjs/fingerprintjs@3.4.1/dist/fp.min.js",
-      "match": "modified",
-      "changes": "The licence header is dropped (kept in the notice file) and the two emoji of the debug output are double-encoded; the code is otherwise identical.",
-      "sha256": "300b184a4f9e805f5d7c3c7cf146530fd775c6f58d2dc92a6c92f622a8a56045",
-      "license": "MIT",
-      "notice": "LMexpress/vendor/fingerprintjs-3.4.1.LICENSE.txt",
-      "consumers": []
-    },
-    {
       "path": "LMexpress/vendor/fingerprintjs-3.4.2.min.js",
       "name": "FingerprintJS",
       "version": "3.4.2",
@@ -548,14 +524,5 @@
       ]
     }
   ],
-  "firstParty": [
-    {
-      "path": "LMexpress/vendor/Youtubeiframe_api.ts",
-      "reason": "Own code (TypeScript source of Youtubeiframe_api.js); it loads https://www.youtube.com/iframe_api."
-    },
-    {
-      "path": "LMexpress/vendor/Youtubeiframe_api.js",
-      "reason": "Generated from Youtubeiframe_api.ts; kept at its public address."
-    }
-  ]
+  "firstParty": []
 }

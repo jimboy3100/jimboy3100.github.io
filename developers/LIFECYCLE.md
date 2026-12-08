@@ -29,7 +29,7 @@ removed has no tracked file.
 | Player monitor | monitor/ | Active, public: the live and history pages and their city table; scripts lib/lm-monitor-live.js, lib/lm-monitor-history.js and lib/lm-monitor-common.js; backend server/lm-server/ |
 | Nickname tools | nicks/ | Active, public: the nickname generator (index.html) and the nickname characters page |
 | Bot list for old installers | ogario/ | Compatibility only: ogario/protocols/botsAllowed.txt, read by installed bot installers (developers/audit/public-urls.json) |
-| WebAssembly builds | wasm/ | Kept, not loaded by the game: cell_parser.wasm and quadtree.wasm (developers/tests/bench-dense.js reads quadtree.wasm); their sources are in the Git history |
+| WebAssembly builds | wasm/ | Kept, not loaded by the game: quadtree.wasm (developers/tests/bench-dense.js reads it); cell_parser.wasm was retired on 2026-12-08; their sources are in the Git history |
 | Site metadata | .well-known/ | Public: Android app links (assetlinks.json), security contact, an llms.txt copy and certificate validation files |
 | Repository workflows | .github/ | Development: the Tests workflow (started by hand) and the Discord push notification; no new workflows |
 | Public legal documents | privacy.html, terms.html | Public |

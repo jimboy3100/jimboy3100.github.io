@@ -973,7 +973,7 @@ function lmHudAdoptOld(s: LmStoredSettings | null | undefined, theme?: boolean, 
             var cen = s.statsAtCenter === true || s.statsAtCenter === 'true';
             pos = cen ? 'center' : top ? 'top' : 'bottom';
         }
-        /* 10 px from the left (or centred) and from the bottom (LMexpress/css/legend.css #stats-hud, .hud-bottom);
+        /* 10 px from the left (or centred) and from the bottom (as the old #stats-hud and .hud-bottom styles did);
          * a touch-only phone (LMmobile.js, loaded as play.html decides) draws the line 4 px from the
          * left at 0.75 */
         var ph = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches);

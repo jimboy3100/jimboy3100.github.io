@@ -28,7 +28,7 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 | `releases/`, `news/` | Permanent public pages: one release note per released build (`releases/vNNNN.html`, written with `changelog.html`, `rss.xml` and `sitemap.xml` by `node developers/tools/changelog-releases.js`) and the editorial articles (sources in `developers/news/articles.json`, `developers/tools/site/editorial-news.js`). |
 | `ogario/` | Only `ogario/protocols/botsAllowed.txt`, which installed bot installers read (a compatibility entry of `developers/audit/public-urls.json`); the old engine paths under `ogario/` are now in `LMexpress/engine/`. |
 | `.github/` | The Tests workflow (`.github/workflows/tests.yml`, started by hand only) and the Discord push notification; no new workflows. |
-| `wasm/`, `monitor/`, `nicks/` | The kept WebAssembly builds `cell_parser.wasm` and `quadtree.wasm` (not loaded by the game; `developers/tests/bench-dense.js` reads `quadtree.wasm`; their C sources, `build.sh` and the `engine/wasm_cells.js` glue are in the Git history, records in `developers/audit/manifest.json`), the player monitor pages, nickname tools. |
+| `wasm/`, `monitor/`, `nicks/` | The kept WebAssembly build `quadtree.wasm` (not loaded by the game; `developers/tests/bench-dense.js` reads it; `cell_parser.wasm` was retired on 2026-12-08, and both C sources, `build.sh` and the `engine/wasm_cells.js` glue are in the Git history, records in `developers/audit/manifest.json`), the player monitor pages, nickname tools. |
 
 ## Deletion rules
 
