@@ -178,6 +178,10 @@ function CaptchaRouter(arg?: unknown) {
         }
         function fail() {
             next();
+            /* #136 DEP-01: the socket that asked is gone (a reconnect or server change while this check
+             * ran, up to its 15 s timeout): no retry, no failed(), toast or menu for a request nobody
+             * waits for (the new connection asks for its own check) */
+            if (owner && !owner.alive()) { _captchaCount('captchaStaleSkip'); return; }
             if (!_retried) {
                 setTimeout(function () { requestCaptchaV3(t, e, 0, true, owner); }, 500);
                 return;

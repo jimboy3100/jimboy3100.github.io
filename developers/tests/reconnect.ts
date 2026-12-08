@@ -4607,6 +4607,47 @@ pending.push((async () => {
     (ctx3.onloadCallbackV3 as () => void)();
     check('#136 DEP-01 captcha: of the requests that waited for reCAPTCHA v3 to load, the load runs the most urgent first (controlled before playing before passive), one at a time',
         exec3.join() === 'P1', JSON.stringify({ exec3 }));
+    /* a check whose socket is gone when it fails (a reconnect or server change while it ran): no retry, no
+     * failed(), toast or menu for it; a live check's failure still retries once and then tells its owner */
+    const runs4: Array<{ action: string; then: Then }> = [];
+    const t4 = new Map<number, { fn: () => void; ms: number }>();
+    let tid4 = 0;
+    const toasts: string[] = [], c4: Record<string, number> = {};
+    const ctx4: Record<string, unknown> = {
+        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, lmT: ctx.lmT,
+        toastr: { error(m: string) { toasts.push(m); } },
+        lmCounters: { inc(n: string) { c4[n] = (c4[n] || 0) + 1; } },
+        setTimeout(fn: () => void, ms: number) { t4.set(++tid4, { fn, ms }); return tid4; }, clearTimeout(id: number) { t4.delete(id); },
+        grecaptchaV3: {
+            render: () => 1, reset() { },
+            execute(_id: number, p: { action: string }) { const r = { action: p.action, then: null as unknown as Then }; runs4.push(r); return { then(ok: (t: string) => void, bad: (e: unknown) => void) { r.then = { ok, bad }; } }; }
+        }
+    };
+    ctx4.window = ctx4;
+    vm.createContext(ctx4);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx4);
+    const r4 = ctx4.agarCaptcha as typeof router;
+    const told: string[] = [];
+    const own = (name: string, live: { on: boolean }) => ({ alive: () => live.on, prio: () => 1, failed: () => { told.push(name); } });
+    /* the retry of a playing unit's check fails after its socket was replaced */
+    const goneA = { on: true };
+    r4.requestCaptchaV3('A', () => { }, 0, true, own('A', goneA));
+    goneA.on = false;
+    runs4[0]!.then.bad('x');
+    const staleErr = told.length === 0 && toasts.length === 0 && c4.captchaStaleSkip === 1;
+    /* a first try times out (15 s) after its socket was replaced: no 500 ms retry is armed */
+    const goneB = { on: true };
+    r4.requestCaptchaV3('B', () => { }, 0, false, own('B', goneB));
+    goneB.on = false;
+    const hangB = [...t4.entries()].find(([, t]) => t.ms === 15000);
+    if (hangB) { t4.delete(hangB[0]); hangB[1].fn(); }
+    const staleHang = !!hangB && runs4.length === 2 && ![...t4.values()].some((t) => t.ms === 500) && told.length === 0 && toasts.length === 0 && c4.captchaStaleSkip === 2;
+    /* a live retry that fails still tells its owner once and toasts */
+    r4.requestCaptchaV3('L', () => { }, 0, true, own('L', { on: true }));
+    runs4[2]!.then.bad('x');
+    const liveTold = told.join() === 'L' && toasts.length === 1;
+    check('#136 DEP-01 captcha: a check whose socket is gone when it fails (error or 15 s timeout) is neither retried nor reported (no failed(), toast or menu); a live one still is',
+        staleErr && staleHang && liveTold, JSON.stringify({ staleErr, staleHang, liveTold, told, toasts, c4, timers: [...t4.values()].map((t) => t.ms) }));
 })();
 
 /* a captcha request (opcodes 85 and 87, packet-dispatcher.js _lmOp85 / _lmOp87, the real methods) played
