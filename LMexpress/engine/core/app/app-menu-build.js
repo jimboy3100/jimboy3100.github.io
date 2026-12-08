@@ -623,18 +623,6 @@
             this.addSliderBox(".soundsGroup", "volCommands", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volGameplay", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volNotifications", 0, 1, 0.01);
-            var _lmSndBtns = $('<div class="lm-sound-actions" style="display:flex;gap:6px;margin-top:6px;"></div>');
-            $('<button type="button" class="btn btn-xs btn-default" id="lm-audio-test"></button>').attr('data-i18n', 'settings.audioTestBtn').text(lmT('settings.audioTestBtn')).on('click', function () {
-                if (application._lmPreviewAudio)
-                    application._lmPreviewAudio('test');
-            }).appendTo(_lmSndBtns);
-            $('<button type="button" class="btn btn-xs btn-default" id="lm-audio-reset"></button>').attr('data-i18n', 'settings.audioResetBtn').text(lmT('settings.audioResetBtn')).on('click', function () {
-                application.setSettings('audioProfile', 'classic');
-                application.setSettings('audioPack', 'classic');
-                application.setSettings('audioListener', 'camera');
-                application.setSettings('audioMono', false);
-            }).appendTo(_lmSndBtns);
-            $('.soundsGroup').append(_lmSndBtns);
             /* no "Rotate Map" switch: it only started the old map orientation server (SLGconnect), long
              * gone; teammates' map orientation is matched without it */
             this.addOptions(["showMiniMap", "showMiniMapGrid", "showMiniMapGuides", "showExtraMiniMapGuides", "showMiniMapGhostCells", "showMiniMapTrail", "showMiniMapViews", "oneColoredTeammates"], "miniMapGroup");
