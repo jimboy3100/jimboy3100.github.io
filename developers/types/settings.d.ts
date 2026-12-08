@@ -52,6 +52,8 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     /* lmToggleBigMinimap: the minimap width before the big minimap (0: not big), and its resize running */
     _lmMiniBigOrig?: number;
     _lmMiniBigBusy?: boolean;
+    /* the enlarged width it set (setMiniMap keeps the big minimap while the width is still this) */
+    _lmMiniBigW?: number;
     /* set while the Theme workshop sets the controls (the tab's auto-save skips its input) */
     _lmThemeQuiet?: boolean | undefined;
     /* setThemeMenu: drop / run now the pending auto-save of the Theme tab */

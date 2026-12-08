@@ -106,6 +106,7 @@
                 var _lmB = Math.min(Math.round(_lmO * 1.8), 600, Math.floor(Math.min(window.innerWidth, window.innerHeight) * 0.8));
                 if (!(_lmB > _lmO)) return;
                 this._lmMiniBigOrig = _lmO;
+                this._lmMiniBigW = _lmB;
                 defaultSettings.miniMapWidth = _lmB;
             }
             if (ogario.hasOwnProperty('miniMapWidth')) ogario.miniMapWidth = defaultSettings.miniMapWidth;

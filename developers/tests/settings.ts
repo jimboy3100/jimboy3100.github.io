@@ -2327,6 +2327,38 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         S.virMassType === 3 && S.virMassShots === false && pulledVm.virMassType === 3 && pulledVm.virMassShots === false, J([S.virMassType, S.virMassShots, pulledVm.virMassType]));
 }
 
+// ── the big minimap hotkey (settings-theme.js lmToggleBigMinimap) is temporary: the theme applied again
+//    (setTheme -> setMiniMap: a Theme workshop preset, a sync pull, an Undo) keeps it, the save writes the
+//    normal width; the width slider (setMiniMapWidth) ends it
+{
+    const dsT: Record<string, unknown> = { miniMapWidth: 222, miniMapTop: 22 };
+    const store: Record<string, string> = {};
+    const bctx = vm.createContext({
+        defaultSettings: dsT, ogario: {}, application: null,
+        window: { innerWidth: 1600, innerHeight: 900, localStorage: { setItem(k: string, v: string) { store[k] = v; } } },
+        $: Object.assign(() => ({ css() { } }), { extend: Object.assign }), document: { getElementById: () => null }
+    });
+    const BT = vm.runInContext('({\n' + mainAst.symbol('saveThemeSettings') + ',\n' + mainAst.symbol('lmToggleBigMinimap') + ',\n' +
+        mainAst.symbol('Settings/setMiniMap') + ',\n' + mainAst.symbol('setMiniMapWidth') +
+        ',\nsetMiniMapFont() { }, setGameFilter() { }, setMiniMapSectorsOpacity() { }, _lmThemeLoadPending: false })', bctx) as {
+        saveThemeSettings(): void; lmToggleBigMinimap(): void; setMiniMap(): void; setMiniMapWidth(): void; _lmMiniBigOrig?: number;
+    };
+    BT.lmToggleBigMinimap();
+    const bigW = dsT.miniMapWidth;
+    BT.setMiniMap();
+    BT.saveThemeSettings();
+    const saved1 = (JSON.parse(store.ogarioThemeSettings) as Record<string, unknown>).miniMapWidth;
+    BT.lmToggleBigMinimap();
+    const back = dsT.miniMapWidth;
+    BT.lmToggleBigMinimap();
+    dsT.miniMapWidth = 300;
+    BT.setMiniMapWidth();
+    BT.saveThemeSettings();
+    const saved2 = (JSON.parse(store.ogarioThemeSettings) as Record<string, unknown>).miniMapWidth;
+    check('big minimap: the theme applied again keeps it temporary (the save writes the normal width, the hotkey gives it back); the slider ends it',
+        bigW === 400 && saved1 === 222 && back === 222 && saved2 === 300 && !BT._lmMiniBigOrig, J([bigW, saved1, back, saved2]));
+}
+
 // ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting
 //    for it when the page is left or reloaded is saved (pagehide), as the Settings tab's and the Hotkeys window's
 {

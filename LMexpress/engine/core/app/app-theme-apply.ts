@@ -303,7 +303,12 @@
         },
         setMiniMap() {
             this.setMiniMapFont();
-            this.setMiniMapWidth();
+            /* the theme applied again (setTheme: a preset, the Theme workshop, a sync pull, an Undo)
+             * with the width the big minimap hotkey set: it stays the temporary enlarged width, so
+             * the save writes the normal one (only another width, e.g. the slider, ends it) */
+            var _lmBigWas = !!this._lmMiniBigBusy;
+            if (this._lmMiniBigOrig && defaultSettings.miniMapWidth === this._lmMiniBigW) this._lmMiniBigBusy = true;
+            try { this.setMiniMapWidth(); } finally { this._lmMiniBigBusy = _lmBigWas; }
             this.setGameFilter();
             this.setMiniMapSectorsOpacity();
         },

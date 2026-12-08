@@ -119,6 +119,7 @@
                 if (!(_lmB > _lmO))
                     return;
                 this._lmMiniBigOrig = _lmO;
+                this._lmMiniBigW = _lmB;
                 defaultSettings.miniMapWidth = _lmB;
             }
             if (ogario.hasOwnProperty('miniMapWidth'))
