@@ -48,7 +48,8 @@ function fnFrom(text, header) {
 }
 const helpers = (() => {
     const i = src.indexOf('var LM_EL_UNNAMED_SENDER');
-    return i < 0 ? '' : mainAst.members('LM_EL_UNNAMED_SENDER', '_lmElTeamChat');
+    /* (the range ends before _lmElTeamChat: the team chat choice _lmOp99 asks too) */
+    return i < 0 ? '' : mainAst.members('LM_EL_UNNAMED_SENDER', '_lmElTeamChat') + '\n' + mainAst.symbol('_lmElTeamChat');
 })();
 /* the opcode 99 method of the packet handler (packet-dispatcher.js _lmOp99) */
 const op99 = mainAst.members('_lmOp99');
@@ -94,7 +95,7 @@ function boot(lang) {
     };
     const ctxObj = {
         console, Date, Math, JSON, String, Array, Object, Map, Uint8Array, DataView, TextDecoder,
-        $: jq, _tag: '', _nick: 'Me',
+        $: jq, _tag: '', _nick: 'Me', ogarcopythelb: { nick: 'Me', clanTag: '' },
         toastr: { success: (h) => { toasts.push(h); }, warning: (h) => { toasts.push(h); } },
         document: { getElementById: () => null, hidden: false, createElement: () => ({}), head: { appendChild() { } } },
         defaultmapsettings: { showChat: true, showChatBox: true, hideChat: true, chatSounds: false, coloredNicks: false, chatShowId: false, showChatMyOwn: false },
@@ -241,6 +242,31 @@ check('the label is in the language packs (English and Greek differ)', label() &
     b.send('An unnamed cell', 'An unnamed cell: go left');
     const last = b.box[b.box.length - 1] || '';
     check('team line of a guest: labelled, no bubble', last.indexOf(label() + ': </span>') !== -1 && last.indexOf('go left') !== -1 && b.bubbles().size === 0, last);
+}
+/* Expanding Land with a stored clan tag (ogarcopythelb.clanTag: team chat 202 goes out, _lmElTeamChat) and an
+ * empty clan-tag box (edited, or only spaces): a team mate's team line comes back as 99 "Bob: text" under his
+ * name, and was shown as "Bob: Bob: text" (a nickless one as "An unnamed cell: Unnamed: text") */
+{
+    const b = boot();
+    b.ctx.ogarcopythelb.clanTag = 'LM';
+    b.send('Bob', 'Bob: go left');
+    b.send('An unnamed cell', 'Unnamed: help');
+    const all = JSON.stringify(b.box);
+    check('EL stored tag, empty tag box: a team mate\'s team line is "Bob: go left", not "Bob: Bob: go left"', (b.box[0] || '').indexOf('Bob: </span>') !== -1 && (b.box[0] || '').indexOf('Bob: go left') === -1 && (b.box[0] || '').indexOf('go left') !== -1, all);
+    check('EL stored tag, empty tag box: a nickless team mate\'s line is labelled once, without "Unnamed: "', (b.box[1] || '').indexOf(label() + ': </span>') !== -1 && (b.box[1] || '').indexOf('Unnamed: ') === -1 && (b.box[1] || '').indexOf('help') !== -1, all);
+}
+/* Expanding Land without a tag, before the first chat 99 of the connection (chatableServer false): the relay's
+ * echo of our first line is shown (readChatMessage), then the server's 99 echo of it was shown too (grouped ×2) */
+{
+    const b = boot();
+    Object.assign(b.client, { integrity: false, cellcolors: {} });
+    b.ctx.LM = b.client;
+    b.ctx.legendmod = b.client;
+    b.app._lmElSentChat = [{ text: 'hello', at: Date.now(), socket: b.client.socket }];
+    b.relay('Me: hello', 1);
+    b.send('Me', 'hello');
+    b.send('Ann', 'hi');
+    check('EL first own line: the relay echo shows it once, the 99 echo adds no second line or ×2 (the next line shows)', b.app.chatHistory.length === 2 && !(Number(b.app.chatHistory[0].count) > 1) && b.box.length === 2 && (b.app._lmElSentChat || []).length === 0, JSON.stringify({ hist: b.app.chatHistory, box: b.box, echo: b.app._lmElSentChat }));
 }
 /* Expanding Land names longer than the 15-character nick limit: a logged-in player without a nick
  * is sent under the account name (LegendWorld server_send_chat: nick, else display_name), which
