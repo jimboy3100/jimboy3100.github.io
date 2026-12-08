@@ -134,6 +134,9 @@
                     out = 'https://i.imgur.com/' + url.split('.')[0] + '.png';
                 else
                     out = 'https://' + url;
+                /* an old Legend Mod address (moved or deleted file, settings/theme-presets.js lmAssetAddress) */
+                if (typeof lmAssetAddress === 'function')
+                    out = lmAssetAddress(out);
             }
             if (raw.length <= 2048) {
                 if (memo.size >= 2000)

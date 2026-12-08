@@ -1010,6 +1010,66 @@ var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>> = (function () {
     for (k in s) Object.freeze(s[k]);
     return Object.freeze(s);
 })();
+/* The Dying Light originals deleted on 2026-12-08 (LMexpress/assets/icons/, banners/ before 2026-11-29) and
+ * the optimised copy of each under LMexpress/assets/ (LMexpress/assets/icons/dyinglight/manifest.json; a
+ * background: its "full" variant). The old extras/dyinglight.js (until 2026-11-28) wrote these addresses
+ * into saved themes and settings: customBackground, menuBg and commandSound. */
+var LM_DL_ORIGINALS: Readonly<Record<string, string>> = Object.freeze({
+    'dyinglightback0.jpg': 'dyinglight/backgrounds/back0-1920.webp',
+    'dyinglightback1.jpg': 'dyinglight/backgrounds/back1-1920.webp',
+    'dyinglightback2.jpg': 'dyinglight/backgrounds/back2-1920.webp',
+    'dyinglightback3.jpg': 'dyinglight/backgrounds/back3-1920.webp',
+    'dyinglightback4.jpg': 'dyinglight/backgrounds/back4-1920.webp',
+    'dyinglightback5.jpg': 'dyinglight/backgrounds/back5-1920.webp',
+    'dyinglightback6.jpg': 'dyinglight/backgrounds/back6-1920.webp',
+    'dyinglightback7.jpg': 'dyinglight/backgrounds/back7-1800.webp',
+    'dyinglightback8.jpg': 'dyinglight/backgrounds/back8-1800.webp',
+    'dyinglightback9.jpg': 'dyinglight/backgrounds/back9-1920.webp',
+    'dyinglightback10.jpg': 'dyinglight/backgrounds/back10-1920.webp',
+    'dyinglightback11.jpg': 'dyinglight/backgrounds/back11-1918.webp',
+    'dyinglightbackhub.jpg': 'dyinglight/backgrounds/backhub-1920.webp',
+    'dyinglightother1.jpg': 'dyinglight/interface/log-1200.webp',
+    'dyinglightother2.jpg': 'dyinglight/interface/menu-844.webp',
+    'dyinglightother3.jpg': 'dyinglight/interface/other3-585.webp',
+    'dyinglightother4.jpg': 'dyinglight/interface/toast-profile-319.webp',
+    'dyinglightother5.jpg': 'dyinglight/interface/other5-599.webp',
+    'dyinglightother6.png': 'dyinglight/effects/handprints-200.webp',
+    'dyinglightother7.jpg': 'dyinglight/interface/toast-spectate-416.webp',
+    'dyinglightother8.jpg': 'dyinglight/interface/toast-signal-433.webp',
+    'dyinglightbabyleaderboard.png': 'dyinglight/interface/leaderboard-498.webp',
+    'dyinglingsong.wav': 'sounds/dyinglight/chime.mp3',
+    'dyinglingsong2.wav': 'sounds/dyinglight/command.mp3',
+    'dyinglingsong3.mp3': 'sounds/dyinglight/death-1.mp3',
+    'dyinglingsong4.mp3': 'sounds/dyinglight/death-2.mp3',
+    'dyinglingsong5.mp3': 'sounds/dyinglight/confirm.mp3',
+    'dyinglingsong6.mp3': 'sounds/dyinglight/death-3.mp3',
+    'dyinglingsong7.mp3': 'sounds/dyinglight/signal-lost.mp3',
+    'dyinglighsong8.mp3': 'sounds/dyinglight/radio-profile.mp3',
+    'dyinglightsong9.mp3': 'sounds/dyinglight/radio-spectate.mp3',
+    'dyinglightsong10.mp3': 'sounds/dyinglight/radio-join.mp3'
+});
+/* The one map of old Legend Mod picture and sound addresses that stored and imported themes, settings
+ * and profiles may hold, to the address that serves the file now: lmThemeValue (theme pictures),
+ * lmSettingValue (the sounds) and application.checkSkinURL (skins) use it. A value that is not such an
+ * address comes back unchanged. */
+/** @param {string} value @returns {string} */
+function lmAssetAddress(value: string): string {
+    /* old addresses saved themes and imported settings may hold: files moved into LMexpress/ on 2026-11-29 under
+     * the same names (cursors/ -> assets/cursors/, banners/dyinglight/ -> assets/dyinglight/, banners/ -> assets/icons/) */
+    return value.replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io))\/(cursors|banners\/dyinglight|banners)\//,
+        function (_m: string, site: string, dir: string) { return site + '/LMexpress/assets/' + (dir === 'banners' ? 'icons' : dir === 'cursors' ? 'cursors' : 'dyinglight') + '/'; })
+        /* the old OGARio host (cdn.ogario.ovh) no longer resolves: its cursors 01-42 and the menu
+         * pattern have local copies under the same names */
+        .replace(/^https?:\/\/cdn\.ogario\.ovh\/static\/img\/(?:cursors\/(cursor_(?:0[1-9]|[1-3]\d|4[0-2])\.cur)|pattern\.png)$/,
+            function (_m: string, cur: string) { return 'https://www.legendmod.ml/LMexpress/assets/' + (cur ? 'cursors/' + cur : 'icons/static/img/pattern.png'); })
+        /* duplicate pictures removed from assets/icons/ (REPO-O9; a banners/ address moved above too): the byte-identical copy that stays */
+        .replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io)\/)LMexpress\/assets\/icons\/(iconJustWatchPro\.png|iconexpanding-land\.png|expanding-land-50bots\.png|Lcclan33\.jpg)$/, function (_m: string, site: string, n: string) {
+            return site + (n === 'iconJustWatchPro.png' ? 'LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png' : n === 'Lcclan33.jpg' ? 'Lc/articles/images/indonesia-inggris.jpg' : n === 'iconexpanding-land.png' ? 'banners/iconexpanding-land.png' : 'banners/expanding-land-50bots.png'); })
+        /* the Dying Light originals deleted on 2026-12-08 (LM_DL_ORIGINALS), by the full, the root-relative or
+         * the relative address of either folder (a banners/ address moved above too): their optimised copy */
+        .replace(/^((?:https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io))?\/?)(?:banners|LMexpress\/assets\/icons)\/(dyingl[a-z0-9]+\.(?:jpg|png|wav|mp3))$/, function (m: string, lead: string, n: string) {
+            return Object.prototype.hasOwnProperty.call(LM_DL_ORIGINALS, n) ? lead + 'LMexpress/assets/' + LM_DL_ORIGINALS[n] : m; });
+}
 /* A stored/imported theme value made to fit the setting (LM_THEME_SCHEMA), or undefined when it
  * cannot be used (the default stays): numeric strings converted, NaN and Infinity refused, a
  * number outside its range or between steps brought onto it (lmSchemaFit, as for the gameplay
@@ -1029,17 +1089,8 @@ function lmThemeValue(key: string, value: unknown): unknown {
     }
     if (typeof def === 'string') {
         if (typeof value !== 'string') return undefined;
-        /* old addresses saved themes and imported settings may hold: files moved into LMexpress/ on 2026-11-29 under
-         * the same names (cursors/ -> assets/cursors/, banners/dyinglight/ -> assets/dyinglight/, banners/ -> assets/icons/) */
-        var s = value.replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io))\/(cursors|banners\/dyinglight|banners)\//,
-            function (_m: string, site: string, dir: string) { return site + '/LMexpress/assets/' + (dir === 'banners' ? 'icons' : dir === 'cursors' ? 'cursors' : 'dyinglight') + '/'; })
-            /* the old OGARio host (cdn.ogario.ovh) no longer resolves: its cursors 01-42 and the menu
-             * pattern have local copies under the same names */
-            .replace(/^https?:\/\/cdn\.ogario\.ovh\/static\/img\/(?:cursors\/(cursor_(?:0[1-9]|[1-3]\d|4[0-2])\.cur)|pattern\.png)$/,
-                function (_m: string, cur: string) { return 'https://www.legendmod.ml/LMexpress/assets/' + (cur ? 'cursors/' + cur : 'icons/static/img/pattern.png'); })
-            /* duplicate pictures removed from assets/icons/ (REPO-O9; a banners/ address moved above too): the byte-identical copy that stays */
-            .replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io)\/)LMexpress\/assets\/icons\/(iconJustWatchPro\.png|iconexpanding-land\.png|expanding-land-50bots\.png|Lcclan33\.jpg)$/, function (_m: string, site: string, n: string) {
-                return site + (n === 'iconJustWatchPro.png' ? 'LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png' : n === 'Lcclan33.jpg' ? 'Lc/articles/images/indonesia-inggris.jpg' : n === 'iconexpanding-land.png' ? 'banners/iconexpanding-land.png' : 'banners/expanding-land-50bots.png'); });
+        /* an old picture address (moved or deleted file): where it is served now */
+        var s = lmAssetAddress(value);
         if (rule && rule.choices) return rule.choices.indexOf(s) >= 0 ? s : undefined;
         if (rule && rule.color) return LM_THEME_COLOR.test(s) ? s : undefined;
         if (/^(?:menuBg|customBackground|customMapLogo|customCursor|commanderImage.*)$/.test(key) && s && _lmCssUrl(s) === 'none') return undefined;

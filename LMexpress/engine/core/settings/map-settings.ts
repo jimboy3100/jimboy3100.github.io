@@ -690,7 +690,9 @@ function lmSettingValue(key: string, value: unknown): unknown {
     if (typeof def === 'string') {
         if (typeof value !== 'string') return undefined;
         if (rule && rule.choices) return rule.choices.indexOf(value) >= 0 ? value : undefined;
-        return value;
+        /* an old sound address (moved or deleted file, theme-presets.js lmAssetAddress, which loads
+         * first): where it is served now */
+        return typeof lmAssetAddress === 'function' ? lmAssetAddress(value) : value;
     }
     return typeof value === typeof def ? value : undefined;
 }

@@ -126,6 +126,8 @@
                 else if (url.includes('imgur.com') || url.includes('hizliresim.com')) out = 'https://' + url;
                 else if (/^[a-zA-Z0-9]{5,12}(\.(png|jpg|jpeg|gif))?$/i.test(url)) out = 'https://i.imgur.com/' + url.split('.')[0] + '.png';
                 else out = 'https://' + url;
+                /* an old Legend Mod address (moved or deleted file, settings/theme-presets.js lmAssetAddress) */
+                if (typeof lmAssetAddress === 'function') out = lmAssetAddress(out);
             }
             if (raw.length <= 2048) {
                 if (memo.size >= 2000) memo.clear();

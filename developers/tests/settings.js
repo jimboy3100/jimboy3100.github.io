@@ -63,6 +63,31 @@ vm.runInContext(mainAst.span('lmSettingSet', 'window._lmCore_setting_writer'), c
 vm.runInContext(mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);
 const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSettingValue;
+// ── the Dying Light originals deleted on 2026-12-08: the one map of old addresses (theme-presets.js
+//    lmAssetAddress, used by lmThemeValue, lmSettingValue and checkSkinURL) gives every address of them that
+//    saved themes, settings and profiles hold (the old template wrote customBackground, menuBg, commandSound)
+//    its optimised copy, a file that exists; the originals that stay keep their address
+{
+    const T = ctx;
+    const A = T.lmAssetAddress, DLO = T.LM_DL_ORIGINALS || {}, TV = T.lmThemeValue;
+    const names = Object.keys(DLO);
+    const missing = names.filter((n) => !fs.existsSync(path.join(root, 'LMexpress', 'assets', DLO[n])));
+    check('Dying Light: 32 deleted originals, each mapped to an optimised copy that exists', typeof A === 'function' && names.length === 32 && missing.length === 0, missing.join(', '));
+    if (typeof A === 'function' && typeof TV === 'function') {
+        const forms = (n) => ['https://jimboy3100.github.io/banners/' + n, 'https://www.legendmod.ml/LMexpress/assets/icons/' + n,
+            'http://legendmod.ml/banners/' + n, '/LMexpress/assets/icons/' + n, 'banners/' + n];
+        const bad = names.filter((n) => forms(n).some((f) => { const out = A(f); return out.indexOf('LMexpress/assets/' + DLO[n]) < 0 || out.indexOf('assets/icons/') >= 0; }));
+        check('Dying Light: the banners/ and LMexpress/assets/icons/ addresses (full, root-relative, relative) of every original give its copy', bad.length === 0, bad.join(', '));
+        check('Dying Light: a saved customBackground and menuBg of the old template show the optimised backgrounds', TV('customBackground', 'https://jimboy3100.github.io/banners/dyinglightback8.jpg') === 'https://jimboy3100.github.io/LMexpress/assets/dyinglight/backgrounds/back8-1800.webp' &&
+            TV('menuBg', 'https://jimboy3100.github.io/banners/dyinglightbackhub.jpg') === 'https://jimboy3100.github.io/LMexpress/assets/dyinglight/backgrounds/backhub-1920.webp');
+        check('Dying Light: a saved commandSound of the old template plays the optimised MP3', V('commandSound', 'https://jimboy3100.github.io/banners/dyinglingsong2.wav') === 'https://jimboy3100.github.io/LMexpress/assets/sounds/dyinglight/command.mp3' &&
+            V('messageSound', 'https://www.legendmod.ml/LMexpress/assets/icons/dyinglingsong5.mp3') === 'https://www.legendmod.ml/LMexpress/assets/sounds/dyinglight/confirm.mp3');
+        check('Dying Light: the originals that stay (back12, the skin video) keep their moved address; other addresses are unchanged', A('https://jimboy3100.github.io/banners/dyinglightback12.jpg') === 'https://jimboy3100.github.io/LMexpress/assets/icons/dyinglightback12.jpg' &&
+            A('https://jimboy3100.github.io/banners/testvideodyinglight2.mp4') === 'https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight2.mp4' &&
+            A('https://example.com/banners/dyinglightback0.jpg') === 'https://example.com/banners/dyinglightback0.jpg' &&
+            V('commandSound', 'https://example.com/s.mp3') === 'https://example.com/s.mp3');
+    }
+}
 // ── #80 AY / BD1 the one JSON reader (agar-identity.js readLocalStorageJSON): a refused read is never
 //    taken as missing or broken data, so it deletes nothing; only strict callers see the read error
 {

@@ -2,15 +2,11 @@
  "name": "Dying Light assets",
  "version": 1,
  "base": "https://www.legendmod.ml/",
- "about": "Optimized copies of the Dying Light pictures and sounds. The old files under banners/ stay where they were (public URLs). bytes = file size, width/height = decoded size, decodedBytes = width * height * 4 (RGBA in memory or on the GPU). Backgrounds: \"full\" (at most 1920 x 1440) and \"small\" (at most 1280 x 960) for weak devices. Skins: square, whole figure centred with a 4% margin, alpha below 8/255 removed, transparent pixels fully transparent; 512 matches the 512 x 512 layers of the WebGL skin texture array, 256 for Canvas2D / small cells. Sounds: MP3 (plays in every browser incl. Safari / iOS); suggestedGain levels them to a similar loudness (multiply with the channel volume). Videos are never loaded automatically.",
+ "about": "Optimized copies of the Dying Light pictures and sounds. A \"source\" is an original that is still served under LMexpress/assets/icons/; the originals without one were deleted on 2026-12-08, and their old addresses (banners/ and LMexpress/assets/icons/) that saved themes, settings and profiles hold resolve to these copies (lmAssetAddress, LMexpress/engine/core/settings/theme-presets.js). bytes = file size, width/height = decoded size, decodedBytes = width * height * 4 (RGBA in memory or on the GPU). Backgrounds: \"full\" (at most 1920 x 1440) and \"small\" (at most 1280 x 960) for weak devices. Skins: square, whole figure centred with a 4% margin, alpha below 8/255 removed, transparent pixels fully transparent; 512 matches the 512 x 512 layers of the WebGL skin texture array, 256 for Canvas2D / small cells. Sounds: MP3 (plays in every browser incl. Safari / iOS); suggestedGain levels them to a similar loudness (multiply with the channel volume). Videos are never loaded automatically.",
  "skinTextureSize": 512,
  "backgrounds": [
   {
    "id": "back0",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback0.jpg",
-   "sourceBytes": 137546,
-   "sourceWidth": 1920,
-   "sourceHeight": 1080,
    "use": "gameplay",
    "variants": [
     {
@@ -34,10 +30,6 @@
   },
   {
    "id": "back1",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback1.jpg",
-   "sourceBytes": 677870,
-   "sourceWidth": 1920,
-   "sourceHeight": 1080,
    "use": "gameplay",
    "variants": [
     {
@@ -61,10 +53,6 @@
   },
   {
    "id": "back2",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback2.jpg",
-   "sourceBytes": 1528594,
-   "sourceWidth": 1920,
-   "sourceHeight": 1080,
    "use": "gameplay",
    "variants": [
     {
@@ -88,10 +76,6 @@
   },
   {
    "id": "back3",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback3.jpg",
-   "sourceBytes": 1679667,
-   "sourceWidth": 2560,
-   "sourceHeight": 1440,
    "use": "gameplay",
    "variants": [
     {
@@ -115,10 +99,6 @@
   },
   {
    "id": "back4",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback4.jpg",
-   "sourceBytes": 516136,
-   "sourceWidth": 1920,
-   "sourceHeight": 1080,
    "use": "gameplay",
    "variants": [
     {
@@ -142,10 +122,6 @@
   },
   {
    "id": "back5",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback5.jpg",
-   "sourceBytes": 421245,
-   "sourceWidth": 1920,
-   "sourceHeight": 1080,
    "use": "gameplay",
    "variants": [
     {
@@ -169,10 +145,6 @@
   },
   {
    "id": "back6",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback6.jpg",
-   "sourceBytes": 4514256,
-   "sourceWidth": 2560,
-   "sourceHeight": 1280,
    "use": "gameplay",
    "variants": [
     {
@@ -196,10 +168,6 @@
   },
   {
    "id": "back7",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback7.jpg",
-   "sourceBytes": 3137816,
-   "sourceWidth": 1800,
-   "sourceHeight": 1440,
    "use": "gameplay",
    "variants": [
     {
@@ -223,10 +191,6 @@
   },
   {
    "id": "back8",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback8.jpg",
-   "sourceBytes": 3718493,
-   "sourceWidth": 1800,
-   "sourceHeight": 1440,
    "use": "gameplay",
    "variants": [
     {
@@ -250,10 +214,6 @@
   },
   {
    "id": "back9",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback9.jpg",
-   "sourceBytes": 4156633,
-   "sourceWidth": 2560,
-   "sourceHeight": 1280,
    "use": "gameplay",
    "variants": [
     {
@@ -277,10 +237,6 @@
   },
   {
    "id": "back10",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback10.jpg",
-   "sourceBytes": 3679150,
-   "sourceWidth": 2560,
-   "sourceHeight": 1280,
    "use": "gameplay",
    "variants": [
     {
@@ -304,10 +260,6 @@
   },
   {
    "id": "back11",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightback11.jpg",
-   "sourceBytes": 785733,
-   "sourceWidth": 1918,
-   "sourceHeight": 968,
    "use": "gameplay",
    "variants": [
     {
@@ -331,10 +283,6 @@
   },
   {
    "id": "backhub",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightbackhub.jpg",
-   "sourceBytes": 287172,
-   "sourceWidth": 1920,
-   "sourceHeight": 1080,
    "use": "menu",
    "variants": [
     {
@@ -579,10 +527,6 @@
   },
   {
    "id": "handprints",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightother6.png",
-   "sourceBytes": 34747,
-   "sourceWidth": 200,
-   "sourceHeight": 200,
    "variants": [
     {
      "url": "https://www.legendmod.ml/LMexpress/assets/dyinglight/effects/handprints-200.webp",
@@ -665,10 +609,6 @@
   },
   {
    "id": "leaderboard",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightbabyleaderboard.png",
-   "sourceBytes": 254929,
-   "sourceWidth": 498,
-   "sourceHeight": 579,
    "use": "leaderboard background",
    "variants": [
     {
@@ -682,10 +622,6 @@
   },
   {
    "id": "log",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightother1.jpg",
-   "sourceBytes": 139997,
-   "sourceWidth": 1200,
-   "sourceHeight": 675,
    "use": "chat log background",
    "variants": [
     {
@@ -699,10 +635,6 @@
   },
   {
    "id": "menu",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightother2.jpg",
-   "sourceBytes": 535704,
-   "sourceWidth": 1306,
-   "sourceHeight": 1981,
    "use": "menu panel background (#openfl-content)",
    "variants": [
     {
@@ -716,10 +648,6 @@
   },
   {
    "id": "toast-profile",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightother4.jpg",
-   "sourceBytes": 5112,
-   "sourceWidth": 319,
-   "sourceHeight": 158,
    "use": "toast background (profile quote, unused)",
    "variants": [
     {
@@ -733,10 +661,6 @@
   },
   {
    "id": "toast-spectate",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightother7.jpg",
-   "sourceBytes": 25512,
-   "sourceWidth": 416,
-   "sourceHeight": 242,
    "use": "toast background (spectate quote)",
    "variants": [
     {
@@ -750,10 +674,6 @@
   },
   {
    "id": "toast-signal",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightother8.jpg",
-   "sourceBytes": 21552,
-   "sourceWidth": 433,
-   "sourceHeight": 188,
    "use": "toast background (disconnect / join quotes)",
    "variants": [
     {
@@ -767,10 +687,6 @@
   },
   {
    "id": "other3",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightother3.jpg",
-   "sourceBytes": 27804,
-   "sourceWidth": 585,
-   "sourceHeight": 300,
    "use": "gallery",
    "variants": [
     {
@@ -784,10 +700,6 @@
   },
   {
    "id": "other5",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightother5.jpg",
-   "sourceBytes": 25200,
-   "sourceWidth": 599,
-   "sourceHeight": 337,
    "use": "gallery",
    "variants": [
     {
@@ -814,9 +726,7 @@
    "peak": 0.084,
    "suggestedGain": 1.0,
    "loop": false,
-   "legacyUse": "enable confirmation toast",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglingsong5.mp3",
-   "sourceBytes": 60857
+   "legacyUse": "enable confirmation toast"
   },
   {
    "id": "death-1",
@@ -831,9 +741,7 @@
    "peak": 1.0,
    "suggestedGain": 0.15,
    "loop": false,
-   "legacyUse": "first death (legacy cycle 1/3)",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglingsong3.mp3",
-   "sourceBytes": 223715
+   "legacyUse": "first death (legacy cycle 1/3)"
   },
   {
    "id": "death-2",
@@ -848,9 +756,7 @@
    "peak": 0.107,
    "suggestedGain": 1.0,
    "loop": false,
-   "legacyUse": "second death (legacy cycle 2/3)",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglingsong4.mp3",
-   "sourceBytes": 212352
+   "legacyUse": "second death (legacy cycle 2/3)"
   },
   {
    "id": "death-3",
@@ -865,9 +771,7 @@
    "peak": 0.078,
    "suggestedGain": 1.0,
    "loop": false,
-   "legacyUse": "third death (legacy cycle 3/3)",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglingsong6.mp3",
-   "sourceBytes": 126059
+   "legacyUse": "third death (legacy cycle 3/3)"
   },
   {
    "id": "signal-lost",
@@ -882,9 +786,7 @@
    "peak": 0.082,
    "suggestedGain": 1.0,
    "loop": false,
-   "legacyUse": "disconnect",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglingsong7.mp3",
-   "sourceBytes": 236400
+   "legacyUse": "disconnect"
   },
   {
    "id": "radio-join",
@@ -899,9 +801,7 @@
    "peak": 0.285,
    "suggestedGain": 0.5,
    "loop": false,
-   "legacyUse": "copy server / join server quote",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightsong10.mp3",
-   "sourceBytes": 289063
+   "legacyUse": "copy server / join server quote"
   },
   {
    "id": "radio-spectate",
@@ -916,9 +816,7 @@
    "peak": 0.428,
    "suggestedGain": 0.39,
    "loop": false,
-   "legacyUse": "spectate quote",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglightsong9.mp3",
-   "sourceBytes": 279658
+   "legacyUse": "spectate quote"
   },
   {
    "id": "radio-profile",
@@ -933,9 +831,7 @@
    "peak": 0.142,
    "suggestedGain": 0.87,
    "loop": false,
-   "legacyUse": "profile picture quote (commented out in the legacy script)",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglighsong8.mp3",
-   "sourceBytes": 77784
+   "legacyUse": "profile picture quote (commented out in the legacy script)"
   },
   {
    "id": "command",
@@ -950,9 +846,7 @@
    "peak": 0.987,
    "suggestedGain": 0.17,
    "loop": false,
-   "legacyUse": "commandSound of the legacy settings payload",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglingsong2.wav",
-   "sourceBytes": 94380
+   "legacyUse": "commandSound of the legacy settings payload"
   },
   {
    "id": "chime",
@@ -967,9 +861,7 @@
    "peak": 0.972,
    "suggestedGain": 0.24,
    "loop": false,
-   "legacyUse": "not referenced by the legacy script",
-   "source": "https://www.legendmod.ml/LMexpress/assets/icons/dyinglingsong.wav",
-   "sourceBytes": 94252
+   "legacyUse": "not referenced by the legacy script"
   }
  ],
  "videos": [

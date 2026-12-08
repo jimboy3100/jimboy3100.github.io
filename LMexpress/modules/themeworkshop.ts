@@ -174,8 +174,10 @@
         if (SOUND_KEYS.indexOf(k) < 0) return undefined;
         var u = cleanUrl(v);
         if (u === undefined) return undefined;
-        if (typeof W.lmSettingValue === 'function' && W.lmSettingValue(k, u) === undefined) return undefined;
-        return u;
+        if (typeof W.lmSettingValue !== 'function') return u;
+        /* the setting's own check, which also maps an old sound address (lmAssetAddress) */
+        var fit = W.lmSettingValue(k, u);
+        return typeof fit === 'string' ? fit : undefined;
     }
     /* { k: v } of the usable theme values; dropped keys go to info.dropped; null when too many keys */
     /** @param {unknown} o @param {TwInfo} [info] @returns {TwTheme | null} */
