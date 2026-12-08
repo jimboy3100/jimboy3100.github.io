@@ -1,12 +1,13 @@
-/* Daily Trophy SDK conformance (#140): node developers/tests/trophy-sdk.js (seconds, no browser).
+/* Daily Trophy SDK conformance (#143): node developers/tests/trophy-sdk.js (seconds, no browser).
  *
  * Checks LMexpress/challenges/sdk/: the engine-neutral compilation of the core and the grouped days,
  * the JSON schemas against the registry, the fixtures and generated messages, every case of
  * conformance/cases.json through a reference fake adapter, the stories of conformance/stories.json
  * through two intentionally different synthetic host models, the ledger (atomic award and
  * checkpoint, API 2 records and awards, migration, corruption, retry, conflict, restore failure),
- * machine faults and restarts, midnight, scope changes, detach, the January 1-3 candidates and the
- * Legend Mod adapter's offers and translation. Synthetic evidence only: it proves the SDK and the
+ * machine faults and restarts, midnight, scope changes, detach, no or a broken adapter, the raw
+ * observation cases of conformance/observations.json, the January 1-3 candidates and the Legend Mod
+ * adapter's offers and translation, with its golden streams (E1). Synthetic evidence only: it proves the SDK and the
  * days are portable, not that any mod's evidence is true (sdk/spec/adapter.md "Certification"). */
 'use strict';
 import fs = require('node:fs');

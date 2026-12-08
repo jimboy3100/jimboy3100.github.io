@@ -1,4 +1,4 @@
-/* Live daily trophies (#140): the runtime (LMexpress/challenges/core/live.js), its ledger and the game
+/* Live daily trophies (#143): the runtime (LMexpress/challenges/core/live.js), its ledger and the game
  * collector (live-game.js), run in vm contexts with a FAKE test-only day package
  * (fixtures/live-day-fixture.js, never published) and synthetic evidence. Seconds, no browser.
  * W1-W6 certify the collector, adapter and SDK on a real recording (fixtures/jim.lm) through the
@@ -827,7 +827,7 @@ async function publishedTests(): Promise<void> {
     }
 }
 
-/* ---- certification on a real recording (#140, sdk/spec/adapter.md "Certification") ----
+/* ---- certification on a real recording (#143, sdk/spec/adapter.md "Certification") ----
  * fixtures/jim.lm is a real Legend Mod recording (a private MultiOgar server, protocol 6 records;
  * malformed.js reads it too): two lives of the main player in 979 world updates, own food eats, one
  * split (radius 154 into two of 109 at one place) and two deaths (one cell eaten, then both). Its

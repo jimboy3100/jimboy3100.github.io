@@ -597,7 +597,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [glbatch](glbatch.ts) | render | Chrome | Cell renderer check in headless Chrome (real GPU when Chrome has one). |
 | [hooks.test](hooks.test.cts) | hooks | Node | The local git hooks (developers/hooks/commit-msg, pre-commit and pre-push, developers/tools/hooks.js), each case |
 | [incremental-build](incremental-build.ts) | release only (no feature) | Node | The incremental builds of developers/tools/build-typescript.js and build-node-typescript.js write the same |
-| [live-trophies](live-trophies.ts) | live-trophies | Node | Live daily trophies (#140): the runtime (LMexpress/challenges/core/live.js), its ledger and the game |
+| [live-trophies](live-trophies.ts) | live-trophies | Node | Live daily trophies (#143): the runtime (LMexpress/challenges/core/live.js), its ledger and the game |
 | [loader-contract](loader-contract.ts) | loaders | Node | Old LMexpress.html must keep the mandatory script order of play.html. |
 | [malformed](malformed.ts) | world | Node | Malformed world updates on agar.io / Expanding Land / private servers (the normal parser): |
 | [mbswap](mbswap.ts) | multibox | Node | LMEvents 'multiboxSwap' for every change of the multibox unit you control, with the real code cut |
@@ -616,5 +616,5 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [settings](settings.ts) | architecture, settings | Node | Gameplay settings checks with the real code of ogario/ogario.v4.js: the settings schema |
 | [shopentry](shopentry.ts) | shop | Node | Regression tests for shop entry points & validation hardening: |
 | [thirdparty](thirdparty.ts) | thirdparty | Node | Third-party scripts are pinned (SEC-03). |
-| [trophy-sdk](trophy-sdk.ts) | live-trophies | Node | Daily Trophy SDK conformance (#140): node developers/tests/trophy-sdk.js (seconds, no browser). |
+| [trophy-sdk](trophy-sdk.ts) | live-trophies | Node | Daily Trophy SDK conformance (#143): node developers/tests/trophy-sdk.js (seconds, no browser). |
 <!-- test-index:end -->

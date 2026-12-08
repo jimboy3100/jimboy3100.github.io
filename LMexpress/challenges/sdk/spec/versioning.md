@@ -4,7 +4,8 @@
 
 | Thing | Version | Where |
 | --- | --- | --- |
-| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.1.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
+| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.2.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
+| the raw observation contract (observations.md) | integer, now 1 | `TrophyEvidenceBuilderOptions.version` |
 | a capability | integer revision per id | `capabilities.json` |
 | a day message | `version: 1` | every frame and boundary |
 | a checkpoint envelope | `version: 1` | `TrophyGroupCheckpoint` |
@@ -39,7 +40,7 @@ compatibility with arbitrary future engine changes is not possible.
 ## Migrating the January 1-3 candidates
 
 The candidates were staged against their own "candidate contract v1" (CommonJS, review branch of
-#140). In this repository they are classic scripts on contract 1.0.0: the same state machines,
+#143, formerly #140). In this repository they are classic scripts on contract 1.0.0: the same state machines,
 predicates and ownership checks, registered through `defineGroupedDay`, with day messages
 structurally identical to the candidate frames (`version: 1`, same fields). Their requirements now
 carry `minimumRevision` instead of `revision`. January 1 requires `rank.fresh` revision 2 for its

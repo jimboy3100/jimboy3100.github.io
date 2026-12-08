@@ -10,7 +10,8 @@
  * Owns: the UTC calendar and ledger keys, the award totals, capability negotiation against the
  * registry (sdk/spec/capabilities.json, mirrored in REGISTRY and checked equal by
  * developers/tests/trophy-sdk.js), the authoring library (defineGroupedDay), grouped day
- * registration and the reference dispatcher, and the attachment runtime: one adapter, one
+ * registration and the reference dispatcher, the evidence builder (an adapter's canonical evidence
+ * from its raw observations, sdk/spec/observations.md) and the attachment runtime: one adapter, one
  * generation-checked evidence ingress, one bounded queue, one day machine, atomic ledger writes.
  *
  * Nothing here is called by gameplay code except the adapter's sink.publish, which validates and

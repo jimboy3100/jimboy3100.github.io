@@ -1,4 +1,4 @@
-/* Daily Trophy SDK browser services, contract 1.0.0 (#140): window.DailyTrophiesBrowser.
+/* Daily Trophy SDK browser services, contract 1.0.0 (#143): window.DailyTrophiesBrowser.
  *
  * The shared, engine-neutral services of a browser host: session id, monotonic and wall clock,
  * scheduler, the scope's tracking lease (Web Locks), the IndexedDB ledger, once-per-reason notices

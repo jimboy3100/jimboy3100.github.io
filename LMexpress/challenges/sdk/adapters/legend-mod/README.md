@@ -2,11 +2,30 @@
 
 `legend-mod-adapter.ts` (generated `legend-mod-adapter.js`, global `LMTrophyAdapter`) is the only
 Legend Mod part of the Daily Trophy SDK. `createLegendModAdapter(observation)` returns a
-`TrophyGameEvidenceAdapter` plus five calls for the collector of `../../../core/live-game.ts`:
+`TrophyGameEvidenceAdapter` (`.adapter`) plus five calls for the collector of `../../../core/live-game.ts`:
 `record(evidence)` (each API 2 collector record, in order), `detail(x)` (the detail records below),
 `wants()` (whether the subscription needs them), `flush()` (end of the leaderboard hook) and
 `statusChanged()`. It reads nothing of the engine itself; the collector's hooks (world update,
 leaderboard, lifecycle, the split send) stay where they are and work exactly as for API 2.
+
+It reports raw observations (`../../spec/observations.md`) to the core's evidence builder
+(`DailyTrophies.evidenceBuilder`), which builds every canonical message. What stays here is Legend
+Mod's and Agar.io's:
+
+- the descriptor (offers, mode `agario.ffa`, adapter version 3, `supportedMinor` 1) and the reasons
+  for what is unavailable (below);
+- Agar.io's numbers: at most 16 own cells, a split request's new cells within 1 s, a virus pop's
+  within 500 ms, the own row of a leaderboard fresh for 3 s (the collector's `RANK_GAP`);
+- the translation of the collector's records: API 2 records are observations once `conn` is named
+  `connection` (`world`: `cells` is `count`, `dt` is `intervalMs`; `rank` is `board`; `rank.time` is
+  `board.interval` with `ms` as `intervalMs`); `x.eat` is `eat.detail`, `x.world` is `cells`
+  (`multibox` is `remoteUnproven`), `x.split` is `split.sent`.
+
+Everything that identifies own cells, lives and units, classifies the roles of an eat, decides
+eligibility and detects uncertainty (an unexplained own cell, an eater no kind describes, a multibox
+unit) is the collector's (`live-game.ts`). The streams this adapter publishes are identical to those of
+its implementation before the builder (`trophy-sdk.js` E1: the A and D tests, seeded random sessions
+and January 1 and 2 through the SDK; `live-trophies.js` the same streams, compared once in #143).
 
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
@@ -104,7 +123,7 @@ Limits of what negotiates:
 January 1 and 2 are published (owner approval 2026-12-08, `../../../manifest.json`) with this
 adapter's certification pending; January 3 is not published.
 
-## Translation
+## Translation (built by the evidence builder from these observations)
 
 - Tokens: life `<session>.l<life>`; unit life `<session>.u<n>.g<generation>.l<life>`; own cell
   `<session>.i<n>`; remote owner `<session>.p<n>` (one per remote cell incarnation); unknown eater
@@ -124,4 +143,4 @@ adapter's certification pending; January 3 is not published.
 Tests: `node developers/tests/trophy-sdk.js` (offers, unavailable reasons, January 1-3 negotiation,
 translation of collector and detail records into canonical messages accepted by the SDK, January 1
 and 2 objectives through the real adapter, negative cases) and `node developers/tests/live-trophies.js`
-(G5-G8: the real collector's detail records; W1-W6: the real recording above).
+(G5-G8: the real collector's detail records; W1-W6: the real recording above; G13: no adapter).

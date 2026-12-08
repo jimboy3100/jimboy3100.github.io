@@ -1,8 +1,8 @@
-# Daily Trophy SDK specification, contract 1.1.0
+# Daily Trophy SDK specification, contract 1.2.0
 
-Status: normative for contract 1.1.0 (#140). The publication manifest (`../../manifest.json`)
+Status: normative for contract 1.2.0 (#143). The publication manifest (`../../manifest.json`)
 lists January 1 and 2 (`../../days/01-01/r1/`, `../../days/01-02/r1/`), published with the owner's
-approval of 2026-12-08; the certification of the Legend Mod adapter's offers on official captures
+approval of 2026-12-08 (January 3 is a candidate only, `../candidates/01-03-r1/`); the certification of the Legend Mod adapter's offers on official captures
 (`adapter.md` "Certification") is pending.
 
 This folder is the public specification. It is written so that a contributor can implement a game
@@ -18,6 +18,7 @@ The key words MUST, MUST NOT, SHOULD and MAY have their usual normative meaning.
 | --- | --- |
 | [Getting started](../README.md) | see the parts, the paths and a five-minute tour |
 | [Adapter contract](adapter.md) | implement `TrophyGameEvidenceAdapter` for a mod (Legend Mod, Delta Mod, ...) |
+| [Raw observations](observations.md) | report a mod's raw observations to the SDK's evidence builder instead of building the canonical messages yourself |
 | [Evidence catalogue](evidence.md) | know every message, field, unit, ordering rule and its counterexamples |
 | [Capability registry](capabilities.md) and [capabilities.json](capabilities.json) | negotiate what evidence exists, by revision and mode |
 | [Lifecycle and clocks](lifecycle-and-clocks.md) | understand attach, subscriptions, generations, lives, streams, gaps, UTC days and time |
@@ -40,6 +41,7 @@ Machine-readable parts:
 | `schemas/group-checkpoint.schema.json` | the stored grouped checkpoint |
 | `schemas/capability-registry.schema.json` | `capabilities.json` itself |
 | `schemas/conformance-case.schema.json` | `../conformance/cases.json` |
+| `../conformance/observations.json` | the raw observation contract's cases with their exact canonical messages |
 
 ## The layers
 
@@ -47,6 +49,7 @@ Machine-readable parts:
 game engine (private)                       Legend Mod, Delta Mod, ...
    |  engine hooks, private types
 adapter (one per mod)                       adapters/<mod>/: translation only
+   |  TrophyObservation       (optional: the evidence builder of src/core/ derives the messages)
    |  TrophyEvidenceMessage   (one ingress: sink.publish)
 SDK core (engine neutral)                   src/core/: negotiation, validation, ordering,
    |  TrophyDayMessage                      one day machine, awards, checkpoints

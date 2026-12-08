@@ -7,6 +7,7 @@ synthetic evidence only and no daily rule; the probe day they use is test-only a
 | --- | --- |
 | `cases.json` | ingress, negotiation, lifecycle and delivery cases for the reference fake adapter (schema `../spec/schemas/conformance-case.schema.json`) |
 | `stories.json` | host-neutral gameplay stories rendered by two intentionally different synthetic host models |
+| `observations.json` | the raw observation contract (`../spec/observations.md`): observations reported to `DailyTrophies.evidenceBuilder` and the exact canonical messages each case must give |
 
 Runner: `node developers/tests/trophy-sdk.js` (seconds, no browser).
 
@@ -38,11 +39,23 @@ streak reaches 4, slot 4 when cells >= 1. `expect.delivered` lists the day messa
 
 Two synthetic host models (`developers/tests/trophy-sdk.ts`): model A keeps numeric wire ids in a cell
 table and calls hook functions per eat (like a callback engine); model B keeps string ids and a
-per-tick event log (like an event-sourced engine). Each has its own adapter translating into the
-canonical messages. The same SDK build and the same day artifacts must produce identical day
+per-tick event log (like an event-sourced engine). Each has its own adapter, which reports raw
+observations to the one evidence builder of the core in its own way (A reports a death as an update
+with no own cell, B as losses without a world observation); neither builds a canonical message. The same SDK build and the same day artifacts must produce identical day
 messages, checkpoints and awards for every story. This proves the portability of the SDK and of the
 days across hosts; it does not certify any real mod's evidence (`../spec/adapter.md`
 "Certification").
+
+## observations.json
+
+Each case creates one evidence builder (the file's `session`, `options` and `status`; a case's
+`options` replace them, `null` removes one), subscribes generation `g` with the case's capabilities
+and reports its steps; the published messages must equal `expect` exactly (generation, seq, at, every
+field), be frozen and valid against the evidence schema. The clock starts at 1000 and advances 40 ms per
+step; a headed observation gets `t` = the clock and `connection 1, epoch 1, life 1, packet 0` for what
+it omits; `split.sent` gets `t` = the clock. Directives: `@status`, `@flush`, `@clock`, `@repeat`.
+`throws`: `subscribe` must throw that message. The expected messages were recorded from the builder
+(`trophy-sdk.js --record-observations`) and reviewed case by case against `../spec/observations.md`.
 
 ## What else the runner checks
 

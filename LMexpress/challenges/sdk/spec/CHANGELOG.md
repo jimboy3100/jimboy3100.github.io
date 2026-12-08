@@ -1,6 +1,24 @@
 # Daily Trophy SDK changelog
 
-## 1.1.0 (2026-12-08, #140)
+## 1.2.0 (2026-12-08, #143)
+
+Additions only; every 1.0.0 and 1.1.0 adapter and day keeps working unchanged. No message, field,
+capability, capability revision, day API or checkpoint changed; the capability registry is the one
+of 1.1.0.
+
+- `DailyTrophies.evidenceBuilder(options)`: the raw observation contract, version 1
+  (observations.md). An adapter may report raw observations and let the SDK build its canonical
+  evidence (subscription, generations, status, streams, lives, transactions, completeness, cells,
+  combat, accounting, rank view, split correlation). Game-specific numbers are the adapter's options;
+  a request needing one that was not declared is refused. Conformance fixtures:
+  `../conformance/observations.json`. Implementing `subscribe` directly stays fully supported.
+- `attach` reads the adapter's descriptor once; a missing, malformed or throwing adapter is
+  `incompatible` instead of a rejected `attach`. An adapter refusing the day's subscription ends the
+  group at once and releases its tracking lease (nothing is written).
+- The Legend Mod adapter (still version 3, `supportedMinor` 1) reports observations to the builder;
+  its published evidence is identical to before (`trophy-sdk.js` E1).
+
+## 1.1.0 (2026-12-08, #143, formerly #140)
 
 Additions only; every 1.0.0 adapter and day keeps working unchanged.
 
@@ -11,7 +29,7 @@ Additions only; every 1.0.0 adapter and day keeps working unchanged.
 - The SDK requests `min(own minor, supportedMinor)` as `contractMinor`, as versioning.md says.
 - The Legend Mod adapter (version 3) offers `rank.fresh` revision 2 and `supportedMinor: 1`.
 
-## 1.0.0 (2026-12-08, #140)
+## 1.0.0 (2026-12-08, #143, formerly #140)
 
 First public contract of the portable, engine-neutral SDK.
 

@@ -1,7 +1,8 @@
 # Adapter contract
 
 An adapter is the only mod-specific part. It translates a mod's own observations into
-`TrophyEvidenceMessage`s and publishes them through one sink. It contains no daily rule, never
+`TrophyEvidenceMessage`s and publishes them through one sink, either itself or, since contract 1.2.0,
+through the SDK's evidence builder (observations.md, below). It contains no daily rule, never
 decides an award and never changes the game. Types: `trophy-sdk.d.ts`; schema:
 `schemas/adapter-descriptor.schema.json`, `schemas/evidence-message.schema.json`.
 
@@ -17,6 +18,25 @@ interface TrophyGameEvidenceAdapter {
 
 `attach` is the only call a mod makes. It never throws and never rejects; a failure is a state in
 `diagnostics()`. `detach()` is idempotent. Neither changes anything in the game.
+
+## Two ways to implement it
+
+- **Canonical**: the adapter implements `subscribe` and publishes the messages below itself. Every
+  rule of this document is the adapter's.
+- **Raw observations** (observations.md): the adapter creates
+  `DailyTrophies.evidenceBuilder({ version: 1, descriptor, session, mono, status, ... })`, attaches
+  `builder.adapter` and reports what its game committed with `builder.observe(...)`. The builder owns
+  subscriptions, generations, `seq` and `at`, status, streams, lives, resets, transaction staging and
+  bounds, completeness, own-cell incarnations and births, combat records and accounting, the rank view
+  and split correlation. The adapter keeps everything that depends on its game: its descriptor and
+  unavailable reasons, its modes, its numbers (most own cells, split and pop windows, rank freshness),
+  which cells and lives are its own, the roles of an eat, eligibility, when an update committed, and
+  what it cannot know (`remoteUnproven`, `unexplained`, an `other` eater). Two adapters reporting the
+  same observations publish identical evidence.
+
+Both attach the same way and are equal before the SDK; the builder is optional and its output is
+ordinary canonical evidence. The Legend Mod adapter uses the builder
+(`../adapters/legend-mod/README.md`).
 
 ## Descriptor
 
@@ -71,6 +91,9 @@ Every message has `generation`, `seq` and `at` (monotonic commit time). Kinds:
 The evidence catalogue (evidence.md) defines every field.
 
 ## Translation duties
+
+With the evidence builder, the first duty below is the adapter's observation order (observations.md
+"Order") and the rest stay the adapter's.
 
 - Snapshot ownership, masses and identities before the engine mutates or removes anything, stage
   them per packet, and publish the transaction only after the packet parsed and survived its

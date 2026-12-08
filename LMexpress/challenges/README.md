@@ -2,7 +2,7 @@
 
 Status: January 1 and January 2 are published as live trophy days (grouped days, API 3, [LIVE.md](LIVE.md), certification of their evidence on official captures pending). No Practice expansion is published. Existing Practice remains unchanged.
 
-Live trophies (#140): daily trophies are earned in real Agar.io games, not in Practice. Their contract is version 2, a passive observer of live games with its own runtime, ledger and game adapter; see [LIVE.md](LIVE.md). It supersedes the Practice-only assumption below for live trophies. Version 1 (Practice scenarios, `play`) stays as it is: the live runtime never runs a version 1 package and `play` refuses a version 2 day. On a date the manifest does not list, the game only reads it once per UTC day at the first spawn on an Agar.io server and stores or awards nothing.
+Live trophies (#143): daily trophies are earned in real Agar.io games, not in Practice. Their contract is version 2, a passive observer of live games with its own runtime, ledger and game adapter; see [LIVE.md](LIVE.md). It supersedes the Practice-only assumption below for live trophies. Version 1 (Practice scenarios, `play`) stays as it is: the live runtime never runs a version 1 package and `play` refuses a version 2 day. On a date the manifest does not list, the game only reads it once per UTC day at the first spawn on an Agar.io server and stores or awards nothing.
 
 ## Directory and ownership
 

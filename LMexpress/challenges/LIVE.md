@@ -1,6 +1,6 @@
 # Live daily trophies: external package API v2
 
-Status (#140): `manifest.json` lists January 1 and January 2 (`days/01-01/r1/`, `days/01-02/r1/`),
+Status (#143): `manifest.json` lists January 1 and January 2 (`days/01-01/r1/`, `days/01-02/r1/`),
 both grouped days of the Daily Trophy SDK (API 3, `sdk/`), published with the owner's approval of
 2026-12-08 while the certification of the Legend Mod adapter's offers on official captures is still
 pending (`sdk/adapters/legend-mod/README.md`). No version 2 day is published. Each day's package

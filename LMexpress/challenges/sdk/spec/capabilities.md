@@ -66,7 +66,7 @@ older revision (versioning.md). A change that would break them is a new capabili
 revision has its own summary in the JSON; days state the lowest revision they rely on
 (`defineGroupedDay`'s `revisions`, authoring.md).
 
-`rank.fresh` revision 2 (contract 1.1.0, #140): the rank view also carries `listed` and `outside`
+`rank.fresh` revision 2 (contract 1.1.0, #143): the rank view also carries `listed` and `outside`
 (evidence.md "rank"). The SDK delivers the two fields only to a day that requires revision 2 or
 more; a day requiring revision 1 receives exactly the revision 1 view on every adapter, so its
 outcomes are unchanged. A day requiring revision 2 on an adapter offering revision 1 is
