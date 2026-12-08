@@ -636,6 +636,28 @@ hotkeysCommand = {
         keyUp: null,
         type: 'normal'
     },
+    /* the servers of this session (rooms/private-rooms.js _lmServerHistStep), no default keys
+     * (not 'hk-prevServer': a removed command of that id is unbound at load, lmRenameOldHotkeys) */
+    'hk-serverPrev': {
+        get label() { return lmT('settings.hk-serverPrev'); },
+        defaultKey: '',
+        keyDown() {
+            if (typeof window._lmServerHistStep === 'function')
+                window._lmServerHistStep(-1);
+        },
+        keyUp: null,
+        type: 'normal'
+    },
+    'hk-serverNext': {
+        get label() { return lmT('settings.hk-serverNext'); },
+        defaultKey: '',
+        keyDown() {
+            if (typeof window._lmServerHistStep === 'function')
+                window._lmServerHistStep(1);
+        },
+        keyUp: null,
+        type: 'normal'
+    },
     'hk-bots-ai': {
         get label() { return lmT('settings.hk-bots-ai'); },
         defaultKey: '', // 'P' was its old key; no default now (other commands use it)

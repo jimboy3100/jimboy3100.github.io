@@ -1188,6 +1188,8 @@ interface Window {
     _lmInPrivateRoom: () => boolean;
     _lmRoomShopOff: () => boolean;
     _lmJoinPrevServer: () => boolean;
+    /* Previous (-1) / Next (1) server of this session's list: false (and a notice) when there is none */
+    _lmServerHistStep: (dir: number) => boolean;
     _lmLastServerSet: (ws: string | null | undefined) => void;
     _lmRoomOnOpen: (ws: string | null | undefined) => void;
     _lmRoomOnClose: (ws: string | null | undefined) => void;

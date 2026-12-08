@@ -2605,7 +2605,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
  * room tickets are never the server to go back to */
 {
     const v4 = _lmReadSource(_lmResolvePath('ogario/' + ('ogario.v4.js')));
-    const a = v4.indexOf('var _lmLastServer = null;');
+    const a = v4.indexOf('var _lmServerHist = [];');
     const b = v4.indexOf('/* on a private room connection', a);
     const store: Record<string, string> = { lmServerHistory: '[{"ws":"wss://old"}]' };
     const joined: string[] = [];
@@ -2623,6 +2623,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         legendmod?: { ws: string };
         _lmLastServerSet?: (ws: string) => void;
         _lmJoinPrevServer?: () => boolean;
+        _lmServerHistStep?: (dir: number) => boolean;
+        _lmServerHist?: { ws: string; gm: string }[];
     }
     const c: PrevSrvCtx = {
         String, JSON, window: {},
@@ -2643,6 +2645,26 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('back to game: nothing while still on that server', c._lmJoinPrevServer!() === false && joined.length === 0 && toasts.length === 1);
     c.legendmod.ws = 'wss://imsolo.pro.replay';
     check('back to game: from a replay joins the last real server, nothing is stored', c._lmJoinPrevServer!() === true && joined[0] === 'wss://live-arena-x.agar.io' && Object.keys(store).length === 0);
+    /* Previous / Next server (#141 item 10): a step joins the server before / after the one that
+     * opened last; its open moves the place there and adds nothing; the ends say so */
+    const open = (ws: string) => { c.legendmod!.ws = ws; c._lmLastServerSet!(ws); };
+    open('wss://live-arena-x.agar.io');
+    open('wss://b.agar.io');
+    open('wss://c.agar.io');
+    joined.length = 0; toasts.length = 0;
+    const steps: boolean[] = [];
+    const stepOpen = (dir: number) => { const ok = c._lmServerHistStep!(dir); steps.push(ok); if (ok) open(joined[joined.length - 1]!); };
+    stepOpen(-1); stepOpen(-1); stepOpen(-1);
+    stepOpen(1); stepOpen(1); stepOpen(1);
+    check('previous / next server: steps back and forth through the opened servers, a notice at each end',
+        JSON.stringify(steps) === '[true,true,false,true,true,false]' &&
+        joined.join() === 'wss://b.agar.io,wss://live-arena-x.agar.io,wss://b.agar.io,wss://c.agar.io' &&
+        toasts.join('|') === 'No previous server|No next server' && c._lmServerHist!.length === 3);
+    c.legendmod!.ws = 'wss://imsolo.pro.replay';
+    joined.length = 0;
+    check('previous server from a replay goes back to the server that opened last', c._lmServerHistStep!(-1) === true && joined[0] === 'wss://c.agar.io');
+    for (let i = 0; i < 60; i++) open('wss://s' + i + '.agar.io');
+    check('previous / next server: the list keeps the last 50 servers', c._lmServerHist!.length === 50 && c._lmServerHist![49]!.ws === 'wss://s59.agar.io');
 }
 /* the Studio with its page (fakedom) and a small IndexedDB: what Save, Export and a clip keep, and
  * the library copies ?replay= links make */

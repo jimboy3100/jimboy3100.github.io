@@ -315,6 +315,11 @@
             $(document).on("click", "#server-reconnect", function () {
                 app.gameServerReconnect();
             });
+            /* Previous / Next server of this session (rooms/private-rooms.js) */
+            $(document).on("click", "#lm-server-prev, #lm-server-next", /** @this {HTMLElement} */ function () {
+                if (typeof window._lmServerHistStep === 'function')
+                    window._lmServerHistStep(this.id === 'lm-server-prev' ? -1 : 1);
+            });
             /* the token boxes no longer suggest recent values (their dropdown arrow is gone);
              * the lists an older version stored are dropped */
             try {
