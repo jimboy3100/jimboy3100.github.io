@@ -3673,6 +3673,43 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     assert.match(atMain, /my\.ogarReposition\s*=\s*function[\s\S]{0,120}?if\s*\(!cfg\.tgar_user\b[\s\S]{0,60}?return;/, 'L1: ogarReposition gated on tgar_user');
     assert.match(atMain, /accepted\s*=\s*stat\.ogar\.chatSend\([\s\S]{0,120}?if\s*\(!accepted\)\s*\{\s*return\s+false;\s*\}\s*if\s*\(flg\.clear\s*&&\s*handler\)\s*\{\s*handler\.setText\(""\);/, 'L2: chat input cleared only when chatSend succeeds');
     assert.match(atMain, /\$\('#at2o-top5'\)\.html\(''\)/, 'L3: disabled state clears #at2o-top5');
+    {
+        /* the bridge on a stub AgarTool page: its capture socket opens, then the relay drops it */
+        const classes = new Set<string>();
+        const capBtn = {
+            removeClass(s: string) { s.split(' ').forEach(c => classes.delete(c)); return capBtn; },
+            addClass(s: string) { s.split(' ').forEach(c => classes.add(c)); return capBtn; },
+            hasClass: (c: string) => classes.has(c), text: () => capBtn, html: () => capBtn, click: () => capBtn, mousedown: () => capBtn
+        };
+        const chain: unknown = new Proxy(function (): void { }, { get: (_t, k) => (k === 'length' ? 0 : typeof k === 'symbol' || k === '0' ? undefined : k === 'val' ? () => '' : k === 'attr' ? () => undefined : () => chain), apply: () => chain });
+        const jq = Object.assign((sel: unknown) => (sel === '#at2o-capture' ? capBtn : chain), { extend: (t: object, ...s: object[]) => Object.assign(t, ...s) });
+        const listeners: Record<string, Array<() => void>> = {};
+        const sock = { readyState: 0, addEventListener: (t: string, f: () => void) => { (listeners[t] = listeners[t] || []).push(f); } };
+        let disconnected = 0;
+        const fakeOgar = { socket: sock, disconnect: () => { disconnected++; }, isConnected: () => sock.readyState === 1, getPlayerList: () => [], sendPlayerPosition: () => true };
+        const scripts: Array<{ onload?: () => void }> = [];
+        const cleared: unknown[] = [];
+        const atWin: Record<string, unknown> = {
+            AgarTool: { settings: { checkboxes: {} } }, localStorage: {}, lib_ogar: { create: () => fakeOgar },
+            addEventListener() { }
+        };
+        const atCtx = vm.createContext({
+            window: atWin, $: jq, console: { log() { } },
+            document: { getElementById: () => ({}), createElement: () => { const s = {}; scripts.push(s); return s; }, head: { appendChild() { } }, addEventListener() { } },
+            setTimeout: () => 0, clearTimeout() { }, setInterval: () => 'timer', clearInterval: (id: unknown) => { cleared.push(id); }
+        });
+        vm.runInContext(atMain, atCtx);
+        scripts[0]!.onload!();
+        const at2o = atWin['at2o'] as { my: { capture_start(): void }; stat: { capture?: boolean; ogar?: unknown } };
+        at2o.my.capture_start();
+        assert(classes.has('connecting') && at2o.stat.capture, 'G5: a new capture shows connecting');
+        sock.readyState = 1; (listeners['open'] || []).forEach(f => f());
+        assert(classes.has('connected'), 'G5: the open socket shows connected');
+        sock.readyState = 3; (listeners['close'] || []).forEach(f => f());
+        assert.equal(at2o.stat.capture, false, 'a capture socket that closes after it opened ends the capture');
+        assert(classes.has('disconnected') && !classes.has('connected'), 'the button shows disconnected again');
+        assert(cleared.includes('timer') && disconnected === 1 && at2o.stat.ogar === null, 'its update timer stops and its client is let go');
+    }
 
     const taLoader = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/LMtoAgartool.user.js'), 'utf8');
     const taMain = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/LMtoAgartool.js'), 'utf8');

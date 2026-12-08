@@ -337,19 +337,23 @@
 		};
 		stat.capture = true;
 		/* "connected" only once this capture's socket is open; until then the button shows it is
-		 * connecting, and a socket that closes first puts it back to disconnected (#133 G5) */
+		 * connecting, and a socket that closes first puts it back to disconnected (#133 G5). One that
+		 * closes later ends the capture too: it showed "connected" and sent to the closed socket on
+		 * every update ("socket is not open" each second) */
 		var markConnected = function(): void {
 			if (stat.ogar !== ogar || !stat.capture) return;
 			$("#at2o-capture").removeClass("disconnected connecting").addClass("connected").text('🔙');
 		};
 		var sock = ogar.socket;
+		if (sock && typeof sock.addEventListener === 'function') {
+			sock.addEventListener('close', function(){
+				if (stat.ogar === ogar && stat.capture) my.capture_end();
+			});
+		}
 		if (sock && sock.readyState === 1) markConnected();
 		else if (sock && typeof sock.addEventListener === 'function') {
 			$("#at2o-capture").removeClass("disconnected connected").addClass("connecting").text('…');
 			sock.addEventListener('open', markConnected);
-			sock.addEventListener('close', function(){
-				if (stat.ogar === ogar && stat.capture && !$("#at2o-capture").hasClass("connected")) my.capture_end();
-			});
 		} else markConnected();
         stat.update_timerid = setInterval(my.update, _clampUpdateInterval(cfg.update_interval));
     };
