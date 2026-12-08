@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- scripts: the texts runtime and its language packs, and this page's own script (developers/tests/csp.js) -->
-  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src https://www.legendmod.ml https://cdn.jsdelivr.net/gh/jimboy3100/jimboy3100.github.io@master/ 'sha256-ZE9mGS64BqNGASVoOj4/lLLq/sKOx9yV81PiHSnT8sk='">
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src https://www.legendmod.ml https://cdn.jsdelivr.net/gh/jimboy3100/jimboy3100.github.io@master/ 'sha256-GrN0KKCaGwZAYfCOKCKwM8R+Xv/f8uGUGhlOMqb1Iis='">
   <!-- the address carries the one-time Discord code: never sent on as a referrer -->
   <meta name="referrer" content="no-referrer">
   <title>Discord Login - Completing...</title>
@@ -117,7 +117,8 @@
         debugEl.textContent += msg + '\n';
     }
     function tMsg(key, english) {
-        return window.lmT ? window.lmT(key) : english;
+        var s = window.lmT ? window.lmT(key) : '';
+        return s && s !== key ? s : english;
     }
     function showRelayError(key, english) {
         byId('success').style.display = 'none';
@@ -208,6 +209,7 @@
                 ackTimer = null;
             }
             window.removeEventListener('message', onWindowAck);
+            window.removeEventListener('storage', onStorageAck);
             if (bc) {
                 try {
                     bc.onmessage = null;
@@ -251,7 +253,13 @@
             }
             markAcknowledged('postMessage');
         }
+        function onStorageAck(ev) {
+            if (!window.opener && sentStorage && ev && ev.key === 'legendmod_discord' && !ev.newValue) {
+                markAcknowledged('localStorage');
+            }
+        }
         window.addEventListener('message', onWindowAck);
+        window.addEventListener('storage', onStorageAck);
         /* Method 1: BroadcastChannel — works if play.html is accessed directly (same origin, same partition) */
         try {
             bc = new BroadcastChannel('legendmod_discord');

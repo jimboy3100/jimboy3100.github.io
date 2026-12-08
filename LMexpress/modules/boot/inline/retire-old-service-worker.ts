@@ -22,7 +22,7 @@
                 jobs.push(store.delete(n));
             });
             return Promise.all(jobs).then(function () {
-                if (legacyControlled && old.length > 0 && w.location && typeof w.location.reload === 'function') {
+                if (legacyControlled && w.location && typeof w.location.reload === 'function') {
                     var status = (w as Window & { _lmBootStatus?: { stage?: string; menuPresent?: boolean } })._lmBootStatus;
                     var healthy = !!(status && status.stage === 'ready' && status.menuPresent);
                     if (!healthy) {

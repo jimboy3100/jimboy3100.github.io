@@ -3577,7 +3577,7 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
         assert(relayHtml.includes('Completing login...'), 'WEB-073: relay uses neutral initial status');
         const relayJs = readRepo('lib/lm-discord-relay.js');
 
-        const runRelay = (search: string, opts: { throwBc?: boolean; throwStorage?: boolean; hasOpener?: boolean } = {}) => {
+        const runRelay = (search: string, opts: { throwBc?: boolean; throwStorage?: boolean; hasOpener?: boolean; lmT?: (k: string) => string } = {}) => {
             const byId: Record<string, { style: Record<string, string>; textContent: string }> = {
                 success: { style: {}, textContent: '' },
                 'error-msg': { style: { display: 'none' }, textContent: '' },
@@ -3613,6 +3613,7 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
                 setTimeout: (fn: () => void, ms: number): number => { const id = nextTid++; timeouts.push({ id, fn, ms }); return id; },
                 clearTimeout: (id: number): void => { const h = timeouts.find(t => t.id === id); if (h) h.cleared = true; },
                 localStorage: opts.throwStorage ? { setItem: () => { throw Error('denied'); } } : { setItem: (): void => undefined },
+                ...(opts.lmT ? { lmT: opts.lmT } : {}),
                 document: {
                     addEventListener: (): void => undefined,
                     getElementById: (id: string) => byId[id] || null
@@ -3629,7 +3630,8 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
                 byId, posted, bcPosted, timeouts,
                 isClosed: () => closed,
                 fireAckBc(data: unknown): void { activeBc?.onmessage?.({ data }); },
-                fireAckMsg(ev: unknown): void { for (const fn of winListeners.message || []) fn(ev); }
+                fireAckMsg(ev: unknown): void { for (const fn of winListeners.message || []) fn(ev); },
+                fireStorage(ev: unknown): void { for (const fn of winListeners.storage || []) fn(ev); }
             };
         };
 
@@ -3670,6 +3672,18 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
         assert(closer, 'WEB-073: matching nonce triggers auto-close timer');
         closer.fn();
         assert.equal(acked.isClosed(), true);
+
+        // Missing-key fallback (unloaded i18n bundle returning key string still falls back to English)
+        const keyEcho = runRelay('?code=x&state=notsplit', { lmT: (k: string) => k });
+        assert(!keyEcho.byId['error-text'].textContent.startsWith('site.lc.auth.'), 'WEB-074: missing translation key falls back to English');
+
+        // Storage-only fallback acknowledges via storage removal
+        const storageAck = runRelay('?code=mycode123&state=' + encodeURIComponent('https://www.legendmod.ml|nonce12345'), { throwBc: true, hasOpener: false });
+        storageAck.fireStorage({ key: 'legendmod_discord', newValue: null });
+        const sCloser = storageAck.timeouts.find(t => t.ms === 800);
+        assert(sCloser, 'WEB-073: storage removal triggers auto-close timer');
+        sCloser.fn();
+        assert.equal(storageAck.isClosed(), true);
     }
 });
 

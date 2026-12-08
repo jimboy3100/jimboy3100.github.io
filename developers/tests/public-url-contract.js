@@ -3687,6 +3687,7 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
                 clearTimeout: (id) => { const h = timeouts.find(t => t.id === id); if (h)
                     h.cleared = true; },
                 localStorage: opts.throwStorage ? { setItem: () => { throw Error('denied'); } } : { setItem: () => undefined },
+                ...(opts.lmT ? { lmT: opts.lmT } : {}),
                 document: {
                     addEventListener: () => undefined,
                     getElementById: (id) => byId[id] || null
@@ -3705,6 +3706,8 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
                 isClosed: () => closed,
                 fireAckBc(data) { activeBc?.onmessage?.({ data }); },
                 fireAckMsg(ev) { for (const fn of winListeners.message || [])
+                    fn(ev); },
+                fireStorage(ev) { for (const fn of winListeners.storage || [])
                     fn(ev); }
             };
         };
@@ -3741,6 +3744,16 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
         assert(closer, 'WEB-073: matching nonce triggers auto-close timer');
         closer.fn();
         assert.equal(acked.isClosed(), true);
+        // Missing-key fallback (unloaded i18n bundle returning key string still falls back to English)
+        const keyEcho = runRelay('?code=x&state=notsplit', { lmT: (k) => k });
+        assert(!keyEcho.byId['error-text'].textContent.startsWith('site.lc.auth.'), 'WEB-074: missing translation key falls back to English');
+        // Storage-only fallback acknowledges via storage removal
+        const storageAck = runRelay('?code=mycode123&state=' + encodeURIComponent('https://www.legendmod.ml|nonce12345'), { throwBc: true, hasOpener: false });
+        storageAck.fireStorage({ key: 'legendmod_discord', newValue: null });
+        const sCloser = storageAck.timeouts.find(t => t.ms === 800);
+        assert(sCloser, 'WEB-073: storage removal triggers auto-close timer');
+        sCloser.fn();
+        assert.equal(storageAck.isClosed(), true);
     }
 });
 check('conservative HTML execution source inventory', () => {

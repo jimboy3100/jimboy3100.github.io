@@ -1977,8 +1977,10 @@ if (window.top !== window.self)
             statusEl.textContent = '';
         try {
             for (let attempt = 0; attempt < 4; attempt++) {
-                if (mySeq !== legacyReqSeq || Date.now() >= deadlineAt)
+                if (mySeq !== legacyReqSeq)
                     return;
+                if (Date.now() >= deadlineAt)
+                    break;
                 if (combo && attempt === 0) {
                     const first = await legacyFetchWordWithDeadline(deadlineAt);
                     if (mySeq !== legacyReqSeq)
@@ -2052,8 +2054,12 @@ if (window.top !== window.self)
         });
     else {
         input.addEventListener('input', () => {
-            if (!programmaticLegacyInput)
+            if (!programmaticLegacyInput) {
                 legacyReqSeq++;
+                Array.from(document.querySelectorAll('button'))
+                    .filter(b => (b.getAttribute('onclick') || '').indexOf('generate') >= 0)
+                    .forEach(b => { b.disabled = false; });
+            }
         });
         if (typeof window.addEventListener === 'function') {
             window.addEventListener('pagehide', () => { legacyReqSeq++; });

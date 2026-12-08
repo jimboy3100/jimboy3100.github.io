@@ -30,7 +30,8 @@
     }
 
     function tMsg(key: string, english: string): string {
-      return window.lmT ? window.lmT(key) : english;
+      var s = window.lmT ? window.lmT(key) : '';
+      return s && s !== key ? s : english;
     }
     function showRelayError(key: string, english: string): void {
       byId('success').style.display = 'none';
@@ -119,6 +120,7 @@
       function cleanupAckListeners(): void {
         if (ackTimer !== null) { try { clearTimeout(ackTimer); } catch (_) {} ackTimer = null; }
         window.removeEventListener('message', onWindowAck);
+        window.removeEventListener('storage', onStorageAck);
         if (bc) { try { bc.onmessage = null; bc.close(); } catch (_) {} bc = null; }
       }
 
@@ -149,7 +151,13 @@
         }
         markAcknowledged('postMessage');
       }
+      function onStorageAck(ev: StorageEvent): void {
+        if (!window.opener && sentStorage && ev && ev.key === 'legendmod_discord' && !ev.newValue) {
+          markAcknowledged('localStorage');
+        }
+      }
       window.addEventListener('message', onWindowAck);
+      window.addEventListener('storage', onStorageAck);
 
       /* Method 1: BroadcastChannel — works if play.html is accessed directly (same origin, same partition) */
       try {

@@ -166,13 +166,18 @@
         if (!r || r.state !== 'pending') return;
         r.state = e.type;
         if (r.required) lastProgress = now();
-        showProgress(snapshot());
+        var cur = snapshot();
+        if (stuck) {
+            if (!fatalStuck && ready(cur)) completeReady();
+            return;
+        }
+        showProgress(cur);
     };
     /* A script load event can still follow an uncaught evaluation exception. Attribute only an
      * exception from the currently executing script (or a matching not-yet-settled tag).
      * Do not turn unrelated callbacks, extension errors or opaque cross-origin errors into false failures. */
     var onExecutionError = function (e: ErrorEvent): void {
-        if (gone || stuck || !e.filename) return;
+        if (gone || fatalStuck || !e.filename) return;
         var current = document.currentScript;
         var t: HTMLScriptElement | null = scriptTag(current) ? current : null;
         if (!t || !t.src || t.src !== e.filename) {
@@ -192,7 +197,7 @@
         if (!r || r.state !== 'pending') return;
         r.state = 'execution-error';
         if (r.required) lastProgress = now();
-        showProgress(snapshot());
+        if (!stuck) showProgress(snapshot());
     };
     window.addEventListener('error', onExecutionError);
     document.addEventListener('load', onLoad, true);
@@ -200,7 +205,12 @@
     var onDcl = function () {
         parsed = true;
         lastProgress = now();
-        showProgress(snapshot());
+        var cur = snapshot();
+        if (stuck) {
+            if (!fatalStuck && ready(cur)) completeReady();
+            return;
+        }
+        showProgress(cur);
     };
     var clearTimersAndListeners = function () {
         stopActivity();
@@ -264,6 +274,44 @@
         if (parsed && ((!counts.pending && (counts.failed || counts.executionFailed || bootInitFailed())) || now() - lastProgress >= 30000)) giveUp();
     }, 200);
     /* no menu, required files that did not load, or failed init(): keep the boot screen and show Reload */
+    var renderStallUi = function (counts: LmBootStatus, includeButton: boolean) {
+        var tr = typeof w.lmT === 'function' ? w.lmT : null;
+        if (counts.failed > 0) {
+            text.textContent = tr ? tr.call(window, 'boot.failed', counts.failed) : counts.failed + ' files did not load. Check your connection, then reload the page.'; // i18n-ok: lmT is not there when its own file did not load
+        } else {
+            text.textContent = tr ? tr.call(window, 'boot.stalled') : 'Startup did not finish. Reload the page or check browser extensions.'; // i18n-ok: lmT may not be there when startup stalls
+        }
+        var host = file && file.parentNode;
+        if (!host || (boot.isConnected === false) || (boot.contains && !boot.contains(file))) return;
+        if (counts.failures.length || counts.executionFailures.length) {
+            var details = counts.failures.length ? [counts.failures.map(name).join(', ')] : [];
+            if (counts.executionFailures.length) details.push('JS: ' + counts.executionFailures.map(name).join(', '));
+            file.textContent = details.join('; ');
+        }
+        else if (bootInitFailed() && w.LM && w.LM.boot && w.LM.boot.requiredFailed) file.textContent = name(w.LM.boot.requiredFailed);
+        else file.textContent = counts.waiting.length ? counts.waiting.slice(0, 5).map(name).join(', ') + ' …' : '';
+        if (!includeButton) return;
+        if (document.body && !document.body.inert && !document.body.contains(boot)) {
+            inertBody = document.body;
+            inertBody.inert = true;
+        }
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = tr ? tr.call(window, 'boot.reload') : 'Reload'; // i18n-ok: as above
+        btn.style.cssText = 'pointer-events:auto;cursor:pointer;margin-top:14px;padding:6px 22px;border:0;border-radius:4px;color:#fff;font:inherit;background:' + (bar.style.background || '#01d9cc') + ';';
+        btn.onclick = function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (retrying) return;
+            retrying = true;
+            btn.disabled = true;
+            try { sessionStorage.setItem('lmx-boot-retry', '1'); } catch (err) { }
+            if (location.href !== launchHref) location.replace(launchHref);
+            else location.reload();
+        };
+        host.appendChild(btn);
+        if (btn.focus) btn.focus();
+    };
     var giveUp = function () {
         if (gone || stuck) return;
         var counts = snapshot();
@@ -287,47 +335,14 @@
                     try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(cur)); } catch (e) { }
                     clearTimersAndListeners();
                     scripts.clear();
+                    renderStallUi(cur, false);
                     return;
                 }
                 if (ready(cur)) completeReady();
             }, 500);
         }
         try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(counts)); } catch (e) { }
-        var tr = typeof w.lmT === 'function' ? w.lmT : null;
-        if (counts.failed > 0) {
-            text.textContent = tr ? tr.call(window, 'boot.failed', counts.failed) : counts.failed + ' files did not load. Check your connection, then reload the page.'; // i18n-ok: lmT is not there when its own file did not load
-        } else {
-            text.textContent = tr ? tr.call(window, 'boot.stalled') : 'Startup did not finish. Reload the page or check browser extensions.'; // i18n-ok: lmT may not be there when startup stalls
-        }
-        var host = file && file.parentNode;
-        if (!host || (boot.isConnected === false) || (boot.contains && !boot.contains(file))) return;
-        if (counts.failures.length || counts.executionFailures.length) {
-            var details = counts.failures.length ? [counts.failures.map(name).join(', ')] : [];
-            if (counts.executionFailures.length) details.push('JS: ' + counts.executionFailures.map(name).join(', '));
-            file.textContent = details.join('; ');
-        }
-        else if (bootInitFailed() && w.LM && w.LM.boot && w.LM.boot.requiredFailed) file.textContent = name(w.LM.boot.requiredFailed);
-        else file.textContent = counts.waiting.length ? counts.waiting.slice(0, 5).map(name).join(', ') + ' …' : '';
-        if (document.body && !document.body.inert && !document.body.contains(boot)) {
-            inertBody = document.body;
-            inertBody.inert = true;
-        }
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = tr ? tr.call(window, 'boot.reload') : 'Reload'; // i18n-ok: as above
-        btn.style.cssText = 'pointer-events:auto;cursor:pointer;margin-top:14px;padding:6px 22px;border:0;border-radius:4px;color:#fff;font:inherit;background:' + (bar.style.background || '#01d9cc') + ';';
-        btn.onclick = function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (retrying) return;
-            retrying = true;
-            btn.disabled = true;
-            try { sessionStorage.setItem('lmx-boot-retry', '1'); } catch (err) { }
-            if (location.href !== launchHref) location.replace(launchHref);
-            else location.reload();
-        };
-        host.appendChild(btn);
-        if (btn.focus) btn.focus();
+        renderStallUi(counts, true);
     };
     /* DOMContentLoaded closes parser discovery, but dynamic modules can still arrive. */
     document.addEventListener('DOMContentLoaded', onDcl);

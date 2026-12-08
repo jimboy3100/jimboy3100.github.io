@@ -941,11 +941,27 @@ function verifyBootBarrier(): void {
     lateRecover.tickTimeout();
     assert.equal(lateRecover.pctx._lmBootStatus!.stage, 'stalled', 'WEB-031: initially stalled without menu/loaded module');
     lateRecover.pctx.document.getElementById = (id: string) => (id === 'main-menu' ? {} : null);
-    lateRecover.pctx.LM.boot.initState = 'ready';
     lateRecover.fire('load', slowMod);
+    assert.equal(lateRecover.fileEl.textContent, 'a.js …', 'WEB-031: load event while still stalled does not clobber stalled message');
+    lateRecover.pctx.LM.boot.initState = 'ready';
     lateRecover.tickInterval();
     assert.equal(lateRecover.pctx._lmBootStatus!.stage, 'ready', 'WEB-031: late terminal readiness clears stalled overlay');
     assert.equal(lateRecover.bootEl.style.opacity, '0');
+
+    // WEB-031: non-fatal stall that turns fatal later updates UI text and stays latched
+    const stallToFatal = runPlayBoot({ mainMenu: false });
+    const slowThenFail = stallToFatal.add('https://www.legendmod.ml/LMexpress/engine/latefail.js?v=1');
+    stallToFatal.dcl();
+    stallToFatal.tickTimeout();
+    assert.equal(stallToFatal.textEl.textContent, 'boot.stalled');
+    stallToFatal.fire('error', slowThenFail);
+    stallToFatal.tickInterval();
+    assert.equal(stallToFatal.pctx._lmBootStatus!.stage, 'failed');
+    assert.equal(stallToFatal.textEl.textContent, 'boot.failed:1', 'WEB-031: stall-to-failed updates visible failure message');
+    stallToFatal.pctx.document.getElementById = (id: string) => (id === 'main-menu' ? {} : null);
+    stallToFatal.pctx.LM.boot.initState = 'ready';
+    stallToFatal.tickInterval();
+    assert.notEqual(stallToFatal.bootEl.style.opacity, '0');
 
     const fatalStuck = runPlayBoot({ mainMenu: false });
     fatalStuck.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fail.js?v=1', false);
