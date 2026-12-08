@@ -2140,25 +2140,39 @@
                 var inp2 = document.getElementById('message');
                 if (inp2) {
                     inp2.focus();
-                    if (chatEnterFn)
-                        inp2.removeEventListener('keydown', chatEnterFn);
-                    chatEnterFn = function onEnter(ev) {
-                        /* B4: ignore Enter while an IME composition is in progress
-                         * (CJK, Korean, etc. — the compositionend fires first on some
-                         * keyboards, on others the Enter itself ends the composition) */
-                        if (ev.isComposing || ev.keyCode === 229)
-                            return;
-                        if (ev.keyCode === 13 || ev.key === 'Enter') {
-                            /* (inp2: checked above) */
-                            /** @type {HTMLInputElement} */ (inp2).removeEventListener('keydown', onEnter);
-                            chatEnterFn = null;
-                            setTimeout(function () { if (gen === _chatGen)
-                                chatClose(true); }, 50);
-                        }
-                    };
-                    inp2.addEventListener('keydown', chatEnterFn);
+                    chatArmEnter(inp2, gen);
                 }
             }, 120);
+        }
+        /* the phone's Enter listener of one open chat (generation gen) */
+        function chatArmEnter(inp2, gen) {
+            if (chatEnterFn)
+                inp2.removeEventListener('keydown', chatEnterFn);
+            chatEnterFn = function onEnter(ev) {
+                /* B4: ignore Enter while an IME composition is in progress
+                 * (CJK, Korean, etc. — the compositionend fires first on some
+                 * keyboards, on others the Enter itself ends the composition) */
+                if (ev.isComposing || ev.keyCode === 229)
+                    return;
+                if (ev.keyCode === 13 || ev.key === 'Enter') {
+                    inp2.removeEventListener('keydown', onEnter);
+                    chatEnterFn = null;
+                    setTimeout(function () {
+                        if (gen !== _chatGen)
+                            return;
+                        /* the game took this Enter (input-handlers.js: preventDefault, then its chat
+                         * command) and kept its box open: it refused the line (too soon, not connected)
+                         * and warned. The chat stays open with the text, Enter armed again: the chat
+                         * command run again warned twice and the phone's chat closed over the open box */
+                        if (ev.defaultPrevented && chatShown()) {
+                            chatArmEnter(inp2, gen);
+                            return;
+                        }
+                        chatClose(true);
+                    }, 50);
+                }
+            };
+            inp2.addEventListener('keydown', chatEnterFn);
         }
         /**
          * Close the chat, optionally sending the message.

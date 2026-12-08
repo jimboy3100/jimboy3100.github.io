@@ -1080,6 +1080,74 @@ const msgText = (html: string): string | null => {
         JSON.stringify({ box: box.value, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
 }
 
+/* the phone's chat (LMmobile.js chatOpen / chatClose with the real enterChatMessage): Enter in the chat box
+ * runs the game's chat command (input-handlers.js document.onkeydown: preventDefault, then hk-chatMessage),
+ * and the phone's own Enter listener closes the phone's chat 50 ms later. A line the game refused (too soon,
+ * not connected) keeps its box and text: the phone ran the chat command again (a second identical
+ * warning) and set its chat closed over the open box. It now stays open with the text, Enter armed again;
+ * a line that went out closes it, sent once */
+{
+    const mob = fs.readFileSync(path.join(_root, 'LMmobile', 'LMmobile.js'), 'utf8').replace(/\r\n/g, '\n');
+    const from = mob.indexOf('var chatOn = false;'), to = mob.indexOf('/* Tap canvas while chatting');
+    if (from < 0 || to < from) throw new Error('LMmobile.js chat section not found');
+    const ecm = mainAst.members('enterChatMessage');
+    type Ev = { keyCode: number; key: string; isComposing: boolean; defaultPrevented: boolean; preventDefault(): void };
+    class FakeInput { value = ''; focused = false; ls: Array<(e: Ev) => void> = []; addEventListener(_t: string, f: (e: Ev) => void) { this.ls.push(f); } removeEventListener(_t: string, f: (e: Ev) => void) { this.ls = this.ls.filter((x) => x !== f); } focus() { this.focused = true; } blur() { this.focused = false; } }
+    const inp = new FakeInput();
+    let shown = false, now = 10000;
+    const timers: Array<{ at: number; fn: () => void }> = [];
+    const warned: string[] = [], relay: string[] = [];
+    let chatBtn: ((e: unknown) => void) | null = null;
+    const jq = (sel: string) => {
+        if (sel === '#message-box') return { is: () => shown, hide() { shown = false; }, show() { shown = true; } };
+        if (sel === '#message') return { val: (v?: unknown) => v === undefined ? inp.value : (inp.value = String(v)), blur() { inp.blur(); }, focus() { inp.focus(); } };
+        return { val: () => '' };
+    };
+    const appObj: Record<string, unknown> & { lastMessageSentTime: number; enterChatMessage?: () => void } = {
+        lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, _lmSentHist: [],
+        sendChatMessage: (_t: number, text: string) => { relay.push(text); appObj.lastMessageSentTime = now; return true; }
+    };
+    const conn = { integrity: true, serverType: 'agario', isLegendWorld: false };
+    const mctx: Record<string, unknown> = {
+        console, Math, JSON, String, Array, Object, $: jq, Date: { now: () => now },
+        setTimeout: (fn: () => void, ms: number) => { timers.push({ at: now + (ms || 0), fn }); return timers.length; },
+        clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1].fn = () => { }; },
+        toastr: { warning: (t: string) => { warned.push(t); } }, _lmG1tag: (_a: unknown, t: string) => t, _lmElTeamChat: () => false,
+        LM: conn, legendmod: conn, application: appObj, HTMLInputElement: FakeInput,
+        document: { getElementById: (id: string) => (id === 'message' ? inp : id === 'message-box' ? { getClientRects: () => (shown ? [1] : []) } : null) },
+        bChat: { addEventListener: (_t: string, f: (e: unknown) => void) => { chatBtn = f; } },
+        setSettingsOpen() { }, releaseActions() { }
+    };
+    mctx.window = mctx;
+    const mvm = vm.createContext(mctx);
+    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+        fnFrom(mob, 'function mmAsType(') + '\n' + mob.slice(from, to), mvm);
+    const run = (ms: number) => { now += ms; for (const t of timers) if (t.at <= now) { const f = t.fn; t.fn = () => { }; f(); } };
+    const tap = () => chatBtn!({ preventDefault() { }, stopPropagation() { } });
+    /* Enter on the phone keyboard: the input's listeners, then the game's document keydown */
+    const enter = () => {
+        const ev: Ev = { keyCode: 13, key: 'Enter', isComposing: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+        inp.ls.slice().forEach((f) => f(ev));
+        ev.preventDefault(); appObj.enterChatMessage!();
+    };
+    tap(); run(200);
+    inp.value = 'one'; enter(); run(100);
+    const first = { relay: relay.join(), shown, warned: warned.length };
+    /* a second line within the 500 ms window: refused, the text kept */
+    tap(); run(200);
+    inp.value = 'two'; enter(); run(100);
+    const refused = { warned: warned.slice(), shown, text: inp.value, listening: inp.ls.length };
+    /* Enter again once the window is over: it goes out, the phone's chat closes; the 💬 button then opens it */
+    run(400);
+    enter(); run(100);
+    const later = { relay: relay.join(), shown, warned: warned.length };
+    const all = JSON.stringify({ first, refused, later });
+    check('phone chat: a line that went out is sent once and closes the chat box', first.relay === 'one' && !first.shown && first.warned === 0, all);
+    check('phone chat: a refused line (too soon) warns once, keeps its box, text and the phone\'s Enter; the next Enter sends it',
+        refused.warned.join() === 'game1.chat.slowDown' && refused.shown && refused.text === 'two' && refused.listening === 1 &&
+        later.relay === 'one,two' && !later.shown && later.warned === 1, all);
+}
+
 /* LMEvents.api.sendChat (lib-guard.js): a chat 99 line that did not go out (delt.io takes none, sendMessage
  * gives false) is not sent: sendChat answered true with the relay closed, and on Expanding Land started
  * the 2 s window and kept an echo that never comes, as the chat box's line did before (310fb869ee) */
