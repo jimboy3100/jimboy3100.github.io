@@ -231,7 +231,7 @@ function enterChatMessage2() {
 function repeatSendingSpecialSkins() {
     /* Skip entirely if tab is hidden — no one sees the skin anyway */
     if (document.hidden) return;
-    var temp = localStorage.getItem("isActualUsingSpecialEffectsSkin")
+    var temp = window.lmUtil.lsGet("isActualUsingSpecialEffectsSkin") /* null when the storage is blocked (it threw every 10 s) */
     //var temp= temp.split(';')
     /* the nick box is read once per tick (it was read three times). The stored effect stays read
      * here: the shop page (LMexpress/shop/shopscript.js) and other tabs write it, a cached copy

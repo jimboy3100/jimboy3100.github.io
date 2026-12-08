@@ -13,13 +13,14 @@ function setGUIEvents() {
         localStorage.removeItem('localstoredBotsRemoteIP');
     }
     catch (e) { }
-    var storedbotsname = localStorage.getItem("localStoredBotsName");
+    /* lmUtil.lsGet: null when the storage is blocked (a throw stopped this boot step) */
+    var storedbotsname = window.lmUtil.lsGet("localStoredBotsName");
     if (storedbotsname == null || storedbotsname === "") {
         storedbotsname = "Legendmod|ml";
     }
     window.bots.nameLM = storedbotsname;
     $('#botsNameLM').val(storedbotsname);
-    var storedbotsamount = localStorage.getItem("localStoredBotsAmount");
+    var storedbotsamount = window.lmUtil.lsGet("localStoredBotsAmount");
     if (storedbotsamount == null || storedbotsamount === "") {
         storedbotsamount = window._lmBotsMax;
     }
