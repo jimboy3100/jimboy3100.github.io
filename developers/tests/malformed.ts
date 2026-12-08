@@ -2070,6 +2070,40 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
     sigAd.onMessage(sc, { data: new Uint8Array([64, 0, 0, 0, 0]).buffer });
     check('#134 LM-B27: Sigmally cut opcode 64 counts as rejected', sc.badN === 2);
 
+    /* a border of four finite numbers whose span overflows (-1e308 .. 1e308: width Infinity) is no
+     * border: the main connection (map-bounds.js) kept it as mapSize Infinity, and a multibox unit or
+     * Full Map tile (spect/unit-transform.js) fixed its frame from it */
+    {
+        const bLM: Record<string, unknown> = { _connectSeq: 1, connectionIntegrity: false, serverType: 'private', isLegendWorld: false, mapSize: 14142, mapOffsetFixed: false, addSpect() { } };
+        const bCtx = {
+            window: { legendmod: bLM, ogario: {}, _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.assign(t, s), LMEvents: { _has: () => false } } as Record<string, unknown>,
+            console: { log() { }, warn() { }, error() { } }, setTimeout: () => 0, Number, Math, Object, Date
+        } as unknown as vm.Context;
+        vm.createContext(bCtx);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'map-bounds.js'), 'utf8'), bCtx);
+        const onB = bLM._lmOnServerBorder as (a: number, b: number, c: number, d: number, s: string) => boolean;
+        const ovf = onB.call(bLM, -1e308, -1e308, 1e308, 1e308, 'packet');
+        const ovfKept = !ovf && bLM.mapSize === 14142 && bLM._lmServerBorder === undefined && bLM.mapOffsetFixed === false;
+        const okB = onB.call(bLM, -7071, -7071, 7071, 7071, 'packet');
+        check('main border: a span that overflows is refused, a normal border taken',
+            ovfKept && okB === true && bLM.mapSize === 14142 && Number.isFinite(bLM.mapOffset as number));
+        const tProto: Record<string, unknown> = {};
+        const tCtx = { window: { _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.assign(t, s) }, Spect: { prototype: tProto }, legendmod: { isLegendWorld: false, serverType: '', mapOffsetFixed: false }, Number, Math, Object } as unknown as vm.Context;
+        vm.createContext(tCtx);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'spect', 'unit-transform.js'), 'utf8'), tCtx);
+        let tSet = 0;
+        const tUnit: Record<string, unknown> = { setMapOffset() { tSet++; } };
+        const tAcc = (tProto._lmAcceptBorder as (l: number, t: number, r: number, b: number) => boolean);
+        const tOvf = tAcc.call(tUnit, -1e308, -1e308, 1e308, 1e308);
+        const tOk = tAcc.call(tUnit, -7071, -7071, 7071, 7071);
+        const tSm = tProto.setMapOffset as (l: number, t: number, r: number, b: number) => void;
+        /* an agar.io unit whose main border is not fixed yet keeps a full border as pending (old: this one) */
+        const tFixed: Record<string, unknown> = { mapOffsetFixed: false, _lmServerType: null, integrity: true };
+        tSm.call(tFixed, -1e308, -1e308, 1e308, 1e308);
+        check('unit / tile border: a span that overflows is refused (_lmAcceptBorder, setMapOffset)',
+            !tOvf && tOk === true && tSet === 1 && tFixed._lmPendingBorder === undefined && tFixed.mapOffsetFixed === false);
+    }
+
     /* LM-B21 & LM-B22 (Senpa) */
     const spCtx = {
         window: { legendmod: { vector: [[1, 0]], vnr: 0 } } as Record<string, unknown>,

@@ -625,9 +625,10 @@
          */
         /** @param {number} l @param {number} t @param {number} r @param {number} b @returns {boolean} */
         _lmAcceptBorder(l, t, r, b) {
+            /* as setMapOffset: a span that overflows (-1e308 .. 1e308) is no border either */
             if (!Number.isFinite(l) || !Number.isFinite(t) ||
                 !Number.isFinite(r) || !Number.isFinite(b) ||
-                r - l < 1 || b - t < 1)
+                !(r - l >= 1 && r - l < Infinity && b - t >= 1 && b - t < Infinity))
                 return false;
             this.viewMinX = l;
             this.viewMinY = t;
@@ -691,10 +692,11 @@
             }
         },
         setMapOffset(left, top, right, bottom) {
-            /* four finite numbers with max at least 1 above min on both axes, as the main client's
-             * _lmBorderValid: Math.abs took a reversed border (min > max) and fixed a frame from it */
+            /* four finite numbers with max at least 1 above min on both axes and a finite span, as the
+             * main client's _lmBorderValid: Math.abs took a reversed border (min > max) and fixed a frame
+             * from it; -1e308 .. 1e308 fixed one of scale 0 (_lmKX: LM_WORLD_SIZE / Infinity) */
             if (!(Number.isFinite(left) && Number.isFinite(top) && Number.isFinite(right) && Number.isFinite(bottom) &&
-                right - left >= 1 && bottom - top >= 1))
+                right - left >= 1 && bottom - top >= 1 && right - left < Infinity && bottom - top < Infinity))
                 return;
             if (this._lmServerType === 'expandingland' || (this._lmServerType == null && legendmod.isLegendWorld)) {
                 this._lmServerType = 'expandingland';
