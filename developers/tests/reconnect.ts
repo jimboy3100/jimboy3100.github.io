@@ -4105,6 +4105,109 @@ pending.push((async () => {
         lifeKept && relayReset && connectingKept && openOk && gameReset, JSON.stringify({ lifeKept, relayReset, connectingKept, openOk, gameReset, log }));
 })();
 
+/* #136 join timer (LM-R01): Play, Spectate and Join with the team relay down or connecting (app-play-entry.js
+ * play / onJoin with app-ppv7.js connect, closeConnection and the relay states, the real code). The relay's
+ * onopen sends the party data once; a join made meanwhile (death, then join state) goes out once at the open
+ * of the relay, also after 1 s and after a failed first socket, for its intent and game connection only: a
+ * newer Play or Spectate, the game connection closing, another game connection or Practice drops it. No
+ * timer is armed for it, a second open sends nothing again, and the game's life is never touched. */
+(() => {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const party = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js');
+    const entry = sourceAst.symbols(rd('LMexpress/engine/core/app/app-play-entry.js'), 'app-play-entry.js');
+    const opt = (n: string): string[] => { try { return [entry.symbol('application/' + n)]; } catch (e) { return []; } };
+    interface FakeWs { url: string; readyState: number; OPEN: number; onopen?: (() => void) | null; onclose?: ((e: unknown) => void) | null; close(): void }
+    interface JoinApp {
+        socket: FakeWs | null; ws: string; _lmRelayJoin?: unknown;
+        play(): void; onJoin(): void; _lmCancelPendingJoin(): void;
+    }
+    const mk = () => {
+        const made: FakeWs[] = [], wire: string[] = [];
+        const timers = new Map<number, { f: () => void; ms: number }>();
+        let tid = 0;
+        const FakeWsCtor = function (this: FakeWs, url: string) { this.url = url; this.readyState = 0; this.OPEN = 1; this.close = () => { this.readyState = 3; }; made.push(this); } as unknown as { new(url: string): FakeWs; CONNECTING: number; OPEN: number };
+        FakeWsCtor.CONNECTING = 0; FakeWsCtor.OPEN = 1;
+        const ogario = { play: false, playerColor: '#ff0000' as string | null };
+        const legendmod = { _connectSeq: 4, _lmConnState: 'open' };
+        const win: Record<string, unknown> = {};
+        const body = ['connect', 'closeConnection', 'isSocketOpen', 'sendPlayerState', 'sendPlayerSpawn', 'sendPlayerDeath', 'sendPlayerJoin'].map((n) => ppv7.symbol('application/' + n))
+            .concat(['_lmRelayFlush', '_lmResetSentPartyData', 'flushPartyData', 'flushChatData'].map((n) => party.symbol('application/' + n)))
+            .concat(['_lmCancelPendingJoin', 'play', 'onJoin', 'join'].map((n) => entry.symbol('application/' + n)), opt('_lmRelayJoinReady')).join(',\n');
+        const app = Object.assign((new Function('window', 'ogario', 'legendmod', 'WebSocket', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'consoleMsgLM', 'Socket3', 'return ({' + body + '});') as
+            (...a: unknown[]) => object)(win, ogario, legendmod, FakeWsCtor,
+            (f: () => void, ms: number) => { timers.set(++tid, { f, ms }); return tid; }, (id: number) => { timers.delete(id); },
+            () => 0, () => { }, '[LM]', null), {
+            publicIP: 'wss://relay.example/ws', socket: null, ws: 'wss://game-a', chatUsers: {}, teamPlayers: [], parties: [],
+            setParty() { }, setPlayerSettings() { }, cancelTargeting() { },
+            createView: (n: number) => new DataView(new ArrayBuffer(n)), handleMessage() { },
+            sendBuffer(this: JoinApp, v: DataView) { if (this.socket && this.socket.readyState === 1) wire.push('op' + v.getUint8(0)); },
+            sendPartyData(this: JoinApp & { isSocketOpen(): boolean }) { if (this.isSocketOpen()) wire.push('party'); }
+        }) as unknown as JoinApp;
+        /* run due timers up to ms (in order of their delay) */
+        const run = (ms: number): void => { for (const [id, t] of [...timers.entries()].sort((x, y) => x[1].ms - y[1].ms)) if (t.ms <= ms && timers.has(id)) { timers.delete(id); t.f(); } };
+        const open = (i: number): void => { const s = made[i]!; s.readyState = 1; if (s.onopen) s.onopen(); };
+        const states = (): string => wire.filter((x) => x === 'op1' || x === 'op2' || x === 'op3').join();
+        const parties = (): number => wire.filter((x) => x === 'party').length;
+        return { app, made, wire, timers, run, open, states, parties, ogario, legendmod };
+    };
+    const noJoinTimer = (t: Map<number, { ms: number }>): boolean => ![...t.values()].some((x) => x.ms === 1000);
+    /* Spectate with the relay down, the relay opening after 1.5 s: the join reaches it once */
+    const a = mk();
+    a.app.onJoin();
+    const aNoTimer = noJoinTimer(a.timers);
+    a.run(1000);
+    a.open(0);
+    const lateOk = a.states() === 'op2,op3' && a.parties() === 1 && aNoTimer;
+    /* ... the relay opening within 1 s: the party data once (the timer sent it again) and the join once */
+    const b = mk();
+    b.app.onJoin(); b.open(0); b.run(1000);
+    const fastOk = b.states() === 'op2,op3' && b.parties() === 1;
+    /* Play with the relay down: the open sends the party data once, no join state, no timer */
+    const c = mk();
+    c.app.play();
+    const cNoTimer = noJoinTimer(c.timers);
+    c.open(0); c.run(1000);
+    const playOk = c.states() === '' && c.parties() === 1 && cNoTimer;
+    /* the relay socket still connecting (an earlier Play) when Spectate is pressed: the same socket, the join at its open */
+    const d = mk();
+    d.app.play(); d.app.onJoin();
+    d.open(0);
+    const connectingOk = d.made.length === 1 && d.states() === 'op2,op3' && d.parties() === 1;
+    /* the first relay socket fails before it opens; its retry opens 2 s later: the join once there; a later
+     * relay drop and reopen during the life sends no join again */
+    const e = mk();
+    e.app.onJoin();
+    e.made[0]!.readyState = 3; e.made[0]!.onclose!({});
+    e.run(2000);
+    e.open(1);
+    const retryOk = e.made.length === 2 && e.states() === 'op2,op3';
+    e.made[1]!.readyState = 3; e.made[1]!.onclose!({});
+    e.run(4000);
+    e.open(2);
+    const onceOk = e.made.length === 3 && e.states() === 'op2,op3';
+    /* superseded: a newer Play (onPlay cancels it), the game connection closing (ws-close.js cancels it),
+     * another game connection, Practice */
+    const sup = (f: (m: ReturnType<typeof mk>) => void): string => { const m = mk(); m.app.onJoin(); f(m); m.open(0); return m.states(); };
+    const supOk = [
+        sup((m) => { m.app._lmCancelPendingJoin(); m.app.play(); }),
+        sup((m) => { m.app._lmCancelPendingJoin(); }),
+        sup((m) => { m.legendmod._connectSeq++; }),
+        sup((m) => { m.legendmod._lmConnState = 'practice'; }),
+        sup((m) => { m.app.ws = 'wss://game-b'; })
+    ];
+    /* the relay never opening: nothing sent, one pending join for repeated presses, the game untouched */
+    const f = mk();
+    for (let i = 0; i < 10; i++) f.app.onJoin();
+    const neverOk = f.wire.length === 0 && f.made.length === 1 && f.ogario.play === false && f.ogario.playerColor === '#ff0000' && noJoinTimer(f.timers);
+    f.open(0);
+    const tenOnce = f.states() === 'op2,op3';
+    check('#136 join timer: Spectate/Join with the relay down sends its join once at the relay open (after 1.5 s too; the 1 s timer lost it), Play and a quick open send the party data once (no second copy), no 1 s timer',
+        lateOk && fastOk && playOk, JSON.stringify({ lateOk, fastOk, playOk, a: a.wire, b: b.wire, c: c.wire }));
+    check('#136 join timer: ... a relay still connecting, a failed first socket and its retry get it once, a second open sends it not again; a newer Play, the game closing, another game connection, Practice or server drop it; a relay that never opens sends nothing and leaves the game alone',
+        connectingOk && retryOk && onceOk && supOk.every((s) => s === '') && neverOk && tenOnce, JSON.stringify({ connectingOk, retryOk, onceOk, supOk, neverOk, tenOnce, d: d.wire, e: e.wire }));
+})();
+
 /* #136 DEP-01: the one reCAPTCHA v3 widget (engine/captcha.js, the real script) runs one request at a time;
  * the next is the most urgent waiting one (owner.prio(): 0 controlled, 1 playing, 2 passive), FIFO within a
  * class, a request passed over 4 times goes next, a gone socket's request is skipped, a late answer after the

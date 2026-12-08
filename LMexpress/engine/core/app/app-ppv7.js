@@ -89,6 +89,9 @@
                 /* after a reconnect the relay must learn we are alive again */
                 if (ogario.play)
                     app.sendPlayerSpawn();
+                /* a join made while the relay was down or connecting (app-play-entry.js onJoin): once */
+                if (typeof app._lmRelayJoinReady === 'function')
+                    app._lmRelayJoinReady();
             };
             this.socket.onmessage = function (buf) {
                 if (app.socket !== _lmSock)

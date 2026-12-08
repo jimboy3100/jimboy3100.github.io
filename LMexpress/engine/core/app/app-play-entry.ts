@@ -13,9 +13,23 @@
         _lmCancelPendingJoin() {
             this._lmJoinToken = (this._lmJoinToken || 0) + 1;
             this._lmCreateTries = 0;
-            if (this._lmPlayPartyTimer) { clearTimeout(this._lmPlayPartyTimer); this._lmPlayPartyTimer = 0; }
-            if (this._lmJoinTimer) { clearTimeout(this._lmJoinTimer); this._lmJoinTimer = 0; }
+            this._lmRelayJoin = null;
             if (this._lmCreateTimer) { clearTimeout(this._lmCreateTimer); this._lmCreateTimer = 0; }
+        },
+        /* The team relay opened (app-ppv7.js connect: its onopen, after the party data and a living
+         * player's spawn): the join the relay missed while it was down or connecting goes out now, once
+         * (#136 join timer, LM-R01). It is the one pending relay join, kept for the intent and the game
+         * connection it was made for: a newer Play, Spectate, Join or Create (_lmCancelPendingJoin, a new
+         * onJoin), the game connection closing (ws-close.js) or another server or connection drops it; a
+         * relay that fails and opens again on its retry still gets it. Nothing in the game waits for it. */
+        _lmRelayJoinReady() {
+            var j = this._lmRelayJoin;
+            if (!j || !this.isSocketOpen()) return;
+            this._lmRelayJoin = null;
+            if (this._lmJoinToken !== j.token || (j.ws && this.ws !== j.ws)) return;
+            if (legendmod && ((legendmod._connectSeq || 0) !== j.seq || legendmod._lmConnState === 'idle' || legendmod._lmConnState === 'practice')) return;
+            this.sendPlayerDeath();
+            this.sendPlayerJoin();
         },
         play() {
             if (window.noOgarioSocket) {
@@ -53,17 +67,14 @@
             this.setParty();
             if (this.isSocketOpen()) this.sendPartyData();
             else {
-                if (this._lmPlayPartyTimer) { clearTimeout(this._lmPlayPartyTimer); this._lmPlayPartyTimer = 0; }
-                var _playTok = this._lmJoinToken = (this._lmJoinToken || 0) + 1;
+                /* the relay is down or connecting: its onopen sends the party data as they are then
+                 * (app-ppv7.js connect), and a living player's spawn; no timer sends them again (it
+                 * sent the Delta room twice, or nothing when the relay opened after it) and the game's
+                 * Play waits for none of it (#136 join timer, LM-R01). A relay join still pending is
+                 * superseded by this Play. */
+                this._lmJoinToken = (this._lmJoinToken || 0) + 1;
+                this._lmRelayJoin = null;
                 this.connect();
-                var app = this, _playSeq = legendmod ? (legendmod._connectSeq || 0) : 0, _playWs = this.ws;
-                this._lmPlayPartyTimer = setTimeout(function () {
-                    app._lmPlayPartyTimer = 0;
-                    if (app._lmJoinToken !== _playTok) return;
-                    if (legendmod && ((legendmod._connectSeq || 0) !== _playSeq || legendmod._lmConnState === 'idle' || legendmod._lmConnState === 'practice')) return;
-                    if (_playWs && app.ws !== _playWs) return;
-                    app.sendPartyData();
-                }, 1000);
             }
         },
         onPlay() {
@@ -154,22 +165,19 @@
             this.sendPlayerDeath();
         },
         onJoin() {
-            if (this._lmJoinTimer) { clearTimeout(this._lmJoinTimer); this._lmJoinTimer = 0; }
-            if (this._lmPlayPartyTimer) { clearTimeout(this._lmPlayPartyTimer); this._lmPlayPartyTimer = 0; }
             var _joinTok = this._lmJoinToken = (this._lmJoinToken || 0) + 1;
+            this._lmRelayJoin = null;
             this.setParty();
             if (this.isSocketOpen()) this.join();
             else {
+                /* the relay is down or connecting: the join (death, then join state) waits for its
+                 * open (_lmRelayJoinReady), for this intent and game connection only; a timer sent it
+                 * 1 s later into a relay that was not open yet, and it was lost (#136 join timer) */
+                this.setPlayerSettings();
+                this._lmRelayJoin = { token: _joinTok, seq: legendmod ? (legendmod._connectSeq || 0) : 0, ws: this.ws };
                 this.connect();
-                var app = this, _joinSeq = legendmod ? (legendmod._connectSeq || 0) : 0, _joinWs = this.ws;
-                this._lmJoinTimer = setTimeout(function () {
-                    app._lmJoinTimer = 0;
-                    if (app._lmJoinToken !== _joinTok) return;
-                    if (legendmod && ((legendmod._connectSeq || 0) !== _joinSeq || legendmod._lmConnState === 'idle' || legendmod._lmConnState === 'practice')) return;
-                    if (_joinWs && app.ws !== _joinWs) return;
-                    app.join();
-                    app.sendPlayerJoin();
-                }, 1000);
+                /* a relay that opened at once (its wrapper) takes it now */
+                if (this._lmRelayJoinReady) this._lmRelayJoinReady();
             }
         },
         create() {
