@@ -837,6 +837,40 @@ compressedLimits('');
             rctx.BeforeReportFakesSkin();
         check('fakeui: Report as fake in the detector window reports through LM.ui.fakeSkinReport (' + sent.join(',') + '), lists the board\'s other nicks (' +
             board.join(',') + '); ReportFakesSkin / BeforeReportFakesSkin open the detector (' + opened + ')', reported[0] === true && reported[1] === false && sent.join(',') === 'Bob' && board.join(',') === 'Fake,Other' && opened === 2);
+        /* fakebtn (owner request): the detector opens from the discreet first-page button #openskinchanger
+         * (before #hide-url, fa-wpexplorer, its tooltip names the detector and Report as fake), the one entry
+         * point: the full-width Settings button #lm-fake-detector-btn and its key lmx.fake.btn are gone */
+        const mb = fs.readFileSync(path.join(repo, 'LMexpress', 'engine', 'core', 'app', 'app-menu-build.js'), 'utf8').replace(/\r\n/g, '\n');
+        const game1 = JSON.parse(fs.readFileSync(path.join(repo, 'developers', 'i18n', 'src', 'game1.json'), 'utf8'));
+        const ba = mb.indexOf('$(\'#hide-url\').before(\'<button id="openskinchanger"');
+        const bt = mb.indexOf('game1.menu.fakeDetector', ba);
+        const bb = bt >= 0 ? mb.indexOf('});', bt) + 3 : -1;
+        const inserted = [];
+        let clickFn = null;
+        let tipTitle = null;
+        let tipPlacement = '';
+        const menuStub = {
+            before(html) { inserted.push(html); return menuStub; },
+            on(ev, fn) { if (ev === 'click')
+                clickFn = fn; return menuStub; },
+            tooltip(o) { tipTitle = o.title; tipPlacement = o.placement; return menuStub; }
+        };
+        const mctx = { $: (sel) => (sel === '#hide-url' || sel === '#openskinchanger' ? menuStub : null),
+            lmT: (k) => (game1[k] ? game1[k].en : k), window: { LM: rctx.LM } };
+        let prevented = false;
+        const openedBefore = opened;
+        if (ba >= 0 && bb > ba) {
+            vm.runInNewContext(mb.slice(ba, bb), mctx);
+            const cf = clickFn;
+            if (cf)
+                cf({ preventDefault() { prevented = true; } });
+        }
+        const tf = tipTitle;
+        const tip = tf ? tf() : '';
+        const btnOk = inserted.length === 1 && inserted[0] === '<button id="openskinchanger" class="btn btn-info" style="background-color: transparent;"><i class="fa fa-wpexplorer"></i></button>';
+        const settingsGone = mb.indexOf('lm-fake-detector-btn') < 0 && mb.indexOf('lmx.fake.btn') < 0 && !('lmx.fake.btn' in pack);
+        check('fakebtn: the first-page button #openskinchanger (before #hide-url) opens the fake detector (' + (opened - openedBefore) + ') with the tooltip "' + tip +
+            '"; the Settings button #lm-fake-detector-btn and lmx.fake.btn are gone (' + settingsGone + ')', btnOk && opened - openedBefore === 1 && prevented && tip === 'Fake / Nick-Switch Detector and Report as fake' && tipPlacement === 'bottom' && settingsGone);
     }
     /* bh21: its IndexedDB store (lm_fake_detector/switches) kept every switched id of every session and was
      * read whole at the first board; over 600 rows the ones the prune drops are deleted from it (the oldest) */

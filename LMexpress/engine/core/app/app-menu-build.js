@@ -32,8 +32,18 @@
                 title: function () { return lmT('game1.menu.nickFont'); },
                 placement: "bottom"
             });
-            /* Report as fake (its button here and its own window): in the Fake / Nick-Switch Detector
-             * window (Settings, ui/hud-logs.js) */
+            /* the one entry point of the Fake / Nick-Switch Detector window and its Report as fake
+             * (ui/hud-logs.js; the ReportFakesSkin forwarders of ui/skin-changer.js open it too) */
+            $('#hide-url').before('<button id="openskinchanger" class="btn btn-info" style="background-color: transparent;"><i class="fa fa-wpexplorer"></i></button>');
+            $('#openskinchanger').on('click', function (e) {
+                e.preventDefault();
+                if (window.LM && window.LM.ui && typeof window.LM.ui.openFakeDetectorModal === 'function') {
+                    window.LM.ui.openFakeDetectorModal();
+                }
+            }).tooltip({
+                title: function () { return lmT('game1.menu.fakeDetector'); },
+                placement: "bottom"
+            });
             $("#locationKnown, #locationUnknown").insertAfter($(".skin"));
             $("#region").before('<button class="btn btn-warning btn-server-info ogicon-cogs" style="display: none;"></button>');
             $(".btn-spectate, .btn-logout").appendTo("#agario-main-buttons");
@@ -850,14 +860,6 @@
                 window.lmMbAccRender();
             //this.addSliderBox(".massGroup", "hideSizes", 0, 37, 1);
             $("#og-settings").append('<button class="btn btn-block btn-success btn-export">' + this.escapeHTML(textLanguage.exportImport) + "</button>");
-            $('<button type="button" id="lm-fake-detector-btn" class="btn btn-block btn-info" style="margin-top:6px"></button>')
-                .attr('data-i18n', 'lmx.fake.btn').text(lmT('lmx.fake.btn'))
-                .on('click', function () {
-                if (window.LM && window.LM.ui && typeof window.LM.ui.openFakeDetectorModal === 'function') {
-                    window.LM.ui.openFakeDetectorModal();
-                }
-            })
-                .appendTo('#og-settings');
             $("#og-settings").append('<div class="restore-settings"><a href="#" id="lm-restore-settings">' + this.escapeHTML(textLanguage.restoreSettings) + "</a></div>");
             /* Bug reports: copy versions, browser, GPU, server and the last errors to the
              * clipboard. Nothing is sent anywhere; the player pastes it into Discord. */

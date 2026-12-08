@@ -11829,24 +11829,6 @@
     "ja": "他 +{0} 件",
     "it": "+{0} altri"
   },
-  "lmx.fake.btn": {
-    "en": "Fake Detector",
-    "el": "Ανιχνευτής fake",
-    "es": "Detector de falsos",
-    "bg": "Детектор на фалшиви",
-    "fr": "Détecteur de faux",
-    "ar": "كاشف المزيفين",
-    "zh": "假帳號偵測",
-    "ru": "Детектор фейков",
-    "de": "Fake-Detektor",
-    "tr": "Sahte Dedektörü",
-    "pl": "Wykrywacz fejków",
-    "nl": "Nepdetector",
-    "pt": "Detector de fakes",
-    "id": "Detektor Palsu",
-    "ja": "偽物検出",
-    "it": "Rilevatore di fake"
-  },
   "lmx.fake.title": {
     "en": "Fake / Nick-Switch Detector",
     "el": "Ανιχνευτής fake / αλλαγής ονόματος",
