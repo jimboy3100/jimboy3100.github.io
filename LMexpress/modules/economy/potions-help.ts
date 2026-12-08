@@ -91,10 +91,15 @@
                 );
             }
 
+            /* a 'Visual - Potion Help' row (server JSON): the fields read here. window.PotionHelpConfig (that section)
+             * and window.LMAgarGameConfiguration (the envelope, its gameConfig indexed only after the truthy check below)
+             * are LmGcField on Window (config.d.ts) */
+            interface LmPotionHelpRow { potionId?: string; minSpecialPieces?: string | number; coinText?: string; skinPieces?: string | number; [field: string]: unknown; }
+            type LmPotionHelpEnvelope = { gameConfig: LmGcSections };
             var potionGc: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
-            var rawItems = (window.PotionHelpConfig && window.PotionHelpConfig.length) ? window.PotionHelpConfig :
+            var rawItems: LmPotionHelpRow[] | null | undefined = (window.PotionHelpConfig && (window.PotionHelpConfig as LmPotionHelpRow[]).length) ? window.PotionHelpConfig :
                 (potionGc['Visual - Potion Help'] ||
-                 (window.LMAgarGameConfiguration && window.LMAgarGameConfiguration.gameConfig && window.LMAgarGameConfiguration.gameConfig['Visual - Potion Help']));
+                 (window.LMAgarGameConfiguration && (window.LMAgarGameConfiguration as LmPotionHelpEnvelope).gameConfig && (window.LMAgarGameConfiguration as LmPotionHelpEnvelope).gameConfig['Visual - Potion Help']));
 
             var officialTiers = [
                 { id: 'common',   name: _ue('lmx.ui.tierCommon'),   color: '#4caf50', skin: 'x1', spec: '', coins: '💰 +',    trophies: '🏆 x1' },

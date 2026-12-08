@@ -62,6 +62,7 @@
                     continue;
                 }
                 var type = String(item.type);
+                /* a 'Visual - Quests' row (config-events.js; LmGcField on Window, config.d.ts) */
                 var visual = typeof window
                     .getAgarVisualQuest ===
                     'function'

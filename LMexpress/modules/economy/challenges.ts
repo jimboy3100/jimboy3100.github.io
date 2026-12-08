@@ -277,8 +277,12 @@
 
     function _lmBuildChallengeSection(type: string, evaluation: LmAgarChallengeEvaluation | null | undefined, t: { pc: string, pc2: string, b1: string, b2: string, tc: string, tc2: string }): HTMLElement {
         var pres = window._lmGetChallengePresentation(type);
-        var group = evaluation && evaluation.byType ? evaluation.byType[type] : null;
-        var definitions = typeof window.getAgarAchievements === 'function' ? window.getAgarAchievements(type) : [];
+        /* a group of evaluation.byType (config-challenges.js evaluateAgarChallenges; byType is LmGcField in
+         * config.d.ts) and an achievement row (getAgarAchievements: server JSON): the fields read here */
+        interface LmChallengeThresholdView { goal: number; known: boolean; metThisGame: boolean; progressRatio: number; }
+        interface LmChallengeGroupView { known: boolean; displayValue: number | null; thresholds: LmChallengeThresholdView[]; }
+        var group = evaluation && evaluation.byType ? (evaluation.byType as Record<string, LmChallengeGroupView | undefined>)[type] : null;
+        var definitions: LmAgarConfigRows = typeof window.getAgarAchievements === 'function' ? window.getAgarAchievements(type) : [];
         var section = document.createElement('div');
         section.style.cssText = 'margin-bottom:18px;border:1px solid rgba(255,255,255,.08);border-radius:var(--lm-radius,6px);overflow:hidden;';
         var typeHeader = document.createElement('div');
@@ -295,7 +299,7 @@
         typeHeader.appendChild(typeIcon); typeHeader.appendChild(typeInfo); typeHeader.appendChild(valueBadge);
         section.appendChild(typeHeader);
         for (var di = 0; di < definitions.length; di++) {
-            var def = definitions[di], goal = Number(def.goal), threshold = null;
+            var def = definitions[di], goal = Number(def.goal), threshold: LmChallengeThresholdView | null = null;
             if (group && group.thresholds) {
                 for (var si = 0; si < group.thresholds.length; si++) if (Number(group.thresholds[si].goal) === goal) { threshold = group.thresholds[si]; break; }
             }
@@ -348,7 +352,7 @@
     });
 
     document.addEventListener('lm-challenges-evaluated', function (e) {
-        var ev = e && /** @type {CustomEvent} */ ((e) as CustomEvent).detail; /* a CustomEvent: detail is the evaluation */
+        var ev = e && /** @type {CustomEvent} */ ((e) as CustomEvent<LmAgarChallengeEvaluation | null>).detail; /* a CustomEvent: detail is the evaluation */
         if (!ev || ev.metThresholdCount <= 0 || !window._lmShowChallenges) return;
         if (window.toastr) {
             var msg = '<b>\uD83C\uDFC5 ' + _lmUE('lmx.ui.challenges') + ':</b> ' + _lmUE(ev.metThresholdCount > 1 ? 'lmx.ui.thresholdsMet' : 'lmx.ui.thresholdMet', [ev.metThresholdCount]); // i18n-ok: emoji icon and CSS; the texts come from the packs

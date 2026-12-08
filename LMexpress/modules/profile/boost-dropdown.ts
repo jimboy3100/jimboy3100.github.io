@@ -23,7 +23,8 @@
         var sel = $('#s-boost');
         if (!sel.length) return;
 
-        var catalog = typeof window.getAgarBoostCatalog === 'function' ? window.getAgarBoostCatalog() : [];
+        /* getAgarBoostCatalog (config-products.js) builds LmBoostInfo entries; its Window type is LmGcField[] (config.d.ts) */
+        var catalog: LmBoostInfo[] = typeof window.getAgarBoostCatalog === 'function' ? window.getAgarBoostCatalog() : [];
         if (!catalog.length && !force) return;
 
         var inventory = typeof window._lmGetBoostInventory === 'function' ? window._lmGetBoostInventory() : {};

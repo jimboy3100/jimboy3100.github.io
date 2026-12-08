@@ -111,7 +111,8 @@
                     );
 
 
-                var visual =
+                /* a 'Visual - Quests' row (config-events.js; LmGcField on Window, config.d.ts) */
+                var visual: LmAgarConfigRow | null =
                     typeof window
                         .getAgarVisualQuest ===
                         'function'
