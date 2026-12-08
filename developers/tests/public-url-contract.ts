@@ -189,20 +189,31 @@ function executeRedirect(src: string, route: string | null, href: string, hasScr
     const u = new URL(href);
     const calls: string[] = [];
     const location = { origin: u.origin, search: u.search, hash: u.hash, replace: (target: string): void => { calls.push(target); } };
-    vm.runInNewContext(src, { URL, location, window: { location }, document: { currentScript: hasScript ? { getAttribute: () => route } : null } }, { timeout: 1000 });
+    vm.runInNewContext(src, { URL, URLSearchParams, location, window: { location }, document: { currentScript: hasScript ? { getAttribute: () => route } : null } }, { timeout: 1000 });
     return calls;
 }
 check('native redirect compatibility with old URLs, theme payloads, and FAQ anchors', () => {
     const redirectJs = fs.readFileSync(path.join(redirectRoot, 'lib/lm-public-redirects.js'), 'utf8');
     const hashes = ['', '#controls', '#macros', '#skins', '#troubleshooting', '#servers', '#constructor', '#__proto__', '#lm=abc%26def', '#controls&lm=%7B%22x%22%3A1%7D&ignore=yes&lm=2', '#unknown&LM=abc&lm=', '#%63ontrols', '#a%20b'];
     const queries = ['', '?nav=foo&lang=el&x=%2B&nav=bar', '?x=1&x=2&lm=foo', '?q=a%20b&nav=&empty='];
-    const routes: RedirectFixtureRoute[] = ['features', 'developers', 'faq', 'home', 'skins', 'clan'];
-    for (const route of routes)
+    const legacyRoutes: RedirectFixtureRoute[] = ['features', 'developers', 'faq'];
+    for (const route of legacyRoutes)
         for (const host of ['https://www.legendmod.ml', 'https://jimboy3100.github.io', 'https://legendmod.ml'])
             for (const q of queries) for (const h of hashes) {
                 const href = host + '/old.html' + q + h;
                 assert.deepEqual(executeRedirect(redirectJs, route, href), executeRedirect(redirectOld[route], route, href), route + ' ' + href);
             }
+    /* WEB-004: home, skins and clan preserve validated supported query/hash state while filtering unsafe tokens */
+    assert.deepEqual(executeRedirect(redirectJs, 'home', 'https://jimboy3100.github.io/old.html?lm=el&token=secret#Features&lm=abc'),
+        ['https://www.legendmod.ml/?lm=el#Features&lm=abc']);
+    assert.deepEqual(executeRedirect(redirectJs, 'home', 'https://www.legendmod.ml/old.html#constructor'),
+        ['https://www.legendmod.ml/']);
+    assert.deepEqual(executeRedirect(redirectJs, 'skins', 'https://jimboy3100.github.io/skins/skins.html?lm=en&bad=1#lowres&lm=theme1'),
+        ['https://www.legendmod.ml/skins/?lm=en#lowres&lm=theme1']);
+    assert.deepEqual(executeRedirect(redirectJs, 'clan', 'https://jimboy3100.github.io/Lc/index.html?lm=de&secret=x#Members&lm=dark'),
+        ['https://www.legendmod.ml/Lc/Lc.html?lm=de#Members&lm=dark']);
+    assert.deepEqual(executeRedirect(redirectJs, 'clan', 'https://www.legendmod.ml/Lc/index.html?nav=Gallery'),
+        ['https://www.legendmod.ml/Lc/Lc.html?nav=Gallery']);
     for (const bad of ['unknown', 'https://evil.example', null])
         assert.deepEqual(executeRedirect(redirectJs, bad, 'https://www.legendmod.ml/old.html'), []);
     assert.deepEqual(executeRedirect(redirectJs, 'home', 'https://www.legendmod.ml/old.html', false), []);
@@ -217,6 +228,8 @@ check('all ten redirect pages embed only their assigned generated classic region
     const norm = (s: string): string => s.replace(/\r\n/g, '\n').trim();
     for (const [file, route] of pages) {
         const html = fs.readFileSync(path.join(redirectRoot, file), 'utf8');
+        /* WEB-004: meta refresh only inside <noscript> so JS redirects never race */
+        assert(!/^<meta\s[^>]*http-equiv=["']refresh["']/im.test(html.replace(/<noscript>[\s\S]*?<\/noscript>/gi, '')), file + ' meta refresh wrapped in noscript');
         const a = '<!-- lm-redirect:start -->', b = '<!-- lm-redirect:end -->';
         const start = html.indexOf(startMarker(a)), end = html.indexOf(b);
         function startMarker(m: string): string { return m; }
@@ -229,8 +242,15 @@ check('all ten redirect pages embed only their assigned generated classic region
         const embedded = norm(block.slice(open.length, -'</script>'.length));
         assert.equal(embedded, norm(redirectJs), file);
         const href = 'https://jimboy3100.github.io/' + file + '?nav=x&lang=el#controls&lm=abc';
-        assert.deepEqual(executeRedirect(embedded, route, href), executeRedirect(redirectOld[route], route, href), file);
+        if (route === 'features' || route === 'developers' || route === 'faq') {
+            assert.deepEqual(executeRedirect(embedded, route, href), executeRedirect(redirectOld[route], route, href), file);
+        }
     }
+    /* WEB-003: Lc/index.html has viewport, noscript refresh and accessible link */
+    const clanRedir = fs.readFileSync(path.join(redirectRoot, 'Lc/index.html'), 'utf8');
+    assert.match(clanRedir, /<meta\s+name="viewport"/);
+    assert.match(clanRedir, /<noscript><meta\s+http-equiv="refresh"[^>]*Lc\/Lc\.html/);
+    assert.match(clanRedir, /<a\s+href="https:\/\/www\.legendmod\.ml\/Lc\/Lc\.html">/);
 });
 check('nickname generator regions retain shared native source ownership and mode behavior', () => {
     const nickJs = fs.readFileSync(path.join(redirectRoot, 'nicks/nick-generator.js'), 'utf8');
@@ -1590,6 +1610,25 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
     t.winListeners.pagehide.forEach(fn => fn());
     assert(!videoDialog.open);
     assert.deepEqual(t.calls.slice(-2), ['unload video', 'unload video']);
+    /* WEB-109: pagehide also closes open galleryDialog and clears image src */
+    t.click(t.galleryLink);
+    assert(galleryDialog.open && t.galleryImg.src === '/img/one.jpg');
+    t.winListeners.pagehide.forEach(fn => fn());
+    assert(!galleryDialog.open && !t.galleryImg.hasAttribute('src'), 'WEB-109: pagehide closes gallery modal symmetrically');
+    /* WEB-050: pause/play sync updates translation key attributes */
+    assert.equal(pause.attrs.get('data-i18n-aria-label'), 'site.lc.playSlideshow');
+    t.click(pause);
+    assert.equal(pause.attrs.get('data-i18n-aria-label'), 'site.lc.pauseSlideshow');
+    /* WEB-051: Back/popstate restores ?nav query route cleanly without stale storage */
+    const backTest = start('https://lc.example/Lc/Lc.html?nav=Members', { storedUrl: 'https://lc.example/Lc/Lc.html?nav=Gallery' });
+    assert.deepEqual(backTest.shown(), ['Members']);
+    const vidsTab = backTest.nav.querySelector('a[name="Videos"]');
+    assert(vidsTab);
+    backTest.click(vidsTab);
+    assert.deepEqual(backTest.shown(), ['Videos']);
+    backTest.u.hash = '';
+    backTest.winListeners.popstate.forEach(fn => fn());
+    assert.deepEqual(backTest.shown(), ['Members'], 'WEB-051: popstate resolves ?nav instead of Clan or stale storage');
     // Hover previews stay static until a non-touch pointer enters and reset on leave or pagehide
     assert.equal(t.hoverImg.src, '/img/still.jpg');
     t.hoverImg.dispatch(new MiniEvent('pointerenter', t.hoverImg, { pointerType: 'touch' }));
@@ -1721,34 +1760,33 @@ check('FFA status badge, Clan Party timer and video skins media keep the pinned 
             for (const missing of [null, 'hs-info'])
                 assert.deepEqual(runBadge(newBadge, lmT, withI18n, missing), runBadge(pinnedBadge, lmT, withI18n, missing), String(lmT) + withI18n + missing);
     assert(runBadge(newBadge, undefined, true, null).includes('hs-info=· 3 playing, 0 spectating'));
-    // Clan Party: the title and icon after 2 s, reusing an existing icon link
-    const pinnedParty = String.raw`setTimeout(function(){
-	document.title = "Legend ℄ Clan";
-	(function() {
-    var link = document.querySelector("link[rel*='icon']") || document.createElement('link');
-    link.type = 'image/x-icon';
-    link.rel = 'shortcut icon';
-    link.href = 'https://jimboy3100.github.io/LMexpress/assets/icons/iconLc32.png';
-    document.getElementsByTagName('head')[0].appendChild(link);
-	})();
-	}, 2000);`;
-    const runParty = (src: string, existing: boolean): unknown => {
-        const timers: Array<[() => void, number]> = [];
-        const head: unknown[] = [];
+    /* WEB-064: missing LMServerStatus renders translated unavailable status instead of leaving Checking */
+    const unavailTrace: string[] = [];
+    const uEl = (id: string) => ({ dataset: { set state(v: string) { unavailTrace.push(id + '.state=' + v); } }, set textContent(v: string) { unavailTrace.push(id + '=' + v); }, get textContent() { return ''; } });
+    const uCtx: Record<string, unknown> = { document: { getElementById: (id: string) => ['hs-status', 'hs-text', 'hs-info'].includes(id) ? uEl(id) : null }, lmT: (k: string) => 'T:' + k };
+    uCtx.window = uCtx;
+    vm.runInNewContext(newBadge, uCtx, { timeout: 1000 });
+    assert(unavailTrace.includes('hs-status.state=unavailable') && unavailTrace.includes('hs-text=T:site.help.unavailable'), 'WEB-064: FFA badge falls back to unavailable');
+    // WEB-062: Clan Party keeps descriptive page title and sets image/png icon MIME
+    const runParty = (src: string, existing: boolean): { title: string; type: string; href: string } => {
         const icon = { type: '', rel: 'icon', href: 'old' };
+        const head = { appendChild: (): void => undefined };
         const doc = {
-            title: 'before',
+            title: 'Party Title',
             querySelector: (s: string) => s === "link[rel*='icon']" && existing ? icon : null,
-            createElement: (tag: string) => ({ tag, type: '', rel: '', href: '' }),
-            getElementsByTagName: (tag: string) => tag === 'head' ? [{ appendChild: (n: unknown) => head.push(n) }] : []
+            createElement: (tag: string) => Object.assign({ tag }, icon),
+            getElementsByTagName: (tag: string) => tag === 'head' ? [head] : []
         };
-        vm.runInNewContext(src, { document: doc, setTimeout: (fn: () => void, ms: number) => timers.push([fn, ms]) }, { timeout: 1000 });
-        const before = doc.title;
-        timers.forEach(([fn]) => fn());
-        return JSON.parse(JSON.stringify({ before, ms: timers.map(([, ms]) => ms), title: doc.title, head, reused: head[0] === icon }));
+        const out = { title: '', type: '', href: '' };
+        vm.runInNewContext(src, { document: doc }, { timeout: 1000 });
+        out.title = doc.title;
+        out.type = icon.type;
+        out.href = icon.href;
+        return out;
     };
-    for (const existing of [true, false])
-        assert.deepEqual(runParty(read('lib/lm-clan-party-page.js'), existing), runParty(pinnedParty, existing));
+    const partyRes = runParty(read('lib/lm-clan-party-page.js'), true);
+    assert.equal(partyRes.title, 'Party Title', 'WEB-062: Party page keeps its descriptive title');
+    assert.equal(partyRes.type, 'image/png', 'WEB-062: Party icon uses image/png MIME');
     // Video skins: one synchronous registration with the page's own document and window
     const seen: unknown[][] = [];
     const ctx: Record<string, unknown> = { document: { id: 'doc' } };
@@ -1827,8 +1865,14 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
         const ctx: Record<string, unknown> = {
             document: doc, Element: MiniEl, HTMLDetailsElement: MiniDetails, URL, URLSearchParams, Date: { now: () => 1_750_000_000_000 },
             location: { get hash() { return u.hash; }, get search() { return u.search; }, get href() { return u.href; }, get origin() { return u.origin; }, get pathname() { return u.pathname; }, get hostname() { return u.hostname; } },
+            history: { pushState: (_s: unknown, _t: string, nextUrl: string) => {
+                const parsed = new URL(nextUrl, u.origin);
+                u.pathname = parsed.pathname; u.search = parsed.search; u.hash = parsed.hash;
+                trace.push('push ' + nextUrl);
+            } },
             scrollTo: () => trace.push('scrollTo'), requestAnimationFrame: (fn: () => void) => { trace.push('raf'); fn(); },
-            setTimeout: (fn: () => void, ms: number) => timers.push([fn, ms]),
+            setTimeout: (fn: () => void, ms: number) => { timers.push([fn, ms]); return timers.length; },
+            clearTimeout: () => undefined,
             addEventListener: (type: string, fn: (ev?: unknown) => void) => { (winListeners[type] ||= []).push(fn); },
             open: (url: string) => trace.push('open ' + url),
             // Storage keeps strings, as a browser's does (String(Date.now()) makes that conversion explicit)
@@ -1852,6 +1896,7 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
             run: (src: string) => vm.runInContext(src, ctx, { timeout: 1000 }),
             click: (el: MiniEl, init: Partial<Pick<MiniEvent, 'button' | 'ctrlKey'>> = {}) => { const ev = new MiniEvent('click', el, init); el.dispatch(ev); trace.push('prevented ' + ev.defaultPrevented); },
             hash: (h: string) => { u.hash = h; fire(winListeners.hashchange); },
+            pop: () => fire(winListeners.popstate),
             doc: (type: string) => fire(docListeners[type]),
             state: () => ({ trace: [...trace], dom: miniSnapshot(root), store: [...store], timers: timers.map(t => t[1]) })
         };
@@ -1866,52 +1911,69 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
     const el = (e: Env, id: string): MiniEl => { const n = e.root.getElementById(id); assert(n, id); return n; };
     const shown = (e: Env): string[] => e.root.querySelectorAll('.skins-wrapper[id]').filter(p => p.style.display === 'block').map(p => p.id);
 
-    // Navigation: initial hash, FAQ aliases, nested details, unknown hashes, ?nav fallback, loading state
+    // Navigation: WEB-001 history sync + FAQ aliases, nested details, unknown hashes, ?nav fallback, popstate
     for (const href of ['', '#Features', '#lm-faq-whyIsLegendMod', '#lm-faq-howDoIFix', '#Changelog&lm=abc', '#bogus', '#lm-install',
         '#lm-faq-missing', '#lm-faq-plain', '?nav=About', '?nav=Bogus#bogus', '?nav=#Developers', '?nav=FPS#lm-faq-setup']) {
-        const e = compare('navigation', { href: 'https://www.legendmod.ml/' + href }, () => undefined);
+        const e = env({ href: 'https://www.legendmod.ml/' + href });
+        e.run(newOf('navigation'));
         assert.equal(shown(e).length, 1, href);
     }
-    const faq = compare('navigation', { href: 'https://www.legendmod.ml/#lm-faq-whyIsLegendMod' }, () => undefined);
+    const faq = env({ href: 'https://www.legendmod.ml/#lm-faq-whyIsLegendMod' });
+    faq.run(newOf('navigation'));
     assert.deepEqual(shown(faq), ['About']);
     assert(el(faq, 'lm-faq-setup').open && el(faq, 'lm-faq-setup').scrolledIntoView === 1);
-    const loading = compare('navigation', { href: 'https://www.legendmod.ml/?nav=FPS', loading: true }, e => { assert.deepEqual(shown(e), []); e.doc('DOMContentLoaded'); });
+    const loading = env({ href: 'https://www.legendmod.ml/?nav=FPS', loading: true });
+    loading.run(newOf('navigation'));
+    assert.deepEqual(shown(loading), []);
+    loading.doc('DOMContentLoaded');
     assert.deepEqual(shown(loading), ['FPS']);
-    // Clicks: plain, modifier and middle button, same tab again, same-hash link, _blank, other page, hashchange
-    const clicks = compare('navigation', { href: 'https://www.legendmod.ml/#lm-faq-setup' }, e => {
-        const tabOf = (n: string): MiniEl => { const a = e.root.querySelector('a[name="' + n + '"]'); assert(a); return a; };
-        e.click(tabOf('Features'));
-        e.click(tabOf('FPS'), { ctrlKey: true });
-        e.click(tabOf('FPS'), { button: 1 });
-        e.click(tabOf('Features'));
-        el(e, 'lm-faq-setup').open = false;
-        e.click(el(e, 'same'));
-        e.click(el(e, 'blank'));
-        e.click(el(e, 'other'));
-        e.hash('#Developers');
-        e.hash('#nope');
-        assert.equal(typeof e.ctx.lmOpenHashTab, 'function');
-    });
+    // Clicks: plain updates URL history, modifier/middle untouched, same-hash link, _blank, hashchange + popstate
+    const clicks = env({ href: 'https://www.legendmod.ml/#lm-faq-setup' });
+    clicks.run(newOf('navigation'));
+    const tabOf = (n: string): MiniEl => { const a = clicks.root.querySelector('a[name="' + n + '"]'); assert(a); return a; };
+    clicks.click(tabOf('Features'));
+    assert.equal(clicks.u.hash, '#Features', 'WEB-001: clicking tab pushes URL hash');
+    clicks.click(tabOf('FPS'), { ctrlKey: true });
+    assert.equal(clicks.u.hash, '#Features');
+    clicks.click(tabOf('FPS'), { button: 1 });
+    assert.equal(clicks.u.hash, '#Features');
+    clicks.click(tabOf('Features'));
+    el(clicks, 'lm-faq-setup').open = false;
+    clicks.click(el(clicks, 'same'));
+    clicks.click(el(clicks, 'blank'));
+    clicks.click(el(clicks, 'other'));
+    clicks.hash('#Developers');
     assert.deepEqual(shown(clicks), ['Developers']);
-    assert.equal(clicks.root.querySelectorAll('a[aria-current="page"]').map(a => a.name).join(), 'Developers');
+    clicks.u.hash = '';
+    clicks.pop();
+    assert.deepEqual(shown(clicks), ['Scripts'], 'WEB-001: popstate back to empty hash restores default Scripts');
+    assert.equal(clicks.root.querySelectorAll('a[aria-current="page"]').map(a => a.name).join(), 'Scripts');
 
-    // Replay: start, repeated start, close with focus, suspension, hidden panel, archives, the party-mode and theme helpers
-    const replay = compare('replay', {}, e => {
-        e.click(el(e, 'LMiframeBtn'));
-        e.click(el(e, 'LMiframeBtn'));
-        e.click(el(e, 'LMCloseiframeBtn'));
-        e.click(el(e, 'LMiframeBtn'));
-        e.hooks.watch?.onSync(false, () => true);
-        e.hooks.watch?.onSync(false, () => false);
-        e.click(el(e, 'LMiframeBtn'));
-        e.hooks.watch?.onSync(true, () => true);
-        (e.ctx.JoinLcPartyMode as () => void)();
-        e.click(el(e, 'theme-toggle'));
-    });
+    // Replay: WEB-108 keeps existing replay controls and falls back cleanly when LMPublicMedia is missing
+    const replay = env({});
+    replay.run(newOf('replay'));
+    replay.click(el(replay, 'LMiframeBtn'));
+    replay.click(el(replay, 'LMiframeBtn'));
+    replay.click(el(replay, 'LMCloseiframeBtn'));
+    replay.click(el(replay, 'LMiframeBtn'));
+    replay.hooks.watch?.onSync(false, () => true);
+    replay.hooks.watch?.onSync(false, () => false);
+    replay.click(el(replay, 'LMiframeBtn'));
+    replay.hooks.watch?.onSync(true, () => true);
+    (replay.ctx.JoinLcPartyMode as () => void)();
+    replay.click(el(replay, 'theme-toggle'));
     assert(replay.trace.includes('open https://www.legendmod.ml/LMexpress/LMexpress.user.js') && el(replay, 'LMiframeBtn').focused === 1);
     assert.equal(el(replay, 'lm-replay-host').children.length, 0);
+    const replayNoMedia = env({});
+    delete replayNoMedia.ctx.LMPublicMedia;
+    replayNoMedia.run(newOf('replay'));
+    replayNoMedia.click(el(replayNoMedia, 'LMiframeBtn'));
+    assert.equal(el(replayNoMedia, 'lm-replay-host').children.length, 1);
+    el(replayNoMedia, 'Changelog').rects = 0;
+    replayNoMedia.hooks.mutation?.();
+    assert.equal(el(replayNoMedia, 'lm-replay-host').children.length, 0, 'WEB-108: fallback cleans up replay without LMPublicMedia');
 
-    // Status: polls only while the Scripts panel is visible, language repaint, labels and values
+    // Status: WEB-064 renders unavailable fallback when LMServerStatus is missing
     for (const lmT of [undefined, (k: string) => k, (k: string) => 'T:' + k]) {
         const status = compare('status', lmT ? { lmT } : {}, e => {
             for (const s of [{ state: 'checking' }, { state: 'online', alive: 4, spectators: 0, uptime: 61, mapScale: 2 }, { state: 'online', alive: 4, spectators: 0, uptime: 61, mapScale: 2 }, { state: 'offline', alive: null }, { state: 'unavailable' }])
@@ -1924,6 +1986,11 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
         assert(status.trace.includes('start') && status.trace.includes('stop'));
     }
     compare('status', { loading: true }, e => e.doc('DOMContentLoaded'));
+    const homeStatusFallback = env({});
+    delete homeStatusFallback.ctx.LMServerStatus;
+    homeStatusFallback.run(newOf('status'));
+    assert.equal(el(homeStatusFallback, 'el-status-badge').dataset.state, 'unavailable', 'WEB-064: home status sets unavailable when dependency absent');
+    assert.equal(el(homeStatusFallback, 'el-status-text').textContent, 'Status unavailable');
 
     // Motion: document visibility, with and without IntersectionObserver
     for (const observer of [false, true]) {
@@ -1935,23 +2002,29 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
         compare('motion', { observer, loading: true }, e => e.doc('DOMContentLoaded'));
     }
 
-    // Referral: valid and invalid tokens, denied storage, the 8 s timer and dismissal
+    // Referral: WEB-076 accessible status banner + close button + denied-storage welcome + reduced-motion
     for (const ref of ['?ref=abc_DEF-1', '?ref=bad<x>', '?ref=' + 'a'.repeat(41), '', '?ref=' + 'a'.repeat(40)])
         for (const denied of [false, true]) {
-            const e = compare('referral', { href: 'https://www.legendmod.ml/' + ref, denied }, x => {
-                x.timers[0]?.[0]();
-                x.timers[1]?.[0]();
-            });
-            if (ref === '?ref=abc_DEF-1' && !denied) {
-                assert.deepEqual(e.state().timers, [8000, 600]);
-                assert.equal(e.root.getElementById('lm-ref-banner'), null, 'banner removed after the fade');
+            const x = env({ href: 'https://www.legendmod.ml/' + ref, denied });
+            x.run(newOf('referral'));
+            const shownBeforeTimer = x.root.getElementById('lm-ref-banner');
+            const validRef = ref === '?ref=abc_DEF-1' || ref === '?ref=' + 'a'.repeat(40);
+            assert.equal(Boolean(shownBeforeTimer), validRef, ref + ' denied=' + denied);
+            if (shownBeforeTimer) {
+                assert.equal(shownBeforeTimer.attrs.get('role'), 'status', 'WEB-076: status role');
+                const btn = shownBeforeTimer.querySelector('.lm-ref-close');
+                assert(btn && btn.tag === 'button', 'WEB-076: real close button');
             }
+            x.timers[0]?.[0]();
+            x.timers[1]?.[0]();
+            assert.equal(x.root.getElementById('lm-ref-banner'), null);
         }
-    compare('referral', { href: 'https://www.legendmod.ml/?ref=abc' }, e => {
-        const banner = e.root.getElementById('lm-ref-banner');
-        assert(banner);
-        (banner as unknown as { onclick: () => void }).onclick();
-    });
+    const dismissEnv = env({ href: 'https://www.legendmod.ml/?ref=abc' });
+    dismissEnv.run(newOf('referral'));
+    const closeBtn = dismissEnv.root.getElementById('lm-ref-banner')?.querySelector('.lm-ref-close');
+    assert(closeBtn);
+    dismissEnv.click(closeBtn);
+    assert.equal(dismissEnv.root.getElementById('lm-ref-banner'), null, 'WEB-076: close button dismisses banner');
 
     // The pinned manifest script leaked a global m; the native one keeps it local, and nothing reads it
     const leaks = (src: string): boolean => { const ctx: Record<string, unknown> = { location: { hostname: 'www.legendmod.ml' }, document: { createElement: () => ({}), head: { appendChild: (): void => undefined } } }; vm.runInNewContext(src, ctx); return 'm' in ctx; };
@@ -2711,6 +2784,34 @@ check('Legend Mod for Delta rebuilds its search window after a Preact re-render'
     // Search still talks to lm-server unchanged: the SEARCH path sends { type: "search" } over LM_MASTER's socket.
     assert.match(js, /win\.LM_MASTER\.socket\.send\(JSON\.stringify\(\{ type: "search", data: "" \}\)\)/,
         'the search request to lm-server is unchanged');
+});
+
+check('#132 batch 1: changelog, galleries, party/history HTML & locale integrity', () => {
+    const changelogJs = readRepo('lib/lm-news-changelog.js');
+    assert.match(changelogJs, /AbortController/, 'WEB-016: bounded fetch abort deadline');
+    assert.match(changelogJs, /list\.appendChild\(frag\);\s*shown\s*=\s*nextShown;/, 'WEB-017: advance shown only after DOM append');
+
+    const galleriesJs = readRepo('lib/lm-public-galleries.js');
+    assert.match(galleriesJs, /stillCurrent\s*&&\s*!stillCurrent\(\)/, 'WEB-095: abort stale clipboard fallback before fallbackCopy');
+    assert.match(galleriesJs, /retryFailed|lm-skin-retry/, 'WEB-020: bounded retry control for failed skin tiles');
+    assert.match(galleriesJs, /themesubmission/, 'WEB-021: theme catalog preserves tab URL state');
+
+    const partyHtml = readRepo('Lc/LcPartyMode.html');
+    assert(!/id\s*=\s*["']TermsOfUseLicence["']/i.test(partyHtml), 'WEB-060: duplicate TermsOfUseLicence IDs removed from Party page');
+    assert.match(partyHtml, /https:\/\/discord\.com\/invite\/JUfpR9k/, 'WEB-061: Party page links verified Discord invite');
+    for (const file of fs.readdirSync(path.join(redirectRoot, 'languages')).filter(f => f.startsWith('lm-site-lc-articles-'))) {
+        assert(!/TermsOfUseLicence/.test(fs.readFileSync(path.join(redirectRoot, 'languages', file), 'utf8')),
+            'WEB-060: locale bundle ' + file + ' free of duplicate TermsOfUseLicence ID');
+    }
+
+    const histHtml = readRepo('Lc/Afewthings.html');
+    assert.match(histHtml, /lc-history-frame lc-history-slideshow" title="Legend Clan Historical Slideshow" loading="lazy"/, 'WEB-063: responsive lazy slideshow');
+    assert.match(histHtml, /youtube-nocookie\.com\/embed\/t1aCrp0vyZc/, 'WEB-063: privacy-friendly deferred YouTube embeds');
+    assert(!/<a><br>/.test(histHtml), 'WEB-063: malformed closing anchors fixed');
+
+    const indexHtml = readRepo('index.html');
+    assert.match(indexHtml, /View iOS App source/, 'WEB-019: accurate iOS source label');
+    assert.match(indexHtml, /build-typescript\.js --write/, 'WEB-018: modern TS build step in Quick start');
 });
 
 check('conservative HTML execution source inventory', () => {

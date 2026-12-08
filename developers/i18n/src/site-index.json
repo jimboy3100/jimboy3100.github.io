@@ -6989,10 +6989,10 @@
     "en": "Legend Mod iOS App"
   },
   "site.index.alternateIosDesc": {
-    "en": "iPhone and iPad browser app with built-in Legend Mod extension for official Agar.io and Expanding Land, plus mobile touch controls."
+    "en": "iPhone and iPad browser app source & Xcode setup on GitHub for official Agar.io and Expanding Land, plus mobile touch controls."
   },
   "site.index.alternateIosButton": {
-    "en": "Download iOS App"
+    "en": "View iOS App source"
   },
   "site.index.catalogTitle": {
     "en": "Scripts and tools",

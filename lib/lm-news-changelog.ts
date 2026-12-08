@@ -8,32 +8,39 @@
     var status = document.getElementById('lm-news-release-status');
     var more = document.getElementById('lm-news-release-more');
     if (!root || !panel || !list || !status || !more) return;
-    var state = 'idle', releases: Element[] = [], shown = 0;
+    var state = 'idle', releases: Element[] = [], shown = 0, requestGen = 0;
     function message(key: string, fallback: string) {
         status!.dataset.i18n = key;
         status!.textContent = window.LMi18n && LMi18n.has(key) ? LMi18n.t(key) : fallback;
         status!.hidden = false;
     }
     function append(count: number) {
-        var end = Math.min(shown + count, releases.length);
+        var nextShown = Math.min(shown + count, releases.length);
         var frag = document.createDocumentFragment();
-        for (; shown < end; shown++) frag.appendChild(document.importNode(releases[shown], true));
+        for (var i = shown; i < nextShown; i++) frag.appendChild(document.importNode(releases[i], true));
         list!.appendChild(frag);
-        if (window.LMi18n) LMi18n.apply(list);
+        shown = nextShown;
+        if (window.LMi18n) {
+            try { LMi18n.apply(list); } catch (_) {}
+        }
         more!.hidden = shown >= releases.length;
     }
     function load() {
         if (state === 'loading' || state === 'loaded') return;
         state = 'loading';
+        const myGen = ++requestGen;
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 10000) : null;
         panel!.setAttribute('aria-busy','true');
         more!.hidden = true;
         message('site.index.newsReleaseLoading','Loading release history...');
-        fetch('/changelog.html', { credentials:'same-origin', cache:'no-cache' })
+        fetch('/changelog.html', ctrl ? { credentials:'same-origin', cache:'no-cache', signal: ctrl.signal } : { credentials:'same-origin', cache:'no-cache' })
             .then(function (response) {
                 if (!response.ok) throw new Error('Release archive unavailable');
                 return response.text();
             })
             .then(function (html) {
+                if (myGen !== requestGen) return;
                 var doc = new DOMParser().parseFromString(html, 'text/html');
                 releases = Array.from(doc.querySelectorAll('.version[id]')).filter(function (entry) {
                     return /^v\d+$/.test(entry.id);
@@ -44,14 +51,20 @@
                 append(5);
             })
             .catch(function () {
+                if (myGen !== requestGen) return;
                 state = 'error';
                 message('site.index.newsReleaseUnavailable','Release history unavailable. Use the complete release history link above.');
                 more!.hidden = false;
                 more!.dataset.i18n = 'site.index.newsReleaseRetry';
                 more!.textContent = 'Retry';
-                if (window.LMi18n) LMi18n.apply(more);
+                if (window.LMi18n) {
+                    try { LMi18n.apply(more); } catch (_) {}
+                }
             })
-            .finally(function () { panel!.setAttribute('aria-busy','false'); });
+            .finally(function () {
+                if (timer) clearTimeout(timer);
+                if (myGen === requestGen) panel!.setAttribute('aria-busy','false');
+            });
     }
     more.addEventListener('click',function () {
         if (state === 'error') {

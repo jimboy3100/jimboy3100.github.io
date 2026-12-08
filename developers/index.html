@@ -16,20 +16,51 @@
     if (!script)
         return;
     const route = script.getAttribute('data-lm-redirect');
+    const rawParts = location.hash.slice(1).split('&');
+    const lmHashParts = rawParts.filter(part => /^lm=[A-Za-z0-9_%.,:+=-]{1,512}$/.test(part));
+    function safeSearch(allowedKeys) {
+        if (!location.search)
+            return '';
+        const src = new URL(location.search, 'https://www.legendmod.ml').searchParams;
+        const dst = new URL('https://www.legendmod.ml').searchParams;
+        src.forEach((value, key) => {
+            if (allowedKeys.indexOf(key) >= 0 && value.length <= 256 && !/[\r\n\0<>]/.test(value)) {
+                dst.append(key, value);
+            }
+        });
+        const str = dst.toString();
+        return str ? '?' + str : '';
+    }
+    function buildHash(anchor) {
+        const out = (anchor ? [anchor] : []).concat(lmHashParts);
+        return out.length ? '#' + out.join('&') : '';
+    }
     switch (route) {
-        case 'home':
-            location.replace('https://www.legendmod.ml/' + (location.hash || ''));
+        case 'home': {
+            const first = rawParts[0] || '';
+            const homeAnchor = /^(Scripts|About|Features|Changelog|FPS|Developers|LMmobile|lm-install|lm-faq-[A-Za-z0-9-]+|controls|macros|skins|troubleshooting|servers)$/.test(first) ? first : null;
+            const target = new URL('https://www.legendmod.ml/' + safeSearch(['lm', 'nav', 'ref', 'v']) + buildHash(homeAnchor));
+            location.replace(target.href);
             return;
-        case 'skins':
-            location.replace('https://www.legendmod.ml/skins/' + (location.hash || ''));
+        }
+        case 'skins': {
+            const first = rawParts[0] || '';
+            const skinAnchor = /^[A-Za-z0-9_-]{1,64}$/.test(first) ? first : null;
+            const target = new URL('https://www.legendmod.ml/skins/' + safeSearch(['lm', 'v']) + buildHash(skinAnchor));
+            location.replace(target.href);
             return;
-        case 'clan':
-            location.replace('https://www.legendmod.ml/Lc/Lc.html');
+        }
+        case 'clan': {
+            const first = rawParts[0] || '';
+            const clanAnchor = /^(Clan|Members|Policies|Videos|Gallery|Friendship|BasicStrategy|ServerStatus|[A-Za-z0-9_-]{1,64})$/.test(first) && !/^lm=/.test(first) ? first : null;
+            const target = new URL('https://www.legendmod.ml/Lc/Lc.html' + safeSearch(['lm', 'nav', 'v']) + buildHash(clanAnchor));
+            location.replace(target.href);
             return;
+        }
         case 'extension-privacy':
             /* LMexpress/privacy.html: keeps what the address carried (#lm= language and theme from the game
              * or another Legend site, ?lm=) after #extension */
-            location.replace('https://www.legendmod.ml/privacy.html' + location.search + '#' + ['extension'].concat(location.hash.replace(/^#/, '').split('&').filter(function (p) { return p && p !== 'extension'; })).join('&'));
+            location.replace('https://www.legendmod.ml/privacy.html' + safeSearch(['lm']) + '#' + ['extension'].concat(rawParts.filter(function (p) { return p && p !== 'extension' && /^lm=/.test(p); })).join('&'));
             return;
         case 'features':
         case 'developers':
@@ -41,7 +72,7 @@
     const target = new URL('/', location.origin);
     target.search = location.search;
     target.searchParams.delete('nav');
-    const parts = location.hash.slice(1).split('&');
+    const parts = rawParts;
     let anchor;
     if (route === 'features')
         anchor = 'Features';
@@ -70,7 +101,7 @@
 })();
 </script>
 <!-- lm-redirect:end -->
-<noscript><meta http-equiv="refresh" content="0; url=/#Developers"></noscript>
+<noscript><noscript><meta http-equiv="refresh" content="0; url=/#Developers"></noscript></noscript>
 </head>
 <body><a href="/#Developers" data-i18n="site.home">Legend Mod</a></body>
 </html>

@@ -1,11 +1,9 @@
-/* Preserve the old Clan Party title/icon timer and its original public icon URL. */
+/* Keep the descriptive Party Mode page title and set the Clan PNG favicon with its actual PNG MIME type. */
 (function (): void {
-    setTimeout(function (): void {
-        document.title = 'Legend ℄ Clan'; // i18n-ok: brand name in the tab title
-        const link = document.querySelector<HTMLLinkElement>("link[rel*='icon']") || document.createElement('link');
-        link.type = 'image/x-icon';
-        link.rel = 'shortcut icon';
-        link.href = 'https://jimboy3100.github.io/LMexpress/assets/icons/iconLc32.png';
-        document.getElementsByTagName('head')[0].appendChild(link);
-    }, 2000);
+    const link = document.querySelector<HTMLLinkElement>("link[rel*='icon']") || document.createElement('link');
+    link.type = 'image/png';
+    link.rel = 'icon';
+    link.href = 'https://jimboy3100.github.io/LMexpress/assets/icons/iconLc32.png';
+    const head = document.getElementsByTagName('head')[0];
+    if (head && !link.parentNode) head.appendChild(link);
 })();

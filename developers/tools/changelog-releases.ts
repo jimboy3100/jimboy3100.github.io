@@ -409,9 +409,10 @@ if (require.main === module) {
         if (/^v\d{4}\.html$/.test(name) && !Object.hasOwn(pages, 'releases/' + name))
             throw new Error('Orphaned public release URL: ' + name + '; refusing to delete');
     }
+    const STANDALONE_NEWS = new Set(['legend-mod-10-years.html']);
     const newsDir = path.join(REPO, 'news');
     if (fs.existsSync(newsDir)) for (const name of fs.readdirSync(newsDir)) {
-        if (/^[a-z0-9]+(?:-[a-z0-9]+)*\.html$/.test(name) && !Object.hasOwn(pages, 'news/' + name))
+        if (/^[a-z0-9]+(?:-[a-z0-9]+)*\.html$/.test(name) && !STANDALONE_NEWS.has(name) && !Object.hasOwn(pages, 'news/' + name))
             throw new Error('Orphaned public editorial URL: ' + name + '; refusing to delete');
     }
     const changedPages = Object.keys(pages).filter((f) => !fs.existsSync(path.join(REPO, f)) || lf(fs.readFileSync(path.join(REPO, f), 'utf8')) !== pages[f]);

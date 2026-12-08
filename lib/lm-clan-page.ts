@@ -15,6 +15,8 @@
         lang(): string;
         onChange(listener: (code: string) => void): unknown;
         setLang(code: string, options: { save: false }): unknown;
+        has?(key: string): boolean;
+        t?(key: string): string;
     }
     type ClanWindow = Window & {
         LMi18n?: ClanLanguageApi;
@@ -94,7 +96,10 @@
         syncFrame(frame);
         syncFrameLanguage(frame, site.LMi18n?.lang());
     }));
-    site.LMi18n?.onChange(code => frames.forEach(frame => syncFrameLanguage(frame, code)));
+    site.LMi18n?.onChange(code => {
+        frames.forEach(frame => syncFrameLanguage(frame, code));
+        syncPause();
+    });
     const preference = site.LMPublicTheme;
     function syncTheme(): void {
         themeButton.setAttribute('aria-pressed', String(html.classList.contains('dark-theme')));
@@ -130,11 +135,30 @@
     bindHoverPreviews();
     function loadPortraits(panel: HTMLElement): void {
         panel.querySelectorAll<HTMLImageElement>('img[data-portrait]').forEach(img => {
-            if (img.hasAttribute('src')) return;
-            img.addEventListener('load', () => { if (img.naturalWidth) img.classList.add('is-loaded'); }, { once: true });
-            img.addEventListener('error', () => { img.classList.remove('is-loaded'); }, { once: true });
-            // The selector guarantees the data attribute exists.
-            img.src = img.dataset.portrait!;
+            const st = img.dataset.portraitState;
+            if (st === 'loaded' || st === 'loading' || st === 'permanent-fail') return;
+            const tries = Number(img.dataset.portraitRetries || '0');
+            if (img.hasAttribute('src') && st !== 'failed') return;
+            img.dataset.portraitState = 'loading';
+            img.addEventListener('load', () => {
+                if (img.naturalWidth) {
+                    img.dataset.portraitState = 'loaded';
+                    img.classList.add('is-loaded');
+                } else {
+                    img.dataset.portraitState = tries >= 1 ? 'permanent-fail' : 'failed';
+                    img.dataset.portraitRetries = String(tries + 1);
+                    img.classList.remove('is-loaded');
+                }
+            }, { once: true });
+            img.addEventListener('error', () => {
+                img.classList.remove('is-loaded');
+                img.dataset.portraitState = tries >= 1 ? 'permanent-fail' : 'failed';
+                img.dataset.portraitRetries = String(tries + 1);
+            }, { once: true });
+            // Retry cleanly once after a transient error by stripping and resetting src.
+            const targetSrc = img.dataset.portrait!;
+            if (img.hasAttribute('src')) img.removeAttribute('src');
+            img.src = targetSrc;
         });
     }
     function showPanel(id: string, scroll: boolean): void {
@@ -159,15 +183,31 @@
         });
         if (scroll) window.scrollTo(0, 0);
     }
-    function resolveInitial(): string {
+    function resolveRoute(allowStored: boolean): string {
         const h = currentHash();
         if (validPanel(h)) return h;
         try {
-            const u = new URL(stored('url') || location.href, location.href);
-            const p = new URL(location.href).searchParams.get('nav') || u.searchParams.get('nav');
-            if (validPanel(p)) return p;
+            const navParam = new URL(location.href).searchParams.get('nav');
+            if (validPanel(navParam)) return navParam;
         } catch (_) {}
+        if (allowStored) {
+            try {
+                const raw = stored('url');
+                if (raw) {
+                    const u = new URL(raw, location.href);
+                    const p = u.searchParams.get('nav') || (u.hash ? decodeURIComponent(u.hash.slice(1)) : null);
+                    if (validPanel(p)) return p;
+                }
+            } catch (_) {}
+        }
         return 'Clan';
+    }
+    let lastHref = location.href;
+    function syncRoute(allowStored: boolean, scroll: boolean): void {
+        const cur = location.href;
+        if (!allowStored && cur === lastHref) return;
+        lastHref = cur;
+        showPanel(resolveRoute(allowStored), scroll);
     }
     doc.addEventListener('click', e => {
         const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
@@ -175,12 +215,15 @@
         const id = a.hash.slice(1);
         if (!validPanel(id)) return;
         e.preventDefault();
-        if (currentHash() !== id) history.pushState(null, '', '#' + id);
+        if (currentHash() !== id) {
+            history.pushState(null, '', '#' + id);
+            lastHref = location.href;
+        }
         showPanel(id, true);
     });
-    window.addEventListener('hashchange', () => showPanel(currentHash(), true));
-    window.addEventListener('popstate', () => showPanel(currentHash(), true));
-    showPanel(resolveInitial(), false);
+    window.addEventListener('hashchange', () => syncRoute(false, true));
+    window.addEventListener('popstate', () => syncRoute(false, true));
+    syncRoute(true, false);
     const slides = Array.from(slideRoot.querySelectorAll<HTMLElement>('.lc-slide'));
     const dots = Array.from(slideRoot.querySelectorAll<HTMLElement>('[data-lc-slide]'));
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -194,7 +237,14 @@
         dots.forEach((d, i) => d.setAttribute('aria-pressed', String(i === active)));
     }
     function syncPause(): void {
-        const label = paused ? 'Play slideshow' : 'Pause slideshow';
+        const key = paused ? 'site.lc.playSlideshow' : 'site.lc.pauseSlideshow';
+        const fallback = paused ? 'Play slideshow' : 'Pause slideshow';
+        const langApi = site.LMi18n;
+        const translated = langApi && typeof langApi.has === 'function' && typeof langApi.t === 'function' && langApi.has(key)
+            ? langApi.t(key) : fallback;
+        const label = translated || fallback;
+        pauseButton.setAttribute('data-i18n-aria-label', key);
+        pauseButton.setAttribute('data-i18n-title', key);
         pauseButton.setAttribute('aria-label', label); pauseButton.title = label;
         pauseUse.setAttribute('href', paused ? '#lc-icon-play' : '#lc-icon-pause');
     }
@@ -221,7 +271,7 @@
     }).observe(slideRoot);
     const canRotate = (): boolean => !paused && !reduced.matches && !doc.hidden && visible && slideRoot.getClientRects().length > 0;
     setInterval(() => { if (canRotate()) show(active + 1); }, 6500);
-    let previousOverflow = '', trigger: HTMLAnchorElement | null = null;
+    let previousOverflow = '', trigger: HTMLAnchorElement | null = null, closingOnPagehide = false;
     function openModal(dialog: HTMLDialogElement, from: HTMLAnchorElement): void {
         trigger = from; previousOverflow = doc.body.style.overflow;
         dialog.showModal(); doc.body.style.overflow = 'hidden';
@@ -229,12 +279,25 @@
     function bindDialog(dialog: HTMLDialogElement, cleanup: () => void): void {
         dialog.querySelector('.close-btn')!.addEventListener('click', () => dialog.close());
         dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
-        dialog.addEventListener('close', () => { cleanup(); doc.body.style.overflow = previousOverflow; trigger?.focus(); trigger = null; });
+        dialog.addEventListener('close', () => {
+            cleanup();
+            doc.body.style.overflow = previousOverflow;
+            if (!closingOnPagehide && trigger && trigger.isConnected && trigger.getClientRects().length > 0) {
+                trigger.focus();
+            }
+            trigger = null;
+        });
     }
     bindDialog(videoDialog, () => { LMPublicMedia.unload(frameElement); });
     window.addEventListener('pagehide', () => {
         resetHoverPreviews();
-        if (videoDialog.open) { LMPublicMedia.unload(frameElement); videoDialog.close(); }
+        closingOnPagehide = true;
+        try {
+            if (videoDialog.open) { LMPublicMedia.unload(frameElement); videoDialog.close(); }
+            if (galleryDialog.open) { imageElement.removeAttribute('src'); galleryDialog.close(); }
+        } finally {
+            closingOnPagehide = false;
+        }
     });
     bindDialog(galleryDialog, () => imageElement.removeAttribute('src'));
     doc.addEventListener('click', e => {

@@ -589,7 +589,7 @@
     const badge = document.getElementById('hs-status');
     const txt = document.getElementById('hs-text');
     const info = document.getElementById('hs-info');
-    if (!badge || !txt || !info || !site.LMServerStatus)
+    if (!badge || !txt || !info)
         return;
     const labels = {
         checking: ['site.help.checking', 'Checking'],
@@ -612,6 +612,14 @@
         if (info.textContent !== description)
             info.textContent = description;
     };
+    if (!site.LMServerStatus) {
+        const unavailableState = { state: 'unavailable', alive: null, connected: null, spectators: null, uptime: null, mapScale: null };
+        const paintUnavailable = () => render(unavailableState);
+        paintUnavailable();
+        site.LMi18n?.ready(paintUnavailable);
+        site.LMi18n?.onChange(paintUnavailable);
+        return;
+    }
     const poller = site.LMServerStatus.createPoller({ render });
     site.LMi18n?.ready(poller.repaint);
     site.LMi18n?.onChange(poller.repaint);

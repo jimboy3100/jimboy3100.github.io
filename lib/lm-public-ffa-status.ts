@@ -8,7 +8,7 @@
     const badge = document.getElementById('hs-status');
     const txt = document.getElementById('hs-text');
     const info = document.getElementById('hs-info');
-    if (!badge || !txt || !info || !site.LMServerStatus) return;
+    if (!badge || !txt || !info) return;
     const labels: Record<LmServerStatusKind, readonly [string, string]> = {
         checking: ['site.help.checking', 'Checking'],
         online: ['site.help.live', 'LIVE'],
@@ -28,6 +28,14 @@
             ? t('site.help.playersSpectators', '· {0} playing, {1} spectating', { 0: s.alive, 1: s.spectators }) : '';
         if (info.textContent !== description) info.textContent = description;
     };
+    if (!site.LMServerStatus) {
+        const unavailableState: LmServerStatusState = { state: 'unavailable', alive: null, connected: null, spectators: null, uptime: null, mapScale: null };
+        const paintUnavailable = (): void => render(unavailableState);
+        paintUnavailable();
+        site.LMi18n?.ready(paintUnavailable);
+        site.LMi18n?.onChange(paintUnavailable);
+        return;
+    }
     const poller = site.LMServerStatus.createPoller({ render });
     site.LMi18n?.ready(poller.repaint);
     site.LMi18n?.onChange(poller.repaint);

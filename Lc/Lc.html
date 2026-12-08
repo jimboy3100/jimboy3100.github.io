@@ -710,7 +710,7 @@
 	</script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
 
-    <script src="/lib/lm-i18n.js?v=157921f158f3" data-areas="site-lc site-banners site-lc-articles" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-banners:e8546fc3de53 site-lc:91a5c3bb3e0b site-lc-articles:1e6f6b2e2a94"></script>
+    <script src="/lib/lm-i18n.js?v=157921f158f3" data-areas="site-lc site-banners site-lc-articles" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-banners:e8546fc3de53 site-lc:b02ea1d08e91 site-lc-articles:993d471252bf"></script>
 	<link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
 <style>
 /* Clan-specific layout using the public-site.css design tokens. */
@@ -1751,7 +1751,10 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
         syncFrame(frame);
         syncFrameLanguage(frame, site.LMi18n?.lang());
     }));
-    site.LMi18n?.onChange(code => frames.forEach(frame => syncFrameLanguage(frame, code)));
+    site.LMi18n?.onChange(code => {
+        frames.forEach(frame => syncFrameLanguage(frame, code));
+        syncPause();
+    });
     const preference = site.LMPublicTheme;
     function syncTheme() {
         themeButton.setAttribute('aria-pressed', String(html.classList.contains('dark-theme')));
@@ -1798,13 +1801,34 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
     bindHoverPreviews();
     function loadPortraits(panel) {
         panel.querySelectorAll('img[data-portrait]').forEach(img => {
-            if (img.hasAttribute('src'))
+            const st = img.dataset.portraitState;
+            if (st === 'loaded' || st === 'loading' || st === 'permanent-fail')
                 return;
-            img.addEventListener('load', () => { if (img.naturalWidth)
-                img.classList.add('is-loaded'); }, { once: true });
-            img.addEventListener('error', () => { img.classList.remove('is-loaded'); }, { once: true });
-            // The selector guarantees the data attribute exists.
-            img.src = img.dataset.portrait;
+            const tries = Number(img.dataset.portraitRetries || '0');
+            if (img.hasAttribute('src') && st !== 'failed')
+                return;
+            img.dataset.portraitState = 'loading';
+            img.addEventListener('load', () => {
+                if (img.naturalWidth) {
+                    img.dataset.portraitState = 'loaded';
+                    img.classList.add('is-loaded');
+                }
+                else {
+                    img.dataset.portraitState = tries >= 1 ? 'permanent-fail' : 'failed';
+                    img.dataset.portraitRetries = String(tries + 1);
+                    img.classList.remove('is-loaded');
+                }
+            }, { once: true });
+            img.addEventListener('error', () => {
+                img.classList.remove('is-loaded');
+                img.dataset.portraitState = tries >= 1 ? 'permanent-fail' : 'failed';
+                img.dataset.portraitRetries = String(tries + 1);
+            }, { once: true });
+            // Retry cleanly once after a transient error by stripping and resetting src.
+            const targetSrc = img.dataset.portrait;
+            if (img.hasAttribute('src'))
+                img.removeAttribute('src');
+            img.src = targetSrc;
         });
     }
     function showPanel(id, scroll) {
@@ -1835,18 +1859,37 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
         if (scroll)
             window.scrollTo(0, 0);
     }
-    function resolveInitial() {
+    function resolveRoute(allowStored) {
         const h = currentHash();
         if (validPanel(h))
             return h;
         try {
-            const u = new URL(stored('url') || location.href, location.href);
-            const p = new URL(location.href).searchParams.get('nav') || u.searchParams.get('nav');
-            if (validPanel(p))
-                return p;
+            const navParam = new URL(location.href).searchParams.get('nav');
+            if (validPanel(navParam))
+                return navParam;
         }
         catch (_) { }
+        if (allowStored) {
+            try {
+                const raw = stored('url');
+                if (raw) {
+                    const u = new URL(raw, location.href);
+                    const p = u.searchParams.get('nav') || (u.hash ? decodeURIComponent(u.hash.slice(1)) : null);
+                    if (validPanel(p))
+                        return p;
+                }
+            }
+            catch (_) { }
+        }
         return 'Clan';
+    }
+    let lastHref = location.href;
+    function syncRoute(allowStored, scroll) {
+        const cur = location.href;
+        if (!allowStored && cur === lastHref)
+            return;
+        lastHref = cur;
+        showPanel(resolveRoute(allowStored), scroll);
     }
     doc.addEventListener('click', e => {
         const a = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null;
@@ -1856,13 +1899,15 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
         if (!validPanel(id))
             return;
         e.preventDefault();
-        if (currentHash() !== id)
+        if (currentHash() !== id) {
             history.pushState(null, '', '#' + id);
+            lastHref = location.href;
+        }
         showPanel(id, true);
     });
-    window.addEventListener('hashchange', () => showPanel(currentHash(), true));
-    window.addEventListener('popstate', () => showPanel(currentHash(), true));
-    showPanel(resolveInitial(), false);
+    window.addEventListener('hashchange', () => syncRoute(false, true));
+    window.addEventListener('popstate', () => syncRoute(false, true));
+    syncRoute(true, false);
     const slides = Array.from(slideRoot.querySelectorAll('.lc-slide'));
     const dots = Array.from(slideRoot.querySelectorAll('[data-lc-slide]'));
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1880,7 +1925,14 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
         dots.forEach((d, i) => d.setAttribute('aria-pressed', String(i === active)));
     }
     function syncPause() {
-        const label = paused ? 'Play slideshow' : 'Pause slideshow';
+        const key = paused ? 'site.lc.playSlideshow' : 'site.lc.pauseSlideshow';
+        const fallback = paused ? 'Play slideshow' : 'Pause slideshow';
+        const langApi = site.LMi18n;
+        const translated = langApi && typeof langApi.has === 'function' && typeof langApi.t === 'function' && langApi.has(key)
+            ? langApi.t(key) : fallback;
+        const label = translated || fallback;
+        pauseButton.setAttribute('data-i18n-aria-label', key);
+        pauseButton.setAttribute('data-i18n-title', key);
         pauseButton.setAttribute('aria-label', label);
         pauseButton.title = label;
         pauseUse.setAttribute('href', paused ? '#lc-icon-play' : '#lc-icon-pause');
@@ -1926,7 +1978,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
     const canRotate = () => !paused && !reduced.matches && !doc.hidden && visible && slideRoot.getClientRects().length > 0;
     setInterval(() => { if (canRotate())
         show(active + 1); }, 6500);
-    let previousOverflow = '', trigger = null;
+    let previousOverflow = '', trigger = null, closingOnPagehide = false;
     function openModal(dialog, from) {
         trigger = from;
         previousOverflow = doc.body.style.overflow;
@@ -1937,14 +1989,31 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
         dialog.querySelector('.close-btn').addEventListener('click', () => dialog.close());
         dialog.addEventListener('click', e => { if (e.target === dialog)
             dialog.close(); });
-        dialog.addEventListener('close', () => { cleanup(); doc.body.style.overflow = previousOverflow; trigger?.focus(); trigger = null; });
+        dialog.addEventListener('close', () => {
+            cleanup();
+            doc.body.style.overflow = previousOverflow;
+            if (!closingOnPagehide && trigger && trigger.isConnected && trigger.getClientRects().length > 0) {
+                trigger.focus();
+            }
+            trigger = null;
+        });
     }
     bindDialog(videoDialog, () => { LMPublicMedia.unload(frameElement); });
     window.addEventListener('pagehide', () => {
         resetHoverPreviews();
-        if (videoDialog.open) {
-            LMPublicMedia.unload(frameElement);
-            videoDialog.close();
+        closingOnPagehide = true;
+        try {
+            if (videoDialog.open) {
+                LMPublicMedia.unload(frameElement);
+                videoDialog.close();
+            }
+            if (galleryDialog.open) {
+                imageElement.removeAttribute('src');
+                galleryDialog.close();
+            }
+        }
+        finally {
+            closingOnPagehide = false;
         }
     });
     bindDialog(galleryDialog, () => imageElement.removeAttribute('src'));

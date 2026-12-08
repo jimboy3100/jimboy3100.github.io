@@ -19,11 +19,12 @@
         if (previous && previous.focus) previous.focus({preventScroll:true});
         return ok;
     }
-    async function copy(text: string): Promise<boolean> {
+    async function copy(text: string, stillCurrent?: () => boolean): Promise<boolean> {
         if (!text) return false;
         if (navigator.clipboard && navigator.clipboard.writeText) {
             try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
         }
+        if (stillCurrent && !stillCurrent()) return false;
         return fallbackCopy(text);
     }
     const themeButton = doc.getElementById('lm-gallery-theme') as HTMLElement | null;
@@ -77,15 +78,59 @@
             if (chosen && panel.contains(chosen)) chosen = null;
             panel.replaceChildren();
         }
+        let retryBtn = doc.getElementById('lm-skin-retry') as HTMLButtonElement | null;
+        function syncRetryVisibility() {
+            if (!active) return;
+            const failed = active.querySelectorAll('.skin-box.lm-skin-unavailable[data-original]').length;
+            if (failed > 0 && !retryBtn && status.parentElement) {
+                retryBtn = doc.createElement('button');
+                retryBtn.type = 'button';
+                retryBtn.id = 'lm-skin-retry';
+                retryBtn.dataset.i18n = 'site.skins.retryFailed';
+                retryBtn.textContent = tr('site.skins.retryFailed', 'Retry failed');
+                retryBtn.addEventListener('click', () => {
+                    if (!active) return;
+                    active.querySelectorAll<HTMLElement>('.skin-box.lm-skin-unavailable[data-original]').forEach(tile => {
+                        if (tile.dataset.lmRetryDone === '1') return;
+                        tile.dataset.lmRetryDone = '1';
+                        retryTile(tile);
+                    });
+                    syncRetryVisibility();
+                });
+                status.parentElement.appendChild(retryBtn);
+            }
+            if (retryBtn) {
+                const retryable = active.querySelectorAll('.skin-box.lm-skin-unavailable[data-original]:not([data-lm-retry-done="1"])').length;
+                retryBtn.hidden = retryable === 0;
+            }
+        }
+        function retryTile(tile: HTMLElement) {
+            const img = tile.querySelector('img[data-original]') as HTMLImageElement | null;
+            const orig = tile.dataset.original;
+            if (!orig) return;
+            tile.classList.remove('lm-skin-unavailable');
+            if (img) {
+                img.removeAttribute('src');
+                img.src = orig;
+            } else {
+                loadImage(tile);
+            }
+        }
         // Capture image events once at the catalogue root instead of attaching
         // thousands of listeners to individual images.
         root.addEventListener('error',e => {
             const target = e.target as Element;
-            if (target.matches('img[data-original]')) target.parentElement!.classList.add('lm-skin-unavailable');
+            if (target.matches('img[data-original]')) {
+                target.parentElement!.classList.add('lm-skin-unavailable');
+                syncRetryVisibility();
+            }
         },true);
         root.addEventListener('load',e => {
             const target = e.target as Element;
-            if (target.matches('img[data-original]')) target.parentElement!.classList.remove('lm-skin-unavailable');
+            if (target.matches('img[data-original]')) {
+                target.parentElement!.classList.remove('lm-skin-unavailable');
+                syncRetryVisibility();
+            }
         },true);
         const observer = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
             entries.forEach(entry => {
@@ -156,12 +201,18 @@
         async function copySelection() {
             const value = field.value, generation = ++copyGeneration;
             if (!value) return;
-            const ok = await copy(value);
-            if (generation !== copyGeneration || field.value !== value) return;
+            const isCurrent = () => generation === copyGeneration && field.value === value;
+            const ok = await copy(value, isCurrent);
+            if (!isCurrent()) return;
             setStatus(ok ? 'site.skins.copied' : 'site.skins.copyManually',ok ? 'Copied' : 'Select and copy the URL manually');
             if (!ok) { field.focus({preventScroll:true}); field.select(); }
         }
         function select(tile: HTMLElement, url: string) {
+            if (tile.classList.contains('lm-skin-unavailable') && tile.dataset.lmRetryDone !== '1') {
+                tile.dataset.lmRetryDone = '1';
+                retryTile(tile);
+                syncRetryVisibility();
+            }
             if (chosen) { chosen.classList.remove('lm-selected'); chosen.setAttribute('aria-pressed','false'); }
             selectedKey = tile.dataset.skinKey || null;
             chosen = tile; chosen.classList.add('lm-selected'); chosen.setAttribute('aria-pressed','true');
@@ -192,13 +243,25 @@
         const catalog = doc.getElementById('themes')!;
         const submission = doc.getElementById('themesubmission')!;
         const tabs = [doc.getElementById('ogario-theme')!,doc.getElementById('themesub')!];
-        function show(index: number) {
+        const tabHashes = ['#themes', '#themesubmission'];
+        function resolveTabIndex(): number {
+            const head = location.hash.slice(1).split('&')[0];
+            return head === 'themesubmission' ? 1 : 0;
+        }
+        function show(index: number, pushUrl = false) {
             catalog.hidden = !!index;
             submission.hidden = !index;
             tabs.forEach((b,i) => {b.classList.toggle('lm-selected',i===index);b.setAttribute('aria-pressed',String(i===index));});
+            if (pushUrl && typeof history !== 'undefined' && typeof history.pushState === 'function') {
+                const rest = location.hash.slice(1).split('&').slice(1).filter(p => p.indexOf('lm=') === 0);
+                const nextHash = tabHashes[index] + (rest.length ? '&' + rest.join('&') : '');
+                if (location.hash !== nextHash) history.pushState(null, '', nextHash);
+            }
         }
-        tabs.forEach((b,i) => b.addEventListener('click',() => show(i)));
-        show(0);
+        tabs.forEach((b,i) => b.addEventListener('click',() => show(i, true)));
+        window.addEventListener('hashchange', () => show(resolveTabIndex(), false));
+        window.addEventListener('popstate', () => show(resolveTabIndex(), false));
+        show(resolveTabIndex(), false);
         const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
         catalog.addEventListener('click',async e => {
             const button = (e.target as Element).closest<HTMLButtonElement>('button[id^="copyButton"]');

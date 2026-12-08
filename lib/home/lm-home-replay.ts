@@ -34,16 +34,32 @@
             close.addEventListener('click', function () { stop(true); });
             const news = required('Changelog');
             var archives = Array.from(news.querySelectorAll<HTMLDetailsElement>('.lm-deferred-frame'));
-            // The actual panel state is authoritative, regardless of how navigation happened.
-            LMPublicMedia.watch(document, window, {
-                roots: [news],
-                onSync: function (suspended, visible) {
-                    if (suspended || !visible(news)) {
-                        if (host.firstChild) stop(false);
-                        archives.forEach(function (details) { if (details.open) details.open = false; });
+            function teardownReplay(): void {
+                if (host.firstChild) stop(false);
+                archives.forEach(function (details) { if (details.open) details.open = false; });
+            }
+            const mediaApi = (window as Window & { LMPublicMedia?: LmPublicMediaApi }).LMPublicMedia;
+            if (mediaApi && typeof mediaApi.watch === 'function') {
+                // The actual panel state is authoritative, regardless of how navigation happened.
+                mediaApi.watch(document, window, {
+                    roots: [news],
+                    onSync: function (suspended, visible) {
+                        if (suspended || !visible(news)) teardownReplay();
                     }
+                });
+            } else {
+                // Fallback lifecycle teardown when the shared media helper fails to load.
+                function syncWithoutMediaHelper(): void {
+                    if (document.hidden || !news.getClientRects().length) teardownReplay();
                 }
-            });
+                if (typeof MutationObserver === 'function') {
+                    new MutationObserver(syncWithoutMediaHelper).observe(news, {
+                        attributes: true, attributeFilter: ['style', 'class', 'hidden']
+                    });
+                }
+                document.addEventListener('visibilitychange', syncWithoutMediaHelper);
+                window.addEventListener('pagehide', teardownReplay);
+            }
         })();
 
         function JoinLcPartyMode(): void {
