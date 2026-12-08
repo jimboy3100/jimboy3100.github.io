@@ -676,6 +676,30 @@ const msgText = (html: string): string | null => {
             JSON.stringify({ g1, g2, g3, afterG1Len, noCooldownAfterFail, dual1, dualBlocked, relay: relaySent.length, game: gameSent.length, tagged }));
     }
 
+    // #141 item 13: a received team command that is a default command text of any language is shown in
+    // the receiver's language (its sector kept); a customised command and plain chat stay as they came
+    {
+        const mLocal = mainAst.members('lmLocalCommand');
+        const run = (lang: string, line: string, caseof: number): string => {
+            const b = boot(lang);
+            b.ctx.chatCommand = { comm1: 'x', comm3: 'y', comm7: 'z' };
+            vm.runInContext('application.lmLocalCommand = function ' + mLocal.replace(/^lmLocalCommand/, '') + ';', b.ctx);
+            b.app.displayChatMessage('12:00', caseof, 7, line);
+            return b.box[b.box.length - 1] || '';
+        };
+        const plFromEn = run('pl', 'Bob: Feed me!', 102);
+        const enFromPl = run('en', 'Ola: Pomocy na C2!', 102);
+        const plSector = run('pl', 'Bob: Need backup at E5!', 102);
+        const custom = run('pl', 'Bob: hold the left side', 102);
+        const chat = run('pl', 'Bob: Feed me!', 101);
+        const same = run('en', 'Bob: Eat the virus!', 102);
+        check('#141: team commands in the receiver\'s language (sector kept), customised commands and chat unchanged',
+            plFromEn.indexOf('>Feeduj!<') !== -1 && enFromPl.indexOf('>Need backup at C2!<') !== -1 &&
+            plSector.indexOf('>Pomocy na E5!<') !== -1 && custom.indexOf('>hold the left side<') !== -1 &&
+            chat.indexOf('>Feed me!<') !== -1 && same.indexOf('>Eat the virus!<') !== -1,
+            JSON.stringify({ plFromEn, enFromPl, plSector, custom, chat, same }));
+    }
+
     // #62 & #66: serverChatUserId bounded at 1000 while keeping muted IDs, and unmuteChatUser preserves shared nickname mute
     {
         const b = boot();

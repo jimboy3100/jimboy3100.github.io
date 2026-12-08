@@ -80,7 +80,36 @@ function build() {
         throw new Error('developers/i18n/runtime.js must be ASCII (write \\u escapes)');
     const aliasSrc = 'var ALIASES = ' + JSON.stringify(aliases, Object.keys(aliases).sort()).replace(/","/g, '",\n        "') + '; /* old global -> key */';
     const mark = (s, from, to) => replaceUniqueLiteral(s, from, to, 'runtime.js');
-    files['languages/lm-i18n.js'] = HEADER + mark(runtime, 'var ALIASES = {}; /* @ALIASES@ */', aliasSrc);
+    /* the chat command texts (settings.commN) of every language, distinct, English first: a received
+     * team command is shown in the receiver's language (app-chat-upload.js); \u escapes keep it ASCII */
+    const variants = {};
+    Object.keys(all).forEach((area) => {
+        if (I.isSiteArea(area))
+            return;
+        Object.keys(all[area]).forEach((key) => {
+            if (!/^settings\.comm\d+$/.test(key))
+                return;
+            const list = [];
+            I.CODES.forEach((c) => {
+                const v = all[area][key][c];
+                if (typeof v === 'string' && v !== '' && list.indexOf(v) < 0)
+                    list.push(v);
+            });
+            if (list.length)
+                variants[key] = list;
+        });
+    });
+    const variantSrc = 'var VARIANTS = ' + JSON.stringify(variants, Object.keys(variants).sort())
+        .replace(/[\u007f-￿]/g, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'))
+        .replace(/\],"/g, '],\n        "') + ';';
+    files['languages/lm-i18n.js'] = HEADER + mark(mark(runtime, 'var ALIASES = {}; /* @ALIASES@ */', aliasSrc), 'var VARIANTS = {};', variantSrc);
+    /* the web pages show no chat: their copy has neither the table nor its function (the lines that
+     * carry the two markers go) */
+    const dropLine = (s, marker) => {
+        const i = uniqueLiteral(s, marker, 'runtime.js');
+        const start = s.lastIndexOf('\n', i) + 1, end = s.indexOf('\n', i);
+        return s.slice(0, start) + s.slice(end + 1);
+    };
     // Only the website runtime reads per-area revisions from its script tag.
     // The game runtime and old pack URLs remain byte-for-byte unchanged.
     const originalUrlFor = "function urlFor(code, bundle, host) { return (host || HOSTS[0]) + 'languages/' + fileFor(code, bundle) + (ver ? '?v=' + ver : ''); }";
@@ -96,7 +125,7 @@ function build() {
         "        return (host || HOSTS[0]) + 'languages/' + fileFor(code, bundle) + (revision ? '?v=' + revision : '');",
         '    }'
     ].join('\n');
-    const siteRuntime = mark(runtime, 'var SITE = false; /* @SITE@ */', 'var SITE = true; /* the web pages */');
+    const siteRuntime = dropLine(dropLine(mark(runtime, 'var SITE = false; /* @SITE@ */', 'var SITE = true; /* the web pages */'), '/* @VARIANTS@'), '/* @VARIANTS-API@');
     files['lib/lm-i18n.js'] = HEADER + mark(siteRuntime, originalUrlFor, siteUrlFor);
     I.CODES.forEach((c) => {
         files['languages/LanguagePack' + I.PACK_NAMES[c] + '.js'] = shim(c);

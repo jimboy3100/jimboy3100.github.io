@@ -102,6 +102,8 @@ interface LmI18nWindowApi {
     apply(root?: ParentNode | Element | Document | null): number;
     onChange(fn: (code: string, prev: string, from: string) => void): () => void;
     prefixed(prefix: string, code?: string): Record<string, string>;
+    /* the distinct texts of a chat command key in all 16 languages, English first (absent in an older runtime) */
+    variants?(key: string): string[];
     format(s: string, vars?: unknown): string;
     ready(fn: () => void): void;
     missing(): Record<string, number>;

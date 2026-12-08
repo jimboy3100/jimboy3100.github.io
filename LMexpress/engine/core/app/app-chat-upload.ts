@@ -205,6 +205,48 @@
             /* every %currentSector% of the command, not only the first */
             return command.split('%currentSector%').join(this.currentSector);
         },
+        /* A received team command arrives in the sender's language. When its text is the default text of
+         * a command in any of the 16 languages (LMi18n.variants, the sender's %currentSector% filled in),
+         * it is shown in this player's language with the same sector; a customised command and any other
+         * text stay as they came. Sending is unchanged. The table is built once per language. */
+        lmLocalCommand(text) {
+            var I = window.LMi18n;
+            if (typeof text !== 'string' || !text || !I || typeof I.variants !== 'function') return text;
+            var tab = this._lmCmdTable;
+            if (!tab || tab.lang !== I.lang()) {
+                tab = this._lmCmdTable = { lang: I.lang(), rows: [] };
+                for (var id in chatCommand) {
+                    if (!/^comm\d+$/.test(id)) continue;
+                    var key = 'settings.' + id, all = I.variants(key), own = I.has(key) ? I.t(key) : '';
+                    if (!own || !all.length) continue;
+                    var texts: { text: string; re: RegExp | null }[] = [];
+                    for (var k = 0; k < all.length; k++) {
+                        var parts = all[k].split('%currentSector%');
+                        texts.push({
+                            text: all[k],
+                            re: parts.length > 1 ? new RegExp('^' + parts.map(function (p) { return p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('([A-Za-z0-9]{0,4})') + '$') : null
+                        });
+                    }
+                    tab.rows.push({ own: own, texts: texts });
+                }
+            }
+            var r: number, t: number, m: RegExpExecArray | null = null, hit: LmCommandTable['rows'][number] | null = null, sector = '';
+            /* already this language's default of some command: as it came */
+            for (r = 0; r < tab.rows.length; r++) {
+                if (tab.rows[r].own === text) return text;
+            }
+            for (r = 0; r < tab.rows.length && !hit; r++) {
+                for (t = 0; t < tab.rows[r].texts.length; t++) {
+                    var e = tab.rows[r].texts[t];
+                    if (e.re ? (m = e.re.exec(text)) : e.text === text) {
+                        hit = tab.rows[r];
+                        sector = e.re && m ? m[1] || '' : '';
+                        break;
+                    }
+                }
+            }
+            return hit ? hit.own.split('%currentSector%').join(sector) : text;
+        },
         sendCommand(command) {
             var _lmCommandText = chatCommand['comm' + command];
             if (typeof _lmCommandText !== 'string' || !_lmCommandText.length) return false;
@@ -426,6 +468,11 @@
                  * kept whole, also when it holds ": " */
                 var _lmSrv = !!srvName && msg.indexOf(srvName + ': ') === 0;
                 var a = _lmSrv ? String(srvName) : msg.split(': ', 1).toString();
+                /* a command in the sender's language: in ours when it is a default command text (#141) */
+                if (102 === caseof && msg.indexOf(a + ': ') === 0 && typeof this.lmLocalCommand === 'function') {
+                    var _lmCmdIn = msg.slice(a.length + 2), _lmCmdOut = this.lmLocalCommand(_lmCmdIn);
+                    if (_lmCmdOut !== _lmCmdIn) msg = a + ': ' + _lmCmdOut;
+                }
                 var n = this.parseMessage(msg.replace(a + ': ', ''));
                 //coloredNicks
                 if (defaultmapsettings.coloredNicks) {

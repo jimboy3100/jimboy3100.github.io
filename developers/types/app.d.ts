@@ -25,6 +25,9 @@ interface LmChatRepeat { count: number; at: number; line: LmChatLine | null; row
 /* a chat user id: the relay's numeric player id, a game-server chat id (serverChatUserId), or the
  * text id of another source (modules/agartool.js: 'at:' + its id; a mute button's data-user-id) */
 type LmChatUserId = number | string;
+/* lmLocalCommand's table, built for one language: per chat command key (settings.commN) this
+ * language's default text and every language's default (re: a %currentSector% one, the sector caught) */
+interface LmCommandTable { lang: string; rows: { own: string; texts: { text: string; re: RegExp | null }[] }[] }
 /* a line this client sent on Expanding Land, to know the server's echo of it (team: sent as team chat 202) */
 interface LmElSentLine { text: string; at: number; socket: WebSocket | null; team?: boolean }
 /* parseSkinMeta: the fields of a skin's plist metadata that were found */
@@ -44,6 +47,10 @@ interface LmApplication {
     _lmSendingTranslated?: boolean;
     prepareCommand(command: string): string;
     sendCommand(command: number): boolean;
+    /* a received command text in this player's language when it is a default command text of any
+     * language (a customised one and any other text: as it came) */
+    lmLocalCommand(text: string): string;
+    _lmCmdTable?: LmCommandTable;
     addChatUser(id: LmChatUserId, name: string): void;
     /* the chat id given to a nick of game-server chat (from 0x40000001 up) */
     serverChatUserId(nick: string): number;

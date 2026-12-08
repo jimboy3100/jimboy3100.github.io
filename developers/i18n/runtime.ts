@@ -13,6 +13,7 @@
     var W = window as unknown as LmI18nRuntimeWindow;
     var SITE = false; /* @SITE@ */
     var ALIASES: Record<string, string> = {}; /* @ALIASES@ */
+    var VARIANTS: Record<string, string[]> = {}; /* @VARIANTS@ (the mod's copy only: every language's chat command texts) */
     if (W.LMi18n && W.LMi18n._runtime) {
         /* a second copy (the page loads both, or a script loads this again): keep the first one and
          * its dictionaries; the page copy only adds its page features */
@@ -337,6 +338,7 @@
         apply: apply,
         onChange: onChange,
         prefixed: prefixed,
+        variants: function (key: string) { return own(VARIANTS, key) ? VARIANTS[key].slice() : []; }, /* @VARIANTS-API@ (mod only) the distinct texts of a chat command key in all languages, English first */
         format: format,
         /* fn runs once the current language's files (and English) are there: for texts a page's own
          * script builds (lmT before that returns the key) */
@@ -627,6 +629,7 @@
         apply: typeof apply;
         onChange: typeof onChange;
         prefixed: typeof prefixed;
+        variants(key: string): string[];
         format: typeof format;
         ready(fn: () => void): void;
         missing(): Record<string, number>;
