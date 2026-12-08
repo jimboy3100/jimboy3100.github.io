@@ -219,6 +219,7 @@ function envConfigParseChecks() {
         ctx.window = ctx;
         ctx.self = ctx;
         vm.createContext(ctx);
+        testHelpers.loadNamespace(ctx); /* window.lmUtil: utils/_namespace.js comes before master-config.js */
         vm.runInContext(mcSrc, ctx, { filename: 'master-config.js' });
         const before = ctx.EnvConfig;
         const idx = calls.find((c) => c.url === '//agar.io/index.html');
@@ -1070,6 +1071,7 @@ async function runRest() {
             mcCtx.window = mcCtx;
             mcCtx.self = mcCtx;
             vm.createContext(mcCtx);
+            testHelpers.loadNamespace(mcCtx); /* window.lmUtil: utils/_namespace.js comes before master-config.js */
             vm.runInContext(mcSrc, mcCtx, { filename: 'master-config.js' });
             const cdnUrl = 'https://configs-web.agario.miniclippt.com/live/v15/10935/GameConfiguration.json';
             const cfgFromPrimary = { gameConfig: {} };
@@ -1147,6 +1149,7 @@ async function runRest() {
             rCtx.window = rCtx;
             rCtx.self = rCtx;
             vm.createContext(rCtx);
+            testHelpers.loadNamespace(rCtx); /* window.lmUtil: utils/_namespace.js comes before master-config.js */
             vm.runInContext(mcSrc, rCtx, { filename: 'master-config.js' });
             vm.runInContext(valSrc, rCtx, { filename: 'shop-config-validation.js' });
             vm.runInContext(gridSrc, rCtx, { filename: 'skin-grid-helpers.js' });
@@ -2075,6 +2078,7 @@ async function runRest() {
             };
             tCtx.window = tCtx;
             vm.createContext(tCtx);
+            testHelpers.loadNamespace(tCtx); /* the stored effect through window.lmUtil.lsGet */
             vm.runInContext('(' + fnSrc + ')', tCtx)();
             return sent;
         };
@@ -2112,6 +2116,7 @@ async function runRest() {
         };
         pCtx.window = pCtx;
         vm.createContext(pCtx);
+        testHelpers.loadNamespace(pCtx); /* window.lmUtil: utils/_namespace.js comes first in the module list */
         vm.runInContext(rd('LMexpress/modules/boot/premium.js'), pCtx, { filename: 'premium.js' });
         const markNow = () => find(profile, 'lm-premium-mark');
         const mark = pCtx.LM.boot.premiumMark;

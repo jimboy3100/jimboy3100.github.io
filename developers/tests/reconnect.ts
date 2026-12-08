@@ -996,6 +996,7 @@ pending.push((async () => {
         google: Record<string, unknown>;
         gapi: Record<string, unknown>;
         window?: HarnessSelf; self?: HarnessSelf;
+        lmUtil?: { lsGet(k: string): string | null; lsSet(k: string, v: string): boolean };
         master?: HarnessMaster;
         region?: string | null;
         application?: { region: string };
@@ -1136,6 +1137,11 @@ pending.push((async () => {
         };
         selfObj.window = selfObj;
         selfObj.self = selfObj;
+        /* window.lmUtil of the real utils/_namespace.js (loaded before the master files on every page),
+         * reading this harness's storage at each call */
+        const nsWin: { localStorage?: HarnessSelf['localStorage']; lmUtil?: HarnessSelf['lmUtil'] } = Object.defineProperty({}, 'localStorage', { get: () => selfObj.localStorage });
+        testHelpers.loadNamespace(vm.createContext({ window: nsWin }));
+        if (nsWin.lmUtil) selfObj.lmUtil = nsWin.lmUtil;
         if (o.noFb) selfObj.FB = {};
         const winProxy = new Proxy(selfObj, {
             has: () => true,
