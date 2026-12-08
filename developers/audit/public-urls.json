@@ -149,6 +149,7 @@
         { "path": "lib/lm-theme-bridge.js", "why": "the shared theme script of the expandingland and legendworld-help pages (index.html, 404.html, privacy.html, knowledge/index.html, ...)" },
         { "path": "lib/lm-public-site.js", "why": "the shared site script of the expandingland and legendworld-help pages (404.html, privacy.html, auth/discord/callback/index.html, alternative.html, ...)" },
         { "path": "css/website/public-site.css", "why": "the shared site style of the expandingland and legendworld-help pages (index.html, 404.html, auth/discord/callback/index.html, alternative.html, ...)" },
+        { "path": "css/website/public-fonts.css", "why": "the shared site font stylesheet of the legendworld-help pages (index.html, 404.html, privacy.html, unblocked.html, ...)" },
         { "path": "banners/icon192.png", "why": "manifest.json icon of expandingland and legendworld-help; also the image of legendworld-help rss.xml" },
         { "path": "banners/icon512.png", "why": "manifest.json icon of expandingland and legendworld-help" },
         { "path": "features.html", "why": "linked from the knowledge/*.json and knowledge/index.html files of expandingland and legendworld-help (and legendworld-help alternative.html); an old address that forwards through lib/lm-public-redirects.js" },

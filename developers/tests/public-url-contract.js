@@ -109,7 +109,7 @@ check('deletion-guard protects every sitemap.xml page', () => {
 /* Paths other repositories (expandingland, legendworld-help, joinlc) load by address are compatibility
    entries with a why; with the sibling checkouts present, every ok cross-repository target is protected. */
 const crossRepoPaths = [
-    'extras/legendffa.html', 'lib/lm-i18n.js', 'lib/lm-theme-bridge.js', 'lib/lm-public-site.js', 'css/website/public-site.css',
+    'extras/legendffa.html', 'lib/lm-i18n.js', 'lib/lm-theme-bridge.js', 'lib/lm-public-site.js', 'css/website/public-site.css', 'css/website/public-fonts.css',
     'banners/icon192.png', 'banners/icon512.png', 'features.html', 'faq.html', 'developers/index.html',
     'LMexpress/assets/icons/iconLc32.png', 'LMexpress/assets/icons/expanding_ico.ico', 'LMexpress/assets/icons/expanding-land.png',
     'LMexpress/assets/icons/icon512.png', 'LMexpress/assets/icons/iconexpanding-land2.png', 'LMexpress/assets/icons/icon128croped.gif',
