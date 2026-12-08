@@ -72,11 +72,14 @@
         _lmSpecFree() {
             if (this.play)
                 return false;
+            /* before the free spectate answer: a follow started (leaderboard, hotkey, cell pick) while
+             * a multibox unit has the focus or steers is refused in free spectate too (LM-B17); a
+             * follow already running is kept */
+            if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving()))
+                return false;
             if (this.isFreeSpectate)
                 return true;
             if (!this.isSpectateEnabled && !this._isWorldSpectating)
-                return false;
-            if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving()))
                 return false;
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
             if (this._isWorldSpectating)

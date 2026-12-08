@@ -4371,6 +4371,33 @@ pending.push((async () => {
         /_lmWuEatEvents\([^)]*\)\s*\{(?:(?!\n {8}\},)[\s\S])*?this\._lmSpecCellEaten\(eaterRawID, eaterID, victimID\)[\s\S]*?\n {8}\},/.test(wu));
 })();
 
+/* #134 LM-B17: _lmSpecFree (spectator/follow-target.js, the real method) refuses a new follow while a multibox
+ * unit has the focus or steers, in free spectate too (the leaderboard click, the next-top hotkey and a cell
+ * pick ask it); with P1 in control free spectate still answers true and the follow camera still switches. */
+(function specFreeRefusedWhileUnitControlled(): void {
+    interface SLm { play: boolean; isFreeSpectate: boolean; isSpectateEnabled: boolean; _isWorldSpectating: boolean; sent: string[]; sendSpectate(): void; sendFreeSpectate(): void; _lmSpecFree(): boolean }
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
+    let controlled = 1, steers = false;
+    const proto = (new Function('lmMultiboxControlledPlayer', 'lmMbSteersLiving', 'return ({' + ft.symbol('_lmSpecFree') + '});') as (...a: unknown[]) => object)(
+        () => controlled, () => steers);
+    const mk = (free: boolean, spect: boolean): SLm => Object.assign(Object.create(proto) as SLm, {
+        play: false, isFreeSpectate: free, isSpectateEnabled: spect, _isWorldSpectating: false, sent: [] as string[],
+        sendSpectate(this: SLm) { this.sent.push('spectate'); },
+        sendFreeSpectate(this: SLm) { this.sent.push('free'); this.isFreeSpectate = true; }
+    });
+    controlled = 1; steers = false;
+    check('134 B17 P1 in control: free spectate answers true', mk(true, true)._lmSpecFree() === true);
+    const sw = mk(false, true);
+    check('134 B17 P1 in control: the follow camera switches to free spectate', sw._lmSpecFree() === true && sw.sent.join() === 'free', sw.sent.join());
+    controlled = 2;
+    check('134 B17 P2 has the focus: refused in free spectate', mk(true, true)._lmSpecFree() === false);
+    const no = mk(false, true);
+    check('134 B17 P2 has the focus: no switch from the follow camera', no._lmSpecFree() === false && no.sent.length === 0, no.sent.join());
+    controlled = 1; steers = true;
+    check('134 B17 a living unit steers: refused in free spectate', mk(true, true)._lmSpecFree() === false);
+})();
+
 /* #137 gap 14: the minimap's "what each connection sees" (app/app-minimap.js _lmMmViews) and the shared view list
  * of Show viewports (render/render-2d-map.js _lmEachView, the real code with stub connections): P1's food box,
  * a unit's box, a settled spectator view and a stale one (left out of the minimap) are listed once each with
