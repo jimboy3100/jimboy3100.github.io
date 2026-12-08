@@ -2285,6 +2285,37 @@ async function runRest() {
         const backAsked = !!(app._pendingSkinLoads && app._pendingSkinLoads.has(failedBack));
         check('bh17: a skin URL that failed before a wall clock set back is asked again (its cooldown does not last the jump)', backAsked, { backAsked });
     }
+    /* the library search (deal-utils.js): a version's GameConfiguration.json that stalls after its headers ends at
+     * its 20 s deadline and the search finishes; it held one of the 4 search workers and never finished */
+    {
+        const timers = [];
+        const ctx = vm.createContext({
+            AbortController: globalThis.AbortController, Promise, Date, Object, Math,
+            setTimeout: (f) => timers.push(f), clearTimeout: (id) => { timers[id - 1] = null; },
+            fetch: (_u, init) => Promise.resolve({ ok: true, json: () => new Promise((_res, rej) => {
+                    if (init.signal)
+                        init.signal.addEventListener('abort', () => rej(new Error('aborted')));
+                }) }),
+            agarversionDestinations: { 0: 'v15/100/', 1: 'v15/101/' },
+            LM: { utils: { escapeHtml: (s) => s } }
+        });
+        ctx.window = ctx;
+        vm.runInContext(rd('LMexpress/modules/shop/deal-utils.js'), ctx, { filename: 'deal-utils.js' });
+        const updates = [];
+        ctx.LM.shop.searchLibraryVersions('doge', { needDeals: true, needSkins: true, skipVer: '', onUpdate: (u) => { updates.push(u); } });
+        const tick = () => new Promise((r) => setImmediate(r));
+        for (let i = 0; i < 5; i++)
+            await tick();
+        const armed = timers.filter(Boolean).length;
+        timers.forEach((f, i) => { if (f) {
+            timers[i] = null;
+            f();
+        } });
+        for (let i = 0; i < 10; i++)
+            await tick();
+        const last = updates[updates.length - 1];
+        check('library search: a version download that stalls after its headers ends at its deadline and the search finishes', armed === 2 && !!last && last.finished && last.done === 2, { armed, updates });
+    }
     envConfigParseChecks();
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);

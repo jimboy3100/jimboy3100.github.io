@@ -2691,6 +2691,31 @@ function compareRotator(label, opts, steps) {
     assert.equal(fresh.marks.length, old.marks.length, label);
     return [old, fresh];
 }
+check('version lists (agar-versions.js): a request that never answers ends at its deadline as unanswered, so the merge runs', () => {
+    const xhrs = [];
+    const ctx = vm.createContext({
+        XMLHttpRequest: class {
+            constructor() {
+                this.url = '';
+                this.timeout = 0;
+                this.status = 0;
+                this.ontimeout = null;
+                xhrs.push(this);
+            }
+            open(_m, u) { this.url = u; }
+            setRequestHeader() { }
+            send() { }
+        }
+    });
+    ctx.window = ctx;
+    vm.runInContext(readRepo('LMexpress/modules/server/snez-api.js'), ctx);
+    vm.runInContext(readRepo('LMexpress/modules/server/agar-versions.js'), ctx);
+    const got = [];
+    ctx.LM.server.requestVersionLists('versions.json', (r, st) => { got.push('server ' + String(r) + ' ' + st); }, (l) => { got.push('repo ' + String(l)); });
+    assert.deepEqual(xhrs.map(x => x.timeout > 0 && typeof x.ontimeout === 'function'), [true, true], 'both requests have a deadline');
+    xhrs.forEach(x => x.ontimeout && x.ontimeout());
+    assert.deepEqual(got, ['server null 0', 'repo null'], 'both lists answered as missing');
+});
 check('Skin Rotator page behaves like the pinned skinrotator.html scripts (fake XHR, timers, storage, clipboard, Date and keyboard)', () => {
     const blob = pinnedBlob(rotatorPinned.blob);
     if (blob !== null)
