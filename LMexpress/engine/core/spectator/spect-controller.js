@@ -278,8 +278,11 @@
         },
         addSpect() {
             /* #137 gap 1: the multibox units kept across the main connection's reconnect take its new border
-             * first (world-session.js _lmMbReattach), before the borders below that units kept pending */
-            if (this._lmMbAnchor && this.mapOffsetFixed && typeof this._lmMbReattach === 'function')
+             * first (world-session.js _lmMbReattach), before the borders below that units kept pending. Only
+             * at a border of the current connection (_lmServerBorderNow): with the socket lost the kept map
+             * stays fixed, and a spectator toggle (_lmSpecSetMode) re-anchored to the old centre and dropped
+             * the anchor, so the reconnect's new border moved nothing */
+            if (this._lmMbAnchor && this.mapOffsetFixed && this._lmServerBorderNow() && typeof this._lmMbReattach === 'function')
                 this._lmMbReattach();
             /* a unit / spectator border that came before the main one (spect.js setMapOffset) */
             var pend = this.mapOffsetFixed && window.spects;

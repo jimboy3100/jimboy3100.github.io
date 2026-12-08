@@ -502,6 +502,25 @@
                 this.onclose(socket, this.connectionGeneration);
                 return true;
             }
+            this._lmReconnectSoon();
+            return true;
+        },
+        /* #137 gap 1: P1 reconnected to the same server while this unit was kept (its new border:
+         * world-session.js LM._lmMbReattach, once per such reconnect). A unit that had given up reconnecting
+         * (no socket and no reconnect timer: FAILED after its 8 retries, the server was down with P1's)
+         * tries again through its own reconnect, with a new budget. false: nothing to revive (open,
+         * connecting, a retry on the way, a spectator, removed or closed for good). */
+        _lmReviveGaveUp() {
+            if (!this.player || this.closedByUser || this._lmRemoved || this.socket || this.reconnectTimer)
+                return false;
+            this._reconnectAttempts = 0;
+            this._openedAt = 0;
+            this._lmReconnectSoon();
+            return true;
+        },
+        /* a unit without a socket reconnects in 1 s (its earlier retry timer replaced): _lmServerMove,
+         * _lmReviveGaveUp */
+        _lmReconnectSoon() {
             if (this.reconnectTimer)
                 clearTimeout(this.reconnectTimer);
             const generation = this.connectionGeneration;
@@ -512,7 +531,6 @@
             }, 1000);
             /* lifecycle: its reconnect on the way (a unit that had given up: FAILED -> RECONNECTING) */
             this._lmUnitSync('socket close');
-            return true;
         },
         /** @param {number} generation @returns {boolean} */
         _lmPassiveRetryAllowed(generation) {
@@ -610,7 +628,7 @@
                 err = err || e;
             }
             this.closedByUser = true;
-            /* lifecycle: closed for good (Remove Player, multibox off, a server change, a captcha) */
+            /* lifecycle: closed for good (Remove Player, multibox off, the end of the main session, a captcha) */
             this._lmUnitSync('remove');
             this._lmTileSync();
             if (err)
