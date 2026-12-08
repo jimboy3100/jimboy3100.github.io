@@ -2629,7 +2629,51 @@ async function lz4WasmSame() {
     }
     compressedLimits('WASM ');
 }
-lz4WasmSame().catch((e) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false)).then(() => {
+/* ---- #141 item 15: the Raga.pw requests end after 8 s at the latest (LMexpress/protocols/Raga.md), also a
+ * server that sends the headers and then stalls the body: the deadline is still armed while the body is
+ * read, so the config request settles (null, asked again later) and findServer rejects when it fires ---- */
+async function ragaFetchDeadline() {
+    const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
+    const from = src.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): its game modes'), to = src.indexOf('/* restoreLast: only from the region picker');
+    if (from < 0 || to < from) {
+        check('#141 item 15: the Raga.pw block of runtime-globals.js is found (deadline)', false);
+        return;
+    }
+    const timers = [];
+    const stalled = (init) => new Promise((_res, rej) => {
+        if (init.signal)
+            init.signal.addEventListener('abort', () => rej(new Error('aborted')));
+    });
+    const g = vm.createContext({
+        AbortController: globalThis.AbortController, Promise, Date, encodeURIComponent,
+        setTimeout: (f) => timers.push(f),
+        clearTimeout: (id) => { timers[id - 1] = null; },
+        fetch: (_u, init) => Promise.resolve({ ok: true, json: () => stalled(init), text: () => stalled(init) }),
+        _lmAddrHostIs: () => true
+    });
+    vm.runInContext(src.slice(from, to), g);
+    let cfgDone = 'pending', srvDone = 'pending';
+    g.lmRagaConfig().then((v) => { cfgDone = v; });
+    g.lmRagaFindServer('ffa').then(() => { srvDone = 'resolved'; }, () => { srvDone = 'rejected'; });
+    const tick = () => new Promise((r) => setImmediate(r));
+    await tick();
+    await tick();
+    const armed = timers.filter(Boolean).length;
+    timers.forEach((f) => { if (f)
+        f(); });
+    for (let i = 0; i < 5; i++)
+        await tick();
+    const ok = armed === 2 && cfgDone === null && srvDone === 'rejected' && g._lmRagaCfgReq === null;
+    if (!ok)
+        console.log(JSON.stringify({ armed, cfgDone, srvDone, req: g._lmRagaCfgReq === null }));
+    check('#141 item 15: a Raga.pw config or findServer body that stalls after the headers ends at the 8 s deadline (the config is asked again later)', ok);
+    /* the ImSolo load balancer of the Private list goes through the same deadline: one that never answered
+     * left the pick without a connection and its fallback server unused */
+    const imsolo = src.slice(src.indexOf('function connectImsolo('), src.indexOf('function connectRaga('));
+    check('Private list: the ImSolo load balancer request has the same 8 s deadline (its fallback server then)', imsolo.length > 0 && /_lmFetchWithin\(cfg\.url,/.test(imsolo) && !/\bfetch\(cfg\.url/.test(imsolo));
+}
+lz4WasmSame().catch((e) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
+    .then(() => ragaFetchDeadline()).catch((e) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false)).then(() => {
     console.log(fail ? fail + ' FAILED' : 'all passed');
     process.exit(fail ? 1 : 0);
 });
