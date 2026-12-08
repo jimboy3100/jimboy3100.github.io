@@ -983,6 +983,9 @@ pending.push((async () => {
         region?: string | null;
         application?: { region: string };
         loggedIn?: boolean;
+        agarioLEVEL?: number;
+        agarioXP?: number;
+        agarioNextXP?: number;
         legendModFromWebsite?: boolean;
         expandingLandUID?: string;
         MultiPending?: { unit: string } | null;
@@ -1377,6 +1380,8 @@ pending.push((async () => {
         const wrapSrc = piece('    window._lmHasLoginSession = function') + '\n' + piece('    var _origLogout = window.logout;');
         const h = createMasterHarness();
         h.m.region = 'EU-London'; h.m.gameMode = ':ffa'; h.m.context = 'facebook'; h.m.accessToken = 'refused-fb'; h.s.loggedIn = true;
+        /* the account's agar.io level and XP (the profile sync falls back to them for a guest) */
+        h.s.agarioLEVEL = 57; h.s.agarioXP = 1200; h.s.agarioNextXP = 5000;
         const doc = { getElementById: () => null, dispatchEvent() { } };
         h.s._lwResetAuthState = () => { };
         vm.runInNewContext(wrapSrc, { window: h.s, document: doc, localStorage: h.s.localStorage, legendmod: h.s.legendmod, console: h.s.console,
@@ -1394,6 +1399,8 @@ pending.push((async () => {
             h.toasts.length === 1 && h.toasts[0].msg.indexOf('joined as guest') >= 0 &&
             h.xhrs.length === 2 && h.coreConnects.length === connects0 && h.s._isUserManualLogout === false && h.s._lmQuietLogout === false,
             JSON.stringify({ tok: h.m.accessToken, ctx: h.m.context, retrying: h.s._lwAuthRetrying, toasts: h.toasts, xhrs: h.xhrs.length, connects: h.coreConnects.slice(connects0) }));
+        check('    ... the logout forgets the account\'s agar.io level and XP (the guest\'s XP bar showed the old level again)',
+            h.s.agarioLEVEL === 0 && h.s.agarioXP === 0 && h.s.agarioNextXP === 0, JSON.stringify({ level: h.s.agarioLEVEL, xp: h.s.agarioXP, next: h.s.agarioNextXP }));
     }
 
     /* 6c. AUTH-REALM11: after a realm stop every Join the player makes starts a new episode (tries and

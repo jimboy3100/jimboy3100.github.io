@@ -1031,8 +1031,10 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 '[LW AUTH] Logout — all login state cleared'
             );
 
-            /* Clear LM level on logout — it must come from server, not localStorage */
-            window.lmIdentitySet({ LMscore: 0 }, 'logout');
+            /* Clear LM level on logout — it must come from server, not localStorage. The agar.io level and XP
+             * too: the account reset zeroes the user's level, so the profile sync (getOfficialAgarXpState) fell
+             * back to agarioLEVEL and the guest's XP bar showed the old account's level again */
+            window.lmIdentitySet({ LMscore: 0, agarioLEVEL: 0, agarioXP: 0, agarioNextXP: 0 }, 'logout');
             window._lastAllTimeScore = 0;
             try { localStorage.removeItem('LMscore'); } catch (e) { }
             if (typeof window.updateLegendXpPanel === 'function') {
