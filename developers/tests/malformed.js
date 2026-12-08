@@ -1832,7 +1832,8 @@ function timeIt(LL) {
     let bRes = 'no _lmFrameRemoved';
     try {
         const fr = vm.runInContext('(function (LM) { return ({' + code.symbol('_lmFrameRemoved') + '}); })', g)(P);
-        Object.assign(fr, { ctx: {}, drawLegendWorldDeformedCanvasCell() { } });
+        /* the frame's cull state (render-frame _lmCellCullFrame): on false, nothing culled */
+        Object.assign(fr, { ctx: {}, drawLegendWorldDeformedCanvasCell() { }, _lmCellCullFrame() { return { on: false }; } });
         reset(P, 'agario');
         P.time = 1000;
         g._lmMbFrame = 6;
