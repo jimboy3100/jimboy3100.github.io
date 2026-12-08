@@ -2500,6 +2500,11 @@ async function ragaFetchDeadline(): Promise<void> {
     const ok = armed === 2 && cfgDone === null && srvDone === 'rejected' && g._lmRagaCfgReq === null;
     if (!ok) console.log(JSON.stringify({ armed, cfgDone, srvDone, req: g._lmRagaCfgReq === null }));
     check('#141 item 15: a Raga.pw config or findServer body that stalls after the headers ends at the 8 s deadline (the config is asked again later)', ok);
+    /* the ImSolo load balancer of the Private list goes through the same deadline: one that never answered
+     * left the pick without a connection and its fallback server unused */
+    const imsolo = src.slice(src.indexOf('function connectImsolo('), src.indexOf('function connectRaga('));
+    check('Private list: the ImSolo load balancer request has the same 8 s deadline (its fallback server then)',
+        imsolo.length > 0 && /_lmFetchWithin\(cfg\.url,/.test(imsolo) && !/\bfetch\(cfg\.url/.test(imsolo));
 }
 lz4WasmSame().catch((e: unknown) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
     .then(() => ragaFetchDeadline()).catch((e: unknown) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false)).then(() => {

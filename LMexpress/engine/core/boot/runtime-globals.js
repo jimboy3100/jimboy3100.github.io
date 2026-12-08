@@ -859,9 +859,10 @@ function lmRagaParseConfig(raw) {
     return modes.length || Object.keys(skins).length ? { modes: modes, skins: skins } : null;
 }
 /* fetch and read its body with an 8 s deadline over both (the abort ends a stalled body too; without
- * AbortController the request runs on). read gets the response and returns what its body gives. */
+ * AbortController the request runs on). read gets the response and returns what its body gives. The
+ * Private list's requests: Raga.pw's config and findServer, the ImSolo load balancer. */
 /** @template T @param {string} url @param {RequestInit} init @param {(r: Response) => Promise<T>} read @returns {Promise<T>} */
-function _lmRagaFetch(url, init, read) {
+function _lmFetchWithin(url, init, read) {
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
     if (ctl)
         init.signal = ctl.signal;
@@ -879,7 +880,7 @@ function lmRagaConfig() {
     if (Date.now() - _lmRagaCfgFailAt < 30000)
         return Promise.resolve(null);
     var failed = function () { _lmRagaCfgReq = null; _lmRagaCfgFailAt = Date.now(); return null; };
-    _lmRagaCfgReq = _lmRagaFetch(LM_RAGA_API + 'config', { cache: 'no-store' }, function (r) { return r.ok ? r.json() : Promise.resolve(null); })
+    _lmRagaCfgReq = _lmFetchWithin(LM_RAGA_API + 'config', { cache: 'no-store' }, function (r) { return r.ok ? r.json() : Promise.resolve(null); })
         .then(function (j) {
         var cfg = lmRagaParseConfig(j);
         if (!cfg)
@@ -893,7 +894,7 @@ function lmRagaConfig() {
  * raga.pw host, the servers Legend Mod speaks Raga's protocol with (ws-client.js _lmConnResolve). */
 /** @param {string} type @returns {Promise<string>} */
 function lmRagaFindServer(type) {
-    return _lmRagaFetch(LM_RAGA_API + 'findServer', {
+    return _lmFetchWithin(LM_RAGA_API + 'findServer', {
         cache: 'no-store', method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'gameMode=' + encodeURIComponent(type)
@@ -1111,7 +1112,8 @@ function deleteGamemode(temp, restoreLast) {
                 var cfg = imsoloLbMap[val];
                 if (!cfg)
                     return;
-                fetch(cfg.url).then(function (r) { return r.json(); }).then(/** @param {{ gameurl?: string } | null} data the load balancer's JSON */ function (data) {
+                /* within 8 s (a load balancer that never answers or stalls its body): else the fallback */
+                _lmFetchWithin(cfg.url, {}, function (r) { return r.json(); }).then(/** @param {{ gameurl?: string } | null} data the load balancer's JSON */ function (data) {
                     if (_lmGmStale(val))
                         return;
                     if (data && data.gameurl) {
