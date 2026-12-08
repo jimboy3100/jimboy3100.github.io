@@ -51,8 +51,7 @@ function _lmG1set(el, key) { if (el) {
     el.textContent = lmT(key);
 } return el; }
 /* * */
-function _lmTH(key, en) { var s = (window.lmT && window.lmT(key)) || en; if (!s || s === key)
-    s = en; return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function _lmTH(key, en) { return String(_lmMhT(key, en)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 /* Theme > HUD / Minimap image of the leaderboard, team list and minimap boxes (saved as leadbimg,
  * teambimg and minimapbckimg). restore() runs as soon as the HUD is built: the images came only from
  * the last step of LMexpress.js's start, so the HUD showed seconds without them on a slow load and
@@ -282,8 +281,6 @@ function _lmEventBanner(data) {
     }
     var lines = [];
     if (st) {
-        /* * */
-        var tr = function (key, en) { var s = window.lmT && window.lmT(key); return (!s || s === key) ? en : s; };
         var fmt = function (secs) {
             secs = Math.max(0, Math.ceil(secs));
             var h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60;
@@ -298,14 +295,14 @@ function _lmEventBanner(data) {
                 return;
             if (start <= now && now < end) {
                 if (lines.length < 3)
-                    lines.push(tr('eventLeft', '{0}: {1} left').replace('{0}', '\u0000').replace('{1}', fmt(end - now)).replace('\u0000', function () { return name; }));
+                    lines.push(_lmMhT('eventLeft', '{0}: {1} left').replace('{0}', '\u0000').replace('{1}', fmt(end - now)).replace('\u0000', function () { return name; }));
             }
             else if (start > now && (!next || start < +next.start))
                 next = e;
         });
         if (!lines.length && next && +next.start - now <= 86400) {
             var nextName = String(next.name || '').slice(0, 40);
-            lines.push(tr('itemIn', '{0} in {1}').replace('{0}', '\u0000').replace('{1}', fmt(+next.start - now)).replace('\u0000', function () { return nextName; }));
+            lines.push(_lmMhT('itemIn', '{0} in {1}').replace('{0}', '\u0000').replace('{1}', fmt(+next.start - now)).replace('\u0000', function () { return nextName; }));
         }
     }
     var el = document.getElementById('lm-event-banner');
@@ -756,8 +753,6 @@ var _lmBadgeDefs = (function () {
     });
     return out;
 })();
-/* * */
-function _lmBdgT(key, en) { var s = window.lmT && window.lmT(key); return !s || s === key ? en : String(s); }
 /* a number of the server's JSON or protobuf reply (a Long object has toNumber) */
 function _lmBdgNum(v) {
     if (v === undefined || v === null || v === '')
@@ -770,10 +765,10 @@ function _lmBdgNum(v) {
     var n = Number(v);
     return isFinite(n) && n >= 0 ? n : null;
 }
-function _lmBdgName(d) { return _lmBdgT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
+function _lmBdgName(d) { return _lmMhT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
 function _lmBdgTip(d) {
     var n = d.m === 'life' || d.m === 'alive' ? (d.n >= 3600 ? d.n / 3600 + ' h' : d.n / 60 + ' min') : d.n.toLocaleString();
-    return _lmBdgName(d) + ': ' + _lmBdgT(d.reqKey, d.req).replace('{n}', n);
+    return _lmBdgName(d) + ': ' + _lmMhT(d.reqKey, d.req).replace('{n}', n);
 }
 /* FNV-1a of the account id: the store never holds the id itself */
 /* the account object of the login reply (server JSON) */
@@ -876,7 +871,7 @@ function _lmBadgesUpdate() {
     _lmBadgesRender(m, acct ? rec.e : fresh.map(function (d) { return d.id; }));
     if (toast.length && window.toastr) {
         var last = toast[toast.length - 1];
-        toastr.success('<b>' + last.icon + '</b> ' + _lmG1e(_lmBdgT('badgeUnlocked', 'Badge unlocked: {name}').replace('{name}', _lmBdgName(last))) + (toast.length > 1 ? ' (+' + (toast.length - 1) + ')' : ''));
+        toastr.success('<b>' + last.icon + '</b> ' + _lmG1e(_lmMhT('badgeUnlocked', 'Badge unlocked: {name}').replace('{name}', _lmBdgName(last))) + (toast.length > 1 ? ' (+' + (toast.length - 1) + ')' : ''));
     }
     window._lmBadgesLast = { earned: acct ? rec.e.slice() : fresh.map(function (d) { return d.id; }), toasted: toast.map(function (d) { return d.id; }) };
 }
@@ -906,7 +901,7 @@ function _lmBadgesRender(m, earned) {
     var shown = _lmBadgesShown(m, earned);
     box.style.display = shown.length ? 'inline-block' : 'none';
     var got = shown.filter(function (d) { return earned.indexOf(d.id) !== -1; }).length;
-    box.textContent = '🏅 ' + _lmBdgT('badges', 'Badges') + ' ' + got + '/' + shown.length;
+    box.textContent = '🏅 ' + _lmMhT('badges', 'Badges') + ' ' + got + '/' + shown.length;
     if (document.getElementById('lm-badges-modal'))
         _lmBadgesOpen();
 }
@@ -930,7 +925,7 @@ function _lmBadgesOpen() {
     var html = '<div class="modal-backdrop fade in" data-lm-close="1"></div>' +
         '<div class="modal-dialog" style="width:440px;"><div class="modal-content">' +
         '<div class="modal-header"><button type="button" class="close" data-lm-close="1"><span aria-hidden="true">&#10005;</span></button>' +
-        '<h4 class="modal-title">🏅 ' + _lmG1e(_lmBdgT('badges', 'Badges')) + ' ' + got + '/' + shown.length + '</h4></div>' +
+        '<h4 class="modal-title">🏅 ' + _lmG1e(_lmMhT('badges', 'Badges')) + ' ' + got + '/' + shown.length + '</h4></div>' +
         '<div class="modal-body" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;max-height:calc(100vh - 140px);overflow-y:auto;">' + list + '</div>' +
         '</div></div>';
     if (old) {
