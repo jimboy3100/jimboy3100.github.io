@@ -119,8 +119,13 @@ SOFTWARE.
         lastSock = null;
         return '';
     }
+    var unhookSend: (() => void) | null = null;
     var voiceWrapSym = Symbol.for('lmVoiceChatWsSendWrapped');
-    if (!(WebSocket.prototype.send as unknown as Record<symbol, unknown>)[voiceWrapSym]) {
+    /* the page-level marker: a second copy sees the hook even under a newer wrapper of another
+     * script, so wrappers do not stack (only the first copy's button is added anyway) (#133 B4) */
+    var voiceWin = window as unknown as Record<symbol, boolean | undefined>;
+    if (!voiceWin[voiceWrapSym] && !(WebSocket.prototype.send as unknown as Record<symbol, unknown>)[voiceWrapSym]) {
+        voiceWin[voiceWrapSym] = true;
         var origSend = WebSocket.prototype.send;
         var wrappedSend = function (this: WebSocket, _data: string | ArrayBufferLike | Blob | ArrayBufferView): unknown {
             var res = origSend.apply(this, arguments as unknown as [string | ArrayBufferLike | Blob | ArrayBufferView]);
@@ -131,6 +136,15 @@ SOFTWARE.
         };
         (wrappedSend as unknown as Record<symbol, unknown>)[voiceWrapSym] = true;
         WebSocket.prototype.send = wrappedSend as unknown as typeof WebSocket.prototype.send;
+        /* on a Legend Mod page (it has its own voice button and window.legendmod.ws) the hook is taken
+         * off again, but only while it is still the outermost one: a newer wrapper is never replaced (#133 B4) */
+        unhookSend = function (): void {
+            if (WebSocket.prototype.send === (wrappedSend as unknown as typeof WebSocket.prototype.send)) {
+                WebSocket.prototype.send = origSend;
+                voiceWin[voiceWrapSym] = false;
+            }
+            lastSock = null;
+        };
     }
 
     function legendModPage(): boolean { return !!(window.legendmod || document.getElementById('server-token')); }
@@ -193,6 +207,7 @@ SOFTWARE.
         pollCount++;
         if (legendModPage() || pollCount > 40) {
             if (timer) { clearInterval(timer); timer = null; }
+            if (legendModPage() && unhookSend) { unhookSend(); unhookSend = null; }
             return;
         }
         if (document.getElementById('VoiceBtn')) return;

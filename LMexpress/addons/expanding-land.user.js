@@ -628,9 +628,14 @@
             }
         }
         // Intercept WebSocket to capture the server link idempotently while preserving native semantics
-        let capturedServerLink = '';
+        /* one hook per page: the marker lives on window, not only on the outermost send, so a second
+         * copy of the toolkit sees it even when another script wrapped send after it, and reads the
+         * same captured link instead of stacking a second wrapper (#133 B4) */
         const wsWrapSym = Symbol.for('lmElToolkitWsSendWrapped');
-        if (!WebSocket.prototype.send[wsWrapSym]) {
+        const winSyms = window;
+        const wsShared = winSyms[wsWrapSym] || (winSyms[wsWrapSym] = { link: '', installed: false });
+        if (!wsShared.installed && !WebSocket.prototype.send[wsWrapSym]) {
+            wsShared.installed = true;
             const origSend = WebSocket.prototype.send;
             const wrappedSend = function (_data) {
                 const res = origSend.apply(this, arguments);
@@ -638,7 +643,7 @@
                     if (this && isGameSocketUrl(this.url)) {
                         const token = sipToken(this.url);
                         if (token)
-                            capturedServerLink = 'https://agar.io/?sip=' + encodeURIComponent(token);
+                            wsShared.link = 'https://agar.io/?sip=' + encodeURIComponent(token);
                     }
                 }
                 catch (_e) { }
@@ -705,7 +710,7 @@
         }
         function buildPayload() {
             const lmWs = window.legendmod?.ws;
-            let activeLink = capturedServerLink;
+            let activeLink = wsShared.link;
             if (!activeLink && lmWs) {
                 const tok = sipToken(lmWs);
                 if (tok)

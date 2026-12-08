@@ -3199,6 +3199,13 @@ function verifyUserscriptBatch3a(): void {
     assert.equal(vanSock.send(new Uint8Array([254, 1])), 'sent-ok', 'B3: short header never throws');
     assert.equal(vanillaSentCount, 2);
     assert.equal('storedSend' in (FakeWsVan.prototype as object), false, 'B3: no shared prototype storedSend');
+    /* B4: a second copy does not stack its send wrapper over another script's newer one */
+    const foreignSend = function (this: unknown, ...a: unknown[]) { return (vanillaOuter as (...x: unknown[]) => unknown).apply(this, a); };
+    const vanillaOuter = FakeWsVan.prototype.send;
+    FakeWsVan.prototype.send = foreignSend;
+    vm.runInNewContext(vanillaSrc, vanCtx);
+    assert.equal(FakeWsVan.prototype.send, foreignSend, 'B4: no second vanilla wrapper over a newer foreign one');
+    FakeWsVan.prototype.send = vanillaOuter;
     const coreNode = { nodeType: 1, tagName: 'SCRIPT', src: 'https://agar.io/agario.core.js', type: '', parentElement: { removeChild() { } } };
     vanObs[0]!([{ addedNodes: [coreNode] }]);
     vanillaCoreRecovery = new Promise<void>((r) => setImmediate(r)).then(() => {
@@ -3387,6 +3394,44 @@ function verifyUserscriptBatch3a(): void {
     elCtx.window = elCtx;
     vm.runInNewContext(elSrc, elCtx);
     assert.ok(fpsEl.textContent !== undefined && elCtx.onbeforeunload === undefined, 'I8 & E1: late injection boots immediately without clobbering window.onbeforeunload');
+
+    /* E3: Expanding Land userscript, DOM readiness, host-specific start and a second injection */
+    const runEl = (o: { readyState: string; hostname: string; fpsPresent?: boolean }) => {
+        const appended: string[] = [];
+        const winEv: Record<string, Array<() => void>> = {};
+        let observers = 0;
+        const present: Record<string, unknown> = o.fpsPresent ? { 'io-fps': { style: {}, isConnected: true } } : {};
+        const c: Record<string, unknown> = {
+            document: {
+                readyState: o.readyState, hidden: false,
+                body: { appendChild(n: { id?: string }) { appended.push(n.id || '?'); if (n.id) present[n.id] = n; } },
+                getElementById: (id: string) => present[id] || null,
+                createElement: () => ({ style: { cssText: '', display: '' }, id: '' }),
+                querySelector: () => null, querySelectorAll: () => [], addEventListener: () => { }
+            },
+            location: { hostname: o.hostname },
+            MutationObserver: class { constructor() { observers++; } observe() { } disconnect() { } },
+            WebSocket: class { send() { } }, Symbol,
+            performance: { now: () => 1000 }, requestAnimationFrame: () => 1, cancelAnimationFrame: () => { },
+            localStorage: { getItem: () => null, setItem: () => { } },
+            addEventListener: (t: string, f: () => void) => { (winEv[t] ||= []).push(f); },
+            removeEventListener: () => { },
+            setTimeout: () => 1, clearTimeout: () => { }, setInterval: () => 1, clearInterval: () => { },
+            console: { log() { }, warn() { }, error() { } }, window: null as unknown
+        };
+        c.window = c;
+        vm.runInNewContext(elSrc, c);
+        return { appended, winEv, observers: () => observers };
+    };
+    const elEarly = runEl({ readyState: 'loading', hostname: 'agar.io' });
+    assert.deepEqual(elEarly.appended, [], 'E3: nothing is added before the DOM is ready');
+    for (const f of elEarly.winEv.DOMContentLoaded || []) f();
+    assert.deepEqual(elEarly.appended, ['io-fps'], 'E3: the toolkit starts on DOMContentLoaded');
+    assert.ok(elEarly.observers() >= 1, 'E3: on agar.io the skin observer starts');
+    const elOther = runEl({ readyState: 'complete', hostname: 'moomoo.io' });
+    assert.equal(elOther.observers(), 0, 'E3: the agar.io-only parts do not start on another game');
+    const elAgain = runEl({ readyState: 'complete', hostname: 'moomoo.io', fpsPresent: true });
+    assert.deepEqual(elAgain.appended, [], 'E3: a second injection adds no second FPS overlay');
 
     console.log('ok #133 batch 3a: B1-B3, C3/C5/M5-M8, D1-D4/L9 & I5/I8 regressions');
 }

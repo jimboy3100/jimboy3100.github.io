@@ -737,7 +737,11 @@ function loadUI(): void {
 }
 
 const vanillaSendSym = Symbol.for('lmVanillaBotsSendWrapped');
-if (!(WebSocket.prototype.send as unknown as Record<symbol, unknown>)[vanillaSendSym]) {
+/* page-level marker too: a second copy sees the hook under another script's newer wrapper and does
+ * not stack its own (it writes the shared win.game fields anyway) (#133 B4) */
+const vanillaWin = window as unknown as Record<symbol, boolean | undefined>;
+if (!vanillaWin[vanillaSendSym] && !(WebSocket.prototype.send as unknown as Record<symbol, unknown>)[vanillaSendSym]) {
+    vanillaWin[vanillaSendSym] = true;
     const origSend = WebSocket.prototype.send;
     const wrappedSend = function(this: VanillaWsProto, buffer: string | ArrayBufferLike | Blob | ArrayBufferView): unknown {
         const sendRet = origSend.apply(this, arguments as unknown as [string | ArrayBufferLike | Blob | ArrayBufferView]);

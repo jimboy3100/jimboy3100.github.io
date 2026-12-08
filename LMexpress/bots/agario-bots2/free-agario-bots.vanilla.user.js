@@ -666,7 +666,11 @@
 </div>`);
     }
     const vanillaSendSym = Symbol.for('lmVanillaBotsSendWrapped');
-    if (!WebSocket.prototype.send[vanillaSendSym]) {
+    /* page-level marker too: a second copy sees the hook under another script's newer wrapper and does
+     * not stack its own (it writes the shared win.game fields anyway) (#133 B4) */
+    const vanillaWin = window;
+    if (!vanillaWin[vanillaSendSym] && !WebSocket.prototype.send[vanillaSendSym]) {
+        vanillaWin[vanillaSendSym] = true;
         const origSend = WebSocket.prototype.send;
         const wrappedSend = function (buffer) {
             const sendRet = origSend.apply(this, arguments);
