@@ -5648,6 +5648,89 @@ pending.push((async () => {
         !blobFails.threw && blobFails.calls.length === 1 && blobFails.calls[0] === null, JSON.stringify({ refused, drawn, blobFails }));
 })();
 
+/* Report as fake (modules/ui/leaderboard-skins.js fakeSkinReport, the real script, with app-ppv7.js's real relay
+ * senders): the report button is a click listener (no inline onclick) reaching Leader11; on a connected team relay
+ * it sends opcode 20 with the reported nick and the fake icon, then our own nick and skin again (teammates kept us
+ * under the reported nick), restores the profile and says so; with no relay, no relay ID, the practice arena or an
+ * empty nick nothing is sent and a warning says why (it returned without a word before) */
+(() => {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const sent: Array<{ op: number; nick?: string; skin?: string }> = [];
+    const toasts: string[] = [];
+    const og: { play: boolean; playerColor: string | null } = { play: false, playerColor: '#ff0000' };
+    const oc: Record<string, unknown> = { nick: 'Me', clanTag: 'T', skinURL: 'https://skin.example/me.png', color: '#00ff00' };
+    const win: Record<string, unknown> = {};
+    const codec = { write20: (_id: number, nick: string, skin: string) => ({ buffer: { op: 20, nick, skin } }) };
+    const methods = ['isSocketOpen', 'sendBuffer', 'sendPlayerState', 'sendPlayerJoin', 'sendPlayerData', 'sendServerToken', 'sendServerJoin', 'sendPlayerUpdate']
+        .map((n) => ppv7.symbol('application/' + n)).join(',\n');
+    const app = Object.assign((new Function('window', 'ogario', 'ogarcopythelb', 'lmPpv7Codec', 'return ({' + methods + '});') as
+        (w: unknown, o: unknown, c: unknown, l: unknown) => object)(win, og, oc, codec), {
+        playerID: 7, serverToken: 'live-arena-1', tokenNeedToBtoa: false, lastSentServerToken: null,
+        socket: { readyState: 1, OPEN: 1, send(b: unknown) { sent.push(b instanceof ArrayBuffer ? { op: new Uint8Array(b)[0]! } : b as { op: number }); } } as { readyState: number; OPEN: number; send(b: unknown): void } | null,
+        createView: (n: number) => new DataView(new ArrayBuffer(n)),
+        strToBuff: (op: number, s: string) => ({ buffer: { op, s } })
+    }) as unknown as { playerID: number; socket: { readyState: number } | null };
+    const inputs: Record<string, string> = { LeaderboardInput1: 'Fake ★', LeaderboardInput2: '' };
+    interface Btn { html: string; id: string; click: ((e: { preventDefault(): void }) => void) | null; at?: string }
+    const placed: Btn[] = [];
+    const $ = (sel: string): unknown => {
+        if (sel.charAt(0) === '<') {
+            const b: Btn & { attr(k: string, v: string): unknown; on(ev: string, fn: Btn['click']): unknown } = {
+                html: sel, id: '', click: null,
+                attr(k: string, v: string) { if (k === 'id') b.id = v; return b; },
+                on(ev: string, fn: Btn['click']) { if (ev === 'click') b.click = fn; return b; }
+            };
+            return b;
+        }
+        const id = sel.slice(1);
+        /* an HTML string (the inline onclick buttons of before) is kept as such: no listener */
+        const put = (b: Btn | string): void => { placed.push(typeof b === 'string' ? { html: b, id: (/id="([^"]+)"/.exec(b) || ['', ''])[1]!, click: null, at: id } : Object.assign(b, { at: id })); };
+        return { length: id in inputs ? 1 : 0, val: () => inputs[id], remove() { }, after: put, before: put };
+    };
+    const ctx: Record<string, unknown> = Object.assign(win, {
+        console: { log() { }, warn() { }, error() { } }, $, ogarcopythelb: oc, ogario: og, application: app,
+        lmT: (k: string, a?: string[]) => k + (a ? ':' + a.join(',') : ''),
+        LM: { ui: { toast: (kind: string, t: string) => { toasts.push(kind + ' ' + t); } } }
+    });
+    ctx.window = ctx;
+    ctx.lmWinGet = (n: string): unknown => ctx[n];
+    ctx.lmWinSet = (n: string, v: unknown): void => { ctx[n] = v; };
+    vm.createContext(ctx);
+    vm.runInContext(rd('LMexpress/modules/ui/leaderboard-skins.js'), ctx);
+    const report = (ctx.LM as { ui: { fakeSkinReport(n: unknown): unknown; skinBtnsPut(): void } }).ui;
+    report.skinBtnsPut();
+    const btn = placed.find((b) => b.id === 'LeaderboardIconFake1');
+    const noInline = placed.length === 2 && placed.every((b) => !/onclick/i.test(b.html) && typeof b.click === 'function');
+    let prevented = false;
+    if (btn && btn.click) btn.click({ preventDefault() { prevented = true; } });
+    const ops20 = sent.filter((p) => p.op === 20);
+    const first = ops20[0], last = ops20[ops20.length - 1];
+    const sentOk = ops20.length === 2 && !!first && first.nick === 'Fake ★' && /iconfake1\.png$/.test(String(first.skin)) &&
+        !!last && last.nick === 'Me' && last.skin === 'https://skin.example/me.png';
+    const restored = oc.nick === 'Me' && oc.skinURL === 'https://skin.example/me.png' && og.play === false && og.playerColor === '#ff0000' &&
+        oc.nickBefore === null && oc.skinURLBefore === null;
+    const toldOk = toasts.length === 1 && toasts[0] === 'success lmx.ex.fakeReportSent:Fake ★';
+    /* nothing sent, a warning why */
+    const quiet = (fn: () => unknown, want: string, key: string): boolean => {
+        sent.length = 0; toasts.length = 0;
+        let r: unknown;
+        try { r = fn(); } catch (e) { return false; }
+        return r === want && sent.length === 0 && toasts.length === 1 && toasts[0]!.indexOf('warning ' + key) === 0;
+    };
+    const empty = quiet(() => report.fakeSkinReport('  '), 'empty', 'lmx.ex.fakeReportEmpty') &&
+        quiet(() => { placed.find((x) => x.id === 'LeaderboardIconFake2')!.click!({ preventDefault() { } }); return 'empty'; }, 'empty', 'lmx.ex.fakeReportEmpty');
+    app.socket!.readyState = 3;
+    const offline = quiet(() => report.fakeSkinReport('Fake'), 'offline', 'lmx.ex.fakeReportOffline');
+    app.socket!.readyState = 1; app.playerID = 0;
+    const noId = quiet(() => report.fakeSkinReport('Fake'), 'offline', 'lmx.ex.fakeReportOffline');
+    app.playerID = 7; win.LMPractice = { on: true };
+    const practice = quiet(() => report.fakeSkinReport('Fake'), 'practice', 'lmx.ex.fakeReportPractice');
+    check('Report as fake: the report button is a click listener reaching Leader11 (no inline onclick); on the team relay it sends the reported nick with the fake icon, then our own nick and skin again, restores the profile and shows "reported"; an empty nick, no relay, no relay ID or the practice arena send nothing and warn why',
+        noInline && prevented && sentOk && restored && toldOk && empty && offline && noId && practice,
+        JSON.stringify({ noInline, prevented, sentOk, ops20, restored, toldOk, toasts, empty, offline, noId, practice }));
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

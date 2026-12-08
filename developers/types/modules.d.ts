@@ -379,8 +379,8 @@ interface LmUi {
     };
     /* ui/leaderboard-skins.js */
     SLOT_COUNT?: number;
-    fakeSkinReport?: (nick: string) => void;
-    leaderSkinReport?: (prefix: string, slot: number) => void;
+    fakeSkinReport?: (nick: string) => LmFakeReportResult;
+    leaderSkinReport?: (prefix: string, slot: number) => LmFakeReportResult;
     skinBtnsPut?: () => void;
     /* ui/panel-toggles.js: PANELS, panel name -> its localStorage flag ("YES": hidden) and selector */
     togglePanel?: (name: string) => void;
@@ -819,6 +819,8 @@ type HeApi = {
 };
 
 /* ------------------------------------------------------------------ player profile (map-settings.js ogarcopythelb) */
+/** what ui/leaderboard-skins.js fakeSkinReport did (it also shows it as a toast) */
+type LmFakeReportResult = 'sent' | 'empty' | 'offline' | 'practice' | 'failed';
 /* ogarcopythelb with the fields modules/ui/leaderboard-skins.js keeps on it (the nick, skin, colour
  * and play state before a change, null once restored; read back by server/snez-relay.js) */
 type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBefore?: string | null; playerColorBefore?: string | null; playBefore?: boolean | null };
@@ -1620,7 +1622,7 @@ interface Window {
     newsubmit?: () => void;
     /* modules/ui/leaderboard-skins.js */
     _lmLeaderboardLoaded?: boolean;
-    fakeSkinReport?: (nick: string) => void;
+    fakeSkinReport?: (nick: string) => LmFakeReportResult;
     SkinBtnsPut?: () => void;
     /* modules/ui/menu.js */
     _lmMenuLoaded?: boolean;

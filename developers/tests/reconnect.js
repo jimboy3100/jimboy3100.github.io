@@ -5511,6 +5511,95 @@ pending.push((async () => {
     check('_lmRenderMatchCard: a canvas the browser refuses answers once with no card (Share and the camera button come back); a drawn card answers once with its image; toBlob throwing answers null once', !refused.threw && refused.calls.length === 1 && refused.calls[0] === null && !drawn.threw && drawn.calls.join() === 'png' &&
         !blobFails.threw && blobFails.calls.length === 1 && blobFails.calls[0] === null, JSON.stringify({ refused, drawn, blobFails }));
 })();
+/* Report as fake (modules/ui/leaderboard-skins.js fakeSkinReport, the real script, with app-ppv7.js's real relay
+ * senders): the report button is a click listener (no inline onclick) reaching Leader11; on a connected team relay
+ * it sends opcode 20 with the reported nick and the fake icon, then our own nick and skin again (teammates kept us
+ * under the reported nick), restores the profile and says so; with no relay, no relay ID, the practice arena or an
+ * empty nick nothing is sent and a warning says why (it returned without a word before) */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const sent = [];
+    const toasts = [];
+    const og = { play: false, playerColor: '#ff0000' };
+    const oc = { nick: 'Me', clanTag: 'T', skinURL: 'https://skin.example/me.png', color: '#00ff00' };
+    const win = {};
+    const codec = { write20: (_id, nick, skin) => ({ buffer: { op: 20, nick, skin } }) };
+    const methods = ['isSocketOpen', 'sendBuffer', 'sendPlayerState', 'sendPlayerJoin', 'sendPlayerData', 'sendServerToken', 'sendServerJoin', 'sendPlayerUpdate']
+        .map((n) => ppv7.symbol('application/' + n)).join(',\n');
+    const app = Object.assign(new Function('window', 'ogario', 'ogarcopythelb', 'lmPpv7Codec', 'return ({' + methods + '});')(win, og, oc, codec), {
+        playerID: 7, serverToken: 'live-arena-1', tokenNeedToBtoa: false, lastSentServerToken: null,
+        socket: { readyState: 1, OPEN: 1, send(b) { sent.push(b instanceof ArrayBuffer ? { op: new Uint8Array(b)[0] } : b); } },
+        createView: (n) => new DataView(new ArrayBuffer(n)),
+        strToBuff: (op, s) => ({ buffer: { op, s } })
+    });
+    const inputs = { LeaderboardInput1: 'Fake ★', LeaderboardInput2: '' };
+    const placed = [];
+    const $ = (sel) => {
+        if (sel.charAt(0) === '<') {
+            const b = {
+                html: sel, id: '', click: null,
+                attr(k, v) { if (k === 'id')
+                    b.id = v; return b; },
+                on(ev, fn) { if (ev === 'click')
+                    b.click = fn; return b; }
+            };
+            return b;
+        }
+        const id = sel.slice(1);
+        /* an HTML string (the inline onclick buttons of before) is kept as such: no listener */
+        const put = (b) => { placed.push(typeof b === 'string' ? { html: b, id: (/id="([^"]+)"/.exec(b) || ['', ''])[1], click: null, at: id } : Object.assign(b, { at: id })); };
+        return { length: id in inputs ? 1 : 0, val: () => inputs[id], remove() { }, after: put, before: put };
+    };
+    const ctx = Object.assign(win, {
+        console: { log() { }, warn() { }, error() { } }, $, ogarcopythelb: oc, ogario: og, application: app,
+        lmT: (k, a) => k + (a ? ':' + a.join(',') : ''),
+        LM: { ui: { toast: (kind, t) => { toasts.push(kind + ' ' + t); } } }
+    });
+    ctx.window = ctx;
+    ctx.lmWinGet = (n) => ctx[n];
+    ctx.lmWinSet = (n, v) => { ctx[n] = v; };
+    vm.createContext(ctx);
+    vm.runInContext(rd('LMexpress/modules/ui/leaderboard-skins.js'), ctx);
+    const report = ctx.LM.ui;
+    report.skinBtnsPut();
+    const btn = placed.find((b) => b.id === 'LeaderboardIconFake1');
+    const noInline = placed.length === 2 && placed.every((b) => !/onclick/i.test(b.html) && typeof b.click === 'function');
+    let prevented = false;
+    if (btn && btn.click)
+        btn.click({ preventDefault() { prevented = true; } });
+    const ops20 = sent.filter((p) => p.op === 20);
+    const first = ops20[0], last = ops20[ops20.length - 1];
+    const sentOk = ops20.length === 2 && !!first && first.nick === 'Fake ★' && /iconfake1\.png$/.test(String(first.skin)) &&
+        !!last && last.nick === 'Me' && last.skin === 'https://skin.example/me.png';
+    const restored = oc.nick === 'Me' && oc.skinURL === 'https://skin.example/me.png' && og.play === false && og.playerColor === '#ff0000' &&
+        oc.nickBefore === null && oc.skinURLBefore === null;
+    const toldOk = toasts.length === 1 && toasts[0] === 'success lmx.ex.fakeReportSent:Fake ★';
+    /* nothing sent, a warning why */
+    const quiet = (fn, want, key) => {
+        sent.length = 0;
+        toasts.length = 0;
+        let r;
+        try {
+            r = fn();
+        }
+        catch (e) {
+            return false;
+        }
+        return r === want && sent.length === 0 && toasts.length === 1 && toasts[0].indexOf('warning ' + key) === 0;
+    };
+    const empty = quiet(() => report.fakeSkinReport('  '), 'empty', 'lmx.ex.fakeReportEmpty') &&
+        quiet(() => { placed.find((x) => x.id === 'LeaderboardIconFake2').click({ preventDefault() { } }); return 'empty'; }, 'empty', 'lmx.ex.fakeReportEmpty');
+    app.socket.readyState = 3;
+    const offline = quiet(() => report.fakeSkinReport('Fake'), 'offline', 'lmx.ex.fakeReportOffline');
+    app.socket.readyState = 1;
+    app.playerID = 0;
+    const noId = quiet(() => report.fakeSkinReport('Fake'), 'offline', 'lmx.ex.fakeReportOffline');
+    app.playerID = 7;
+    win.LMPractice = { on: true };
+    const practice = quiet(() => report.fakeSkinReport('Fake'), 'practice', 'lmx.ex.fakeReportPractice');
+    check('Report as fake: the report button is a click listener reaching Leader11 (no inline onclick); on the team relay it sends the reported nick with the fake icon, then our own nick and skin again, restores the profile and shows "reported"; an empty nick, no relay, no relay ID or the practice arena send nothing and warn why', noInline && prevented && sentOk && restored && toldOk && empty && offline && noId && practice, JSON.stringify({ noInline, prevented, sentOk, ops20, restored, toldOk, toasts, empty, offline, noId, practice }));
+})();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);
