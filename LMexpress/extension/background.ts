@@ -119,7 +119,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
 
-    fetch((request as { url?: unknown }).url as string, { method: 'GET', signal: controller.signal, credentials: 'omit', redirect: 'error' })
+    /* play.html is asked of the server every time (no-cache: a 304 when unchanged), as the userscript
+     * does: from the HTTP cache (max-age 600) a release published since was not seen for up to 10 minutes */
+    const url = (request as { url?: unknown }).url as string;
+    const fresh = new URL(url).pathname === '/play.html';
+    fetch(url, { method: 'GET', signal: controller.signal, credentials: 'omit', redirect: 'error', cache: fresh ? 'no-cache' : 'default' })
         .then((response) => {
             /* An error page (404/5xx) or a redirect away from the allowed https hosts is not the page we asked for */
             if (!response.ok) {

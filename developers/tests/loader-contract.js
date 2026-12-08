@@ -304,6 +304,28 @@ function verifyP2pHelper() {
     assert(added.every((s) => s.async === true), 'play.html: the P2P helper scripts are async, never in the page\'s in-order list');
     console.log('ok play.html: the delt.io P2P helper loads async, in its own order, outside the in-order module list');
 }
+/* The extension's worker asks the server for play.html every time (no-cache), as the userscript does: from
+ * the HTTP cache (max-age 600) a release published since was not seen for up to 10 minutes. */
+function verifyExtensionFreshPage() {
+    const code = fs.readFileSync(path.join(root, 'LMexpress/extension/background.js'), 'utf8');
+    const on = { addListener() { } };
+    const hook = {};
+    const asked = [];
+    const chrome = {
+        runtime: { id: 'lmx', onInstalled: on, onStartup: on, getURL: (p) => 'chrome-extension://lmx/' + p,
+            onMessage: { addListener(fn) { hook.onMessage = fn; } } },
+        storage: { onChanged: on }
+    };
+    const fetchStub = (url, init) => { asked.push([url, init]); return new Promise(() => { }); };
+    vm.runInNewContext(code, { chrome, fetch: fetchStub, URL, AbortController, setTimeout: () => 0, clearTimeout: () => { }, console, Promise });
+    const onMessage = hook.onMessage;
+    assert(onMessage, 'extension/background.js: a message listener');
+    const sender = { id: 'lmx', url: 'https://agar.io/' };
+    onMessage({ type: 'fetch', url: 'https://www.legendmod.ml/play.html?2' }, sender, () => { });
+    onMessage({ type: 'fetch', url: 'https://www.legendmod.ml/LMexpress/engine/captcha.html' }, sender, () => { });
+    assert.deepEqual(asked.map((a) => a[1].cache), ['no-cache', 'default'], 'extension/background.js: play.html is revalidated with the server, other pages use the cache');
+    console.log('ok extension: the worker asks the server for play.html every time (no-cache)');
+}
 /* Features loaded on first use (feature-loaders.js lazy): none of them is downloaded at boot; the
  * calls made while the file loads run once, in order, after it; a failed download drops them, says
  * so, and the next call loads it again. */
@@ -2338,6 +2360,7 @@ if (require.main === module) {
     verifyUserscriptConnect();
     verifyOrderedRunnerPreload();
     verifyP2pHelper();
+    verifyExtensionFreshPage();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html'])
         verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
