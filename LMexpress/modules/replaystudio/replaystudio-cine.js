@@ -647,7 +647,7 @@
                 core.setSpeed(bak.speed, true);
             if (!shouldPause && bak.playing)
                 core.play(bak.dir || 1);
-            else if (shouldPause)
+            else
                 core.pause();
             return;
         }
@@ -942,7 +942,7 @@
         var proj = ensureProject();
         if (!proj || !core.REC)
             return;
-        stopPreview(false);
+        stopPreview(true);
         captureRuntimeBackup();
         stateMode = 'preview';
         applyPrivacyMasks(true, proj.output);
@@ -1010,7 +1010,7 @@
         }
         /* Snapshot immutable copy for duration of capture so edits cannot mutate job mid-flight. */
         var proj = JSON.parse(JSON.stringify(proj0));
-        stopPreview(false);
+        stopPreview(true);
         captureRuntimeBackup();
         taintedWarned = false;
         var preset = PRESETS[proj.output.preset] || PRESETS['1080p'];
@@ -1238,10 +1238,23 @@
                 catch (ePlay) { }
             }
             var tStart = performance.now();
-            job.timeoutTimer = window.setTimeout(function () {
-                if (activeExport === job && !job.cancelled) {
+            var ffStartedAt = 0;
+            var ffLastTick = 0;
+            var seekPauseTotalMs = 0;
+            var lastSeekAt = -1e9;
+            var scheduleSafetyTimeout = function (delayMs) {
+                if (job.timeoutTimer)
+                    clearTimeout(job.timeoutTimer);
+                job.timeoutTimer = window.setTimeout(function () {
+                    if (activeExport !== job || job.cancelled)
+                        return;
                     if (document.hidden) {
                         cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
+                        return;
+                    }
+                    var remain = Math.max(0, (tStart + outTotalMs + 400) - performance.now());
+                    if (remain > 50 && seekPauseTotalMs < 15000) {
+                        scheduleSafetyTimeout(remain);
                         return;
                     }
                     try {
@@ -1251,8 +1264,9 @@
                     catch (e) {
                         cancelExport();
                     }
-                }
-            }, outTotalMs + 250);
+                }, Math.max(50, delayMs));
+            };
+            scheduleSafetyTimeout(outTotalMs + 400);
             var tickFrame = function () {
                 if (job.cancelled || activeExport !== job || mySess !== sessionGen || !canEnterCinematic().ok) {
                     cancelExport(undefined, !canEnterCinematic().ok);
@@ -1263,14 +1277,38 @@
                     cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
                     return;
                 }
+                var nowPerf = performance.now();
                 if (core.P.ff) {
+                    if (!ffStartedAt) {
+                        ffStartedAt = nowPerf;
+                        ffLastTick = nowPerf;
+                    }
+                    else {
+                        var ffDt = Math.max(0, nowPerf - ffLastTick);
+                        tStart += ffDt;
+                        seekPauseTotalMs += ffDt;
+                        ffLastTick = nowPerf;
+                    }
+                    if (nowPerf - ffStartedAt > 8000 || seekPauseTotalMs > 15000) {
+                        toast('error', TC('cineExportErr', 'Export failed: seek timed out'));
+                        cancelExport(TC('cineExportErr', 'Export failed: seek timed out'));
+                        return;
+                    }
                     job.raf = requestAnimationFrame(tickFrame);
                     return;
                 }
-                var elapsedOut = performance.now() - tStart;
+                if (ffStartedAt) {
+                    var tailDt = Math.max(0, nowPerf - ffLastTick);
+                    tStart += tailDt;
+                    seekPauseTotalMs += tailDt;
+                    ffStartedAt = 0;
+                    ffLastTick = 0;
+                }
+                var elapsedOut = nowPerf - tStart;
                 var srcMs = outputToSourceMs(proj.speedTrack, proj.inMs, proj.outMs, Math.min(elapsedOut, outTotalMs));
                 var actualCur = core.tAt(core.shownPos());
-                if (Math.abs(actualCur - srcMs) > 450 && elapsedOut < outTotalMs - 200) {
+                if (Math.abs(actualCur - srcMs) > 450 && elapsedOut < outTotalMs - 200 && nowPerf - lastSeekAt >= 1500) {
+                    lastSeekAt = nowPerf;
                     core.seekTime(srcMs, true);
                     job.raf = requestAnimationFrame(tickFrame);
                     return;
@@ -1280,7 +1318,6 @@
                     core.setSpeed(spd, true);
                 applyCameraOverrideForTime(proj, srcMs);
                 renderCompositeFrame(expCv, proj, srcMs, false);
-                var nowPerf = performance.now();
                 if (previewCv && nowPerf - lastPv >= PREVIEW_THROTTLE_MS) {
                     lastPv = nowPerf;
                     var pCtx = previewCv.getContext('2d');

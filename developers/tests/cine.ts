@@ -461,6 +461,128 @@ function loadCineVm(withDom?: boolean) {
         zeroLiveWork && badDur === null && badRange === null && blockedTainted && blockedSharedLock && startedNow && abortedOnHidden);
 }
 
+/* 11. Stop Preview restores paused state & Export from active Preview keeps pre-preview transport */
+{
+    const env = loadCineVm(true);
+    let playCalls = 0, pauseCalls = 0;
+    env.coreObj.play = (dir?: number) => {
+        playCalls++;
+        (env.coreObj.P as { playing: boolean; dir: number }).playing = true;
+        if (dir) (env.coreObj.P as { dir: number }).dir = dir;
+    };
+    env.coreObj.pause = () => {
+        pauseCalls++;
+        (env.coreObj.P as { playing: boolean }).playing = false;
+    };
+    env.coreObj.seekTime = (t: number, autoPlay?: boolean) => {
+        (env.coreObj.P as { _seekTarget: number; playing: boolean })._seekTarget = t;
+        if (autoPlay) (env.coreObj.P as { playing: boolean }).playing = true;
+    };
+    (env.coreObj.P as { playing: boolean; dir: number; speed: number; inMs: number; outMs: number }).playing = false;
+    (env.coreObj.P as { dir: number }).dir = -1;
+    (env.coreObj.P as { speed: number }).speed = 2.0;
+    (env.coreObj.P as { inMs: number }).inMs = 1200;
+    (env.coreObj.P as { outMs: number }).outMs = 8200;
+
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns: Array<{ click(): void; textContent?: string }> = [];
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as { textContent: string; click(): void; _cbs?: Array<(ev: unknown) => void>; addEventListener(ev: string, fn: (ev: unknown) => void): void };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    const host = doc.createElement('div');
+    env.cine.mount(host);
+    const findBtn = (label: string) => btns.find((b) => String(b.textContent || '').includes(label));
+
+    const prevBtn = findBtn('Preview');
+    if (prevBtn) prevBtn.click();
+    const playingDuringPreview = (env.coreObj.P as { playing: boolean }).playing;
+    const stopBtn = findBtn('Stop');
+    if (stopBtn) stopBtn.click();
+    const p1 = env.coreObj.P as { playing: boolean; dir: number; speed: number; inMs: number; outMs: number };
+    const restoredPausedAfterStop = !p1.playing && p1.dir === -1 && p1.speed === 2.0 && p1.inMs === 1200 && p1.outMs === 8200 && pauseCalls >= 1 && playCalls === 0;
+
+    /* Start Export directly while Preview is active, then cancel -> pre-preview transport survives */
+    const prevBtn2 = findBtn('Preview');
+    if (prevBtn2) prevBtn2.click();
+    const expBtn = findBtn('Export Video');
+    if (expBtn) expBtn.click();
+    env.cine.cancel('stopped');
+    const p2 = env.coreObj.P as { playing: boolean; dir: number; speed: number; inMs: number; outMs: number };
+    const restoredPrePreviewAfterExport = !p2.playing && p2.dir === -1 && p2.speed === 2.0 && p2.inMs === 1200 && p2.outMs === 8200;
+
+    check('preview/export state machine: Stop Preview pauses when originally paused & Export during Preview keeps pre-preview transport',
+        playingDuringPreview && restoredPausedAfterStop && restoredPrePreviewAfterExport);
+}
+
+/* 12. Mid-export P.ff pauses output clock without infinite re-seek loops */
+{
+    const env = loadCineVm(true);
+    let nowMs = 1000;
+    (env.ctx.performance as { now: () => number }).now = () => nowMs;
+    let seekCount = 0;
+    env.coreObj.seekTime = (t: number) => {
+        seekCount++;
+        (env.coreObj.P as { _seekTarget: number })._seekTarget = t;
+        if (seekCount > 1) (env.coreObj.P as { ff: unknown }).ff = { pending: true };
+    };
+    env.coreObj.tAt = () => 0; /* simulate drift > 450ms once elapsedOut advances */
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns: Array<{ click(): void; textContent?: string }> = [];
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as { textContent: string; click(): void; _cbs?: Array<(ev: unknown) => void>; addEventListener(ev: string, fn: (ev: unknown) => void): void };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    const host = doc.createElement('div');
+    env.cine.mount(host);
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    if (expBtn) expBtn.click();
+    const drainNextRaf = () => {
+        const keys = Array.from(env.rafQueue.keys());
+        const last = keys[keys.length - 1];
+        if (last !== undefined) {
+            const fn = env.rafQueue.get(last)!;
+            env.rafQueue.delete(last);
+            fn();
+        }
+    };
+    /* beginCapture -> starts rec & schedules first tickFrame */
+    drainNextRaf();
+    const seeksAtCaptureStart = seekCount;
+    nowMs = 1700; /* +700ms drift > 450ms -> triggers 1 mid-export seek + sets P.ff */
+    const drawsBeforeSeek = env.tracked.drawCalls;
+    drainNextRaf();
+    const seeksAfterDrift = seekCount;
+    nowMs = 2500; /* 800ms spent in P.ff */
+    drainNextRaf();
+    const drawsDuringFf = env.tracked.drawCalls;
+    (env.coreObj.P as { ff: unknown }).ff = null;
+    nowMs = 2600; /* P.ff cleared within 1500ms seek cooldown -> draws frame instead of re-seeking immediately */
+    drainNextRaf();
+    const drawsAfterFf = env.tracked.drawCalls;
+    const seeksAfterResume = seekCount;
+    /* Clean up */
+    env.cine.cancel('done');
+
+    check('mid-export seek recovery: freezes output during P.ff, respects seek cooldown on resume, avoids infinite re-seek loop',
+        seeksAtCaptureStart === 1 && seeksAfterDrift === 2 && drawsDuringFf === drawsBeforeSeek &&
+        drawsAfterFf > drawsDuringFf && seeksAfterResume === 2);
+}
+
 if (failed > 0) {
     console.log('\n' + failed + ' FAILED');
     process.exit(1);
