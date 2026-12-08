@@ -147,9 +147,17 @@
                     //if (LM.ws.includes("imsolo.pro") && $("#clantag").val() === ""){
                     if (!LM.integrity && LM.serverType !== 'sigmally' && LM.serverType !== 'senpa' && $("#clantag").val() === "" && !_lmElTeamChat(LM)) { /* EL with a stored tag (or in Teams) goes through team chat 202 (sendChatMessage); Sigmally/Senpa have no chat 99 */
                         var view = application.buildChat99View(value);
-                        legendmod.sendMessage(view);
-                        sent99 = true;
-                        if (LM.isLegendWorld) this._lmLegendChatLast = Date.now();
+                        /* only a line that went out counts (as sendCommand): a closed game socket (or
+                         * delt.io, which takes no chat 99) cleared the typed text with no warning and
+                         * started Expanding Land's 2 s window */
+                        sent99 = legendmod.sendMessage(view) !== false;
+                        if (sent99) {
+                            if (LM.isLegendWorld) this._lmLegendChatLast = Date.now();
+                        } else if (LM.isLegendWorld && this._lmElSentChat && this._lmElSentChat.length) {
+                            /* no echo comes for a line that was not sent (buildChat99View remembered it) */
+                            var _lastEcho = this._lmElSentChat[this._lmElSentChat.length - 1];
+                            if (_lastEcho && _lastEcho.text === value && !_lastEcho.team) this._lmElSentChat.pop();
+                        }
                     }
                     //
 

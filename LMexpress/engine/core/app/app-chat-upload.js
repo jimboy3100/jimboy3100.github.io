@@ -574,7 +574,8 @@
         /* Repeated chat lines. The same text again from the same sender (same chat or command type) within
          * 30 s of its previous repeat belongs to that line's group, also with other lines in between: the
          * group's first line (its history entry, chat box row and popup while it is on screen) shows ×N, and
-         * the repeat adds no line, popup, sound or bubble. The counter only changes the text: the popup keeps
+         * the repeat adds no line, popup, sound or bubble; once that line has left the screen, the repeat is a
+         * new line again. The counter only changes the text: the popup keeps
          * its animation and time on screen. Replayed lines are never grouped (Replay seeking cuts them by
          * packet). Returns the group (count 1: a new line, which the caller shows and links), or null. */
         _lmChatRepeat(caseof, plId, nick, text, replay) {
@@ -589,6 +590,11 @@
             var idS = plId == null ? '' : String(plId), nickS = String(nick || ''), textS = String(text || '');
             var key = caseof + ':' + idS.length + ':' + idS + ':' + nickS.length + ':' + nickS + ':' + textS;
             var g = groups.get(key);
+            /* a group whose line was shown (row or popup) but is no longer on screen (the popup closed
+             * or was trimmed, the box dropped the row): the repeat was counted on nothing and never
+             * seen, so it starts a new line instead */
+            if (g && (g.row || g.toast) && !(g.row && g.row.isConnected) && !(g.toast && g.toast.isConnected))
+                g = undefined;
             if (g && now - g.at <= 30000) {
                 g.count++;
                 g.at = now;
@@ -616,6 +622,7 @@
                 }
                 return g;
             }
+            groups.delete(key);
             /* Strict O(1) bounded LRU capacity: evict oldest entry instead of O(N) scans under flood */
             while (groups.size >= 200) {
                 var oldestKey = groups.keys().next().value;

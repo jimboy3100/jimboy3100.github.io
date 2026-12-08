@@ -770,14 +770,67 @@ const msgText = (html: string): string | null => {
     check('the row shows ×8 after the text, one mark', made.length === 1 && placed === made[0] && made[0]!.textContent === '×8' && made[0]!.className === 'lm-chat-repeat', JSON.stringify(made));
     check('the repeats added no popup', p.toasts.length === 2, p.toasts.length);
     gold.row = { isConnected: false, querySelector: () => { throw new Error('a removed row is not touched'); } };
+    const shownBefore = p.toasts.length;
     p.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
-    check('a row the box dropped is left alone', gold.count === 9);
+    /* the line left the screen (the box dropped its row, its popup closed): a repeat counted on it was
+     * never seen, so it is shown again as a new line */
+    const regrouped = Array.from((p.app as unknown as { _lmChatRepeats: Groups })._lmChatRepeats.values()).at(-1)!;
+    check('a row the box dropped is left alone; the repeat is a new line', gold.count === 8 && p.toasts.length === shownBefore + 1 && regrouped !== gold && regrouped.count === 1,
+        JSON.stringify({ count: gold.count, toasts: p.toasts.length - shownBefore }));
+    regrouped.toast = { isConnected: false };
+    p.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
+    check('a repeat after its popup closed is shown again', p.toasts.length === shownBefore + 2, p.toasts.length - shownBefore);
 
     /* replayed lines keep one line each (Replay seeking cuts them by packet) */
     const r = boot();
     r.ctx._lmRpAt = 3; r.ctx._lmRpSess = 1;
     for (let i = 0; i < 3; i++) r.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
     check('replayed repeats are not grouped', r.box.length === 3, r.box.length);
+}
+
+/* chat bubbles: a Script command line (Legend.Mod&?player=...) leaves the chat, so no bubble shows it */
+{
+    const b = boot();
+    b.relay('Bob: Legend.Mod&?player=Bob&?com=Hello&?do=', 12);
+    b.relay('Ann: hi', 13);
+    check('Script command line: no chat bubble over the sender', !b.bubbles().has('Bob') && b.bubbles().has('Ann'), JSON.stringify(Array.from(b.bubbles().keys())));
+}
+
+/* enterChatMessage: a chat 99 line the game socket did not take is not counted as sent (the text stays,
+ * "not connected" is shown, no Expanding Land 2 s window, no echo waiting for it) */
+{
+    const ecm = mainAst.members('enterChatMessage');
+    const realB99 = fnFrom(src, '        buildChat99View(text) {').trim();
+    let gameOk = false;
+    const box = { value: 'hello' };
+    const warned: string[] = [];
+    const jq = (sel: string) => {
+        if (sel === '#message-box') return { is: () => true, hide() { }, show() { } };
+        if (sel === '#message') return { val: (v?: unknown) => v === undefined ? box.value : (box.value = String(v)), blur() { }, focus() { } };
+        return { val: () => '' };
+    };
+    const appObj: Record<string, unknown> & { _lmElSentChat?: ChatSentEcho[]; _lmLegendChatLast?: number; enterChatMessage?: () => void } = {
+        lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, sendChatMessage: () => false,
+        createView: (n: number) => new DataView(new ArrayBuffer(n))
+    };
+    const lmConn = { integrity: false, serverType: 'expandingland', isLegendWorld: true, socket: {}, sendMessage: () => gameOk };
+    const eCtxObj: Record<string, unknown> = {
+        console, Date, Math, JSON, String, Array, Object, TextEncoder, DataView, ArrayBuffer, $: jq,
+        toastr: { warning: (t: string) => { warned.push(t); } }, _lmG1tag: (_a: unknown, t: string) => t, _lmElTeamChat: () => false,
+        LM: lmConn, legendmod: lmConn, application: appObj
+    };
+    eCtxObj.window = eCtxObj;
+    const ctx = vm.createContext(eCtxObj);
+    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+        'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
+    appObj.enterChatMessage!();
+    check('chat 99 not sent: text kept, "not connected" shown, no 2 s window, no echo kept',
+        box.value === 'hello' && warned.join() === 'game1.chat.notConnected' && !appObj._lmLegendChatLast && (appObj._lmElSentChat || []).length === 0,
+        JSON.stringify({ box: box.value, warned, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
+    gameOk = true;
+    appObj.enterChatMessage!();
+    check('chat 99 sent: text cleared, 2 s window started, echo kept', box.value === '' && !!appObj._lmLegendChatLast && (appObj._lmElSentChat || []).length === 1,
+        JSON.stringify({ box: box.value, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
 }
 
 console.log(failed ? failed + ' FAILED' : 'all ok');

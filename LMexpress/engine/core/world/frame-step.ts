@@ -114,7 +114,9 @@ function lmWorldChatLookup(map: LmFrameView['_chatLookup'], now: number, myNick:
             var msg = line.message;
             if (msg && !msg.includes('emoticon') && !msg.includes('<img src') &&
                 !msg.includes('DosAttack') && !msg.includes('DosFight') &&
-                !msg.includes('DosRun') && !msg.includes('https://agar.io/sip=151.80.91.73:1511')) {
+                !msg.includes('DosRun') && !msg.includes('https://agar.io/sip=151.80.91.73:1511') &&
+                /* a Script command line (chat-commands.js), taken out of the chat by chat-embeds.js */
+                !msg.includes('Legend.Mod&?player=')) {
                 var isSelf = (line.nick === myNick || line.nick === lastSentNick);
                 if (!isSelf || showOwn) {
                     map.set(line.nick, line);
