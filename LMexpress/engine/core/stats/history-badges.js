@@ -690,7 +690,12 @@ function _lmMatchHistoryServerRequest() {
     if (!_lmMhServerAvailable() || !window.application || typeof window.application.sendProto !== 'function')
         return false;
     var asked = Date.now();
-    window._lmServerMatchHistory = { state: 'loading', askedAt: asked, games: st && st.games || [] };
+    /* the last reply's games stay with its time (at): the Champion / Hunter badges count them while
+     * this request waits or gets no answer (without at they read as unknown and were hidden) */
+    var next = { state: 'loading', askedAt: asked, games: st && st.games || [] };
+    if (st && st.at)
+        next.at = st.at;
+    window._lmServerMatchHistory = next;
     if (!window.application.sendProto(1080, { lmMatchHistoryRequestField: {} })) {
         window._lmServerMatchHistory.state = 'noreply';
         return false;
@@ -718,6 +723,10 @@ function _lmMatchHistoryServerReply(msg) {
             killerVirus: !!g.killerVirus, killerBot: !!g.killerBot, killerKnown: !!g.killerKnown };
     });
     var prev = window._lmServerMatchHistory;
+    /* no request of this account: the answer to one sent before a logout or an account switch
+     * (agar-auth.js cleared the state); kept, it gave the next account those games and its badges */
+    if (!prev)
+        return;
     window._lmServerMatchHistory = { state: 'done', askedAt: prev && prev.askedAt || 0, at: Date.now(), games: games };
     var m = /* list this file makes */ (document.getElementById('lm-mh-view'));
     if (m && m._lmServerRefresh)
