@@ -362,15 +362,21 @@
                             /*
                              * The cinematic is finished.
                              *
-                             * Make sure the normal menu parent is
-                             * visible before inserting the modal.
+                             * The menu only where the death screen
+                             * (own-cell-lifecycle.js) opens it too: not
+                             * with Auto respawn on (its spawn is on the
+                             * way) and not while a multibox unit of ours
+                             * still plays (lmMbDeathMenuDue). The card
+                             * itself is on the page body either way.
                              */
-                            $('#overlays')
-                                .stop(true, true)
-                                .show();
-                            $('#main-panel')
-                                .stop(true, true)
-                                .show();
+                            if (!defaultmapsettings.autoResp && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) {
+                                $('#overlays')
+                                    .stop(true, true)
+                                    .show();
+                                $('#main-panel')
+                                    .stop(true, true)
+                                    .show();
+                            }
                             legendmod
                                 .showSessionStats(_pendingStats);
                             console.log('[EL GAMEOVER] Session stats shown after death cinematic');
