@@ -6,11 +6,11 @@ Status: infrastructure only. No expansion is published, no game menu or website 
 
 - core/sdk.ts: versioned classic-script contract and on-demand package/session coordinator. Compile through the repository's existing classic TypeScript builder.
 - manifest.json: published dates and immutable revision numbers. It intentionally starts empty.
-- days/MM-DD/rN/: one independently programmed expansion, its banner, public description, and tests. The same date recurs every year. Git does not track empty directories, so create a day folder only when its code is authored and reviewed.
+- days/MM-DD/rN/: one independently programmed expansion, its banner, public description, and tests. The same date recurs every year. All 365 annual dates have an initial r1 directory with separate banner/ and templates/ subdirectories, retained in Git with empty .gitkeep files. These are reserved locations, not published expansions.
 - days/README.md: package authoring and publication contract.
 - core/banner.ts and banner.css: shared metadata-only banner presentation, loaded only by an opened banner page.
 - core/banner-overlay.ts: Clan-style 940 × 560 menu frame with a 490px iframe and red Close button. Loaded on demand by the future menu owner; no boot hook.
-- Each day owns an independently authored banner HTML page, stylesheet, original artwork and any optional local media. There are no shared daily banner templates.
+- Each day owns an independently authored banner HTML page, stylesheet, original artwork and any optional local media. Each revision has its own templates/ directory for independently authored, date-specific templates, separate from banner/. No global template directory or common visual template is required.
 
 ## Daily banner presentation
 
