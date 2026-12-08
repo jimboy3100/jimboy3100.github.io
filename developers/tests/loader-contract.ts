@@ -10,6 +10,7 @@ import sourceAst = require('./lib/source-ast');
 import inlineFixture = require('./lib/inline-fixture');
 import sourcePaths = require('./lib/source-paths');
 import testHelpers = require('./lib/test-helpers');
+import fakedom = require('./lib/fakedom');
 
 const { compileClassic } = require('../tools/build-typescript.js') as {
     compileClassic(ts: typeof tsApi, source: string, file: string): string;
@@ -3522,6 +3523,232 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     console.log('ok #133 batch 3b: G1-G8/K1-K5/L1-L3/F5-F7/J9/O1-O6 regressions');
 }
 
+/* #138: the Legend Mod 10th anniversary banner. The celebration entry point (gui-context-chat.js
+ * PreLcCelebration) loads utils/ModAnniversary/ModAnniversaryBanner.js through L.load only on 19 February
+ * 2027, Greek time, one half-open UTC interval (no local date); the banner shows only in a safe menu, once
+ * per page, and leaves no hook, listener or element after Close, Escape, a game start or the day's end.
+ * Injected clocks; the LC celebration of November 12 keeps its own flag and script. */
+function verifyModAnniversary(): void {
+    const ts = sourceAst.loadCompiler();
+    const chatRel = 'LMexpress/engine/core/ui/gui-context-chat.js';
+    const sf = sourceAst.sourceAst(ts, fs.readFileSync(path.join(root, chatRel), 'utf8'), chatRel);
+    const owner = [
+        sourceAst.variableSource(ts, sf, 'LM_MOD_ANNIVERSARY'),
+        sourceAst.functionSource(ts, sf, 'isLegendModTenthAnniversary'),
+        sourceAst.functionSource(ts, sf, 'LmModAnniversaryCelebration'),
+        sourceAst.functionSource(ts, sf, 'PreLcCelebration'),
+        sourceAst.functionSource(ts, sf, 'LcCelebration')
+    ].join('\n');
+    assert.doesNotMatch(owner.slice(0, owner.indexOf('function PreLcCelebration')), /getMonth|getDate|getHours|getTimezoneOffset|Date\.prototype|new Date/,
+        'the anniversary date is UTC numbers only (no local date)');
+    let clock = 0;
+    class FakeDate extends Date {
+        constructor(v?: number) { super(v === undefined ? clock : v); }
+        static override now(): number { return clock; }
+    }
+    const athens = (iso: string): number => Date.parse(iso + '+02:00');
+    const start = athens('2027-02-19T00:00:00'), end = athens('2027-02-20T00:00:00');
+    type Loads = { id: string; url: string }[];
+    const make = (loader: unknown) => {
+        const timers: { f: () => void; ms: number }[] = [];
+        const warns: unknown[] = [];
+        const ctx = vm.createContext({
+            Date: FakeDate,
+            console: { warn: (...a: unknown[]) => { warns.push(a); }, log() { }, error() { } },
+            setTimeout: (f: () => void, ms: number) => { timers.push({ f, ms }); return timers.length; },
+            defaultSettings: { checkonetimeLc2: false },
+            window: { _lmLoader: loader, OgVer: 4242, celebrationDay: '' }
+        });
+        vm.runInContext(owner, ctx);
+        return { ctx, timers, warns, run: (code: string): unknown => vm.runInContext(code, ctx) };
+    };
+    const fakeLoader = (loads: Loads, scripts: string[]) => ({
+        load(id: string, url: string) { loads.push({ id, url }); return Promise.resolve(); },
+        script(src: string) { scripts.push(src); return {}; }
+    });
+
+    /* the date contract, with injected clocks */
+    const o = make(null);
+    const active = (t: number): boolean => o.run('isLegendModTenthAnniversary(' + t + ')') as boolean;
+    assert.equal(o.run('LM_MOD_ANNIVERSARY.start'), start, 'starts at 00:00 on 19 February 2027, Greek time (22:00 UTC on the 18th)');
+    assert.equal(o.run('LM_MOD_ANNIVERSARY.end'), end, 'ends at 00:00 on 20 February 2027, Greek time');
+    const cases: [string, number, boolean][] = [
+        ['18 February 2027, noon', athens('2027-02-18T12:00:00'), false],
+        ['one ms before the start', start - 1, false],
+        ['the exact start', start, true],
+        ['19 February 2027, noon', athens('2027-02-19T12:00:00'), true],
+        ['the last ms of the day', end - 1, true],
+        ['the exact end', end, false],
+        ['20 February 2027, noon', athens('2027-02-20T12:00:00'), false],
+        ['19 February 2028, noon (no second tenth anniversary)', athens('2028-02-19T12:00:00'), false],
+        ['19 February 2026, noon', athens('2026-02-19T12:00:00'), false]
+    ];
+    for (const [name, t, want] of cases) assert.equal(active(t), want, name);
+    const realNow = Date.now();
+    const today = realNow >= start && realNow < end;
+    if (!today) assert.equal(active(realNow), false, 'today shows nothing');
+
+    /* the boot entry: on the day one L.load of the banner; before it one timer to the start (under 24 days
+     * only); after it nothing; a missing or failing loader never throws */
+    const at = (t: number, loader: unknown) => { clock = t; const e = make(loader); e.run('LmModAnniversaryCelebration(Date.now())'); return e; };
+    let loads: Loads = [], scripts: string[] = [];
+    at(athens('2027-02-19T12:00:00'), fakeLoader(loads, scripts));
+    assert.deepEqual(loads.map(l => l.id), ['modAnniversary'], 'on the day: one load through the shared loader');
+    assert.equal(loads[0].url, 'https://www.legendmod.ml/LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js?v=4242', 'the banner URL with ?v=OgVer');
+    loads = [];
+    const eve = at(athens('2027-02-18T12:00:00'), fakeLoader(loads, scripts));
+    assert.equal(loads.length, 0, '18 February: nothing loaded');
+    assert.deepEqual(eve.timers.map(x => x.ms), [12 * 3600000], '18 February: one timer to the start');
+    clock = start - 5;
+    eve.timers[0].f();
+    assert.equal(loads.length, 0, 'a timer that fires early loads nothing');
+    assert.deepEqual(eve.timers.map(x => x.ms), [12 * 3600000, 5], '... and sets the next one');
+    clock = start;
+    eve.timers[1].f();
+    assert.deepEqual(loads.map(l => l.id), ['modAnniversary'], 'a page left open across midnight loads it at the start');
+    loads = [];
+    const after = at(athens('2027-02-20T12:00:00'), fakeLoader(loads, scripts));
+    assert.equal(loads.length + after.timers.length, 0, '20 February: nothing loaded, no timer');
+    const early = at(athens('2027-01-01T12:00:00'), fakeLoader(loads, scripts));
+    assert.equal(loads.length + early.timers.length, 0, 'more than 24 days before: nothing loaded, no timer');
+    if (!today) {
+        const now = at(realNow, fakeLoader(loads, scripts));
+        assert.equal(loads.length, 0, 'today: nothing loaded');
+        assert.ok(now.timers.every(x => x.ms > 0 && x.ms < 2073600000), 'today: at most one bounded timer');
+    }
+    for (const bad of [null, {}, { load() { throw new Error('sync'); } }]) {
+        clock = athens('2027-02-19T12:00:00');
+        const e = make(bad);
+        assert.doesNotThrow(() => e.run('PreLcCelebration()'), 'PreLcCelebration survives a missing or throwing loader');
+    }
+    let onFail: ((e: Error) => void) | null = null;
+    const rej = at(athens('2027-02-19T12:00:00'), { load() { return { catch(f: (e: Error) => void) { onFail = f; } }; } });
+    assert.ok(onFail, 'a failed download is caught');
+    (onFail as unknown as (e: Error) => void)(new Error('404'));
+    assert.equal(rej.warns.length, 1, 'a failed download only logs');
+
+    /* its own guard: the persisted LC flag does not stop it, and November 12 keeps the LC banner alone */
+    loads = []; scripts = [];
+    clock = athens('2027-02-19T12:00:00');
+    const flagged = make(fakeLoader(loads, scripts));
+    flagged.run('defaultSettings.checkonetimeLc2 = true; PreLcCelebration()');
+    assert.equal(loads.length, 1, 'checkonetimeLc2 does not stop the anniversary');
+    clock = Date.UTC(2026, 10, 12, 12);
+    loads = []; scripts = [];
+    const lc = make(fakeLoader(loads, scripts));
+    lc.run('PreLcCelebration()');
+    assert.equal(lc.run('window.celebrationDay'), 'LcDay', '12 November: the Legend Clan celebration');
+    assert.ok(scripts.length === 1 && /LcHistory\/LcHistoryBanner\.js\?v=4242$/.test(scripts[0]), '12 November: the LC script URL is unchanged');
+    assert.equal(loads.length + lc.timers.length, 0, '12 November: no anniversary load or timer');
+
+    /* the banner itself, in a fake document */
+    const bannerSrc = fs.readFileSync(path.join(root, 'LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js'), 'utf8');
+    const miscRows = JSON.parse(fs.readFileSync(path.join(root, 'developers/i18n/src/misc.json'), 'utf8')) as Record<string, { en: string }>;
+    for (const k of ['misc.modAnnivTitle', 'misc.modAnnivDates', 'misc.modAnnivText', 'misc.modAnnivLink']) assert.ok(miscRows[k] && miscRows[k].en, 'English text ' + k);
+    type El = ReturnType<typeof fakedom.makeEl>;
+    const banner = (t: number, play: boolean) => {
+        clock = t;
+        const hooks: Record<string, ((d: { visible: boolean }) => void)[]> = {};
+        const legendmod = { play };
+        const env = fakedom.makeEnv({}, {
+            Date: FakeDate,
+            legendmod,
+            lmT: (k: string) => (miscRows[k] ? miscRows[k].en : k),
+            _lmHooks: {
+                on(n: string, f: (d: { visible: boolean }) => void) { (hooks[n] = hooks[n] || []).push(f); },
+                off(n: string, f: (d: { visible: boolean }) => void) { hooks[n] = (hooks[n] || []).filter(x => x !== f); }
+            }
+        });
+        const ov = env.doc.createElement('div');
+        ov.id = 'overlays';
+        ov.offsetHeight = 300;
+        env.doc.body.appendChild(ov);
+        env.run(owner.slice(0, owner.indexOf('function LmModAnniversaryCelebration')));
+        const menu = (visible: boolean): void => { (hooks.menuVisibility || []).slice().forEach(f => f({ visible })); };
+        const panel = (): El | null => env.doc.getElementById('lmModAnniversary');
+        const count = (): number => env.doc.body.children.filter(c => 'id' in c && c.id === 'lmModAnniversary').length;
+        const listening = (): number => (hooks.menuVisibility || []).length + env.doc.listenerCount('visibilitychange');
+        return { env, legendmod, ov, menu, panel, count, listening, load: () => env.run(bannerSrc) };
+    };
+    const noon = athens('2027-02-19T12:00:00');
+    /* a match is on when it loads: it waits, and shows in the next safe menu, once */
+    const b = banner(noon, true);
+    const boot = b.env.doc.createElement('div');
+    boot.id = 'lm-boot';
+    b.env.doc.body.appendChild(boot);
+    b.load();
+    assert.equal(b.count(), 0, 'not during a match');
+    b.legendmod.play = false;
+    b.menu(true);
+    assert.equal(b.count(), 0, 'not under the boot screen');
+    b.env.doc.body.removeChild(boot);
+    b.ov.style.display = 'none';
+    b.menu(true);
+    assert.equal(b.count(), 0, 'not while the menu is hidden');
+    b.ov.style.display = '';
+    b.menu(true);
+    b.menu(true);
+    b.load();
+    assert.equal(b.count(), 1, 'the first safe menu shows exactly one banner (repeated menu events and a second run add none)');
+    const p = b.panel() as El;
+    assert.equal(p.getAttribute('role'), 'dialog');
+    assert.equal(p.getAttribute('aria-modal'), 'false', 'not modal: the menu under it keeps working');
+    const flat = (el: El): El[] => [el].concat(...el.children.filter((c): c is El => 'tagName' in c).map(flat));
+    const all = flat(p);
+    const byTag = (tag: string): El[] => all.filter(e => e.tagName === tag);
+    assert.equal(byTag('H2')[0].textContent, 'Legend Mod turns 10!', 'the title from the language pack');
+    assert.equal(byTag('H2')[0].getAttribute('data-i18n'), 'misc.modAnnivTitle');
+    const link = byTag('A')[0];
+    assert.ok(link.href === 'https://www.legendmod.ml/news/legend-mod-10-years.html' && link.target === '_blank' && /noopener/.test(String(link.rel)), 'a link to the anniversary page in a new tab');
+    const img = byTag('IMG')[0];
+    img._ls.error[0]();
+    assert.equal(flat(p).filter(e => e.tagName === 'IMG').length, 0, 'a failed logo is dropped, the banner stays');
+    const closeBtn = byTag('BUTTON')[0];
+    assert.equal(closeBtn.getAttribute('data-i18n'), 'misc.close');
+    let stopped = false;
+    p._ls.keydown[0]({ key: 'Enter', stopPropagation() { stopped = true; } });
+    assert.equal(b.count(), 1, 'other keys do nothing');
+    p._ls.keydown[0]({ key: 'Escape', stopPropagation() { stopped = true; } });
+    assert.ok(b.count() === 0 && stopped, 'Escape closes it (the menu\'s own Escape does not run as well)');
+    assert.equal(b.listening() + p.listenerCount('keydown'), 0, 'closed: no hook or listener left');
+    b.menu(true);
+    b.load();
+    assert.equal(b.count(), 0, 'closed for the page: menu reopening, respawns and another run do not bring it back');
+    /* Close button; a game start closes it for the page; the day's end removes an open banner */
+    const c = banner(noon, false);
+    c.load();
+    assert.equal(c.count(), 1, 'shown in the menu');
+    flat(c.panel() as El).filter(e => e.tagName === 'BUTTON')[0]._ls.click[0]();
+    assert.equal(c.count() + c.listening(), 0, 'Close removes it and its listeners');
+    const g = banner(noon, false);
+    g.load();
+    g.legendmod.play = true;
+    g.menu(false);
+    assert.equal(g.count() + g.listening(), 0, 'a game start closes it, never shown during a match');
+    g.legendmod.play = false;
+    g.menu(true);
+    assert.equal(g.count(), 0, 'not again after that match');
+    const x = banner(noon, false);
+    x.load();
+    clock = end;
+    x.env.flush();
+    assert.equal(x.count() + x.listening(), 0, 'the day\'s end removes an open banner');
+    /* loaded on the day but the menu came only after the end: nothing, and it stops listening */
+    const late = banner(end - 1000, true);
+    late.load();
+    clock = end;
+    late.legendmod.play = false;
+    late.menu(true);
+    assert.equal(late.count() + late.listening(), 0, 'a menu after the end shows nothing');
+    /* on other days the file adds nothing */
+    for (const t of [start - 1, end, athens('2028-02-19T12:00:00')]) {
+        const d = banner(t, false);
+        d.load();
+        assert.equal(d.count() + d.listening(), 0, 'outside the day the banner script adds nothing (' + new Date(t).toISOString() + ')');
+    }
+    console.log('ok #138 anniversary banner: 19 February 2027 Greek time only (UTC interval, injected clocks), one L.load, one banner in a safe menu, cleaned up on Close/Escape/game/expiry; LC 12 November unchanged');
+}
+
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
@@ -3536,6 +3763,7 @@ if (require.main === module) {
     verifyP2pHelper();
     verifyExtensionFreshPage();
     verifyUserscriptBatch3a();
+    verifyModAnniversary();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
 }

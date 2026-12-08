@@ -371,6 +371,7 @@
     "../LMexpress/utils/DiscordSIP.user.ts",
     "../LMexpress/utils/LanguagePackHandler.ts",
     "../LMexpress/utils/LcHistory/LcHistoryBanner.ts",
+    "../LMexpress/utils/ModAnniversary/ModAnniversaryBanner.ts",
     "../LMexpress/utils/ProLicenceUsersTableJS.ts",
     "../LMexpress/utils/dyinglight.ts",
     "../LMexpress/utils/foggy.ts",

@@ -2746,5 +2746,17 @@
   },
   "misc.mobile.shareInvalid": {
     "en": "Invalid share code"
+  },
+  "misc.modAnnivTitle": {
+    "en": "Legend Mod turns 10!"
+  },
+  "misc.modAnnivDates": {
+    "en": "19 February 2017 – 19 February 2027"
+  },
+  "misc.modAnnivText": {
+    "en": "Ten years ago today, the first lines of Legend Mod were committed. Thank you to every player, clan and contributor who has been part of it since."
+  },
+  "misc.modAnnivLink": {
+    "en": "Read the 10th anniversary story"
   }
 }

@@ -1153,6 +1153,8 @@ interface Window {
     animateSkinsTimer: number | null;
     anualTop: number;
     celebrationDay: string;
+    /* utils/ModAnniversary/ModAnniversaryBanner.js (#138): the banner script ran on this page (once at most) */
+    _lmModAnniversaryRan?: boolean;
     /* ui/team-panels.js: the invisible team data in chat, the team socket is open (agar-actions.js
      * resets it), the fullscreen state, the embed passed once, the Team panel's rotation (manual
      * choice, locked: world/ws-client.js resets both) and the menu panels a window hid */

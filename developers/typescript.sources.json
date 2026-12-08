@@ -366,6 +366,10 @@
       "output": "LMexpress/utils/LcHistory/LcHistoryBanner.js"
     },
     {
+      "source": "LMexpress/utils/ModAnniversary/ModAnniversaryBanner.ts",
+      "output": "LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js"
+    },
+    {
       "source": "LMexpress/utils/legendhelper.ts",
       "output": "LMexpress/utils/legendhelper.js"
     },

@@ -789,6 +789,8 @@ function animateCustomSkin(nick: string, id: string) {
 }
 
 function PreLcCelebration() {
+    /* #138: its own clock and guard (not checkonetimeLc2); it never throws into the boot step */
+    try { LmModAnniversaryCelebration(Date.now()); } catch (e) { console.warn('[LM] anniversary banner', e); }
     if (defaultSettings.checkonetimeLc2 === false) {
         var checkdate;
         /** @type {LmDateMmDd} legacy prototype extension */ ((Date.prototype) as LmDateMmDd).yyyymmdd = function () {
@@ -817,6 +819,36 @@ function PreLcCelebration() {
             window.celebrationDay = "4July"
         }
     }
+}
+
+/* #138: Legend Mod's tenth anniversary (first commit 19 February 2017, 05:06 Greek time). The in-game
+ * banner (LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js) shows only on 19 February 2027 in Greek
+ * time (Europe/Athens, UTC+02:00 in February): the half-open UTC interval below, the same moment on every
+ * device whatever its time zone, with no local month/day and no Date.prototype change. It never repeats
+ * (2028 is not a tenth anniversary). The news page news/legend-mod-10-years.html stays up on every day. */
+var LM_MOD_ANNIVERSARY = { start: Date.UTC(2027, 1, 18, 22, 0, 0), end: Date.UTC(2027, 1, 19, 22, 0, 0) };
+/** @param {number} now ms since 1970 (UTC) */
+function isLegendModTenthAnniversary(now: number): boolean {
+    return now >= LM_MOD_ANNIVERSARY.start && now < LM_MOD_ANNIVERSARY.end;
+}
+/* once per page (PreLcCelebration). On the day: the banner script through the shared loader, which
+ * loads it once; the script waits for a safe menu itself and checks the date again before it shows
+ * anything. Before the day: one timer to the start, only when it is under 24 days away (a setTimeout
+ * delay is 32-bit), so a page left open across midnight loads it then; a timer that fires early sets
+ * the next one (one at a time). Nothing waits for it, and a failed download only logs. */
+/** @param {number} now ms since 1970 (UTC) */
+function LmModAnniversaryCelebration(now: number) {
+    if (now >= LM_MOD_ANNIVERSARY.end) return;
+    if (!isLegendModTenthAnniversary(now)) {
+        var wait = LM_MOD_ANNIVERSARY.start - now;
+        if (wait < 2073600000) setTimeout(function () { LmModAnniversaryCelebration(Date.now()); }, wait);
+        return;
+    }
+    var L = window._lmLoader;
+    if (!L || typeof L.load !== 'function') return;
+    L.load('modAnniversary', 'https://www.legendmod.ml/LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js?v=' + (window.OgVer || '')).catch(function (e) {
+        console.warn('[LM] anniversary banner not loaded', e);
+    });
 }
 
 function LcCelebration() {
