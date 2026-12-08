@@ -352,7 +352,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
     autobrewing: { owner: 'mass', consumers: ['app-menu', 'potions'] },
     quickResp: { owner: 'respawn', consumers: ['app-respawn', 'gamepad', 'hotkeysCommand', 'LMmobile'] },
-    autoResp: { owner: 'respawn', consumers: ['app-menu-visibility', 'app-respawn', 'app-menu', 'app-life-events', 'packet-dispatcher', 'own-cell-lifecycle', 'hotkeysCommand', 'auto-join'] },
+    autoResp: { owner: 'respawn', consumers: ['app-menu-visibility', 'app-respawn', 'app-menu', 'app-life-events', 'packet-dispatcher', 'own-cell-lifecycle', 'hotkeysCommand', 'auto-join', 'proto-arena'] },
     deathParticles: { owner: 'effects', consumers: ['render-pixi-deathfx'] },
     eatPulse: { owner: 'effects', consumers: ['map-settings', 'render-pixi-deathfx', 'agar-world-updates'] },
     animatedRainbowColor: { owner: 'cells', consumers: ['app-visual-controls', 'app-menu', 'app-menu-build', 'map-settings'] },
