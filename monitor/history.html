@@ -410,7 +410,7 @@
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=0c93be081ba6" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:5bd6573f350b"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
-    <link rel="stylesheet" href="/css/website/public-monitor.css?v=c187dfd87661">
+    <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
     <script src="/lib/lm-public-monitor.js?v=b4b44ceba423"></script>
 </head>
@@ -796,12 +796,14 @@
         const fragment = document.createDocumentFragment();
         function button(label, page, disabled, active = false) {
             const b = document.createElement('button');
-            // Preserve implicit submit semantics; current markup has no containing form.
+            b.type = 'button';
             b.textContent = label;
             b.dataset.page = String(page);
             b.disabled = disabled;
-            if (active)
+            if (active) {
                 b.className = 'active';
+                b.setAttribute('aria-current', 'page');
+            }
             b.addEventListener('click', () => {
                 if (page >= 0 && page < totalPages)
                     onPageClick(page);
@@ -825,7 +827,14 @@
         const from = current * PAGE_SIZE + 1;
         const to = Math.min((current + 1) * PAGE_SIZE, totalItems);
         fragment.appendChild(info(from + '–' + to + ' of ' + totalItems));
+        const focused = document.activeElement;
+        const focusPage = focused?.parentElement === container ? focused.dataset.page : undefined;
+        const focusLabel = focused?.textContent;
         container.replaceChildren(fragment);
+        if (focusPage !== undefined) {
+            const next = Array.from(container.querySelectorAll('button')).find(b => b.dataset.page === focusPage && b.textContent === focusLabel);
+            next?.focus({ preventScroll: true });
+        }
     }
     function createGate(options) {
         // Credential destination is fixed to the already deployed API origin.
@@ -1244,10 +1253,10 @@
             throw Error('Invalid history response list');
         return value.map((row) => decode(row));
     }
-    async function readJson(response) {
+    async function readJson(response, options) {
         if (!response.ok)
             throw Error('History request failed (' + response.status + ')');
-        const result = await gate.readJson(response);
+        const result = await gate.readJson(response, options);
         return result;
     }
     function required(id) {
@@ -1276,8 +1285,12 @@
     // Generation counters contain no credential or identifying information.
     // They invalidate UI publication, not authorize a request.
     let sessionEpoch = 0, viewEpoch = 0, statsEpoch = 0;
+    let viewController = null;
+    let populationController = null;
     function invalidateView() {
         ++viewEpoch;
+        viewController?.abort();
+        viewController = null;
         closeIpPop();
     }
     function clearAuthorizedView() {
@@ -1463,10 +1476,11 @@
         if (!ipPop)
             return;
         const w = ipPop.offsetWidth, ht = ipPop.offsetHeight, vw = document.documentElement.clientWidth;
-        const left = Math.max(8, Math.min(a.left, window.scrollX + vw - w - 8));
+        const left = Math.max(window.scrollX + 8, Math.min(a.left, window.scrollX + vw - w - 8));
         const below = a.bottom + 6, above = a.top - ht - 6;
         ipPop.style.left = left + 'px';
-        ipPop.style.top = (below + ht > window.scrollY + window.innerHeight && above > window.scrollY ? above : below) + 'px';
+        const top = below + ht <= window.scrollY + window.innerHeight - 8 ? below : above;
+        ipPop.style.top = Math.max(window.scrollY + 8, Math.min(top, window.scrollY + window.innerHeight - ht - 8)) + 'px';
     }
     function closeIpPop() { if (ipPop) {
         ipPop.remove();
@@ -2261,6 +2275,8 @@
     }
     function clearPopulation() {
         ++populationEpoch;
+        populationController?.abort();
+        populationController = null;
         const popBody = document.getElementById('lm-pop-body');
         if (popBody)
             popBody.hidden = true;
@@ -2283,9 +2299,12 @@
         if (![1, 7, 30].includes(days))
             return;
         required('lm-pop-status').textContent = _lmMonT('site.monitor.history.pop.loading', 'Loading aggregate history…');
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        populationController = controller;
+        const options = controller ? { signal: controller.signal } : undefined;
         try {
-            const response = await apiFetch(API + '/history/population?days=' + days);
-            const raw = await readJson(response);
+            const response = await apiFetch(API + '/history/population?days=' + days, options);
+            const raw = await readJson(response, options);
             if (!current())
                 return;
             if (record(raw)?.error === 'range_too_large') {
@@ -2306,6 +2325,12 @@
         catch (_) {
             if (current())
                 required('lm-pop-status').textContent = _lmMonT('site.monitor.history.pop.loadFailed', 'Aggregate history could not be loaded.');
+        }
+        finally {
+            controller?.abort();
+            if (populationController === controller) {
+                populationController = null;
+            }
         }
     }
     async function loadStats() {
@@ -2432,6 +2457,10 @@
         }
         syncSearchMode();
         invalidateView();
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        viewController = controller;
+        const options = controller ? { signal: controller.signal } : undefined;
+        lastSearchResults = null;
         const session = sessionEpoch, request = viewEpoch;
         const current = () => session === sessionEpoch && request === viewEpoch;
         LMMonitorView.durations(null);
@@ -2442,11 +2471,11 @@
         try {
             if (q) {
                 const [nickResp, profResp] = await Promise.all([
-                    apiFetch(API + '/history/search?q=' + encodeURIComponent(q)),
-                    apiFetch(API + '/history/profiles?q=' + encodeURIComponent(q))
+                    apiFetch(API + '/history/search?q=' + encodeURIComponent(q), options),
+                    apiFetch(API + '/history/profiles?q=' + encodeURIComponent(q), options)
                 ]);
-                const nickResults = decodeRows(await readJson(nickResp), decodePlayer);
-                const profResults = decodeRows(await readJson(profResp), decodePlayer);
+                const nickResults = decodeRows(await readJson(nickResp, options), decodePlayer);
+                const profResults = decodeRows(await readJson(profResp, options), decodePlayer);
                 if (!current())
                     return;
                 const seen = new Set();
@@ -2465,11 +2494,11 @@
                 const params = new URLSearchParams({ from: String(fromTs), to: String(toTs) });
                 if (region)
                     params.set('region', region);
-                const resp = await apiFetch(API + '/history/play-sessions?' + params);
+                const resp = await apiFetch(API + '/history/play-sessions?' + params, options);
                 if (!resp.ok) {
                     let errCode = '';
                     try {
-                        const errBody = record(await gate.readJson(resp));
+                        const errBody = record(await gate.readJson(resp, options));
                         errCode = typeof errBody?.error === 'string' ? errBody.error : '';
                     }
                     catch (_) { }
@@ -2483,7 +2512,7 @@
                     }
                     throw Error('History request failed (' + resp.status + ')');
                 }
-                const raw = await gate.readJson(resp);
+                const raw = await gate.readJson(resp, options);
                 if (!current())
                     return;
                 if (record(raw)?.error === 'range_too_large') {
@@ -2503,6 +2532,12 @@
                 return;
             console.error('Search error:', e);
             tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + _lmMonT('site.monitor.history.errorLabel', 'Error:') + ' ' + esc(e instanceof Error ? e.message : String(e)) + '</td></tr>';
+        }
+        finally {
+            controller?.abort();
+            if (viewController === controller) {
+                viewController = null;
+            }
         }
     }
     function renderResultsPage() {
@@ -2591,6 +2626,10 @@
     // --- Player Detail ---
     async function loadPlayer(playerId) {
         invalidateView();
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        viewController = controller;
+        const options = controller ? { signal: controller.signal } : undefined;
+        lastPlayerSessions = null;
         const session = sessionEpoch, request = viewEpoch;
         const current = () => session === sessionEpoch && request === viewEpoch;
         showSection('detail');
@@ -2601,11 +2640,11 @@
         required('detail-pagination').innerHTML = '';
         try {
             const [profResp, sessResp] = await Promise.all([
-                apiFetch(API + '/history/player?id=' + encodeURIComponent(playerId)),
-                apiFetch(API + '/history/play-sessions?player=' + encodeURIComponent(playerId))
+                apiFetch(API + '/history/player?id=' + encodeURIComponent(playerId), options),
+                apiFetch(API + '/history/play-sessions?player=' + encodeURIComponent(playerId), options)
             ]);
-            const data = requireRecord(await readJson(profResp));
-            const rawSessions = await readJson(sessResp);
+            const data = requireRecord(await readJson(profResp, options));
+            const rawSessions = await readJson(sessResp, options);
             if (!current())
                 return;
             if (!data.profile) {
@@ -2645,6 +2684,12 @@
                 return;
             console.error('Player load error:', e);
             detailHeader.innerHTML = '<p style="color:#d63031">' + _lmMonT('site.monitor.history.errorLoadingPlayer', 'Error loading player data') + '</p>';
+        }
+        finally {
+            controller?.abort();
+            if (viewController === controller) {
+                viewController = null;
+            }
         }
     }
     function renderDetailPage() {

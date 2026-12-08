@@ -669,12 +669,16 @@
         renderWorldMap();
     }
     function setWorldMapZoom(next: number, anchorX?: number, anchorY?: number): void {
+        const zoom = Math.max(1, Math.min(8, next));
+        if (!Number.isFinite(zoom) || zoom === worldMapZoom) {
+            return;
+        }
         const viewport = required('lm-world-map-scroll');
         const canvas = required('lm-world-map-canvas');
         const width = canvas.clientWidth || 1, height = canvas.clientHeight || 1;
         const x = anchorX ?? viewport.clientWidth / 2, y = anchorY ?? viewport.clientHeight / 2;
         const u = (viewport.scrollLeft + x) / width, v = (viewport.scrollTop + y) / height;
-        worldMapZoom = Math.max(1, Math.min(8, next));
+        worldMapZoom = zoom;
         canvas.style.width = worldMapZoom * 100 + '%';
         canvas.style.minWidth = Math.round(520 * worldMapZoom) + 'px';
         viewport.scrollLeft = u * canvas.clientWidth - x;
@@ -836,12 +840,22 @@ function stopLiveSession(resetView: boolean): void {
     statsPending = false;
     detachAndCloseSocket();
     pauseSkinVideos(document);
+    skinThumbObserver?.disconnect();
     const dot = document.getElementById('ws-dot');
     const status = document.getElementById('ws-status');
     if (dot) dot.className = 'live-dot off';
     if (status) status.textContent = _lmMonT('site.monitor.offline', 'Offline');
     if (resetView) {
         closeSkinLightbox();
+        closeIpPop();
+        players = [];
+        worldMapStale = false;
+        for (const id of ['pagination', 'last-update', 'lm-live-feat-totals']) {
+            required(id).textContent = '';
+        }
+        for (const id of ['online-count', 'server-count', 'country-count']) {
+            required(id).textContent = '—';
+        }
         const tbody = document.getElementById('players-body');
         if (tbody) {
             releaseSkinVideos(tbody);
@@ -1129,18 +1143,18 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
             };
             for (let i = 0; i < actEl.options.length; i++) {
                 const opt = actEl.options[i];
-                if (opt && Object.prototype.hasOwnProperty.call(counts, opt.value)) opt.textContent = counts[opt.value];
+                if (opt && Object.prototype.hasOwnProperty.call(counts, opt.value) && opt.textContent !== counts[opt.value]) opt.textContent = counts[opt.value];
             }
         }
         const featTotalsEl = document.getElementById('lm-live-feat-totals');
         if (featTotalsEl) {
-            featTotalsEl.innerHTML =
+            worldMapMarkup(featTotalsEl,
                 '<span><span class="lm-mon-feat lm-mon-feat-fm" aria-hidden="true">FM</span> ' + esc(fmLabel) + ': <strong>' + fmCount + '</strong></span>' +
                 '<span><span class="lm-mon-feat lm-mon-feat-bot" aria-hidden="true">BOT</span> ' + esc(botLabel) + ': <strong>' + botCount + '</strong></span>' +
                 '<span><span class="lm-mon-feat lm-mon-feat-mb" aria-hidden="true">MB</span> ' + esc(mbLabel) + ': <strong>' + mbCount + '</strong></span>' +
                 '<span><span class="lm-mon-feat lm-mon-feat-ap" aria-hidden="true">AP</span> ' + esc(apLabel) + ': <strong>' + apCount + '</strong></span>' +
                 '<span><span class="lm-mon-feat lm-mon-feat-app" aria-hidden="true">APP</span> ' + esc(appLabel) + ': <strong>' + appCount + '</strong></span>' +
-                '<span><span class="lm-mon-feat lm-mon-feat-delta" aria-hidden="true">DELTA</span> ' + esc(deltaLabel) + ': <strong>' + deltaCount + '</strong></span>';
+                '<span><span class="lm-mon-feat lm-mon-feat-delta" aria-hidden="true">DELTA</span> ' + esc(deltaLabel) + ': <strong>' + deltaCount + '</strong></span>');
         }
         required('lm-live-results').textContent = fmtMon(_lmMonT('site.monitor.resultsCount', '{filtered} / {total} online'), { filtered: filteredCount, total: rows.length });
         const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';
@@ -1261,10 +1275,10 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         if (isVideoSkin(url)) {
             return '<video class="skin-thumb" muted loop playsinline preload="none"' + attrs + '></video>';
         }
-        return '<img class="skin-thumb" src="' + esc(url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"' + attrs + '>';
+        return '<img class="skin-thumb" src="' + esc(url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.removeAttribute(\'src\');this.classList.add(\'skin-failed\')"' + attrs + '>';
     }
     function playSkinVideo(video: HTMLVideoElement): void {
-        if (!video.isConnected || document.hidden) {
+        if (!video.isConnected || !isLiveEligible() || video.error || !video.paused) {
             return;
         }
         const url = video.dataset.skinUrl;
@@ -1273,6 +1287,9 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         }
         video.muted = true;
         if (!video.getAttribute('src')) {
+            if (video.classList.contains('skin-thumb')) {
+                video.onerror = () => { video.classList.add('skin-failed'); };
+            }
             video.src = url;
         }
         void video.play().catch(() => {});
@@ -1315,10 +1332,16 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
             video.load();
         }
     }
-    // Parse in an inert template, then retain unchanged videos in their existing cells.
+    // Parse in an inert template, retaining unchanged image and video elements.
     function syncPlayerRows(tbody: HTMLElement, html: string): void {
         const template = document.createElement('template');
         template.innerHTML = '<table><tbody>' + html + '</tbody></table>';
+        // Legacy DOM implementations may not expose template contents.
+        if (!template.content) {
+            tbody.innerHTML = html;
+            watchSkinVideos(tbody);
+            return;
+        }
         const nextBody = template.content.querySelector('tbody');
         if (!nextBody) {
             return;
@@ -1342,10 +1365,10 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
             for (let col = 0; col < nextCells.length; col++) {
                 const currentCell = currentRow.children[col];
                 const nextCell = nextCells[col];
-                const oldVideo = currentCell.querySelector<HTMLVideoElement>('video.skin-thumb');
-                const newVideo = nextCell.querySelector<HTMLVideoElement>('video.skin-thumb');
-                if (oldVideo && newVideo && oldVideo.dataset.skinUrl === newVideo.dataset.skinUrl) {
-                    oldVideo.dataset.skinNick = newVideo.dataset.skinNick || '';
+                const oldMedia = currentCell.querySelector<HTMLElement>('img.skin-thumb, video.skin-thumb');
+                const newMedia = nextCell.querySelector<HTMLElement>('img.skin-thumb, video.skin-thumb');
+                if (oldMedia && newMedia && oldMedia.tagName === newMedia.tagName && oldMedia.dataset.skinUrl === newMedia.dataset.skinUrl) {
+                    oldMedia.dataset.skinNick = newMedia.dataset.skinNick || '';
                     continue;
                 }
                 if (currentCell.outerHTML !== nextCell.outerHTML) {
@@ -1376,8 +1399,8 @@ function updateUI() {
 
     const analytics = buildLiveAnalytics(enriched);
     const sorted = filterLiveRows(enriched, liveFilters).sort((a, b) => {
-        const va = (a[sortCol] || '').toString().toLowerCase();
-        const vb = (b[sortCol] || '').toString().toLowerCase();
+        const va = (sortCol === 'skin' ? a.skinURL || a.skin : a[sortCol] || '').toString().toLowerCase();
+        const vb = (sortCol === 'skin' ? b.skinURL || b.skin : b[sortCol] || '').toString().toLowerCase();
         // Keep original numeric parseInt semantics, no locale sorting change.
         const cmp = (x: string | number,y: string | number): number =>
             x < y ? -1 : x > y ? 1 : 0;
@@ -1389,7 +1412,7 @@ function updateUI() {
     const tbody = required('players-body');
     if (sorted.length === 0) {
         releaseSkinVideos(tbody);
-        tbody.innerHTML = '<tr><td colspan="20" class="no-players">' +
+        tbody.innerHTML = '<tr><td colspan="13" class="no-players">' +
                 esc(enriched.length ? _lmMonT('site.monitor.noMatchingPlayers', 'No players match the current filters.') : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
         required('pagination').innerHTML = '';
     } else {
@@ -1564,10 +1587,11 @@ function renderIpPop(d: PopupContext, info: PopupInfo | null, state: 'loading'|'
 function placeIpPop(a: PopupAnchor): void {
     if (!ipPop) return;
     const w = ipPop.offsetWidth, ht = ipPop.offsetHeight, vw = document.documentElement.clientWidth;
-    const left = Math.max(8, Math.min(a.left, window.scrollX + vw - w - 8));
+    const left = Math.max(window.scrollX + 8, Math.min(a.left, window.scrollX + vw - w - 8));
     const below = a.bottom + 6, above = a.top - ht - 6;
     ipPop.style.left = left + 'px';
-    ipPop.style.top = (below + ht > window.scrollY + window.innerHeight && above > window.scrollY ? above : below) + 'px';
+    const top = below + ht <= window.scrollY + window.innerHeight - 8 ? below : above;
+    ipPop.style.top = Math.max(window.scrollY + 8, Math.min(top, window.scrollY + window.innerHeight - ht - 8)) + 'px';
 }
 function closeIpPop() { if (ipPop) { ipPop.remove(); ipPop = null; ipPopKey = ''; ipPopToken++; } }
 function openIpPop(btn: HTMLElement): void {
@@ -1620,7 +1644,7 @@ function openIpPop(btn: HTMLElement): void {
                 closeSkinLightbox();
             }
         };
-        if (media instanceof HTMLVideoElement) {
+        if (typeof HTMLVideoElement !== 'undefined' && media instanceof HTMLVideoElement) {
             media.className = 'skin-preview';
             media.dataset.skinUrl = url;
             media.muted = true;
@@ -1629,7 +1653,7 @@ function openIpPop(btn: HTMLElement): void {
             media.preload = 'metadata';
             media.setAttribute('aria-label', description);
         }
-        else {
+        else if (media instanceof HTMLImageElement) {
             media.alt = description;
             media.referrerPolicy = 'no-referrer';
             media.src = url;
@@ -1644,11 +1668,13 @@ function openIpPop(btn: HTMLElement): void {
         }
         const closeBtn = document.createElement('button');
         closeBtn.className = 'skin-lb-close';
+        closeBtn.type = 'button';
         closeBtn.innerHTML = '×';
         closeBtn.setAttribute('aria-label', _lmMonT('site.close', 'Close'));
         overlay.appendChild(closeBtn);
         document.body.appendChild(overlay);
-        if (media instanceof HTMLVideoElement) {
+        closeBtn.focus();
+        if (typeof HTMLVideoElement !== 'undefined' && media instanceof HTMLVideoElement) {
             playSkinVideo(media);
         }
         overlay.addEventListener('click', function (ev) {
@@ -1700,9 +1726,8 @@ function bindLiveLifecycle(): void {
 }
 
 function startApp() {
-    worldMapStale = false;
     bindLiveLifecycle();
-    if (!isLiveEligible()) return;
+    if (!isLiveEligible() || pollTimer !== null) return;
     watchSkinVideos(document);
     const preview = document.querySelector<HTMLVideoElement>('video.skin-preview');
     if (preview) {

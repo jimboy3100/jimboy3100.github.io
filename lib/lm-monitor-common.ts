@@ -110,11 +110,14 @@
         const fragment=document.createDocumentFragment();
         function button(label: string,page: number,disabled: boolean,active=false): HTMLButtonElement {
             const b=document.createElement('button');
-            // Preserve implicit submit semantics; current markup has no containing form.
+            b.type = 'button';
             b.textContent=label;
             b.dataset.page=String(page);
             b.disabled=disabled;
-            if(active) b.className='active';
+            if (active) {
+                b.className = 'active';
+                b.setAttribute('aria-current', 'page');
+            }
             b.addEventListener('click',()=>{
                 if(page>=0&&page<totalPages) onPageClick(page);
             });
@@ -135,7 +138,14 @@
         const from=current*PAGE_SIZE+1;
         const to=Math.min((current+1)*PAGE_SIZE,totalItems);
         fragment.appendChild(info(from+'–'+to+' of '+totalItems));
+        const focused = document.activeElement;
+        const focusPage = focused?.parentElement === container ? (focused as HTMLButtonElement).dataset.page : undefined;
+        const focusLabel = focused?.textContent;
         container.replaceChildren(fragment);
+        if (focusPage !== undefined) {
+            const next = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(b => b.dataset.page === focusPage && b.textContent === focusLabel);
+            next?.focus({ preventScroll: true });
+        }
     }
     function createGate(options: LmMonitorGateOptions): LmMonitorGate {
         // Credential destination is fixed to the already deployed API origin.

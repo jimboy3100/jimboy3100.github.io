@@ -396,7 +396,7 @@
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=0c93be081ba6" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:a08bea8a81a1"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
-    <link rel="stylesheet" href="/css/website/public-monitor.css?v=c187dfd87661">
+    <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
     <script src="/lib/lm-public-monitor.js?v=b4b44ceba423"></script>
 </head>
@@ -548,7 +548,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                     </tr>
                 </thead>
                 <tbody id="players-body">
-                <tr><td colspan="20" class="no-players"><div class="emoji">🌐</div><span data-i18n="site.monitor.connecting">Connecting...</span></td></tr>
+                <tr><td colspan="13" class="no-players"><div class="emoji">🌐</div><span data-i18n="site.monitor.connecting">Connecting...</span></td></tr>
                 </tbody>
             </table>
         </div>
@@ -709,12 +709,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const fragment = document.createDocumentFragment();
         function button(label, page, disabled, active = false) {
             const b = document.createElement('button');
-            // Preserve implicit submit semantics; current markup has no containing form.
+            b.type = 'button';
             b.textContent = label;
             b.dataset.page = String(page);
             b.disabled = disabled;
-            if (active)
+            if (active) {
                 b.className = 'active';
+                b.setAttribute('aria-current', 'page');
+            }
             b.addEventListener('click', () => {
                 if (page >= 0 && page < totalPages)
                     onPageClick(page);
@@ -738,7 +740,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const from = current * PAGE_SIZE + 1;
         const to = Math.min((current + 1) * PAGE_SIZE, totalItems);
         fragment.appendChild(info(from + '–' + to + ' of ' + totalItems));
+        const focused = document.activeElement;
+        const focusPage = focused?.parentElement === container ? focused.dataset.page : undefined;
+        const focusLabel = focused?.textContent;
         container.replaceChildren(fragment);
+        if (focusPage !== undefined) {
+            const next = Array.from(container.querySelectorAll('button')).find(b => b.dataset.page === focusPage && b.textContent === focusLabel);
+            next?.focus({ preventScroll: true });
+        }
     }
     function createGate(options) {
         // Credential destination is fixed to the already deployed API origin.
@@ -1723,12 +1732,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         renderWorldMap();
     }
     function setWorldMapZoom(next, anchorX, anchorY) {
+        const zoom = Math.max(1, Math.min(8, next));
+        if (!Number.isFinite(zoom) || zoom === worldMapZoom) {
+            return;
+        }
         const viewport = required('lm-world-map-scroll');
         const canvas = required('lm-world-map-canvas');
         const width = canvas.clientWidth || 1, height = canvas.clientHeight || 1;
         const x = anchorX ?? viewport.clientWidth / 2, y = anchorY ?? viewport.clientHeight / 2;
         const u = (viewport.scrollLeft + x) / width, v = (viewport.scrollTop + y) / height;
-        worldMapZoom = Math.max(1, Math.min(8, next));
+        worldMapZoom = zoom;
         canvas.style.width = worldMapZoom * 100 + '%';
         canvas.style.minWidth = Math.round(520 * worldMapZoom) + 'px';
         viewport.scrollLeft = u * canvas.clientWidth - x;
@@ -1894,6 +1907,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         statsPending = false;
         detachAndCloseSocket();
         pauseSkinVideos(document);
+        skinThumbObserver?.disconnect();
         const dot = document.getElementById('ws-dot');
         const status = document.getElementById('ws-status');
         if (dot)
@@ -1902,6 +1916,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             status.textContent = _lmMonT('site.monitor.offline', 'Offline');
         if (resetView) {
             closeSkinLightbox();
+            closeIpPop();
+            players = [];
+            worldMapStale = false;
+            for (const id of ['pagination', 'last-update', 'lm-live-feat-totals']) {
+                required(id).textContent = '';
+            }
+            for (const id of ['online-count', 'server-count', 'country-count']) {
+                required(id).textContent = '—';
+            }
             const tbody = document.getElementById('players-body');
             if (tbody) {
                 releaseSkinVideos(tbody);
@@ -2195,19 +2218,18 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             };
             for (let i = 0; i < actEl.options.length; i++) {
                 const opt = actEl.options[i];
-                if (opt && Object.prototype.hasOwnProperty.call(counts, opt.value))
+                if (opt && Object.prototype.hasOwnProperty.call(counts, opt.value) && opt.textContent !== counts[opt.value])
                     opt.textContent = counts[opt.value];
             }
         }
         const featTotalsEl = document.getElementById('lm-live-feat-totals');
         if (featTotalsEl) {
-            featTotalsEl.innerHTML =
-                '<span><span class="lm-mon-feat lm-mon-feat-fm" aria-hidden="true">FM</span> ' + esc(fmLabel) + ': <strong>' + fmCount + '</strong></span>' +
-                    '<span><span class="lm-mon-feat lm-mon-feat-bot" aria-hidden="true">BOT</span> ' + esc(botLabel) + ': <strong>' + botCount + '</strong></span>' +
-                    '<span><span class="lm-mon-feat lm-mon-feat-mb" aria-hidden="true">MB</span> ' + esc(mbLabel) + ': <strong>' + mbCount + '</strong></span>' +
-                    '<span><span class="lm-mon-feat lm-mon-feat-ap" aria-hidden="true">AP</span> ' + esc(apLabel) + ': <strong>' + apCount + '</strong></span>' +
-                    '<span><span class="lm-mon-feat lm-mon-feat-app" aria-hidden="true">APP</span> ' + esc(appLabel) + ': <strong>' + appCount + '</strong></span>' +
-                    '<span><span class="lm-mon-feat lm-mon-feat-delta" aria-hidden="true">DELTA</span> ' + esc(deltaLabel) + ': <strong>' + deltaCount + '</strong></span>';
+            worldMapMarkup(featTotalsEl, '<span><span class="lm-mon-feat lm-mon-feat-fm" aria-hidden="true">FM</span> ' + esc(fmLabel) + ': <strong>' + fmCount + '</strong></span>' +
+                '<span><span class="lm-mon-feat lm-mon-feat-bot" aria-hidden="true">BOT</span> ' + esc(botLabel) + ': <strong>' + botCount + '</strong></span>' +
+                '<span><span class="lm-mon-feat lm-mon-feat-mb" aria-hidden="true">MB</span> ' + esc(mbLabel) + ': <strong>' + mbCount + '</strong></span>' +
+                '<span><span class="lm-mon-feat lm-mon-feat-ap" aria-hidden="true">AP</span> ' + esc(apLabel) + ': <strong>' + apCount + '</strong></span>' +
+                '<span><span class="lm-mon-feat lm-mon-feat-app" aria-hidden="true">APP</span> ' + esc(appLabel) + ': <strong>' + appCount + '</strong></span>' +
+                '<span><span class="lm-mon-feat lm-mon-feat-delta" aria-hidden="true">DELTA</span> ' + esc(deltaLabel) + ': <strong>' + deltaCount + '</strong></span>');
         }
         required('lm-live-results').textContent = fmtMon(_lmMonT('site.monitor.resultsCount', '{filtered} / {total} online'), { filtered: filteredCount, total: rows.length });
         const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';
@@ -2327,10 +2349,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (isVideoSkin(url)) {
             return '<video class="skin-thumb" muted loop playsinline preload="none"' + attrs + '></video>';
         }
-        return '<img class="skin-thumb" src="' + esc(url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"' + attrs + '>';
+        return '<img class="skin-thumb" src="' + esc(url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.removeAttribute(\'src\');this.classList.add(\'skin-failed\')"' + attrs + '>';
     }
     function playSkinVideo(video) {
-        if (!video.isConnected || document.hidden) {
+        if (!video.isConnected || !isLiveEligible() || video.error || !video.paused) {
             return;
         }
         const url = video.dataset.skinUrl;
@@ -2339,6 +2361,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         }
         video.muted = true;
         if (!video.getAttribute('src')) {
+            if (video.classList.contains('skin-thumb')) {
+                video.onerror = () => { video.classList.add('skin-failed'); };
+            }
             video.src = url;
         }
         void video.play().catch(() => { });
@@ -2381,10 +2406,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             video.load();
         }
     }
-    // Parse in an inert template, then retain unchanged videos in their existing cells.
+    // Parse in an inert template, retaining unchanged image and video elements.
     function syncPlayerRows(tbody, html) {
         const template = document.createElement('template');
         template.innerHTML = '<table><tbody>' + html + '</tbody></table>';
+        // Legacy DOM implementations may not expose template contents.
+        if (!template.content) {
+            tbody.innerHTML = html;
+            watchSkinVideos(tbody);
+            return;
+        }
         const nextBody = template.content.querySelector('tbody');
         if (!nextBody) {
             return;
@@ -2408,10 +2439,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             for (let col = 0; col < nextCells.length; col++) {
                 const currentCell = currentRow.children[col];
                 const nextCell = nextCells[col];
-                const oldVideo = currentCell.querySelector('video.skin-thumb');
-                const newVideo = nextCell.querySelector('video.skin-thumb');
-                if (oldVideo && newVideo && oldVideo.dataset.skinUrl === newVideo.dataset.skinUrl) {
-                    oldVideo.dataset.skinNick = newVideo.dataset.skinNick || '';
+                const oldMedia = currentCell.querySelector('img.skin-thumb, video.skin-thumb');
+                const newMedia = nextCell.querySelector('img.skin-thumb, video.skin-thumb');
+                if (oldMedia && newMedia && oldMedia.tagName === newMedia.tagName && oldMedia.dataset.skinUrl === newMedia.dataset.skinUrl) {
+                    oldMedia.dataset.skinNick = newMedia.dataset.skinNick || '';
                     continue;
                 }
                 if (currentCell.outerHTML !== nextCell.outerHTML) {
@@ -2440,8 +2471,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         });
         const analytics = buildLiveAnalytics(enriched);
         const sorted = filterLiveRows(enriched, liveFilters).sort((a, b) => {
-            const va = (a[sortCol] || '').toString().toLowerCase();
-            const vb = (b[sortCol] || '').toString().toLowerCase();
+            const va = (sortCol === 'skin' ? a.skinURL || a.skin : a[sortCol] || '').toString().toLowerCase();
+            const vb = (sortCol === 'skin' ? b.skinURL || b.skin : b[sortCol] || '').toString().toLowerCase();
             // Keep original numeric parseInt semantics, no locale sorting change.
             const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
             const comparison = sortCol === 'agario_level' || sortCol === 'updated'
@@ -2451,7 +2482,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const tbody = required('players-body');
         if (sorted.length === 0) {
             releaseSkinVideos(tbody);
-            tbody.innerHTML = '<tr><td colspan="20" class="no-players">' +
+            tbody.innerHTML = '<tr><td colspan="13" class="no-players">' +
                 esc(enriched.length ? _lmMonT('site.monitor.noMatchingPlayers', 'No players match the current filters.') : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
             required('pagination').innerHTML = '';
         }
@@ -2646,10 +2677,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (!ipPop)
             return;
         const w = ipPop.offsetWidth, ht = ipPop.offsetHeight, vw = document.documentElement.clientWidth;
-        const left = Math.max(8, Math.min(a.left, window.scrollX + vw - w - 8));
+        const left = Math.max(window.scrollX + 8, Math.min(a.left, window.scrollX + vw - w - 8));
         const below = a.bottom + 6, above = a.top - ht - 6;
         ipPop.style.left = left + 'px';
-        ipPop.style.top = (below + ht > window.scrollY + window.innerHeight && above > window.scrollY ? above : below) + 'px';
+        const top = below + ht <= window.scrollY + window.innerHeight - 8 ? below : above;
+        ipPop.style.top = Math.max(window.scrollY + 8, Math.min(top, window.scrollY + window.innerHeight - ht - 8)) + 'px';
     }
     function closeIpPop() { if (ipPop) {
         ipPop.remove();
@@ -2717,7 +2749,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 closeSkinLightbox();
             }
         };
-        if (media instanceof HTMLVideoElement) {
+        if (typeof HTMLVideoElement !== 'undefined' && media instanceof HTMLVideoElement) {
             media.className = 'skin-preview';
             media.dataset.skinUrl = url;
             media.muted = true;
@@ -2726,7 +2758,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             media.preload = 'metadata';
             media.setAttribute('aria-label', description);
         }
-        else {
+        else if (media instanceof HTMLImageElement) {
             media.alt = description;
             media.referrerPolicy = 'no-referrer';
             media.src = url;
@@ -2741,11 +2773,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         }
         const closeBtn = document.createElement('button');
         closeBtn.className = 'skin-lb-close';
+        closeBtn.type = 'button';
         closeBtn.innerHTML = '×';
         closeBtn.setAttribute('aria-label', _lmMonT('site.close', 'Close'));
         overlay.appendChild(closeBtn);
         document.body.appendChild(overlay);
-        if (media instanceof HTMLVideoElement) {
+        closeBtn.focus();
+        if (typeof HTMLVideoElement !== 'undefined' && media instanceof HTMLVideoElement) {
             playSkinVideo(media);
         }
         overlay.addEventListener('click', function (ev) {
@@ -2811,9 +2845,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         }
     }
     function startApp() {
-        worldMapStale = false;
         bindLiveLifecycle();
-        if (!isLiveEligible())
+        if (!isLiveEligible() || pollTimer !== null)
             return;
         watchSkinVideos(document);
         const preview = document.querySelector('video.skin-preview');

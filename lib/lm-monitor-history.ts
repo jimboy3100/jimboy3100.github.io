@@ -100,9 +100,9 @@
         if(!Array.isArray(value))throw Error('Invalid history response list');
         return value.map((row:unknown)=>decode(row));
     }
-    async function readJson(response:Response):Promise<unknown> {
+    async function readJson(response:Response, options?: LmMonitorRequestOptions):Promise<unknown> {
         if(!response.ok)throw Error('History request failed ('+response.status+')');
-        const result:unknown=await gate.readJson(response);
+        const result:unknown=await gate.readJson(response, options);
         return result;
     }
     function required(id:string):HTMLElement {
@@ -128,8 +128,12 @@
     // Generation counters contain no credential or identifying information.
     // They invalidate UI publication, not authorize a request.
     let sessionEpoch=0,viewEpoch=0,statsEpoch=0;
+    let viewController: AbortController | null = null;
+    let populationController: AbortController | null = null;
     function invalidateView():void {
         ++viewEpoch;
+        viewController?.abort();
+        viewController = null;
         closeIpPop();
     }
     function clearAuthorizedView():void {
@@ -291,10 +295,11 @@ function renderIpPop(d:PopupContext,info:PopupInfo|null,state:'loading'|'done'):
 function placeIpPop(a:PopupAnchor):void {
     if (!ipPop) return;
     const w = ipPop.offsetWidth, ht = ipPop.offsetHeight, vw = document.documentElement.clientWidth;
-    const left = Math.max(8, Math.min(a.left, window.scrollX + vw - w - 8));
+    const left = Math.max(window.scrollX + 8, Math.min(a.left, window.scrollX + vw - w - 8));
     const below = a.bottom + 6, above = a.top - ht - 6;
     ipPop.style.left = left + 'px';
-    ipPop.style.top = (below + ht > window.scrollY + window.innerHeight && above > window.scrollY ? above : below) + 'px';
+    const top = below + ht <= window.scrollY + window.innerHeight - 8 ? below : above;
+    ipPop.style.top = Math.max(window.scrollY + 8, Math.min(top, window.scrollY + window.innerHeight - ht - 8)) + 'px';
 }
 function closeIpPop() { if (ipPop) { ipPop.remove(); ipPop = null; ipPopKey = ''; ipPopToken++; } }
 function openIpPop(btn:HTMLElement):void {
@@ -1075,6 +1080,8 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
 
     function clearPopulation():void {
         ++populationEpoch;
+        populationController?.abort();
+        populationController = null;
         const popBody = document.getElementById('lm-pop-body');
         if (popBody) popBody.hidden = true;
         setAggregateExport(null);
@@ -1095,9 +1102,12 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
         const current=()=>epoch===populationEpoch&&session===sessionEpoch&&!!gate.monitorKey();
         if (![1,7,30].includes(days)) return;
         required('lm-pop-status').textContent=_lmMonT('site.monitor.history.pop.loading','Loading aggregate history…');
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        populationController = controller;
+        const options = controller ? { signal: controller.signal } : undefined;
         try {
-            const response=await apiFetch(API+'/history/population?days='+days);
-            const raw=await readJson(response);
+            const response=await apiFetch(API+'/history/population?days='+days, options);
+            const raw=await readJson(response, options);
             if (!current()) return;
             if (record(raw)?.error==='range_too_large') {
                 required('lm-pop-status').textContent=_lmMonT('site.monitor.history.pop.tooManySessions','Too many recorded sessions for this range. Select a shorter period.');
@@ -1115,6 +1125,12 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
             setAggregateExport(buildAggregateExport(data,raw));
         } catch (_) {
             if (current()) required('lm-pop-status').textContent=_lmMonT('site.monitor.history.pop.loadFailed','Aggregate history could not be loaded.');
+        }
+        finally {
+            controller?.abort();
+            if (populationController === controller) {
+                populationController = null;
+            }
         }
     }
 
@@ -1234,6 +1250,10 @@ async function doSearch():Promise<void> {
     }
     syncSearchMode();
     invalidateView();
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    viewController = controller;
+    const options = controller ? { signal: controller.signal } : undefined;
+    lastSearchResults = null;
     const session=sessionEpoch,request=viewEpoch;
     const current=()=>session===sessionEpoch&&request===viewEpoch;
     LMMonitorView.durations(null);
@@ -1246,11 +1266,11 @@ async function doSearch():Promise<void> {
     try {
         if (q) {
             const [nickResp, profResp] = await Promise.all([
-                apiFetch(API + '/history/search?q=' + encodeURIComponent(q)),
-                apiFetch(API + '/history/profiles?q=' + encodeURIComponent(q))
+                apiFetch(API + '/history/search?q=' + encodeURIComponent(q), options),
+                apiFetch(API + '/history/profiles?q=' + encodeURIComponent(q), options)
             ]);
-            const nickResults=decodeRows(await readJson(nickResp),decodePlayer);
-            const profResults=decodeRows(await readJson(profResp),decodePlayer);
+            const nickResults=decodeRows(await readJson(nickResp, options),decodePlayer);
+            const profResults=decodeRows(await readJson(profResp, options),decodePlayer);
             if(!current())return;
 
             const seen=new Set<Scalar>();
@@ -1269,10 +1289,10 @@ async function doSearch():Promise<void> {
         } else {
             const params = new URLSearchParams({from:String(fromTs),to:String(toTs)});
             if (region) params.set('region', region);
-            const resp = await apiFetch(API + '/history/play-sessions?' + params);
+            const resp = await apiFetch(API + '/history/play-sessions?' + params, options);
             if(!resp.ok) {
                 let errCode = '';
-                try { const errBody = record(await gate.readJson(resp)); errCode = typeof errBody?.error === 'string' ? errBody.error : ''; } catch (_) {}
+                try { const errBody = record(await gate.readJson(resp, options)); errCode = typeof errBody?.error === 'string' ? errBody.error : ''; } catch (_) {}
                 if (errCode === 'range_too_large') {
                     if(!current())return;
                     const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
@@ -1282,7 +1302,7 @@ async function doSearch():Promise<void> {
                 }
                 throw Error('History request failed (' + resp.status + ')');
             }
-            const raw = await gate.readJson(resp);
+            const raw = await gate.readJson(resp, options);
             if(!current())return;
             if(record(raw)?.error==='range_too_large') {
                 const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
@@ -1300,6 +1320,12 @@ async function doSearch():Promise<void> {
         if(!current())return;
         console.error('Search error:', e);
         tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + _lmMonT('site.monitor.history.errorLabel', 'Error:') + ' ' + esc(e instanceof Error?e.message:String(e)) + '</td></tr>';
+    }
+    finally {
+        controller?.abort();
+        if (viewController === controller) {
+            viewController = null;
+        }
     }
 }
 
@@ -1394,6 +1420,10 @@ function renderResultsPage() {
 // --- Player Detail ---
 async function loadPlayer(playerId:string):Promise<void> {
     invalidateView();
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    viewController = controller;
+    const options = controller ? { signal: controller.signal } : undefined;
+    lastPlayerSessions = null;
     const session=sessionEpoch,request=viewEpoch;
     const current=()=>session===sessionEpoch&&request===viewEpoch;
     showSection('detail');
@@ -1405,11 +1435,11 @@ async function loadPlayer(playerId:string):Promise<void> {
 
     try {
         const [profResp, sessResp] = await Promise.all([
-            apiFetch(API + '/history/player?id=' + encodeURIComponent(playerId)),
-            apiFetch(API + '/history/play-sessions?player=' + encodeURIComponent(playerId))
+            apiFetch(API + '/history/player?id=' + encodeURIComponent(playerId), options),
+            apiFetch(API + '/history/play-sessions?player=' + encodeURIComponent(playerId), options)
         ]);
-        const data=requireRecord(await readJson(profResp));
-        const rawSessions=await readJson(sessResp);
+        const data=requireRecord(await readJson(profResp, options));
+        const rawSessions=await readJson(sessResp, options);
         if(!current())return;
 
         if (!data.profile) {
@@ -1451,6 +1481,12 @@ async function loadPlayer(playerId:string):Promise<void> {
         if(!current())return;
         console.error('Player load error:', e);
         detailHeader.innerHTML = '<p style="color:#d63031">' + _lmMonT('site.monitor.history.errorLoadingPlayer', 'Error loading player data') + '</p>';
+    }
+    finally {
+        controller?.abort();
+        if (viewController === controller) {
+            viewController = null;
+        }
     }
 }
 
