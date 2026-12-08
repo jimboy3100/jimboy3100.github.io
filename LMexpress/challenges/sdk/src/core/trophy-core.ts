@@ -869,7 +869,13 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         let head = 0, frameSince = false, hdr: Hdr | null = null, pumpCancel: (() => void) | null = null, daySeq = 0;
         let readyResolve: () => void = () => undefined;
         const ready = new Promise<void>(function (resolve) { readyResolve = resolve; });
-        const descriptor: TrophyAdapterDescriptor | null = adapter && typeof adapter === 'object' ? adapter.descriptor : null;
+        /* the adapter's descriptor, read once into plain data: an adapter that is missing, malformed or
+         * throws while it is read is incompatible, never an exception or a rejection */
+        let descriptor: TrophyAdapterDescriptor | null = null;
+        try {
+            const raw: unknown = adapter && typeof adapter === 'object' && typeof adapter.subscribe === 'function' ? JSON.stringify(adapter.descriptor) : undefined;
+            descriptor = typeof raw === 'string' ? JSON.parse(raw) as TrophyAdapterDescriptor : null;
+        } catch (e) { descriptor = null; }
 
         const notify = (): void => { try { P.onChange(); } catch (e) { /* the host's repaint is not ours */ } };
         function setState(next: TrophyAttachmentState, why: string): void {
@@ -908,6 +914,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             } catch (e) {
                 issued.set(gen, false);
                 setState('incompatible', 'subscribe');
+                /* no evidence can come: an activation in progress is dropped */
+                if (!group) invalidate();
             }
             if (old) try { old.close(); } catch (e) { /* closing is idempotent and best effort */ }
         }
@@ -1181,6 +1189,9 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 setState('tracking', u.date);
                 /* the evidence of the day, from a new generation on; the old one is closed */
                 subscribe(day.requiredCapabilities);
+                /* the adapter refused the day's evidence: the group ends at once (its lease released,
+                 * nothing evaluated) and this day is not tried again on this attachment */
+                if (!sub && !detached && group) { blocked = k; void finish(group, 'incompatible', 'subscribe'); return; }
                 const now = status;
                 if (now && now.mode !== mode) renegotiate(now.mode);
             } finally {

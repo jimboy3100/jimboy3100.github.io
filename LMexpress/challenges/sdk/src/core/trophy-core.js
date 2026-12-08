@@ -996,7 +996,16 @@ const DailyTrophies = (function () {
         let head = 0, frameSince = false, hdr = null, pumpCancel = null, daySeq = 0;
         let readyResolve = () => undefined;
         const ready = new Promise(function (resolve) { readyResolve = resolve; });
-        const descriptor = adapter && typeof adapter === 'object' ? adapter.descriptor : null;
+        /* the adapter's descriptor, read once into plain data: an adapter that is missing, malformed or
+         * throws while it is read is incompatible, never an exception or a rejection */
+        let descriptor = null;
+        try {
+            const raw = adapter && typeof adapter === 'object' && typeof adapter.subscribe === 'function' ? JSON.stringify(adapter.descriptor) : undefined;
+            descriptor = typeof raw === 'string' ? JSON.parse(raw) : null;
+        }
+        catch (e) {
+            descriptor = null;
+        }
         const notify = () => { try {
             P.onChange();
         }
@@ -1052,6 +1061,9 @@ const DailyTrophies = (function () {
             catch (e) {
                 issued.set(gen, false);
                 setState('incompatible', 'subscribe');
+                /* no evidence can come: an activation in progress is dropped */
+                if (!group)
+                    invalidate();
             }
             if (old)
                 try {
@@ -1514,6 +1526,13 @@ const DailyTrophies = (function () {
                 setState('tracking', u.date);
                 /* the evidence of the day, from a new generation on; the old one is closed */
                 subscribe(day.requiredCapabilities);
+                /* the adapter refused the day's evidence: the group ends at once (its lease released,
+                 * nothing evaluated) and this day is not tried again on this attachment */
+                if (!sub && !detached && group) {
+                    blocked = k;
+                    void finish(group, 'incompatible', 'subscribe');
+                    return;
+                }
                 const now = status;
                 if (now && now.mode !== mode)
                     renegotiate(now.mode);

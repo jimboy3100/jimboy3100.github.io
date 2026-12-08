@@ -645,6 +645,25 @@ async function collectorTests(): Promise<void> {
     check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0 \/ 1000/.test(gText), gText);
     await g.game().stop();
     check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
+    /* no adapter (#143): its script fails to load, or loads without defining window.LMTrophyAdapter.
+     * Nothing is tracked and nothing waits for it: no collector, no HUD interval, no toast, no write,
+     * no evidence, no exception; the next spawn loads nothing again (the existing 5 minute retry) */
+    for (const how of ['missing', 'empty'] as const) {
+        const n = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'world.mass']);
+        const base = n.ctx['_lmLoader'] as { load(id: string, url: string): Promise<void> };
+        n.ctx['_lmLoader'] = { load(id: string, url: string) { if (id !== 'trophyAdapter') return base.load(id, url); n.loads.push(id); return how === 'missing' ? Promise.reject(new Error('404')) : Promise.resolve(); } };
+        own(n, 51, 50);
+        n.conn.play = true; n.conn._lmLife = 1;
+        n.game().spawn(n.conn);
+        await until(() => n.game().reason() === 'loadFailed');
+        const loads = n.loads.join();
+        n.game().spawn(n.conn);
+        n.packet(h => { h.eat(n.conn, 51, n.conn.playerCells[0] as FakeCell, 900, { id: 900, targetSize: 10, size: 10, isFood: true }); });
+        await settle();
+        check('G13 without the adapter (' + how + '): nothing is tracked, no collector, timer, toast, write or evidence; the next spawn does not load again',
+            n.game().reason() === 'loadFailed' && !n.hooks() && !n.intervals.length && !n.toasts.length && !(n.idb.data.get('days') || new Map()).size && !n.sink.length && n.loads.join() === loads &&
+            loads === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter', [n.game().reason(), n.loads, n.toasts, n.intervals.length, n.sink.length]);
+    }
     /* without Web Locks, another tab wrote today's record first (food 1): the ledger's seq stops this
      * writer (persistence.md); the player is told as for a lease, the collector is uninstalled (no
      * per-packet work while another tab tracks) and the other record is kept. The next spawn takes

@@ -1327,6 +1327,93 @@ async function climbTests() {
     const views = messages.filter((m) => m.kind === 'frame').map(m => m.rank);
     check('D16 a day requiring rank.fresh revision 1 sees exactly the revision 1 view (no listed, no outside) from the same adapter', views.length === 2 && views.every(v => !!v && Object.keys(v).sort().join() === 'epoch,fresh,owner,population,rank'), views);
 }
+/* ---------------------------------------------------------------- Z: no adapter, a broken adapter, a detached one */
+/* Without a working adapter the SDK does nothing, silently and bounded: attach resolves (never
+ * rejects), no task stays scheduled, the lease is released, nothing is written, awarded or announced. */
+async function noAdapterTests() {
+    const C = core();
+    const quiet = async (e, att) => {
+        const bad = [];
+        await e.flush(true);
+        if (e.tasks.some(t => !t.off))
+            bad.push('task left');
+        if (e.store.writes || e.store.awardMap.size || e.announced.length)
+            bad.push('recorded');
+        if (att) {
+            const d = att.diagnostics();
+            if (d.view || d.counters.delivered)
+                bad.push('evaluated');
+            await detachAll(att, e);
+            if (att.diagnostics().state !== 'detached')
+                bad.push('detach');
+        }
+        return bad;
+    };
+    /* created, never attached: nothing runs */
+    const e0 = env(() => { throw new Error('resolveDay called'); });
+    C.create(e0.P);
+    check('Z1 an SDK no host attaches to does nothing: no task, no store, no day', !(await quiet(e0, null)).length && e0.tasks.length === 0);
+    /* attach without an adapter, or with a malformed or throwing one */
+    const throwing = (what) => new Proxy({}, { get(_t, k) { throw new Error(what + ' ' + String(k)); } });
+    const getter = { subscribe() { return { close() { } }; } };
+    Object.defineProperty(getter, 'descriptor', { get() { throw new Error('descriptor'); } });
+    const day = probeDay(C, PROBE_REQ, []);
+    const broken = [
+        ['null', null], ['undefined', undefined], ['empty', {}], ['proxy', throwing('any')], ['descriptor getter', getter],
+        ['no subscribe', { descriptor: storyDescriptor('x') }], ['major 2', { descriptor: { ...storyDescriptor('x'), contractMajor: 2 }, subscribe: () => ({ close() { } }) }],
+        ['subscribe throws', { descriptor: storyDescriptor('x'), subscribe() { throw new Error('no'); } }],
+        ['subscribe returns nothing', { descriptor: storyDescriptor('x'), subscribe: () => null }]
+    ];
+    const results = [];
+    for (const [name, adapter] of broken) {
+        const e = env(date => date === day.date ? day : null);
+        let att = null, threw = '';
+        try {
+            att = await C.create(e.P).attach(adapter);
+            await att.ready;
+        }
+        catch (err) {
+            threw = String(err);
+        }
+        const state = att ? att.diagnostics().state : 'rejected';
+        const bad = threw ? ['rejected ' + threw] : await quiet(e, att);
+        if (state !== 'incompatible' || bad.length)
+            results.push(name + ': ' + state + ' ' + bad.join());
+    }
+    check('Z2 attach without an adapter or with a malformed, throwing or refusing one resolves as incompatible: nothing runs, nothing is recorded, detach works', !results.length, results);
+    /* an adapter that offers what the day needs but refuses the day's subscription (it publishes an
+     * eligible status first): the group ends at once, its lease is released, nothing is evaluated */
+    let leases = 0, released = 0, calls = 0;
+    const refusing = {
+        descriptor: storyDescriptor('refusing'),
+        subscribe(req, sink) {
+            if (++calls > 1)
+                throw new Error('refused');
+            sink.publish({ kind: 'status', generation: req.generation, seq: 1, at: 1, session: 's', scope: 'acct', mode: 'story', eligible: true, reason: '' });
+            return { close() { } };
+        }
+    };
+    const fixedDay = probeDay(C, REQ(['consumption.own', 'lifecycle', 'world.mass']), [], { date: '06-15' });
+    const e3b = env(date => date === fixedDay.date ? fixedDay : null);
+    const P3b = { ...e3b.P, lease: async () => { leases++; return () => { released++; }; } };
+    const att3 = await C.create(P3b).attach(refusing);
+    await att3.ready;
+    await e3b.flush(true);
+    const d3 = att3.diagnostics(), freed = released;
+    const bad3 = await quiet(e3b, att3);
+    check('Z3 an adapter refusing the day\'s subscription: incompatible, the lease released at once, nothing evaluated or recorded, no task left, the day not retried', d3.state === 'incompatible' && !d3.view && leases === 1 && freed === 1 && calls === 3 && !bad3.length, [d3.state, d3.reason, leases, freed, calls, bad3]);
+    /* a detached adapter that keeps publishing: every message is late, nothing is recorded */
+    const e4 = env(date => date === day.date ? day : null);
+    let sink4 = null;
+    const att4 = await C.create(e4.P).attach({ descriptor: storyDescriptor('late'), subscribe(req, sink) { sink4 = sink; void req; return { close() { } }; } });
+    await att4.ready;
+    await detachAll(att4, e4);
+    for (let i = 1; i <= 5; i++)
+        sink4?.publish({ kind: 'gap', reason: 'stall', generation: 'a1.g1', seq: i, at: i });
+    await e4.flush(true);
+    const d4 = att4.diagnostics();
+    check('Z4 after detach an adapter\'s messages are late: nothing is accepted, recorded or scheduled', d4.state === 'detached' && d4.counters.late === 5 && d4.counters.accepted === 0 && !e4.store.writes && !e4.tasks.some(t => !t.off), d4.counters);
+}
 const OBSERVATIONS = SDK + 'conformance/observations.json';
 const HEADED = ['life.start', 'life.end', 'gap', 'eat', 'loss', 'merge', 'own.added', 'own.removed', 'world', 'board', 'board.interval'];
 function observationCase(C, f, c) {
@@ -1623,6 +1710,7 @@ async function main() {
     await caseTests();
     await storyTests();
     observationTests();
+    await noAdapterTests();
     await ledgerTests();
     await drainTests();
     await candidateTests();
