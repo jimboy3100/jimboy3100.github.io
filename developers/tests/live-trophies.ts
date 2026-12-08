@@ -1282,6 +1282,30 @@ async function familyTests(): Promise<void> {
         JSON.stringify((o4.units || []).map(u => u.state + ':' + u.cells)) === '["dead:0"]', o4);
     await f.game().stop();
 
+    /* one family only (own cells, as a motion day would ask): nothing of the others is read or built;
+     * a spectator source's copy is never observed; an ineligible mode stops the families with the life */
+    const oneKinds: Record<string, number> = {};
+    const { p: m, a: ma } = await familyPage(['lifecycle', 'observe.own-cells', 'ownership', 'world.cells', 'world.mass'], oneKinds);
+    const mReads = familySpy(m);
+    let md = 0;
+    const m0 = m.sink.length;
+    for (let i = 0; i < 3; i++) m.packet(h => {
+        if (h.deltas()) md++;
+        h.eat(m.conn, 700, remote, 980 + i, { id: 980 + i, targetSize: 30, size: 30 });
+        h.eat(m.conn, 51, ma, 985 + i, { id: 985 + i, targetSize: 30, size: 30, spectator: 1 });
+    });
+    await until(() => m.sink.slice(m0).filter(x => x['kind'] === 'frame').length >= 3);
+    const mf = m.sink.slice(m0).filter(x => x['kind'] === 'frame') as unknown as TrophyDayFrame[];
+    /* (spects: the detail's own unit list, x.world, read as for January 1) */
+    const oneOk = md === 0 && !Object.keys(mReads).some(k => k !== 'spects') && Object.keys(oneKinds).sort().join() === 'x.own.cells,x.world' &&
+        mf.every(x => !!x.observed && JSON.stringify(Object.keys(x.observed)) === '["incomplete","ownCells"]' && (x.observed.ownCells || []).length === 1);
+    m.conn.gameMode = ':teams';
+    const mBefore = JSON.stringify(oneKinds);
+    for (let i = 0; i < 2; i++) m.packet();
+    check('F8 one family requested (own cells): no per-record call, none of the other families\' inputs read, only own cells and the world detail built, a spectator copy\'s eat ignored; a mode change (ineligible) stops it with the life',
+        oneOk && JSON.stringify(oneKinds) === mBefore, [md, mReads, oneKinds, mf.map(x => x.observed)]);
+    await m.game().stop();
+
     /* every slot of the day already awarded: the plan requests nothing, so the collector stays idle:
      * a world update reads nothing of the connection and nothing reaches the day */
     const done = page([{ date: '06-15', revision: 1 }], 'none', OBSERVE_ALL);
