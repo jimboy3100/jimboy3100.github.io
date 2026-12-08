@@ -11,7 +11,7 @@ import path = require('path');
 import vm = require('vm');
 const root = path.join(__dirname, '..', '..');
 const BASE = 'https://www.legendmod.ml/';
-const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js';
+const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'developers/tests/fixtures/trophy-day-fixture.js';
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c) fail++; };
 
@@ -112,7 +112,7 @@ function trackerFor(L: Runtime, day: LmLiveDayV2, store: Store, sched: Sched, aw
         onAward(a: Award) { awards.push(a); }, onChange() { }
     }, extra || {}));
 }
-const SDK_CORE = 'LMexpress/challenges/sdk/src/core/trophy-core.js';
+const SDK_CORE = 'LMexpress/challenges/sdk/src/core/trophy-core.js', SDK_ADAPTER = 'LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.js';
 function fixtureContext(sink?: object[]): Ctx {
     const ctx = newContext(sink ? { lmLiveFixtureSink: sink } : {});
     run(ctx, SDK_CORE);
@@ -153,8 +153,11 @@ async function runtimeTests(): Promise<void> {
     const day = await loadFixture(ctx);
     check('R7 the fixture day registers once and is frozen', day.apiVersion === 2 && day.date === '06-15' && Object.isFrozen(day) && (await L.load('06-15', 1, async () => { throw new Error('not again'); })) === day);
     const lg = fs.readFileSync(path.join(root, 'LMexpress/challenges/core/live-game.ts'), 'utf8');
+    run(ctx, SDK_ADAPTER);
+    const A = vm.runInContext('LMTrophyAdapter', ctx) as { mode: string; v2Descriptor: { capabilities: readonly { id: string; revision: number; modes: readonly string[] }[] } };
     check('R8 the runtime holds no source table; the game adapter offers the API 2 ids for official Agar.io FFA only', !('capabilities' in L) && L.knownCapabilities.indexOf('evidence.rank') >= 0 &&
-        /capabilities: \['evidence\.cells', 'evidence\.eat', 'evidence\.life', 'evidence\.loss', 'evidence\.merge', 'evidence\.rank', 'evidence\.world', 'source\.agario\.ffa'\]\s*\.map\(id => Object\.freeze\(\{ id, revision: 1, modes: \['agario\.ffa'\] \}\)\)/.test(lg));
+        A.mode === 'agario.ffa' && A.v2Descriptor.capabilities.map(c => c.id).join() === 'evidence.cells,evidence.eat,evidence.life,evidence.loss,evidence.merge,evidence.rank,evidence.world,source.agario.ffa' &&
+        A.v2Descriptor.capabilities.every(c => c.revision === 1 && c.modes.join() === 'agario.ffa') && lg.indexOf('LMTrophyAdapter.v2Descriptor, LMTrophyAdapter.mode') > 0);
 
     /* progress, awards after the write, durable counters across reloads */
     const store = memoryStore(), sched = scheduler(), awards: Award[] = [];
@@ -343,12 +346,13 @@ interface Page {
     hooks(): Hooks | undefined; game(): Game; packet(f?: (h: Hooks) => void, fault?: boolean): void; intervals: (() => void)[];
     created: Record<string, unknown>[];
 }
-function page(manifestDays: object[], locks: 'free' | 'held' | 'none'): Page {
+/* grouped: an API 3 day with these capabilities (its day.js is trophy-day-fixture.js) */
+function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?: readonly string[]): Page {
     const files: Record<string, unknown> = {
         'LMexpress/challenges/manifest.json': { schemaVersion: 1, days: manifestDays },
         'LMexpress/challenges/days/06-15/r1/description.json': {
-            date: '06-15', revision: 1, apiVersion: 2, title: 'Fixture', introduction: 'Test only.',
-            capabilities: ['source.agario.ffa', 'evidence.eat', 'evidence.life', 'evidence.merge', 'evidence.rank', 'evidence.world'],
+            date: '06-15', revision: 1, apiVersion: grouped ? 3 : 2, title: 'Fixture', introduction: 'Test only.',
+            capabilities: grouped || ['source.agario.ffa', 'evidence.eat', 'evidence.life', 'evidence.merge', 'evidence.rank', 'evidence.world'],
             trials: [1, 2, 3, 4, 5].map(s => ({ slot: s, title: 'T' + s, instructions: 'I' + s, trophies: s }))
         }
     };
@@ -362,7 +366,7 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none'): Page {
     const ctx: Ctx = newContext({
         performance: { now: () => mono },
         crypto: { getRandomValues: (b: Uint8Array) => b },
-        lmLiveFixtureSink: sink,
+        lmLiveFixtureSink: sink, lmTrophyFixtureSink: sink,
         fetch: async (url: string) => {
             fetches.push(url);
             const body = files[url.replace(BASE, '')];
@@ -387,7 +391,7 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none'): Page {
                 if (loaded.has(id)) return Promise.resolve();
                 loaded.add(id);
                 let rel = url.replace(BASE, '').replace(/\?v=.*$/, '');
-                if (/^LMexpress\/challenges\/days\//.test(rel)) rel = FIXTURE;
+                if (/^LMexpress\/challenges\/days\//.test(rel)) rel = /\/day\.js$/.test(rel) ? FIXTURE3 : FIXTURE;
                 if (!fs.existsSync(path.join(root, rel))) return Promise.reject(new Error('404 ' + rel));
                 run(ctx, rel);
                 return Promise.resolve();
@@ -447,7 +451,7 @@ async function collectorTests(): Promise<void> {
     p.conn.play = true; p.conn._lmLife = 1;
     p.game().spawn(p.conn);
     await until(() => !!p.hooks());
-    check('C3 a published day loads the SDK core and browser services, its runtime and package once and installs the collector', p.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,liveTrophies,liveDay:06-15/r1' && p.game().reason() === '', p.loads);
+    check('C3 a published day loads the SDK core, browser services and adapter, its runtime and package once and installs the collector', p.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter,liveTrophies,liveDay:06-15/r1' && p.game().reason() === '', p.loads);
     const sink = p.sink, at = () => sink.length;
     await until(() => sink.length >= 1);
     check('C4 the life running at activation starts as joined', sink[0] && sink[0]['kind'] === 'life.start' && sink[0]['joined'] === true, sink[0]);
@@ -582,6 +586,37 @@ async function collectorTests(): Promise<void> {
     const keys = [...(q.idb.data.get('days') || new Map()).keys()];
     check('C18 a reconnect of the same account keeps tracking; another account ends it, scopes never merge', keptOn && !q.hooks() &&
         q.sink.some(e => e['kind'] === 'life.end' && e['cause'] === 'ineligible') && keys.join() === 'agario:u1|2027|06-15', keys);
+
+    /* API 3 (grouped days, sdk/spec/): a day needing what the adapter does not offer (January 1's
+     * requirements) is unsupported before its package loads */
+    const jan = page([{ date: '06-15', revision: 1 }], 'none', ['combat.accounting', 'combat.eats', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'source.agario.live', 'world.cells']);
+    jan.conn.play = true; jan.conn._lmLife = 1;
+    jan.game().spawn(jan.conn);
+    await until(() => jan.game().reason() === 'unsupported');
+    check('G1 an API 3 day needing capabilities Legend Mod does not offer is unsupported: its package never loads, no collector', jan.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter' &&
+        !jan.hooks() && jan.toasts.some(t => /not\.unsupported/.test(t)), [jan.loads, jan.toasts]);
+    /* a day needing only the adapter's offers: attached through the SDK; the same collector records,
+     * translated by the adapter, reach the day; awards after the atomic write */
+    const g = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']);
+    const ga = own(g, 41, 50);
+    g.conn.play = true; g.conn._lmLife = 1;
+    g.game().spawn(g.conn);
+    await until(() => !!g.hooks() && g.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    for (let i = 0; i < 3; i++) g.packet(h => { h.eat(g.conn, 41, ga, 700 + i, { id: 700 + i, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => g.toasts.some(t => /success:modules\.live\.awarded/.test(t)));
+    const frames = g.sink.filter(m => m['kind'] === 'frame');
+    const gAwards = [...(g.idb.data.get('awards') || new Map()).keys()];
+    const gRecord = (g.idb.data.get('days') || new Map()).get('local|2027|06-15') as { group?: { api: number; checkpoint: { data: { food: number } } } } | undefined;
+    check('G2 an API 3 day of offered capabilities: SDK, adapter and package load (no API 2 runtime); 3 food frames, slot 1 awarded once with its group checkpoint',
+        g.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter,trophyDay:06-15/r1' && frames.length === 3 &&
+        frames.every(f => Array.isArray(f['consumption']) && (f['world'] as { intervalMs?: number } | undefined)?.intervalMs !== undefined && f['eligible'] === true) &&
+        gAwards.join() === 'local|2027|06-15|1' && !!gRecord && !!gRecord.group && gRecord.group.api === 3 && gRecord.group.checkpoint.data.food === 3, [g.loads, frames.length, gAwards, gRecord]);
+    g.intervals.forEach(f => f());
+    const gHud = g.created[g.created.length - 1], gText = gHud ? String(gHud['textContent']) : '';
+    check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0 \/ 1000/.test(gText), gText);
+    await g.game().stop();
+    check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
 }
 
 /* ---- the Profile's trophy line: LMLiveGame.profile and its owner in the profile stats (history-badges.js) ---- */

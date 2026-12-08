@@ -19,7 +19,8 @@ This supersedes the Practice-only assumption of [README.md](README.md) for live 
 | `core/live-game.ts` | game adapter | Legend Mod only: the evidence collector (`window._lmLive`), eligibility, scope, its capability offers, where the HUD and notices appear |
 | `sdk/src/core/trophy-core.ts` | Daily Trophy SDK | engine-neutral calendar, ledger keys, totals, capability negotiation ([sdk/](sdk/README.md)) |
 | `sdk/src/platform/browser/trophy-browser.ts` | Daily Trophy SDK | browser services: IndexedDB ledger, Web Locks lease, clock, scheduler, notices and HUD models |
-| `core/sdk.ts` | metadata | `readCalendar`, `readDay` (version 1 and 2 descriptions), `metadataTransport` |
+| `sdk/adapters/legend-mod/legend-mod-adapter.ts` | game adapter | Legend Mod's offers (API 2 and API 3) and the translation of the collector's records into the SDK's canonical evidence ([README](sdk/adapters/legend-mod/README.md)) |
+| `core/sdk.ts` | metadata | `readCalendar`, `readDay` (version 1, 2 and 3 descriptions), `metadataTransport` |
 | `days/MM-DD/rN/live.ts` + `live.js` | each day | one package: five evaluators |
 | `days/MM-DD/rN/description.json` | each day | `apiVersion: 2`, the five trials (title, instructions, trophies = slot) |
 | `days/MM-DD/rN/banner/` | each day | unchanged banner contract ([days/README.md](days/README.md)) |
@@ -170,9 +171,12 @@ an Agar.io server. It reads `manifest.json` and today's `description.json` once 
 (metadata transport: 64 KiB, cancelled after 15 s); an unpublished day stops there. A published
 version 2 day loads `core/live.js` and the day's `live.js` through `_lmLoader.load`, opens the
 ledger, takes the lease and installs `window._lmLive`. Before the runtime it loads the Daily Trophy
-SDK core and browser services (`sdk/src/`), which hold the calendar, the capability negotiation
-(the day's `capabilities` against the collector's offers for `agario.ffa`), the ledger, the lease,
-the clock and the notice and HUD models. While no day is tracked, the world update and
+SDK core and browser services (`sdk/src/`) and Legend Mod's adapter (`sdk/adapters/legend-mod/`),
+which hold the calendar, the capability negotiation (the day's `capabilities` against the
+collector's offers for `agario.ffa`), the ledger, the lease, the clock and the notice and HUD
+models. A version 3 (grouped) day is negotiated with the adapter's offers before its package loads
+and then runs in the SDK (`DailyTrophies.create(platform).attach(adapter)`, `sdk/spec/`): the same
+collector records reach it through the adapter; `core/live.js` is not loaded. While no day is tracked, the world update and
 the leaderboard pay one property check each. While one is, the work per update is proportional to
 the own cells and the eat records (at most 256 staged per update), evaluation runs later in 4 ms
 slices from a queue of at most 1024 records (an overflow becomes one `gap`), the HUD repaints at

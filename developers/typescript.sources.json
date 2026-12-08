@@ -1772,6 +1772,10 @@
     {
       "source": "LMexpress/challenges/sdk/candidates/01-03-r1/day.ts",
       "output": "LMexpress/challenges/sdk/candidates/01-03-r1/day.js"
+    },
+    {
+      "source": "LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.ts",
+      "output": "LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.js"
     }
   ]
 }
