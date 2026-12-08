@@ -155,7 +155,8 @@ interface LmNetSource {
     socket?: LmNetSock | null | undefined;
     _lmLife?: number | undefined;
 }
-interface LmNetSock { readonly readyState: number; readonly _lmPractice?: boolean | undefined; }
+/* bufferedAmount: read by net.tick only (#136 LAT-03 baseline); not a finite number: no sample */
+interface LmNetSock { readonly readyState: number; readonly _lmPractice?: boolean | undefined; readonly bufferedAmount?: unknown; }
 /* the committed-aim token (profiler-net.js): the player in control at its first input (lmActiveUnit(true)) */
 interface LmNetAimToken { src: LmNetSource | null; sock: unknown; gen: number; life: number; focus: number; serial: number; oldest: number; latest: number; }
 /* one source's baselines in a capture (profiler-net.js st): the generation, role and protocol they
@@ -170,6 +171,8 @@ interface LmNetRoleReport {
     shift: LmNetRow | null; lz4: LmNetRow | null; check: LmNetRow | null;
     /* socket callbacks: their interval, how many, and those of a quarantined tile (#116, not counted in the others) */
     rxGap: LmNetRow | null; received: number; quarantined: number;
+    /* #136 LAT-03: bufferedAmount in KiB at each periodic aim run (max: the high-water mark) and the runs at or over 16 KiB */
+    outBuffered: LmNetRow | null; outBufferedOver: number;
 }
 type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 'renderCpu' | 'frameGap'
     | 'tileQWait' | 'tileQDepth' | 'tileQSlice' | 'tileQSlices'

@@ -797,7 +797,7 @@ function ledgerSelfTestFailures(): string[] {
  * lmCounters): the capture epoch, the phase histograms, the problems and outer scopes, the RAF rows at
  * 144 Hz with their breaks and setExpectedRafHz, and the per-capture baselines. null: a root without it. */
 interface PNetRow { n: number; mean: number; p50: number; max: number }
-interface PNetSrc { player?: boolean; number?: number; tile?: number; connectionGeneration?: number; _connectSeq?: number; serverType?: string; protocolKey?: number | null; socket?: { readyState: number; _lmPractice?: boolean } | null; _lmLife?: number }
+interface PNetSrc { player?: boolean; number?: number; tile?: number; connectionGeneration?: number; _connectSeq?: number; serverType?: string; protocolKey?: number | null; socket?: { readyState: number; _lmPractice?: boolean; bufferedAmount?: unknown } | null; _lmLife?: number }
 type PNetReport = Record<string, unknown> & { epoch: number; roles: Record<string, Record<string, PNetRow | null | number>>; phases: Record<string, PNetRow | null>; problems: Record<string, number>; labels: object };
 interface PNet {
     readonly epoch: number; start(auto?: boolean): void; reset(): void; report(): PNetReport;
@@ -805,7 +805,7 @@ interface PNet {
     phase(n: string, ms: number): void; prob(i: number): void; span(k: number, t0: number, t1: number): void; tileQWait(ms: number, at?: number): void;
     rafIn(ts: number, cap: number): number; rafSubmit(ts: number, tB: number): void; rafOut(t0: number, skipped: boolean): void; rafBreak(): void; setExpectedRafHz(hz: unknown): boolean;
     receive(c: PNetSrc, quarantined?: boolean): number; commit(c: PNetSrc): void;
-    input(e: { timeStamp: number }, t0?: number): void; aim(c: PNetSrc, outcome: number): void;
+    input(e: { timeStamp: number }, t0?: number): void; aim(c: PNetSrc, outcome: number): void; tick(c: PNetSrc, ctl: boolean): number;
 }
 function profilerNetFailures(root: string): string[] | null {
     const file = path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler-net.js');
@@ -926,6 +926,16 @@ function profilerNetFailures(root: string): string[] | null {
     const pra = row('practiceInputToApply');
     want('Practice: aimPractice 1, practiceInputToApply 30 (once), no inputToCommittedAim or commitGap', R().aimPractice === 1 && !!pra && pra.n === 1 && pra.max === 30 && !row('inputToCommittedAim') && !row('commitGap'), [R().aimPractice, pra]);
     lm.socket = null;
+    /* #136 LAT-03 baseline: each periodic aim run samples its socket's bufferedAmount (KiB) per role and counts
+     * the runs at or over 16 KiB; no number, NaN or the Practice stand-in give no sample; a reset clears it */
+    net.reset();
+    const bufSock: { readyState: number; bufferedAmount?: unknown; _lmPractice?: boolean } = { readyState: 1, bufferedAmount: 0 }, bufUnit: PNetSrc = { player: true, number: 4, connectionGeneration: 1, socket: bufSock };
+    for (const q of [0, 2048, 20480, 16384, NaN, undefined, Infinity]) { bufSock.bufferedAmount = q; clock.t += 40; net.tick(bufUnit, false); }
+    bufSock.bufferedAmount = 30000; bufSock._lmPractice = true; net.tick(bufUnit, false);
+    const ob = (R().roles.unit || {}).outBuffered as PNetRow | null, obOver = (R().roles.unit || {}).outBufferedOver;
+    net.reset();
+    want('outBuffered: 4 samples (0, 2, 20, 16 KiB), max 20, 2 runs at or over 16 KiB; NaN, none, Infinity and Practice not sampled; a reset clears it',
+        !!ob && ob.n === 4 && ob.max === 20 && obOver === 2 && !R().roles.unit, [ob, obOver]);
     want('labels: one object, rafGap and pixiSubmit named', R().labels === R().labels && /not display refresh/.test(String((R().labels as Record<string, string>).rafGap)) && /not GPU completion/.test(String((R().labels as Record<string, string>).pixiSubmit)));
     return f;
 }
@@ -1504,7 +1514,7 @@ function selfCheck(o: NetBenchOptions, list: readonly string[]): void {
     for (const e of ledgerBad) console.log('     ' + e);
     const pnetBad = profilerNetFailures(o.root || ROOT);
     if (pnetBad === null) console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
-    else ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split and the committed-aim token', !pnetBad.length);
+    else ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split, the committed-aim token and the outgoing backlog (outBuffered)', !pnetBad.length);
     for (const e of pnetBad || []) console.log('     ' + e);
     const pgpuBad = profilerGpuFailures(o.root || ROOT);
     if (pgpuBad === null) console.log('UNCHECKED (no clientProfiler.gpu) the GPU scopes owner on a fake clock');

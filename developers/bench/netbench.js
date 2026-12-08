@@ -918,6 +918,21 @@ function profilerNetFailures(root) {
     const pra = row('practiceInputToApply');
     want('Practice: aimPractice 1, practiceInputToApply 30 (once), no inputToCommittedAim or commitGap', R().aimPractice === 1 && !!pra && pra.n === 1 && pra.max === 30 && !row('inputToCommittedAim') && !row('commitGap'), [R().aimPractice, pra]);
     lm.socket = null;
+    /* #136 LAT-03 baseline: each periodic aim run samples its socket's bufferedAmount (KiB) per role and counts
+     * the runs at or over 16 KiB; no number, NaN or the Practice stand-in give no sample; a reset clears it */
+    net.reset();
+    const bufSock = { readyState: 1, bufferedAmount: 0 }, bufUnit = { player: true, number: 4, connectionGeneration: 1, socket: bufSock };
+    for (const q of [0, 2048, 20480, 16384, NaN, undefined, Infinity]) {
+        bufSock.bufferedAmount = q;
+        clock.t += 40;
+        net.tick(bufUnit, false);
+    }
+    bufSock.bufferedAmount = 30000;
+    bufSock._lmPractice = true;
+    net.tick(bufUnit, false);
+    const ob = (R().roles.unit || {}).outBuffered, obOver = (R().roles.unit || {}).outBufferedOver;
+    net.reset();
+    want('outBuffered: 4 samples (0, 2, 20, 16 KiB), max 20, 2 runs at or over 16 KiB; NaN, none, Infinity and Practice not sampled; a reset clears it', !!ob && ob.n === 4 && ob.max === 20 && obOver === 2 && !R().roles.unit, [ob, obOver]);
     want('labels: one object, rafGap and pixiSubmit named', R().labels === R().labels && /not display refresh/.test(String(R().labels.rafGap)) && /not GPU completion/.test(String(R().labels.pixiSubmit)));
     return f;
 }
@@ -1644,7 +1659,7 @@ function selfCheck(o, list) {
     if (pnetBad === null)
         console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
     else
-        ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split and the committed-aim token', !pnetBad.length);
+        ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split, the committed-aim token and the outgoing backlog (outBuffered)', !pnetBad.length);
     for (const e of pnetBad || [])
         console.log('     ' + e);
     const pgpuBad = profilerGpuFailures(o.root || ROOT);

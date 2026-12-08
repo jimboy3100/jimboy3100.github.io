@@ -60,8 +60,10 @@
  * network loss). A Practice socket's send is aimPractice and stamps the input for
  * practiceInputToApply (to the first applied world after it; not a network send). The shared 40 ms
  * net tick (spect/net-tick.js, #136 LAT-00): tickRun (one run, all its entries), tickEntry (one entry
- * of it), the main thread's CPU while a capture is on (not a send's network time). No input is
- * throttled, reordered or read back. */
+ * of it), the main thread's CPU while a capture is on (not a send's network time). Outgoing backlog
+ * per role (#136 LAT-03 baseline): outBuffered (the socket's bufferedAmount in KiB at each periodic
+ * aim run, max: the high-water mark) and outBufferedOver (the runs at or over the 16 KiB threshold
+ * of lmAimBackpressure). No input is throttled, reordered or read back. */
 window._lmProfilerNet = (function () {
     var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
     /** @type {LmNetExtraName[]} */
@@ -72,10 +74,14 @@ window._lmProfilerNet = (function () {
     /* the world frame step's phases (frame-step.js) and the whole step, after the stages */
     var PH = ['move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'step'], Z = Y + ROLES.length * STAGES.length;
     var PHI = { move: 0, camera: 1, cursor: 2, sort: 3, hide: 4, dl: 5, compare: 6, chat: 7, step: 8 };
-    /* rxGap per role, after the phases */
-    var RX = Z + PH.length;
-    var NB = 64, NM = RX + ROLES.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
+    /* rxGap per role, after the phases; then outBuffered per role (#136 LAT-03: the KiB a socket's browser
+     * still held at its periodic aim run) */
+    var RX = Z + PH.length, OB = RX + ROLES.length;
+    var NB = 64, NM = OB + ROLES.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
     var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
+    /* the periodic aim runs per role whose socket held 16 KiB or more (lmAimBackpressure's threshold,
+     * runtime-globals.js: that run's aim was held back), so the time over it is about 40 ms each */
+    var obOver = new Uint32Array(ROLES.length);
     var since = 0, inAt = 0, lastFrame = 0, probe = 0, probeAt = 0, manual = false;
     /* the tile queue's slices since the last frame and its overdue messages (GQ-R05) */
     var tqSlices = 0, tqLate = 0;
@@ -111,7 +117,8 @@ window._lmProfilerNet = (function () {
         inputToCommittedAim: 'accepted input to the verified send of its aim (not input-to-photon)',
         practiceInputToApply: 'Practice input to the first applied world after it (not a network send)',
         tickRun: 'one run of the shared 40 ms net tick, all its entries (main-thread CPU)',
-        tickEntry: 'one periodic send entry of that run (main-thread CPU)'
+        tickEntry: 'one periodic send entry of that run (main-thread CPU)',
+        outBuffered: 'KiB the browser still held for the socket at its periodic aim run (not TCP occupancy, RTT or delivery)'
     };
     /* a histogram set: per metric m NB buckets in h, count, sum and max in a (the role timing's below;
      * the GPU scopes' of profiler.js gpu through api.histPut / histRow) */
@@ -335,10 +342,20 @@ window._lmProfilerNet = (function () {
         },
         /* a run of connection c's cursor timer (ctl: of the player in control); its time */
         tick: function (c, ctl) {
-            var now = performance.now(), v = st(c, role(c));
+            var now = performance.now(), r = role(c), v = st(c, r);
             if (ctl && v.tick > 0)
                 put(X, now - v.tick - 40 > 0 ? now - v.tick - 40 : 0);
             v.tick = now;
+            /* #136 LAT-03 baseline: the bytes the browser still holds for this socket (bufferedAmount, in
+             * KiB: its max is the high-water mark), read only here, while a capture is on. Not TCP
+             * occupancy, RTT or delivery. A socket without a finite number (a native adapter) and the
+             * Practice stand-in give no sample. */
+            var s = c.socket, q = s && s._lmPractice !== true ? s.bufferedAmount : undefined;
+            if (typeof q === 'number' && isFinite(q) && q >= 0) {
+                put(OB + r, q / 1024);
+                if (q >= 16384)
+                    obOver[r]++;
+            }
             return now;
         },
         /* the controlled player's cursor timer sent (went) or not */
@@ -463,9 +480,10 @@ window._lmProfilerNet = (function () {
                 labels: LABELS
             };
             for (var r = 0; r < ROLES.length; r++) {
-                if (agg[r * 9] || agg[r * 9 + 3] || errs[r] || recv[r] || qdrop[r])
+                if (agg[r * 9] || agg[r * 9 + 3] || errs[r] || recv[r] || qdrop[r] || agg[(OB + r) * 3])
                     o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
-                        shift: row(Y + r * 3), lz4: row(Y + r * 3 + 1), check: row(Y + r * 3 + 2), rxGap: row(RX + r), received: recv[r], quarantined: qdrop[r] };
+                        shift: row(Y + r * 3), lz4: row(Y + r * 3 + 1), check: row(Y + r * 3 + 2), rxGap: row(RX + r), received: recv[r], quarantined: qdrop[r],
+                        outBuffered: row(OB + r), outBufferedOver: obOver[r] };
             }
             return o;
         },
@@ -494,6 +512,7 @@ window._lmProfilerNet = (function () {
             rafUn = 0;
             recv.fill(0);
             qdrop.fill(0);
+            obOver.fill(0);
             cur = null;
             lastCommit = 0;
             lastSubMark = 0;

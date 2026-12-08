@@ -245,7 +245,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 - Role timing (off by default; on with the developer mode or `clientProfiler.net.start()`):
   `clientProfiler.net.report()` (also in `printClientProfile()`): per connection role (main, unit in
   control, unit, spectator, Full Map tile) message and world-update ms with p50/p95/p99/max and the
-  gap between updates; the controlled player's cursor timer delay, input-to-send and input delay; a
+  gap between updates, and the socket's outgoing backlog at each periodic aim run (`outBuffered`, KiB of
+  `bufferedAmount`, its max the high-water mark; `outBufferedOver`, the runs at or over the 16 KiB aim
+  backpressure threshold); the controlled player's cursor timer delay, input-to-send and input delay; a
   50 ms event-loop probe; render CPU and frame interval. Synthetic baseline:
   `node developers/bench/netbench.js`.
 - GPU scopes (115 P22; off by default, never with the HUD or the developer mode):
