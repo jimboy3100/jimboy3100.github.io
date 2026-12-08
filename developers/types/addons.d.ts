@@ -219,7 +219,7 @@ interface LmDeltaAddonWindow {
     connectPrivateServer: (rawUrl: string) => void;
     sendServerToDiscord: (customToken?: string | null, customRegion?: string | null, customMode?: string | null) => void;
     SNEZDeltaUpload: () => Promise<void>;
-    SNEZDeltaDownload: () => Promise<void>;
+    SNEZDeltaDownload: () => Promise<boolean>;
     syncAdres: () => void;
     originalURL: string;
     url: string;
@@ -319,14 +319,14 @@ interface LibLmInstance {
     updateTeamPlayer(rcvBuf: DataView): void;
     updateTeamPlayerPosition(rcvBuf: DataView): void;
     checkPlayerID(teamPlayerID: number): number | null;
-    updateParties(rcvBuf: DataView): void;
+    updateParties(rcvBuf: DataView): boolean | void;
     displayParties(): void;
     readChatMessage(rcvBuf: DataView): void;
     sendPartyData(opt_?: LibLmConnectOptions): void;
-    sendPlayerData(code: number, last: LibLmLastSentField, value: string): void;
-    sendPlayerUpdate(opt_?: LibLmSendPlayerOpt): void;
-    sendPlayerPosition(playerX: number, playerY: number, playerMass: number): void;
-    chatSend(message: string, opt_?: LibLmChatSendOpt): void;
+    sendPlayerData(code: number, last: LibLmLastSentField, value: string): boolean;
+    sendPlayerUpdate(opt_?: LibLmSendPlayerOpt): boolean;
+    sendPlayerPosition(playerX: number, playerY: number, playerMass: number): boolean;
+    chatSend(message: string, opt_?: LibLmChatSendOpt): boolean;
     checkSkinURL(skinURL: string): string;
     cacheCustomSkin(nick: string, playerColor: string, skinURL: string): void;
     getCustomSkin(nick: string, playerColor: string): HTMLImageElement | null;
@@ -335,7 +335,7 @@ interface LibLmInstance {
     getCachedSkin(skinsCache: Record<string, HTMLImageElement>, skinURL: string): HTMLImageElement | null;
     flushData(): void;
     strToBuff(code: number, value: string): DataView;
-    sendBuffer(buf: DataView): boolean | undefined;
+    sendBuffer(buf: DataView): boolean;
     createView(bufsize: number): DataView;
     isConnected(): WebSocket | boolean | undefined;
 }

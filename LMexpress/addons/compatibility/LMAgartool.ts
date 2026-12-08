@@ -179,27 +179,47 @@
 		"chat_image": true,
 		"chat_video": false,
     };
+    var preLoopTries = 0;
+    var preLoopTimer: ReturnType<typeof setTimeout> | null = null;
     function pre_loop(): void{
+        preLoopTries++;
         // At this point jQuery can not be used
         if(! document.getElementById("chatMessagesContainer")
 				|| ! document.getElementById("settingsButton")
 				|| ! global.AgarTool
 				|| ! global.AgarTool.settings
 				|| ! global.AgarTool.settings.checkboxes){
-            my.pre_loop_timeout = (my.pre_loop_timeout || 1000) + 1000;
-            setTimeout(pre_loop, my.pre_loop_timeout);
+            if (preLoopTries >= 90) return;
+            my.pre_loop_timeout = Math.min(2000, (my.pre_loop_timeout || 500) + 500);
+            preLoopTimer = setTimeout(pre_loop, my.pre_loop_timeout);
             my.log("wait for AgarTool load");
             return;
         }
-        // Just to be sure, another 1 sec wait
-        //setTimeout(initialize, 1000);
 		loadScript("https://jimboy3100.github.io/LMexpress/addons/compatibility/libLM.user.js", initialize);
     }
+    window.addEventListener('pagehide', function(ev: PageTransitionEvent){
+        if (!ev.persisted && preLoopTimer) { clearTimeout(preLoopTimer); preLoopTimer = null; }
+    });
     pre_loop();
 
+    function _parseStoredCfg(): Partial<At2oCfg> {
+        try {
+            var parsed = JSON.parse(my.storage_getValue("config", '{}')) as unknown;
+            return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed as Partial<At2oCfg> : {};
+        } catch (_e) {
+            return {};
+        }
+    }
+    function _clampUpdateInterval(rawVal: unknown): number {
+        var n = Number(rawVal);
+        return (Number.isFinite(n) && n >= 100) ? Math.min(30000, Math.round(n)) : cfg_org.update_interval;
+    }
+
     function initialize(): void{
-		//$.extend(cfg, cfg_org, JSON.parse(GM_getValue("config", '{}')));
-		$.extend(cfg, cfg_org, JSON.parse(my.storage_getValue("config",'{}')));
+		if (stat.initialized || (global as unknown as { __at2oLoaded?: boolean }).__at2oLoaded) return;
+		(global as unknown as { __at2oLoaded?: boolean }).__at2oLoaded = true;
+		$.extend(cfg, cfg_org, _parseStoredCfg());
+		cfg.update_interval = _clampUpdateInterval(cfg.update_interval);
         global.at2o = {my:my, stat:stat, cfg:cfg};
         var local_style = '';
         local_style += '#at2o-hud {';
@@ -244,14 +264,9 @@
 		$("#at2o-controller").mousedown(function(){ return false;});
 		$("#at2o-capture").click(function(){
 			my.log("capture_click");
-			stat.capture = ! stat.capture;
-			if(stat.capture){
-				$("#at2o-capture").removeClass("disconnected").addClass("connected");
-				$("#at2o-capture").text('🔙');
+			if(!stat.capture){
 				my.capture_start();
 			}else{
-				$("#at2o-capture").removeClass("connected").addClass("disconnected");
-				$("#at2o-capture").html('<img src="https://jimboy3100.github.io/LMexpress/assets/icons/icon16.png" alt="icon16.png">');
 				my.capture_end();
 			}
 		});
@@ -271,18 +286,13 @@
 			}
 		});
 		// --- chat close ---
-		if(cfg.chat_close){
-			$("#message-menu").append('<a href="#" id="at2o-chat-close" style="float:right;">X</a>');
-			$("#at2o-chat-close").click(function(){
+		if(cfg.chat_close && !document.getElementById('at2o-menu-chat-close')){
+			$("#message-menu").append('<a href="#" id="at2o-menu-chat-close" style="float:right;">X</a>');
+			$("#at2o-menu-chat-close").click(function(){
 				my.chatClose();
 			});
 		}
-		//$("#enterChatMsg").keydown(function(event){
 		stat.initialized = true;
-		//let chatElem = $("#enterChatMsg").get(0);
-		//chatElem.addEventListener('keydown', function(event){
-		//Element.prototype.addEventListener.call(chatElem, 'keydown', function(event){
-		//document.addEventListener('keydown', function(event){
 		$(".emojionearea-button").before(''+
 			'<div style="position: absolute;right: 30px;top:4px;">'+
 				'<span id="at2o-chat-close" title="emergency close">✕</span>'+
@@ -296,20 +306,22 @@
 			my.chatClose();
 			return my.chatCancel(event);
 		});
-		// test
-		//$(document).mousedown(function(ev){
-		//	my.log("test mousedown");
-		//	keyDownUp(stat.keyCodeS);
-		//});
 	}
+	var minimapClearedOnce = false;
 	my.capture_start = function(){
-		// If not, add chat submit button
+		if (stat.ogar || stat.update_timerid != null) {
+			my.capture_end();
+		}
+		if (!global.lib_ogar || typeof global.lib_ogar.create !== 'function') {
+			my.log('lib_ogar not available');
+			return;
+		}
 		if($("#at2o-minimap").length){
-			//$("#at2o-message").show(); // .prop('disabled', false);
 			$("#at2o-minimap").show();
 		}else{
 			my.capture_init();
 		}
+		minimapClearedOnce = false;
 		// Connection
 		let tgar_prefix = (cfg.ogar_skinURL ? "" : cfg.tgar_prefix);
 		var opt: LibLmConnectOptions = {
@@ -318,22 +330,27 @@
 			"serverToken": $('#server').val() as string,
 			"skinURL": cfg.ogar_skinURL,
 		};
-		stat.ogar = global.lib_ogar!.create(opt);
+		stat.ogar = global.lib_ogar.create(opt);
 		stat.ogar.onchat = function(ev: LibLmChatEvent){
-			//$('#chat').text(escapeHtml(ev.message));
-			//my.log("chat:"+ ev.message);
 			my.tgarChatAdd(ev);
 		};
-        stat.update_timerid = setInterval(my.update, cfg.update_interval);
+		stat.capture = true;
+		$("#at2o-capture").removeClass("disconnected").addClass("connected").text('🔙');
+        stat.update_timerid = setInterval(my.update, _clampUpdateInterval(cfg.update_interval));
     };
     my.capture_end = function(){
-        //$("#at2o-message").hide(); // .prop('disabled', true);
-        $('#at2o-top5').html('');
-        $("#at2o-minimap").hide();
-		stat.ogar!.disconnect();
-		stat.ogar = null;
+        stat.capture = false;
+        $("#at2o-capture").removeClass("connected").addClass("disconnected")
+            .html('<img src="https://jimboy3100.github.io/LMexpress/assets/icons/icon16.png" alt="icon16.png">');
         if (stat.update_timerid != null) clearInterval(stat.update_timerid);
         stat.update_timerid = null;
+        $('#at2o-top5').html('');
+        $("#at2o-minimap").hide();
+        if (stat.ogar) {
+            stat.ogar.disconnect();
+            stat.ogar = null;
+        }
+        minimapClearedOnce = false;
     };
     my.capture_init = function(){
         //$("#message-menu").append('<a href="#" id="at2o-message" style="float:right;">'+ my.tool_symbol +'</a>');
@@ -409,7 +426,7 @@
         });
         $("#at2o-cfg-ok").click(function(){
 			cfg = my.cfg_save() as At2oCfg;
-			//GM_setValue("config", JSON.stringify(cfg));
+			cfg.update_interval = _clampUpdateInterval(cfg.update_interval);
 			my.storage_setValue("config", JSON.stringify(cfg));
 			my.config_cancel();
 			my.config_apply();
@@ -488,71 +505,75 @@
 	my.chatSend = function(flg_?: At2oChatFlag){
 		var flg: At2oChatFlag = flg_ || {};
 		if(! my.isConnected()){
-			//global.toastr.error("A.T->L.M: not connected");
 			return;
 		}
-		//var msg = $("#enterChatMsg").val();
-		var msg = global.emojiHandler![0].emojioneArea.getText();
-		if(msg.length){
-//			stat.ogar.chatSend(msg);
-			stat.ogar!.chatSend('[Legend Mod/Agar tool]'+msg);
-			//if(flg.tgar){
-			//	keyDownUp(stat.keyCodeEnter);
-			//}else{
-			//$("#enterChatMsg").hide();
-			//}
-			if(flg.clear){
-				global.emojiHandler![0].emojioneArea.setText("");
-			}
+		var handler = global.emojiHandler && global.emojiHandler[0] && global.emojiHandler[0].emojioneArea;
+		var msg = handler ? String(handler.getText() || '') : '';
+		var accepted = false;
+		if(msg.length && stat.ogar){
+			accepted = stat.ogar.chatSend('[Legend Mod/Agar tool]' + msg) !== false;
+		}
+		if(!accepted){
+			return;
+		}
+		if(flg.clear && handler){
+			handler.setText("");
 		}
 		if(! flg.noClose){
 			$("#chatInputHolder").hide();
 		}
 	};
 	my.chatClose = function(){
-		//$("#enterChatMsg").css("display", "none");
 		$("#chatInputHolder").hide();
-		if(cfg.chat_unpause && global.AgarTool && global.AgarTool.stopMovement){ // Release during PAUSE
-			//keyDownUp(stat.keyCodeS);
+		if(cfg.chat_unpause && global.AgarTool && global.AgarTool.stopMovement){
 			global.AgarTool.stopMovement = false;
 		}
 	};
 	my.chatCancel = function(event: Event){
-		global.emojiHandler![0].emojioneArea.setText("");
+		var handler = global.emojiHandler && global.emojiHandler[0] && global.emojiHandler[0].emojioneArea;
+		if (handler) handler.setText("");
 		event.preventDefault();
-		event.stopPropagation(); // Unknown why this is necessary
+		event.stopPropagation();
 		return false;
 	};
+	var obsChatGen = 0;
+	var obsRetryTimer: ReturnType<typeof setTimeout> | null = null;
 	my.chatObserver_start = function(){
 		if(stat.obs_chat){
 			return;
 		}
-		stat.obs_chat = new MutationObserver((mutations: MutationRecord[]) => {
+		var myGen = ++obsChatGen;
+		var obs = new MutationObserver((mutations: MutationRecord[]) => {
+			if (obs !== stat.obs_chat || myGen !== obsChatGen) return;
 			my.log("hist changed");
 			mutations.forEach((mutation) => {
 				for(let node of mutation.addedNodes){
 					$(node).css('height', '');
 				}
-				//$(mutation.target).children("tr").css('height', '');
 			});
 		});
+		stat.obs_chat = obs;
 		$("#messageTableComplete, #messageTableTemp")
 			.each(function(this: HTMLTableElement){
 			var table = this;
-			stat.obs_chat!.observe(table, {"childList": true});
+			obs.observe(table, {"childList": true});
+			var tries = 0;
 			do_observe();
 			function do_observe(): void{
-				if(table.tBodies.length == 0){	// Uninitialized
-					setTimeout(do_observe, 5000);
+				if (obs !== stat.obs_chat || myGen !== obsChatGen || !table.isConnected) return;
+				if(table.tBodies.length == 0){
+					if (++tries < 20) obsRetryTimer = setTimeout(do_observe, 500);
 				}else{
 					let tbody = table.tBodies[0];
-					stat.obs_chat!.observe(tbody, {"childList": true});
+					obs.observe(tbody, {"childList": true});
 					$(tbody).children("tr").css('height', '');
 				}
 			}
 		});
 	};
 	my.chatObserver_stop = function(){
+		obsChatGen++;
+		if (obsRetryTimer) { clearTimeout(obsRetryTimer); obsRetryTimer = null; }
 		if(stat.obs_chat){
 			stat.obs_chat.disconnect();
 			delete stat.obs_chat;
@@ -647,7 +668,10 @@
 		}
 	};
 	my.ogarReposition = function(){
-		stat.ogar!.sendPlayerPosition(global.AgarTool!.realPlayerX, global.AgarTool!.realPlayerY, 1);
+		if(!cfg.tgar_user || !stat.ogar || !global.AgarTool){
+			return;
+		}
+		stat.ogar.sendPlayerPosition(global.AgarTool.realPlayerX, global.AgarTool.realPlayerY, 1);
 	};
 
     // =====  Legend Mod Processing  ======
@@ -700,53 +724,55 @@
 		if(! ogar){
 			return;
 		}
-		var minimap_elem = document.getElementById("at2o-minimap") as HTMLCanvasElement;
+		let players = ogar.getPlayerList();
+		if (cfg.user_show) {
+			var user_txt = players.length === 0 ? "no tgar user" : players.map(function(player) {
+				return player.mass + " " + escapeHtml(player.nick);
+			}).join('<br/>');
+			$('#at2o-top5').html(user_txt);
+		} else {
+			$('#at2o-top5').html('');
+		}
+		var minimap_elem = document.getElementById("at2o-minimap") as HTMLCanvasElement | null;
+		if (!minimap_elem) return;
 		var minimapWidth = minimap_elem.width;
 		var minimapHeight = minimap_elem.height;
+		if (!(Number.isFinite(minimapWidth) && minimapWidth > 0 && Number.isFinite(minimapHeight) && minimapHeight > 0)) return;
+		var ctx = minimap_elem.getContext('2d');
+		if (!ctx) return;
+		if (!cfg.minimap_show) {
+			if (!minimapClearedOnce) {
+				ctx.clearRect(0, 0, minimapWidth, minimapHeight);
+				minimapClearedOnce = true;
+			}
+			return;
+		}
+		minimapClearedOnce = false;
 		var minimapMulti = (minimapWidth - 0x12) / my.ogarGetMapSize();
 		var mapOffset = my.ogarGetMapOffset();
-		//var mapOffsetX = ogario.mapOffset - ogario.mapOffsetX;
-		//var mapOffsetY = ogario.mapOffset - ogario.mapOffsetY;
 		stat.minimapOffsetX = 0x12 / 2;
 		stat.minimapOffsetY = stat.minimapOffsetX + (minimapHeight - minimapWidth);
 		var mapOffsetX = stat.minimapOffsetX;
 		var mapOffsetY = stat.minimapOffsetY;
 		var mapOffsetT = -(0x2 * stat.minimapTeammatesSize + 2);
-		var ctx = minimap_elem.getContext('2d')!;
 		ctx.clearRect(0, 0, minimapWidth, minimapHeight);
 		ctx.font = stat.minimapNickFont;
-		var user_txt = '';
-		var sep = '';
-		//let players = ogar.teamPlayers.concat()
-		//	.filter(function(x){
-		//		return x.alive && x.updateTime > timeLate && x.mass > 0;
-		//	}).sort(function(x, y){return y.mass - x.mass;});
-		let players = ogar.getPlayerList();
-		if(players.length === 0){
-			user_txt = "no tgar user";
-		}
-		for(let player: LibLmTeamPlayer | undefined; (player = players.shift()); ){
-			user_txt += sep + player.mass +" "+ escapeHtml(player.nick);
-			sep = '<br/>';
-			if(cfg.minimap_show){
-				var name = cfg.ogar_prefix + player.nick;
-				var mapX = (player.x + mapOffset) * minimapMulti + mapOffsetX;
-				var mapY = (player.y + mapOffset) * minimapMulti + mapOffsetY;
-				ctx.textAlign = 'center';
-				ctx.lineWidth = stat.minimapNickStrokeSize;
-				ctx.strokeStyle = stat.minimapNickStrokeColor;
-				ctx.strokeText(name, mapX, mapY + mapOffsetT);
-				ctx.fillStyle = cfg.tgar_color!; // stat.minimapNickColor
-				ctx.fillText(name, mapX, mapY + mapOffsetT);
-				ctx.beginPath();
-				ctx.arc(mapX, mapY, stat.minimapTeammatesSize, 0x0, stat.pi2, !0x1);
-				ctx.closePath();
-				ctx.fillStyle = player.color;
-				ctx.fill();
-			}
-		}
-		if(cfg.user_show){
-			$('#at2o-top5').html(user_txt);
+		for(let idx = 0; idx < players.length; idx++){
+			var player = players[idx];
+			var name = cfg.ogar_prefix + player.nick;
+			var mapX = (player.x + mapOffset) * minimapMulti + mapOffsetX;
+			var mapY = (player.y + mapOffset) * minimapMulti + mapOffsetY;
+			ctx.textAlign = 'center';
+			ctx.lineWidth = stat.minimapNickStrokeSize;
+			ctx.strokeStyle = stat.minimapNickStrokeColor;
+			ctx.strokeText(name, mapX, mapY + mapOffsetT);
+			ctx.fillStyle = cfg.tgar_color!;
+			ctx.fillText(name, mapX, mapY + mapOffsetT);
+			ctx.beginPath();
+			ctx.arc(mapX, mapY, stat.minimapTeammatesSize, 0x0, stat.pi2, !0x1);
+			ctx.closePath();
+			ctx.fillStyle = player.color;
+			ctx.fill();
 		}
 	};
 	// --- for Agar Tool ----
@@ -794,10 +820,16 @@
 		});
 	};
 	my.storage_getValue = function(name: string, defval_: string){
-		return	global.localStorage[my.name +"_"+ name] || defval_;
+		try {
+			return global.localStorage[my.name +"_"+ name] || defval_;
+		} catch (_e) {
+			return defval_;
+		}
 	};
 	my.storage_setValue = function(name: string, value: string){
-		global.localStorage[my.name +"_"+ name] = value;
+		try {
+			global.localStorage[my.name +"_"+ name] = value;
+		} catch (_e) { }
 	};
 
 	function loadScript(url: string, callback?: () => void): void{
@@ -807,7 +839,10 @@
 		if(typeof callback !== 'undefined'){
 			script.onload = callback;
 		}
-		document.head.appendChild(script);
+		script.onerror = function(){
+			my.log('Failed to load dependency: ' + url);
+		};
+		(document.head || document.body).appendChild(script);
 	}
 	function escapeHtml(e: string): string {
 		return e.replace(/&/g, "&amp;")
@@ -857,24 +892,33 @@ console.groupEnd();
 }, 8000);
 setTimeout(function() {
 if (typeof MC === 'undefined' || !MC) return;
-/* an MC without its connect handler yet: no hook (joint needs it), the tag blur fix as before */
-if (typeof MC.onConnect === 'function') {
-MC.onConnect2 = MC.onConnect;
-MC.onConnect = joint([ MC.onConnect2, Universalchatfix ]);
+if (typeof MC.onConnect === 'function' && !(MC.onConnect as unknown as { __at2oWrapped?: boolean }).__at2oWrapped) {
+    var origOnConnect = MC.onConnect as (...args: unknown[]) => unknown;
+    MC.onConnect2 = origOnConnect;
+    var wrappedOnConnect = function(this: unknown): unknown {
+        var ret = origOnConnect.apply(this, arguments as unknown as unknown[]);
+        try { Universalchatfix(); } catch (_e) { }
+        return ret;
+    };
+    (wrappedOnConnect as unknown as { __at2oWrapped?: boolean }).__at2oWrapped = true;
+    MC.onConnect = wrappedOnConnect;
 }
 $('#tag').blur(function() {
 			Universalchatfix();
         });
 }, 1500);
+var reconnTimer: ReturnType<typeof setTimeout> | null = null;
 function Universalchatfix(): void{
-if ($("#at2o-capture").hasClass("connected")){
-	$("#at2o-capture").click();
-
-	$("#at2o-capture").click();
-}}
-interface At2oJointConstructor {
-    new (): Record<string, never>;
-    apply(thisArg: Record<string, never>): void;
+if (reconnTimer) clearTimeout(reconnTimer);
+reconnTimer = setTimeout(function() {
+    reconnTimer = null;
+    var at2oWin = (window.unsafeWindow || window) as unknown as {
+        at2o?: { my: { capture_end(): void; capture_start(): void }; stat: { capture?: boolean } };
+    };
+    if (at2oWin.at2o && at2oWin.at2o.stat && at2oWin.at2o.stat.capture) {
+        at2oWin.at2o.my.capture_end();
+        at2oWin.at2o.my.capture_start();
+    }
+}, 50);
 }
-function joint(a: Array<At2oJointConstructor | (() => void)>): () => void{var list = a as At2oJointConstructor[], b: At2oJointConstructor, fn: At2oJointConstructor;return b=list[list.length-1],list.pop(),fn=list.length>1?(joint(list) as unknown as At2oJointConstructor):list[0],function(){b.apply(new fn());};}
 })();

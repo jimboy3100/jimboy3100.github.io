@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.9.4
+// @version      1.9.5
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -90,40 +90,76 @@ function lmDeltaPresence(doc: Document, app: LmDeltaApp | null | undefined, coun
 win.FALLBACK_ICON = "https://deltav4.gitlab.io/v7/assets/map-logo-old.png";
 win.SNEZ_WS_URL = "wss://api.legendmod.ml/lm-ws";
 win.FLAG_CSS_LIB = "https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.5.0/css/flag-icon.min.css";
-// 1. Initializer (Put this near the top of your script)
+// 1. Initializer & session storage helpers
+function lmReadSessionHistory(): LmDeltaSessionEntry[] {
+    try {
+        const raw = localStorage.getItem("LM_Server_History");
+        if (!raw) return [];
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+            .filter((entry): entry is LmDeltaSessionEntry =>
+                !!entry && typeof entry === "object" && typeof (entry as { server?: unknown }).server === "string"
+            )
+            .slice(0, 10);
+    } catch (_) {
+        return [];
+    }
+}
+function lmWriteSessionHistory(history: LmDeltaSessionEntry[]): void {
+    try {
+        localStorage.setItem("LM_Server_History", JSON.stringify(history.slice(0, 10)));
+    } catch (_) { }
+}
 win.LM_Session = {
     current: { nick: "", tag: "", server: "", region: "", mode: "" },
-    history: JSON.parse(localStorage.getItem("LM_Server_History") || "[]") as LmDeltaSessionEntry[]
+    history: lmReadSessionHistory()
 };
 win.REMOVE_CHAT_MESSAGE_AFTER_PARSE = true;
-// 2. Listener (Put this inside your listeners section)
+let _lastPlayRecordAt = 0;
+function lmRecordPlaySession(): void {
+    const now = Date.now();
+    if (now - _lastPlayRecordAt < 400) return;
+    _lastPlayRecordAt = now;
+
+    const getVal = (name: string): string => {
+        const inputs = Array.from(document.querySelectorAll(`input[name="${name}"]`)) as HTMLInputElement[];
+        const found = inputs.find(i => i.value.length > 0);
+        return found ? found.value : ((document.querySelector(`input[name="${name}"]`) as HTMLInputElement | null)?.value || "");
+    };
+    let sipVal = getVal("serverToken");
+    if (!sipVal) sipVal = (document.querySelector('.list-style .active') as HTMLElement | null)?.innerText.split(' ').pop() || "";
+    if (!sipVal) return;
+
+    const tagVal = lmDeltaInput(document, "tag")?.value || "";
+    const nickVal = lmDeltaInput(document, "nick")?.value || "Guest";
+    const regVal = lmDeltaRegion(document, win.ServerSelectorModel) || "Unknown";
+    const modVal = lmDeltaMode(document, win.app) || ":ffa";
+
+    // Logic: Same server only updates current data. New server pushes old current to history (capped at 10).
+    if (win.LM_Session.current.server === sipVal) {
+        win.LM_Session.current.nick = nickVal;
+        win.LM_Session.current.tag = tagVal;
+    } else {
+        if (win.LM_Session.current.server) {
+            win.LM_Session.history.unshift({ ...win.LM_Session.current });
+            if (win.LM_Session.history.length > 10) win.LM_Session.history.length = 10;
+        }
+        win.LM_Session.current = { nick: nickVal, tag: tagVal, server: sipVal, region: regVal, mode: modVal, time: new Date().toLocaleString() };
+    }
+
+    lmWriteSessionHistory(win.LM_Session.history);
+
+    if (typeof win.LM_MASTER !== 'undefined' && win.LM_MASTER.discord.autoSend) {
+        win.sendServerToDiscord();
+    }
+}
+// 2. Single deduplicated Play listener
 document.addEventListener('click', (e) => {
     const rawTarget = e.target as HTMLElement | null;
     const target = rawTarget && rawTarget.closest('.btn-layer') as HTMLElement | null;
     if (target && target.innerText.trim() === "Play") {
-        const sipVal = (document.querySelector('input[name="serverToken"]') as HTMLInputElement | null)?.value || "";
-        const tagVal = lmDeltaInput(document, "tag")?.value || "";
-        const nickVal = lmDeltaInput(document, "nick")?.value || "Guest";
-        const regVal = lmDeltaRegion(document, win.ServerSelectorModel) || "Unknown";
-        const modVal = lmDeltaMode(document, win.app) || ":ffa";
-
-        // Logic: Same server only updates current data. New server pushes old current to history.
-        if (win.LM_Session.current.server === sipVal) {
-            win.LM_Session.current.nick = nickVal;
-            win.LM_Session.current.tag = tagVal;
-        } else {
-            if (win.LM_Session.current.server) {
-                win.LM_Session.history.unshift({ ...win.LM_Session.current });
-                if (win.LM_Session.history.length > 10) win.LM_Session.history.pop();
-            }
-            win.LM_Session.current = { nick: nickVal, tag: tagVal, server: sipVal, region: regVal, mode: modVal, time: new Date().toLocaleString() };
-        }
-
-        localStorage.setItem("LM_Server_History", JSON.stringify(win.LM_Session.history));
-
-        if (typeof win.LM_MASTER !== 'undefined' && win.LM_MASTER.discord.autoSend) {
-            win.sendServerToDiscord();
-        }
+        lmRecordPlaySession();
     }
 }, true);
 
@@ -256,21 +292,35 @@ win.injectHistoryButton = function () {
 // Delta's getWs() handles raw ws:// and wss:// URLs directly via wsUniversal
 // regex. We just pass the URL into the server token field as-is.
 // ==========================================================================
+let _privateConnGen = 0;
+let _privateConnTimer: ReturnType<typeof setTimeout> | null = null;
 win.connectPrivateServer = function (rawUrl: string) {
-    let url = rawUrl.trim();
+    let parsed: URL;
+    try {
+        parsed = new URL(String(rawUrl || "").trim());
+    } catch (_) {
+        if (win.toastr) win.toastr.error("[LM] Invalid private server URL.");
+        return;
+    }
+    if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
+        if (win.toastr) win.toastr.error("[LM] Private server URL must start with ws:// or wss://");
+        return;
+    }
 
-    // Auto-upgrade ws:// to wss:// ONLY for non-localhost on HTTPS pages
-    const isLocalhost = /^ws:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)/i.test(url);
-    if (url.startsWith("ws://") && !isLocalhost && window.location.protocol === "https:") {
+    // Auto-upgrade ws:// to wss:// ONLY for non-loopback hosts on HTTPS pages
+    const host = parsed.hostname.toLowerCase();
+    const isLoopback = host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "[::1]";
+    if (parsed.protocol === "ws:" && !isLoopback && window.location.protocol === "https:") {
         console.warn(win.LOG_TAG + "Auto-upgrading ws:// to wss:// (mixed content not allowed on HTTPS)");
-        url = "wss://" + url.substring(5);
+        parsed.protocol = "wss:";
         if (win.toastr) win.toastr.warning("[LM] Auto-upgraded to wss:// (HTTPS page can't use ws://)");
     }
+    const url = parsed.toString();
 
     console.log(win.LOG_TAG + "Connecting to private server: " + url);
 
     // Save for next time
-    localStorage.setItem("LM_Private_Server", rawUrl);
+    try { localStorage.setItem("LM_Private_Server", rawUrl); } catch (_) { }
 
     // Pass the raw URL directly — Delta's tokensUtil.getWs() handles ws:// and wss:// natively
     const serverInput = document.querySelector('input[name="serverToken"]');
@@ -287,8 +337,15 @@ win.connectPrivateServer = function (rawUrl: string) {
     serverInput.dispatchEvent(new Event('input', { bubbles: true }));
     serverInput.dispatchEvent(new Event('change', { bubbles: true }));
 
-    // Click the Connect button
-    setTimeout(() => {
+    // Cancel any pending rapid connect click and keep only the latest request
+    if (_privateConnTimer) {
+        clearTimeout(_privateConnTimer);
+        _privateConnTimer = null;
+    }
+    const connGen = ++_privateConnGen;
+    _privateConnTimer = setTimeout(() => {
+        _privateConnTimer = null;
+        if (connGen !== _privateConnGen) return;
         const btn = serverInput.closest('.flex.items-stretch')?.querySelector('button') ||
             Array.from(document.querySelectorAll('button')).find(b =>
                 (b.textContent || '').trim().toLowerCase() === 'connect'
@@ -320,26 +377,32 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
 
     function isOurServer(url?: unknown): boolean {
         /* api.legendmod.ml is the presence relay (lm-ws), not a game server: its open must not touch app.server */
-        return typeof url === 'string' && PRIVATE_HOSTS.some(h => url.includes(h)) && !/\/\/api\.legendmod\.ml\b/i.test(url);
+        const href = url instanceof URL ? url.href : typeof url === 'string' ? url : '';
+        return !!href && PRIVATE_HOSTS.some(h => href.includes(h)) && !/\/\/api\.legendmod\.ml\b/i.test(href);
     }
 
     // Parse opcode 0x31 leaderboard from raw ArrayBuffer
     function parseLeaderboard(buf: ArrayBuffer): LmDeltaLbEntry[] | null {
+        if (buf.byteLength < 5) return null;
         const view = new DataView(buf);
         let offset = 0;
         const opcode = view.getUint8(offset++);
         if (opcode !== 0x31) return null;
 
         const count = view.getUint32(offset, true); offset += 4;
+        if (count > 250) return null;
         const entries: LmDeltaLbEntry[] = [];
         for (let i = 0; i < count; i++) {
+            if (offset + 5 > view.byteLength) return null;
             const isMe = view.getUint32(offset, true); offset += 4;
             let nick = '';
+            let foundNull = false;
             while (offset < view.byteLength) {
                 const ch = view.getUint8(offset++);
-                if (ch === 0) break;
+                if (ch === 0) { foundNull = true; break; }
                 nick += String.fromCharCode(ch);
             }
+            if (!foundNull) return null;
             try { nick = decodeURIComponent(escape(nick)); } catch (e) { }
             entries.push({
                 nick: nick,
@@ -353,14 +416,16 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     // Parse opcode 0x45 ghost cells from raw ArrayBuffer
     // Format: [0x45][u16 count][i32 x][i32 y][u32 mass][u8 flags]...
     function parseGhostCells(buf: ArrayBuffer): LmDeltaGhostCell[] | null {
+        if (buf.byteLength < 3) return null;
         const view = new DataView(buf);
         let offset = 0;
         const opcode = view.getUint8(offset++);
         if (opcode !== 0x45) return null;
 
         const count = view.getUint16(offset, true); offset += 2;
+        if (count > 500 || offset + count * 13 > view.byteLength) return null;
         const cells: LmDeltaGhostCell[] = [];
-        for (let i = 0; i < count && offset + 13 <= view.byteLength; i++) {
+        for (let i = 0; i < count; i++) {
             const x = view.getInt32(offset, true); offset += 4;
             const y = view.getInt32(offset, true); offset += 4;
             const mass = view.getUint32(offset, true); offset += 4;
@@ -381,7 +446,9 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     // Private storage so Delta's own handlers can't overwrite our data
     let _lmLeaderboard: LmDeltaLbEntry[] = [];
     let _lmGhostCells: LmDeltaGhostCell[] = [];
-    let _lmPatched = false;
+    let _activePrivateWs: LmDeltaWebSocket | null = null;
+    let _wsGen = 0;
+    const _patchedHuds = new WeakSet<LmDeltaHudLeaderboard>();
 
     // Format mass like Delta/Legend: 500, 1.2k, 10.5k
     function shortMass(val: number): string {
@@ -410,11 +477,9 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     // Inject our data into hudLb and call Delta's own compiler,
     // then intercept the output state to add mass/sector
     function lmRenderLeaderboard(hudLb: LmDeltaHudLeaderboard): void {
-        if (_lmLeaderboard.length === 0) return;
-
-        // One-time patch: prevent Delta from overwriting + intercept state emit
-        if (!_lmPatched) {
-            _lmPatched = true;
+        // Per-hudLb patch: prevent Delta from overwriting + intercept state emit
+        if (!_patchedHuds.has(hudLb)) {
+            _patchedHuds.add(hudLb);
             hudLb.setLeaderboardData = function () { }; // no-op
             hudLb.setGhostCellsdData = function () { }; // no-op
 
@@ -425,7 +490,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                     const ghosts = _lmGhostCells;
                     for (let i = 0; i < data.leaderboard.length; i++) {
                         const entry = data.leaderboard[i];
-                        if (!entry.mass || entry.mass.trim() === '') {
+                        if (String(entry.mass ?? '').trim() === '') {
                             // Add mass+sector from ghost cells
                             let mass = '';
                             let sector = '';
@@ -451,7 +516,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             console.log(win.LOG_TAG + '✓ Patched HudLeaderboard sync + emit');
         }
 
-        // Inject our data right before compile
+        // Inject our data right before compile (including empty arrays to clear stale HUD rows)
         hudLb.leaderboard = _lmLeaderboard;
         hudLb.ghostCells = _lmGhostCells;
         hudLb.connectedLength = 1;
@@ -469,11 +534,16 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             : new _OrigWS(url);
 
         if (isOurServer(url)) {
+            const myGen = ++_wsGen;
+            _activePrivateWs = ws;
+            _lmLeaderboard = [];
+            _lmGhostCells = [];
             ws._isLegendPrivate = true;
             console.log(win.LOG_TAG + '✓ Tagged WebSocket to Legend server');
 
             // Intercept raw messages to parse leaderboard + ghost cells
             ws.addEventListener('message', function (event: MessageEvent) {
+                if (ws !== _activePrivateWs || myGen !== _wsGen) return;
                 if (!(event.data instanceof ArrayBuffer)) return;
                 const buf = event.data;
                 if (buf.byteLength < 2) return;
@@ -485,7 +555,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                     const hudLb = win.leaderboard;
                     if (!hudLb) return;
                     const entries = parseLeaderboard(buf);
-                    if (entries && entries.length > 0) {
+                    if (entries !== null) {
                         _lmLeaderboard = entries;
                         lmRenderLeaderboard(hudLb);
                     }
@@ -496,23 +566,35 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                     const hudLb = win.leaderboard;
                     if (!hudLb) return;
                     const cells = parseGhostCells(buf);
-                    if (cells && cells.length > 0) {
+                    if (cells !== null) {
                         _lmGhostCells = cells;
                         lmRenderLeaderboard(hudLb);
                     }
                 }
             });
 
+            const clearSnapshot = function (): void {
+                if (ws !== _activePrivateWs || myGen !== _wsGen) return;
+                _activePrivateWs = null;
+                _lmLeaderboard = [];
+                _lmGhostCells = [];
+                const hudLb = win.leaderboard;
+                if (hudLb) lmRenderLeaderboard(hudLb);
+            };
+            ws.addEventListener('close', clearSnapshot);
+
             // Fix Delta's server state for private servers
             ws.addEventListener('open', function () {
                 setTimeout(function () {
                     try {
+                        if (ws !== _activePrivateWs || myGen !== _wsGen || ws.readyState !== 1) return;
                         const app = win.app;
                         if (!app || !app.server) return;
+                        if (app.server.ws && !isOurServer(app.server.ws)) return;
 
                         // Fix gameMode — URL param says ffa but Delta defaults to :party
                         const urlParams = new URLSearchParams(window.location.search);
-                        const modeParam = urlParams.get('m') || 'ffa';
+                        const modeParam = urlParams.get('m') || urlParams.get('?m') || 'ffa';
                         const modeMap: Record<string, string> = { ffa: ':ffa', teams: ':teams', experimental: ':experimental' };
                         const correctMode = modeMap[modeParam] || ':ffa';
                         /* Delta 8.8 keeps the mode as a number (1 FFA, 4 experimental, 5 teams): write its own
@@ -556,18 +638,25 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     // Fix: ApiDelta loses playerID when recycled from pool after reconnect.
     // setUnit() doesn't call connect(), so the tab is never re-registered with the relay.
     // Without playerID, sendChatMessage() silently returns → no chat.
+    const _pendingApiDeltaConnectAt = new WeakMap<object, number>();
     const patchApiDelta = setInterval(() => {
         if (!win.ApiDelta) return;
         clearInterval(patchApiDelta);
 
         const origSetUnit = win.ApiDelta.prototype.setUnit;
-        win.ApiDelta.prototype.setUnit = function (unit) {
-            origSetUnit.call(this, unit);
-            // Re-register with relay if RootSocket is already established
+        win.ApiDelta.prototype.setUnit = function (_unit) {
+            const ret = origSetUnit.apply(this, arguments as unknown as [unknown]);
+            // Re-register with relay if RootSocket is already established, coalescing rapid retries while ack is pending
             if (this.RootSocket && this.RootSocket.established && !this.playerID) {
-                console.log(win.LOG_TAG + '✓ Re-registering ApiDelta tab with relay (playerID was lost)');
-                this.connect();
+                const now = Date.now();
+                const last = _pendingApiDeltaConnectAt.get(this) || 0;
+                if (now - last > 3000) {
+                    _pendingApiDeltaConnectAt.set(this, now);
+                    console.log(win.LOG_TAG + '✓ Re-registering ApiDelta tab with relay (playerID was lost)');
+                    this.connect();
+                }
             }
+            return ret;
         };
         console.log(win.LOG_TAG + '✓ Patched ApiDelta.setUnit for reconnect fix');
     }, 200);
@@ -599,7 +688,12 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             console.log(win.LOG_TAG + '✓ Patched Delta: isAgario=true, modeInt=FFA');
         }
     }, 1000);
-    window.addEventListener('pagehide', (e: PageTransitionEvent) => { if (!e.persisted) clearInterval(patchPoll); }); /* gone for good, not into the back/forward cache */
+    window.addEventListener('pagehide', (e: PageTransitionEvent) => {
+        if (!e.persisted) {
+            clearInterval(patchApiDelta);
+            clearInterval(patchPoll);
+        }
+    }); /* gone for good, not into the back/forward cache */
 })();
 
 
@@ -699,15 +793,32 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     // [2. THE IMMUTABLE VAULT - CAPTURES URL BEFORE DELTA CLEANS IT]
     // ==========================================================================
     const START_URL = window.location.href;
+    const VAULT_KEY = 'LM_OVERLORD_VAULT_FINAL';
+    const VAULT_TTL_MS = 15000;
+    let URL_VAULT = START_URL;
     if (START_URL.includes('sip=')) {
-        sessionStorage.setItem('LM_OVERLORD_VAULT_FINAL', START_URL);
+        try { sessionStorage.setItem(VAULT_KEY, JSON.stringify({ url: START_URL, ts: Date.now() })); } catch (_) { }
+    } else {
+        try {
+            const raw = sessionStorage.getItem(VAULT_KEY);
+            sessionStorage.removeItem(VAULT_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw) as { url?: unknown; ts?: unknown };
+                if (
+                    parsed && typeof parsed === 'object' &&
+                    typeof parsed.url === 'string' && parsed.url.includes('sip=') &&
+                    typeof parsed.ts === 'number' && Date.now() - parsed.ts >= 0 && Date.now() - parsed.ts <= VAULT_TTL_MS
+                ) {
+                    URL_VAULT = parsed.url;
+                }
+            }
+        } catch (_) { }
     }
-    const URL_VAULT = sessionStorage.getItem('LM_OVERLORD_VAULT_FINAL') || START_URL;
 
     win.originalURL = URL_VAULT;
     try {
-        Object.defineProperty(win, 'url', { get: () => URL_VAULT, configurable: false });
-        Object.defineProperty(win, 'originalURL', { get: () => URL_VAULT, configurable: false });
+        Object.defineProperty(win, 'url', { get: () => URL_VAULT, configurable: true });
+        Object.defineProperty(win, 'originalURL', { get: () => URL_VAULT, configurable: true });
     } catch (e) {
         win.url = URL_VAULT;
     }
@@ -733,7 +844,9 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     // ==========================================================================
     // [4. DISCORD & FLAG UTILS]
     // ==========================================================================
-    function isValidWebhook(url: string): boolean { return /^(https?):\/\/(discord|discordapp)\.com\/api\/webhooks\/[^\s]+$/.test(url); }
+    function isValidWebhook(url: string): boolean {
+        return /^https:\/\/(?:(?:ptb|canary)\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_.-]+$/i.test(String(url || "").trim());
+    }
 
     win.sendServerToDiscord = function (customToken = null, customRegion = null, customMode = null) {
         const sip = customToken || (document.querySelector('input[name="serverToken"]') as HTMLInputElement | null)?.value;
@@ -754,10 +867,16 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
 
         if (!sip) return;
 
+        let sharePass = true;
+        try { sharePass = localStorage.getItem("lmDiscordSharePass") !== "0"; } catch (_) { }
+        const sharedTag = sharePass ? tag : "";
+
         const lmSip = sip.includes(".") ? sip : `live-arena-${sip}.agar.io`;
         const joinLink =
             `${win.location.origin}${win.location.pathname}` +
-            `?sip=${lmSip}&pass=${tag}&?r=${region}&?m=${mode}`;
+            `?sip=${encodeURIComponent(lmSip)}` +
+            (sharedTag ? `&pass=${encodeURIComponent(sharedTag)}` : "") +
+            `&?r=${encodeURIComponent(region)}&?m=${encodeURIComponent(mode)}`;
 
         // format HH:MM (local time)
         const now = new Date();
@@ -772,9 +891,9 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             { name: "🎮", value: `\`${mode}\``, inline: true }
         ];
 
-        if (tag) {
+        if (sharedTag) {
             fields.push(
-                { name: "🏷️", value: `\`${tag}\``, inline: true },
+                { name: "🏷️", value: `\`${sharedTag}\``, inline: true },
                 { name: "⠀", value: "⠀", inline: true }
             );
         }
@@ -793,14 +912,17 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             }]
         };
 
-        [win.LM_MASTER.discord.webhook1, win.LM_MASTER.discord.webhook2].forEach(wh => {
-            if (isValidWebhook(wh)) {
-                fetch(wh, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload)
-                });
-            }
+        const webhooks = Array.from(new Set(
+            [win.LM_MASTER.discord.webhook1, win.LM_MASTER.discord.webhook2]
+                .map(wh => String(wh || "").trim())
+                .filter(isValidWebhook)
+        ));
+        webhooks.forEach(wh => {
+            fetch(wh, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            }).catch(() => { });
         });
     };
 
@@ -818,11 +940,17 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         /* navigator.languages can be empty: a throw here used to stop the startup chain before initNetwork */
         const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || "");
         if (nav) win.LM_MASTER.myCountryCode = (nav.includes('-') ? nav.split('-')[1] : nav).toLowerCase();
+        const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
         try {
-            const res = await fetch('https://ipapi.co/json/');
+            const res = await fetch('https://ipapi.co/json/', ctrl ? { signal: ctrl.signal } : undefined);
+            if (!res.ok) return;
             const data = await res.json() as { country_code?: string } | null;
-            if (data && data.country_code) win.LM_MASTER.myCountryCode = data.country_code.toLowerCase();
-        } catch (err) { }
+            if (data && data.country_code) win.LM_MASTER.myCountryCode = String(data.country_code).toLowerCase();
+        } catch (err) {
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
     }
 
     // ==========================================================================
@@ -840,21 +968,28 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         return true;
     }
 
+    let _joinGen = 0;
     win.startSovereignJoin = async function (region: string, mode: string, token: string) {
         if (win.LM_MASTER.joinInProgress) return;
+        const myGen = ++_joinGen;
         win.LM_MASTER.joinInProgress = true;
-        hijackUI('select[name="region"]', region);
-        hijackUI('select[name="gamemode"]', mode);
-        await new Promise(r => setTimeout(r, 1200));
-        hijackUI('input[name="serverToken"]', token);
-        await new Promise(r => setTimeout(r, 200));
-        hijackUI('input[name="serverToken"]', token);
-        setTimeout(() => {
+        try {
+            hijackUI('select[name="region"]', region);
+            hijackUI('select[name="gamemode"]', mode);
+            await new Promise(r => setTimeout(r, 1200));
+            if (myGen !== _joinGen) return;
+            if (!hijackUI('input[name="serverToken"]', token)) return;
+            await new Promise(r => setTimeout(r, 200));
+            if (myGen !== _joinGen) return;
+            hijackUI('input[name="serverToken"]', token);
+            await new Promise(r => setTimeout(r, 500));
+            if (myGen !== _joinGen) return;
             const btn = document.querySelector('input[name="serverToken"]')?.closest('.flex.items-stretch')?.querySelector('button') ||
                 Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes('Connect'));
             if (btn) btn.click();
-            win.LM_MASTER.joinInProgress = false;
-        }, 500);
+        } finally {
+            if (myGen === _joinGen) win.LM_MASTER.joinInProgress = false;
+        }
     };
 
     // ==========================================================================
@@ -995,9 +1130,11 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         log.innerHTML = "";
 
         win.LM_MASTER.playerCache.forEach(p => {
-            if ((p.nickname || "").toLowerCase().includes(query) || (p.server || "").includes(query)) {
-                const srv = p.server || "";
-                const token = srv.split('live-arena-').pop()!.split('.agar.io')[0];
+            if (!p || typeof p !== 'object') return;
+            const nick = typeof p.nickname === 'string' ? p.nickname : '';
+            const srv = typeof p.server === 'string' ? p.server : '';
+            if (nick.toLowerCase().includes(query) || srv.includes(query)) {
+                const token = (srv.split('live-arena-').pop() || '').split('.agar.io')[0];
                 const region = (new RegExp('[\\?&]\\??r=([^&#]*)').exec(srv)?.[1]) || "Unknown";
                 const mode = (new RegExp('[\\?&]\\??m=([^&#]*)').exec(srv)?.[1]) || ":ffa";
                 let iso = getISO(p.country || p.c || p.loc || "un");
@@ -1008,7 +1145,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 row.innerHTML = `
                     <div style="display:flex; align-items:center;">
                         <span class="flag-icon flag-icon-${lmEsc(iso)}" style="font-size:20px; margin-right:12px;"></span>
-                        <div><b>${lmEsc(p.nickname)}</b><br><small style="color:#666;">${lmEsc(region)} • ${lmEsc(mode)}</small></div>
+                        <div><b>${lmEsc(nick)}</b><br><small style="color:#666;">${lmEsc(region)} • ${lmEsc(mode)}</small></div>
                     </div>
                     <div style="text-align:right; display:flex; align-items:center;">
                         <div><b style="color:${lmEsc(THEME.gold)}; font-family:monospace; font-size:15px;">${lmEsc(token)}</b><br><small style="color:#444;">Lvl ${lmEsc(p.agario_level || p.agarioLEVEL || '?')}</small></div>
@@ -1025,13 +1162,50 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     }
 
     function hideUI(): void { document.getElementById('lm-shade')!.style.display = 'none'; document.getElementById('lm-main-win')!.style.display = 'none'; win.LM_MASTER.searching = false; }
-    function setupDragging(el: HTMLElement, h: HTMLElement): void { let x1 = 0, y1 = 0, x2 = 0, y2 = 0; h.onmousedown = (e) => { e.preventDefault(); x2 = e.clientX; y2 = e.clientY; document.onmouseup = () => { document.onmouseup = null; document.onmousemove = null; }; document.onmousemove = (ev) => { ev.preventDefault(); x1 = x2 - ev.clientX; y1 = y2 - ev.clientY; x2 = ev.clientX; y2 = ev.clientY; el.style.top = (el.offsetTop - y1) + "px"; el.style.left = (el.offsetLeft - x1) + "px"; el.style.transform = "none"; }; }; }
+    function setupDragging(el: HTMLElement, h: HTMLElement): void {
+        let x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+        const onMouseMove = (ev: MouseEvent): void => {
+            ev.preventDefault();
+            x1 = x2 - ev.clientX;
+            y1 = y2 - ev.clientY;
+            x2 = ev.clientX;
+            y2 = ev.clientY;
+            el.style.top = (el.offsetTop - y1) + "px";
+            el.style.left = (el.offsetLeft - x1) + "px";
+            el.style.transform = "none";
+        };
+        const onMouseUp = (): void => {
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+        };
+        h.addEventListener('mousedown', (e: MouseEvent) => {
+            e.preventDefault();
+            x2 = e.clientX;
+            y2 = e.clientY;
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        });
+    }
 
     // ==========================================================================
     // [7. NETWORK & BROADCASTER]
     // ==========================================================================
+    let _networkReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    function scheduleNetworkReconnect(): void {
+        if (_networkReconnectTimer !== null) return;
+        _networkReconnectTimer = setTimeout(() => {
+            _networkReconnectTimer = null;
+            initNetwork();
+        }, 5000);
+    }
     function initNetwork(): void {
         /* one relay socket: keep a connecting or open one; detach and close any other before replacing it */
+        if (_networkReconnectTimer !== null) {
+            clearTimeout(_networkReconnectTimer);
+            _networkReconnectTimer = null;
+        }
         const old = win.LM_MASTER.socket;
         if (old && (old.readyState === 0 || old.readyState === 1)) return;
         if (old) {
@@ -1044,7 +1218,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             win.LM_MASTER.socket = new WebSocket(win.SNEZ_WS_URL);
         } catch (e) {
             win.LM_MASTER.socket = null;
-            setTimeout(initNetwork, 5000);
+            scheduleNetworkReconnect();
             return;
         }
         /* the presence report: no server, no report; a throw is logged and the next tick tries again */
@@ -1093,7 +1267,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         win.LM_MASTER.socket.onclose = () => {
             if (win.LM_MASTER.detailsTimer) clearInterval(win.LM_MASTER.detailsTimer);
             win.LM_MASTER.detailsTimer = null;
-            setTimeout(initNetwork, 5000);
+            scheduleNetworkReconnect();
         };
     }
 
@@ -1124,83 +1298,51 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                observer/poll (a separate IIFE) then rebuilds it after Delta (Preact) re-renders the menu and
                drops #lm-over-root. Earlier, while Delta still rewrites the document, it must not run. */
             win.injectHUD = injectHUD;
-            runGeo().catch(() => { }).then(() => {
-                setTimeout(() => {
-                    const sip = (new RegExp('[\\?&]\\??sip=([^&#]*)').exec(URL_VAULT)?.[1]) || "";
-                    const reg = (new RegExp('[\\?&]\\??r=([^&#]*)').exec(URL_VAULT)?.[1]) || "";
-                    const mod = (new RegExp('[\\?&]\\??m=([^&#]*)').exec(URL_VAULT)?.[1]) || "";
-                    const pss = (new RegExp('[\\?&]\\??pass=([^&#]*)').exec(URL_VAULT)?.[1]) || "";
-                    if (sip && reg && mod) win.startSovereignJoin(reg, mod, sip.replace("live-arena-", "").replace(".agar.io", ""));
-                    if (pss) hijackUI(lmDeltaInput(document, "tag"), pss);
+            runGeo().catch(() => { });
+            setTimeout(() => {
+                let sip = "", reg = "", mod = "", pss = "";
+                try {
+                    const params = new URL(URL_VAULT).searchParams;
+                    sip = params.get("sip") || params.get("?sip") || "";
+                    reg = params.get("?r") || params.get("r") || "";
+                    mod = params.get("?m") || params.get("m") || "";
+                    pss = params.get("pass") || params.get("?pass") || "";
+                } catch (_) {
+                    const dec = (m: RegExpExecArray | null): string => {
+                        if (!m || !m[1]) return "";
+                        try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
+                    };
+                    sip = dec(new RegExp('[\\?&]\\??sip=([^&#]*)').exec(URL_VAULT));
+                    reg = dec(new RegExp('[\\?&]\\??r=([^&#]*)').exec(URL_VAULT));
+                    mod = dec(new RegExp('[\\?&]\\??m=([^&#]*)').exec(URL_VAULT));
+                    pss = dec(new RegExp('[\\?&]\\??pass=([^&#]*)').exec(URL_VAULT));
+                }
+                if (sip && reg && mod) win.startSovereignJoin(reg, mod, sip.replace("live-arena-", "").replace(".agar.io", ""));
+                if (pss) hijackUI(lmDeltaInput(document, "tag"), pss);
 
-                    // --- LISTENERS ---
-                    document.addEventListener('keydown', (e) => {
-                        if (e.keyCode === 8 && (!document.activeElement || !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName))) {
-                            e.preventDefault();
-                            /* Delta re-renders the menu and can drop #lm-over-root; rebuild before opening. */
-                            if (!document.getElementById('lm-shade') || !document.getElementById('lm-main-win') || !document.getElementById('lm-search-in')) injectHUD();
-                            const shade = document.getElementById('lm-shade');
-                            const winEl = document.getElementById('lm-main-win');
-                            const input = document.getElementById('lm-search-in');
-                            if (shade) shade.style.display = 'block';
-                            if (winEl) winEl.style.display = 'block';
-                            if (input) input.focus();
-                        }
-                    });
+                // --- LISTENERS ---
+                document.addEventListener('keydown', (e) => {
+                    const active = document.activeElement as HTMLElement | null;
+                    const isEditable = !!active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable);
+                    if (e.keyCode === 8 && !isEditable) {
+                        e.preventDefault();
+                        /* Delta re-renders the menu and can drop #lm-over-root; rebuild before opening. */
+                        if (!document.getElementById('lm-shade') || !document.getElementById('lm-main-win') || !document.getElementById('lm-search-in')) injectHUD();
+                        const shade = document.getElementById('lm-shade');
+                        const winEl = document.getElementById('lm-main-win');
+                        const input = document.getElementById('lm-search-in');
+                        if (shade) shade.style.display = 'block';
+                        if (winEl) winEl.style.display = 'block';
+                        if (input) input.focus();
+                    }
+                });
 
-                    // THE PLAY BUTTON TRIGGER
-                    document.addEventListener('mousedown', (e) => {
-                        const rawTarget = e.target as HTMLElement | null;
-                        const playBtn = rawTarget && rawTarget.closest('.btn-layer') as HTMLElement | null;
-                        if (playBtn && playBtn.innerText.trim() === "Play") {
-
-                            // Helper to find the input that actually has text (handles Delta hidden inputs)
-                            const getVal = (name: string): string => {
-                                const inputs = Array.from(document.querySelectorAll(`input[name="${name}"]`)) as HTMLInputElement[];
-                                const found = inputs.find(i => i.value.length > 0);
-                                return found ? found.value : ((document.querySelector(`input[name="${name}"]`) as HTMLInputElement | null)?.value || "");
-                            };
-
-                            let s = getVal("serverToken");
-                            if (!s) s = (document.querySelector('.list-style .active') as HTMLElement | null)?.innerText.split(' ').pop() || "";
-                            if (!s) return;
-
-                            const n = lmDeltaInput(document, "nick")?.value || "Guest";
-                            const t = lmDeltaInput(document, "tag")?.value || "";
-                            const r = lmDeltaRegion(document, win.ServerSelectorModel) || "Unknown";
-                            const m = lmDeltaMode(document, win.app) || ":ffa";
-
-                            const session = win.LM_Session;
-
-                            // Same server: just update identity. New server: push to history.
-                            if (session.current.server === s) {
-                                session.current.nick = n;
-                                session.current.tag = t;
-                            } else {
-                                if (session.current.server && session.current.server !== "") {
-                                    session.history.unshift({ ...session.current });
-                                    if (session.history.length > 10) session.history.pop();
-                                }
-                                session.current = { nick: n, tag: t, server: s, region: r, mode: m, time: new Date().toLocaleString() };
-                            }
-
-                            localStorage.setItem("LM_Server_History", JSON.stringify(session.history));
-                            console.log(win.LOG_TAG + "Session Object Updated.");
-
-                            if (win.LM_MASTER.discord.autoSend) {
-                                console.log(win.LOG_TAG + "Triggering Discord...");
-                                win.sendServerToDiscord();
-                            }
-                        }
-                    }, true);
-
-                    document.addEventListener('change', (e) => {
-                        const target = e.target as HTMLInputElement | HTMLSelectElement | null;
-                        if (target && (['region', 'gamemode', 'clantag', 'serverToken'].includes(target.name) || target === lmDeltaInput(document, "tag"))) setTimeout(win.syncAdres, 100);
-                    }, true);
-                    setInterval(win.syncAdres, 3500);
-                }, 1200);
-            });
+                document.addEventListener('change', (e) => {
+                    const target = e.target as HTMLInputElement | HTMLSelectElement | null;
+                    if (target && (['region', 'gamemode', 'clantag', 'serverToken'].includes(target.name) || target === lmDeltaInput(document, "tag"))) setTimeout(win.syncAdres, 100);
+                }, true);
+                setInterval(win.syncAdres, 3500);
+            }, 1200);
         }
     }, 500);
 })();
@@ -1307,25 +1449,36 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
 
     function applyDeltaBundle(bundle: DeltaBundle): void {
         if (!bundle || typeof bundle !== "object") throw new Error("Invalid bundle object");
-        if (!bundle.deltaHotkeys || !bundle.settings || !bundle.ogarioThemeSettings) {
-            throw new Error("Bundle missing required keys: deltaHotkeys/settings/ogarioThemeSettings");
+        if (bundle.version !== 1) {
+            throw new Error("Unsupported bundle version");
+        }
+        if (
+            !bundle.deltaHotkeys || typeof bundle.deltaHotkeys !== "object" ||
+            !bundle.settings || typeof bundle.settings !== "object" ||
+            !bundle.ogarioThemeSettings || typeof bundle.ogarioThemeSettings !== "object"
+        ) {
+            throw new Error("Bundle missing required objects: deltaHotkeys/settings/ogarioThemeSettings");
         }
 
-        win.keyMaster!.import(bundle.deltaHotkeys);
-        win.profiles!.import(bundle.ogarioPlayerProfiles || []);
-        win.settings!.import(bundle.settings);
-        win.theme!.import(bundle.ogarioThemeSettings);
-
-        // Do NOT invent methods. Best-effort: click APPLY/SAVE/OK if Delta UI provides one.
+        const prev = buildDeltaBundle();
         try {
-            const btns = Array.from(document.querySelectorAll("button"));
-            const hit = btns.find(b => {
-                const t = (b.innerText || "").trim().toUpperCase();
-                return t === "APPLY" || t === "SAVE" || t === "OK";
-            });
-            if (hit) { try { hit.click(); } catch (_) { } }
-        } catch (_) { }
-        setTimeout(() => { clickDeltaSaveWithRetry().catch(() => { }); }, 250);
+            win.keyMaster!.import(bundle.deltaHotkeys);
+            if (bundle.ogarioPlayerProfiles !== undefined) {
+                win.profiles!.import(bundle.ogarioPlayerProfiles);
+            }
+            win.settings!.import(bundle.settings);
+            win.theme!.import(bundle.ogarioThemeSettings);
+        } catch (err) {
+            try { win.keyMaster!.import(prev.deltaHotkeys); } catch (_) { }
+            try {
+                if (prev.ogarioPlayerProfiles !== undefined) {
+                    win.profiles!.import(prev.ogarioPlayerProfiles);
+                }
+            } catch (_) { }
+            try { win.settings!.import(prev.settings); } catch (_) { }
+            try { win.theme!.import(prev.ogarioThemeSettings); } catch (_) { }
+            throw err;
+        }
     }
 
     // -------------------------
@@ -1339,8 +1492,10 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 headers: { username: uid, password: PASS },
                 // Keep escape/unescape since your server already uses it
                 data: escape(JSON.stringify(payloadObj)),
+                timeout: 15000,
                 onload: (res) => resolve(res),
                 onerror: (err) => reject(err),
+                ontimeout: () => reject(new Error("SNEZ upload request timed out")),
             });
         });
     }
@@ -1351,8 +1506,10 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 method: "GET",
                 url: ENDPOINT,
                 headers: { username: uid, password: PASS },
+                timeout: 15000,
                 onload: (res) => resolve(res),
                 onerror: (err) => reject(err),
+                ontimeout: () => reject(new Error("SNEZ download request timed out")),
             });
         });
     }
@@ -1386,9 +1543,9 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         }
     };
 
-    win.SNEZDeltaDownload = async function () {
+    win.SNEZDeltaDownload = async function (): Promise<boolean> {
         const uid = checkLoginAndGetID();
-        if (!uid) return;
+        if (!uid) return false;
 
         try {
             await waitForDeltaApi();
@@ -1399,7 +1556,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             if (!res || res.status !== 200 || !res.responseText) {
                 if (win.toastr) win.toastr.warning("<b>[LM]:</b> No cloud data found for this ID.");
                 console.warn((win.LOG_TAG || "[LM] ") + "Cloud download: empty", res);
-                return;
+                return false;
             }
 
             const raw = unescape(res.responseText);
@@ -1409,9 +1566,11 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
 
             if (win.toastr) win.toastr.success("<b>[LM]:</b> Cloud bundle loaded! Save theme/profile/hotkeys... you like to from their own menu tab");
             console.log((win.LOG_TAG || "[LM] ") + "Cloud download+import OK", uid);
+            return true;
         } catch (e) {
             if (win.toastr) win.toastr.error("<b>[LM]:</b> Corrupt cloud data or import failed.");
             console.error((win.LOG_TAG || "[LM] ") + "Cloud data parse/import failed", e);
+            return false;
         }
     };
 
@@ -1540,8 +1699,8 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             if (!alreadyDownload) {
                 importCol.appendChild(
                     makeBtn("lm-cloud-download-btn", "fa-cloud-download-alt", "DOWNLOAD", async () => {
-                        await win.SNEZDeltaDownload();      // download + import
-                        await clickSaveAfterDownload();     // now persist by clicking Save
+                        const ok = await win.SNEZDeltaDownload();      // download + import
+                        if (ok) await clickSaveAfterDownload();        // persist only after valid import
                     })
                 );
             }
@@ -1615,23 +1774,8 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         }
     });
     // -------------------------
-    // Force-click Delta "Save" (the floppy icon) to persist imported settings
+    // Dispatch click on Delta "Save" button to persist imported settings
     // -------------------------
-    function findDeltaSaveButton(): HTMLButtonElement | null {
-        // 1) Icon-based (best, matches your screenshot DOM)
-        const byIcon = document.querySelector('.btn-icon.fas.fa-save')?.closest('button') as HTMLButtonElement | null;
-        if (byIcon) return byIcon;
-
-        // 2) Text-based fallback: btn-info "Save"
-        const buttons = Array.from(document.querySelectorAll('button'));
-        return buttons.find(b => {
-            const info = b.querySelector('.btn-info');
-            if (info && (info.textContent || "").trim().toLowerCase() === "save") return true;
-            const t = (b.innerText || "").trim().toLowerCase();
-            return t === "save";
-        }) || null;
-    }
-
     function technicalClick(el: HTMLElement | null): boolean {
         if (!el) return false;
 
@@ -1654,24 +1798,6 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         return true;
     }
 
-    async function clickDeltaSaveWithRetry(retries = 12, delayMs = 250): Promise<boolean> {
-        for (let i = 0; i < retries; i++) {
-            const saveBtn = findDeltaSaveButton();
-            if (saveBtn) {
-                technicalClick(saveBtn);
-
-                // extra: if Save is wired via form submit, request it too (safe/no-op if not)
-                try {
-                    const form = saveBtn.closest("form");
-                    if (form && typeof form.requestSubmit === "function") form.requestSubmit();
-                } catch (_) { }
-
-                return true;
-            }
-            await new Promise(r => setTimeout(r, delayMs));
-        }
-        return false;
-    }
     settingsObserver.observe(document.body, { childList: true, subtree: true });
     /* until the cloud buttons exist; the body observer above re-injects them when Delta re-renders the form */
     const settingsPoll = setInterval(() => {
@@ -1679,7 +1805,6 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         injectSettingsButtons();
         if (document.getElementById("lm-cloud-upload-btn") && document.getElementById("lm-cloud-download-btn")) clearInterval(settingsPoll);
     }, 2500);
-    setTimeout(() => { clickDeltaSaveWithRetry().catch(() => { }); }, 250);
 
 })();
 
@@ -1711,10 +1836,21 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
 
     // --------- cross-source dedup (chat + toastr hook) ----------
     const __LM_TOAST_DEDUP__ = new Map<string, number>();
+    const __LM_TOAST_DEDUP_CAP__ = 250;
     function lmToastDedupHit(key: string, ttlMs = 1500): boolean {
         const now = Date.now();
         const exp = __LM_TOAST_DEDUP__.get(key) || 0;
         if (exp > now) return true;
+        if (__LM_TOAST_DEDUP__.size >= __LM_TOAST_DEDUP_CAP__) {
+            __LM_TOAST_DEDUP__.forEach((v, k) => {
+                if (v <= now) __LM_TOAST_DEDUP__.delete(k);
+            });
+            while (__LM_TOAST_DEDUP__.size >= __LM_TOAST_DEDUP_CAP__) {
+                const oldest = __LM_TOAST_DEDUP__.keys().next().value;
+                if (oldest === undefined) break;
+                __LM_TOAST_DEDUP__.delete(oldest);
+            }
+        }
         __LM_TOAST_DEDUP__.set(key, now + ttlMs);
         return false;
     }
@@ -1760,27 +1896,40 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     }
 
     function extractUrlPreferAnchor(textEl: Element | null, fallbackText?: string): string | null {
-        const a = textEl?.querySelector?.("a[href]") as HTMLAnchorElement | null | undefined;
-        if (a?.href) return a.href;
-        const m = String(fallbackText || "").match(/https?:\/\/[^\s\]]+/i);
-        return m ? m[0] : null;
+        const payload = String(fallbackText || "").trim();
+        const directMatch = payload.match(/https?:\/\/[^\s\]]+/i);
+        if (directMatch) return directMatch[0];
+        if (textEl && payload) {
+            const anchors = Array.from(textEl.querySelectorAll("a[href]")) as HTMLAnchorElement[];
+            const hit = anchors.find(a => {
+                const txt = (a.textContent || "").trim();
+                return a.href === payload || (!!txt && (payload.includes(txt) || txt.includes(payload)));
+            });
+            if (hit?.href) return hit.href;
+        }
+        return payload || null;
     }
 
     function makeToastId(): string {
         return "lm_toast_" + Date.now() + "_" + Math.random().toString(16).slice(2);
     }
 
-    function toast(type: 'info' | 'warning' | 'error' | 'success', html: string, timeoutMs?: number): boolean | null {
+    function toast(type: 'info' | 'warning' | 'error' | 'success', html: string, timeoutMs?: number): boolean {
         if (!win.toastr) {
             console.warn(LOG + "toastr not found; cannot show popup.");
-            return null;
+            return false;
         }
         const fn = win.toastr[type] || win.toastr.info;
-        fn.call(win.toastr, html, "", {
-            timeOut: timeoutMs || 20000,
-            extendedTimeOut: timeoutMs || 20000
-        });
-        return true;
+        try {
+            fn.call(win.toastr, html, "", {
+                timeOut: timeoutMs || 20000,
+                extendedTimeOut: timeoutMs || 20000
+            });
+            return true;
+        } catch (err) {
+            console.warn(LOG + "toastr call failed", err);
+            return false;
+        }
     }
 
     function bindCloseForToastRoot(toastRootId: string): void {
@@ -1821,12 +1970,12 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     }
 
     // ---------- command actions ----------
-    function handleUrlCommand(payload: string | null, nick: string): void {
+    function handleUrlCommand(payload: string | null, nick: string): boolean {
         const url = normalizeUrl(payload);
-        if (!url) return;
+        if (!url) return false;
 
         const tid = makeToastId();
-        toast("warning",
+        const shown = toast("warning",
             `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
                  <div><b>${lmEsc(nick)}</b> shared a link</div>
@@ -1839,14 +1988,15 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
              </div>`,
             20000
         );
-        bindCloseForToastRoot(tid);
+        if (shown) bindCloseForToastRoot(tid);
+        return shown;
     }
 
-    function handleTagCommand(payload: string | null, nick: string): void {
+    function handleTagCommand(payload: string | null, nick: string): boolean {
         const tag = String(payload || "").trim();
         const tid = makeToastId();
 
-        toast("warning",
+        const shown = toast("warning",
             `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
                  <div><b>${lmEsc(nick)}</b> shared a tag</div>
@@ -1865,6 +2015,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
              </div>`,
             20000
         );
+        if (!shown) return false;
 
         setTimeout(() => {
             const root = document.getElementById(tid);
@@ -1882,26 +2033,35 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                         el.value = tag;
                         el.dispatchEvent(new Event("input", { bubbles: true }));
                         el.dispatchEvent(new Event("change", { bubbles: true }));
+                        if (el.dataset.lmOrigBg === undefined) {
+                            el.dataset.lmOrigBg = el.style.backgroundColor || "";
+                        }
+                        const bgGen = String((Number(el.dataset.lmBgGen || "0") || 0) + 1);
+                        el.dataset.lmBgGen = bgGen;
                         el.style.backgroundColor = "#ff6347";
-                        window.prevBg = el.style.backgroundColor;
-                        el.style.backgroundColor = "#ff6347";
-                        setTimeout(() => { el.style.backgroundColor = window.prevBg || ''; }, 3000);
+                        setTimeout(() => {
+                            if (el.dataset.lmBgGen === bgGen) {
+                                el.style.backgroundColor = el.dataset.lmOrigBg || "";
+                                delete el.dataset.lmOrigBg;
+                            }
+                        }, 3000);
                     }
                 });
             }
         }, 0);
 
         bindCloseForToastRoot(tid);
+        return true;
     }
 
-    function handleDiscordCommand(payload: string | null, nick: string): void {
+    function handleDiscordCommand(payload: string | null, nick: string): boolean {
         const url = normalizeUrl(payload);
-        if (!url) return;
+        if (!url) return false;
 
-        if (!/(discord(app)?\.com\/invite|discord\.gg|discord\.com)/i.test(url)) return;
+        if (!/(discord(app)?\.com\/invite|discord\.gg|discord\.com)/i.test(url)) return false;
 
         const tid = makeToastId();
-        toast("warning",
+        const shown = toast("warning",
             `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
                  <div><b>${lmEsc(nick)}</b> shared Discord</div>
@@ -1914,17 +2074,18 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
              </div>`,
             20000
         );
-        bindCloseForToastRoot(tid);
+        if (shown) bindCloseForToastRoot(tid);
+        return shown;
     }
 
-    function handleImgCommand(payload: string | null, nick: string): void {
+    function handleImgCommand(payload: string | null, nick: string): boolean {
         const url = normalizeUrl(payload);
-        if (!url) return;
+        if (!url) return false;
 
         const tid = makeToastId();
         const p = previewImageUrl(url);
 
-        toast("warning",
+        const shown = toast("warning",
             `<div id="${tid}">
            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
              <div><b>${lmEsc(nick)}</b> shared image</div>
@@ -1942,6 +2103,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
          </div>`,
             20000
         );
+        if (!shown) return false;
 
         /* proxy fallback bound here: no chat text inside an inline event handler */
         setTimeout(() => {
@@ -1949,22 +2111,22 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             if (img) img.addEventListener("error", () => { img.src = p.proxy; }, { once: true });
         }, 0);
         bindCloseForToastRoot(tid);
+        return true;
     }
 
     // [yut] => embed instead of Play button
-    function handleYoutubeCommand(payload: string | null, nick: string): void {
+    function handleYoutubeCommand(payload: string | null, nick: string): boolean {
         const url = normalizeUrl(payload);
-        if (!url) return;
+        if (!url) return false;
 
         const vid = extractYoutubeId(url);
         if (!vid) {
             // not a recognizable youtube link; just show as url
-            handleUrlCommand(url, nick);
-            return;
+            return handleUrlCommand(url, nick);
         }
 
         const tid = makeToastId();
-        toast("warning",
+        const shown = toast("warning",
             `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
                  <div><b>${lmEsc(nick)}</b> shared YouTube</div>
@@ -1988,7 +2150,8 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
              </div>`,
             20000
         );
-        bindCloseForToastRoot(tid);
+        if (shown) bindCloseForToastRoot(tid);
+        return shown;
     }
 
     // ---------- main parser ----------
@@ -1996,57 +2159,51 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         const text = String(rawText || "");
         if (!shouldParse(text)) return false;
 
+        let handled = false;
         // [url]
         if (/\[url\]/i.test(text) && /\[\/url\]/i.test(text)) {
             const payload = extractBetween(text, "[url]", "[/url]");
             const url = extractUrlPreferAnchor(textEl, payload || "");
-            handleUrlCommand(url || payload, nick);
-            if (win.REMOVE_CHAT_MESSAGE_AFTER_PARSE && liToOptionallyRemove) try { liToOptionallyRemove.remove(); } catch (_) { }
-            return true;
-        }
-
-        // [tag]
-        if (/\[tag\]/i.test(text) && /\[\/tag\]/i.test(text)) {
+            handled = handleUrlCommand(url || payload, nick);
+        } else if (/\[tag\]/i.test(text) && /\[\/tag\]/i.test(text)) {
+            // [tag]
             const payload = extractBetween(text, "[tag]", "[/tag]");
-            handleTagCommand(payload, nick);
-            if (win.REMOVE_CHAT_MESSAGE_AFTER_PARSE && liToOptionallyRemove) try { liToOptionallyRemove.remove(); } catch (_) { }
-            return true;
-        }
-
-        // [yut]
-        if (/\[yut\]/i.test(text) && /\[\/yut\]/i.test(text)) {
+            handled = handleTagCommand(payload, nick);
+        } else if (/\[yut\]/i.test(text) && /\[\/yut\]/i.test(text)) {
+            // [yut]
             const payload = extractBetween(text, "[yut]", "[/yut]");
             const url = extractUrlPreferAnchor(textEl, payload || "");
-            handleYoutubeCommand(url || payload, nick);
-            if (win.REMOVE_CHAT_MESSAGE_AFTER_PARSE && liToOptionallyRemove) try { liToOptionallyRemove.remove(); } catch (_) { }
-            return true;
-        }
-
-        // [img]
-        if (/\[img\]/i.test(text) && /\[\/img\]/i.test(text)) {
+            handled = handleYoutubeCommand(url || payload, nick);
+        } else if (/\[img\]/i.test(text) && /\[\/img\]/i.test(text)) {
+            // [img]
             const payload = extractBetween(text, "[img]", "[/img]");
             const url = extractUrlPreferAnchor(textEl, payload || "");
-            handleImgCommand(url || payload, nick);
-            if (win.REMOVE_CHAT_MESSAGE_AFTER_PARSE && liToOptionallyRemove) try { liToOptionallyRemove.remove(); } catch (_) { }
-            return true;
-        }
-
-        // [discord]
-        if (/\[discord\]/i.test(text) && /\[\/discord\]/i.test(text)) {
+            handled = handleImgCommand(url || payload, nick);
+        } else if (/\[discord\]/i.test(text) && /\[\/discord\]/i.test(text)) {
+            // [discord]
             const payload = extractBetween(text, "[discord]", "[/discord]");
             const url = extractUrlPreferAnchor(textEl, payload || "");
-            handleDiscordCommand(url || payload, nick);
-            if (win.REMOVE_CHAT_MESSAGE_AFTER_PARSE && liToOptionallyRemove) try { liToOptionallyRemove.remove(); } catch (_) { }
-            return true;
+            handled = handleDiscordCommand(url || payload, nick);
         }
 
-        return false;
+        if (handled && win.REMOVE_CHAT_MESSAGE_AFTER_PARSE && liToOptionallyRemove) {
+            try { liToOptionallyRemove.remove(); } catch (_) { }
+        }
+        return handled;
     }
 
     // ---------- Delta chat observer ----------
+    let observedChatContainer: Element | null = null;
+    let activeChatObs: MutationObserver | null = null;
     function attachDeltaChatObserver(): boolean {
         const container = document.querySelector(".chat-messages-container ul.chatmessages");
         if (!container) return false;
+        if (observedChatContainer === container && activeChatObs) return true;
+        if (activeChatObs) {
+            activeChatObs.disconnect();
+            activeChatObs = null;
+        }
+        observedChatContainer = container;
 
         const parseMessageLi = (li: Element | null): void => {
             if (!li || !(li instanceof HTMLElement)) return;
@@ -2104,6 +2261,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             }
         });
 
+        activeChatObs = obs;
         obs.observe(container, {
             childList: true,
             subtree: true,
@@ -2116,13 +2274,18 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     function previewImageUrl(url: string): { direct: string; proxy: string } {
         const u = String(url || "").trim();
 
-        // If user pasted an imgur PAGE link, convert to direct CDN where possible
-        // (best effort; if it already is i.imgur.com, keep it)
+        // If user pasted an imgur PAGE link, convert single-segment page IDs to direct CDN
         let direct = u;
-        if (/^https?:\/\/imgur\.com\/\w+/i.test(u) && !/\/gallery\//i.test(u)) {
-            const id = u.split("/").pop()!.split(/[?#]/)[0];
-            direct = "https://i.imgur.com/" + id + ".png";
-        }
+        try {
+            const parsed = new URL(u);
+            const host = parsed.hostname.toLowerCase();
+            if (host === "imgur.com" || host === "www.imgur.com") {
+                const m = parsed.pathname.match(/^\/([A-Za-z0-9]+)\/?$/);
+                if (m && m[1].toLowerCase() !== "gallery" && m[1].toLowerCase() !== "a") {
+                    direct = "https://i.imgur.com/" + m[1] + ".png";
+                }
+            }
+        } catch (_) { }
 
         // Proxy fallback (bypasses referrer/hotlink blocks)
         // weserv expects URL without protocol
@@ -2161,17 +2324,24 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     }
 
     // ---------- boot ----------
-    const wait = setInterval(() => {
-        // If this IIFE runs twice (hot reload / duplicate injection), do not attach twice.
-        if (win.__LM_DELTA_CHAT_OBS__) return;
-
-        const ok = attachDeltaChatObserver();
-        if (ok) {
-            win.__LM_DELTA_CHAT_OBS__ = true;
-            clearInterval(wait);
+    if (!win.__LM_DELTA_CHAT_OBS__) {
+        win.__LM_DELTA_CHAT_OBS__ = true;
+        const chatObsInterval = setInterval(() => {
+            if (!observedChatContainer || !observedChatContainer.isConnected) {
+                attachDeltaChatObserver();
+            }
             hookToastrIfPresent();
-        }
-    }, 300);
+        }, 1000);
+        window.addEventListener("pagehide", (e: PageTransitionEvent) => {
+            if (!e.persisted) {
+                clearInterval(chatObsInterval);
+                if (activeChatObs) {
+                    activeChatObs.disconnect();
+                    activeChatObs = null;
+                }
+            }
+        });
+    }
 })();
 
 (function () {

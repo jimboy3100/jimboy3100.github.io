@@ -114,7 +114,7 @@
 					return null;
 				}
 				var elem = document.querySelector(selector) as HTMLInputElement | HTMLSelectElement | null;
-				if(elem){
+				if(elem && elem.value){
 					return elem.value;
 				}
 			}
@@ -130,7 +130,13 @@
 	};
 
 	// =====  Legend Mod Class Definition  =====
-	function Tan1LibOgar(this: LibLmInstance, opt_?: LibLmConnectOptions): void{
+	type LibLmSkinState = { state: 'loading' | 'ready' | 'failed'; attempts: number; nextRetryAt: number };
+	interface LibLmInternalInstance extends LibLmInstance {
+		_connGen?: number;
+		_skinProcessing?: boolean;
+		_skinMeta?: Record<string, LibLmSkinState>;
+	}
+	function Tan1LibOgar(this: LibLmInternalInstance, opt_?: LibLmConnectOptions): void{
 		//this.opt = my.getOptFromWindow(opt_);
 		var dummyCallback = function(){};
 		Object.assign(this, {
@@ -138,16 +144,22 @@
 		}, my.getOptFromWindow(opt_), {
 			"teamPlayers": [],
 			"parties": [],
-			"customSkinsMap": {},
-			'customSkinsCache': {},
-			'cacheQueue': [],
+			"customSkinsMap": Object.create(null) as Record<string, string>,
+			"customSkinsCache": Object.create(null) as Record<string, HTMLImageElement>,
+			"cacheQueue": [],
+			"_connGen": 0,
+			"_skinProcessing": false,
+			"_skinMeta": Object.create(null) as Record<string, LibLmSkinState>,
 		});
 	}
-	var prot = Tan1LibOgar.prototype as LibLmInstance;
+	var prot = Tan1LibOgar.prototype as LibLmInternalInstance;
 	my.create = function(opt_?: LibLmConnectOptions): LibLmInstance{
-		var ogar = new (Tan1LibOgar as unknown as new (opt?: LibLmConnectOptions) => LibLmInstance)(opt_);
-		ogar.socket = new WebSocket(window.stat!.publicIP!);
-		ogar.socket.onopen = function() {
+		var ogar = new (Tan1LibOgar as unknown as new (opt?: LibLmConnectOptions) => LibLmInternalInstance)(opt_);
+		var connGen = (ogar._connGen = (ogar._connGen || 0) + 1);
+		var ws = new WebSocket(window.stat!.publicIP!);
+		ogar.socket = ws;
+		ws.onopen = function() {
+			if (ogar._connGen !== connGen || ogar.socket !== ws) return;
 			my.log("Socket open");
 			var sndBuf = ogar.createView(0x3);
 			sndBuf.setUint8(0x0, 0x0);
@@ -155,24 +167,34 @@
 			ogar.sendBuffer(sndBuf);
 			ogar.sendPartyData();
         };
-		ogar.socket.onmessage = function(event: MessageEvent<ArrayBuffer | Blob>){
+		ws.onmessage = function(event: MessageEvent<ArrayBuffer | Blob>){
+			if (ogar._connGen !== connGen || ogar.socket !== ws) return;
 			ogar.handleMessage(event);
 		};
-		ogar.socket.onclose = function() {
+		ws.onclose = function() {
+			if (ogar._connGen !== connGen || ogar.socket !== ws) return;
 			ogar.flushData();
 			my.log("Socket close");
 		};
-		ogar.socket.onerror = function() {
+		ws.onerror = function() {
+			if (ogar._connGen !== connGen || ogar.socket !== ws) return;
 			ogar.flushData();
 			my.log("Socket error");
         };
 		return	ogar;
 	};
 	prot.disconnect = function(){
-		if(this.socket){
-			this.socket.close();
+		this._connGen = (this._connGen || 0) + 1;
+		var ws = this.socket;
+		if(ws){
+			ws.onopen = null;
+			ws.onmessage = null;
+			ws.onclose = null;
+			ws.onerror = null;
+			try { ws.close(); } catch (_e) { }
 			delete this.socket;
 		}
+		this.flushData();
 	};
 	prot.getPlayerList = function(){
 		var timeLate = Date.now() - 0x7d0;
@@ -185,18 +207,20 @@
 	// =====  Legend Mod Receive Handler  =====
 	prot.handleMessage = function(event){
 		var ogar = this;
-		//my.log("handleMessage");
-		//console.dir(event);
-		//my.log("event.data type="+ typeof event.data.constructor.name);
-		//   With the Legend Mod code
-		//          own.readMessage(new DataView(event.data));
-		// But, in fact it will return with a Blob
-		if(ArrayBuffer.prototype.isPrototypeOf(event.data)){
+		var connGen = ogar._connGen || 0;
+		var sock = ogar.socket;
+		if (!event || event.data == null) return;
+		if (event.data instanceof ArrayBuffer || ArrayBuffer.prototype.isPrototypeOf(event.data)){
 			return ogar.readMessage(new DataView(event.data as ArrayBuffer));
-		}// I regard it as Blob
+		}
+		if (typeof Blob !== 'undefined' && !(event.data instanceof Blob)) {
+			return;
+		}
 		var fr = new FileReader();
 		fr.onload = function(){
-			return ogar.readMessage(new DataView(fr.result as ArrayBuffer));
+			if ((ogar._connGen || 0) !== connGen || ogar.socket !== sock) return;
+			if (!(fr.result instanceof ArrayBuffer)) return;
+			return ogar.readMessage(new DataView(fr.result));
 		};
 		fr.onerror = function(){
 			my.log("message convert error");
@@ -204,10 +228,11 @@
 		fr.readAsArrayBuffer(event.data as Blob);
 	};
 	prot.readMessage = function(rcvBuf){
+		if (!rcvBuf || rcvBuf.byteLength < 1) return;
         var msgcode = rcvBuf.getUint8(0x0);
-        //console.log(scr_name + ": message code=0x"+ msgcode.toString(16));
 		switch (msgcode) {
 		  case 0x0:
+			if (rcvBuf.byteLength < 5) return;
 			this.playerID = rcvBuf.getUint32(0x1, !0x0);
 			my.log("got playerID="+ this.playerID);
 			break;
@@ -222,10 +247,12 @@
 			this.updateTeamPlayerPosition(rcvBuf);
 			break;
 		  case 0x60:
-			this.updateParties(rcvBuf);
-			this.displayParties();
+			if (this.updateParties(rcvBuf) !== false) {
+				this.displayParties();
+			}
 			break;
 		  case 0x64:
+			if (rcvBuf.byteLength < 10 || ((rcvBuf.byteLength - 10) % 2) !== 0) return;
 			my.log("readChatMessage");
 			this.readChatMessage(rcvBuf);
 			break;
@@ -237,23 +264,25 @@
 
 	// =====  Legend Mod reception processing  =====
 	prot.updateTeamPlayer = function(rcvBuf){
+		if (!rcvBuf || rcvBuf.byteLength < 13) return;
 		var teamPlayerID = rcvBuf.getUint32(1, true);
 		var bufPos = 0x5;
-		function strFromBuf(): string{	// Get a character string up to the null end
+		function strFromBuf(): string | null {
 			var value = "";
-			for(;;){
-				const code = rcvBuf.getUint16(bufPos, true);
-				if (0 == code) break;
+			while (bufPos + 2 <= rcvBuf.byteLength) {
+				var code = rcvBuf.getUint16(bufPos, true);
+				bufPos += 2;
+				if (code === 0) return value;
 				value += String.fromCharCode(code);
-				bufPos += 0x2;
 			}
-			bufPos += 0x2;
-			return value;
+			return null;
 		}
 		var teamPlayerNick = strFromBuf();
-		var skinURL = this.checkSkinURL(strFromBuf());
+		var rawSkin = strFromBuf();
 		var setColor = strFromBuf();
 		var playerColor = strFromBuf();
+		if (teamPlayerNick === null || rawSkin === null || setColor === null || playerColor === null) return;
+		var skinURL = this.checkSkinURL(rawSkin);
 		var skinID = ":party" === this.gameMode
 			? teamPlayerNick + playerColor : teamPlayerNick;
 		var teamPlayerIdx = this.checkPlayerID(teamPlayerID);
@@ -263,6 +292,13 @@
 			this.teamPlayers[teamPlayerIdx].skinURL = skinURL;
 			this.teamPlayers[teamPlayerIdx].setColor(setColor);
 		}else{
+			if (this.teamPlayers.length >= 256) {
+				var cutoff = Date.now() - 60000;
+				this.teamPlayers = this.teamPlayers.filter(function(p) {
+					return p.alive || (p.updateTime !== null && p.updateTime > cutoff);
+				});
+				if (this.teamPlayers.length >= 256) this.teamPlayers.shift();
+			}
 			var teamPlayerObj = new (function(
 					this: LibLmTeamPlayer, teamPlayerID: number, teamPlayerNick: string, skinID: string, skinURL: string){
 				this.id = teamPlayerID;
@@ -279,9 +315,9 @@
 				this.alive = false;
 				this.updateTime = null;
 				this.pi2 = 0x2 * Math.PI;
-				this.setColor = function(setColor: string) {
-					if(0x7 == setColor.length){
-						this.color = setColor;
+				this.setColor = function(nextColor: string) {
+					if(0x7 == nextColor.length){
+						this.color = nextColor;
 					}
 				};
 			} as unknown as new (teamPlayerID: number, teamPlayerNick: string, skinID: string, skinURL: string) => LibLmTeamPlayer)(teamPlayerID, teamPlayerNick, skinID, skinURL);
@@ -291,6 +327,7 @@
 		this.cacheCustomSkin(teamPlayerNick, playerColor, skinURL);
 	};
 	prot.updateTeamPlayerPosition = function(rcvBuf){
+		if (!rcvBuf || rcvBuf.byteLength < 17) return;
 		const teamPlayerID = rcvBuf.getUint32(0x1, !0x0);
 		const teamPlayerIdx = this.checkPlayerID(teamPlayerID);
         if(null === teamPlayerIdx){
@@ -324,21 +361,27 @@
 		return null;
 	};
 	prot.updateParties = function(rcvBuf){
-		this.parties = [];
-		for(var partyNum = rcvBuf.getUint8(0x1), bufIdx = 0x2, strIdx = 0x0;
-				strIdx < partyNum; strIdx++){
+		if (!rcvBuf || rcvBuf.byteLength < 2) return false;
+		var partyNum = rcvBuf.getUint8(0x1);
+		var bufIdx = 0x2;
+		var nextParties: string[] = [];
+		for(var strIdx = 0x0; strIdx < partyNum; strIdx++){
 			var partyName = '';
-			for(;;){
+			var terminated = false;
+			while (bufIdx + 2 <= rcvBuf.byteLength) {
 				var charCode = rcvBuf.getUint16(bufIdx, !0x0);
-				if(0x0 == charCode){
+				bufIdx += 0x2;
+				if(0x0 === charCode){
+					terminated = true;
 					break;
 				}
 				partyName += String.fromCharCode(charCode);
-				bufIdx += 0x2;
 			}
-			bufIdx += 0x2;
-			this.parties.push(partyName);
+			if (!terminated) return false;
+			nextParties.push(partyName);
 		}
+		this.parties = nextParties;
+		return true;
 	};
 	prot.displayParties = function(){
 		// dummy
@@ -348,7 +391,7 @@
 		var senderID = rcvBuf.getUint32(0x2, !0x0);
 		var reciverID = rcvBuf.getUint32(0x6, !0x0);
 		var msg = "";
-		for(var idx = 0xa; idx < rcvBuf.byteLength; idx += 2){
+		for(var idx = 0xa; idx + 1 < rcvBuf.byteLength; idx += 2){
 			var charCode = rcvBuf.getUint16(idx, !0x0);
 			if(0 === charCode){
 				break;
@@ -401,8 +444,9 @@
 		this.sendPlayerData(0xc,  "lastSentSkinURL", fake.skinURL);
 	};
 	prot.sendPlayerData = function(code, last, value){
-		this.sendBuffer(this.strToBuff(code, value));
-		this[last] = value;
+		var ok = this.sendBuffer(this.strToBuff(code, value)) === true;
+		if (ok) this[last] = value;
+		return ok;
 	};
 	prot.sendPlayerUpdate = function(opt_){
 		var fake = Object.assign({
@@ -411,16 +455,20 @@
 			"color": "#01d9cc",
 			"playerColor": "#01d9cc",
 		}, this, opt_ || {});
-		const bufsize = 0x29 + 2 * fake.nick.length + 2 * fake.skinURL.length;
+		var sNick = String(fake.nick || "");
+		var sSkin = String(fake.skinURL || "");
+		var sCol = String(fake.color || "");
+		var sPCol = String(fake.playerColor || "");
+		const bufsize = 13 + 2 * (sNick.length + sSkin.length + sCol.length + sPCol.length);
 		var sndBuf = this.createView(bufsize);
 		sndBuf.setUint8(0x0, 0x14);
-		sndBuf.setUint32(0x1, fake.playerID, !0x0);
+		sndBuf.setUint32(0x1, fake.playerID || 0, !0x0);
 		var bufidx = 0x5;
-		addString(fake.nick);
-		addString(fake.skinURL);
-		addString(fake.color);
-		addString(fake.playerColor);
-		this.sendBuffer(sndBuf);
+		addString(sNick);
+		addString(sSkin);
+		addString(sCol);
+		addString(sPCol);
+		var sent = this.sendBuffer(sndBuf) === true;
 		function addString(value: string): void{
 			for(var idx = 0; idx < value.length; idx ++){
 				sndBuf.setUint16(bufidx, value.charCodeAt(idx), !0x0);
@@ -430,19 +478,20 @@
 			bufidx += 2;
 		}
 		my.log("sendPlayerUpdate"+
-			" nick='"+ fake.nick +"'"+
-			" skinURL='"+ fake.skinURL +"'"+
-			" color='"+ fake.color +"'"+
-			" playerColor='"+ fake.playerColor +"'");
+			" nick='"+ sNick +"'"+
+			" skinURL='"+ sSkin +"'"+
+			" color='"+ sCol +"'"+
+			" playerColor='"+ sPCol +"'");
+		return sent;
 	};
 	prot.sendPlayerPosition = function(playerX, playerY, playerMass){
 		var sndBuf = this.createView(0x11);
 		sndBuf.setUint8(0x0, 0x1e);
-		sndBuf.setUint32(0x1, this.playerID, !0x0);
+		sndBuf.setUint32(0x1, this.playerID || 0, !0x0);
 		sndBuf.setInt32(0x5, playerX, !0x0);
 		sndBuf.setInt32(0x9, playerY, !0x0);
 		sndBuf.setUint32(0xd, playerMass, !0x0);
-		this.sendBuffer(sndBuf);
+		return this.sendBuffer(sndBuf) === true;
 	};
 
 	// Send chat
@@ -456,12 +505,12 @@
 		var buf = this.createView(0xa + 2 * msg.length);
 		buf.setUint8(0x0, 0x64);
 		buf.setUint8(0x1, fake.mcode);
-		buf.setUint32(0x2, fake.playerID, !0x0);
+		buf.setUint32(0x2, fake.playerID || 0, !0x0);
 		buf.setUint32(0x6, fake.reciverID, !0x0);
 		for(var idx = 0; idx < msg.length; idx ++){
 			buf.setUint16(0xa + 2 * idx, msg.charCodeAt(idx), !0x0);
 		}// There is no character string termination
-		this.sendBuffer(buf);
+		return this.sendBuffer(buf) === true;
 	};
 
 	// =====  Legend Mod auxiliary processing  =====
@@ -472,70 +521,134 @@
 
 	// Cache custom skins
 	prot.cacheCustomSkin = function(nick, playerColor, skinURL){
+		var skinID = ":party" === this.gameMode ? nick + playerColor : nick;
 		if(! skinURL){
+			delete this.customSkinsMap[skinID];
 			return;
 		}
-		var skinID = ":party" === this.gameMode ? nick + playerColor : nick;
 		this.customSkinsMap[skinID] = skinURL;
-		if(! this.customSkinsCache.hasOwnProperty(skinURL)){
-			this.loadSkin(this.customSkinsCache, skinURL);
+		var metaMap = this._skinMeta || (this._skinMeta = Object.create(null) as Record<string, LibLmSkinState>);
+		var meta = Object.prototype.hasOwnProperty.call(metaMap, skinURL) ? metaMap[skinURL] : undefined;
+		if (meta) {
+			if (meta.state === 'loading' || meta.state === 'ready') return;
+			if (meta.state === 'failed' && (meta.attempts >= 3 || Date.now() < meta.nextRetryAt)) return;
 		}
+		this.loadSkin(this.customSkinsCache, skinURL);
 	};
 	prot.getCustomSkin = function(nick, playerColor) {
 		var skinID = ":party" === this.gameMode ? nick + playerColor : nick;
-		return this.customSkinsMap.hasOwnProperty(skinID)
+		return Object.prototype.hasOwnProperty.call(this.customSkinsMap, skinID)
 			? this.getCachedSkin(this.customSkinsCache, this.customSkinsMap[skinID]) : null;
 	};
 	prot.loadSkin = function(skinsCache, skinURL) {
         var ogar = this;
-        skinsCache[skinURL] = new Image();
-		skinsCache[skinURL].crossOrigin = "Anonymous";
-		skinsCache[skinURL].onload = function(this: GlobalEventHandlers){
-			var img = this as HTMLImageElement;
-			if(img.complete && img.width && img.height && img.width <= 0x7d0 && img.height <= 0x7d0){
-				ogar.cacheQueue.push(skinURL);
-				if(0x1 == ogar.cacheQueue.length){
+        var connGen = ogar._connGen || 0;
+        var metaMap = ogar._skinMeta || (ogar._skinMeta = Object.create(null) as Record<string, LibLmSkinState>);
+        var meta: LibLmSkinState = Object.prototype.hasOwnProperty.call(metaMap, skinURL)
+            ? metaMap[skinURL]
+            : { state: 'loading', attempts: 0, nextRetryAt: 0 };
+        meta.state = 'loading';
+        metaMap[skinURL] = meta;
+
+        var img = new Image();
+        skinsCache[skinURL] = img;
+		img.crossOrigin = "Anonymous";
+		var timer: ReturnType<typeof setTimeout> | null = setTimeout(function() {
+			if (meta.state === 'loading') {
+				meta.state = 'failed';
+				meta.attempts++;
+				meta.nextRetryAt = Date.now() + 30000;
+			}
+		}, 10000);
+		img.onerror = function() {
+			if (timer) { clearTimeout(timer); timer = null; }
+			if ((ogar._connGen || 0) !== connGen) return;
+			meta.state = 'failed';
+			meta.attempts++;
+			meta.nextRetryAt = Date.now() + 30000;
+		};
+		img.onload = function(){
+			if (timer) { clearTimeout(timer); timer = null; }
+			if ((ogar._connGen || 0) !== connGen) return;
+			if(img.complete && img.width > 0 && img.height > 0 && img.width <= 0x7d0 && img.height <= 0x7d0){
+				meta.state = 'ready';
+				if (ogar.cacheQueue.indexOf(skinURL) === -1) ogar.cacheQueue.push(skinURL);
+				if(!ogar._skinProcessing){
 					ogar.cacheSkin(ogar.customSkinsCache);
 				}
+			} else {
+				meta.state = 'failed';
+				meta.attempts++;
+				meta.nextRetryAt = Date.now() + 30000;
 			}
 		};
-		skinsCache[skinURL].src = skinURL;
+		img.src = skinURL;
 	};
-	prot.cacheSkin = function(_skinsCache){
-		if(0x0 === this.cacheQueue.length){
-			return;
+	prot.cacheSkin = function(skinsCache){
+		if (this._skinProcessing) return;
+		this._skinProcessing = true;
+		var targetCache = skinsCache || this.customSkinsCache;
+		try {
+			while (this.cacheQueue.length > 0) {
+				var skinURL = this.cacheQueue.shift();
+				if (!skinURL) continue;
+				var rawImg = targetCache[skinURL];
+				if (!rawImg || !rawImg.width || !rawImg.height) continue;
+				var canvas: HTMLCanvasElement | null = document.createElement("canvas");
+				try {
+					canvas.width = 0x200;
+					canvas.height = 0x200;
+					var skinCxt = canvas.getContext('2d');
+					if (!skinCxt) continue;
+					skinCxt.beginPath();
+					skinCxt.arc(0x100, 0x100, 0x100, 0x0, 0x2 * Math.PI, !0x1);
+					skinCxt.clip();
+					skinCxt.drawImage(rawImg, 0x0, 0x0, 0x200, 0x200);
+					var cachedImg = new Image();
+					cachedImg.src = canvas.toDataURL();
+					targetCache[skinURL + "_cached"] = cachedImg;
+				} catch (_convErr) {
+					var metaMap = this._skinMeta;
+					if (metaMap && Object.prototype.hasOwnProperty.call(metaMap, skinURL)) {
+						metaMap[skinURL].state = 'failed';
+						metaMap[skinURL].attempts++;
+						metaMap[skinURL].nextRetryAt = Date.now() + 30000;
+					}
+				} finally {
+					canvas = null;
+				}
+			}
+		} finally {
+			this._skinProcessing = false;
 		}
-		var skinURL = this.cacheQueue.shift();
-        if(! skinURL){
-			return;
-		}
-		var canvas: HTMLCanvasElement | null = document.createElement("canvas");
-		canvas.width = 0x200;
-		canvas.height = 0x200;
-		var skinCxt = canvas.getContext('2d');
-		if (!skinCxt) return;
-		skinCxt.beginPath();
-		skinCxt.arc(0x100, 0x100, 0x100, 0x0, 0x2 * Math.PI, !0x1);
-		skinCxt.clip();
-		skinCxt.drawImage(this.customSkinsCache[skinURL], 0x0, 0x0, 0x200, 0x200);
-		this.customSkinsCache[skinURL + "_cached"] = new Image();
-		this.customSkinsCache[skinURL + "_cached"].src = canvas.toDataURL();
-		canvas = null;
-		this.cacheSkin(this.customSkinsCache);
 	};
 	prot.getCachedSkin = function(skinsCache, skinURL) {
-		var skinImg = skinsCache[skinURL + "_cached"];
+		var key = skinURL + "_cached";
+		var skinImg = Object.prototype.hasOwnProperty.call(skinsCache, key) ? skinsCache[key] : undefined;
 		return skinImg && skinImg.complete && skinImg.width ? skinImg : null;
 	};
 
 	// =====  General-purpose communication processing  =====
 	prot.flushData = function(){
+		this._connGen = (this._connGen || 0) + 1;
+		this.playerID = 0;
+		this.teamPlayers = [];
+		this.parties = [];
+		this.customSkinsMap = Object.create(null) as Record<string, string>;
+		this.cacheQueue = [];
+		this._skinProcessing = false;
+		delete this.lastSentClanTag;
+		delete this.lastSentPartyToken;
+		delete this.lastSentServerToken;
+		delete this.lastSentNick;
+		delete this.lastSentSkinURL;
 	};
 	prot.strToBuff = function (code, value){
-		var sndBuf = prot.createView(1 + 2 * value.length);
+		var sVal = String(value || "");
+		var sndBuf = prot.createView(1 + 2 * sVal.length);
         sndBuf.setUint8(0, code);
-        for (var idx = 0; idx < value.length; idx ++){
-            sndBuf.setUint16(1 + 2 * idx, value.charCodeAt(idx), !0x0);
+        for (var idx = 0; idx < sVal.length; idx ++){
+            sndBuf.setUint16(1 + 2 * idx, sVal.charCodeAt(idx), !0x0);
         }// I do not want to output the terminating NULL character
         return sndBuf;
 	};
@@ -544,14 +657,21 @@
 			my.log("socket is not open");
 			return false;
 		}
-		this.socket!.send(buf.buffer);
-		return undefined;
+		var payload = (buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength)
+			? buf.buffer
+			: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+		try {
+			this.socket!.send(payload);
+			return true;
+		} catch (_e) {
+			return false;
+		}
 	};
 	prot.createView = function(bufsize){
 		return new DataView(new ArrayBuffer(bufsize));
 	};
 	prot.isConnected = function(){
-		return this.socket && this.socket.readyState == WebSocket.OPEN;
+		return Boolean(this.socket && this.socket.readyState === WebSocket.OPEN);
 	};
 	// =====  Other general-purpose processing  =====
 	function loadScript(url: string, callback?: () => void): void{

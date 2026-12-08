@@ -38,11 +38,29 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
+var tampTries = 0;
 var tamp = setInterval(function () {
-    clearInterval(tamp);
-    var elem = document.body;
-    var script = document.createElement('script');
-    script.src = 'https://jimboy3100.github.io/LMexpress/addons/compatibility/LMtoAgartool.js';
-    document.head.appendChild(script);
-    elem.appendChild(script);
-}, 3000);
+    tampTries++;
+    if (document.body) {
+        if (tamp) {
+            clearInterval(tamp);
+            tamp = null;
+        }
+        if (!document.getElementById('lm2at-bridge-script')) {
+            var script = document.createElement('script');
+            script.id = 'lm2at-bridge-script';
+            script.src = 'https://jimboy3100.github.io/LMexpress/addons/compatibility/LMtoAgartool.js';
+            (document.head || document.body).appendChild(script);
+        }
+    }
+    else if (tampTries >= 120 && tamp) {
+        clearInterval(tamp);
+        tamp = null;
+    }
+}, 250);
+window.addEventListener('pagehide', function (ev) {
+    if (!ev.persisted && tamp) {
+        clearInterval(tamp);
+        tamp = null;
+    }
+});

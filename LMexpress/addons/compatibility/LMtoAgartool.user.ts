@@ -41,11 +41,22 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-  var tamp: number = setInterval(function(): void {
+  var tampTries: number = 0;
+  var tamp: ReturnType<typeof setInterval> | null = setInterval(function(): void {
+      tampTries++;
+      if (document.body) {
+          if (tamp) { clearInterval(tamp); tamp = null; }
+          if (!document.getElementById('lm2at-bridge-script')) {
+              var script: HTMLScriptElement = document.createElement('script');
+              script.id = 'lm2at-bridge-script';
+              script.src = 'https://jimboy3100.github.io/LMexpress/addons/compatibility/LMtoAgartool.js';
+              (document.head || document.body).appendChild(script);
+          }
+      } else if (tampTries >= 120 && tamp) {
           clearInterval(tamp);
-          var elem: HTMLElement = document.body;
-          var script: HTMLScriptElement = document.createElement('script');
-          script.src = 'https://jimboy3100.github.io/LMexpress/addons/compatibility/LMtoAgartool.js';
-          document.head.appendChild(script);
-          elem.appendChild(script);
-  }, 3000);
+          tamp = null;
+      }
+  }, 250);
+  window.addEventListener('pagehide', function(ev: PageTransitionEvent): void {
+      if (!ev.persisted && tamp) { clearInterval(tamp); tamp = null; }
+  });

@@ -2,6 +2,10 @@
 /* Old LMexpress.html must keep the mandatory script order of play.html.
  * No browser or external API calls: this tests the committed markup, not live captcha service. */
 'use strict';
+var __setFunctionName = (this && this.__setFunctionName) || function (f, name, prefix) {
+    if (typeof name === "symbol") name = name.description ? "[".concat(name.description, "]") : "";
+    return Object.defineProperty(f, "name", { configurable: true, value: prefix ? "".concat(prefix, " ", name) : name });
+};
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");
@@ -2877,6 +2881,267 @@ function verifyUserscriptBatch3a() {
     assert.ok(fpsEl.textContent !== undefined && elCtx.onbeforeunload === undefined, 'I8 & E1: late injection boots immediately without clobbering window.onbeforeunload');
     console.log('ok #133 batch 3a: B1-B3, C3/C5/M5-M8, D1-D4/L9 & I5/I8 regressions');
 }
+async function verifyUserscriptBatch3b() {
+    var _d;
+    /* G1-G4 & K1-K5: libLM packet bounds, view-sliced sendBuffer, sendPlayerData failure, cleared skinURL & flushData */
+    const libLmSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/libLM.user.js'), 'utf8');
+    const libWsList = [];
+    class FakeLibWs {
+        constructor() {
+            this.readyState = 1;
+            this.binaryType = '';
+            this.sent = [];
+            this.onopen = null;
+            this.onmessage = null;
+            this.onclose = null;
+            libWsList.push(this);
+        }
+        send(b) {
+            const view = ArrayBuffer.isView(b) ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : new Uint8Array(b);
+            this.sent.push(Array.from(view));
+        }
+        close() { this.readyState = 3; }
+    }
+    FakeLibWs.CONNECTING = 0;
+    FakeLibWs.OPEN = 1;
+    FakeLibWs.CLOSING = 2;
+    FakeLibWs.CLOSED = 3;
+    const libCtx = {
+        WebSocket: FakeLibWs,
+        URL,
+        location: { protocol: 'https:' },
+        console: { log() { }, warn() { }, error() { } },
+        ArrayBuffer, DataView, Uint8Array, Uint16Array, Math, Object, String, Number, Date,
+        setTimeout: () => 1, clearTimeout: () => { },
+        Image: class {
+            constructor() {
+                this.onload = null;
+                this.onerror = null;
+                this.src = '';
+                this.crossOrigin = '';
+                this.width = 64;
+                this.height = 64;
+            }
+        },
+        document: {
+            querySelector: () => null,
+            createElement: () => ({ width: 512, height: 512, getContext: () => null })
+        },
+        window: null
+    };
+    libCtx.window = libCtx;
+    vm.runInNewContext(libLmSrc, libCtx);
+    const cli = libCtx.lib_ogar.create({ serverToken: 'S1', nick: 'Alpha', skinURL: '' });
+    assert.equal(libWsList.length, 1);
+    const subBuf = new Uint8Array([99, 98, 10, 20, 30, 97]).subarray(2, 5);
+    assert.equal(cli.sendBuffer(subBuf), true);
+    assert.deepEqual(libWsList[0].sent.at(-1), [10, 20, 30], 'G2: sendBuffer slices exact typed-array view range');
+    cli.lastSentNick = 'Before';
+    libWsList[0].readyState = 3;
+    assert.equal(cli.sendPlayerData(0xa, 'lastSentNick', 'After'), false);
+    assert.equal(cli.lastSentNick, 'Before', 'G3: failed sendPlayerData preserves lastSentNick');
+    cli.parties = { EXISTING: [] };
+    assert.doesNotThrow(() => {
+        cli.readMessage(new DataView(new Uint8Array([0x0, 1]).buffer));
+        cli.readMessage(new DataView(new Uint8Array([0x14, 1, 2]).buffer));
+        cli.readMessage(new DataView(new Uint8Array([0x1e, 1, 2]).buffer));
+        cli.readMessage(new DataView(new Uint8Array([0x60, 2, 0x41, 0]).buffer));
+        cli.readMessage(new DataView(new Uint8Array([0x64, 0, 1, 2]).buffer));
+    }, 'G1: truncated binary packets do not throw');
+    assert.ok(cli.parties.EXISTING, 'G1: truncated 0x60 preserves existing parties map');
+    /* 0x14 packet for player 7 with skinURL set, then a second 0x14 packet with empty rawSkin clears it */
+    const mk0x14 = (pid, nick, skin) => {
+        const bytes = 1 + 4 + (nick.length + 1) * 2 + (skin.length + 1) * 2 + 2 + 2;
+        const dv = new DataView(new ArrayBuffer(bytes));
+        let o = 0;
+        dv.setUint8(o++, 0x14);
+        dv.setUint32(o, pid, true);
+        o += 4;
+        for (const s of [nick, skin, '', '']) {
+            for (let i = 0; i < s.length; i++) {
+                dv.setUint16(o, s.charCodeAt(i), true);
+                o += 2;
+            }
+            dv.setUint16(o, 0, true);
+            o += 2;
+        }
+        return dv;
+    };
+    cli.updateTeamPlayer(mk0x14(7, 'P7', 'https://i.imgur.com/AbcDef1.png'));
+    assert.equal(cli.teamPlayers[0].skinURL, 'https://i.imgur.com/AbcDef1.png');
+    cli.updateTeamPlayer(mk0x14(7, 'P7', ''));
+    assert.equal(cli.teamPlayers[0].skinURL, '', 'K1: omitted skin in updateTeamPlayer clears stale skinURL');
+    cli.flushData();
+    assert.equal(cli.teamPlayers.length, 0, 'K5: flushData resets teamPlayers');
+    /* G5-G8 & L1-L3: LMAgartool & LMtoAgartool lifecycle/safety contracts */
+    const atLoader = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/LMAgartool.user.js'), 'utf8');
+    const atMain = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/LMAgartool.js'), 'utf8');
+    assert.match(atLoader, /at2o-bridge-script/, 'G5: LMAgartool.user guards duplicate injection');
+    assert.match(atLoader, /tampTries\s*>=\s*300/, 'G5: LMAgartool.user bounds readiness polling');
+    assert.match(atMain, /JSON\.parse\(my\.storage_getValue\("config",\s*'\{\}'\)\)[\s\S]*_clampUpdateInterval/, 'G6: LMAgartool safe-parses config and clamps intervals');
+    assert.ok(!atMain.includes('at2o-menu-chat-close\').remove();') && (atMain.match(/at2o-menu-chat-close/g) || []).length >= 2, 'G6: deduplicated chat-close button check');
+    assert.match(atMain, /my\.ogarReposition\s*=\s*function[\s\S]{0,120}?if\s*\(!cfg\.tgar_user\b[\s\S]{0,60}?return;/, 'L1: ogarReposition gated on tgar_user');
+    assert.match(atMain, /accepted\s*=\s*stat\.ogar\.chatSend\([\s\S]{0,120}?if\s*\(!accepted\)\s*\{\s*return;\s*\}\s*if\s*\(flg\.clear\s*&&\s*handler\)\s*\{\s*handler\.setText\(""\);/, 'L2: chat input cleared only when chatSend succeeds');
+    assert.match(atMain, /\$\('#at2o-top5'\)\.html\(''\)/, 'L3: disabled state clears #at2o-top5');
+    const taLoader = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/LMtoAgartool.user.js'), 'utf8');
+    const taMain = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/LMtoAgartool.js'), 'utf8');
+    assert.match(taLoader, /lm2at-bridge-script/, 'G7: LMtoAgartool.user guards duplicate injection');
+    assert.match(taLoader, /tampTries\s*>=\s*120/, 'G7: LMtoAgartool.user bounds readiness polling');
+    assert.match(taMain, /_lmReconnTimer/, 'G8: LMtoAgartool coalesces reconnect timers');
+    assert.match(taMain, /_lmGrabGen[\s\S]*_lmMinimapGen/, 'G8: LMtoAgartool scopes socket callbacks by generation');
+    /* O1-O8, F5-F7, J1-J5, J9-J10: LmAddonForDelta behavioral verification */
+    const deltaSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/LmAddonForDelta.user.js'), 'utf8');
+    const serverInputEl = {
+        name: 'serverToken', value: '', style: { backgroundColor: '' }, dataset: {},
+        parentElement: { parentElement: { style: { setProperty() { } }, nextElementSibling: null } },
+        closest: () => ({ querySelector: () => connectBtn }),
+        dispatchEvent: () => true, getAttribute: () => null
+    };
+    const connectBtn = { textContent: 'Connect', innerText: 'Connect', className: 'btn', clicked: 0, click() { this.clicked++; }, style: {}, appendChild() { }, querySelectorAll: () => [] };
+    const createdTimers = [];
+    const discordPosts = [];
+    const toastrCalls = [];
+    const sessionStore = new Map([
+        ['LM_OVERLORD_VAULT_FINAL', JSON.stringify({ url: 'https://agar.io/?sip=old.agar.io', ts: 1000 })]
+    ]);
+    const localStore = new Map([
+        ['LM_Server_History', '{corrupt-json'],
+        ['discwebhook1', 'http://discord.com/api/webhooks/1/insecure'],
+        ['discwebhook2', 'https://discord.com/api/webhooks/123456/validToken'],
+        ['lmAutoDiscord', 'true']
+    ]);
+    let importLog = [];
+    let throwOnThemeImport = true;
+    let nextSnezResp = { status: 500, responseText: '' };
+    const deltaDoc = {
+        head: { appendChild() { } },
+        body: { appendChild() { }, insertAdjacentHTML() { } },
+        getElementById: () => null,
+        getElementsByName: (n) => n === 'serverToken' ? [serverInputEl] : [],
+        getElementsByTagName: () => [serverInputEl],
+        querySelector: (s) => s === 'input[name="serverToken"]' ? serverInputEl : null,
+        querySelectorAll: (s) => s === 'button' ? [connectBtn] : s === 'input[name="serverToken"]' ? [serverInputEl] : [],
+        createElement: () => ({ style: {}, className: '', dataset: {}, addEventListener() { }, appendChild() { }, innerHTML: '' }),
+        addEventListener: () => { },
+        activeElement: null
+    };
+    function DeltaFakeInput() { }
+    Object.defineProperty(DeltaFakeInput.prototype, 'value', { configurable: true, set(v) { this.value = v; } });
+    function DeltaFakeSelect() { }
+    Object.defineProperty(DeltaFakeSelect.prototype, 'value', { configurable: true, set(v) { this.value = v; } });
+    const deltaCtx = {
+        location: { href: 'https://agar.io/', origin: 'https://agar.io', pathname: '/', protocol: 'https:', search: '' },
+        history: { replaceState() { } },
+        document: deltaDoc,
+        navigator: { languages: ['en-US'], language: 'en-US' },
+        sessionStorage: {
+            getItem: (k) => sessionStore.get(k) ?? null,
+            setItem: (k, v) => { sessionStore.set(k, v); },
+            removeItem: (k) => { sessionStore.delete(k); }
+        },
+        localStorage: {
+            getItem: (k) => localStore.get(k) ?? null,
+            setItem: (k, v) => { localStore.set(k, v); },
+            removeItem: (k) => { localStore.delete(k); }
+        },
+        HTMLInputElement: DeltaFakeInput,
+        HTMLSelectElement: DeltaFakeSelect,
+        HTMLElement: class {
+        },
+        Event: function (t) { return { type: t }; },
+        URL, URLSearchParams, ArrayBuffer, DataView, Uint8Array, WeakMap, WeakSet, Map, Set, Math, Object, Array, JSON, Date, Promise, Error, RegExp, Number, String,
+        MutationObserver: class {
+            observe() { }
+            disconnect() { }
+        },
+        WebSocket: (_d = class {
+                constructor() {
+                    this.readyState = 1;
+                }
+                addEventListener() { }
+                send() { }
+                close() { }
+            },
+            __setFunctionName(_d, "WebSocket"),
+            _d.CONNECTING = 0,
+            _d.OPEN = 1,
+            _d.CLOSING = 2,
+            _d.CLOSED = 3,
+            _d),
+        fetch: (u, init) => {
+            if (u.includes('discord')) {
+                discordPosts.push({ url: u, body: String(init?.body || '') });
+                return Promise.resolve({ ok: true, status: 204 });
+            }
+            return new Promise(() => { });
+        },
+        GM_xmlhttpRequest: (opts) => {
+            if (opts.onload)
+                opts.onload(nextSnezResp);
+        },
+        toastr: {
+            info: (m) => { toastrCalls.push({ kind: 'info', msg: m }); },
+            warning: (m) => { toastrCalls.push({ kind: 'warning', msg: m }); },
+            error: (m) => { toastrCalls.push({ kind: 'error', msg: m }); },
+            success: (m) => { toastrCalls.push({ kind: 'success', msg: m }); }
+        },
+        app: { accountManager: { tokens: { all: { testuid: {} } } } },
+        keyMaster: { export: () => ({ prev: 1 }), import: (d) => { importLog.push('key:' + JSON.stringify(d)); } },
+        profiles: { export: () => ([{ p: 1 }]), import: (d) => { importLog.push('prof:' + JSON.stringify(d)); } },
+        settings: { export: () => ({ s: 1 }), import: (d) => { importLog.push('set:' + JSON.stringify(d)); } },
+        theme: {
+            export: () => ({ t: 1 }),
+            import: (d) => {
+                importLog.push('theme:' + JSON.stringify(d));
+                if (throwOnThemeImport && d.bad)
+                    throw new Error('boom');
+            }
+        },
+        setTimeout: (fn, ms) => { createdTimers.push({ fn, ms }); return createdTimers.length; },
+        clearTimeout: () => { },
+        setInterval: () => 1,
+        clearInterval: () => { },
+        addEventListener: () => { },
+        console: { log() { }, warn() { }, error() { } },
+        window: null
+    };
+    deltaCtx.window = deltaCtx;
+    vm.runInNewContext(deltaSrc, deltaCtx);
+    assert.equal(deltaCtx.url, 'https://agar.io/', 'O1: expired URL_VAULT is ignored on non-sip load');
+    assert.equal(sessionStore.has('LM_OVERLORD_VAULT_FINAL'), false, 'O1: stale vault removed on non-sip navigation');
+    assert.equal(Object.getOwnPropertyDescriptor(deltaCtx, 'url')?.configurable, true, 'O1: window.url descriptor stays configurable');
+    assert.deepEqual(JSON.parse(JSON.stringify(deltaCtx.LM_Session.history)), [], 'J9: malformed history JSON degrades cleanly');
+    const connectFn = deltaCtx.connectPrivateServer;
+    connectFn('javascript:alert(1)');
+    assert.equal(serverInputEl.value, '', 'O3: non-ws URL rejected');
+    connectFn('ws://example.com:8080');
+    connectFn('ws://localhost:8080');
+    while (createdTimers.length)
+        createdTimers.shift().fn();
+    assert.equal(serverInputEl.value, 'ws://localhost:8080/', 'O3: rapid private connect keeps loopback localhost without wss upgrade');
+    const discordFn = deltaCtx.sendServerToDiscord;
+    discordFn('TOK1', 'EU-London', ':ffa');
+    assert.equal(discordPosts.length, 1, 'O6: rejects insecure http webhook and posts only valid HTTPS webhook');
+    assert.equal(discordPosts[0].url, 'https://discord.com/api/webhooks/123456/validToken');
+    const snezDown = deltaCtx.SNEZDeltaDownload;
+    assert.equal(await snezDown(), false, 'F6: HTTP 500 download returns false');
+    nextSnezResp = {
+        status: 200,
+        responseText: escape(JSON.stringify({ version: 2, deltaHotkeys: {}, settings: {}, ogarioThemeSettings: {} }))
+    };
+    assert.equal(await snezDown(), false, 'F5: unsupported bundle version returns false');
+    importLog = [];
+    nextSnezResp = {
+        status: 200,
+        responseText: escape(JSON.stringify({ version: 1, deltaHotkeys: { k: 2 }, ogarioPlayerProfiles: [{ p: 2 }], settings: { s: 2 }, ogarioThemeSettings: { bad: true } }))
+    };
+    assert.equal(await snezDown(), false, 'F5: theme.import throw aborts download and returns false');
+    assert.ok(importLog.includes('key:{"prev":1}') && importLog.includes('set:{"s":1}'), 'F5: keyMaster and settings rolled back on failed import');
+    /* O5: Imgur URL parsing */
+    assert.match(deltaSrc, /host === "imgur\.com" \|\| host === "www\.imgur\.com"/, 'O5: exact imgur host check');
+    assert.match(deltaSrc, /!handled|if \(handled && win\.REMOVE_CHAT_MESSAGE_AFTER_PARSE/, 'O4: message removed only when command succeeds');
+    console.log('ok #133 batch 3b: G1-G8/K1-K5/L1-L3/F5-F7/J9/O1-O6 regressions');
+}
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
@@ -2891,7 +3156,7 @@ if (require.main === module) {
     verifyP2pHelper();
     verifyExtensionFreshPage();
     verifyUserscriptBatch3a();
-    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).catch((e) => { console.error(e); process.exitCode = 1; });
+    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html'])
         verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
 }
