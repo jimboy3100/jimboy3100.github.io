@@ -101,8 +101,11 @@ function world(opts) {
     const clearTimeout_ = (id) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0)
         timers.splice(i, 1); };
     class WS {
+        /* as the browser's: a URL whose scheme is not ws: or wss: (an address typed without one) throws */
         constructor(u) {
             this.readyState = 0;
+            if (!/^wss?:\/\//i.test(u))
+                throw new SyntaxError("The URL's scheme must be either 'ws' or 'wss'.");
             this.url = u;
             sockets.push(this);
         }
@@ -710,6 +713,25 @@ pending.push((async () => {
     check('Senpa: a module load rejected after connect() returned: connecting until then, then closing > reconnect-wait, onClose once', sReturned === 'connecting' && cReturned === 0 && sStill === 'connecting' && seq.join() === 'connecting,closing,reconnect-wait' && closes === 1 && !!L._reconnTimer, sReturned + ' / ' + sStill + ' / ' + seq.join() + ' / ' + closes);
     w.win._senpaModuleLoad = undefined;
     w.win._SenpaModule = undefined;
+    /* the WebSocket constructor throws (World Spectate passed an address typed without its scheme): connect()
+     * threw and the state stayed connecting with no socket, watchdog or retry; now it fails as a socket that
+     * never opened, through onClose (once): closing > reconnect-wait, the retries fail the same way, then gave-up */
+    reset();
+    L._reconnAttempts = 0;
+    L._reconnStartTime = 0;
+    closes = 0;
+    L.onClose = function (t) { closes++; return oc.call(this, t); };
+    let ctorThrew = false;
+    try {
+        L.connect('ffa.legendmod.ml:8080');
+    }
+    catch (e) {
+        ctorThrew = true;
+    }
+    const ctorSeq = seq.join(), ctorCloses = closes, ctorRetry = !!L._reconnTimer, ctorSock = L.socket, ctorWatch = !!L._lmConnWatchTimer;
+    after(600000);
+    L.onClose = oc;
+    check('a WebSocket constructor that throws: connect() does not throw; connecting > closing > reconnect-wait, onClose once, no socket or watchdog, a retry; gave-up after the retries', !ctorThrew && ctorSeq === 'connecting,closing,reconnect-wait' && ctorCloses === 1 && ctorRetry && !ctorSock && !ctorWatch && L._lmConnState === 'gave-up' && !L._reconnTimer, [ctorThrew, ctorSeq, ctorCloses, ctorRetry, !!ctorSock, ctorWatch, L._lmConnState].join(' / '));
     check('watchdog: no illegal transition in these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
 })());
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */
@@ -2162,9 +2184,12 @@ pending.push((async () => {
         /* the World Spectate style helper setMainButtons shares with the connectTarget listener (file scope, ARCH-A8) */
         const wsStyleSrc = menuAst.symbol('_applyWorldSpecStyle');
         const onPlaySrc = sourceAst.symbols(playSrc, 'app-play-entry.js').members('onPlay');
+        /* the address normalisation World Spectate shares with Connect (gameServerConnect, app-server-session.js) */
+        const sessAddrSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-server-session.js'), 'utf8').replace(/\r\n/g, '\n'), 'app-server-session.js').members('gameServerAddress');
         const testMenu = (wsUrl, typedWs, typedTok) => {
             const handlers = {};
             let hidMenu = 0, played = 0, worldSpecShown = false, wsCalls = 0, btnCreated = false, statsToggled = 0;
+            const connects = [];
             const lm = { serverType: 'agario', isLegendWorld: false, play: true, ws: wsUrl, cells: [], indexedCells: {}, removedCells: [], food: [], viruses: [], playerCells: [], isSocketOpen: () => false, _lmConnIs: () => false, connectionOpened: false, sendAction() { }, flushCellsData() { },
                 /* the world reset the spawn gate empties the main connection's world through (world-session.js) */
                 _lmWorldReset(scope) { lm._lmResetScope = scope; } };
@@ -2191,11 +2216,11 @@ pending.push((async () => {
                 window: win, document: docObj, $: jq, legendmod: lm, ogario: lm,
                 defaultmapsettings: {}, lmT: (k) => k, _lmG1s: (k) => k, _lmG1a: () => '',
                 lmIdxFilter: (a) => a, lmIdxClear: () => [], lmPlayGate: () => false,
-                core: { connect() { } }, WebSocket: { CLOSING: 2, CLOSED: 3 }, URL,
+                core: { connect(u) { connects.push(u); } }, WebSocket: { CLOSING: 2, CLOSED: 3 }, URL,
                 setTimeout: (fn) => { if (fn === win._lwUpdateWorldSpecBtn)
                     fn(); return 1; }, clearTimeout: () => { }
             };
-            const app = Object.assign(new Function(...Object.keys(env), wsStyleSrc + '\nreturn ({' + smbSrc + ',\n' + onPlaySrc + '});')(...Object.values(env)), {
+            const app = Object.assign(new Function(...Object.keys(env), wsStyleSrc + '\nreturn ({' + smbSrc + ',\n' + onPlaySrc + ',\n' + sessAddrSrc + '});')(...Object.values(env)), {
                 ws: wsUrl,
                 hideMenu() { hidMenu++; },
                 play() { played++; },
@@ -2211,10 +2236,11 @@ pending.push((async () => {
             const contTriggered = played - playTriggered - guestTriggered;
             handlers['click .btn-full-map-spec'].call({});
             wsCalls = lm._worldSpectatePending ? 1 : 0;
+            const pendingUrl = String(lm._worldSpectatePendingUrl || '');
             lm.play = false;
             lm._spawnTransitGate = false;
             app.onPlay();
-            return { playHidMenu, playTriggered, guestTriggered, contTriggered, statsToggled, worldSpecShown, wsCalls, gate: !!lm._spawnTransitGate, reset: lm._lmResetScope || '' };
+            return { playHidMenu, playTriggered, guestTriggered, contTriggered, statsToggled, worldSpecShown, wsCalls, gate: !!lm._spawnTransitGate, reset: lm._lmResetScope || '', connects: connects.join(), pendingUrl };
         };
         const mSpoofQ = testMenu('wss://live-arena-123.agar.io:443/?sip=expanding.land', 'wss://evil.tld/?sip=legendmod.ml', '');
         const mSpoofTok = testMenu('wss://live-arena-123.agar.io:443/', '', 'wss://evil.tld/?sip=expanding.land');
@@ -2230,6 +2256,13 @@ pending.push((async () => {
             mLeg.playHidMenu === 1 && mLeg.playTriggered === 0 && mLeg.guestTriggered === 0 && mLeg.contTriggered === 1 && mLeg.statsToggled === 0 && mLeg.worldSpecShown && mLeg.wsCalls === 1 && mLeg.gate && mLeg.reset === 'main-only' &&
             mEl.playHidMenu === 1 && mEl.playTriggered === 0 && mEl.guestTriggered === 0 && mEl.contTriggered === 1 && mEl.statsToggled === 0 && mEl.worldSpecShown && mEl.wsCalls === 1 && mEl.gate && mEl.reset === 'main-only' &&
             mTokOnly.worldSpecShown && mTokOnly.wsCalls === 1, JSON.stringify({ mSpoofQ, mSpoofTok, mSpoofSub, mSpoofUser, mLeg, mEl, mTokOnly }));
+        /* World Spectate from agar.io with the Expanding Land address typed without its scheme: the button shows
+         * (_lmAddrHostIs takes it) and the click connects to the URL Connect makes of it (gameServerAddress); the
+         * raw text reached core.connect and new WebSocket('ffa.legendmod.ml:8080') threw (scheme = the host) */
+        const mBare = testMenu('wss://live-arena-123.agar.io:443/', 'ffa.legendmod.ml:8080', '');
+        const mBareEl = testMenu('wss://live-arena-123.agar.io:443/', 'eu.expanding.land/ws.lm', '');
+        check('World Spectate with an address typed without ws:// or wss://: connects to wss://<address>, the pending request names that URL', mBare.worldSpecShown && mBare.wsCalls === 1 && mBare.connects === 'wss://ffa.legendmod.ml:8080' && mBare.pendingUrl === 'wss://ffa.legendmod.ml:8080' &&
+            mBareEl.connects === 'wss://eu.expanding.land/ws.lm' && mTokOnly.connects === 'wss://ffa.legendmod.ml:8080' && mLeg.connects === 'wss://ffa.legendmod.ml:8080', JSON.stringify({ mBare, mBareEl, mTokOnly: mTokOnly.connects, mLeg: mLeg.connects }));
     }
     /* 11. A returning player's saved login (master-oauth.js earlyRestore: data-logged-in="1", the login buttons
      * hidden) whose provider's SDK cannot load: the buttons come back with the "blocked" message (it looked
