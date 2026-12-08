@@ -33,6 +33,9 @@ function sandbox(code) {
     sb.location = { hash: '', search: '', href: 'https://www.legendmod.ml/play.html' };
     sb.navigator = { language: 'en-US' };
     sb.addEventListener = function () { };
+    /* the loader arms a per-attempt timeout; files load synchronously here, so it never fires */
+    sb.setTimeout = () => 1;
+    sb.clearTimeout = function () { };
     sb.document = {
         currentScript: null,
         readyState: 'complete',
@@ -44,8 +47,12 @@ function sandbox(code) {
         head: {
             appendChild(s) {
                 const m = /languages\/(lm-[a-z]+\.js)/.exec(s.src || '');
-                if (m && fs.existsSync(path.join(LANG_DIR, m[1])))
+                /* like a page: the file runs, then its load (or error) event */
+                if (m && fs.existsSync(path.join(LANG_DIR, m[1]))) {
                     vm.runInContext(read(m[1]), sb, { filename: m[1] });
+                    if (s.onload)
+                        s.onload();
+                }
                 else if (s.onerror)
                     s.onerror();
             }

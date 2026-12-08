@@ -28,7 +28,8 @@ interface I18nRuntimeObj {
 }
 interface I18nScriptNode {
     src?: string;
-    onerror?: (() => void) | undefined;
+    onerror?: (() => void) | null | undefined;
+    onload?: (() => void) | null | undefined;
     setAttribute(): void;
 }
 type I18nVars = Record<string, string | number> | Array<string | number> | string | number | null;
@@ -43,6 +44,8 @@ interface I18nSandbox {
     location?: { hash: string; search: string; href: string };
     navigator?: { language: string };
     addEventListener?: () => void;
+    setTimeout?: () => number;
+    clearTimeout?: () => void;
     document?: {
         currentScript: null;
         readyState: string;
@@ -81,6 +84,9 @@ function sandbox(code?: string): I18nSandbox {
     sb.location = { hash: '', search: '', href: 'https://www.legendmod.ml/play.html' };
     sb.navigator = { language: 'en-US' };
     sb.addEventListener = function () { };
+    /* the loader arms a per-attempt timeout; files load synchronously here, so it never fires */
+    sb.setTimeout = () => 1;
+    sb.clearTimeout = function () { };
     sb.document = {
         currentScript: null,
         readyState: 'complete',
@@ -92,7 +98,8 @@ function sandbox(code?: string): I18nSandbox {
         head: {
             appendChild(s: I18nScriptNode) {
                 const m = /languages\/(lm-[a-z]+\.js)/.exec(s.src || '');
-                if (m && fs.existsSync(path.join(LANG_DIR, m[1]))) vm.runInContext(read(m[1]), sb, { filename: m[1] });
+                /* like a page: the file runs, then its load (or error) event */
+                if (m && fs.existsSync(path.join(LANG_DIR, m[1]))) { vm.runInContext(read(m[1]), sb, { filename: m[1] }); if (s.onload) s.onload(); }
                 else if (s.onerror) s.onerror();
             }
         }
