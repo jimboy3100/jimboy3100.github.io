@@ -903,7 +903,7 @@ function timeIt(LL: MalformedClient): number {
  * removals undone for good (the next good update reset the run of bad ones; only three in a row
  * renewed the socket). Now the tile's socket is quarantined at the first one: nothing of it is
  * applied or counted as coverage, its close event flushes it and the backoff reconnects. */
-interface FmCell { id: number; spectator: number; removed: boolean; x: number; targetX: number; _cellsIdx?: number; _lmGen?: number; _lmRawId?: number; removeCell(): void }
+interface FmCell { id: number; spectator: number; removed: boolean; x: number; targetX: number; _cellsIdx?: number; _lmGen?: number | undefined; _lmRawId?: number; removeCell(): void }
 interface FmSocket { readyState: number; OPEN: number; closed: number; onclose?: () => void; onmessage?: (m: { data: unknown }) => void; close(): void; send(): void }
 interface FmTile {
     number: number; tile: number | null; player: boolean; socket: FmSocket | null; connectionGeneration: number; integrity: boolean;
@@ -1034,6 +1034,18 @@ interface FmCtx {
         ctx.legendmod.indexedCells['' + z.id] = z;
         check('#116 B5: lmFmInspectLiveIndexes: no problem in the world of the renewed tile; a cell missing from LM.indexedCells is reported, not repaired',
             whole && lost === 'global-index' && ctx.legendmod.cells.includes(z));
+        /* #134 LM-B13: an observation of the earlier socket, a NaN position, a pooled live cell and a
+         * live cell in the removal fades are each reported once; the world put back reports none */
+        const kinds = (): string => ctx.lmFmInspectLiveIndexes().map((p) => p.kind).join();
+        const zGen = z._lmGen;
+        z._lmGen = gen; const stale = kinds(); z._lmGen = zGen;
+        const zx = z.x; z.x = NaN; const geom = kinds(); z.x = zx;
+        const tp = t as unknown as { _lmFoodPool?: FmCell[] | undefined }, zPool = tp._lmFoodPool;
+        tp._lmFoodPool = [z]; const pooledK = kinds(); tp._lmFoodPool = zPool;
+        const rc = (ctx.legendmod as unknown as { removedCells: FmCell[] }).removedCells;
+        rc.push(z); const fadeK = kinds(); rc.length = 0;
+        check('#134 LM-B13: lmFmInspectLiveIndexes reports a stale generation, a non-finite geometry, a pooled live cell and a live cell in the removal fades (' + [stale, geom, pooledK, fadeK].join('|') + ')',
+            stale === 'stale-generation' && geom === 'bad-geometry' && pooledK === 'pooled-live' && fadeK === 'fading-live' && kinds() === '');
         /* A5 / #134 LM-B25: a leaked observation of an earlier socket under the same number draws nothing,
          * regardless of whether it came from a passive tile or a playing unit */
         ctx._lmMbFeed[t.number] = true; ctx._lmMbTile[t.number] = true; ctx._lmMbSrcGen[t.number] = t.connectionGeneration;

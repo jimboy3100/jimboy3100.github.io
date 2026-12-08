@@ -130,10 +130,39 @@ function lmFmInspectLiveIndexes(limit) {
         if (out.length < cap)
             out.push({ kind: kind, id: c.id, source: typeof c.spectator === 'number' ? c.spectator : 0, generation: c._lmGen });
     };
+    /* each source's generation now, the pellets the pools hold and the removal fades */
+    var srcGen = [], pooled = new Set(), fading = new Set(LM && LM.removedCells ? LM.removedCells : []);
+    var sps = window.spects || [];
+    for (var si = 0; si < sps.length; si++) {
+        var sp = sps[si];
+        if (!sp || !(sp.number > 0))
+            continue;
+        srcGen[sp.number] = sp.connectionGeneration;
+        if (sp._lmFoodPool)
+            for (var pi = 0; pi < sp._lmFoodPool.length; pi++)
+                pooled.add(sp._lmFoodPool[pi]);
+    }
+    if (typeof lmMainFoodPool !== 'undefined')
+        for (var mi = 0; mi < lmMainFoodPool.length; mi++)
+            pooled.add(lmMainFoodPool[mi]);
+    var deep = function (c) {
+        var s = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0;
+        var g = s > 0 ? srcGen[s] : LM._connectSeq;
+        if (c._lmGen !== undefined && g !== undefined && c._lmGen !== g)
+            add('stale-generation', c);
+        if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.size) || c.size < 0 ||
+            !Number.isFinite(c.targetX) || !Number.isFinite(c.targetY) || !Number.isFinite(c.targetSize))
+            add('bad-geometry', c);
+        if (pooled.has(c))
+            add('pooled-live', c);
+        if (fading.has(c))
+            add('fading-live', c);
+    };
     for (var i = 0; i < cells.length && out.length < cap; i++) {
         var c = cells[i];
         if (!c)
             continue;
+        deep(c);
         if (seen.has(c))
             add('duplicate-object', c);
         seen.add(c);
@@ -175,8 +204,10 @@ function lmFmInspectLiveIndexes(limit) {
             if (listSeen.has(ac))
                 add('duplicate-object', ac);
             listSeen.add(ac);
-            if (isFoodList)
+            if (isFoodList) {
                 foodSeen.add(ac);
+                deep(ac);
+            }
             else if (!seen.has(ac))
                 add('source-set', ac);
             if (ac.removed)

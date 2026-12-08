@@ -120,9 +120,14 @@ function lmObsClearIndex(): void {
  * per frame): every cell of LM.cells once, in its slot, live, under its id in LM.indexedCells and, for
  * a spect.js connection's cell, in its source set and raw-id map (lmObsTrack). Reports at most limit
  * problems (default 128, at most 1024) with numbers only; changes nothing (a broken index is its
- * owner's cleanup to repair, not this check's). For the native agar.io / Full Map lists. */
+ * owner's cleanup to repair, not this check's). For the native agar.io / Full Map lists.
+ * #134 LM-B13: a live cell (LM.cells and the food lists) is also checked for an observation of an
+ * earlier socket of its source (its _lmGen against the connection's generation now; an unknown one on
+ * either side is none), a position, size or target that is not a finite number, a pellet pool holding
+ * it (lmMainFoodPool, a unit's _lmFoodPool) and the removal fades (LM.removedCells) listing it. */
 interface LmFmIndexProblem {
-    kind: 'duplicate-object' | 'duplicate-id' | 'removed-in-live' | 'wrong-slot' | 'global-index' | 'source-set' | 'raw-index';
+    kind: 'duplicate-object' | 'duplicate-id' | 'removed-in-live' | 'wrong-slot' | 'global-index' | 'source-set' | 'raw-index' |
+        'stale-generation' | 'bad-geometry' | 'pooled-live' | 'fading-live';
     id: CellId;
     source: number;
     generation: number | undefined;
@@ -135,9 +140,29 @@ function lmFmInspectLiveIndexes(limit?: number): LmFmIndexProblem[] {
     var add = function (kind: LmFmIndexProblem['kind'], c: LmCell): void {
         if (out.length < cap) out.push({ kind: kind, id: c.id, source: typeof c.spectator === 'number' ? c.spectator : 0, generation: c._lmGen });
     };
+    /* each source's generation now, the pellets the pools hold and the removal fades */
+    var srcGen: (number | undefined)[] = [], pooled = new Set<LmCell>(), fading = new Set<LmCell>(LM && LM.removedCells ? LM.removedCells : []);
+    var sps = window.spects || [];
+    for (var si = 0; si < sps.length; si++) {
+        var sp = sps[si];
+        if (!sp || !(sp.number > 0)) continue;
+        srcGen[sp.number] = sp.connectionGeneration;
+        if (sp._lmFoodPool) for (var pi = 0; pi < sp._lmFoodPool.length; pi++) pooled.add(sp._lmFoodPool[pi]);
+    }
+    if (typeof lmMainFoodPool !== 'undefined') for (var mi = 0; mi < lmMainFoodPool.length; mi++) pooled.add(lmMainFoodPool[mi]);
+    var deep = function (c: LmCell): void {
+        var s = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0;
+        var g = s > 0 ? srcGen[s] : LM._connectSeq;
+        if (c._lmGen !== undefined && g !== undefined && c._lmGen !== g) add('stale-generation', c);
+        if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.size) || c.size < 0 ||
+            !Number.isFinite(c.targetX) || !Number.isFinite(c.targetY) || !Number.isFinite(c.targetSize)) add('bad-geometry', c);
+        if (pooled.has(c)) add('pooled-live', c);
+        if (fading.has(c)) add('fading-live', c);
+    };
     for (var i = 0; i < cells.length && out.length < cap; i++) {
         var c = cells[i];
         if (!c) continue;
+        deep(c);
         if (seen.has(c)) add('duplicate-object', c);
         seen.add(c);
         if (ids.has(c.id)) add('duplicate-id', c);
@@ -169,7 +194,7 @@ function lmFmInspectLiveIndexes(limit?: number): LmFmIndexProblem[] {
             if (!ac) continue;
             if (listSeen.has(ac)) add('duplicate-object', ac);
             listSeen.add(ac);
-            if (isFoodList) foodSeen.add(ac);
+            if (isFoodList) { foodSeen.add(ac); deep(ac); }
             else if (!seen.has(ac)) add('source-set', ac);
             if (ac.removed) add('removed-in-live', ac);
             if (ac[idxKey] !== undefined && ac[idxKey] !== j) add('wrong-slot', ac);
