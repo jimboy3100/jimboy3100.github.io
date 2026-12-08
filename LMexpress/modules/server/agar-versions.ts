@@ -43,9 +43,12 @@
 
     /* The two version lists, each answered on its own: onServer gets the stored LMConfigVersion record of
      * api.legendmod.ml (null when missing or unreadable) and the answer's status (0: no answer), onRepo the
-     * versions.json array at repoUrl (null when missing or unreadable). Also used by the Skin Rotator page. */
+     * versions.json array at repoUrl (null when missing or unreadable). Also used by the Skin Rotator page.
+     * Each request ends after 10 s as unanswered (status 0, null): the merge waits for both, and one that never
+     * answered left the version list (and every version added later) unmerged for the session. */
     function requestVersionLists(repoUrl: string, onServer: (record: Record<string, unknown> | null, status: number) => void,
         onRepo: (list: unknown[] | null) => void): void {
+        var LIST_MS = 10000;
         try {
             getSNEZ("https://api.legendmod.ml/lm-settings", "LMConfigVersion", "LMConfigVersionPass", function (xhttp) {
                 var status = 0, /** @type {Record<string, unknown> | null} */ record: Record<string, unknown> | null = null;
@@ -57,12 +60,14 @@
                     }
                 } catch (e) { }
                 onServer(record, status);
-            });
+            }, LIST_MS);
         } catch (e) { onServer(null, 0); }
 
         try {
             var _lmVerXhr = new XMLHttpRequest();
             _lmVerXhr.open("GET", repoUrl, true);
+            _lmVerXhr.timeout = LIST_MS;
+            _lmVerXhr.ontimeout = function () { onRepo(null); };
             _lmVerXhr.onload = function () {
                 var /** @type {unknown[] | null} */ repo: unknown[] | null = null;
                 try {

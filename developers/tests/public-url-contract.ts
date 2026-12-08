@@ -2599,6 +2599,22 @@ function compareRotator(label: string, opts: RotatorOptions, steps: (e: RotatorE
     return [old, fresh];
 }
 
+check('version lists (agar-versions.js): a request that never answers ends at its deadline as unanswered, so the merge runs', () => {
+    type FakeXhr = { url: string; timeout: number; status: number; ontimeout: (() => void) | null };
+    const xhrs: FakeXhr[] = [];
+    const ctx = vm.createContext({
+        XMLHttpRequest: class { url = ''; timeout = 0; status = 0; ontimeout: (() => void) | null = null;
+            constructor() { xhrs.push(this); } open(_m: string, u: string): void { this.url = u; } setRequestHeader(): void { /* none read */ } send(): void { /* never answers */ } }
+    }) as vm.Context & { window: unknown; LM: { server: { requestVersionLists(u: string, s: (r: unknown, st: number) => void, p: (l: unknown) => void): void } } };
+    ctx.window = ctx;
+    vm.runInContext(readRepo('LMexpress/modules/server/snez-api.js'), ctx);
+    vm.runInContext(readRepo('LMexpress/modules/server/agar-versions.js'), ctx);
+    const got: string[] = [];
+    ctx.LM.server.requestVersionLists('versions.json', (r, st) => { got.push('server ' + String(r) + ' ' + st); }, (l) => { got.push('repo ' + String(l)); });
+    assert.deepEqual(xhrs.map(x => x.timeout > 0 && typeof x.ontimeout === 'function'), [true, true], 'both requests have a deadline');
+    xhrs.forEach(x => x.ontimeout && x.ontimeout());
+    assert.deepEqual(got, ['server null 0', 'repo null'], 'both lists answered as missing');
+});
 check('Skin Rotator page behaves like the pinned skinrotator.html scripts (fake XHR, timers, storage, clipboard, Date and keyboard)', () => {
     const blob = pinnedBlob(rotatorPinned.blob);
     if (blob !== null) assert.deepEqual([rotatorPinned.scripts.main, rotatorPinned.scripts.year], inlineScripts(blob), 'fixture equals the pinned page object');
