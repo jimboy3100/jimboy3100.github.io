@@ -335,8 +335,6 @@
                  * keys, after confirm(), through the same paths as the switches and sliders (so
                  * their side effects run); the old values are kept for Undo. Nothing changes
                  * without a click. */
-                /** @param {string} k @param {string} en */
-                var _lmTx = function (k, en) { var s = window.lmT && window.lmT(k); return (!s || s === k) ? en : s; };
                 /* The one list of starter setups: this row applies one (application.lmPresets for
                  * scripts and checks). lbl: text keys of settings that have no menu label. */
                 /** @type {Record<string, LmPreset>} */
@@ -399,13 +397,13 @@
                 };
                 var row = $('<div class="lm-presets-row"></div>');
                 /* data-i18n: the row follows a language change */
-                row.append($('<span class="lm-presets-title"></span>').append($('<span data-i18n="lmPresets"></span>').text(_lmTx('lmPresets', 'Presets')), ':'));
+                row.append($('<span class="lm-presets-title"></span>').append($('<span data-i18n="lmPresets"></span>').text(_lmMhT('lmPresets', 'Presets')), ':'));
                 Object.keys(presets).forEach(function (id) {
-                    var pBtn = $('<button type="button" class="btn btn-xs lm-preset-btn"></button>').attr({ 'data-preset': id, 'data-i18n': presets[id].key }).text(_lmTx(presets[id].key, presets[id].en)).appendTo(row);
+                    var pBtn = $('<button type="button" class="btn btn-xs lm-preset-btn"></button>').attr({ 'data-preset': id, 'data-i18n': presets[id].key }).text(_lmMhT(presets[id].key, presets[id].en)).appendTo(row);
                     if (presets[id].tip)
-                        pBtn.attr({ title: _lmTx(/** @type {string} checked just before */ (presets[id].tip), ''), 'data-i18n-title': presets[id].tip });
+                        pBtn.attr({ title: _lmMhT(/** @type {string} checked just before */ (presets[id].tip), ''), 'data-i18n-title': presets[id].tip });
                 });
-                var undoBtn = $('<button type="button" class="btn btn-xs lm-preset-undo" data-i18n="lmPresetUndo"></button>').text(_lmTx('lmPresetUndo', 'Undo preset')).appendTo(row);
+                var undoBtn = $('<button type="button" class="btn btn-xs lm-preset-undo" data-i18n="lmPresetUndo"></button>').text(_lmMhT('lmPresetUndo', 'Undo preset')).appendTo(row);
                 undoBtn.toggle(!!undoSnap);
                 /* the stored copy read again (after an import): Undo then puts back the imported
                  * copy, or nothing when the import had none, never the values from before it */
@@ -429,10 +427,10 @@
                         /* a choice (a dropdown): the text of its option, not the stored value */
                         var vEl = typeof v === 'string' ? document.getElementById(k) : null;
                         var vOpt = !vEl ? '' : $('#' + k + ' option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === v; }).first().text();
-                        return '- ' + String(textLanguage[k] || (p.lbl && p.lbl[k] && _lmTx(p.lbl[k], '')) || k).replace(/<[^>]*>/g, '').trim() + ': ' + (v === true ? lmT('modules.discovery.on') : v === false ? lmT('modules.discovery.off') : vOpt || v);
+                        return '- ' + String(textLanguage[k] || (p.lbl && p.lbl[k] && _lmMhT(p.lbl[k], '')) || k).replace(/<[^>]*>/g, '').trim() + ': ' + (v === true ? lmT('modules.discovery.on') : v === false ? lmT('modules.discovery.off') : vOpt || v);
                     });
-                    var tip = p.tip ? _lmTx(p.tip, '') : '';
-                    if (!window.confirm(_lmTx(p.key, p.en) + '\n' + _lmTx('lmPresetConfirm', 'Apply this preset? These settings change (Undo puts them back):') + '\n\n' + lines.join('\n') + (tip ? '\n\n' + tip : '')))
+                    var tip = p.tip ? _lmMhT(p.tip, '') : '';
+                    if (!window.confirm(_lmMhT(p.key, p.en) + '\n' + _lmMhT('lmPresetConfirm', 'Apply this preset? These settings change (Undo puts them back):') + '\n\n' + lines.join('\n') + (tip ? '\n\n' + tip : '')))
                         return false;
                     /* a Theme Workshop preview ends first: the save below would store its sounds */
                     if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) {

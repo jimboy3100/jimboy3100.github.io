@@ -71,7 +71,7 @@ interface ScanFinding {
 
 const CONFIG_FILE = path.join(__dirname, 'scan-config.json');
 const config: ScanConfig = fs.existsSync(CONFIG_FILE) ? JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) as ScanConfig : {};
-const KEY_FNS = config.keyFunctions || ['lmT', '_lmTH', '_lmUR', '_lmMT', '_lmMhT', '_lmTx', 'LMi18n.t'];
+const KEY_FNS = config.keyFunctions || ['lmT', '_lmTH', '_lmUR', '_lmMT', '_lmMhT', 'LMi18n.t'];
 
 let knownKeys: Set<string> | null = null;
 function keys(): Set<string> {

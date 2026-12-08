@@ -47,8 +47,11 @@ ctx.LMEvents = {
         ctx._onEmit(d); }
 };
 vm.createContext(ctx);
-/* lmSettingNames escapes with the engine's _lmG1e (stats/history-badges.js, which loads first; here without its owner module, with the same output) */
-vm.runInContext((/^function _lmG1e\(s\) \{.*$/m.exec(_lmReadSource('LMexpress/engine/core/stats/history-badges.js')) || [''])[0], ctx);
+/* lmSettingNames escapes with the engine's _lmG1e and the preset row translates with its _lmMhT
+ * (stats/history-badges.js, which loads first; here without its owner module, with the same output) */
+const _lmHistoryBadgesSrc = _lmReadSource('LMexpress/engine/core/stats/history-badges.js');
+vm.runInContext((/^function _lmG1e\(s\) \{.*$/m.exec(_lmHistoryBadgesSrc) || [''])[0], ctx);
+vm.runInContext((/^function _lmMhT\(k, en\) \{.*$/m.exec(_lmHistoryBadgesSrc) || [''])[0], ctx);
 vm.runInContext(mainAst.span('readLocalStorageJSON'), ctx);
 vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
 vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
@@ -947,7 +950,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     ctx.confirm = () => true;
     ctx.application = app2;
     ctx.box = mk('box');
-    const pre = mainAst.through('_lmTx', 'undoBtn.on(\'click\')');
+    const pre = mainAst.through('presets', 'undoBtn.on(\'click\')');
     vm.runInContext('(function () {\n' + pre + '\n})();', ctx);
     const row = made.find((o) => o.html.indexOf('lm-presets-row') >= 0), undo = made.find((o) => o.html.indexOf('lm-preset-undo') >= 0);
     const g0 = S.showGrid, m0 = S.macroFeeding;
