@@ -1402,6 +1402,29 @@ function liquidChecks(J, check) {
         LM.liquidEatsCommit();
         const hadImpulse = oldMain ? oldMain.impulseCount : 0;
         check('liquid eats: a main update\'s eat is held until it commits; a failed update (dropped) shows none', i0 === 0 && held === 0 && faulted === 0 && hadImpulse === 1);
+        /* #134 LM-B05: a held eat keeps what it knew of its victim when eaten: the pellet object made
+         * into another cell (here a virus) before the commit still shows a pellet's eat (no virus pop
+         * evidence); an eater slot given to another life since shows nothing */
+        let b05 = 'missing';
+        if (oldMain && food) {
+            const sl = oldMain;
+            /* the bulges' total strength (a new impulse near an older one is merged into it) */
+            const str = () => sl.impulses.slice(0, sl.impulseCount).reduce((a, p) => a + p.strength, 0);
+            const v0 = sl.virAt, n0 = str(), wasFood = food.isFood, wasVirus = food.isVirus;
+            eat();
+            food.isFood = false;
+            food.isVirus = true;
+            LM.liquidEatsCommit();
+            food.isFood = wasFood;
+            food.isVirus = wasVirus;
+            const asPellet = Object.is(sl.virAt, v0), n1 = str();
+            eat();
+            sl.stamp++;
+            LM.liquidEatsCommit();
+            sl.stamp--;
+            b05 = [asPellet, n1 > n0, str() === n1].map((v) => v ? 1 : 0).join('');
+        }
+        check('#134 LM-B05 liquid eats: a held eat uses the victim\'s kind and slot life taken when staged, not the (pooled, renewed) object at the commit (' + b05 + ')', b05 === '111');
         /* pieces waiting for cells not drawn yet: one of each source */
         const pm = new J.Cell(), ps = new J.Cell();
         pm.removed = ps.removed = false;

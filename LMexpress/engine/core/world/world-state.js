@@ -691,7 +691,7 @@
             for (var pi = 0; pi < this._lmLqK.pieceCap; pi++)
                 rt.pieces.push({ cell: null, src: 0, gen: 0, x: 0, y: 0, amp: 0, kick: 0, ph: NaN, until: 0 });
             for (var ei = 0; ei < this._lmLqK.eatCap; ei++)
-                rt.eats.push({ eater: null, victim: null, sx: 0, sy: 0, size: 0, player: false });
+                rt.eats.push({ eater: null, es: null, est: 0, kind: 0, vs: null, vst: 0, sx: 0, sy: 0, size: 0, player: false });
             this._lmLqRt = rt;
             if (!this._lmJellyVisHook)
                 this.hookJellyIndexHidden();
@@ -1491,6 +1491,20 @@
          * eater holding a slot (and not removed since); nothing is queued here. */
         /** @param {LmCell} eater @param {LmCell} victim @param {number} sx @param {number} sy @param {number} vSize @param {boolean} wasPlayer */
         liquidEat: function (eater, victim, sx, sy, vSize, wasPlayer) {
+            var vs = victim._lmLq;
+            this.liquidEatOf(eater, this.liquidEatKind(victim), vs && vs.cell === victim ? vs : null, sx, sy, vSize, wasPlayer);
+        },
+        /* the kind of an eaten cell as liquidEatOf takes it (in its order): 1 a pellet, 2 ejected
+         * mass, 3 a pickup (an Expanding Land potion), 4 a virus, 0 a body */
+        /** @param {LmCell} victim @returns {number} */
+        liquidEatKind: function (victim) {
+            return victim.isFood ? 1 : victim.isEjected ? 2 : victim.isPotion === true ? 3 : victim.isVirus ? 4 : 0;
+        },
+        /* liquidEat from what was known of the victim when it was eaten (#134 LM-B05: a staged eat
+         * keeps no victim object, which may be a pooled pellet made into another cell before the
+         * commit): its kind (liquidEatKind) and its slot (vsl: null when it held none) */
+        /** @param {LmCell} eater @param {number} kind @param {LmLiquidSlot | null} vsl @param {number} sx @param {number} sy @param {number} vSize @param {boolean} wasPlayer */
+        liquidEatOf: function (eater, kind, vsl, sx, sy, vSize, wasPlayer) {
             var s = eater._lmLq;
             /* none while a replay is paused or re-handles its packets for a seek (_lmReplayQuiet:
              * those eats are long past when the seek shows its frame) */
@@ -1501,21 +1515,21 @@
                 return;
             var m = Math.sqrt(Math.min(2, vSize * vSize / (R * R)));
             var amp, life;
-            if (victim.isFood) {
+            if (kind === 1) {
                 amp = Math.min(0.1, 0.6 * m);
                 life = 0.18;
             }
-            else if (victim.isEjected) {
+            else if (kind === 2) {
                 amp = Math.min(0.35, 1.2 * m);
                 life = 0.3;
             }
             /* a pickup (#126 A28 §5: an Expanding Land potion): a restrained local absorption, above
              * a pellet's and below a body's */
-            else if (victim.isPotion === true) {
+            else if (kind === 3) {
                 amp = Math.min(0.2, 0.8 * m);
                 life = 0.25;
             }
-            else if (victim.isVirus) {
+            else if (kind === 4) {
                 amp = Math.min(0.9, 1.2 * m);
                 life = 0.55;
             }
@@ -1539,7 +1553,7 @@
              * fed virus (its growth then adds no second pressure: one event, one injection) */
             var rt = this._lmLqRt;
             if (rt) {
-                if (victim.isVirus)
+                if (kind === 4)
                     s.virAt = rt.clock;
                 if (eater.isVirus)
                     s.fed = rt.frame;
@@ -1548,9 +1562,8 @@
              * socket generation, both holding slots): the receiver's material mixes the victim's by
              * accepted mass (R^2): phase as a circular mean (none when the two nearly cancel),
              * internal motion and pressure; then the ordinary inflow below. Else ordinary absorption. */
-            var vsl = victim._lmLq;
-            if (wasPlayer && eater.isPlayerCell && !victim.isVirus && !victim.isEjected && !victim.isFood && vsl && vsl !== s &&
-                vsl.cell === victim && vsl.src === s.src && vsl.gen === s.gen) {
+            if (wasPlayer && eater.isPlayerCell && (kind === 0 || kind === 3) && vsl && vsl !== s &&
+                vsl.src === s.src && vsl.gen === s.gen) {
                 var wa = R * R, wv = vSize * vSize, ws = wa + wv;
                 var mxp = wa * Math.cos(s.phase) + wv * Math.cos(vsl.phase), myp = wa * Math.sin(s.phase) + wv * Math.sin(vsl.phase);
                 if (Math.sqrt(mxp * mxp + myp * myp) > 0.2 * ws) {
@@ -1580,15 +1593,23 @@
          * Liquid runs; #126 A24, A28 §7): held (at most eatCap, the rest dropped) and given to
          * liquidEat only when the update commits (liquidEatsCommit, before the merge timing reads the
          * pop evidence); an update that fails (#119 _lmWuFault) or a world reset shows none of them
-         * (liquidEatsDrop: the next update's start, the fault, clearLiquid). */
+         * (liquidEatsDrop: the next update's start, the fault, clearLiquid).
+         * #134 LM-B05: what the eat needs of its victim is taken now (its kind, its slot and that
+         * slot's life, stamp), never read from the victim object at the commit (an eaten pellet goes
+         * to the pellet pool and a later record of the same update can make it another cell); the
+         * eater's slot life too: a slot given to another cell since shows nothing. */
         /** @param {LmCell} eater @param {LmCell} victim @param {number} sx @param {number} sy @param {number} vSize @param {boolean} wasPlayer */
         liquidEatStage: function (eater, victim, sx, sy, vSize, wasPlayer) {
             var rt = this._lmLqRt;
             if (!rt || rt.en >= rt.eats.length)
                 return;
-            var e = rt.eats[rt.en++];
+            var e = rt.eats[rt.en++], es = eater._lmLq, vs = victim._lmLq;
             e.eater = eater;
-            e.victim = victim;
+            e.es = es && es.cell === eater ? es : null;
+            e.est = e.es ? e.es.stamp : 0;
+            e.kind = this.liquidEatKind(victim);
+            e.vs = vs && vs.cell === victim ? vs : null;
+            e.vst = e.vs ? e.vs.stamp : 0;
             e.sx = sx;
             e.sy = sy;
             e.size = vSize;
@@ -1602,16 +1623,18 @@
             rt.en = 0;
             try {
                 for (; i < n && this._lmLqRt === rt; i++) {
-                    var e = rt.eats[i], a = e.eater, v = e.victim;
-                    e.eater = e.victim = null;
-                    if (a && v)
-                        this.liquidEat(a, v, e.sx, e.sy, e.size, e.player);
+                    var e = rt.eats[i], a = e.eater, es = e.es, vs = e.vs;
+                    e.eater = null;
+                    e.es = e.vs = null;
+                    if (a && es && es.stamp === e.est)
+                        this.liquidEatOf(a, e.kind, vs && vs.cell && vs.stamp === e.vst ? vs : null, e.sx, e.sy, e.size, e.player);
                 }
             }
             finally {
                 for (; i < n; i++) {
                     var d = rt.eats[i];
-                    d.eater = d.victim = null;
+                    d.eater = null;
+                    d.es = d.vs = null;
                 }
             }
         },
@@ -1621,7 +1644,8 @@
                 return;
             for (var i = 0; i < rt.en; i++) {
                 var e = rt.eats[i];
-                e.eater = e.victim = null;
+                e.eater = null;
+                e.es = e.vs = null;
             }
             rt.en = 0;
         },

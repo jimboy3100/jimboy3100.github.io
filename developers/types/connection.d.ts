@@ -439,9 +439,12 @@ interface LmLiquidConstants {
  * free), source and socket generation, launch direction, bulge, push, the parent's phase (NaN: none)
  * and the frame clock time it waits until */
 /* an eat of the main world update being applied, held until it commits (liquidEatStage): eater
- * (null: free), victim, where the victim was, its size before the eat, whether it was a player's */
+ * (null: free) and its slot with that slot's life (es, est), the victim's kind (liquidEatKind) and
+ * slot with its life (vs, vst; null: none), where the victim was, its size before the eat, whether
+ * it was a player's (#134 LM-B05: no victim object is kept) */
 interface LmLiquidEat {
-    eater: LmCell | null; victim: LmCell | null; sx: number; sy: number; size: number; player: boolean;
+    eater: LmCell | null; es: LmLiquidSlot | null; est: number; kind: number; vs: LmLiquidSlot | null; vst: number;
+    sx: number; sy: number; size: number; player: boolean;
 }
 interface LmLiquidPiece {
     cell: LmCell | null; src: number; gen: ConnectionGeneration | 0 | undefined;
@@ -944,6 +947,8 @@ interface LmConnection {
     liquidCaps(rt: LmLiquidRuntime, cell: LmCell, n: number, C: Float64Array, S: Float64Array, base: number): number;
     liquidCapFit(rt: LmLiquidRuntime, buf: number[], n: number, scale: number, k: number, St: number): number;
     liquidEat(eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
+    liquidEatKind(victim: LmCell): number;
+    liquidEatOf(eater: LmCell, kind: number, vsl: LmLiquidSlot | null, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
     liquidEatStage(eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
     liquidEatsCommit(): void;
     liquidEatsDrop(): void;
