@@ -343,7 +343,11 @@ function verifyTouchLaptopHud() {
     assert(ids.length > 10 && foreign.length === 0, 'LMmobile.js: the touch laptop stylesheet styles only LMmobile\'s own elements: ' + foreign.join(', '));
     assert(!/\.toast|#stats-hud|#minimap-hud|#leaderboard|#top5|#time-hud|#chat-box|#message|#target-|#helloContainer/.test(base), 'LMmobile.js: the touch laptop stylesheet hides or moves no desktop HUD element');
     assert(/#stats-hud\{[^}]*display:none!important/.test(phone) && /#minimap-hud\{[^}]*scale\(0\.5\)/.test(phone) && /#leaderboard-hud\{[^}]*scale\(0\.75\)/.test(phone) && /#lm-stats\{/.test(phone), 'LMmobile.js: phones keep their HUD layout (phoneCss)');
-    assert(/if \(_lmmTouchOnly\) \{\s*css\.textContent \+= phoneCss;/.test(code), 'LMmobile.js: phoneCss only on touch-only devices');
+    assert(/if \(_lmmTouchOnly\) \{\s*css\.textContent \+= phoneCss;[\s\S]{0,200}?css\.setAttribute\('data-lm-phone', ''\);/.test(code), 'LMmobile.js: phoneCss (marked data-lm-phone) only on touch-only devices');
+    /* app-hud's displayStats skips the folded stats line only under the phone stylesheet: a touch laptop's
+     * #lm-mobile-css (controls only) left its shown desktop stats line frozen */
+    const hud = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-hud.js'), 'utf8');
+    assert(hud.indexOf("document.querySelector('#lm-mobile-css[data-lm-phone]')") >= 0 && hud.indexOf("document.getElementById('lm-mobile-css')") < 0, 'app-hud.js: the stats line is skipped only under the phone stylesheet, not on a touch laptop');
     for (const fn of ['compactStats', 'tabletAware'])
         assert(new RegExp('if \\(_lmmTouchOnly\\)\\s*\\(function ' + fn + '\\(').test(code), 'LMmobile.js: ' + fn + ' runs on phones only');
     for (const fn of ['fitLeaderboard', 'hudTaps'])
