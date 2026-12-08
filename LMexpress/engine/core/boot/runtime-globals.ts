@@ -774,14 +774,15 @@ function lmRagaParseConfig(raw: unknown): LmRagaConfig | null {
     });
     return modes.length || Object.keys(skins).length ? { modes: modes, skins: skins } : null;
 }
-/* fetch with an 8 s deadline (the abort ends it; without AbortController the request runs on) */
-/** @param {string} url @param {RequestInit} init @returns {Promise<Response>} */
-function _lmRagaFetch(url: string, init: RequestInit): Promise<Response> {
+/* fetch and read its body with an 8 s deadline over both (the abort ends a stalled body too; without
+ * AbortController the request runs on). read gets the response and returns what its body gives. */
+/** @template T @param {string} url @param {RequestInit} init @param {(r: Response) => Promise<T>} read @returns {Promise<T>} */
+function _lmRagaFetch<T>(url: string, init: RequestInit, read: (r: Response) => Promise<T>): Promise<T> {
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
     if (ctl) init.signal = ctl.signal;
     var tm = ctl ? setTimeout(function () { (ctl as AbortController).abort(); }, 8000) : null;
     var done = function () { if (tm) clearTimeout(tm); };
-    return fetch(url, init).then(function (r) { done(); return r; }, function (e) { done(); throw e; });
+    return fetch(url, init).then(read).then(function (v) { done(); return v; }, function (e) { done(); throw e; });
 }
 /** @returns {Promise<LmRagaConfig | null>} */
 function lmRagaConfig(): Promise<LmRagaConfig | null> {
@@ -789,8 +790,7 @@ function lmRagaConfig(): Promise<LmRagaConfig | null> {
     if (_lmRagaCfgReq) return _lmRagaCfgReq;
     if (Date.now() - _lmRagaCfgFailAt < 30000) return Promise.resolve(null);
     var failed = function (): null { _lmRagaCfgReq = null; _lmRagaCfgFailAt = Date.now(); return null; };
-    _lmRagaCfgReq = _lmRagaFetch(LM_RAGA_API + 'config', { cache: 'no-store' })
-        .then(function (r) { return r.ok ? r.json() : null; })
+    _lmRagaCfgReq = _lmRagaFetch(LM_RAGA_API + 'config', { cache: 'no-store' }, function (r): Promise<unknown> { return r.ok ? r.json() : Promise.resolve(null); })
         .then(function (j: unknown) {
             var cfg = lmRagaParseConfig(j);
             if (!cfg) return failed();
@@ -807,7 +807,7 @@ function lmRagaFindServer(type: string): Promise<string> {
         cache: 'no-store', method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'gameMode=' + encodeURIComponent(type)
-    }).then(function (r) {
+    }, function (r) {
         return r.text().then(function (t) {
             var ws = String(t || '').trim();
             if (!r.ok || !/^wss?:\/\/[^\s]+$/i.test(ws) || !_lmAddrHostIs(ws, 'raga.pw')) throw new Error('Raga.pw: no server for ' + type);
