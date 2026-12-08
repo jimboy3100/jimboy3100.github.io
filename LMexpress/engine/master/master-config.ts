@@ -77,11 +77,15 @@ window.LM_CONFIG_URL = function() {
     return window.LM_CDN_BASE() + "GameConfiguration.json";
 };
 window.EnvConfig = {};
-/* lmUtil.lsGet (modules/utils/_namespace.js, loaded before this file): null when the storage is blocked */
-window.EnvConfig.fb_app_id = window.lmUtil.lsGet("EnvConfig.fb_app_id");
-window.EnvConfig.google_client_id = window.lmUtil.lsGet("EnvConfig.google_client_id");
-window.EnvConfig.master_url = window.lmUtil.lsGet("EnvConfig.master_url");
-window.EnvConfig.configVersion = window.lmUtil.lsGet("EnvConfig.configVersion");
+/* a blocked storage (a third-party frame, a strict privacy mode) throws: null, as nothing stored. Inline:
+ * ogario.v4.master.js can load this file before utils/_namespace.js (window.lmUtil) */
+window.EnvConfig.fb_app_id = window.EnvConfig.google_client_id = window.EnvConfig.master_url = window.EnvConfig.configVersion = null;
+try {
+    window.EnvConfig.fb_app_id = self.localStorage.getItem("EnvConfig.fb_app_id");
+    window.EnvConfig.google_client_id = self.localStorage.getItem("EnvConfig.google_client_id");
+    window.EnvConfig.master_url = self.localStorage.getItem("EnvConfig.master_url");
+    window.EnvConfig.configVersion = self.localStorage.getItem("EnvConfig.configVersion");
+} catch (e) { }
 /* Global script compatibility alias; preserves emitted `var window = this;` under strict lib.dom typing. */
 var window = (this as unknown as Window & typeof globalThis);
 /* window.loggedIn: agar-identity.js owns it (lmIdentitySet, STATE-9a), false until a login */
@@ -224,28 +228,16 @@ if (
                 return;
             }
             if (window.EnvConfig.fb_app_id != null) {
-                window.lmUtil.lsSet(
-                    "EnvConfig.fb_app_id",
-                    window.EnvConfig.fb_app_id
-                );
+                try { localStorage.setItem("EnvConfig.fb_app_id", window.EnvConfig.fb_app_id); } catch (e) { }
             }
             if (window.EnvConfig.google_client_id != null) {
-                window.lmUtil.lsSet(
-                    "EnvConfig.google_client_id",
-                    window.EnvConfig.google_client_id
-                );
+                try { localStorage.setItem("EnvConfig.google_client_id", window.EnvConfig.google_client_id); } catch (e) { }
             }
             if (window.EnvConfig.master_url != null) {
-                window.lmUtil.lsSet(
-                    "EnvConfig.master_url",
-                    window.EnvConfig.master_url
-                );
+                try { localStorage.setItem("EnvConfig.master_url", window.EnvConfig.master_url); } catch (e) { }
             }
             if (window.EnvConfig.configVersion != null) {
-                window.lmUtil.lsSet(
-                    "EnvConfig.configVersion",
-                    window.EnvConfig.configVersion
-                );
+                try { localStorage.setItem("EnvConfig.configVersion", window.EnvConfig.configVersion); } catch (e) { }
             }
         },
         timeout: 10000,
@@ -286,10 +278,7 @@ if (window.EnvConfig.master_url != null) {
             }
             window.getLatestID =
                 latestIdText;
-            window.lmUtil.lsSet(
-                "getLatestID",
-                window.getLatestID
-            );
+            try { localStorage.setItem("getLatestID", window.getLatestID); } catch (e) { }
         },
         timeout: 10000,
         dataType: "text",

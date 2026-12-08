@@ -41,8 +41,14 @@
 		protocolVersion: headers.protocolVersion,
 		master_url_http: "https://" + headers.master_url,
         getClientVersion() {
-            /* lmUtil.lsGet: null when the storage is blocked (a throw here stopped the boot) */
-            var storedVersionString = self.lmUtil.lsGet("ogarioClientVersionString");
+            /* a blocked storage throws: null, as nothing stored (a throw here stopped the boot). Inline:
+             * ogario.v4.master.js can load this file before utils/_namespace.js (window.lmUtil) */
+            var storedVersionString: string | null = null, savedXProto: string | null = null, savedProtocol: string | null = null;
+            try {
+                storedVersionString = self.localStorage.getItem("ogarioClientVersionString");
+                savedXProto = self.localStorage.getItem("ogarioXProtoVersion");
+                savedProtocol = self.localStorage.getItem("ogarioProtocolVersion");
+            } catch (e) { }
             if (null !== storedVersionString) {
                 var parsedStoredVersion = this.parseClientVersion(storedVersionString);
                 /* a version saved by an older build must not override a newer default */
@@ -58,12 +64,10 @@
             }
             /* saved values go into a request header and the handshake: only a version
              * (15.0.3) or an integer (23); anything else is removed */
-            var savedXProto = self.lmUtil.lsGet("ogarioXProtoVersion");
             if (null !== savedXProto) {
                 if (/^\d{1,5}(\.\d{1,5}){0,3}$/.test(savedXProto)) this.xsupportprotoversion = savedXProto;
                 else { try { self.localStorage.removeItem("ogarioXProtoVersion"); } catch (e) { } }
             }
-            var savedProtocol = self.lmUtil.lsGet("ogarioProtocolVersion");
             if (null !== savedProtocol) {
                 if (/^\d{1,9}$/.test(savedProtocol)) this.protocolVersion = Number(savedProtocol);
                 else { try { self.localStorage.removeItem("ogarioProtocolVersion"); } catch (e) { } }
@@ -172,7 +176,8 @@
             );
         },
         getRegionCode() {
-            var nextNodeLoc = window.lmUtil.lsGet('location');
+            var nextNodeLoc: string | null = null;
+            try { nextNodeLoc = window.localStorage.getItem('location'); } catch (e) { } /* blocked: as nothing stored */
             /* "Private" (saved by older versions) is not a bouncer region. */
             if (nextNodeLoc === "Private") {
                 try { window.localStorage.removeItem('location'); } catch (e) { }
@@ -291,7 +296,9 @@
             if (options) {
                 if (options !== "Private") { try { self.localStorage.setItem("location", options); } catch (e) { } }
             } else {
-                if (options = self.lmUtil.lsGet("location")) {
+                var savedLocation: string | null = null;
+                try { savedLocation = self.localStorage.getItem("location"); } catch (e) { } /* blocked: as nothing stored */
+                if (options = savedLocation) {
                     $("#region").val(options);
                 }
             }

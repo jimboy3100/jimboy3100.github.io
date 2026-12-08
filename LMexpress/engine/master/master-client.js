@@ -43,8 +43,15 @@
         protocolVersion: headers.protocolVersion,
         master_url_http: "https://" + headers.master_url,
         getClientVersion() {
-            /* lmUtil.lsGet: null when the storage is blocked (a throw here stopped the boot) */
-            var storedVersionString = self.lmUtil.lsGet("ogarioClientVersionString");
+            /* a blocked storage throws: null, as nothing stored (a throw here stopped the boot). Inline:
+             * ogario.v4.master.js can load this file before utils/_namespace.js (window.lmUtil) */
+            var storedVersionString = null, savedXProto = null, savedProtocol = null;
+            try {
+                storedVersionString = self.localStorage.getItem("ogarioClientVersionString");
+                savedXProto = self.localStorage.getItem("ogarioXProtoVersion");
+                savedProtocol = self.localStorage.getItem("ogarioProtocolVersion");
+            }
+            catch (e) { }
             if (null !== storedVersionString) {
                 var parsedStoredVersion = this.parseClientVersion(storedVersionString);
                 /* a version saved by an older build must not override a newer default */
@@ -65,7 +72,6 @@
             }
             /* saved values go into a request header and the handshake: only a version
              * (15.0.3) or an integer (23); anything else is removed */
-            var savedXProto = self.lmUtil.lsGet("ogarioXProtoVersion");
             if (null !== savedXProto) {
                 if (/^\d{1,5}(\.\d{1,5}){0,3}$/.test(savedXProto))
                     this.xsupportprotoversion = savedXProto;
@@ -76,7 +82,6 @@
                     catch (e) { }
                 }
             }
-            var savedProtocol = self.lmUtil.lsGet("ogarioProtocolVersion");
             if (null !== savedProtocol) {
                 if (/^\d{1,9}$/.test(savedProtocol))
                     this.protocolVersion = Number(savedProtocol);
@@ -191,7 +196,11 @@
                 patch);
         },
         getRegionCode() {
-            var nextNodeLoc = window.lmUtil.lsGet('location');
+            var nextNodeLoc = null;
+            try {
+                nextNodeLoc = window.localStorage.getItem('location');
+            }
+            catch (e) { } /* blocked: as nothing stored */
             /* "Private" (saved by older versions) is not a bouncer region. */
             if (nextNodeLoc === "Private") {
                 try {
@@ -334,7 +343,12 @@
                 }
             }
             else {
-                if (options = self.lmUtil.lsGet("location")) {
+                var savedLocation = null;
+                try {
+                    savedLocation = self.localStorage.getItem("location");
+                }
+                catch (e) { } /* blocked: as nothing stored */
+                if (options = savedLocation) {
                     $("#region").val(options);
                 }
             }
