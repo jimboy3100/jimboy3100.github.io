@@ -180,11 +180,21 @@
             return s;
         }
     }
+    /* the longest a "/fr text" chat line waits for its translation: the line is sent when it settles
+     * (app-chat-upload.js sendChatMessage), so a model download or a request that never answers
+     * sends it untranslated instead of never */
+    var OUT_WAIT_MS = 8000;
     function translateOutgoing(targetLang, text) {
         var dst = String(targetLang || '').trim().toLowerCase();
         var body = String(text || '');
         if (!dst || !body)
             return Promise.resolve(body);
+        return new Promise(function (resolve) {
+            var timer = setTimeout(function () { resolve(body); }, OUT_WAIT_MS);
+            translateOutgoingNow(dst, body).then(function (out) { clearTimeout(timer); resolve(out); }, function () { clearTimeout(timer); resolve(body); });
+        });
+    }
+    function translateOutgoingNow(dst, body) {
         var tryLocal = Promise.resolve(null);
         if (typeof self !== 'undefined' && self.Translator) {
             var srcGuess = String(window.userLanguage || 'en').split('-')[0].toLowerCase() || 'en';
@@ -225,7 +235,8 @@
                         catch (eParse) { }
                         resolve(body);
                     };
-                    xhr.onerror = function () { resolve(body); };
+                    xhr.onerror = xhr.ontimeout = xhr.onabort = function () { resolve(body); };
+                    xhr.timeout = OUT_WAIT_MS;
                     xhr.send('&q=' + encodeURIComponent(body));
                 }
                 catch (eXhr) {

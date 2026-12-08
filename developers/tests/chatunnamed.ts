@@ -949,5 +949,52 @@ const msgText = (html: string): string | null => {
         JSON.stringify({ box: b.box, hist: b.app.chatHistory }));
 }
 
-console.log(failed ? failed + ' FAILED' : 'all ok');
-process.exit(failed ? 1 : 0);
+/* "/fr text" (app-chat-upload.js sendChatMessage) sends the line once translateOutgoing settles
+ * (i18n/chat-translation.js): a translation request that never answers sends it untranslated after
+ * the wait, instead of never; an answer in time sends the translation */
+async function outgoingTranslation(): Promise<void> {
+    const code = fs.readFileSync(path.join(_root, 'LMexpress/modules/i18n/chat-translation.js'), 'utf8');
+    const timers: Array<{ at: number, fn: () => void }> = [];
+    let clock = 0;
+    type FakeXhr = { onload: (() => void) | null, status: number, responseText: string, sent: boolean };
+    const xhrs: FakeXhr[] = [];
+    const ctx: Record<string, unknown> = {
+        console, navigator: { languages: [] },
+        setTimeout: (fn: () => void, ms: number) => { timers.push({ at: clock + (ms || 0), fn }); return timers.length; },
+        clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1].fn = () => { }; },
+        XMLHttpRequest: function (this: FakeXhr) {
+            this.onload = null; this.status = 0; this.responseText = ''; this.sent = false;
+            Object.assign(this, { open() { }, setRequestHeader() { }, send(this: FakeXhr) { this.sent = true; } });
+            xhrs.push(this);
+        },
+        document: { createElement: () => ({ value: '', set innerHTML(v: string) { this.value = v; } }) }
+    };
+    ctx.window = ctx; ctx.self = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    const tr = ((ctx.LM as { i18n: { translateOutgoing: (l: string, t: string) => Promise<string> } }).i18n).translateOutgoing;
+    const advance = async (ms: number) => {
+        clock += ms;
+        for (const t of timers) if (t.at <= clock) { const f = t.fn; t.fn = () => { }; f(); }
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    let out: string | null = null;
+    tr('fr', 'hello there').then((v) => { out = v; });
+    await advance(0);
+    check('outgoing translation: the request is sent', xhrs.length === 1 && xhrs[0].sent);
+    await advance(60000);
+    check('outgoing translation: a request that never answers settles with the line untranslated', out === 'hello there', String(out));
+    let out2: string | null = null;
+    tr('fr', 'good game').then((v) => { out2 = v; });
+    await advance(0);
+    const x = xhrs[1];
+    x.status = 200; x.responseText = JSON.stringify([['bien joué']]);
+    if (x.onload) x.onload();
+    await advance(0);
+    check('outgoing translation: an answer in time is sent translated', out2 === 'bien joué', String(out2));
+}
+
+outgoingTranslation().then(() => {
+    console.log(failed ? failed + ' FAILED' : 'all ok');
+    process.exit(failed ? 1 : 0);
+}, (e: unknown) => { console.log('FAIL outgoing translation check threw: ' + String(e)); process.exit(1); });
