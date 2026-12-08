@@ -5149,6 +5149,29 @@ pending.push((async () => {
         threw === 0 && bad === 1 && rebased && ended && depth === 0 && !leaked, JSON.stringify({ threw, bad, rebased, ended, depth, leaked }));
 })();
 
+/* the death particles over the cells (render/render-frame.js _lmFrameOverCells, the real code): a particle
+ * born after now (the wall clock set back since its burst) ends like an expired one instead of staying on
+ * screen until the clock catches up; a live one is drawn */
+(function deathParticlesClockBack(): void {
+    const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-frame.js');
+    const clock = 500000;
+    const parts: Record<string, unknown>[] = [
+        { x: 0, y: 0, vx: 0, vy: 0, r: 5, color: '#ff0000', born: clock + 60000, duration: 1000 },
+        { x: 0, y: 0, vx: 0, vy: 0, r: 5, color: '#00ff00', born: clock - 100, duration: 1000 },
+        { x: 0, y: 0, vx: 0, vy: 0, r: 5, color: '#0000ff', born: clock - 5000, duration: 1000 }
+    ];
+    const drawn: string[] = [];
+    const ctx = { globalAlpha: 1, save() { }, restore() { }, drawImage(b: unknown) { drawn.push(String(b)); } };
+    const R = (new Function('window', 'LM', 'Date', 'performance', '_deathParticles', '_getParticleBlob', 'return ({' + ast.symbol('_lmFrameOverCells') + '});') as
+        (...a: unknown[]) => Record<string, unknown> & { _lmFrameOverCells(c: unknown, p: unknown): void })(
+        {}, {}, { now: () => clock }, { now: () => 0 }, parts, (c: string) => c);
+    Object.assign(R, { drawPostCellOverlays() { }, drawMiscRings() { }, drawRings() { }, drawRMB() { }, _spawnEffect: { active: false } });
+    let threw = '';
+    try { R._lmFrameOverCells(ctx, null); } catch (e) { threw = String(e); }
+    check('_lmFrameOverCells: a death particle born after now (clock set back) ends like an expired one; the live one is drawn',
+        !threw && parts.length === 1 && parts[0].color === '#00ff00' && drawn.join() === '#00ff00', JSON.stringify({ threw, left: parts.map((p) => p.color), drawn }));
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

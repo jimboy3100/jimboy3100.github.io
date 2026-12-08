@@ -1592,8 +1592,11 @@
                 var _pi = 0;
                 for (_pi = 0; _pi < _deathParticles.length; _pi++) {
                     var _p = _deathParticles[_pi];
-                    /* born: set on every particle of _deathParticles (_spawnDeathBurst) */
-                    if (_dpNow - (_p.born) >= _p.duration)
+                    /* born: set on every particle of _deathParticles (_spawnDeathBurst); one born
+                     * after now (the wall clock set back since) ends too: it stayed on screen until
+                     * the clock caught up */
+                    var _pAge = _dpNow - (_p.born);
+                    if (!(_pAge >= 0) || _pAge >= _p.duration)
                         continue;
                     _deathParticles[_dpAlive++] = _p;
                 }
