@@ -2895,10 +2895,17 @@
             }
 
 
+            var now = Date.now();
             var elapsed =
-                Date.now() -
+                now -
                 fx.startTime;
-
+            /* a wall clock set back after the start (or no start time): the burst starts again
+             * from now; a negative time gave negative radii, which Canvas2D's arc and
+             * createRadialGradient reject, so every frame threw until the clock caught up */
+            if (!(elapsed >= 0)) {
+                fx.startTime = now;
+                elapsed = 0;
+            }
 
             var t =
                 elapsed /
@@ -2932,6 +2939,7 @@
             /* the paint alone (O1): a PixiJS stand-in may draw it once more, on Canvas2D */
             var paint = (ctx: CanvasRenderingContext2D): void => {
                 ctx.save();
+                try {
 
                 /* --- Outer expanding ring --- */
                 var maxRadius = 600;
@@ -2982,7 +2990,9 @@
                 }
 
                 ctx.globalAlpha = 1.0;
-                ctx.restore();
+                } finally {
+                    ctx.restore();
+                }
             };
             if (!this._lmPixiFeature?.(ctx, paint)) paint(ctx);
         }

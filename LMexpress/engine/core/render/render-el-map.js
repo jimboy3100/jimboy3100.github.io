@@ -1778,8 +1778,16 @@
             if (!fx.active) {
                 return;
             }
-            var elapsed = Date.now() -
+            var now = Date.now();
+            var elapsed = now -
                 fx.startTime;
+            /* a wall clock set back after the start (or no start time): the burst starts again
+             * from now; a negative time gave negative radii, which Canvas2D's arc and
+             * createRadialGradient reject, so every frame threw until the clock caught up */
+            if (!(elapsed >= 0)) {
+                fx.startTime = now;
+                elapsed = 0;
+            }
             var t = elapsed /
                 fx.duration;
             if (elapsed <
@@ -1800,52 +1808,56 @@
             /* the paint alone (O1): a PixiJS stand-in may draw it once more, on Canvas2D */
             var paint = (ctx) => {
                 ctx.save();
-                /* --- Outer expanding ring --- */
-                var maxRadius = 600;
-                var ringRadius = ease * maxRadius;
-                var ringWidth = Math.max(2, (1.0 - ease) * 18);
-                ctx.beginPath();
-                ctx.arc(fx.x, fx.y, ringRadius, 0, 2 * Math.PI, false);
-                ctx.strokeStyle = fx.color;
-                ctx.lineWidth = ringWidth;
-                ctx.globalAlpha = fadeOut * 0.7;
-                ctx.stroke();
-                /* --- Inner glow ring --- */
-                var innerRadius = ease * maxRadius * 0.5;
-                ctx.beginPath();
-                ctx.arc(fx.x, fx.y, innerRadius, 0, 2 * Math.PI, false);
-                ctx.lineWidth = Math.max(1, (1.0 - ease) * 8);
-                ctx.globalAlpha = fadeOut * 0.4;
-                ctx.stroke();
-                /* --- Radial light rays --- */
-                var rayLen = ease * maxRadius * 1.2;
-                var rayInner = ease * 40;
-                ctx.lineWidth = Math.max(1, (1.0 - ease) * 4);
-                ctx.globalAlpha = fadeOut * 0.5;
-                for (var r = 0; r < fx.numRays; r++) {
-                    var angle = (r / fx.numRays) * 2 * Math.PI + t * 0.5;
-                    var cosA = Math.cos(angle);
-                    var sinA = Math.sin(angle);
+                try {
+                    /* --- Outer expanding ring --- */
+                    var maxRadius = 600;
+                    var ringRadius = ease * maxRadius;
+                    var ringWidth = Math.max(2, (1.0 - ease) * 18);
                     ctx.beginPath();
-                    ctx.moveTo(fx.x + cosA * rayInner, fx.y + sinA * rayInner);
-                    ctx.lineTo(fx.x + cosA * rayLen, fx.y + sinA * rayLen);
+                    ctx.arc(fx.x, fx.y, ringRadius, 0, 2 * Math.PI, false);
+                    ctx.strokeStyle = fx.color;
+                    ctx.lineWidth = ringWidth;
+                    ctx.globalAlpha = fadeOut * 0.7;
                     ctx.stroke();
-                }
-                /* --- Central flash --- */
-                if (t < 0.3) {
-                    var flashAlpha = (1.0 - t / 0.3) * 0.3;
-                    var flashR = ease * 120;
-                    var grad = ctx.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, flashR);
-                    grad.addColorStop(0, fx.color);
-                    grad.addColorStop(1, 'transparent');
-                    ctx.fillStyle = grad;
-                    ctx.globalAlpha = flashAlpha;
+                    /* --- Inner glow ring --- */
+                    var innerRadius = ease * maxRadius * 0.5;
                     ctx.beginPath();
-                    ctx.arc(fx.x, fx.y, flashR, 0, 2 * Math.PI);
-                    ctx.fill();
+                    ctx.arc(fx.x, fx.y, innerRadius, 0, 2 * Math.PI, false);
+                    ctx.lineWidth = Math.max(1, (1.0 - ease) * 8);
+                    ctx.globalAlpha = fadeOut * 0.4;
+                    ctx.stroke();
+                    /* --- Radial light rays --- */
+                    var rayLen = ease * maxRadius * 1.2;
+                    var rayInner = ease * 40;
+                    ctx.lineWidth = Math.max(1, (1.0 - ease) * 4);
+                    ctx.globalAlpha = fadeOut * 0.5;
+                    for (var r = 0; r < fx.numRays; r++) {
+                        var angle = (r / fx.numRays) * 2 * Math.PI + t * 0.5;
+                        var cosA = Math.cos(angle);
+                        var sinA = Math.sin(angle);
+                        ctx.beginPath();
+                        ctx.moveTo(fx.x + cosA * rayInner, fx.y + sinA * rayInner);
+                        ctx.lineTo(fx.x + cosA * rayLen, fx.y + sinA * rayLen);
+                        ctx.stroke();
+                    }
+                    /* --- Central flash --- */
+                    if (t < 0.3) {
+                        var flashAlpha = (1.0 - t / 0.3) * 0.3;
+                        var flashR = ease * 120;
+                        var grad = ctx.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, flashR);
+                        grad.addColorStop(0, fx.color);
+                        grad.addColorStop(1, 'transparent');
+                        ctx.fillStyle = grad;
+                        ctx.globalAlpha = flashAlpha;
+                        ctx.beginPath();
+                        ctx.arc(fx.x, fx.y, flashR, 0, 2 * Math.PI);
+                        ctx.fill();
+                    }
+                    ctx.globalAlpha = 1.0;
                 }
-                ctx.globalAlpha = 1.0;
-                ctx.restore();
+                finally {
+                    ctx.restore();
+                }
             };
             if (!this._lmPixiFeature?.(ctx, paint))
                 paint(ctx);

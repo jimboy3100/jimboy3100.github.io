@@ -5116,6 +5116,39 @@ pending.push((async () => {
         oriKeep === 'abs:0@2 vnr 0' && oriKeep0 === ' vnr 0' && oriMove === ' vnr 0' && oriPlain === ' vnr 0', [oriKeep, oriKeep0, oriMove, oriPlain].join(' | '));
 })();
 
+/* the spawn burst (render/render-el-map.js drawSpawnEffect, the real code) on a Canvas2D context after the
+ * wall clock went back during it: it starts again from then instead of painting negative radii, which a
+ * real context's arc and createRadialGradient reject (IndexSizeError) on every frame until the clock catches
+ * up; a paint that throws still restores the one save it made */
+(function spawnBurstClockBack(): void {
+    const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-el-map.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-el-map.js');
+    let clock = 100000;
+    const R = (new Function('window', 'Date', 'return ({' + ast.symbol('startSpawnBurst') + ',\n' + ast.symbol('drawSpawnEffect') + '});') as
+        (w: unknown, d: unknown) => { _spawnEffect: Record<string, unknown>; startSpawnBurst(x: number, y: number, c?: string): void; drawSpawnEffect(ctx: unknown): void })(
+        {}, { now: () => clock });
+    R._spawnEffect = { active: false, startTime: 0, x: 0, y: 0, color: '#00ccff', duration: 1400, numRays: 16 };
+    let depth = 0, bad = 0, throwAll = false;
+    const neg = (r: number): void => { if (throwAll || r < 0) { bad++; throw new RangeError('IndexSizeError'); } };
+    const ctx = {
+        strokeStyle: '', fillStyle: '' as unknown, lineWidth: 1, globalAlpha: 1,
+        save() { depth++; }, restore() { depth--; }, beginPath() { }, moveTo() { }, lineTo() { }, stroke() { }, fill() { },
+        arc(_x: number, _y: number, r: number) { neg(r); },
+        createRadialGradient(_a: number, _b: number, r0: number, _c: number, _d: number, r1: number) { neg(r0); neg(r1); return { addColorStop() { } }; }
+    };
+    R.startSpawnBurst(10, 20, '#ff0000');
+    clock -= 60000; /* the clock set back a minute right after the start */
+    let threw = 0;
+    for (let i = 0; i < 3; i++) { try { R.drawSpawnEffect(ctx); } catch { threw++; } clock += 16; }
+    const fx = R._spawnEffect;
+    const rebased = fx.active === true && fx.startTime === 100000 - 60000;
+    clock += 1400; try { R.drawSpawnEffect(ctx); } catch { threw++; }
+    const ended = fx.active === false;
+    R.startSpawnBurst(10, 20); throwAll = true; let leaked = false;
+    try { R.drawSpawnEffect(ctx); } catch { leaked = depth !== 0; }
+    check('drawSpawnEffect: a clock set back during the spawn burst restarts it from then (no negative radius, no throw, ended 1.4 s later); a throwing paint restores its save',
+        threw === 0 && bad === 1 && rebased && ended && depth === 0 && !leaked, JSON.stringify({ threw, bad, rebased, ended, depth, leaked }));
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);
