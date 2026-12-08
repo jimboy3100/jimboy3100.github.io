@@ -234,7 +234,8 @@ main connection's world is flushed, gives the units' part (`LmMbCarry`):
   main centre and scale the units' transforms use) is recorded once. P1's life ends (onClose); while a
   unit lives the focus on P1 goes to it (`LM._lmMbMainLost`: `lmMbFallbackUnit(LM, 'disconnect')`) and no
   death menu opens (`lmMbDeathMenuDue`). The new connection's first border re-anchors the units
-  (`LM.addSpect` -> `LM._lmMbReattach`, before the borders units kept pending): every unit with a fixed
+  (`LM.addSpect` -> `LM._lmMbReattach`, at a border of the current connection, `_lmServerBorderNow`: not a
+  spectator toggle while P1 is lost; before the borders units kept pending): every unit with a fixed
   frame reprojects its cells from the recorded anchor to the new one (`Spect#_lmReproject`, affine: exact).
   Its orientation state stays: a unit is steered through its own transform both ways (its cells and its
   cursor), so a mirror between the old and the new main socket only misplaces it against P1's view, and
@@ -248,8 +249,9 @@ main connection's world is flushed, gives the units' part (`LmMbCarry`):
   unit that had given up) opens `legendmod.ws`, the new server. What it does there is the unit's own
   reconnect rule (the hello's spawn: Background auto-respawn, the switch keys' `'switch-respawn'`).
 - `''`: the session ends as before: every unit closed and its slot released (`flushSpecsData()`,
-  `'session'`, `playerRemoved` 'closed'). A manual logout that reconnects as a guest ends it first
-  (`agar-auth.js`: `flushSpecsData()` before `master.reconnect(true, 'logout')`); multibox off is `_lmMbStop`.
+  `'session'`, `playerRemoved` 'closed'). A manual logout that reconnects as a guest ends it
+  (`agar-auth.js`: `flushSpecsData()` once `master.reconnect(true, 'logout')` returned true; on the website or
+  a private region master reconnects nothing and the units play on, as before); multibox off is `_lmMbStop`.
 
 Bounded: the decision reads the unit list; the re-anchoring walks each unit's cells once; nothing waits
 on P1 (a unit keeps its own reconnect backoff) and P1's reconnect waits on no unit. Tests: `mbswap.js`
