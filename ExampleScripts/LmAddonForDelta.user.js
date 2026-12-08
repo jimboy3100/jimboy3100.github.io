@@ -143,10 +143,12 @@
         const nickVal = lmDeltaInput(document, "nick")?.value || "Guest";
         const regVal = lmDeltaRegion(document, win.ServerSelectorModel) || "Unknown";
         const modVal = lmDeltaMode(document, win.app) || ":ffa";
-        // Logic: Same server only updates current data. New server pushes old current to history (capped at 10).
+        // Logic: Same server only updates current data (region and mode too: #133 J10). New server pushes old current to history (capped at 10).
         if (win.LM_Session.current.server === sipVal) {
             win.LM_Session.current.nick = nickVal;
             win.LM_Session.current.tag = tagVal;
+            win.LM_Session.current.region = regVal;
+            win.LM_Session.current.mode = modVal;
         }
         else {
             if (win.LM_Session.current.server) {
@@ -452,7 +454,24 @@
         let _lmGhostCells = [];
         let _activePrivateWs = null;
         let _wsGen = 0;
-        const _patchedHuds = new WeakSet();
+        const _patchedHuds = new Map();
+        function lmRestoreHuds() {
+            _patchedHuds.forEach((saved, hud) => {
+                for (const s of saved) {
+                    const rec = hud;
+                    if (rec[s.name] !== s.ours)
+                        continue; /* someone wrapped it after us: leave theirs */
+                    try {
+                        if (s.own)
+                            rec[s.name] = s.orig;
+                        else
+                            delete rec[s.name];
+                    }
+                    catch (e) { }
+                }
+            });
+            _patchedHuds.clear();
+        }
         // Format mass like Delta/Legend: 500, 1.2k, 10.5k
         function shortMass(val) {
             if (val < 1000)
@@ -485,12 +504,18 @@
         function lmRenderLeaderboard(hudLb) {
             // Per-hudLb patch: prevent Delta from overwriting + intercept state emit
             if (!_patchedHuds.has(hudLb)) {
-                _patchedHuds.add(hudLb);
-                hudLb.setLeaderboardData = function () { }; // no-op
-                hudLb.setGhostCellsdData = function () { }; // no-op
+                const rec = hudLb;
+                const saved = [];
+                const keep = (name, ours) => {
+                    saved.push({ name, own: Object.prototype.hasOwnProperty.call(hudLb, name), orig: rec[name], ours });
+                    rec[name] = ours;
+                };
+                _patchedHuds.set(hudLb, saved);
+                keep('setLeaderboardData', function () { }); // no-op while the private session lasts
+                keep('setGhostCellsdData', function () { }); // no-op
                 // Intercept 'state' emit to inject mass+sector from ghost cells
                 const origEmit = hudLb.emit.bind(hudLb);
-                hudLb.emit = function (event, data) {
+                keep('emit', function (event, data) {
                     if (event === 'state' && data && data.leaderboard) {
                         const ghosts = _lmGhostCells;
                         for (let i = 0; i < data.leaderboard.length; i++) {
@@ -518,7 +543,7 @@
                         }
                     }
                     return origEmit(event, data);
-                };
+                });
                 console.log(win.LOG_TAG + '✓ Patched HudLeaderboard sync + emit');
             }
             // Inject our data right before compile (including empty arrays to clear stale HUD rows)
@@ -582,8 +607,10 @@
                     _lmLeaderboard = [];
                     _lmGhostCells = [];
                     const hudLb = win.leaderboard;
-                    if (hudLb)
+                    if (hudLb && _patchedHuds.has(hudLb))
                         lmRenderLeaderboard(hudLb);
+                    /* the private session is over: Delta's own setters and emit work again (#133 J6) */
+                    lmRestoreHuds();
                 };
                 ws.addEventListener('close', clearSnapshot);
                 // Fix Delta's server state for private servers
@@ -640,12 +667,23 @@
         // setUnit() doesn't call connect(), so the tab is never re-registered with the relay.
         // Without playerID, sendChatMessage() silently returns → no chat.
         const _pendingApiDeltaConnectAt = new WeakMap();
+        /* bounded wait (2 minutes) for ApiDelta.prototype.setUnit, installed once: a second copy of the
+         * add-on finds the marker and leaves the wrapper alone (#133 O7) */
+        let _patchApiDeltaTries = 0;
         const patchApiDelta = setInterval(() => {
-            if (!win.ApiDelta)
+            if (++_patchApiDeltaTries > 600) {
+                clearInterval(patchApiDelta);
+                return;
+            }
+            const proto = win.ApiDelta && win.ApiDelta.prototype;
+            if (!proto || typeof proto.setUnit !== 'function')
                 return;
             clearInterval(patchApiDelta);
-            const origSetUnit = win.ApiDelta.prototype.setUnit;
-            win.ApiDelta.prototype.setUnit = function (_unit) {
+            const marked = proto.setUnit;
+            if (marked._lmSetUnitWrap)
+                return;
+            const origSetUnit = proto.setUnit;
+            const wrapped = function (_unit) {
                 const ret = origSetUnit.apply(this, arguments);
                 // Re-register with relay if RootSocket is already established, coalescing rapid retries while ack is pending
                 if (this.RootSocket && this.RootSocket.established && !this.playerID) {
@@ -654,11 +692,18 @@
                     if (now - last > 3000) {
                         _pendingApiDeltaConnectAt.set(this, now);
                         console.log(win.LOG_TAG + '✓ Re-registering ApiDelta tab with relay (playerID was lost)');
-                        this.connect();
+                        try {
+                            this.connect();
+                        }
+                        catch (e) {
+                            console.warn(win.LOG_TAG + 'relay re-register failed', e);
+                        }
                     }
                 }
                 return ret;
             };
+            wrapped._lmSetUnitWrap = true;
+            proto.setUnit = wrapped;
             console.log(win.LOG_TAG + '✓ Patched ApiDelta.setUnit for reconnect fix');
         }, 200);
         // Also patch Delta's app for isAgario and modeInt
@@ -895,12 +940,35 @@
             const webhooks = Array.from(new Set([win.LM_MASTER.discord.webhook1, win.LM_MASTER.discord.webhook2]
                 .map(wh => String(wh || "").trim())
                 .filter(isValidWebhook)));
-            webhooks.forEach(wh => {
-                fetch(wh, {
+            /* each destination once, with a 10 s timeout; success only on a 2xx answer, told per
+             * result: sent, partly sent or failed (#133 O6) */
+            const deliver = (wh) => {
+                const ac = typeof AbortController === "function" ? new AbortController() : null;
+                const timer = setTimeout(() => { if (ac) {
+                    try {
+                        ac.abort();
+                    }
+                    catch (_) { }
+                } }, 10000);
+                return fetch(wh, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload)
-                }).catch(() => { });
+                    body: JSON.stringify(payload),
+                    signal: ac ? ac.signal : null
+                }).then(r => r.ok, () => false).then(ok => { clearTimeout(timer); return ok; });
+            };
+            if (!webhooks.length)
+                return;
+            Promise.all(webhooks.map(deliver)).then(results => {
+                const sent = results.filter(Boolean).length;
+                if (!win.toastr)
+                    return;
+                if (sent === results.length)
+                    win.toastr.success("[LM] Server sent to Discord.");
+                else if (sent > 0)
+                    win.toastr.warning("[LM] Server sent to " + sent + " of " + results.length + " Discord webhooks.");
+                else
+                    win.toastr.error("[LM] Discord did not accept the server post.");
             });
         };
         function getISO(code) {
@@ -1331,7 +1399,14 @@
             if (win.location.href !== u)
                 win.history.replaceState(null, "", u);
         };
+        /* bounded (3 minutes): a page without Delta's menu stops looking instead of polling for ever (#133 F4) */
+        let bootTries = 0;
         const boot = setInterval(() => {
+            if (++bootTries > 360) {
+                clearInterval(boot);
+                console.warn(win.LOG_TAG + "Delta's server field did not appear; the add-on stays off on this page");
+                return;
+            }
             /* Delta's server address field; Delta 8.8 has no region select any more, so it is no longer awaited */
             if (document.querySelector('input[name="serverToken"]')) {
                 clearInterval(boot);
@@ -1789,14 +1864,9 @@
                 for (let i = 0; i < retries; i++) {
                     const saveBtn = findSaveButton(document);
                     if (saveBtn) {
+                        /* one save: the click alone already submits a form the button is in, a second
+                         * requestSubmit() saved twice (#133 F7) */
                         const ok = technicalClick(saveBtn);
-                        // Extra fallback: submit containing form if they wired it that way
-                        try {
-                            const form = saveBtn.closest("form");
-                            if (form && typeof form.requestSubmit === "function")
-                                form.requestSubmit();
-                        }
-                        catch (_) { }
                         console.log(LOG + "Triggered Save after cloud download.", { ok, attempt: i + 1 });
                         return true;
                     }
@@ -1846,12 +1916,18 @@
             el.dispatchEvent(new MouseEvent("click", opts));
             return true;
         }
-        settingsObserver.observe(document.body, { childList: true, subtree: true });
-        /* until the cloud buttons exist; the body observer above re-injects them when Delta re-renders the form */
+        const observeBody = () => { settingsObserver.observe(document.body, { childList: true, subtree: true }); };
+        if (document.body)
+            observeBody();
+        else
+            document.addEventListener("DOMContentLoaded", observeBody, { once: true });
+        /* until the cloud buttons exist, at most 2 minutes: the body observer above re-injects them
+         * whenever Delta renders the form later (#133 F4) */
+        let settingsPollTries = 0;
         const settingsPoll = setInterval(() => {
             reinjectHudIfMissing();
             injectSettingsButtons();
-            if (document.getElementById("lm-cloud-upload-btn") && document.getElementById("lm-cloud-download-btn"))
+            if (++settingsPollTries >= 48 || (document.getElementById("lm-cloud-upload-btn") && document.getElementById("lm-cloud-download-btn")))
                 clearInterval(settingsPoll);
         }, 2500);
     })();

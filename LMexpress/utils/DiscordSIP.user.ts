@@ -345,14 +345,28 @@ function _lmPostServerToDiscord() {
 
 	var attempts = 0;
 	var maxAttempts = 60;
-	var mountTimer: ReturnType<typeof setInterval> | null = setInterval(function() {
+	var mountTimer: ReturnType<typeof setInterval> | null = null;
+	/* after the first mount a slow check (2 s, one getElementById) puts the button back when the
+	 * menu was redrawn without it; one button at most (#133 C4) */
+	function watchMenu(): void {
+		window.discordsip = true;
+		if (mountTimer) clearInterval(mountTimer);
+		mountTimer = setInterval(function() {
+			if (!document.getElementById('lm-discord-post-server')) tryMount();
+		}, 2000);
+	}
+	mountTimer = setInterval(function() {
 		attempts++;
 		ensureMenuCommand();
-		if (document.getElementById('lm-discord-post-server')) {
-			window.discordsip = true;
-			if (mountTimer) { clearInterval(mountTimer); mountTimer = null; }
-			return;
+		if (tryMount()) { watchMenu(); return; }
+		if (attempts >= maxAttempts && mountTimer) {
+			clearInterval(mountTimer);
+			mountTimer = null;
 		}
+	}, 500);
+	/* true when the button is in the menu (it was already, or it is added now) */
+	function tryMount(): boolean {
+		if (document.getElementById('lm-discord-post-server')) return true;
 		if (window.messageone == "0" || window.messageone == "1") {
 			generalChannel = _lmSafeLsGet("discwebhook1");
 			serverChannel = _lmSafeLsGet("discwebhook2");
@@ -364,13 +378,7 @@ function _lmPostServerToDiscord() {
 		} else {
 			targetEl = document.getElementById('title');
 		}
-		if (!targetEl || !targetEl.parentNode) {
-			if (attempts >= maxAttempts && mountTimer) {
-				clearInterval(mountTimer);
-				mountTimer = null;
-			}
-			return;
-		}
+		if (!targetEl || !targetEl.parentNode) return false;
 		var r = $('<button/>', {
 			text: _lmDiscordT('discord.post', 'Post Server IP to Discord'),
 			'data-i18n': 'discord.post',
@@ -388,9 +396,8 @@ function _lmPostServerToDiscord() {
 		(r[0] as HTMLButtonElement).onclick = function() {
 			_lmPostServerToDiscord();
 		};
-		window.discordsip = true;
-		if (mountTimer) { clearInterval(mountTimer); mountTimer = null; }
-	}, 500);
+		return true;
+	}
 	window.addEventListener('pagehide', function(ev: PageTransitionEvent) {
 		if (!ev.persisted && mountTimer) {
 			clearInterval(mountTimer);

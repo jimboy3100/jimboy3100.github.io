@@ -2798,6 +2798,8 @@ async function verifyLoaderUserscriptSecurity() {
     console.log('ok #133 batch 2: loader cache transactions, watchdogs, failed-release exclusion & N1-N9');
 }
 /* Regression tests for #133 batch 3a: B1-B3, C1-C5, D1-D4, E1-E3, I2-I5, I8, M5-M8. */
+/* the async half of a batch 3a check, awaited in the async chain of verify() */
+let vanillaCoreRecovery = Promise.resolve();
 function verifyUserscriptBatch3a() {
     /* B2: Neoprivate preserves String.prototype.includes and keeps ogarioWS configurable */
     const neoSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/Neoprivate.js'), 'utf8');
@@ -2825,16 +2827,22 @@ function verifyUserscriptBatch3a() {
     let vanillaSentCount = 0;
     function FakeWsVan() { this.url = 'wss://live-arena-abc.agar.io:443'; }
     FakeWsVan.prototype.send = function () { vanillaSentCount++; return 'sent-ok'; };
+    const vanObs = [];
     class FakeObs {
+        constructor(cb) { vanObs.push(cb); }
         observe() { }
         disconnect() { }
     }
+    const vanAppended = [];
     const vanDoc = {
         documentElement: {},
+        head: { appendChild: (n) => { vanAppended.push(n); return n; } },
+        createElement: () => ({}),
         getElementById: () => null,
         addEventListener: () => { }
     };
     const vanCtx = {
+        fetch: () => Promise.reject(new Error('core fetch failed')),
         WebSocket: FakeWsVan, ArrayBuffer, DataView, Uint8Array, Symbol, MutationObserver: FakeObs,
         URL, location: { href: 'https://agar.io/' },
         localStorage: { getItem: () => null, setItem: () => { } },
@@ -2846,6 +2854,12 @@ function verifyUserscriptBatch3a() {
     assert.equal(vanSock.send(new Uint8Array(0)), 'sent-ok', 'B3: preserves native send return on empty buffer');
     assert.equal(vanSock.send(new Uint8Array([254, 1])), 'sent-ok', 'B3: short header never throws');
     assert.equal(vanillaSentCount, 2);
+    assert.equal('storedSend' in FakeWsVan.prototype, false, 'B3: no shared prototype storedSend');
+    const coreNode = { nodeType: 1, tagName: 'SCRIPT', src: 'https://agar.io/agario.core.js', type: '', parentElement: { removeChild() { } } };
+    vanObs[0]([{ addedNodes: [coreNode] }]);
+    vanillaCoreRecovery = new Promise((r) => setImmediate(r)).then(() => {
+        assert.deepEqual(vanAppended.map((n) => n.src), ['https://agar.io/agario.core.js'], 'B3: a core that could not be fetched is put back unmodified');
+    });
     /* M5, M6, M7, C3: DiscordSIP isolates DOM throw, registers command early, omits empty fields & requires 200/204 */
     const sipSrc = fs.readFileSync(path.join(root, 'LMexpress/utils/DiscordSIP.user.js'), 'utf8');
     let sipCmdCount = 0;
@@ -2894,6 +2908,31 @@ function verifyUserscriptBatch3a() {
     const parsedEmbed = JSON.parse(gmSent[0].data).embeds[0];
     assert.equal(parsedEmbed.fields, undefined, 'M7: omits absent Tag/Region/Leaderboard fields');
     assert.equal(parsedEmbed.thumbnail, undefined, 'M7: omits empty thumbnail object');
+    /* C4: the Post button comes back after a menu redraw, once */
+    const c4Dom = {};
+    const c4Intervals = [];
+    const c4Target = { parentNode: {}, appendChild(n) { c4Dom[n.id] = n; } };
+    c4Dom['agario-main-buttons'] = c4Target;
+    const c4Jq = Object.assign(function (_sel, attrs) {
+        return [{ id: attrs && attrs.id ? attrs.id : '', onclick: null }];
+    }, { find: () => [] });
+    const c4Ctx = {
+        $: c4Jq, WebSocket: FakeWsSip, URL, RegExp, Math, JSON, Error, localStorage: { getItem: () => null },
+        location: { href: 'https://agar.io/' }, messageone: '1',
+        document: { getElementById: (id) => c4Dom[id] || null },
+        setTimeout: () => 1, clearTimeout: () => { },
+        setInterval: (f) => { c4Intervals.push(f); return c4Intervals.length; },
+        clearInterval: (id) => { c4Intervals[id - 1] = () => { }; },
+        addEventListener: () => { }, console: { log() { }, warn() { }, error() { } }, window: null
+    };
+    c4Ctx.window = c4Ctx;
+    vm.runInNewContext(sipSrc, c4Ctx);
+    c4Intervals[0]();
+    assert.ok(c4Dom['lm-discord-post-server'], 'C4: button mounted');
+    delete c4Dom['lm-discord-post-server'];
+    for (const f of c4Intervals.slice())
+        f();
+    assert.ok(c4Dom['lm-discord-post-server'], 'C4: button mounted again after a menu redraw dropped it');
     /* C5, M8: Voicechat validates socket host & does not reopen closed placeholder */
     const voiceMod = require(path.join(root, 'LMexpress/addons/Voicechat.user.js'));
     assert.equal(voiceMod.isGameSocketUrl('wss://live-arena-3qvqyb5.agar.io:443'), true);
@@ -3177,8 +3216,9 @@ async function verifyUserscriptBatch3b() {
         WebSocket: (_d = class {
                 constructor() {
                     this.readyState = 1;
+                    this._ls = {};
                 }
-                addEventListener() { }
+                addEventListener(t, f) { var _f; ((_f = this._ls)[t] || (_f[t] = [])).push(f); }
                 send() { }
                 close() { }
             },
@@ -3243,6 +3283,34 @@ async function verifyUserscriptBatch3b() {
     discordFn('TOK1', 'EU-London', ':ffa');
     assert.equal(discordPosts.length, 1, 'O6: rejects insecure http webhook and posts only valid HTTPS webhook');
     assert.equal(discordPosts[0].url, 'https://discord.com/api/webhooks/123456/validToken');
+    await new Promise((r) => setImmediate(r));
+    assert.ok(toastrCalls.some((c) => c.kind === 'success' && c.msg.includes('sent to Discord')), 'O6: success told only after the 2xx answer');
+    /* O7: setUnit wrapper keeps the original return value, is installed once and its wait is bounded */
+    const setUnitPoll = Array.from(intervalFns).find(([, fn]) => String(fn).includes('_lmSetUnitWrap'));
+    assert.ok(setUnitPoll, 'O7: the ApiDelta poll exists');
+    let connects = 0;
+    const apiProto = { setUnit(_u) { return 42; } };
+    deltaCtx.ApiDelta = { prototype: apiProto };
+    setUnitPoll[1]();
+    setUnitPoll[1]();
+    const apiTab = Object.assign(Object.create(apiProto), { RootSocket: { established: true }, playerID: 0, connect() { connects++; } });
+    assert.equal(apiTab.setUnit(1), 42, 'O7: the original return value is kept');
+    assert.equal(connects, 1, 'O7: one relay re-register for a tab without playerID');
+    assert.equal(apiProto.setUnit._lmSetUnitWrap, true, 'O7: wrapper marked once');
+    /* J6: the private session's HUD patch is undone when its socket closes */
+    const nativeLb = () => 'native-lb';
+    const hudProto = { setLeaderboardData: nativeLb, setGhostCellsdData: nativeLb, emit: () => 'native-emit' };
+    const hud = Object.assign(Object.create(hudProto), { _compileLeaderboard() { } });
+    deltaCtx.leaderboard = hud;
+    const PrivWs = deltaCtx.WebSocket;
+    const privWs = new PrivWs('wss://ffa.legendmod.ml:8080');
+    for (const f of privWs._ls.message || [])
+        f({ data: new Uint8Array([0x31, 0, 0, 0, 0]).buffer });
+    assert.notEqual(hud.setLeaderboardData, nativeLb, 'J6: patched while the private server is open');
+    for (const f of privWs._ls.close || [])
+        f({});
+    assert.equal(hud.setLeaderboardData, nativeLb, 'J6: native setter back after the private socket closed');
+    assert.equal(Object.prototype.hasOwnProperty.call(hud, 'emit'), false, 'J6: the emit wrapper is removed');
     const snezDown = deltaCtx.SNEZDeltaDownload;
     assert.equal(await settleWithIntervals(snezDown, 'F6'), false, 'F6: HTTP 500 download returns false');
     nextSnezResp = {
@@ -3508,7 +3576,7 @@ if (require.main === module) {
             process.exitCode = 1;
         }
     });
-    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => { asyncChecksSettled = true; });
+    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).then(() => vanillaCoreRecovery).catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => { asyncChecksSettled = true; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html'])
         verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
 }

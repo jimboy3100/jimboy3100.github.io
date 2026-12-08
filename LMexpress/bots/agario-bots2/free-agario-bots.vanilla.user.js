@@ -691,7 +691,8 @@
             return sendRet;
         };
         wrappedSend[vanillaSendSym] = true;
-        WebSocket.prototype.storedSend = origSend;
+        /* no shared WebSocket.prototype.storedSend any more: nothing read it and another script's copy
+         * collided with it (#133 B3) */
         WebSocket.prototype.send = wrappedSend;
     }
     const coreObserver = new MutationObserver(mutations => {
@@ -703,13 +704,16 @@
                     scriptNode.type = 'javascript/blocked';
                     if (scriptNode.parentElement)
                         scriptNode.parentElement.removeChild(scriptNode);
-                    fetch(scriptNode.src)
+                    const coreSrc = scriptNode.src;
+                    let coreRan = false;
+                    fetch(coreSrc)
                         .then(res => {
                         if (!res.ok)
                             throw new Error('HTTP ' + res.status);
                         return res.text();
                     })
                         .then(core => {
+                        coreRan = true;
                         new Function(modifyCore(core))();
                         setKeysEvents();
                         setTimeout(() => {
@@ -721,6 +725,13 @@
                     })
                         .catch(err => {
                         console.warn('[VanillaBots] core script load failed:', err);
+                        /* the game's own core was taken out: when it could not be fetched (nothing of it
+                         * ran), it is put back unmodified so the page still plays, without the bots (#133 B3) */
+                        if (coreRan)
+                            return;
+                        const again = document.createElement('script');
+                        again.src = coreSrc;
+                        (document.head || document.documentElement).appendChild(again);
                     });
                     return;
                 }

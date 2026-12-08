@@ -76,9 +76,7 @@
         unescape(s: string): string;
         encodeURIComponent(s: string): string;
     }
-    interface VanillaWsProto extends WebSocket {
-        storedSend?: ((data: string | ArrayBufferLike | Blob | ArrayBufferView) => void) | undefined;
-    }
+    type VanillaWsProto = WebSocket;
 
     const win = window as unknown as VanillaBotWindow;
     const byId = (id: string): HTMLElement | null => document.getElementById(id);
@@ -759,7 +757,8 @@ if (!(WebSocket.prototype.send as unknown as Record<symbol, unknown>)[vanillaSen
         return sendRet;
     };
     (wrappedSend as unknown as Record<symbol, unknown>)[vanillaSendSym] = true;
-    (WebSocket.prototype as VanillaWsProto).storedSend = origSend as VanillaWsProto['storedSend'];
+    /* no shared WebSocket.prototype.storedSend any more: nothing read it and another script's copy
+     * collided with it (#133 B3) */
     WebSocket.prototype.send = wrappedSend as unknown as typeof WebSocket.prototype.send;
 }
 
@@ -771,12 +770,15 @@ const coreObserver = new MutationObserver(mutations => {
                 coreObserver.disconnect();
                 scriptNode.type = 'javascript/blocked';
                 if (scriptNode.parentElement) scriptNode.parentElement.removeChild(scriptNode);
-                fetch(scriptNode.src)
+                const coreSrc = scriptNode.src;
+                let coreRan = false;
+                fetch(coreSrc)
                     .then(res => {
                         if (!res.ok) throw new Error('HTTP ' + res.status);
                         return res.text();
                     })
                     .then(core => {
+                        coreRan = true;
                         new Function(modifyCore(core))();
                         setKeysEvents();
                         setTimeout(() => {
@@ -788,6 +790,12 @@ const coreObserver = new MutationObserver(mutations => {
                     })
                     .catch(err => {
                         console.warn('[VanillaBots] core script load failed:', err);
+                        /* the game's own core was taken out: when it could not be fetched (nothing of it
+                         * ran), it is put back unmodified so the page still plays, without the bots (#133 B3) */
+                        if (coreRan) return;
+                        const again = document.createElement('script');
+                        again.src = coreSrc;
+                        (document.head || document.documentElement).appendChild(again);
                     });
                 return;
             }
