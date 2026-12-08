@@ -2570,7 +2570,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 releaseSkinVideos(tbody);
                 tbody.innerHTML = emptyMarkup;
             }
-            renderPagination('pagination', 0, 0, () => {});
+            renderPagination('pagination', 0, 0, () => { });
         }
         else {
             const totalPages = Math.ceil(sorted.length / PAGE_SIZE);
