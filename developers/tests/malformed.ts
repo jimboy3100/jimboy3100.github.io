@@ -2471,6 +2471,33 @@ async function gifFetchDeadline(): Promise<void> {
     if (!ok) console.log(JSON.stringify({ armed, res }));
     check('gif-skins: a download that stalls after its headers ends at the deadline (its decode slot is freed, tried again later)', ok);
 }
+/* Theme Workshop gallery (modules/themeworkshop.js loadGallery): a catalogue that stalls after its headers ends at
+ * its deadline as a failure (the Retry button); it showed "loading" for good and opening the tab again never asked. */
+async function themeGalleryDeadline(): Promise<void> {
+    const src = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'themeworkshop.js'), 'utf8');
+    const from = src.indexOf('function loadGallery()'), to = src.indexOf('/* ═══ Import / export', from);
+    if (from < 0 || to < from) { check('theme workshop: loadGallery is found (deadline)', false); return; }
+    type Sig = { addEventListener(type: string, f: () => void): void };
+    const timers: ((() => void) | null)[] = [];
+    const g = vm.createContext({
+        AbortController: globalThis.AbortController, Promise, encodeURIComponent,
+        setTimeout: (f: () => void) => timers.push(f), clearTimeout: (id: number) => { timers[id - 1] = null; },
+        W: { OgVer: '1', fetch: (_u: string, init: { signal?: Sig }) => Promise.resolve({ ok: true, text: () => new Promise((_res, rej) => {
+            if (init.signal) init.signal.addEventListener('abort', () => rej(new Error('aborted')));
+        }) }) },
+        CATALOGUE_URL: 'https://example.invalid/catalogue.json', MAX_CATALOGUE_CHARS: 1e6, cleanCatalogue: (v: unknown) => v,
+        gallery: null, galleryState: '', tab: 'gallery', isOpen: () => false, render: () => undefined
+    }) as vm.Context & Record<string, unknown>;
+    vm.runInContext(src.slice(from, to) + '\nloadGallery();', g);
+    const tick = (): Promise<void> => new Promise<void>((r) => setImmediate(r));
+    await tick(); await tick();
+    const armed = timers.filter(Boolean).length;
+    timers.forEach((f) => { if (f) f(); });
+    for (let i = 0; i < 5; i++) await tick();
+    const ok = armed === 1 && g.galleryState === 'fail';
+    if (!ok) console.log(JSON.stringify({ armed, state: g.galleryState }));
+    check('theme workshop: a gallery catalogue that stalls after its headers ends at the deadline as a failure (Retry shown)', ok);
+}
 
 /* ---- #141 item 15: Raga.pw (LMexpress/protocols/Raga.md), synthetic packets, no request answered ----
  * a: its world update is read in the agar.io layout (extended flags, account id) and a %rm_ skin id
@@ -2587,7 +2614,8 @@ async function ragaFetchDeadline(): Promise<void> {
 }
 lz4WasmSame().catch((e: unknown) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
     .then(() => ragaFetchDeadline()).catch((e: unknown) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
-    .then(() => gifFetchDeadline()).catch((e: unknown) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false)).then(() => {
+    .then(() => gifFetchDeadline()).catch((e: unknown) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
+    .then(() => themeGalleryDeadline()).catch((e: unknown) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false)).then(() => {
     console.log(fail ? fail + ' FAILED' : 'all passed');
     process.exit(fail ? 1 : 0);
 });

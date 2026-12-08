@@ -1469,7 +1469,15 @@
             done(null);
             return;
         }
-        W.fetch(CATALOGUE_URL + '?v=' + encodeURIComponent(W.OgVer || ''), { cache: 'no-cache', credentials: 'omit' })
+        /* the download (its body too) ends after 10 s as a failure with Retry: one that stalled showed
+         * "loading" for good, and opening the tab again did not ask again */
+        var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        var tm = ctl ? setTimeout(function () { if (ctl)
+            ctl.abort(); }, 10000) : 0;
+        var init = { cache: 'no-cache', credentials: 'omit' };
+        if (ctl)
+            init.signal = ctl.signal;
+        W.fetch(CATALOGUE_URL + '?v=' + encodeURIComponent(W.OgVer || ''), init)
             .then(function (r) { if (!r.ok)
             throw new Error('HTTP ' + r.status); return r.text(); })
             .then(function (t) {
@@ -1477,7 +1485,9 @@
                 throw new Error('too big');
             done(cleanCatalogue(JSON.parse(t)));
         })
-            .catch(function () { done(null); });
+            .catch(function () { done(null); })
+            .then(function () { if (tm)
+            clearTimeout(tm); });
     }
     /* ═══ Import / export ═══ */
     /** @param {unknown} text */
