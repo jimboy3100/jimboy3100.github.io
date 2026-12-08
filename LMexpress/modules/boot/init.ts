@@ -129,7 +129,7 @@
             /* value: null sets '' (the DOM's null-to-empty-string setter) */
             var el = /** @type {(HTMLElement & { value: string | null }) | null} */ ((document.getElementById(item[0])) as (HTMLElement & { value: string | null }) | null);
             if (!el) return;
-            el.value = localStorage.getItem(item[1]);
+            el.value = window.lmUtil.lsGet(item[1]); /* null (blocked storage too): the field is empty */
             var setter = $('#' + item[0]).val() !== '' ? window.lmWinGet(item[2]) : undefined;
             if (typeof setter === 'function') setter.call(window);
         });
@@ -137,7 +137,7 @@
         ['discwebhook1', 'discwebhook2'].forEach(function (id, idx) {
             var el = /** @type {(HTMLElement & { value: string | null }) | null} */ ((document.getElementById(id)) as (HTMLElement & { value: string | null }) | null);
             if (!el) return;
-            el.value = localStorage.getItem(id);
+            el.value = window.lmUtil.lsGet(id);
             var val = $('#' + id).val();
             if (val !== '' && val != null) {
                 var fn = idx === 0 ? 'setdiscwebhook1' : 'setdiscwebhook2';
@@ -153,7 +153,7 @@
     function initializeLM(modVersion: string) {
         if (window.proLicenceUID && String(window.proLicenceUID).includes('MegaFFA')) {
             window.proLicenceUID = null;
-            localStorage.setItem('proLicenceUID', String(window.proLicenceUID));   /* 'null', as setItem stored it */
+            window.lmUtil.lsSet('proLicenceUID', String(window.proLicenceUID));   /* 'null', as setItem stored it */
             if (typeof boot.premiumMark === 'function') {
                 try { boot.premiumMark(); } catch (e) { console.error('[Init] premium mark refresh failed:', e); }
             }

@@ -156,7 +156,7 @@
         if (typeof window.changeFrameWorkStart === 'function')
             window.changeFrameWorkStart();
         for (var n = 1; n <= 7; n++)
-            $('#note' + n).val(localStorage.getItem('note' + n));
+            $('#note' + n).val(window.lmUtil.lsGet('note' + n)); /* null when the storage is blocked */
         $('.note').on('input change keyup', /** @param {{ target: HTMLElement }} event jQuery's event */ function (event) {
             localStorage.setItem(event.target.id, $(event.target).val());
         });
@@ -246,7 +246,7 @@
         $('#close-exp-imp').before('<button id="SNEZOgarDownloadBtn" onclick="SNEZOgarDownload(event); return false" style="margin-right: 25px;" class="btn btn-success" data-original-title="" title="">' + esc(window.Premadeletter109a) + '</button>');
         if (typeof window._lmOnLegendWebsite === 'function' && window._lmOnLegendWebsite()) {
             $('#close-exp-imp').after('<br><div id="UserProfileUID2">' + _lmxE('pack.socialId') + ': <input id="UserProfileID2a" class="user-name" style="display:inline-block"></div>');
-            var savedUid = localStorage.getItem('userid');
+            var savedUid = window.lmUtil.lsGet('userid');
             if (savedUid && savedUid !== 'null') {
                 window.userid = savedUid;
                 $('#UserProfileID2a').val(window.userid);

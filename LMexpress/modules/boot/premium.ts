@@ -45,9 +45,13 @@
         }
     }
 
-    if (_lmLegacyPremiumCheck(localStorage)) _lmLegacyPremiumToast(0);
+    /* blocked storage (a third-party frame, a strict privacy mode) throws already on reading
+     * window.localStorage: no check then, and no licence, as with nothing stored */
+    var _lmLs: Storage | null = null;
+    try { _lmLs = localStorage; } catch (e) { }
+    if (_lmLs && _lmLegacyPremiumCheck(_lmLs)) _lmLegacyPremiumToast(0);
 
-    window.proLicenceUID = localStorage.getItem('proLicenceUID');
+    window.proLicenceUID = window.lmUtil.lsGet('proLicenceUID');
     if (window.proLicenceUID == 'null') window.proLicenceUID = null;
 
     /* The discreet "Premium Legend Mod Account" line at the top of the Profiles tab (#profile) while a

@@ -99,8 +99,10 @@
             '</div></div>');
         $('#administrationtoolshud').after('<button id="AdminBacktomenu" onclick="administrationtools(); return false" class="btn btn-danger" style="margin-left: 10px;" data-original-title="" title="">' + xE('pack.close') + '</button>');
         $('#AdminClanSymbol').val('℄');
-        if (localStorage.getItem('AdminClanSymbol') && localStorage.getItem('AdminClanSymbol') !== '') {
-            $('#AdminClanSymbol').val(localStorage.getItem('AdminClanSymbol'));
+        /* lmUtil.lsGet: null when the storage is blocked (a throw here failed startLM) */
+        var savedSymbol = window.lmUtil.lsGet('AdminClanSymbol');
+        if (savedSymbol && savedSymbol !== '') {
+            $('#AdminClanSymbol').val(savedSymbol);
         }
         /* the old plaintext password of this panel is not used any more */
         try {
