@@ -1,0 +1,19 @@
+import type {Capability,Checkpoint,DayDefinition} from './day';
+import type {EvidenceMessage} from './evidence';
+import type {Slot} from './completion';
+/** No calendar knowledge. Host negotiates once, sends complete messages only. */
+export function activate(def:DayDefinition,offered:readonly Capability[],checkpoint?:Checkpoint){
+ if(def.version!==1||!/^\d{2}-\d{2}$/.test(def.date))throw Error('Unsupported day definition');
+ const available=new Map<string,number>();
+ for(const c of offered){if(!c.id||!Number.isSafeInteger(c.revision)||c.revision<1||available.has(c.id))throw Error('Invalid capability offer');available.set(c.id,c.revision)}
+ const required=new Set<string>();
+ for(const c of def.requiredCapabilities){if(!c.id||!Number.isSafeInteger(c.revision)||c.revision<1||required.has(c.id))throw Error('Invalid requirement');required.add(c.id);if((available.get(c.id)??0)<c.revision)throw Error('Missing capability '+c.id)}
+ const machine=def.create(checkpoint);let active=true;
+ return Object.freeze({date:def.date,
+  wants:(capability:string):boolean=>active&&required.has(capability),
+  accept(message:EvidenceMessage):number {if(!active)return 0;try{const m=machine.acceptMask(message);if(!Number.isInteger(m)||m<0||m>31)throw Error('Invalid mask');return m}catch(e){active=false;throw e}},
+  checkpoint:()=>{if(!active)throw Error('Dispatcher inactive');return machine.checkpoint()},
+  progress:(slot:Slot)=>{if(!active)throw Error('Dispatcher inactive');return machine.progress(slot)},
+  stop:()=>{if(active){active=false;machine.resetContinuity()}},
+ });
+}

@@ -1,0 +1,135 @@
+import {Ownership,validOwnership,independent} from './ownership';
+/* January 2 r1: conservative live popsplit-pattern evaluator, external candidate.
+ * All evidence must be immutable, eligible, ordered, deduplicated and packet-committed.
+ * No network, DOM, timer, game mutation or trophy ledger. */
+export type Slot=1|2|3|4|5;
+export type Evidence =
+  | Readonly<{kind:'split'; owner:string; action:string; children:readonly string[]; beforeMass:number; beforeCount:number}>
+  | Readonly<{kind:'loss'; victimOwner:string; eaterOwner:string; victim:string; eater:string; mass:number; eaterMass:number}>
+  | Readonly<{kind:'virus'; eaterOwner:string; eater:string; virus:string; beforeMass:number; ordinaryNearby:boolean}>
+  | Readonly<{kind:'capture'; victimOwner:string; eaterOwner:string; victim:string; eater:string; mass:number}>
+  | Readonly<{kind:'unknown-loss'}>;
+export interface Frame extends Ownership {
+  readonly life:string; readonly segment:string; readonly seq:number; readonly at:number;
+  readonly eligible:boolean; readonly continuity:boolean; readonly spawnConfirmed:boolean;
+  readonly ownMass:number; readonly ownCount:number; readonly events:readonly Evidence[];
+}
+export interface Progress { pops:number; substantial:number; doubles:number; nearEqual:number; clean:number; giant:number; capturedMass:number; tripleLives:number }
+const caps:Readonly<Progress>={pops:1e6,substantial:1e6,doubles:1e6,nearEqual:1e6,clean:1e6,giant:1e6,capturedMass:1e12,tripleLives:6};
+const keys=Object.keys(caps) as (keyof Progress)[];
+export const emptyProgress=():Progress=>({pops:0,substantial:0,doubles:0,nearEqual:0,clean:0,giant:0,capturedMass:0,tripleLives:0});
+export function restoreProgress(raw:unknown):Progress {
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid checkpoint');
+  const r=raw as Record<string,unknown>,p=emptyProgress();
+  if(Object.keys(r).length!==keys.length)throw Error('Invalid checkpoint fields');
+  for(const k of keys){const v=r[k];if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>caps[k]||(k!=='capturedMass'&&!Number.isSafeInteger(v)))throw Error('Invalid '+k);p[k]=v;}
+  if(p.substantial>p.pops||p.doubles>p.substantial||p.nearEqual>p.substantial||p.clean>p.substantial||p.giant>p.substantial||p.tripleLives*3>p.pops)throw Error('Inconsistent checkpoint');
+  return p;
+}
+export function satisfied(p:Readonly<Progress>):Slot[]{
+  const a:Slot[]=[];
+  if(p.pops>=10&&p.substantial>=5)a.push(1);
+  if(p.doubles>=15)a.push(2);
+  if(p.nearEqual>=12)a.push(3);
+  if(p.clean>=15&&p.giant>=5)a.push(4);
+  if(p.pops>=50&&p.giant>=15&&p.clean>=20&&p.tripleLives>=6&&p.capturedMass>=15000)a.push(5);
+  return a;
+}
+export function objectives(p:Readonly<Progress>,slot:Slot){
+  const o=(id:string,value:number,target:number,unit='count')=>({id,value,target,unit});
+  switch(slot){case 1:return [o('popsplits',p.pops,10),o('targets-1000',p.substantial,5)];case 2:return[o('double-popsplits',p.doubles,15)];case 3:return[o('near-equal-popsplits',p.nearEqual,12)];case 4:return[o('clean-popsplits',p.clean,15),o('targets-3000',p.giant,5)];case 5:return[o('popsplits',p.pops,50),o('targets-3000',p.giant,15),o('clean-popsplits',p.clean,20),o('triple-lives',p.tripleLives,6),o('directly-captured-mass',p.capturedMass,15000,'mass')];}
+}
+interface Attempt { start:number; startMass:number; startCount:number; actions:Set<string>; children:Set<string>; target:string|null; targetOwner:string|null; targetMass:number; doubleAtBait:boolean; secondFromTwo:boolean; baitAt:number; popAt:number|null; capturedAt:number|null; capturedMass:number; dirty:boolean }
+const id=(s:unknown):s is string=>typeof s==='string'&&s.length>0&&s.length<=160;
+const mass=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<=1e9;
+const integer=(n:number,min:number,max:number)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+function ownershipOK(f:Frame):boolean{
+ if(!validOwnership(f)||f.life!==f.localLife)return false;
+ return f.events.every(e=>{
+  switch(e.kind){
+   case 'split':return e.owner===f.localLife;
+   case 'loss':return e.victimOwner===f.localLife&&independent(f,e.eaterOwner);
+   case 'virus':return independent(f,e.eaterOwner);
+   case 'capture':return e.eaterOwner===f.localLife&&independent(f,e.victimOwner);
+   case 'unknown-loss':return false;
+   default:return false;
+  }
+ });
+}
+function validate(f:Frame):void{
+  if(!id(f.life)||!id(f.segment)||!integer(f.seq,0,Number.MAX_SAFE_INTEGER)||!Number.isFinite(f.at)||f.at<0||!integer(f.ownCount,0,16)||!Number.isFinite(f.ownMass)||f.ownMass<0||f.ownMass>1e9||((f.ownCount===0)!==(f.ownMass===0))||typeof f.eligible!=='boolean'||typeof f.continuity!=='boolean'||typeof f.spawnConfirmed!=='boolean'||!Array.isArray(f.events)||f.events.length>4096)throw Error('Invalid frame');
+  const victims=new Set<string>(),actions=new Set<string>();
+  for(const e of f.events){switch(e.kind){
+    case 'split':if(!id(e.action)||actions.has(e.action)||!Array.isArray(e.children)||e.children.length===0||e.children.length>16||e.children.some((c:unknown)=>!id(c))||new Set(e.children).size!==e.children.length||!mass(e.beforeMass)||!integer(e.beforeCount,1,16))throw Error('Invalid split');actions.add(e.action);break;
+    case 'loss':if(!id(e.eater)||!id(e.victim)||e.eater===e.victim||!mass(e.mass)||!mass(e.eaterMass)||victims.has(e.victim))throw Error('Invalid loss');victims.add(e.victim);break;
+    case 'virus':if(!id(e.eater)||!id(e.virus)||e.eater===e.virus||!mass(e.beforeMass)||typeof e.ordinaryNearby!=='boolean'||victims.has(e.virus))throw Error('Invalid virus');victims.add(e.virus);break;
+    case 'capture':if(!id(e.eater)||!id(e.victim)||e.eater===e.victim||!mass(e.mass)||victims.has(e.victim))throw Error('Invalid capture');victims.add(e.victim);break;
+    case 'unknown-loss':break;
+    default:throw Error('Unknown evidence');
+  }}
+}
+export class January02 {
+  private p:Progress; private attempt:Attempt|null=null; private lastSeq=-1; private prev:Frame|null=null;
+  private life:string|null=null; private observedSpawn=false;private lifePops=0;private lifeCredited=false;
+  constructor(initial:unknown=emptyProgress()){this.p=restoreProgress(initial)}
+  snapshot():Progress{return {...this.p}}
+  private add(k:keyof Progress,n:number){this.p[k]=Math.min(caps[k],this.p[k]+n)}
+  resetContinuity(){this.attempt=null;this.prev=null;this.observedSpawn=false;this.lifePops=0;this.lifeCredited=false}
+  accept(f:Frame):Slot[]{
+    try { validate(f); } catch (error) { this.resetContinuity(); throw error; }
+    if(f.seq<=this.lastSeq)return satisfied(this.p);
+    this.lastSeq=f.seq;
+    const prior=this.prev;
+    if(!f.eligible||!f.continuity||!ownershipOK(f)){this.resetContinuity();this.life=f.life;return satisfied(this.p)}
+    const newLife=this.life!==f.life;
+    if(newLife){this.resetContinuity();this.life=f.life;this.observedSpawn=f.spawnConfirmed}
+    else if(prior&&(prior.segment!==f.segment||f.at<prior.at||f.at-prior.at>2000)){this.resetContinuity()}
+    // Unknown ownership/loss makes the entire frame unusable for this pattern.
+    if(f.events.some(e=>e.kind==='unknown-loss')){this.resetContinuity();return satisfied(this.p)}
+    if(f.ownCount===0){this.resetContinuity();return satisfied(this.p)}
+    const a=this.attempt;
+    if(a&&(a.popAt!==null?f.at-a.popAt>2000:a.target!==null?f.at-a.baitAt>1200:f.at-a.start>1500))this.attempt=null;
+    for(const e of f.events){
+      let q=this.attempt;
+      if(e.kind==='split'){
+        if(q&&q.capturedAt!==null){q.dirty=true;continue}
+        if(!q){q={start:f.at,startMass:e.beforeMass,startCount:e.beforeCount,actions:new Set(),children:new Set(),target:null,targetOwner:null,targetMass:0,doubleAtBait:false,secondFromTwo:false,baitAt:0,popAt:null,capturedAt:null,capturedMass:0,dirty:false};this.attempt=q}
+        if(q.actions.has(e.action)||q.actions.size>=4||e.children.some(c=>q!.children.has(c))){this.attempt=null;continue}
+        if(q.target!==null)q.doubleAtBait=false;
+        if(q.actions.size===1)q.secondFromTwo=e.beforeCount===2;
+        if(f.at-q.start>1500){this.attempt=null;continue}
+        q.actions.add(e.action);for(const c of e.children)q.children.add(c)
+        continue;
+      }
+      if(!q)continue;
+      if(e.kind==='loss'){
+        if(q.target===null&&q.children.has(e.victim)&&f.at-q.start<=1500){q.target=e.eater;q.targetOwner=e.eaterOwner;q.targetMass=e.eaterMass;q.baitAt=f.at;q.doubleAtBait=q.startCount===1&&q.actions.size===2&&q.secondFromTwo;}
+        else q.dirty=true;
+      }else if(e.kind==='virus'&&q.target===e.eater&&q.popAt===null&&f.at-q.baitAt<=1200){
+        // Pre-existing ordinary nearby virus, not a shot inferred from proximity.
+        if(e.eaterOwner===q.targetOwner&&e.ordinaryNearby&&e.beforeMass>=q.targetMass*1.05)q.popAt=f.at;else this.attempt=null;
+      }else if(e.kind==='capture'&&q.target===e.victim){
+        // The very same enemy incarnation must be eaten after its virus contact,
+        // at a substantially smaller mass than before the sacrifice. No guessed fragments.
+        if(e.victimOwner===q.targetOwner&&q.popAt!==null&&q.capturedAt===null&&f.at-q.popAt<=2000&&e.mass<=q.targetMass*.8){q.capturedAt=f.at;q.capturedMass=e.mass;}
+        else this.attempt=null;
+      }
+    }
+    const done=this.attempt;
+    if(done&&done.capturedAt!==null){
+      // Credit the completed sequence immediately; clean bonus only if net growth
+      // is visible in the capture packet. Never use unrelated future growth.
+      this.add('pops',1);this.add('capturedMass',done.capturedMass);
+      if(done.targetMass>=1000){
+        this.add('substantial',1);
+        if(done.doubleAtBait)this.add('doubles',1);
+        if(done.startCount===1&&done.targetMass>=done.startMass*.5&&done.targetMass<=done.startMass)this.add('nearEqual',1);
+        if(!done.dirty&&f.ownMass>=done.startMass)this.add('clean',1);
+        if(done.targetMass>=3000)this.add('giant',1);
+      }
+      if(this.observedSpawn&&!this.lifeCredited){this.lifePops++;if(this.lifePops>=3){this.add('tripleLives',1);this.lifeCredited=true}}
+      this.attempt=null;
+    }
+    this.prev=f;return satisfied(this.p);
+  }
+}

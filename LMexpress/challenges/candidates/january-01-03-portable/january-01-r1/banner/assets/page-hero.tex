@@ -1,0 +1,57 @@
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{calc,arrows.meta}
+\definecolor{navy}{HTML}{0B1322}
+\definecolor{panel}{HTML}{142136}
+\definecolor{line}{HTML}{25384F}
+\definecolor{bluecell}{HTML}{348BD2}
+\definecolor{redcell}{HTML}{D65B54}
+\definecolor{greenvirus}{HTML}{3EAB6F}
+\definecolor{gold}{HTML}{E7C47E}
+\definecolor{ink}{HTML}{E8EFF8}
+\definecolor{muted}{HTML}{AABACD}
+\newcommand{\cell}[4]{\fill[#4] (#1,#2) circle[radius=#3];\draw[white,opacity=.45,line width=.35pt] (#1,#2) circle[radius=#3];}
+\newcommand{\labelpanel}[3]{\node[anchor=west,text=gold,font=\sffamily\bfseries\scriptsize] at (#1,1.42) {#2};\node[anchor=west,text=ink,font=\sffamily\bfseries\fontsize{5.6}{6.4}\selectfont] at (#1,1.05) {#3};}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\path[use as bounding box] (0,0) rectangle (20,10.5);
+\clip (0,0) rectangle (20,10.5);
+\fill[navy] (0,0) rectangle (20,10.5);
+\draw[line,opacity=.55,step=.5] (0,0) grid (20,10.5);
+\fill[navy,opacity=.92] (0,7.55) rectangle (20,10.5);
+\fill[gold] (.65,8.05) rectangle (.73,9.78);
+\node[anchor=west,text=gold,font=\sffamily\bfseries\small] at (1,9.65) {LEGEND MOD\enspace /\enspace DAILY CHALLENGES};
+\node[anchor=west,text=ink,font=\sffamily\bfseries\fontsize{29}{32}\selectfont] at (1,8.83) {THE FIRST LEGEND};
+\node[anchor=west,text=muted,font=\sffamily\small] at (1,8.13) {Five cumulative achievements. Play across servers.};
+\node[anchor=east,text=gold,font=\sffamily\bfseries\Large] at (19.15,9.55) {01 / 01};
+\node[anchor=east,text=ink,font=\sffamily\bfseries\small] at (19.15,8.65) {15 TROPHIES};
+\draw[gold,opacity=.7] (.7,7.55)--(19.3,7.55);
+% Central arena illustration: ordinary cells, split cells, food and a virus.
+\foreach \x/\y/\c in {1.2/5.6/bluecell,2.4/6.7/redcell,3.8/4.2/greenvirus,5/7/bluecell,6.1/5.5/redcell,7/3.6/gold,8/6.6/greenvirus,9.2/3.9/bluecell,10.8/7.1/redcell,12.7/3.8/bluecell,14/6.8/greenvirus,15/4.5/redcell,16.3/7.1/bluecell,18.3/4.4/greenvirus,19/6.1/redcell}{\fill[\c] (\x,\y) circle (.045);}
+\cell{4.2}{5.45}{1.13}{bluecell}
+\cell{2.25}{4.65}{.49}{bluecell}
+\cell{6.55}{5.7}{.7}{redcell}
+\cell{8.55}{5.4}{.46}{redcell}
+\cell{9.57}{5.1}{.30}{redcell}
+\fill[greenvirus] plot[domain=0:360,samples=81,smooth cycle] ({11.65+(0.64+0.07*cos(20*\x))*cos(\x)},{5.45+(0.64+0.07*cos(20*\x))*sin(\x)});
+\cell{14.6}{5.43}{.62}{bluecell}
+\cell{15.63}{5.43}{.62}{bluecell}
+\cell{17.25}{5.43}{.39}{redcell}
+\draw[bluecell,line width=1.1pt,-{Stealth[length=2mm]}] (16.3,5.43)--(16.79,5.43);
+% Five abstract visual identifiers: not screenshots or additional mechanics.
+\foreach \i in {0,...,4}{\fill[panel] ({.7+3.78*\i},.63) rectangle ({4.26+3.78*\i},3.15);\draw[line] ({.7+3.78*\i},.63) rectangle ({4.26+3.78*\i},3.15);}
+\cell{1.35}{2.45}{.13}{bluecell}\cell{2.07}{2.45}{.24}{bluecell}\cell{3.05}{2.45}{.43}{bluecell}
+\labelpanel{.95}{01}{THE EVOLUTION}
+\cell{5.35}{2.4}{.34}{bluecell}\cell{6.55}{2.4}{.18}{redcell}\cell{7.18}{2.4}{.18}{redcell}
+\draw[muted,-{Stealth[length=1.6mm]}] (5.77,2.4)--(6.23,2.4);
+\labelpanel{4.73}{02}{PREDATOR'S CODE}
+\foreach \x in {9.0,9.26,9.52,9.78}{\foreach \y in {2.15,2.4,2.65,2.9}{\cell{\x}{\y}{.105}{bluecell}}}
+\cell{10.83}{2.5}{.42}{bluecell}
+\labelpanel{8.51}{03}{FRAGMENTATION}
+\cell{13.1}{2.45}{.44}{bluecell}\cell{14.02}{2.45}{.16}{bluecell}\cell{15.03}{2.45}{.44}{bluecell}
+\labelpanel{12.29}{04}{AGAINST ALL ODDS}
+\draw[gold,line width=.9pt] (16.64,2.02)--(16.47,2.66)--(16.95,2.35)--(17.31,2.83)--(17.67,2.35)--(18.15,2.66)--(17.98,2.02)--cycle;
+\labelpanel{16.07}{05}{UNDISPUTED LEGEND}
+\end{tikzpicture}
+\end{document}

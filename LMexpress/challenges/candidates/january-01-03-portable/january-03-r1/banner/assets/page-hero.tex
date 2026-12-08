@@ -1,0 +1,18 @@
+\input{promo/preamble.tex}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\path[use as bounding box] (0,0) rectangle (24,12.6);
+\clip (0,0) rectangle (24,12.6);
+\fill[base] (0,0) rectangle (24,12.6);
+\begin{scope}[shift={(0,3.15)}]
+\input{promo/background.tex}
+\input{promo/typography.tex}
+\end{scope}
+\draw[violet,opacity=.65] (.18,.18) rectangle (23.82,12.42);
+\foreach \x/\lab/\sub in {4/{16 fragments}/{Donor keeps one},12/{One jump}/{Absorb the donor},20/{2,000+ mass}/{Capture the enemy}}{
+\node[text=mint,font=\sffamily\bfseries\fontsize{18}{20}\selectfont] at (\x,2.25) {\lab};
+\node[text=soft,font=\sffamily\fontsize{12}{14}\selectfont] at (\x,1.45) {\sub};}
+\draw[violet,opacity=.6,-{Stealth[length=2.4mm]}] (7,2.25)--(8.7,2.25);
+\draw[violet,opacity=.6,-{Stealth[length=2.4mm]}] (15,2.25)--(16.7,2.25);
+\end{tikzpicture}
+\end{document}
