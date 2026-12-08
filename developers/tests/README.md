@@ -117,7 +117,9 @@ developers/i18n/README.md). The tests:
   `index.html`, extensionless `.html`). Dynamic paths (`'banners/' + name + '.png'`) and comments are not
   failures. It also checks the Legend Mod addresses used by the repositories next to this one
   (`expandingland`, `legendworld-help`, `LegendWorld`, `deltav4`, read only) when they are there, so deleting a
-  file another site loads fails here, and that `developers/audit/manifest.json` is well formed. Known old
+  file another site loads fails here, that `developers/audit/manifest.json` is well formed, and that the
+  ownership ledger `developers/audit/ownership.json` has one record for every file under its scope (with a
+  self-test that adds and removes paths in memory). Known old
   broken references are listed with the reason in `developers/audit/exceptions.json` (`missingAllowed`;
   `defect: true` = still to fix). `--list` prints every reference to a missing file as JSON, `--comments`
   the ones in comments, `--no-cross` skips the other repositories. It also fails on a tracked file that a

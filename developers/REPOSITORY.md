@@ -48,7 +48,8 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
    `externalUrlSupported`, `legacyResolverNeeded`, `externalUrlNeeded`, `verification`,
    `approvedForDeletion`). A file leaves the tree only when its record is approved and nothing still points
    at it (`node developers/tests/repo-integrity.js`). Archived and deleted pages are also listed in
-   `developers/i18n/scan-config.json`.
+   `developers/i18n/scan-config.json`. A file added, moved or deleted under the scope of
+   `developers/audit/ownership.json` also needs its ownership record changed (`node developers/audit/audit.js --ownership`).
 5. The git history is the archive for genuinely retired material. Do not add redundant historical
    copies or scratch code. Maintained upstream client references documented in agario/README.md are
    an exception while they support protocol research or existing tests; they are not abandoned files.

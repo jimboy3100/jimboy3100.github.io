@@ -10,6 +10,8 @@
 // - known old broken references are listed, with the reason, in developers/audit/exceptions.json
 //   "missingAllowed" (a listed path that is found again is reported, so the entry can go);
 // - developers/audit/manifest.json (deleted / moved files) is well formed;
+// - developers/audit/ownership.json (the Phase 0 ownership ledger) has one record for every file under its
+//   scope, each record matches a file and the evidence of every gate marked pass holds (audit.js --ownership);
 // - the two historical Socket.IO compatibility families keep their pinned bytes, Git index objects,
 //   public URL and deletion manifest entries (old installed userscripts load the legacy addresses);
 // - no tracked file is ignored by a committed .gitignore (except tests/lib/tracked-ignored.ts ALLOWED).
@@ -48,6 +50,8 @@ interface AuditMod {
         find(m: MissingRef): { defect?: boolean } | undefined;
         stale(): string[];
     };
+    loadOwnership(repo: string, files?: readonly string[]): { ledger: unknown; ev: unknown; files: string[] };
+    checkOwnership(files: readonly string[], ledger: unknown, ev: unknown): { files: unknown[]; problems: string[]; outside: number };
 }
 interface ReferencesMod {
     resolvePath(p: string, inv: unknown): { status: string };
@@ -320,6 +324,33 @@ records.forEach((r, i) => {
         p => readCompatibilityFile(repo, p))) fail(e);
 }
 
+/* Phase 0 ownership ledger (developers/audit/ownership.json): every file under its scope has one reviewed
+ * record whose gate evidence holds, and every record still matches a file. The self-test adds and removes
+ * paths in memory, so a new, deleted or moved file is shown to fail the check. */
+let ownershipFiles = 0;
+{
+    try {
+        const o = A.loadOwnership(repo, [...ctx.inv.exist]);
+        const rep = A.checkOwnership(o.files, o.ledger, o.ev);
+        ownershipFiles = rep.files.length;
+        for (const p of rep.problems) fail('ownership.json: ' + p);
+        if (!rep.problems.length) {
+            const has = (files: readonly string[], re: RegExp): boolean => A.checkOwnership(files, o.ledger, o.ev).problems.some(p => re.test(p));
+            const without = (p: string): string[] => o.files.filter(f => f !== p);
+            assert(has([...o.files, 'LMexpress/engine/zz-ownership-probe.js'], /^unclassified file under scope: LMexpress\/engine\/zz-ownership-probe\.js/),
+                'a new file without a record is not reported');
+            assert(has([...o.files, 'LMexpress/engine/core/world/zz-ownership-probe.ts'], /core\/world\/\*\* gate sourceLanguage evidence ts-source does not hold for 1 file\(s\): LMexpress\/engine\/core\/world\/zz-ownership-probe\.ts/),
+                'a new .ts outside typescript.sources.json is not reported');
+            assert(has(without('LMexpress/engine/senpa_module.js'), /^record LMexpress\/engine\/senpa_module\.js matches no file/),
+                'a removed file of a path record is not reported');
+            assert(has(without('LMexpress/engine/anti.js'), /anti\.\?s gate sourceLanguage evidence ts-source does not hold/),
+                'a removed generated output is not reported');
+        }
+    } catch (e: unknown) {
+        fail('ownership ledger: ' + (e instanceof Error ? e.message : String(e)));
+    }
+}
+
 /* No tracked file is ignored by a committed .gitignore (allowlist with reasons in lib/tracked-ignored.ts). */
 {
     try { trackedIgnored.trackedIgnoredSelfTest(); } catch (e: unknown) { fail('tracked-ignored self-test: ' + (e instanceof Error ? e.message : String(e))); }
@@ -341,6 +372,6 @@ records.forEach((r, i) => {
 const crossInfo = ctx.cross.map((c) => c.name + (c.present ? '' : ' (not found)')).join(', ');
 console.log('repo-integrity: ' + ctx.scan.size + ' files read, ' + live.length + ' references to missing files (' + known +
     ' known, ' + defects + ' of them broken links still to fix), ' + missing.filter((m) => m.comment).length + ' more in comments, ' +
-    records.length + ' manifest records' + (crossInfo ? '; other repositories: ' + crossInfo : '') + ' - ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+    records.length + ' manifest records, ' + ownershipFiles + ' files in the ownership ledger' + (crossInfo ? '; other repositories: ' + crossInfo : '') + ' - ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
 if (fails) { console.log(fails + ' failure(s)'); process.exit(1); }
 console.log('repo-integrity: OK');

@@ -19,6 +19,8 @@
 // network.json (files the recorded headless runs loaded: network.js) and, with --perceptual, perceptual.json
 // (pictures that look the same but differ in bytes: perceptual.js, headless Chrome when found).
 // Usage: node developers/audit/audit.js [--out DIR] [--no-cross] [--top N] [--quiet] [--network DIR] [--perceptual]
+//        node developers/audit/audit.js --ownership [--repo DIR]   only the Phase 0 ownership ledger
+//        (developers/audit/ownership.json: class, owner and gates of every file under its scope; exit 1 on a problem)
 'use strict';
 const fs = require("fs");
 const path = require("path");
@@ -27,7 +29,7 @@ const R = require("./references");
 const dupMod = require("./duplicates");
 const reachMod = require("./reachability");
 const netMod = require("./network");
-const { inventory, textFiles, readTexts, requireCompleteTextScan, otherRepoTexts, globMatcher, readJson, git } = invMod;
+const { inventory, textFiles, readTexts, requireCompleteTextScan, otherRepoTexts, globMatcher, readJson, git, ext } = invMod;
 const { duplicateGroups, folderPairs } = dupMod;
 const { reach, orphanGroups, chain, named, sourceOwners } = reachMod;
 const { runtimeLoaded } = netMod;
@@ -575,9 +577,201 @@ function main(argv) {
     console.log('written to ' + out + ' in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
     return { ctx, res, missing };
 }
-const api = { load, loadCross, narrowBases, missingRefs, allowedMatcher, classify, summarize, main, CLASSES, reposBase };
+const OWNERSHIP_STATUS = ['pass', 'derived', 'outstanding', 'n/a'];
+function ownershipEvidenceHolds(kind, p, exist, ev) {
+    const sibling = /\.ts$/.test(p) ? p.slice(0, -3) + '.js' : /\.js$/.test(p) ? p.slice(0, -3) + '.ts' : p;
+    if (kind === 'ts-source') {
+        const o = ev.tsSources.get(p);
+        return o !== undefined && exist.has(o);
+    }
+    if (kind === 'ts-output') {
+        const s = ev.tsOutputs.get(p);
+        return s !== undefined && exist.has(s);
+    }
+    if (kind === 'vendor')
+        return ev.vendor.has(p);
+    if (kind === 'feature-tests')
+        return ev.features.some((g) => !!g(p) || !!g(sibling));
+    if (kind.startsWith('tsconfig:')) {
+        const c = ev.tsconfigs.get(kind.slice(9));
+        return c ? c.strict && c.files.has(p) : null;
+    }
+    if (kind.startsWith('generated:')) {
+        const g = ev.generated.get(kind.slice(10));
+        return g ? !!g(p) : null;
+    }
+    return null;
+}
+/* files: every existing path of the tree (tracked or new); pure, so a test can add or drop a path */
+function checkOwnership(files, ledger, ev) {
+    const problems = [];
+    const exist = new Set(files);
+    const gateNames = ledger.gates || [];
+    const arch = ev.architecture.split('\n');
+    /* the profiles: every gate exactly once, a known status with its reason */
+    const gateProblem = (g, where) => {
+        if (!g || OWNERSHIP_STATUS.indexOf(g.status) < 0) {
+            problems.push(where + ': status must be one of ' + OWNERSHIP_STATUS.join(', '));
+            return;
+        }
+        if ((g.status === 'pass' || g.status === 'derived') && !(Array.isArray(g.evidence) && g.evidence.length))
+            problems.push(where + ': ' + g.status + ' needs evidence');
+        if ((g.status === 'outstanding' || g.status === 'derived') && !(Number.isInteger(g.phase) && g.phase >= 0 && g.phase <= 9))
+            problems.push(where + ': ' + g.status + ' needs the programme phase (0-9)');
+        if (g.status !== 'pass' && !(typeof g.why === 'string' && g.why.trim()))
+            problems.push(where + ': ' + g.status + ' needs a why');
+    };
+    for (const [name, prof] of Object.entries(ledger.profiles || {})) {
+        if (!Object.prototype.hasOwnProperty.call(ledger.classes || {}, prof.class))
+            problems.push('profile ' + name + ': unknown class ' + prof.class);
+        for (const g of gateNames)
+            gateProblem(prof.gates && prof.gates[g], 'profile ' + name + ' gate ' + g);
+        for (const g of Object.keys(prof.gates || {}))
+            if (gateNames.indexOf(g) < 0)
+                problems.push('profile ' + name + ': unknown gate ' + g);
+    }
+    const inScope = globMatcher(ledger.scope || []);
+    const matchers = (ledger.records || []).map((r) => globMatcher([r.path || r.glob || '']));
+    const hits = (ledger.records || []).map(() => 0);
+    ledger.records.forEach((r) => {
+        const id = 'record ' + (r.path || r.glob);
+        if (!r.path === !r.glob)
+            problems.push(id + ': give a glob or a path');
+        if (!(typeof r.why === 'string' && r.why.trim()))
+            problems.push(id + ': needs a why');
+        const o = r.owner || {};
+        if (!o.doc && !o.layer)
+            problems.push(id + ': needs an owner (layer or doc)');
+        if (o.doc && !exist.has(o.doc))
+            problems.push(id + ': owner doc ' + o.doc + ' is not in the tree');
+        if (o.layer) {
+            const row = arch.find((l) => l.startsWith('| ' + o.layer + ' |'));
+            if (!row)
+                problems.push(id + ': ARCHITECTURE.md has no layer row ' + o.layer);
+            else if (!o.cite || row.indexOf('`' + o.cite + '`') < 0)
+                problems.push(id + ': the ARCHITECTURE.md ' + o.layer + ' row does not name `' + o.cite + '`');
+        }
+        for (const p of Object.values(r.profiles || {}))
+            if (!ledger.profiles[p])
+                problems.push(id + ': unknown profile ' + p);
+        for (const [g, gate] of Object.entries(r.gates || {})) {
+            if (gateNames.indexOf(g) < 0)
+                problems.push(id + ': unknown gate ' + g);
+            gateProblem(gate, id + ' gate ' + g);
+        }
+    });
+    /* every file under scope: one record, a profile for its extension, the evidence of its gates */
+    const out = [];
+    const failed = new Map();
+    let outside = 0;
+    for (const p of [...files].sort()) {
+        if (!inScope(p)) {
+            outside++;
+            continue;
+        }
+        const i = matchers.findIndex((m) => !!m(p));
+        if (i < 0) {
+            problems.push('unclassified file under scope: ' + p + ' (add a record to developers/audit/ownership.json)');
+            continue;
+        }
+        hits[i]++;
+        const r = ledger.records[i];
+        const pname = (r.profiles || {})[ext(p)];
+        const prof = pname ? ledger.profiles[pname] : undefined;
+        if (!prof) {
+            problems.push(p + ': record ' + (r.path || r.glob) + ' has no profile for .' + ext(p));
+            continue;
+        }
+        const gates = {};
+        for (const g of gateNames) {
+            const gate = (r.gates && r.gates[g]) || (prof.gates && prof.gates[g]);
+            if (!gate)
+                continue;
+            let status = gate.status;
+            if (status === 'pass' || status === 'derived') {
+                const bad = (gate.evidence || []).filter((k) => ownershipEvidenceHolds(k, p, exist, ev) !== true);
+                if (bad.length && status === 'pass') {
+                    const key = (r.path || r.glob) + ' gate ' + g + ' evidence ' + bad.join('+');
+                    if (!failed.has(key))
+                        failed.set(key, []);
+                    failed.get(key).push(p);
+                }
+                if (status === 'derived')
+                    status = bad.length ? 'outstanding' : 'pass';
+                else if (bad.length)
+                    status = 'outstanding';
+            }
+            gates[g] = status;
+        }
+        out.push({ path: p, record: i, class: prof.class, gates });
+    }
+    for (const [key, list] of failed)
+        problems.push(key + ' does not hold for ' + list.length + ' file(s): ' + list.slice(0, 5).join(', ') + (list.length > 5 ? ', ...' : ''));
+    ledger.records.forEach((r, i) => { if (!hits[i])
+        problems.push('record ' + (r.path || r.glob) + ' matches no file under scope (removed or moved: update developers/audit/ownership.json)'); });
+    return { files: out, problems, outside };
+}
+function loadOwnership(repo, files) {
+    const dev = (rel) => path.join(repo, 'developers', rel);
+    const ledger = readJson(dev('audit/ownership.json'));
+    const ts = readJson(dev('typescript.sources.json')).sources;
+    const tsconfigs = new Map();
+    for (const f of fs.readdirSync(path.join(repo, 'developers'))) {
+        const m = /^tsconfig\.([\w-]+)\.json$/.exec(f);
+        if (!m)
+            continue;
+        const c = readJson(dev(f));
+        const co = c.compilerOptions || {};
+        tsconfigs.set(m[1], { strict: co.strict === true && co.allowJs !== true,
+            files: new Set((c.files || []).map((x) => path.posix.normalize('developers/' + x))) });
+    }
+    const gen = readJson(dev('tests/fixtures/generated.json')).generators;
+    const feats = readJson(dev('tests/fixtures/features.json')).features;
+    const ev = {
+        tsSources: new Map(ts.map((s) => [s.source, s.output])),
+        tsOutputs: new Map(ts.map((s) => [s.output, s.source])),
+        tsconfigs,
+        generated: new Map(gen.map((g) => [g.id, globMatcher(g.outputs || [])])),
+        vendor: new Set(readJson(dev('audit/vendor.json')).files.map((f) => f.path)),
+        features: Object.values(feats).filter((f) => (f.tests || []).length).map((f) => globMatcher(f.paths || [])),
+        architecture: fs.readFileSync(path.join(repo, 'ARCHITECTURE.md'), 'utf8').replace(/\r\n/g, '\n')
+    };
+    return { ledger, ev, files: files ? [...files] : inventory(repo, { sizes: false }).sorted };
+}
+function ownershipSummary(rep, ledger) {
+    const lines = ['ownership ledger (developers/audit/ownership.json): ' + rep.files.length + ' files under scope classified, ' +
+            rep.outside + ' outside scope (not reviewed yet), ' + rep.problems.length + ' problem(s)'];
+    const count = (key) => {
+        const m = new Map();
+        for (const f of rep.files)
+            m.set(key(f), (m.get(key(f)) || 0) + 1);
+        return [...m].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, n]) => '  ' + n + '  ' + k);
+    };
+    lines.push('by class:', ...count((f) => f.class));
+    lines.push('by area and class:', ...count((f) => path.posix.dirname(f.path).split('/').slice(0, f.path.startsWith('LMexpress/engine/core/') ? 4 : 3).join('/') + '  ' + f.class));
+    lines.push('gates (pass / outstanding / n/a):');
+    for (const g of ledger.gates) {
+        const n = { pass: 0, outstanding: 0, 'n/a': 0 };
+        for (const f of rep.files)
+            if (f.gates[g])
+                n[f.gates[g]] = (n[f.gates[g]] || 0) + 1;
+        lines.push('  ' + g + ': ' + n.pass + ' / ' + n.outstanding + ' / ' + n['n/a']);
+    }
+    for (const p of rep.problems)
+        lines.push('PROBLEM ' + p);
+    return lines.join('\n') + '\n';
+}
+const api = { load, loadCross, narrowBases, missingRefs, allowedMatcher, classify, summarize, main, CLASSES, reposBase, checkOwnership, loadOwnership, ownershipSummary };
 Object.assign(module.exports, api);
-if (require.main === module) {
+if (require.main === module && process.argv.indexOf('--ownership') >= 0) {
+    const ri = process.argv.indexOf('--repo');
+    const o = loadOwnership(path.resolve(ri >= 0 ? process.argv[ri + 1] : path.join(__dirname, '..', '..')));
+    const rep = checkOwnership(o.files, o.ledger, o.ev);
+    process.stdout.write(ownershipSummary(rep, o.ledger));
+    if (rep.problems.length)
+        process.exitCode = 1;
+}
+else if (require.main === module) {
     const argv = process.argv.slice(2);
     const r = main(argv);
     if (argv.indexOf('--perceptual') >= 0) {
