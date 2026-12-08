@@ -1196,14 +1196,24 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                             if (window.legendmod) window.legendmod.accessTokenSent = false;
                             window.master.login();
                         };
+                        /* the reload answers this retry of this login only (as master.refreshSocialToken): a
+                           logout, another account's login or the end of the retry meanwhile took it over,
+                           and the old account's token overwrote the new login's and was sent for it */
+                        var reloadAuthGen = window.master.authGeneration || 0;
+                        var reloadStillOurs = function (): boolean {
+                            return retryGeneration === window._lwLoginRetryGeneration && !!window._lwAuthRetrying &&
+                                !!window.master && (window.master.authGeneration || 0) === reloadAuthGen;
+                        };
                         if (gUser && typeof gUser.reloadAuthResponse === 'function') {
                             gUser.reloadAuthResponse().then(/** @param {{ id_token?: string } | null | undefined} auth */ function (auth: { id_token?: string } | null | undefined) {
+                                if (!reloadStillOurs()) return;
                                 if (auth && auth.id_token && window.master && window.master.context === 'google') {
                                     window.master.accessToken = auth.id_token;
                                     window.master._tokenTime = Date.now();
                                 }
                                 doGoogleLogin();
                             }, /** @param {unknown} refreshErr */ function (refreshErr: unknown) {
+                                if (!reloadStillOurs()) return;
                                 console.warn('[LW AUTH] Google token reload failed, resending current token:', refreshErr);
                                 doGoogleLogin();
                             });

@@ -3752,6 +3752,40 @@ pending.push((async () => {
     check('auth retry: selective cancellation preserves only explicitly retained key', sends === 2 && Object.keys(harness.state.retryTimers).length === 0);
 })();
 
+/* The Google relogin of an auto-login retry (agar-auth.js executeRetryStep): the gapi token reload
+ * answers that retry of that login only. A logout and another Google account's login while it waited:
+ * the old account's token overwrote the new login's and was sent for it. Fixture tokens only. */
+pending.push((async () => {
+    const auth = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+    const start = auth.indexOf('                        var doGoogleLogin = function () {');
+    const end = auth.indexOf('                        reloginAttempted = true;', start);
+    if (start < 0 || end < 0) throw new Error('Google relogin source not found');
+    type GWin = { master: { authGeneration: number; context: string; accessToken: string; _tokenTime?: number; login(): void; refreshSocialToken?: () => void };
+        legendmod: { loginConfirmed: boolean; accessTokenSent: boolean }; _lwLoginRetryGeneration: number; _lwAuthRetrying: boolean; _loginRetryCount?: number };
+    const run = async (moveOn: boolean): Promise<{ token: string; sent: string[] }> => {
+        const sent: string[] = [];
+        let answer: (a: { id_token: string }) => void = () => { };
+        const win: GWin = {
+            master: { authGeneration: 3, context: 'google', accessToken: 'tok-account-a', login() { sent.push(this.accessToken); } },
+            legendmod: { loginConfirmed: false, accessTokenSent: true }, _lwLoginRetryGeneration: 5, _lwAuthRetrying: true
+        };
+        const gUser = { reloadAuthResponse: () => new Promise<{ id_token: string }>((r) => { answer = r; }) };
+        (new Function('window', 'gUser', 'retryGeneration', 'console', auth.slice(start, end)) as (...a: unknown[]) => void)(win, gUser, 5, { warn() { } });
+        if (moveOn) {
+            /* the player logged out (master.logout, the intended logout's retry generation) and logged in with account B */
+            win.master.authGeneration = 5; win._lwLoginRetryGeneration = 6; win._lwAuthRetrying = false;
+            win.master.accessToken = 'tok-account-b';
+        }
+        answer({ id_token: 'tok-account-a-reloaded' });
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        return { token: win.master.accessToken, sent };
+    };
+    const moved = await run(true), same = await run(false);
+    check('Google relogin: a token reload answered after a logout and another account\'s login neither replaces that login\'s token nor is sent; unchanged, it is',
+        moved.token === 'tok-account-b' && moved.sent.length === 0 && same.token === 'tok-account-a-reloaded' && same.sent.join() === 'tok-account-a-reloaded',
+        JSON.stringify({ moved, same }));
+})());
+
 /* Discord fallback polling: retained timer callbacks cannot consume storage
  * belonging to a newer login. The fixture uses no credentials or provider. */
 (() => {
