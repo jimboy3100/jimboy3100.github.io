@@ -2405,7 +2405,8 @@ pending.push((async () => {
                 flushCellsData: (keep) => { if (keep)
                     flushed++; },
                 createView: (n) => new DataView(new ArrayBuffer(n)),
-                sendMessage: (v) => { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).map((b) => String.fromCharCode(b)).join('')); }
+                /* a send that went out (the Expanding Land respawn flush follows only one, #146 LM-B03) */
+                sendMessage: (v) => { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).map((b) => String.fromCharCode(b)).join('')); return true; }
             }, opts || {});
             if (viaNick2)
                 lm.sendNick2('me');
@@ -2753,6 +2754,70 @@ pending.push((async () => {
         const { lm, sent } = mk({ serverType: 'agario' }), r = tries(() => lm.sendNick2('me'));
         const v = sent[0], bytes = v ? Array.from(new Uint8Array(v.buffer)) : [];
         check('sendNick2 on a page without the server box (#server-token): the join goes out (0, "me")', r === 'ok' && sent.length === 1 && bytes.join() === '0,109,101', r + ' ' + bytes.join());
+    }
+    {
+        /* #146 LM-B03 / LM-B04: the Expanding Land spawn packets (sendNick2 '<skin>nick'; sendNick's
+         * '<skin>nick\0token\0' on the integrity and the private-server path). The whole string is one UTF-8
+         * encoding (the server reads UTF-8, LegendWorld client.c on_join): a non-ASCII skin URL was written
+         * one UTF-16 unit per byte (δ = CE B4 became B4), and a pure-ASCII packet stays byte for byte as
+         * before. The respawn flush of the world comes only after a send that went out. */
+        const u8 = (s) => Array.from(new TextEncoder().encode(s));
+        const run = (how, nick, skin, sendOk, o) => {
+            const log = [];
+            const pkts = [];
+            const { lm, base } = mk(Object.assign({
+                serverType: 'expandingland', isLegendWorld: true,
+                flushCellsData(keep) { log.push('flush:' + keep); },
+                sendMessage(v) {
+                    log.push('send');
+                    if (sendOk === 'throw')
+                        throw new Error('send threw');
+                    pkts.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)));
+                    return sendOk;
+                }
+            }, o || {}));
+            base.ogarcopythelb.skinURL = skin;
+            base.LM = { integrity: how !== 'nickPrivate' };
+            /* the real one (the stub scope's Boolean is a truthy stub: every server would be Expanding Land) */
+            base.Boolean = Boolean;
+            const fn = how === 'nick2' ? () => lm.sendNick2(nick) : () => lm.sendNick(nick);
+            let ret, err = '';
+            try {
+                ret = fn();
+            }
+            catch (e) {
+                err = String(e);
+            }
+            const d = lm._lmLastSpawnDispatch;
+            return { log, pkt: pkts[0] || [], ret, err, d };
+        };
+        const asciiOld = (s) => Array.from(s, (c) => c.charCodeAt(0) & 255);
+        /* B04: the encoding */
+        const skinU = 'https://example.com/δ.png';
+        const n2 = run('nick2', 'Nick', skinU, true);
+        const nk = run('nick', 'ΛNick', skinU, true);
+        const np = run('nickPrivate', 'Nick', skinU, true);
+        check('#146 B04: the Expanding Land spawn packets carry a non-ASCII skin URL as UTF-8 (sendNick2, sendNick integrity and private-server paths)', n2.pkt.join() === [0].concat(u8('<' + skinU + '>Nick')).join() &&
+            nk.pkt.join() === [0].concat(u8('<' + skinU + '>ΛNick'), [0], u8('0'), [0]).join() &&
+            np.pkt.join() === [0].concat(u8('<' + skinU + '>Nick'), [0], u8('0'), [0]).join(), JSON.stringify({ n2: n2.pkt, nk: nk.pkt, np: np.pkt }));
+        const skinA = 'https://i.imgur.com/a%20b.png';
+        const a2 = run('nick2', 'Me 1', skinA, true), aN = run('nick', 'Me 1', skinA, true), aP = run('nickPrivate', 'Me 1', '', true);
+        const vanilla = run('nick2', 'Me', '', true, {});
+        const ag = run('nick', 'Λegend', 'https://x/y.png', true, { serverType: 'agario', isLegendWorld: false });
+        check('#146 B04: pure-ASCII spawn packets are byte for byte the old ones (percent-escapes kept, no skin, agar.io: no skin prefix and the UTF-8 nick as before)', a2.pkt.join() === [0].concat(asciiOld('<' + skinA + '>Me 1')).join() &&
+            aN.pkt.join() === [0].concat(asciiOld('<' + skinA + '>Me 1'), [0], asciiOld('0'), [0]).join() &&
+            aP.pkt.join() === [0].concat(asciiOld('Me 1'), [0], asciiOld('0'), [0]).join() &&
+            vanilla.pkt.join() === [0].concat(asciiOld('Me')).join() &&
+            ag.pkt.join() === [0].concat(asciiOld(unescape(encodeURIComponent('Λegend'))), [0], asciiOld('0'), [0]).join(), JSON.stringify({ a2: a2.pkt, aN: aN.pkt, aP: aP.pkt, v: vanilla.pkt, ag: ag.pkt }));
+        const lone = run('nick2', 'A\ud800', '', true);
+        check('#146 B04: a lone surrogate in the nick goes out as U+FFFD (no URIError out of Play)', lone.err === '' && lone.pkt.join() === [0].concat(u8('A�')).join(), lone.err + ' ' + lone.pkt.join());
+        /* B03: the flush order */
+        const f2 = run('nick2', 'Nick', '', false), t2 = run('nick2', 'Nick', '', 'throw');
+        const fN = run('nick', 'Nick', '', false), fP = run('nickPrivate', 'Nick', '', false);
+        check('#146 B03: an Expanding Land spawn that did not go out (send false or throwing) leaves the world unflushed', f2.log.join() === 'send' && f2.ret === false && !!f2.d && f2.d.reason === 'send-failed' &&
+            t2.log.join() === 'send' && fN.log.join() === 'send' && fN.ret === false && fP.log.join() === 'send' && fP.ret === false, JSON.stringify({ f2: f2.log, t2: t2.log, fN: fN.log, fP: fP.log }));
+        check('#146 B03: a sent Expanding Land spawn flushes the world (keeping the map geometry) right after the send; agar.io none', n2.log.join() === 'send,flush:true' && nk.log.join() === 'send,flush:true' && np.log.join() === 'send,flush:true' &&
+            n2.ret === true && n2.d && n2.d.kind === 'sent' && ag.log.join() === 'send', JSON.stringify({ n2: n2.log, nk: nk.log, np: np.log, ag: ag.log }));
     }
     {
         /* opcode 241 closes the socket on a throw: a null server URL must throw, an empty one or key keeps its null */
@@ -3522,6 +3587,118 @@ pending.push((async () => {
     check('#78 C08: onClose clears closing keepalives/stability timer before disconnect emit and never clobbers synchronous replacement connect()', oldCleared && newPreserved, JSON.stringify({ clearedIntervals, clearedTimeouts, ping: lm.pingInterval, stab: lm._reconnStabilityTimer, lw: lm.isLegendWorld, reconn: lm._lmReconnWs, ev: disconnectEvents }));
     /* the stats HUD reads ogario.serverHz || LM.serverHz: the closed Expanding Land server's tick rate must not stay on the connection */
     check('onClose clears the server Hz copy of the connection too (no Expanding Land Hz on the HUD of the next server)', lm.serverHz === 0, String(lm.serverHz));
+})();
+/* #146 LM-B01: a synchronous connect() inside an internal hook of onClose (connectionClosed, or worldFlush of
+ * its flush) owns the connection from then on: the closed socket's cleanup must not clear the replacement's
+ * watchdog, effects and login timers, keepalives, border, Expanding Land flag or server counts, and the closed
+ * one schedules no reconnect. A normal close still clears its own. */
+(() => {
+    const run = (mode) => {
+        const clearedT = [];
+        const clearedI = [];
+        let nextTimer = 100;
+        const border = Object.freeze({ minX: -1, minY: -1, maxX: 1, maxY: 1, epoch: 2 });
+        class WS {
+            constructor(u) {
+                this.readyState = 0;
+                this.url = u;
+            }
+            send() { }
+            close() { this.readyState = 3; }
+        }
+        WS.CONNECTING = 0;
+        WS.OPEN = 1;
+        WS.CLOSING = 2;
+        WS.CLOSED = 3;
+        const ogario = { elPlayerCount: 11, elBotCount: 22, serverHz: 25 };
+        let lm;
+        const replace = () => {
+            lm.connect('wss://replacement.legendmod.ml:8080');
+            /* what the replacement owns once it runs (its own timers, keepalive, border, server state) */
+            lm._lmConnWatchTimer = 21;
+            lm._lmConnFxTimer = 22;
+            lm._lmLoginTimer = 23;
+            lm._reconnStabilityTimer = 24;
+            lm.pingInterval = 901;
+            lm._lmServerBorder = border;
+            lm.isLegendWorld = true;
+            winRaw.LM.isLegendWorld = true;
+            lm.elPlayerCount = 42;
+            ogario.elPlayerCount = 42;
+        };
+        const hooks = [];
+        const winRaw = {
+            legendmod: null,
+            LMEvents: { _has: () => false, emit() { } },
+            LM: { isLegendWorld: true },
+            master: null,
+            _lmReplayQuiet: false,
+            toastr: { warning() { } },
+            _lmHooks: { emit(n) { hooks.push(n); if (n === mode && hooks.filter((h) => h === n).length === 1)
+                    replace(); } },
+            _lmHostOnly: (u) => String(u || '').replace(/^wss?:\/\//, '')
+        };
+        const win = new Proxy(winRaw, {
+            get: (t, k) => (typeof k === 'string' && k in t ? t[k] : stub),
+            set: (t, k, v) => { if (typeof k === 'string')
+                t[k] = v; return true; }
+        });
+        const stub = mkStub();
+        const base = {
+            window: win, WebSocket: WS, ogario, LM: winRaw.LM,
+            application: new Proxy({}, { get: () => stub }),
+            setTimeout: () => ++nextTimer,
+            clearTimeout: (id) => { clearedT.push(id); },
+            setInterval: () => ++nextTimer,
+            clearInterval: (id) => { clearedI.push(id); },
+            console: { log() { }, warn() { }, error() { } },
+            Date: { now: () => 50000 }, Math, Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams,
+            consoleMsgLM: '[LM]',
+            _lmAddrParts: HOST._lmAddrParts,
+            _lmAddrHostIs: HOST._lmAddrHostIs,
+            _lmHostOnly: (u) => String(u || '').replace(/^wss?:\/\//, ''),
+            _lmConnIs: () => false,
+            lmT: (k) => k,
+            /* world-state.js's writer of the flag: the connection named, else window.legendmod */
+            lmSetLegendWorld: (on, _why, conn) => { (conn || lm).isLegendWorld = on; }
+        };
+        const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+        win.lmProtocolAdapters = undefined;
+        installAdapters(scope);
+        const noop = () => { };
+        lm = Object.assign(new Function('scope', 'with (scope) { return ({' + methods + '}); }')(scope), {
+            ws: 'wss://old.legendmod.ml:8080', serverType: 'expandingland', _connectSeq: 1, play: false, isLegendWorld: true,
+            elPlayerCount: 11, elBotCount: 22, serverHz: 25,
+            socket: new WS('wss://old.legendmod.ml:8080'),
+            pingInterval: 101,
+            _lmConnWatchTimer: 11, _lmConnFxTimer: 12, _lmLoginTimer: 13, _reconnStabilityTimer: 14,
+            _lmServerBorder: Object.freeze({ minX: -9, minY: -9, maxX: 9, maxY: 9, epoch: 1 }),
+            _lmReconnWs: null,
+            _lmConnTo: noop, _lmConnCloseStart: noop, _lmResetFreezeDetector: noop, _lmNetDiagEnd: noop,
+            /* the flush's worldFlush hook (world-session.js), the one hook it raises on the way */
+            flushCellsData() { if (winRaw._lmHooks)
+                winRaw._lmHooks.emit('worldFlush'); },
+            replayfunctions: noop, flushMegaFFAscore: noop, _lmConnWatch: noop
+        });
+        winRaw.legendmod = lm;
+        lm.onClose({ code: 1006, wasClean: false });
+        return { lm, clearedT, clearedI, ogario, border, winRaw, hooks };
+    };
+    const n = run('none');
+    check('#146 B01: a normal close clears its own watchdog, effects, login and stability timers, keepalive, border and Expanding Land state and schedules the retry', [11, 12, 13, 14].every((id) => n.clearedT.includes(id)) && n.clearedI.includes(101) &&
+        n.lm._lmConnWatchTimer === null && n.lm._lmConnFxTimer === null && n.lm._lmLoginTimer === null &&
+        n.lm._lmServerBorder === null && n.lm.isLegendWorld === false && n.lm.elPlayerCount === null &&
+        n.lm._lmReconnWs === 'wss://old.legendmod.ml:8080' && n.hooks.indexOf('connectionClosed') !== -1, JSON.stringify({ t: n.clearedT, i: n.clearedI, b: n.lm._lmServerBorder, lw: n.lm.isLegendWorld, r: n.lm._lmReconnWs, h: n.hooks }));
+    for (const mode of ['connectionClosed', 'worldFlush']) {
+        const r = run(mode);
+        check('#146 B01: a synchronous connect() inside ' + mode + ' keeps the replacement\'s timers, keepalive, border, Expanding Land flag and counts; no retry for the closed socket', r.lm._connectSeq === 2 && r.lm._lmConnWatchTimer === 21 && r.lm._lmConnFxTimer === 22 && r.lm._lmLoginTimer === 23 &&
+            r.lm._reconnStabilityTimer === 24 && r.lm.pingInterval === 901 &&
+            ![21, 22, 23, 24].some((id) => r.clearedT.includes(id)) && !r.clearedI.includes(901) &&
+            r.lm._lmServerBorder === r.border && r.lm.isLegendWorld === true &&
+            r.lm.elPlayerCount === 42 && r.ogario.elPlayerCount === 42 &&
+            [11, 13, 14].every((id) => r.clearedT.includes(id)) && r.clearedI.includes(101) &&
+            !r.lm._lmReconnWs && !r.lm._reconnTimer, JSON.stringify({ seq: r.lm._connectSeq, t: r.clearedT, i: r.clearedI, w: r.lm._lmConnWatchTimer, fx: r.lm._lmConnFxTimer, lg: r.lm._lmLoginTimer, st: r.lm._reconnStabilityTimer, ping: r.lm.pingInterval, b: r.lm._lmServerBorder, lw: r.lm.isLegendWorld, n: r.lm.elPlayerCount, rw: r.lm._lmReconnWs, rt: r.lm._reconnTimer }));
+    }
 })();
 /* #81 CE-11: handshake phase tracking, bounded close log, and stability timer identity/readiness gate */
 (() => {
