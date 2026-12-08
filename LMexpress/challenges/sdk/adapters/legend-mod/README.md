@@ -31,9 +31,10 @@ negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one pla
 | `split.confirmed` | a `split` record when exactly one split request (the `splitSent` hook of P1) is pending within 1 s, no own virus eat happened within 500 ms and the new own cells are no more than the cells before |
 | `virus.remote` | a player cell eating a virus that was in view: a `virus` record with the eater's mass; `ordinaryNearby` when the virus did not move in its last update |
 
-**Certification is outstanding**: real protocol captures and browser measurements
+**Certification is pending**: real protocol captures and browser measurements
 (`../../spec/adapter.md` "Certification", `../../spec/performance.md` "Measuring") must confirm each
-offer before a day relying on it is published. The one real recording in the repository,
+offer. The owner approved publishing January 1 and 2 on 2026-12-08 before it; the captures need an
+official Agar.io session and a browser, which the offline node tests cannot provide. The one real recording in the repository,
 `developers/tests/fixtures/jim.lm`, is from a private MultiOgar server (protocol 6 records), not the
 offered mode: `live-trophies.js` W1-W6 replay it through the game's own world update, the collector,
 this adapter and the SDK and hold for it (own cells claimed exactly, one token per own cell, food
@@ -75,7 +76,7 @@ unit's cells stay in the world). Missing detail while it is needed is a `gap` (r
 Nothing is inferred to fill these gaps; a day that needs one is `unavailable` on Legend Mod with
 these reasons (`diagnostics().missing`, reason `declared`).
 
-## January 1-3 candidates (`../../candidates/`)
+## January 1-3 (`../../../days/01-01/r1/`, `../../../days/01-02/r1/`, `../../candidates/01-03-r1/`)
 
 | Day | Negotiates on Legend Mod | Missing (declared unavailable) |
 | --- | --- | --- |
@@ -100,8 +101,8 @@ Limits of what negotiates:
 - Remote owner tokens are per incarnation of the remote cell: they prove the eater is none of the
   local lives, not that two cells belong to different players.
 
-None of the days is published (the publication manifest stays empty) until the offers are certified
-and the owner approves.
+January 1 and 2 are published (owner approval 2026-12-08, `../../../manifest.json`) with this
+adapter's certification pending; January 3 is not published.
 
 ## Translation
 

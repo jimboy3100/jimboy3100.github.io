@@ -1,7 +1,9 @@
 # Daily Trophy SDK specification, contract 1.1.0
 
-Status: normative for contract 1.1.0 (#140). No daily package is published; the publication
-manifest (`../../manifest.json`) stays empty until the owner approves a verified day.
+Status: normative for contract 1.1.0 (#140). The publication manifest (`../../manifest.json`)
+lists January 1 and 2 (`../../days/01-01/r1/`, `../../days/01-02/r1/`), published with the owner's
+approval of 2026-12-08; the certification of the Legend Mod adapter's offers on official captures
+(`adapter.md` "Certification") is pending.
 
 This folder is the public specification. It is written so that a contributor can implement a game
 adapter or a daily package without reading any runtime source. The runtime (`../src/`) implements

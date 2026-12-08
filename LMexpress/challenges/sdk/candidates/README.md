@@ -1,16 +1,18 @@
-# January 1-3 grouped day candidates (not published)
+# January 1-3 grouped days: two published, one candidate
 
 The portable January 1-3 candidates of branch `review/trophies-jan01-03-portable-20261208`
 (commit `7366acb3852d`, `LMexpress/challenges/candidates/january-01-03-portable`) as grouped days
-of the Daily Trophy SDK (API 3). Each `01-0N-r1/day.ts` is one classic script that registers one
+of the Daily Trophy SDK (API 3). Each `day.ts` is one classic script that registers one
 `TrophyGroupedDay` through `DailyTrophies.authoring.defineGroupedDay`.
 
-They are **not published**: they are not in `../../manifest.json` and not under `../../days/`. Only
-`developers/tests/trophy-sdk.js` loads them. Publishing needs owner approval, the description and
-banner of the review branch, and an adapter whose offers are certified for every required
-capability. The Legend Mod adapter offers all of January 1 and 2 (not yet certified; January 1's
-`climbs` and January 2's doubles are in `../adapters/legend-mod/README.md`); January 3 needs
-capabilities it declares unavailable.
+- **January 1 and 2 are published** (owner approval 2026-12-08): `../../days/01-01/r1/` and
+  `../../days/01-02/r1/` hold `day.ts`, `description.json` (`apiVersion: 3`) and the review
+  branch's banner, and `../../manifest.json` lists both at revision 1. The Legend Mod adapter offers
+  everything they require; the certification of those offers on official captures is pending
+  (`../adapters/legend-mod/README.md`; January 1's `climbs` and January 2's doubles are there too).
+- **January 3 stays a candidate** here (`01-03-r1/day.ts`), not in the manifest: it needs
+  capabilities the Legend Mod adapter declares unavailable. Only `developers/tests/trophy-sdk.js`
+  loads it.
 
 ## What changed from the candidate
 
@@ -52,7 +54,7 @@ Double splits stay uncredited when the evidence is ambiguous, as documented: the
 do not prove which request made which cell, so the Legend Mod adapter confirms neither and the
 packet is incomplete. A second request sent after the first split's cells arrived is a second
 confirmed split, evaluated by the day as usual. No rule of the day changed and none is relaxed for Legend Mod (notes
-in `01-02-r1/day.ts`; `trophy-sdk.js` D7 and D17 check both cases).
+in `../../days/01-02/r1/day.ts`; `trophy-sdk.js` D7 and D17 check both cases).
 
 ## Required capabilities
 
@@ -66,7 +68,10 @@ in `01-02-r1/day.ts`; `trophy-sdk.js` D7 and D17 check both cases).
 
 - `node developers/tests/trophy-sdk.js`: registration, negotiation with the Legend Mod adapter
   (January 1 and 2 negotiate, January 3's declared gaps), canonical frames through the SDK runtime,
-  January 1 and 2 objectives from collector records translated by the real adapter.
+  January 1 and 2 objectives from collector records translated by the real adapter; K4: the
+  manifest lists exactly January 1 and 2 and their descriptions declare their requirements.
+- `node developers/tests/live-trophies.js` J: on a fake clock each published day loads and
+  negotiates on its UTC date only; January 3 and any other date load nothing but the manifest.
 - Equivalence with the candidate (done once when they were adapted): the candidate's own suites run
   against these compiled scripts and `DailyTrophies.dispatcher` in place of its `defineDay` and
   `activate` gave the candidate's results: regression 104 + 76 + 103, dispatcher and ownership 293,

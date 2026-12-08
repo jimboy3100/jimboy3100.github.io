@@ -17,6 +17,8 @@ import testHelpers = require('./lib/test-helpers');
 const root = path.join(__dirname, '..', '..');
 const BASE = 'https://www.legendmod.ml/';
 const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'developers/tests/fixtures/trophy-day-fixture.js';
+/* the published days (manifest.json, owner approval 2026-12-08) */
+const PUBLISHED: readonly string[] = ['01-01', '01-02'];
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c) fail++; };
 
@@ -366,8 +368,10 @@ interface Page {
     /* the other tab holding the lease closed or crashed: the browser released it */
     freeLock(): void;
 }
-/* grouped: an API 3 day with these capabilities (its day.js is trophy-day-fixture.js) */
-function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?: readonly string[]): Page {
+/* grouped: an API 3 day with these capabilities (its day.js is trophy-day-fixture.js). real: the
+ * repository's own manifest, descriptions and day packages instead (manifestDays and grouped are
+ * ignored), at the wall time given (a fake clock) */
+function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?: readonly string[], real?: { wall: number }): Page {
     const files: Record<string, unknown> = {
         'LMexpress/challenges/manifest.json': { schemaVersion: 1, days: manifestDays },
         'LMexpress/challenges/days/06-15/r1/description.json': {
@@ -378,7 +382,7 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?:
     };
     const loads: string[] = [], toasts: string[] = [], fetches: string[] = [], sink: Record<string, unknown>[] = [], intervals: (() => void)[] = [];
     const listeners: Record<string, ((d: unknown) => void)[]> = {};
-    let mono = 1000, wall = Date.UTC(2027, 5, 15, 12);
+    let mono = 1000, wall = real ? real.wall : Date.UTC(2027, 5, 15, 12);
     const idb = fakeIndexedDB({ fail: false });
     const conn: FakeConn = { serverType: 'agario', gameMode: ':ffa', isLegendWorld: false, play: false, playerCells: [], _playerCellIDSet: new Set(), _connectSeq: 1, _lmLife: 0, indexedCells: {}, leaderboard: [], playerPosition: 0 };
     const loaded = new Set<string>(), created: Record<string, unknown>[] = [], lock = { held: locks === 'held' };
@@ -389,7 +393,9 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?:
         lmLiveFixtureSink: sink, lmTrophyFixtureSink: sink, lmTrophyFixtureCaps: grouped,
         fetch: async (url: string) => {
             fetches.push(url);
-            const body = files[url.replace(BASE, '')];
+            const rel = url.replace(BASE, '');
+            if (real) return fs.existsSync(path.join(root, rel)) ? new Response(fs.readFileSync(path.join(root, rel), 'utf8')) : new Response('', { status: 404 });
+            const body = files[rel];
             return body ? new Response(JSON.stringify(body)) : new Response('', { status: 404 });
         },
         indexedDB: idb, IDBKeyRange: { bound: (lower: string, upper: string) => ({ lower, upper }) },
@@ -411,7 +417,7 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?:
                 if (loaded.has(id)) return Promise.resolve();
                 loaded.add(id);
                 let rel = url.replace(BASE, '').replace(/\?v=.*$/, '');
-                if (/^LMexpress\/challenges\/days\//.test(rel)) rel = /\/day\.js$/.test(rel) ? FIXTURE3 : FIXTURE;
+                if (!real && /^LMexpress\/challenges\/days\//.test(rel)) rel = /\/day\.js$/.test(rel) ? FIXTURE3 : FIXTURE;
                 if (!fs.existsSync(path.join(root, rel))) return Promise.reject(new Error('404 ' + rel));
                 run(ctx, rel);
                 return Promise.resolve();
@@ -764,6 +770,44 @@ async function collectorTests(): Promise<void> {
     await d.game().stop();
 }
 
+/* ---- the published days (manifest.json): the repository's own manifest, descriptions and packages
+ * on a fake clock. Each published day loads and negotiates on its UTC date only (the HUD shows its
+ * running group); on a date with no day nothing but the metadata reader loads ---- */
+async function publishedTests(): Promise<void> {
+    const at = (date: string): number => Date.UTC(2027, Number(date.slice(0, 2)) - 1, Number(date.slice(3)), 12);
+    for (const date of PUBLISHED) {
+        const p = page([], 'free', undefined, { wall: at(date) });
+        const a = own(p, 91, 60);
+        p.conn.play = true; p.conn._lmLife = 1;
+        p.game().spawn(p.conn);
+        await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:' + date + '/r1') >= 0);
+        await new Promise(r => setTimeout(r, 30));
+        for (let i = 0; i < 3; i++) p.packet(h => { h.eat(p.conn, 91, a, 750 + i, { id: 750 + i, targetSize: 10, size: 10, isFood: true }); });
+        await new Promise(r => setTimeout(r, 30));
+        p.intervals.forEach(f => f());
+        const hud = p.created[p.created.length - 1], text = hud ? String(hud['textContent']) : '';
+        const desc = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/days/' + date + '/r1/description.json'), 'utf8')) as { apiVersion: number };
+        check('J' + date + ' on ' + date + ' (UTC) the published day loads (SDK, adapter, its day.js; no API 2 runtime), negotiates with Legend Mod and tracks: the collector is on, the HUD shows its five slots',
+            desc.apiVersion === 3 && p.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter,trophyDay:' + date + '/r1' && p.game().reason() === '' &&
+            !p.toasts.some(t => /not\./.test(t)) && new RegExp('modules\\.live\\.title ' + date).test(text) && [1, 2, 3, 4, 5].every(s => text.indexOf(s + '★ ') >= 0),
+            [p.loads, p.game().reason(), p.toasts, text]);
+        await p.game().stop();
+    }
+    /* January 3 (its capabilities are unavailable on Legend Mod, so it is not published) and a date
+     * of no day: one manifest read, no runtime, no package, no collector */
+    for (const date of ['01-03', '06-15', '12-31']) {
+        const p = page([], 'free', undefined, { wall: at(date) });
+        own(p, 92, 60);
+        p.conn.play = true; p.conn._lmLife = 1;
+        p.game().spawn(p.conn);
+        await until(() => p.game().reason() === 'unpublished');
+        p.game().spawn(p.conn);
+        await settle();
+        check('J' + date + ' on ' + date + ' (no published day) only the metadata reader loads: one manifest read, the runtime stays unloaded, no collector',
+            p.loads.join() === 'challengeSdk' && p.fetches.length === 1 && /manifest\.json$/.test(p.fetches[0] || '') && !p.hooks() && p.game().reason() === 'unpublished', [p.loads, p.fetches]);
+    }
+}
+
 /* ---- certification on a real recording (#140, sdk/spec/adapter.md "Certification") ----
  * fixtures/jim.lm is a real Legend Mod recording (a private MultiOgar server, protocol 6 records;
  * malformed.js reads it too): two lives of the main player in 979 world updates, own food eats, one
@@ -1048,16 +1092,24 @@ function sourceTests(): void {
         fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v())") > 0 && /var v = function \(\) \{ return window\.OgVer \|\| ''; \}/.test(fl) &&
         show > 0 && call > show && call - show < 300);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8')) as { days: unknown[] };
-    check('S5 the publication manifest stays empty', Array.isArray(manifest.days) && manifest.days.length === 0);
+    check('S5 the publication manifest lists exactly the owner-approved days: January 1 and 2, revision 1 (2026-12-08)',
+        JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: 1 }))), manifest.days);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
-    let dirs = 0, other: string[] = [];
+    let dirs = 0;
+    const other: string[] = [], published: Record<string, string[]> = {};
     for (const d of fs.readdirSync(daysDir)) {
         if (d === 'README.md') continue;
         dirs++;
-        const walk = (p: string): void => { for (const f of fs.readdirSync(p)) { const q = path.join(p, f); if (fs.statSync(q).isDirectory()) walk(q); else if (f !== '.gitkeep') other.push(path.relative(daysDir, q)); } };
+        const files: string[] = [];
+        const walk = (p: string): void => { for (const f of fs.readdirSync(p)) { const q = path.join(p, f); if (fs.statSync(q).isDirectory()) walk(q); else if (f !== '.gitkeep') files.push(path.relative(path.join(daysDir, d), q).replace(/\\/g, '/')); } };
         walk(path.join(daysDir, d));
+        if (PUBLISHED.indexOf(d) >= 0) published[d] = files;
+        else other.push(...files.map(f => d + '/' + f));
     }
-    check('S6 365 reserved day folders hold only .gitkeep (no daily package here)', dirs === 365 && other.length === 0, other.slice(0, 5));
+    const complete = (files: readonly string[]): boolean => ['r1/day.ts', 'r1/day.js', 'r1/description.json', 'r1/banner/index.html', 'r1/banner/style.css', 'r1/banner/banner.webp'].every(f => files.indexOf(f) >= 0) &&
+        files.every(f => /^r1\/(day\.(ts|js)|description\.json|banner\/)/.test(f));
+    check('S6 365 reserved day folders: only the published January 1 and 2 hold a package (day, description, banner); every other one only .gitkeep',
+        dirs === 365 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])), [other.slice(0, 5), published]);
 }
 
 async function harness(args: string[]): Promise<void> {
@@ -1082,6 +1134,7 @@ async function harness(args: string[]): Promise<void> {
     if (args.indexOf('--package') >= 0) { await harness(args); return; }
     await runtimeTests();
     await collectorTests();
+    await publishedTests();
     await certificationTests();
     await profileTests();
     sourceTests();

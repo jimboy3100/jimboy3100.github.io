@@ -81,7 +81,8 @@ Register it exactly once while the SDK loads that date and revision:
 - `checkpoint()` = `hooks.restore(snapshot())` inside the envelope (so an invalid snapshot throws);
 - after any throw the machine stays faulted.
 
-The January 1-3 candidates (`sdk/candidates/`) use it unchanged in behaviour.
+The January 1 and 2 days (`days/01-01/r1/`, `days/01-02/r1/`) and the January 3 candidate
+(`sdk/candidates/`) use it unchanged in behaviour.
 
 ## Authoring helpers
 
@@ -101,3 +102,10 @@ schema it ever wrote, and that nothing is awarded twice.
 Only with owner approval: add `{ "date": "MM-DD", "revision": N }` to `manifest.json` with the
 description, the package, the banner and the tests. Publish `rN+1` instead of changing a released
 revision. Awards are unique per scope, year, date and slot across revisions and APIs.
+
+A grouped day's folder is `days/MM-DD/rN/`: `description.json` (`apiVersion: 3`, its `capabilities`
+exactly the ids of `requiredCapabilities`, five trials), `day.ts` and its generated `day.js`
+(registered in `developers/typescript.sources.json`; the game loads it through `_lmLoader.load`
+after negotiation) and `banner/`. `trophy-sdk.js` K4 checks the manifest and the descriptions;
+`live-trophies.js` J checks on a fake clock that each published day loads and negotiates on its UTC
+date only.

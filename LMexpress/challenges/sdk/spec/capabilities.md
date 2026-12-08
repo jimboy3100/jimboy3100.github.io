@@ -75,6 +75,7 @@ outcomes are unchanged. A day requiring revision 2 on an adapter offering revisi
 ## Which mod offers what
 
 Offers are per adapter and per mode, and an offer must be proven by protocol captures before a day
-relying on it is published (adapter.md "Certification"). The Legend Mod adapter's offers and its
+relying on it is published (adapter.md "Certification"; January 1 and 2 were published with the
+owner's approval of 2026-12-08 while it is pending for Legend Mod). The Legend Mod adapter's offers and its
 declared unavailable capabilities are listed in `../adapters/legend-mod/README.md`. A day is never
 relaxed for a mod that lacks a capability: the day is unavailable there.

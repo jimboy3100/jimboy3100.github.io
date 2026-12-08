@@ -1,5 +1,7 @@
-/* January 1 grouped day candidate, revision 1 (#140). NOT PUBLISHED: it is not in
- * challenges/manifest.json and lives outside challenges/days/; developers/tests/trophy-sdk.js runs it.
+/* January 1, revision 1: a grouped day (API 3) of the Daily Trophy SDK (#140). Published with the
+ * owner's approval of 2026-12-08 (challenges/manifest.json); live-game.js loads it through the SDK
+ * on 01-01 (UTC) only. Certification of the Legend Mod adapter's offers against official Agar.io
+ * captures is pending (sdk/adapters/legend-mod/README.md). Tests: developers/tests/trophy-sdk.js.
  *
  * Adapted from the portable candidate of branch review/trophies-jan01-03-portable-20261208 (commit
  * 7366acb3852d, january-01-r1/src): the rule code below the authoring line is the candidate's

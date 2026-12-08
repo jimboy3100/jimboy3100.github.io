@@ -1,4 +1,7 @@
 {
   "schemaVersion": 1,
-  "days": []
+  "days": [
+    { "date": "01-01", "revision": 1 },
+    { "date": "01-02", "revision": 1 }
+  ]
 }

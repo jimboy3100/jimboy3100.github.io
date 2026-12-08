@@ -16,7 +16,8 @@ import type tsApi = require('typescript');
 const root = path.resolve(__dirname, '..', '..');
 const SDK = 'LMexpress/challenges/sdk/';
 const CORE = SDK + 'src/core/trophy-core', BROWSER = SDK + 'src/platform/browser/trophy-browser', ADAPTER = SDK + 'adapters/legend-mod/legend-mod-adapter';
-const CANDIDATES = ['01-01', '01-02', '01-03'].map(d => SDK + 'candidates/' + d + '-r1/day');
+/* January 1 and 2 are published days (days/<date>/r1, manifest.json); January 3 is still a candidate */
+const CANDIDATES = ['LMexpress/challenges/days/01-01/r1/day', 'LMexpress/challenges/days/01-02/r1/day', SDK + 'candidates/01-03-r1/day'];
 const SPEC_DTS = SDK + 'spec/trophy-sdk.d.ts';
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown): void {
@@ -806,6 +807,15 @@ async function candidateTests(): Promise<void> {
     const gaps = days.map(d => C.negotiate(d.requiredCapabilities, A.descriptor, A.mode));
     check('K2 on Legend Mod January 1 and 2 negotiate; January 3 is unavailable, its gaps are the adapter\'s declared capabilities (README.md)',
         gaps.every((g, i) => g.ok === !JAN_MISSING_ON_LM[i] && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
+    /* the published days (manifest.json): exactly January 1 and 2; each description is API 3 and
+     * declares the capabilities its package requires; January 3 (unavailable on Legend Mod) is not published */
+    const manifest = json('LMexpress/challenges/manifest.json') as { schemaVersion: number; days: { date: string; revision: number }[] };
+    const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json') as { date: string; revision: number; apiVersion: number; capabilities: string[]; trials: { slot: number }[] });
+    check('K4 January 1 and 2 are published (manifest revision 1, API 3 descriptions listing their requirements, five trials); January 3 is not',
+        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === '01-01/r1,01-02/r1' &&
+        descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
+            [...d.capabilities].sort().join() === (days[i] as TrophyGroupedDay).requiredCapabilities.map(c => c.id).sort().join()) &&
+        ['day.ts', 'day.js', 'description.json'].every(f => !fs.existsSync(path.join(root, 'LMexpress/challenges/days/01-03/r1', f))), [manifest, descs.map(d => d.capabilities)]);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i] as TrophyGroupedDay, ids = JAN[i] as readonly string[];

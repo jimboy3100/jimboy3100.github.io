@@ -17,8 +17,8 @@ active anywhere.
 | `src/core/trophy-core.ts` | `DailyTrophies`: negotiation, ingress, the day machine runtime, awards | yes (no DOM) |
 | `src/platform/browser/trophy-browser.ts` | `DailyTrophiesBrowser`: IndexedDB ledger, Web Locks lease, clock, scheduler, notices and HUD models | yes (web APIs only) |
 | `adapters/legend-mod/legend-mod-adapter.ts` | `createLegendModAdapter`: Legend Mod's translation of its observation hooks | no (the only Legend Mod part) |
-| `candidates/01-01-r1/day.ts` ... `01-03-r1/day.ts` | the January 1-3 portable candidates as grouped days (not published) | yes |
-| `../days/MM-DD/rN/` | the 365 reserved folders where an approved day is published | yes |
+| `candidates/01-03-r1/day.ts` | the January 3 portable candidate as a grouped day (not published) | yes |
+| `../days/MM-DD/rN/` | the 365 reserved folders where an approved day is published: `01-01/r1/` and `01-02/r1/` (`day.ts`, `description.json`, `banner/`) are | yes |
 
 Every `.ts` is compiled to the committed classic `.js` beside it by
 `node developers/tools/build-typescript.js --write` (no modules, no bundler).

@@ -1,0 +1,42 @@
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{calc,shadings}
+\definecolor{base}{HTML}{080F22}
+\definecolor{blue}{HTML}{397CCB}
+\definecolor{cyan}{HTML}{93D8F7}
+\definecolor{gold}{HTML}{EBCD91}
+\definecolor{red}{HTML}{AD4B67}
+\definecolor{soft}{HTML}{C8D6EA}
+\newcommand{\orb}[4]{\shade[inner color=#4!75!white,outer color=#4!65!base] (#1,#2) circle (#3);\draw[#4!50!white,opacity=.7,line width=.6pt] (#1,#2) circle (#3);\draw[white,opacity=.18,line width=.45pt] (#1,#2) circle ({#3*.87});}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\path[use as bounding box] (0,0) rectangle (24,8);\clip (0,0) rectangle (24,8);
+\fill[base] (0,0) rectangle (24,8);
+\shade[inner color=blue!37!base,outer color=base] (18.7,4.2) circle (9.5);
+\draw[cyan,opacity=.065,step=.55] (0,0) grid (24,8);
+\foreach \r in {2.1,2.7,3.35,4.1,4.85,5.6}{\draw[cyan,opacity=.12,line width=.6pt] (19.1,4.25) circle (\r);}
+\foreach \a in {15,75,135,195,255,315}{\draw[gold,opacity=.32,line width=.65pt] ($(19.1,4.25)+(\a:4.85)$) -- ($(19.1,4.25)+(\a:5.1)$);}
+\foreach \i in {1,...,65}{\pgfmathsetmacro\xx{mod(\i*3.731,24)}\pgfmathsetmacro\yy{mod(\i*1.927,8)}\fill[cyan,opacity={.12+0.12*mod(\i,4)}] (\xx,\yy) circle ({.022+.012*mod(\i,3)});}
+\orb{22.5}{6.6}{1.35}{red}
+\orb{14.6}{1.15}{.85}{blue}
+\orb{22.9}{1.4}{.62}{blue}
+\orb{15.6}{6.95}{.52}{red}
+\orb{19.1}{4.25}{2.18}{blue}
+\orb{16.05}{3.13}{.76}{blue}
+\orb{22.0}{3.0}{.56}{red}
+\orb{21.5}{1.88}{.38}{red}
+\begin{scope}[shift={(19.1,4.25)}]
+\draw[gold,line width=1.35pt,line join=round] (-1.02,-.48)--(-1.27,.62)--(-.54,.12)--(0,.94)--(.54,.12)--(1.27,.62)--(1.02,-.48)--cycle;
+\draw[gold,line width=.8pt] (-.98,-.66)--(.98,-.66);
+\foreach \x/\y in {-1.27/.62,0/.94,1.27/.62}{\fill[gold] (\x,\y) circle (.075);}
+\end{scope}
+% A transparent dark overlay protects the text without hiding the arena.
+\draw[gold,line width=1.5pt] (.9,2.12)--(.9,6.42);
+\node[anchor=west,inner sep=0,text=white,font=\sffamily\bfseries\fontsize{34}{38}\selectfont] at (1.36,5.96) {THE FIRST};
+\node[anchor=west,inner sep=0,text=gold,font=\sffamily\bfseries\fontsize{49}{53}\selectfont] at (1.26,4.18) {LEGEND};
+\node[anchor=west,inner sep=0,text=soft,font=\sffamily\fontsize{15}{18}\selectfont] at (1.36,2.75) {Master growth, combat and survival.};
+\node[anchor=west,inner sep=0,text=gold,font=\sffamily\bfseries\fontsize{13}{16}\selectfont] at (1.36,1.38) {5 challenges \enspace\textbullet\enspace 15 trophies};
+\draw[gold,opacity=.42,line width=.4pt] (.18,.18) rectangle (23.82,7.82);
+\end{tikzpicture}
+\end{document}

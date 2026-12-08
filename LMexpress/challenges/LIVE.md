@@ -1,8 +1,11 @@
 # Live daily trophies: external package API v2
 
-Status: infrastructure only (#140). No day is published, `manifest.json` lists no day, and no
-daily evaluator exists in this repository. Each day's package (rules, thresholds, tests, texts,
-banner) is authored separately and published only after owner approval.
+Status (#140): `manifest.json` lists January 1 and January 2 (`days/01-01/r1/`, `days/01-02/r1/`),
+both grouped days of the Daily Trophy SDK (API 3, `sdk/`), published with the owner's approval of
+2026-12-08 while the certification of the Legend Mod adapter's offers on official captures is still
+pending (`sdk/adapters/legend-mod/README.md`). No version 2 day is published. Each day's package
+(rules, thresholds, tests, texts, banner) is authored separately and published only after owner
+approval.
 
 Live trophies are a passive observer of real Agar.io games. Nothing here changes gameplay, input,
 physics, networking, drawing, matchmaking, the official wallet or any existing reward
@@ -207,6 +210,10 @@ schema it ever wrote, and that nothing is awarded twice.
 ## Publication
 
 Add `{ "date": "MM-DD", "revision": N }` to `manifest.json` only after owner approval, with
-`description.json` (`apiVersion: 2`), `live.js`, the banner and the package tests. Publish a new
-revision (`rN+1`) rather than changing a released one; completed slots and their awards are kept
-across revisions and years.
+`description.json` (`apiVersion: 2`), `live.js`, the banner and the package tests. A grouped day
+(API 3) has `description.json` with `apiVersion: 3` and the capability ids its package requires, and
+`day.ts` with its generated `day.js` registered in `developers/typescript.sources.json`
+(`sdk/spec/authoring.md` "Publication"). Publish a new revision (`rN+1`) rather than changing a
+released one; completed slots and their awards are kept across revisions and years.
+`live-trophies.js` J checks every published day on a fake clock: it loads and negotiates only on its
+UTC date, and a date without a day reads the manifest once and loads nothing else.

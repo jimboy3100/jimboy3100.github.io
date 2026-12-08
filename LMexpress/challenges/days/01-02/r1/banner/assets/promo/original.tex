@@ -1,0 +1,41 @@
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{calc,shadings,arrows.meta}
+\definecolor{base}{HTML}{071B18}
+\definecolor{green}{HTML}{4CA968}
+\definecolor{mint}{HTML}{A9E9B1}
+\definecolor{blue}{HTML}{4DA8C8}
+\definecolor{red}{HTML}{DB735C}
+\definecolor{gold}{HTML}{E7C990}
+\definecolor{soft}{HTML}{C3DDCF}
+\newcommand{\orb}[4]{\shade[inner color=#4!70!white,outer color=#4!65!base] (#1,#2) circle (#3);\draw[#4!60!white,opacity=.75,line width=.6pt] (#1,#2) circle (#3);}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\path[use as bounding box] (0,0) rectangle (24,8);\clip (0,0) rectangle (24,8);
+\fill[base] (0,0) rectangle (24,8);
+\shade[inner color=green!37!base,outer color=base] (20,4.2) circle (9);
+\draw[mint,step=.52,opacity=.065] (0,0) grid (24,8);
+\foreach \i in {1,...,70}{\pgfmathsetmacro\xx{mod(\i*3.397,24)}\pgfmathsetmacro\yy{mod(\i*1.711,8)}\fill[mint,opacity={.10+0.09*mod(\i,4)}] (\xx,\yy) circle ({.02+.012*mod(\i,3)});}
+\foreach \r in {1.8,2.3,2.8,3.6}{\draw[mint,opacity=.18,line width=.55pt] (20.1,4.55) circle (\r);}
+% Schematic arena: split-cell bait, enemy/virus contact and dispersed fragments.
+\draw[blue!60!mint,opacity=.3,line width=5pt,line cap=round] (12.2,1.2) .. controls (14.2,2.4) and (15.5,2.7) .. (17.1,3.65);
+\draw[mint,opacity=.6,dash pattern=on 3pt off 3pt,-{Stealth[length=2.2mm]}] (14.3,2.1) .. controls (15.2,2.8) .. (17.1,3.65);
+\orb{14.7}{2.4}{1.21}{blue}
+\orb{17.0}{3.48}{.53}{blue}
+\orb{19.17}{4.42}{1.59}{red}
+\begin{scope}[shift={(20.75,5.48)}]
+\fill[green!65!base] plot[domain=0:360,samples=161,smooth cycle] ({(1.02+.10*cos(22*\x))*cos(\x)},{(1.02+.10*cos(22*\x))*sin(\x)});
+\draw[mint,line width=.85pt] plot[domain=0:360,samples=161,smooth cycle] ({(1.02+.10*cos(22*\x))*cos(\x)},{(1.02+.10*cos(22*\x))*sin(\x)});
+\draw[mint,opacity=.24] (0,0) circle (.75);
+\end{scope}
+\foreach \x/\y/\r in {22.7/6.6/.42,23.1/4.7/.49,22.0/3.3/.36,23.4/2.5/.27,21.5/1.6/.24,23.4/7.6/.25}{\orb{\x}{\y}{\r}{red}}
+\foreach \a in {-60,-30,0,20,45,75}{\draw[mint,opacity=.28,line width=.6pt] ($(20.75,5.48)+(\a:1.26)$)--($(20.75,5.48)+(\a:1.65)$);}
+\draw[mint,line width=1.6pt] (.9,2.12)--(.9,6.4);
+\node[anchor=west,inner sep=0,text=white,font=\sffamily\bfseries\fontsize{29}{32}\selectfont] at (1.36,5.96) {THE ART OF THE};
+\node[anchor=west,inner sep=0,text=mint,font=\sffamily\bfseries\fontsize{46}{50}\selectfont] at (1.26,4.18) {POPSPLIT};
+\node[anchor=west,inner sep=0,text=soft,font=\sffamily\fontsize{15}{18}\selectfont] at (1.36,2.75) {Sacrifice. Fragment. Counterattack.};
+\node[anchor=west,inner sep=0,text=gold,font=\sffamily\bfseries\fontsize{13}{16}\selectfont] at (1.36,1.38) {5 challenges \enspace\textbullet\enspace 15 trophies};
+\draw[mint,opacity=.38,line width=.4pt] (.18,.18) rectangle (23.82,7.82);
+\end{tikzpicture}
+\end{document}

@@ -469,8 +469,8 @@
     "../LMexpress/challenges/sdk/spec/trophy-sdk.d.ts",
     "../LMexpress/challenges/sdk/src/core/trophy-core.ts",
     "../LMexpress/challenges/sdk/src/platform/browser/trophy-browser.ts",
-    "../LMexpress/challenges/sdk/candidates/01-01-r1/day.ts",
-    "../LMexpress/challenges/sdk/candidates/01-02-r1/day.ts",
+    "../LMexpress/challenges/days/01-01/r1/day.ts",
+    "../LMexpress/challenges/days/01-02/r1/day.ts",
     "../LMexpress/challenges/sdk/candidates/01-03-r1/day.ts",
     "../LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.ts"
   ]

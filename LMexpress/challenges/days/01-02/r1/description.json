@@ -1,0 +1,49 @@
+{
+  "date": "01-02",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of the Popsplit",
+  "introduction": "Earn up to 15 Legend Mod trophies through live Agar.io popsplits. Sacrifice a newly split cell to a nearby opponent, cause the opponent to grow into a virus and counterattack. The conservative detector requires verified evidence of the same target throughout. Completed progress carries across servers and lives. The artwork is a mathematical schematic authored in LaTeX/TikZ.",
+  "capabilities": [
+    "combat.eats",
+    "interference",
+    "lifecycle",
+    "ownership",
+    "source.agario.live",
+    "split.confirmed",
+    "virus.remote",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "The First Sacrifice",
+      "instructions": "Complete 10 qualifying popsplit sequences, including five against enemy cells of at least 1,000 pre-sacrifice mass.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Double Impact",
+      "instructions": "Complete 15 qualifying double popsplits against enemy cells of at least 1,000 pre-sacrifice mass. Start as one cell and complete two confirmed split actions before the sacrifice, with the second beginning at two cells. No additional split actions in that sequence.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Equal Ground",
+      "instructions": "Complete 12 qualifying popsplits starting as one cell against a target of at least 1,000 mass and between 50% and 100% of your own pre-split combined mass.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Surgical Precision",
+      "instructions": "Complete 15 qualifying clean popsplits against targets of at least 1,000 mass, with no additional hostile own-cell losses and final mass at least equal to starting mass. Also complete five qualifying popsplits against targets of at least 3,000 mass.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Popsplit Legend",
+      "instructions": "Complete 50 qualifying popsplits, including 15 against targets of at least 3,000 mass and 20 clean attacks against targets of at least 1,000 mass. Complete three attacks in each of six independently observed lives and accumulate 15,000 directly captured target mass. All counters are cumulative within the eligible day.",
+      "trophies": 5
+    }
+  ]
+}
