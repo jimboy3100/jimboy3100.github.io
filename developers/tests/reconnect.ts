@@ -1065,6 +1065,13 @@ pending.push((async () => {
             getId: () => 'gapi-1',
             reloadAuthResponse: () => new Promise((res, rej) => gapiReloads.push({ res, rej }))
         };
+        let gapiAuthObj: Record<string, unknown> | null = null;
+        const gapiAuth = (): Record<string, unknown> => (gapiAuthObj = gapiAuthObj || {
+            isSignedIn: { get: () => gapiSignedIn },
+            currentUser: { get: () => gapiUser, listen: (fn: unknown) => gapiListeners.push(fn) },
+            attachClickHandler(_el: unknown, _o: unknown, _ok: unknown, errCb: (err: { error: string }) => void) { gapiClicks.push(errCb); },
+            signIn() { }, signOut() { gapiSignedIn = false; }
+        });
         const selfObj: HarnessSelf = {
             _lmMaster_config: true,
             LMagarioheaders: { endpoint_version: 'v4', master_url: 'master.example', fb_app_id: 'fb1', gplus_client_id: 'gp1', client_version: 31200, client_version_string: '3.12.0', proto_version: '1', protocolVersion: 23 },
@@ -1124,15 +1131,10 @@ pending.push((async () => {
             },
             gapi: {
                 load(name: string, cb: () => void) { if (name === 'auth2') cb(); },
+                /* one GoogleAuth per page: init() and getAuthInstance() (master-client.js refreshSocialToken) give it */
                 auth2: {
-                    init() {
-                        return {
-                            isSignedIn: { get: () => gapiSignedIn },
-                            currentUser: { get: () => gapiUser, listen: (fn: unknown) => gapiListeners.push(fn) },
-                            attachClickHandler(_el: unknown, _o: unknown, _ok: unknown, errCb: (err: { error: string }) => void) { gapiClicks.push(errCb); },
-                            signIn() { }, signOut() { gapiSignedIn = false; }
-                        };
-                    }
+                    init() { return gapiAuth(); },
+                    getAuthInstance() { return gapiAuth(); }
                 }
             }
         };
@@ -2008,6 +2010,32 @@ pending.push((async () => {
         check('GAPI stale attachClickHandler cancel after logout ignores toast and does not restore facebook context',
             h.toasts.filter((t) => t.kind === 'error').length === 0 && storedAfter.context !== 'facebook');
     }
+
+    /* 16b. gapi.auth2 (agar.io) keeps one signed-in Google user: after a multibox sign-in (Settings > MultiBox
+     * "Add Google account") it is that account. P1's Google token refresh (master-client.js refreshSocialToken,
+     * its gapi branch) took that account's token, and P1 played as it from its next login on. A token of
+     * another account is refused now (as the GIS branch's sameGoogle); P1's own still renews. Fails on the old code. */
+    pending.push((async () => {
+        const jwt = (p: object): string => 'h.' + Buffer.from(JSON.stringify(p)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '.s';
+        const p1 = jwt({ sub: 'p1', email: 'p1@example.com' }), unitTok = jwt({ sub: 'unit', email: 'unit@example.com' }), p1New = jwt({ sub: 'p1', email: 'p1@example.com', n: 2 });
+        const run = async (answer: string): Promise<{ ok: boolean | null; tok: string; reloads: number }> => {
+            const h = createMasterHarness({ gisHost: 'agar.io' });
+            h.s.gapiAsyncInit!();
+            h.setGapiSignedIn(true);
+            h.m.context = 'google';
+            h.m.accessToken = p1;
+            let ok: boolean | null = null;
+            h.m.refreshSocialToken(true, (r) => { ok = r; });
+            const reload = h.gapiReloads[0] as { res(a: unknown): void } | undefined;
+            if (reload) reload.res({ id_token: answer });
+            for (let i = 0; i < 5; i++) await Promise.resolve();
+            const t = h.m.accessToken;
+            return { ok, tok: t === p1 ? 'p1' : t === unitTok ? 'unit' : t === p1New ? 'p1New' : String(t), reloads: h.gapiReloads.length };
+        };
+        const other = await run(unitTok), own = await run(p1New);
+        check('16b. gapi (agar.io): P1\'s Google refresh refuses the token of another signed-in account (a multibox one) and keeps P1\'s; its own account still renews',
+            other.reloads === 1 && other.ok === false && other.tok === 'p1' && own.ok === true && own.tok === 'p1New', JSON.stringify({ other, own }));
+    })());
 
     /* 17. Discord _lwBeginLogin, ws-client closeConnection timer cleanup, and EL -> direct agar.io switch */
     {

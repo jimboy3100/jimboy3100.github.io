@@ -1597,7 +1597,9 @@
                                 done(false);
                                 return;
                             }
-                            if (auth && auth.id_token && m.context === "google") {
+                            /* gapi.auth2 (agar.io) keeps one signed-in user: after a multibox sign-in (Settings >
+                             * MultiBox "Add account") it is that account, whose token is not P1's login */
+                            if (auth && auth.id_token && m.context === "google" && sameGoogle(auth.id_token)) {
                                 _lmRefreshMonitorProfile(m, "google", auth.id_token);
                                 m.accessToken = auth.id_token;
                                 m._tokenTime = Date.now();
