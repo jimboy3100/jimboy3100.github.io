@@ -424,6 +424,7 @@ interface Spect {
     _lmSpawnReady(): boolean;
     _lmTryElInitialSpawn(): boolean;
     _lmSpawnOk(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean;
+    _lmLoginWaits(): boolean;
     _lmSpawn(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean;
     _lmRecovered(): boolean;
     _lmSpawnWait(now: number): number;

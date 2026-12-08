@@ -455,8 +455,13 @@ function lmMbAccLogin(unit) {
             lmMbAccSend(unit, acc);
             return;
         }
-        if (acc.unit === unit)
+        if (acc.unit === unit) {
             acc.unit = null;
+            /* said, not silent: the unit goes on without its saved account (the old flow below, often
+             * a guest with its profile name); "Add account" signs it in again with a click */
+            if (!ok)
+                lmMbAccToast('warning', lmT('game2.mbAcc.refreshFailed', ['P' + (unit.slotId || unit.number), acc.name || lmT('game2.mbAcc.unnamed', [acc.provider === 'google' ? 'Google' : 'Facebook'])]));
+        }
         /* no saved account for this socket: the old flow (one unit at a time logs in with the other
          * provider's popup, the others play as guests) */
         unit._lmAccSkip = gen;

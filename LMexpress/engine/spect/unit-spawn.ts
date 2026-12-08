@@ -133,10 +133,22 @@
          * while this socket's login popup is open (_lmPendBound): the login answer, or the guest
          * fallback when the popup ends (_lmLoginEnd), is that spawn, also for a respawn asked for
          * meanwhile (_lmDeadIdle false). The socket's own spawns ('hello', 'login': the hello, a
-         * private server's border, the login answer, the guest fallback) end that wait and go. */
+         * private server's border, the login answer, the guest fallback) end that wait and go.
+         * The silent refresh of this socket's saved account (spect/mb-login.js lmMbAccLogin,
+         * _lmAccGen; at most its 20 s bound per refresh) is that wait too: a respawn asked for under
+         * it went out as a guest spawn, its login then sent nothing (_lmSpawnGen) and the unit
+         * played as a guest with its profile name. */
         _lmSpawnOk(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean {
             if (!this._lmSpawnReady()) return false;
-            return !((kind === 'auto' || kind === 'manual') && window.MultiPending === this && this._lmPendBound());
+            return !((kind === 'auto' || kind === 'manual') && this._lmLoginWaits());
+        },
+
+        /** @returns {boolean} */
+        /* this socket waits for its login: its popup is open (window.MultiPending, _lmPendBound) or
+         * its saved account's silent refresh runs (_lmAccGen) */
+        _lmLoginWaits(): boolean {
+            return (window.MultiPending === this && this._lmPendBound()) ||
+                (!this.closedByUser && !!this.connectionGeneration && this._lmAccGen === this.connectionGeneration);
         },
 
         /** @param {'hello' | 'login' | 'auto' | 'manual'} kind @returns {boolean} */

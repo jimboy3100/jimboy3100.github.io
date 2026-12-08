@@ -34,7 +34,9 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   `spect.js` (the class and its static state), `mb-login.js` (login
   popup ownership, `MultiTokenReady`, and the one store of the saved multibox accounts `lmMbAcc*`:
   localStorage `lmMbAccounts`, its list in Settings > MultiBox; each unit takes its own free account,
-  never P1's), `factories.js` (`addBox` adds a player, `Spect#rejoin` opens it again, `addSpectator`,
+  never P1's; while its silent refresh runs, a respawn or auto-respawn of that socket waits for the login
+  as under the popup (`Spect#_lmLoginWaits`), and a failed refresh says so in a notice before the unit goes
+  on without it), `factories.js` (`addBox` adds a player, `Spect#rejoin` opens it again, `addSpectator`,
   `lmFullMapTilePlan`, `addFullSpectator`) and `fullmap-health.js` (`lmFullMapHealth`, `lmFullMapRetry`).
   The factories come after the class, so no unit or tile exists before Spect is complete. Tests read the
   whole unit as `readSource('ogario/spect.js')` (`developers/tests/lib/source-paths.js`). Against the

@@ -1834,9 +1834,10 @@ class Spect {
             return;
         }
         else if (this.isSocketOpen()) {
-            /* its login popup is open for this socket: the login answer (or the guest fallback
-             * when it ends) spawns it, not a guest spawn under the login */
-            if (window.MultiPending === this && this._lmPendBound())
+            /* its login popup is open for this socket, or its saved account's refresh runs
+             * (_lmLoginWaits): the login answer (or the guest fallback when it ends) spawns it,
+             * not a guest spawn under the login */
+            if (this._lmLoginWaits())
                 return;
             /* Inside the 2 s limit (_lmSpawnWait) the respawn is kept: one request, sent at the
              * first ms the limit allows (_lmArmAutoResp 'manual', also with Background auto-respawn

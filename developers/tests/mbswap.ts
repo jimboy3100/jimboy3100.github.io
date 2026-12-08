@@ -81,6 +81,9 @@ interface SwapUnit {
     _lmSpawn?: (kind: string) => boolean;
     /* MB-WAIT: the real Spect#onclose */
     onclose?: (socket: unknown, generation: number | undefined) => void;
+    /* the saved account's refresh of this socket (spect/mb-login.js), and the spawn test that reads it */
+    _lmAccGen?: number;
+    _lmSpawnOk?: (kind: string) => boolean;
     terminate(reason?: string): void;
     beforecalculation(): void;
     respawn(): void;
@@ -1807,7 +1810,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
  * allows, takes no focus at its spawn. A respawn that fails when it runs ends its choice, so no
  * pending choice holds a later focus back; the dead unit in focus keeps its 25 s grace. */
 {
-    const names = ['respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {',
+    const names = ['respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {',
         '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (sp.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [])[0]);
@@ -1884,6 +1887,28 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
         e.clock += 25000; e.p2.beforecalculation();
         check('    ... the dead P2 in focus (P1 dead), its respawn failing the same way: it keeps the focus for its 25 s grace, then hands it to the living P3',
             pendIn && kept && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<1', [pendIn, kept, e.got.join()].join(' / '));
+        /* mblogin (owner report: P2 on the leaderboard as a guest with its profile name, its saved account
+         * not logged in): P2 not yet spawned on its socket while its saved account's silent refresh runs
+         * (spect/mb-login.js lmMbAccLogin, _lmAccGen). Chosen in the roster, its respawn went out at once
+         * as a guest spawn and the refresh's login then sent nothing (_lmSpawnGen). Now the refresh is a
+         * login wait as the popup's: nothing sent, the choice kept, and the login answer spawns it.
+         * Without a refresh running the same choice still spawns at once. */
+        const firstSpawn = (refreshing: boolean) => {
+            const s = scene({});
+            Object.assign(s.p2, { _lmHasSpawned: false, _lmSpawnedOnce: false, _lmLife: 0, _lmLastSpawnReq: 0, _lmAccGen: refreshing ? 1 : -1 });
+            LCW.put(s.c.lmMbPlayers, s.p2);
+            s.c.application.mbSelectPlayer(2);
+            return s;
+        };
+        e = firstSpawn(true);
+        const ok = (u: SwapUnit, k: string): boolean => !!u._lmSpawnOk && u._lmSpawnOk(k);
+        const held = e.p2.sends === 0 && e.timers.size === 0 && e.p2._lmFocusOnSpawn === true && pendOf(e.c) === e.p2;
+        const heldAuto = !ok(e.p2, 'auto') && !ok(e.p2, 'manual') && ok(e.p2, 'login');
+        e.p2._lmAccGen = -1;
+        const answered = !!e.p2._lmSpawn && e.p2._lmSpawn('login') && e.p2.sends === 1;
+        const free = firstSpawn(false);
+        check('    ... mblogin: a unit chosen while its saved account\'s refresh runs sends no guest spawn (focus kept); the login answer spawns it; no refresh: spawns at once',
+            held && heldAuto && answered && free.p2.sends === 1, [held, heldAuto, answered, e.p2.sends, free.p2.sends].join(' / '));
     }
 }
 
@@ -1893,7 +1918,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
  * onclose) and the new socket's hello (_lmSpawn 'hello'). Background auto-respawn off. */
 {
     const rejoin = block(sp, 'Spect.prototype.rejoin = function () {');
-    const names = ['_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmSelectionObsolete() {',
+    const names = ['_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmSelectionObsolete() {',
         '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'];
     const real = names.map((m) => block(sp, '    ' + m));
     const qr = ['function lmActiveUnit(', '        quickResp() {', '        _lmQuickCancel(why) {'].map((m, i) => block(v4, m) || (i === 2 ? '' : null));
@@ -1965,7 +1990,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
  * hello spawns nothing with Background auto-respawn off; the switch key (#118 'switch-respawn') spawns
  * it; Background auto-respawn on spawns it at the hello; a unit that never lived still spawns there. */
 {
-    const names = ['onclose(socket, generation) {', 'respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
+    const names = ['onclose(socket, generation) {', 'respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
         '_lmRecovered() {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'];
     const real = names.map((m) => block(sp, '    ' + m));
     const gap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
