@@ -305,7 +305,9 @@ function lmMbPendingUnit() {
     var u = lmMbUnits(_lmMbPendList), f = +(window.multiboxPlayerEnabled) || 0, now = Date.now();
     for (var i = 0; i < u.length; i++) {
         var s = u[i];
-        if ((!lmMbAlive(s) || !lmMbCanSteer(s)) && s._lmWantFocusAt && now - s._lmWantFocusAt >= 25000)
+        /* its 25 s grace is over, or began before a wall clock set back (a negative age: it lasted the whole jump) */
+        var wantAge = now - (s._lmWantFocusAt || 0);
+        if ((!lmMbAlive(s) || !lmMbCanSteer(s)) && s._lmWantFocusAt && !(wantAge >= 0 && wantAge < 25000))
             continue;
         if (s._lmWantFocusAt && (s._lmFocusOnSpawn || s._lmFocusWait) && +s.number !== f && !s._lmRemoved)
             return s;
@@ -339,7 +341,8 @@ function lmMbAutoFocusOk(sp) {
     var p = lmMbPendingUnit(), f = lmMbFocused();
     if (p && p !== sp)
         return false;
-    return !(f && f !== sp && f !== window.legendmod && !lmMbAlive(f) && f._lmWantFocusAt && Date.now() - f._lmWantFocusAt < 25000);
+    var wantAge = f && f._lmWantFocusAt ? Date.now() - f._lmWantFocusAt : -1; /* negative: a wall clock set back, no grace */
+    return !(f && f !== sp && f !== window.legendmod && !lmMbAlive(f) && f._lmWantFocusAt && wantAge >= 0 && wantAge < 25000);
 }
 window.lmMbAutoFocusOk = lmMbAutoFocusOk;
 /** The multibox units in slot order (lmMbPlayers.ordered), then any unit in spects without a
@@ -1062,14 +1065,18 @@ window.lmMbTokenSlot = lmMbTokenSlot;
                 return false;
             var m = reg._lmP1Play;
             var refused = lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
-            return !(m && !refused && m.socket === p.socket && m.gen === (+(p._connectSeq || 0) || 0) && m.life === (+p._lmLife || 0) && Date.now() - m.at < 15000);
+            /* a Play stamped before a wall clock set back (a negative age) holds nothing back: it did until the clock caught up */
+            var playAge = m ? Date.now() - m.at : -1;
+            return !(m && !refused && m.socket === p.socket && m.gen === (+(p._connectSeq || 0) || 0) && m.life === (+p._lmLife || 0) && playAge >= 0 && playAge < 15000);
         }
         if (p.player !== true || !lmMbUnitValid(p))
             return false;
         if (st === ST.DEAD_IDLE || (st === ST.LOBBY && (+p._lmLife || 0) > 0))
             return true;
+        /* a spawn request older than 15 s, or made before a wall clock set back (a negative age) */
+        var reqAge = Date.now() - (p._lmLastSpawnReq || 0);
         if ((st === ST.RESPAWN_REQUESTED || st === ST.SPAWN_REQUESTED) && !p._lmAutoRespTimer && !p._lmIdleReq &&
-            !!p._lmLastSpawnReq && Date.now() - p._lmLastSpawnReq >= 15000)
+            !!p._lmLastSpawnReq && !(reqAge >= 0 && reqAge < 15000))
             return true;
         return false;
     }

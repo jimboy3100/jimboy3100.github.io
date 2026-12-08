@@ -276,7 +276,9 @@ function lmMbAccValid(a, now) {
 function lmMbAccCanRefresh(a) {
     if (a.busy)
         return true;
-    if (a.failAt && Date.now() - a.failAt < LM_MB_ACC_RETRY)
+    /* 10 min after a failed refresh; a wall clock set back since (a negative time) does not wait out the jump */
+    var failAge = Date.now() - (a.failAt || 0);
+    if (a.failAt && failAge >= 0 && failAge < LM_MB_ACC_RETRY)
         return false;
     if (a.provider === 'google')
         return !!a.email && typeof window._lmGisRefresh === 'function';

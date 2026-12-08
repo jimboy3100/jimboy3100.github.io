@@ -236,7 +236,9 @@ function lmMbAccValid(a: LmMbAccount, now: number): boolean {
 /** @param {LmMbAccount} a @returns {boolean} a silent refresh may give it a token */
 function lmMbAccCanRefresh(a: LmMbAccount): boolean {
     if (a.busy) return true;
-    if (a.failAt && Date.now() - a.failAt < LM_MB_ACC_RETRY) return false;
+    /* 10 min after a failed refresh; a wall clock set back since (a negative time) does not wait out the jump */
+    var failAge = Date.now() - (a.failAt || 0);
+    if (a.failAt && failAge >= 0 && failAge < LM_MB_ACC_RETRY) return false;
     if (a.provider === 'google') return !!a.email && typeof window._lmGisRefresh === 'function';
     return !!(window.FB && typeof window.FB.getLoginStatus === 'function');
 }

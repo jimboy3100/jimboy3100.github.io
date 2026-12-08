@@ -781,6 +781,14 @@ const p1Lobby = (c) => {
     e.ctx.lmMbPlayers._lmP1Play.at = Date.now();
     const swLife = e.ctx.application.multiboxchange();
     check('    ... a new life since (spawned and died again): the Play of the old life holds nothing back', swLife === true && plays.n === 3, swLife + ' ' + plays.n);
+    /* bh17: the wall clock set back a minute after that Play (its stamp now in the future): the negative age
+     * held every further Play back until the clock caught up; it now holds nothing back */
+    e.ctx.multiboxPlayerEnabled = 1;
+    const p1Play = e.ctx.lmMbPlayers._lmP1Play;
+    if (p1Play)
+        p1Play.at = Date.now() + 60000;
+    const swBack60 = e.ctx.application.multiboxchange();
+    check('    ... bh17: a Play stamped before a wall clock set back a minute holds nothing back: the key presses Play again', !!p1Play && swBack60 === true && plays.n === 4, swBack60 + ' ' + plays.n);
 }
 /* #120: the owner's sequence with "Background auto-respawn" on (the Multibox preset): P1 dies while
  * P2 lives, the focus is on P2 and P1's auto-respawn presses Play at its death (the real
@@ -1739,6 +1747,14 @@ const p1Lobby = (c) => {
         e.p3.beforecalculation();
         e.spawn(e.p3);
         check('    ... P2\'s respawn fails when it runs (nothing sent): its choice ends, and P1 dead, P3\'s spawn takes the focus (the stale choice held it back)', blocked && freed && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0', [blocked, freed, e.got.join()].join(' / '));
+        /* bh17: the wall clock set back a minute 20 s into the dead P2's 25 s grace: its negative age kept the
+         * choice waiting (and the auto focus held back) for the whole jump; the grace now ends there */
+        e = scene({});
+        e.c.application.mbSelectPlayer(2);
+        e.clock += 20000;
+        const inGrace = pendOf(e.c) === e.p2 && e.c.lmMbAutoFocusOk(e.p3) === false;
+        e.clock -= 60000;
+        check('    ... bh17: a wall clock set back a minute inside the chosen dead P2\'s 25 s grace ends it (it lasted the whole jump)', inGrace && pendOf(e.c) === null && e.c.lmMbAutoFocusOk(e.p3) === true, [inGrace, pendOf(e.c) === null].join(' / '));
         e = scene({ focus: 1, mainAlive: false });
         e.c.application.mbSelectPlayer(2);
         const pendIn = e.p2._lmManualPend() && e.c.multiboxPlayerEnabled === 1;

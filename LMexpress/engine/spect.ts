@@ -2474,7 +2474,8 @@ class Spect {
                 }
             }
         } else if (window.multiboxPlayerEnabled === this.number &&
-            !(this._lmWantFocusAt && Date.now() - this._lmWantFocusAt < 25000) &&
+            /* its 25 s grace (none once a wall clock was set back past its start: it lasted the whole jump) */
+            !(this._lmWantFocusAt && Date.now() >= this._lmWantFocusAt && Date.now() - this._lmWantFocusAt < 25000) &&
             /* MB-H1: alive in a world reset of this socket (RESET_WAIT, _lmWorldReset): its cells
              * come back or _lmOwnLost ends the life; the focus stays (it went to the fallback for good) */
             !(this.active === true && this._lmResetGen && this._lmResetGen === this.connectionGeneration)) {
