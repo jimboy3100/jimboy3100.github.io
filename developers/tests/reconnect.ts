@@ -2523,7 +2523,8 @@ pending.push((async () => {
                 serverType: 'private', isLegendWorld: false,
                 flushCellsData: (keep?: boolean) => { if (keep) flushed++; },
                 createView: (n: number) => new DataView(new ArrayBuffer(n)),
-                sendMessage: (v: DataView) => { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).map((b) => String.fromCharCode(b)).join('')); }
+                /* a send that went out (the Expanding Land respawn flush follows only one, #146 LM-B03) */
+                sendMessage: (v: DataView) => { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).map((b) => String.fromCharCode(b)).join('')); return true; }
             }, opts || {});
             if (viaNick2) lm.sendNick2('me'); else lm.sendNick('me');
             return { flushed, pkt: sent[0] || '' };
@@ -2912,6 +2913,73 @@ pending.push((async () => {
         const v = sent[0], bytes = v ? Array.from(new Uint8Array(v.buffer)) : [];
         check('sendNick2 on a page without the server box (#server-token): the join goes out (0, "me")',
             r === 'ok' && sent.length === 1 && bytes.join() === '0,109,101', r + ' ' + bytes.join());
+    }
+    {
+        /* #146 LM-B03 / LM-B04: the Expanding Land spawn packets (sendNick2 '<skin>nick'; sendNick's
+         * '<skin>nick\0token\0' on the integrity and the private-server path). The whole string is one UTF-8
+         * encoding (the server reads UTF-8, LegendWorld client.c on_join): a non-ASCII skin URL was written
+         * one UTF-16 unit per byte (δ = CE B4 became B4), and a pure-ASCII packet stays byte for byte as
+         * before. The respawn flush of the world comes only after a send that went out. */
+        const u8 = (s: string): number[] => Array.from(new TextEncoder().encode(s));
+        const run = (how: 'nick2' | 'nick' | 'nickPrivate', nick: string, skin: string, sendOk: boolean | 'throw', o?: Record<string, unknown>) => {
+            const log: string[] = [];
+            const pkts: number[][] = [];
+            const { lm, base } = mk(Object.assign({
+                serverType: 'expandingland', isLegendWorld: true,
+                flushCellsData(keep?: boolean) { log.push('flush:' + keep); },
+                sendMessage(v: DataView) {
+                    log.push('send');
+                    if (sendOk === 'throw') throw new Error('send threw');
+                    pkts.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)));
+                    return sendOk;
+                }
+            }, o || {}));
+            base.ogarcopythelb.skinURL = skin;
+            base.LM = { integrity: how !== 'nickPrivate' };
+            /* the real one (the stub scope's Boolean is a truthy stub: every server would be Expanding Land) */
+            (base as Record<string, unknown>).Boolean = Boolean;
+            const fn = how === 'nick2' ? () => lm.sendNick2(nick) : () => lm.sendNick(nick);
+            let ret: unknown, err = '';
+            try { ret = (fn as () => unknown)(); } catch (e) { err = String(e); }
+            const d = (lm as unknown as { _lmLastSpawnDispatch?: { kind: string; reason?: string } })._lmLastSpawnDispatch;
+            return { log, pkt: pkts[0] || [], ret, err, d };
+        };
+        const asciiOld = (s: string): number[] => Array.from(s, (c) => c.charCodeAt(0) & 255);
+        /* B04: the encoding */
+        const skinU = 'https://example.com/δ.png';
+        const n2 = run('nick2', 'Nick', skinU, true);
+        const nk = run('nick', 'ΛNick', skinU, true);
+        const np = run('nickPrivate', 'Nick', skinU, true);
+        check('#146 B04: the Expanding Land spawn packets carry a non-ASCII skin URL as UTF-8 (sendNick2, sendNick integrity and private-server paths)',
+            n2.pkt.join() === [0].concat(u8('<' + skinU + '>Nick')).join() &&
+            nk.pkt.join() === [0].concat(u8('<' + skinU + '>ΛNick'), [0], u8('0'), [0]).join() &&
+            np.pkt.join() === [0].concat(u8('<' + skinU + '>Nick'), [0], u8('0'), [0]).join(),
+            JSON.stringify({ n2: n2.pkt, nk: nk.pkt, np: np.pkt }));
+        const skinA = 'https://i.imgur.com/a%20b.png';
+        const a2 = run('nick2', 'Me 1', skinA, true), aN = run('nick', 'Me 1', skinA, true), aP = run('nickPrivate', 'Me 1', '', true);
+        const vanilla = run('nick2', 'Me', '', true, {});
+        const ag = run('nick', 'Λegend', 'https://x/y.png', true, { serverType: 'agario', isLegendWorld: false });
+        check('#146 B04: pure-ASCII spawn packets are byte for byte the old ones (percent-escapes kept, no skin, agar.io: no skin prefix and the UTF-8 nick as before)',
+            a2.pkt.join() === [0].concat(asciiOld('<' + skinA + '>Me 1')).join() &&
+            aN.pkt.join() === [0].concat(asciiOld('<' + skinA + '>Me 1'), [0], asciiOld('0'), [0]).join() &&
+            aP.pkt.join() === [0].concat(asciiOld('Me 1'), [0], asciiOld('0'), [0]).join() &&
+            vanilla.pkt.join() === [0].concat(asciiOld('Me')).join() &&
+            ag.pkt.join() === [0].concat(asciiOld(unescape(encodeURIComponent('Λegend'))), [0], asciiOld('0'), [0]).join(),
+            JSON.stringify({ a2: a2.pkt, aN: aN.pkt, aP: aP.pkt, v: vanilla.pkt, ag: ag.pkt }));
+        const lone = run('nick2', 'A\ud800', '', true);
+        check('#146 B04: a lone surrogate in the nick goes out as U+FFFD (no URIError out of Play)',
+            lone.err === '' && lone.pkt.join() === [0].concat(u8('A�')).join(), lone.err + ' ' + lone.pkt.join());
+        /* B03: the flush order */
+        const f2 = run('nick2', 'Nick', '', false), t2 = run('nick2', 'Nick', '', 'throw');
+        const fN = run('nick', 'Nick', '', false), fP = run('nickPrivate', 'Nick', '', false);
+        check('#146 B03: an Expanding Land spawn that did not go out (send false or throwing) leaves the world unflushed',
+            f2.log.join() === 'send' && f2.ret === false && !!f2.d && f2.d.reason === 'send-failed' &&
+            t2.log.join() === 'send' && fN.log.join() === 'send' && fN.ret === false && fP.log.join() === 'send' && fP.ret === false,
+            JSON.stringify({ f2: f2.log, t2: t2.log, fN: fN.log, fP: fP.log }));
+        check('#146 B03: a sent Expanding Land spawn flushes the world (keeping the map geometry) right after the send; agar.io none',
+            n2.log.join() === 'send,flush:true' && nk.log.join() === 'send,flush:true' && np.log.join() === 'send,flush:true' &&
+            n2.ret === true && n2.d && n2.d.kind === 'sent' && ag.log.join() === 'send',
+            JSON.stringify({ n2: n2.log, nk: nk.log, np: np.log, ag: ag.log }));
     }
     {
         /* opcode 241 closes the socket on a throw: a null server URL must throw, an empty one or key keeps its null */

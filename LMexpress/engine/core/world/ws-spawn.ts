@@ -184,194 +184,37 @@
              * ================================================================
              */
             var sendSpawn = /** @param {string} token */ function (token: string) {
-                var skinPrefix =
-                    _getSkinPrefix();
+                /* [0][<skin>nick][0][token][0]. #146 LM-B04: '<skin>nick' is one UTF-8 encoding (the
+                 * server reads UTF-8, LegendWorld client.c on_join): the skin URL went out one UTF-16
+                 * unit per byte (δ, CE B4, became B4). A pure-ASCII packet is byte for byte the same; a
+                 * lone surrogate becomes U+FFFD (encodeURIComponent threw URIError out of Play). */
+                var joinBytes = new TextEncoder().encode(_getSkinPrefix() + self.playerNick);
+                var view = self.createView(1 + joinBytes.length + 1 + token.length + 1);
+                new Uint8Array(view.buffer, view.byteOffset, view.byteLength).set(joinBytes, 1);
+                /* the 0 after the nickname, then the token */
+                var pos = 1 + joinBytes.length + 1;
+                for (var ti = 0; ti < token.length; ti++, pos++) view.setUint8(pos, token.charCodeAt(ti));
 
-
-                nick =
-                    skinPrefix +
-                    window.unescape(
-                        window.encodeURIComponent(
-                            self.playerNick
-                        )
-                    );
-
-
-                var view =
-                    self.createView(
-                        1 +
-                        nick.length +
-                        1 +
-                        token.length +
-                        1
-                    );
-
-
-                var pos =
-                    1;
-
-
-                for (
-                    let length = 0;
-                    length < nick.length;
-                    length++,
-                    pos++
-                ) {
-                    view.setUint8(
-                        pos,
-                        /** @type {number} */ ((nick.codePointAt(
-                            length
-                        )) as number)
-                    );
-                }
-
-
-                /*
-                 * Null separator between nickname and token.
-                 */
-                pos++;
-
-
-                for (
-                    let length = 0;
-                    length < token.length;
-                    length++,
-                    pos++
-                ) {
-                    view.setUint8(
-                        pos,
-                        /** @type {number} */ ((token.codePointAt(
-                            length
-                        )) as number)
-                    );
-                }
-
-
-                /*
-                 * Expanding Land still needs its old-cell flush BEFORE
-                 * requesting a new life.
-                 *
-                 * But DO NOT start the join visual effect here.
-                 */
                 if ((typeof self.isSocketOpen === 'function' && !self.isSocketOpen()) ||
                     (self.connectionOpened && self.connectionIntegrity && !self.clientKey) ||
                     (self._lmConnState && self._lmConnState !== 'practice' && typeof self._lmConnIs === 'function' && !self._lmConnIs('live') && self.connectionOpened !== true)) {
                     return false;
                 }
-                if (
-                    _isElTokenHost()
-                ) {
-                    self.flushCellsData(
-                        true
-                    );
-                }
-
-
                 /*
-                 * Only transmit the request.
-                 *
-                 * The visible join effect will start later from
-                 * application.onPlayerSpawn().
+                 * Only transmit the request: the visible join effect starts later from
+                 * application.onPlayerSpawn() (the server confirms the player cell).
                  */
-                return self.sendMessage(
-                    view
-                ) === true;
+                if (self.sendMessage(view) !== true) return false;
+                /* Expanding Land still needs its old-cell flush for the new life. #146 LM-B03: only
+                 * once the request went out (a refused or throwing send emptied the world before);
+                 * the server's answer, a later message event, still finds it flushed. */
+                if (_isElTokenHost()) self.flushCellsData(true);
+                return true;
             };
 
 
-            var sendSpawnPrivateServer =
-                function () {
-                    var token =
-                        '0';
-
-
-                    var skinPrefix =
-                        _getSkinPrefix();
-
-
-                    nick =
-                        skinPrefix +
-                        window.unescape(
-                            window.encodeURIComponent(
-                                self.playerNick
-                            )
-                        );
-
-
-                    var view =
-                        self.createView(
-                            1 +
-                            nick.length +
-                            1 +
-                            token.length +
-                            1
-                        );
-
-
-                    var pos =
-                        1;
-
-
-                    for (
-                        let length = 0;
-                        length < nick.length;
-                        length++,
-                        pos++
-                    ) {
-                        view.setUint8(
-                            pos,
-                            /** @type {number} */ ((nick.codePointAt(
-                                length
-                            )) as number)
-                        );
-                    }
-
-
-                    /*
-                     * Null separator between nickname and token.
-                     */
-                    pos++;
-
-
-                    for (
-                        let length = 0;
-                        length < token.length;
-                        length++,
-                        pos++
-                    ) {
-                        view.setUint8(
-                            pos,
-                            /** @type {number} */ ((token.codePointAt(
-                                length
-                            )) as number)
-                        );
-                    }
-
-
-                    if ((typeof self.isSocketOpen === 'function' && !self.isSocketOpen()) ||
-                        (self.connectionOpened && self.connectionIntegrity && !self.clientKey) ||
-                        (self._lmConnState && self._lmConnState !== 'practice' && typeof self._lmConnIs === 'function' && !self._lmConnIs('live') && self.connectionOpened !== true)) {
-                        return false;
-                    }
-                    if (
-                        _isElTokenHost()
-                    ) {
-                        self.flushCellsData(
-                            true
-                        );
-                    }
-
-
-                    /*
-                     * Again: request only.
-                     *
-                     * Do NOT trigger the visual entrance until the server
-                     * confirms the player cell.
-                     */
-                    return self.sendMessage(
-                        view
-                    ) === true;
-                };
+            /* the private servers' spawn: the same packet with token '0' */
+            var sendSpawnPrivateServer = function () { return sendSpawn('0'); };
 
             var dispatched = !LM.integrity ? sendSpawnPrivateServer() : sendSpawn('0');
             if (dispatched !== true) {
@@ -443,8 +286,13 @@
                 this._lmLastSpawnDispatch = { kind: 'waiting-ready' };
                 return false;
             }
-            this.playerNick = nick,
-                nick = window.unescape(window.encodeURIComponent(nick));
+            this.playerNick = nick;
+            /* nick as its UTF-8 bytes, one char each (TextEncoder: a lone surrogate becomes U+FFFD,
+             * encodeURIComponent threw URIError out of Play, #146 LM-B04) */
+            var rawNick = nick;
+            var nickBytes = new TextEncoder().encode(rawNick);
+            nick = '';
+            for (var nb = 0; nb < nickBytes.length; nb++) nick += String.fromCharCode(nickBytes[nb] as number);
             window.Bufferdata = nick;
             // Imsolo/Agar2: extended spawn = [0x00][nick\0][skin\0][uuid\0][partyCode\0]
             if (this.serverType === 'imsolo' || this.serverType === 'agar2') {
@@ -472,9 +320,6 @@
                 return okIm;
             }
             // Default (agar.io / Expanding Land / other): <skin>nick format
-            if (this.isLegendWorld || this.serverType === 'expandingland') {
-                this.flushCellsData(true);
-            }
             /* Include skin in the join packet as <skin>nick format.
              * The server parses this at client.c:302 to store player->skin.
              * Without this, the server has no skin to broadcast in cell ADD packets. */
@@ -485,12 +330,17 @@
                 if (vs.startsWith('skin_')) vs = vs.substring(5);
                 if (vs && vs !== 'empty') skinForJoin = '%' + vs;
             }
-            var joinStr = skinForJoin ? ('<' + skinForJoin + '>' + nick) : nick;
-            var view = this.createView(1 + joinStr.length);
+            /* #146 LM-B04: the whole '<skin>nick' is one UTF-8 encoding (the skin URL went out one
+             * UTF-16 unit per byte); a pure-ASCII packet is byte for byte the same */
+            var joinBytes = new TextEncoder().encode(skinForJoin ? ('<' + skinForJoin + '>' + rawNick) : rawNick);
+            var view = this.createView(1 + joinBytes.length);
             view.setUint8(0, 0);
-            for (var length = 0; length < joinStr.length; length++) view.setUint8(length + 1, joinStr.charCodeAt(length));
+            new Uint8Array(view.buffer, view.byteOffset, view.byteLength).set(joinBytes, 1);
             var okDefault = this.sendMessage(view) === true;
             this._lmLastSpawnDispatch = okDefault ? { kind: 'sent' } : { kind: 'refused', reason: 'send-failed' };
+            /* the Expanding Land respawn flush (the map geometry stays) once the request went out:
+             * a refused or throwing send no longer empties the world (#146 LM-B03) */
+            if (okDefault && (this.isLegendWorld || this.serverType === 'expandingland')) this.flushCellsData(true);
             return okDefault;
         },
     });
