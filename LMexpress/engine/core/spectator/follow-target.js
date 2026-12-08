@@ -217,7 +217,11 @@
             var tracked = t.cellIds || (t.cellIds = {});
             var seenForeign = t.foreignIds || (t.foreignIds = {});
             var seenObs = {};
-            var cands = [], trackedCount = 0;
+            /* tws: the tracked cells' mass by the server's sizes (targetSize). The split test below uses
+             * it: the split packet halves the parent's targetSize and adds the piece at once, while its
+             * drawn size (c.size, cell-motion moveCell) shrinks over the animation, so by drawn sizes a
+             * sample after the packet saw no split and the piece was taken for another player for good */
+            var cands = [], trackedCount = 0, tws = 0, tsz = 0;
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
                 if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0))
@@ -235,6 +239,8 @@
                     ws += wAcc;
                     wx += c.x * wAcc;
                     wy += c.y * wAcc;
+                    tsz = c.targetSize > 0 ? c.targetSize : c.size;
+                    tws += tsz * tsz;
                     trackedCount++;
                     continue;
                 }
@@ -254,6 +260,8 @@
                     ws += wTr;
                     wx += c.x * wTr;
                     wy += c.y * wTr;
+                    tsz = c.targetSize > 0 ? c.targetSize : c.size;
+                    tws += tsz * tsz;
                     trackedCount++;
                 }
                 else if (!cAcc && !seenForeign[c.id] && this._lmSpecCellNear(t, c)) {
@@ -262,8 +270,8 @@
                 }
             }
             if (!t.accId && cands.length) {
-                var trackedMassNow = ~~(ws / 100);
-                var prevMass = t.mass || 0;
+                var trackedMassNow = ~~(tws / 100);
+                var prevMass = typeof t.tm === 'number' ? t.tm : (t.mass || 0);
                 if (trackedCount > 0) {
                     /* Admit untracked near pieces only if tracked piece(s) shrank (split) and total mass stays continuous */
                     var rx = t.x, ry = t.y;
@@ -275,11 +283,13 @@
                         });
                         for (var ci = 0; ci < cands.length; ci++) {
                             var cc = cands[ci], cm = cc.size * cc.size;
-                            if ((ws + cm) / 100 <= prevMass * 1.35 + 30) {
+                            tsz = cc.targetSize > 0 ? cc.targetSize : cc.size;
+                            if ((tws + tsz * tsz) / 100 <= prevMass * 1.35 + 30) {
                                 tracked[cc.id] = 1;
                                 ws += cm;
                                 wx += cc.x * cm;
                                 wy += cc.y * cm;
+                                tws += tsz * tsz;
                                 trackedCount++;
                             }
                             else {
@@ -295,8 +305,10 @@
                 else if (cands.length >= 2) {
                     /* Tracked cell(s) vanished while splitting into >= 2 brand-new IDs matching previous mass */
                     var sumCandW = 0;
-                    for (var sj = 0; sj < cands.length; sj++)
-                        sumCandW += cands[sj].size * cands[sj].size;
+                    for (var sj = 0; sj < cands.length; sj++) {
+                        tsz = cands[sj].targetSize > 0 ? cands[sj].targetSize : cands[sj].size;
+                        sumCandW += tsz * tsz;
+                    }
                     var sumCandMass = ~~(sumCandW / 100);
                     if (prevMass > 0 && sumCandMass >= prevMass * 0.5 && sumCandMass <= prevMass * 1.35 + 30) {
                         for (var rj = 0; rj < cands.length; rj++) {
@@ -306,6 +318,7 @@
                             wx += rc.x * rm;
                             wy += rc.y * rm;
                         }
+                        tws += sumCandW;
                     }
                 }
             }
@@ -313,6 +326,7 @@
                 t.x = wx / ws;
                 t.y = wy / ws;
                 t.mass = ~~(ws / 100);
+                t.tm = ~~(tws / 100);
                 t.at = now;
                 t.vd = null;
                 t.provisional = false;

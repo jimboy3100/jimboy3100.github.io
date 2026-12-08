@@ -4756,6 +4756,23 @@ pending.push((async () => {
         check('134 LM-B01 nearby/overlapping same nick+color distinct players not summed; genuine split followed & spot held & eat passes', JSON.stringify(atNearby) === '[1000,1000,100]' && JSON.stringify(atOverlap) === '[1000,1000,100]' &&
             JSON.stringify(at1) === '[1150,1000]' && JSON.stringify(at2) === '[1150,1000]' && passed, JSON.stringify([atNearby, atOverlap, at1, at2, passed]));
     }
+    /* #134 LM-B01 split while the sizes animate: the split packet halves the followed cell's targetSize and adds
+     * the piece, but its drawn size shrinks over the animation (cell-motion moveCell), so a follow sample right
+     * after the packet sees it at 96 of 100: the piece is his (by the server's sizes) and stays followed */
+    {
+        const L = mk();
+        const s1 = put(L, { id: 30, nick: 'T', color: '#0f0', x: 1000, y: 1000, size: 100, targetSize: 100 });
+        L._lmSpecCell = L._lmSpecCellOf(s1);
+        L._lmSpecCellPos();
+        s1.targetSize = 70;
+        s1.size = 96;
+        put(L, { id: 31, nick: 'T', color: '#0f0', x: 1300, y: 1000, size: 70, targetSize: 70 });
+        const pAnim = L._lmSpecCellPos(), animX = pAnim ? pAnim.x : 0, ids = L._lmSpecCell ? L._lmSpecCell.cellIds : undefined;
+        const tracked = !!(ids && ids[31]);
+        s1.size = 70;
+        const pDone = L._lmSpecCellPos(), atDone = pDone ? [pDone.x, pDone.y] : null;
+        check('134 LM-B01 a split seen while the followed cell still shrinks (drawn size 96, server size 70): the piece is followed with him', animX > 1000 && tracked && JSON.stringify(atDone) === '[1150,1000]', JSON.stringify([animX, tracked, atDone]));
+    }
     /* #134 LM-B02: Watch killer waits up to 4 s for exact killer cell id; a fresh ghost steers provisionally
      * without refreshing t.at or outliving the hard 4 s acquisition deadline */
     {
