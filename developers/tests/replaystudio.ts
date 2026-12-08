@@ -2660,6 +2660,14 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         JSON.stringify(steps) === '[true,true,false,true,true,false]' &&
         joined.join() === 'wss://b.agar.io,wss://live-arena-x.agar.io,wss://b.agar.io,wss://c.agar.io' &&
         toasts.join('|') === 'No previous server|No next server' && c._lmServerHist!.length === 3);
+    /* the server stepped back to opens again (a reconnect): the place stays, nothing is added */
+    joined.length = 0;
+    stepOpen(-1);
+    open('wss://b.agar.io');
+    const afterReopen = c._lmServerHist!.length;
+    stepOpen(1);
+    check('previous / next server: a reconnect of the server stepped back to keeps its place (Next goes on to the next one)',
+        afterReopen === 3 && joined.join() === 'wss://b.agar.io,wss://c.agar.io' && c._lmServerHist!.length === 3);
     c.legendmod!.ws = 'wss://imsolo.pro.replay';
     joined.length = 0;
     check('previous server from a replay goes back to the server that opened last', c._lmServerHistStep!(-1) === true && joined[0] === 'wss://c.agar.io');

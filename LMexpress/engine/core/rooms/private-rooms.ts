@@ -85,6 +85,10 @@ window._lmLastServerSet =  function (ws: string | null | undefined) {
         _lmServerHist[nav.at].gm = gm;
         return;
     }
+    /* the server of the place opened again (a reconnect, the Reconnect button): the place stays; a
+     * server stepped back to was added again at the end, so Next found nothing and Previous went forward */
+    var here = _lmServerHist[_lmServerPos];
+    if (here && here.ws === ws) { here.gm = gm; return; }
     var last = _lmServerHist[_lmServerHist.length - 1];
     if (last && last.ws === ws) last.gm = gm;
     else {
