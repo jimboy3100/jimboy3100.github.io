@@ -968,8 +968,12 @@ function lmBodyColorOverride(cell: LmCell): string | null {
     var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
     return (ds && ds.foodColor) || null;
 }
+/* the tinted colours of one brightness and saturation (_lmCellTintFor), by body colour: the key is
+ * the colour string itself, so a body costs no key string per cell per frame (it was colour + '|' +
+ * brightness + '|' + saturation for every tinted body in every frame, in both PixiJS packers and
+ * Cell.draw); emptied when either setting changes, and at 512 colours as before */
 /** @type {Map<string, string>} */
-var _lmCellTintCache: Map<string, string> = new Map();
+var _lmCellTintCache: Map<string, string> = new Map(), _lmCellTintFor = { br: 0, sat: 0 };
 /** @param {LmCell} cell @param {string} hex @returns {string} */
 function lmCellBodyTint(cell: LmCell, hex: string): string {
     var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
@@ -977,7 +981,12 @@ function lmCellBodyTint(cell: LmCell, hex: string): string {
     var br = Number(ds.cellBrightness) || 0, sat = Number(ds.cellSaturation) || 0;
     if (br === 0 && sat === 0) return hex;
     if (hex.charCodeAt(0) !== 35 || (hex.length !== 7 && hex.length !== 4)) return hex;
-    var key = hex + '|' + br + '|' + sat;
+    if (_lmCellTintFor.br !== br || _lmCellTintFor.sat !== sat) {
+        _lmCellTintCache.clear();
+        _lmCellTintFor.br = br;
+        _lmCellTintFor.sat = sat;
+    }
+    var key = hex;
     var hit = _lmCellTintCache.get(key);
     if (hit !== undefined) return hit;
     var r = 0, g = 0, b = 0;
