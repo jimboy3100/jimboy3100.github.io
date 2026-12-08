@@ -5058,7 +5058,7 @@
     "it": ""
   },
   "game2.mbAcc.expired": {
-    "en": "signs in again when needed",
+    "en": "expired: signs in again when a multibox player needs it",
     "el": "",
     "es": "",
     "bg": "",
@@ -5275,6 +5275,24 @@
   },
   "game2.mbAcc.loginHold": {
     "en": "{0} was not signed in, so it waits for you: switch to it (switch key or its chip) to play it as a guest, or add its account in Settings > MultiBox.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "game2.mbAcc.lastBy": {
+    "en": "last used by {0}",
     "el": "",
     "es": "",
     "bg": "",

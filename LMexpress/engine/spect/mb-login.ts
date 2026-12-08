@@ -172,14 +172,15 @@ function lmMbAccClean(v: unknown, now: number): LmMbAccount | null {
     var token = typeof o.token === 'string' && o.token.length <= 8192 ? o.token : '';
     /* an expired token is dropped on load */
     if (!token || exp <= now) { token = ''; exp = 0; }
-    return { id: id, provider: provider, name: str(o.name, 80), email: provider === 'google' ? str(o.email, 200) : '', token: token, exp: exp, used: typeof o.used === 'number' && isFinite(o.used) ? o.used : 0 };
+    var by = typeof o.by === 'string' && /^P\d{1,2}$/.test(o.by) ? o.by : '';
+    return { id: id, provider: provider, name: str(o.name, 80), email: provider === 'google' ? str(o.email, 200) : '', token: token, exp: exp, used: typeof o.used === 'number' && isFinite(o.used) ? o.used : 0, by: by };
 }
 /* writes the list (the persisted fields only; tokens past their expiry are left out) and shows it */
 function lmMbAccStore() {
     var list = lmMbAccList(), now = Date.now(), out = [];
     for (var i = 0; i < list.length; i++) {
         var a = list[i], live = !!a.token && a.exp > now;
-        out.push({ id: a.id, provider: a.provider, name: a.name, email: a.email, token: live ? a.token : '', exp: live ? a.exp : 0, used: a.used });
+        out.push({ id: a.id, provider: a.provider, name: a.name, email: a.email, token: live ? a.token : '', exp: live ? a.exp : 0, used: a.used, by: a.by });
     }
     try {
         if (out.length) localStorage.setItem(LM_MB_ACC_KEY, JSON.stringify(out));
@@ -274,7 +275,7 @@ function lmMbAccSave(provider: string, token: string, userID?: string, expiresIn
             if (drop < 0) return null;
             list.splice(drop, 1);
         }
-        a = { id: id, provider: prov, name: '', email: '', token: '', exp: 0, used: now };
+        a = { id: id, provider: prov, name: '', email: '', token: '', exp: 0, used: now, by: '' };
         list.push(a);
     }
     a.token = token;
@@ -302,18 +303,37 @@ function lmMbAccFbName(a: LmMbAccount) {
     } catch (e) { }
 }
 /** @param {string} id */
+/* Settings > MultiBox: the account's remove button. No unit picks it again (lmMbAccPick), nor the old
+ * flow: its token kept in master for the next multibox login (master-oauth.js) goes with it, else the
+ * next unit's hello would send it (lmMbTokenUsable no longer knows who plays with it) and log out the
+ * unit that still plays with it. That unit plays on; a new login of the account saves it again. */
 function lmMbAccRemove(id: string) {
     var list = lmMbAccList();
-    for (var i = 0; i < list.length; i++) if (list[i].id === id) { list.splice(i, 1); break; }
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) {
+        var tok = list[i].token;
+        list.splice(i, 1);
+        if (tok && typeof master !== 'undefined' && master) {
+            if (master.accessTokenGPlus === tok) master.accessTokenGPlus = null;
+            if (master.accessTokenFB === tok) master.accessTokenFB = null;
+        }
+        break;
+    }
     lmMbAccStore();
+}
+/** @param {LmMbAccount} a @param {Spect} unit */
+/* a plays on unit now: who used it last and when (shown in the list) */
+function lmMbAccUsedBy(a: LmMbAccount, unit: Spect) {
+    a.unit = unit;
+    a.used = Date.now();
+    var n = unit.slotId || unit.number;
+    if (n) a.by = 'P' + n;
 }
 /** @param {Spect} unit @param {string} token */
 /* the old flow sent token on unit: its account (when saved) plays there now */
 function lmMbAccAttach(unit: Spect, token: string) {
     var a = lmMbAccByToken(token);
     if (!a) return;
-    a.unit = unit;
-    a.used = Date.now();
+    lmMbAccUsedBy(a, unit);
     lmMbAccStore();
 }
 /** @param {Spect} unit */
@@ -392,8 +412,7 @@ function lmMbAccLogin(unit: Spect): boolean {
 }
 /** @param {Spect} unit @param {LmMbAccount} a */
 function lmMbAccSend(unit: Spect, a: LmMbAccount) {
-    a.unit = unit;
-    a.used = Date.now();
+    lmMbAccUsedBy(a, unit);
     console.log('[SPECT] Login Tokens - Multi: saved ' + a.provider + ' account');
     if (a.provider === 'google') unit.sendGplusToken(a.token);
     else unit.sendFbToken(a.token);
@@ -635,7 +654,9 @@ function lmMbAccAddOpen(req: LmMbLoginReq | null | undefined): boolean {
 window.lmMbAccAddOpen = lmMbAccAddOpen;
 
 /* The account list in Settings > MultiBox (app-menu-build.js adds the box #lm-mb-accounts): one row
- * per saved account (provider, name, who plays with it, remove) and the two add buttons. */
+ * per saved account (provider, name, who plays with it or used it last, expired, remove) and the two
+ * add buttons. Every multibox login saves its account here by itself (lmMbAccSave); the add buttons
+ * only add one before a unit needs it. P1's own login is not listed: it keeps its own session. */
 function lmMbAccRender() {
     var box = typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById('lm-mb-accounts') : null;
     if (!box) return;
@@ -708,7 +729,9 @@ function lmMbAccRender() {
         if (a.email) nm.title = a.email;
         var state = document.createElement('span');
         state.className = 'lm-mb-acc-state';
-        state.textContent = user ? lmT('game2.mbAcc.inUse', [user]) : lmMbAccValid(a, now) ? lmT('game2.mbAcc.free') : lmT('game2.mbAcc.expired');
+        /* an expired token stays listed (its account signs in again when a unit needs it); the token itself is never shown */
+        state.textContent = user ? lmT('game2.mbAcc.inUse', [user]) :
+            (lmMbAccValid(a, now) ? lmT('game2.mbAcc.free') : lmT('game2.mbAcc.expired')) + (a.by ? ' · ' + lmT('game2.mbAcc.lastBy', [a.by]) : '');
         var rm = document.createElement('button');
         rm.type = 'button';
         rm.className = 'btn btn-xs btn-danger';

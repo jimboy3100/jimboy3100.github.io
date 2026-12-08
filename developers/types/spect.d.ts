@@ -119,7 +119,7 @@ interface LmSpect102At { life: number; active: boolean; }
  * the answer only saved to the account list, spect/mb-login.js lmMbAccAdd) */
 interface LmMbLoginReq { unit: Spect | null; id: number | undefined; provider: string; purpose: 'multi' | 'save'; }
 /* spect/mb-login.js: a saved multibox account (localStorage 'lmMbAccounts': id, provider, name, email,
- * token, exp, used); unit / busy / waiters / failAt live in memory only */
+ * token, exp, used, by); unit / busy / waiters / failAt live in memory only */
 interface LmMbAccount {
     id: string;
     provider: 'google' | 'facebook';
@@ -128,6 +128,8 @@ interface LmMbAccount {
     token: string;
     exp: number;
     used: number;
+    /* the unit that used it last ('P2' ... ; '' not known), shown in the list */
+    by: string;
     unit?: Spect | null;
     busy?: boolean;
     waiters?: Array<(ok: boolean) => void>;
