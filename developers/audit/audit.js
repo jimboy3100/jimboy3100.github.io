@@ -607,6 +607,10 @@ function ownershipEvidenceHolds(kind, p, exist, ev) {
         const g = ev.generated.get(kind.slice(10));
         return g ? !!g(p) : null;
     }
+    if (kind.startsWith('generator-input:')) {
+        const g = ev.generatorInputs.get(kind.slice(16));
+        return g ? !!g(p) : null;
+    }
     return null;
 }
 /* files: every existing path of the tree (tracked or new); pure, so a test can add or drop a path */
@@ -763,6 +767,8 @@ function loadOwnership(repo, files) {
         tsconfigs,
         /* outputs, and the files whose generated regions it edits: its --check compares both */
         generated: new Map(gen.map((g) => [g.id, globMatcher([...(g.outputs || []), ...(g.edits || [])])])),
+        /* a declared input: its --check rebuilds the outputs from it */
+        generatorInputs: new Map(gen.map((g) => [g.id, globMatcher(g.inputs || [])])),
         vendor: new Set(vendor.map((f) => f.path)),
         vendorNotices: new Set(vendor.map((f) => f.notice || '').filter((n) => /^[\w.-]+(\/[\w.-]+)+$/.test(n))),
         features: Object.values(feats).filter((f) => (f.tests || []).length).map((f) => globMatcher(f.paths || [])),

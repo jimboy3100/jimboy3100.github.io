@@ -579,6 +579,7 @@ interface OwnershipEvidence {
     tsOutputs: ReadonlyMap<string, string>;
     tsconfigs: ReadonlyMap<string, { strict: boolean; files: ReadonlySet<string> }>;
     generated: ReadonlyMap<string, (p: string) => unknown>;
+    generatorInputs: ReadonlyMap<string, (p: string) => unknown>;
     vendor: ReadonlySet<string>;
     vendorNotices: ReadonlySet<string>;
     features: ReadonlyArray<(p: string) => unknown>;
@@ -617,6 +618,10 @@ function ownershipEvidenceHolds(kind: string, p: string, exist: ReadonlySet<stri
     }
     if (kind.startsWith('generated:')) {
         const g = ev.generated.get(kind.slice(10));
+        return g ? !!g(p) : null;
+    }
+    if (kind.startsWith('generator-input:')) {
+        const g = ev.generatorInputs.get(kind.slice(16));
         return g ? !!g(p) : null;
     }
     return null;
@@ -723,7 +728,7 @@ function loadOwnership(repo: string, files?: readonly string[]): { ledger: Owner
         }
         tsconfigs.set(m[1], { strict: co.strict === true && co.allowJs !== true, files: listed });
     }
-    const gen = readJson<{ generators: { id: string; outputs?: string[]; edits?: string[] }[] }>(dev('tests/fixtures/generated.json')).generators;
+    const gen = readJson<{ generators: { id: string; outputs?: string[]; edits?: string[]; inputs?: string[] }[] }>(dev('tests/fixtures/generated.json')).generators;
     const feats = readJson<{ features: Record<string, { paths?: string[]; tests?: string[] }> }>(dev('tests/fixtures/features.json')).features;
     const vendor = readJson<{ files: { path: string; notice?: string }[] }>(dev('audit/vendor.json')).files;
     const ev: OwnershipEvidence = {
@@ -732,6 +737,8 @@ function loadOwnership(repo: string, files?: readonly string[]): { ledger: Owner
         tsconfigs,
         /* outputs, and the files whose generated regions it edits: its --check compares both */
         generated: new Map(gen.map((g) => [g.id, globMatcher([...(g.outputs || []), ...(g.edits || [])])])),
+        /* a declared input: its --check rebuilds the outputs from it */
+        generatorInputs: new Map(gen.map((g) => [g.id, globMatcher(g.inputs || [])])),
         vendor: new Set(vendor.map((f) => f.path)),
         vendorNotices: new Set(vendor.map((f) => f.notice || '').filter((n) => /^[\w.-]+(\/[\w.-]+)+$/.test(n))),
         features: Object.values(feats).filter((f) => (f.tests || []).length).map((f) => globMatcher(f.paths || [])),
