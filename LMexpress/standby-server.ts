@@ -369,6 +369,12 @@ if (!(window as LmStandbyWindow).recovery) {
         /* Restore the native constructor only if this wrapper still owns the global.
          * application remembers this constructor for later team relay replacements. */
         if (window.WebSocket === (ws as unknown as typeof WebSocket)) window.WebSocket = this.WebSocket;
+        /* runtime-globals.js's bot guard wraps this hook: it forwards to the native constructor from now on
+         * (else every later socket, Expanding Land's too, got the fingerprint subprotocol and failed) */
+        else {
+            var guard = window.WebSocket as unknown as LmRelayWsGuard;
+            if (guard && typeof guard._lmBotGuardRestore === 'function') guard._lmBotGuardRestore(ws, this.WebSocket);
+        }
         masterid--;
         socketsEach(socketInit);
 
@@ -430,6 +436,10 @@ interface LmRelayWsCtor {
     CLOSING: number;
     CLOSED: number;
     prototype: { WebSocket?: typeof WebSocket };
+}
+/* runtime-globals.js's external bot relay guard (window.WebSocket after it loads) */
+interface LmRelayWsGuard {
+    _lmBotGuardRestore?: (from: unknown, to: unknown) => boolean;
 }
 interface LmRelayWrapper {
     isFake: boolean;

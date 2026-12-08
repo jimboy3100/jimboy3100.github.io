@@ -400,6 +400,13 @@ if (!window.recovery) {
          * application remembers this constructor for later team relay replacements. */
         if (window.WebSocket === ws)
             window.WebSocket = this.WebSocket;
+        /* runtime-globals.js's bot guard wraps this hook: it forwards to the native constructor from now on
+         * (else every later socket, Expanding Land's too, got the fingerprint subprotocol and failed) */
+        else {
+            var guard = window.WebSocket;
+            if (guard && typeof guard._lmBotGuardRestore === 'function')
+                guard._lmBotGuardRestore(ws, this.WebSocket);
+        }
         masterid--;
         socketsEach(socketInit);
         return this;

@@ -47,7 +47,10 @@
             var Relay = relayAdapter && relayAdapter.url === _lmTarget ? relayAdapter.ctor : WebSocket;
             this.socket = new Relay(this.publicIP);
             if (typeof window !== 'undefined' && this.socket === window.ogarioWS) {
-                this._lmRelayAdapter = { url: _lmTarget, ctor: Relay };
+                /* the relay wrapper's own constructor: window.WebSocket can be runtime-globals.js's bot
+                 * guard over it, which forwards to the native constructor once the wrapper gave it back */
+                var relayOwn = (this.socket as unknown as { constructor?: unknown }).constructor;
+                this._lmRelayAdapter = { url: _lmTarget, ctor: typeof relayOwn === 'function' && relayOwn !== Object ? relayOwn as typeof WebSocket : Relay };
             }
             this.socket.ogarioWS = true;
             this.socket.binaryType = 'arraybuffer';

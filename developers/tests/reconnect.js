@@ -4246,6 +4246,62 @@ pending.push((async () => {
     const mm = rd('LMexpress/engine/core/app/app-minimap.js');
     check('137 gap 14 drawMiniMap draws them only with Minimap > showMiniMapViews on', /if \(defaultmapsettings\.showMiniMapViews\)\s*this\._lmMmViews\(this\.miniMapCtx, r, l, n, o\)/.test(mm));
 })();
+/* Expanding Land down (2026-12-08): runtime-globals.js's external bot relay guard (loaded after
+ * standby-server.js) kept the relay hook's wrapper as its constructor for good, so the hook could not give
+ * window.WebSocket back after the relay socket: every later game socket got the fingerprint subprotocol,
+ * and Expanding Land, which answers none, failed each handshake ("Sent non-empty 'Sec-WebSocket-Protocol'
+ * header but no response was received"). The real standby-server.js and the real guard block on a fake
+ * window with a recording native WebSocket. */
+(function standbyRelayGuardSubprotocol() {
+    const made = [];
+    function NativeWs(url, protocols) {
+        made.push({ url: String(url), protocols, argc: arguments.length });
+        this.readyState = 0;
+        this.send = () => { };
+        this.close = () => { };
+    }
+    Object.assign(NativeWs, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+    const noop = () => 0;
+    const win = {
+        WebSocket: NativeWs, URL, localStorage: { fnp2: 'fp-test' },
+        location: { hostname: 'www.legendmod.ml', href: 'https://www.legendmod.ml/play.html' },
+        document: { body: { innerText: '', innerHTML: '' } },
+        console: { log: noop, warn: noop, error: noop }, setTimeout: noop, clearTimeout: noop, setInterval: noop, clearInterval: noop
+    };
+    win.window = win;
+    win.self = win;
+    const ctx = vm.createContext(win);
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const rg = rd('LMexpress/engine/core/boot/runtime-globals.js');
+    const at = rg.lastIndexOf('/*', rg.indexOf('Selective External-Bot Relay Guard')), end = rg.indexOf('window._lmCore_runtime_globals = true');
+    if (at < 0 || end < at) {
+        check('standby relay + bot guard: the guard block is found in runtime-globals.js', false);
+        return;
+    }
+    try {
+        vm.runInContext(rd('LMexpress/standby-server.js'), ctx);
+        vm.runInContext(rg.slice(at, end), ctx);
+    }
+    catch (e) {
+        check('standby relay + bot guard: both scripts run on the fake window', false, e instanceof Error ? e.stack : String(e));
+        return;
+    }
+    const Guard = win.WebSocket;
+    check('standby relay + bot guard: the guard is window.WebSocket', Guard !== NativeWs && Guard._lmBotGuard === true);
+    const relay = new Guard('wss://wss.ogario.eu:3443');
+    check('standby relay + bot guard: the first relay socket is the standby relay wrapper', relay === win.ogarioWS && relay.isFake === true);
+    made.length = 0;
+    new Guard('wss://ffa.legendmod.ml:8080');
+    new Guard('wss://ffa.legendmod.ml:8080', []);
+    check('standby relay + bot guard: after the relay socket an Expanding Land game socket asks for no subprotocol (no fingerprint)', made.length === 2 && made.every((m) => m.url === 'wss://ffa.legendmod.ml:8080' && (m.protocols === undefined || (Array.isArray(m.protocols) && !m.protocols.length))), JSON.stringify(made));
+    made.length = 0;
+    new Guard('wss://garix.example:443', ['garix-fp']);
+    check('standby relay + bot guard: a caller\'s own subprotocols still pass through', made.length === 1 && JSON.stringify(made[0].protocols) === '["garix-fp"]', JSON.stringify(made));
+    /* app-ppv7.js reuses the wrapper's own constructor for relay reconnects (window.WebSocket is the guard) */
+    const RelayCtor = relay.constructor;
+    const again = new RelayCtor('wss://wss.ogario.eu:3443');
+    check('standby relay + bot guard: the relay wrapper\'s constructor still makes a relay wrapper for a reconnect', again.isFake === true && again === win.ogarioWS);
+})();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

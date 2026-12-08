@@ -1745,6 +1745,12 @@ window.lmAccountReady = function () {
     }
 
     var warnShown = false;
+    /* The constructor this guard forwards to. It is not fixed: standby-server.js's relay hook (loaded
+     * before this file) owns window.WebSocket until the first relay socket and then hands the native
+     * constructor back (_lmBotGuardRestore below). Forwarding to the hook forever added its fingerprint
+     * subprotocol to every later game socket, and a server that answers no subprotocol (Expanding Land)
+     * then failed every handshake ("Sent non-empty 'Sec-WebSocket-Protocol' header but no response"). */
+    var inner = OrigWS;
     var GuardWS = function (url: string | URL, protocols?: string | string[]) {
         var raw = String(url);
         if (isExternalBotRelayUrl(raw)) {
@@ -1754,10 +1760,19 @@ window.lmAccountReady = function () {
             }
             throw new Error('[Legend Mod] External bot relay WebSocket blocked');
         }
-        return protocols !== undefined ? new OrigWS(raw, protocols) : new OrigWS(raw);
+        return protocols !== undefined ? new inner(raw, protocols) : new inner(raw);
     };
     GuardWS.prototype = OrigWS.prototype;
     Object.defineProperty(GuardWS, '_lmBotGuard', { value: true });
+    /* from -> to: the wrapper under this guard gives the global back (true when it was the guard's inner one) */
+    Object.defineProperty(GuardWS, '_lmBotGuardRestore', {
+        value: function (from: unknown, to: unknown): boolean {
+            if (from !== inner || typeof to !== 'function') return false;
+            inner = to as typeof WebSocket;
+            GuardWS.prototype = inner.prototype;
+            return true;
+        }
+    });
     Object.defineProperty(GuardWS, 'CONNECTING', { value: OrigWS.CONNECTING });
     Object.defineProperty(GuardWS, 'OPEN', { value: OrigWS.OPEN });
     Object.defineProperty(GuardWS, 'CLOSING', { value: OrigWS.CLOSING });
