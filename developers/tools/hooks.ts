@@ -26,7 +26,7 @@
  *     its merge base with origin/master). Every pushed sha must be HEAD (the tools read the working tree). It
  *     checks the classic TypeScript outputs of the pushed range, then runs generated.js --base <remote>, the
  *     architecture set (settings, secrets, typecheck), deletion-guard.js <remote> HEAD, public-url-contract, loader-contract (repo-integrity when the
- *     push deletes files) and release-identity, 4 at a time; then verify.js --changed --run --budget 120, which
+ *     push deletes files) and release-identity, 4 at a time; then verify.js --changed --run --budget 30, which
  *     fails only on failures not in developers/tests/fixtures/known-failures.json. --dry lists the steps and runs
  *     none. LM_PREPUSH_SKIP=<reason> skips it and appends the reason to lm-prepush-skips.log in the common git
  *     dir; git push --no-verify skips it with no log.
@@ -405,7 +405,7 @@ function prePushSteps(root: string, base: string): PrePushStep[] {
     const deleted = git(root, ['diff', '--name-only', '--diff-filter=D', '--no-renames', base, 'HEAD']).out.trim();
     if (deleted) steps.push(t('repo-integrity.js (the push deletes files)', 'developers/tests/repo-integrity.js'));
     steps.push(t('release-identity.js', 'developers/tests/release-identity.js'),
-        t('verify.js --changed --run --budget 120 (known failures pass)', VERIFY, ['--changed', '--run', '--base', base, '--budget', '120']));
+        t('verify.js --changed --run --budget 30 (known failures pass)', VERIFY, ['--changed', '--run', '--base', base, '--budget', '30']));
     return steps;
 }
 

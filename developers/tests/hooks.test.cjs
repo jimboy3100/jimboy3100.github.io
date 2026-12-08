@@ -276,14 +276,14 @@ nodeTest.test('pre-push: a failing test is refused, and the push passes once kno
     r.commitAll('docs: notes');
     let p = r.push('HEAD:master');
     assert.equal(p.status, 1, p.out);
-    assert.match(p.out, /FAIL verify\.js --changed --run --budget 120[^\n]*\n\s+FAIL stubfail/);
-    assert.match(p.out, /args --changed --run --base [0-9a-f]{40} --budget 120/);
+    assert.match(p.out, /FAIL verify\.js --changed --run --budget 30[^\n]*\n\s+FAIL stubfail/);
+    assert.match(p.out, /args --changed --run --base [0-9a-f]{40} --budget 30/);
     assert.equal(r.remoteMaster(), before);
     r.put(KF, JSON.stringify({ failures: [{ test: 'stubfail', reason: 'the stub fails', owner: 'fixture', expiry: '2099-12-31' }] }) + '\n');
     r.commitAll('tests: stubfail is known');
     p = r.push('HEAD:master');
     assert.equal(p.status, 0, p.out);
-    assert.match(p.out, /^ok   verify\.js --changed --run --budget 120/m);
+    assert.match(p.out, /^ok   verify\.js --changed --run --budget 30/m);
     assert.equal(r.remoteMaster(), r.head());
 });
 nodeTest.test('pre-push: LM_PREPUSH_SKIP=<reason> is logged, a bare 1 is refused, a pushed sha other than HEAD is refused', () => {
@@ -313,7 +313,7 @@ nodeTest.test('pre-push --dry lists the gate of this checkout and runs none of i
     assert.ok(Date.now() - t < 5000, 'took ' + (Date.now() - t) + ' ms');
     for (const re of [/node developers\/tests\/generated\.js --base \S+/, /node developers\/tests\/settings\.js/, /node developers\/tests\/secrets\.js/, /node developers\/tools\/typecheck\.js/,
         /node developers\/audit\/deletion-guard\.js \S+ HEAD/, /node developers\/tests\/public-url-contract\.js/, /node developers\/tests\/loader-contract\.js/,
-        /node developers\/tests\/release-identity\.js/, /node developers\/tools\/verify\.js --changed --run --base \S+ --budget 120/,
+        /node developers\/tests\/release-identity\.js/, /node developers\/tools\/verify\.js --changed --run --base \S+ --budget 30/,
         /^pre-push --dry: \d+ step\(s\), nothing run$/m])
         assert.match(r.stdout, re);
 });
