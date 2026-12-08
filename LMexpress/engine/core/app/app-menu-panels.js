@@ -56,7 +56,8 @@
             this.noSkins = !!defaultmapsettings.noSkins;
             LM.showCustomSkins = !defaultmapsettings.noSkins;
             LM.showCustomSkin = !defaultmapsettings.noSkins;
-            if (null !== window.localStorage.getItem("scale_setting")) {
+            /* lmUtil.lsGet: null when the storage is blocked (a throw stopped the boot step) */
+            if (null !== window.lmUtil.lsGet("scale_setting")) {
                 var parseScaleSettings = Number(readLocalStorageJSON("scale_setting", NaN));
                 if (isFinite(parseScaleSettings) &&
                     parseScaleSettings > 0) {
@@ -71,9 +72,10 @@
                 var quality = $("#quality").val();
                 this.getQuality(quality);
             }
-            if (null !== window.localStorage.getItem("location")) {
+            var _lmSavedRegion = window.lmUtil.lsGet("location");
+            if (null !== _lmSavedRegion) {
                 /* the saved region: application.region and the #region list (master-client.js owns them, STATE-8) */
-                master.setRegionCopies(window.localStorage.getItem("location"), ['app', 'list'], this);
+                master.setRegionCopies(_lmSavedRegion, ['app', 'list'], this);
                 if (window.MC && window.MC.setRegion)
                     window.MC.setRegion(this.region);
             }
