@@ -751,6 +751,9 @@
             })(this);
             /* how many players Add Player may open (it opens nothing itself) */
             this.addSliderBox(".multiBox", "multiboxAmount", 2, 6, 1);
+            /* the saved multibox accounts: list, add, remove (spect/mb-login.js lmMbAccRender fills it) */
+            if (!document.getElementById('lm-mb-accounts')) $(".multiBox").first().append('<div id="lm-mb-accounts"></div>');
+            if (typeof window.lmMbAccRender === 'function') window.lmMbAccRender();
             //this.addSliderBox(".massGroup", "hideSizes", 0, 37, 1);
             $("#og-settings").append('<button class="btn btn-block btn-success btn-export">' + this.escapeHTML(textLanguage.exportImport) + "</button>");
             $('<button type="button" id="lm-fake-detector-btn" class="btn btn-block btn-info" style="margin-top:6px"></button>')

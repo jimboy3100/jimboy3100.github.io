@@ -110,7 +110,8 @@
             /* A multibox login (the unit's own flow while it waits, window.MultiPending) must not change the
              * main account's saved provider. The Facebook button is always the main player's: a unit that
              * waited for a Facebook popup is let go (it plays as guest) with a short notice. */
-            var forMulti = forUnit === "multibox" && !!window.MultiPending, tq = window.toastr;
+            /* (Settings > MultiBox "Add account" opens it as a multibox one too: spect/mb-login.js lmMbLoginWanted) */
+            var forMulti = forUnit === "multibox" && (typeof window.lmMbLoginWanted === "function" ? window.lmMbLoginWanted("facebook") : !!window.MultiPending), tq = window.toastr;
             if (!forMulti && typeof window.lmMbLoginReq === "function" && typeof window.lmMbLoginCancelled === "function" &&
                 window.lmMbLoginCancelled(window.lmMbLoginReq("facebook")) && tq)
                 tq.info(_lmMT("misc.login.fbUnitCancelled", "The multibox login was cancelled: the Facebook button logs in the main player."));
@@ -187,6 +188,9 @@
                      * unit waits now: kept for the next multibox login; never the MAIN player's. */
                     master.accessTokenFB = accessToken;
                     master.accessTokenFBAt = Date.now();
+                    /* the saved multibox accounts (spect/mb-login.js) keep it with its account and expiry */
+                    if (typeof window.lmMbAccSave === "function")
+                        window.lmMbAccSave("facebook", accessToken, response.authResponse.userID, response.authResponse.expiresIn);
                     if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(req)))
                         console.warn("[Master] Late multibox Facebook login kept for multibox only");
                 }
@@ -197,7 +201,7 @@
                     options.loginIntent = "1";
                     options.context = "facebook";
                     self.updateStorage();
-                    master.doLoginWithFB(accessToken, response.authResponse.expiresIn);
+                    master.doLoginWithFB(accessToken, response.authResponse.expiresIn, response.authResponse.userID);
                     window.lmIdentitySet({ loggedIn: true }, 'facebook login');
                     self.FB.api("/me/picture?width=180&height=180", /** @param {LmFbPicture | null | undefined} images */ function (images) {
                         var nowAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
@@ -331,6 +335,9 @@
             return null;
         }
     }
+    /* the saved multibox accounts (spect/mb-login.js) and the main player's Google refresh
+     * (master-client.js) read Google ID tokens with it */
+    window._lmDecodeJwtPayload = _lmDecodeJwtPayload;
     function _lmSetupGis() {
         var btn = document.getElementById("gplusLogin");
         if (!btn) {
@@ -390,9 +397,11 @@
                 /* btn: checked at the top of _lmSetupGis; found by getElementById, so in the page */
                 /** @type {ParentNode} */ ( /** @type {HTMLElement} */(btn).parentNode).insertBefore(fallbackBox, /** @type {HTMLElement} */ (btn).nextSibling);
                 fallbackBox.addEventListener("click", function () {
-                    var isMulti = !!window.MultiPending;
+                    /* shown for Settings > MultiBox "Add account" (spect/mb-login.js): still that request */
+                    var keepSave = typeof window.lmMbAccAddOpen === "function" && window.lmMbAccAddOpen(fallbackMultiReq);
+                    var isMulti = !!window.MultiPending || keepSave;
                     fallbackMulti = isMulti;
-                    fallbackMultiReq = isMulti && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
+                    fallbackMultiReq = keepSave ? fallbackMultiReq : isMulti && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
                     if (isMulti) {
                         fallbackGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                         gisMultiGen = fallbackGen;
@@ -416,6 +425,15 @@
             fallbackMulti = !!wasMulti;
             fallbackMultiReq = reqObj || null;
             fallbackShown = true;
+            /* for "Add account": under the account list (Settings > MultiBox), where it was asked */
+            var accBox = reqObj && reqObj.purpose === "save" ? document.getElementById("lm-mb-accounts") : null;
+            var home = accBox || btn.parentNode;
+            if (home && fallbackBox.parentNode !== home) {
+                if (accBox)
+                    accBox.appendChild(fallbackBox);
+                else
+                    home.insertBefore(fallbackBox, btn.nextSibling);
+            }
             fallbackBox.style.display = "flex";
         }
         /** @param {LmGisCredential | null | undefined} resp */
@@ -467,6 +485,9 @@
                  * login; never log the MAIN player into that account (nor save Google as its provider). */
                 master.accessTokenGPlus = idToken;
                 master.accessTokenGPlusAt = Date.now();
+                /* the saved multibox accounts (spect/mb-login.js) keep it with its account and expiry */
+                if (typeof window.lmMbAccSave === "function")
+                    window.lmMbAccSave("google", idToken);
                 if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(req)))
                     console.warn("[Master] Late multibox Google login kept for multibox only");
                 return;
@@ -495,9 +516,35 @@
             toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"])));
             window.lmIdentitySet({ loggedIn: true }, 'google id token');
         }
+        /* google.accounts.id set up with a login hint ('' none) and auto select; set up again (the last
+         * set-up counts) only when one of them changes */
+        var gisHint = "", gisAuto = true;
+        /** @param {string} hint @param {boolean} auto */
+        function gisInit(hint, auto) {
+            var cfg = { client_id: _LM_GIS_CLIENT_ID, callback: onCredential, auto_select: auto, cancel_on_tap_outside: true, itp_support: true };
+            if (hint)
+                cfg.login_hint = hint;
+            self.google.accounts.id.initialize(cfg);
+            gisHint = hint;
+            gisAuto = auto;
+        }
+        /** @param {string} hint @param {boolean} auto */
+        function gisUse(hint, auto) {
+            if (!gisReady || (hint === gisHint && auto === gisAuto))
+                return;
+            try {
+                gisInit(hint, auto);
+            }
+            catch (e) {
+                console.warn("[Master] Google sign-in set-up failed:", e);
+            }
+        }
         /* refreshSocialToken() uses this: a silent prompt for a returning user */
         /** @param {(token: string | null) => void} cb */
-        window._lmGisRefresh = function (cb) {
+        /* hint: the e-mail of the account to refresh (a saved multibox account's, the main player's):
+         * One Tap is set up again with it as login_hint, so it signs that account in and not another */
+        window._lmGisRefresh = function (cb, hint) {
+            /* one refresh at a time: the one it replaces gets no token */
             if (pendingRefresh && pendingRefresh !== cb) {
                 var staleRefresh = pendingRefresh;
                 pendingRefresh = null;
@@ -508,6 +555,10 @@
             }
             if (!gisReady || !self.google || !self.google.accounts)
                 return cb(null);
+            /* the player's own click waits for One Tap: setting it up again now would drop that */
+            if (userAsked && (hint || "") !== gisHint)
+                return cb(null);
+            gisUse(hint || "", true);
             pendingRefresh = cb;
             /* One Tap left open without an answer: give up after 15 s */
             clearTimeout(/** @type {number} */ (refreshTimer)); /* clearTimeout(null) does nothing */
@@ -538,8 +589,12 @@
                     _lmMT("misc.login.googleLoading", "Google sign-in is still loading. Please try again in a moment."));
                 return;
             }
-            var clickMulti = !!window.MultiPending;
+            /* (Settings > MultiBox "Add account" opens it as a multibox one too: spect/mb-login.js lmMbLoginWanted) */
+            var clickMulti = typeof window.lmMbLoginWanted === "function" ? window.lmMbLoginWanted("google") : !!window.MultiPending;
             var clickMultiReq = clickMulti && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
+            /* a click signs in the account the player picks: no login hint of a refresh; "Add account"
+             * without auto select, so One Tap lists the accounts instead of the last one used */
+            gisUse("", !(clickMultiReq && clickMultiReq.purpose === "save"));
             userAsked = true;
             multiAsked = clickMulti;
             multiReq = clickMultiReq;
@@ -590,13 +645,7 @@
         s.defer = true;
         s.onload = function () {
             try {
-                self.google.accounts.id.initialize({
-                    client_id: _LM_GIS_CLIENT_ID,
-                    callback: onCredential,
-                    auto_select: true,
-                    cancel_on_tap_outside: true,
-                    itp_support: true
-                });
+                gisInit("", true);
                 gisReady = true;
                 /* like gapi's get(): a player who logged in with Google last time is signed in
                  * again silently when the browser allows it (no button pops up on failure) */
@@ -659,8 +708,8 @@
                 /* A multibox login must not change the main account's saved provider. Its
                  * unit, request and provider are taken now (spect.js lmMbLoginReq): the
                  * answer (transform) or the cancel goes only to them. */
-                gapiMultiReq = window.MultiPending && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
-                if (window.MultiPending) {
+                gapiMultiReq = (typeof window.lmMbLoginWanted === "function" ? window.lmMbLoginWanted("google") : window.MultiPending) && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
+                if (window.MultiPending || gapiMultiReq) {
                     gapiMultiGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                     return;
                 }
@@ -742,6 +791,9 @@
                 }
                 master.accessTokenGPlus = event.getAuthResponse().id_token;
                 master.accessTokenGPlusAt = Date.now();
+                /* the saved multibox accounts (spect/mb-login.js) keep it with its account and expiry */
+                if (typeof window.lmMbAccSave === "function")
+                    window.lmMbAccSave("google", master.accessTokenGPlus);
                 if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(mreq)))
                     console.warn("[Master] Late multibox Google login kept for multibox only");
             }

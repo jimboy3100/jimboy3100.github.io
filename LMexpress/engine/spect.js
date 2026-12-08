@@ -505,12 +505,17 @@ class Spect {
             this._lmSpawn('hello');
             return;
         }
-        /* Google id_tokens live 1 h and FB tokens 1-2 h: drop cached multibox tokens
-         * older than 45 min so the login flow runs again instead of resending a dead one. */
-        var maxTokenAge = 45 * 60 * 1000;
-        if (master.accessTokenGPlus && !(Date.now() - (master.accessTokenGPlusAt || 0) < maxTokenAge))
+        /* the saved multibox accounts (spect/mb-login.js): its own account of before or a free one,
+         * its token refreshed silently when needed; none for this socket: the old flow below */
+        if (lmMbAccLogin(this))
+            return;
+        /* Google id_tokens live 1 h and FB tokens 1-2 h: drop a cached multibox token near its
+         * expiry (its saved account's; an account not known: 45 min after its login) or while
+         * another player plays with its account, so the login flow runs again instead of resending
+         * a dead one or logging that player out. */
+        if (master.accessTokenGPlus && !lmMbTokenUsable(this, master.accessTokenGPlus, master.accessTokenGPlusAt))
             master.accessTokenGPlus = null;
-        if (master.accessTokenFB && !(Date.now() - (master.accessTokenFBAt || 0) < maxTokenAge))
+        if (master.accessTokenFB && !lmMbTokenUsable(this, master.accessTokenFB, master.accessTokenFBAt))
             master.accessTokenFB = null;
         if (master.context === "facebook") {
             if (master.accessTokenGPlus) {
@@ -1522,12 +1527,13 @@ class Spect {
              * whose dead wait test (_lmSpawn: _lmDeadIdle) then finds the state current */
             this._lmUnitSync('hello');
             /* one unit logs in with the other provider's account (lmMbTokenSlot), the
-             * others play as guests: one account on two sockets logs the other out. A
-             * repeated hello after this socket's first spawn went out asks for nothing. */
+             * others play as guests: one account on two sockets logs the other out. A unit
+             * with a saved account of its own (spect/mb-login.js lmMbAccReady) logs in with it.
+             * A repeated hello after this socket's first spawn went out asks for nothing. */
             if (this._lmSpawnGen === this.connectionGeneration) {
                 /* nothing */
             }
-            else if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(this)) {
+            else if (!lmMbAccReady(this) && typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(this)) {
                 this._lmSpawn('hello');
             }
             else {

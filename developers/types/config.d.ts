@@ -465,6 +465,9 @@ interface LmMaster {
     _lmFbRefreshTimer?: number | null;
     _lmFbExpiresAt?: number;
     _lmFbRenewAsked?: boolean;
+    /* the main Facebook account's user id (doLoginWithFB, refreshSocialToken): the saved multibox
+     * accounts never give it to a unit (spect/mb-login.js) */
+    _lmFbUserId?: string;
     _lmMonitorProfile?: LmMonitorProfile | null;
     accessTokenFB?: string | null;
     accessTokenGPlus?: string | null;
@@ -523,7 +526,7 @@ interface LmMaster {
     checkPartyHash(): '' | boolean;
     replaceHistoryState(name: string): void;
     facebookLogin(forUnit?: "multibox"): void;
-    doLoginWithFB(token: string, expiresIn?: number): void;
+    doLoginWithFB(token: string, expiresIn?: number, userID?: string): void;
     _lmFbScheduleRefresh(expiresIn?: number): void;
     _lmFbRenewFailed(): void;
     doLoginWithGPlus(token: string): void;
@@ -776,6 +779,8 @@ interface LmFbSdk {
     login(callback: (response: LmFbReply<LmFbLoginStatus>) => void, options: { scope: string; auth_type?: string }): void;
     api(path: '/me/picture?width=180&height=180', callback: (response: LmFbReply<LmFbPicture>) => void): void;
     api(path: '/me', params: { fields: string }, callback: (response: LmFbReply<LmFbMe>) => void): void;
+    /* spect/mb-login.js: the name of a saved multibox account, with that account's own token */
+    api(path: '/me', params: { fields: 'name'; access_token: string }, callback: (response: LmFbReply<{ name?: string }>) => void): void;
     api(path: '/me/friends', callback: (response: LmFbReply<{ data?: LmFbFriend[] }>) => void, params: { scope: string }): void;
     api(path: 'me/friends', method: 'GET', params: { fields: string }, callback: (response: unknown) => void): void;
 }
@@ -809,11 +814,11 @@ interface LmOAuthOptions {
     userInfo: { picture?: string; [key: string]: unknown };
 }
 /* the Facebook JS SDK answers master-oauth.js reads (FB.getLoginStatus / FB.login, /me, /me/picture) */
-interface LmFbLoginStatus { status?: string; authResponse?: { accessToken?: string; expiresIn?: number } | null; }
+interface LmFbLoginStatus { status?: string; authResponse?: { accessToken?: string; expiresIn?: number; userID?: string } | null; }
 interface LmFbMe { first_name?: string; last_name?: string; gender?: string; id?: string; }
 interface LmFbPicture { data?: { url?: string } | null; }
 /* a Google ID token's payload (sub: the Google user id) */
-interface LmGoogleIdProfile { picture?: string; given_name?: string; name?: string; family_name?: string; sub?: string; }
+interface LmGoogleIdProfile { picture?: string; given_name?: string; name?: string; family_name?: string; sub?: string; email?: string; exp?: number; }
 /* google.accounts.id: the credential callback's answer and a prompt notification */
 interface LmGisCredential { credential?: string; }
 interface LmGisPromptNote { isNotDisplayed?: () => boolean; isSkippedMoment?: () => boolean; }
@@ -849,6 +854,8 @@ interface LmGisInitConfig {
     auto_select?: boolean;
     cancel_on_tap_outside?: boolean;
     itp_support?: boolean;
+    /* the account a silent refresh asks for (a saved multibox account's or the main player's e-mail) */
+    login_hint?: string;
 }
 interface LmGis {
     accounts: {
@@ -912,7 +919,10 @@ interface Window {
     fbAsyncInit: () => void;
     gapiAsyncInit: () => void;
     _lmGisReset?: () => void;
-    _lmGisRefresh?: (cb: (token: string | null) => void) => void;
+    /* hint: the e-mail of the account to refresh (login_hint), '' none */
+    _lmGisRefresh?: (cb: (token: string | null) => void, hint?: string) => void;
+    /* master-oauth.js: a JWT's payload (null when it cannot be read); spect/mb-login.js reads Google ID tokens with it */
+    _lmDecodeJwtPayload?: (token: unknown) => unknown;
     _lmLogoutToastAt?: number;
     continuelogout: () => void;
     doFB: (expectedAuthGen?: number) => void;

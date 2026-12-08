@@ -461,6 +461,8 @@
             if (type === 20 && this.player && this.accessTokenSent && !this._lmLoginAnswered && typeof master !== 'undefined' && master) {
                 if (master.context === 'facebook') master.accessTokenGPlus = null;
                 else if (master.context === 'google') master.accessTokenFB = null;
+                /* a saved account's token (spect/mb-login.js) is dropped too: refreshed at its next login */
+                if (typeof lmMbAccRefused === 'function') lmMbAccRefused(this);
                 this._lmGuestNext = true;
             }
             var kind = this._lm102Kind(type);

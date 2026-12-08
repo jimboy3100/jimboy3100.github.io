@@ -110,7 +110,24 @@ interface LmCalibSnap { x: number; y: number; n: number; vonly: boolean; rev: nu
 /* a 102 read while compressed: the unit's life then and whether it lived (Spect#_lm102) */
 interface LmSpect102At { life: number; active: boolean; }
 /* lmMbLoginReq: the owner of a multibox login popup (ogario.v4.master.js keeps it) */
-interface LmMbLoginReq { unit: Spect; id: number | undefined; provider: string; purpose: 'multi'; }
+/* purpose 'multi': a unit waits for it (unit); 'save': Settings > MultiBox "Add account" (unit null,
+ * the answer only saved to the account list, spect/mb-login.js lmMbAccAdd) */
+interface LmMbLoginReq { unit: Spect | null; id: number | undefined; provider: string; purpose: 'multi' | 'save'; }
+/* spect/mb-login.js: a saved multibox account (localStorage 'lmMbAccounts': id, provider, name, email,
+ * token, exp, used); unit / busy / waiters / failAt live in memory only */
+interface LmMbAccount {
+    id: string;
+    provider: 'google' | 'facebook';
+    name: string;
+    email: string;
+    token: string;
+    exp: number;
+    used: number;
+    unit?: Spect | null;
+    busy?: boolean;
+    waiters?: Array<(ok: boolean) => void>;
+    failAt?: number;
+}
 /* spect.js getTheOppositeSocialToken clicks the Google login button of the page (play.html,
  * LMexpress.html) without a test: the button is assumed there (master-oauth.js tests it) */
 interface Document { getElementById(elementId: 'gplusLogin'): HTMLElement; }
@@ -272,6 +289,10 @@ interface Spect {
     _multiPendingTimer?: number | null;
     _lmGuestNext?: boolean;
     _fbUnavailableToastShown?: boolean;
+    /* saved multibox accounts (spect/mb-login.js): the socket generation whose saved-account login
+     * (a silent refresh) runs, and the one that skips the saved accounts (their refresh failed) */
+    _lmAccGen?: number;
+    _lmAccSkip?: number;
     /* spawns: the last request (Date.now()), the life its recovery is for (undefined: none), the
      * kind of the armed timer ('manual' / 'auto', '': none), and selection provenance */
     _lmLastSpawnReq?: number;

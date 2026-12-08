@@ -4,28 +4,41 @@
  * lmMbLoginCancelled) and the token a unit logs in with (MultiTokenReady), moved unchanged from
  * LMexpress/engine/spect.js (#80). play.html and LMexpress.html load it right after spect.js and
  * before the unit factories (engine/spect/factories.js): no unit exists before these helpers do.
+ * The saved multibox accounts (lmMbAcc*, below) are the one store of the accounts the units log in with.
  */
 /** @param {string} provider @returns {LmMbLoginReq | null} */
 /* The owner of a login popup, taken by ogario.v4.master.js when the popup opens: the unit waiting
  * for it (window.MultiPending), its request (_lmPendId: the socket and slot epoch _lmPendLogin took
  * with it) and the popup's provider. null: no unit waits, the popup is the main player's. Its
  * answer (lmMbLoginDone) and its cancel (lmMbLoginCancelled) act only for that request: a popup
- * of an earlier request, of another unit or of the other provider changes nothing. */
+ * of an earlier request, of another unit or of the other provider changes nothing.
+ * No unit waits while Settings > MultiBox "Add account" opens its popup (lmMbAccAdd): the request is
+ * that one ('save', no unit), its answer only saved to the account list. */
 function lmMbLoginReq(provider) {
     var sp = window.MultiPending;
-    return sp ? { unit: sp, id: sp._lmPendId, provider: provider, purpose: 'multi' } : null;
+    if (sp)
+        return { unit: sp, id: sp._lmPendId, provider: provider, purpose: 'multi' };
+    return _lmMbAccOpen && _lmMbAccReq && _lmMbAccReq.provider === provider ? _lmMbAccReq : null;
 }
 window.lmMbLoginReq = lmMbLoginReq;
-/** @param {LmMbLoginReq | null | undefined} req @returns {req is LmMbLoginReq} */
+/** @param {string} provider @returns {boolean} */
+/* the login popup opening now is not the main player's: a unit waits for it, or "Add account" opens it */
+function lmMbLoginWanted(provider) {
+    return !!lmMbLoginReq(provider);
+}
+window.lmMbLoginWanted = lmMbLoginWanted;
+/** @param {LmMbLoginReq | null | undefined} req @returns {req is LmMbLoginReq & { unit: Spect }} */
 function lmMbLoginOwns(req) {
     var sp = req && req.unit;
-    return !!(sp && window.MultiPending === sp && sp._lmPendId === /** @type {LmMbLoginReq} sp is its unit */ (req).id && sp._lmPendProv === /** @type {LmMbLoginReq} */ (req).provider);
+    return !!(sp && req && req.purpose !== 'save' && window.MultiPending === sp && sp._lmPendId === req.id && sp._lmPendProv === req.provider);
 }
 /** @param {LmMbLoginReq | null | undefined} req @returns {boolean} */
 /* The popup of req answered with its provider's token (master.accessToken*, kept there for the
  * next multibox login in every case): sent only on the socket and slot that asked (MultiTokenReady
  * fromLogin). false: nothing sent (the answer of another request changes nothing). */
 function lmMbLoginDone(req) {
+    if (req && req.purpose === 'save')
+        return lmMbAccAddDone(req);
     if (!lmMbLoginOwns(req))
         return false;
     /* its socket or slot changed since (a reconnect, a removal): the wait ends, nothing sent */
@@ -42,8 +55,15 @@ function lmMbLoginDone(req) {
 window.lmMbLoginDone = lmMbLoginDone;
 /** @param {LmMbLoginReq | null | undefined} req @returns {boolean} */
 /* The multibox login popup req was cancelled (ogario.v4.master.js): the unit that waited plays as
- * guest now (it waited 60 s), on the socket that asked only (Spect._lmLoginEnd). */
+ * guest now (it waited 60 s), on the socket that asked only (Spect._lmLoginEnd). An "Add account"
+ * popup: nothing is saved. */
 function lmMbLoginCancelled(req) {
+    if (req && req.purpose === 'save') {
+        if (req !== _lmMbAccReq)
+            return false;
+        _lmMbAccReq = null;
+        return true;
+    }
     return lmMbLoginOwns(req) && req.unit._lmLoginEnd(true);
 }
 window.lmMbLoginCancelled = lmMbLoginCancelled;
@@ -66,18 +86,626 @@ function MultiTokenReady(spector, fromLogin) {
      * Sending the main account's token logs the main connection out
      * ("Login elsewhere"), so pick the token by the main login context.
      */
-    var maxTokenAge = 45 * 60 * 1000;
     var neededAt = master.context === "facebook" ? master.accessTokenGPlusAt : master.accessTokenFBAt;
     var needed = master.context === "facebook" ? master.accessTokenGPlus : master.accessTokenFB;
-    if (needed && !(Date.now() - (neededAt || 0) < maxTokenAge)) {
-        /* Expired cached token: getTheOppositeSocialToken drops it and logs in again. */
+    if (needed && !lmMbTokenUsable(spector, needed, neededAt)) {
+        /* the popup answered with an account another player plays with: sending it logs that one out.
+         * This unit plays as guest; another account is added in Settings > MultiBox. */
+        var user = fromLogin ? lmMbAccUser(lmMbAccByToken(needed), spector) : '';
+        if (user) {
+            lmMbAccToast('warning', lmT('game2.mbAcc.taken', [user]));
+            spector._lmSpawn('hello');
+            return;
+        }
+        /* Expired cached token (or its account plays on another unit): getTheOppositeSocialToken drops it and logs in again. */
         spector.getTheOppositeSocialToken();
         return;
     }
     if (master.context === "facebook" && master.accessTokenGPlus) {
+        lmMbAccAttach(spector, master.accessTokenGPlus);
         spector.sendGplusToken(master.accessTokenGPlus);
     }
     else if (master.context === "google" && master.accessTokenFB) {
+        lmMbAccAttach(spector, master.accessTokenFB);
         spector.sendFbToken(master.accessTokenFB);
     }
 }
+/* ---- The saved multibox accounts ----------------------------------------------------------------
+ * The agar.io accounts the multibox units log in with: Google and Facebook, any number, a provider
+ * more than once. Kept across reloads in localStorage 'lmMbAccounts', with only what a login needs:
+ * the provider, the account id (Google sub, Facebook user id), a display name, the Google e-mail (the
+ * login hint of a silent refresh), the last token with its expiry (Google ID tokens live 1 h, the
+ * Facebook SDK's 1-2 h; no refresh token or password exists) and when it was last used. A token
+ * past its expiry is dropped on load and never sent. The key is in no settings export or import, no
+ * cloud sync and no debug info (each lists the keys it takes).
+ * Assignment: P1 keeps its own login, and its account is never given to a unit. A unit takes, at its
+ * hello (spect.js getTheOppositeSocialToken), the account it had before (a reconnect) or a free one
+ * (not P1's, not another live unit's): with a valid token at once, else after a silent refresh
+ * (Google: One Tap with the saved e-mail as login hint; Facebook: the SDK's status, when that account
+ * is the browser's Facebook session). With none, the old flow runs (one unit at a time logs in with
+ * the other provider's popup) and the popup's answer is saved here too.
+ * Units in play get their token refreshed silently near its expiry (visibilitychange, online,
+ * pageshow, every 5 min), so a reconnect does not need the popup again. */
+var LM_MB_ACC_KEY = 'lmMbAccounts';
+/* a token closer than this to its expiry is not sent */
+var LM_MB_ACC_SKEW = 2 * 60 * 1000;
+/* a unit's token closer than this to its expiry is refreshed in the background */
+var LM_MB_ACC_SOON = 10 * 60 * 1000;
+/* a failed silent refresh of an account is not tried again for this long */
+var LM_MB_ACC_RETRY = 10 * 60 * 1000;
+/* a popup token whose account is not known (no id): the old 45 min limit */
+var LM_MB_ACC_OLD_AGE = 45 * 60 * 1000;
+var LM_MB_ACC_MAX = 24;
+/** @type {LmMbAccount[] | null} */
+var _lmMbAcc = null;
+/* the "Add account" request (lmMbAccAdd) until its popup answers or is cancelled; _lmMbAccOpen: only
+ * while its click opens the popup (lmMbLoginReq gives it then, never to a later main login click) */
+/** @type {LmMbLoginReq | null} */
+var _lmMbAccReq = null;
+var _lmMbAccOpen = false;
+var _lmMbAccSeq = 0;
+/* the silent refreshes, one at a time (Google has one One Tap prompt) */
+/** @type {Array<() => void>} */
+var _lmMbAccQueue = [];
+var _lmMbAccRunning = false;
+var _lmMbAccWatched = false;
+/** @returns {LmMbAccount[]} the saved accounts, read once from localStorage */
+function lmMbAccList() {
+    if (_lmMbAcc)
+        return _lmMbAcc;
+    var list = [];
+    _lmMbAcc = list;
+    var raw = null;
+    try {
+        raw = JSON.parse(localStorage.getItem(LM_MB_ACC_KEY) || 'null');
+    }
+    catch (e) {
+        raw = null;
+    }
+    var now = Date.now();
+    if (Array.isArray(raw))
+        for (var i = 0; i < raw.length && list.length < LM_MB_ACC_MAX; i++) {
+            var a = lmMbAccClean(raw[i], now);
+            if (a && !lmMbAccById(a.id))
+                list.push(a);
+        }
+    lmMbAccWatch();
+    return list;
+}
+/** @param {unknown} v @param {number} now @returns {LmMbAccount | null} a stored entry checked field by field (JSON boundary) */
+function lmMbAccClean(v, now) {
+    if (!v || typeof v !== 'object')
+        return null;
+    var o = v;
+    var provider = o.provider === 'google' ? 'google' : o.provider === 'facebook' ? 'facebook' : null;
+    var id = typeof o.id === 'string' && o.id.length <= 200 ? o.id : '';
+    if (!provider || !id || id.indexOf(provider === 'google' ? 'g:' : 'f:') !== 0)
+        return null;
+    var str = function (x, max) { return typeof x === 'string' ? x.slice(0, max) : ''; };
+    var exp = typeof o.exp === 'number' && isFinite(o.exp) ? o.exp : 0;
+    var token = typeof o.token === 'string' && o.token.length <= 8192 ? o.token : '';
+    /* an expired token is dropped on load */
+    if (!token || exp <= now) {
+        token = '';
+        exp = 0;
+    }
+    return { id: id, provider: provider, name: str(o.name, 80), email: provider === 'google' ? str(o.email, 200) : '', token: token, exp: exp, used: typeof o.used === 'number' && isFinite(o.used) ? o.used : 0 };
+}
+/* writes the list (the persisted fields only; tokens past their expiry are left out) and shows it */
+function lmMbAccStore() {
+    var list = lmMbAccList(), now = Date.now(), out = [];
+    for (var i = 0; i < list.length; i++) {
+        var a = list[i], live = !!a.token && a.exp > now;
+        out.push({ id: a.id, provider: a.provider, name: a.name, email: a.email, token: live ? a.token : '', exp: live ? a.exp : 0, used: a.used });
+    }
+    try {
+        if (out.length)
+            localStorage.setItem(LM_MB_ACC_KEY, JSON.stringify(out));
+        else
+            localStorage.removeItem(LM_MB_ACC_KEY);
+    }
+    catch (e) { }
+    lmMbAccRender();
+}
+/** @param {string} id @returns {LmMbAccount | null} */
+function lmMbAccById(id) {
+    var list = lmMbAccList();
+    for (var i = 0; i < list.length; i++)
+        if (list[i].id === id)
+            return list[i];
+    return null;
+}
+/** @param {string | null | undefined} token @returns {LmMbAccount | null} */
+function lmMbAccByToken(token) {
+    if (!token)
+        return null;
+    var list = lmMbAccList();
+    for (var i = 0; i < list.length; i++)
+        if (list[i].token === token)
+            return list[i];
+    return null;
+}
+/** @param {unknown} token @returns {LmGoogleIdProfile | null} a Google ID token's payload (master-oauth.js reads it) */
+function lmMbAccJwt(token) {
+    var d = typeof window._lmDecodeJwtPayload === 'function' ? window._lmDecodeJwtPayload(token) : null;
+    return d && typeof d === 'object' ? d : null;
+}
+/** @param {string} provider @param {string | null | undefined} token @param {string} [userID] @returns {string} the account id ('' unknown) */
+function lmMbAccIdOf(provider, token, userID) {
+    if (!token)
+        return '';
+    if (provider === 'facebook')
+        return userID ? 'f:' + userID : '';
+    var p = provider === 'google' ? lmMbAccJwt(token) : null;
+    return p && typeof p.sub === 'string' && p.sub ? 'g:' + p.sub : '';
+}
+/** @returns {string} the main player's (P1) account id, '' when it is not logged in or not known */
+function lmMbAccMainId() {
+    if (typeof master === 'undefined' || !master || !master.accessToken)
+        return '';
+    if (master.context === 'google')
+        return lmMbAccIdOf('google', master.accessToken);
+    if (master.context === 'facebook')
+        return lmMbAccIdOf('facebook', master.accessToken, master._lmFbUserId || '');
+    return '';
+}
+/** @param {Spect} u @returns {boolean} the unit still plays (not closed or removed, its slot still its own) */
+function lmMbAccLive(u) {
+    return !u.closedByUser && !u._lmRemoved && (!u.slotId || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(u));
+}
+/** @param {LmMbAccount | null} a @param {Spect | null} [unit] @returns {string} the player other than unit
+ * that plays with this account ('P1', 'P3' ...), '' none */
+function lmMbAccUser(a, unit) {
+    if (!a)
+        return '';
+    if (a.id === lmMbAccMainId())
+        return 'P1';
+    var u = a.unit;
+    if (u && u !== unit && lmMbAccLive(u))
+        return 'P' + (u.slotId || u.number);
+    return '';
+}
+/** @param {LmMbAccount} a @param {number} now @returns {boolean} */
+function lmMbAccValid(a, now) {
+    return !!a.token && a.exp - LM_MB_ACC_SKEW > now;
+}
+/** @param {LmMbAccount} a @returns {boolean} a silent refresh may give it a token */
+function lmMbAccCanRefresh(a) {
+    if (a.busy)
+        return true;
+    if (a.failAt && Date.now() - a.failAt < LM_MB_ACC_RETRY)
+        return false;
+    if (a.provider === 'google')
+        return !!a.email && typeof window._lmGisRefresh === 'function';
+    return !!(window.FB && typeof window.FB.getLoginStatus === 'function');
+}
+/** @param {'info' | 'warning'} kind @param {string} text */
+function lmMbAccToast(kind, text) {
+    if (typeof toastr === 'undefined' || !toastr)
+        return;
+    toastr[kind]('<b>[' + _lmG1e(lmT('game2.tag.multibox')) + ']:</b> ' + _lmG1e(text));
+}
+/** @param {string} provider @param {string} token @param {string} [userID] Facebook's user id @param {number} [expiresIn] seconds
+ * @returns {LmMbAccount | null} */
+/* A login of a multibox popup (master-oauth.js, every provider path) or a silent refresh: the account
+ * is added to the list, or its token and expiry updated. null: the account is not known (no id). */
+function lmMbAccSave(provider, token, userID, expiresIn) {
+    var prov = provider === 'google' ? 'google' : provider === 'facebook' ? 'facebook' : null;
+    if (!token || !prov)
+        return null;
+    var id = lmMbAccIdOf(provider, token, userID);
+    if (!id)
+        return null;
+    var now = Date.now(), p = provider === 'google' ? lmMbAccJwt(token) : null, secs = Number(expiresIn) || 0;
+    var exp = p && typeof p.exp === 'number' ? p.exp * 1000 : secs > 0 ? now + secs * 1000 : now + LM_MB_ACC_OLD_AGE;
+    var list = lmMbAccList(), a = lmMbAccById(id);
+    if (!a) {
+        /* full: the account used longest ago that no player plays with makes room */
+        if (list.length >= LM_MB_ACC_MAX) {
+            var drop = -1;
+            for (var i = 0; i < list.length; i++)
+                if (!lmMbAccUser(list[i]) && !list[i].busy && (drop < 0 || list[i].used < list[drop].used))
+                    drop = i;
+            if (drop < 0)
+                return null;
+            list.splice(drop, 1);
+        }
+        a = { id: id, provider: prov, name: '', email: '', token: '', exp: 0, used: now };
+        list.push(a);
+    }
+    a.token = token;
+    a.exp = exp;
+    a.failAt = 0;
+    if (p) {
+        var nm = typeof p.name === 'string' && p.name ? p.name : typeof p.given_name === 'string' ? p.given_name : '';
+        if (nm)
+            a.name = nm.slice(0, 80);
+        if (typeof p.email === 'string' && p.email)
+            a.email = p.email.slice(0, 200);
+    }
+    if (provider === 'facebook' && !a.name)
+        lmMbAccFbName(a);
+    lmMbAccStore();
+    return a;
+}
+window.lmMbAccSave = lmMbAccSave;
+/** @param {LmMbAccount} a */
+/* a Facebook account's name, asked with its own token (shown in the list only) */
+function lmMbAccFbName(a) {
+    var fb = window.FB, tok = a.token;
+    if (!fb || typeof fb.api !== 'function' || !tok)
+        return;
+    try {
+        fb.api('/me', { fields: 'name', access_token: tok }, function (r) {
+            if (r && typeof r.name === 'string' && r.name && lmMbAccById(a.id) === a) {
+                a.name = r.name.slice(0, 80);
+                lmMbAccStore();
+            }
+        });
+    }
+    catch (e) { }
+}
+/** @param {string} id */
+function lmMbAccRemove(id) {
+    var list = lmMbAccList();
+    for (var i = 0; i < list.length; i++)
+        if (list[i].id === id) {
+            list.splice(i, 1);
+            break;
+        }
+    lmMbAccStore();
+}
+/** @param {Spect} unit @param {string} token */
+/* the old flow sent token on unit: its account (when saved) plays there now */
+function lmMbAccAttach(unit, token) {
+    var a = lmMbAccByToken(token);
+    if (!a)
+        return;
+    a.unit = unit;
+    a.used = Date.now();
+    lmMbAccStore();
+}
+/** @param {Spect} unit */
+/* the server refused the token unit sent (spect/unit-spawn.js _lm102): its account's token is dropped */
+function lmMbAccRefused(unit) {
+    var list = lmMbAccList(), changed = false;
+    for (var i = 0; i < list.length; i++)
+        if (list[i].unit === unit && list[i].token) {
+            list[i].token = '';
+            list[i].exp = 0;
+            changed = true;
+        }
+    if (changed)
+        lmMbAccStore();
+}
+/** @param {Spect} unit @param {string} token @param {number | undefined} at @returns {boolean} */
+/* the old flow's cached token of the other provider may go to unit: before its saved account's expiry
+ * and while no other player plays with that account (an account not known: 45 min after its login) */
+function lmMbTokenUsable(unit, token, at) {
+    var a = lmMbAccByToken(token);
+    if (!a)
+        return Date.now() - (at || 0) < LM_MB_ACC_OLD_AGE;
+    return lmMbAccValid(a, Date.now()) && !lmMbAccUser(a, unit);
+}
+/** @param {Spect} unit @returns {LmMbAccount | null} the saved account unit logs in with, null: none */
+/* its own account of before (a reconnect) first, then a free one; one with a valid token before one
+ * that needs a silent refresh */
+function lmMbAccPick(unit) {
+    var list = lmMbAccList();
+    if (!list.length)
+        return null;
+    var now = Date.now(), best = null, bestRank = 0;
+    for (var i = 0; i < list.length; i++) {
+        var a = list[i];
+        if (lmMbAccUser(a, unit))
+            continue;
+        var rank = lmMbAccValid(a, now) ? 4 : lmMbAccCanRefresh(a) ? 1 : 0;
+        if (!rank)
+            continue;
+        if (a.unit === unit)
+            rank += 2;
+        if (rank > bestRank) {
+            best = a;
+            bestRank = rank;
+        }
+    }
+    return best;
+}
+/** @param {Spect} unit @returns {boolean} spect.js (the hello): unit logs in with a saved account */
+function lmMbAccReady(unit) {
+    var gen = unit.connectionGeneration;
+    /* a token goes only to agar.io's servers (sendAccessToken: integrity) */
+    if (!unit.integrity || unit._lmAccSkip === gen)
+        return false;
+    return unit._lmAccGen === gen || !!lmMbAccPick(unit);
+}
+/** @param {Spect} unit @returns {boolean} */
+/* spect.js getTheOppositeSocialToken: unit logs in with its saved account (true: sent, or its silent
+ * refresh runs and its answer logs it in). false: no saved account for it, the old flow runs. */
+function lmMbAccLogin(unit) {
+    var gen = unit.connectionGeneration;
+    if (!unit.integrity || unit._lmAccSkip === gen)
+        return false;
+    if (unit._lmAccGen === gen)
+        return true;
+    var a = lmMbAccPick(unit);
+    if (!a)
+        return false;
+    var acc = a;
+    /* taken by this unit now: no other unit picks it while its refresh runs */
+    acc.unit = unit;
+    if (lmMbAccValid(acc, Date.now())) {
+        lmMbAccSend(unit, acc);
+        return true;
+    }
+    unit._lmAccGen = gen;
+    lmMbAccRefresh(acc, function (ok) {
+        if (unit._lmAccGen !== gen)
+            return;
+        unit._lmAccGen = -1;
+        /* a reconnect, a removal, a login or a spawn of this socket since: nothing to do here */
+        if (unit.closedByUser || unit.connectionGeneration !== gen || unit.accessTokenSent || unit._lmSpawnGen === gen || !lmMbAccLive(unit))
+            return;
+        if (ok && acc.unit === unit && lmMbAccValid(acc, Date.now()) && !lmMbAccUser(acc, unit)) {
+            lmMbAccSend(unit, acc);
+            return;
+        }
+        if (acc.unit === unit)
+            acc.unit = null;
+        /* no saved account for this socket: the old flow (one unit at a time logs in with the other
+         * provider's popup, the others play as guests) */
+        unit._lmAccSkip = gen;
+        if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(unit))
+            unit._lmSpawn('hello');
+        else
+            unit.getTheOppositeSocialToken();
+    });
+    return true;
+}
+/** @param {Spect} unit @param {LmMbAccount} a */
+function lmMbAccSend(unit, a) {
+    a.unit = unit;
+    a.used = Date.now();
+    console.log('[SPECT] Login Tokens - Multi: saved ' + a.provider + ' account');
+    if (a.provider === 'google')
+        unit.sendGplusToken(a.token);
+    else
+        unit.sendFbToken(a.token);
+    lmMbAccStore();
+}
+/** @param {LmMbAccount} a @param {(ok: boolean) => void} cb */
+/* a silent refresh of a's token (one at a time); cb(true): a has a fresh token of the same account */
+function lmMbAccRefresh(a, cb) {
+    (a.waiters = a.waiters || []).push(cb);
+    if (a.busy)
+        return;
+    a.busy = true;
+    _lmMbAccQueue.push(function () { lmMbAccRefreshRun(a); });
+    lmMbAccNext();
+}
+function lmMbAccNext() {
+    if (_lmMbAccRunning)
+        return;
+    var f = _lmMbAccQueue.shift();
+    if (!f)
+        return;
+    _lmMbAccRunning = true;
+    f();
+}
+/** @param {LmMbAccount} a */
+function lmMbAccRefreshRun(a) {
+    var settled = false, timer = 0;
+    var end = function (token, userID, expiresIn) {
+        if (settled)
+            return;
+        settled = true;
+        clearTimeout(timer);
+        /* only a token of this very account (One Tap or Facebook may answer with another one) */
+        var ok = !!token && lmMbAccById(a.id) === a && lmMbAccIdOf(a.provider, token, userID) === a.id && !!lmMbAccSave(a.provider, token, userID, expiresIn);
+        if (!ok)
+            a.failAt = Date.now();
+        a.busy = false;
+        var w = a.waiters || [];
+        a.waiters = [];
+        _lmMbAccRunning = false;
+        for (var i = 0; i < w.length; i++) {
+            try {
+                w[i](ok);
+            }
+            catch (e) {
+                console.error('[SPECT] Saved account refresh:', e);
+            }
+        }
+        lmMbAccNext();
+    };
+    timer = setTimeout(function () { end(null); }, 20000);
+    try {
+        if (lmMbAccById(a.id) !== a)
+            end(null);
+        else if (a.provider === 'google' && a.email && typeof window._lmGisRefresh === 'function')
+            window._lmGisRefresh(function (t) { end(t); }, a.email);
+        else if (a.provider === 'facebook' && window.FB && typeof window.FB.getLoginStatus === 'function') {
+            window.FB.getLoginStatus(function (res) {
+                var ar = res && res.status === 'connected' ? res.authResponse : null;
+                end(ar && ar.accessToken ? ar.accessToken : null, ar && ar.userID ? ar.userID : '', ar && ar.expiresIn ? ar.expiresIn : 0);
+            }, true);
+        }
+        else
+            end(null);
+    }
+    catch (e) {
+        end(null);
+    }
+}
+/* the tokens of the units in play near their expiry: refreshed silently, so a reconnect has one */
+function lmMbAccDue() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+        return;
+    var list = lmMbAccList(), now = Date.now();
+    for (var i = 0; i < list.length; i++) {
+        var a = list[i];
+        if (a.unit && lmMbAccLive(a.unit) && !a.busy && a.exp - now < LM_MB_ACC_SOON && lmMbAccCanRefresh(a))
+            lmMbAccRefresh(a, function () { });
+    }
+}
+function lmMbAccWatch() {
+    if (_lmMbAccWatched || typeof document === 'undefined' || typeof document.addEventListener !== 'function')
+        return;
+    _lmMbAccWatched = true;
+    document.addEventListener('visibilitychange', lmMbAccDue);
+    window.addEventListener('online', lmMbAccDue);
+    window.addEventListener('pageshow', lmMbAccDue);
+    setInterval(lmMbAccDue, 5 * 60 * 1000);
+}
+/** @param {'google' | 'facebook'} provider @returns {boolean} */
+/* Settings > MultiBox "Add Google account" / "Add Facebook account" (a click): the provider's login
+ * popup opens for the account list only (no unit, never the main player's login). */
+function lmMbAccAdd(provider) {
+    if (window.MultiPending) {
+        lmMbAccToast('info', lmT('game2.mbAcc.busy'));
+        return false;
+    }
+    var label = provider === 'google' ? 'Google' : 'Facebook';
+    var gBtn = provider === 'google' ? document.getElementById('gplusLogin') : null;
+    if (provider === 'google' ? !gBtn : !(window.FB && typeof window.FB.login === 'function' && typeof window.facebookRelogin === 'function')) {
+        lmMbAccToast('warning', lmT('game2.mbAcc.unavailable', [label]));
+        return false;
+    }
+    var req = { unit: null, id: ++_lmMbAccSeq, provider: provider, purpose: 'save' };
+    _lmMbAccReq = req;
+    _lmMbAccOpen = true;
+    try {
+        if (gBtn)
+            gBtn.click();
+        else
+            master.facebookLogin('multibox');
+    }
+    finally {
+        _lmMbAccOpen = false;
+    }
+    return true;
+}
+/** @param {LmMbLoginReq} req @returns {boolean} the "Add account" popup req answered (its token was saved first) */
+function lmMbAccAddDone(req) {
+    if (req !== _lmMbAccReq)
+        return false;
+    _lmMbAccReq = null;
+    var a = lmMbAccByToken(req.provider === 'google' ? master.accessTokenGPlus : master.accessTokenFB);
+    var name = a ? a.name || lmT('game2.mbAcc.unnamed', [a.provider === 'google' ? 'Google' : 'Facebook']) : '';
+    if (!a)
+        lmMbAccToast('warning', lmT('game2.mbAcc.notSaved'));
+    else if (lmMbAccUser(a) === 'P1')
+        lmMbAccToast('info', lmT('game2.mbAcc.isMain', [name]));
+    else
+        lmMbAccToast('info', lmT('game2.mbAcc.saved', [name]));
+    lmMbAccRender();
+    return true;
+}
+/** @param {LmMbLoginReq | null | undefined} req @returns {boolean} the "Add account" request req still waits for its popup */
+function lmMbAccAddOpen(req) {
+    return !!req && req.purpose === 'save' && req === _lmMbAccReq;
+}
+window.lmMbAccAddOpen = lmMbAccAddOpen;
+/* The account list in Settings > MultiBox (app-menu-build.js adds the box #lm-mb-accounts): one row
+ * per saved account (provider, name, who plays with it, remove) and the two add buttons. */
+function lmMbAccRender() {
+    var box = typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById('lm-mb-accounts') : null;
+    if (!box)
+        return;
+    if (!box.getAttribute('data-lm-acc')) {
+        box.setAttribute('data-lm-acc', '1');
+        if (!document.getElementById('lm-mb-acc-style')) {
+            var st = document.createElement('style');
+            st.id = 'lm-mb-acc-style';
+            st.textContent = '#lm-mb-accounts{margin:8px 0}#lm-mb-accounts .lm-mb-acc-title{font-weight:bold}#lm-mb-accounts .lm-mb-acc-hint{font-size:11px;opacity:.75;margin:2px 0 4px}' +
+                '#lm-mb-accounts .lm-mb-acc-row{display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0}#lm-mb-accounts .lm-mb-acc-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+                '#lm-mb-accounts .lm-mb-acc-state{opacity:.75;white-space:nowrap}#lm-mb-accounts .lm-mb-acc-add{display:flex;gap:6px;margin-top:4px}#lm-mb-accounts .lm-mb-acc-add .btn{flex:1}';
+            document.head.appendChild(st);
+        }
+        var head = document.createElement('div');
+        head.className = 'lm-mb-acc-title';
+        head.setAttribute('data-i18n', 'game2.mbAcc.title');
+        head.textContent = lmT('game2.mbAcc.title');
+        var hint = document.createElement('div');
+        hint.className = 'lm-mb-acc-hint';
+        hint.setAttribute('data-i18n', 'game2.mbAcc.hint');
+        hint.textContent = lmT('game2.mbAcc.hint');
+        var rows = document.createElement('div');
+        rows.className = 'lm-mb-acc-list';
+        var add = document.createElement('div');
+        add.className = 'lm-mb-acc-add';
+        var addBtn = function (provider, key) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-xs btn-primary';
+            b.setAttribute('data-lm-acc-add', provider);
+            b.setAttribute('data-i18n', key);
+            b.textContent = lmT(key);
+            add.appendChild(b);
+        };
+        addBtn('google', 'game2.mbAcc.addGoogle');
+        addBtn('facebook', 'game2.mbAcc.addFacebook');
+        box.appendChild(head);
+        box.appendChild(hint);
+        box.appendChild(rows);
+        box.appendChild(add);
+        box.addEventListener('click', function (ev) {
+            var t = ev.target instanceof Element ? ev.target : null;
+            var addEl = t && t.closest('[data-lm-acc-add]'), rmEl = t && t.closest('[data-lm-acc-rm]');
+            if (addEl) {
+                ev.preventDefault();
+                lmMbAccAdd(addEl.getAttribute('data-lm-acc-add') === 'facebook' ? 'facebook' : 'google');
+            }
+            else if (rmEl) {
+                ev.preventDefault();
+                lmMbAccRemove(rmEl.getAttribute('data-lm-acc-rm') || '');
+            }
+        });
+        /* who plays with which account changes in play: shown again when the pointer comes */
+        box.addEventListener('mouseenter', function () { lmMbAccRender(); });
+        if (window.LMi18n && typeof window.LMi18n.onChange === 'function')
+            window.LMi18n.onChange(function () { lmMbAccRender(); });
+    }
+    var list = box.querySelector('.lm-mb-acc-list');
+    if (!list)
+        return;
+    while (list.firstChild)
+        list.removeChild(list.firstChild);
+    var accs = lmMbAccList(), now = Date.now();
+    if (!accs.length) {
+        var none = document.createElement('div');
+        none.className = 'lm-mb-acc-hint';
+        none.textContent = lmT('game2.mbAcc.none');
+        list.appendChild(none);
+    }
+    for (var i = 0; i < accs.length; i++) {
+        var a = accs[i], label = a.provider === 'google' ? 'Google' : 'Facebook', user = lmMbAccUser(a);
+        var row = document.createElement('div');
+        row.className = 'lm-mb-acc-row';
+        var prov = document.createElement('b');
+        prov.textContent = label;
+        var nm = document.createElement('span');
+        nm.className = 'lm-mb-acc-name';
+        nm.textContent = a.name || lmT('game2.mbAcc.unnamed', [label]);
+        if (a.email)
+            nm.title = a.email;
+        var state = document.createElement('span');
+        state.className = 'lm-mb-acc-state';
+        state.textContent = user ? lmT('game2.mbAcc.inUse', [user]) : lmMbAccValid(a, now) ? lmT('game2.mbAcc.free') : lmT('game2.mbAcc.expired');
+        var rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'btn btn-xs btn-danger';
+        rm.setAttribute('data-lm-acc-rm', a.id);
+        rm.title = lmT('game2.mbAcc.remove');
+        rm.setAttribute('aria-label', rm.title);
+        rm.textContent = '×';
+        row.appendChild(prov);
+        row.appendChild(nm);
+        row.appendChild(state);
+        row.appendChild(rm);
+        list.appendChild(row);
+    }
+}
+window.lmMbAccRender = lmMbAccRender;
+/* the settings box may be built before this file ran */
+lmMbAccRender();

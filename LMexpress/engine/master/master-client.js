@@ -1303,8 +1303,9 @@
         facebookLogin(forUnit) {
             self.facebookLogin(forUnit);
         },
-        /* expiresIn: the token's lifetime in seconds (Facebook's authResponse.expiresIn), when known */
-        doLoginWithFB(session, expiresIn) {
+        /* expiresIn: the token's lifetime in seconds (Facebook's authResponse.expiresIn), when known;
+         * userID: the account's Facebook user id (the saved multibox accounts never give it to a unit) */
+        doLoginWithFB(session, expiresIn, userID) {
             var prevContext = this._lmEndDiscordLogin(this.context);
             if (this.context !== "facebook" || this.accessToken !== session)
                 this._lmMonitorProfile = null;
@@ -1314,6 +1315,7 @@
             if (window.legendmod && !window.legendmod.loginConfirmed)
                 window.legendmod.accessTokenSent = false;
             this.accessToken = session;
+            this._lmFbUserId = userID || "";
             this._tokenTime = Date.now();
             this._startTokenRefresh();
             this._lmFbRenewAsked = false;
@@ -1432,6 +1434,16 @@
                 return;
             var m = this;
             var refreshAuthGen = this.authGeneration || 0;
+            /* the Google account logged in now (its ID token's sub and e-mail): One Tap is asked for that
+             * account (login hint), and a token of another account (a multibox one) is not taken */
+            var gNow = this.context === "google" && typeof window._lmDecodeJwtPayload === "function" ? window._lmDecodeJwtPayload(this.accessToken) : null;
+            var gSub = gNow && typeof gNow.sub === "string" ? gNow.sub : "", gHint = gNow && typeof gNow.email === "string" ? gNow.email : "";
+            var sameGoogle = function (token) {
+                if (!gSub || typeof window._lmDecodeJwtPayload !== "function")
+                    return true;
+                var p = window._lmDecodeJwtPayload(token);
+                return !!p && p.sub === gSub;
+            };
             try {
                 if (this.context === "google" && self.gapi && self.gapi.auth2) {
                     var authInstance = self.gapi.auth2.getAuthInstance();
@@ -1467,7 +1479,7 @@
                             done(false);
                             return;
                         }
-                        if (idToken && m.context === "google") {
+                        if (idToken && m.context === "google" && sameGoogle(idToken)) {
                             _lmRefreshMonitorProfile(m, "google", idToken);
                             m.accessToken = idToken;
                             m._tokenTime = Date.now();
@@ -1476,7 +1488,7 @@
                         else {
                             done(false);
                         }
-                    });
+                    }, gHint);
                 }
                 else if (this.context === "facebook" && self.FB && typeof self.FB.getLoginStatus === "function") {
                     self.FB.getLoginStatus(function (res) {
@@ -1484,9 +1496,13 @@
                             done(false);
                             return;
                         }
-                        if (res && res.status === "connected" && res.authResponse && res.authResponse.accessToken && m.context === "facebook") {
+                        /* the browser's Facebook session may be another account now: its token is not this login's */
+                        if (res && res.status === "connected" && res.authResponse && res.authResponse.accessToken && m.context === "facebook" &&
+                            !(m._lmFbUserId && res.authResponse.userID && res.authResponse.userID !== m._lmFbUserId)) {
                             _lmRefreshMonitorProfile(m, "facebook", res.authResponse.accessToken, res.authResponse.userID);
                             m.accessToken = res.authResponse.accessToken;
+                            if (res.authResponse.userID)
+                                m._lmFbUserId = res.authResponse.userID;
                             m._tokenTime = Date.now();
                             m._lmFbRenewAsked = false;
                             m._lmFbScheduleRefresh(res.authResponse.expiresIn);
@@ -1526,6 +1542,7 @@
                 window.MultiPending = null;
             this._lmMonitorProfile = null;
             this.accessToken = null;
+            this._lmFbUserId = "";
             /* Multibox tokens belong to the session that is ending too. */
             this.accessTokenGPlus = null;
             this.accessTokenFB = null;
