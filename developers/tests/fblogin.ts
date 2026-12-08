@@ -413,6 +413,16 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     call(r, 'facebookLogin');
     nth(r.fb.logins, 0, 'FB.login').cb(ok('again-tok'));
     check('    ... a connection already logged in: no second token on it (agar.io drops a session that gets one)', !r.sent.length, JSON.stringify(r.sent));
+    /* Google (GIS / gapi.auth2 call master.doLoginWithGPlus): the same, its token went out only at the next Play */
+    const g = page({ fb: 'before' });
+    const lg = { loginConfirmed: false, accessTokenSent: false, serverType: 'agario', open: true, clientKey: true };
+    g.s.legendmod = lg;
+    const gSent: string[] = [];
+    g.s.core = { sendFbToken() { }, sendGplusToken: (t: string) => { if (lg.open && lg.clientKey && !lg.accessTokenSent) { lg.accessTokenSent = true; gSent.push(t); } } };
+    const mg = g.s.master;
+    if (isRecord(mg) && typeof mg.doLoginWithGPlus === 'function') Reflect.apply(mg.doLoginWithGPlus, mg, ['g-tok']);
+    check('    ... a Google login on an open connection with its client key: its token is sent at once too',
+        gSent.join() === 'g-tok' && g.m().context === 'google', JSON.stringify({ sent: gSent, context: g.m().context }));
 }
 
 /* 9. (AUTH-FB-2) The page's boot failed (a required script failed or threw, or the loader stalled) after

@@ -1363,6 +1363,10 @@
             this._tokenTime = Date.now();
             this._startTokenRefresh();
             this._reloginOnProviderSwitch(prevContext);
+            /* as doLoginWithFB: the token goes out now on an open connection with its client key, not only
+             * at the next Play (the account panel stayed a guest's until then) */
+            if (window.legendmod && !window.legendmod.loginConfirmed)
+                this.login();
         },
         /*
          * Provider switch (Facebook <-> Google) on a connection that is already logged in:
