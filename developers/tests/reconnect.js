@@ -1016,6 +1016,7 @@ pending.push((async () => {
         const createdEls = [];
         let gisCfg = null;
         const gisPrompts = [];
+        const gisCancels = [];
         const elemMap = {};
         const mkEl = (id) => (elemMap[id] || (elemMap[id] = {
             id, value: '', listeners: {}, style: {}, parentNode: { insertBefore() { } }, nextSibling: null,
@@ -1096,7 +1097,7 @@ pending.push((async () => {
                     id: {
                         initialize(c) { gisCfg = c; },
                         prompt(cb) { gisPrompts.push(cb); },
-                        renderButton() { }, disableAutoSelect() { }
+                        renderButton() { }, disableAutoSelect() { }, cancel() { gisCancels.push(now); }
                     }
                 }
             },
@@ -1145,7 +1146,7 @@ pending.push((async () => {
             m: master,
             timers, toasts, coreConnects, coreSpectates, xhrs, picSrcs, domAttrs, storage, createdEls,
             fbApiCalls, fbGetLoginCalls, fbLoginCalls, elemMap,
-            getGisCfg: () => gisCfg, gisPrompts, gapiListeners, gapiClicks, gapiReloads,
+            getGisCfg: () => gisCfg, gisPrompts, gisCancels, gapiListeners, gapiClicks, gapiReloads,
             setGapiSignedIn: (v) => { gapiSignedIn = v; },
             advance: (ms) => {
                 const end = now + ms;
@@ -1727,6 +1728,31 @@ pending.push((async () => {
         h.s.MultiPending = { unit: 'mb2' };
         h.m.logout();
         check('master.logout() directly clears window.MultiPending', h.s.MultiPending === null);
+    }
+    /* 15b. A saved multibox account's silent Google refresh (spect/mb-login.js, forUnit) never replaces
+     * the main player's waiting one (a forced refresh after an expired login ended without a token and
+     * logged the player out), and its One Tap left without an answer (15 s, or replaced by the main
+     * player's refresh) is closed, so a late pick of that account is no main login */
+    {
+        const h = createMasterHarness({ gisHost: 'www.legendmod.ml' });
+        h.s.gapiAsyncInit();
+        h.s._lastScript.onload();
+        const gisCfg = h.getGisCfg();
+        let mainTok, unitTok;
+        h.s._lmGisRefresh((t) => { mainTok = t; }, 'main@example.com');
+        h.s._lmGisRefresh((t) => { unitTok = t; }, 'unit@example.com', true);
+        const yielded = unitTok === null && mainTok === undefined;
+        gisCfg.callback({ credential: 'main-refreshed' });
+        check('GIS: a multibox account refresh yields to the main player\'s waiting refresh (main gets its token)', yielded && mainTok === 'main-refreshed' && h.gisCancels.length === 0, JSON.stringify({ mainTok, unitTok }));
+        unitTok = undefined;
+        h.s._lmGisRefresh((t) => { unitTok = t; }, 'unit@example.com', true);
+        h.advance(15001);
+        const timedOut = unitTok === null && h.gisCancels.length === 1;
+        h.s._lmGisRefresh((t) => { unitTok = t; }, 'unit@example.com', true);
+        h.s._lmGisRefresh((t) => { mainTok = t; }, 'main@example.com');
+        check('GIS: a multibox account\'s One Tap is closed when it times out or the main refresh replaces it; the main refresh still runs', timedOut && unitTok === null && h.gisCancels.length === 2 && h.m.accessToken === null, JSON.stringify({ timedOut, cancels: h.gisCancels.length }));
+        h.advance(15001);
+        check('GIS: the main player\'s own refresh timing out closes no One Tap (as before)', h.gisCancels.length === 2 && mainTok === null);
     }
     /* 16. GAPI late attachClickHandler error after logout is ignored cleanly */
     {
