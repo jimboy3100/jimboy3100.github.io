@@ -642,7 +642,9 @@
             html += '<div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; margin-bottom: 6px; border-radius:var(--lm-radius,6px); ' + rowBg + '">';
             html += '<div style="width: 60px;">' + rankBadge + '</div>';
             html += '<div style="flex: 1; display: flex; align-items: center; gap: 10px;">';
-            html += '<img src="' + icon + '" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255,255,255,0.2);" onerror="this.onerror=null; this.src=\'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png\';">';
+            /* the URL normaliser keeps a quote in a host name (new URL('http:x"a').href is http://x"a/):
+             * escaped for the attribute as the texts */
+            html += '<img src="' + window._escapeLeagueHtmlText(icon) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255,255,255,0.2);" onerror="this.onerror=null; this.src=\'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png\';">';
             html += '<span style="background: #00e676; color: #000; font-size: 10px; font-weight: 900; border-radius: 50%; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center;">' + window._escapeLeagueHtmlText(String(level)) + '</span>';
             html += '<span class="country-icon flag-icon flag-icon-' + country + '" style="border-radius:var(--lm-radius-s,4px);"></span>';
             html += '<span style="font-weight: 700; color: ' + (isUser ? '#00e676' : t.tc) + '; font-size: 13px;">' + window._escapeLeagueHtmlText(name) + '</span>';

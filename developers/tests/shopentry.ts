@@ -15,6 +15,7 @@
  *      _skinLoadQueue.dropQueued (the skin loader).
  *  17. LMexpress/modules/shop/shop-deals-grid.js builds the deal cards from an odd config (null rows,
  *      numbers for texts, a section that is not a list); an empty or negative price shows no $0.00.
+ *  18. LMexpress/modules/leagues/leagues-views.js escapes a server avatar URL for its src attribute.
  * node developers/tests/shopentry.js */
 import fs = require('fs');
 import path = require('path');
@@ -2962,6 +2963,48 @@ async function runRest(): Promise<void> {
         const last = updates[updates.length - 1];
         check('library search: a version download that stalls after its headers ends at its deadline and the search finishes',
             armed === 2 && !!last && last.finished && last.done === 2, { armed, updates });
+    }
+
+    /* ═══ 18. the Leagues window next to the shop (profile buttons): its rows come from the game server's
+     * answer (opcode 131). The avatar normaliser keeps a quote in a host name (the URL parser's
+     * new URL('http:x"a').href is http://x"a/), so the real leagues-modal.js escapes the URL for the src
+     * attribute as it does the name: the player's own row (World tab, he is not in the list) took his
+     * My League avatar with one normalisation only */
+    {
+        const areas: Record<string, { innerHTML: string, style: Record<string, string> }> = {
+            'lm-leagues-content-area': { innerHTML: '', style: {} }, 'lm-lastweek-content': { innerHTML: '', style: {} }
+        };
+        const lCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { }, info() { } }, URL, Number, Array, Object, String, JSON, Math, Error, TypeError, Date,
+            location: { hostname: 'www.legendmod.ml' },
+            document: { getElementById: (id: string): unknown => areas[id] || null, querySelector: (): null => null, addEventListener() { } },
+            _lmUR: (k: string): string => k, _lmUE: (k: string): string => k
+        };
+        lCtx.window = lCtx;
+        lCtx.lmWinGet = (n: string): unknown => lCtx[n];
+        lCtx.lmWinSet = (n: string, v: unknown): void => { lCtx[n] = v; };
+        vm.createContext(lCtx);
+        vm.runInContext(rd('LMexpress/modules/utils/html-escape.js'), lCtx, { filename: 'html-escape.js' });
+        type LeagueRender = (tab: number, d: object) => void;
+        const lm = lCtx.LM as { theme?: object, ui?: object, leagues?: { renderLeaguesContent?: LeagueRender, _renderLastWeekContent?: (d: object) => void } };
+        lm.theme = { getModalTheme: () => ({ tc: '#fff', tc2: '#ccc', b1: '#111', b2: '#222', btc: '#fff', mc: '#0f0', pc: '#000', pc2: '#000' }) };
+        lm.ui = { ensureModalCSS() { } };
+        for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), lCtx, { filename: f + '.js' });
+        const bad = 'http:x"onerror="alert(1)"', named = '<img src=x onerror=alert(2)>';
+        const lg = lm.leagues || {};
+        if (lg.renderLeaguesContent) {
+            lg.renderLeaguesContent(3, {
+                leagueRequestType: 1, userPosition: 1, userScore: 5,
+                league: [{ displayName: 'me', userId: 'u1', avatarUrl: bad, rank: 1, trophies: 5 }],
+                world: [{ displayName: named, userId: 'u2', avatarUrl: bad, rank: 1, trophies: 9 }]
+            });
+        }
+        if (lg._renderLastWeekContent) lg._renderLastWeekContent({ leagueRequestType: 2, league: [{ displayName: named, userId: 'u2', avatarUrl: bad, rank: 4, trophies: 5 }] });
+        const cur = areas['lm-leagues-content-area'].innerHTML, last = areas['lm-lastweek-content'].innerHTML;
+        const safe = (h: string): boolean => h.indexOf('<img src="http') !== -1 && !/onerror="alert|<img src=x/.test(h) && h.indexOf('&lt;img src=x onerror=alert(2)&gt;') !== -1;
+        check('leagues: a server avatar URL with a quote in its host (the player\'s own row too) and a name with markup stay text in the Leagues and Last week rows (no onerror attribute)',
+            !!lg.renderLeaguesContent && safe(cur) && cur.indexOf('&quot;onerror=&quot;alert(1)&quot;') !== -1 && safe(last),
+            { cur: cur.slice(cur.indexOf('lm-leagues-list-container')).replace(/\s+/g, ' ').slice(0, 900), last: last.slice(0, 300) });
     }
 
     envConfigParseChecks();
