@@ -497,4 +497,31 @@ interface Window {
     _lmQuestHud?: LmQuestHud | undefined;
     _lmQuestHudOn?: boolean | undefined;
     autobrewTimer: number | null;
+    /* challenges/core/live-game.js (#140): the live daily trophy collector, set only while a published
+     * day is tracked (undefined otherwise: the world update and leaderboard sites check it once) */
+    _lmLive?: LmLiveHooks | undefined;
+    /* challenges/core/live-game.js: the activation and UI of live daily trophies (loaded by
+     * feature-loaders.js at the first eligible spawn) */
+    LMLiveGame?: LmLiveGameApi | undefined;
+}
+/* The collector's entry points in the world update (agar-world-updates.js) and the leaderboard
+ * (packet-dispatcher.js). Each is called for the main connection only, never throws into the parser
+ * and does bounded work: begin snapshots the own cells, eat stages one eat record (before the eat
+ * changes the victim), commit publishes what was staged after a committed update (after the own
+ * death check), fault discards it, board reads a committed leaderboard. */
+interface LmLiveHooks {
+    begin(conn: LmConnection): void;
+    /* victim undefined: the eat record's victim is not in view */
+    eat(conn: LmConnection, eaterRaw: number, eater: LmCell | undefined, victimRaw: number, victim: LmCell | undefined): void;
+    commit(conn: LmConnection): void;
+    fault(conn: LmConnection): void;
+    board(conn: LmConnection): void;
+}
+interface LmLiveGameApi {
+    /* the main player spawned (feature-loaders.js, hook spawnAcked) */
+    spawn(conn: LmConnection): void;
+    /* '' while tracking, otherwise why not (unpublished, server, mode, practice, replay, assisted, ...) */
+    reason(): string;
+    /* ends tracking (saves what was observed); the next eligible spawn activates again */
+    stop(): Promise<void>;
 }

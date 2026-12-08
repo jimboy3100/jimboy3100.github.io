@@ -5,10 +5,12 @@ interface LmChallengeTrialV1 {
     readonly instructions: string;
     readonly trophies: number;
 }
+/* Metadata of a published day. apiVersion 1: a Practice scenario package (play); 2: a live trophy
+ * package (live.ts, live-api.d.ts), read here for its banner and description only, never played. */
 interface LmChallengeDayV1 {
     readonly date: string;
     readonly revision: number;
-    readonly apiVersion: 1;
+    readonly apiVersion: 1 | 2;
     readonly title: string;
     readonly introduction: string;
     readonly capabilities: readonly string[];
@@ -86,7 +88,8 @@ const LMChallengeSDK = (function () {
         const rev = (await readCalendar(transport, signal)).get(date);
         if (rev === undefined) return null;
         const d = record(await transport.readJson(directory(date, rev) + 'description.json', signal));
-        if (signal.aborted || d.date !== date || d.revision !== rev || d.apiVersion !== 1 || !Array.isArray(d.trials) || d.trials.length !== 5 || !Array.isArray(d.capabilities) || d.capabilities.length > 32) throw new Error('Invalid daily package');
+        const api = d.apiVersion;
+        if (signal.aborted || d.date !== date || d.revision !== rev || (api !== 1 && api !== 2) || !Array.isArray(d.trials) || d.trials.length !== 5 || !Array.isArray(d.capabilities) || d.capabilities.length > 32) throw new Error('Invalid daily package');
         const capabilities = Object.freeze((d.capabilities as unknown[]).map(v => string(v, 64)));
         if (new Set(capabilities).size !== capabilities.length || capabilities.some(v => !/^[a-z][a-z0-9.-]*$/.test(v))) throw new Error('Invalid capabilities');
         const trials = Object.freeze((d.trials as unknown[]).map((raw, i) => {
@@ -94,7 +97,7 @@ const LMChallengeSDK = (function () {
             if (t.slot !== i + 1 || t.trophies !== i + 1) throw new Error('Invalid trial slot or reward');
             return Object.freeze({ slot: i + 1, title: string(t.title, 100), instructions: string(t.instructions, 2000), trophies: i + 1 });
         }));
-        return Object.freeze({ date, revision: rev, apiVersion: 1, title: string(d.title, 100), introduction: string(d.introduction, 4000), capabilities, trials });
+        return Object.freeze({ date, revision: rev, apiVersion: api, title: string(d.title, 100), introduction: string(d.introduction, 4000), capabilities, trials });
     }
     function register(expansion: LmChallengeExpansionV1): void {
         const id = key(expansion.date, expansion.revision);
@@ -107,7 +110,7 @@ const LMChallengeSDK = (function () {
         let scenario: LmChallengeScenarioV1 | undefined;
         try {
             const day = await readDay(transport, date, signal);
-            if (!day || signal.aborted || day.capabilities.some(c => !host.capabilities.has(c))) throw new Error('Challenge unsupported or unpublished');
+            if (!day || signal.aborted || day.apiVersion !== 1 || day.capabilities.some(c => !host.capabilities.has(c))) throw new Error('Challenge unsupported or unpublished');
             const id = key(day.date, day.revision);
             if (!packages.has(id)) {
                 pending = id;
@@ -130,5 +133,30 @@ const LMChallengeSDK = (function () {
             finally { active = false; }
         }
     }
-    return Object.freeze({ apiVersion: 1 as const, today, readCalendar, readDay, register, play, bannerPath: (date: string, rev: number) => directory(date, rev) + 'banner/banner.webp', bannerPagePath: (date: string, rev: number) => directory(date, rev) + 'banner/index.html' });
+    /* The one metadata-only transport (banner pages, the live trophy activation): fetch of
+     * base + path, at most 64 KiB, cancellable through signal; loadScript always fails, so browsing
+     * metadata never runs daily code. */
+    function metadataTransport(base: string): LmChallengeTransportV1 {
+        return {
+            async readJson(path, signal) {
+                const response = await fetch(base + path, { signal, credentials: 'omit', redirect: 'error', cache: 'no-cache' });
+                if (!response.ok || !response.body) throw new Error('Challenge metadata unavailable');
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let size = 0, text = '';
+                try {
+                    for (;;) {
+                        const part = await reader.read();
+                        if (part.done) break;
+                        size += part.value.byteLength;
+                        if (size > 65536) throw new Error('Challenge metadata too large');
+                        text += decoder.decode(part.value, { stream: true });
+                    }
+                    return JSON.parse(text + decoder.decode()) as unknown;
+                } finally { await reader.cancel().catch(() => undefined); reader.releaseLock(); }
+            },
+            async loadScript() { throw new Error('Metadata transport cannot load daily code'); }
+        };
+    }
+    return Object.freeze({ apiVersion: 1 as const, today, readCalendar, readDay, register, play, metadataTransport, bannerPath: (date: string, rev: number) => directory(date, rev) + 'banner/banner.webp', bannerPagePath: (date: string, rev: number) => directory(date, rev) + 'banner/index.html' });
 })();

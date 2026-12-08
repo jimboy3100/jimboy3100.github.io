@@ -1744,6 +1744,14 @@
     {
       "source": "LMexpress/challenges/core/banner-overlay.ts",
       "output": "LMexpress/challenges/core/banner-overlay.js"
+    },
+    {
+      "source": "LMexpress/challenges/core/live.ts",
+      "output": "LMexpress/challenges/core/live.js"
+    },
+    {
+      "source": "LMexpress/challenges/core/live-game.ts",
+      "output": "LMexpress/challenges/core/live-game.js"
     }
   ]
 }

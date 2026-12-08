@@ -588,6 +588,10 @@
             this._lmLbSeq = this._connectSeq || 0;
             /* the ghost list's rows (lmGhostRowLevel) */
             lmGhostRowsBoard(this);
+            /* live daily trophies (#140, challenges/core/live-game.js): the own row of this committed
+             * board (flag 8), main connection only; one check while no day is tracked */
+            if (window._lmLive && this === window.legendmod)
+                window._lmLive.board(this);
             this.handleLeaderboard();
         },
         //leaderboard for specific private servers

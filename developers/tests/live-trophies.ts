@@ -1,0 +1,632 @@
+/* Live daily trophies (#140): the runtime (LMexpress/challenges/core/live.js), its ledger and the game
+ * collector (live-game.js), run in vm contexts with a FAKE test-only day package
+ * (fixtures/live-day-fixture.js, never published) and synthetic evidence. Seconds, no browser.
+ *   node developers/tests/live-trophies.js
+ * External package harness (LMexpress/challenges/LIVE.md): runs a compiled day package against a
+ * JSON array of synthetic evidence (each without seq and session) and prints the five slots:
+ *   node developers/tests/live-trophies.js --package <live.js> --date MM-DD --revision N --evidence <file.json> */
+'use strict';
+import fs = require('fs');
+import path = require('path');
+import vm = require('vm');
+const root = path.join(__dirname, '..', '..');
+const BASE = 'https://www.legendmod.ml/';
+const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js';
+let fail = 0;
+const check = (n: string, c: unknown, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c) fail++; };
+
+interface Award { readonly id: string; readonly scope: string; readonly year: number; readonly date: string; readonly slot: number; readonly trophies: number; readonly revision: number; readonly at: number }
+interface StoredSlot { readonly slot: number; readonly revision: number; readonly schema: number; readonly checkpoint: unknown; readonly stages: readonly string[] }
+interface DayRecord { readonly id: string; readonly scope: string; readonly year: number; readonly date: string; readonly seq: number; readonly slots: readonly StoredSlot[]; readonly updatedAt: number }
+interface Write { readonly key: string; readonly expectSeq: number; readonly record: DayRecord; readonly awards: readonly Award[] }
+interface Store {
+    read(key: string): Promise<{ readonly record: DayRecord | null; readonly awarded: readonly number[] }>;
+    write(w: Write): Promise<'ok' | 'conflict'>;
+    awards(scope: string): Promise<readonly Award[]>;
+}
+interface View { readonly status: string; readonly reason: string; readonly slots: readonly { readonly slot: number; readonly completed: boolean; readonly disabled: string; readonly progress: readonly LmLiveProgressV2[] }[] }
+interface Tracker { readonly ready: Promise<void>; push(e: object): void; view(): View; stop(): Promise<void>; save(): Promise<void> }
+interface TrackerOptions {
+    day: LmLiveDayV2; scope: string; year: number; session: string; store: Store;
+    schedule(fn: () => void, ms: number): () => void; mono(): number; wall(): number;
+    onAward(a: Award): void; onChange(): void; budgetMs?: number; queueMax?: number; saveEveryMs?: number;
+}
+interface Runtime {
+    readonly apiVersion: number;
+    readonly capabilities: Readonly<Record<string, readonly string[]>>;
+    isDate(d: string): boolean;
+    utcDay(w: number): { year: number; date: string; start: number; end: number; annual: boolean };
+    key(scope: string, year: number, date: string): string;
+    load(date: string, revision: number, loadScript: () => Promise<unknown>): Promise<LmLiveDayV2>;
+    register(day: unknown): void;
+    tracker(o: TrackerOptions): Tracker;
+    totals(a: readonly Award[]): { trophies: number; slots: number; days: number };
+}
+type Ctx = vm.Context & Record<string, unknown>;
+function newContext(extra?: Record<string, unknown>): Ctx {
+    const ctx = vm.createContext(Object.assign({ console, setTimeout, clearTimeout, TextDecoder, AbortController, structuredClone }, extra || {})) as Ctx;
+    ctx['window'] = ctx;
+    return ctx;
+}
+function run(ctx: Ctx, rel: string): void { vm.runInContext(fs.readFileSync(path.isAbsolute(rel) ? rel : path.join(root, rel), 'utf8'), ctx, { filename: rel }); }
+function runtimeOf(ctx: Ctx): Runtime { return vm.runInContext('LMLiveTrophies', ctx) as Runtime; }
+const settle = (): Promise<void> => new Promise(r => setImmediate(r));
+async function until(f: () => boolean, ms = 3000): Promise<boolean> {
+    const end = Date.now() + ms;
+    while (!f()) { if (Date.now() > end) return false; await new Promise(r => setTimeout(r, 2)); }
+    return true;
+}
+const clone = <T>(v: T): T => structuredClone(v);
+interface MemoryStore extends Store { mode: 'ok' | 'throw'; writes: number; readonly days: Map<string, DayRecord>; readonly awardMap: Map<string, Award> }
+function memoryStore(): MemoryStore {
+    const days = new Map<string, DayRecord>(), awardMap = new Map<string, Award>();
+    const s: MemoryStore = {
+        mode: 'ok', writes: 0, days, awardMap,
+        async read(key) {
+            const r = days.get(key);
+            return { record: r ? clone(r) : null, awarded: [...awardMap.values()].filter(a => a.id.indexOf(key + '|') === 0).map(a => a.slot) };
+        },
+        async write(w) {
+            if (s.mode === 'throw') throw new Error('QuotaExceededError');
+            const cur = days.get(w.key);
+            if ((cur ? cur.seq : 0) !== w.expectSeq) return 'conflict';
+            days.set(w.key, clone(w.record));
+            for (const a of w.awards) if (!awardMap.has(a.id)) awardMap.set(a.id, clone(a));
+            s.writes++;
+            return 'ok';
+        },
+        async awards(scope) { return [...awardMap.values()].filter(a => a.scope === scope); }
+    };
+    return s;
+}
+interface Sched { schedule(fn: () => void, ms: number): () => void; flush(max?: number): Promise<number>; readonly tasks: { fn: () => void; at: number }[] }
+function scheduler(): Sched {
+    const tasks: { fn: () => void; at: number }[] = [];
+    return {
+        tasks,
+        schedule(fn, ms) {
+            const t = { fn, at: ms };
+            tasks.push(t);
+            return function () { const i = tasks.indexOf(t); if (i >= 0) tasks.splice(i, 1); };
+        },
+        async flush(max = 10000) {
+            let n = 0;
+            await settle();
+            while (tasks.length && n < max) {
+                tasks.sort((a, b) => a.at - b.at);
+                const t = tasks.shift();
+                if (t) { t.fn(); n++; }
+                await settle(); await settle();
+            }
+            return n;
+        }
+    };
+}
+let clockT = 0;
+function ev(o: Record<string, unknown>): Record<string, unknown> { return Object.assign({ t: (clockT += 40), conn: 1, life: 1, epoch: 1, packet: 0 }, o); }
+function trackerFor(L: Runtime, day: LmLiveDayV2, store: Store, sched: Sched, awards: Award[], extra?: Partial<TrackerOptions>): Tracker {
+    let mono = 0;
+    return L.tracker(Object.assign({
+        day, scope: 'agario:test', year: 2027, session: 's1', store,
+        schedule: sched.schedule, mono() { return mono += 0.01; }, wall() { return Date.UTC(2027, 5, 15, 12); },
+        onAward(a: Award) { awards.push(a); }, onChange() { }
+    }, extra || {}));
+}
+function fixtureContext(sink?: object[]): Ctx {
+    const ctx = newContext(sink ? { lmLiveFixtureSink: sink } : {});
+    run(ctx, 'LMexpress/challenges/core/live.js');
+    return ctx;
+}
+async function loadFixture(ctx: Ctx, date = '06-15', revision = 1): Promise<LmLiveDayV2> {
+    ctx['lmLiveFixtureDate'] = date;
+    ctx['lmLiveFixtureRevision'] = revision;
+    return runtimeOf(ctx).load(date, revision, async () => { run(ctx, FIXTURE); });
+}
+
+async function runtimeTests(): Promise<void> {
+    const ctx = fixtureContext(), L = runtimeOf(ctx);
+    /* dates and UTC days */
+    let n = 0;
+    for (let i = 0; i < 366; i++) if (L.isDate(new Date(Date.UTC(2028, 0, 1 + i)).toISOString().slice(5, 10))) n++;
+    check('R1 365 annual dates in a leap year, 02-29 is not one', n === 365 && !L.isDate('02-29'), n);
+    const late = L.utcDay(Date.UTC(2027, 1, 28, 23, 59, 59, 999)), next = L.utcDay(Date.UTC(2027, 2, 1));
+    check('R2 the UTC day ends at midnight exactly', late.date === '02-28' && late.end === Date.UTC(2027, 2, 1) && next.date === '03-01' && next.start === late.end && L.utcDay(Date.UTC(2028, 1, 29, 5)).annual === false);
+    /* registration */
+    let threw = '';
+    try { L.register({ apiVersion: 2, date: '06-15', revision: 1, checkpointSchema: 1, requiredCapabilities: [], create() { return null; } }); } catch (e) { threw = String(e); }
+    check('R3 a registration nobody is loading throws', /Unexpected/.test(threw), threw);
+    threw = '';
+    try { await L.load('06-16', 1, async () => undefined); } catch (e) { threw = String(e); }
+    check('R4 a loaded script without its registration fails', /registration missing/.test(threw), threw);
+    for (const [name, caps, rev] of [['unsorted', ['source.agario.ffa', 'evidence.eat'], 1], ['unknown', ['evidence.split'], 1], ['revision', ['evidence.eat'], 2]] as const) {
+        threw = '';
+        try {
+            await L.load('06-17', 1, async () => { L.register({ apiVersion: 2, date: '06-17', revision: rev, checkpointSchema: 1, requiredCapabilities: caps, create() { return null; } }); });
+        } catch (e) { threw = String(e); }
+        check('R5 an invalid day is refused (' + name + ')', threw !== '', threw);
+    }
+    threw = '';
+    try { await L.load('02-29', 1, async () => undefined); } catch (e) { threw = String(e); }
+    check('R6 02-29 has no package', /Invalid live date/.test(threw), threw);
+    const day = await loadFixture(ctx);
+    check('R7 the fixture day registers once and is frozen', day.apiVersion === 2 && day.date === '06-15' && Object.isFrozen(day) && (await L.load('06-15', 1, async () => { throw new Error('not again'); })) === day);
+    check('R8 the supported sources: official Agar.io FFA only', Object.keys(L.capabilities).join() === 'agario.ffa' && (L.capabilities['agario.ffa'] || []).indexOf('evidence.rank') >= 0);
+
+    /* progress, awards after the write, durable counters across reloads */
+    const store = memoryStore(), sched = scheduler(), awards: Award[] = [];
+    let t = trackerFor(L, day, store, sched, awards);
+    await t.ready;
+    t.push(ev({ kind: 'life.start', joined: false }));
+    for (let i = 0; i < 6; i++) t.push(ev({ kind: 'eat', target: 'food', id: 100 + i, mass: 1, eater: 1 }));
+    t.push(ev({ kind: 'life.end', cause: 'disconnect', mass: 30 }));
+    await sched.flush();
+    const p1 = t.view().slots[0];
+    check('T1 six food counted', !!p1 && !!p1.progress[0] && p1.progress[0].current === 6 && !p1.completed, p1);
+    await t.stop();
+    const rec = store.days.get(L.key('agario:test', 2027, '06-15'));
+    check('T2 the checkpoint is stored at the life end and stop', !!rec && JSON.stringify(rec.slots[0] && rec.slots[0].checkpoint) === '{"food":6}' && rec.slots.length === 5, rec && rec.slots[0]);
+    t = trackerFor(L, day, store, sched, awards);
+    await t.ready;
+    const v0 = t.view().slots[0];
+    check('T3 a reload restores the durable counter', !!v0 && !!v0.progress[0] && v0.progress[0].current === 6, v0);
+    t.push(ev({ kind: 'life.start', joined: false }));
+    for (let i = 0; i < 5; i++) t.push(ev({ kind: 'eat', target: 'food', id: 200 + i, mass: 1, eater: 1 }));
+    await sched.flush();
+    check('T4 slot 1 awarded once, after its write committed', awards.length === 1 && awards[0]!.slot === 1 && awards[0]!.trophies === 1 && store.awardMap.size === 1, awards);
+    const rec2 = store.days.get(L.key('agario:test', 2027, '06-15'));
+    check('T5 the completed stage is stored', !!rec2 && !!rec2.slots[0] && rec2.slots[0].stages.indexOf('food') >= 0, rec2 && rec2.slots[0]);
+    /* a life-specific sequence does not survive a continuity break */
+    t.push(ev({ kind: 'eat', target: 'cell', id: 300, mass: 50, eater: 1 }));
+    t.push(ev({ kind: 'gap', reason: 'stall' }));
+    t.push(ev({ kind: 'eat', target: 'cell', id: 301, mass: 50, eater: 1 }));
+    await sched.flush();
+    check('T6 a gap resets the unfinished per-life sequence', t.view().slots[1]!.completed === false);
+    t.push(ev({ kind: 'eat', target: 'cell', id: 302, mass: 50, eater: 1 }));
+    await sched.flush();
+    check('T7 two cells in one unbroken life complete slot 2', t.view().slots[1]!.completed && awards.length === 2 && awards[1]!.slot === 2);
+    /* failure isolation */
+    t.push(ev({ kind: 'merge', id: 5, mass: 20, eater: 1 }));
+    t.push(ev({ kind: 'rank.time', ms: 1500, worst: 2 }));
+    t.push(ev({ kind: 'rank.time', ms: 5000, worst: 5 }));
+    t.push(ev({ kind: 'rank.time', ms: 1500, worst: 3 }));
+    await sched.flush();
+    const vs = t.view().slots;
+    check('T8 a throwing slot is disabled alone', vs[3]!.disabled === 'error' && vs[2]!.completed && awards.length === 3 && awards[2]!.slot === 3, vs);
+    /* a repeated candidate and a duplicate write never count twice */
+    await t.save(); await t.save();
+    check('T9 repeated saves keep one award per slot', store.awardMap.size === 3 && L.totals([...store.awardMap.values(), ...awards]).trophies === 6);
+    await t.stop();
+
+    /* bounded queue and bounded slices */
+    const sink: Record<string, unknown>[] = [];
+    const ctx2 = fixtureContext(sink), L2 = runtimeOf(ctx2), day2 = await loadFixture(ctx2);
+    const sched2 = scheduler(), st2 = memoryStore();
+    const t2 = trackerFor(L2, day2, st2, sched2, [], { queueMax: 8 });
+    for (let i = 0; i < 20; i++) t2.push(ev({ kind: 'world', mass: 10, cells: 1, dt: 40, fed: false }));
+    await t2.ready;
+    await sched2.flush();
+    const first = sink[0];
+    check('T10 an overflow drops the queued evidence for one gap', !!first && first['kind'] === 'gap' && first['reason'] === 'overflow' && sink.length < 20, sink.length);
+    const seqs = sink.map(e => Number(e['seq']));
+    check('T11 evidence is frozen, ordered and of one session', sink.every(e => Object.isFrozen(e) && e['session'] === 's1') && seqs.every((s, i) => !i || s > seqs[i - 1]!));
+    let slow = 0;
+    const sched3 = scheduler(), t3 = L2.tracker({
+        day: day2, scope: 'agario:slow', year: 2027, session: 's3', store: memoryStore(), schedule: sched3.schedule,
+        mono() { return slow += 1; }, wall() { return 0; }, onAward() { }, onChange() { }, budgetMs: 4
+    });
+    await t3.ready;
+    for (let i = 0; i < 50; i++) t3.push(ev({ kind: 'world', mass: 1, cells: 1, dt: 40, fed: false }));
+    const before = sink.length;
+    sched3.tasks.sort((a, b) => a.at - b.at);
+    const one = sched3.tasks.shift();
+    if (one) one.fn();
+    check('T12 one slice stops at its time budget and continues later', sink.length - before > 0 && sink.length - before < 50 && sched3.tasks.length > 0, sink.length - before);
+    await t3.stop();
+
+    /* save failure: no award shown until the retry commits */
+    const ctx4 = fixtureContext(), L4 = runtimeOf(ctx4), day4 = await loadFixture(ctx4), st4 = memoryStore(), sched4 = scheduler(), aw4: Award[] = [];
+    const t4 = trackerFor(L4, day4, st4, sched4, aw4);
+    await t4.ready;
+    st4.mode = 'throw';
+    for (let i = 0; i < 10; i++) t4.push(ev({ kind: 'eat', target: 'food', id: i, mass: 1, eater: 1 }));
+    await sched4.flush(3);
+    check('T13 a failed write shows saveFailed and no award', t4.view().status === 'saveFailed' && aw4.length === 0 && st4.awardMap.size === 0);
+    st4.mode = 'ok';
+    await sched4.flush();
+    check('T14 the retry commits the award once', aw4.length === 1 && st4.awardMap.size === 1 && t4.view().status === 'tracking', [aw4.length, t4.view().status]);
+    await t4.stop();
+    /* two writers (two tabs): the stale one stops, no lost update */
+    const tA = trackerFor(L4, day4, st4, sched4, []), tB = trackerFor(L4, day4, st4, sched4, []);
+    await tA.ready; await tB.ready;
+    tA.push(ev({ kind: 'eat', target: 'cell', id: 1, mass: 9, eater: 1 }));
+    tA.push(ev({ kind: 'life.end', cause: 'death', mass: 0 }));
+    await sched4.flush();
+    tB.push(ev({ kind: 'life.end', cause: 'death', mass: 0 }));
+    await sched4.flush();
+    const kept = st4.days.get(L4.key('agario:test', 2027, '06-15'));
+    check('T15 the second writer gets a conflict and stops', tB.view().status === 'conflict' && tA.view().status === 'tracking' && !!kept, [tA.view().status, tB.view().status]);
+    await tA.stop(); await tB.stop();
+    /* corrupt record: tracking fails closed, the record is kept */
+    const st5 = memoryStore(), bad = { id: L4.key('agario:test', 2027, '06-15'), seq: 'x' } as unknown as DayRecord;
+    st5.days.set(bad.id, bad);
+    const t5 = trackerFor(L4, day4, st5, sched4, []);
+    await t5.ready;
+    t5.push(ev({ kind: 'eat', target: 'food', id: 1, mass: 1, eater: 1 }));
+    await t5.stop();
+    check('T16 a corrupt record fails closed and is not overwritten', t5.view().status === 'failed' && t5.view().reason === 'corrupt' && st5.days.get(bad.id) === bad && st5.writes === 0);
+    /* a new revision of the same day: the award stays unique, checkpoints migrate */
+    const ctx6 = fixtureContext(), L6 = runtimeOf(ctx6), r2 = await loadFixture(ctx6, '06-15', 2), aw6: Award[] = [];
+    const t6 = trackerFor(L6, r2, store, sched, aw6);
+    await t6.ready;
+    for (let i = 0; i < 10; i++) t6.push(ev({ kind: 'eat', target: 'food', id: 900 + i, mass: 1, eater: 1 }));
+    await sched.flush();
+    check('T17 a completed slot is not awarded again under r2', t6.view().slots[0]!.completed && aw6.length === 0 && store.awardMap.size === 3);
+    await t6.stop();
+    const rec6 = store.days.get(L6.key('agario:test', 2027, '06-15'));
+    check('T18 r2 writes open slots with its revision, completed ones and awards keep r1', !!rec6 && rec6.slots[3]!.revision === 2 && rec6.slots[2]!.revision === 1 &&
+        store.awardMap.get(L6.key('agario:test', 2027, '06-15') + '|1')!.revision === 1, rec6 && rec6.slots.map(s => s.revision));
+
+    /* totals derived from unique awards */
+    const five: Award[] = [1, 2, 3, 4, 5].map(s => ({ id: 'x|2027|06-15|' + s, scope: 'x', year: 2027, date: '06-15', slot: s, trophies: s, revision: 1, at: 0 }));
+    const t15 = L.totals([...five, ...five]);
+    check('T19 all five slots of a day give 15 trophies once', t15.trophies === 15 && t15.slots === 5 && t15.days === 1, t15);
+    const ledger = memoryStore();
+    for (let i = 0; i < 365; i++) {
+        const date = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(5, 10), key = L.key('x', 2027, date);
+        const aw = [1, 2, 3, 4, 5].map(s => ({ id: key + '|' + s, scope: 'x', year: 2027, date, slot: s, trophies: s, revision: 1, at: 0 }));
+        const record: DayRecord = { id: key, scope: 'x', year: 2027, date, seq: 1, slots: [], updatedAt: 0 };
+        await ledger.write({ key, expectSeq: 0, record, awards: aw });
+        await ledger.write({ key, expectSeq: 1, record: Object.assign({}, record, { seq: 2 }), awards: aw });
+    }
+    const year = L.totals(await ledger.awards('x'));
+    check('T20 a whole year: 1825 slots, 5475 trophies, retries never add', year.trophies === 5475 && year.slots === 1825 && year.days === 365, year);
+}
+
+/* ---- the game collector in a fake page ---- */
+interface FakeCell { id: number; targetSize: number; size: number; isFood?: boolean; isVirus?: boolean; isEjected?: boolean; isPlayerCell?: boolean; unit?: boolean; removed?: boolean; spectator?: number }
+interface FakeConn {
+    serverType: string; gameMode: string; isLegendWorld: boolean; play: boolean; playerCells: FakeCell[]; _playerCellIDSet: Set<number>;
+    _connectSeq: number; _lmLife: number; indexedCells: Record<number, FakeCell>; leaderboard: object[]; playerPosition: number;
+}
+interface Hooks { begin(c: FakeConn): void; eat(c: FakeConn, er: number, e: FakeCell | undefined, vr: number, v: FakeCell | undefined): void; commit(c: FakeConn): void; fault(c: FakeConn): void; board(c: FakeConn): void }
+interface Game { spawn(c: FakeConn): void; reason(): string; stop(): Promise<void> }
+class FakeReq { result: unknown = undefined; error: unknown = null; onsuccess: (() => void) | null = null; onerror: (() => void) | null = null; onupgradeneeded: (() => void) | null = null; onblocked: (() => void) | null = null }
+function fakeIndexedDB(state: { fail: boolean }) {
+    const data = new Map<string, Map<string, Record<string, unknown>>>();
+    const db = {
+        objectStoreNames: { contains: (n: string) => data.has(n) },
+        createObjectStore(n: string) { data.set(n, new Map()); return { createIndex() { return undefined; } }; },
+        onversionchange: null as unknown,
+        close() { return undefined; },
+        transaction(names: string[], mode: string) {
+            const writes: (() => void)[] = [];
+            const tx = {
+                oncomplete: null as (() => void) | null, onabort: null as (() => void) | null, onerror: null as (() => void) | null, error: null as unknown,
+                objectStore(n: string) {
+                    if (names.indexOf(n) < 0) throw new Error('store not in transaction');
+                    const m = data.get(n) || new Map<string, Record<string, unknown>>();
+                    const req = (fn: () => unknown) => { const r = new FakeReq(); void Promise.resolve().then(() => { r.result = fn(); if (r.onsuccess) r.onsuccess(); }); return r; };
+                    const pending = new Map<string, Record<string, unknown>>();
+                    const all = (keep: (v: Record<string, unknown>) => boolean) => [...m.values()].filter(keep).map(v => clone(v));
+                    return {
+                        get: (k: string) => req(() => { const v = pending.get(k) || m.get(k); return v ? clone(v) : undefined; }),
+                        put: (v: Record<string, unknown>) => req(() => { const c = clone(v); pending.set(String(v['id']), c); writes.push(() => m.set(String(c['id']), c)); return v['id']; }),
+                        getAll: (range: { lower: string; upper: string }) => req(() => all(v => String(v['id']) >= range.lower && String(v['id']) <= range.upper)),
+                        index: () => ({ getAll: (scope: string) => req(() => all(v => v['scope'] === scope)) })
+                    };
+                }
+            };
+            setTimeout(() => {
+                if (state.fail && mode === 'readwrite') { tx.error = new Error('QuotaExceededError'); if (tx.onabort) tx.onabort(); return; }
+                writes.forEach(w => w());
+                if (tx.oncomplete) tx.oncomplete();
+            }, 1);
+            return tx;
+        }
+    };
+    return {
+        data,
+        open() {
+            const r = new FakeReq();
+            setTimeout(() => { r.result = db; if (!data.size) { data.set('days', new Map()); data.set('awards', new Map()); } if (r.onsuccess) r.onsuccess(); }, 0);
+            return r;
+        }
+    };
+}
+interface Page {
+    ctx: Ctx; conn: FakeConn; loads: string[]; toasts: string[]; fetches: string[]; sink: Record<string, unknown>[];
+    idb: ReturnType<typeof fakeIndexedDB>; emit(name: string, d: unknown): void; tick(ms: number): void; setWall(ms: number): void;
+    hooks(): Hooks | undefined; game(): Game; packet(f?: (h: Hooks) => void, fault?: boolean): void; intervals: (() => void)[];
+    created: Record<string, unknown>[];
+}
+function page(manifestDays: object[], locks: 'free' | 'held' | 'none'): Page {
+    const files: Record<string, unknown> = {
+        'LMexpress/challenges/manifest.json': { schemaVersion: 1, days: manifestDays },
+        'LMexpress/challenges/days/06-15/r1/description.json': {
+            date: '06-15', revision: 1, apiVersion: 2, title: 'Fixture', introduction: 'Test only.',
+            capabilities: ['source.agario.ffa', 'evidence.eat', 'evidence.life', 'evidence.merge', 'evidence.rank', 'evidence.world'],
+            trials: [1, 2, 3, 4, 5].map(s => ({ slot: s, title: 'T' + s, instructions: 'I' + s, trophies: s }))
+        }
+    };
+    const loads: string[] = [], toasts: string[] = [], fetches: string[] = [], sink: Record<string, unknown>[] = [], intervals: (() => void)[] = [];
+    const listeners: Record<string, ((d: unknown) => void)[]> = {};
+    let mono = 1000, wall = Date.UTC(2027, 5, 15, 12);
+    const idb = fakeIndexedDB({ fail: false });
+    const conn: FakeConn = { serverType: 'agario', gameMode: ':ffa', isLegendWorld: false, play: false, playerCells: [], _playerCellIDSet: new Set(), _connectSeq: 1, _lmLife: 0, indexedCells: {}, leaderboard: [], playerPosition: 0 };
+    const loaded = new Set<string>(), created: Record<string, unknown>[] = [];
+    const el ={ id: '', className: '', style: {} as Record<string, string>, textContent: '', isConnected: true, setAttribute() { return undefined; }, appendChild() { return undefined; } };
+    const ctx: Ctx = newContext({
+        performance: { now: () => mono },
+        crypto: { getRandomValues: (b: Uint8Array) => b },
+        lmLiveFixtureSink: sink,
+        fetch: async (url: string) => {
+            fetches.push(url);
+            const body = files[url.replace(BASE, '')];
+            return body ? new Response(JSON.stringify(body)) : new Response('', { status: 404 });
+        },
+        indexedDB: idb, IDBKeyRange: { bound: (lower: string, upper: string) => ({ lower, upper }) },
+        navigator: locks === 'none' ? {} : { locks: { request: (_n: string, _o: object, cb: (l: object | null) => unknown) => Promise.resolve(cb(locks === 'held' ? null : {})) } },
+        document: { visibilityState: 'visible', hidden: false, getElementById: () => null, body: el, createElement: () => { const c: Record<string, unknown> = Object.assign({}, el, { style: {} }); created.push(c); return c; }, addEventListener() { return undefined; }, removeEventListener() { return undefined; } },
+        toastr: { info: (m: string) => toasts.push('info:' + m), success: (m: string) => toasts.push('success:' + m) },
+        lmT: (k: string) => k,
+        setInterval: (fn: () => void) => { intervals.push(fn); return intervals.length; }, clearInterval() { return undefined; },
+        lmMbOwnUnitCell: (c: FakeCell | undefined) => !!(c && c.unit), lmUnitCellId: (id: number, n: number) => id + n * 1e9, lmIsReplayConn: () => false,
+        spects: [], OgVer: 1,
+        _lmHooks: {
+            on(n: string, f: (d: unknown) => void) { (listeners[n] = listeners[n] || []).push(f); },
+            off(n: string, f: (d: unknown) => void) { listeners[n] = (listeners[n] || []).filter(x => x !== f); },
+            emit(n: string, d: unknown) { (listeners[n] || []).slice().forEach(f => f(d)); }, has: () => true
+        },
+        _lmLoader: {
+            load(id: string, url: string) {
+                loads.push(id);
+                if (loaded.has(id)) return Promise.resolve();
+                loaded.add(id);
+                let rel = url.replace(BASE, '').replace(/\?v=.*$/, '');
+                if (/^LMexpress\/challenges\/days\//.test(rel)) rel = FIXTURE;
+                if (!fs.existsSync(path.join(root, rel))) return Promise.reject(new Error('404 ' + rel));
+                run(ctx, rel);
+                return Promise.resolve();
+            }
+        }
+    });
+    vm.runInContext('Date.now = function () { return globalThis.__wall; };', ctx);
+    ctx['__wall'] = wall;
+    ctx['legendmod'] = conn;
+    run(ctx, 'LMexpress/challenges/core/live-game.js');
+    const hooks = () => ctx['_lmLive'] as Hooks | undefined;
+    return {
+        ctx, conn, loads, toasts, fetches, sink, idb, intervals, hooks, created,
+        emit(n, d) { (listeners[n] || []).slice().forEach(f => f(d)); },
+        tick(ms) { mono += ms; },
+        setWall(ms) { wall = ms; ctx['__wall'] = ms; },
+        game: () => ctx['LMLiveGame'] as Game,
+        packet(f, fault) {
+            mono += 40;
+            const h = hooks();
+            if (!h) return;
+            h.begin(conn);
+            if (f) f(h);
+            if (fault) h.fault(conn);
+            else h.commit(conn);
+        }
+    };
+}
+function own(p: Page, id: number, r: number): FakeCell {
+    const c: FakeCell = { id, targetSize: r, size: r, isPlayerCell: true };
+    p.conn.playerCells.push(c);
+    p.conn._playerCellIDSet.add(id);
+    p.conn.indexedCells[id] = c;
+    return c;
+}
+function kinds(sink: Record<string, unknown>[], from: number): string {
+    return sink.slice(from).map(e => String(e['kind']) + (e['target'] ? ':' + String(e['target']) : e['by'] ? ':' + String(e['by']) : e['cause'] ? ':' + String(e['cause']) : e['reason'] ? ':' + String(e['reason']) : '')).join(' ');
+}
+async function collectorTests(): Promise<void> {
+    /* an unpublished day: one metadata read, nothing else */
+    const empty = page([], 'free');
+    empty.conn.play = true; empty.conn._lmLife = 1;
+    empty.game().spawn(empty.conn);
+    await until(() => empty.game().reason() === 'unpublished' && empty.loads.length > 0);
+    empty.game().spawn(empty.conn);
+    await settle();
+    check('C1 empty manifest: no runtime, no package, no collector, one read per day', empty.loads.join() === 'challengeSdk' && empty.fetches.length === 1 && !empty.hooks() && empty.game().reason() === 'unpublished', [empty.loads, empty.fetches]);
+    /* another tab holds the lease */
+    const held = page([{ date: '06-15', revision: 1 }], 'held');
+    held.conn.play = true; held.conn._lmLife = 1;
+    held.game().spawn(held.conn);
+    await until(() => held.game().reason() === 'otherTab');
+    check('C2 a second tab does not track the same scope', !held.hooks() && held.toasts.some(t => /not\.otherTab/.test(t)), held.toasts);
+
+    const p = page([{ date: '06-15', revision: 1 }], 'none');
+    const a = own(p, 11, 50);
+    p.conn.play = true; p.conn._lmLife = 1;
+    p.game().spawn(p.conn);
+    await until(() => !!p.hooks());
+    check('C3 a published day loads its runtime and package once and installs the collector', p.loads.join() === 'challengeSdk,liveTrophies,liveDay:06-15/r1' && p.game().reason() === '', p.loads);
+    const sink = p.sink, at = () => sink.length;
+    await until(() => sink.length >= 1);
+    check('C4 the life running at activation starts as joined', sink[0] && sink[0]['kind'] === 'life.start' && sink[0]['joined'] === true, sink[0]);
+    /* pre-mutation mass, merge and enemy eat in one packet */
+    let s0 = at();
+    const food: FakeCell = { id: 500, targetSize: 10, size: 4, isFood: true };
+    const enemy: FakeCell = { id: 600, targetSize: 100, size: 60 };
+    const b = own(p, 12, 30);
+    p.packet(h => {
+        h.eat(p.conn, 11, a, 500, food);
+        h.eat(p.conn, 11, a, 600, enemy);
+        enemy.targetSize = enemy.size; /* what _lmWuEat does after the hook */
+        h.eat(p.conn, 11, a, 12, b);
+        p.conn.playerCells = p.conn.playerCells.filter(c => c !== b); p.conn._playerCellIDSet.delete(12);
+    });
+    await until(() => sink.slice(s0).some(e => e['kind'] === 'world'));
+    const eatCell = sink.slice(s0).find(e => e['kind'] === 'eat' && e['target'] === 'cell');
+    check('C5 food, a cell (mass before the eat: 100, not the drawn 36) and a merge, then the world', kinds(sink, s0) === 'eat:food eat:cell merge world' && !!eatCell && eatCell['mass'] === 100, kinds(sink, s0));
+    /* a failed update after its eats publishes nothing of them */
+    s0 = at();
+    p.packet(h => { h.eat(p.conn, 11, a, 501, { id: 501, targetSize: 10, size: 10, isFood: true }); }, true);
+    p.packet();
+    await until(() => sink.slice(s0).some(e => e['kind'] === 'world'));
+    check('C6 a faulted update drops its staged eats and breaks continuity', kinds(sink, s0) === 'gap:fault world' && sink[sink.length - 1]!['dt'] === 0, kinds(sink, s0));
+    /* the monotonic clock: a stall is no credit */
+    s0 = at();
+    p.packet();
+    p.tick(5000);
+    p.packet();
+    await until(() => sink.slice(s0).filter(e => e['kind'] === 'world').length >= 2);
+    const worlds = sink.slice(s0).filter(e => e['kind'] === 'world');
+    check('C7 world dt 40 ms, then a 5 s stall: a gap and no credit', worlds[0]!['dt'] === 40 && worlds[1]!['dt'] === 0 && kinds(sink, s0) === 'world gap:stall world', kinds(sink, s0));
+    /* rank: the own marker of committed boards, time only between fresh listed observations */
+    s0 = at();
+    p.conn.leaderboard = new Array(10).fill({}); p.conn.playerPosition = 2;
+    p.hooks()!.board(p.conn);
+    for (let i = 0; i < 12; i++) p.packet();
+    p.tick(20);
+    p.conn.playerPosition = 3;
+    p.hooks()!.board(p.conn);
+    p.conn.playerPosition = 0;
+    for (let i = 0; i < 10; i++) p.packet();
+    p.hooks()!.board(p.conn);
+    await until(() => sink.slice(s0).filter(e => e['kind'] === 'rank').length >= 3);
+    const rt = sink.slice(s0).find(e => e['kind'] === 'rank.time'), ranks = sink.slice(s0).filter(e => e['kind'] === 'rank');
+    check('C8 rank 2 then 3: 500 ms at worst rank 3; then outside the listed 10, no time', !!rt && rt['ms'] === 500 && rt['worst'] === 3 && ranks[2]!['rank'] === 0 && ranks[2]!['listed'] === 10 && sink.slice(s0).filter(e => e['kind'] === 'rank.time').length === 1, kinds(sink, s0));
+    /* a multibox self-feed is marked, never a kill */
+    s0 = at();
+    p.packet(h => { h.eat(p.conn, 11, a, 700, { id: 700, targetSize: 40, size: 40, unit: true }); });
+    await until(() => sink.slice(s0).some(e => e['kind'] === 'world'));
+    check('C9 eating an own multibox unit is ownUnit and marks the life fed', kinds(sink, s0) === 'eat:ownUnit world' && sink[sink.length - 1]!['fed'] === true, kinds(sink, s0));
+    /* a spectator source's copy and another connection are ignored */
+    s0 = at();
+    const other = Object.assign({}, p.conn);
+    p.hooks()!.begin(other as FakeConn); p.hooks()!.commit(other as FakeConn);
+    p.packet(h => { h.eat(p.conn, 11, a, 701, { id: 701, targetSize: 40, size: 40, spectator: 2 }); });
+    await until(() => sink.slice(s0).some(e => e['kind'] === 'world'));
+    check('C10 Full Map tiles and other connections are not evidence', kinds(sink, s0) === 'world', kinds(sink, s0));
+    /* the final death packet: its loss once, then the end */
+    s0 = at();
+    const killer: FakeCell = { id: 900, targetSize: 200, size: 200 };
+    p.packet(h => {
+        h.eat(p.conn, 900, killer, 11, a);
+        p.conn.playerCells = []; p.conn._playerCellIDSet.clear(); p.conn.play = false;
+        p.emit('lifeEnded', { conn: p.conn }); /* onPlayerDeath inside the update */
+    });
+    p.emit('lifeEnded', { conn: p.conn });
+    await until(() => sink.slice(s0).some(e => e['kind'] === 'life.end'));
+    await settle();
+    check('C11 the last packet\'s loss counts once before the death', kinds(sink, s0) === 'loss:cell life.end:death' && sink[sink.length - 1]!['mass'] === 0, kinds(sink, s0));
+    /* a new life; a stale connection ends it without evidence */
+    s0 = at();
+    own(p, 21, 40); p.conn.play = true; p.conn._lmLife = 2;
+    p.game().spawn(p.conn);
+    p.conn._connectSeq = 2;
+    p.packet(h => { h.eat(p.conn, 21, p.conn.indexedCells[21], 502, { id: 502, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => sink.slice(s0).some(e => e['kind'] === 'life.end'));
+    check('C12 a stale connection generation ends the life, its eats are not counted', kinds(sink, s0) === 'life.start life.end:reset' && sink[s0]!['joined'] === false, kinds(sink, s0));
+    /* assistance ends the life's eligibility at once */
+    s0 = at();
+    p.conn._lmLife = 3;
+    p.game().spawn(p.conn);
+    p.ctx['autoPlay'] = true;
+    p.packet(h => { h.eat(p.conn, 21, p.conn.indexedCells[21], 503, { id: 503, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => sink.slice(s0).some(e => e['kind'] === 'life.end'));
+    check('C13 autoplay: the life ends as ineligible, the player is told', kinds(sink, s0) === 'life.start life.end:ineligible' && p.toasts.some(t => /not\.assisted/.test(t)) && sink[s0]!['conn'] === 2, [kinds(sink, s0), p.toasts]);
+    p.ctx['autoPlay'] = false;
+    /* Practice and replays are not counted */
+    s0 = at();
+    p.conn._lmLife = 4;
+    p.ctx['LMPractice'] = { on: true };
+    p.game().spawn(p.conn);
+    p.packet();
+    p.ctx['LMPractice'] = { on: false };
+    p.ctx['_lmEvReplayOn'] = true;
+    p.conn._lmLife = 5;
+    p.game().spawn(p.conn);
+    p.packet();
+    p.ctx['_lmEvReplayOn'] = false;
+    await settle(); await new Promise(r => setTimeout(r, 5));
+    check('C14 Practice and replay spawns start no life', kinds(sink, s0) === '', kinds(sink, s0));
+    /* the HUD paints what the evaluators report, coalesced */
+    p.conn._lmLife = 6;
+    p.game().spawn(p.conn);
+    await until(() => sink.length > s0);
+    p.intervals.forEach(f => f());
+    const hud = p.created[p.created.length - 1];
+    const hudText = hud ? String(hud['textContent']) : '';
+    check('C15 the HUD repaints from the progress descriptors (one interval, taps pass through)', p.intervals.length === 1 && /modules\.live\.title 06-15/.test(hudText) &&
+        /1★ Food eaten: 1 \/ 10/.test(hudText) && /4★ modules\.live\.slotOff/.test(hudText) && /pointer-events:none/.test(String((hud && hud['style'] as Record<string, string> || {})['cssText'])), hudText);
+    /* UTC midnight: the life ends, tracking stops, nothing after it counts */
+    s0 = at();
+    p.setWall(Date.UTC(2027, 5, 16, 0, 0, 0, 5));
+    p.packet(h => { h.eat(p.conn, 21, p.conn.indexedCells[21], 504, { id: 504, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => p.game().reason() === 'rollover');
+    await new Promise(r => setTimeout(r, 20));
+    check('C16 midnight ends the life (rollover) and the collector', kinds(sink, s0) === 'life.end:rollover' && !p.hooks(), kinds(sink, s0));
+    const stored = p.idb.data.get('days');
+    check('C17 the ledger is written through the IndexedDB adapter', !!stored && stored.size === 1 && [...stored.keys()][0] === 'local|2027|06-15', stored && [...stored.keys()]);
+    /* account identity: the same account logging in again keeps tracking, another one ends it */
+    const q = page([{ date: '06-15', revision: 1 }], 'none');
+    q.ctx['loggedIn'] = true; q.ctx['agarioUID'] = 'u1';
+    own(q, 31, 40); q.conn.play = true; q.conn._lmLife = 1;
+    q.game().spawn(q.conn);
+    await until(() => !!q.hooks());
+    q.emit('accountChanged', { uid: 'u1' });
+    const keptOn = !!q.hooks();
+    q.ctx['agarioUID'] = 'u2';
+    q.emit('accountChanged', { uid: 'u2' });
+    await until(() => q.game().reason() === 'account');
+    await new Promise(r => setTimeout(r, 20));
+    const keys = [...(q.idb.data.get('days') || new Map()).keys()];
+    check('C18 a reconnect of the same account keeps tracking; another account ends it, scopes never merge', keptOn && !q.hooks() &&
+        q.sink.some(e => e['kind'] === 'life.end' && e['cause'] === 'ineligible') && keys.join() === 'agario:u1|2027|06-15', keys);
+}
+
+function sourceTests(): void {
+    const wu = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/agar-world-updates.ts'), 'utf8');
+    const run0 = wu.indexOf('_lmUpdateCellsRun(view: LmWuBuffer');
+    const order = ['_lmLv.begin(this)', 'this._lmWuOwnIds();', 'this._lmWuEats(view', 'this._lmOwnDeathCheck();', '_lmLv.commit(this)'].map(s => wu.indexOf(s, run0));
+    check('S1 the transaction: begin before the own ids, commit after the death check', order.every((v, i) => v > 0 && (!i || v > order[i - 1]!)), order);
+    const eats = wu.indexOf('_lmWuEats(view: LmWuBuffer'), eatHook = wu.indexOf('_lmLv.eat(this, eaterRawID, eaterID, victimRawID, victimID)', eats), eatCall = wu.indexOf('this._lmWuEat(eaterRawID', eats);
+    check('S2 each eat is staged before _lmWuEat changes its victim', eats > 0 && eatHook > eats && eatHook < eatCall);
+    const fault = wu.indexOf('window._lmLive.fault(this)'), wuFault = wu.indexOf('this._lmWuFault(view, offset, rem);');
+    check('S3 a failed update drops the staged evidence before _lmWuFault', fault > 0 && fault < wuFault);
+    const pd = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/packet-dispatcher.ts'), 'latin1');
+    const lb = pd.indexOf('window._lmLive.board(this)');
+    check('S4 the board is read after the whole 53/54 board replaced the old one', lb > pd.indexOf('lmGhostRowsBoard(this);') && lb < pd.indexOf('//leaderboard for specific private servers'));
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8')) as { days: unknown[] };
+    check('S5 the publication manifest stays empty', Array.isArray(manifest.days) && manifest.days.length === 0);
+    const daysDir = path.join(root, 'LMexpress/challenges/days');
+    let dirs = 0, other: string[] = [];
+    for (const d of fs.readdirSync(daysDir)) {
+        if (d === 'README.md') continue;
+        dirs++;
+        const walk = (p: string): void => { for (const f of fs.readdirSync(p)) { const q = path.join(p, f); if (fs.statSync(q).isDirectory()) walk(q); else if (f !== '.gitkeep') other.push(path.relative(daysDir, q)); } };
+        walk(path.join(daysDir, d));
+    }
+    check('S6 365 reserved day folders hold only .gitkeep (no daily package here)', dirs === 365 && other.length === 0, other.slice(0, 5));
+}
+
+async function harness(args: string[]): Promise<void> {
+    const arg = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] || '' : ''; };
+    const pkg = path.resolve(arg('--package')), date = arg('--date'), revision = Number(arg('--revision') || 1), evidence = path.resolve(arg('--evidence'));
+    const ctx = newContext();
+    run(ctx, 'LMexpress/challenges/core/live.js');
+    const L = runtimeOf(ctx), day = await L.load(date, revision, async () => { run(ctx, pkg); });
+    const store = memoryStore(), sched = scheduler(), awards: Award[] = [];
+    const t = trackerFor(L, day, store, sched, awards);
+    await t.ready;
+    const list = JSON.parse(fs.readFileSync(evidence, 'utf8')) as object[];
+    for (const e of list) t.push(e);
+    await sched.flush();
+    await t.stop();
+    console.log(JSON.stringify({ view: t.view(), awards: awards.map(a => ({ slot: a.slot, trophies: a.trophies })), record: [...store.days.values()][0] || null }, null, 2));
+}
+
+(async function main() {
+    const args = process.argv.slice(2);
+    if (args.indexOf('--package') >= 0) { await harness(args); return; }
+    await runtimeTests();
+    await collectorTests();
+    sourceTests();
+    console.log(fail ? fail + ' FAILED' : 'all live trophy checks passed');
+    process.exitCode = fail ? 1 : 0;
+})().catch(e => { console.error(e); process.exitCode = 1; });

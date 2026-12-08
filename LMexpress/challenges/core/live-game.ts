@@ -1,0 +1,441 @@
+/* Live daily trophies: the game adapter (#140). Loaded by feature-loaders.js (L.load 'liveGame') at the
+ * main player's first spawn on an Agar.io server; window.LMLiveGame.spawn(conn) is then called at
+ * every spawn of the main connection.
+ *
+ * Activation (once per UTC day and page): LMChallengeSDK reads manifest.json and today's
+ * description.json (metadata transport, 64 KiB, cancelled after 15 s). Unpublished day, a version 1
+ * day, an unsupported capability, a failed load or a missing registration: nothing else runs today
+ * (fail closed; gameplay never waits). A published live day loads live.js and the day's package,
+ * opens the IndexedDB ledger, takes the tab's tracking lease and starts a tracker.
+ *
+ * Collector (window._lmLive, set only while a day is tracked): passive evidence of the main
+ * connection (P1) of an official Agar.io FFA server. The world update stages its eats in a
+ * packet-local transaction (begin, eat: before the eat changes the victim) and publishes them only
+ * after the committed update and its own death check (commit); a failed update discards them
+ * (fault). Evidence is plain frozen data; the tracker reduces it later in bounded slices. Never
+ * counted: Full Map tiles and other spectator sources (other connections), multibox units (other
+ * connections; an own unit's cell is 'ownUnit'), Practice, replays, private and other servers,
+ * modes other than FFA, autoplay and bots (assisted). See LMexpress/challenges/LIVE.md. */
+(function () {
+    'use strict';
+    const W = window;
+    if (W.LMLiveGame) return;
+    const BASE = 'https://www.legendmod.ml/';
+    /* the gap threshold: 6 update intervals of this connection, at least 250 ms, at most 1 s */
+    const GAP_MIN = 250, GAP_MAX = 1000, RANK_GAP = 3000, STAGE_MAX = 256;
+    const session = (function () {
+        const b = new Uint8Array(8);
+        try { crypto.getRandomValues(b); } catch (e) { for (let i = 0; i < 8; i++) b[i] = Math.floor(Math.random() * 256); }
+        return Array.from(b, x => (x < 16 ? '0' : '') + x.toString(16)).join('') + '-' + Date.now().toString(36);
+    })();
+    interface Life {
+        readonly id: number;
+        readonly conn: number;
+        readonly connSeq: number;
+        readonly engineLife: number;
+        lastT: number;
+        cadence: number;
+        mass: number;
+        fed: boolean;
+        gaps: number;
+        lastRank: number;
+        lastRankT: number;
+        rankGaps: number;
+    }
+    interface Active {
+        readonly tracker: LmLiveTracker;
+        readonly scope: string;
+        readonly year: number;
+        readonly date: string;
+        readonly dayEnd: number;
+        readonly release: () => void;
+    }
+    let act: Active | null = null, life: Life | null = null;
+    let reason = 'idle', gen = 0, checking = false, closedDay = '', retryAt = 0, lastWall = 0;
+    let connGen = 0, lastConnSeq = -1, lifeCount = 0, epoch = 1, packet = 0;
+    /* the open world update of the main connection */
+    let txConn: LmConnection | null = null, txPlay = false, txBad: '' | 'overflow' | 'invalid' = '', txT = 0;
+    const staged: LmLiveEvidenceInputV2[] = [];
+    const explained = new Set<number>();
+    let prevOwn = new Map<number, number>(), nextOwn = new Map<number, number>();
+    const told = new Set<string>();
+    let hud: HTMLElement | null = null, hudDirty = false, hudTimer = 0;
+
+    function ineligible(conn: LmConnection): string {
+        if (conn !== W.legendmod) return 'source';
+        if (conn.serverType !== 'agario' || conn.isLegendWorld) return 'server';
+        if (conn.gameMode !== ':ffa') return 'mode';
+        if (W.LMPractice && W.LMPractice.on) return 'practice';
+        if (W._lmEvReplayOn || (typeof lmIsReplayConn === 'function' && lmIsReplayConn(conn))) return 'replay';
+        if (W.autoPlay || (W.userBots && W.userBots.startedBots)) return 'assisted';
+        return '';
+    }
+    /* the ledger scope: the logged-in Agar.io account, else this browser profile ('local') */
+    function scopeOf(): string {
+        return W.loggedIn && W.agarioUID ? 'agario:' + String(W.agarioUID) : 'local';
+    }
+    /* floor(r * r / 100) of the radius the server last sent; NaN when that is not a radius */
+    function massOf(cell: LmCell): number {
+        const r = +cell.targetSize;
+        return isFinite(r) && r >= 0 && r <= 100000 ? Math.floor(r * r / 100) : NaN;
+    }
+    function own(conn: LmConnection, into: Map<number, number>): { mass: number; cells: number; ok: boolean } {
+        into.clear();
+        let mass = 0, ok = true;
+        const list = conn.playerCells || [];
+        for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            if (!c || c.removed) continue;
+            const m = massOf(c);
+            if (!(m >= 0)) { ok = false; continue; }
+            into.set(+c.id, m);
+            mass += m;
+        }
+        return { mass, cells: into.size, ok };
+    }
+    function hdr(t: number, pk: number) {
+        return { t, conn: life ? life.conn : connGen, life: life ? life.id : 0, epoch, packet: pk };
+    }
+    function push(ev: LmLiveEvidenceInputV2): void {
+        if (!act) return;
+        try { act.tracker.push(ev); } catch (e) { }
+    }
+    function stale(conn: LmConnection, l: Life): boolean {
+        return (conn._connectSeq || 0) !== l.connSeq || (conn._lmLife || 0) !== l.engineLife;
+    }
+    function endLife(cause: LmLiveLifeEndV2['cause'], mass?: number): void {
+        const l = life;
+        if (!l) return;
+        push(Object.assign(hdr(performance.now(), 0), { kind: 'life.end' as const, cause, mass: mass === undefined ? l.mass : mass }));
+        life = null;
+        prevOwn.clear();
+    }
+    function gap(reasonOf: LmLiveGapV2['reason']): void {
+        if (!life) return;
+        life.gaps++;
+        life.lastT = 0;
+        push(Object.assign(hdr(performance.now(), 0), { kind: 'gap' as const, reason: reasonOf }));
+    }
+    function startLife(conn: LmConnection, joined: boolean): void {
+        if (!act) return;
+        if (life) endLife('reset');
+        const why = ineligible(conn);
+        if (why) { tell(why); return; }
+        const seq = conn._connectSeq || 0;
+        if (seq !== lastConnSeq) { connGen++; lastConnSeq = seq; }
+        life = { id: ++lifeCount, conn: connGen, connSeq: seq, engineLife: conn._lmLife || 0, lastT: 0, cadence: 40, mass: 0, fed: false, gaps: 0, lastRank: 0, lastRankT: 0, rankGaps: 0 };
+        prevOwn.clear();
+        if (joined) life.mass = own(conn, prevOwn).mass;
+        push(Object.assign(hdr(performance.now(), 0), { kind: 'life.start' as const, joined }));
+    }
+
+    /* ---- the collector (window._lmLive) ---- */
+    const hooks: LmLiveHooks = {
+        begin(conn) {
+            if (conn !== W.legendmod) return;
+            staged.length = 0;
+            explained.clear();
+            txConn = conn;
+            txPlay = !!conn.play;
+            txBad = '';
+            txT = performance.now();
+        },
+        eat(conn, eaterRaw, eater, victimRaw, victim) {
+            if (txConn !== conn || !life || txBad) return;
+            const set = conn._playerCellIDSet;
+            /* an own cell eaten out of view: a loss of unknown mass (sequences needing it break) */
+            if (!victim) { if (set && set.has(victimRaw)) txBad = 'invalid'; return; }
+            if ((victim.spectator || 0) > 0) return; /* a spectator source's copy, not this world */
+            if (staged.length >= STAGE_MAX) { txBad = 'overflow'; return; }
+            const eaterOwn = !!(set && set.has(eaterRaw)) || !!(eater && eater.isPlayerCell);
+            const victimOwn = !!(set && set.has(victimRaw)) || !!victim.isPlayerCell;
+            if (!eaterOwn && !victimOwn) return;
+            const mass = massOf(victim);
+            if (!(mass >= 0)) { txBad = 'invalid'; return; }
+            const h = hdr(txT, packet + 1);
+            if (victimOwn) explained.add(victimRaw);
+            if (eaterOwn && victimOwn) staged.push(Object.assign(h, { kind: 'merge' as const, id: victimRaw, mass, eater: eaterRaw }));
+            else if (eaterOwn) {
+                const target = victim.isFood ? 'food' as const : victim.isVirus ? 'virus' as const : victim.isEjected ? 'ejected' as const :
+                    lmMbOwnUnitCell(victim, victimRaw) ? 'ownUnit' as const : 'cell' as const;
+                staged.push(Object.assign(h, { kind: 'eat' as const, target, id: victimRaw, mass, eater: eaterRaw }));
+            } else {
+                const unit = !!eater && (!!eater.isPlayerCellMulti || (W.spects || []).some(function (s) {
+                    const c = s && s.player && conn.indexedCells[lmUnitCellId(eaterRaw, s.number)];
+                    return !!(c && c.isPlayerCellMulti);
+                }));
+                const by = !eater ? 'unknown' as const : unit ? 'ownUnit' as const : eater.isVirus ? 'virus' as const : 'cell' as const;
+                staged.push(Object.assign(h, { kind: 'loss' as const, by, id: victimRaw, mass }));
+            }
+        },
+        commit(conn) {
+            if (conn !== W.legendmod || txConn !== conn) return;
+            txConn = null;
+            const l = life;
+            if (!act || !l) { staged.length = 0; return; }
+            /* the day ends at UTC midnight; a clock that went back is no day at all */
+            const wall = Date.now();
+            if (wall >= act.dayEnd || wall < lastWall - 2000) {
+                staged.length = 0;
+                if (wall < lastWall - 2000) gap('clock');
+                endLife(wall >= act.dayEnd ? 'rollover' : 'reset');
+                void deactivate(wall >= act.dayEnd ? 'rollover' : 'clock');
+                return;
+            }
+            lastWall = wall;
+            /* a logout or another account: this scope's tracking ends */
+            if (scopeOf() !== act.scope) { staged.length = 0; endLife('ineligible'); void deactivate('account'); return; }
+            if (stale(conn, l)) { staged.length = 0; endLife('reset'); return; }
+            const why = ineligible(conn);
+            if (why) { staged.length = 0; endLife('ineligible'); tell(why); return; }
+            packet++;
+            if (txBad) gap(txBad);
+            else for (let i = 0; i < staged.length; i++) {
+                const ev = staged[i];
+                if (ev) {
+                    if (ev.kind === 'eat' && ev.target === 'ownUnit') l.fed = true;
+                    push(ev);
+                }
+            }
+            staged.length = 0;
+            /* the update ended the life: its eats and losses are in, then the end */
+            if (txPlay && !conn.play) { endLife('death', 0); return; }
+            const now = txT, snap = own(conn, nextOwn);
+            if (!snap.ok) { gap('invalid'); }
+            prevOwn.forEach(function (m, id) {
+                if (!nextOwn.has(id) && !explained.has(id)) push(Object.assign(hdr(now, packet), { kind: 'own.removed' as const, id, mass: m }));
+            });
+            nextOwn.forEach(function (m, id) {
+                if (!prevOwn.has(id)) push(Object.assign(hdr(now, packet), { kind: 'own.added' as const, id, mass: m }));
+            });
+            const swap = prevOwn; prevOwn = nextOwn; nextOwn = swap;
+            let dt = 0;
+            if (l.lastT) {
+                const delta = now - l.lastT;
+                if (delta >= 0 && delta <= Math.min(GAP_MAX, Math.max(GAP_MIN, 6 * l.cadence))) {
+                    dt = delta;
+                    l.cadence += (delta - l.cadence) * 0.1;
+                } else gap('stall');
+            }
+            l.lastT = now;
+            l.mass = snap.mass;
+            push(Object.assign(hdr(now, packet), { kind: 'world' as const, mass: snap.mass, cells: snap.cells, dt, fed: l.fed }));
+        },
+        fault(conn) {
+            if (conn !== W.legendmod) return;
+            staged.length = 0;
+            txConn = null;
+            gap('fault');
+            if (life && !conn.play) endLife('death', 0);
+        },
+        board(conn) {
+            const l = life;
+            if (conn !== W.legendmod || !act || !l || !conn.play || stale(conn, l) || ineligible(conn)) return;
+            const listed = conn.leaderboard ? conn.leaderboard.length : 0, rank = conn.playerPosition > 0 ? Math.floor(conn.playerPosition) : 0;
+            if (!listed || rank > listed) return;
+            const now = performance.now();
+            push(Object.assign(hdr(now, 0), { kind: 'rank' as const, rank, listed }));
+            /* credited only between two listed observations of this life, no gap between them, the
+             * world fresh at both ends */
+            if (rank && l.lastRank && l.rankGaps === l.gaps && now - l.lastRankT <= RANK_GAP && l.lastT && now - l.lastT <= GAP_MAX) {
+                push(Object.assign(hdr(now, 0), { kind: 'rank.time' as const, ms: now - l.lastRankT, worst: Math.max(rank, l.lastRank) }));
+            }
+            l.lastRank = rank;
+            l.lastRankT = now;
+            l.rankGaps = l.gaps;
+        }
+    };
+    /* what the parser calls: a collector error never reaches it (the update's evidence is dropped
+     * and continuity breaks instead) */
+    function guard<A extends unknown[]>(fn: (...args: A) => void): (...args: A) => void {
+        return function (...args: A) {
+            try { fn(...args); } catch (e) {
+                staged.length = 0;
+                txBad = 'invalid';
+                try { gap('invalid'); } catch (e2) { }
+            }
+        };
+    }
+    const safeHooks: LmLiveHooks = Object.freeze({ begin: guard(hooks.begin), eat: guard(hooks.eat), commit: guard(hooks.commit), fault: guard(hooks.fault), board: guard(hooks.board) });
+    /* lifecycle hooks of the engine while a day is tracked */
+    function onConnection(d: { readonly conn: LmConnection }): void { if (d.conn === W.legendmod) endLife('disconnect'); }
+    function onReset(d: { readonly conn: LmConnection }): void { if (d.conn === W.legendmod && txConn !== d.conn) { epoch++; endLife('reset'); } }
+    function onReplayReset(): void { epoch++; endLife('reset'); }
+    /* a death inside an open update is ended by its commit (after its losses) */
+    function onLifeEnded(d: { readonly conn: LmConnection }): void { if (d.conn === W.legendmod && txConn !== d.conn) endLife('death', 0); }
+    /* the same account logging in again (a reconnect) keeps its identity and tracking */
+    function onAccount(): void { if (act && scopeOf() !== act.scope) { endLife('ineligible'); void deactivate('account'); } }
+    function onAutoPlay(d: { readonly on: boolean }): void { if (d.on && life) { endLife('ineligible'); tell('assisted'); } }
+    function onHide(): void { if (act && document.visibilityState === 'hidden') void act.tracker.save(); }
+    function hook<K extends LmHookName>(h: LmHooks, on: boolean, name: K, fn: (data: LmHookMap[K]) => void): void {
+        if (on) h.on(name, fn);
+        else h.off(name, fn);
+    }
+    function listen(on: boolean): void {
+        const h = W._lmHooks;
+        if (h) {
+            hook(h, on, 'connectStarted', onConnection);
+            hook(h, on, 'connectionClosed', onConnection);
+            hook(h, on, 'worldFlush', onReset);
+            hook(h, on, 'ownCellsCleared', onReset);
+            hook(h, on, 'replayWorldReset', onReplayReset);
+            hook(h, on, 'lifeEnded', onLifeEnded);
+            hook(h, on, 'accountChanged', onAccount);
+            hook(h, on, 'autoPlayChange', onAutoPlay);
+        }
+        if (on) document.addEventListener('visibilitychange', onHide);
+        else document.removeEventListener('visibilitychange', onHide);
+    }
+
+    /* ---- activation ---- */
+    function utc(wall: number): { year: number; date: string; end: number } {
+        const d = new Date(wall), start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+        return { year: d.getUTCFullYear(), date: d.toISOString().slice(5, 10), end: start + 86400000 };
+    }
+    function load(id: string, path: string): Promise<void> {
+        const L = W._lmLoader;
+        if (!L || !L.load) return Promise.reject(new Error('Loader missing'));
+        return L.load(id, BASE + path + '?v=' + String(W.OgVer || ''));
+    }
+    /* one tracking owner per scope across tabs (Web Locks; released by the browser when the tab
+     * closes or crashes). Without Web Locks, the ledger's seq check stops the second writer. */
+    function lease(scope: string): Promise<(() => void) | null> {
+        const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+        if (!locks || typeof locks.request !== 'function') return Promise.resolve(function () { });
+        return new Promise(function (resolve) {
+            locks.request('lm-live-trophies|' + scope, { ifAvailable: true }, function (lock) {
+                if (!lock) { resolve(null); return undefined; }
+                return new Promise<void>(function (release) { resolve(function () { release(); }); });
+            }).catch(function () { resolve(null); });
+        });
+    }
+    async function activate(conn: LmConnection, g: number, today: { year: number; date: string; end: number }, scope: string): Promise<void> {
+        const controller = new AbortController();
+        const timer = setTimeout(function () { controller.abort(); }, 15000);
+        try {
+            await load('challengeSdk', 'LMexpress/challenges/core/sdk.js');
+            if (typeof LMChallengeSDK === 'undefined') throw new Error('SDK missing');
+            const meta = await LMChallengeSDK.readDay(LMChallengeSDK.metadataTransport(BASE), today.date, controller.signal);
+            if (g !== gen) return;
+            if (!meta || meta.apiVersion !== 2) { closedDay = today.date; reason = 'unpublished'; return; }
+            await load('liveTrophies', 'LMexpress/challenges/core/live.js');
+            if (typeof LMLiveTrophies === 'undefined') throw new Error('Runtime missing');
+            const supported = LMLiveTrophies.capabilities['agario.ffa'] || [];
+            if (meta.capabilities.some(c => supported.indexOf(c as LmLiveCapabilityV2) < 0)) { closedDay = today.date; reason = 'unsupported'; tell('unsupported'); return; }
+            const dir = 'LMexpress/challenges/days/' + meta.date + '/r' + meta.revision + '/';
+            const day = await LMLiveTrophies.load(meta.date, meta.revision, () => load('liveDay:' + meta.date + '/r' + meta.revision, dir + 'live.js'));
+            if (day.requiredCapabilities.join() !== meta.capabilities.slice().sort().join()) throw new Error('Capabilities differ from the description');
+            if (g !== gen) return;
+            const release = await lease(scope);
+            if (!release) { reason = 'otherTab'; tell('otherTab'); return; }
+            let store: LmLiveStore;
+            try { store = await LMLiveTrophies.indexedDbStore(); } catch (e) { release(); reason = 'storage'; tell('storage'); return; }
+            if (g !== gen || scopeOf() !== scope) { release(); return; }
+            const tracker = LMLiveTrophies.tracker({
+                day, scope, year: today.year, session, store,
+                schedule(fn, ms) { const id = setTimeout(fn, ms); return function () { clearTimeout(id); }; },
+                mono() { return performance.now(); },
+                wall() { return Date.now(); },
+                onAward: awarded,
+                onChange() { hudDirty = true; }
+            });
+            act = { tracker, scope, year: today.year, date: today.date, dayEnd: today.end, release };
+            reason = '';
+            lastWall = Date.now();
+            W._lmLive = safeHooks;
+            listen(true);
+            hudTimer = window.setInterval(paint, 500);
+            if (conn.play && conn === W.legendmod) startLife(conn, true);
+        } catch (e) {
+            if (g === gen) { reason = 'loadFailed'; retryAt = Date.now() + 300000; }
+        } finally {
+            clearTimeout(timer);
+            if (g === gen) checking = false;
+        }
+    }
+    async function deactivate(why: string): Promise<void> {
+        const a = act;
+        gen++;
+        checking = false;
+        if (!a) return;
+        endLife('stop');
+        act = null;
+        if (W._lmLive === safeHooks) W._lmLive = undefined;
+        txConn = null;
+        staged.length = 0;
+        listen(false);
+        if (hudTimer) { clearInterval(hudTimer); hudTimer = 0; }
+        if (hud) hud.style.display = 'none';
+        reason = why;
+        try { await a.tracker.stop(); } finally { a.release(); }
+    }
+    function spawn(conn: LmConnection): void {
+        if (conn !== W.legendmod) return;
+        const now = Date.now(), today = utc(now), scope = scopeOf();
+        if (act) {
+            if (act.date === today.date && act.year === today.year && act.scope === scope) { startLife(conn, false); return; }
+            void deactivate(act.scope !== scope ? 'account' : 'rollover');
+        }
+        /* at most one activation at a time, one per UTC day once settled, a failed one again after 5 min */
+        if (checking || closedDay === today.date || now < retryAt) return;
+        closedDay = '';
+        checking = true;
+        void activate(conn, ++gen, today, scope);
+    }
+
+    /* ---- display ---- */
+    function text(key: string, vars?: unknown): string {
+        try { return typeof lmT === 'function' ? lmT(key, vars) : key; } catch (e) { return key; }
+    }
+    function esc(s: string): string {
+        const e = W.LM && W.LM.utils && W.LM.utils.escapeHtml;
+        return e ? e(s) : s.replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt(0) + ';');
+    }
+    /* once per page and reason, and only while a day is published (the player learns why today's
+     * trophies are not counted here) */
+    function tell(why: string): void {
+        if (told.has(why) || (!act && why !== 'unsupported' && why !== 'otherTab' && why !== 'storage')) return;
+        told.add(why);
+        reason = why;
+        try { if (typeof toastr !== 'undefined') toastr.info(esc(text('modules.live.not.' + why))); } catch (e) { }
+    }
+    function awarded(a: LmLiveAward): void {
+        hudDirty = true;
+        try { if (typeof toastr !== 'undefined') toastr.success(esc(text('modules.live.awarded', { n: a.trophies }))); } catch (e) { }
+    }
+    function box(): HTMLElement | null {
+        if (hud && hud.isConnected) return hud;
+        const host = document.getElementById('overlays-hud') || document.body;
+        if (!host) return null;
+        hud = document.createElement('div');
+        hud.id = 'lm-live-trophies';
+        hud.className = 'hud stats-hud-color';
+        hud.setAttribute('role', 'status');
+        hud.setAttribute('aria-live', 'polite');
+        /* taps pass through it (it never blocks the game) */
+        hud.style.cssText = 'display:none;left:10px;top:62%;transform:none;font-size:13px;line-height:1.3;text-align:left;max-width:40vw;pointer-events:none';
+        host.appendChild(hud);
+        return hud;
+    }
+    /* repainted at most every 500 ms, only when something changed and the page is visible */
+    function paint(): void {
+        if (!hudDirty || !act || document.hidden) return;
+        hudDirty = false;
+        const el = box();
+        if (!el) return;
+        const v = act.tracker.view(), lines: string[] = [text('modules.live.title') + ' ' + v.date];
+        if (v.status === 'saveFailed') lines.push(text('modules.live.saveFailed'));
+        else if (v.status === 'conflict') lines.push(text('modules.live.not.otherTab'));
+        else if (v.status === 'failed') lines.push(text('modules.live.not.storage'));
+        for (const s of v.slots) {
+            const head = s.slot + '★ ';
+            if (s.completed) { lines.push(head + '✓'); continue; }
+            if (s.disabled) { lines.push(head + text('modules.live.slotOff')); continue; }
+            for (const p of s.progress) lines.push(head + p.label + ': ' + Math.floor(p.current) + ' / ' + p.target + (p.done ? ' ✓' : ''));
+        }
+        el.textContent = lines.join('\n');
+        el.style.whiteSpace = 'pre-line';
+        el.style.display = life ? 'block' : 'none';
+    }
+    W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop'); } });
+})();

@@ -86,6 +86,9 @@
                         this.liquidEatsDrop();
                     this.liquidMotionDrop(lqMt);
                 }
+                /* nor its live trophy evidence (#140: challenges/core/live-game.js drops it, continuity breaks) */
+                if (window._lmLive && this === window.legendmod)
+                    window._lmLive.fault(this);
                 this._lmWuFault(view, offset, rem);
                 throw e;
             }
@@ -210,6 +213,11 @@
             this.megaFFAscore();
             this.time = Date.now();
             this.removePlayerCell = this._lmConsumeFaultDeath();
+            /* live daily trophies (#140, challenges/core/live-game.js): the main connection's update
+             * opens its evidence transaction (one check while no day is tracked) */
+            var _lmLv = window._lmLive && this === window.legendmod ? window._lmLive : null;
+            if (_lmLv)
+                _lmLv.begin(this);
             /*
              * ============================================================
              * EXPANDING LAND — CAPTURE BEFORE ANY REMOVE
@@ -295,6 +303,10 @@
             if (window._lmHooks && window._lmHooks.has('worldCommitted'))
                 window._lmHooks.emit('worldCommitted', { conn: this, cells: this.playerCells, pop: _lmMtPop }); /* an accepted update: the merge timing follows it (mergetimer.js) */
             this._lmOwnDeathCheck();
+            /* the committed update's live trophy evidence, after its own death check: the eats and
+             * losses of a final packet count once, before the life ends (#140) */
+            if (_lmLv)
+                _lmLv.commit(this);
             //window.counterCell=0;
             if (window.autoPlay &&
                 legendmod.play) {
@@ -364,6 +376,8 @@
         _lmWuEats(view, offset, eatEventsLength, _lmIdMem, _isExpandingLandEatFx, _lqOwns) {
             var _lmMtPop = false;
             var _stageEats = _lqOwns !== undefined ? _lqOwns : !!this._lmLqRt;
+            /* live daily trophies (#140): each eat record, before the eat changes its victim */
+            var _lmLv = window._lmLive && this === window.legendmod ? window._lmLive : null;
             for (var length = 0; length < eatEventsLength; length++) {
                 var eaterRawID = view.readUInt32LE(offset);
                 var victimRawID = view.readUInt32LE(offset + 4);
@@ -380,12 +394,16 @@
                  * we can animate.
                  */
                 if (!victimID) {
+                    if (_lmLv)
+                        _lmLv.eat(this, eaterRawID, eaterID, victimRawID, undefined);
                     if (this._lmOwnForgetId)
                         this._lmOwnForgetId(/** @type {CellId} */ (victimRawID));
                     continue;
                 }
                 if (victimID.isVirus && eaterID && this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID))
                     _lmMtPop = true;
+                if (_lmLv)
+                    _lmLv.eat(this, eaterRawID, eaterID, victimRawID, victimID);
                 this._lmWuEat(eaterRawID, eaterID, victimRawID, victimID, _isExpandingLandEatFx, _stageEats);
             }
             return _lmMtPop;

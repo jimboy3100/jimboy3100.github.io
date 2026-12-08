@@ -591,6 +591,28 @@
             window.LMObsStats = { open: function () { _lmObsRun('open'); } };
     }
     lazyWindowStandIns();
+    /* Live daily trophies (#140): challenges/core/live-game.js loads at the main player's first spawn on
+     * an Agar.io server and is told of every later one. It checks once per UTC day whether today is
+     * published and does nothing more while it is not (LMexpress/challenges/LIVE.md); the spawn never
+     * waits for it. */
+    function liveTrophiesStandIn() {
+        if (!window._lmHooks)
+            return;
+        window._lmHooks.on('spawnAcked', function lmLiveSpawn(d) {
+            var c = d.conn;
+            if (c !== window.legendmod || c.serverType !== 'agario' || !L.load)
+                return;
+            if (window.LMLiveGame) {
+                window.LMLiveGame.spawn(c);
+                return;
+            }
+            L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v()).then(function () {
+                if (window.LMLiveGame && c === window.legendmod && c.play)
+                    window.LMLiveGame.spawn(c);
+            }).catch(function () { });
+        });
+    }
+    liveTrophiesStandIn();
     /* Window stacking: the window opened or touched last comes in front of the other open ones */
     L.load('winStack', 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + v());
     window._lmCore_feature_loaders = true;

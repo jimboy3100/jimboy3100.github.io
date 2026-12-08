@@ -64,6 +64,10 @@
    "tests": ["practice"],
    "probes": ["zzz-practice"]
   },
+  "live-trophies": {
+   "paths": ["LMexpress/challenges/**", "developers/tests/fixtures/live-day-fixture.ts", "developers/tests/fixtures/live-day-fixture.js"],
+   "tests": ["live-trophies"]
+  },
   "sourcepaths": {
    "paths": ["developers/tests/lib/source-paths.js"],
    "tests": ["chatunnamed"]

@@ -457,6 +457,9 @@
     "tests/lib/bench-scene.ts",
     "../lib/lm-anniversary.ts",
     "../LMexpress/challenges/core/sdk.ts",
+    "../LMexpress/challenges/core/live-api.d.ts",
+    "../LMexpress/challenges/core/live.ts",
+    "../LMexpress/challenges/core/live-game.ts",
     "../LMexpress/challenges/core/banner.ts",
     "../LMexpress/challenges/core/banner-overlay.ts"
   ]

@@ -20,33 +20,7 @@
     const date = path[1], revision = Number(path[2]);
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 10000);
-    const transport = {
-        async readJson(path, signal) {
-            const response = await fetch('/' + path, { signal, credentials: 'omit', redirect: 'error', cache: 'no-cache' });
-            if (!response.ok || !response.body)
-                throw new Error('Banner metadata unavailable');
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let size = 0, text = '';
-            try {
-                for (;;) {
-                    const part = await reader.read();
-                    if (part.done)
-                        break;
-                    size += part.value.byteLength;
-                    if (size > 65536)
-                        throw new Error('Banner metadata too large');
-                    text += decoder.decode(part.value, { stream: true });
-                }
-                return JSON.parse(text + decoder.decode());
-            }
-            finally {
-                await reader.cancel().catch(() => undefined);
-                reader.releaseLock();
-            }
-        },
-        async loadScript() { throw new Error('Presentation cannot load expansion code'); }
-    };
+    const transport = LMChallengeSDK.metadataTransport('/');
     void LMChallengeSDK.readDay(transport, date, controller.signal).then(day => {
         if (!day || day.revision !== revision || controller.signal.aborted)
             throw new Error('Banner revision unavailable');
