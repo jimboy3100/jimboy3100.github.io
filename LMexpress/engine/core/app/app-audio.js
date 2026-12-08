@@ -190,6 +190,14 @@
             /* none from the packets Replay Studio handles again to rebuild (see lmReplayChatCut) */
             if (!audio || typeof audio.play !== 'function' || window._lmReplayQuiet)
                 return;
+            if (opts && opts.dedupKey) {
+                var stDed = this._lmAudioState();
+                var cdPlay = typeof opts.cooldownMs === 'number' ? opts.cooldownMs : 180;
+                var nowPlay = Date.now();
+                if (cdPlay > 0 && nowPlay - (stDed.cueAt[opts.dedupKey] || 0) < cdPlay)
+                    return;
+                stDed.cueAt[opts.dedupKey] = nowPlay;
+            }
             var profile = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
             var pack = this._lmAudioPack ? this._lmAudioPack() : 'classic';
             var mono = this._lmAudioMono ? this._lmAudioMono() : false;
@@ -236,7 +244,13 @@
                 return;
             /* Pooled playback for overlapping gameplay SFX in spatial/immersive modes without leaking Audio elements. */
             if (profile !== 'classic' && _lmCh === 'gameplay' && this._lmAcquirePooledAudio) {
-                playEl = this._lmAcquirePooledAudio(audio) || audio;
+                playEl = (this._lmAcquirePooledAudio(audio) || audio);
+            }
+            if (playEl._lmVoiceEnd) {
+                try {
+                    playEl._lmVoiceEnd();
+                }
+                catch (ePrev) { }
             }
             var releaseVoice = null;
             if (profile !== 'classic' && this._lmVoiceAcquire) {
@@ -247,6 +261,12 @@
                         playEl.pause();
                     }
                     catch (e) { }
+                    if (playEl._lmVoiceEnd) {
+                        try {
+                            playEl._lmVoiceEnd();
+                        }
+                        catch (e2) { }
+                    }
                 });
                 if (!acquired)
                     return;
@@ -269,16 +289,33 @@
                     playEl.volume = elVol;
             }
             catch (eVol3) { }
+            if (releaseVoice) {
+                var rel = releaseVoice;
+                var doneFired = false;
+                var onDone = function () {
+                    if (doneFired)
+                        return;
+                    doneFired = true;
+                    if (playEl._lmVoiceEnd === onDone)
+                        playEl._lmVoiceEnd = null;
+                    if (typeof playEl.removeEventListener === 'function') {
+                        playEl.removeEventListener('ended', onDone);
+                        playEl.removeEventListener('error', onDone);
+                    }
+                    rel();
+                };
+                playEl._lmVoiceEnd = onDone;
+                if (typeof playEl.addEventListener === 'function') {
+                    playEl.addEventListener('ended', onDone);
+                    playEl.addEventListener('error', onDone);
+                }
+            }
             var nopromise2 = { catch: new Function() };
             var _lmPr2 = playEl.play();
-            (_lmPr2 || nopromise2).catch(function () { if (releaseVoice)
+            (_lmPr2 || nopromise2).catch(function () { if (playEl._lmVoiceEnd)
+                playEl._lmVoiceEnd();
+            else if (releaseVoice)
                 releaseVoice(); });
-            if (releaseVoice && typeof playEl.addEventListener === 'function') {
-                var rel = releaseVoice;
-                var onDone = function () { rel(); };
-                playEl.addEventListener('ended', onDone, { once: true });
-                playEl.addEventListener('error', onDone, { once: true });
-            }
             if (_lmMix && _lmMix.duckPlayback) {
                 try {
                     _lmMix.duckPlayback(playEl, _lmCh, _lmPr2);

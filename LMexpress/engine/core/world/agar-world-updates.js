@@ -564,7 +564,7 @@
             if (eaterID && victimID.isVirus && (eaterID.isPlayerCell || eaterID.isPlayerCellMulti) && window.application &&
                 defaultmapsettings.virusSound && Date.now() - (this._lmVirSndAt || 0) > 300) {
                 this._lmVirSndAt = Date.now();
-                application.playSound(application.virusSoundurl, victimID.x, victimID.y, { family: 'virusPop', priority: 85, dedupKey: 'vir:' + victimRawID });
+                application.playSound(application.virusSoundurl, victimID.x, victimID.y, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:' + victimRawID });
             }
             /* Confirmed eat / elimination audio feedback (strictly off confirmed eat observations). */
             if (defaultmapsettings.eatKillSound && eaterID && !_victimWasPlayer &&

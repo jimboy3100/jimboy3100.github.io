@@ -113,6 +113,10 @@ function createAudioEnv(opts?: {
         addEventListener(ev: string, fn: () => void) {
             (this._listeners[ev] = this._listeners[ev] || []).push(fn);
         }
+        removeEventListener(ev: string, fn: () => void) {
+            const arr = this._listeners[ev];
+            if (arr) { const idx = arr.indexOf(fn); if (idx !== -1) arr.splice(idx, 1); }
+        }
         emitEnded() {
             this.ended = true;
             this.paused = true;
@@ -452,8 +456,21 @@ function createAudioEnv(opts?: {
     /* Dense 500-cue stress test: active voice cap never exceeds max 8 */
     for (let i = 0; i < 500; i++) e.app._lmPlayAudioCue('virusFeed', i * 10, 0, { family: 'vf' + (i % 5), priority: 45 });
     const st = e.app._lmAudioStats();
-    check('swap cue, bounded element pool & dense stress: playerSwapSound fires only when enabled, pool <= 3 elements, active voices <= 8 over 500 dense events',
-        oscOff === oscBefore && oscOn === oscBefore + 1 && seen.size <= 3 && st.active <= 8);
+    /* Round-robin pooled element reuse cleanly replaces previous ended listener rather than leaking handlers */
+    const rrEl = new e.MockAudio();
+    rrEl.src = 'data:audio/wav;base64,POOL2==';
+    (e.app as unknown as { virusSoundurl: unknown }).virusSoundurl = rrEl;
+    for (let i = 0; i < 6; i++) e.app.playSound(rrEl, 100, 50, { family: 'virusPop', priority: 85 });
+    const listenerCapped = (rrEl._listeners.ended || []).length <= 1;
+    /* Classic mode honors cross-tab dedupKey (e.g., Full Map / Multibox observing same virus pop) */
+    const cEnv = createAudioEnv({ profile: 'classic' });
+    const cEl = new cEnv.MockAudio();
+    cEl.src = 'data:audio/wav;base64,CVIR==';
+    (cEnv.app as unknown as { virusSoundurl: unknown }).virusSoundurl = cEl;
+    cEnv.app.playSound(cEl, 100, 50, { dedupKey: 'vir:777', cooldownMs: 300 });
+    cEnv.app.playSound(cEl, 100, 50, { dedupKey: 'vir:777', cooldownMs: 300 });
+    check('swap cue, bounded element pool, listener cleanup, classic dedup & dense stress: pool <= 3, listeners <= 1, dedup skips duplicate hit, active <= 8',
+        oscOff === oscBefore && oscOn === oscBefore + 1 && seen.size <= 3 && listenerCapped && cEl.playCalls === 1 && st.active <= 8);
 }
 
 /* 9. Check compiled main engine / producer contracts */

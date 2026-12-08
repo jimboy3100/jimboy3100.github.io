@@ -219,9 +219,11 @@ function loadCineVm(withDom?: boolean) {
         { t: 9000, k: 'top1', v: 2000, n: 1 }
     ];
     const autoCam = pure.generateAutoCutKeys(marks, { s: [1000, 500, 1, 0, 9000, 2200, 1, 0] }, 15000);
+    const autoFollowed = pure.evaluateCameraAt(autoCam, 1000, { x: -3200, y: 4100, zoom: 1 });
     const autoSpd = pure.generateAutoSpeedKeys(marks, 15000);
-    check('auto-shots & auto-ramp: respects 1600 ms minimum dwell, cuts across large gaps, generates 1x/4x speed segments',
+    check('auto-shots & auto-ramp: respects 1600 ms dwell, keeps recorded follow coordinates instead of jumping to (0,0), generates 1x/4x speed segments',
         autoCam.length === 2 && autoCam[0].sourceMs === 1000 && autoCam[1].sourceMs === 9000 && autoCam[1].cut === true &&
+        autoFollowed.x === -3200 && autoFollowed.y === 4100 &&
         autoSpd.some((k) => k.speed === 1) && autoSpd.some((k) => k.speed === 4));
 }
 
@@ -353,6 +355,33 @@ function loadCineVm(withDom?: boolean) {
     if (seekRaf) seekRaf();
     check('seek stall guard: unfinished seek > 6s aborts export with warning and zero downloads',
         busyAtStart && !env.cine.isBusy() && env.tracked.downloads === 0 && env.tracked.warnCalls >= 1);
+}
+
+/* 9. Recording switch or deletion cancels active export cleanly */
+{
+    const env = loadCineVm(true);
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns: Array<{ click(): void; textContent?: string }> = [];
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as { textContent: string; click(): void; _cbs?: Array<(ev: unknown) => void>; addEventListener(ev: string, fn: (ev: unknown) => void): void };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    const host = doc.createElement('div');
+    env.cine.mount(host);
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    if (expBtn) expBtn.click();
+    const busyBeforeSwitch = env.cine.isBusy();
+    env.coreObj.REC = { key: 'wss://us.arena:2', n: 80, endT: 12000, marks: [], side: { s: [] } };
+    env.cine.paint();
+    check('recording switch guard: switching active REC immediately cancels running export with zero downloads',
+        busyBeforeSwitch && !env.cine.isBusy() && env.tracked.downloads === 0 && env.tracked.tracksStopped >= 1);
 }
 
 /* 8. Live-play boundary contracts in render-frame.js and replaystudio.js */

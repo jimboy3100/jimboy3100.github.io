@@ -77,31 +77,34 @@
             return { x: fallbackCam.x, y: fallbackCam.y, zoom: fallbackCam.zoom, active: false, cut: false, clamped: false };
         }
         var n = keys.length;
+        var kx = function (k: RsCineCameraKey): number { return k.followCam ? fallbackCam.x : k.x; };
+        var ky = function (k: RsCineCameraKey): number { return k.followCam ? fallbackCam.y : k.y; };
         var outX = fallbackCam.x, outY = fallbackCam.y, outZ = fallbackCam.zoom, isCut = false;
         if (sourceMs <= keys[0].sourceMs) {
-            outX = keys[0].x; outY = keys[0].y; outZ = keys[0].zoom; isCut = !!keys[0].cut;
+            outX = kx(keys[0]); outY = ky(keys[0]); outZ = keys[0].zoom; isCut = !!keys[0].cut;
         } else if (sourceMs >= keys[n - 1].sourceMs) {
-            outX = keys[n - 1].x; outY = keys[n - 1].y; outZ = keys[n - 1].zoom; isCut = !!keys[n - 1].cut;
+            outX = kx(keys[n - 1]); outY = ky(keys[n - 1]); outZ = keys[n - 1].zoom; isCut = !!keys[n - 1].cut;
         } else {
             var idx = 0;
             for (var i = 0; i < n - 1; i++) {
                 if (sourceMs >= keys[i].sourceMs && sourceMs <= keys[i + 1].sourceMs) { idx = i; break; }
             }
             var a = keys[idx], b = keys[idx + 1];
+            var ax = kx(a), ay = ky(a), bx = kx(b), by = ky(b);
             var span = b.sourceMs - a.sourceMs;
             if (span <= 0 || a.easing === 'hold' || b.cut) {
-                outX = a.x; outY = a.y; outZ = a.zoom; isCut = !!b.cut && sourceMs >= b.sourceMs;
+                outX = ax; outY = ay; outZ = a.zoom; isCut = !!b.cut && sourceMs >= b.sourceMs;
             } else {
                 var u = clamp((sourceMs - a.sourceMs) / span, 0, 1);
                 var w = a.easing === 'smoothstep' ? (u * u * (3 - 2 * u)) : u;
                 if (a.easing === 'cubic' && n >= 2) {
                     var p0 = keys[Math.max(0, idx - 1)], p3 = keys[Math.min(n - 1, idx + 2)];
-                    outX = catmullRom(p0.x, a.x, b.x, p3.x, u);
-                    outY = catmullRom(p0.y, a.y, b.y, p3.y, u);
+                    outX = catmullRom(kx(p0), ax, bx, kx(p3), u);
+                    outY = catmullRom(ky(p0), ay, by, ky(p3), u);
                     outZ = clamp(catmullRom(p0.zoom, a.zoom, b.zoom, p3.zoom, u), 0.08, 4);
                 } else {
-                    outX = a.x + (b.x - a.x) * w;
-                    outY = a.y + (b.y - a.y) * w;
+                    outX = ax + (bx - ax) * w;
+                    outY = ay + (by - ay) * w;
                     outZ = clamp(a.zoom + (b.zoom - a.zoom) * w, 0.08, 4);
                 }
             }
@@ -244,7 +247,7 @@
                 }
             }
             var zoom = mk.k === 'kill' || mk.k === 'virus' ? 0.92 : mk.k === 'top1' ? 0.8 : 0.72;
-            keys.push({ sourceMs: Math.round(mk.t), x: Math.round(x), y: Math.round(y), zoom: clamp(zoom, 0.25, 2.2), easing: 'smoothstep', cut: k > 0 && (mk.t - chosen[k - 1].t) > 7000 });
+            keys.push({ sourceMs: Math.round(mk.t), x: Math.round(x), y: Math.round(y), zoom: clamp(zoom, 0.25, 2.2), easing: 'smoothstep', cut: k > 0 && (mk.t - chosen[k - 1].t) > 7000, followCam: true });
         }
         return keys;
     }
@@ -291,7 +294,7 @@
                 var x = Number(item.x), y = Number(item.y), z = Number(item.zoom);
                 if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
                 var ez = EASINGS.indexOf(item.easing as RsCineEasing) !== -1 ? (item.easing as RsCineEasing) : 'smoothstep';
-                ck.push({ sourceMs: sm, x: clamp(x, -100000, 100000), y: clamp(y, -100000, 100000), zoom: clamp(z, 0.08, 4), easing: ez, cut: !!item.cut });
+                ck.push({ sourceMs: sm, x: clamp(x, -100000, 100000), y: clamp(y, -100000, 100000), zoom: clamp(z, 0.08, 4), easing: ez, cut: !!item.cut, followCam: !!item.followCam });
             }
             ck.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
             proj.cameraTrack = ck;
@@ -490,13 +493,28 @@
     }
 
     function ensureProject(): RsCineProject | null {
-        if (!core.REC) { curProj = null; return null; }
+        if (!core.REC) {
+            var hadRec = curProj !== null;
+            curProj = null;
+            undoStack = [];
+            redoStack = [];
+            if (hadRec) {
+                stopPreview();
+                if (activeExport) cancelExport(TC('cineCancelled', 'Cancelled'));
+            }
+            return null;
+        }
         var id = core.REC.key + ':' + core.REC.n;
         if (curProj && curProj.recId === id) return curProj;
+        var switchedRec = curProj !== null;
         var map = loadStoredMap();
         curProj = map[id] ? validateCineProject(map[id], core.REC.endT) || makeDefaultProject(id, core.REC.endT) : makeDefaultProject(id, core.REC.endT);
         undoStack = [];
         redoStack = [];
+        if (switchedRec) {
+            stopPreview();
+            if (activeExport) cancelExport(TC('cineCancelled', 'Cancelled'));
+        }
         return curProj;
     }
 
@@ -798,7 +816,11 @@
             if (Math.abs(core.P.speed - spd) > 0.02) core.setSpeed(spd, true);
             applyCameraOverrideForTime(proj!, cur);
             if (previewCv) renderCompositeFrame(previewCv, proj!, cur, true);
-            if (cur >= proj!.outMs) core.pause();
+            if (!core.P.ff && cur >= proj!.outMs) {
+                stopPreview();
+                paint();
+                return;
+            }
             previewRaf = requestAnimationFrame(loop);
         };
         previewRaf = requestAnimationFrame(loop);
@@ -1132,14 +1154,21 @@
             p.speedTrack = generateAutoSpeedKeys(core.REC.marks, core.REC.endT);
             saveProject(); paint();
         }));
-        rowTrack.appendChild(mkBtn(TC('cineAddTitle', '+ Title'), 'Add plain-text title card at playhead', function () {
+        var selOvKind = document.createElement('select');
+        [['title', 'Title'], ['intro', 'Intro'], ['subtitle', 'Sub']].forEach(function (pair) {
+            var o = document.createElement('option'); o.value = pair[0]; o.textContent = pair[1];
+            selOvKind.appendChild(o);
+        });
+        rowTrack.appendChild(selOvKind);
+        rowTrack.appendChild(mkBtn(TC('cineAddTitle', '+ Title'), 'Add plain-text title, team intro or subtitle at playhead', function () {
             var p = ensureProject(); if (!p) return;
             var cur = Math.round(core.tAt(core.shownPos()));
+            var kind: RsCineOverlayItem['kind'] = selOvKind.value === 'intro' || selOvKind.value === 'subtitle' ? selOvKind.value : 'title';
             var txt = window.prompt ? window.prompt(TC('cineTitlePrompt', 'Title text (plain text):'), 'LEGEND') : 'LEGEND';
             var clean = sanitizeText(txt, MAX_TEXT_LEN);
             if (!clean) return;
             pushUndo();
-            p.overlays.push({ id: 't-' + Date.now(), startMs: cur, endMs: Math.min(p.recDurMs, cur + 2500), kind: 'title', text: clean, subtext: '', fadeMs: 300 });
+            p.overlays.push({ id: 't-' + Date.now(), startMs: cur, endMs: Math.min(p.recDurMs, cur + 2500), kind: kind, text: clean, subtext: '', fadeMs: 300 });
             saveProject(); paint();
         }));
         rowTrack.appendChild(mkBtn('- Title', 'Remove last title card', function () {
