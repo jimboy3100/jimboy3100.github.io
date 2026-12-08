@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "contract": "1.2.0",
-  "description": "Raw observation contract version 1 (../spec/observations.md): each case subscribes one DailyTrophies.evidenceBuilder (session, options and status below; a case's options replace them, null removes one) with generation 'g' and the case's capabilities, reports its steps and expects exactly the canonical messages listed (generation, seq, at and every field). The clock starts at 1000 and advances 40 ms per step; an observation of a kind with a header gets t = the clock and connection 1, epoch 1, life 1, packet 0 for what it omits; split.sent gets t = the clock. Directives: @status (merge into the status, then statusChanged()), @flush (flush()), @clock (advance the clock), @repeat (report the observation n times). throws: subscribe must throw this message.",
+  "contract": "1.3.0",
+  "description": "Raw observation contract version 1 (../spec/observations.md): each case subscribes one DailyTrophies.evidenceBuilder (session, options and status below; a case's options replace them, null removes one) with generation 'g' and the case's capabilities, reports its steps and expects exactly the canonical messages listed (generation, seq, at and every field). The clock starts at 1000 and advances 40 ms per step; an observation of a kind with a header gets t = the clock and connection 1, epoch 1, life 1, packet 0 for what it omits; split.sent gets t = the clock. Directives: @status (merge into the status, then statusChanged()), @flush (flush()), @clock (advance the clock), @repeat (report the observation n times). Contract 1.3.0 family observations (source, units, own.cells, cell.deltas, eats, input, party, incomplete) have no header and are reported as given. throws: subscribe must throw this message.",
   "session": "S",
   "options": {
     "cellsMax": 16,
@@ -287,6 +287,91 @@
       "capabilities": ["lifecycle","ownership","rank.fresh","world.mass"],
       "steps": [],
       "throws": "Unsupported request"
+    },
+    {
+      "id": "families-view",
+      "title": "Contract 1.3.0: every observation family requested; the update's transaction carries the observed view: the source and party (kept), the input since the last transaction, the eats and changed cells with tokens, types and owners, the local lives and the own cells after the commit; nothing incomplete",
+      "capabilities": ["lifecycle","observe.cell-deltas","observe.consumption","observe.input","observe.own-cells","observe.party","observe.source","observe.units","ownership","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"source","game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":["split","eject","virus","merge"],"border":null},
+        {"kind":"party","mode":":ffa","token":false,"relayClaims":2},
+        {"kind":"input","t":1150,"action":"split","unit":"","x":100,"y":200},
+        {"kind":"eats","packet":1,"eats":[5,1,1,1,0,1,120,200,10,20,30,40],"overflow":false},
+        {"kind":"cell.deltas","packet":1,"deltas":[5,4,1,0,10,20,110,121,1,2,1,1,30,40,178,320],"overflow":false},
+        {"kind":"units","packet":1,"keys":["","u2.g5.l3"],"data":[1,1,1,320,1,0,2,50]},
+        {"kind":"own.cells","packet":1,"cells":[1,30,40,178,320]},
+        {"kind":"cells","packet":1,"cells":[1,320],"units":["u2.g5.l3"],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":320,"count":1,"intervalMs":0}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":["S.u2.g5.l3"],"complete":true},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":320,"count":1},"observed":{"incomplete":[],"source":{"revision":1,"game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":["split","eject","virus","merge"],"border":null},"units":[{"life":"S.l1","earning":true,"state":"alive","input":true,"cells":1,"mass":320},{"life":"S.u2.g5.l3","earning":false,"state":"alive","input":false,"cells":2,"mass":50}],"ownCells":[{"id":"S.i1","x":30,"y":40,"r":178,"mass":320}],"cells":[{"id":"S.i5","change":"eaten","type":"player","owner":null,"x":10,"y":20,"r":110,"mass":121},{"id":"S.i1","change":"update","type":"player","owner":"S.l1","x":30,"y":40,"r":178,"mass":320}],"eats":[{"victim":"S.i5","eater":"S.i1","victimType":"player","eaterType":"player","victimOwner":null,"eaterOwner":"S.l1","mass":120,"eaterMass":200,"vx":10,"vy":20,"ex":30,"ey":40}],"inputs":[{"action":"split","life":"S.l1","t":1150,"x":100,"y":200}],"party":{"mode":":ffa","token":false,"relayClaims":2,"membership":"claimed"}},"generation":"g","seq":3,"at":1400}
+      ]
+    },
+    {
+      "id": "families-gaps",
+      "title": "Contract 1.3.0: what a family could not observe is listed, never guessed: a family missing from the update, an overflow, a family the source has no facts for (unavailable), a malformed entry (dropped, missing); the source stays known from the update before",
+      "capabilities": ["lifecycle","observe.cell-deltas","observe.consumption","observe.input","observe.own-cells","observe.source","observe.units","ownership","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"source","game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":[],"border":[-7071,-7071,7071,7071]},
+        {"kind":"own.cells","packet":1,"cells":[1,0,0,100,100]},
+        {"kind":"cells","packet":1,"cells":[1,100],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":100,"count":1,"intervalMs":0},
+        {"kind":"eats","packet":2,"eats":[0,1,1,1,0,1,120,200,10,20,30,40],"overflow":false},
+        {"kind":"cell.deltas","packet":2,"deltas":[1,2,1,1,0,0,100,100],"overflow":true},
+        {"kind":"incomplete","packet":2,"family":"input","reason":"unavailable"},
+        {"kind":"cells","packet":2,"cells":[1,100],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":100,"count":1,"intervalMs":40}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":100,"count":1},"observed":{"incomplete":[{"family":"observe.units","reason":"missing"},{"family":"observe.cell-deltas","reason":"missing"},{"family":"observe.consumption","reason":"missing"}],"source":{"revision":1,"game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":[],"border":{"minX":-7071,"minY":-7071,"maxX":7071,"maxY":7071}},"units":[],"ownCells":[{"id":"S.i1","x":0,"y":0,"r":100,"mass":100}],"cells":[],"eats":[],"inputs":[]},"generation":"g","seq":3,"at":1200},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":100,"count":1},"observed":{"incomplete":[{"family":"observe.consumption","reason":"missing"},{"family":"observe.cell-deltas","reason":"overflow"},{"family":"observe.input","reason":"unavailable"},{"family":"observe.units","reason":"missing"},{"family":"observe.own-cells","reason":"missing"}],"source":{"revision":1,"game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":[],"border":{"minX":-7071,"minY":-7071,"maxX":7071,"maxY":7071}},"units":[],"ownCells":[],"cells":[{"id":"S.i1","change":"update","type":"player","owner":"S.l1","x":0,"y":0,"r":100,"mass":100}],"eats":[],"inputs":[]},"generation":"g","seq":4,"at":1400}
+      ]
+    },
+    {
+      "id": "families-unrequested",
+      "title": "Contract 1.3.0: family observations of families not requested change nothing: the transaction is that of the same steps without them (world-consumption's form), with no observed view",
+      "capabilities": ["consumption.own","lifecycle","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"source","game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":[],"border":null},
+        {"kind":"units","packet":1,"keys":[""],"data":[1,1,1,100]},
+        {"kind":"eats","packet":1,"eats":[5,1,1,1,0,1,120,200,10,20,30,40],"overflow":false},
+        {"kind":"input","t":1150,"action":"eject","unit":"","x":1,"y":2},
+        {"kind":"eat","packet":1,"target":"food","mass":1},
+        {"kind":"world","packet":1,"mass":101,"count":1,"intervalMs":0}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":false},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":101,"count":1},"consumption":[{"kind":"eat","target":"food","mass":1}],"generation":"g","seq":3,"at":1280}
+      ]
+    },
+    {
+      "id": "families-source-only",
+      "title": "Contract 1.3.0: a source-only subscription needs no detail (no cells observation); the source is kept across updates and its revision rises only when it changes",
+      "capabilities": ["lifecycle","observe.source","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"source","game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":[],"border":null},
+        {"kind":"world","packet":1,"mass":100,"count":1,"intervalMs":0},
+        {"kind":"source","game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":[],"border":null},
+        {"kind":"world","packet":2,"mass":100,"count":1,"intervalMs":40},
+        {"kind":"source","game":"agario","protocol":"p22.c31","mode":":teams","cellsMax":16,"features":["teams"],"border":null},
+        {"kind":"world","packet":3,"mass":100,"count":1,"intervalMs":40}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":false},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":100,"count":1},"observed":{"incomplete":[],"source":{"revision":1,"game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":[],"border":null}},"generation":"g","seq":3,"at":1120},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":false},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":100,"count":1},"observed":{"incomplete":[],"source":{"revision":1,"game":"agario","protocol":"p22.c31","mode":":ffa","cellsMax":16,"features":[],"border":null}},"generation":"g","seq":4,"at":1200},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":3,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":false},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":100,"count":1},"observed":{"incomplete":[],"source":{"revision":2,"game":"agario","protocol":"p22.c31","mode":":teams","cellsMax":16,"features":["teams"],"border":null}},"generation":"g","seq":5,"at":1280}
+      ]
     }
   ]
 }

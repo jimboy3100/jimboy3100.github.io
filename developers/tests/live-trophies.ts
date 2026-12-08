@@ -310,12 +310,17 @@ async function runtimeTests(): Promise<void> {
 }
 
 /* ---- the game collector in a fake page ---- */
-interface FakeCell { id: number; targetSize: number; size: number; isFood?: boolean; isVirus?: boolean; isEjected?: boolean; isPlayerCell?: boolean; unit?: boolean; removed?: boolean; spectator?: number }
+interface FakeCell { id: number; targetSize: number; size: number; isFood?: boolean; isVirus?: boolean; isEjected?: boolean; isPlayerCell?: boolean; unit?: boolean; removed?: boolean; spectator?: number; _lmRawX?: number; _lmRawY?: number }
 interface FakeConn {
     serverType: string; gameMode: string; isLegendWorld: boolean; play: boolean; playerCells: FakeCell[]; _playerCellIDSet: Set<number>;
     _connectSeq: number; _lmLife: number; indexedCells: Record<number, FakeCell>; leaderboard: object[]; playerPosition: number;
+    /* the observation families' inputs (contract 1.3.0): the last aim sent, the versions */
+    _lmLastCursorX?: number; _lmLastCursorY?: number; _lmLastCursorAt?: number; protocolVersion?: number; clientVersion?: number;
 }
-interface Hooks { begin(c: FakeConn): void; eat(c: FakeConn, er: number, e: FakeCell | undefined, vr: number, v: FakeCell | undefined): void; commit(c: FakeConn): void; fault(c: FakeConn): void; board(c: FakeConn): void }
+interface Hooks {
+    begin(c: FakeConn): void; eat(c: FakeConn, er: number, e: FakeCell | undefined, vr: number, v: FakeCell | undefined): void; commit(c: FakeConn): void; fault(c: FakeConn): void; board(c: FakeConn): void;
+    deltas(): boolean; rec(c: FakeConn, id: number, cell: FakeCell, isNew: boolean): void; gone(c: FakeConn, id: number, cell: FakeCell): void;
+}
 interface Game { spawn(c: FakeConn): void; reason(): string; stop(): Promise<void>; profile(el: object): Promise<void> }
 class FakeReq { result: unknown = undefined; error: unknown = null; onsuccess: (() => void) | null = null; onerror: (() => void) | null = null; onupgradeneeded: (() => void) | null = null; onblocked: (() => void) | null = null }
 function fakeIndexedDB(state: { fail: boolean }) {
@@ -370,8 +375,9 @@ interface Page {
 }
 /* grouped: an API 3 day with these capabilities (its day.js is trophy-day-fixture.js). real: the
  * repository's own manifest, descriptions and day packages instead (manifestDays and grouped are
- * ignored), at the wall time given (a fake clock) */
-function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?: readonly string[], real?: { wall: number }): Page {
+ * ignored), at the wall time given (a fake clock). spy: sees every detail record the collector hands
+ * to the adapter (the adapter's global is made replaceable for it) */
+function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?: readonly string[], real?: { wall: number }, spy?: (x: { kind: string }) => void): Page {
     const files: Record<string, unknown> = {
         'LMexpress/challenges/manifest.json': { schemaVersion: 1, days: manifestDays },
         'LMexpress/challenges/days/06-15/r1/description.json': {
@@ -419,6 +425,7 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?:
                 let rel = url.replace(BASE, '').replace(/\?v=.*$/, '');
                 if (!real && /^LMexpress\/challenges\/days\//.test(rel)) rel = /\/day\.js$/.test(rel) ? FIXTURE3 : FIXTURE;
                 if (!fs.existsSync(path.join(root, rel))) return Promise.reject(new Error('404 ' + rel));
+                if (spy && id === 'trophyAdapter') { adapterSpy(ctx, rel, spy); return Promise.resolve(); }
                 run(ctx, rel);
                 return Promise.resolve();
             }
@@ -446,6 +453,16 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?:
             else h.commit(conn);
         }
     };
+}
+/* the adapter with every detail record seen first (test only: its const global made a var) */
+interface SpyHandle { detail(x: { kind: string }): void }
+interface SpyAdapter { createLegendModAdapter(o: object): SpyHandle }
+function adapterSpy(ctx: Ctx, rel: string, spy: (x: { kind: string }) => void): void {
+    vm.runInContext(fs.readFileSync(path.join(root, rel), 'utf8').replace('const LMTrophyAdapter = ', 'var LMTrophyAdapter = '), ctx, { filename: rel });
+    const A = ctx['LMTrophyAdapter'] as SpyAdapter;
+    ctx['LMTrophyAdapter'] = Object.freeze(Object.assign({}, A, {
+        createLegendModAdapter(o: object): SpyHandle { const h = A.createLegendModAdapter(o); return Object.freeze(Object.assign({}, h, { detail(x: { kind: string }) { spy(x); h.detail(x); } })); }
+    }));
 }
 function own(p: Page, id: number, r: number): FakeCell {
     const c: FakeCell = { id, targetSize: r, size: r, isPlayerCell: true };
@@ -1131,6 +1148,154 @@ function sourceTests(): void {
         dirs === 365 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])), [other.slice(0, 5), published]);
 }
 
+/* ---- the collector's observation families (contract 1.3.0, sdk/adapters/legend-mod/README.md
+ * "Families"): built only while the day's plan requests them, from the existing hooks ---- */
+const OBSERVE_ALL = ['lifecycle', 'observe.cell-deltas', 'observe.consumption', 'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units', 'ownership', 'world.mass'];
+/* counts the reads of what only the families read (the aim sent, the versions, the units, the
+ * party, the input focus) */
+function familySpy(p: Page): Record<string, number> {
+    const reads: Record<string, number> = {};
+    const watchProp = (o: Record<string, unknown>, k: string): void => {
+        let v = o[k];
+        Object.defineProperty(o, k, { get() { reads[k] = (reads[k] || 0) + 1; return v; }, set(x: unknown) { v = x; }, configurable: true, enumerable: true });
+    };
+    for (const k of ['_lmLastCursorAt', '_lmLastCursorX', 'protocolVersion', 'clientVersion']) watchProp(p.conn as unknown as Record<string, unknown>, k);
+    for (const k of ['spects', 'application', 'multiboxPlayerEnabled']) watchProp(p.ctx, k);
+    return reads;
+}
+async function familyPage(caps: readonly string[], kinds: Record<string, number>): Promise<{ p: Page; a: FakeCell }> {
+    const p = page([{ date: '06-15', revision: 1 }], 'none', caps, undefined, x => { kinds[x.kind] = (kinds[x.kind] || 0) + 1; });
+    const a = own(p, 51, 50);
+    a._lmRawX = 100; a._lmRawY = 200;
+    p.conn.play = true; p.conn._lmLife = 1; p.conn.protocolVersion = 22; p.conn.clientVersion = 31;
+    p.game().spawn(p.conn);
+    await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    return { p, a };
+}
+/* the time of one world update of the main connection through the collector, the adapter and the
+ * builder (the day's evaluation runs later, off the update): a food eat and 20 cell records */
+function packetTimes(p: Page, a: FakeCell, n: number): number[] {
+    const cells: FakeCell[] = [];
+    for (let j = 0; j < 20; j++) cells.push({ id: 6000 + j, targetSize: 30, size: 30, _lmRawX: j, _lmRawY: j });
+    const ms: number[] = [];
+    for (let i = 0; i < n; i++) {
+        const t0 = performance.now();
+        p.packet(h => {
+            h.eat(p.conn, 51, a, 50000 + i, { id: 50000 + i, targetSize: 10, size: 10, isFood: true, _lmRawX: 1, _lmRawY: 1 });
+            if (h.deltas()) for (const c of cells) h.rec(p.conn, c.id, c, false);
+        });
+        ms.push(performance.now() - t0);
+    }
+    return ms.slice(Math.floor(n / 5));
+}
+function quantiles(ms: number[]): string {
+    const s = ms.slice().sort((x, y) => x - y), q = (v: number): number => s[Math.min(s.length - 1, Math.floor(v * s.length))] as number;
+    const f = (v: number): string => (Math.round(v * 10000) / 10000).toFixed(4);
+    return 'p50 ' + f(q(0.5)) + ' p95 ' + f(q(0.95)) + ' p99 ' + f(q(0.99)) + ' max ' + f(s[s.length - 1] as number) + ' ms';
+}
+async function familyTests(): Promise<void> {
+    /* no family requested: none of their inputs is read, no per-record call, no observed view */
+    const offKinds: Record<string, number> = {};
+    const { p: n, a: na } = await familyPage(['consumption.own', 'lifecycle', 'world.mass'], offKinds);
+    const reads = familySpy(n);
+    n.conn._lmLastCursorAt = 5;
+    const remote: FakeCell = { id: 700, targetSize: 100, size: 100, _lmRawX: 1000, _lmRawY: 1000 };
+    let nd = 0;
+    const n0 = n.sink.length;
+    for (let i = 0; i < 5; i++) n.packet(h => {
+        if (h.deltas()) nd++;
+        h.eat(n.conn, 51, na, 950 + i, { id: 950 + i, targetSize: 10, size: 10, isFood: true });
+        h.eat(n.conn, 700, remote, 960 + i, { id: 960 + i, targetSize: 30, size: 30 });
+    });
+    n.emit('splitSent', { conn: n.conn });
+    n.emit('ejectSent', { conn: n.conn });
+    await until(() => n.sink.slice(n0).filter(m => m['kind'] === 'frame').length >= 5);
+    const nf = n.sink.slice(n0).filter(m => m['kind'] === 'frame');
+    check('F1 no family requested (January 1 and 2\'s shape): the collector reads none of the families\' inputs (aim, versions, units, party, focus), asks for no per-record call and hands over no family record; no frame has an observed view',
+        nd === 0 && !Object.keys(reads).length && !Object.keys(offKinds).length && nf.length === 5 && nf.every(f => !('observed' in f)), [nd, reads, offKinds, nf.length]);
+    const offTimes = packetTimes(n, na, 500);
+    await n.game().stop();
+
+    /* every family: one update with a remote eat, an own food eat, a new, an updated and a removed cell */
+    const kinds: Record<string, number> = {};
+    const { p: f, a: fa } = await familyPage(OBSERVE_ALL, kinds);
+    f.ctx['application'] = { partyToken: 'abc', teamPlayers: [{}, {}] };
+    const wall = f.ctx['__wall'] as number;
+    f.conn._lmLastCursorX = 300; f.conn._lmLastCursorY = 400; f.conn._lmLastCursorAt = wall - 10;
+    f.emit('splitSent', { conn: f.conn });
+    f.emit('ejectSent', { conn: f.conn });
+    const prey: FakeCell = { id: 701, targetSize: 30, size: 30, _lmRawX: 1010, _lmRawY: 1000 }, food: FakeCell = { id: 902, targetSize: 10, size: 10, isFood: true, _lmRawX: 105, _lmRawY: 200 };
+    const born: FakeCell = { id: 1000, targetSize: 20, size: 20, isEjected: true, _lmRawX: 0, _lmRawY: 0 }, left: FakeCell = { id: 1001, targetSize: 40, size: 40, _lmRawX: 5, _lmRawY: 5 };
+    const f0 = f.sink.length;
+    let fd = false;
+    f.packet(h => {
+        h.eat(f.conn, 700, remote, 701, prey);
+        h.eat(f.conn, 51, fa, 902, food);
+        fd = h.deltas();
+        if (fd) { h.rec(f.conn, 1000, born, true); h.rec(f.conn, 51, fa, false); h.gone(f.conn, 1001, left); }
+    });
+    await until(() => f.sink.slice(f0).some(m => m['kind'] === 'frame'));
+    const fr1 = f.sink.slice(f0).find(m => m['kind'] === 'frame') as unknown as TrophyDayFrame | undefined;
+    const o1 = fr1 && fr1.observed, L = fr1 ? fr1.localLife : '?';
+    const cellsOf = (o: TrophyObservedView | undefined): string => ((o && o.cells) || []).map(c => c.change + ':' + c.type + ':' + (c.owner === L ? 'own' : String(c.owner)) + ':' + c.x + ',' + c.y + ':' + c.r + ':' + c.mass).join(' ');
+    const e1 = o1 && o1.eats ? o1.eats[0] : undefined, own1 = o1 && o1.ownCells ? o1.ownCells[0] : undefined;
+    check('F2 every family requested: the source and party, the split, eject and aim sent (one life, the aim\'s target), the remote eat (no owner either side, both positions, pre-eat masses), the changed cells (eaten, new, updated, removed: their committed values), the earning life and its own cells',
+        fd && !!o1 && !o1.incomplete.length && !!o1.source && o1.source.protocol === 'p22.c31' && o1.source.mode === ':ffa' && o1.source.features.join() === 'split,eject,virus,merge' && o1.source.border === null &&
+        !!o1.party && o1.party.token && o1.party.relayClaims === 2 && o1.party.membership === 'claimed' &&
+        (o1.inputs || []).map(i => i.action + ':' + (i.life === L) + ':' + (i.x === undefined ? '-' : i.x + ',' + i.y)).join() === 'split:true:300,400,eject:true:300,400,aim:true:300,400' &&
+        (o1.eats || []).length === 1 && !!e1 && e1.victimType === 'player' && e1.eaterType === 'player' && e1.victimOwner === null && e1.eaterOwner === null && e1.mass === 9 && e1.eaterMass === 100 &&
+        e1.vx === 1010 && e1.ex === 1000 &&
+        cellsOf(o1) === 'eaten:player:null:1010,1000:30:9 eaten:food:null:105,200:10:1 add:ejected:null:0,0:20:4 update:player:own:100,200:50:25 removed:player:null:5,5:40:16' &&
+        JSON.stringify(o1.units) === JSON.stringify([{ life: L, earning: true, state: 'alive', input: true, cells: 1, mass: 25 }]) &&
+        !!own1 && own1.x === 100 && own1.y === 200 && own1.r === 50 && own1.mass === 25 && !!o1.cells && !!o1.cells[3] && own1.id === o1.cells[3].id, [o1, L]);
+    /* a multibox unit with the input focus: listed with its own state, cells and mass; its inputs are not observable */
+    f.ctx['spects'] = [{ player: true, active: true, number: 2, connectionGeneration: 5, _lmLife: 3, _lmUnitState: 6, _lmOwnIdList: [7, 8], playerMass: 77.9 }];
+    f.ctx['multiboxPlayerEnabled'] = 2;
+    const f1 = f.sink.length;
+    f.packet();
+    await until(() => f.sink.slice(f1).some(m => m['kind'] === 'frame'));
+    const fr2 = f.sink.slice(f1).find(m => m['kind'] === 'frame') as unknown as TrophyDayFrame | undefined, o2 = fr2 && fr2.observed;
+    const u2 = o2 && o2.units ? o2.units.map(u => [u.earning, u.state, u.input, u.cells, u.mass, /\.u2\.g5\.l3$/.test(u.life)].join(':')).join(' ') : '';
+    check('F3 a multibox unit: the earning life and the unit, each with its state, input focus, cells and mass (the unit\'s as its own connection committed them); the input family is incomplete (a unit\'s inputs have no hook)',
+        u2 === 'true:alive:false:1:25:false false:alive:true:2:77:true' && !!o2 && JSON.stringify(o2.incomplete) === JSON.stringify([{ family: 'observe.input', reason: 'unavailable' }]), [u2, o2 && o2.incomplete]);
+    f.ctx['spects'] = [];
+    f.ctx['multiboxPlayerEnabled'] = 0;
+    /* a failed update hands over nothing of its families; the next one only its own */
+    const before = JSON.stringify(kinds), f2 = f.sink.length;
+    f.packet(h => { h.eat(f.conn, 700, remote, 703, { id: 703, targetSize: 30, size: 30 }); if (h.deltas()) h.rec(f.conn, 1002, { id: 1002, targetSize: 30, size: 30 }, true); }, true);
+    const faultKinds = JSON.stringify(kinds);
+    f.packet();
+    await until(() => f.sink.slice(f2).some(m => m['kind'] === 'frame'));
+    const fr3 = f.sink.slice(f2).find(m => m['kind'] === 'frame') as unknown as TrophyDayFrame | undefined, o3 = fr3 && fr3.observed;
+    check('F4 a failed update (fault) hands over no family record; the next update\'s view holds only its own (no eat, no changed cell of the failed one)',
+        faultKinds === before && !!o3 && !(o3.eats || []).length && !(o3.cells || []).length, [before, faultKinds, o3]);
+    /* the death: the eat of the own cell (own victim, its eater remote), the earning life dead with
+     * no cells, no own cells (not missing: the life ended) */
+    const killer: FakeCell = { id: 990, targetSize: 200, size: 200, _lmRawX: 90, _lmRawY: 190 }, f3 = f.sink.length;
+    f.packet(h => { h.eat(f.conn, 990, killer, 51, fa); f.conn.playerCells = []; f.conn._playerCellIDSet.delete(51); f.conn.play = false; });
+    await until(() => f.sink.slice(f3).some(m => m['kind'] === 'boundary' && m['reason'] === 'life-end'));
+    const fr4 = f.sink.slice(f3).find(m => m['kind'] === 'frame') as unknown as TrophyDayFrame | undefined, o4 = fr4 && fr4.observed;
+    const e4 = o4 && o4.eats ? o4.eats[0] : undefined;
+    check('F5 the update that ends the life: the own cell\'s eat (victim owned by the life, a remote eater), the earning life dead with no cells, no own cells and nothing incomplete',
+        !!o4 && !!e4 && e4.victimOwner === (fr4 as TrophyDayFrame).localLife && e4.eaterOwner === null && e4.mass === 25 && !o4.incomplete.length && !(o4.ownCells || []).length &&
+        JSON.stringify((o4.units || []).map(u => u.state + ':' + u.cells)) === '["dead:0"]', o4);
+    await f.game().stop();
+
+    /* the cost of an update (collector, adapter, builder; the day evaluates later): families off as for
+     * January 1 and 2, then all seven; counts exact, times reported only */
+    const onKinds: Record<string, number> = {};
+    const { p: g, a: ga } = await familyPage(OBSERVE_ALL, onKinds);
+    const onTimes = packetTimes(g, ga, 500);
+    await g.game().stop();
+    const perUpdate = (k: Record<string, number>): string => Object.keys(k).sort().map(x => x + ' ' + ((k[x] as number) / 500).toFixed(2)).join(', ');
+    console.log('     F6 collector+adapter+builder per update, families off: ' + quantiles(offTimes) + '; family records an update: ' + (perUpdate(offKinds) || 'none'));
+    console.log('     F6 collector+adapter+builder per update, all 7 families on: ' + quantiles(onTimes) + '; records an update: ' + perUpdate(onKinds));
+    check('F6 an update with every family on hands over 5 records (eats, 21 cell deltas, units, own cells, the world detail) and the source and party once; off, none',
+        onKinds['x.eats'] === 500 && onKinds['x.cell.deltas'] === 500 && onKinds['x.units'] === 500 && onKinds['x.own.cells'] === 500 && onKinds['x.world'] === 500 &&
+        onKinds['x.source'] === 1 && onKinds['x.party'] === 1 && !onKinds['x.input'] && !Object.keys(offKinds).length, [onKinds, offKinds]);
+}
+
 async function harness(args: string[]): Promise<void> {
     const arg = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] || '' : ''; };
     const pkg = path.resolve(arg('--package')), date = arg('--date'), revision = Number(arg('--revision') || 1), evidence = path.resolve(arg('--evidence'));
@@ -1181,6 +1346,7 @@ async function trophyDbCloseTests(): Promise<void> {
     await certificationTests();
     await profileTests();
     await trophyDbCloseTests();
+    await familyTests();
     sourceTests();
     console.log(fail ? fail + ' FAILED' : 'all live trophy checks passed');
     process.exitCode = fail ? 1 : 0;

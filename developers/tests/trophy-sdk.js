@@ -2117,6 +2117,182 @@ async function popsplitCoverageTests() {
     check('J6 never credited: a remote-player-only popsplit matched in time with a local request, a remote popsplit after an own split, another enemy cell popping and captured, an own Multibox unit eating the child (alive or closed under 60 s), an own cell eating the child, the whole sequence while not playing (spectating), a second request that never acts followed by an own virus pop\'s cells: 0 of 12 each', Object.values(neg).every(x => x === 0) && Object.keys(neg).length === 8, neg);
     check('J7 the ' + variants + ' coverage lives run through the SDK without a fault or a rejected message (' + (Date.now() - started) + ' ms)', d.counters.faults === 0 && d.counters.malformed === 0 && d.counters.stale === 0 && d.counters.duplicate === 0, d.counters);
 }
+/* ---------------------------------------------------------------- F: the observation families (contract 1.3.0) */
+const FAMILY_ORDER = 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party';
+/* p50 / p95 / p99 / max of a list of milliseconds, rounded to 0.1 microsecond */
+function quantiles(ms) {
+    const s = ms.slice().sort((a, b) => a - b), q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
+    const f = (v) => (Math.round(v * 10000) / 10000).toFixed(4);
+    return 'p50 ' + f(q(0.5)) + ' p95 ' + f(q(0.95)) + ' p99 ' + f(q(0.99)) + ' max ' + f(s[s.length - 1]) + ' ms';
+}
+async function familyTests() {
+    const C = core(), A = lmAdapter();
+    const st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+    /* F1 the plan of a subscription */
+    const clock = { t: 1000 }, h = A.createLegendModAdapter({ session: 'S', mono: () => clock.t, status: () => st });
+    const quiet = { publish() { } };
+    const planOf = (ids, g) => ({ sub: h.adapter.subscribe({ contractMajor: 1, contractMinor: 3, capabilities: REQ(ids), generation: g }, quiet), plan: h.plan() });
+    const p0 = h.plan();
+    const a = planOf(['consumption.own', 'lifecycle', 'world.mass'], 'a'), b = planOf(LM_OBSERVE.concat(['lifecycle']), 'b'), c = planOf(['lifecycle', 'observe.source'], 'c');
+    const wantsC = [h.wants('source'), h.wants('units'), h.wants()].join();
+    const d = planOf([], 'd');
+    d.sub.close();
+    const p1 = h.plan();
+    check('F1 the demand plan: one per subscription, its families in DailyTrophies.families bit order (records, detail, then the 1.3.0 families); a family naming local lives brings the detail; none before or after a subscription; an empty subscription requests nothing', C.families.join() === FAMILY_ORDER && p0.generation === 0 && p0.families === 0 && a.plan.families === 1 && b.plan.families === 511 && c.plan.families === 5 && wantsC === 'true,false,false' &&
+        a.plan.generation < b.plan.generation && b.plan.generation < c.plan.generation && c.plan.generation < d.plan.generation && d.plan.families === 0 && p1.generation === 0 && p1.families === 0 &&
+        Object.isFrozen(b.plan), [C.families, p0, a.plan, b.plan, c.plan, wantsC, d.plan, p1]);
+    /* F2 slot demand: slot 1 needs consumption, slot 2 the source. Slot 1 awarded: the narrower plan
+     * waits for the next boundary (no running attempt is cut); every slot awarded: released at once */
+    let mask = 0;
+    const day = C.authoring.defineGroupedDay({
+        date: '06-15', revision: 1, schema: 1, capabilities: ['consumption.own', 'lifecycle', 'observe.consumption', 'observe.source', 'world.mass'],
+        slotCapabilities: [['observe.consumption'], ['observe.source'], [], [], []],
+        create: () => ({ acceptMask: () => mask, snapshot: () => ({ n: 0 }), resetContinuity() { } }),
+        restore: () => ({ n: 0 }), project: f => f, objectives: () => []
+    });
+    const e = env(dt => dt === day.date ? day : null), clk = { t: 1000 };
+    const h2 = A.createLegendModAdapter({ session: 'T', mono: () => clk.t, status: () => st });
+    const att = await C.create(e.P).attach(h2.adapter);
+    await att.ready;
+    await e.flush();
+    const r = lmDriver(h2, [], clk);
+    const q0 = h2.plan();
+    r.rec({ kind: 'life.start', joined: false });
+    pk(r, 1, [1, 100]);
+    mask = 1;
+    pk(r, 2, [1, 100]);
+    await e.flush(true);
+    const q1 = h2.plan();
+    r.rec({ kind: 'gap', reason: 'stall' });
+    await e.flush(true);
+    const q2 = h2.plan();
+    mask = 31;
+    pk(r, 3, [1, 100]);
+    await e.flush(true);
+    const q3 = h2.plan(), awarded = [...e.store.awardMap.keys()].map(k => k.slice(-1)).sort().join();
+    await detachAll(att, e);
+    check('F2 slot demand (slotCapabilities): slot 1 awarded keeps its family until the next boundary, then only what the unfinished slots need is computed; every slot awarded releases the plan at once (nothing requested)', q0.families === (1 | 2 | 4 | 64) && q1.generation === q0.generation && q2.families === (1 | 4) && q2.generation > q1.generation && q3.generation > q2.generation && q3.families === 0 &&
+        awarded === '1,2,3,4,5', [q0, q1, q2, q3, awarded]);
+    let refused = 0;
+    for (const bad of [[['observe.party'], [], [], [], []], [[], [], [], []], [['world.mass'], [], [], [], [], []]]) {
+        try {
+            C.authoring.defineGroupedDay({
+                date: '06-15', revision: 1, schema: 1, capabilities: ['lifecycle', 'world.mass'], slotCapabilities: bad,
+                create: () => ({ acceptMask: () => 0, snapshot: () => ({ n: 0 }), resetContinuity() { } }), restore: () => ({ n: 0 }), project: f => f, objectives: () => []
+            });
+        }
+        catch (err) {
+            refused++;
+        }
+    }
+    check('F3 slotCapabilities is five lists of the day\'s own requirements (an id it does not require, four or six lists: refused)', refused === 3, refused);
+    /* F4 the recognition helper: semantics, ceilings, then a seeded stress run that never exceeds a bound */
+    const watch = C.authoring.watch;
+    let over = 0;
+    for (const o of [{ windowMs: 0 }, { windowMs: 60001 }, { windowMs: 1000, nodesMax: 65 }, { windowMs: 1000, episodesMax: 5 }, { windowMs: 1000, idsMax: 257 }, { windowMs: 1000, samplesMax: 9 }, { windowMs: 1000, nodesMax: 0 }]) {
+        try {
+            watch(o);
+        }
+        catch (err) {
+            over++;
+        }
+    }
+    const w = watch({ windowMs: 1000 });
+    const began = w.begin('e1', 'r', 0) && !w.begin('e1', 'x', 0);
+    w.relate('e1', 'a', ['r'], true, 1);
+    w.relate('e1', 'b', ['a'], false, 2);
+    w.relate('e1', 'c', ['a', 'b'], false, 3);
+    w.relate('e1', 'd', [], false, 4);
+    const lin = ['r', 'a', 'b', 'c', 'd'].map(id => w.lineage('e1', id) + ':' + w.depth('e1', id)).join();
+    w.remove('e1', 'a');
+    const front = w.frontier('e1').join();
+    for (let i = 0; i < 12; i++)
+        w.sample('b', 10 + i, i, i, 1);
+    w.sample('zz', 30, 0, 0, 1);
+    const mot = w.motion('b'), early = w.expire(500), late = w.expire(1001), z = w.size();
+    const small = watch({ windowMs: 1000, nodesMax: 3 });
+    small.begin('k', 'r', 0);
+    const fill = [small.relate('k', 'a', ['r'], true, 1), small.relate('k', 'b', ['a'], true, 2), small.relate('k', 'c', ['b'], true, 3)].join(), smallValid = small.valid('k');
+    check('F4 watch: options above the ceilings are refused; known, unique, multiple and unknown lineage with depths; the frontier drops removed ids; the newest 8 samples of a watched id only; a reached bound invalidates its episode; expiry frees everything', over === 7 && began && lin === 'known:0,known:1,unique:2,multiple:-1,unknown:-1' && front === 'r,b,c,d' && mot.length === 8 && mot[7].t === 21 && mot[0].t === 14 &&
+        !w.motion('zz').length && early === 0 && late === 1 && z.episodes === 0 && z.ids === 0 && z.samples === 0 && fill === 'true,true,false' && !smallValid, [over, began, lin, front, mot.length, early, late, z, fill, smallValid]);
+    const R = j2Rng(143), fw = watch({ windowMs: 3000 });
+    let worst = { episodes: 0, ids: 0, samples: 0, nodes: 0 }, invalid = 0, broken = 0;
+    for (let i = 0; i < 20000; i++) {
+        const key = 'k' + Math.floor(R() * 6), id = 'c' + Math.floor(R() * 600), op = R();
+        if (op < 0.08)
+            fw.begin(key, id, i);
+        else if (op < 0.6) {
+            const f = fw.frontier(key), n = Math.floor(R() * 3), ps = [];
+            for (let j = 0; j < n && f.length; j++)
+                ps.push(f[Math.floor(R() * f.length)]);
+            const was = fw.valid(key), ok = fw.relate(key, id, ps, R() < 0.5, i);
+            if (was && !ok) {
+                invalid++;
+                if (fw.valid(key))
+                    broken++;
+            }
+        }
+        else if (op < 0.9)
+            fw.sample(id, i, R() * 1000, R() * 1000, R() * 100);
+        else if (op < 0.97)
+            fw.remove(key, id);
+        else
+            fw.expire(i);
+        const sz = fw.size();
+        let nodes = 0;
+        for (let k = 0; k < 6; k++)
+            nodes = Math.max(nodes, fw.frontier('k' + k).length);
+        worst = { episodes: Math.max(worst.episodes, sz.episodes), ids: Math.max(worst.ids, sz.ids), samples: Math.max(worst.samples, sz.samples), nodes: Math.max(worst.nodes, nodes) };
+        if (sz.samples > sz.ids * 8)
+            broken++;
+    }
+    fw.reset();
+    const after = fw.size();
+    check('F5 watch stress (20000 seeded steps, 6 keys, 600 ids): never more than 4 episodes, 64 nodes an episode, 256 ids, 8 samples an id; every refused relation of a valid episode invalidates it; reset frees everything (worst ' + JSON.stringify(worst) + ', ' + invalid + ' invalidations)', worst.episodes <= 4 && worst.nodes <= 64 && worst.ids <= 256 && worst.samples <= 256 * 8 && invalid > 0 && broken === 0 && after.episodes === 0 && after.ids === 0 && after.samples === 0, [worst, invalid, broken, after]);
+    /* F6 cost of one committed update in the adapter and builder: families off (the January 1 shape)
+     * and on (all seven, a busy update: 2 eats, 12 changed cells, 2 units, 2 own cells, an input).
+     * Counts are exact; the times are reported for the record, never asserted (no benchmark) */
+    const cost = (fams) => {
+        const t = { t: 1000 }, out = [];
+        const hh = A.createLegendModAdapter({ session: 'M', mono: () => t.t, status: () => st });
+        hh.adapter.subscribe({ contractMajor: 1, contractMinor: 3, capabilities: REQ(['combat.eats', 'consumption.own', 'lifecycle', 'ownership', 'world.cells', 'world.mass'].concat(fams ? LM_OBSERVE : [])), generation: 'm' }, { publish(m) { out.push(m); } });
+        const rr = lmDriver(hh, out, t);
+        rr.rec({ kind: 'life.start', joined: false });
+        const ms = [];
+        let observations = 0;
+        const x = (o) => { observations++; rr.x(o); };
+        const deltas = [];
+        for (let i = 0; i < 12; i++)
+            deltas.push(10 + i, 2, i % 4 + 1, i < 2 ? 1 : 0, i * 10, i * 10, 20, 4);
+        for (let n = 1; n <= 3000; n++) {
+            const t0 = performance.now();
+            if (fams) {
+                x({ kind: 'x.eats', packet: n, eats: [30, 1, 4, 1, 0, 1, 1, 200, 5, 5, 6, 6, 31, 2, 1, 1, 0, 1, 40, 200, 7, 7, 8, 8], overflow: false });
+                x({ kind: 'x.cell.deltas', packet: n, deltas, overflow: false });
+                x({ kind: 'x.units', packet: n, keys: ['', 'u2.g1.l1'], data: [1, 1, 2, 400, 1, 0, 1, 50] });
+                x({ kind: 'x.own.cells', packet: n, cells: [1, 0, 0, 141, 200, 2, 10, 10, 141, 200] });
+                if (n % 4 === 0)
+                    x({ kind: 'x.input', t: t.t, action: 'aim', unit: '', x: 1, y: 1 });
+                if (n === 1) {
+                    x({ kind: 'x.source', game: 'agario', protocol: 'p22.c31', mode: ':ffa', cellsMax: 16, features: ['split'], border: null });
+                    x({ kind: 'x.party', mode: ':ffa', token: false, relayClaims: 0 });
+                }
+            }
+            observations++;
+            rr.x({ kind: 'x.world', packet: n, cells: [1, 200, 2, 200], units: ['u2.g1.l1'], multibox: true, unexplained: false });
+            observations++;
+            rr.rec({ kind: 'world', packet: n, mass: 400, cells: 2, dt: 40, fed: false });
+            ms.push(performance.now() - t0);
+        }
+        return { ms: ms.slice(500), observations, messages: out.length, observed: out.filter(m => m.kind === 'transaction' && !!m.observed).length };
+    };
+    cost(true);
+    cost(false);
+    const off = cost(false), on = cost(true);
+    console.log('     F6 adapter+builder per committed update, families off: ' + quantiles(off.ms) + ', ' + (off.observations / 3000).toFixed(2) + ' observations');
+    console.log('     F6 adapter+builder per committed update, all 7 families on: ' + quantiles(on.ms) + ', ' + (on.observations / 3000).toFixed(2) + ' observations');
+    check('F6 cost of an update: families off, no observed view and 2 observations an update (cells, world); on, every transaction carries the view and 6.25 observations an update (times above: reported, not asserted)', off.observed === 0 && off.observations === 6000 && on.observed === 3000 && on.observations === 6000 + 4 * 3000 + 750 + 2 && off.messages === on.messages, [off.observed, off.observations, on.observed, on.observations, off.messages, on.messages]);
+}
 async function main() {
     const started = Date.now();
     neutralTests();
@@ -2137,6 +2313,7 @@ async function main() {
     trace = null;
     await equivalenceTests(existing);
     await popsplitCoverageTests();
+    await familyTests();
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;
 }
