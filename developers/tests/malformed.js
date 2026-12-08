@@ -2383,6 +2383,54 @@ function timeIt(LL) {
         tSm.call(tFixed, -1e308, -1e308, 1e308, 1e308);
         check('unit / tile border: a span that overflows is refused (_lmAcceptBorder, setMapOffset)', !tOvf && tOk === true && tSet === 1 && tFixed._lmPendingBorder === undefined && tFixed.mapOffsetFixed === false);
     }
+    /* bh27: the Canvas grid of an Expanding Land map event (render-2d-guides.js drawGrid, the fallback
+     * when the PixiJS map material cannot draw) walked the whole server border in steps of 50: a
+     * border far from 0 (-2e18 + 50 is -2e18) never ended the loop, one 2e9 wide drew 40 million
+     * lines a frame. Only the lines on screen are drawn, at most 4096 a direction. */
+    {
+        const gLM = {};
+        let gMoves = [];
+        const gDr = {
+            camX: 0, camY: 0, scale: 1, canvasWidth: 1920, canvasHeight: 1080,
+            isLegendWorldMapDeformationVisible: () => true,
+            deformWorldPoint: (x, y, o) => { o.x = x; o.y = y; return o; }
+        };
+        const gStop = new Error('grid unbounded');
+        const gCtxRun = {
+            createPattern: () => ({}), save() { }, restore() { }, beginPath() { }, stroke() { }, fillRect() { },
+            moveTo(x, y) { if (gMoves.length > 200000)
+                throw gStop; gMoves.push([x, y]); }, lineTo() { }
+        };
+        const gCtx = {
+            window: { legendmod: gLM, drawRender: gDr, _lmMergeDescriptors: (t, s) => Object.assign(t, s) },
+            defaultSettings: {}, document: { createElement: () => ({ getContext: () => ({ beginPath() { }, moveTo() { }, lineTo() { }, stroke() { } }) }) }, Math, Object, Number
+        };
+        vm.createContext(gCtx);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'render', 'render-2d-guides.js'), 'utf8'), gCtx);
+        const gRun = (minX, size) => {
+            Object.assign(gLM, { mapMinX: minX, mapMinY: minX, mapSize: size });
+            gMoves = [];
+            try {
+                gDr.drawGrid.call(gDr, gCtxRun);
+            }
+            catch (e) {
+                return e === gStop ? 'unbounded' : String(e);
+            }
+            return 'ok';
+        };
+        const gFar = gRun(-2e18, 9984), gFarN = gMoves.length;
+        const gWide = gRun(-1e9, 2e9), gWideN = gMoves.length;
+        /* a normal map: every line in view is drawn where it was (x = min + 50k, from the top edge) */
+        const gNorm = gRun(-7071, 14142);
+        const gVert = gMoves.filter(m => m[1] === -7071 && m[0] !== -7071).map(m => m[0]);
+        let gAll = true;
+        for (let k = 0; k <= 282; k++) {
+            const x = -7071 + 50 * k;
+            if (Math.abs(x) <= 960 && gVert.indexOf(x) === -1)
+                gAll = false;
+        }
+        check('bh27: Expanding Land Canvas grid: a border far from 0 or 2e9 wide draws a bounded grid (' + [gFar, gFarN, gWide, gWideN].join() + '); a normal map every line in view (' + gNorm + ', ' + gVert.length + ' lines)', gFar === 'ok' && gFarN === 0 && gWide === 'ok' && gWideN > 0 && gWideN < 200 && gNorm === 'ok' && gAll && gVert.every(x => (x + 7071) % 50 === 0));
+    }
     /* LM-B21 & LM-B22 (Senpa) */
     const spCtx = {
         window: { legendmod: { vector: [[1, 0]], vnr: 0 } },

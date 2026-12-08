@@ -521,13 +521,27 @@
                     ctx.lineWidth = 1;
                     var _gdp0 = { x: 0, y: 0 };
                     var _gdp1 = { x: 0, y: 0 };
-                    var _gridMaxX = _gridMinX + _gridSize;
-                    var _gridMaxY = _gridMinY + _gridSize;
                     var GRID_STEP = 50;
                     var LINE_SEGS = 16;
+                    /* Only the lines on screen (the view and 300 px around it, as the PixiJS
+                     * material's grid, drawPixiLegendWorldMapMaterial), at most 4096 a direction,
+                     * line k at min + k * 50 as before. The whole map was walked with gx += 50:
+                     * a server border far from 0 (where adding 50 leaves the number unchanged)
+                     * never ended the loop, one billions of units wide drew millions of lines a
+                     * frame. */
+                    var _gvs = this.scale > 0 ? this.scale : 1;
+                    var _gvm = 300 / Math.max(_gvs, 0.001);
+                    var _gvw = (this.canvasWidth || 0) / 2 / _gvs + _gvm;
+                    var _gvh = (this.canvasHeight || 0) / 2 / _gvs + _gvm;
+                    var _gkn = Math.floor(_gridSize / GRID_STEP);
+                    var _gkx0 = Math.max(0, Math.ceil((this.camX - _gvw - _gridMinX) / GRID_STEP));
+                    var _gkx1 = Math.min(_gkn, Math.floor((this.camX + _gvw - _gridMinX) / GRID_STEP), _gkx0 + 4095);
+                    var _gky0 = Math.max(0, Math.ceil((this.camY - _gvh - _gridMinY) / GRID_STEP));
+                    var _gky1 = Math.min(_gkn, Math.floor((this.camY + _gvh - _gridMinY) / GRID_STEP), _gky0 + 4095);
                     ctx.beginPath();
                     /* Vertical lines */
-                    for (var gx = _gridMinX; gx <= _gridMaxX; gx += GRID_STEP) {
+                    for (var _gk = _gkx0; _gk <= _gkx1; _gk++) {
+                        var gx = _gridMinX + _gk * GRID_STEP;
                         var segStep = _gridSize / LINE_SEGS;
                         for (var gi = 0; gi <= LINE_SEGS; gi++) {
                             var gy = _gridMinY + gi * segStep;
@@ -541,7 +555,8 @@
                         }
                     }
                     /* Horizontal lines */
-                    for (var gy2 = _gridMinY; gy2 <= _gridMaxY; gy2 += GRID_STEP) {
+                    for (var _gk2 = _gky0; _gk2 <= _gky1; _gk2++) {
+                        var gy2 = _gridMinY + _gk2 * GRID_STEP;
                         var segStep2 = _gridSize / LINE_SEGS;
                         for (var gi2 = 0; gi2 <= LINE_SEGS; gi2++) {
                             var gx2 = _gridMinX + gi2 * segStep2;
