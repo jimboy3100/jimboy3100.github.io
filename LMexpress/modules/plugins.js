@@ -311,11 +311,19 @@
             else if (type === 'number') {
                 item.min = typeof s.min === 'number' && isFinite(s.min) ? s.min : -1e9;
                 item.max = typeof s.max === 'number' && isFinite(s.max) && s.max >= /** @type {number} */ (item.min) ? s.max : Math.max(/** @type {number} */ (item.min), 1e9); /* item.min, item.max: set just above */
+                if (typeof s.min === 'number' && isFinite(s.min) && typeof s.max === 'number' && isFinite(s.max) && s.max < s.min)
+                    continue;
+                if (typeof s.min !== 'number' && typeof s.max === 'number' && isFinite(s.max)) {
+                    item.max = s.max;
+                    item.min = Math.min(s.max, -1e9);
+                }
                 var d = typeof s['default'] === 'number' && isFinite(s['default']) ? s['default'] : 0;
                 item['default'] = Math.min(/** @type {number} */ (item.max), Math.max(/** @type {number} */ (item.min), d));
             }
             else {
-                item.maxLength = typeof s.maxLength === 'number' && s.maxLength > 0 ? Math.min(500, Math.floor(s.maxLength)) : 200;
+                if (s.maxLength !== undefined && (typeof s.maxLength !== 'number' || !isFinite(s.maxLength) || s.maxLength <= 0))
+                    continue;
+                item.maxLength = typeof s.maxLength === 'number' && isFinite(s.maxLength) && s.maxLength > 0 ? Math.max(1, Math.min(500, Math.floor(s.maxLength))) : 200;
                 item['default'] = cleanText(s['default'], item.maxLength);
             }
             seen[key] = 1;
@@ -349,7 +357,7 @@
                 out[s.key] = isFinite(n) ? Math.min(/** @type {number} */ (s.max), Math.max(/** @type {number} */ (s.min), n)) /* a number setting has both */ : s['default'];
             }
             else
-                out[s.key] = typeof v === 'string' ? cleanText(v, s.maxLength) : s['default'];
+                out[s.key] = typeof v === 'string' ? cleanText(v, s.maxLength || 200) : s['default'];
         });
         return out;
     }
@@ -484,7 +492,11 @@
     function jq() { return window.jQuery || null; }
     /* ---------- the slots (LMexpress/LMexpress.sniff2.js) ---------- */
     /** @param {number} n */
+    function validSlot(n) { return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= SLOTS; }
+    /** @param {number} n */
     function slotEnabled(n) {
+        if (!validSlot(n))
+            return false;
         try {
             return typeof window._lmUserscriptEnabled === 'function' ? !!window._lmUserscriptEnabled(n) : lsGet('UserscriptEnabled' + n) === '1';
         }
@@ -495,8 +507,9 @@
     /** @param {number} n */
     function slotCode(n) {
         var ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('Userscripttexture' + n));
-        var v = ta && typeof ta.value === 'string' ? ta.value : '';
-        return v || lsGet('Userscripttexture' + n) || '';
+        if (ta && typeof ta.value === 'string')
+            return ta.value;
+        return lsGet('Userscripttexture' + n) || '';
     }
     /** @param {number} n */
     function slot(n) {
@@ -508,25 +521,61 @@
     /** @param {number} n */
     function ranCode(n) { var r = window._lmUsRan; return r && typeof r[n] === 'string' ? r[n] : null; }
     var rt = {}; /* slot -> { opts, schema, id, status } for this page */
-    /** @type {Record<number, string>} */
-    var confirmed = {}; /* slot -> code the user confirmed in this page */
+    /** @type {Record<number, { url: string, sum: string }>} */
+    var confirmed = {}; /* slot -> reviewed canonical URL + SHA-256 */
+    /** @type {Record<number, number>} */
+    var fetchGen = {};
+    /** @type {Record<number, AbortController | null>} */
+    var fetchCtrl = {};
+    /** @param {number} n */
+    function cancelFetch(n) {
+        fetchGen[n] = (fetchGen[n] || 0) + 1;
+        var ac = fetchCtrl[n];
+        fetchCtrl[n] = null;
+        if (ac) {
+            try {
+                ac.abort();
+            }
+            catch (e) { }
+        }
+        if (typeof window._lmUsCancelFetch === 'function') {
+            try {
+                window._lmUsCancelFetch(n);
+            }
+            catch (e) { }
+        }
+    }
+    /** @param {number} n @param {string} url @param {string} sum */
+    function isConfirmed(n, url, sum) {
+        var c = confirmed[n];
+        return !!(c && c.url === url && c.sum === sum);
+    }
     /** @param {number} n */
     function R(n) { return rt[n] || (rt[n] = { opts: null, schema: [], id: '', status: '' }); }
-    /** @param {number} n @param {string} name @param {unknown} [arg] */
+    /** @param {number} n @param {string} name @param {unknown} [arg] @returns {'ok' | 'absent' | 'failed'} */
     function callOpt(n, name, arg) {
         var o = rt[n] && rt[n].opts;
         if (!o || typeof o[name] !== 'function')
-            return false;
+            return 'absent';
         try {
-            o[name](arg);
+            var res = o[name](arg);
+            if (res && typeof res.then === 'function') {
+                res.then(null, function (err) {
+                    try {
+                        console.warn('[LM plugins] slot ' + n + ' async ' + name + ' failed:', err);
+                    }
+                    catch (e2) { }
+                });
+            }
+            return 'ok';
         }
         catch (e) {
             try {
                 console.warn('[LM plugins] slot ' + n + ' ' + name + ' failed:', e);
             }
             catch (e2) { }
+            return 'failed';
         }
-        return true;
     }
     /** @param {PlMeta | null} meta @param {string} url */
     function confirmText(meta, url) {
@@ -578,9 +627,11 @@
     /** @param {number | string} n @param {string | null | undefined} code @param {unknown} [ask] */
     function gate(n, code, ask) {
         n = +n;
-        if (!(n >= 1 && n <= SLOTS))
-            return true;
+        if (!validSlot(n))
+            return false;
         code = typeof code === 'string' ? code : '';
+        if (!code.trim())
+            return false;
         var raw = (lsGet('Userscript' + n) || '').trim();
         var pm = parseMeta(code), url = safeUrl(raw);
         var r = R(n);
@@ -591,6 +642,7 @@
         if (raw && raw !== 'null' && !url) {
             if (typeof window._lmUserscriptSetEnabled === 'function')
                 window._lmUserscriptSetEnabled(n, false);
+            r.status = '';
             toast('warning', tx('badUrlToast', n));
             refresh();
             return false;
@@ -598,6 +650,7 @@
         if (isExternalBotAddon(url || raw, code, pm.meta)) {
             if (typeof window._lmUserscriptSetEnabled === 'function')
                 window._lmUserscriptSetEnabled(n, false);
+            r.status = '';
             toast('warning', tx('botBlockedToast', n));
             refresh();
             return false;
@@ -612,25 +665,22 @@
                 return false;
             }
         }
-        /* a third-party URL is fetched again at every start: the code runs by itself only while it
-         * is the code the user approved (its SHA-256 is kept); changed code is asked about again */
-        var third = !!url && !isOfficialUrl(url), sum = third ? sha256(code) : '';
+        /* Bind approval to canonical URL + SHA-256 digest of reviewed code (#133 A3). */
+        var third = !!url && !isOfficialUrl(url), sum = sha256(code);
         var changed = third && approvedSum(n, url) !== sum;
-        if ((ask || changed) && confirmed[n] !== code && (pm.ok || third)) {
+        if ((ask || changed) && !isConfirmed(n, url, sum) && (pm.ok || third)) {
             if (!window.confirm(confirmText(pm.ok ? pm.meta : null, url))) {
                 refresh();
                 return false;
             }
         }
-        confirmed[n] = code;
+        confirmed[n] = { url: url, sum: sum };
         if (changed)
             setApprovedSum(n, url, sum);
-        /* the slot runs again in this page (Load once more, an edited version, or the plugin
-         * installed again after Erase): the copy that runs now stops first, so one copy runs and
-         * the switch here turns off the one that runs (each Load added a copy that nothing stopped) */
+        /* Stop any currently running copy of this slot before running the replacement. */
         if (r.opts && r.status === 'running')
             callOpt(n, 'onDisable');
-        r.status = 'running';
+        r.status = 'loading';
         r.opts = null;
         r.schema = [];
         r.id = pm.ok ? plNeed(pm.meta).id : '';
@@ -638,23 +688,85 @@
         return true;
     }
     window._lmUsGate = gate;
+    window._lmUsOnSlotResult = function (n, ok) {
+        if (!validSlot(n))
+            return;
+        var r = R(n);
+        if (!ok) {
+            r.status = 'error';
+            refresh();
+            return;
+        }
+        if (r.status === 'loading') {
+            r.status = 'running';
+            refresh();
+        }
+    };
+    window._lmUsSetFetchState = function (n, state) {
+        if (!validSlot(n))
+            return;
+        var r = R(n);
+        if (state === 'loading')
+            r.status = 'loading';
+        else if (state === 'error') {
+            if (r.status === 'loading')
+                r.status = 'error';
+            toast('error', tx('readFail'));
+        }
+        else if (r.status === 'loading')
+            r.status = '';
+        refresh();
+    };
+    function invalidateSlot(n) {
+        if (!validSlot(n))
+            return;
+        cancelFetch(n);
+        var r = rt[n];
+        if (!r)
+            return;
+        var was = r.status === 'running';
+        if (r.opts && r.status === 'running')
+            callOpt(n, 'onDisable');
+        r.opts = null;
+        r.schema = [];
+        r.id = '';
+        r.status = '';
+        delete confirmed[n];
+        if (was)
+            toast('info', tx('offToast', n));
+        refresh();
+    }
+    window._lmUsOnSlotErase = invalidateSlot;
     /* ---------- the plugin side: LMPlugins.ready() ---------- */
     /** @param {unknown} opts the plugin's options (any: plugin data, checked where used) */
     function ready(opts) {
         opts = opts && typeof opts === 'object' ? opts : {};
         var cs = /** @type {HTMLScriptElement | null} */ (document.currentScript), text = cs && typeof cs.text === 'string' ? cs.text : '';
-        var n = 0;
-        for (var i = 1; i <= SLOTS && !n; i++)
-            if (text && ranCode(i) === text)
-                n = i;
+        var n = 0, execGen = 0;
+        var attrSlot = cs && typeof cs.getAttribute === 'function' ? +(cs.getAttribute('data-lm-slot') || 0) : 0;
+        var attrGen = cs && typeof cs.getAttribute === 'function' ? +(cs.getAttribute('data-lm-gen') || 0) : 0;
+        if (validSlot(attrSlot)) {
+            n = attrSlot;
+            execGen = attrGen || 0;
+        }
+        else if (window._lmUsExecSlot && validSlot(window._lmUsExecSlot.slot)) {
+            n = window._lmUsExecSlot.slot;
+            execGen = window._lmUsExecSlot.gen || 0;
+        }
+        else {
+            for (var i = 1; i <= SLOTS && !n; i++)
+                if (text && ranCode(i) === text)
+                    n = i;
+        }
         var schema = validateSchema(opts.settings);
-        var pm = parseMeta(text);
+        var pm = parseMeta(text || (validSlot(n) ? ranCode(n) || '' : ''));
         var id = pm.ok ? plNeed(pm.meta).id : '';
         if (!n || !id) {
             /* the console or a script without a header: only the defaults */
             return { id: null, get: /** @param {string} k */ function (k) { return cleanValues(schema, {})[k]; }, values: function () { return cleanValues(schema, {}); } };
         }
         var r = R(n);
+        r.execGen = execGen || r.execGen || 0;
         r.opts = opts;
         r.schema = schema;
         r.id = id;
@@ -664,20 +776,30 @@
         return { id: id, get: /** @param {string} k */ function (k) { return read()[k]; }, values: read };
     }
     /* ---------- fetching ---------- */
-    /** @param {string} url @returns {Promise<string>} */
-    function fetchText(url) {
+    /** @param {string} url @param {AbortSignal | null} [signal] @returns {Promise<string>} */
+    function fetchText(url, signal) {
         return new Promise(function (resolve, reject) {
             var done = false;
             var timer = setTimeout(function () { if (!done) {
                 done = true;
                 reject(new Error('timeout'));
             } }, 15000);
-            var ok = /** @param {unknown} t */ function (t) { if (done)
-                return; done = true; clearTimeout(timer); resolve(String(t || '')); };
+            var ok = /** @param {unknown} t */ function (t) {
+                if (done)
+                    return;
+                done = true;
+                clearTimeout(timer);
+                var body = typeof t === 'string' ? t : String(t || '');
+                if (!body.trim()) {
+                    reject(new Error('empty'));
+                    return;
+                }
+                resolve(body);
+            };
             var bad = /** @param {unknown} e */ function (e) { if (done)
                 return; done = true; clearTimeout(timer); reject(e || new Error('failed')); };
             try {
-                fetch(url, { cache: 'no-store', credentials: 'omit' }).then(function (r) {
+                fetch(url, { cache: 'no-store', credentials: 'omit', signal: signal || null }).then(function (r) {
                     if (!r.ok)
                         throw new Error('HTTP ' + r.status);
                     return r.text();
@@ -689,82 +811,148 @@
         });
     }
     /* ---------- turning slots on and off ---------- */
-    /** @param {number} n */
-    function runNow(n) {
+    /** @param {number} n @param {boolean} [askInGate] */
+    function runNow(n, askInGate) {
+        if (!validSlot(n))
+            return;
         var $ = jq();
         if (!$)
             return;
-        var s = slot(n);
+        cancelFetch(n);
+        var gen = fetchGen[n] || 0;
+        var s = slot(n), r = R(n);
         var go = /** @param {string} [code] */ function (code) {
+            if (fetchGen[n] !== gen)
+                return;
+            var body = typeof code === 'string' ? code : '';
+            if (!body.trim()) {
+                r.status = 'error';
+                toast('error', tx('readFail'));
+                refresh();
+                return;
+            }
             var ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('Userscripttexture' + n));
-            if (ta && code)
-                ta.value = code;
-            /* already confirmed here: the triggered Load is not asked again */
-            confirmed[n] = code || (ta ? ta.value : '');
-            $('#userscriptBtn' + n).trigger('click');
+            if (ta)
+                ta.value = body;
+            /* Remote code is NEVER pre-approved before gate checks digest + compat + user confirmation (#133 A3/M4). */
+            window._lmUsAsk[n] = !!askInGate;
+            $('#userscriptBtn' + n).trigger(s.url ? 'click' : 'click');
         };
-        if (s.url)
-            fetchText(s.url).then(go, function () { toast('error', tx('readFail')); });
+        if (s.url) {
+            var expectedUrl = s.url;
+            var ac = typeof AbortController === 'function' ? new AbortController() : null;
+            fetchCtrl[n] = ac;
+            r.status = 'loading';
+            refresh();
+            fetchText(s.url, ac ? ac.signal : null).then(function (code) {
+                if (fetchCtrl[n] === ac)
+                    fetchCtrl[n] = null;
+                if (fetchGen[n] !== gen)
+                    return;
+                var cur = slot(n);
+                if (!cur.enabled || cur.url !== expectedUrl)
+                    return;
+                go(code);
+            }, function (err) {
+                if (fetchCtrl[n] === ac)
+                    fetchCtrl[n] = null;
+                if (fetchGen[n] !== gen)
+                    return;
+                if (r.status === 'loading')
+                    r.status = 'error';
+                if (!(err && err.name === 'AbortError'))
+                    toast('error', tx('readFail'));
+                refresh();
+            });
+        }
         else
             go(slotCode(n));
     }
     /** @param {number | string} n @param {unknown} on @param {unknown} [skipConfirm] */
     function setSlotEnabled(n, on, skipConfirm) {
         n = +n;
-        if (!(n >= 1 && n <= SLOTS))
+        if (!validSlot(n))
             return false;
-        var s = slot(n), r = R(n);
-        if (s.empty) {
+        var s = slot(n), r = R(n), desired = !!on;
+        if (desired && s.empty) {
             refresh();
             return false;
         }
-        if (on) {
+        if (desired) {
             /* a URL the start refuses (gate): not turned on, so no switch stays on with nothing run */
             if (s.badUrl) {
                 refresh();
                 return false;
             }
-            if (s.meta) {
-                var c = compat(s.meta, ogVer());
-                if (!c.ok) {
-                    toast('warning', tx('notCompat', s.meta.name, needText(c)));
+            /* Idempotent enable: do not double-invoke onEnable or duplicate pending fetches (#133 M3). */
+            if (s.enabled && (r.status === 'running' || r.status === 'loading') && (s.url || ranCode(n) === slotCode(n))) {
+                return true;
+            }
+            if (!s.url) {
+                /* Local paste-only slot: check compat & confirmation on local code synchronously. */
+                var localCode = slotCode(n);
+                if (!localCode.trim()) {
                     refresh();
                     return false;
                 }
-            }
-            if (!skipConfirm && !window.confirm(confirmText(s.meta, s.url))) {
-                refresh();
-                return false;
+                if (s.meta) {
+                    var c = compat(s.meta, ogVer());
+                    if (!c.ok) {
+                        toast('warning', tx('notCompat', s.meta.name, needText(c)));
+                        refresh();
+                        return false;
+                    }
+                }
+                if (!skipConfirm && !window.confirm(confirmText(s.meta, s.url))) {
+                    refresh();
+                    return false;
+                }
+                confirmed[n] = { url: '', sum: sha256(localCode) };
             }
             if (typeof window._lmUserscriptSetEnabled === 'function')
                 window._lmUserscriptSetEnabled(n, true);
             else
                 lsSet('UserscriptEnabled' + n, '1');
-            if (ranCode(n) !== null && ranCode(n) === slotCode(n) && (r.opts || r.id)) {
+            if (!s.url && ranCode(n) !== null && ranCode(n) === slotCode(n) && (r.opts || r.id)) {
                 /* ran earlier in this page with identical code and plugin hooks: re-enable live */
-                if (callOpt(n, 'onEnable'))
+                var enRes = callOpt(n, 'onEnable');
+                if (enRes === 'failed') {
+                    r.status = 'error';
+                    if (typeof window._lmUserscriptSetEnabled === 'function')
+                        window._lmUserscriptSetEnabled(n, false);
+                    else
+                        lsSet('UserscriptEnabled' + n, '0');
+                    toast('error', tx('readFail'));
+                    refresh();
+                    return false;
+                }
+                if (enRes === 'ok')
                     r.status = 'running';
                 else
                     r.status = r.opts && typeof r.opts.onDisable === 'function' ? 'reloadOn' : 'running';
             }
-            else
-                runNow(n);
+            else {
+                /* Remote URL: defer confirm to gate() AFTER fetch completes so latest metadata/digest is reviewed (#133 M4). */
+                runNow(n, !skipConfirm && !!s.url);
+            }
         }
         else {
+            cancelFetch(n);
             if (typeof window._lmUserscriptSetEnabled === 'function')
                 window._lmUserscriptSetEnabled(n, false);
             else
                 lsSet('UserscriptEnabled' + n, '0');
-            if (ranCode(n) !== null) {
-                callOpt(n, 'onDisable');
-                r.status = 'stopped';
+            if (r.status === 'running' || (r.opts && r.status !== 'stopped' && ranCode(n) !== null)) {
+                var disRes = callOpt(n, 'onDisable');
+                r.status = disRes === 'failed' ? 'reloadOn' : 'stopped';
                 toast('info', tx('offToast', n));
             }
-            else
+            else if (r.status !== 'stopped') {
                 r.status = '';
+            }
         }
         refresh();
-        return !!on;
+        return desired;
     }
     /* Erase script on a slot whose script runs in this page: it stops as when it is turned off
      * (a plugin that supports that at once, otherwise at the next start); it kept running */
@@ -773,17 +961,9 @@
             var r = rt[n];
             if (!r || ranCode(n) === null || !slot(n).empty)
                 continue;
-            var was = r.status === 'running';
-            if (r.opts && r.status === 'running')
-                callOpt(n, 'onDisable');
-            r.opts = null;
-            r.schema = [];
-            r.id = '';
-            r.status = '';
+            invalidateSlot(n);
             if (window._lmUsRan)
                 delete window._lmUsRan[n];
-            if (was)
-                toast('info', tx('offToast', n));
         }
     }
     /* ---------- the panel ---------- */
@@ -864,8 +1044,12 @@
                 return { t: c.reason === 'old' ? tx('stOld', c.need) : tx('stNew', c.need), bad: true };
         }
         var st = r ? r.status : '';
+        if (st === 'error')
+            return { t: tx('readFail'), bad: true };
         if (st === 'stopped')
             return { t: tx('stStopped') };
+        if (st === 'loading')
+            return { t: tx('stNotRun') };
         /* off too: its switch is greyed (it cannot be turned on), this says why */
         if (s.badUrl && st !== 'running')
             return { t: tx('stBadUrl'), bad: true };
@@ -1173,8 +1357,12 @@
                 toast('error', tx('storeFail'));
                 return;
             }
-            callOpt(n, 'onSettingsChange', vals);
-            toast('success', tx('saved'));
+            if (callOpt(n, 'onSettingsChange', vals) === 'failed') {
+                toast('warning', tx('readFail'));
+            }
+            else {
+                toast('success', tx('saved'));
+            }
             settingsFor = 0;
             render();
         }

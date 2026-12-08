@@ -21,9 +21,10 @@ interface LmxGmXhrRequest {
     onload?: (res: LmxGmXhrResponse) => void;
     onerror?: (err: unknown) => void;
     ontimeout?: () => void;
+    onabort?: () => void;
 }
 
-type LmxGmXhrFn = (details: LmxGmXhrRequest) => void;
+type LmxGmXhrFn = (details: LmxGmXhrRequest) => { abort?: () => void } | Promise<unknown> | void;
 
 interface LmxGmApi {
     info?: LmxGmInfo;

@@ -305,20 +305,37 @@ function lmxDropRelease(store, then) {
             then(problem);
     });
 }
-/* Drop the saved release only when it is the one that failed: a usable other release of the page (a
- * replacement saved meanwhile) is kept, and then('', true) says so. */
+/* Drop the saved release only when confirmed identical via transactional compare-and-delete.
+ * Read failures/timeouts preserve storage (unknown state is not treated as safe to wipe, #133 N3),
+ * and non-transactional stores rely on session failed-release exclusion rather than racing another tab (#133 N4). */
 function lmxDropReleaseIfSame(store, page, failedRelease, then) {
     if (!failedRelease) {
-        lmxDropRelease(store, then);
+        if (then)
+            then('', true);
         return;
     }
     store.get(function (cur, problem) {
-        if (!problem && cur && lmxUsableRelease(cur, page) && !lmxSameRelease(cur, failedRelease)) {
+        if (problem) {
+            if (then)
+                then(problem, true);
+            return;
+        }
+        if (!cur || (lmxUsableRelease(cur, page) && !lmxSameRelease(cur, failedRelease))) {
             if (then)
                 then('', true);
             return;
         }
-        lmxDropRelease(store, then);
+        if (typeof store.removeIfSame === 'function') {
+            store.removeIfSame(failedRelease, function (rmErr) {
+                if (rmErr)
+                    console.error('[LMexpress] Could not remove cached release: ' + rmErr);
+                if (then)
+                    then(rmErr, false);
+            });
+            return;
+        }
+        if (then)
+            then('', true);
     });
 }
 function lmxLoadErrorPage(url, problem, texts) {
@@ -789,46 +806,105 @@ var extraScriptDelayMs = 5000;
  * synchronous in Tampermonkey and Violentmonkey, a promise in Greasemonkey 4; else localStorage */
 var store = {
     get: function (key, cb) {
-        try {
-            if (typeof GM_getValue === 'function') {
-                cb(GM_getValue(key, null));
+        /* Isolate storage read from consumer execution (#133 N1) and bound async settlement (#133 N2). */
+        var settled = false, timer = null;
+        function settle(val, prob) {
+            if (settled)
                 return;
+            settled = true;
+            if (timer) {
+                clearTimeout(timer);
+                timer = null;
             }
+            cb(val, prob);
         }
-        catch (e) { }
-        try {
-            if (gmObj && typeof gmObj.getValue === 'function') {
-                gmObj.getValue(key, null).then(cb, function () { cb(null); });
-                return;
+        if (typeof GM_getValue === 'function') {
+            var syncVal = null, syncProb = '';
+            try {
+                syncVal = GM_getValue(key, null);
             }
+            catch (e) {
+                syncProb = 'storage-error';
+            }
+            settle(syncVal, syncProb);
+            return;
         }
-        catch (e) { }
-        var v = null;
+        if (gmObj && typeof gmObj.getValue === 'function') {
+            timer = setTimeout(function () { settle(null, 'storage-timeout'); }, 1500);
+            try {
+                var p = gmObj.getValue(key, null);
+                if (p && typeof p.then === 'function') {
+                    p.then(function (v) { settle(v, ''); }, function () { settle(null, 'storage-error'); });
+                }
+                else {
+                    settle(p, '');
+                }
+            }
+            catch (e) {
+                settle(null, 'storage-error');
+            }
+            return;
+        }
+        var lsVal = null, lsProb = '';
         try {
-            v = JSON.parse(localStorage.getItem('lmx-' + key) || 'null');
+            lsVal = JSON.parse(localStorage.getItem('lmx-' + key) || 'null');
         }
-        catch (e) { }
-        cb(v);
+        catch (e) {
+            lsProb = 'storage-error';
+        }
+        settle(lsVal, lsProb);
     },
-    set: function (key, value) {
-        try {
-            if (typeof GM_setValue === 'function') {
+    set: function (key, value, cb) {
+        /* Report explicit durability outcome without silently falling back on manager denial (#133 N5). */
+        var settled = false, timer = null;
+        function settle(ok) {
+            if (settled)
+                return;
+            settled = true;
+            if (timer) {
+                clearTimeout(timer);
+                timer = null;
+            }
+            if (cb)
+                cb(ok);
+        }
+        if (typeof GM_setValue === 'function') {
+            var syncOk = false;
+            try {
                 GM_setValue(key, value);
-                return;
+                syncOk = true;
             }
-        }
-        catch (e) { }
-        try {
-            if (gmObj && typeof gmObj.setValue === 'function') {
-                gmObj.setValue(key, value).then(null, function () { });
-                return;
+            catch (e) {
+                syncOk = false;
             }
+            settle(syncOk);
+            return;
         }
-        catch (e) { }
+        if (gmObj && typeof gmObj.setValue === 'function') {
+            timer = setTimeout(function () { settle(false); }, 5000);
+            try {
+                var p = gmObj.setValue(key, value);
+                if (p && typeof p.then === 'function') {
+                    p.then(function () { settle(true); }, function () { settle(false); });
+                }
+                else {
+                    settle(true);
+                }
+            }
+            catch (e) {
+                settle(false);
+            }
+            return;
+        }
+        var lsOk = false;
         try {
             localStorage.setItem('lmx-' + key, JSON.stringify(value));
+            lsOk = true;
         }
-        catch (e) { }
+        catch (e) {
+            lsOk = false;
+        }
+        settle(lsOk);
     },
     remove: function (key, cb) {
         var done = false, timer = null;
@@ -881,7 +957,7 @@ var store = {
 };
 /* the saved release in the manager's storage, for the shared lmxDropReleaseIfSame */
 var releaseStore = {
-    get: function (cb) { store.get(CACHE_KEY, function (value) { cb(value, ''); }); },
+    get: function (cb) { store.get(CACHE_KEY, cb); },
     remove: function (cb) { store.remove(CACHE_KEY, cb); }
 };
 function dropReleaseIfSame(failedRelease, then) {
@@ -1099,7 +1175,60 @@ else if (mode.script) {
  * not used; one that does not start the mod (no init) is dropped and the page loaded once more. ---- */
 /* the release record (lmxMakeRelease, lmxUsableRelease) is the shared part's */
 function loadLegendPage() {
-    store.get(CACHE_KEY, function (saved) {
+    var unloadedBeforeRead = false, activeFetch = null;
+    var wait = undefined;
+    var written = false, latestSaved = null, externalSaved = null, retryTimer = null, fetchAborted = false;
+    var gmListenerId = null;
+    function cleanupFetch() {
+        if (gmListenerId !== null && typeof GM_removeValueChangeListener === 'function') {
+            try {
+                GM_removeValueChangeListener(gmListenerId);
+            }
+            catch (e) { }
+            gmListenerId = null;
+        }
+        try {
+            if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+                window.removeEventListener('pagehide', onEarlyHide);
+            }
+        }
+        catch (e) { }
+    }
+    function abortFetch() {
+        unloadedBeforeRead = true;
+        fetchAborted = true;
+        if (wait !== undefined) {
+            clearTimeout(wait);
+            wait = undefined;
+        }
+        if (retryTimer) {
+            clearTimeout(retryTimer);
+            retryTimer = null;
+        }
+        if (activeFetch) {
+            try {
+                activeFetch.abort();
+            }
+            catch (e) { }
+            activeFetch = null;
+        }
+        cleanupFetch();
+    }
+    function onEarlyHide() {
+        abortFetch();
+    }
+    /* Observe pagehide immediately before storage read completes (#133 N9). */
+    try {
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('pagehide', onEarlyHide);
+        }
+    }
+    catch (e) { }
+    store.get(CACHE_KEY, function (saved, readProblem) {
+        if (unloadedBeforeRead || fetchAborted) {
+            cleanupFetch();
+            return;
+        }
         var bypass = false;
         try {
             bypass = sessionStorage.getItem('lmx-boot-retry') === '1';
@@ -1110,14 +1239,13 @@ function loadLegendPage() {
         var usable = !bypass && lmxUsableRelease(saved, legendPage) ? saved : null;
         var failedMatch = !!(usable && failedId && lmxSameRelease(usable, failedId));
         var cached = failedMatch ? null : usable;
-        if (saved && !usable) {
+        if (!readProblem && saved && !usable) {
             diag.conflict = diag.conflict || (bypass ? 'manual-retry' : 'cache-damaged');
             try {
                 sessionStorage.setItem('lmx-boot', JSON.stringify(diag));
             }
             catch (e) { }
-            if (!bypass)
-                store.remove(CACHE_KEY);
+            /* Do not unguardedly wipe shared cache; valid network fetch overwrites it safely (#133 N4). */
         }
         else if (failedMatch) {
             diag.conflict = diag.conflict || 'cache-init-failed';
@@ -1127,37 +1255,6 @@ function loadLegendPage() {
             catch (e) { }
         }
         var recent = !!cached && Date.now() - cached.time < LMX_CACHE_MAX_MS;
-        var written = false, latestSaved = null, externalSaved = null, retryTimer = null, fetchAborted = false;
-        var gmListenerId = null;
-        function cleanupFetch() {
-            if (gmListenerId !== null && typeof GM_removeValueChangeListener === 'function') {
-                try {
-                    GM_removeValueChangeListener(gmListenerId);
-                }
-                catch (e) { }
-                gmListenerId = null;
-            }
-            try {
-                if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-                    window.removeEventListener('pagehide', abortFetch);
-                }
-            }
-            catch (e) { }
-        }
-        function abortFetch() {
-            fetchAborted = true;
-            if (retryTimer) {
-                clearTimeout(retryTimer);
-                retryTimer = null;
-            }
-            cleanupFetch();
-        }
-        try {
-            if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-                window.addEventListener('pagehide', abortFetch);
-            }
-        }
-        catch (e) { }
         if (typeof GM_addValueChangeListener === 'function') {
             try {
                 gmListenerId = GM_addValueChangeListener(CACHE_KEY, function (_name, _oldVal, newVal, remote) {
@@ -1173,8 +1270,10 @@ function loadLegendPage() {
             if (written || fetchAborted)
                 return;
             written = true;
-            if (wait !== undefined)
+            if (wait !== undefined) {
                 clearTimeout(wait);
+                wait = undefined;
+            }
             diag.source = source;
             diag.release = release ? release.release : '';
             writeLegendPage(html, source, {
@@ -1186,20 +1285,47 @@ function loadLegendPage() {
                 }
             });
         };
-        var wait = recent && cached ? setTimeout(function () { write(cached.html, 'cache', cached); }, LMX_FRESH_WAIT_MS) : undefined;
-        var tries = 0;
+        wait = recent && cached ? setTimeout(function () { write(cached.html, 'cache', cached); }, LMX_FRESH_WAIT_MS) : undefined;
+        var tries = 0, fetchStartedAt = Date.now();
         var fetchFresh = function () {
             if (fetchAborted)
                 return;
             tries++;
-            fetchText(legendPage, true, function (html) {
+            fetchStartedAt = Date.now();
+            activeFetch = fetchText(legendPage, true, function (html) {
+                activeFetch = null;
                 if (fetchAborted)
                     return;
                 var fresh = lmxMakeRelease(html, legendPage);
-                var blockedFresh = !!(fresh && lmxSameRelease(fresh, lmxReadFailedRelease()));
-                if (fresh && !blockedFresh && (!cached || fresh.sum !== cached.sum || Date.now() - cached.time > 3600000)) {
-                    store.set(CACHE_KEY, fresh);
-                    latestSaved = fresh;
+                var blockedFresh = !bypass && !!(fresh && lmxSameRelease(fresh, lmxReadFailedRelease()));
+                /* Previously failed network release never displaces a valid cache or boots silently (#133 I1). */
+                if (blockedFresh) {
+                    if (written || fetchAborted)
+                        return;
+                    if (cached) {
+                        write(cached.html, recent ? 'cache' : 'stale', cached);
+                        return;
+                    }
+                    abortFetch();
+                    try {
+                        sessionStorage.setItem('lmx-boot-retry', '1');
+                    }
+                    catch (e) { }
+                    showLoadError(legendPage, 'cache-init-failed');
+                    return;
+                }
+                /* Do not let a slow older response overwrite a newer cross-tab release (#133 N8). */
+                var extRel = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
+                var curRel = peekSyncRelease();
+                var curUsable = curRel && lmxUsableRelease(curRel, legendPage) ? curRel : null;
+                var newerOther = (extRel && (!fresh || extRel.sum !== fresh.sum) && extRel.time > fetchStartedAt) ||
+                    (curUsable && (!fresh || curUsable.sum !== fresh.sum) && curUsable.time > fetchStartedAt);
+                if (fresh && !newerOther && (!cached || fresh.sum !== cached.sum || Date.now() - cached.time > 3600000)) {
+                    var saveCandidate = fresh;
+                    store.set(CACHE_KEY, saveCandidate, function (savedOk) {
+                        if (savedOk)
+                            latestSaved = saveCandidate;
+                    });
                 }
                 /* not a Legend page (a portal or error page): the saved release, when there is one */
                 if (!fresh) {
@@ -1219,6 +1345,7 @@ function loadLegendPage() {
                 }
                 write(html, 'network', fresh);
             }, function (problem, err, retry) {
+                activeFetch = null;
                 if (written || fetchAborted)
                     return;
                 if (cached) {
@@ -1238,8 +1365,16 @@ function loadLegendPage() {
     });
 }
 /* ---- loader + lifecycle: the Legend page written over agar.io, then init(<version>) once ---- */
+var activeWriteCleanup = null;
 function writeLegendPage(html, source, boot) {
     var gen = ++writeGen;
+    if (activeWriteCleanup) {
+        try {
+            activeWriteCleanup();
+        }
+        catch (e) { }
+        activeWriteCleanup = null;
+    }
     go('INITIALIZING', source);
     var page = addInitCall(html);
     if (cancelLeftovers)
@@ -1248,7 +1383,15 @@ function writeLegendPage(html, source, boot) {
     var settled = false, handledFailure = false, activeRoot = null, postWriteRoot = null, extraTimer = null, pageUnloading = false, hideAttached = false, postHideAttached = false;
     function onHide() {
         pageUnloading = true;
+        clearTimeout(readinessTimer);
         cancelExtra();
+        if (activeWriteCleanup) {
+            try {
+                activeWriteCleanup();
+            }
+            catch (e) { }
+            activeWriteCleanup = null;
+        }
         if (boot && boot.abortFetch)
             boot.abortFetch();
     }
@@ -1279,9 +1422,23 @@ function writeLegendPage(html, source, boot) {
             return;
         if (postWriteRoot && document.documentElement !== postWriteRoot) {
             cancelExtra();
+            if (activeWriteCleanup) {
+                try {
+                    activeWriteCleanup();
+                }
+                catch (e) { }
+                activeWriteCleanup = null;
+            }
             if (boot && boot.abortFetch)
                 boot.abortFetch();
             return;
+        }
+        if (activeWriteCleanup) {
+            try {
+                activeWriteCleanup();
+            }
+            catch (e) { }
+            activeWriteCleanup = null;
         }
         if (boot && boot.abortFetch)
             boot.abortFetch();
@@ -1413,13 +1570,13 @@ function writeLegendPage(html, source, boot) {
  * finished ready, false when it failed or was missing. Check data-lmx-init after write too so a synchronous
  * signal during page-world writes cannot be missed. */
 function writePage(html, onStart) {
-    var finished = false;
+    var finished = false, attached = false;
     var ok = function () { finish(true); };
     var missing = function () { finish(false); };
-    function finish(started) {
-        if (finished || !onStart)
+    function cleanupListeners() {
+        if (!attached)
             return;
-        finished = true;
+        attached = false;
         try {
             if (typeof document.removeEventListener === 'function') {
                 document.removeEventListener('lmx-init-ok', ok);
@@ -1427,20 +1584,32 @@ function writePage(html, onStart) {
             }
         }
         catch (e) { }
+    }
+    function finish(started) {
+        if (finished || !onStart)
+            return;
+        finished = true;
+        cleanupListeners();
+        if (activeWriteCleanup === cleanupListeners)
+            activeWriteCleanup = null;
         onStart(started);
     }
     try {
         writeDocument(html, function () {
             if (!onStart)
                 return;
+            attached = true;
             document.addEventListener('lmx-init-ok', ok);
             document.addEventListener('lmx-init-missing', missing);
         });
     }
     catch (e) {
+        cleanupListeners();
         console.error('[LMexpress] Page replacement failed', e);
         return false;
     }
+    if (attached)
+        activeWriteCleanup = cleanupListeners;
     claimOwner();
     if (onStart && !finished) {
         try {
@@ -1536,7 +1705,7 @@ function runUserscript(scriptUrl, replacesPage, isLive, onDone) {
             }
         }
         if (replacesPage)
-            go('READY');
+            go('INITIALIZING', 'userscript-launched');
     }, function (problem, err) {
         if (onDone)
             onDone();
@@ -1582,23 +1751,53 @@ function responseProblem(res) {
  * retry: a network error, a time-out or a server error (5xx), worth one more try.
  * fresh: asks the server whether the copy in the browser's cache is still current. */
 function fetchText(url, fresh, onText, onFail) {
-    var done = false;
+    var done = false, watchdog = null, abortHandle = null;
+    function clearTimers() {
+        if (watchdog) {
+            clearTimeout(watchdog);
+            watchdog = null;
+        }
+    }
     var ok = function (text) { if (!done) {
         done = true;
+        clearTimers();
         onText(text);
     } };
     var fail = function (problem, err, retry) { if (!done) {
         done = true;
+        clearTimers();
         onFail(problem, err, !!retry);
     } };
+    var abortAll = function () {
+        if (done)
+            return;
+        done = true;
+        clearTimers();
+        if (abortHandle && typeof abortHandle.abort === 'function') {
+            try {
+                abortHandle.abort();
+            }
+            catch (e) { }
+        }
+    };
     /* Never fetch code that is not served over https */
     if (!isHttps(url)) {
         fail(lmxText('lmx.us.notHttps'));
-        return;
+        return { abort: abortAll };
     }
     if (gmXhr) {
         try {
-            gmXhr({
+            /* Loader-owned watchdog settles even if a GM manager hangs or drops callbacks (#133 N6). */
+            watchdog = setTimeout(function () {
+                if (abortHandle && typeof abortHandle.abort === 'function') {
+                    try {
+                        abortHandle.abort();
+                    }
+                    catch (e) { }
+                }
+                fail(lmxText('lmx.us.timeout', [requestTimeoutMs / 1000]), null, true);
+            }, requestTimeoutMs);
+            var reqRet = gmXhr({
                 method: 'GET',
                 url: url,
                 timeout: requestTimeoutMs,
@@ -1617,19 +1816,34 @@ function fetchText(url, fresh, onText, onFail) {
                 },
                 ontimeout: function () {
                     fail(lmxText('lmx.us.timeout', [requestTimeoutMs / 1000]), null, true);
+                },
+                onabort: function () {
+                    fail(lmxText('lmx.us.network'), new Error('aborted'), false);
                 }
             });
-            return;
+            if (reqRet && typeof reqRet.abort === 'function') {
+                abortHandle = reqRet;
+            }
+            else if (reqRet && typeof reqRet.then === 'function') {
+                reqRet.then(null, function (err) {
+                    fail(lmxText('lmx.us.network'), err, true);
+                });
+            }
+            return { abort: abortAll };
         }
-        catch (e) { }
+        catch (e) {
+            clearTimers();
+        }
     }
     /* a manager without GM_xmlhttpRequest: the Legend Mod servers allow cross-origin reads */
     if (typeof fetch !== 'function') {
         fail(lmxText('lmx.us.network'));
-        return;
+        return { abort: abortAll };
     }
     var abort = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = setTimeout(function () {
+    if (abort)
+        abortHandle = abort;
+    watchdog = setTimeout(function () {
         if (abort)
             abort.abort();
         fail(lmxText('lmx.us.timeout', [requestTimeoutMs / 1000]), null, true);
@@ -1637,15 +1851,14 @@ function fetchText(url, fresh, onText, onFail) {
     fetch(url, { cache: fresh ? 'no-cache' : 'default', credentials: 'omit', signal: abort ? abort.signal : null }).then(function (res) {
         var problem = responseProblem({ status: res.status, finalUrl: res.url });
         if (problem) {
-            clearTimeout(timer);
             fail(problem, null, res.status >= 500);
             return;
         }
-        return res.text().then(function (text) { clearTimeout(timer); ok(text); });
+        return res.text().then(function (text) { ok(text); });
     }).then(null, function (err) {
-        clearTimeout(timer);
         fail(lmxText('lmx.us.network'), err, true);
     });
+    return { abort: abortAll };
 }
 /* Shown instead of a blank white page (agar.io's page is already gone). */
 function showLoaderPage(title, text, linkUrl, linkText) {

@@ -436,8 +436,10 @@ function loadPage(pageUrl: string, isLegendPage: boolean, saved?: unknown): void
         }
     };
     if (recent && cached) wait = setTimeout(() => write(cached.html, 'cache', cached), LMX_FRESH_WAIT_MS);
+    let fetchStartMs = Date.now();
     const attempt = (): void => {
         if (fetchAborted) return;
+        fetchStartMs = Date.now();
         go('LOADING', tries++ ? 'retry' : '');
         extensionMessage({ type: 'fetch', url: pageUrl }, 35000, (response, transportProblem) => {
             if (fetchAborted) return;
@@ -468,7 +470,20 @@ function loadPage(pageUrl: string, isLegendPage: boolean, saved?: unknown): void
                 return;
             }
             const blockedFresh = !!(fresh && lmxSameRelease(fresh, lmxReadFailedRelease()));
-            if (fresh && !blockedFresh && (!cached || fresh.sum !== cached.sum || Date.now() - cached.time > 3600000)) {
+            if (!bypass && blockedFresh) {
+                if (cached) {
+                    write(cached.html, recent ? 'cache' : 'stale', cached);
+                    return;
+                }
+                abortFetch();
+                try { sessionStorage.setItem('lmx-boot-retry', '1'); } catch (e) { }
+                go('FAILED', 'cache-init-failed');
+                showLoadError(pageUrl, 'cache-init-failed');
+                return;
+            }
+            const extRel = externalRelease && lmxUsableRelease(externalRelease, pageUrl) ? externalRelease : null;
+            if (fresh && !blockedFresh && (!extRel || extRel.sum === fresh.sum || extRel.time <= fetchStartMs) &&
+                (!cached || fresh.sum !== cached.sum || Date.now() - cached.time > 3600000)) {
                 saveRelease(fresh);
                 savedFreshRelease = fresh;
             }

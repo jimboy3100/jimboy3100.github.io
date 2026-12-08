@@ -32,21 +32,57 @@
     }
     window._lmUsRan = window._lmUsRan || {};
     window._lmUsAsk = window._lmUsAsk || {};
+    /** @param {string} k @returns {string | null} */
+    function _usLsGet(k) {
+        try {
+            return localStorage.getItem(k);
+        }
+        catch (e) {
+            return null;
+        }
+    }
+    /** @param {string} k @param {string} v @returns {boolean} */
+    function _usLsSet(k, v) {
+        try {
+            localStorage.setItem(k, v);
+            return true;
+        }
+        catch (e) {
+            return false;
+        }
+    }
+    /** @type {Record<number, number>} */
+    var _usFetchGen = {};
+    /** @type {Record<number, AbortController | null>} */
+    var _usFetchAbort = {};
+    /** @param {number} n */
+    function _lmUsCancelFetch(n) {
+        _usFetchGen[n] = (_usFetchGen[n] || 0) + 1;
+        var ac = _usFetchAbort[n];
+        _usFetchAbort[n] = null;
+        if (ac) {
+            try {
+                ac.abort();
+            }
+            catch (e) { }
+        }
+    }
+    window._lmUsCancelFetch = _lmUsCancelFetch;
     /** @param {number} n */
     function _lmUserscriptEnabled(n) {
         try {
-            if (localStorage.getItem('UserscriptEnabledInit') !== '1') {
+            if (_usLsGet('UserscriptEnabledInit') !== '1') {
                 for (var i = 1; i <= 5; i++) {
-                    var u = localStorage.getItem('Userscript' + i);
-                    var c = localStorage.getItem('Userscripttexture' + i);
-                    if (localStorage.getItem('UserscriptEnabled' + i) === null &&
+                    var u = _usLsGet('Userscript' + i);
+                    var c = _usLsGet('Userscripttexture' + i);
+                    if (_usLsGet('UserscriptEnabled' + i) === null &&
                         ((u && u !== 'null') || (c && c !== 'null'))) {
-                        localStorage.setItem('UserscriptEnabled' + i, '1');
+                        _usLsSet('UserscriptEnabled' + i, '1');
                     }
                 }
-                localStorage.setItem('UserscriptEnabledInit', '1');
+                _usLsSet('UserscriptEnabledInit', '1');
             }
-            return localStorage.getItem('UserscriptEnabled' + n) === '1';
+            return _usLsGet('UserscriptEnabled' + n) === '1';
         }
         catch (e) {
             return false;
@@ -54,14 +90,14 @@
     }
     /** @param {number} n @param {boolean} on */
     function _lmUserscriptSetEnabled(n, on) {
-        try {
-            localStorage.setItem('UserscriptEnabled' + n, on ? '1' : '0');
-        }
-        catch (e) { }
+        _usLsSet('UserscriptEnabled' + n, on ? '1' : '0');
     }
-    /** @param {number} n @param {{ isTrigger?: boolean, _lmWaited?: boolean } | undefined} e the click (a jQuery event) or the wait marker
+    /** @param {number} n @param {{ isTrigger?: boolean, _lmWaited?: boolean, _lmFetchGen?: number } | undefined} e the click (a jQuery event) or the wait marker
      * @param {() => void} run */
     function _lmUsGateRun(n, e, run) {
+        n = Number(n);
+        if (!Number.isInteger(n) || n < 1 || n > 5)
+            return;
         var trig = !!(e && e.isTrigger);
         if (typeof window._lmUsGate === 'function') {
             var ask = !trig || !!window._lmUsAsk[n];
@@ -85,26 +121,33 @@
             }
             return;
         }
-        if (!trig || (e && e._lmWaited)) {
-            run();
+        /* Fail closed across ALL paths (automatic & manual) when the security gate never loaded (#133 A2). */
+        if (e && e._lmWaited) {
+            if (window.console)
+                console.warn('[Legend Mod] user script ' + n + ' not run: the script check did not load');
             return;
         }
+        var waitGen = _usFetchGen[n] || 0;
         _lmUsWaitChecks(n, function () { return typeof window._lmUsGate === 'function'; }, function () {
-            _lmUsGateRun(n, { isTrigger: true, _lmWaited: true }, run);
-        });
+            if ((_usFetchGen[n] || 0) !== waitGen)
+                return;
+            _lmUsGateRun(n, { isTrigger: trig, _lmWaited: true }, run);
+        }, function () { return (_usFetchGen[n] || 0) === waitGen; });
     }
     /* plugins.js (the script check _lmUsGate, and LMPlugins with the address check safeUrl) loads
      * on its own, after this file at the page start: what needs it waits for it, at most 8 s */
-    /** @param {number} n the slot @param {() => boolean} ready @param {() => void} then */
-    function _lmUsWaitChecks(n, ready, then) {
+    /** @param {number} n the slot @param {() => boolean} ready @param {() => void} then @param {() => boolean} [stillValid] */
+    function _lmUsWaitChecks(n, ready, then, stillValid) {
         var t0 = Date.now();
         (function wait() {
+            if (stillValid && !stillValid())
+                return;
             if (ready()) {
                 then();
                 return;
             }
             if (Date.now() - t0 > 8000) {
-                /* fail closed: the automatic start never runs a script without its check (plugins.js) */
+                /* fail closed: never run a script without its check (plugins.js) */
                 if (window.console)
                     console.warn('[Legend Mod] user script ' + n + ' not started: the script check did not load');
                 if (window.toastr && typeof toastr.warning === 'function')
@@ -144,27 +187,39 @@
     }
     function erasescripter() {
         var slot = Number($('#Userscriptpages3').val()) || 1;
-        if (slot < 1 || slot > 5)
+        if (!Number.isInteger(slot) || slot < 1 || slot > 5)
             return;
         var letter = LETTERS[slot - 1];
+        _lmUsCancelFetch(slot);
+        /* Invoke active plugin disable cleanup synchronously BEFORE erasing _lmUsRan (#133 A5). */
+        if (typeof window._lmUsOnSlotErase === 'function') {
+            try {
+                window._lmUsOnSlotErase(slot);
+            }
+            catch (e) { }
+        }
         $('#Userscripttexture' + slot).val('');
-        localStorage.setItem('Userscripttexture' + slot, '');
+        _usLsSet('Userscripttexture' + slot, '');
         $('#Userscriptpages3>option:nth-child(' + slot + ')').text(_lmUsDefaultName(slot));
         $('#Userscripttext' + letter).val('');
-        localStorage.setItem('Userscripttext1' + slot, '');
+        _usLsSet('Userscripttext1' + slot, '');
         $('#Userscript' + letter).val('');
-        localStorage.setItem('Userscript' + slot, '');
+        _usLsSet('Userscript' + slot, '');
         window.lmWinSet('Userscript' + slot, '');
         if (window._lmUsRan)
             delete window._lmUsRan[slot];
+        if (window._lmUsAsk)
+            delete window._lmUsAsk[slot];
         _lmUserscriptSetEnabled(slot, false);
+        if (window.LMPlugins && typeof window.LMPlugins._refresh === 'function')
+            window.LMPlugins._refresh();
     }
     /** @param {number} slot */
     function _makeSlotNameHandler(slot) {
         var letter = LETTERS[slot - 1];
         return function () {
-            var name = $('#Userscripttext' + letter).val();
-            localStorage.setItem('Userscripttext1' + slot, name);
+            var name = String($('#Userscripttext' + letter).val() || '');
+            _usLsSet('Userscripttext1' + slot, name);
             /* a cleared name gives the slot its default name back (it kept the old one) */
             $('#Userscriptpages3>option:nth-child(' + slot + ')').text(name !== '' ? name : _lmUsDefaultName(slot));
         };
@@ -186,84 +241,164 @@
              * (the page start) the address waits for that check */
             var safeUrl = _lmUsSafeUrl();
             if (!safeUrl) {
-                _lmUsWaitChecks(slot, function () { return !!_lmUsSafeUrl(); }, function () { onUrl(e); });
+                var waitUrlGen = _usFetchGen[slot] || 0;
+                _lmUsWaitChecks(slot, function () { return !!_lmUsSafeUrl(); }, function () {
+                    if ((_usFetchGen[slot] || 0) === waitUrlGen)
+                        onUrl(e);
+                }, function () { return (_usFetchGen[slot] || 0) === waitUrlGen; });
                 return false;
             }
-            var newUrl = $('#Userscript' + letter).val();
-            var prevUrl = window.lmWinGet(urlKey);
-            var fetchable = !!safeUrl(String(newUrl || ''));
+            var newUrl = String($('#Userscript' + letter).val() || '').trim();
+            var prevUrl = String(window.lmWinGet(urlKey) || '');
+            var canonical = safeUrl(newUrl);
+            var fetchable = !!canonical;
             if (!e.isTrigger && newUrl !== '' && newUrl !== prevUrl) {
                 _lmUserscriptSetEnabled(slot, fetchable);
                 window._lmUsAsk[slot] = fetchable;
             }
             if (newUrl === '' && prevUrl) {
+                _lmUsCancelFetch(slot);
                 window.lmWinSet(urlKey, '');
-                localStorage.setItem(urlKey, '');
+                _usLsSet(urlKey, '');
             }
-            else if (newUrl !== '' && newUrl !== prevUrl) {
+            else if (newUrl !== '' && (newUrl !== prevUrl || (e.isTrigger && fetchable))) {
+                _lmUsCancelFetch(slot);
                 window.lmWinSet(urlKey, newUrl);
-                localStorage.setItem(urlKey, newUrl);
-                if (fetchable)
-                    $.get(newUrl, null, /** @param {string} code */ function (code) {
+                _usLsSet(urlKey, newUrl);
+                if (fetchable) {
+                    var fetchGen = _usFetchGen[slot] || 0;
+                    var ac = typeof AbortController === 'function' ? new AbortController() : null;
+                    _usFetchAbort[slot] = ac;
+                    if (typeof window._lmUsSetFetchState === 'function')
+                        window._lmUsSetFetchState(slot, 'loading');
+                    var done = false;
+                    var tmo = setTimeout(function () {
+                        if (done)
+                            return;
+                        done = true;
+                        if (ac) {
+                            try {
+                                ac.abort();
+                            }
+                            catch (eAb) { }
+                        }
+                        if (_usFetchAbort[slot] === ac)
+                            _usFetchAbort[slot] = null;
+                        if ((_usFetchGen[slot] || 0) === fetchGen && typeof window._lmUsSetFetchState === 'function')
+                            window._lmUsSetFetchState(slot, 'error');
+                    }, 15000);
+                    fetch(canonical, { cache: 'no-store', credentials: 'omit', signal: ac ? ac.signal : null }).then(function (r) {
+                        if (!r.ok)
+                            throw new Error('HTTP ' + r.status);
+                        return r.text();
+                    }).then(function (code) {
+                        if (done)
+                            return;
+                        done = true;
+                        clearTimeout(tmo);
+                        if (_usFetchAbort[slot] === ac)
+                            _usFetchAbort[slot] = null;
+                        if ((_usFetchGen[slot] || 0) !== fetchGen)
+                            return;
+                        if (String($('#Userscript' + letter).val() || '').trim() !== newUrl)
+                            return;
+                        if (!code || !code.trim()) {
+                            if (typeof window._lmUsSetFetchState === 'function')
+                                window._lmUsSetFetchState(slot, 'error');
+                            if (window.console)
+                                console.warn('[Legend Mod] user script ' + slot + ' fetch returned empty body');
+                            return;
+                        }
                         $('#Userscripttexture' + slot).val(code);
-                        $('#userscriptBtn' + slot).click();
-                    }, 'text');
+                        _usLsSet(texKey, code);
+                        window.lmWinSet(texKey, code);
+                        $('#userscriptBtn' + slot).trigger($.Event('click', { _lmFetchGen: fetchGen }));
+                    }, function (err) {
+                        if (done)
+                            return;
+                        done = true;
+                        clearTimeout(tmo);
+                        if (_usFetchAbort[slot] === ac)
+                            _usFetchAbort[slot] = null;
+                        if ((_usFetchGen[slot] || 0) !== fetchGen)
+                            return;
+                        if (typeof window._lmUsSetFetchState === 'function')
+                            window._lmUsSetFetchState(slot, 'error');
+                        if (window.console && !(err && err.name === 'AbortError'))
+                            console.warn('[Legend Mod] user script ' + slot + ' fetch failed:', err);
+                    });
+                }
             }
             return false;
         }
         $('#Userscript' + letter).blur(onUrl);
         $('#Userscripttexture' + slot).blur(function () {
-            var code = $('#Userscripttexture' + slot).val();
-            if (code !== '') {
-                if (code !== localStorage.getItem(texKey) && code !== window._lmUsRan[slot]) {
-                    if (window._lmUsRan)
-                        delete window._lmUsRan[slot];
-                    _lmUserscriptSetEnabled(slot, false);
-                }
-                window.lmWinSet(texKey, code);
-                localStorage.setItem(texKey, code);
-            }
-            else if (!$('#Userscript' + letter).val() && localStorage.getItem(texKey)) {
-                /* the pasted code of a slot without a URL cleared: saved, and the slot off (the old
-                 * code ran again at the next start) */
-                window.lmWinSet(texKey, '');
-                localStorage.setItem(texKey, '');
-                if (window._lmUsRan)
-                    delete window._lmUsRan[slot];
-                _lmUserscriptSetEnabled(slot, false);
-            }
+            /* Draft edit saves without invalidating running-instance ownership or disabling (#133 J11). */
+            var code = String($('#Userscripttexture' + slot).val() || '');
+            window.lmWinSet(texKey, code);
+            _usLsSet(texKey, code);
+            if (window.LMPlugins && typeof window.LMPlugins._refresh === 'function')
+                window.LMPlugins._refresh();
         });
-        $('#userscriptBtn' + slot).click(/** @param {{ isTrigger?: boolean, _lmWaited?: boolean }} e */ function (e) {
+        $('#userscriptBtn' + slot).click(/** @param {{ isTrigger?: boolean, _lmWaited?: boolean, _lmFetchGen?: number }} e */ function (e) {
+            if (!e || !e.isTrigger) {
+                /* Manual click supersedes any pending URL fetch */
+                _lmUsCancelFetch(slot);
+            }
             _lmUsGateRun(slot, e, function () {
-                var code = $('#Userscripttexture' + slot).val();
+                if (e && e._lmFetchGen != null && (_usFetchGen[slot] || 0) !== e._lmFetchGen)
+                    return;
+                var code = String($('#Userscripttexture' + slot).val() || '');
+                if (!code.trim())
+                    return;
                 window._lmUsRan[slot] = code;
                 if (e && !e.isTrigger) {
-                    localStorage.setItem(texKey, code);
+                    _usLsSet(texKey, code);
                     _lmUserscriptSetEnabled(slot, true);
                 }
+                var execGen = (window._lmUsExecGen = (window._lmUsExecGen || 0) + 1);
                 var scriptEl = document.createElement('script');
                 scriptEl.type = 'text/javascript';
+                scriptEl.setAttribute('data-lm-slot', String(slot));
+                scriptEl.setAttribute('data-lm-gen', String(execGen));
                 scriptEl.text = code;
-                $('head').append(scriptEl);
+                window._lmUsExecSlot = { slot: slot, gen: execGen };
+                var ranOk = false;
+                try {
+                    $('head').append(scriptEl);
+                    ranOk = true;
+                }
+                finally {
+                    if (window._lmUsExecSlot && window._lmUsExecSlot.gen === execGen)
+                        window._lmUsExecSlot = null;
+                    if (typeof window._lmUsOnSlotResult === 'function') {
+                        try {
+                            window._lmUsOnSlotResult(slot, ranOk, execGen);
+                        }
+                        catch (eRes) { }
+                    }
+                }
             });
         });
         /* the stored values: null (not stored) makes the box empty */
-        var storedName = localStorage.getItem(nameKey);
-        /** @type {HTMLInputElement} */ (document.getElementById('Userscripttext' + letter)).value = /** @type {string} */ (storedName);
+        var storedName = _usLsGet(nameKey);
+        /** @type {HTMLInputElement} */ (document.getElementById('Userscripttext' + letter)).value = storedName != null ? storedName : '';
         /* the slot list shows the stored name too (its option took it only when the box lost focus) */
         var nameHandler = storedName ? window.lmWinGet(nameKey) : null;
         if (typeof nameHandler === 'function')
             nameHandler.call(window);
-        $('#Userscript' + letter).val(localStorage.getItem(urlKey));
-        if (!_lmUserscriptEnabled(slot)) {
+        $('#Userscript' + letter).val(_usLsGet(urlKey) || '');
+        if (!_lmUserscriptEnabled(slot) || window._lmUsRan[slot]) {
             window.lmWinSet(urlKey, $('#Userscript' + letter).val());
-            /** @type {HTMLTextAreaElement} */ (document.getElementById('Userscripttexture' + slot)).value = /** @type {string} */ (localStorage.getItem(texKey));
+            var storedCodeOff = _usLsGet(texKey);
+            /** @type {HTMLTextAreaElement} */ (document.getElementById('Userscripttexture' + slot)).value = storedCodeOff != null ? storedCodeOff : '';
         }
         else if ($('#Userscript' + letter).val() !== '') {
             $('#Userscript' + letter).blur();
         }
         else {
-            /** @type {HTMLTextAreaElement} */ (document.getElementById('Userscripttexture' + slot)).value = /** @type {string} */ (localStorage.getItem(texKey));
+            var storedCodeOn = _usLsGet(texKey);
+            /** @type {HTMLTextAreaElement} */ (document.getElementById('Userscripttexture' + slot)).value = storedCodeOn != null ? storedCodeOn : '';
             $('#userscriptBtn' + slot).click();
         }
     }
@@ -310,39 +445,71 @@
             });
         }
         $('#userscripts').hide();
-        for (var n2 = 1; n2 <= 5; n2++) {
-            _bindSlotEvents(n2);
+        try {
+            for (var n2 = 1; n2 <= 5; n2++) {
+                _bindSlotEvents(n2);
+            }
+            datatooltipfix();
         }
-        datatooltipfix();
+        catch (err) {
+            var partial = document.getElementById('userscripts');
+            if (partial && partial.parentNode)
+                partial.parentNode.removeChild(partial);
+            throw err;
+        }
     }
     (function _initUserscripts() {
         var initialized = false;
+        var observer = null;
         function initializeOnce() {
             if (initialized || document.getElementById('userscripts'))
                 return;
             if (!document.getElementById('menu-footer'))
                 return;
-            initialized = true;
-            _setupUserscripts();
+            try {
+                _setupUserscripts();
+                initialized = true;
+                if (observer) {
+                    observer.disconnect();
+                    observer = null;
+                }
+            }
+            catch (e) {
+                initialized = false;
+                if (window.console)
+                    console.error('[Legend Mod] user scripts setup failed:', e);
+            }
+        }
+        function startObserve() {
+            if (initialized)
+                return;
+            if (document.getElementById('menu-footer')) {
+                initializeOnce();
+                return;
+            }
+            if (observer || !document.body || typeof MutationObserver === 'undefined')
+                return;
+            observer = new MutationObserver(function () {
+                if (document.getElementById('menu-footer')) {
+                    initializeOnce();
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
         }
         if (document.getElementById('menu-footer')) {
             initializeOnce();
             return;
         }
-        if (!document.body || typeof MutationObserver === 'undefined') {
-            document.addEventListener('DOMContentLoaded', function () {
-                if (document.getElementById('menu-footer'))
-                    initializeOnce();
-            }, { once: true });
+        if (document.body && typeof MutationObserver !== 'undefined') {
+            startObserve();
             return;
         }
-        var observer = new MutationObserver(function () {
-            if (document.getElementById('menu-footer')) {
-                observer.disconnect();
+        document.addEventListener('DOMContentLoaded', function () {
+            if (document.getElementById('menu-footer'))
                 initializeOnce();
-            }
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
+            else
+                startObserve();
+        }, { once: true });
     })();
     /* ---- Namespace exports ---- */
     LM.userscripts.setup = _setupUserscripts;

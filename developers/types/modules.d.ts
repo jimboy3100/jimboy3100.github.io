@@ -1447,6 +1447,9 @@ interface Window {
     /* modules/plugins.js */
     _lmPluginsLoaded?: boolean;
     _lmUsGate?: (slot: number, src: string, quiet?: boolean) => boolean;
+    _lmUsOnSlotErase?: (slot: number) => void;
+    _lmUsOnSlotResult?: (slot: number, ok: boolean, gen?: number) => void;
+    _lmUsSetFetchState?: (slot: number, state: 'loading' | 'error' | '') => void;
     /* modules/practice.js */
     _lmPracticeLoaded?: boolean;
     /* modules/profile/boost-dropdown.js */
@@ -1662,8 +1665,11 @@ interface Window {
     _lmUserscriptEnabled?: (n: number) => boolean;
     _lmUserscriptSetEnabled?: (n: number, on: boolean) => void;
     _lmUserscriptsLoaded?: boolean;
-    _lmUsGateRun?: (n: number, e: { isTrigger?: boolean; _lmWaited?: boolean; } | undefined, run: () => void) => void;
+    _lmUsGateRun?: (n: number, e: { isTrigger?: boolean; _lmWaited?: boolean; _lmFetchGen?: number } | undefined, run: () => void) => void;
     _lmUsRan: Record<number, string>;
+    _lmUsExecGen?: number;
+    _lmUsExecSlot?: { slot: number; gen: number } | null;
+    _lmUsCancelFetch?: (slot: number) => void;
     _setupUserscripts?: () => void;
     closeuserscripts?: () => void;
     datatooltipfix?: () => void;

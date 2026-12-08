@@ -233,6 +233,7 @@ function lmxClearFailedRelease(): void {
 interface LmxReleaseStore {
     get(cb: (value: unknown, problem: string) => void): void;
     remove(cb: (problem: string) => void): void;
+    removeIfSame?(expected: LmxRelease, cb: (problem: string) => void): void;
 }
 function lmxDropRelease(store: LmxReleaseStore, then?: (problem: string) => void): void {
     store.remove(function (problem) {
@@ -240,16 +241,28 @@ function lmxDropRelease(store: LmxReleaseStore, then?: (problem: string) => void
         if (then) then(problem);
     });
 }
-/* Drop the saved release only when it is the one that failed: a usable other release of the page (a
- * replacement saved meanwhile) is kept, and then('', true) says so. */
+/* Drop the saved release only when confirmed identical via transactional compare-and-delete.
+ * Read failures/timeouts preserve storage (unknown state is not treated as safe to wipe, #133 N3),
+ * and non-transactional stores rely on session failed-release exclusion rather than racing another tab (#133 N4). */
 function lmxDropReleaseIfSame(store: LmxReleaseStore, page: string, failedRelease: LmxRelease | null | undefined, then?: (problem: string, preserved?: boolean) => void): void {
-    if (!failedRelease) { lmxDropRelease(store, then); return; }
+    if (!failedRelease) { if (then) then('', true); return; }
     store.get(function (cur, problem) {
-        if (!problem && cur && lmxUsableRelease(cur, page) && !lmxSameRelease(cur, failedRelease)) {
+        if (problem) {
+            if (then) then(problem, true);
+            return;
+        }
+        if (!cur || (lmxUsableRelease(cur, page) && !lmxSameRelease(cur, failedRelease))) {
             if (then) then('', true);
             return;
         }
-        lmxDropRelease(store, then);
+        if (typeof store.removeIfSame === 'function') {
+            store.removeIfSame(failedRelease, function (rmErr) {
+                if (rmErr) console.error('[LMexpress] Could not remove cached release: ' + rmErr);
+                if (then) then(rmErr, false);
+            });
+            return;
+        }
+        if (then) then('', true);
     });
 }
 

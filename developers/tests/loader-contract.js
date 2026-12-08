@@ -2348,6 +2348,348 @@ function verifyUserscriptConnect() {
     assert.deepEqual(out.get('connect') ?? [], connect, 'LMexpress/LMexpress.user.js: @connect differs from its source (run node developers/loader/build.js)');
     console.log('ok userscript @connect: ' + connect.length + ' hosts, each used by a mode or the bootstrap');
 }
+async function verifyUserscriptPluginLifecycle() {
+    const pluginsSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/plugins.js'), 'utf8');
+    const usSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/userscripts/userscripts.js'), 'utf8');
+    const fakeJq = (els) => {
+        const makeNode = (sel) => {
+            if (typeof sel === 'string' && sel.startsWith('#')) {
+                const id = sel.slice(1);
+                if (!els[id])
+                    els[id] = { id, value: '', checked: false, style: {}, children: [], _ev: {} };
+            }
+            const node = typeof sel === 'string' && sel.startsWith('#') ? els[sel.slice(1)] : sel;
+            const evMap = (node._ev || (node._ev = {}));
+            return {
+                0: node,
+                length: 1,
+                val(v) { if (arguments.length) {
+                    node.value = String(v == null ? '' : v);
+                    return this;
+                } return String(node.value || ''); },
+                text(v) { if (arguments.length) {
+                    node.textContent = String(v);
+                    return this;
+                } return String(node.textContent || ''); },
+                toggle() { return this; }, show() { return this; }, hide() { return this; },
+                append() { return this; }, after() { return this; }, before() { return this; },
+                click(fn) { if (fn) {
+                    (evMap.click || (evMap.click = [])).push(fn);
+                    return this;
+                } for (const h of evMap.click || [])
+                    h({}); return this; },
+                blur(fn) { if (fn) {
+                    (evMap.blur || (evMap.blur = [])).push(fn);
+                    return this;
+                } for (const h of evMap.blur || [])
+                    h({}); return this; },
+                trigger(ev) {
+                    const name = typeof ev === 'string' ? ev : String(ev.type || 'click');
+                    const arg = typeof ev === 'string' ? { isTrigger: true } : Object.assign({ isTrigger: true }, ev);
+                    for (const h of evMap[name] || [])
+                        h(arg);
+                    return this;
+                },
+            };
+        };
+        const j = ((s) => makeNode(s));
+        j.Event = (t, p) => Object.assign({ type: t }, p);
+        j.fn = { tooltip() { } };
+        return j;
+    };
+    const ls = new Map();
+    const els = {};
+    const makeDomEl = (tag) => ({
+        tagName: tag.toUpperCase(), style: {}, children: [], attrs: {},
+        classList: { toggle() { } },
+        setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; },
+        hasAttribute(k) { return k in this.attrs; },
+        appendChild(c) { this.children.push(c); return c; },
+        insertBefore(c) { this.children.push(c); return c; },
+        addEventListener() { }, querySelector: () => null, closest: () => null, textContent: '', value: '',
+        get parentNode() { return null; }, get nextSibling() { return null; }, get firstChild() { return null; },
+    });
+    const jq = fakeJq(els);
+    const fetches = [];
+    let confirms = 0;
+    const toasts = [];
+    const executed = [];
+    let currentClock = 1000;
+    const timers = [];
+    const ctx = {
+        window: {},
+        document: {
+            body: makeDomEl('body'), head: makeDomEl('head'), currentScript: null,
+            getElementById(id) { return els[id] || null; },
+            createElement(tag) { return makeDomEl(tag); },
+            createTextNode(t) { return { textContent: t }; },
+            querySelectorAll: () => [], addEventListener() { },
+        },
+        localStorage: {
+            getItem: (k) => (ls.has(k) ? ls.get(k) : null),
+            setItem: (k, v) => { ls.set(k, String(v)); },
+            removeItem: (k) => { ls.delete(k); },
+        },
+        lmUtil: { lsGet: (k) => (ls.has(k) ? ls.get(k) : ''), lsSet: (k, v) => { ls.set(k, String(v)); return true; } },
+        LM: { ui: { el: (tag, _c, txt) => { const e = makeDomEl(tag); e.textContent = String(txt || ''); return e; }, toast: (t, m) => { toasts.push([t, String(m)]); } }, utils: { escapeHtml: (s) => String(s) } },
+        $: jq, jQuery: jq,
+        fetch(url, init) {
+            return new Promise((resolve, reject) => {
+                const rec = { url, resolve, aborted: false };
+                if (init && init.signal && typeof init.signal.onabort !== 'undefined') {
+                    /* AbortController tracked */
+                }
+                fetches.push(rec);
+                void reject;
+            });
+        },
+        AbortController: class {
+            constructor() {
+                this.signal = { aborted: false };
+            }
+            abort() { this.signal.aborted = true; }
+        },
+        Date: { now: () => currentClock },
+        setTimeout: (f, ms) => { timers.push({ f, t: currentClock + (ms || 0) }); return timers.length; },
+        clearTimeout() { },
+        confirm: () => { confirms++; return true; },
+        lmWinGet: (k) => ls.get('win:' + k) || '',
+        lmWinSet: (k, v) => { ls.set('win:' + k, String(v)); },
+        lmT: (k) => k, OgVer: '4', console: { log() { }, warn() { }, error() { } },
+        URL, Promise, Number, String, Array, Object, Error, Math, RegExp, JSON,
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(pluginsSrc, ctx);
+    vm.runInContext(usSrc, ctx);
+    const LMPlugins = ctx.window.LMPlugins;
+    /* I7: schema bounds reject inverted numbers and clamp sub-1 text maxLength */
+    const sch = LMPlugins._pure.validateSchema([
+        { key: 'txt', type: 'text', maxLength: 0.5, default: 'abcdef' },
+        { key: 'badNum', type: 'number', min: 10, max: 5, default: 100 },
+        { key: 'goodNum', type: 'number', min: 1, max: 5, default: 3 },
+    ]);
+    assert.equal(sch.length, 2, 'I7: inverted min>max rejected rather than widened');
+    assert.equal(sch[0].maxLength, 1, 'I7: fractional maxLength normalized to >= 1');
+    assert.equal(LMPlugins._pure.cleanValues(sch, { txt: 'xyz' }).txt, 'x', 'I7: text truncated cleanly');
+    /* M2 & M3: empty mounted editor vs unmounted + non-integer slot rejection */
+    els['Userscripttexture1'] = Object.assign(makeDomEl('textarea'), { value: '' });
+    ls.set('Userscripttexture1', 'saved code');
+    assert.equal(LMPlugins.setEnabled(1.5, true), false, 'M3: fractional slot rejected');
+    assert.equal(LMPlugins.setEnabled(1, true), false, 'M2: empty mounted editor does not run stale saved code');
+    /* A6, I6, M3 & A5: identical code in two slots + idempotent toggles + throwing hook + sync erase */
+    const sharedCode = '// ==LMPlugin==\n// @name Same\n// @id same-pl\n// ==/LMPlugin==\n';
+    ls.set('Userscripttexture1', sharedCode);
+    els['Userscripttexture1'].value = sharedCode;
+    ls.set('Userscripttexture2', sharedCode);
+    els['Userscripttexture2'] = Object.assign(makeDomEl('textarea'), { value: sharedCode });
+    let enCalls = 0, disCalls = 0;
+    const fakeReady = (slot, onEn) => {
+        ctx.document.currentScript = Object.assign(makeDomEl('script'), {
+            text: sharedCode,
+            getAttribute(k) { return k === 'data-lm-slot' ? String(slot) : '1'; },
+        });
+        LMPlugins.ready({ onEnable: onEn, onDisable() { disCalls++; } });
+        ctx.document.currentScript = null;
+    };
+    ctx.window._lmUsRan[1] = sharedCode;
+    fakeReady(1, () => { enCalls++; });
+    ctx.window._lmUsRan[2] = sharedCode;
+    fakeReady(2, () => { throw new Error('enable boom'); });
+    const listBoth = LMPlugins.list();
+    assert.equal(listBoth[0].id, 'same-pl', 'A6: slot 1 bound');
+    assert.equal(listBoth[1].id, 'same-pl', 'A6: identical code binds slot 2 independently');
+    /* Repeated enable is no-op; disable once then repeat disable calls onDisable once */
+    ls.set('UserscriptEnabled1', '1');
+    LMPlugins.setEnabled(1, true, true);
+    assert.equal(enCalls, 0, 'M3: already running enable does not double-invoke onEnable');
+    LMPlugins.setEnabled(1, false, true);
+    LMPlugins.setEnabled(1, false, true);
+    assert.equal(disCalls, 1, 'M3: repeated disable calls onDisable once');
+    /* I6: throwing onEnable marks status error and returns false */
+    LMPlugins.setEnabled(2, false, true);
+    const enErr = LMPlugins.setEnabled(2, true, true);
+    assert.equal(enErr, false, 'I6: throwing onEnable returns false');
+    assert.equal(LMPlugins.list()[1].status, 'error', 'I6: throwing onEnable marks slot error');
+    /* A5: erasescripter invokes onDisable synchronously before deleting _lmUsRan */
+    LMPlugins.setEnabled(1, true, true);
+    els['Userscriptpages3'] = Object.assign(makeDomEl('select'), { value: '1' });
+    ctx.window.erasescripter();
+    assert.equal(disCalls, 3, 'A5: erase triggers onDisable synchronously before clearing runtime');
+    assert.equal(executed.length, 0);
+    /* A2: manual load waits for gate and fails closed when gate absent */
+    const gateSaved = ctx.window._lmUsGate;
+    ctx.window._lmUsGate = undefined;
+    let manualRan = 0;
+    ctx.window._lmUsGateRun(3, {}, () => { manualRan++; });
+    assert.equal(manualRan, 0, 'A2: manual load does not bypass missing gate synchronously');
+    currentClock += 9000;
+    while (timers.length)
+        timers.shift().f();
+    assert.equal(manualRan, 0, 'A2: manual load fails closed if gate stays absent');
+    ctx.window._lmUsGate = gateSaved;
+    /* M1 & A1: empty response rejected without running stale editor text; slow URL A rejected after URL B */
+    ls.set('Userscript1', 'https://example.com/a.js');
+    ls.set('UserscriptEnabled1', '1');
+    els['Userscripttexture1'].value = 'old stale body';
+    els['UserscriptA'] = Object.assign(makeDomEl('input'), { value: 'https://example.com/a.js' });
+    ctx.window.lmWinSet('Userscript1', '');
+    LMPlugins.setEnabled(1, true, true);
+    assert.equal(fetches.length, 1, 'A1/M1: fetch initiated for slot 1');
+    /* Switch slot 1 to URL B before URL A finishes */
+    ls.set('Userscript1', 'https://example.com/b.js');
+    els['UserscriptA'].value = 'https://example.com/b.js';
+    LMPlugins.setEnabled(1, false, true);
+    LMPlugins.setEnabled(1, true, true);
+    assert.equal(fetches.length, 2, 'A1: URL B starts second fetch');
+    /* Complete empty body for URL B (M1) and delayed body for stale URL A (A1) */
+    fetches[1].resolve({ ok: true, status: 200, text: async () => '   ' });
+    fetches[0].resolve({ ok: true, status: 200, text: async () => '// stale A' });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(els['Userscripttexture1'].value, 'old stale body', 'M1/A1: empty B and stale A never overwrite editor');
+    assert.equal(ctx.window._lmUsRan[1], undefined, 'M1/A1: empty B and stale A never execute');
+    void confirms;
+    void toasts;
+    console.log('ok #133 batch 1: userscripts + plugins lifecycle & security contracts');
+}
+async function verifyLoaderUserscriptSecurity() {
+    const sharedSrc = fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8');
+    const usLoaderSrc = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.user.js'), 'utf8');
+    /* N3 & N4: lmxDropReleaseIfSame preserves storage on read error AND avoids blind delete without CAS */
+    const shCtx = vm.createContext({ Date, Math, JSON, String, Number, console: { log() { }, warn() { }, error() { } }, performance: { timeOrigin: 1, now: () => 1 } });
+    vm.runInContext(sharedSrc, shCtx);
+    const validHtml = '<!doctype html><html><head></head><body><script src="/LMexpress/LMexpress.js?v=3.7000"></script>' + 'x'.repeat(1100) + '</body></html>';
+    const relA = shCtx.lmxMakeRelease(validHtml, 'https://www.legendmod.ml/play.html?2');
+    let rmCalls = 0;
+    shCtx.lmxDropReleaseIfSame({
+        get(cb) { cb(null, 'storage-timeout'); },
+        remove() { rmCalls++; },
+    }, relA.page, relA, (prob, preserved) => {
+        assert.equal(prob, 'storage-timeout');
+        assert.equal(preserved, true, 'N3: read failure preserves cache');
+    });
+    assert.equal(rmCalls, 0, 'N3: storage read failure never triggers remove');
+    shCtx.lmxDropReleaseIfSame({
+        get(cb) { cb(relA, ''); },
+        remove() { rmCalls++; },
+    }, relA.page, relA, (_prob, preserved) => {
+        assert.equal(preserved, true, 'N4: non-CAS store preserves cache rather than racing cross-tab delete');
+    });
+    assert.equal(rmCalls, 0, 'N4: non-CAS store does not delete shared cache key');
+    /* I1, H1, N1, N2, N5, N6, N7, N9 on real generated LMexpress.user.js */
+    const bootUs = (opts) => {
+        const ss = Object.assign({}, opts.ssPreset || {});
+        const ls = Object.assign({}, opts.lsPreset || {});
+        const docListeners = {};
+        const winListeners = {};
+        const timers = [];
+        let writtenHtml = '';
+        const ctx = {
+            location: { pathname: opts.pathname || '/', href: 'https://agar.io/', origin: 'https://agar.io', search: '', hash: '', replace() { }, reload() { } },
+            document: {
+                readyState: 'loading',
+                documentElement: { setAttribute() { }, getAttribute: () => null, removeAttribute() { }, appendChild() { }, innerHTML: '' },
+                getElementsByTagName: () => [], getElementById: () => null,
+                createElement: () => ({ textContent: '' }),
+                addEventListener(t, f) { (docListeners[t] || (docListeners[t] = [])).push(f); },
+                removeEventListener(t, f) {
+                    docListeners[t] = (docListeners[t] || []).filter(h => h !== f);
+                },
+                open() { },
+                write(h) { if (opts.throwOnWrite)
+                    throw new Error('write boom'); writtenHtml = h; },
+                close() { },
+            },
+            sessionStorage: {
+                getItem: (k) => (k in ss ? ss[k] : null),
+                setItem: (k, v) => { ss[k] = String(v); },
+                removeItem: (k) => { delete ss[k]; },
+            },
+            localStorage: {
+                getItem: (k) => (k in ls ? ls[k] : null),
+                setItem: (k, v) => { ls[k] = String(v); },
+                removeItem: (k) => { delete ls[k]; },
+            },
+            performance: { timeOrigin: 100, now: () => 10, getEntriesByType: () => [], timing: { navigationStart: 100 } },
+            navigator: { language: 'en' },
+            GM_info: { script: { version: '1.9.3' }, scriptHandler: 'Mock' },
+            GM_getValue: opts.gmGet,
+            GM_setValue: opts.gmSet,
+            GM: opts.gmObj ?? undefined,
+            GM_xmlhttpRequest: opts.gmXhr,
+            addEventListener(t, f) { (winListeners[t] || (winListeners[t] = [])).push(f); },
+            removeEventListener(t, f) { winListeners[t] = (winListeners[t] || []).filter(h => h !== f); },
+            setTimeout(f, ms) { timers.push({ f, ms: ms || 0 }); return timers.length; },
+            clearTimeout() { },
+            console: { log() { }, warn() { }, error() { } },
+            JSON, Date, Math, RegExp, Object, Array, String, Number, Error, URL, Promise, Function,
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(usLoaderSrc, ctx);
+        return { ctx, ss, ls, docListeners, winListeners, timers, getWritten: () => writtenHtml };
+    };
+    /* H1: /hslo third-party userscript path does not claim READY on sync return */
+    let hsloFetched = false;
+    const h1 = bootUs({
+        pathname: '/hslo',
+        gmXhr(req) { hsloFetched = true; req.onload({ status: 200, finalUrl: req.url, responseText: '/* noop */' }); }
+    });
+    const h1States = JSON.parse(h1.ss['lmx-boot']).states.map(s => s[0]);
+    assert.ok(hsloFetched && !h1States.includes('READY'), 'H1: external script path does not mark READY on sync execution');
+    /* N6: silent GM_xmlhttpRequest without callbacks triggers watchdog and abort */
+    let aborted = 0;
+    const n6 = bootUs({
+        gmGet: () => null,
+        gmXhr() { return { abort() { aborted++; } }; }
+    });
+    while (n6.timers.length)
+        n6.timers.shift().f();
+    assert.ok(aborted >= 1, 'N6: loader watchdog aborts silent GM transport');
+    /* N2 & N9: pending GM.getValue is aborted cleanly if pagehide fires first */
+    const n9 = bootUs({
+        gmObj: { getValue: () => new Promise(() => { }) },
+        gmXhr() { throw new Error('must not fetch after pagehide'); }
+    });
+    for (const h of n9.winListeners.pagehide || [])
+        h();
+    while (n9.timers.length)
+        n9.timers.shift().f();
+    /* N7: throwing document.write detaches lmx-init listeners */
+    const n7 = bootUs({
+        gmGet: () => null,
+        throwOnWrite: true,
+        gmXhr(req) { req.onload({ status: 200, finalUrl: req.url, responseText: validHtml }); }
+    });
+    assert.equal((n7.docListeners['lmx-init-ok'] || []).length, 0, 'N7: failed document write detaches ok listener');
+    assert.equal((n7.docListeners['lmx-init-missing'] || []).length, 0, 'N7: failed document write detaches missing listener');
+    /* I1: known-failed network release does not displace distinct usable cache */
+    const goodHtml = '<!doctype html><html><head></head><body><script src="/LMexpress/LMexpress.js?v=3.6999"></script>' + 'g'.repeat(1100) + '</body></html>';
+    const goodRel = shCtx.lmxMakeRelease(goodHtml, 'https://www.legendmod.ml/play.html?2');
+    let lsWrites = 0;
+    const i1 = bootUs({
+        gmGet: () => goodRel,
+        gmSet: () => { lsWrites++; },
+        ssPreset: { 'lmx-failed-release': JSON.stringify({ format: relA.format, page: relA.page, sum: relA.sum, length: relA.length }) },
+        gmXhr(req) { req.onload({ status: 200, finalUrl: req.url, responseText: validHtml }); }
+    });
+    assert.ok(i1.getWritten().includes('3.6999'), 'I1: known-failed network release does not displace good cached release');
+    assert.equal(lsWrites, 0, 'I1: blocked failed release is not persisted');
+    /* N1: consumer exception after sync GM_getValue never falls back to localStorage or re-invokes */
+    let gmGetCount = 0;
+    const n1 = bootUs({
+        gmGet: () => { gmGetCount++; return goodRel; },
+        gmSet: () => { throw new Error('quota'); },
+        lsPreset: { ['lmx-release-2']: JSON.stringify(relA) },
+        throwOnWrite: true,
+        gmXhr() { return { abort() { } }; }
+    });
+    assert.equal(gmGetCount, 1, 'N1: storage getter invoked once before network callback');
+    void n1;
+    console.log('ok #133 batch 2: loader cache transactions, watchdogs, failed-release exclusion & N1-N9');
+}
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
@@ -2361,7 +2703,7 @@ if (require.main === module) {
     verifyOrderedRunnerPreload();
     verifyP2pHelper();
     verifyExtensionFreshPage();
-    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
+    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html'])
         verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
 }
