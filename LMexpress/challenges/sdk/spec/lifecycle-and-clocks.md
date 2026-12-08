@@ -75,4 +75,6 @@ same account keeps the scope.
 
 `detach()` delivers what is queued, saves, closes the subscription, releases the lease and sets
 `detached`. Calling it again returns the same promise. Messages published after it are counted as
-late and dropped.
+late and dropped. It returns at once: the queued messages are delivered in the usual `budgetMs`
+slices, in order, then the one final save runs, then the lease is released. Ending a group at
+midnight, on a clock set back or on a scope change works the same way.

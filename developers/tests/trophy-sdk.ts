@@ -100,6 +100,8 @@ function env(resolve: (date: string) => TrophyGroupedDay | null, store: MemStore
     };
     return e;
 }
+/* detach drains on the platform's scheduler (the queue in slices, then the save): run the slices until it settles */
+async function detachAll(att: TrophyAttachment, e: Env): Promise<void> { const p = att.detach(); await e.flush(); await p; }
 
 /* ---------------------------------------------------------------- the probe day (test only, never published) */
 interface Probe { food: number; cells: number }
@@ -328,7 +330,7 @@ async function caseTests(): Promise<void> {
         let packet = 0;
         for (const m of c.messages) {
             if (m.kind === '@unpublished') continue;
-            if (m.kind === '@detach') { await att.detach(); continue; }
+            if (m.kind === '@detach') { await detachAll(att, e); continue; }
             const repeat = typeof m['repeat'] === 'number' ? m['repeat'] : 1;
             for (let r = 0; r < repeat; r++) {
                 let gen = f.gens[f.gens.length - 1] as string;
@@ -569,7 +571,7 @@ async function storyTests(): Promise<void> {
             const att = await C.create(e.P).attach(host.adapter);
             await att.ready;
             for (const s of story.steps) { host.run(s); await e.flush(); }
-            await att.detach();
+            await detachAll(att, e);
             const rec = [...e.store.days.values()][0];
             const cp = rec && rec.group ? rec.group.checkpoint : null, data = (cp ? cp.data : {}) as unknown as Probe;
             const counters = att.diagnostics().counters;
@@ -587,27 +589,28 @@ async function storyTests(): Promise<void> {
 
 /* ---------------------------------------------------------------- L: ledger, faults, clocks, scopes, detach */
 const PROBE_REQ = REQ(['consumption.own', 'lifecycle', 'world.mass']);
-interface Rig { C: TrophySdkGlobal; e: Env; f: ReturnType<typeof fakeAdapter>; att: TrophyAttachment; log: string[]; eat(target?: string, n?: number): Promise<void> }
-async function rig(o?: { store?: MemStore; day?: (C: TrophySdkGlobal, log: string[]) => TrophyGroupedDay; prepare?: (e: Env) => void; descriptor?: Partial<TrophyAdapterDescriptor> }): Promise<Rig> {
+interface Rig { C: TrophySdkGlobal; e: Env; f: ReturnType<typeof fakeAdapter>; att: TrophyAttachment; log: string[]; eat(target?: string, n?: number, hold?: boolean): Promise<void> }
+async function rig(o?: { store?: MemStore; day?: (C: TrophySdkGlobal, log: string[]) => TrophyGroupedDay; prepare?: (e: Env) => void; descriptor?: Partial<TrophyAdapterDescriptor>; scope?: string }): Promise<Rig> {
     const C = core(), log: string[] = [], opt = o || {};
     const day = opt.day ? opt.day(C, log) : probeDay(C, PROBE_REQ, log);
     const e = env(date => date === day.date ? day : null, opt.store || memStore());
     if (opt.prepare) opt.prepare(e);
     const clock = { at: 1000 };
     const f = fakeAdapter(Object.assign({ adapterId: 'reference-fake', adapterVersion: '1', contractMajor: 1, supportedMinor: 0, capabilities: DEFAULT_OFFERS, unavailable: [] }, opt.descriptor || {}),
-        { scope: 'u', mode: 'm', eligible: true, reason: '' }, clock);
+        { scope: opt.scope || 'u', mode: 'm', eligible: true, reason: '' }, clock);
     const att = await C.create(e.P).attach(f.adapter);
     await att.ready;
     let packet = 0;
     return {
         C, e, f, att, log,
-        async eat(target = 'food', n = 1) {
+        /* hold: queued only, no slice runs (as on the world-update call stack) */
+        async eat(target = 'food', n = 1, hold = false) {
             for (let i = 0; i < n; i++) {
                 const gen = f.gens[f.gens.length - 1] as string;
                 f.publish(Object.assign({ kind: 'transaction', source: 'world', session: 's', scope: f.status.scope, server: 'srv', connection: 1, epoch: 1, packet: ++packet, stream: 'st1', life: 'l1',
                     owners: { local: 'l1', units: [], complete: false }, complete: true, spawnConfirmed: false, time: null, world: { mass: 100, count: 1 }, consumption: [{ kind: 'eat', target, mass: 1 }] }, f.header(gen)));
             }
-            await e.flush();
+            if (!hold) await e.flush();
         }
     };
 }
@@ -651,7 +654,7 @@ async function ledgerTests(): Promise<void> {
     /* another writer: conflict, nothing overwritten */
     const r5 = await rig();
     await r5.eat('food', 1);
-    await r5.att.detach().then(() => undefined);
+    await detachAll(r5.att, r5.e);
     const r5b = await rig({ store: r5.e.store });
     const foreign = Object.assign(structuredClone(r5.e.store.days.get(KEY) as TrophyDayRecord), { seq: 99 });
     r5.e.store.days.set(KEY, foreign);
@@ -684,7 +687,7 @@ async function ledgerTests(): Promise<void> {
     await r8.e.flush();
     await r8.eat('food', 1);
     const stateV = r8.att.diagnostics().state;
-    await r8.att.detach();
+    await detachAll(r8.att, r8.e);
     const recU = r8.e.store.days.get(KEY), recV = r8.e.store.days.get('v|2026|06-15');
     check('L8 a scope change saves the old scope and starts the new one from zero; scopes never merge', !!recU && !!recU.group && JSON.stringify(recU.group.checkpoint.data) === '{"food":2,"cells":0}' &&
         !!recV && !!recV.group && JSON.stringify(recV.group.checkpoint.data) === '{"food":1,"cells":0}' && stateV === 'tracking' && r8.log.slice(-1)[0] === 'frame:1', [recU && recU.group, recV && recV.group, r8.log, stateV]);
@@ -692,6 +695,7 @@ async function ledgerTests(): Promise<void> {
     const r9 = await rig();
     await r9.eat('food', 1);
     const d1 = r9.att.detach(), d2 = r9.att.detach();
+    await r9.e.flush();
     await d1;
     await r9.eat('food', 1);
     check('L9 detach is idempotent (same promise), saves, and every later message is late', d1 === d2 && r9.att.diagnostics().state === 'detached' && r9.att.diagnostics().counters.late === 1 &&
@@ -712,6 +716,66 @@ async function ledgerTests(): Promise<void> {
     /* the queue and the record bounds: a full queue never grows */
     check('L14 the limits are the documented ones', JSON.stringify(r13.C.limits) === JSON.stringify({ budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256,
         consumptionMax: 256, ownersMax: 64, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000 }), r13.C.limits);
+}
+
+/* ---------------------------------------------------------------- R: ending a group never runs on the caller's stack (LM-R01) */
+async function drainTests(): Promise<void> {
+    const N = 600;
+    /* one order log: each slice that runs ('task'), each delivery (the probe day's log), each ledger write, the lease release */
+    const order: string[] = [], messages: TrophyDayMessage[] = [];
+    const instrument = (e: Env): void => {
+        const schedule = e.P.schedule, write = e.store.write;
+        Object.assign(e.P, {
+            schedule: (fn: () => void, ms: number) => schedule(() => { order.push('task'); fn(); }, ms),
+            lease: async () => () => { order.push('release'); }
+        });
+        Object.assign(e.store, { write: (w: TrophyLedgerWrite) => { order.push('write'); return write(w); } });
+    };
+    const rest = (o: readonly string[]): string[] => o.filter(x => x !== 'task');
+    const frames = (n: number, food = 0): string[] => Array.from({ length: n }, () => 'frame:' + food);
+    /* detach (live-game commit -> deactivate -> stop) with a full queue, then a second detach during the drain */
+    const r1 = await rig({ prepare: instrument, day: C => probeDay(C, PROBE_REQ, order, { messages }) });
+    await r1.eat('ejected', N, true);
+    order.length = 0;
+    const d1 = r1.att.detach();
+    const sync1 = { delivered: r1.att.diagnostics().counters.delivered, order: order.slice() };
+    const d2 = r1.att.detach();
+    await r1.e.flush();
+    await d1;
+    check('R1 detach returns before any queued delivery, save or release (nothing on the caller\'s stack); a second detach is the same promise',
+        sync1.delivered === 0 && !sync1.order.length && d1 === d2, sync1);
+    check('R2 the pump then delivers every queued message in order, then exactly one save, then the lease is released',
+        order[0] === 'task' && JSON.stringify(rest(order)) === JSON.stringify(frames(N).concat(['write', 'release'])) && messages.length === N &&
+        messages.every((m, i) => i === 0 || (m.seq > (messages[i - 1] as TrophyDayMessage).seq && m.at > (messages[i - 1] as TrophyDayMessage).at)) &&
+        r1.att.diagnostics().state === 'detached', [order.slice(0, 3), rest(order).slice(N - 1), messages.length, r1.att.diagnostics().state]);
+    /* the first transaction at UTC midnight ends the group from inside the commit (onTransaction -> finish) */
+    const r2 = await rig({ prepare: e => { instrument(e); e.wall = Date.UTC(2026, 5, 15, 23, 59, 59, 900); }, day: C => probeDay(C, PROBE_REQ, order) });
+    await r2.eat('ejected', N, true);
+    r2.e.wall = Date.UTC(2026, 5, 16, 0, 0, 0, 10);
+    order.length = 0;
+    await r2.eat('ejected', 1, true);
+    const sync2 = { delivered: r2.att.diagnostics().counters.delivered, order: order.slice() };
+    await r2.e.flush();
+    check('R3 midnight inside a commit: nothing is delivered or saved on its stack; the slices deliver the queue and the boundary, then one save, then the release, then the next date',
+        sync2.delivered === 0 && !sync2.order.length && JSON.stringify(rest(order)) === JSON.stringify(frames(N).concat(['boundary:ineligible', 'write', 'release'])) &&
+        r2.att.diagnostics().state === 'unpublished' && r2.att.diagnostics().date === '06-16', [sync2, rest(order).slice(N - 1), r2.att.diagnostics().state]);
+    /* an account change: the new scope attaches while the old one still drains */
+    const r3 = await rig();
+    await r3.eat('food', 3, true);
+    const d3 = r3.att.detach();
+    const r4 = await rig({ store: r3.e.store, scope: 'v' });
+    const during = r3.att.diagnostics().counters.delivered;
+    await r4.eat('food', 1);
+    await r3.e.flush();
+    await d3;
+    const d4 = r4.att.detach();
+    await r4.e.flush();
+    await d4;
+    const s = r3.e.store, recU = s.days.get(KEY), recV = s.days.get('v|2026|06-15');
+    check('R4 a re-attach during the drain gets none of the old group: each scope saves its own deliveries, the old award stays with the old scope',
+        during === 0 && r3.log.join() === 'frame:1,frame:2,frame:3' && r4.log.join() === 'frame:1' && !!recU && !!recU.group && JSON.stringify(recU.group.checkpoint.data) === '{"food":3,"cells":0}' &&
+        !!recV && !!recV.group && JSON.stringify(recV.group.checkpoint.data) === '{"food":1,"cells":0}' && [...s.awardMap.keys()].join() === KEY + '|1' &&
+        r3.att.diagnostics().state === 'detached' && r4.att.diagnostics().state === 'detached', [during, r3.log, r4.log, recU && recU.group, recV && recV.group, [...s.awardMap.keys()]]);
 }
 
 /* ---------------------------------------------------------------- K: the January 1-3 candidates */
@@ -763,7 +827,7 @@ async function candidateTests(): Promise<void> {
             }, f.header(gen)));
         }
         await e.flush();
-        await att.detach();
+        await detachAll(att, e);
         const d = att.diagnostics(), rec = [...e.store.days.values()][0];
         check('K3 January ' + (i + 1) + ' runs in the SDK with complete synthetic evidence: 5 frames, no fault, its checkpoint saved', d.state === 'detached' && d.counters.delivered === 5 && d.counters.faults === 0 &&
             d.counters.malformed === 0 && !!rec && !!rec.group && !valid(rec.group, 'group-checkpoint.schema.json').length, [d.counters, rec && rec.group]);
@@ -812,7 +876,7 @@ async function adapterTests(): Promise<void> {
     rec({ kind: 'life.end', cause: 'death', mass: 0 });
     rec({ kind: 'life.start', joined: false, conn: 2, life: 2 });
     await e.flush();
-    await att.detach();
+    await detachAll(att, e);
     const errs = raw.flatMap(m => valid(m, 'evidence-message.schema.json'));
     const d = att.diagnostics();
     check('A2 without a subscription the adapter publishes nothing; every message it publishes is a valid canonical message, none rejected by the SDK',
@@ -889,7 +953,7 @@ async function detailTests(): Promise<void> {
     j1.x({ kind: 'x.eat', packet: 5, ...eatX(1, 0, 'own', 'unknown', 320) });
     j1.rec({ kind: 'life.end', cause: 'death', mass: 0 });
     await j1.e.flush();
-    await j1.att.detach();
+    await detachAll(j1.att, j1.e);
     const t1 = worldTx(j1.raw), d1 = j1.att.diagnostics();
     const after1 = j1.raw.slice(j1.raw.indexOf(t1[4] as TrophyEvidenceMessage) + 1).map(m => m.kind === 'lifecycle' ? m.transition + (m.transition === 'combat.settled' ? ':' + m.complete : '') : m.kind);
     const errs1 = j1.raw.flatMap(m => valid(m, 'evidence-message.schema.json'));
@@ -918,7 +982,7 @@ async function detailTests(): Promise<void> {
     pk(j2, 4, [1, 1000], [eatX(9, 7, 'virus', 'player', 100, 2500, true)]);
     pk(j2, 5, [1, 2000], [eatX(7, 1, 'player', 'own', 1000, 1000)]);
     await j2.e.flush();
-    await j2.att.detach();
+    await detachAll(j2.att, j2.e);
     const t2 = worldTx(j2.raw), d2 = j2.att.diagnostics(), errs2 = j2.raw.flatMap(m => valid(m, 'evidence-message.schema.json'));
     check('D5 January 2: one split request and one new own cell are its split (children, before mass and count); loss, virus and capture name the same enemy incarnation and owner',
         !errs2.length && d2.counters.malformed === 0 && d2.counters.faults === 0 && JSON.stringify(t2.map(m => m.splitInteractions)) === JSON.stringify([[],
@@ -983,6 +1047,7 @@ async function main(): Promise<void> {
     await caseTests();
     await storyTests();
     await ledgerTests();
+    await drainTests();
     await candidateTests();
     await adapterTests();
     await detailTests();

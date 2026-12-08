@@ -594,6 +594,8 @@ const DailyTrophies = (function () {
             if (!g || !g.disp) {
                 queue.length = 0;
                 head = 0;
+                if (g)
+                    drainDone(g);
                 return;
             }
             const start = P.mono();
@@ -610,10 +612,21 @@ const DailyTrophies = (function () {
                 queue.length = 0;
                 head = 0;
             }
-            if (group === g && g.dirty && !g.dead && P.mono() - g.lastSave >= limits.saveEveryMs)
+            /* a closing group: its final save follows the drain (finish), no periodic one */
+            if (g.closing) {
+                if (!pumpCancel)
+                    drainDone(g);
+            }
+            else if (group === g && g.dirty && !g.dead && P.mono() - g.lastSave >= limits.saveEveryMs)
                 void save(g);
             if (delivered)
                 notify();
+        }
+        function drainDone(g) {
+            const done = g.drained;
+            g.drained = null;
+            if (done)
+                done();
         }
         function deliver(g, p) {
             const disp = g.disp;
@@ -800,14 +813,26 @@ const DailyTrophies = (function () {
                 return;
             g.cancelRetry = P.schedule(function () { g.cancelRetry = null; void save(g); }, Math.min(60000, 1000 * Math.pow(2, g.tries)));
         }
-        /* end the group: deliver what is queued, save, release the lease, subscribe to status only */
+        /* end the group: deliver what is queued, save, release the lease, subscribe to status only.
+         * None of it runs on the caller's stack (a world-update commit reaches it at UTC midnight, on a
+         * clock set back or a scope change): the queue (bounded, closed to new messages: live() skips a
+         * closing group) drains in the pump's slices, then the one final save, then the release. */
         function finish(g, next, why) {
             if (g.closing)
                 return g.closing;
+            const drained = group !== g ? Promise.resolve() : new Promise(function (resolve) {
+                g.drained = resolve;
+                if (!pumpCancel)
+                    try {
+                        pumpCancel = P.schedule(pump, 0);
+                    }
+                    catch (e) {
+                        drainDone(g);
+                    }
+            });
             g.closing = (async function () {
+                await drained;
                 if (group === g) {
-                    while (head < queue.length && g.disp)
-                        deliver(g, queue[head++]);
                     queue.length = 0;
                     head = 0;
                     frameSince = false;
@@ -972,7 +997,7 @@ const DailyTrophies = (function () {
                     scope, year: u.year, date: u.date, end: u.end, key: k, day, offers, views, cells: ids.has('world.cells'), interval: ids.has('world.interval'),
                     store, release: lease, disp, record, awarded, pending: 0, good: cp && cp.revision === day.revision && cp.schema === day.checkpointSchema ? cp : null,
                     stages: ([0, 1, 2, 3, 4]).map(i => record ? record.slots[i].stages.slice(0, limits.stagesPerSlot) : []),
-                    restarts: 0, suspended: false, closing: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0
+                    restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0
                 };
                 daySeq = 0;
                 frameSince = false;
