@@ -878,7 +878,8 @@ function timernow() {
  * shows a recalled message unchanged, so arrows keep working while you edit text. */
 $(document).on('keydown', '#message', /** @this {HTMLInputElement} @param {KeyboardEvent} e */ function (this: HTMLInputElement, e: KeyboardEvent) {
     if (e.keyCode !== 38 && e.keyCode !== 40) return;
-    var app = window.application, h = app && app._lmSentHist;
+    /* the saved lines too (_lmSentHistory reads them once), so Up works right after a reload */
+    var app = window.application, h = app && (typeof app._lmSentHistory === 'function' ? app._lmSentHistory() : app._lmSentHist);
     if (!h || !h.length) return;
     var v = this.value, idx = app._lmSentIdx;
     if (v !== '' && !(idx != null && h[idx] === v)) return;

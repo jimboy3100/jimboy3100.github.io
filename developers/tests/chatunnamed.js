@@ -461,6 +461,26 @@ const msgText = (html) => {
     key(38);
     check('EN-4: after a recalled line was not sent, Up in the empty box recalls the newest line again', box.value === 'c', box.value);
 }
+{
+    /* the sent lines are kept across reloads: _lmSentHistory reads localStorage lmChatSentHist once (only
+     * non-empty strings, the newest 100), _lmSentHistSave writes the list back */
+    const store = { lmChatSentHist: JSON.stringify(['old1', 2, '', 'old2']) };
+    const lmUtil = {
+        lsGetJson: (k) => (store[k] ? JSON.parse(store[k]) : null),
+        lsSetJson: (k, v) => { store[k] = JSON.stringify(v); return true; }
+    };
+    const hctx = vm.createContext({ window: { lmUtil }, JSON, Array });
+    const happ = vm.runInContext('({ ' + mainAst.members('_lmSentHistory') + ',\n' + mainAst.members('_lmSentHistSave') + ' })', hctx);
+    const h1 = happ._lmSentHistory();
+    check('chat history: the saved lines load once after a reload (strings only)', JSON.stringify(h1) === '["old1","old2"]' && happ._lmSentHistory() === h1, JSON.stringify(h1));
+    h1.push('new');
+    happ._lmSentHistSave();
+    check('chat history: a sent line is saved for the next session', store.lmChatSentHist === '["old1","old2","new"]', store.lmChatSentHist);
+    store.lmChatSentHist = JSON.stringify(Array.from({ length: 150 }, (_v, i) => 'm' + i));
+    delete happ._lmSentHist;
+    const h2 = happ._lmSentHistory();
+    check('chat history: at most the newest 100 lines are loaded', h2.length === 100 && h2[0] === 'm50' && h2[99] === 'm149', h2.length + ' ' + h2[0]);
+}
 /* ── #60, #61, #62, #66: sendChatMessage failed send, sendCommand rate limit/cooldown,
  * serverChatUserId bounded cache with muted preservation, unmuteChatUser shared nickname ── */
 {

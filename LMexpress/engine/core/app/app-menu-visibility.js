@@ -140,7 +140,8 @@
      * so a MutationObserver on #overlays and #helloContainer (style / class) checks the menu after
      * each change and sends the menuVisibility hook once per real change. Mutations that change
      * nothing visible (the opacity steps of a fade) send nothing. Listeners: LMmobile, profile-sync,
-     * economy-panel, i18n-bridge, server-browser (LmHookMap). */
+     * economy-panel, i18n-bridge, server-browser (LmHookMap). It also holds the screen wake lock
+     * (keepAwake below). */
     var lastShown = null;
     /* the menu is up: #overlays is there, not display:none, and laid out (LMmobile isMenuVisible);
      * display is read first, so a fade's opacity steps cost no layout read while it is hidden */
@@ -159,6 +160,45 @@
         lastShown = shown;
         if (window._lmHooks)
             window._lmHooks.emit('menuVisibility', { visible: shown });
+        keepAwake(!shown);
+    }
+    /* The screen wake lock, on every device (it was LMmobile's alone): while the menu is hidden (playing,
+     * spectating, Full Map, multibox or a gamepad with the mouse at rest) the screen does not dim or sleep;
+     * released when the menu shows. The browser drops it while the tab is hidden: asked again when the tab
+     * comes back (below). A refused request (no API, an iframe without the screen-wake-lock permission, a
+     * battery saver) changes nothing. window._lmWakeLock: the lock held now. */
+    var wakeAsk = 0;
+    /** @param {boolean} on */
+    function keepAwake(on) {
+        var cur = window._lmWakeLock;
+        if (!on) {
+            wakeAsk++;
+            if (cur) {
+                window._lmWakeLock = null;
+                try {
+                    cur.release();
+                }
+                catch (e) { }
+            }
+            return;
+        }
+        if (cur && !cur.released)
+            return;
+        var wl = typeof navigator !== 'undefined' ? navigator.wakeLock : undefined;
+        if (!wl || typeof wl.request !== 'function' || document.visibilityState !== 'visible')
+            return;
+        var ask = ++wakeAsk;
+        wl.request('screen').then(function (s) {
+            /* the menu came back (or a newer request was made) before it was granted: not kept */
+            if (ask !== wakeAsk || menuShown()) {
+                try {
+                    s.release();
+                }
+                catch (e) { }
+                return;
+            }
+            window._lmWakeLock = s;
+        }).catch(function () { });
     }
     function startMenuWatch() {
         if (typeof MutationObserver === 'undefined')
@@ -174,6 +214,9 @@
         if (hc && hc !== ov)
             obs.observe(hc, opts);
         lastShown = menuShown();
+        /* a game that starts without the menu (auto join) keeps the screen on too */
+        if (lastShown === false)
+            keepAwake(true);
     }
     if (document.getElementById('overlays'))
         startMenuWatch();
@@ -181,6 +224,12 @@
         document.addEventListener('DOMContentLoaded', startMenuWatch, { once: true });
     /* a change no observed attribute shows (an ancestor or a class elsewhere) is seen when the tab
      * comes back at the latest */
+    /* the browser dropped the wake lock while the tab was hidden: asked again when it is back in a game */
+    function wakeOnReturn() {
+        if (document.visibilityState === 'visible' && lastShown === false)
+            keepAwake(true);
+    }
     document.addEventListener('visibilitychange', checkMenu);
+    document.addEventListener('visibilitychange', wakeOnReturn);
     window._lmCore_app_menu_visibility = true;
 })();

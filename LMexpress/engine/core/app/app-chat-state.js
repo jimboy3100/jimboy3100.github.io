@@ -132,6 +132,26 @@
         lmLegendChatTooSoon() {
             return !!(LM.isLegendWorld && this._lmLegendChatLast && Date.now() - this._lmLegendChatLast < 2100);
         },
+        /* The chat lines you sent (oldest first, at most 100), for Up/Down in the chat box: read once from
+         * localStorage lmChatSentHist (only strings, the newest 100 kept), then kept in _lmSentHist */
+        _lmSentHistory() {
+            if (this._lmSentHist)
+                return this._lmSentHist;
+            var saved = window.lmUtil && typeof window.lmUtil.lsGetJson === 'function' ? window.lmUtil.lsGetJson('lmChatSentHist') : null;
+            var list = [];
+            var arr = Array.isArray(saved) ? saved : [];
+            for (var i = 0; i < arr.length; i++) {
+                var line = arr[i];
+                if (typeof line === 'string' && line)
+                    list.push(line);
+            }
+            return (this._lmSentHist = list.slice(-100));
+        },
+        /* writes _lmSentHist to localStorage lmChatSentHist (a full or blocked storage keeps the list in memory) */
+        _lmSentHistSave() {
+            if (this._lmSentHist && window.lmUtil && typeof window.lmUtil.lsSetJson === 'function')
+                window.lmUtil.lsSetJson('lmChatSentHist', this._lmSentHist);
+        },
         enterChatMessage() {
             var messageBox = $('#message-box');
             var message = $('#message');
@@ -181,12 +201,15 @@
                         toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
                         return;
                     }
-                    /* Up/Down in an empty chat box recalls these (session only) */
-                    var _lmSh = this._lmSentHist || (this._lmSentHist = []);
+                    /* Up/Down in an empty chat box recalls these; the last 100 are kept across reloads
+                     * (_lmSentHistory / _lmSentHistSave) */
+                    var _lmSh = typeof this._lmSentHistory === 'function' ? this._lmSentHistory() : (this._lmSentHist || (this._lmSentHist = []));
                     if (_lmSh[_lmSh.length - 1] !== value)
                         _lmSh.push(value);
-                    if (_lmSh.length > 20)
-                        _lmSh.shift();
+                    if (_lmSh.length > 100)
+                        _lmSh.splice(0, _lmSh.length - 100);
+                    if (typeof this._lmSentHistSave === 'function')
+                        this._lmSentHistSave();
                     this._lmSentIdx = null;
                     message.blur();
                     messageBox.hide();

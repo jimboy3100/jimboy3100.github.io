@@ -250,7 +250,7 @@ interface Window {
     _lmMobileFeedHeld?: () => boolean;
     _lmMobileFeedStop?: () => void;
     _lmPhoneVis?: (on: boolean) => void;
-    _lmWakeLock?: WakeLockSentinel | null;
+    _lmWakeLock?: WakeLockSentinel | null; /* engine/core/app/app-menu-visibility.js: the screen wake lock held while the menu is hidden */
     _lm_fitHC?: () => void;
     /* ---- the addons' own (LMexpress/addons/, ExampleScripts/ read them) ---- */
     __WS_send?: WebSocket['send'];                 /* utils/DiscordSIP.user.js: the page's own WebSocket send */

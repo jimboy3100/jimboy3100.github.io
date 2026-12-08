@@ -284,6 +284,9 @@ interface LmApplication {
      * recalled (null: none) */
     _lmSentHist?: string[];
     _lmSentIdx?: number | null;
+    /* app-chat-state.js: the sent chat lines (loaded once from localStorage lmChatSentHist) and their save */
+    _lmSentHistory(): string[];
+    _lmSentHistSave(): void;
     /* app-menu.js: Date.now() of this life's start (0: not playing) */
     _lmLifeStartAt?: number;
     /* agar-auth.js clears it on logout when it is there; never set on application (the account's

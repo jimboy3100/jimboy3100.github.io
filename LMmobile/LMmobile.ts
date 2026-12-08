@@ -2994,16 +2994,9 @@
                 /* show/hide the portrait overlay on play/death too, not only on rotation */
                 checkOrientation();
                 if (!nowVisible && !chatOn) {
-                    // Menu just hidden (playing/spectating) → fullscreen + wake lock
+                    // Menu just hidden (playing/spectating) → fullscreen (the screen wake lock is the
+                    // core's, app-menu-visibility.js, on every device)
                     goFullscreenLandscape();
-                    // Keep screen on while playing
-                    if ('wakeLock' in navigator) {
-                        navigator.wakeLock.request('screen').then(function (wl) {
-                            /* died before the lock was granted: the menu is up, do not keep the screen on */
-                            if (isMenuVisible()) { try { wl.release(); } catch (e) { } return; }
-                            window._lmWakeLock = wl;
-                        }).catch(function () { });
-                    }
                 } else if (nowVisible) {
                     /* Menu appeared (died/opened). It no longer leaves fullscreen: getting back in
                      * needs a tap on Play, so with auto-respawn the phone stayed out of fullscreen
@@ -3012,11 +3005,6 @@
                     releaseHeld();
                     /* Close chat if open */
                     if (chatOn) chatClose(false);
-                    // Release wake lock when not playing
-                    if (window._lmWakeLock) {
-                        try { window._lmWakeLock.release(); } catch (e) { }
-                        window._lmWakeLock = null;
-                    }
                 }
                 _prevMenuVisible = nowVisible;
             }
@@ -3025,16 +3013,9 @@
         /* EVT-5: the core detector sends menuVisibility once per real change of the menu */
         if (window._lmHooks) window._lmHooks.on('menuVisibility', function () { _syncMenuState(); syncPowerSaver(); });
 
-        // Re-acquire wake lock when tab becomes visible again (browser releases it on hidden)
+        /* the settings panel closes when the tab is hidden (the wake lock is asked again by the core) */
         document.addEventListener('visibilitychange', function () {
             if (document.hidden) setSettingsOpen(false);
-            if (document.visibilityState === 'visible' && !isMenuVisible() && 'wakeLock' in navigator) {
-                navigator.wakeLock.request('screen').then(function (wl) {
-                    /* died before the lock was granted: the menu is up, do not keep the screen on */
-                    if (isMenuVisible()) { try { wl.release(); } catch (e) { } return; }
-                    window._lmWakeLock = wl;
-                }).catch(function () { });
-            }
         });
 
         /* ═══════════════════════════════════════════════════════
