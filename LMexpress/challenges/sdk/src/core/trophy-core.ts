@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.2.0 (#143): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.2.1 (#143): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -18,7 +18,7 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 2, version: '1.2.0' });
+    const contract = Object.freeze({ major: 1 as const, minor: 2, version: '1.2.1' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
@@ -110,6 +110,18 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             else if (!effective(id, 0)) gap('missing', inMode.get(id) || 0, 'requires ' + (REGISTRY[id] || entry(null)).requires.filter(x => !effective(x, 1)).join(', '));
         }
         return Object.freeze({ ok: missing.length === 0, missing: Object.freeze(missing) });
+    }
+    /* whether one of the ids is the target or requires it, directly or through another capability
+     * (the registry's requirements, capabilities.json) */
+    function requiresCapability(ids: Iterable<string>, target: string): boolean {
+        const seen = new Set<string>(), todo = Array.from(ids);
+        for (let id = todo.pop(); id !== undefined; id = todo.pop()) {
+            if (id === target) return true;
+            if (seen.has(id) || !Object.prototype.hasOwnProperty.call(REGISTRY, id)) continue;
+            seen.add(id);
+            for (const r of (REGISTRY[id] as Entry).requires) todo.push(r);
+        }
+        return false;
     }
     /* the offers of one mode, one per id (its highest revision) */
     function offersIn(descriptor: TrophyAdapterDescriptor, mode: string): readonly Readonly<{ id: string; revision: number }>[] {
@@ -828,6 +840,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         readonly interval: boolean;
         /* rank.fresh required at revision 2 or more: listed and the outside marker are delivered */
         readonly rankMarker: boolean;
+        /* ownership required, directly or through a capability requiring it: owners.complete is promised */
+        readonly owned: boolean;
         readonly store: TrophyLedgerStore;
         readonly release: () => void;
         disp: TrophyDispatcher | null;
@@ -1180,7 +1194,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 release = null;
                 group = {
                     scope, year: u.year, date: u.date, end: u.end, key: k, day, offers, views, cells: ids.has('world.cells'), interval: ids.has('world.interval'),
-                    rankMarker: day.requiredCapabilities.some(c => c.id === 'rank.fresh' && c.minimumRevision >= 2), store, release: lease, disp, record, awarded, pending: 0, good: cp && cp.revision === day.revision && cp.schema === day.checkpointSchema ? cp : null,
+                    rankMarker: day.requiredCapabilities.some(c => c.id === 'rank.fresh' && c.minimumRevision >= 2), owned: requiresCapability(ids, 'ownership'), store, release: lease, disp, record, awarded, pending: 0, good: cp && cp.revision === day.revision && cp.schema === day.checkpointSchema ? cp : null,
                     stages: ([0, 1, 2, 3, 4]).map(i => record ? (record.slots[i] as TrophyStoredSlot).stages.slice(0, limits.stagesPerSlot) : []),
                     restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0
                 };
@@ -1300,11 +1314,14 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if (v.scope !== st.scope) throw bad();
             const stream = tok(v.stream), life = tok(v.life), owners = obj(v.owners), local = tok(owners.local);
             const units = tokens(owners.units, limits.ownersMax - 1);
-            bool(owners.complete);
+            const listed = bool(owners.complete);
             if (local !== life) throw bad();
             const ownedLives = Object.freeze([local].concat(units));
             if (!validOwnership({ localLife: local, ownedLives })) throw bad();
-            const complete = bool(v.complete), spawnConfirmed = bool(v.spawnConfirmed);
+            /* ownership promises owners.complete on every transaction (capabilities.md): without it an
+             * omitted local unit could pass for an independent player, so the packet did not deliver what
+             * the offered capabilities promise and is incomplete (evidence.md "transaction"): no continuity */
+            const complete = bool(v.complete) && (listed || !g.owned), spawnConfirmed = bool(v.spawnConfirmed);
             if (v.time !== null) { const t = obj(v.time); if (time(t.hi) < time(t.lo)) throw bad(); }
             const base = { kind: 'frame' as const, version: 1 as const, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed };
             const has = (view: string): boolean => g.views.has(view);

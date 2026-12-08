@@ -1,5 +1,19 @@
 # Daily Trophy SDK changelog
 
+## 1.2.1 (2026-12-08, #143)
+
+A fix that changes no guarantee: the SDK now enforces one capabilities.md already stated. No
+message, field, capability, capability revision, day API or checkpoint changed.
+
+- `ownership` promises `owners.complete: true` on every transaction. When the active day requires
+  `ownership`, directly or through a capability that requires it (`world.cells`, `combat.eats`,
+  `rank.fresh`, `split.confirmed`, `party.ownership`, ...), a transaction whose `owners.complete` is
+  not `true` is now incomplete: its frame has `continuity: false` and every unfinished attempt
+  restarts (evidence.md "Day messages"). Before, the field was validated and ignored, so an adapter
+  breaking the promise could make an omitted local Multibox unit look like an independent player.
+  Days that do not require `ownership` are unaffected. The Legend Mod adapter sends complete owners
+  whenever ownership is requested; its streams are unchanged (`trophy-sdk.js` E1).
+
 ## 1.2.0 (2026-12-08, #143)
 
 Additions only; every 1.0.0 and 1.1.0 adapter and day keeps working unchanged. No message, field,

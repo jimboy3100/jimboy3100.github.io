@@ -793,6 +793,43 @@ async function drainTests(): Promise<void> {
         r3.att.diagnostics().state === 'detached' && r4.att.diagnostics().state === 'detached', [during, r3.log, r4.log, recU && recU.group, recV && recV.group, [...s.awardMap.keys()]]);
 }
 
+/* ---------------------------------------------------------------- W: owners.complete under ownership (#143) */
+/* capabilities.md: `ownership` promises owners.complete on every transaction. A day requiring it,
+ * directly or through a capability requiring it, gets no continuity from a transaction whose owners
+ * are not complete (an omitted Multibox unit could pass for an independent player); a day that does
+ * not require it is unaffected. The probe day: food 3 = slot 1, food 5 = slot 2, a streak of 4 = slot 3. */
+async function ownersTests(): Promise<void> {
+    const OWN_OFFERS = offers(['lifecycle', 'world.mass', 'consumption.own', 'rank.listed', 'source.agario.live', 'ownership', 'party.ownership']);
+    async function run(requires: readonly string[], owners: readonly boolean[]) {
+        const messages: TrophyDayMessage[] = [];
+        const r = await rig({ day: (C, log) => probeDay(C, REQ(requires), log, { messages }), descriptor: { capabilities: OWN_OFFERS } });
+        let packet = 0;
+        for (const complete of owners) {
+            const gen = r.f.gens[r.f.gens.length - 1] as string;
+            r.f.publish(Object.assign({ kind: 'transaction', source: 'world', session: 's', scope: r.f.status.scope, server: 'srv', connection: 1, epoch: 1, packet: ++packet, stream: 'st1', life: 'l1',
+                owners: { local: 'l1', units: ['u1'], complete }, complete: true, spawnConfirmed: false, time: null, world: { mass: 100, count: 1 }, consumption: [{ kind: 'eat', target: 'food', mass: 1 }] }, r.f.header(gen)));
+        }
+        await r.e.flush();
+        const d = r.att.diagnostics();
+        return {
+            state: d.state, log: r.log.join(), awards: [...r.e.store.awardMap.values()].map(a => a.slot).sort().join(),
+            continuity: messages.map(m => m.kind === 'frame' ? String(m.continuity) : m.kind).join(), malformed: d.counters.malformed, gaps: d.counters.gaps
+        };
+    }
+    const T = true, F = false;
+    const OWN = ['consumption.own', 'lifecycle', 'ownership', 'world.mass'], PARTY = ['consumption.own', 'lifecycle', 'party.ownership', 'world.mass'];
+    const none = await run(OWN, [F, F, F, F, F, F]), viaParty = await run(PARTY, [F, F, F, F, F, F]);
+    check('W1 a day requiring ownership (directly, or through party.ownership) gets no continuity from transactions whose owners are not complete: no progress, no award',
+        [none, viaParty].every(x => x.state === 'tracking' && x.log === 'frame:0,frame:0,frame:0,frame:0,frame:0,frame:0' && x.awards === '' && x.continuity === 'false,false,false,false,false,false'),
+        [none, viaParty]);
+    const mid = await run(OWN, [T, T, T, F, T, T]);
+    check('W2 one transaction with incomplete owners breaks the streak like an incomplete transaction: food 5 (slots 1 and 2), no streak of 4 (no slot 3); nothing malformed',
+        mid.log === 'frame:1,frame:2,frame:3,frame:3,frame:4,frame:5' && mid.awards === '1,2' && mid.continuity === 'true,true,true,false,true,true' && mid.malformed === 0 && mid.gaps === 0, mid);
+    const full = await run(OWN, [T, T, T, T, T, T]), free = await run(['consumption.own', 'lifecycle', 'world.mass'], [F, F, F, F, F, F]);
+    check('W3 complete owners under ownership, and any owners on a day without it, are continuous as before: food 6, slots 1, 2 and 3',
+        [full, free].every(x => x.log === 'frame:1,frame:2,frame:3,frame:4,frame:5,frame:6' && x.awards === '1,2,3' && x.continuity === 'true,true,true,true,true,true' && x.malformed === 0), [full, free]);
+}
+
 /* ---------------------------------------------------------------- K: the January 1-3 candidates */
 const JAN: readonly (readonly string[])[] = [
     ['combat.accounting', 'combat.eats', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'source.agario.live', 'world.cells'],
@@ -1466,6 +1503,7 @@ async function main(): Promise<void> {
     await noAdapterTests();
     await ledgerTests();
     await drainTests();
+    await ownersTests();
     await candidateTests();
     trace = []; traced = 0;
     await adapterTests();

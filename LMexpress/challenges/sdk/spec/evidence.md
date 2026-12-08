@@ -157,6 +157,9 @@ limit and the order is proven; equal packet timestamps never prove chronology.
 `frame`: `kind`, `version: 1`, `stream`, `life`, `seq` (1, 2, ... per machine, consecutive),
 `at`, `localLife`, `ownedLives` (`[owners.local, ...owners.units]`), `eligible`, `continuity`
 (= the transaction's `complete`), `spawnConfirmed` and exactly the families the day required.
+The SDK enforces the promise of `ownership`: when the day requires it, directly or through a
+capability that requires it, a transaction whose `owners.complete` is not `true` delivered less than
+its offers promise, so its frame has `continuity: false`, exactly as an incomplete transaction.
 
 `boundary`: the same identity header and `reason`: `gap`, `life-end`, `reset`, `ineligible` or
 `combat-settled` (with `complete`). A boundary is delivered only after at least one frame since the
