@@ -272,8 +272,10 @@
         //$("#at2o-message").click(my.chatSend);
         // minimap
         var minimap = $("#minimap");
-        var minimapWidth = Number(minimap.attr('width'));
-        var minimapHeight = Number(minimap.attr('height'));
+        /* its CSS size: once drawn, the backing store (the attributes) is at the screen's pixel ratio */
+        var minimapEl = minimap[0];
+        var minimapWidth = (minimapEl && parseFloat(minimapEl.style.width)) || Number(minimap.attr('width'));
+        var minimapHeight = (minimapEl && parseFloat(minimapEl.style.height)) || Number(minimap.attr('height'));
         minimap.before('<canvas id="at2o-minimap"' +
             ' style="position: absolute;bottom: 0px;right: 0px;"' +
             ' width="' + minimapWidth + '" height="' + minimapHeight + '">');
