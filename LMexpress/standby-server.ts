@@ -368,8 +368,14 @@ if (!(window as LmStandbyWindow).recovery) {
                     _lmRetryDelay = 0;
                     /* /delta7: Delta's handshake first; the party data below only fills its state */
                     if (so._lmV7) so._lmV7.onOpen();
-                    if (so.master && typeof self.onopen === 'function') self.onopen();
-                    for (var opcode in self.cached) {
+                    var appOpen = false;
+                    if (so.master && typeof self.onopen === 'function') {
+                        appOpen = true;
+                        self.onopen();
+                    }
+                    /* one owner of the open-time state: an application that says so (_lmOpenOwner, Legend
+                     * Mod's app-ppv7.js) sent all of it in that onopen; the replay sent most of it again */
+                    if (!(appOpen && self._lmOpenOwner === true)) for (var opcode in self.cached) {
                         if (so._lmV7) {
                             if (self.sockets[i] === so) so._lmV7.fromApp(self.cached[opcode].buffer);
                             continue;
@@ -902,6 +908,8 @@ interface LmRelayWrapper {
     sockets: (string | LmInnerSocket)[];
     cached: Record<number, DataView>;
     _lmClosed: boolean;
+    /* set by the application: its onopen sends all of the open-time state, no cache replay after it */
+    _lmOpenOwner?: boolean;
     settedOnmsg?: ((event: MessageEvent<ArrayBuffer>) => void) | null | undefined;
     onmessage?: ((event: MessageEvent<ArrayBuffer>) => void) | null | undefined;
     onopen?: (() => void) | null;

@@ -385,7 +385,12 @@ declare var SpecialDeals: ((defaultTab?: string) => void) | undefined;
 /* engine/core/app/app-ppv7.js (the team relay socket application.socket, Protocol v7 reader,
  * wave pings, VNR rotation) */
 /* the team relay socket (ogarioWS: marks the mod's relay socket) */
-interface LmRelaySocket extends WebSocket { ogarioWS?: boolean }
+interface LmRelaySocket extends WebSocket {
+    ogarioWS?: boolean;
+    /* the relay wrapper (standby-server.js): the application's onopen sends all of the open-time state itself,
+     * the wrapper replays no cache after it */
+    _lmOpenOwner?: boolean;
+}
 /* a way to the team relay: window.ogarioWS (the standby-server wrapper, page global) or our socket */
 interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void }
 /* a teammate of application.teamPlayers: a minimapCell (ui/gui-context-chat.js) plus what the relay

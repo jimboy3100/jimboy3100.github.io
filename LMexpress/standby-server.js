@@ -394,27 +394,33 @@ if (!window.recovery) {
                     /* /delta7: Delta's handshake first; the party data below only fills its state */
                     if (so._lmV7)
                         so._lmV7.onOpen();
-                    if (so.master && typeof self.onopen === 'function')
+                    var appOpen = false;
+                    if (so.master && typeof self.onopen === 'function') {
+                        appOpen = true;
                         self.onopen();
-                    for (var opcode in self.cached) {
-                        if (so._lmV7) {
-                            if (self.sockets[i] === so)
-                                so._lmV7.fromApp(self.cached[opcode].buffer);
-                            continue;
-                        }
-                        var op = Number(opcode);
-                        if (op === 20)
-                            continue; /* metadata waits for opcode 0 ID assignment */
-                        var out = packetForSocket(self.cached[opcode].buffer, so);
-                        if (out && !_lmClosed && self.sockets[i] === so && so.readyState === 1) {
-                            try {
-                                so.send(out);
-                            }
-                            catch (e) {
-                                break;
-                            }
-                        }
                     }
+                    /* one owner of the open-time state: an application that says so (_lmOpenOwner, Legend
+                     * Mod's app-ppv7.js) sent all of it in that onopen; the replay sent most of it again */
+                    if (!(appOpen && self._lmOpenOwner === true))
+                        for (var opcode in self.cached) {
+                            if (so._lmV7) {
+                                if (self.sockets[i] === so)
+                                    so._lmV7.fromApp(self.cached[opcode].buffer);
+                                continue;
+                            }
+                            var op = Number(opcode);
+                            if (op === 20)
+                                continue; /* metadata waits for opcode 0 ID assignment */
+                            var out = packetForSocket(self.cached[opcode].buffer, so);
+                            if (out && !_lmClosed && self.sockets[i] === so && so.readyState === 1) {
+                                try {
+                                    so.send(out);
+                                }
+                                catch (e) {
+                                    break;
+                                }
+                            }
+                        }
                     self.sendAll();
                     /* /delta7 keeps alive with the server's 246 ping, not LM's text "1" */
                     if (!so._lmV7 && !_lmClosed && self.sockets[i] === so && so.readyState === 1)

@@ -6933,6 +6933,14 @@ pending.push((async () => {
     const openSent = sent('open: handshake', '#0');
     check('relay fix 2: after the first open and after an inner reopen the relay was last told a living player\'s spawn (01), not the join (03)',
         life(openSent) === '01' && life(reopenSent) === '01', JSON.stringify({ open: life(openSent), reopen: life(reopenSent) }));
+    const appSent = sent('application reconnect', '#2');
+    const has = (frames: string[], op: string): boolean => frames.some((f) => f.slice(0, 2) === op);
+    check('relay fix 4: after an application reconnect (a new relay wrapper) the relay is told the server again: token 16, join 3, region 17, mode 18, then the spawn last',
+        has(appSent, '10') && appSent.indexOf('03') >= 0 && has(appSent, '11') && has(appSent, '12') && life(appSent) === '01', JSON.stringify(appSent));
+    /* the open-time state goes out once per open: the application's onopen owns it, the wrapper replays no cache after it */
+    const twice = (frames: string[]): string[] => frames.filter((f, k) => ['03', '0a', '0b', '0c', '0d', '0f', '10', '11', '12'].indexOf(f.slice(0, 2)) >= 0 && frames.findIndex((g) => g.slice(0, 2) === f.slice(0, 2)) !== k);
+    check('relay fix 5: on the first open, an inner reopen and an application reconnect each of 3, 10-13, 15-18 is sent at most once (no cache replay after the application\'s onopen)',
+        twice(openSent).length === 0 && twice(reopenSent).length === 0 && twice(appSent).length === 0, JSON.stringify({ open: twice(openSent), reopen: twice(reopenSent), app: twice(appSent) }));
     if (Date.now() - started > 1000) console.log('RELAY-GOLDEN: took ' + (Date.now() - started) + ' ms (meant to stay under 1 s)');
 })();
 
