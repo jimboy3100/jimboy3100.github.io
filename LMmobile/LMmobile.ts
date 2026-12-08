@@ -603,13 +603,14 @@
         /* removed option (a saved value is skipped): the joystick dead zone (always 8 px) */
         /* the built-in values; readPrefs() starts from them, so a key missing in storage (a
          * removed or older store) falls back to its default */
-        var PREF_DEFAULTS = JSON.parse(JSON.stringify(prefs));
+        var PREF_DEFAULTS: LmMobilePrefs = JSON.parse(JSON.stringify(prefs));
         /* reads lm-mobile-prefs into the same prefs object (the host API hands it out) */
         function readPrefs() {
             for (var dk in PREF_DEFAULTS) if (Object.prototype.hasOwnProperty.call(PREF_DEFAULTS, dk)) prefs[dk] = PREF_DEFAULTS[dk];
             try {
-                /* nothing saved: JSON.parse(null) is null (the cast) */
-                var saved = JSON.parse(/** @type {string} */ ((localStorage.getItem(PREF_KEY)) as string));
+                /* nothing saved: JSON.parse(null) is null (the cast); stored JSON, each value
+                 * checked below (any other truthy JSON reads undefined for every key) */
+                var saved: Record<string, unknown> | null = JSON.parse(/** @type {string} */ ((localStorage.getItem(PREF_KEY)) as string));
                 if (saved) {
                     /* numbers within their slider's range (a settings import can bring these too):
                      * a string or NaN here broke the button layout */
@@ -631,7 +632,8 @@
                     if (saved.pingBtn !== undefined) prefs.pingBtn = !!saved.pingBtn;
                     if (saved.fixedJoystick !== undefined) prefs.fixedJoystick = !!saved.fixedJoystick;
                     if (saved.lbCompact !== undefined) prefs.lbCompact = !!saved.lbCompact;
-                    if (saved.jsResponseCurve !== undefined && /^(linear|ease|aggressive)$/.test(saved.jsResponseCurve)) prefs.jsResponseCurve = saved.jsResponseCurve;
+                    /* test() reads the stored value as text (a string in every stored prefs) */
+                    if (saved.jsResponseCurve !== undefined && /^(linear|ease|aggressive)$/.test(saved.jsResponseCurve as string)) prefs.jsResponseCurve = saved.jsResponseCurve as string;
                     if (saved.jsSize !== undefined) prefs.jsSize = num(saved.jsSize, 0.5, 2, prefs.jsSize);
                     if (saved.jsOpacity !== undefined) prefs.jsOpacity = num(saved.jsOpacity, 0.2, 1, prefs.jsOpacity);
                     if (saved.respawnBtn !== undefined) prefs.respawnBtn = !!saved.respawnBtn;
@@ -937,7 +939,8 @@
                     var hx = bin.charCodeAt(i).toString(16);
                     esc += '%' + (hx.length < 2 ? '0' + hx : hx);
                 }
-                var parsed = JSON.parse(decodeURIComponent(esc));
+                /* JSON: an object with v 1 is checked next */
+                var parsed: { v?: unknown, p?: unknown, l?: unknown } | null = JSON.parse(decodeURIComponent(esc));
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.v !== 1) return null;
                 var cleanP = stripProtoKeys(parsed.p, 0);
                 if (!cleanP || !Object.keys(cleanP).length) return null;

@@ -21,6 +21,10 @@ interface LmRecording extends Array<DataView> {
  * (ms), samples, events, cursor, Dying Light changes and the protocol; the sidecar also says whether
  * the times are estimated (est) and where the recording starts */
 interface LmRecordingLive { t: number[]; s: number[]; e: (number | string)[]; c: number[]; dl?: LmRecDlEntry[] | null; p?: string }
+/* a recording's ._lm while it records (world/ws-replay.js makes it, boot/runtime-globals.js _lmRecM hands it out): the
+ * format version, the recording's start (Date.now()), the times of the last cursor and sample entries and of the
+ * last Dying Light clock entry (dlt) */
+interface LmRecordingMeta extends LmRecordingLive { v: number; t0: number; ct: number; st: number; dlt?: number }
 interface LmRecordingSide {
     t: number[] | null; est: boolean; s: number[]; e: (number | string)[]; c: number[]; start: number;
     p?: string; dl: LmRecDlEntry[] | null; live?: LmRecordingLive;
@@ -289,7 +293,7 @@ interface Window {
      * when none records) */
     _lmRecBudget: number;
     _lmRecFull: boolean;
-    _lmRecM: () => LmRecording['_lm'] | null;
+    _lmRecM: () => LmRecordingMeta | null;
     _lmRecBudgetCheck: () => void;
     _lmRecKeepLatest: () => void;
     _lmRecCur: (x: number, y: number) => void;

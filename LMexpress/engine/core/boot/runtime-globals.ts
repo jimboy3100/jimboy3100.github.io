@@ -799,7 +799,7 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
         if (_lmNowLm && (_lmNowLm.ws !== _lmArmedWs || _lmNowLm._connectSeq !== _lmArmedSeq)) return;
         $('#gamemode').val('5001');
         $('#gamemode option[value="5001"]').prop('selected', true);
-        $('#gamemode')[0].selectedIndex = 0;
+        ($('#gamemode')[0] as HTMLSelectElement).selectedIndex = 0; /* #gamemode is the <select> of play.html */
         $('#gamemode').trigger('change');
     }, 100);
     $('#gamemode').off('change').on('change', /** @param {{ isTrigger?: unknown } | undefined} _lmGmEv jQuery's event (isTrigger: from .trigger / .change) */ function (_lmGmEv: { isTrigger?: unknown } | undefined) {
@@ -862,7 +862,7 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
                 };
                 var cfg = imsoloLbMap[val];
                 if (!cfg) return;
-                fetch(cfg.url).then(function (r) { return r.json(); }).then(function (data) {
+                fetch(cfg.url).then(function (r) { return r.json(); }).then(/** @param {{ gameurl?: string } | null} data the load balancer's JSON */ function (data: { gameurl?: string } | null) {
                     if (_lmGmStale(val)) return;
                     if (data && data.gameurl) {
                         console.log('%c[ImSolo]%c Load balancer: ' + data.gameurl, 'color:#f3a', 'color:inherit');
@@ -871,7 +871,7 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
                         console.log('%c[ImSolo]%c No gameurl in response, using fallback', 'color:#f93', 'color:inherit');
                         core.connect(cfg.fallback);
                     }
-                }).catch(function (err) {
+                }).catch(/** @param {Error} err fetch and json() reject with an Error (TypeError, SyntaxError) */ function (err: Error) {
                     if (_lmGmStale(val)) return;
                     console.log('%c[ImSolo]%c API failed (' + err.message + '), using fallback', 'color:#f33', 'color:inherit');
                     core.connect(cfg.fallback);
@@ -1523,7 +1523,7 @@ window._lmOnSkinResolver = function () {
 if (window.LMSkinResolver) window.LMSkinResolver.onChange(_lmBuildVanillaSkinUrlMap);
 
 Object.defineProperty(HTMLMediaElement.prototype, 'playing', {
-    get: function () {
+    get: function (this: HTMLMediaElement) {
         return !!(this.currentTime > 0 && !this.paused && !this.ended && this.readyState > 2);
     }
 });

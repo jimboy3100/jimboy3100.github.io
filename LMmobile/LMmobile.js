@@ -608,7 +608,8 @@
                 if (Object.prototype.hasOwnProperty.call(PREF_DEFAULTS, dk))
                     prefs[dk] = PREF_DEFAULTS[dk];
             try {
-                /* nothing saved: JSON.parse(null) is null (the cast) */
+                /* nothing saved: JSON.parse(null) is null (the cast); stored JSON, each value
+                 * checked below (any other truthy JSON reads undefined for every key) */
                 var saved = JSON.parse(/** @type {string} */ (localStorage.getItem(PREF_KEY)));
                 if (saved) {
                     /* numbers within their slider's range (a settings import can bring these too):
@@ -645,6 +646,7 @@
                         prefs.fixedJoystick = !!saved.fixedJoystick;
                     if (saved.lbCompact !== undefined)
                         prefs.lbCompact = !!saved.lbCompact;
+                    /* test() reads the stored value as text (a string in every stored prefs) */
                     if (saved.jsResponseCurve !== undefined && /^(linear|ease|aggressive)$/.test(saved.jsResponseCurve))
                         prefs.jsResponseCurve = saved.jsResponseCurve;
                     if (saved.jsSize !== undefined)
@@ -1022,6 +1024,7 @@
                     var hx = bin.charCodeAt(i).toString(16);
                     esc += '%' + (hx.length < 2 ? '0' + hx : hx);
                 }
+                /* JSON: an object with v 1 is checked next */
                 var parsed = JSON.parse(decodeURIComponent(esc));
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.v !== 1)
                     return null;
