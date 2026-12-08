@@ -2292,6 +2292,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         { id: 'h0', t: now, bag: 'ogarioHotkeys', diff: { Q: [{ bad: 1 }, 'hk-split'], W: ['hk-feed', null] } },
         { id: 'h1', t: now - 5000, bag: 'ogarioThemeSettings', diff: { borderGlowSize: [100, 10], hudScale: ['x', TD.hudScale] } }
     ]));
+    /* Restore's preview: every setting it would change with the value it gets (fitted, unbound, the
+     * default), the unchanged ones left out; it writes nothing */
+    const histBefore = ctx.localStorage.getItem('lmSettingsHistory');
+    const pv = io.previewRollback('h1') || [];
+    const pvKeys = pv.map((c) => c.bag + ':' + c.key + '=' + J(c.from) + '>' + J(c.to)).sort();
+    check('history preview: the changes Restore would make (hotkey unbound / bound, border glow fitted 10 -> 40), nothing written', J(pvKeys) === J(['ogarioHotkeys:Q="hk-split">null', 'ogarioHotkeys:W=null>"hk-feed"', 'ogarioThemeSettings:borderGlowSize=10>40']) &&
+        ctx.localStorage.getItem('lmSettingsHistory') === histBefore && ctx.localStorage.getItem('ogarioHotkeys') === J({ Q: 'hk-split' }) && io.previewRollback('nope') === null, J(pvKeys));
     const rolled = io.rollbackHistory('h1');
     const storedT = JSON.parse(ctx.localStorage.getItem('ogarioThemeSettings'));
     check('history Undo: a theme value is fitted to its range as the load does (border glow 100 -> 40), an unusable one is the default, live and stored', rolled && T.borderGlowSize === 40 && storedT.borderGlowSize === 40 && T.hudScale === TD.hudScale && !('hudScale' in storedT), J([T.borderGlowSize, T.hudScale, storedT.borderGlowSize]));
