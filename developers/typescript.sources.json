@@ -1736,6 +1736,10 @@
     {
       "source": "LMexpress/challenges/core/banner.ts",
       "output": "LMexpress/challenges/core/banner.js"
+    },
+    {
+      "source": "LMexpress/challenges/core/banner-overlay.ts",
+      "output": "LMexpress/challenges/core/banner-overlay.js"
     }
   ]
 }

@@ -1,10 +1,8 @@
-/* Copy to the daily revision's banner directory and customize its visual identity.
-   Keep the shared layout, legible contrast, hidden-state rules and reduced-motion behavior. */
+/* Each day may customize these colors and its own artwork. Classic Clan presentation by default. */
 :root {
-    --cb-bg: #151320;
-    --cb-panel: #242033;
-    --cb-text: #f2effa;
-    --cb-muted: #c7c0d3;
-    --cb-accent: #e4c078;
-    --cb-border: #54465f;
+    --cb-bg: #fff;
+    --cb-text: #1e6bb8;
+    --cb-muted: #1e6bb8;
+    --cb-accent: #1e6bb8;
+    --cb-border: #d2dfef;
 }
