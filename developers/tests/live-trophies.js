@@ -394,7 +394,7 @@ function page(manifestDays, locks, grouped) {
     const ctx = newContext({
         performance: { now: () => mono },
         crypto: { getRandomValues: (b) => b },
-        lmLiveFixtureSink: sink, lmTrophyFixtureSink: sink,
+        lmLiveFixtureSink: sink, lmTrophyFixtureSink: sink, lmTrophyFixtureCaps: grouped,
         fetch: async (url) => {
             fetches.push(url);
             const body = files[url.replace(BASE, '')];
@@ -636,9 +636,10 @@ async function collectorTests() {
     const keys = [...(q.idb.data.get('days') || new Map()).keys()];
     check('C18 a reconnect of the same account keeps tracking; another account ends it, scopes never merge', keptOn && !q.hooks() &&
         q.sink.some(e => e['kind'] === 'life.end' && e['cause'] === 'ineligible') && keys.join() === 'agario:u1|2027|06-15', keys);
-    /* API 3 (grouped days, sdk/spec/): a day needing what the adapter does not offer (January 1's
-     * requirements) is unsupported before its package loads */
-    const jan = page([{ date: '06-15', revision: 1 }], 'none', ['combat.accounting', 'combat.eats', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'source.agario.live', 'world.cells']);
+    /* API 3 (grouped days, sdk/spec/): a day needing what the adapter does not offer (January 3's
+     * requirements: party, donor lineage, jump motion, time bounds) is unsupported before its package loads */
+    const jan = page([{ date: '06-15', revision: 1 }], 'none', ['combat.eats', 'event.time-bounds', 'interference', 'jump.motion', 'lifecycle', 'ownership', 'party.ownership', 'source.agario.live',
+        'source.agario.party', 'split.confirmed', 'split.lineage']);
     jan.conn.play = true;
     jan.conn._lmLife = 1;
     jan.game().spawn(jan.conn);
@@ -668,6 +669,66 @@ async function collectorTests() {
     check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0 \/ 1000/.test(gText), gText);
     await g.game().stop();
     check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
+    /* the collector's detail for January 1 and 2's capabilities, through the adapter and the SDK:
+     * one incarnation per cell object (a reused wire id is a new one), owners, own cells, a split
+     * request matched with the new own cell, a remote virus eat, the death's settled accounting, a
+     * multibox unit */
+    const d = page([{ date: '06-15', revision: 1 }], 'none', ['combat.accounting', 'combat.eats', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh',
+        'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.mass']);
+    const da = own(d, 51, 50);
+    d.conn.play = true;
+    d.conn._lmLife = 1;
+    d.game().spawn(d.conn);
+    await until(() => !!d.hooks() && d.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    const db = own(d, 52, 40);
+    const e1 = { id: 600, targetSize: 40, size: 30 }, e2 = { id: 600, targetSize: 45, size: 30 };
+    const remote = { id: 700, targetSize: 100, size: 100 }, virus = { id: 800, targetSize: 100, size: 100, isVirus: true };
+    const dropOwn = (c) => { d.conn.playerCells = d.conn.playerCells.filter(x => x !== c); d.conn._playerCellIDSet.delete(c.id); };
+    const d0 = d.sink.length;
+    d.packet(h => { h.eat(d.conn, 51, da, 600, e1); h.eat(d.conn, 51, da, 52, db); dropOwn(db); h.eat(d.conn, 700, remote, 800, virus); });
+    d.packet(h => { h.eat(d.conn, 51, da, 600, e2); });
+    d.emit('splitSent', { conn: d.conn });
+    const dc = own(d, 53, 30);
+    d.packet();
+    const dk = { id: 900, targetSize: 200, size: 200 };
+    d.packet(h => { h.eat(d.conn, 900, dk, 53, dc); h.eat(d.conn, 900, dk, 51, da); dropOwn(dc); dropOwn(da); d.conn.play = false; });
+    await until(() => d.sink.slice(d0).some(m => m['kind'] === 'boundary' && m['reason'] === 'life-end'));
+    const msgs = d.sink.slice(d0);
+    const fr = msgs.filter((m) => m.kind === 'frame');
+    const f1 = fr[0], f2 = fr[1], f3 = fr[2], f4 = fr[3];
+    const tokA = f1 && f1.world && f1.world.cells && f1.world.cells[0] ? f1.world.cells[0].id : '?';
+    const c1 = (f1 && f1.combat) || [], c2 = (f2 && f2.combat) || [];
+    check('G5 the detail: own cells are incarnation tokens (a joined life has no births), an enemy eat names the victim\'s own remote owner, an own merge both own cells; owners complete', fr.length >= 4 && !!f1 && !!f1.world && f1.world.births === 0 && f1.world.cells !== undefined && f1.world.cells.length === 1 && f1.ownedLives.length === 1 &&
+        c1.length === 2 && c1[0] !== undefined && c1[0].kind === 'enemy' && c1[0].eater === tokA && c1[0].victimOwner === c1[0].victim.replace('.i', '.p') && c1[0].mass === 16 &&
+        c1[1] !== undefined && c1[1].kind === 'merge' && c1[1].eater === tokA && c1[1].victimOwner === c1[1].eaterOwner && fr.slice(0, 3).every(f => f.continuity), [f1, c1]);
+    const v1 = (f1 && f1.splitInteractions) || [], s3 = (f3 && f3.splitInteractions) || [];
+    check('G6 the same wire id in a new cell object is a new incarnation; a remote player\'s virus eat is a virus record; one split request and one new own cell are its split', c2.length === 1 && c2[0] !== undefined && c1[0] !== undefined && c2[0].victim !== c1[0].victim && c2[0].eater === tokA &&
+        v1.some(e => e.kind === 'virus' && e.beforeMass === 100 && e.ordinaryNearby) && !!f3 && !!f3.world && f3.world.births === 1 &&
+        s3.length === 1 && s3[0] !== undefined && s3[0].kind === 'split' && s3[0].children.length === 1 && s3[0].beforeCount === 1 && s3[0].beforeMass === 25, [c2, v1, s3]);
+    const after = msgs.slice(msgs.indexOf(f4) + 1).filter(m => m.kind === 'boundary').map(m => m.kind === 'boundary' ? m.reason + (m.complete === undefined ? '' : ':' + m.complete) : '');
+    check('G7 the death packet, still eligible and in the life\'s stream: both losses with the killer\'s owner, mass 0, then the settled accounting (complete)', !!f4 && !!f4.world && f4.world.count === 0 && f4.eligible && !!f3 && f4.stream === f3.stream && JSON.stringify((f4.combat || []).map(e => e.kind)) === '["loss","loss"]' &&
+        (f4.combat || []).every(e => e.eaterOwner === e.eater.replace('.i', '.p')) && after[0] === 'combat-settled:true', [f4, after]);
+    /* a multibox unit alive: its life is an owner, a record with another player's cell is incomplete */
+    const dn = own(d, 61, 50);
+    d.conn.playerCells = [dn];
+    d.conn._playerCellIDSet = new Set([61]);
+    d.conn._lmLife = 2;
+    d.conn.play = true;
+    d.ctx['spects'] = [{ player: true, active: true, number: 2, connectionGeneration: 5, _lmLife: 3 }];
+    d.game().spawn(d.conn);
+    const d1 = d.sink.length;
+    d.packet();
+    d.packet(h => { h.eat(d.conn, 61, dn, 650, { id: 650, targetSize: 30, size: 30 }); });
+    await until(() => d.sink.slice(d1).filter(m => m['kind'] === 'frame').length >= 2);
+    /* the unit closed: its cells can stay in the world, so an enemy eat stays incomplete for a while */
+    d.ctx['spects'] = [];
+    d.packet(h => { h.eat(d.conn, 61, dn, 660, { id: 660, targetSize: 30, size: 30 }); });
+    await until(() => d.sink.slice(d1).filter(m => m['kind'] === 'frame').length >= 3);
+    const mf = d.sink.slice(d1).filter(m => m['kind'] === 'frame');
+    check('G8 with a multibox unit its living life is a listed owner; the packet with an enemy eat is incomplete (independence not proven), also just after the unit closed', mf.length >= 3 && mf.slice(0, 2).every(f => f.ownedLives.length === 2 && /\.u2\.g5\.l3$/.test(f.ownedLives[1])) && !!mf[0] && mf[0].continuity && !!mf[1] && !mf[1].continuity &&
+        !!mf[2] && mf[2].ownedLives.length === 1 && !mf[2].continuity, mf);
+    await d.game().stop();
 }
 function line() { const l = { id: '', textContent: '', style: {}, kids: [], setAttribute() { return undefined; }, appendChild(c) { l.kids.push(c); } }; return l; }
 function award(scope, year, date, slot) { return { id: scope + '|' + year + '|' + date + '|' + slot, scope, year, date, slot, trophies: slot, revision: 1, at: 0 }; }

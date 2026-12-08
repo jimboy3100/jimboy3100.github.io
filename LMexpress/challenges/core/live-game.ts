@@ -24,7 +24,10 @@
  * (fault). Evidence is plain frozen data; the tracker reduces it later in bounded slices. Never
  * counted: Full Map tiles and other spectator sources (other connections), multibox units (other
  * connections; an own unit's cell is 'ownUnit'), Practice, replays, private and other servers,
- * modes other than FFA, autoplay and bots (assisted). See LMexpress/challenges/LIVE.md. */
+ * modes other than FFA, autoplay and bots (assisted). See LMexpress/challenges/LIVE.md. For an API 3
+ * day whose evidence needs it (ownership, cells, combat, splits, viruses, fresh rank) the same hooks
+ * also stage the adapter's detail: incarnation numbers, eat roles and pre-eat masses, the own cells,
+ * the multibox lives and the split requests (sdk/adapters/legend-mod/README.md "Detail"). */
 (function () {
     'use strict';
     const W = window;
@@ -66,6 +69,9 @@
         /* the leaderboard hook ended; the status may have changed */
         readonly board: () => void;
         readonly status: () => void;
+        /* API 3: one detail record, and whether the subscription needs the detail */
+        readonly detail?: (x: LmTrophyDetailInput) => void;
+        readonly wants?: () => boolean;
         readonly view: () => TrophyHudInput | null;
         readonly save: () => void;
         /* saves, ends the tracking and releases the lease */
@@ -79,6 +85,22 @@
     const staged: LmLiveEvidenceInputV2[] = [];
     const explained = new Set<number>();
     let prevOwn = new Map<number, number>(), nextOwn = new Map<number, number>();
+    /* The API 3 detail (sdk/adapters/legend-mod/README.md "Detail"), built only while the adapter's
+     * subscription needs it (txDetail, read once per update): the update's eats with their roles and
+     * pre-eat masses, its own cells, the multibox lives and the split requests. Each cell object of
+     * the main connection gets one incarnation number when first named (a WeakMap: non-food cells
+     * are made new for every incarnation in view and never pooled; a pellet, which is pooled, is
+     * never named). Not lmCellIdentity: that key passes between the copies of a cell on several
+     * connections, matched by position, which is no protocol evidence. */
+    let txDetail = false;
+    const stagedX: LmTrophyEatDetail[] = [];
+    const incarnations = new WeakMap<LmCell, number>();
+    let incarnationNext = 0;
+    const ownX: number[] = [], unitX: string[] = [];
+    /* multibox is in use while a unit exists and UNIT_LINGER ms after the last one went (a closed
+     * unit's cells can stay in the world, no longer anyone's life here) */
+    const UNIT_LINGER = 60000;
+    let unitSeen = -Infinity;
     let hud: HTMLElement | null = null, hudDirty = false, hudTimer = 0;
 
     function ineligible(conn: LmConnection): TrophyIneligibleReason | '' {
@@ -119,6 +141,51 @@
     function push(ev: LmLiveEvidenceInputV2): void {
         if (!act) return;
         try { act.push(ev); } catch (e) { }
+    }
+    function pushX(x: LmTrophyDetailInput): void {
+        const a = act;
+        if (!a || !a.detail) return;
+        try { a.detail(x); } catch (e) { }
+    }
+    function incarnation(c: LmCell): number {
+        let n = incarnations.get(c);
+        if (n === undefined) { n = ++incarnationNext; incarnations.set(c, n); }
+        return n;
+    }
+    /* another player's cell (not food, a virus or ejected mass; a main-connection copy) */
+    function playerCell(c: LmCell): boolean {
+        return !c.isFood && !c.isVirus && !c.isEjected && !((c.spectator || 0) > 0);
+    }
+    /* one eat of the update, before it changed anything. An eaten virus was in the world before this
+     * update (the eats come before its records); ordinary: it did not move at its last committed
+     * update (a shot virus moves) */
+    function stageX(victim: LmCell, victimRole: LmTrophyEatDetail['victimRole'], eater: LmCell | undefined, eaterRole: LmTrophyEatDetail['eaterRole'], mass: number): void {
+        const em = eater ? massOf(eater) : -1;
+        stagedX.push({
+            kind: 'x.eat', packet: packet + 1, victim: incarnation(victim), eater: eater ? incarnation(eater) : 0, victimRole, eaterRole, mass, eaterMass: em >= 0 ? em : -1,
+            ordinary: victimRole === 'virus' && victim.startX === victim.targetX && victim.startY === victim.targetY
+        });
+    }
+    /* the world detail of a committed update: its own cells (incarnation, mass) and the multibox
+     * lives (every living unit; a unit in any state means multibox is in use) */
+    function worldX(conn: LmConnection, unexplained: boolean): void {
+        ownX.length = 0;
+        unitX.length = 0;
+        const list = conn.playerCells || [];
+        for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            if (!c || c.removed) continue;
+            const m = massOf(c);
+            if (m >= 0) ownX.push(incarnation(c), m);
+        }
+        const sps = W.spects || [];
+        for (let i = 0; i < sps.length; i++) {
+            const s = sps[i];
+            if (!s || s.player !== true) continue;
+            unitSeen = txT;
+            if (s.active === true) unitX.push('u' + s.number + '.g' + s.connectionGeneration + '.l' + (s._lmLife || 0));
+        }
+        pushX({ kind: 'x.world', packet, cells: ownX, units: unitX, multibox: txT - unitSeen <= UNIT_LINGER, unexplained });
     }
     /* the API 3 status (sdk/spec/evidence.md "status"): the collector's own eligibility; between
      * lives 'idle' */
@@ -163,11 +230,13 @@
         begin(conn) {
             if (conn !== W.legendmod) return;
             staged.length = 0;
+            stagedX.length = 0;
             explained.clear();
             txConn = conn;
             txPlay = !!conn.play;
             txBad = '';
             txT = performance.now();
+            txDetail = !!(act && act.wants && act.wants());
         },
         eat(conn, eaterRaw, eater, victimRaw, victim) {
             if (txConn !== conn || !life || txBad) return;
@@ -175,12 +244,20 @@
             /* an own cell eaten out of view: a loss of unknown mass (sequences needing it break) */
             if (!victim) { if (set && set.has(victimRaw)) txBad = 'invalid'; return; }
             if ((victim.spectator || 0) > 0) return; /* a spectator source's copy, not this world */
-            if (staged.length >= STAGE_MAX) { txBad = 'overflow'; return; }
+            if (staged.length + stagedX.length >= STAGE_MAX) { txBad = 'overflow'; return; }
             const eaterOwn = !!(set && set.has(eaterRaw)) || !!(eater && eater.isPlayerCell);
             const victimOwn = !!(set && set.has(victimRaw)) || !!victim.isPlayerCell;
-            if (!eaterOwn && !victimOwn) return;
+            if (!eaterOwn && !victimOwn) {
+                /* virus.remote: another player's cell ate a virus */
+                if (txDetail && eater && victim.isVirus && !victim.isFood && !victim.isEjected && playerCell(eater)) stageX(victim, 'virus', eater, 'player', massOf(victim));
+                return;
+            }
             const mass = massOf(victim);
             if (!(mass >= 0)) { txBad = 'invalid'; return; }
+            if (txDetail) {
+                const role = victimOwn ? 'own' as const : victim.isVirus ? 'virus' as const : victim.isFood || victim.isEjected ? null : 'player' as const;
+                if (role) stageX(victim, role, eater, eaterOwn ? 'own' : !eater ? 'unknown' : playerCell(eater) ? 'player' : 'other', mass);
+            }
             const h = hdr(txT, packet + 1);
             if (victimOwn) explained.add(victimRaw);
             if (eaterOwn && victimOwn) staged.push(Object.assign(h, { kind: 'merge' as const, id: victimRaw, mass, eater: eaterRaw }));
@@ -201,7 +278,9 @@
             if (conn !== W.legendmod || txConn !== conn) return;
             txConn = null;
             const l = life;
-            if (!act || !l) { staged.length = 0; return; }
+            if (!act || !l) { staged.length = 0; stagedX.length = 0; return; }
+            const detail = txDetail;
+            txDetail = false;
             /* the day ends at UTC midnight; a clock that went back is no day at all */
             const wall = Date.now();
             if (wall >= act.dayEnd || wall < lastWall - 2000) {
@@ -226,14 +305,18 @@
                     push(ev);
                 }
             }
+            if (!txBad && detail) for (let i = 0; i < stagedX.length; i++) { const x = stagedX[i]; if (x) pushX(x); }
             staged.length = 0;
+            stagedX.length = 0;
             /* the update ended the life: its eats and losses are in, then the end */
             if (txPlay && !conn.play) { endLife('death', 0); return; }
             const now = txT, snap = own(conn, nextOwn);
             if (!snap.ok) { gap('invalid'); }
+            let unexplained = false;
             prevOwn.forEach(function (m, id) {
-                if (!nextOwn.has(id) && !explained.has(id)) push(Object.assign(hdr(now, packet), { kind: 'own.removed' as const, id, mass: m }));
+                if (!nextOwn.has(id) && !explained.has(id)) { unexplained = true; push(Object.assign(hdr(now, packet), { kind: 'own.removed' as const, id, mass: m })); }
             });
+            if (detail) worldX(conn, unexplained);
             nextOwn.forEach(function (m, id) {
                 if (!prevOwn.has(id)) push(Object.assign(hdr(now, packet), { kind: 'own.added' as const, id, mass: m }));
             });
@@ -253,6 +336,7 @@
         fault(conn) {
             if (conn !== W.legendmod) return;
             staged.length = 0;
+            stagedX.length = 0;
             txConn = null;
             gap('fault');
             if (life && !conn.play) endLife('death', 0);
@@ -281,6 +365,7 @@
         return function (...args: A) {
             try { fn(...args); } catch (e) {
                 staged.length = 0;
+                stagedX.length = 0;
                 txBad = 'invalid';
                 try { gap('invalid'); } catch (e2) { }
             }
@@ -297,6 +382,13 @@
     function onAccount(): void { if (act && scopeOf() !== act.scope) { endLife('ineligible'); void deactivate('account'); } }
     function onAutoPlay(d: { readonly on: boolean }): void { if (d.on && life) { endLife('ineligible'); tell('assisted'); } }
     function onHide(): void { if (act && document.visibilityState === 'hidden') act.save(); }
+    /* a split request of the main connection went out (an intent: the adapter matches it with the
+     * new own cells of the next updates, split.confirmed); one bounded push, never on the input's way */
+    function onSplit(d: { readonly conn: LmConnection }): void {
+        const a = act;
+        if (d.conn !== W.legendmod || !a || !life || !a.wants || !a.wants()) return;
+        pushX({ kind: 'x.split', t: performance.now() });
+    }
     function hook<K extends LmHookName>(h: LmHooks, on: boolean, name: K, fn: (data: LmHookMap[K]) => void): void {
         if (on) h.on(name, fn);
         else h.off(name, fn);
@@ -312,6 +404,7 @@
             hook(h, on, 'lifeEnded', onLifeEnded);
             hook(h, on, 'accountChanged', onAccount);
             hook(h, on, 'autoPlayChange', onAutoPlay);
+            hook(h, on, 'splitSent', onSplit);
         }
         if (on) document.addEventListener('visibilitychange', onHide);
         else document.removeEventListener('visibilitychange', onHide);
@@ -372,6 +465,7 @@
         if (g !== gen || scopeOf() !== scope) { void at.detach(); return; }
         track({
             scope, year: today.year, date: today.date, dayEnd: today.end, push: handle.record, board: handle.flush, status: handle.statusChanged,
+            detail: handle.detail, wants: handle.wants,
             view() {
                 const d = at.diagnostics(), v = d.view;
                 return v ? { date: v.date, status: d.state, slots: v.slots.map(s => ({ slot: s.slot, completed: s.completed, disabled: '', progress: s.progress })) } : null;

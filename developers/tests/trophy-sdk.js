@@ -31,6 +31,8 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const json = (rel) => JSON.parse(read(rel));
 /* the classic scripts, each in this realm (deep equality sees one Object prototype) */
 function core() { return new Function(read(CORE + '.js') + '\nreturn DailyTrophies;')(); }
+const LM_OFFERS = ['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'rank.listed',
+    'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'];
 function lmAdapter() { return new Function(read(ADAPTER + '.js') + '\nreturn LMTrophyAdapter;')(); }
 async function loadCandidate(C, i) {
     const d = ['01-01', '01-02', '01-03'][i], src = read(CANDIDATES[i] + '.js');
@@ -901,11 +903,8 @@ const JAN = [
     ['combat.eats', 'interference', 'lifecycle', 'ownership', 'source.agario.live', 'split.confirmed', 'virus.remote', 'world.mass'],
     ['combat.eats', 'event.time-bounds', 'interference', 'jump.motion', 'lifecycle', 'ownership', 'party.ownership', 'source.agario.live', 'source.agario.party', 'split.confirmed', 'split.lineage']
 ];
-const JAN_MISSING_ON_LM = [
-    'combat.accounting,combat.eats,merge.natural,ownership,rank.fresh,world.cells',
-    'combat.eats,interference,ownership,split.confirmed,virus.remote',
-    'combat.eats,event.time-bounds,interference,jump.motion,ownership,party.ownership,source.agario.party,split.confirmed,split.lineage'
-];
+/* what Legend Mod cannot prove for each day (January 1 and 2: nothing) */
+const JAN_MISSING_ON_LM = ['', '', 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage'];
 /* the requirements plus every capability they imply (an offer counts only with its own requirements) */
 function withImplied(ids) {
     const registry = json(SDK + 'spec/capabilities.json').capabilities;
@@ -929,7 +928,7 @@ async function candidateTests() {
     const again = await loadCandidate(C, 0);
     check('K1 the January 1-3 candidates register as grouped days (API 3, revision 1) with their sorted requirements, once', days.every((d, i) => d.apiVersion === 3 && d.date === '01-0' + (i + 1) && d.revision === 1 && d.requiredCapabilities.map(c => c.id + '@' + c.minimumRevision).join() === JAN[i].map(id => id + '@1').join()) && again === days[0], days.map(d => d.requiredCapabilities.map(c => c.id)));
     const gaps = days.map(d => C.negotiate(d.requiredCapabilities, A.descriptor, A.mode));
-    check('K2 on Legend Mod every January 1-3 day is unavailable; the gaps are the adapter\'s declared capabilities (README.md)', gaps.every((g, i) => !g.ok && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
+    check('K2 on Legend Mod January 1 and 2 negotiate; January 3 is unavailable, its gaps are the adapter\'s declared capabilities (README.md)', gaps.every((g, i) => g.ok === !JAN_MISSING_ON_LM[i] && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i], ids = JAN[i];
@@ -960,8 +959,9 @@ async function candidateTests() {
 /* ---------------------------------------------------------------- A: the Legend Mod adapter */
 async function adapterTests() {
     const A = lmAdapter();
-    check('A1 Legend Mod offers only source.agario.live, lifecycle, world.mass, world.interval, consumption.own and rank.listed (agario.ffa); 14 declared gaps', A.descriptor.capabilities.map(c => c.id + '@' + c.revision + ':' + c.modes.join()).join() === ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'].map(id => id + '@1:agario.ffa').join() &&
-        A.descriptor.unavailable.length === 14 && A.mode === 'agario.ffa', A.descriptor);
+    check('A1 Legend Mod offers 15 capabilities (agario.ffa), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds', A.descriptor.capabilities.map(c => c.id + '@' + c.revision + ':' + c.modes.join()).join() === LM_OFFERS.map(id => id + '@1:agario.ffa').join() &&
+        withImplied(LM_OFFERS).join() === LM_OFFERS.join() && A.descriptor.unavailable.map(u => u.id).sort().join() === 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage' &&
+        A.mode === 'agario.ffa', A.descriptor);
     const C = core(), log = [], messages = [], raw = [];
     const day = probeDay(C, REQ(['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']), log, { messages });
     const e = env(date => date === day.date ? day : null);
@@ -1017,6 +1017,132 @@ async function adapterTests() {
     const V2 = A.v2Descriptor.capabilities.map(c => c.id);
     check('A7 the API 2 offers live in the adapter too (one place for Legend Mod\'s offers)', V2.join() === 'evidence.cells,evidence.eat,evidence.life,evidence.loss,evidence.merge,evidence.rank,evidence.world,source.agario.ffa', V2);
 }
+const eatX = (victim, eater, victimRole, eaterRole, mass, eaterMass = -1, ordinary = false) => ({ victim, eater, victimRole, eaterRole, mass, eaterMass, ordinary });
+function lmDriver(h, raw, clock) {
+    return {
+        h, raw,
+        rec(o) { clock.t += 40; h.record(Object.assign({ t: clock.t, conn: 1, life: 1, epoch: 1, packet: 0 }, o)); },
+        x(o) { h.detail(o); },
+        split() { h.detail({ kind: 'x.split', t: clock.t }); },
+        wait(ms) { clock.t += ms; }
+    };
+}
+/* one committed world packet as the collector hands it over: its eats' detail, the world detail,
+ * the world record (cells: incarnation, mass, ...) */
+function pk(r, n, cells, eats = [], o = {}) {
+    for (const e of eats)
+        r.x(Object.assign({ kind: 'x.eat', packet: n }, e));
+    r.x({ kind: 'x.world', packet: n, cells, units: o.units || [], multibox: !!o.multibox, unexplained: !!o.unexplained });
+    let mass = 0;
+    for (let i = 1; i < cells.length; i += 2)
+        mass += cells[i];
+    r.rec(Object.assign({ kind: 'world', packet: n, mass, cells: cells.length / 2, dt: 40, fed: false }, o.conn ? { conn: o.conn } : {}, o.life ? { life: o.life } : {}));
+}
+/* a January candidate through the SDK on the Legend Mod adapter */
+async function lmDay(i) {
+    const C = core(), A = lmAdapter(), day = await loadCandidate(C, i);
+    const e = env(date => date === day.date ? day : null);
+    e.wall = Date.UTC(2026, 0, i + 1, 12);
+    const clock = { t: 1000 }, raw = [];
+    const st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+    const h = A.createLegendModAdapter({ session: 'S', mono: () => clock.t, status: () => st });
+    const spy = { descriptor: h.adapter.descriptor, subscribe(req, sink) { return h.adapter.subscribe(req, { publish(m) { raw.push(m); sink.publish(m); } }); } };
+    const att = await C.create(e.P).attach(spy);
+    await att.ready;
+    await e.flush();
+    return Object.assign(lmDriver(h, raw, clock), { att, e });
+}
+const worldTx = (raw) => raw.filter((m) => m.kind === 'transaction' && m.source === 'world');
+const groupData = (e) => { const r = [...e.store.days.values()][0]; return r && r.group ? r.group.checkpoint.data : null; };
+async function detailTests() {
+    /* January 1: ownership, cells, combat with accounting, natural merge, fresh rank */
+    const j1 = await lmDay(0);
+    const wants1 = j1.h.wants();
+    j1.rec({ kind: 'life.start', joined: false });
+    pk(j1, 1, [1, 200]);
+    j1.rec({ kind: 'rank', rank: 3, listed: 10 });
+    pk(j1, 2, [1, 320], [eatX(50, 1, 'player', 'own', 120, 200)]);
+    pk(j1, 3, [1, 160, 2, 160]);
+    pk(j1, 4, [1, 320], [eatX(2, 1, 'own', 'own', 160, 160)]);
+    j1.x({ kind: 'x.eat', packet: 5, ...eatX(1, 0, 'own', 'unknown', 320) });
+    j1.rec({ kind: 'life.end', cause: 'death', mass: 0 });
+    await j1.e.flush();
+    await j1.att.detach();
+    const t1 = worldTx(j1.raw), d1 = j1.att.diagnostics();
+    const after1 = j1.raw.slice(j1.raw.indexOf(t1[4]) + 1).map(m => m.kind === 'lifecycle' ? m.transition + (m.transition === 'combat.settled' ? ':' + m.complete : '') : m.kind);
+    const errs1 = j1.raw.flatMap(m => valid(m, 'evidence-message.schema.json'));
+    check('D1 January 1 negotiates on Legend Mod and asks for the detail; every message is canonical, none rejected, no fault', wants1 && !errs1.length && d1.counters.malformed === 0 && d1.counters.faults === 0 && d1.counters.delivered >= 5, [wants1, errs1.slice(0, 3), d1.counters]);
+    check('D2 own cells are incarnation tokens owned by the life (births: the spawn, then the new cell); owners are complete; the fresh rank is the board\'s own row', t1.length === 5 && JSON.stringify(t1.map(m => [m.world && m.world.births, m.world && m.world.cells && m.world.cells.map(c => c.id + ':' + c.mass + ':' + c.owner).join('|')])) ===
+        JSON.stringify([[1, 'S.i1:200:S.l1'], [0, 'S.i1:320:S.l1'], [1, 'S.i1:160:S.l1|S.i2:160:S.l1'], [0, 'S.i1:320:S.l1'], [0, '']]) &&
+        t1.every(m => m.owners.complete && m.owners.local === 'S.l1' && m.complete) && JSON.stringify(t1[0] && t1[0].rank) === JSON.stringify({ owner: null, rank: null, fresh: false, population: 0, epoch: 1 }) &&
+        JSON.stringify(t1[1] && t1[1].rank) === JSON.stringify({ owner: 'S.l1', rank: 3, fresh: true, population: 10, epoch: 2 }), t1.map(m => [m.world, m.rank, m.owners]));
+    check('D3 eat records become combat: enemy (remote owner per incarnation), natural merge, unknown loss (a new eater token, owner null); the death packet, then the settled accounting (complete), then life.end', JSON.stringify(t1.map(m => m.combat)) === JSON.stringify([[], [{ victim: 'S.i50', eater: 'S.i1', victimOwner: 'S.p50', eaterOwner: 'S.l1', kind: 'enemy', mass: 120 }], [],
+        [{ victim: 'S.i2', eater: 'S.i1', victimOwner: 'S.l1', eaterOwner: 'S.l1', kind: 'merge', mass: 160 }], [{ victim: 'S.i1', eater: 'S.x1', victimOwner: 'S.l1', eaterOwner: null, kind: 'unknown-loss', mass: 320 }]]) &&
+        after1.join() === 'combat.settled:true,life.end', [t1.map(m => m.combat), after1]);
+    const c1 = groupData(j1.e);
+    check('D4 January 1 credits the enemy cell, its combat after the settled segment, and the hostile loss', !!c1 && c1['enemyCells'] === 1 && c1['enemyMass'] === 120 && c1['cells100'] === 1 &&
+        c1['combatMass'] === 120 && c1['hostileLoss'] === 320 && c1['peak'] === 320, c1);
+    /* January 2: a confirmed split, its child eaten by an enemy, the enemy pops on a virus, the same enemy captured */
+    const j2 = await lmDay(1);
+    j2.rec({ kind: 'life.start', joined: false });
+    pk(j2, 1, [1, 2000]);
+    j2.split();
+    pk(j2, 2, [1, 1000, 2, 1000]);
+    pk(j2, 3, [1, 1000], [eatX(2, 7, 'own', 'player', 1000, 1500)]);
+    pk(j2, 4, [1, 1000], [eatX(9, 7, 'virus', 'player', 100, 2500, true)]);
+    pk(j2, 5, [1, 2000], [eatX(7, 1, 'player', 'own', 1000, 1000)]);
+    await j2.e.flush();
+    await j2.att.detach();
+    const t2 = worldTx(j2.raw), d2 = j2.att.diagnostics(), errs2 = j2.raw.flatMap(m => valid(m, 'evidence-message.schema.json'));
+    check('D5 January 2: one split request and one new own cell are its split (children, before mass and count); loss, virus and capture name the same enemy incarnation and owner', !errs2.length && d2.counters.malformed === 0 && d2.counters.faults === 0 && JSON.stringify(t2.map(m => m.splitInteractions)) === JSON.stringify([[],
+        [{ kind: 'split', owner: 'S.l1', action: 'S.a1', children: ['S.i2'], beforeMass: 2000, beforeCount: 1 }],
+        [{ kind: 'loss', victimOwner: 'S.l1', eaterOwner: 'S.p7', victim: 'S.i2', eater: 'S.i7', mass: 1000, eaterMass: 1500 }],
+        [{ kind: 'virus', eaterOwner: 'S.p7', eater: 'S.i7', virus: 'S.i9', beforeMass: 2500, ordinaryNearby: true }],
+        [{ kind: 'capture', victimOwner: 'S.p7', eaterOwner: 'S.l1', victim: 'S.i7', eater: 'S.i1', mass: 1000 }]]) && t2.every(m => m.complete), [errs2.slice(0, 3), d2.counters, t2.map(m => m.splitInteractions)]);
+    check('D6 January 2 credits the popsplit (substantial, near equal, clean)', JSON.stringify(groupData(j2.e)) === JSON.stringify({ pops: 1, substantial: 1, doubles: 0, nearEqual: 1, clean: 1, giant: 0, capturedMass: 1000, tripleLives: 0 }), groupData(j2.e));
+    /* what is not proven: ambiguous births, unexplained births, multibox, unexplained removals, a
+     * reconnect, an old subscription */
+    const A = lmAdapter(), clock = { t: 1000 }, got = [], got2 = [];
+    const st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+    const h = A.createLegendModAdapter({ session: 'S', mono: () => clock.t, status: () => st });
+    const want = REQ(['combat.accounting', 'combat.eats', 'interference', 'lifecycle', 'ownership', 'split.confirmed', 'virus.remote', 'world.cells', 'world.mass']);
+    const sub1 = h.adapter.subscribe({ contractMajor: 1, contractMinor: 0, capabilities: want, generation: 'g1' }, { publish(m) { got.push(m); } });
+    const r = lmDriver(h, got, clock);
+    r.rec({ kind: 'life.start', joined: false });
+    pk(r, 1, [1, 1000]);
+    r.rec({ kind: 'gap', reason: 'stall' });
+    r.split();
+    r.split();
+    pk(r, 2, [1, 500, 2, 250, 3, 250]);
+    pk(r, 3, [1, 450, 2, 250, 3, 250, 4, 100], [eatX(20, 1, 'virus', 'own', 100, 500)]);
+    r.split();
+    pk(r, 4, [1, 450, 2, 250, 3, 250, 4, 50, 5, 50]);
+    r.wait(600);
+    pk(r, 5, [1, 450, 2, 250, 3, 250, 4, 50, 5, 25, 6, 25]);
+    pk(r, 6, [1, 650, 2, 250, 3, 250, 4, 50, 5, 25, 6, 25], [eatX(30, 1, 'player', 'own', 200, 450)], { multibox: true, units: ['u2.g5.l3'] });
+    pk(r, 7, [1, 650, 2, 250, 3, 250, 4, 50, 5, 25], [], { unexplained: true });
+    pk(r, 8, [1, 650, 2, 250, 3, 250, 4, 50], [eatX(5, 40, 'own', 'other', 25), eatX(4, 0, 'own', 'unknown', 50)]);
+    r.rec({ kind: 'gap', reason: 'fault' });
+    r.split();
+    r.rec({ kind: 'life.end', cause: 'disconnect' });
+    r.rec({ kind: 'life.start', joined: true, conn: 2, life: 2 });
+    pk(r, 1, [40, 500], [], { conn: 2, life: 2 });
+    pk(r, 2, [40, 250, 41, 250], [], { conn: 2, life: 2 });
+    const tx = worldTx(got), ends = got.filter(m => m.kind === 'lifecycle' && m.transition === 'combat.settled').map(m => m.kind === 'lifecycle' && m.transition === 'combat.settled' ? m.complete : null);
+    const seq = tx.map(m => (m.complete ? 'C' : 'I') + (m.world ? m.world.births : '-') + ((m.splitInteractions || []).some(e => e.kind === 'split') ? 'S' : ''));
+    check('D7 births are a split only for exactly one request and no pop: two requests, a pop beside a request, a birth without request are incomplete, a pop alone is complete; no split guessed', seq.slice(0, 5).join() === 'C1,I2,C1,I1,I1', seq);
+    const mb = tx[5];
+    check('D8 while a multibox unit exists a record with another player\'s cell is incomplete; the unit\'s life is a complete owner; an unexplained removal and an eater no kind describes are incomplete', !!mb && !mb.complete && JSON.stringify(mb.owners) === JSON.stringify({ local: 'S.l1', units: ['S.u2.g5.l3'], complete: true }) &&
+        JSON.stringify(mb.splitInteractions) === JSON.stringify([{ kind: 'capture', victimOwner: 'S.p30', eaterOwner: 'S.l1', victim: 'S.i30', eater: 'S.i1', mass: 200 }]) &&
+        seq.slice(6, 8).join() === 'I0,I0' && JSON.stringify(tx[7].combat) === JSON.stringify([{ victim: 'S.i4', eater: 'S.x1', victimOwner: 'S.l1', eaterOwner: null, kind: 'unknown-loss', mass: 50 }]), [mb, seq]);
+    check('D9 the accounting settles complete at a stall after complete transactions, incomplete at a fault after incomplete ones, not after an empty segment', ends.join() === 'true,false', ends);
+    check('D10 a reconnect resets: a request before it is never matched; a life joined running has no births', got.some(m => m.kind === 'lifecycle' && m.transition === 'reset') && seq.slice(8).join() === 'C0,I1' && tx.slice(8).every(m => m.stream.indexOf('S.c2.') === 0), seq.slice(8));
+    const before = got.length;
+    h.adapter.subscribe({ contractMajor: 1, contractMinor: 0, capabilities: want, generation: 'g2' }, { publish(m) { got2.push(m); } });
+    sub1.close();
+    pk(r, 3, [40, 250, 41, 250], [], { conn: 2, life: 2 });
+    check('D11 a new subscription replaces the old one: nothing more for the old generation, the new one numbers from 1 with a status first', got.length === before && got2.length >= 2 && got2.every(m => m.generation === 'g2') && got2[0] !== undefined && got2[0].kind === 'status' && got2[0].seq === 1, [got.length - before, got2.map(m => m.kind)]);
+}
 async function main() {
     const started = Date.now();
     neutralTests();
@@ -1026,6 +1152,7 @@ async function main() {
     await ledgerTests();
     await candidateTests();
     await adapterTests();
+    await detailTests();
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;
 }

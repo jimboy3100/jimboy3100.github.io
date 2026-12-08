@@ -4,9 +4,11 @@
  * exercises the API 3 path of live-game.js: slot 1 at 3 food in total (durable), slot 2 at 1 s of
  * credited leaderboard time in the top 3 (durable). Every day message it receives is written to
  * globalThis.lmTrophyFixtureSink when a test provides one (a test-only side effect a real package
- * must never have). */
+ * must never have); globalThis.lmTrophyFixtureCaps, when a test provides it, replaces its required
+ * capabilities (the collector's detail is then exercised by the families they name). */
 declare const DailyTrophies: TrophySdkGlobal;
 declare const lmTrophyFixtureSink: TrophyDayMessage[] | undefined;
+declare const lmTrophyFixtureCaps: readonly string[] | undefined;
 (function () {
     'use strict';
     interface Progress { food: number; top3: number }
@@ -17,7 +19,8 @@ declare const lmTrophyFixtureSink: TrophyDayMessage[] | undefined;
     };
     const base = DailyTrophies.authoring.defineGroupedDay<Progress, TrophyDayFrame>({
         date: '06-15', revision: 1, schema: 1,
-        capabilities: ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'],
+        capabilities: typeof lmTrophyFixtureCaps !== 'undefined' && lmTrophyFixtureCaps ? lmTrophyFixtureCaps.slice() :
+            ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'],
         create(initial) {
             const p: Progress = initial ? { food: initial.food, top3: initial.top3 } : { food: 0, top3: 0 };
             return {

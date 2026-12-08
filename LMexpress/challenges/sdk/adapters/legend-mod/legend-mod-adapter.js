@@ -5,24 +5,16 @@ const LMTrophyAdapter = (function () {
     const offer = (id) => Object.freeze({ id, revision: 1, modes: Object.freeze([MODE]) });
     /* why each capability of contract 1.0.0 that is not offered cannot be proven (README.md) */
     const UNAVAILABLE = [
-        ['ownership', 'no complete registry of every local life: multibox units and spectator tiles are separate connections and owners are not incarnation tokens'],
-        ['world.cells', 'cells are known by reused wire ids, not incarnation tokens, and ownership is not offered'],
-        ['combat.eats', 'the protocol does not send the owner of a remote cell; owners would be inferred from names or skins'],
-        ['combat.accounting', 'combat.eats is not offered; no certified loss accounting per segment'],
-        ['merge.natural', 'a merge record cannot be told from other own-cell consumption without split lineage'],
-        ['rank.fresh', 'rank comes only from leaderboard packets (rank.listed), not as a fresh snapshot on every world update'],
-        ['split.confirmed', 'the server does not confirm splits; only key presses and new own cells are seen'],
-        ['virus.remote', 'which independent cell consumed a virus is not proven'],
-        ['interference', 'negative and unknown events of the split and cooperative families are not observed'],
-        ['party.ownership', 'party members are not server-proven identities'],
-        ['split.lineage', 'no parent and child lineage of splits'],
-        ['jump.motion', 'no ordered cooperative motion observations'],
-        ['event.time-bounds', 'only packet arrival times are known, not physical event bounds'],
-        ['source.agario.party', 'the collector observes FFA only']
+        ['party.ownership', 'the Agar.io protocol sends no party membership: party members, donors and enemies are not told apart by the server (names, skins and colours are no evidence)'],
+        ['source.agario.party', 'needs party.ownership; the collector observes the official FFA mode only'],
+        ['split.lineage', 'needs party.ownership (a donor is a party member), and the protocol never says which cell a new cell split from (position and size are no proof)'],
+        ['jump.motion', 'needs split.lineage and event.time-bounds'],
+        ['event.time-bounds', 'the protocol carries no server time: only when an update arrived is known, never when inside or before its tick an event happened']
     ];
     const descriptor = Object.freeze({
-        adapterId: 'legend-mod', adapterVersion: '1', contractMajor: 1, supportedMinor: 0,
-        capabilities: Object.freeze(['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'].map(offer)),
+        adapterId: 'legend-mod', adapterVersion: '2', contractMajor: 1, supportedMinor: 0,
+        capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'rank.listed',
+            'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
     });
     /* the API 2 collector: the main player (P1) of an official Agar.io FFA server */
@@ -30,18 +22,52 @@ const LMTrophyAdapter = (function () {
         adapterId: 'legend-mod', adapterVersion: 'api2', contractMajor: 1, supportedMinor: 0, unavailable: Object.freeze([]),
         capabilities: Object.freeze(['evidence.cells', 'evidence.eat', 'evidence.life', 'evidence.loss', 'evidence.merge', 'evidence.rank', 'evidence.world', 'source.agario.ffa'].map(offer))
     });
-    const CONSUMPTION_MAX = 256;
+    /* the requests that need the collector's detail */
+    const DETAIL = ['ownership', 'world.cells', 'combat.eats', 'combat.accounting', 'merge.natural', 'rank.fresh', 'split.confirmed', 'virus.remote', 'interference'];
+    /* records of one packet (consumption; combat and split interactions together), own cells (agar.io: 16) */
+    const CONSUMPTION_MAX = 256, RECORDS_MAX = 512, CELLS_MAX = 16;
+    /* split.confirmed: the new own cells of a request arrive within SPLIT_MS; new own cells within
+     * POP_MS of an own virus eat may be the pop's; at most SPLIT_PENDING_MAX requests are held */
+    const SPLIT_MS = 1000, POP_MS = 500, SPLIT_PENDING_MAX = 8;
+    /* rank.fresh: the own row of the last board of this stream and life, at most this old (the
+     * collector credits rank time between boards at most RANK_GAP = 3000 ms apart, live-game.ts) */
+    const RANK_FRESH_MS = 3000;
     const NO_UNITS = Object.freeze([]);
     function createLegendModAdapter(o) {
         let sub = null, lastAt = 0, lastStatus = '', scope = '';
         /* the collector's header: connection generation, world epoch, life; segment: the stream */
         let conn = 0, epoch = 0, life = 0, segment = 0, packet = 0, spawn = false;
-        /* the consumption of the open packet; overflow or an invalid packet: no transaction */
+        /* the records of the open packet; overflow or an invalid packet: no transaction */
         const buffer = [];
+        const combatBuf = [];
+        const splitBuf = [];
         let bufPacket = -1, bufBad = false, incomplete = false;
+        /* the open packet: a record no requested kind describes (flaw), records with another
+         * player's cell (foreign), an own virus eat (pop) */
+        let flaw = false, foreign = 0, popHere = false;
+        /* the world detail of the open packet (copied) */
+        let wx = null;
+        /* the local lives other than the earning one, and whether any multibox unit exists */
+        let units = NO_UNITS, unitsKey = '', multibox = false;
+        /* own incarnations of the last world transaction of this life (two sets in turn); seed:
+         * the next one starts the comparison (its cells are not births) */
+        let prevCells = new Set(), nextCells = new Set(), seed = true;
+        /* the last world transaction of this life: own mass and count (-1: none since the seed) */
+        let lastMass = -1, lastCount = -1, popAt = -Infinity, actionSeq = 0, unknownSeq = 0;
+        /* split requests not yet matched (their times) */
+        const pending = [];
+        /* the last board of this life (rank.fresh) and the rank epoch */
+        let lastBoard = null;
+        let rankEpoch = 0, rankFresh = false, rankValue = null, rankPop = -1, rankStream = '';
+        /* combat.accounting: world transactions of the current stream and whether all were complete */
+        let segTx = 0, segClean = true;
         let held = null;
         const lifeToken = () => o.session + '.l' + life;
         const streamToken = () => o.session + '.c' + conn + '.e' + epoch + '.s' + segment;
+        /* a cell incarnation; the owner of a remote one (one per incarnation: the protocol does not
+         * link remote cells to players); an eater out of view; a split request */
+        const cellToken = (n) => o.session + '.i' + n;
+        const remoteOwner = (n) => o.session + '.p' + n;
         function send(body, t) {
             const s = sub;
             if (!s || s.closed)
@@ -53,6 +79,19 @@ const LMTrophyAdapter = (function () {
             }
             catch (e) { /* the sink never throws; the game never sees it */ }
         }
+        /* combat.accounting: the end of the current stream's accounting segment; complete only when
+         * the caller's end loses nothing (a death after its last packet, a stall) and every world
+         * transaction of the segment was complete */
+        function settle(ok, t) {
+            const s = sub, n = segTx, clean = segClean;
+            segTx = 0;
+            segClean = true;
+            if (!s || s.closed || !s.accounting || !n)
+                return;
+            send({ kind: 'lifecycle', transition: 'combat.settled', stream: streamToken(), life: lifeToken(), complete: ok && clean }, t);
+        }
+        /* evidence of the coming packets may not continue the last one: births and splits restart */
+        function forget() { seed = true; pending.length = 0; lastMass = -1; lastCount = -1; }
         function statusChanged() {
             if (!sub)
                 return;
@@ -61,53 +100,154 @@ const LMTrophyAdapter = (function () {
             if (k === lastStatus)
                 return;
             /* an eligibility, scope or mode change starts a new stream */
-            if (lastStatus)
+            if (lastStatus) {
+                settle(false, o.mono());
                 segment++;
+            }
             lastStatus = k;
             scope = st.scope;
             send({ kind: 'status', session: o.session, scope: st.scope, mode: st.mode, eligible: st.eligible, reason: st.reason }, o.mono());
         }
-        function clear() { buffer.length = 0; bufPacket = -1; bufBad = false; }
+        function clear() {
+            buffer.length = 0;
+            combatBuf.length = 0;
+            splitBuf.length = 0;
+            bufPacket = -1;
+            bufBad = false;
+            flaw = false;
+            foreign = 0;
+            popHere = false;
+        }
+        function open(p) { if (p !== bufPacket) {
+            clear();
+            bufPacket = p;
+        } }
         function header(ev) {
             if (ev.conn === conn && ev.epoch === epoch)
                 return;
             const first = conn === 0 && epoch === 0, why = ev.conn !== conn ? 'connection' : 'world';
+            if (!first)
+                settle(false, ev.t);
             conn = ev.conn;
             epoch = ev.epoch;
             segment++;
             clear();
+            forget();
+            lastBoard = null;
             if (!first)
                 send({ kind: 'lifecycle', transition: 'reset', reason: why }, ev.t);
         }
         function base() {
+            const s = sub, full = !!s && s.detail;
             return {
                 kind: 'transaction', session: o.session, scope, server: o.session + '.c' + conn, connection: conn, epoch, packet,
-                stream: streamToken(), life: lifeToken(), owners: Object.freeze({ local: lifeToken(), units: NO_UNITS, complete: false }),
+                stream: streamToken(), life: lifeToken(), owners: Object.freeze({ local: lifeToken(), units: full ? units : NO_UNITS, complete: full }),
                 spawnConfirmed: spawn, time: null
             };
         }
-        function world(mass, count, dt, t) {
+        /* the rank view of a world transaction (rank.fresh): the own row of the last board of this
+         * stream, fresh while at most RANK_FRESH_MS old; rank null when not fresh or not listed (an
+         * exact rank outside the listed rows is never known); population: the players the board
+         * proves (its rows, plus the player when not among them); the epoch changes at every change
+         * of rank, freshness, population or stream */
+        function rankView(t) {
+            const b = lastBoard, stream = streamToken();
+            const fresh = !!b && b.stream === stream && t >= b.t && t - b.t <= RANK_FRESH_MS;
+            const rank = fresh && b && b.rank > 0 ? b.rank : null;
+            const population = fresh && b ? (b.rank > 0 ? b.listed : b.listed + 1) : 0;
+            if (fresh !== rankFresh || rank !== rankValue || population !== rankPop || stream !== rankStream) {
+                rankEpoch++;
+                rankFresh = fresh;
+                rankValue = rank;
+                rankPop = population;
+                rankStream = stream;
+            }
+            return Object.freeze({ owner: rank !== null ? lifeToken() : null, rank, fresh, population, epoch: rankEpoch });
+        }
+        /* one world transaction (death: the losses of the packet that ended the life) */
+        function world(mass, count, dt, t, death) {
             const s = sub;
-            statusChanged();
-            if (!s || s.closed || (!s.world && !s.consumption)) {
+            /* the death's losses belong to the life that was eligible: the status the death changed
+             * follows its end (the collector's endLife) */
+            if (!death)
+                statusChanged();
+            const x = wx && wx.packet === packet ? wx : null;
+            wx = null;
+            if (popHere)
+                popAt = t;
+            if (!s || s.closed || !s.tx) {
                 clear();
                 spawn = false;
                 return;
             }
-            if (bufBad || incomplete) {
-                /* never a partial transaction: a gap instead */
-                if (bufBad)
-                    send({ kind: 'gap', reason: 'overflow' }, t);
+            if (bufBad || incomplete || (s.detail && !death && !x)) {
+                /* never a partial transaction: a gap instead (a missing detail: the subscription
+                 * changed inside the update) */
+                if (bufBad || (s.detail && !death && !x && !incomplete))
+                    send({ kind: 'gap', reason: bufBad ? 'overflow' : 'capability' }, t);
+                settle(false, t);
                 clear();
                 incomplete = false;
                 spawn = false;
                 segment++;
+                forget();
                 return;
             }
+            let complete = true, births = 0, cells = null, split = null;
+            if (s.detail) {
+                /* while a multibox unit exists, a remote cell is not proven independent: a cell given
+                 * to a unit (by its own socket) can reach the main socket's world first, and a
+                 * reconnecting unit's cells are no longer its life's */
+                if (flaw || (foreign && multibox) || (x && x.unexplained && (s.combat || s.split)))
+                    complete = false;
+                const L = lifeToken(), list = x ? x.cells : [];
+                cells = [];
+                const born = [];
+                nextCells.clear();
+                for (let i = 0; i + 1 < list.length; i += 2) {
+                    const n = list[i], m = list[i + 1];
+                    nextCells.add(n);
+                    const id = cellToken(n);
+                    cells.push(Object.freeze({ id, mass: m, owner: L }));
+                    if (!seed && !prevCells.has(n))
+                        born.push(id);
+                }
+                const swap = prevCells;
+                prevCells = nextCells;
+                nextCells = swap;
+                births = born.length;
+                if (s.split && !death) {
+                    while (pending.length && t - pending[0] > SPLIT_MS)
+                        pending.shift();
+                    /* new own cells come from a split request or a pop (an own cell ate a virus), or
+                     * are the spawn's (the first world transaction of a life); exactly one request
+                     * and no pop near: that request's split, else nothing is said and the packet is
+                     * incomplete when a request or nothing explains them */
+                    if (born.length && lastCount > 0) {
+                        const popNear = t - popAt <= POP_MS;
+                        if (!popNear && pending.length === 1 && born.length <= lastCount) {
+                            split = Object.freeze({ kind: 'split', owner: L, action: o.session + '.a' + (++actionSeq), children: Object.freeze(born), beforeMass: lastMass, beforeCount: lastCount });
+                        }
+                        else if (pending.length || !popNear)
+                            complete = false;
+                        pending.length = 0;
+                    }
+                }
+                seed = false;
+                lastMass = mass;
+                lastCount = count;
+            }
+            segTx++;
+            if (!complete)
+                segClean = false;
             const head = base();
             send({
-                ...head, source: 'world', complete: true,
-                ...(s.world ? { world: Object.freeze({ mass, count, ...(s.interval ? { intervalMs: dt } : {}) }) } : {}),
+                ...head, source: 'world', complete,
+                ...(s.world ? { world: Object.freeze({ mass, count, ...(s.cells && cells ? { births, cells: Object.freeze(cells) } : {}), ...(s.interval ? { intervalMs: dt } : {}) }) } : {}),
+                ...(s.rank ? { rank: rankView(t) } : {}),
+                ...(s.combat ? { combat: Object.freeze(combatBuf.slice()) } : {}),
+                /* a split comes first: its request preceded the update */
+                ...(s.split ? { splitInteractions: Object.freeze(split ? [split, ...splitBuf] : splitBuf.slice()) } : {}),
                 ...(s.consumption ? { consumption: Object.freeze(buffer.slice()) } : {})
             }, t);
             clear();
@@ -128,12 +268,14 @@ const LMTrophyAdapter = (function () {
             if (held && ev.kind !== 'rank.time')
                 flush();
             if (ev.kind === 'life.end') {
-                /* the losses of the packet that ended the life come first, then the end (mass 0) */
-                if (ev.cause === 'death' && buffer.length && bufPacket > packet) {
+                /* the losses of the packet that ended the life come first, then the settled
+                 * accounting, then the end (mass 0) */
+                if (ev.cause === 'death' && (buffer.length || combatBuf.length || splitBuf.length || flaw) && bufPacket > packet) {
                     packet = bufPacket;
-                    world(0, 0, 0, ev.t);
+                    world(0, 0, 0, ev.t, true);
                 }
                 clear();
+                settle(ev.cause === 'death', ev.t);
                 send({ kind: 'lifecycle', transition: 'life.end', stream: streamToken(), life: lifeToken(), cause: ev.cause }, ev.t);
                 header(ev);
                 return;
@@ -141,11 +283,18 @@ const LMTrophyAdapter = (function () {
             header(ev);
             switch (ev.kind) {
                 case 'life.start':
+                    settle(false, ev.t);
                     life = ev.life;
                     segment++;
                     spawn = !ev.joined;
                     incomplete = false;
                     clear();
+                    forget();
+                    /* a life already running when observation began: its cells are not births */
+                    prevCells.clear();
+                    seed = ev.joined;
+                    lastBoard = null;
+                    popAt = -Infinity;
                     statusChanged();
                     send({ kind: 'lifecycle', transition: 'life.start', stream: streamToken(), life: lifeToken(), spawnConfirmed: !ev.joined }, ev.t);
                     return;
@@ -156,10 +305,7 @@ const LMTrophyAdapter = (function () {
                 case 'own.removed': {
                     if (ev.life !== life)
                         return;
-                    if (ev.packet !== bufPacket) {
-                        clear();
-                        bufPacket = ev.packet;
-                    }
+                    open(ev.packet);
                     if (buffer.length >= CONSUMPTION_MAX) {
                         bufBad = true;
                         return;
@@ -175,12 +321,17 @@ const LMTrophyAdapter = (function () {
                     if (bufPacket !== ev.packet)
                         clear();
                     packet = ev.packet;
-                    world(ev.mass, ev.cells, ev.dt, ev.t);
+                    world(ev.mass, ev.cells, ev.dt, ev.t, false);
                     return;
                 case 'gap':
-                    /* the stream changes; an update that lost evidence (overflow, invalid) publishes no transaction */
+                    /* the stream changes; an update that lost evidence (overflow, invalid) publishes no
+                     * transaction. A stall loses no packet: its segment settles complete; any other gap
+                     * may have lost one: births and splits restart */
                     if (ev.reason === 'overflow' || ev.reason === 'invalid')
                         incomplete = true;
+                    settle(ev.reason === 'stall', ev.t);
+                    if (ev.reason !== 'stall')
+                        forget();
                     segment++;
                     send({ kind: 'gap', reason: ev.reason }, ev.t);
                     return;
@@ -188,6 +339,7 @@ const LMTrophyAdapter = (function () {
                     if (ev.life !== life)
                         return;
                     held = Object.freeze({ rank: ev.rank, listed: ev.listed, t: ev.t });
+                    lastBoard = Object.freeze({ rank: ev.rank, listed: ev.listed, t: ev.t, stream: streamToken() });
                     return;
                 case 'rank.time': {
                     const h = held, s = sub;
@@ -201,6 +353,105 @@ const LMTrophyAdapter = (function () {
                 }
             }
         }
+        /* one eat of the main connection, as combat and split interaction records */
+        function eatDetail(x) {
+            const s = sub;
+            open(x.packet);
+            if (!s || !s.detail || bufBad)
+                return;
+            if (combatBuf.length + splitBuf.length >= RECORDS_MAX - 2) {
+                bufBad = true;
+                return;
+            }
+            const L = lifeToken();
+            if (x.victimRole === 'virus') {
+                /* an own cell ate a virus: a pop (its new cells are no split) */
+                if (x.eaterRole === 'own') {
+                    popHere = true;
+                    return;
+                }
+                if (x.eaterRole !== 'player' || !s.split)
+                    return;
+                foreign++;
+                if (!(x.eaterMass > 0)) {
+                    flaw = true;
+                    return;
+                }
+                splitBuf.push(Object.freeze({ kind: 'virus', eaterOwner: remoteOwner(x.eater), eater: cellToken(x.eater), virus: cellToken(x.victim), beforeMass: x.eaterMass, ordinaryNearby: x.ordinary }));
+                return;
+            }
+            if (x.victimRole === 'own') {
+                switch (x.eaterRole) {
+                    case 'own':
+                        /* agar.io: an own cell eats another own cell only when they recombine */
+                        if (s.combat)
+                            combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: L, eaterOwner: L, kind: 'merge', mass: x.mass }));
+                        return;
+                    case 'player':
+                        foreign++;
+                        if (s.combat)
+                            combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: L, eaterOwner: remoteOwner(x.eater), kind: 'loss', mass: x.mass }));
+                        if (s.split) {
+                            if (x.eaterMass > 0)
+                                splitBuf.push(Object.freeze({ kind: 'loss', victimOwner: L, eaterOwner: remoteOwner(x.eater), victim: cellToken(x.victim), eater: cellToken(x.eater), mass: x.mass, eaterMass: x.eaterMass }));
+                            else
+                                flaw = true;
+                        }
+                        return;
+                    case 'unknown':
+                        if (s.combat)
+                            combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: o.session + '.x' + (++unknownSeq), victimOwner: L, eaterOwner: null, kind: 'unknown-loss', mass: x.mass }));
+                        if (s.split)
+                            splitBuf.push(Object.freeze({ kind: 'unknown-loss' }));
+                        return;
+                    default:
+                        /* no kind of the contract describes it */
+                        flaw = true;
+                        return;
+                }
+            }
+            if (x.eaterRole !== 'own')
+                return;
+            foreign++;
+            if (s.combat)
+                combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: remoteOwner(x.victim), eaterOwner: L, kind: 'enemy', mass: x.mass }));
+            if (s.split)
+                splitBuf.push(Object.freeze({ kind: 'capture', victimOwner: remoteOwner(x.victim), eaterOwner: L, victim: cellToken(x.victim), eater: cellToken(x.eater), mass: x.mass }));
+        }
+        function detail(x) {
+            const s = sub;
+            if (!s || s.closed || !s.detail)
+                return;
+            if (held)
+                flush();
+            switch (x.kind) {
+                case 'x.eat':
+                    eatDetail(x);
+                    return;
+                case 'x.world': {
+                    open(x.packet);
+                    if (x.cells.length > 2 * CELLS_MAX || x.cells.length % 2) {
+                        bufBad = true;
+                        return;
+                    }
+                    wx = { packet: x.packet, cells: x.cells.slice(), unexplained: x.unexplained };
+                    multibox = x.multibox;
+                    const k = x.units.join(',');
+                    if (k !== unitsKey) {
+                        unitsKey = k;
+                        units = Object.freeze(x.units.map(u => o.session + '.' + u));
+                    }
+                    return;
+                }
+                case 'x.split':
+                    if (!s.split)
+                        return;
+                    if (pending.length >= SPLIT_PENDING_MAX)
+                        pending.shift();
+                    pending.push(x.t);
+                    return;
+            }
+        }
         const adapter = Object.freeze({
             descriptor,
             subscribe(request, sink) {
@@ -208,19 +459,29 @@ const LMTrophyAdapter = (function () {
                 if (!request || request.contractMajor !== 1 || typeof request.generation !== 'string' || !wanted)
                     throw new Error('Unsupported request');
                 const ids = new Set(wanted.map(c => c.id));
+                const has = (id) => ids.has(id);
+                const world = has('world.mass') || has('world.interval') || has('world.cells'), consumption = has('consumption.own');
+                const combat = has('combat.eats') || has('combat.accounting') || has('merge.natural');
+                const split = has('split.confirmed') || has('virus.remote'), rank = has('rank.fresh');
                 const s = {
                     generation: request.generation, sink, seq: 0, closed: false,
-                    world: ids.has('world.mass') || ids.has('world.interval'), interval: ids.has('world.interval'), consumption: ids.has('consumption.own'), board: ids.has('rank.listed')
+                    world, cells: has('world.cells'), interval: has('world.interval'), consumption, combat, accounting: has('combat.accounting'), split, rank,
+                    board: has('rank.listed'), tx: world || consumption || combat || split || rank, detail: DETAIL.some(has)
                 };
                 sub = s;
                 lastStatus = '';
                 held = null;
+                segTx = 0;
+                segClean = true;
+                wx = null;
+                forget();
                 statusChanged();
                 return Object.freeze({ close() { s.closed = true; if (sub === s)
                         sub = null; } });
             }
         });
-        return Object.freeze({ adapter, record, flush, statusChanged });
+        const wants = () => !!sub && !sub.closed && sub.detail;
+        return Object.freeze({ adapter, record, detail, wants, flush, statusChanged });
     }
     return Object.freeze({ mode: MODE, descriptor, v2Descriptor, createLegendModAdapter });
 })();
