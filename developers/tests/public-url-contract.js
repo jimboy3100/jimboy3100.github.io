@@ -3109,6 +3109,253 @@ check('#132 batch 2a: Themes download (WEB-042..045) & Skin Rotator hardening (W
     rFail.click(rFail.el('copy'));
     assert.notEqual(rFail.el('copy').style.background, '#00FF00', 'WEB-006: failed empty copy does not show fake green');
 });
+checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, WEB-053..058, WEB-096..107)', async () => {
+    const checkerHtml = readRepo('skins/skinchecker.html');
+    const checkerJs = readRepo('skins/skinchecker-page.js');
+    // Structural & contract assertions across fixed functions
+    assert.match(checkerJs, /probeCanvas2D/, 'WEB-102: guarded canvas 2D probe');
+    assert.match(checkerJs, /lastKeyFailed/, 'WEB-101: tracked colour-key failure flag');
+    assert.match(checkerJs, /if \(!ks\.ok\)[\s\S]*if \(strictCutout\)\s*throw new Error\('colour-key failed'\)/, 'WEB-101: export rejects silent colour-key bypass');
+    assert.match(checkerJs, /seekIn\.max = String\(finiteDur\);\s*seekIn\.disabled = finiteDur <= 0;/, 'WEB-056: durationchange updates seek max and live disabled state');
+    assert.match(checkerJs, /addEventListener\('error'[\s\S]*videoSourceFailed/, 'WEB-057: active video error handler');
+    assert.match(checkerJs, /setAttribute\('data-lm-disposed', '1'\)/, 'WEB-057: intentional release marked to suppress false errors');
+    assert.match(checkerJs, /classifyMediaUrl/, 'WEB-024: shared URL media classifier for manual load and query preload');
+    assert.match(checkerJs, /runMediaStep/, 'WEB-104: synchronous trigger wrapped inside media waiter');
+    assert.match(checkerJs, /await video\.play\(\);[\s\S]*activeRecorder\.start\(250\)/, 'WEB-103: playback confirmed before MediaRecorder start');
+    assert.match(checkerJs, /var outName = fileName\([\s\S]*?encodePng\(canvas\)/, 'WEB-029/058: export names captured before encoding');
+    assert.match(checkerJs, /draftSuspended = true/, 'WEB-098: draft restore/clear suspends autosave without erasing preference prematurely');
+    assert.match(checkerJs, /addEventListener\('beforeunload'/, 'WEB-022: conditional unsaved navigation warning');
+    assert.match(checkerJs, /isValidProjectShape[\s\S]*kind !== 'snapshot' \|\| mode === 'image'/, 'WEB-106: unified snapshot/mode invariant');
+    assert.match(checkerJs, /makePortableBlob/, 'WEB-096: portable MIME inferred/normalized on project capture');
+    assert.match(checkerJs, /skippedProjects[\s\S]*backupPartialNonPortable/, 'WEB-097: single nonportable record disclosed rather than blocking collection backup');
+    assert.match(checkerJs, /zipCrc32\(b\.subarray\(off \+ 4, crcPos\)\)[\s\S]*seenIdat[\s\S]*seenIend/, 'WEB-053: full PNG CRC/IDAT/IEND chunk validation');
+    assert.match(checkerJs, /if \(!url \|\| !srcSnap\)|if \(seq === loadSeq && currentSource ===/, 'WEB-028: clipboard completion validates current source');
+    assert.match(checkerJs, /latestIdx = next\.findIndex[\s\S]*styleConflict/, 'WEB-100: re-reads style library after confirm()');
+    // Runtime harness built directly from skinchecker.html control IDs
+    const tagById = new Map();
+    for (const m of checkerHtml.matchAll(/<(canvas|select|input|button|output|progress|div|span|details|section|p|h[1-6]|a|img|video)\b[^>]*\bid="([^"]+)"/gi)) {
+        if (!tagById.has(m[2]))
+            tagById.set(m[2], m[1].toLowerCase());
+    }
+    function runCheckerEnv(opts) {
+        const elems = new Map();
+        const timers = [];
+        const docListeners = {};
+        const winListeners = {};
+        const store = new Map(Object.entries(opts.storage ?? {}));
+        const closedDbs = [];
+        class CkEl extends MiniHtml {
+            constructor() {
+                super(...arguments);
+                this.playbackRate = 1;
+                this.files = [];
+                this.valueAsNumber = 0;
+                this.checked = false;
+            }
+            dispatch(ev) {
+                for (let n = this; n; n = n.parent) {
+                    for (const fn of n.listeners[ev.type] || [])
+                        fn.call(n, ev);
+                }
+            }
+            getContext(kind) {
+                if (kind !== '2d')
+                    return null;
+                if (opts.noCanvas)
+                    return null;
+                return {
+                    filter: 'none',
+                    imageSmoothingEnabled: true,
+                    imageSmoothingQuality: 'high',
+                    save() { }, restore() { }, translate() { }, rotate() { }, scale() { },
+                    beginPath() { }, arc() { }, rect() { }, clip() { }, clearRect() { },
+                    fillRect() { }, stroke() { }, setTransform() { }, setLineDash() { },
+                    drawImage() { }, fillText() { }, strokeText() { }, moveTo() { }, lineTo() { },
+                    fill() { }, getImageData: () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }),
+                    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+                    putImageData() { },
+                    createLinearGradient: () => ({ addColorStop() { } }),
+                    createRadialGradient: () => ({ addColorStop() { } })
+                };
+            }
+            toBlob(cb, mime = 'image/png') { cb(new Blob([new Uint8Array([1, 2, 3])], { type: mime })); }
+            toDataURL() { return 'data:image/png;base64,AA=='; }
+            getBoundingClientRect() { return { left: 0, top: 0, width: 320, height: 320 }; }
+            blur() { }
+        }
+        for (const [id, tag] of tagById) {
+            const el = new CkEl(tag, { id });
+            if (tag === 'select')
+                el.value = id === 'export-size' ? '512' : id === 'export-format' ? 'png' : 'auto';
+            if (tag === 'input' && id === 'webp-quality')
+                el.value = '90';
+            if (tag === 'input' && id === 'webp-target')
+                el.value = '0';
+            elems.set(id, el);
+        }
+        let openAttempt = 0;
+        const indexedDB = opts.idbOpen ? {
+            open() {
+                openAttempt++;
+                const req = { result: null, error: new Error('idb') };
+                const attempt = openAttempt;
+                Promise.resolve().then(() => opts.idbOpen({ req, attempt }));
+                return req;
+            }
+        } : undefined;
+        const ctx = {
+            document: {
+                readyState: 'complete',
+                hidden: false,
+                activeElement: null,
+                body: new CkEl('body'),
+                getElementById: (id) => elems.get(id) ?? null,
+                createElement: (tag) => new CkEl(tag),
+                querySelectorAll: () => [],
+                addEventListener: (t, fn) => { (docListeners[t] || (docListeners[t] = [])).push(fn); }
+            },
+            location: { href: 'https://www.legendmod.ml/skins/skinchecker.html', search: '', hash: '' },
+            HTMLElement: miniTagClass(''), HTMLCanvasElement: miniTagClass('canvas'),
+            HTMLSelectElement: miniTagClass('select'), HTMLInputElement: miniTagClass('input'),
+            HTMLButtonElement: miniTagClass('button'), HTMLOutputElement: miniTagClass('output'),
+            HTMLProgressElement: miniTagClass('progress'), HTMLImageElement: miniTagClass('img'),
+            HTMLVideoElement: miniTagClass('video'), HTMLAnchorElement: miniTagClass('a'),
+            HTMLDetailsElement: miniTagClass('details'),
+            HTMLMediaElement: { HAVE_CURRENT_DATA: 2 },
+            localStorage: {
+                getItem: (k) => store.get(k) ?? null,
+                setItem: (k, v) => { store.set(k, String(v)); },
+                removeItem: (k) => { store.delete(k); }
+            },
+            indexedDB,
+            crypto: { randomUUID: () => '11111111-1111-4111-8111-111111111111', getRandomValues: (a) => a, subtle: { digest: async () => new Uint8Array(32).buffer } },
+            lmT: (k) => k,
+            setTimeout: (fn, ms) => { timers.push({ fn, ms: Number(ms), cleared: false }); return timers.length; },
+            clearTimeout: (id) => { if (timers[id - 1])
+                timers[id - 1].cleared = true; },
+            setInterval: () => 1, clearInterval: () => undefined,
+            addEventListener: (t, fn) => { (winListeners[t] || (winListeners[t] = [])).push(fn); },
+            performance: { now: () => 100 },
+            Image: class {
+                constructor() {
+                    this.onload = null;
+                    this.onerror = null;
+                }
+                set src(_) { }
+                removeAttribute() { }
+            },
+            AbortController, URL, Blob, File, Uint8Array, Uint32Array, DataView, TextEncoder, TextDecoder, atob, btoa, navigator: {},
+            window: {}
+        };
+        ctx.window = ctx;
+        vm.runInNewContext(checkerJs, ctx, { filename: 'skinchecker-page.js' });
+        return { elems, timers, store, closedDbs, fireTimeout: (ms) => {
+                for (const t of timers)
+                    if (!t.cleared && t.ms === ms) {
+                        t.cleared = true;
+                        t.fn();
+                    }
+            } };
+    }
+    // 1. WEB-102: null canvas context initializes cleanly with disabled exports & canvasUnavailable notice
+    const noCv = runCheckerEnv({ noCanvas: true });
+    assert.equal(noCv.elems.get('status')?.getAttribute('data-i18n'), 'site.skins.skinchecker.canvasUnavailable', 'WEB-102: unavailable canvas status set cleanly');
+    assert.equal(noCv.elems.get('download-btn')?.disabled, true, 'WEB-102: download disabled without canvas');
+    assert.equal(noCv.elems.get('batch-run')?.disabled, true, 'WEB-102: batch disabled without canvas');
+    // 2. WEB-040 + WEB-041 + WEB-107: IDB open timeout does NOT permanently cache null & late onsuccess never calls migrateLegacy; read failure shows unavailable UI + Retry
+    let readShouldFail = true;
+    const closedList = [];
+    const reqByAttempt = [];
+    const fakeDb = (id) => ({
+        objectStoreNames: { contains: () => true },
+        close() { closedList.push(id); },
+        transaction(_store, _mode) {
+            const tx = {
+                abort() { tx.onabort?.(); },
+                objectStore: () => ({
+                    put: () => ({}),
+                    getAll: () => {
+                        const r = {};
+                        Promise.resolve().then(() => {
+                            if (readShouldFail && _mode === 'readonly') {
+                                r.error = new Error('read failed');
+                                r.onerror?.();
+                            }
+                            else {
+                                r.result = [];
+                                r.onsuccess?.();
+                                Promise.resolve().then(() => { tx.oncomplete?.(); });
+                            }
+                        });
+                        return r;
+                    },
+                    get: () => {
+                        const r = {};
+                        Promise.resolve().then(() => {
+                            r.result = undefined;
+                            r.onsuccess?.();
+                            Promise.resolve().then(() => { tx.oncomplete?.(); });
+                        });
+                        return r;
+                    }
+                })
+            };
+            return tx;
+        }
+    });
+    const dbEnv = runCheckerEnv({
+        storage: { lmSkinCheckerSaved: JSON.stringify([{ n: 'LegacyOne', d: 'data:image/png;base64,AA==', t: 1 }]) },
+        idbOpen: ({ req, attempt }) => {
+            reqByAttempt.push(req);
+            if (attempt >= 2) {
+                req.result = fakeDb('db-' + attempt);
+                req.onsuccess?.();
+            }
+        }
+    });
+    await Promise.resolve();
+    // Expire attempt #1 via 3000ms timer, then deliver late onsuccess for expired attempt #1
+    dbEnv.fireTimeout(3000);
+    await new Promise(r => setImmediate(r));
+    reqByAttempt[0].result = fakeDb('expired-db-1');
+    reqByAttempt[0].onsuccess?.();
+    await new Promise(r => setImmediate(r));
+    assert(closedList.includes('expired-db-1'), 'WEB-041: expired late DB connection closed immediately');
+    assert(dbEnv.store.has('lmSkinCheckerSaved'), 'WEB-041: expired attempt must NEVER migrate/delete legacy list');
+    // Retry attempt #2 succeeds in opening DB (WEB-040), but readCollection rejects -> unavailable UI + Retry (WEB-107)
+    dbEnv.elems.get('saved-search')?.dispatch(new MiniEvent('input', dbEnv.elems.get('saved-search')));
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    assert(closedList.includes('expired-db-1') && !closedList.includes('db-2'), 'WEB-040: retry opens new DB connection after earlier timeout');
+    assert.equal(dbEnv.elems.get('collection-budget')?.textContent, 'site.skins.skinchecker.collectionUnavailable', 'WEB-107: readCollection failure updates budget & avoids masquerading as empty legacy list');
+    const colRetryBtn = dbEnv.elems.get('saved-list')?.querySelector('.studio-collection-retry');
+    assert(colRetryBtn instanceof MiniHtml, 'WEB-107: Retry button offered when collection read fails');
+    // Recover on Retry click when readCollection succeeds
+    readShouldFail = false;
+    colRetryBtn.click();
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    assert.equal(dbEnv.elems.get('collection-budget')?.textContent, 'site.skins.skinchecker.budget', 'WEB-107: Retry recovers collection budget and view');
+    // 3. WEB-053: 33-byte fake PNG with magic + 13-byte IHDR 512x512 + zero remainder rejected by restoreCollection
+    const fakePng = new Uint8Array(33);
+    const dv = new DataView(fakePng.buffer);
+    dv.setUint32(0, 0x89504e47);
+    dv.setUint32(4, 0x0d0a1a0a);
+    dv.setUint32(8, 13);
+    dv.setUint32(12, 0x49484452);
+    dv.setUint32(16, 512);
+    dv.setUint32(20, 512);
+    const hdr = new TextEncoder().encode(JSON.stringify({ v: 1, items: [{ id: 'bad-png', n: 'Bad', t: 1, favorite: false, image: fakePng.length, thumb: fakePng.length, project: 0 }] }));
+    const pref = new Uint8Array(12);
+    pref.set(new TextEncoder().encode('LMCOLL1\n'));
+    new DataView(pref.buffer).setUint32(8, hdr.length, true);
+    const colFileInput = dbEnv.elems.get('collection-file');
+    colFileInput.files = [new Blob([pref, hdr, fakePng, fakePng], { type: 'application/octet-stream' })];
+    colFileInput.dispatch(new MiniEvent('change', dbEnv.elems.get('collection-file')));
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    assert.equal(dbEnv.elems.get('status')?.textContent, 'site.skins.skinchecker.backupInvalid', 'WEB-053: structurally invalid 33-byte PNG rejected by collection restore');
+});
 check('conservative HTML execution source inventory', () => {
     const { scanHtmlExecution } = require('../audit/html-execution.js');
     const cases = [

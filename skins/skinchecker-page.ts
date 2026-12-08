@@ -214,7 +214,15 @@
     var resolvedSource = '';
     var resolverKind = '';
     var loadDuration = 0;
-    var dbReady: Promise<IDBDatabase | null> | null = null;
+    var TAB_ID = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : ('tab-' + Math.random().toString(36).slice(2) + '-' + Date.now());
+    function probeCanvas2D(canvas: HTMLCanvasElement): boolean {
+        try { return !!canvas.getContext('2d'); } catch (_) { return false; }
+    }
+    var canvasAvailable = probeCanvas2D(edCv) && probeCanvas2D(pvCv);
+    var dbInstance: IDBDatabase | null = null;
+    var dbOpening: Promise<IDBDatabase | null> | null = null;
+    var dbLastError = false;
+    var lastKeyFailed = false;
     var listGeneration = 0;
     var thumbnailUrls: string[] = [];
     var saving = false;
@@ -274,7 +282,7 @@
     var estimateBtn = requiredElement('estimate-btn', HTMLButtonElement), estimateOut = requiredElement('export-estimate', HTMLOutputElement), previewDownload = requiredElement('preview-download', HTMLButtonElement);
     var projectExport = requiredElement('project-export', HTMLButtonElement), projectImport = requiredElement('project-import', HTMLButtonElement), projectFile = requiredElement('project-file', HTMLInputElement);
     var videoTime = requiredElement('video-time', HTMLOutputElement), videoRate = requiredElement('video-rate', HTMLSelectElement);
-    var filterSupported = 'filter' in context2d(edCv), encoding = false, portableBusy = false, editRevision = 0;
+    var filterSupported = canvasAvailable ? (function () { try { return 'filter' in context2d(edCv); } catch (_) { return false; } })() : false, encoding = false, portableBusy = false, editRevision = 0, persistedDraftRevision = -1, draftSuspended = false, lastDraftWriteTime = 0;
     var PROJECT_MAGIC = 'LMSKIN1\n', MAX_PROJECT_HEADER = 16384;
     var previewNameScale = requiredElement('preview-name-scale', HTMLInputElement), previewMassScale = requiredElement('preview-mass-scale', HTMLInputElement), previewShort = requiredElement('preview-short', HTMLInputElement), previewTextColor = requiredElement('preview-text-color', HTMLInputElement), previewOutlineColor = requiredElement('preview-outline-color', HTMLInputElement), previewRingColor = requiredElement('preview-ring-color', HTMLInputElement);
     var motionCard = requiredElement('motion-card', HTMLElement), motionStart = requiredElement('motion-start', HTMLInputElement), motionLength = requiredElement('motion-length', HTMLInputElement), motionSize = requiredElement('motion-size', HTMLSelectElement), motionFps = requiredElement('motion-fps', HTMLSelectElement), motionBitrate = requiredElement('motion-bitrate', HTMLSelectElement), motionSave = requiredElement('motion-save', HTMLButtonElement), motionCancel = requiredElement('motion-cancel', HTMLButtonElement), motionProgress = requiredElement('motion-progress', HTMLProgressElement), motionResult = requiredElement('motion-result', HTMLOutputElement);
@@ -349,7 +357,10 @@
             studioText('webgl', [studioText(webglResult)]), studioText('loadTime', [loadDuration]), studioText('gameUnverified')].join('\n');
     }
     function releaseSource(source: SkinSource | null): void {
-        if (source instanceof HTMLVideoElement) { source.pause(); source.removeAttribute('src'); source.load(); }
+        if (source instanceof HTMLVideoElement) {
+            source.setAttribute('data-lm-disposed', '1');
+            source.pause(); source.removeAttribute('src'); source.load();
+        }
     }
     function revoke(url: string | null): void { if (url) URL.revokeObjectURL(url); }
     function stopMotion(): void {
@@ -380,7 +391,7 @@
     function frameAvailable(source: SkinSource | null): boolean {
         return !!source && (!(source instanceof HTMLVideoElement) || (!source.seeking && source.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA));
     }
-    function canExport(): boolean { return !loading && !tainted && frameAvailable(img); }
+    function canExport(): boolean { return canvasAvailable && !loading && !tainted && frameAvailable(img); }
     function exportSize(): number { return validResolution(resolutionIn.value); }
 
     function edSize() {
@@ -440,10 +451,10 @@
             if (p + w < count) enqueue(p + w);
         }
     }
-    function keyedSource(source: SkinSource, s: SkinState): CanvasImageSource {
-        if (!s.keyEnabled || tainted || source instanceof HTMLVideoElement) return source;
+    function keyedSource(source: SkinSource, s: SkinState): { image: CanvasImageSource; ok: boolean } {
+        if (!s.keyEnabled || tainted || source instanceof HTMLVideoElement) return { image: source, ok: true };
         var signature = [s.keyColor, s.keyTolerance, s.keySoftness, s.keyScope].join('|');
-        if (keyCanvas && signature === keySignature) return keyCanvas;
+        if (keyCanvas && signature === keySignature) return { image: keyCanvas, ok: true };
         try {
             if (!keyCanvas || !keyBase) {
                 var d = dimensions(source), scale = Math.min(1, 2048 / Math.max(d.x, d.y));
@@ -457,8 +468,8 @@
             var threshold = clamp(s.keyTolerance, 0, 100, 12) * 441.67295593 / 100, softness = clamp(s.keySoftness, 0, 100, 8) * 441.67295593 / 100;
             applyColourKey(output.data, output.width, output.height, r, g, b, threshold, softness, s.keyScope === 'edges');
             context2d(keyCanvas).putImageData(output, 0, 0); keySignature = signature;
-            return keyCanvas;
-        } catch (_) { keyCanvas = null; keyBase = null; keySignature = ''; return source; }
+            return { image: keyCanvas, ok: true };
+        } catch (_) { keyCanvas = null; keyBase = null; keySignature = ''; return { image: source, ok: false }; }
     }
     function artworkGradient(ctx: CanvasRenderingContext2D, out: number, first: string, second: string, angle: number): CanvasGradient {
         var rad = angle * Math.PI / 180, x = Math.cos(rad) * out / 2, y = Math.sin(rad) * out / 2;
@@ -531,7 +542,7 @@
         try {
             var d = dimensions(img), scale = Math.min(1, 512 / Math.max(d.x, d.y));
             var canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(d.x * scale)); canvas.height = Math.max(1, Math.round(d.y * scale));
-            var ctx = context2d(canvas); ctx.drawImage(keyedSource(img, state), 0, 0, canvas.width, canvas.height);
+            var ctx = context2d(canvas); var ks = keyedSource(img, state); if (!ks.ok) { note(studioText('cutoutUnavailable'), true); return; } ctx.drawImage(ks.image, 0, 0, canvas.width, canvas.height);
             var bounds = visibleBounds(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
             if (!bounds) { note(studioText('fitSubjectNone'), true); return; }
             var crop = subjectCrop(bounds, d.x, d.y, state);
@@ -539,7 +550,7 @@
             edit(crop); note(studioText('fitSubjectDone'));
         } catch (_) { note(studioText('fitSubjectNone'), true); }
     }
-    function drawImageAt(ctx: CanvasRenderingContext2D, out: number, editState = state, source: SkinSource | null = img): void {
+    function drawImageAt(ctx: CanvasRenderingContext2D, out: number, editState = state, source: SkinSource | null = img, strictCutout = false): void {
         if (!source || (source instanceof HTMLVideoElement && source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)) return;
         var dim = dimensions(source);
         var tr = transform(editState, dim.x, dim.y, out);
@@ -551,17 +562,26 @@
         ctx.imageSmoothingEnabled = true;
         if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
         var w = dim.x, h = dim.y;
-        try { ctx.drawImage(keyedSource(source, editState), -w / 2, -h / 2, w, h); } finally { ctx.restore(); }
+        try {
+            var ks = keyedSource(source, editState);
+            if (!ks.ok) {
+                lastKeyFailed = true;
+                if (strictCutout) throw new Error('colour-key failed');
+            } else {
+                lastKeyFailed = false;
+            }
+            ctx.drawImage(ks.image, -w / 2, -h / 2, w, h);
+        } finally { ctx.restore(); }
     }
     // Artwork effects use normalized crop coordinates and are shared by editor, preview,
     // saved crops and export. The preview-only game decorations never enter this path.
-    function drawArtwork(ctx: CanvasRenderingContext2D, out: number, editState = state, source: SkinSource | null = img): void {
+    function drawArtwork(ctx: CanvasRenderingContext2D, out: number, editState = state, source: SkinSource | null = img, strictCutout = false): void {
         if (!source) return;
         ctx.save();
         try {
             ctx.beginPath(); ctx.arc(out / 2, out / 2, out / 2, 0, Math.PI * 2); ctx.clip();
             if (editState.background) { ctx.fillStyle = editState.backgroundGradient ? artworkGradient(ctx, out, editState.background, editState.backgroundSecond || '#000000', editState.gradientAngle || 0) : editState.background; ctx.fillRect(0, 0, out, out); }
-            drawImageAt(ctx, out, editState, source);
+            drawImageAt(ctx, out, editState, source, strictCutout);
             var shade = clamp(editState.vignette, 0, 100, 0) / 100;
             if (shade > 0) {
                 // Darken existing artwork without making transparent pixels opaque.
@@ -591,16 +611,17 @@
             }
         } finally { ctx.restore(); }
     }
-    function renderOut(size: number, reusable?: HTMLCanvasElement | null): HTMLCanvasElement {
+    function renderOut(size: number, reusable?: HTMLCanvasElement | null, strictCutout = true): HTMLCanvasElement {
         var c = reusable || document.createElement('canvas');
         if (c.width !== size || c.height !== size) c.width = c.height = size;
         var ctx = context2d(c);
         ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high'; ctx.clearRect(0, 0, size, size);
         if (!img) return c;
-        drawArtwork(ctx, size);
+        drawArtwork(ctx, size, state, img, strictCutout);
         return c;
     }
     function drawEditor() {
+        if (!canvasAvailable) return;
         var css = edSize(), dpr = Math.min(3, window.devicePixelRatio || 1);
         if (edCv.width !== Math.round(css * dpr)) { edCv.width = edCv.height = Math.round(css * dpr); }
         edCv.style.width = edCv.style.height = css + 'px';
@@ -660,6 +681,7 @@
         ctx.fillText(txt, 0, spec.base);
     }
     function drawPreview() {
+        if (!canvasAvailable) return;
         var nick = nameIn.value.slice(0, 30) || 'Skinchecker';
         var cellColor = colorSel.value;
         var previews = previewSmall.checked ? [8, 16, 32, 64].map(function (r) { return { size: r, r: r }; }) : previewCells(customMass.value, previewSplit.value);
@@ -692,7 +714,7 @@
                 ctx.fillStyle = foodColors[fi % foodColors.length]; ctx.fill();
             }
         }
-        if (frameAvailable(img) && (cropDirty || !outCache || outCache.width !== depth)) { outCache = renderOut(depth, outCache); cropDirty = false; }
+        if (frameAvailable(img) && (cropDirty || !outCache || outCache.width !== depth)) { outCache = renderOut(depth, outCache, false); cropDirty = false; if (lastKeyFailed) note(studioText('cutoutUnavailable'), true); }
         if (!img) outCache = null;
         var x = gap;
         previews.forEach(function (p, index) {
@@ -714,6 +736,7 @@
         });
     }
     function redraw(full: boolean, editor = full): void {
+        if (!canvasAvailable) return;
         if (full) cropDirty = true;
         dirtyEditor = dirtyEditor || editor;
         if (drawQueued) return;
@@ -834,42 +857,79 @@
         activeCleanup = null; loading = false; syncControls(); showDiagnostics();
         if (show) setStatus('cancelled');
     }
+    function classifyMediaUrl(url: string, requestedMode: string): SkinMode {
+        return requestedMode === 'video' || (requestedMode === 'auto' && (window.LMSkinResolver?.classify(url) === 'video' || /\.(?:mp4|webm|ogv|mov)(?:[?#]|$)/i.test(url))) ? 'video' : 'image';
+    }
     function useImage(im: SkinSource, src: string, ownedUrl: string | null, networkUrl: string, kind: string, original: Blob | null, project: SkinProject | null): void {
+        var nextTainted = canvasAvailable ? checkTaint(im) : true;
+        var d = dimensions(im);
         motionJob?.abort();
-        var previous = img; img = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl);
+        var previous = img; img = null; stopMotion();
+        if (previous && ownedUrl !== activeObjectUrl) revoke(activeObjectUrl);
+        releaseSource(previous);
         img = im; activeObjectUrl = ownedUrl; currentSource = src; resolvedSource = networkUrl; resolverKind = kind; loadDuration = Math.round(performance.now() - loadStarted);
         activeOriginal = original; activeProjectKind = project?.kind || (original ? 'media' : null);
-        cachedExport = null; outCache = null; editorEffects = null; keyCanvas = null; keyBase = null; keySignature = ''; cropDirty = true; editRevision++; estimateOut.value = '';
-        // A tainted canvas remains tainted after clearRect. Reset backing stores on source replacement.
-        edCv.width = edCv.width; pvCv.width = pvCv.width;
-        tainted = checkTaint(im); state = cleanState(project?.state);
+        cachedExport = null; outCache = null; editorEffects = null; keyCanvas = null; keyBase = null; keySignature = ''; cropDirty = true; lastKeyFailed = false; editRevision++; estimateOut.value = '';
+        if (canvasAvailable) {
+            // A tainted canvas remains tainted after clearRect. Reset backing stores on source replacement.
+            edCv.width = edCv.width; pvCv.width = pvCv.width;
+        }
+        tainted = nextTainted; state = cleanState(project?.state);
         if (tainted || im instanceof HTMLVideoElement) state = cleanState({ ...state, keyEnabled: false }); history = []; future = []; gestureStart = null; pointers = {}; pinch = null;
         loading = false; webglResult = 'notTested';
         beforeState = cleanState(); beforeToggle.checked = false;
         if (project) { nameIn.value = project.nick; colorSel.value = project.color; resolutionIn.value = String(project.resolution); }
-        var d = dimensions(im);
         videoControls.hidden = !(im instanceof HTMLVideoElement);
         motionStart.value = '0'; motionLength.value = String(im instanceof HTMLVideoElement && Number.isFinite(im.duration) ? Math.min(3, Math.max(0.5, im.duration)) : 3); motionResult.value = '';
         if (im instanceof HTMLVideoElement) {
-            seekIn.max = String(Number.isFinite(im.duration) ? im.duration : 0); seekIn.value = '0'; videoLabel('play');
+            seekIn.value = '0'; videoLabel('play');
+            im.removeAttribute('data-lm-disposed');
             if (project && Number.isFinite(im.duration)) { im.currentTime = clamp(project.time, 0, im.duration, 0); seekIn.value = String(im.currentTime); }
             im.addEventListener('play', function () { if (img === im) { videoLabel('pause'); scheduleMotion(); } });
             im.addEventListener('pause', function () { if (img === im) { videoLabel('play'); stopMotion(); redraw(true); scheduleDraft(); } });
             im.addEventListener('seeking', function () { if (img === im) syncControls(); });
             im.playbackRate = clamp(videoRate.value, 0.25, 2, 1);
             var video = im;
-            function updateVideoTime(): void { if (img === video) { seekIn.value = String(video.currentTime); videoTime.value = studioText('videoTime', [video.currentTime.toFixed(1), Number.isFinite(video.duration) ? video.duration.toFixed(1) : '?']); } }
-            im.addEventListener('timeupdate', updateVideoTime); im.addEventListener('durationchange', updateVideoTime); updateVideoTime();
+            function updateVideoTime(): void {
+                if (img !== video) return;
+                var finiteDur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+                seekIn.max = String(finiteDur);
+                seekIn.disabled = finiteDur <= 0;
+                var cur = Number.isFinite(video.currentTime) ? clamp(video.currentTime, 0, finiteDur || Math.max(0, video.currentTime), 0) : 0;
+                seekIn.value = String(cur);
+                videoTime.value = studioText('videoTime', [cur.toFixed(1), finiteDur > 0 ? finiteDur.toFixed(1) : '?']);
+            }
+            im.addEventListener('timeupdate', updateVideoTime);
+            im.addEventListener('durationchange', function () {
+                if (img !== video) return;
+                updateVideoTime();
+                if (!Number.isFinite(video.duration) || video.duration <= 0) note(studioText('videoSeekLive'), true);
+            });
+            updateVideoTime();
             im.addEventListener('seeked', function () { if (img === im) { updateVideoTime(); syncControls(); redraw(true); scheduleDraft(); } });
-            im.addEventListener('loadeddata', function () { if (img === im) { syncControls(); redraw(true); } });
+            im.addEventListener('loadeddata', function () { if (img === im) { updateVideoTime(); syncControls(); redraw(true); } });
+            im.addEventListener('error', function () {
+                if (img !== video || video.getAttribute('data-lm-disposed') === '1') return;
+                motionJob?.abort();
+                stopMotion();
+                note(studioText('videoSourceFailed'), true);
+                syncControls();
+            });
+            im.addEventListener('stalled', function () {
+                if (img === video && video.getAttribute('data-lm-disposed') !== '1') note(studioText('loading'), true);
+            });
+            im.addEventListener('playing', function () {
+                if (img === video && video.getAttribute('data-lm-disposed') !== '1') setStatus('loaded', false, [d.x + ' × ' + d.y]);
+            });
         }
         syncControls();
-        if (tainted) setStatus('tainted', true);
+        if (!canvasAvailable) setStatus('canvasUnavailable', true);
+        else if (tainted) setStatus('tainted', true);
         else setStatus('loaded', false, [d.x + ' × ' + d.y]);
         showDiagnostics();
         redraw(true); scheduleDraft();
     }
-    function loadSrc(src: string, mode: SkinMode = 'image', ownedUrl: string | null = null, onCommit?: () => void, original: Blob | null = null, project: SkinProject | null = null, design?: SharedDesign): void {
+    function loadSrc(src: string, mode: SkinMode = 'image', ownedUrl: string | null = null, onCommit?: () => void, original: Blob | null = null, project: SkinProject | null = null, design?: SharedDesign, onFailed?: () => void): void {
         cancelLoad(false);
         var seq = ++loadSeq;
         loading = true; loadStarted = performance.now(); syncControls(); setStatus('loading'); showDiagnostics();
@@ -880,13 +940,14 @@
         urls = Array.from(new Set(urls)).slice(0, 3);
         var index = 0;
         var candidate: SkinSource | null = null;
-        var timer = window.setTimeout(function () { if (seq === loadSeq) { cancelLoad(false); note(studioText('timeout'), true); } }, LOAD_TIMEOUT);
+        var candidateCommitted = false;
+        var timer = window.setTimeout(function () { if (seq === loadSeq && !candidateCommitted) { cancelLoad(false); note(studioText('timeout'), true); if (onFailed) onFailed(); } }, LOAD_TIMEOUT);
         function detach(source: SkinSource | null): void {
             if (!source) return;
             source.onload = null; source.onerror = null;
             if (source instanceof HTMLVideoElement) source.onloadeddata = null;
         }
-        activeCleanup = function () { clearTimeout(timer); detach(candidate); releaseSource(candidate); if (candidate instanceof HTMLImageElement) candidate.removeAttribute('src'); revoke(ownedUrl); };
+        activeCleanup = function () { clearTimeout(timer); detach(candidate); if (!candidateCommitted) { releaseSource(candidate); if (candidate instanceof HTMLImageElement) candidate.removeAttribute('src'); revoke(ownedUrl); } };
         function attempt(cors: boolean): void {
             if (seq !== loadSeq) return;
             var networkUrl = urls[index];
@@ -894,20 +955,41 @@
             if (cors) im.crossOrigin = 'anonymous';
             if (im instanceof HTMLVideoElement) { im.muted = true; im.loop = true; im.playsInline = true; im.preload = 'auto'; }
             function ready(): void {
-                if (seq !== loadSeq || candidate !== im) return;
-                if (!sourceWithinBudget(im)) { cancelLoad(false); note(studioText('dimensionLimit'), true); return; }
-                clearTimeout(timer); detach(im); activeCleanup = null;
-                if (onCommit) onCommit();
-                useImage(im, src, ownedUrl, networkUrl, entry?.kind || 'direct', original, project);
-                if (design) { state = cleanState(design.state); if (tainted || im instanceof HTMLVideoElement) state = cleanState({ ...state, keyEnabled: false }); nameIn.value = design.nick; colorSel.value = design.color; resolutionIn.value = String(design.resolution); if (im instanceof HTMLVideoElement && Number.isFinite(im.duration)) im.currentTime = clamp(design.time, 0, im.duration, 0); syncControls(); redraw(true); scheduleDraft(); }
+                if (seq !== loadSeq || candidate !== im || candidateCommitted) return;
+                clearTimeout(timer); detach(im);
+                try {
+                    if (!sourceWithinBudget(im)) {
+                        candidateCommitted = false;
+                        cancelLoad(false);
+                        note(studioText('dimensionLimit'), true);
+                        if (onFailed) onFailed();
+                        return;
+                    }
+                    useImage(im, src, ownedUrl, networkUrl, entry?.kind || 'direct', original, project);
+                    candidateCommitted = true;
+                    activeCleanup = null;
+                    if (onCommit) onCommit();
+                    if (design) { state = cleanState(design.state); if (tainted || im instanceof HTMLVideoElement) state = cleanState({ ...state, keyEnabled: false }); nameIn.value = design.nick; colorSel.value = design.color; resolutionIn.value = String(design.resolution); if (im instanceof HTMLVideoElement && Number.isFinite(im.duration)) im.currentTime = clamp(design.time, 0, im.duration, 0); syncControls(); redraw(true); scheduleDraft(); }
+                } catch (_) {
+                    if (!candidateCommitted) {
+                        releaseSource(im);
+                        if (im instanceof HTMLImageElement) im.removeAttribute('src');
+                        revoke(ownedUrl);
+                    }
+                    activeCleanup = null;
+                    loading = false;
+                    syncControls();
+                    setStatus('loadFailed', true);
+                    if (onFailed) onFailed();
+                }
             }
             if (im instanceof HTMLVideoElement) im.onloadeddata = ready; else im.onload = ready;
             im.onerror = function () {
-                if (seq !== loadSeq || candidate !== im) return;
+                if (seq !== loadSeq || candidate !== im || candidateCommitted) return;
                 detach(im); releaseSource(im);
                 if (index + 1 < urls.length) { index++; attempt(cors); }
                 else if (cors) { index = 0; attempt(false); }
-                else { cancelLoad(false); setStatus('loadFailed', true); }
+                else { cancelLoad(false); setStatus('loadFailed', true); if (onFailed) onFailed(); }
             };
             im.src = networkUrl;
         }
@@ -916,8 +998,7 @@
     function loadUrl(): void {
         var u = validSrc(urlIn.value);
         if (!u) { cancelLoad(false); setStatus('needHttps', true); return; }
-        var mode: SkinMode = modeIn.value === 'video' || (modeIn.value === 'auto' && (window.LMSkinResolver?.classify(u) === 'video' || /\.(mp4|webm|ogv|mov)(?:[?#]|$)/i.test(u))) ? 'video' : 'image';
-        loadSrc(u, mode);
+        loadSrc(u, classifyMediaUrl(u, modeIn.value));
     }
     function loadFile(f: File | null | undefined): void {
         if (!f) return;
@@ -957,10 +1038,13 @@
         if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') return '';
         return ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'].find(function (mime) { return MediaRecorder.isTypeSupported(mime); }) || '';
     }
-    function waitMedia(video: HTMLVideoElement, event: string, signal: AbortSignal): Promise<void> {
+    function runMediaStep(video: HTMLVideoElement, event: string, signal: AbortSignal, trigger?: () => void): Promise<void> {
         return new Promise(function (resolve, reject) {
+            var settled = false;
             var timer = window.setTimeout(function () { finish(new Error('media timeout')); }, 10000);
             function finish(error?: Error): void {
+                if (settled) return;
+                settled = true;
                 clearTimeout(timer); video.removeEventListener(event, ready); video.removeEventListener('error', failed); signal.removeEventListener('abort', aborted);
                 if (error) reject(error); else resolve();
             }
@@ -968,7 +1052,11 @@
             function failed(): void { finish(new Error('media error')); }
             function aborted(): void { finish(new Error('cancel')); }
             video.addEventListener(event, ready, { once: true }); video.addEventListener('error', failed, { once: true }); signal.addEventListener('abort', aborted, { once: true });
-            if (signal.aborted) aborted();
+            if (signal.aborted) { aborted(); return; }
+            if (trigger) {
+                try { trigger(); }
+                catch (err) { finish(err instanceof Error ? err : new Error(String(err))); }
+            }
         });
     }
     async function recordMotion(): Promise<void> {
@@ -993,14 +1081,16 @@
             if (document.hidden) throw new Error('hidden');
             video.muted = true; video.playsInline = true; video.preload = 'auto'; video.loop = false;
             if (source.crossOrigin !== null) video.crossOrigin = source.crossOrigin;
-            var loaded = waitMedia(video, 'loadeddata', signal);
-            video.src = source.currentSrc || source.src; await loaded;
+            await runMediaStep(video, 'loadeddata', signal, function () { video.src = source.currentSrc || source.src; });
             if (!sourceWithinBudget(video) || signal.aborted || seq !== loadSeq) throw new Error('source changed');
-            if (start > 0) { var seeked = waitMedia(video, 'seeked', signal); video.currentTime = start; await seeked; }
+            if (start > 0) await runMediaStep(video, 'seeked', signal, function () { video.currentTime = start; });
             var canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
             var ctx = context2d(canvas);
-            function paint(): void { ctx.clearRect(0, 0, size, size); drawArtwork(ctx, size, editState, video); ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, size, size); ctx.restore(); }
+            function paint(): void { ctx.clearRect(0, 0, size, size); drawArtwork(ctx, size, editState, video, true); ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, size, size); ctx.restore(); }
             paint(); ctx.getImageData(0, 0, 1, 1);
+            /* Confirm decoder playback before starting MediaRecorder to avoid frozen lead-in (WEB-103). */
+            await video.play();
+            if (signal.aborted || seq !== loadSeq || document.hidden) throw new Error('cancel');
             stream = canvas.captureStream(fps); recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
             var activeRecorder = recorder;
             var result = new Promise<Blob>(function (resolve, reject) {
@@ -1025,7 +1115,7 @@
                 }
                 timer = window.setTimeout(function () { controller.abort(); }, (length + 10) * 1000);
                 activeRecorder.start(250);
-                video.play().then(function () { if (!signal.aborted) frame = requestAnimationFrame(tick); }, function () { controller.abort(); });
+                frame = requestAnimationFrame(tick);
             });
             var blob = await result;
             if (!signal.aborted && seq === loadSeq) { saveBlob(blob, name); motionProgress.value = 100; motionResult.value = studioText('motionComplete', [Math.ceil(blob.size / 1024)]); }
@@ -1046,10 +1136,10 @@
         return files.length > 0 && files.length <= 12 && files.every(function (file) { return file.size > 0 && file.size <= MAX_FILE; }) && files.reduce(function (n, file) { return n + file.size; }, 0) <= BATCH_INPUT_LIMIT;
     }
     function syncBatchControls(): void {
-        batchRun.disabled = !!batchJob || !validBatch(selectedBatch());
+        batchRun.disabled = !canvasAvailable || !!batchJob || !validBatch(selectedBatch());
         batchCancel.disabled = !batchJob;
-        batchFiles.disabled = batchFit.disabled = batchSize.disabled = !!batchJob;
-        batchStyle.disabled = !!batchJob || loading || !img;
+        batchFiles.disabled = batchFit.disabled = batchSize.disabled = !canvasAvailable || !!batchJob;
+        batchStyle.disabled = !canvasAvailable || !!batchJob || loading || !img;
     }
     // Standard ZIP32 stored entries (PNG is already compressed). ASCII names only,
     // CRC-32, bounded sizes and no dependency on a third-party archive library.
@@ -1094,25 +1184,27 @@
         });
     }
     async function exportBatch(): Promise<void> {
-        if (batchJob) return;
+        if (batchJob || !canvasAvailable) return;
         var files = selectedBatch();
         if (!validBatch(files)) { batchStatus.value = studioText('batchInvalid'); return; }
         var size = Number(batchSize.value); if (![128, 256, 512, 1024].includes(size)) size = 512;
         var style = batchStyle.checked && img && !loading ? artworkOnly(state) : {}, fit = batchFit.checked;
         var job = new AbortController(), signal = job.signal, entries: BatchEntry[] = [], skipped: string[] = [], total = 0;
+        var canvas: HTMLCanvasElement | null = null;
         batchJob = job; syncBatchControls(); batchProgress.max = files.length; batchProgress.value = 0; batchProgress.hidden = false;
-        var canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
-        var ctx = context2d(canvas); ctx.imageSmoothingQuality = 'high';
         try {
+            canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+            var ctx = context2d(canvas); ctx.imageSmoothingQuality = 'high';
             for (var i = 0; i < files.length; i++) {
                 if (signal.aborted) throw new Error('cancel');
-                var file = files[i], url = URL.createObjectURL(file), image: HTMLImageElement | null = null;
+                var file = files[i], url: string | null = null, image: HTMLImageElement | null = null;
                 batchStatus.value = studioText('batchProgress', [i + 1, files.length]);
                 try {
+                    url = URL.createObjectURL(file);
                     image = await loadBatchImage(file, url, signal);
                     if (!sourceWithinBudget(image)) throw new Error('dimensions');
                     var d = dimensions(image), crop = cleanState({ ...style, zoom: fit ? wholeImageZoom(d.x, d.y) : 1, keyEnabled: false });
-                    ctx.clearRect(0, 0, size, size); drawArtwork(ctx, size, crop, image);
+                    ctx.clearRect(0, 0, size, size); drawArtwork(ctx, size, crop, image, false);
                     var blob = await encodePng(canvas), bytes = new Uint8Array(await blob.arrayBuffer());
                     if (signal.aborted) throw new Error('cancel');
                     total += bytes.length;
@@ -1120,11 +1212,11 @@
                     var stem = file.name.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 50) || 'skin';
                     entries.push({ name: String(i + 1).padStart(2, '0') + '-' + stem + '.png', bytes: bytes });
                 } catch (error) {
-                    if (signal.aborted || (error instanceof Error && error.message === 'budget')) throw error;
+                    if (signal.aborted || (error instanceof Error && (error.message === 'budget' || /quota|memory/i.test(error.message)))) throw error;
                     skipped.push(file.name.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 180));
                     // Clear taint/backing store after an unreadable source.
                     canvas.width = size; ctx.imageSmoothingQuality = 'high';
-                } finally { if (image) image.removeAttribute('src'); URL.revokeObjectURL(url); }
+                } finally { if (image) image.removeAttribute('src'); if (url) URL.revokeObjectURL(url); }
                 batchProgress.value = i + 1;
                 // Yield so progress and cancellation remain responsive.
                 await new Promise<void>(function (resolve) { window.setTimeout(resolve, 0); });
@@ -1138,7 +1230,11 @@
             saveBlob(zip, 'legend-skins-' + new Date().toISOString().slice(0, 10) + '.zip');
             batchStatus.value = studioText('batchDone', [count, skipped.length]);
         } catch (error) { batchStatus.value = studioText(signal.aborted ? 'batchCancelled' : error instanceof Error && error.message === 'budget' ? 'batchTooLarge' : 'batchFailed'); }
-        finally { canvas.width = canvas.height = 1; batchJob = null; batchProgress.hidden = true; syncBatchControls(); }
+        finally {
+            if (canvas) canvas.width = canvas.height = 1;
+            if (batchJob === job) { batchJob = null; batchProgress.hidden = true; }
+            syncBatchControls();
+        }
     }
     function saveBlob(blob: Blob, name: string): void {
         var url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -1188,8 +1284,10 @@
     function download() { void exportImage(false); }
     async function downloadPreview(): Promise<void> {
         if (!canExport()) return;
-        var seq = loadSeq, canvas = document.createElement('canvas'); canvas.width = pvCv.width; canvas.height = pvCv.height;
-        try { drawPreview(); canvas.width = pvCv.width; canvas.height = pvCv.height; context2d(canvas).drawImage(pvCv, 0, 0); var blob = await encodePng(canvas); if (seq === loadSeq) { saveBlob(blob, fileName(nameIn.value || 'Skinchecker').replace(/\.png$/, '-preview.png')); note(studioText('previewExported')); } }
+        var seq = loadSeq, revision = editRevision;
+        var outName = fileName(nameIn.value || 'Skinchecker').replace(/\.png$/, '-preview.png');
+        var canvas = document.createElement('canvas'); canvas.width = pvCv.width; canvas.height = pvCv.height;
+        try { drawPreview(); canvas.width = pvCv.width; canvas.height = pvCv.height; context2d(canvas).drawImage(pvCv, 0, 0); var blob = await encodePng(canvas); if (seq === loadSeq && revision === editRevision) { saveBlob(blob, outName); note(studioText('previewExported')); } }
         catch (_) { setStatus('exportFailed', true); }
     }
     function smallDataUrl() {
@@ -1228,11 +1326,11 @@
         } catch (_) { return null; }
     }
     function copyDesign(): void {
-        var url = shareableSource(currentSource);
+        var url = shareableSource(currentSource), seq = loadSeq, sourceSnap = currentSource;
         if (!img || loading || !url || !navigator.clipboard?.writeText) { note(studioText('shareUnavailable'), true); return; }
         var design: SharedDesign = { v: 1, url: url, mode: img instanceof HTMLVideoElement ? 'video' : 'image', state: cleanState(state), nick: cleanName(nameIn.value), color: colorSel.value, time: img instanceof HTMLVideoElement ? img.currentTime : 0, resolution: exportSize() };
         var link = new URL(location.href); link.search = ''; link.hash = 'design=' + encodeURIComponent(JSON.stringify(design));
-        navigator.clipboard.writeText(link.href).then(function () { note(studioText('shareCopied')); }, function () { setStatus('copyBlocked', true); });
+        navigator.clipboard.writeText(link.href).then(function () { if (seq === loadSeq && currentSource === sourceSnap) note(studioText('shareCopied')); }, function () { if (seq === loadSeq && currentSource === sourceSnap) setStatus('copyBlocked', true); });
     }
     function copyPng(): void {
         if (!canExport() || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return;
@@ -1284,13 +1382,14 @@
         } catch (_) { setStatus('exportFailed', true); }
     }
     async function downloadSheet(): Promise<void> {
-        if (sheetBusy || !sheetCaptured.every(Boolean)) return;
+        if (sheetBusy || !canvasAvailable || !sheetCaptured.every(Boolean)) return;
+        var outName = fileName(nameIn.value || 'Skinchecker').replace(/\.png$/, '-2frame.png');
         sheetBusy = true; syncControls();
         try {
             var canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 512;
             var ctx = context2d(canvas); ctx.drawImage(sheetFrames[0], 0, 0); ctx.drawImage(sheetFrames[1], 512, 0);
             var blob = await encodePng(canvas);
-            saveBlob(blob, fileName(nameIn.value || 'Skinchecker').replace(/\.png$/, '-2frame.png'));
+            saveBlob(blob, outName);
             note(studioText('sheetSaved'));
         } catch (_) { setStatus('exportFailed', true); }
         finally { sheetBusy = false; syncSheet(); }
@@ -1367,11 +1466,20 @@
         if (loading || !img) return;
         var name = cleanName(styleName.value);
         if (!name) { note(studioText('styleInvalid'), true); return; }
-        var next = readStyles(), idx = next.findIndex(function (item) { return item.name === name; });
+        var initial = readStyles(), idx = initial.findIndex(function (item) { return item.name === name; });
+        var expectedArt = idx >= 0 ? JSON.stringify(initial[idx].artwork) : null;
         if (idx >= 0 && !window.confirm(studioText('styleReplace', [name]))) return;
-        if (idx < 0 && next.length >= STYLE_LIMIT) { note(studioText('styleFull'), true); return; }
+        /* Re-read after confirmation to avoid clobbering concurrent cross-tab edits (WEB-100). */
+        var next = readStyles(), latestIdx = next.findIndex(function (item) { return item.name === name; });
+        var latestArt = latestIdx >= 0 ? JSON.stringify(next[latestIdx].artwork) : null;
+        if ((idx >= 0 || latestIdx >= 0) && latestArt !== expectedArt) {
+            styles = next; renderStyles(styleSelect.value);
+            note(studioText('styleConflict'), true);
+            return;
+        }
+        if (latestIdx < 0 && next.length >= STYLE_LIMIT) { note(studioText('styleFull'), true); return; }
         var item = { name: name, artwork: artworkOnly(state) };
-        if (idx >= 0) next[idx] = item; else next.push(item);
+        if (latestIdx >= 0) next[latestIdx] = item; else next.push(item);
         if (writeStyles(next, name)) note(studioText('styleSaved'));
     }
     function applyArtworkStyle(): void {
@@ -1464,23 +1572,34 @@
         return item.image.size + item.thumbnail.size + (item.project?.source instanceof Blob ? item.project.source.size : 0);
     }
     function validProject(item: StudioSkin): SkinProject | null { return normalizeProject(item.project); }
+    function isValidProjectShape(kind: unknown, mode: unknown): boolean {
+        return (kind === 'media' || kind === 'snapshot') && (mode === 'image' || mode === 'video') && (kind !== 'snapshot' || mode === 'image');
+    }
     function normalizeProject(value: unknown): SkinProject | null {
         var p = record(value);
-        if (!p || p.v !== 1 || !(p.source instanceof Blob) || p.source.size <= 0 || p.source.size > MAX_FILE || (p.mode !== 'image' && p.mode !== 'video') || (p.kind !== 'media' && p.kind !== 'snapshot')) return null;
-        return { v: 1, source: p.source, kind: p.kind, mode: p.mode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: validResolution(p.resolution) };
+        if (!p || p.v !== 1 || !(p.source instanceof Blob) || p.source.size <= 0 || p.source.size > MAX_FILE || !isValidProjectShape(p.kind, p.mode)) return null;
+        return { v: 1, source: p.source, kind: p.kind as SkinProject['kind'], mode: p.mode as SkinMode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: validResolution(p.resolution) };
     }
     var DB_COUNT = 50;
     var DB_BYTES = 50 * 1024 * 1024;
     function openCollection(): Promise<IDBDatabase | null> {
-        if (dbReady) return dbReady;
-        dbReady = new Promise(function (resolve) {
-            var settled = false;
-            var timer = window.setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, 3000);
+        if (dbInstance) return Promise.resolve(dbInstance);
+        if (dbOpening) return dbOpening;
+        dbOpening = new Promise(function (resolve) {
+            var settled = false, expired = false;
+            var timer = window.setTimeout(function () { if (!settled) { expired = true; settled = true; dbLastError = true; dbOpening = null; resolve(null); } }, 3000);
             function finish(db: IDBDatabase | null): void {
-                if (settled) { if (db) db.close(); return; }
-                settled = true; clearTimeout(timer); resolve(db);
+                if (settled) {
+                    if (db && db !== dbInstance) { try { db.close(); } catch (_) {} }
+                    return;
+                }
+                settled = true; clearTimeout(timer);
+                if (db) { dbInstance = db; dbLastError = false; } else { dbLastError = true; }
+                dbOpening = null;
+                resolve(db);
             }
             try {
+                if (typeof indexedDB === 'undefined') { finish(null); return; }
                 var request = indexedDB.open('lmSkinStudio', 1);
                 request.onupgradeneeded = function () {
                     var db = request.result;
@@ -1488,15 +1607,21 @@
                     if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
                 };
                 request.onerror = function () { finish(null); };
-                request.onblocked = function () { finish(null); };
+                request.onblocked = function () { expired = true; finish(null); };
                 request.onsuccess = function () {
                     var db = request.result;
-                    db.onversionchange = function () { db.close(); dbReady = null; };
-                    migrateLegacy(db).then(function () { finish(db); }, function () { db.close(); finish(null); });
+                    /* Do NOT run legacy migration if this open attempt already timed out or blocked (WEB-041). */
+                    if (expired || settled) { try { db.close(); } catch (_) {} return; }
+                    db.onversionchange = function () { if (dbInstance === db) dbInstance = null; try { db.close(); } catch (_) {} };
+                    db.onclose = function () { if (dbInstance === db) dbInstance = null; };
+                    migrateLegacy(db, function () { return expired || settled; }).then(
+                        function () { if (expired || settled) { try { db.close(); } catch (_) {} } else finish(db); },
+                        function () { try { db.close(); } catch (_) {} finish(null); }
+                    );
                 };
             } catch (_) { finish(null); }
         });
-        return dbReady;
+        return dbOpening;
     }
     function dataBlob(value: string): Blob {
         var encoded = value.slice(value.indexOf(',') + 1);
@@ -1504,7 +1629,8 @@
         for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
         return new Blob([data], { type: 'image/png' });
     }
-    async function migrateLegacy(db: IDBDatabase): Promise<void> {
+    async function migrateLegacy(db: IDBDatabase, isExpired?: () => boolean): Promise<void> {
+        if (isExpired && isExpired()) return;
         var raw: string | null;
         try { raw = localStorage.getItem(KEY); } catch (_) { return; }
         if (!raw) return;
@@ -1516,6 +1642,7 @@
             var blob = dataBlob(item.d);
             return { id: 'legacy-' + hash, n: item.n, image: blob, thumbnail: blob, t: item.t, favorite: false } satisfies StudioSkin;
         }));
+        if (isExpired && isExpired()) return;
         await new Promise<void>(function (resolve, reject) {
             try {
                 var tx = db.transaction('skins', 'readwrite'), store = tx.objectStore('skins');
@@ -1600,11 +1727,30 @@
         var bytes = crypto.getRandomValues(new Uint8Array(16));
         return Array.from(bytes).map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
     }
+    function makePortableBlob(blob: Blob, mode: SkinMode, fileNameHint?: string): Blob | null {
+        if (portableMime(blob.type, mode)) return blob;
+        if (mode === 'image' && fileNameHint) {
+            var ext = fileNameHint.toLowerCase();
+            var inferred = /\.png$/i.test(ext) ? 'image/png'
+                : /\.jpe?g$/i.test(ext) ? 'image/jpeg'
+                    : /\.gif$/i.test(ext) ? 'image/gif'
+                        : /\.webp$/i.test(ext) ? 'image/webp'
+                            : /\.avif$/i.test(ext) ? 'image/avif'
+                                : /\.bmp$/i.test(ext) ? 'image/bmp'
+                                    : /\.ico$/i.test(ext) ? 'image/x-icon' : '';
+            if (inferred && portableMime(inferred, 'image')) return new Blob([blob], { type: inferred });
+        }
+        return null;
+    }
     async function makeProject(source: SkinSource, editState: SkinState, nick: string, color: string, resolution: number, original: Blob | null): Promise<SkinProject> {
         var mode: SkinMode = source instanceof HTMLVideoElement ? 'video' : 'image';
-        var time = source instanceof HTMLVideoElement ? source.currentTime : 0;
+        var time = Number.isFinite(source instanceof HTMLVideoElement ? source.currentTime : 0) && source instanceof HTMLVideoElement ? source.currentTime : 0;
         var kind: SkinProject['kind'] = activeProjectKind || 'media';
-        var blob = original;
+        var blob: Blob | null = null;
+        if (original) {
+            var nameHint = original instanceof File ? original.name : undefined;
+            blob = makePortableBlob(original, mode, nameHint);
+        }
         if (!blob) {
             var d = dimensions(source);
             var ratio = Math.min(1, MAX_SNAPSHOT_SIDE / Math.max(d.x, d.y));
@@ -1613,8 +1759,8 @@
             blob = await encodePng(c);
             kind = 'snapshot'; mode = 'image'; time = 0;
         }
-        if (!blob.size || blob.size > MAX_FILE) throw new Error('editable source size');
-        return { v: 1, source: blob, kind: kind, mode: mode, state: cleanState(editState), nick: nick, color: color, time: time, resolution: resolution };
+        if (!blob.size || blob.size > MAX_FILE || !isValidProjectShape(kind, mode) || !portableMime(blob.type, mode)) throw new Error('editable source invalid');
+        return { v: 1, source: blob, kind: kind, mode: mode, state: cleanState(editState), nick: nick, color: color, time: clamp(time, 0, 86400, 0), resolution: validResolution(resolution) };
     }
     // One opt-in recovery slot in the existing meta store. Collection records and quotas
     // are untouched. A failed transaction leaves the previous recovery draft intact.
@@ -1623,65 +1769,139 @@
         if (args) draftStatus.setAttribute('data-i18n-vars', JSON.stringify(args)); else draftStatus.removeAttribute('data-i18n-vars');
         draftStatus.value = studioText(key, args);
     }
-    async function readDraft(): Promise<SkinProject | null> {
+    async function readDraft(): Promise<{ project: SkinProject | null; updatedAt: number; tabId: string }> {
         const db = await openCollection(); if (!db) throw new Error('draft storage');
         return new Promise(function (resolve, reject) {
             var request = db.transaction('meta', 'readonly').objectStore('meta').get(DRAFT_KEY);
-            request.onsuccess = function () { resolve(normalizeProject(record(request.result).project)); };
+            request.onsuccess = function () {
+                var rec = record(request.result);
+                resolve({
+                    project: normalizeProject(rec.project),
+                    updatedAt: typeof rec.t === 'number' && isFinite(rec.t) ? rec.t : 0,
+                    tabId: typeof rec.tabId === 'string' ? rec.tabId : ''
+                });
+            };
             request.onerror = function () { reject(request.error); };
         });
     }
-    async function writeDraft(project: SkinProject | null): Promise<void> {
+    async function writeDraft(project: SkinProject | null, force = false): Promise<'ok' | 'conflict'> {
         const db = await openCollection(); if (!db) throw new Error('draft storage');
+        var now = Date.now();
         return new Promise(function (resolve, reject) {
             var tx = db.transaction('meta', 'readwrite'), store = tx.objectStore('meta');
-            tx.oncomplete = function () { resolve(); };
+            var status: 'ok' | 'conflict' = 'ok';
+            tx.oncomplete = function () { if (status === 'ok') lastDraftWriteTime = now; resolve(status); };
             tx.onerror = tx.onabort = function () { reject(tx.error || new Error('draft transaction')); };
-            if (project) store.put({ project: project, t: Date.now() }, DRAFT_KEY); else store.delete(DRAFT_KEY);
+            var checkReq = store.get(DRAFT_KEY);
+            checkReq.onsuccess = function () {
+                var existing = record(checkReq.result);
+                var existingTime = typeof existing.t === 'number' ? existing.t : 0;
+                var existingTab = typeof existing.tabId === 'string' ? existing.tabId : '';
+                if (!force && lastDraftWriteTime > 0 && existingTime > lastDraftWriteTime && existingTab && existingTab !== TAB_ID) {
+                    status = 'conflict';
+                    return;
+                }
+                if (project) store.put({ project: project, t: now, tabId: TAB_ID }, DRAFT_KEY);
+                else store.delete(DRAFT_KEY);
+            };
         });
     }
     async function refreshDraft(): Promise<void> {
         var serial = draftSerial;
         try {
-            var p = await readDraft(); if (serial !== draftSerial || draftBusy) return;
-            draftExists = !!p; draftMessage(p ? 'draftAvailable' : 'draftNone', p ? [p.nick || 'Skin'] : undefined); syncControls();
+            var res = await readDraft(); if (serial !== draftSerial || draftBusy) return;
+            draftExists = !!res.project;
+            if (draftAuto.checked && canExport() && persistedDraftRevision !== editRevision) {
+                draftMessage('draftUnsaved', [cleanName(nameIn.value) || 'Skin']);
+            } else {
+                draftMessage(res.project ? 'draftAvailable' : 'draftNone', res.project ? [res.project.nick || 'Skin'] : undefined);
+            }
+            syncControls();
         } catch (_) { if (serial === draftSerial && !draftBusy) { draftMessage('draftFailure'); syncControls(); } }
     }
     function scheduleDraft(): void {
         clearTimeout(draftTimer); draftTimer = 0;
-        if (!draftAuto.checked || !canExport()) return;
-        draftTimer = window.setTimeout(function () { draftTimer = 0; if (draftBusy) scheduleDraft(); else void saveDraft(); }, 1200);
+        if (draftSuspended || !draftAuto.checked || !canExport()) return;
+        if (persistedDraftRevision !== editRevision) draftMessage('draftUnsaved', [cleanName(nameIn.value) || 'Skin']);
+        draftTimer = window.setTimeout(function () { draftTimer = 0; if (draftBusy || draftSuspended) scheduleDraft(); else void saveDraft(false); }, 1200);
     }
-    async function saveDraft(): Promise<void> {
+    async function saveDraft(manual = true): Promise<void> {
         if (draftBusy || !img || !canExport()) return;
         clearTimeout(draftTimer); draftTimer = 0;
-        var seq = loadSeq, revision = editRevision, source = img, snapshot = cleanState(state), nick = cleanName(nameIn.value), color = colorSel.value, resolution = exportSize(), original = activeOriginal;
+        var seq = loadSeq, revision = editRevision, source = img, snapshot = cleanState(state), nick = cleanName(nameIn.value), color = colorSel.value, resolution = exportSize(), original = activeOriginal, frameTime = source instanceof HTMLVideoElement ? source.currentTime : 0;
+        var wasRemoteVideo = source instanceof HTMLVideoElement && !original;
         draftBusy = true; ++draftSerial; syncControls(); draftMessage('draftWorking');
         try {
             var project = await makeProject(source, snapshot, nick, color, resolution, original);
-            if (seq !== loadSeq || revision !== editRevision || nick !== cleanName(nameIn.value) || color !== colorSel.value || resolution !== exportSize()) { scheduleDraft(); return; }
-            await writeDraft(project); draftExists = true; draftMessage('draftSaved');
+            if (seq !== loadSeq || revision !== editRevision || img !== source || nick !== cleanName(nameIn.value) || color !== colorSel.value || resolution !== exportSize() || (source instanceof HTMLVideoElement && Math.abs(source.currentTime - frameTime) > 0.05)) {
+                if (draftAuto.checked) scheduleDraft();
+                return;
+            }
+            var writeOutcome = await writeDraft(project, manual);
+            if (writeOutcome === 'conflict') {
+                draftExists = true;
+                draftMessage('draftConflict');
+                return;
+            }
+            var stillCurrent = seq === loadSeq && revision === editRevision && img === source && nick === cleanName(nameIn.value) && color === colorSel.value && resolution === exportSize() && !(source instanceof HTMLVideoElement && Math.abs(source.currentTime - frameTime) > 0.05);
+            draftExists = true;
+            if (stillCurrent) {
+                persistedDraftRevision = revision;
+                draftMessage(wasRemoteVideo && project.kind === 'snapshot' ? 'draftSnapshotSaved' : 'draftSaved', [nick || 'Skin']);
+            } else {
+                draftMessage('draftUnsaved', [cleanName(nameIn.value) || 'Skin']);
+                if (draftAuto.checked) scheduleDraft();
+            }
         } catch (_) { draftMessage('draftFailure'); }
         finally { draftBusy = false; syncControls(); }
     }
     async function restoreDraft(): Promise<void> {
         if (draftBusy || loading || !draftExists) return;
         if (img && !window.confirm(studioText('draftConfirm'))) return;
-        clearTimeout(draftTimer); draftTimer = 0; draftAuto.checked = false;
+        var prevAuto = draftAuto.checked;
+        clearTimeout(draftTimer); draftTimer = 0; draftSuspended = true;
         var seq = loadSeq; draftBusy = true; ++draftSerial; syncControls();
         try {
-            var p = await readDraft(); if (seq !== loadSeq) return;
-            if (!p) { draftExists = false; draftMessage('draftNone'); return; }
+            var res = await readDraft(); if (seq !== loadSeq) { draftSuspended = false; if (prevAuto) scheduleDraft(); return; }
+            var p = res.project;
+            if (!p) { draftExists = false; draftSuspended = false; draftMessage('draftNone'); if (prevAuto) scheduleDraft(); return; }
             var url = URL.createObjectURL(p.source);
-            loadSrc(url, p.mode, url, function () { urlIn.value = ''; modeIn.value = 'auto'; }, p.source, p);
-        } catch (_) { draftMessage('draftFailure'); }
+            loadSrc(url, p.mode, url, function () {
+                urlIn.value = ''; modeIn.value = 'auto';
+                draftAuto.checked = false;
+                draftSuspended = false;
+                persistedDraftRevision = editRevision;
+                draftMessage('draftAvailable', [p?.nick || 'Skin']);
+            }, p.source, p, undefined, function () {
+                draftSuspended = false;
+                draftAuto.checked = prevAuto;
+                draftMessage('draftFailure');
+                if (prevAuto) scheduleDraft();
+            });
+        } catch (_) {
+            draftSuspended = false;
+            draftAuto.checked = prevAuto;
+            draftMessage('draftFailure');
+            if (prevAuto) scheduleDraft();
+        }
         finally { draftBusy = false; syncControls(); }
     }
     async function clearDraft(): Promise<void> {
         if (draftBusy || !draftExists || !window.confirm(studioText('draftDeleteConfirm'))) return;
-        clearTimeout(draftTimer); draftTimer = 0; draftAuto.checked = false; draftBusy = true; ++draftSerial; syncControls();
-        try { await writeDraft(null); draftExists = false; draftMessage('draftCleared'); } catch (_) { draftMessage('draftFailure'); }
-        finally { draftBusy = false; syncControls(); }
+        var prevAuto = draftAuto.checked;
+        clearTimeout(draftTimer); draftTimer = 0; draftSuspended = true; draftBusy = true; ++draftSerial; syncControls();
+        try {
+            await writeDraft(null, true);
+            draftExists = false;
+            draftAuto.checked = false;
+            persistedDraftRevision = -1;
+            draftMessage('draftCleared');
+        } catch (_) {
+            draftAuto.checked = prevAuto;
+            draftMessage('draftFailure');
+            if (prevAuto) scheduleDraft();
+        }
+        finally { draftSuspended = false; draftBusy = false; syncControls(); }
     }
     // Portable format: 8-byte magic, little-endian uint32 JSON length, UTF-8 metadata, raw media.
     // No executable payloads, external URL references, or base64 expansion.
@@ -1692,6 +1912,7 @@
         return '';
     }
     function packPortable(project: SkinProject): Blob {
+        if (!isValidProjectShape(project.kind, project.mode)) throw new Error('invalid shape');
         var mime = portableMime(project.source.type, project.mode);
         if (!mime) throw new Error('unsupported mime');
         if (project.source.size <= 0 || project.source.size > MAX_FILE) throw new Error('source budget');
@@ -1740,25 +1961,54 @@
     }
     // A bounded binary collection archive. Restore commits all missing records together.
     var COLLECTION_MAGIC = 'LMCOLL1\n', MAX_COLLECTION_HEADER = 65536;
-    function encodeCollection(items: StudioSkin[]): Blob {
+    function encodeCollection(items: StudioSkin[]): { blob: Blob; skippedProjects: number } {
         if (items.length > DB_COUNT || items.reduce(function (n, item) { return n + recordBytes(item); }, 0) > DB_BYTES) throw new Error('collection budget');
-        var payload: Blob[] = [];
+        var payload: Blob[] = [], skippedProjects = 0;
         var manifest = items.map(function (item) {
-            var p = validProject(item), packed = p ? packPortable(p) : null;
+            var p = validProject(item), packed: Blob | null = null;
+            if (p) {
+                try { packed = packPortable(p); } catch (_) { skippedProjects++; packed = null; }
+            } else if (item.project) {
+                skippedProjects++;
+            }
             payload.push(item.image, item.thumbnail); if (packed) payload.push(packed);
             return { id: item.id, n: cleanName(item.n), t: item.t, favorite: item.favorite === true, image: item.image.size, thumb: item.thumbnail.size, project: packed?.size || 0 };
         });
         var header = new TextEncoder().encode(JSON.stringify({ v: 1, items: manifest }));
         if (header.length > MAX_COLLECTION_HEADER) throw new Error('manifest budget');
         var prefix = new Uint8Array(12); prefix.set(new TextEncoder().encode(COLLECTION_MAGIC)); new DataView(prefix.buffer).setUint32(8, header.length, true);
-        return new Blob([prefix, header, ...payload], { type: 'application/octet-stream' });
+        return { blob: new Blob([prefix, header, ...payload], { type: 'application/octet-stream' }), skippedProjects: skippedProjects };
     }
     async function validatePng(blob: Blob): Promise<void> {
         if (blob.size < 33 || blob.size > DB_BYTES) throw new Error('PNG size');
-        var b = new Uint8Array(await blob.slice(0, 24).arrayBuffer()), v = new DataView(b.buffer);
+        var b = new Uint8Array(await blob.arrayBuffer()), v = new DataView(b.buffer);
         if (v.getUint32(0) !== 0x89504e47 || v.getUint32(4) !== 0x0d0a1a0a || v.getUint32(8) !== 13 || v.getUint32(12) !== 0x49484452) throw new Error('PNG header');
         var w = v.getUint32(16), h = v.getUint32(20);
         if (!w || !h || w > 2048 || h > 2048) throw new Error('PNG dimensions');
+        /* Walk full PNG chunk chain verifying CRC-32, at least one IDAT chunk, and IEND at EOF (WEB-053). */
+        var off = 8, seenIhdr = false, seenIdat = false, seenIend = false;
+        while (off + 12 <= b.length) {
+            var chunkLen = v.getUint32(off);
+            var chunkType = v.getUint32(off + 4);
+            var dataStart = off + 8;
+            var crcPos = dataStart + chunkLen;
+            if (chunkLen > 0x7fffffff || crcPos + 4 > b.length) throw new Error('PNG truncated');
+            var expectedCrc = zipCrc32(b.subarray(off + 4, crcPos));
+            if (v.getUint32(crcPos) !== expectedCrc) throw new Error('PNG crc');
+            if (!seenIhdr) {
+                if (chunkType !== 0x49484452 || chunkLen !== 13) throw new Error('PNG IHDR');
+                seenIhdr = true;
+            } else if (seenIend) {
+                throw new Error('PNG trailing');
+            } else if (chunkType === 0x49444154) {
+                if (chunkLen > 0) seenIdat = true;
+            } else if (chunkType === 0x49454e44) {
+                if (chunkLen !== 0) throw new Error('PNG IEND');
+                seenIend = true;
+            }
+            off = crcPos + 4;
+        }
+        if (!seenIhdr || !seenIdat || !seenIend || off !== b.length) throw new Error('PNG structure');
     }
     async function decodeCollection(file: Blob): Promise<StudioSkin[]> {
         if (file.size < 13 || file.size > DB_BYTES + MAX_COLLECTION_HEADER + DB_COUNT * (MAX_PROJECT_HEADER + 12) + 12) throw new Error('collection budget');
@@ -1811,8 +2061,13 @@
         try {
             var db = await openCollection(); if (!db) { note(studioText('backupUnavailable'), true); return; }
             var items = await readCollection(db);
-            saveBlob(encodeCollection(items), 'legend-skins-' + new Date().toISOString().slice(0, 10) + '.lmcollection');
-            note(studioText('backupSaved', [items.length]));
+            var packed = encodeCollection(items);
+            saveBlob(packed.blob, 'legend-skins-' + new Date().toISOString().slice(0, 10) + '.lmcollection');
+            if (packed.skippedProjects > 0) {
+                note(studioText('backupPartialNonPortable', [items.length, packed.skippedProjects]), true);
+            } else {
+                note(studioText('backupSaved', [items.length]));
+            }
         } catch (_) { note(studioText('backupInvalid'), true); }
         finally { collectionBusy = false; syncControls(); }
     }
@@ -1828,29 +2083,39 @@
     }
     async function keep(): Promise<void> {
         if (!img || !canExport() || saving) return;
-        saving = true; syncControls();
+        /* Snapshot rendered canvas, metadata, and project inputs at click time BEFORE awaiting IDB (WEB-099). */
         var requestSeq = loadSeq;
+        var sourceSnap = img;
+        var nick = cleanName(nameIn.value) || lmT('site.skins.skinchecker.defaultName');
+        var color = colorSel.value;
+        var size = exportSize();
+        var wantEditable = editableIn.checked;
+        var editSnap = cleanState(state);
+        var origSnap = activeOriginal;
+        var canvas: HTMLCanvasElement;
+        var thumb: HTMLCanvasElement;
+        try {
+            canvas = renderOut(size, null, true);
+            thumb = document.createElement('canvas');
+            thumb.width = thumb.height = 96; context2d(thumb).drawImage(canvas, 0, 0, 96, 96);
+        } catch (_) { setStatus('exportFailed', true); return; }
+        saving = true; syncControls();
         try {
             var db = await openCollection();
             if (requestSeq !== loadSeq) { note(studioText('sourceChanged'), true); return; }
-            if (!db) { if (editableIn.checked) { note(studioText('originalUnavailable'), true); return; } keepLegacy(); return; }
-            if (!img || !canExport()) return;
-            var seq = loadSeq, nick = cleanName(nameIn.value) || lmT('site.skins.skinchecker.defaultName');
-            var size = exportSize();
-            var canvas = renderOut(size), thumb = document.createElement('canvas');
-            thumb.width = thumb.height = 96; context2d(thumb).drawImage(canvas, 0, 0, 96, 96);
+            if (!db) { if (wantEditable) { note(studioText('originalUnavailable'), true); return; } keepLegacy(); return; }
             var project: SkinProject | null = null;
-            if (editableIn.checked) {
-                try { project = await makeProject(img, state, nick, colorSel.value, size, activeOriginal); }
+            if (wantEditable) {
+                try { project = await makeProject(sourceSnap, editSnap, nick, color, size, origSnap); }
                 catch (_) { note(studioText('originalUnavailable'), true); return; }
             }
-            if (seq !== loadSeq) { note(studioText('sourceChanged'), true); return; }
+            if (requestSeq !== loadSeq) { note(studioText('sourceChanged'), true); return; }
             var results = await Promise.all([encodePng(canvas), encodePng(thumb)]);
             var item: StudioSkin = { id: newSkinId(), n: nick, image: results[0], thumbnail: results[1], t: Date.now(), favorite: false };
             if (project) item.project = project;
-            if (seq !== loadSeq) { note(studioText('sourceChanged'), true); return; }
+            if (requestSeq !== loadSeq) { note(studioText('sourceChanged'), true); return; }
             await putCollection(db, item);
-            if (seq === loadSeq) setStatus('kept');
+            if (requestSeq === loadSeq) setStatus('kept');
             renderList();
         } catch (_) { setStatus('storageFull', true); }
         finally { saving = false; syncControls(); }
@@ -1867,14 +2132,44 @@
         link.href = url; link.download = fileName(item.n); link.style.display = 'none'; document.body.appendChild(link);
         link.click(); link.remove(); window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
     }
+    function renderUnavailableCollection(): void {
+        clearThumbnailUrls();
+        listEl.textContent = '';
+        budgetEl.textContent = studioText('collectionUnavailable');
+        var box = document.createElement('div');
+        box.className = 'status warn';
+        var msg = document.createElement('span');
+        msg.textContent = studioText('collectionUnavailable');
+        box.appendChild(msg);
+        var retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn studio-collection-retry';
+        retry.style.marginLeft = '8px';
+        retry.textContent = studioText('retry');
+        retry.addEventListener('click', function () { renderList(); });
+        box.appendChild(retry);
+        listEl.appendChild(box);
+    }
     function renderList(): void {
         var gen = ++listGeneration;
         openCollection().then(async function (db) {
             if (gen !== listGeneration) return;
-            if (!db) { budgetEl.textContent = studioText('fallbackCollection'); clearThumbnailUrls(); renderLegacyList(); return; }
+            if (!db) {
+                var legacy = loadList();
+                if (!legacy.length && dbLastError && typeof indexedDB !== 'undefined') {
+                    renderUnavailableCollection();
+                    return;
+                }
+                budgetEl.textContent = studioText('fallbackCollection'); clearThumbnailUrls(); renderLegacyList();
+                return;
+            }
             var items: StudioSkin[];
             try { items = await readCollection(db); }
-            catch (_) { if (gen === listGeneration) { clearThumbnailUrls(); renderLegacyList(); } return; }
+            catch (_) {
+                if (dbInstance === db) dbInstance = null;
+                if (gen === listGeneration) renderUnavailableCollection();
+                return;
+            }
             if (gen !== listGeneration) return;
             clearThumbnailUrls(); listEl.textContent = '';
             budgetEl.textContent = studioText('budget', [items.length, DB_COUNT, (items.reduce(function (n, item) { return n + recordBytes(item); }, 0) / 1048576).toFixed(1), DB_BYTES / 1048576]);
@@ -1886,14 +2181,35 @@
                 var card = document.createElement('div'); card.className = 'studio-saved-card';
                 var button = document.createElement('button'); button.type = 'button'; button.className = 'saved-open'; button.setAttribute('aria-label', item.n);
                 var preview = document.createElement('img'); preview.alt = item.n; preview.width = preview.height = 56;
-                var url = URL.createObjectURL(item.thumbnail); thumbnailUrls.push(url); preview.src = url;
-                button.appendChild(preview); card.appendChild(button);
+                var showPlaceholder = function (): void {
+                    preview.remove();
+                    if (!button.querySelector('.studio-thumb-broken')) {
+                        var ph = document.createElement('span');
+                        ph.className = 'studio-thumb-broken studio-hint';
+                        ph.textContent = studioText('thumbBroken');
+                        button.appendChild(ph);
+                    }
+                };
+                try {
+                    var url = URL.createObjectURL(item.thumbnail);
+                    thumbnailUrls.push(url);
+                    preview.addEventListener('error', showPlaceholder, { once: true });
+                    preview.src = url;
+                    button.appendChild(preview);
+                } catch (_) {
+                    showPlaceholder();
+                }
+                card.appendChild(button);
                 button.addEventListener('click', function () {
                     var project = validProject(item);
                     if (project) project.nick = item.n;
                     var original = project?.source || item.image, mode = project?.mode || 'image';
-                    var src = URL.createObjectURL(original);
-                    loadSrc(src, mode, src, function () { nameIn.value = item.n; urlIn.value = ''; modeIn.value = 'auto'; }, original, project);
+                    try {
+                        var src = URL.createObjectURL(original);
+                        loadSrc(src, mode, src, function () { nameIn.value = item.n; urlIn.value = ''; modeIn.value = 'auto'; }, original, project);
+                    } catch (_) {
+                        note(studioText('loadFailed'), true);
+                    }
                 });
                 var title = document.createElement('span'); title.textContent = item.n; card.appendChild(title);
                 var savedProject = validProject(item);
@@ -1914,7 +2230,7 @@
                 });
                 listEl.appendChild(card);
             });
-        }).catch(function () { if (gen === listGeneration) { clearThumbnailUrls(); renderLegacyList(); } });
+        }).catch(function () { if (gen === listGeneration) renderUnavailableCollection(); });
     }
 
     /* ═══ Pointer: drag to move, wheel / pinch to zoom ═══ */
@@ -1983,8 +2299,8 @@
     requiredElement('rot-right', HTMLButtonElement).addEventListener('click', function () { edit({ rot: state.rot + 90 }); });
     requiredElement('reset-btn', HTMLButtonElement).addEventListener('click', function () { setState(null); });
 
-    nameIn.addEventListener('input', function () { redraw(false); scheduleDraft(); });
-    colorSel.addEventListener('change', function () { redraw(false); scheduleDraft(); });
+    nameIn.addEventListener('input', function () { editRevision++; redraw(false); scheduleDraft(); });
+    colorSel.addEventListener('change', function () { editRevision++; redraw(false); scheduleDraft(); });
 
     dlBtn.addEventListener('click', download);
     estimateBtn.addEventListener('click', function () { void exportImage(true); });
@@ -2020,7 +2336,11 @@
     sheetDownload.addEventListener('click', function () { void downloadSheet(); }); sheetClear.addEventListener('click', clearSheet);
     sheetPlay.addEventListener('click', toggleSheetMotion); sheetSwap.addEventListener('click', swapSheetFrames);
     sheetMotion.closest('details')?.addEventListener('toggle', function () { if (!sheetMotion.closest('details')?.open) stopSheetMotion(); });
-    gameSourceCopy.addEventListener('click', function () { var url = gameProfileUrl(currentSource); if (loading || !img || !url || !navigator.clipboard?.writeText) return; navigator.clipboard.writeText(url).then(function () { note(studioText('gameSourceCopied')); }, function () { setStatus('copyBlocked', true); }); });
+    gameSourceCopy.addEventListener('click', function () {
+        var url = gameProfileUrl(currentSource), seq = loadSeq, srcSnap = currentSource;
+        if (loading || !img || !url || !navigator.clipboard?.writeText) return;
+        navigator.clipboard.writeText(url).then(function () { if (seq === loadSeq && currentSource === srcSnap) note(studioText('gameSourceCopied')); }, function () { if (seq === loadSeq && currentSource === srcSnap) setStatus('copyBlocked', true); });
+    });
     requiredElement('game-ready-preset', HTMLButtonElement).addEventListener('click', function () { resolutionIn.value = '512'; formatIn.value = 'png'; syncExportOptions(); scheduleDraft(); });
     copyPngBtn.addEventListener('click', copyPng); shareBtn.addEventListener('click', copyDesign);
     draftAuto.addEventListener('change', scheduleDraft); draftSave.addEventListener('click', function () { void saveDraft(); }); draftRestore.addEventListener('click', function () { void restoreDraft(); }); draftClear.addEventListener('click', function () { void clearDraft(); });
@@ -2047,7 +2367,21 @@
     requiredElement('video-forward', HTMLButtonElement).addEventListener('click', function () { seekVideo(0.1); });
     videoRate.addEventListener('change', function () { if (img instanceof HTMLVideoElement) img.playbackRate = clamp(videoRate.value, 0.25, 2, 1); });
     seekIn.addEventListener('input', function () { if (img instanceof HTMLVideoElement && Number.isFinite(img.duration)) { img.currentTime = Number(seekIn.value); redraw(true); } });
-    document.addEventListener('visibilitychange', function () { if (document.hidden) stopSheetMotion(); if (document.hidden && img instanceof HTMLVideoElement) img.pause(); else scheduleMotion(); });
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+            stopSheetMotion();
+            if (draftAuto.checked && canExport() && persistedDraftRevision !== editRevision && !draftBusy && !draftSuspended) {
+                void saveDraft(false);
+            }
+        }
+        if (document.hidden && img instanceof HTMLVideoElement) img.pause();
+        else scheduleMotion();
+    });
+    window.addEventListener('beforeunload', function (e) {
+        if (draftAuto.checked && canExport() && persistedDraftRevision !== editRevision) {
+            e.preventDefault();
+        }
+    });
     motionSave.addEventListener('click', function () { void recordMotion(); });
     motionCancel.addEventListener('click', function () { motionJob?.abort(); });
     requiredElement('motion-current', HTMLButtonElement).addEventListener('click', function () { if (!motionJob && img instanceof HTMLVideoElement) motionStart.value = String(Math.floor(img.currentTime * 10) / 10); });
@@ -2123,9 +2457,9 @@
     transparencyToggle.addEventListener('change', function () { redraw(false, true); });
     copyLinkBtn.addEventListener('click', function () {
         if (loading || !/^https:\/\//i.test(currentSource)) return;
-        var url = currentSource;
+        var url = currentSource, seq = loadSeq;
         if (!navigator.clipboard?.writeText) { setStatus('copyBlocked', true); return; }
-        navigator.clipboard.writeText(url).then(function () { note(studioText('originalCopied')); }, function () { setStatus('copyBlocked', true); });
+        navigator.clipboard.writeText(url).then(function () { if (seq === loadSeq && currentSource === url) note(studioText('originalCopied')); }, function () { if (seq === loadSeq && currentSource === url) setStatus('copyBlocked', true); });
     });
     window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) renderList(); if (e.key === STYLE_KEY || e.key === null) { styles = readStyles(); renderStyles(); } });
     window.addEventListener('pagehide', function (e) { stopSheetMotion(); if (!e.persisted) { batchJob?.abort(); clearTimeout(draftTimer); motionJob?.abort(); cancelLoad(false); var previous = img; img = null; activeOriginal = null; stopMotion(); releaseSource(previous); revoke(activeObjectUrl); clearThumbnailUrls(); } });
@@ -2138,9 +2472,13 @@
             var design = parseDesign(location.hash);
             if (design) { urlIn.value = design.url; modeIn.value = 'auto'; loadSrc(design.url, design.mode, null, undefined, null, null, design); }
             else note(studioText('shareInvalid'), true);
-        } else if (skinParam && validSrc(skinParam)) {
-            urlIn.value = skinParam;
-            var mode: SkinMode = params.get('media') === 'video' || window.LMSkinResolver?.classify(skinParam) === 'video' ? 'video' : 'image'; modeIn.value = 'auto'; loadSrc(skinParam, mode);
+        } else if (skinParam) {
+            var safeParamUrl = validSrc(skinParam);
+            if (safeParamUrl) {
+                urlIn.value = safeParamUrl;
+                modeIn.value = 'auto';
+                loadSrc(safeParamUrl, classifyMediaUrl(safeParamUrl, params.get('media') || 'auto'));
+            }
         }
     } catch (e) { }
 
@@ -2150,5 +2488,6 @@
     void refreshDraft();
     renderList();
     syncControls();
-    redraw(true);
+    if (!canvasAvailable) setStatus('canvasUnavailable', true);
+    else redraw(true);
 })();
