@@ -92,8 +92,10 @@
     /* ═══════════════════════════════════════════════════════════
      *  CSS
      * ═══════════════════════════════════════════════════════════ */
-    /* Phones only (touch-only devices): the menu, its windows and the dialogs laid out for a small
-     * screen. A touch laptop's menu stays as it is (LM_IS_MOBILE: the core's menu bounds too). */
+    /* Phones only (touch-only devices): the menu, its windows, the dialogs and the HUD laid out for a
+     * small screen. A touch laptop's menu and HUD stay exactly as they are (LM_IS_MOBILE: the core's
+     * menu bounds too); it gets only the controls' own styles (css below). Nothing in css may hide,
+     * move or rescale a desktop HUD element (loader-contract.js checks it). */
     var phoneCss =
         /* ── helloContainer: fit wider #skins-panel (370-550 px) without clipping or horizontal scrollbar ── */
         '#helloContainer{width:max-content!important;min-width:920px!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}' +
@@ -120,7 +122,118 @@
         '#lm-room-close,.lm-modal-close,#lm-challenges-modal .lm-modal-header>button{min-width:44px!important;min-height:44px!important}' +
         /* User Scripts window switches ("Runs at start"): the menu is drawn at about 0.6
          * on a phone, which made them 11 px; larger here, so they stay a thumb's size on the screen */
-        'label.lm-us-tg{min-height:52px!important}label.lm-us-tg input{width:32px!important;height:32px!important}';
+        'label.lm-us-tg{min-height:52px!important}label.lm-us-tg input{width:32px!important;height:32px!important}' +
+        /* the HUD laid out for a phone (its safe area, sizes and places, the compact stats line, the
+         * chat and popups, the target HUD and the menu-time taps): a touch laptop keeps its desktop HUD */
+        '@supports(padding:env(safe-area-inset-top)){' +
+        '#minimap-hud{margin-right:env(safe-area-inset-right)!important;' +
+        'margin-bottom:env(safe-area-inset-bottom)!important}' +
+        '}' +
+        /* the leaderboard's mass/sector column (a tap targets that player) lies over the menu's tab bar
+         * in portrait and over the skins panel in landscape and ate those taps: none while the menu is open */
+        '.lm-menu #leaderboard-hud .lb-data{pointer-events:none!important}' +
+        /* the button rows above the minimap (shortcuts, images, commands, scripts, administration)
+         * keep their inline pointer-events:auto, so hudTaps' none on #minimap-hud left them taking
+         * the menu's taps: none while the menu is open (still shown) */
+        '.lm-menu #minimap-hud>.hud,.lm-menu #minimap-hud>.hud *{pointer-events:none!important}' +
+        /* keep target controls from overlaying or clipping the top of #main-menu when menu is open */
+        '.lm-menu #target-panel-hud,.lm-menu #target-hud{visibility:hidden!important;pointer-events:none!important}' +
+        /* prevent iOS auto-zoom on chat input focus (needs >=16px) */
+        '#message{font-size:16px!important}' +
+
+        /* the target HUD (shown with Targeting on) at the top centre below the clock and at the
+         * phones' HUD scale, away from the touch buttons (it was hidden here for that overlap; a
+         * HUD layout that places it wins, its rule is more specific) */
+        /* the top centre column, one row below the other: the clock (or the Practice bar, above
+         * everything, which covered the target buttons), the target HUD, and the event banner.
+         * A row that is not shown takes no space (without :has the target
+         * HUD keeps its space; the Practice bar is keyed on the body class practice.js
+         * sets while it shows, so it never lies over the target buttons). */
+        'body{--lm-ph-t0:24px;--lm-ph-tg:72px}' +
+        'body.lm-pr-on{--lm-ph-t0:46px}' +
+        'body:not(:has(#target-panel-hud:not([style*="display: none"]))){--lm-ph-tg:4px}' +
+        '#target-panel-hud,#target-hud{position:fixed!important;top:var(--lm-ph-t0,24px)!important;bottom:auto!important;left:50%!important;right:auto!important;' +
+        'transform:translate(-50%,0) scale(0.75)!important;transform-origin:top center!important}' +
+        /* its buttons a thumb's size: 37 px drawn at 0.75 (they were 16 x 11 px on the screen); the
+         * hidden ones keep their inline display:none; one row (it wrapped onto the target's name on a narrow screen) */
+        '#target-panel-hud{width:max-content!important;white-space:nowrap}' +
+        '#target-panel-hud a{display:inline-block;min-width:37px;height:37px;line-height:37px;padding:0 4px!important;text-align:center;vertical-align:top;box-sizing:border-box}' +
+        /* the target's name below those buttons (its desktop 20 px top space was the old row) */
+        '#target-hud{padding-top:40px!important;padding-bottom:0!important}' +
+        /* the Expanding Land event banner below the target HUD (it lay over the buttons) */
+        '#lm-event-banner{top:calc(var(--lm-ph-t0,24px) + var(--lm-ph-tg,72px))!important}' +
+
+        /* GPU acceleration for smooth rendering on mobile */
+        'canvas,#minimap-hud,#leaderboard-hud,#top5-hud,#stats-hud{will-change:transform}' +
+
+        /* smaller HUD text on mobile */
+        '#leaderboard-hud{font-size:85%!important}' +
+        '#leaderboard-hud h5{font-size:16px!important}' +
+        '#leaderboard-positions{font-size:14px!important}' +
+        /* the mass/sector column has the names' size, so its rows stay level with them (at its
+         * desktop 17px each row was taller and the column ran far below the names) */
+        '#leaderboard-data{font-size:14px!important}#leaderboard-data span{font-size:inherit!important}' +
+        /* tighter rows while the leaderboard has to shrink to end above the right-hand controls */
+        '#leaderboard-hud.lm-lb-fit #leaderboard-positions,#leaderboard-hud.lm-lb-fit #leaderboard-data{line-height:1.2!important}' +
+        '#top5-hud{font-size:85%!important}' +
+        '#top5-pos{font-size:13px!important}' +
+
+        /* HUD fade transition */
+        '#leaderboard-hud,#top5-hud,#stats-hud,#time-hud{transition:opacity .4s ease}' +
+
+        /* minimap tap-to-expand transition */
+        '#minimap-hud{transition:transform .25s ease!important}' +
+        /* ── Lock HUD elements into fixed positions (prevent displacement) ── */
+        '#minimap-hud{position:fixed!important;bottom:4px!important;right:4px!important;' +
+        'transform:scale(0.5)!important;transform-origin:bottom right!important;' +
+        'pointer-events:none!important}' +
+        '#leaderboard-hud{position:fixed!important;top:4px!important;right:4px!important;' +
+        'transform:scale(0.75)!important;transform-origin:top right!important;' +
+        'pointer-events:none!important}' +
+        '#top5-hud{position:fixed!important;top:30px!important;left:4px!important;' +
+        'transform:scale(0.75)!important;transform-origin:top left!important;' +
+        'pointer-events:none!important}' +
+        '#stats-hud{position:fixed!important;left:4px!important;' +
+        'transform:scale(0.75)!important;transform-origin:bottom left!important;' +
+        'display:none!important}' +
+        /* replay bar: taller for a thumb and above the buttons (!important beats its inline bottom) */
+        '#lm-replay-bar{height:26px!important;bottom:64px!important}' +
+
+        /* ── Compact mobile stats overlay ── */
+        '#lm-stats{position:fixed;top:4px;left:4px;z-index:100001;' +
+        'font:600 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);color:rgba(255,255,255,.85);' +
+        'text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:auto;' +
+        'user-select:none;-webkit-user-select:none;cursor:pointer;' +
+        'transition:top .25s ease}' +
+        /* the clock at the top centre: it had only a right edge here and the desktop top (below the
+         * leaderboard), which on a phone is below the bottom of the screen. A HUD layout that places
+         * the clock wins (its rule is more specific). */
+        '#time-hud{position:fixed!important;top:4px!important;bottom:auto!important;left:50%!important;right:auto!important;' +
+        'transform:translateX(-50%) scale(0.75)!important;transform-origin:top center!important}' +
+        '#chat-box,#messages{position:fixed!important;left:4px!important}' +
+        /* the chat box (300 px high, 92 px from the bottom) ran off the top of a landscape phone
+         * and took every touch on that part of the left side, where the joystick starts: it ends
+         * below the top HUD, and while playing taps go through it (it still shows; in the menu
+         * it scrolls and its mute links work) */
+        '#chat-box{max-height:calc(100vh - 140px)!important}' +
+        'body:not(.lm-menu) #chat-box{pointer-events:none!important}' +
+        '#message-box{position:fixed!important;left:50%!important;bottom:72px!important;transform:translate(-50%,0)!important}' +
+        '#toast-container{position:fixed!important}' +
+        /* a chat popup's mute button: on desktop it shows on hover, which a touch never gives
+         * (shown here, with a thumb-sized tap area around the icon) */
+        '.toast .mute-user{display:block!important;padding:8px;margin:-8px}' +
+        /* chat popups sit bottom left, where the left thumb starts the joystick: a thumb landing
+         * on one closed it instead of steering. Taps go through them to the game (they still
+         * show and time out); their links and buttons (mute) stay tappable. Other popups (a
+         * challenge or a notice that opens something) keep their tap. (A browser without :has
+         * drops the rule and keeps the old behaviour.) */
+        '#toast-container>.toast:has(.message-nick,.command-nick){pointer-events:none!important}' +
+        '#toast-container>.toast:has(.message-nick,.command-nick) :is(a,button){pointer-events:auto!important}' +
+        /* Enlarge mobile management roster targets and keep remove/off separated from slot select */
+        '#lm-mb-roster .lm-mb-chip{box-sizing:border-box;display:inline-flex;align-items:center;padding:0 6px;gap:4px;min-height:44px;line-height:24px;margin:2px 6px 2px 0}' +
+        '#lm-mb-roster .lm-mb-x{box-sizing:border-box;display:inline-grid;place-items:center;padding:0;margin-left:4px;min-width:44px;min-height:44px;text-align:center}' +
+        '#lm-mb-roster .lm-mb-add{min-width:44px;justify-content:center}' +
+        '#lm-mb-roster .lm-mb-grip{padding:4px 8px 4px 2px;font-size:16px}';
 
     var css = document.createElement('style');
     css.id = 'lm-mobile-css';
@@ -135,8 +248,6 @@
         ':root{--lm-sa-l:env(safe-area-inset-left,0px);--lm-sa-t:env(safe-area-inset-top,0px);--lm-sa-r:env(safe-area-inset-right,0px);--lm-sa-b:env(safe-area-inset-bottom,0px)}' +
         '#lm-mc-l{padding:0!important}' +
         '#lm-mc-r{padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom)}' +
-        '#minimap-hud{margin-right:env(safe-area-inset-right)!important;' +
-        'margin-bottom:env(safe-area-inset-bottom)!important}' +
 
         '}' +
 
@@ -174,18 +285,9 @@
         /* Menu open: the buttons stay visible but take no taps (they sat above the menu and ate its
          * taps). Hiding them made players think they were gone. */
         '.lm-menu #lm-mc-r,.lm-menu #lm-mc-r *,.lm-menu #lm-mc-sm,.lm-menu #lm-mc-sm *{pointer-events:none!important}' +
-        /* the leaderboard's mass/sector column (a tap targets that player) lies over the menu's tab bar
-         * in portrait and over the skins panel in landscape and ate those taps: none while the menu is open */
-        '.lm-menu #leaderboard-hud .lb-data{pointer-events:none!important}' +
-        /* the button rows above the minimap (shortcuts, images, commands, scripts, administration)
-         * keep their inline pointer-events:auto, so hudTaps' none on #minimap-hud left them taking
-         * the menu's taps: none while the menu is open (still shown) */
-        '.lm-menu #minimap-hud>.hud,.lm-menu #minimap-hud>.hud *{pointer-events:none!important}' +
         /* left-row buttons that do nothing while the menu is open (wave, ping, zoom): on a
          * 640x360 phone the menu reaches under the row and they took its taps; keep only ☰ and ⚙ interactive */
         '.lm-menu .lm-nomenu,.lm-menu .lm-nomenu *,.lm-menu #lm-drawer>.lm-d:not(.lm-keepmenu),.lm-menu #lm-drawer>.lm-d:not(.lm-keepmenu) *{pointer-events:none!important}' +
-        /* keep target controls from overlaying or clipping the top of #main-menu when menu is open */
-        '.lm-menu #target-panel-hud,.lm-menu #target-hud{visibility:hidden!important;pointer-events:none!important}' +
         '#lm-mc-sm{position:fixed;z-index:100000;' +
         'pointer-events:none;user-select:none;-webkit-user-select:none;' +
         'display:flex;flex-direction:row;align-items:center;gap:10px}' + /* was 6px, next to the minimap */
@@ -277,51 +379,6 @@
         'padding:6px 18px;border-radius:20px;pointer-events:none;z-index:100001;' +
         'opacity:0;transition:opacity .2s}.lm-z.on{opacity:1}' +
 
-        /* prevent iOS auto-zoom on chat input focus (needs >=16px) */
-        '#message{font-size:16px!important}' +
-
-        /* the target HUD (shown with Targeting on) at the top centre below the clock and at the
-         * phones' HUD scale, away from the touch buttons (it was hidden here for that overlap; a
-         * HUD layout that places it wins, its rule is more specific) */
-        /* the top centre column, one row below the other: the clock (or the Practice bar, above
-         * everything, which covered the target buttons), the target HUD, and the event banner.
-         * A row that is not shown takes no space (without :has the target
-         * HUD keeps its space; the Practice bar is keyed on the body class practice.js
-         * sets while it shows, so it never lies over the target buttons). */
-        'body{--lm-ph-t0:24px;--lm-ph-tg:72px}' +
-        'body.lm-pr-on{--lm-ph-t0:46px}' +
-        'body:not(:has(#target-panel-hud:not([style*="display: none"]))){--lm-ph-tg:4px}' +
-        '#target-panel-hud,#target-hud{position:fixed!important;top:var(--lm-ph-t0,24px)!important;bottom:auto!important;left:50%!important;right:auto!important;' +
-        'transform:translate(-50%,0) scale(0.75)!important;transform-origin:top center!important}' +
-        /* its buttons a thumb's size: 37 px drawn at 0.75 (they were 16 x 11 px on the screen); the
-         * hidden ones keep their inline display:none; one row (it wrapped onto the target's name on a narrow screen) */
-        '#target-panel-hud{width:max-content!important;white-space:nowrap}' +
-        '#target-panel-hud a{display:inline-block;min-width:37px;height:37px;line-height:37px;padding:0 4px!important;text-align:center;vertical-align:top;box-sizing:border-box}' +
-        /* the target's name below those buttons (its desktop 20 px top space was the old row) */
-        '#target-hud{padding-top:40px!important;padding-bottom:0!important}' +
-        /* the Expanding Land event banner below the target HUD (it lay over the buttons) */
-        '#lm-event-banner{top:calc(var(--lm-ph-t0,24px) + var(--lm-ph-tg,72px))!important}' +
-
-        /* GPU acceleration for smooth rendering on mobile */
-        'canvas,#minimap-hud,#leaderboard-hud,#top5-hud,#stats-hud{will-change:transform}' +
-
-        /* smaller HUD text on mobile */
-        '#leaderboard-hud{font-size:85%!important}' +
-        '#leaderboard-hud h5{font-size:16px!important}' +
-        '#leaderboard-positions{font-size:14px!important}' +
-        /* the mass/sector column has the names' size, so its rows stay level with them (at its
-         * desktop 17px each row was taller and the column ran far below the names) */
-        '#leaderboard-data{font-size:14px!important}#leaderboard-data span{font-size:inherit!important}' +
-        /* tighter rows while the leaderboard has to shrink to end above the right-hand controls */
-        '#leaderboard-hud.lm-lb-fit #leaderboard-positions,#leaderboard-hud.lm-lb-fit #leaderboard-data{line-height:1.2!important}' +
-        '#top5-hud{font-size:85%!important}' +
-        '#top5-pos{font-size:13px!important}' +
-
-        /* HUD fade transition */
-        '#leaderboard-hud,#top5-hud,#stats-hud,#time-hud{transition:opacity .4s ease}' +
-
-        /* minimap tap-to-expand transition */
-        '#minimap-hud{transition:transform .25s ease!important}' +
 
         /* ── Persistent portrait overlay (blocks gameplay in portrait) ── */
         '#lm-portrait-ov{position:fixed;top:0;left:0;width:100%;height:100%;z-index:200000;' +
@@ -336,52 +393,6 @@
         '@keyframes lm-rotate{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}' +
 
 
-        /* ── Lock HUD elements into fixed positions (prevent displacement) ── */
-        '#minimap-hud{position:fixed!important;bottom:4px!important;right:4px!important;' +
-        'transform:scale(0.5)!important;transform-origin:bottom right!important;' +
-        'pointer-events:none!important}' +
-        '#leaderboard-hud{position:fixed!important;top:4px!important;right:4px!important;' +
-        'transform:scale(0.75)!important;transform-origin:top right!important;' +
-        'pointer-events:none!important}' +
-        '#top5-hud{position:fixed!important;top:30px!important;left:4px!important;' +
-        'transform:scale(0.75)!important;transform-origin:top left!important;' +
-        'pointer-events:none!important}' +
-        '#stats-hud{position:fixed!important;left:4px!important;' +
-        'transform:scale(0.75)!important;transform-origin:bottom left!important;' +
-        'display:none!important}' +
-        /* replay bar: taller for a thumb and above the buttons (!important beats its inline bottom) */
-        '#lm-replay-bar{height:26px!important;bottom:64px!important}' +
-
-        /* ── Compact mobile stats overlay ── */
-        '#lm-stats{position:fixed;top:4px;left:4px;z-index:100001;' +
-        'font:600 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);color:rgba(255,255,255,.85);' +
-        'text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:auto;' +
-        'user-select:none;-webkit-user-select:none;cursor:pointer;' +
-        'transition:top .25s ease}' +
-        /* the clock at the top centre: it had only a right edge here and the desktop top (below the
-         * leaderboard), which on a phone is below the bottom of the screen. A HUD layout that places
-         * the clock wins (its rule is more specific). */
-        '#time-hud{position:fixed!important;top:4px!important;bottom:auto!important;left:50%!important;right:auto!important;' +
-        'transform:translateX(-50%) scale(0.75)!important;transform-origin:top center!important}' +
-        '#chat-box,#messages{position:fixed!important;left:4px!important}' +
-        /* the chat box (300 px high, 92 px from the bottom) ran off the top of a landscape phone
-         * and took every touch on that part of the left side, where the joystick starts: it ends
-         * below the top HUD, and while playing taps go through it (it still shows; in the menu
-         * it scrolls and its mute links work) */
-        '#chat-box{max-height:calc(100vh - 140px)!important}' +
-        'body:not(.lm-menu) #chat-box{pointer-events:none!important}' +
-        '#message-box{position:fixed!important;left:50%!important;bottom:72px!important;transform:translate(-50%,0)!important}' +
-        '#toast-container{position:fixed!important}' +
-        /* a chat popup's mute button: on desktop it shows on hover, which a touch never gives
-         * (shown here, with a thumb-sized tap area around the icon) */
-        '.toast .mute-user{display:block!important;padding:8px;margin:-8px}' +
-        /* chat popups sit bottom left, where the left thumb starts the joystick: a thumb landing
-         * on one closed it instead of steering. Taps go through them to the game (they still
-         * show and time out); their links and buttons (mute) stay tappable. Other popups (a
-         * challenge or a notice that opens something) keep their tap. (A browser without :has
-         * drops the rule and keeps the old behaviour.) */
-        '#toast-container>.toast:has(.message-nick,.command-nick){pointer-events:none!important}' +
-        '#toast-container>.toast:has(.message-nick,.command-nick) :is(a,button){pointer-events:auto!important}' +
         /* Compact adaptive Multibox switcher & direct selector */
         '#lm-mb-mobile{position:fixed;z-index:100000;width:48px;height:48px;padding:0;display:grid;place-items:center;box-sizing:border-box;border:0;background:none;cursor:pointer;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;transform-origin:center center;font-family:var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif)}' +
         '#lm-mb-mobile[hidden],#lm-mb-mobile-picker[hidden],#lm-mb-mobile-picker>button[hidden]{display:none!important}' +
@@ -401,12 +412,7 @@
         '.lm-mb-mobile-chip[data-state=dead]::after{background:#f44}' +
         '.lm-mb-mobile-chip[data-state=connecting]::after{background:#fc3}' +
         '.lm-mb-mobile-chip[data-state=offline]::after{background:#888}' +
-        '.lm-menu #lm-mb-mobile,.lm-menu #lm-mb-mobile *,.lm-menu #lm-mb-mobile-picker,.lm-menu #lm-mb-mobile-picker *{pointer-events:none!important}' +
-        /* Enlarge mobile management roster targets and keep remove/off separated from slot select */
-        '#lm-mb-roster .lm-mb-chip{box-sizing:border-box;display:inline-flex;align-items:center;padding:0 6px;gap:4px;min-height:44px;line-height:24px;margin:2px 6px 2px 0}' +
-        '#lm-mb-roster .lm-mb-x{box-sizing:border-box;display:inline-grid;place-items:center;padding:0;margin-left:4px;min-width:44px;min-height:44px;text-align:center}' +
-        '#lm-mb-roster .lm-mb-add{min-width:44px;justify-content:center}' +
-        '#lm-mb-roster .lm-mb-grip{padding:4px 8px 4px 2px;font-size:16px}';
+        '.lm-menu #lm-mb-mobile,.lm-menu #lm-mb-mobile *,.lm-menu #lm-mb-mobile-picker,.lm-menu #lm-mb-mobile-picker *{pointer-events:none!important}';
 
     /* a touch laptop: the controls' styles with the controls, at its first touch (boot below) */
     if (_lmmTouchOnly) {
@@ -2439,8 +2445,9 @@
 
         /* ═══════════════════════════════════════════════════════
          *  MINIMAP TAP-TO-TOGGLE (small ↔ full size)
+         *  Phones only: a touch laptop's minimap keeps its desktop size.
          * ═══════════════════════════════════════════════════════ */
-        (function () {
+        if (_lmmTouchOnly) (function () {
             var mm = document.getElementById('minimap-hud');
             if (!mm) return;
             var expanded = false, placeT = 0;
@@ -2617,7 +2624,8 @@
          *  when it is visible, so they never overlap.
          *  Respects desktop showStats toggle: hidden when stats off.
          * ═══════════════════════════════════════════════════════ */
-        (function compactStats() {
+        /* phones only: a touch laptop keeps its desktop stats line (shown, never replaced) */
+        if (_lmmTouchOnly) (function compactStats() {
             var mStats = mk('div');
             mStats.id = 'lm-stats';
             document.body.appendChild(mStats);
@@ -2787,6 +2795,8 @@
          * until it fits, never below half size; every row stays. A HUD layout that places the
          * leaderboard sizes it itself. Runs with repositionButtons (resize, rotation, 2.5 s). */
         function fitLeaderboard() {
+            /* phones only: a touch laptop's leaderboard keeps its desktop size and every row */
+            if (!_lmmTouchOnly) return;
             var lb = /** @type {LmMobileLeaderboard | null} */ ((document.getElementById('leaderboard-hud')) as LmMobileLeaderboard | null);
             if (!lb) return;
             var he = window.LMHudEditor;
@@ -2856,6 +2866,8 @@
          * taps through inline !important styles, which a stylesheet rule cannot turn off: none while
          * the main menu is open, where on a 640x360 phone they lay over skin slots and buttons */
         function hudTaps() {
+            /* phones only: a touch laptop's minimap and leaderboard keep their own taps */
+            if (!_lmmTouchOnly) return;
             var menu = document.body.classList.contains('lm-menu');
             var pe = /** @param {HTMLElement | null} el @param {string | null} v */ function (el: HTMLElement | null, v: string | null) {
                 if (!el) return;
@@ -2865,8 +2877,8 @@
             pe(document.getElementById('minimap-hud'), menu ? 'none' : 'auto');
             pe(document.getElementById('leaderboard-hud'), prefs.lbCompact ? (menu ? 'none' : 'auto') : null);
         }
-        /* M5: Tap leaderboard to toggle compact/expanded */
-        (function () {
+        /* M5: Tap leaderboard to toggle compact/expanded (phones) */
+        if (_lmmTouchOnly) (function () {
             var lb = /** @type {LmMobileLeaderboard | null} */ ((document.getElementById('leaderboard-hud')) as LmMobileLeaderboard | null);
             if (!lb) return;
             lb._lmExpanded = 0;
@@ -3055,7 +3067,8 @@
          *  TABLET-AWARE SIZING
          *  Screen ≥ 768px = tablet — less aggressive HUD scaling
          * ═══════════════════════════════════════════════════════ */
-        (function tabletAware() {
+        /* phones and tablets: a touch laptop keeps its desktop HUD scale */
+        if (_lmmTouchOnly) (function tabletAware() {
             var minDim = Math.min(window.innerWidth, window.innerHeight);
             if (minDim >= 768) {
                 // Tablet: use gentler scaling
@@ -3099,7 +3112,8 @@
                 var kbHeight = window.innerHeight - vv.height;
                 /* the chat input is #message-box: keep it above the
                  * keyboard where the keyboard only shrinks the visual viewport (iOS, new Chrome) */
-                var mb = document.getElementById('message-box');
+                /* (phones: a touch laptop's chat input keeps its own place) */
+                var mb = _lmmTouchOnly ? document.getElementById('message-box') : null;
                 if (mbMod().busy()) mbMod().cancel();
                 if (kbHeight > 100) {
                     // Keyboard is open — shift the chat input above it

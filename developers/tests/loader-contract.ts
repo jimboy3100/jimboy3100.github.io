@@ -358,7 +358,37 @@ function verifyPhoneLoader(): Promise<void> {
                 'play.html: touch laptop ' + JSON.stringify(c) + ': ' + JSON.stringify([calls, win._lmTouchHybrid]));
         }
         console.log('ok play.html: Touch controls on a touch laptop: LMmobile only with the setting on (stored or switched on, once), never without a touchscreen');
+        verifyTouchLaptopHud();
     })();
+}
+
+/* A touch laptop (LMmobile with _lmTouchHybrid) keeps its desktop HUD (#137 gap 18; never hide player UI):
+ * the stylesheet it gets (css) styles only LMmobile's own elements (#lm-...), nothing hides, moves or
+ * rescales the stats line, minimap, leaderboard, chat or popups; the phone HUD (phoneCss: the stats line
+ * replaced by #lm-stats, the minimap at 0.5, the leaderboard at 0.75) stays on touch-only devices, and the
+ * scripts that resize or replace HUD parts run on phones only. */
+function verifyTouchLaptopHud(): void {
+    const code = fs.readFileSync(path.join(root, 'LMmobile/LMmobile.js'), 'utf8').replace(/\r\n/g, '\n');
+    const expr = (from: string, to: string): string => {
+        const a = code.indexOf(from), b = code.indexOf(to, a);
+        assert(a >= 0 && b > a, 'LMmobile.js: ' + from + ' ... ' + to + ' found');
+        return String(vm.runInNewContext('(' + code.slice(a + from.length, b).trim().replace(/;$/, '') + ')'));
+    };
+    const phone = expr('var phoneCss =', 'var css = document.createElement');
+    const base = expr('css.textContent =', "/* a touch laptop: the controls' styles");
+    const ids = base.match(/#(?![0-9a-fA-F]{3,8}\b)[\w-]+/g) || [];
+    const foreign = ids.filter((id) => id.indexOf('#lm-') !== 0);
+    assert(ids.length > 10 && foreign.length === 0, 'LMmobile.js: the touch laptop stylesheet styles only LMmobile\'s own elements: ' + foreign.join(', '));
+    assert(!/\.toast|#stats-hud|#minimap-hud|#leaderboard|#top5|#time-hud|#chat-box|#message|#target-|#helloContainer/.test(base),
+        'LMmobile.js: the touch laptop stylesheet hides or moves no desktop HUD element');
+    assert(/#stats-hud\{[^}]*display:none!important/.test(phone) && /#minimap-hud\{[^}]*scale\(0\.5\)/.test(phone) && /#leaderboard-hud\{[^}]*scale\(0\.75\)/.test(phone) && /#lm-stats\{/.test(phone),
+        'LMmobile.js: phones keep their HUD layout (phoneCss)');
+    assert(/if \(_lmmTouchOnly\) \{\s*css\.textContent \+= phoneCss;/.test(code), 'LMmobile.js: phoneCss only on touch-only devices');
+    for (const fn of ['compactStats', 'tabletAware'])
+        assert(new RegExp('if \\(_lmmTouchOnly\\)\\s*\\(function ' + fn + '\\(').test(code), 'LMmobile.js: ' + fn + ' runs on phones only');
+    for (const fn of ['fitLeaderboard', 'hudTaps'])
+        assert(new RegExp('function ' + fn + '\\(\\) \\{\\s*(/\\*[^*]*\\*/\\s*)?if \\(!_lmmTouchOnly\\)\\s*return;').test(code), 'LMmobile.js: ' + fn + ' does nothing on a touch laptop');
+    console.log('ok LMmobile.js: a touch laptop keeps its desktop HUD (controls\' own styles only; ' + ids.length + ' #lm- selectors), phones keep theirs');
 }
 
 /* play.html's optional delt.io P2P helper never joins the in-order list (async = false) that the modules
