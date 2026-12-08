@@ -144,6 +144,7 @@
     }
     let ws: WebSocket | null = null;
     const PAGE_SIZE = 50;
+    let skinThumbObserver: IntersectionObserver | null = null;
     let currentPage = 0;
     const monitorGate = LMMonitorCommon.createGate({
         kind:'live', validationUrl:API_URL, expectedUsername:'Jan',
@@ -834,11 +835,18 @@ function stopLiveSession(resetView: boolean): void {
     }
     statsPending = false;
     detachAndCloseSocket();
+    pauseSkinVideos(document);
     const dot = document.getElementById('ws-dot');
     const status = document.getElementById('ws-status');
     if (dot) dot.className = 'live-dot off';
     if (status) status.textContent = _lmMonT('site.monitor.offline', 'Offline');
     if (resetView) {
+        closeSkinLightbox();
+        const tbody = document.getElementById('players-body');
+        if (tbody) {
+            releaseSkinVideos(tbody);
+            tbody.replaceChildren();
+        }
         ++worldMapSession;
         worldMapReady = false;
         worldMapCities = null;
@@ -1241,6 +1249,122 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         });
     }
 
+    // Match the game skin resolver and retain playing media across stats refreshes.
+    function isVideoSkin(url: string): boolean {
+        return /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(url);
+    }
+    function renderSkinThumb(url: string, nick: string): string {
+        if (!url) {
+            return '<span class="skin-none">—</span>';
+        }
+        const attrs = ' data-skin-url="' + esc(url) + '" data-skin-nick="' + esc(nick) + '"';
+        if (isVideoSkin(url)) {
+            return '<video class="skin-thumb" muted loop playsinline preload="none"' + attrs + '></video>';
+        }
+        return '<img class="skin-thumb" src="' + esc(url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"' + attrs + '>';
+    }
+    function playSkinVideo(video: HTMLVideoElement): void {
+        if (!video.isConnected || document.hidden) {
+            return;
+        }
+        const url = video.dataset.skinUrl;
+        if (!url) {
+            return;
+        }
+        video.muted = true;
+        if (!video.getAttribute('src')) {
+            video.src = url;
+        }
+        void video.play().catch(() => {});
+    }
+    function watchSkinVideos(root: ParentNode): void {
+        for (const video of Array.from(root.querySelectorAll<HTMLVideoElement>('video.skin-thumb'))) {
+            if (typeof IntersectionObserver === 'undefined') {
+                playSkinVideo(video);
+                continue;
+            }
+            if (!skinThumbObserver) {
+                skinThumbObserver = new IntersectionObserver(entries => {
+                    for (const entry of entries) {
+                        if (entry.target instanceof HTMLVideoElement && entry.target.isConnected) {
+                            if (entry.isIntersecting) {
+                                playSkinVideo(entry.target);
+                            }
+                            else {
+                                entry.target.pause();
+                            }
+                        }
+                    }
+                });
+            }
+            skinThumbObserver.unobserve(video);
+            skinThumbObserver.observe(video);
+        }
+    }
+    function pauseSkinVideos(root: ParentNode): void {
+        for (const video of Array.from(root.querySelectorAll<HTMLVideoElement>('video.skin-thumb, video.skin-preview'))) {
+            video.pause();
+        }
+    }
+    function releaseSkinVideos(root: ParentNode): void {
+        for (const video of Array.from(root.querySelectorAll<HTMLVideoElement>('video.skin-thumb, video.skin-preview'))) {
+            skinThumbObserver?.unobserve(video);
+            video.onerror = null;
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+        }
+    }
+    // Parse in an inert template, then retain unchanged videos in their existing cells.
+    function syncPlayerRows(tbody: HTMLElement, html: string): void {
+        const template = document.createElement('template');
+        template.innerHTML = '<table><tbody>' + html + '</tbody></table>';
+        const nextBody = template.content.querySelector('tbody');
+        if (!nextBody) {
+            return;
+        }
+        const nextRows = Array.from(nextBody.children);
+        for (let index = 0; index < nextRows.length; index++) {
+            const nextRow = nextRows[index];
+            const currentRow = tbody.children.item(index);
+            if (!currentRow) {
+                tbody.appendChild(nextRow);
+                watchSkinVideos(nextRow);
+                continue;
+            }
+            if (currentRow.children.length !== nextRow.children.length) {
+                releaseSkinVideos(currentRow);
+                currentRow.replaceWith(nextRow);
+                watchSkinVideos(nextRow);
+                continue;
+            }
+            const nextCells = Array.from(nextRow.children);
+            for (let col = 0; col < nextCells.length; col++) {
+                const currentCell = currentRow.children[col];
+                const nextCell = nextCells[col];
+                const oldVideo = currentCell.querySelector<HTMLVideoElement>('video.skin-thumb');
+                const newVideo = nextCell.querySelector<HTMLVideoElement>('video.skin-thumb');
+                if (oldVideo && newVideo && oldVideo.dataset.skinUrl === newVideo.dataset.skinUrl) {
+                    oldVideo.dataset.skinNick = newVideo.dataset.skinNick || '';
+                    continue;
+                }
+                if (currentCell.outerHTML !== nextCell.outerHTML) {
+                    releaseSkinVideos(currentCell);
+                    currentCell.replaceWith(nextCell);
+                    watchSkinVideos(nextCell);
+                }
+            }
+        }
+        while (tbody.children.length > nextRows.length) {
+            const last = tbody.lastElementChild;
+            if (!last) {
+                break;
+            }
+            releaseSkinVideos(last);
+            last.remove();
+        }
+    }
+
 // --- Render ---
 function updateUI() {
     // Enrich players with parsed server data for sorting
@@ -1264,6 +1388,7 @@ function updateUI() {
 
     const tbody = required('players-body');
     if (sorted.length === 0) {
+        releaseSkinVideos(tbody);
         tbody.innerHTML = '<tr><td colspan="20" class="no-players">' +
                 esc(enriched.length ? _lmMonT('site.monitor.noMatchingPlayers', 'No players match the current filters.') : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
         required('pagination').innerHTML = '';
@@ -1273,7 +1398,7 @@ function updateUI() {
         const start = currentPage * PAGE_SIZE;
         const pageItems = sorted.slice(start, start + PAGE_SIZE);
 
-        tbody.innerHTML = pageItems.map((p, idx) => {
+        syncPlayerRows(tbody, pageItems.map((p, idx) => {
             const globalIdx = start + idx + 1;
             const isPlaying = !!p.isPlaying;
             const hasServer = p.server && p.server.length > 5;
@@ -1305,7 +1430,7 @@ function updateUI() {
             return `<tr>
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
                 <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span>${nickCell}${renderFeatureBadges(p.features)}</td>
-                <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" data-skin-url="' + esc(skinURL) + '" data-skin-nick="' + esc(p.nickname || '') + '">' : '<span class="skin-none">—</span>'}</td>
+                <td>${renderSkinThumb(skinURL, p.nickname || '')}</td>
                 <td>${lmMonTagCell(p)}</td>
                 <td class="name-text">${esc(name)}</td>
                 <td>${uidCell}</td>
@@ -1317,7 +1442,7 @@ function updateUI() {
                 <td>${buildText ? '<span class="lm-mon-build" title="' + esc(buildTitle) + '">' + esc(buildText) + '</span>' : '<span style="color:#dfe6e9">—</span>'}</td>
                 <td class="time-ago">${ago}</td>
             </tr>`;
-        }).join('');
+        }).join(''));
 
         renderPagination('pagination', sorted.length, currentPage, page => {
             currentPage = page;
@@ -1479,44 +1604,70 @@ function openIpPop(btn: HTMLElement): void {
         .catch(() => show(null, 'done'));
 }
 // --- Skin lightbox: click a skin thumbnail to enlarge ---
-function openSkinLightbox(img: HTMLImageElement): void {
-    const url = img.dataset.skinUrl;
-    if (!url) return;
-    closeSkinLightbox();
-    const overlay = document.createElement('div');
-    overlay.className = 'skin-lightbox';
-    overlay.setAttribute('role', 'dialog');
-    const bigImg = document.createElement('img');
-    bigImg.src = url;
-    bigImg.alt = img.dataset.skinNick || _lmMonT('site.monitor.skin', 'Skin');
-    bigImg.referrerPolicy = 'no-referrer';
-    bigImg.onerror = function() { closeSkinLightbox(); };
-    overlay.appendChild(bigImg);
-    const nick = img.dataset.skinNick;
-    if (nick) {
-        const label = document.createElement('div');
-        label.className = 'skin-lb-nick';
-        label.textContent = nick;
-        overlay.appendChild(label);
+    function openSkinLightbox(img: HTMLElement): void {
+        const url = img.dataset.skinUrl;
+        if (!url) {
+            return;
+        }
+        closeSkinLightbox();
+        const overlay = document.createElement('div');
+        overlay.className = 'skin-lightbox';
+        overlay.setAttribute('role', 'dialog');
+        const media = isVideoSkin(url) ? document.createElement('video') : document.createElement('img');
+        const description = img.dataset.skinNick || _lmMonT('site.monitor.skin', 'Skin');
+        media.onerror = () => {
+            if (overlay.isConnected) {
+                closeSkinLightbox();
+            }
+        };
+        if (media instanceof HTMLVideoElement) {
+            media.className = 'skin-preview';
+            media.dataset.skinUrl = url;
+            media.muted = true;
+            media.loop = true;
+            media.playsInline = true;
+            media.preload = 'metadata';
+            media.setAttribute('aria-label', description);
+        }
+        else {
+            media.alt = description;
+            media.referrerPolicy = 'no-referrer';
+            media.src = url;
+        }
+        overlay.appendChild(media);
+        const nick = img.dataset.skinNick;
+        if (nick) {
+            const label = document.createElement('div');
+            label.className = 'skin-lb-nick';
+            label.textContent = nick;
+            overlay.appendChild(label);
+        }
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'skin-lb-close';
+        closeBtn.innerHTML = '×';
+        closeBtn.setAttribute('aria-label', _lmMonT('site.close', 'Close'));
+        overlay.appendChild(closeBtn);
+        document.body.appendChild(overlay);
+        if (media instanceof HTMLVideoElement) {
+            playSkinVideo(media);
+        }
+        overlay.addEventListener('click', function (ev) {
+            if (ev.target === overlay || ev.target === media || ev.target === closeBtn || (ev.target instanceof Node && closeBtn.contains(ev.target))) {
+                closeSkinLightbox();
+            }
+        });
     }
-    const closeBtn = document.createElement('button');
-    closeBtn.className = 'skin-lb-close';
-    closeBtn.innerHTML = '×';
-    closeBtn.setAttribute('aria-label', _lmMonT('site.close', 'Close'));
-    overlay.appendChild(closeBtn);
-    document.body.appendChild(overlay);
-    overlay.addEventListener('click', function(ev) {
-        if (ev.target === overlay || ev.target === bigImg || ev.target === closeBtn || (ev.target instanceof Node && closeBtn.contains(ev.target))) closeSkinLightbox();
-    });
-}
-function closeSkinLightbox() {
-    const lb = document.querySelector('.skin-lightbox');
-    if (lb) lb.remove();
-}
+    function closeSkinLightbox() {
+        const lb = document.querySelector('.skin-lightbox');
+        if (lb) {
+            releaseSkinVideos(lb);
+            lb.remove();
+        }
+    }
 
 document.addEventListener('click', function (e) {
     const target = e.target instanceof Element ? e.target : null;
-    const skinImg = target?.closest<HTMLImageElement>('.skin-thumb');
+    const skinImg = target?.closest<HTMLElement>('.skin-thumb');
     if (skinImg) { e.preventDefault(); e.stopPropagation(); openSkinLightbox(skinImg); return; }
     const btn = target?.closest<HTMLElement>('.flag-btn');
     if (btn) { e.preventDefault(); e.stopPropagation(); openIpPop(btn); return; }
@@ -1552,6 +1703,11 @@ function startApp() {
     worldMapStale = false;
     bindLiveLifecycle();
     if (!isLiveEligible()) return;
+    watchSkinVideos(document);
+    const preview = document.querySelector<HTMLVideoElement>('video.skin-preview');
+    if (preview) {
+        playSkinVideo(preview);
+    }
     requestStatsRefresh();
     connectWS();
     if (pollTimer === null) {
