@@ -22,10 +22,9 @@
         return s && s !== key ? s : english;
     }
     function escape(value: unknown): string {
-        const d = document.createElement('div');
-        // DOM textContent semantics: null and undefined both render as empty text.
-        d.textContent = value == null ? null : String(value);
-        return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        // Match HTML text serialization without allocating a DOM element for each field.
+        return value == null ? '' : String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/\u00a0/g, '&nbsp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
     function countryCode(value: unknown): string {
         const v = String(value || 'un').toLowerCase();
@@ -57,7 +56,10 @@
         }
     }
     function timeAgo(unix: number, kind: LmMonitorPageKind): string {
-        const diff = Math.floor(Date.now()/1000)-unix;
+        if (!Number.isFinite(unix)) {
+            return '—';
+        }
+        const diff = Math.max(0, Math.floor(Date.now() / 1000 - unix));
         if (kind === 'live' && diff < 5) return 'just now';
         if (diff < 60) return diff + 's ago';
         if (diff < 3600) return Math.floor(diff/60) + 'm ago';
@@ -66,12 +68,18 @@
     }
     function formatTime(unix: number | null | undefined): string {
         if (!unix) return '—';
-        const d = new Date(unix*1000);
+        const d = new Date(unix * 1000);
+        if (!Number.isFinite(d.getTime())) {
+            return '—';
+        }
         return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})+' '+
             d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
     }
     function formatDuration(secs: number | null | undefined): string {
-        if (!secs || secs <= 0) return '0s';
+        if (!secs || !Number.isFinite(secs) || secs <= 0) {
+            return '0s';
+        }
+        secs = Math.floor(secs);
         const h = Math.floor(secs/3600);
         const m = Math.floor((secs%3600)/60);
         const s = secs%60;
@@ -144,7 +152,8 @@
         container.replaceChildren(fragment);
         if (focusPage !== undefined) {
             const next = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(b => b.dataset.page === focusPage && b.textContent === focusLabel);
-            next?.focus({ preventScroll: true });
+            const fallback = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(b => b.className === 'active');
+            (next && !next.disabled ? next : fallback)?.focus({ preventScroll: true });
         }
     }
     function createGate(options: LmMonitorGateOptions): LmMonitorGate {
@@ -254,7 +263,8 @@
             externalSignal?: AbortSignal
         ): Promise<T> {
             if(externalSignal?.aborted||budget.cancelled) {
-                budget.cancelled=true;
+                budget.cancelled = true;
+                budget.controller?.abort();
                 return Promise.reject(cancelError());
             }
             const remaining=budget.deadlineAt-Date.now();
@@ -280,7 +290,14 @@
                     externalSignal.addEventListener('abort',onAbort,{once:true});
                 }
             });
-            return Promise.race([work(budget),deadlinePromise]).finally(() => {
+            let pending: Promise<T>;
+            try {
+                pending = work(budget);
+            }
+            catch (error) {
+                pending = Promise.reject(error);
+            }
+            return Promise.race([pending, deadlinePromise]).finally(() => {
                 if(timer!==null) try{clearTimeout(timer);}catch(_){}
                 if(externalSignal&&onAbort&&typeof externalSignal.removeEventListener==='function') {
                     try{externalSignal.removeEventListener('abort',onAbort);}catch(_){}
