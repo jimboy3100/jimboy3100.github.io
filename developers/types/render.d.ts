@@ -2232,6 +2232,14 @@ interface DrawRender {
     _lmSkinPurge(q: LmSkinJob[]): void;
     _lmScheduleSkinUploads(): void;
     _lmUploadSkinJob(job: LmSkinJob, bmp: ImageBitmap | null): void;
+    /* the Graphics quality's skin canvas size (512 / graphics), 512 when it cannot be read */
+    _lmSkinPlanDepth(): number;
+    /* the skin arrays' layer size and layer count on this device (lmSkinArrayBudget) */
+    _lmSkinArrayPlan(gl: WebGL2RenderingContext | null, depth: number): { size: number; layers: number };
+    /* the Graphics quality changed the skin arrays' size since they were made */
+    _lmSkinPlanStale(): boolean;
+    /* the skin canvas size the arrays were made for */
+    _lmSkinPlanAt: number;
     _lmGlSkinArrayMake(gl: WebGL2RenderingContext): void;
     _lmGlSkinRelease(): void;
     /* the local hour at now (Date.now()) */

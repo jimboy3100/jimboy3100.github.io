@@ -99,6 +99,45 @@
         return st;
     }
     /*
+     * The size of the skin texture arrays (_lmGlSkinArrayMake, render-pixi-skin-gpu.js): the layer
+     * size in px and the layer count of the first array. The memory comes from the device, as the
+     * label and decoded skin budgets do (navigator.deviceMemory in GB; a browser that does not tell
+     * it: a desktop counts as 8, a phone as 4). Each class has a number of base-level texels: 512 x
+     * 512 x 128 from 8 GB, x 64 from 4 GB, x 32 from 2 GB, x 16 below. The layer is the skin canvas
+     * of the Graphics quality (depth, _lmSkinDepth: 512 / graphics; a larger layer only holds the
+     * same pixels scaled up), at least 128 px; a class that gives fewer than 64 layers at that size
+     * takes half the size instead (more skins at once rather than sharper ones). A smaller layer
+     * takes more layers for the same bytes, at most 128: the second array (_lmSkinBankAdd) exists
+     * only after a first one of 128 layers, and the shaders take layer 128 on from it. The GPU's
+     * limits (MAX_TEXTURE_SIZE, MAX_ARRAY_TEXTURE_LAYERS; 0: unknown) cap both. At Graphics high,
+     * with the mip levels (4/3 of the base level) per array:
+     *   8 GB and more, a desktop that does not tell   512 px x 128 layers  ~171 MB (as before)
+     *   4 GB, a phone that does not tell              512 px x  64 layers   ~85 MB
+     *   2 GB                                          256 px x 128 layers   ~43 MB
+     *   below 2 GB                                    256 px x  64 layers   ~21 MB
+     * Graphics medium: 256 px x 128 layers (below 2 GB x 64), low and very low: 128 px x 128.
+     */
+    /**
+     * @param {number} deviceMemory navigator.deviceMemory (NaN or undefined when the browser does not tell)
+     * @param {boolean} mobile a phone or tablet (LM_IS_MOBILE)
+     * @param {number} depth the skin canvas size of the Graphics quality (512 / graphics)
+     * @param {number} maxTexture the GPU's MAX_TEXTURE_SIZE, 0 when unknown
+     * @param {number} maxLayers the GPU's MAX_ARRAY_TEXTURE_LAYERS, 0 when unknown
+     */
+    function lmSkinArrayBudget(deviceMemory: number, mobile: boolean, depth: number, maxTexture: number, maxLayers: number): { size: number, layers: number } {
+        var gb = deviceMemory > 0 && Number.isFinite(deviceMemory) ? deviceMemory : (mobile ? 4 : 8);
+        var texels = 512 * 512 * (gb >= 8 ? 128 : gb >= 4 ? 64 : gb >= 2 ? 32 : 16);
+        var size = 512;
+        /* (a depth that cannot be read: 512, as the skin canvases) */
+        while (size > 128 && depth > 0 && size > depth) size >>= 1;
+        while (maxTexture > 0 && size > maxTexture && size > 1) size >>= 1;
+        var fit = function (s: number) { return Math.min(128, Math.floor(texels / (s * s))); };
+        while (size > 128 && fit(size) < 64) size >>= 1;
+        var layers = Math.max(1, fit(size));
+        if (maxLayers > 0 && layers > maxLayers) layers = Math.max(1, Math.floor(maxLayers));
+        return { size: size, layers: layers };
+    }
+    /*
      * CPU skin cache: which URLs to drop. entries = [url, lastUse, bytes] for the URLs that
      * hold an image or canvas. Least recently used first, never one used within minIdle ms
      * (on screen), until the count and the byte estimate are both under 90% of their limits

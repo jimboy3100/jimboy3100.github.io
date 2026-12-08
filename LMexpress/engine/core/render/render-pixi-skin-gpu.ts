@@ -314,28 +314,68 @@
          * (developers/tests/glbatch.js). Units 2 and 3 hold the scratch and the table; nothing else
          * uses them. Without this program the caller uploads from the canvas as before.
          */
-        /* the first skin texture array (512 x 512, 128 layers, with the mip levels of each layer
-         * down to 1 x 1: ~171 MB, 4/3 of the base level's 128 MB; #141 item 5) and its empty layer
-         * bookkeeping: made for the PixiJS renderer (_lmPixiSkinsMake), also after _lmGlSkinRelease */
+        /* the Graphics quality's skin canvas size (512 / graphics, _lmSkinDepthNow: kept per
+         * graphics value), 512 when it cannot be read */
+        _lmSkinPlanDepth() {
+            var d = 0;
+            try {
+                if (typeof application !== 'undefined' && application && typeof application._lmSkinDepthNow === 'function') d = application._lmSkinDepthNow();
+            } catch (e) { d = 0; }
+            return d > 0 ? d : 512;
+        },
+        /* the size of the skin arrays on this device (lmSkinArrayBudget, app-helpers.js): the
+         * device's memory, the Graphics quality and the GPU's limits of gl */
+        _lmSkinArrayPlan(gl, depth) {
+            var maxTex = 0, maxLayers = 0, nav = window.navigator;
+            try {
+                if (gl) {
+                    maxTex = Number(this._lmRawGlMaxTex(gl)) || 0;
+                    maxLayers = this._lmRawGlMaxLayers(gl);
+                }
+            } catch (e) { maxTex = maxLayers = 0; }
+            return lmSkinArrayBudget(nav ? Number(nav.deviceMemory) : NaN, !!window.LM_IS_MOBILE, depth, maxTex, maxLayers);
+        },
+        /* the Graphics quality changed since the arrays were made and gives them another size:
+         * they are let go (_lmGlSkinRelease) and made again at the next frame start, the skins
+         * uploaded again as after a context restore. One number compared per frame otherwise. */
+        _lmSkinPlanStale() {
+            var gl = this._lmSkinGl(true);
+            if (!this.glSkinArray || !gl) return false;
+            var depth = this._lmSkinPlanDepth();
+            if (depth === this._lmSkinPlanAt) return false;
+            this._lmSkinPlanAt = depth;
+            var plan = this._lmSkinArrayPlan(gl, depth);
+            return plan.size !== this.glSkinTexSize || plan.layers !== this.glSkinMaxLayers;
+        },
+        /* the first skin texture array, sized for the device (_lmSkinArrayPlan: 512 x 512 x 128
+         * layers on a desktop, with the mip levels of each layer down to 1 x 1: ~171 MB, 4/3 of the
+         * base level's 128 MB, #141 item 5; less on a device with less memory or at a lower
+         * Graphics quality), and its empty layer bookkeeping: made for the PixiJS renderer
+         * (_lmPixiSkinsMake), also after _lmGlSkinRelease and a context restore (the same size) */
         _lmGlSkinArrayMake(gl) {
-            /* 512, 256, .., 1: a skin far smaller on screen than its layer is sampled from the
-             * level of its size (trilinear), not from 4 of its 512 x 512 texels (shimmer) */
-            var mips = 10;
+            var depth = this._lmSkinPlanDepth(), plan = this._lmSkinArrayPlan(gl, depth), size = plan.size;
+            /* size, size / 2, .., 1: a skin far smaller on screen than its layer is sampled from the
+             * level of its size (trilinear), not from 4 of its texels (shimmer) */
+            var mips = 1;
+            for (var s = size; s > 1; s >>= 1) mips++;
             /* a texture array source made by PixiJS (_lmPixiTexArray, render-pixi-text.js) */
-            var px = this._lmPixiTexArray(512, 512, 128, mips);
+            var px = this._lmPixiTexArray(size, size, plan.layers, mips);
             var tex = px.tex;
             try {
                 if (!tex) throw new Error('skin texture allocation failed');
-                this._lmRawGlArrayInit(gl, tex, false, true);
+                this._lmRawGlArrayInit(gl, tex, false, mips > 1);
             } catch (e) {
                 try { px.src.destroy(); } catch (cleanup) { }
                 throw e;
             } finally { try { this._lmRawGlArrayUnbind(gl); } catch (cleanup) { } }
             this.glSkinArray = tex;
             this._lmSkinSrc = [px.src, null];
-            this.glSkinTexSize = 512;
+            this._lmSkinPlanAt = depth;
+            this.glSkinTexSize = size;
             this.glSkinMipLevels = mips;
-            this.glSkinMaxLayers = 128;
+            /* below 128 layers no second array is made (_lmSkinBankCan): the layers are reused
+             * least recently drawn first, never one drawn in this or the previous frame */
+            this.glSkinMaxLayers = plan.layers;
             this.glSkinMap = {};
             this.glSkinNodeMap = new WeakMap();
             /* which skin owns each layer and when it was last drawn (lmSkinLayerPick) */
@@ -456,9 +496,9 @@
             }
             return layer;
         },
-        /* the second skin texture array (as the first: 128 layers of 512 px with their mip
-         * levels, ~171 MB), made the first time more than 128 skins are drawn in two frames;
-         * until then nothing is held */
+        /* the second skin texture array (the size of the first: 128 layers with their mip levels,
+         * ~171 MB at 512 px), made the first time more than 128 skins are drawn in two frames;
+         * until then nothing is held. Never after a first array of fewer layers (_lmSkinBankCan) */
         _lmSkinBankAdd() {
             var gl = this._lmSkinGl(), n = this.glSkinMaxLayers || 128, size = this.glSkinTexSize || 512, mips = this.glSkinMipLevels || 1;
             if (!gl || !this._lmSkinBankCan()) return false;

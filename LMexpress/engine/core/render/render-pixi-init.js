@@ -1917,7 +1917,10 @@
             if (P.arenas)
                 for (var an in P.arenas)
                     this._lmPxArenaReset(P.arenas[an]);
-            /* the skin arrays: made again after a PixiJS was let go (_lmGlSkinRelease) */
+            /* the skin arrays: made again after a PixiJS was let go (_lmGlSkinRelease), or at the
+             * size a changed Graphics quality gives them (_lmSkinPlanStale) */
+            if (P.skins && this.glSkinArray && this._lmPixiActive() && this._lmSkinPlanStale())
+                this._lmGlSkinRelease();
             if (P.skins && !this.glSkinArray && this._lmPixiActive())
                 this._lmPixiSkinsMake();
             P.ringN = 0;

@@ -224,7 +224,7 @@ function grabVar(src, name) {
  * (the real rule spreads new mass textures over frames, which would make the comparison depend
  * on timing). */
 const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag', 'lmMassPoolTrim',
-    'lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinUnpremulLut', 'lmSkinJobPick', 'lmSkinJobsRun', 'lmSkinSlack', 'lmClockMs', 'lmSkinLayersGrow',
+    'lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinUnpremulLut', 'lmSkinJobPick', 'lmSkinJobsRun', 'lmSkinSlack', 'lmClockMs', 'lmSkinLayersGrow', 'lmSkinArrayBudget',
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbAlive', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
     'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
@@ -5929,9 +5929,154 @@ const VIDEO_PAGE = String.raw `
         videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, videoReconcile: videoReconcile, freshnessControlled: freshnessControlled, fontFace: fontFace, overlayTop: overlayTop, refPicture: refPicture, cmpInside: cmpInside };
 })()
 `;
-/* --self-test (no Chrome, seconds): the selection and browser flags fail closed before any browser or
- * profile (each case a child glbatch.js with a Chrome path that does not exist); a run without the
- * flags still skips with exit 0. Returns the failed checks. */
+function skinBudgetChecks(check) {
+    const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));
+    const defaults = new Function('return ' + NEW.defaults)();
+    const make = new Function('return ' + NEW.factory)();
+    const win = { navigator: {}, LM_IS_MOBILE: false };
+    const app = { depth: 512, _lmSkinDepthNow() { return this.depth; } };
+    const caps = { tex: 16384, layers: 2048 };
+    const gl = {
+        MAX_TEXTURE_SIZE: 0x0D33, MAX_ARRAY_TEXTURE_LAYERS: 0x88FF,
+        getParameter: (p) => p === 0x0D33 ? caps.tex : p === 0x88FF ? caps.layers : 0,
+        isContextLost: () => false
+    };
+    const allocs = [];
+    /* layer z of array a: the node written into it last */
+    const written = new Map();
+    let ids = 0;
+    const R = make({ window: win, LM: {}, application: app, defaultSettings: defaults.defaultSettings, defaultmapsettings: defaults.defaultmapsettings, ogarcopythelb: {}, ogario: {} });
+    R._lmPixi = { skins: true, lost: false, gl: gl, rawGl: false, renderer: { resetState: () => undefined } };
+    R._lmSkinPut = {};
+    R._lmSkinPutGl = gl;
+    R.initWebGLSkinPut = function () { R._lmSkinPut = {}; };
+    R._lmPixiTexArray = (w, _h, n, mips) => {
+        const src = { w: w, n: n, mips: mips || 1, destroyed: false, destroy() { this.destroyed = true; } };
+        allocs.push(src);
+        return { src: src, tex: { id: ++ids } };
+    };
+    R._lmRawGlArrayInit = () => undefined;
+    R._lmRawGlArrayUnbind = () => undefined;
+    R._lmRawGlLayerMips = () => true;
+    R._lmRawGlLayerPut = (_gl, dst, z, _size, src) => {
+        let m = written.get(dst);
+        if (!m)
+            written.set(dst, m = new Map());
+        m.set(z, src);
+    };
+    const bytes = (s) => { let px = 0; for (let l = 0; l < s.mips; l++)
+        px += Math.max(1, s.w >> l) ** 2; return px * s.n * 4; };
+    const MB = (b) => (b / 1048576).toFixed(1) + ' MB';
+    const setup = (o) => {
+        if (o.gb === undefined)
+            delete win.navigator.deviceMemory;
+        else
+            win.navigator.deviceMemory = o.gb;
+        win.LM_IS_MOBILE = !!o.mobile;
+        app.depth = o.depth || 512;
+        caps.tex = o.tex || 16384;
+        caps.layers = o.layers || 2048;
+    };
+    const build = (o) => {
+        setup(o);
+        if (R._lmSkinSrc)
+            R._lmPixiSkinsReset();
+        const n = allocs.length;
+        R._lmPixiSkinsMake();
+        return allocs.length === n + 1 ? allocs[n] : undefined;
+    };
+    /* [what, device, size, layers, mip levels, bytes] */
+    const rows = [
+        ['8 GB desktop, Graphics high (as before)', { gb: 8 }, 512, 128, 10, 178956800],
+        ['desktop that does not tell its memory', {}, 512, 128, 10, 178956800],
+        ['4 GB', { gb: 4 }, 512, 64, 10, 89478400],
+        ['phone that does not tell its memory', { mobile: true }, 512, 64, 10, 89478400],
+        ['2 GB phone', { gb: 2, mobile: true }, 256, 128, 9, 44739072],
+        ['1 GB', { gb: 1 }, 256, 64, 9, 22369536],
+        ['0.5 GB', { gb: 0.5 }, 256, 64, 9, 22369536],
+        ['8 GB desktop, Graphics medium', { gb: 8, depth: 256 }, 256, 128, 9, 44739072],
+        ['1 GB, Graphics medium', { gb: 1, depth: 256 }, 256, 64, 9, 22369536],
+        ['4 GB, Graphics low', { gb: 4, depth: 128 }, 128, 128, 8, 11184640],
+        ['8 GB desktop, Graphics very low', { gb: 8, depth: 64 }, 128, 128, 8, 11184640],
+        ['8 GB, a GPU of MAX_TEXTURE_SIZE 256', { gb: 8, tex: 256 }, 256, 128, 9, 44739072],
+        ['8 GB, a GPU of 100 array layers', { gb: 8, layers: 100 }, 512, 100, 10, 139810000]
+    ];
+    for (const [what, dev, size, layers, mips, want] of rows) {
+        const a = build(dev);
+        const ok = !!a && a.w === size && a.n === layers && a.mips === mips && bytes(a) === want &&
+            R.glSkinTexSize === size && R.glSkinMaxLayers === layers && R.glSkinMipLevels === mips;
+        check('skin array budget, ' + what + ': one array of ' + size + ' px x ' + layers + ' layers, ' + mips + ' mip levels (' + MB(want) + ')', ok, a ? a.w + ' px x ' + a.n + ' layers, ' + a.mips + ' mip levels, ' + MB(bytes(a)) : 'no array made');
+    }
+    /* below 1 GB: 64 layers. Every layer drawn in this or the previous frame: the next skin stays
+     * body-only (no layer taken, no second array); two frames later the least recently drawn layer
+     * is reused, its old skin loses its keys and is uploaded again when drawn */
+    const first = build({ gb: 1 });
+    const nodes = [];
+    const layerOf = [];
+    R._glSkinFrame = 10;
+    for (let i = 0; i < 64; i++) {
+        nodes.push({});
+        layerOf.push(R.uploadSkinTexture('s' + i, nodes[i]));
+    }
+    const extra = {};
+    const full = R.uploadSkinTexture('s64', extra);
+    /* every key maps to the layer its own node was written into last (no stale layer is drawn) */
+    const fresh = () => {
+        const bad = [];
+        const all = nodes.concat([extra]);
+        for (let i = 0; i < all.length; i++) {
+            const l = R.glSkinMap['s' + i];
+            if (l === undefined) {
+                if (R.glSkinNodeMap.has(all[i]))
+                    bad.push('s' + i + ' node map only');
+                continue;
+            }
+            const m = R.glSkinArray ? written.get(R.glSkinArray) : undefined;
+            if (!(l >= 0 && l < R.glSkinMaxLayers) || !m || m.get(l) !== all[i] || R.glSkinNodeMap.get(all[i]) !== l)
+                bad.push('s' + i + ' -> ' + l);
+        }
+        return bad.join(', ');
+    };
+    check('skin array budget, 64 layers: 64 skins take layers 0-63, the 65th (every layer drawn in two frames) stays body-only, no second array', !!first && new Set(layerOf).size === 64 && Math.min(...layerOf) === 0 && Math.max(...layerOf) === 63 && full === -1 &&
+        R.glSkinMap['s64'] === undefined && R.glSkinArray2 === null && allocs[allocs.length - 1] === first && fresh() === '', 'layers ' + layerOf.join(',') + '; 65th ' + full + '; ' + fresh());
+    R._glSkinFrame = 12;
+    for (let i = 0; i < 32; i++)
+        R._lmSkinLayerUsed(layerOf[i]);
+    const took = R.uploadSkinTexture('s64', extra);
+    const lost = layerOf.indexOf(took);
+    check('skin array budget, 64 layers, two frames on: the 65th skin takes a layer not drawn in this or the previous frame; the skin that had it loses its keys', took >= 0 && lost >= 32 && R.glSkinMap['s' + lost] === undefined && !R.glSkinNodeMap.has(nodes[lost]) && R.glSkinMap['s64'] === took &&
+        R.glSkinArray2 === null && fresh() === '', 'took ' + took + ' (skin s' + lost + '); ' + fresh());
+    R._glSkinFrame = 14;
+    for (let i = 0; i < 32; i++)
+        R._lmSkinLayerUsed(layerOf[i]);
+    R._lmSkinLayerUsed(took);
+    const back = lost >= 0 ? R.uploadSkinTexture('s' + lost, nodes[lost]) : -1;
+    check('skin array budget, 64 layers: the evicted skin drawn again is uploaded again into a layer not drawn in two frames, every key on its own pixels', back >= 0 && back !== took && layerOf.slice(0, 32).indexOf(back) < 0 && R.glSkinMap['s' + lost] === back && fresh() === '', 'back ' + back + '; ' + fresh());
+    /* a context restore (webglcontextrestored: _lmPixiSkinsReset, the next frame _lmPixiSkinsMake)
+     * makes the array again at the same size, the old one destroyed, its layers empty */
+    R._lmGlGen++;
+    const before = R._lmSkinSrc && R._lmSkinSrc[0];
+    R._lmPixiSkinsReset();
+    const n0 = allocs.length;
+    R._lmPixiSkinsMake();
+    const again = allocs.length === n0 + 1 ? allocs[n0] : undefined;
+    const up = R.uploadSkinTexture('s0', nodes[0]);
+    check('skin array budget, context restore: the array made again with the same budget (256 px x 64 layers), the old one destroyed, skins uploaded again from layer 0', !!before && before.destroyed && !!again && again.w === 256 && again.n === 64 && again.mips === 9 && R.glSkinMaxLayers === 64 && up === 0 && R.glSkinMap['s1'] === undefined, again ? again.w + ' px x ' + again.n : 'no array');
+    /* the Graphics quality changed: the frame start lets the array go and makes it at the new size */
+    build({ gb: 8 });
+    const stale0 = R._lmSkinPlanStale();
+    app.depth = 256;
+    const stale1 = R._lmSkinPlanStale();
+    const old = R._lmSkinSrc && R._lmSkinSrc[0];
+    R._lmGlSkinRelease();
+    const n1 = allocs.length;
+    R._lmPixiSkinsMake();
+    const med = allocs.length === n1 + 1 ? allocs[n1] : undefined;
+    const stale2 = R._lmSkinPlanStale();
+    app.depth = 128;
+    const stale3 = R._lmSkinPlanStale();
+    check('skin array budget, Graphics high -> medium: the array is stale once, made again at 256 px x 128 layers (the old one destroyed); medium -> low stale again', !stale0 && stale1 && !!old && old.destroyed && !!med && med.w === 256 && med.n === 128 && !stale2 && stale3, [stale0, stale1, stale2, stale3].join() + (med ? ' ' + med.w + ' px x ' + med.n : ' no array'));
+}
 async function selfTest() {
     let failed = 0;
     const check = (name, ok, info) => {
@@ -5939,6 +6084,12 @@ async function selfTest() {
         if (!ok)
             failed++;
     };
+    try {
+        skinBudgetChecks(check);
+    }
+    catch (e) {
+        check('skin array budget checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
     const before = new Set(profiles());

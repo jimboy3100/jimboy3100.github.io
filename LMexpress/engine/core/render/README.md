@@ -144,7 +144,9 @@ the backend: `_lmPixiBoot()`, `_lmPixiChain()`, `lmRenderBackendPref()` (setting
 
 The headless Chrome check `node developers/tests/glbatch.js` (PixiJS against Canvas2D and the PNG
 goldens; also `--pixi`) is the render feature's test (`node developers/tools/verify.js render --chrome`);
-it does not need the retired custom WebGL renderer (#74 R).
+it does not need the retired custom WebGL renderer (#74 R). Its Node part without Chrome,
+`node developers/tests/glbatch.js --self-test` (seconds), also checks the skin arrays' size per device
+class, their layer reuse under a small budget and their remaking after a context restore.
 
 ## PixiJS (the game renderer)
 
@@ -225,8 +227,18 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   in one instanced Mesh.
   Skins: the layers the upload queue fills (`uploadSkinTexture`, `_lmSkinGpuPut`, render-pixi-skin-gpu.js)
   on PixiJS's context (`_lmSkinGl`, render-pixi-gl.js), the two skin arrays PixiJS texture array sources
-  (`_lmGlSkinArrayMake`, `_lmSkinBankAdd`). Each layer has its mip levels (512 down to 1, #141
-  item 5; ~171 MB an array instead of 128 MB), made again on the GPU after every write of the
+  (`_lmGlSkinArrayMake`, `_lmSkinBankAdd`). The first array is sized for the device
+  (`_lmSkinArrayPlan`, `lmSkinArrayBudget` in app-helpers.js: `navigator.deviceMemory`, a phone,
+  the Graphics quality's skin canvas size and the GPU's limits): 512 px x 128 layers (~171 MB) from
+  8 GB and on a desktop that does not tell its memory, 512 x 64 (~85 MB) at 4 GB and on a phone that
+  does not tell, 256 x 128 (~43 MB) at 2 GB, 256 x 64 (~21 MB) below; Graphics medium 256 px,
+  low 128 px (more layers for the same bytes, at most 128). The second array is made only after a
+  first one of 128 layers; with fewer the layers are reused least recently drawn first, never one
+  drawn in this or the previous frame. A context restore makes the array at the same size; a changed
+  Graphics quality lets it go at the next frame start (`_lmSkinPlanStale`) and makes it again at its
+  new size, the skins uploaded again. Checked in Node by `glbatch.js --self-test`.
+  Each layer has its mip levels (layer size down to 1, #141
+  item 5; 4/3 of the base level), made again on the GPU after every write of the
   layer (`_lmSkinMips`, `_lmRawGlLayerMips`: a skin, a GIF frame's layer, a video frame) and
   sampled trilinear with `textureGrad` (gradients taken before any discard); an array whose levels
   cannot be made is sampled from its base level, as before.
@@ -461,7 +473,7 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   such a slot when `_lmPixiVirusSlotSafe` proves it (current jelly points, offsets up to 32 px, glow
   and stroke up to 40; `_lmPixiSlotBounds` covers the shifted stroke and glow), else the frame stays on
   Canvas2D (`cellShadows`).
-  A live video skin (`_lmPixiVideoLayer`) is a skin layer of `glSkinTexSize` (512 px) redrawn when its
+  A live video skin (`_lmPixiVideoLayer`) is a skin layer of `glSkinTexSize` (512 px on a desktop) redrawn when its
   clock's decoded-frame serial changes, or, the serial unchanged, when the net playback count of a
   file video (`_lmPixiVideoQuality`: total less dropped frames, read once per element and frame) is not
   the one of the last successful upload (#74 freshness). A cell wider on screen than the layer
