@@ -676,6 +676,38 @@
             return true;
         return !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable === true));
     }
+    /* The click that brings the focus back to the game page (after Alt+Tab, the devtools, the address
+     * bar, the expanding.land page around the iframe) is no command: it split or fed when its button
+     * was bound. Only the first mousedown after the window got the focus back is checked, and it is
+     * taken for that click only when
+     *  - the window still has no focus at the mousedown (application._lmWindowBlur, app-spectator-
+     *    controls.js: a click into the page from its parent page or from a frame focuses the window on
+     *    that mousedown, so the focus event comes after it), or
+     *  - the focus came at most LM_FOCUS_CLICK_MS before the mousedown, by the event's own time (an
+     *    inactive browser window activated by the click: the OS gives the focus just before the click).
+     * A window that had the focus all along never loses a click. Limitation: the browser does not tell
+     * an activating click from a click made within LM_FOCUS_CLICK_MS of a keyboard focus return
+     * (Alt+Tab back): such a click is taken for the focus click. */
+    var LM_FOCUS_CLICK_MS = 100;
+    /* performance.now() of the last focus return whose first mousedown has not come yet; -1: none */
+    var _lmFocusBackAt = -1;
+    /* the focus click was taken while the window had no focus: its focus event arms nothing */
+    var _lmFocusClickTaken = false;
+    /** @param {MouseEvent} event @returns {boolean} true: the focus click (no command) */
+    function _lmFocusClick(event) {
+        if (application && application._lmWindowBlur) {
+            if (_lmFocusClickTaken)
+                return false;
+            _lmFocusClickTaken = true;
+            return true;
+        }
+        if (_lmFocusBackAt < 0)
+            return false;
+        var at = _lmFocusBackAt;
+        _lmFocusBackAt = -1;
+        var ts = typeof event.timeStamp === 'number' && event.timeStamp > 0 ? event.timeStamp : performance.now();
+        return ts - at <= LM_FOCUS_CLICK_MS;
+    }
     /** @type {'idle' | 'starting' | 'failed'} */
     var inputInit = 'idle';
     window._lmInitInputHandlers = function () {
@@ -686,6 +718,15 @@
         inputInit = 'starting';
         try {
             window.addEventListener('blur', _lmReleaseHeldInputs);
+            /* the focus click (_lmFocusClick): window focus only (a field's focus and blur do not bubble) */
+            window.addEventListener('blur', function () { _lmFocusBackAt = -1; _lmFocusClickTaken = false; });
+            window.addEventListener('focus', function () {
+                if (_lmFocusClickTaken) {
+                    _lmFocusClickTaken = false;
+                    return;
+                }
+                _lmFocusBackAt = performance.now();
+            });
             document.addEventListener('visibilitychange', function () { if (document.hidden)
                 _lmReleaseHeldInputs(); });
             window.addEventListener('auxclick', function (event) {
@@ -701,6 +742,8 @@
                     event.preventDefault();
                 _lmMouseHeld[event.which] = true;
                 _lmMousePressId[event.which] = ++_lmPressSeq;
+                /* the click that brought the focus back runs no command (checked first: it is the first mousedown) */
+                var _lmFocusTake = _lmFocusClick(event);
                 /* clicking into the chat input or a HUD button/select must not split or feed */
                 var _lmMT = /** @type {HTMLElement} */ (event.target || {}); /* cast: an element's fields; undefined on {} (closest and focus are checked / caught) */
                 /* a mouse button on a hotkey field binds it (no key event produces it): right button,
@@ -732,7 +775,7 @@
                 if (!$("#overlays").is(":visible")) {
                     /* a mouse button runs the command its key is bound to in the Hotkeys window, like a
                      * key: keyDown now, keyUp on mouseup (held commands such as macro feed) */
-                    var _lmCmd = _lmMouseCmd(event.which);
+                    var _lmCmd = _lmFocusTake ? '' : _lmMouseCmd(event.which);
                     /* the preventDefault of a button that runs a command on the game kept the focus in a
                      * text field (the chat input): Space / W then typed into it until Esc or Enter. The
                      * field lets the focus go, as a plain click on the game does. */
@@ -756,7 +799,7 @@
                         }
                     }
                     /* sticky cells use the left and right button themselves */
-                    else if (defaultmapsettings.stickyCell && (1 === event.which || 3 === event.which)) {
+                    else if (defaultmapsettings.stickyCell && !_lmFocusTake && (1 === event.which || 3 === event.which)) {
                         if (1 === event.which) {
                             drawRender.LMB = true;
                         }

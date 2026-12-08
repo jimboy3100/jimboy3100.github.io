@@ -2638,7 +2638,7 @@ const p1Lobby = (c) => {
         const names = { 69: 'E', 9: 'TAB', 16: 'SHIFT', 91: 'META' };
         const cmd = (n, hold) => ({ keyDown() { log.push(n + ':down'); }, keyUp: hold ? () => { log.push(n + ':up'); } : null });
         const c = {
-            console, Object, Number, String, Math, isFinite, parseFloat, log,
+            console, Object, Number, String, Math, isFinite, parseFloat, log, performance: { now: () => 1000 },
             setTimeout: (f) => { later.push(f); return later.length; },
             document: { hidden: false, addEventListener: add('doc:'), activeElement: null, getElementById: () => null },
             addEventListener: add('win:'), location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
@@ -2677,7 +2677,11 @@ const p1Lobby = (c) => {
         ['E held, its keyup kept from the document (a dialog): the capture listener releases it once', (h) => { h.down(69); h.fire('win:keyup', { keyCode: 69 }); h.flush(); h.up(69); }, 'feed:down,feed:up'],
         ['E held, the switch key pressed and auto-repeating: one switch, the feed stays held until E goes', (h) => { h.down(69); h.down(9); h.down(9, { repeat: true }); h.up(9); h.log.push(h.held()); h.up(69); }, 'feed:down,tab:down,E,feed:up'],
         ['mouse 4 on macro feed held, focus lost: one feed up; the late mouseup none', (h) => { h.c.onmousedown({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.fire('win:blur'); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }, 'feed:down,feed:up'],
-        ['mouse 4 on macro feed held, its mouseup kept from the window: the capture listener releases it once', (h) => { h.c.onmousedown({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.fire('win:mouseup', { which: 4 }); h.flush(); h.fire('win:blur'); }, 'feed:down,feed:up']
+        ['mouse 4 on macro feed held, its mouseup kept from the window: the capture listener releases it once', (h) => { h.c.onmousedown({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.fire('win:mouseup', { which: 4 }); h.flush(); h.fire('win:blur'); }, 'feed:down,feed:up'],
+        /* the click that brings the focus back runs no command; only that first click, never one while the window had the focus */
+        ['mouse 4 on macro feed, the click into an unfocused page (focus comes after its mousedown): no feed; the next click feeds', (h) => { const m = (t) => { h.c.onmousedown({ which: 4, timeStamp: t, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }; h.fire('win:blur'); h.c.application._lmWindowBlur = true; m(1000); h.c.application._lmWindowBlur = false; h.fire('win:focus'); m(1010); }, 'feed:down,feed:up'],
+        ['mouse 4 on macro feed, the click that activates the window (focus just before its mousedown): no feed; the next click feeds', (h) => { const m = (t) => { h.c.onmousedown({ which: 4, timeStamp: t, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }; h.fire('win:blur'); h.fire('win:focus'); m(1000); m(1010); }, 'feed:down,feed:up'],
+        ['mouse 4 on macro feed, a click 500 ms after the focus came back (Alt+Tab) and one with the focus all along: both feed', (h) => { const m = (t) => { h.c.onmousedown({ which: 4, timeStamp: t, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }; m(900); h.fire('win:blur'); h.fire('win:focus'); m(1500); }, 'feed:down,feed:up,feed:down,feed:up']
     ];
     const bad = [];
     for (const [name, run, want] of cases) {
