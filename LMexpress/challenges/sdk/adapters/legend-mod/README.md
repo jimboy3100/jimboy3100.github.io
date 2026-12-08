@@ -2,78 +2,114 @@
 
 `legend-mod-adapter.ts` (generated `legend-mod-adapter.js`, global `LMTrophyAdapter`) is the only
 Legend Mod part of the Daily Trophy SDK. `createLegendModAdapter(observation)` returns a
-`TrophyGameEvidenceAdapter` plus three calls for the collector of `../../../core/live-game.ts`:
-`record(evidence)` (each API 2 collector record, in order), `flush()` (end of the leaderboard hook)
-and `statusChanged()`. It reads nothing of the engine itself; the collector's hooks (world update,
-leaderboard, lifecycle) stay where they are and work exactly as for API 2.
+`TrophyGameEvidenceAdapter` plus five calls for the collector of `../../../core/live-game.ts`:
+`record(evidence)` (each API 2 collector record, in order), `detail(x)` (the detail records below),
+`wants()` (whether the subscription needs them), `flush()` (end of the leaderboard hook) and
+`statusChanged()`. It reads nothing of the engine itself; the collector's hooks (world update,
+leaderboard, lifecycle, the split send) stay where they are and work exactly as for API 2.
 
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1)
+## Offers (mode `agario.ffa`, revision 1, adapter version 2)
 
 | Capability | From the collector |
 | --- | --- |
-| `source.agario.live` | P1 (the main connection) of an official Agar.io FFA server; Practice, replay, autoplay, bots, other servers and modes, and the time between lives are `eligible: false` (`statusNow` in live-game.ts) |
+| `source.agario.live` | P1 (the main connection) of an official Agar.io FFA server; Practice, replay, autoplay, bots, other servers and modes and the time between lives are `eligible: false` (`statusNow` in live-game.ts); spectator and Full Map connections are never observed |
 | `lifecycle` | `life.start` (`spawnConfirmed` = not `joined`), `life.end` with the collector's cause, `reset` when the connection generation or world epoch changes |
 | `world.mass` | own mass and cell count of every committed update (`world` records) |
 | `world.interval` | the collector's credited interval `dt` (gap-bounded: 6 update intervals, 250 ms to 1 s) |
 | `consumption.own` | the update's `eat`, `loss`, `merge`, `own.added`, `own.removed` records, staged before the eat mutates the victim and published after the commit |
 | `rank.listed` | the own row of a committed leaderboard packet with the collector's credited `rank.time` interval |
+| `ownership` | P1's life and every living Multibox unit's life (`u<number>.g<connection generation>.l<life>`) are owner tokens; `owners.complete` is true; only P1's records are read (spectator and Full Map copies never) |
+| `world.cells` | each own cell object gets an incarnation number on first sight (a `WeakMap` on the cell object: Agar.io cells other than pellets are a new object per incarnation, pellets are never numbered); `births` are cells absent from the previous transaction of the segment; a life joined running has no births |
+| `combat.eats` | the eat records of a packet with an own cell on either side: `enemy` (own ate a player cell), `loss` (a player cell ate an own cell), `unknown-loss` (the eater is not in view), `merge` (own ate own) |
+| `combat.accounting` | `combat-settled` is sent when a segment with transactions ends: complete at a death or a stall gap after complete transactions only, incomplete otherwise (fault, reset, status change, a new life) |
+| `merge.natural` | an own cell eating an own cell is a recombination in Agar.io (the protocol has no other own-own eat) |
+| `rank.fresh` | each world transaction carries the own row of the leaderboard of the same stream at most 3 s old; `rank` is null when the own row is not listed (Agar.io lists 10 rows and sends no position outside them) |
+| `interference` | losses and unknown losses are always reported; nothing is filtered |
+| `split.confirmed` | a `split` record when exactly one split request (the `splitSent` hook of P1) is pending within 1 s, no own virus eat happened within 500 ms and the new own cells are no more than the cells before |
+| `virus.remote` | a player cell eating a virus that was in view: a `virus` record with the eater's mass; `ordinaryNearby` when the virus did not move in its last update |
 
-These are the guarantees API 2 already relies on. **Certification is outstanding**: real protocol
-captures and browser measurements (`../../spec/adapter.md` "Certification",
-`../../spec/performance.md` "Measuring") must confirm each offer before a day relying on it is
-published.
+**Certification is outstanding**: real protocol captures and browser measurements
+(`../../spec/adapter.md` "Certification", `../../spec/performance.md` "Measuring") must confirm each
+offer before a day relying on it is published.
+
+## Detail records (`detail(x)`)
+
+The collector sends them only while `wants()` is true (a subscription requesting `world.cells`,
+combat, splits or ranks), always after the API 2 records of the same packet:
+
+- `x.eat` (before the victim mutates): wire ids, the victim's role (`own`, `player`, `virus`), the
+  eater's role (`own`, `player`, `unknown` = not in view, `other`), masses, `ordinary`;
+- `x.world` (before the `world` record): own cells as `[incarnation, mass]`, the living Multibox units,
+  `multibox` (a unit exists or closed less than 60 s ago) and `unexplained` (an own cell went without
+  an eat record);
+- `x.split`: the time of a P1 split send.
+
+The work is one pass over the packet's own cells and eat records (O(changed cells), bounded by the
+256-record limit of the packet); nothing on the world update waits for it.
+
+A packet is published with `complete: false` when an eat has an eater no kind describes, when an own
+cell went unexplained while combat or splits are requested, when new own cells are not explained
+(a pending request that is ambiguous, or no request and no pop), and, while Multibox is in use, when
+a record involves another player's cell (a unit's cell can reach the main socket first, and a closed
+unit's cells stay in the world). Missing detail while it is needed is a `gap` (reason `capability`).
 
 ## Declared unavailable
 
-| Capability | Why Legend Mod cannot prove it today |
+| Capability | Why Legend Mod cannot prove it |
 | --- | --- |
-| `ownership` | no complete registry of every local life as incarnation tokens: Multibox units and spectator tiles are separate connections; `owners.complete` is always false |
-| `world.cells` | cells are known by reused wire ids, not incarnation tokens; needs `ownership` |
-| `combat.eats` | the protocol does not send the owner of a remote cell; owners would be inferred from names or skins |
-| `combat.accounting` | needs `combat.eats`; no certified loss accounting per segment |
-| `merge.natural` | a merge record cannot be told from other own-cell consumption without split lineage |
-| `rank.fresh` | rank comes only from leaderboard packets (`rank.listed`), not as a fresh snapshot on every world update |
-| `split.confirmed` | the server does not confirm splits; only key presses and new own cells are seen |
-| `virus.remote` | which independent cell consumed a virus is not proven |
-| `interference` | negative and unknown events of the split and cooperative families are not observed |
-| `party.ownership` | party members are not server-proven identities |
-| `split.lineage` | no parent and child lineage of splits |
-| `jump.motion` | no ordered cooperative motion observations |
-| `event.time-bounds` | only packet arrival times are known, not physical event bounds |
-| `source.agario.party` | the collector observes FFA only |
+| `party.ownership` | the Agar.io protocol sends no party membership: party members, donors and enemies are not told apart by the server (names, skins and colours are no evidence) |
+| `source.agario.party` | needs `party.ownership`; the collector observes the official FFA mode only |
+| `split.lineage` | needs `party.ownership` (a donor is a party member), and the protocol never says which cell a new cell split from (position and size are no proof) |
+| `jump.motion` | needs `split.lineage` and `event.time-bounds` |
+| `event.time-bounds` | the protocol carries no server time: only when an update arrived is known, never when inside or before its tick an event happened |
 
 Nothing is inferred to fill these gaps; a day that needs one is `unavailable` on Legend Mod with
 these reasons (`diagnostics().missing`, reason `declared`).
 
 ## January 1-3 candidates (`../../candidates/`)
 
-| Day | Offered | Missing (all declared unavailable) |
+| Day | Negotiates on Legend Mod | Missing (declared unavailable) |
 | --- | --- | --- |
-| 01-01 | `lifecycle`, `source.agario.live` | `combat.accounting`, `combat.eats`, `merge.natural`, `ownership`, `rank.fresh`, `world.cells` |
-| 01-02 | `lifecycle`, `source.agario.live`, `world.mass` | `combat.eats`, `interference`, `ownership`, `split.confirmed`, `virus.remote` |
-| 01-03 | `lifecycle`, `source.agario.live` | `combat.eats`, `event.time-bounds`, `interference`, `jump.motion`, `ownership`, `party.ownership`, `source.agario.party`, `split.confirmed`, `split.lineage` |
+| 01-01 | yes | none |
+| 01-02 | yes | none |
+| 01-03 | no | `event.time-bounds`, `jump.motion`, `party.ownership`, `source.agario.party`, `split.lineage` |
 
-All three are unavailable on Legend Mod. Making any of them available needs collector work in the
-engine (incarnation tokens, a complete local ownership registry across P1-P6, protocol-proven
-remote owners or none, split confirmation and lineage, party identities, time bounds), each proven
-by captures; the days themselves must not be relaxed.
+Limits of what negotiates:
+
+- 01-01: the `climbs` objective of slot 5 counts a rank 1 after a fresh rank above 10, and Agar.io
+  never sends a rank above 10 (`rank` is null there), so `climbs` is never credited on Legend Mod and
+  slot 5 cannot complete. Changing that needs an owner decision on the day or a capability revision
+  (for example a proven "outside the listed rows" marker), not an inference.
+- 01-02: two split requests within 1 s are ambiguous and credit nothing, so a double split (two
+  sends) is not credited today; an automatic split of an oversized cell with no request makes the
+  packet incomplete.
+- Remote owner tokens are per incarnation of the remote cell: they prove the eater is none of the
+  local lives, not that two cells belong to different players.
+
+None of the days is published (the publication manifest stays empty) until the offers are certified
+and the owner approves.
 
 ## Translation
 
-- Tokens: life `<session>.l<life>`; stream `<session>.c<connection>.e<epoch>.s<segment>`; server
-  `<session>.c<connection>` (opaque; the connection generation, not a host name). The segment
+- Tokens: life `<session>.l<life>`; unit life `<session>.u<n>.g<generation>.l<life>`; own cell
+  `<session>.i<n>`; remote owner `<session>.p<n>` (one per remote cell incarnation); unknown eater
+  `<session>.x<k>`; split action `<session>.a<k>`; stream `<session>.c<connection>.e<epoch>.s<segment>`;
+  server `<session>.c<connection>` (opaque; the connection generation, not a host name). The segment
   changes at every life start, gap, reset and status change.
-- A world record becomes one `transaction` with the consumption records of the same packet. A
-  packet whose records overflowed (more than 256) or whose evidence was invalid publishes no
-  transaction (a gap instead). A death publishes the packet's losses as a transaction with mass 0,
-  then `life.end`.
+- A world record becomes one `transaction` with the consumption, combat and split records of the same
+  packet (a confirmed split first: its request preceded the update). A packet whose records
+  overflowed (more than 256) or whose evidence was invalid publishes no transaction (a gap instead).
+  A death publishes the packet's losses as a transaction with mass 0 in the life's stream, then
+  `combat-settled` (when requested), then `life.end`.
 - A `rank` record and the `rank.time` that follows it become one `board` transaction (`flush()`
   publishes a rank without a credited interval).
 - `at` is the record's commit time, never smaller than the previous message's.
 - Families are built only when the subscription requests them; status and lifecycle always.
 
-Tests: `node developers/tests/trophy-sdk.js` (offers, unavailable reasons, January 1-3 gaps,
-translation of collector records into canonical messages accepted by the SDK).
+Tests: `node developers/tests/trophy-sdk.js` (offers, unavailable reasons, January 1-3 negotiation,
+translation of collector and detail records into canonical messages accepted by the SDK, January 1
+and 2 objectives through the real adapter, negative cases) and `node developers/tests/live-trophies.js`
+(G5-G8: the real collector's detail records).

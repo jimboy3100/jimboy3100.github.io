@@ -177,7 +177,10 @@ which hold the calendar, the capability negotiation (the day's `capabilities` ag
 collector's offers for `agario.ffa`), the ledger, the lease, the clock and the notice and HUD
 models. A version 3 (grouped) day is negotiated with the adapter's offers before its package loads
 and then runs in the SDK (`DailyTrophies.create(platform).attach(adapter)`, `sdk/spec/`): the same
-collector records reach it through the adapter; `core/live.js` is not loaded. While no day is tracked, the world update and
+collector records reach it through the adapter; `core/live.js` is not loaded. When the day requests
+cells, combat, splits or ranks, the collector also sends the adapter detail records of the same
+update (own cell incarnations, eat roles, Multibox units, P1 split sends; adapter README "Detail
+records"). While no day is tracked, the world update and
 the leaderboard pay one property check each. While one is, the work per update is proportional to
 the own cells and the eat records (at most 256 staged per update), evaluation runs later in 4 ms
 slices from a queue of at most 1024 records (an overflow becomes one `gap`), the HUD repaints at

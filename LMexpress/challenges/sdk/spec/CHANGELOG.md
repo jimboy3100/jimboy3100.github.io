@@ -20,3 +20,7 @@ First public contract of the portable, engine-neutral SDK.
   notices and HUD models.
 - Schemas, conformance cases, a reference fake adapter and two synthetic host models.
 - Day message version 1 is structurally the frame of the January 1-3 candidate contract v1.
+- Evidence clarifications (no change to a message): remote owner tokens may be per remote cell
+  incarnation and then prove only independence from every local life; a split the protocol does not
+  confirm is reported only when exactly one request explains the new own cells, otherwise the
+  transaction is incomplete; a confirmed split comes first in its transaction.

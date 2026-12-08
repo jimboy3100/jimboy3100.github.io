@@ -117,13 +117,19 @@ before the commit mutated anything. `enemy`: a local cell ate an independent pla
 an independent cell ate a local cell; `merge`: local ate local; `unknown-loss`: a local cell was
 consumed by an eater that is not known (`eaterOwner: null`). Independent means "not any local
 life", proven by the protocol, never by a name. Same-account feeding is never independent combat.
+An adapter may give each remote cell incarnation its own owner token: unequal remote owners then
+prove only that neither is a local life, never that they are different players, and a day must not
+read more into them.
 
 ### splitInteractions (`split.confirmed`, `virus.remote`, `interference`)
 
 `split` (server-confirmed physical split: `owner`, `action`, `children` incarnations, `beforeMass`,
 `beforeCount`), `loss` (with `eaterMass`), `virus` (an independent cell consumed a pre-existing
 ordinary virus: `ordinaryNearby`, `beforeMass`), `capture`, `unknown-loss`. A split request is not a
-split; a virus seen near a cell is not a pop.
+split; a virus seen near a cell is not a pop. When the protocol does not confirm splits itself, a
+`split` is reported only for new own cells that the server sent and that exactly one request, and
+nothing else the adapter can observe, explains; new own cells that more than one cause or no cause
+explains make the transaction `complete: false`. A confirmed split comes first in its transaction.
 
 ### cooperativeMotion (`jump.motion`, `party.ownership`, `split.lineage`, `event.time-bounds`)
 

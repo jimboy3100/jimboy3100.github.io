@@ -7,8 +7,10 @@ of the Daily Trophy SDK (API 3). Each `01-0N-r1/day.ts` is one classic script th
 
 They are **not published**: they are not in `../../manifest.json` and not under `../../days/`. Only
 `developers/tests/trophy-sdk.js` loads them. Publishing needs owner approval, the description and
-banner of the review branch, and an adapter that offers every required capability (none does today:
-`../adapters/legend-mod/README.md`).
+banner of the review branch, and an adapter whose offers are certified for every required
+capability. The Legend Mod adapter offers all of January 1 and 2 (not yet certified; the limits of
+January 1's `climbs` and January 2's doubles are in `../adapters/legend-mod/README.md`); January 3
+needs capabilities it declares unavailable.
 
 ## What changed from the candidate
 
@@ -40,8 +42,9 @@ ordering, gap and boundary handling are the candidate's `defineDay`, unchanged (
 
 ## Verification
 
-- `node developers/tests/trophy-sdk.js`: registration, negotiation, unavailable-day diagnostics
-  with the Legend Mod adapter, canonical frames through the SDK runtime.
+- `node developers/tests/trophy-sdk.js`: registration, negotiation with the Legend Mod adapter
+  (January 1 and 2 negotiate, January 3's declared gaps), canonical frames through the SDK runtime,
+  January 1 and 2 objectives from collector records translated by the real adapter.
 - Equivalence with the candidate (done once when they were adapted): the candidate's own suites run
   against these compiled scripts and `DailyTrophies.dispatcher` in place of its `defineDay` and
   `activate` gave the candidate's results: regression 104 + 76 + 103, dispatcher and ownership 293,
