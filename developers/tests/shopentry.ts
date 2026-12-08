@@ -2936,6 +2936,34 @@ async function runRest(): Promise<void> {
         check('bh17: a skin URL that failed before a wall clock set back is asked again (its cooldown does not last the jump)', backAsked, { backAsked });
     }
 
+    /* the library search (deal-utils.js): a version's GameConfiguration.json that stalls after its headers ends at
+     * its 20 s deadline and the search finishes; it held one of the 4 search workers and never finished */
+    {
+        type Sig = { addEventListener(type: string, f: () => void): void };
+        const timers: ((() => void) | null)[] = [];
+        const ctx = vm.createContext({
+            AbortController: globalThis.AbortController, Promise, Date, Object, Math,
+            setTimeout: (f: () => void) => timers.push(f), clearTimeout: (id: number) => { timers[id - 1] = null; },
+            fetch: (_u: string, init: { signal?: Sig }) => Promise.resolve({ ok: true, json: () => new Promise((_res, rej) => {
+                if (init.signal) init.signal.addEventListener('abort', () => rej(new Error('aborted')));
+            }) }),
+            agarversionDestinations: { 0: 'v15/100/', 1: 'v15/101/' },
+            LM: { utils: { escapeHtml: (s: string) => s } }
+        }) as vm.Context & Record<string, unknown> & { window: unknown; LM: { shop: { searchLibraryVersions(q: string, o: unknown): () => void } } };
+        ctx.window = ctx;
+        vm.runInContext(rd('LMexpress/modules/shop/deal-utils.js'), ctx, { filename: 'deal-utils.js' });
+        const updates: { done: number; total: number; finished: boolean }[] = [];
+        ctx.LM.shop.searchLibraryVersions('doge', { needDeals: true, needSkins: true, skipVer: '', onUpdate: (u: { done: number; total: number; finished: boolean }) => { updates.push(u); } });
+        const tick = (): Promise<void> => new Promise<void>((r) => setImmediate(r));
+        for (let i = 0; i < 5; i++) await tick();
+        const armed = timers.filter(Boolean).length;
+        timers.forEach((f, i) => { if (f) { timers[i] = null; f(); } });
+        for (let i = 0; i < 10; i++) await tick();
+        const last = updates[updates.length - 1];
+        check('library search: a version download that stalls after its headers ends at its deadline and the search finishes',
+            armed === 2 && !!last && last.finished && last.done === 2, { armed, updates });
+    }
+
     envConfigParseChecks();
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

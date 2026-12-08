@@ -417,7 +417,18 @@
             return _readLibIdb(ver).then(function (cached) {
                 if (cached || mySeq !== _libSearchSeq) return cached;
                 if (typeof fetch !== 'function') return null;
-                var fetchOpts: RequestInit = abortCtrl ? { signal: abortCtrl.signal } : {};
+                /* each version's download (its body too) ends after 20 s, as the configuration's own load:
+                 * one that stalled held one of the 4 search workers for good and the search never finished */
+                var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+                var stop = function () { if (ctl) ctl.abort(); };
+                var tm = ctl ? setTimeout(stop, 20000) : 0;
+                if (ctl && abortCtrl) abortCtrl.signal.addEventListener('abort', stop);
+                var end = function <T>(v: T): T {
+                    if (tm) clearTimeout(tm);
+                    if (ctl && abortCtrl) abortCtrl.signal.removeEventListener('abort', stop);
+                    return v;
+                };
+                var fetchOpts: RequestInit = ctl ? { signal: ctl.signal } : {};
                 return fetch(cdnBase + '/' + ver + 'GameConfiguration.json', fetchOpts)
                     .then(function (res) { return res && res.ok ? res.json() : null; })
                     .then(function (json) {
@@ -425,7 +436,8 @@
                         if (sum) _writeLibIdb(sum);
                         return sum;
                     })
-                    .catch(function () { return null; });
+                    .catch(function () { return null; })
+                    .then(end);
             });
         }
 
