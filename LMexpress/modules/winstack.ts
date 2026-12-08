@@ -177,7 +177,7 @@
         list.forEach(function (m) {
             if (m.type === 'childList') {
                 Array.prototype.forEach.call(m.addedNodes, function (n) { if (eligible(n)) raise.push(n); });
-                Array.prototype.forEach.call(m.removedNodes, function (n) { if (n._lmWs) { untrack(n); changed = true; } });
+                Array.prototype.forEach.call(m.removedNodes, function (n: WsEl) { if (n._lmWs) { untrack(n); changed = true; } });
             } else if (/** @type {WsEl} */ ((m.target) as WsEl)._lmWs) {
                 var el = /** @type {WsEl} */ ((m.target) as WsEl), was = /** @type {WsState} */ ((el._lmWs) as WsState).vis, now = visible(el);
                 /* its module set another z-index: that is its own value from now on */

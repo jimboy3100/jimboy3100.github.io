@@ -104,7 +104,7 @@
     }
     /* ---- message listener ---------------------------------------------- */
     window.addEventListener('message', function (ev) {
-        var d = ev && ev.data;
+        var d = ev && ev.data; /* posted by any frame: checked below */
         if (!d || typeof d !== 'object' || d.type !== 'lm-theme-ready' || !ev.source || ev.source === window)
             return;
         if (ORIGINS().indexOf(ev.origin) < 0)

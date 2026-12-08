@@ -285,7 +285,7 @@
                         _usLsSet(texKey, code);
                         window.lmWinSet(texKey, code);
                         $('#userscriptBtn' + slot).trigger($.Event('click', { _lmFetchGen: fetchGen }));
-                    }, function (err) {
+                    }, function (err: Error | null | undefined) {
                         if (done) return;
                         done = true;
                         clearTimeout(tmo);

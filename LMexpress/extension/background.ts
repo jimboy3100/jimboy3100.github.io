@@ -135,7 +135,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             return response.text();
         })
         .then((data) => sendResponse({ data }))
-        .catch((error) => {
+        .catch((error: Error) => {
             const message = error.name === 'AbortError'
                 ? 'timed out after ' + (requestTimeoutMs / 1000) + ' s'
                 : error.message;

@@ -135,7 +135,7 @@
             var arr = JSON.parse(raw);
             if (Array.isArray(arr)) {
                 for (var i = 0; i < arr.length; i++) {
-                    var item = arr[i];
+                    var item: LmUiFakeEntry | null = arr[i]; /* a stored entry: its key and wire id checked */
                     if (item && typeof item.k === 'string' && typeof item.wireId === 'number') {
                         _fakeCache[item.k] = item;
                     }

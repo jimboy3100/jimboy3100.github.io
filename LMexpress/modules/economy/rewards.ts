@@ -181,7 +181,7 @@
     document.addEventListener('lm-potion-reward', function (e) {
         /* a CustomEvent: detail.rewards (the opcode 125 handler) */
         /** @type {LmPotionReward[] | undefined} */
-        var rewards: LmPotionReward[] | undefined = e && /** @type {CustomEvent} */ ((e) as CustomEvent).detail && /** @type {CustomEvent} */ ((e) as CustomEvent).detail.rewards;
+        var rewards: LmPotionReward[] | undefined = e && /** @type {CustomEvent} */ ((e) as DocumentEventMap['lm-potion-reward']).detail && /** @type {CustomEvent} */ ((e) as DocumentEventMap['lm-potion-reward']).detail.rewards;
         if (!rewards || !rewards.length) {
             if (window.toastr) toastr.success('<b>[' + _lmUE('lmx.ui.tagPotion') + ']:</b> ' + _lmUE('lmx.ui.openedNoRewards'));
             return;

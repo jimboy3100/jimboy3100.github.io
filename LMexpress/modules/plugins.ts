@@ -798,7 +798,7 @@ declare var module: { exports: unknown } | undefined;
                 var cur = slot(n);
                 if (!cur.enabled || cur.url !== expectedUrl) return;
                 go(code);
-            }, function (err) {
+            }, function (err: Error | null | undefined) {
                 if (fetchCtrl[n] === ac) fetchCtrl[n] = null;
                 if (fetchGen[n] !== gen) return;
                 if (r.status === 'loading') r.status = 'error';

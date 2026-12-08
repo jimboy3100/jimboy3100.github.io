@@ -108,7 +108,7 @@
         if (CanvasRenderingContext2D.prototype._drawImage) return;
         CanvasRenderingContext2D.prototype._drawImage = CanvasRenderingContext2D.prototype.drawImage;
         CanvasRenderingContext2D.prototype.drawImage = /** @this {CanvasRenderingContext2D & { _drawImage: (this: CanvasRenderingContext2D, ...args: unknown[]) => void }} _drawImage: set just above (Function: applied to the raw arguments) */ function (this: CanvasRenderingContext2D & { _drawImage: (this: CanvasRenderingContext2D, ...args: unknown[]) => void }) {
-            var image = arguments[0];
+            var image: { width: number; height: number } | null | undefined = arguments[0]; /* the image source drawn */
             if (!image || image.width < 1 || image.height < 1) {
                 return void console.log('Preventing canvas to crash from image width and height');
             }
