@@ -213,6 +213,9 @@
                 if (app._failedSkinRetries) {
                     delete app._failedSkinRetries[url];
                 }
+                if (app._failedSkinCors) {
+                    delete app._failedSkinCors[url];
+                }
 
                 var memNow = window._skinMemoryCache || memCache; /* made or kept above; nothing removes it */
                 if (memNow.has(url)) {
@@ -396,7 +399,18 @@
                 if (!invalidate('failed', true)) return;
                 if (app._failedSkinURLs) {
                     var _lmFailNow = Date.now(), _lmFails = app._failedSkinURLs;
+                    var _lmCorsFails = app._failedSkinCors || (app._failedSkinCors = {});
+                    var _lmFirstFail = !(app._failedSkinRetries && app._failedSkinRetries[url]);
                     _lmFails[url] = _lmFailNow;
+                    /* CORS only (an official custom skin served without Access-Control-Allow-Origin):
+                     * remembered for the teamboard's plain <img>, and asked with CORS again only after
+                     * the longest cooldown (10 min), not every 30 s (each ask logs the browser's CORS error) */
+                    if (req.corsFailed) {
+                        _lmCorsFails[url] = _lmFailNow;
+                        if (app._failedSkinRetries) app._failedSkinRetries[url] = Math.max(app._failedSkinRetries[url] || 0, 5);
+                    } else {
+                        delete _lmCorsFails[url];
+                    }
                     /* bounded: past 500 failed URLs, those whose longest cooldown (10 min) is over
                      * are forgotten with their retry count (asked again, they load as a new URL) */
                     if (Object.keys(_lmFails).length > 500) {
@@ -405,11 +419,12 @@
                             if (!(_lmFailNow - _lmFails[_lmFk] >= 0 && _lmFailNow - _lmFails[_lmFk] < 600000)) {
                                 delete _lmFails[_lmFk];
                                 if (app._failedSkinRetries) delete app._failedSkinRetries[_lmFk];
+                                delete _lmCorsFails[_lmFk];
                             }
                         }
                     }
+                    if (_lmFirstFail) console.warn("[LM] Skin URL failed to load: " + url);
                 }
-                if (!(app._failedSkinRetries && app._failedSkinRetries[url])) console.warn("[LM] Skin URL failed to load: " + url);
             };
 
             /* a picture found blank is dropped for good (_lmBlankSkins): no negative cache, no next place */
@@ -510,6 +525,8 @@
                  */
                 /* this attempt's place (netCands[netIdx]); the cache key stays url */
                 var netUrl = netCands[netIdx] || url;
+                /* the CORS-only mark is the last place's (a later place's other failure clears it) */
+                req.corsFailed = false;
                 if (netUrl.indexOf('https://jimboy3100.github.io/') === 0) netUrl = 'https://www.legendmod.ml/' + netUrl.slice('https://jimboy3100.github.io/'.length);
                 var _srNet = _lmSkinRes();
                 var isOfficialCustom = typeof _srNet.isOfficialCustomUrl === 'function' && _srNet.isOfficialCustomUrl(netUrl);
@@ -844,6 +861,23 @@
                          * Go to the next place instead.
                          */
                         if (fetchError && (fetchError.lmStatus === 404 || fetchError.lmStatus === 410 || (isOfficialCustom && fetchError.lmStatus === 403))) {
+                            mirrorFailed(a);
+                            return;
+                        }
+
+                        /*
+                         * An official custom skin whose CORS fetch (and its cache:'no-store' retry) got
+                         * no HTTP answer: the response came without Access-Control-Allow-Origin. Its
+                         * S3 origin sends that header (and Vary: Origin) only to a request with an Origin,
+                         * so a copy stored from a no-CORS load (agar.io's own page, a DOM <img>) in the
+                         * browser or CDN cache has none. The anonymous direct Image reads that same
+                         * response: it failed the same way and logged "Access to image ... blocked by
+                         * CORS policy" each time. This place ends here (corsFailed: terminalFail
+                         * remembers it for the teamboard's plain <img> and the longest cooldown);
+                         * the renderer still never gets a tainted copy (#91 CV-05).
+                         */
+                        if (isOfficialCustom && !(fetchError && fetchError.lmStatus)) {
+                            req.corsFailed = true;
                             mirrorFailed(a);
                             return;
                         }

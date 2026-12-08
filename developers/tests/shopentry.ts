@@ -2977,6 +2977,41 @@ async function runRest(): Promise<void> {
             check('tbskin: a teamboard row without a Legend Mod skin shows the skin its cells show (its relay agar.io skin id, the skin last seen on its cells); a row without a nick none',
                 kept === '%custom_aaa_bbb' && rowA === drawnA && rowB === drawnB && rowNoNick === '', { kept, rowA, rowB, rowNoNick });
         }
+
+        /* tbskin: an official custom skin served without Access-Control-Allow-Origin (a cached copy of a no-CORS
+         * load): its CORS fetch and the cache:'no-store' retry fail with no HTTP answer. The anonymous direct
+         * Image then read the same response, failed the same way and logged "Access to image ... blocked by
+         * CORS policy"; the URL failed with the 30 s cooldown and the teamboard showed the Legend icon. Now no
+         * CORS Image is made, the failure is remembered as CORS only with the longest cooldown, and the
+         * teamboard's plain <img> (no CORS needed) shows it */
+        {
+            interface CorsApp {
+                _failedSkinCors?: Record<string, number>;
+                _failedSkinRetries?: Record<string, number>;
+                _lmTeamboardSkinSrc(u: unknown): string;
+            }
+            const drawn = 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_eee_fff.png';
+            const fetched: string[] = [];
+            const corsImages: string[] = [];
+            sCtx.fetch = (u: string): Promise<never> => { fetched.push(u); return Promise.reject(new TypeError('Failed to fetch')); };
+            sCtx.Image = class {
+                crossOrigin: string | null = null;
+                set src(v: string) { if (this.crossOrigin) corsImages.push(v); }
+            };
+            sCtx._lmSkinRes = () => ({ resolve: (u: string) => ({ key: u, cands: [u] }), isOfficialCustomUrl: (u: string) => /\/live\/custom_skins\/skin_custom_/.test(u) });
+            const sq = sCtx._skinLoadQueue as unknown as { activeCount: number; maxConcurrent: number } | undefined;
+            if (sq) sq.maxConcurrent = sq.activeCount + 1; /* a free slot: this download starts first (asked with priority); the waiting ones follow it */
+            app.loadSkin(app.customSkinsCache, drawn, undefined, true);
+            for (let i = 0; i < 10; i++) await new Promise<void>((r) => setImmediate(r));
+            const cApp = app as unknown as CorsApp;
+            const corsOnly = !!(cApp._failedSkinCors && cApp._failedSkinCors[drawn]);
+            const retries = cApp._failedSkinRetries ? cApp._failedSkinRetries[drawn] || 0 : 0;
+            const stillPending = !!(app._pendingSkinLoads && app._pendingSkinLoads.has(drawn));
+            const shown = cApp._lmTeamboardSkinSrc(drawn);
+            check('tbskin: an official custom skin whose CORS fetch got no Access-Control-Allow-Origin makes no CORS Image (the "Access to image ... blocked" error), is remembered as CORS only with the longest cooldown, and the teamboard shows it by a plain <img>',
+                fetched.filter((u) => u === drawn).length === 2 && corsImages.indexOf(drawn) === -1 && corsOnly && retries >= 5 && !stillPending && shown === drawn,
+                { fetched, corsImages, corsOnly, retries, stillPending, shown });
+        }
     }
 
     /* the library search (deal-utils.js): a version's GameConfiguration.json that stalls after its headers ends at

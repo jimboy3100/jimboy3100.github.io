@@ -655,7 +655,12 @@
                 key = this._lmSkinCacheKey(url);
             }
             var pic = this._lmSkinShown(key);
-            if (!pic || pic._failed || pic.complete === false || !((pic.naturalWidth || pic.width || 0) > 0)) return '';
+            if (!pic || pic._failed || pic.complete === false || !((pic.naturalWidth || pic.width || 0) > 0)) {
+                /* failed for CORS only (an official custom skin served without Access-Control-Allow-
+                 * Origin, loadSkin's _failedSkinCors): the renderer cannot take it, but this plain <img>
+                 * needs no CORS and shows it (while loadSkin asks again after its cooldown, too) */
+                return this._failedSkinCors && this._failedSkinCors[key] ? key : '';
+            }
             var src = c[key], own = src && typeof src.src === 'string' ? src.src : '';
             return /^(https?:\/\/|data:image\/)/i.test(own) ? own : key;
         },

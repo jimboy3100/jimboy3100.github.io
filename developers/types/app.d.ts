@@ -596,6 +596,8 @@ interface LmSkinRequest {
     netDone: boolean;
     /* Date.now() of the last explicit (priority) demand while the request is open */
     prioritySeen?: number;
+    /* an official custom skin's CORS fetch failed with no HTTP answer (no Access-Control-Allow-Origin) */
+    corsFailed?: boolean;
 }
 /* one place (netCands[index]) in its download slot: ended once, its local cleanups then its slot
  * (done); stop: asks a running fetch to stop (its slot is freed when it settles or at its deadline) */
@@ -758,6 +760,9 @@ interface LmApplication {
     /* url -> Date.now() of its last failure / its failed retries so far */
     _failedSkinURLs?: Record<string, number>;
     _failedSkinRetries?: Record<string, number>;
+    /* failed URLs whose last failure was CORS only (an official custom skin served without
+     * Access-Control-Allow-Origin): a DOM <img> (the teamboard) still shows them */
+    _failedSkinCors?: Record<string, number>;
     /* URLs being downloaded or waiting for their canvases */
     _pendingSkinLoads?: Set<string>;
     /* the open network request of each URL (loadSkin) */
