@@ -106,18 +106,25 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
 
     function createLegendModAdapter(o: LmTrophyObservation): LmTrophyAdapterHandle {
         const B = DailyTrophies.evidenceBuilder({ version: 1, descriptor, session: o.session, mono: o.mono, status: o.status, ...AGARIO });
-        /* the collector's records are observations except for their header's conn and three names */
+        /* the collector's records are observations but for the header's conn and four names (explicit
+         * literals: one small object per record, no spread on the per-packet path) */
         function record(ev: LmLiveEvidenceInputV2): void {
+            const t = ev.t, connection = ev.conn, epoch = ev.epoch, life = ev.life, packet = ev.packet;
             switch (ev.kind) {
-                case 'world': B.observe({ kind: 'world', t: ev.t, connection: ev.conn, epoch: ev.epoch, life: ev.life, packet: ev.packet, mass: ev.mass, count: ev.cells, intervalMs: ev.dt }); return;
-                case 'rank': B.observe({ ...ev, kind: 'board', connection: ev.conn }); return;
-                case 'rank.time': B.observe({ ...ev, kind: 'board.interval', connection: ev.conn, intervalMs: ev.ms }); return;
-                default: B.observe({ ...ev, connection: ev.conn });
+                case 'eat': B.observe({ kind: 'eat', t, connection, epoch, life, packet, target: ev.target, mass: ev.mass }); return;
+                case 'loss': B.observe({ kind: 'loss', t, connection, epoch, life, packet, by: ev.by, mass: ev.mass }); return;
+                case 'merge': case 'own.added': case 'own.removed': B.observe({ kind: ev.kind, t, connection, epoch, life, packet, mass: ev.mass }); return;
+                case 'world': B.observe({ kind: 'world', t, connection, epoch, life, packet, mass: ev.mass, count: ev.cells, intervalMs: ev.dt }); return;
+                case 'rank': B.observe({ kind: 'board', t, connection, epoch, life, packet, rank: ev.rank, listed: ev.listed }); return;
+                case 'rank.time': B.observe({ kind: 'board.interval', t, connection, epoch, life, packet, intervalMs: ev.ms, worst: ev.worst }); return;
+                case 'life.start': B.observe({ kind: 'life.start', t, connection, epoch, life, packet, joined: ev.joined }); return;
+                case 'life.end': B.observe({ kind: 'life.end', t, connection, epoch, life, packet, cause: ev.cause }); return;
+                case 'gap': B.observe({ kind: 'gap', t, connection, epoch, life, packet, reason: ev.reason }); return;
             }
         }
         function detail(x: LmTrophyDetailInput): void {
             switch (x.kind) {
-                case 'x.eat': B.observe({ ...x, kind: 'eat.detail' }); return;
+                case 'x.eat': B.observe({ kind: 'eat.detail', packet: x.packet, victim: x.victim, eater: x.eater, victimRole: x.victimRole, eaterRole: x.eaterRole, mass: x.mass, eaterMass: x.eaterMass, ordinary: x.ordinary }); return;
                 /* a unit's cell can reach the main socket's world first, and a reconnecting unit's cells
                  * are no longer its life's: while a unit exists a remote cell is not proven independent */
                 case 'x.world': B.observe({ kind: 'cells', packet: x.packet, cells: x.cells, units: x.units, remoteUnproven: x.multibox, unexplained: x.unexplained }); return;
