@@ -1608,7 +1608,11 @@ if (window.getLatestID != null && window.getLatestconfigVersion != null && windo
 function LegendModSpawn() { }
 ;
 function LegendModDeath() {
-    localStorage.setItem("totalPlayerMass", String(legendmod.totalPlayerMass));
+    /* called by the game-over packet before the death screen: a full or blocked storage must not stop it */
+    try {
+        localStorage.setItem("totalPlayerMass", String(legendmod.totalPlayerMass));
+    }
+    catch (e) { }
 }
 //window.Bufferdata;
 //window.generatedClientKey;
