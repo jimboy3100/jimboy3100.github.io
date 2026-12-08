@@ -167,8 +167,7 @@
     /* ---- startup ------------------------------------------------------- */
 
     function startup() {
-        var legacy = null;
-        try { legacy = localStorage.getItem('dyinglight1load'); } catch (e) { }
+        var legacy = window.lmUtil.lsGet('dyinglight1load');
         if (legacy !== null) save(legacy === 'yes');
         window.dyinglight1load = null;
         $(document).off('click.lmDl').on('click.lmDl', '[data-lm-dl]', /** @this {HTMLElement} @param {{ preventDefault(): void }} e jQuery click event */ function (this: HTMLElement, e: { preventDefault(): void }) {

@@ -37,12 +37,7 @@
             }
             return;
         }
-        var bellOn = false;
-        try {
-            if (localStorage.getItem('lmClaimRemind') === '1')
-                bellOn = true;
-        }
-        catch (e) { }
+        var bellOn = window.lmUtil.lsGet('lmClaimRemind') === '1';
         var btnGroup = document.createElement('div');
         btnGroup.id = 'lm-extended-menu-btns';
         btnGroup.style.cssText = 'display:flex;gap:6px;margin:10px 0;justify-content:space-between;width:100%;box-sizing:border-box;clear:both;';

@@ -153,11 +153,7 @@
         if (st.textContent !== extra)
             st.textContent = extra;
         var nowReady = extra === ' \u25CF';
-        var remind = false;
-        try {
-            remind = localStorage.getItem('lmClaimRemind') === '1';
-        }
-        catch (e) { }
+        var remind = window.lmUtil.lsGet('lmClaimRemind') === '1';
         var playing = !!(window.legendmod && window.legendmod.play);
         if (window._lmClaimWasReady === undefined) {
             window._lmClaimWasReady = nowReady;

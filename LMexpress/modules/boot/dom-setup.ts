@@ -149,8 +149,7 @@
             if (after.length && after.parent().is(host)) row.insertAfter(after); else row.appendTo(host);
         });
         [['minimapPicture', 'minimapbckimg'], ['leadbPicture', 'leadbimg'], ['teambPicture', 'teambimg']].forEach(function (f) {
-            var el = /** @type {HTMLInputElement | null} */ ((document.getElementById(f[0])) as HTMLInputElement | null), v = null;
-            try { v = localStorage.getItem(f[1]); } catch (e) { }
+            var el = /** @type {HTMLInputElement | null} */ ((document.getElementById(f[0])) as HTMLInputElement | null), v = window.lmUtil.lsGet(f[1]);
             if (el && !el.value && v && v !== 'null') el.value = v;
         });
         var src = $('#lm-tools-imgs');

@@ -174,11 +174,7 @@
     }
     /* ---- startup ------------------------------------------------------- */
     function startup() {
-        var legacy = null;
-        try {
-            legacy = localStorage.getItem('dyinglight1load');
-        }
-        catch (e) { }
+        var legacy = window.lmUtil.lsGet('dyinglight1load');
         if (legacy !== null)
             save(legacy === 'yes');
         window.dyinglight1load = null;

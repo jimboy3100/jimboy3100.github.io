@@ -129,8 +129,7 @@
         if (!st) { st = document.createElement('span'); st.className = 'lm-claim-st'; btn.appendChild(st); }
         if (st.textContent !== extra) st.textContent = extra;
         var nowReady = extra === ' \u25CF';
-        var remind = false;
-        try { remind = localStorage.getItem('lmClaimRemind') === '1'; } catch (e) { }
+        var remind = window.lmUtil.lsGet('lmClaimRemind') === '1';
         var playing = !!(window.legendmod && window.legendmod.play);
         if (window._lmClaimWasReady === undefined) { window._lmClaimWasReady = nowReady; return; }
         if (playing && nowReady && !window._lmClaimWasReady) return;
