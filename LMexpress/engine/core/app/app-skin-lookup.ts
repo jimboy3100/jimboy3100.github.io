@@ -18,7 +18,7 @@
          * up, so newly cached or mapped skins show as before. Bounded: cleared at 2000.
          */
         _lmSkinKeys(nick, color, hexColor) {
-            var m = this._lmSkinKeyMemo || (this._lmSkinKeyMemo = new Map());
+            var m = this._lmSkinKeyMemo || (this._lmSkinKeyMemo = new Map<string, LmSkinNickKeys>());
             var e = m.get(nick);
             if (e === undefined) {
                 if (m.size >= 2000) m.clear();
@@ -39,7 +39,7 @@
             return e;
         },
         _lmUrlKeys(url) {
-            var m = this._lmUrlKeyMemo || (this._lmUrlKeyMemo = new Map());
+            var m = this._lmUrlKeyMemo || (this._lmUrlKeyMemo = new Map<string, { c3: string; c: string }>());
             var e = m.get(url);
             if (e === undefined) {
                 e = { c3: url + '_cached3', c: url + '_cached' };

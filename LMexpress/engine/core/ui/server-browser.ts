@@ -106,7 +106,7 @@
      * that appears more than twice is a group of bots. Everyone else is a player. */
     /** @param {string[]} nicks @returns {{ players: number, bots: number }} */
     function sbSplitBots(nicks: string[]): { players: number, bots: number } {
-        var seen = Object.create(null);
+        var seen: Record<string, number> = Object.create(null);
         var i;
         for (i = 0; i < nicks.length; i++) seen[nicks[i]] = (seen[nicks[i]] || 0) + 1;
         var bots = 0;
@@ -118,7 +118,7 @@
      * two list entries with mostly the same names at about the same time are one arena. */
     /** @param {string[]} nicks @returns {string[]} */
     function sbNameSet(nicks: string[]): string[] {
-        var seen = Object.create(null), out = /** @type {string[]} */ (([]) as string[]), i;
+        var seen: Record<string, number> = Object.create(null), out = /** @type {string[]} */ (([]) as string[]), i;
         for (i = 0; i < nicks.length; i++) seen[nicks[i]] = (seen[nicks[i]] || 0) + 1;
         for (i = 0; i < nicks.length && out.length < 150; i++) {
             var n = nicks[i];
@@ -1469,7 +1469,7 @@
                 /* The list may be open: change the words only, never the order */
                 /** @type {Record<string, HTMLOptionElement>} */
                 var byValue: Record<string, HTMLOptionElement> = {};
-                Array.prototype.forEach.call(select.options, function (option) {
+                Array.prototype.forEach.call(select.options, function (option: HTMLOptionElement) {
                     byValue[option.value] = option;
                 });
                 items.forEach(function (item) {

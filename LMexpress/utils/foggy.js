@@ -21,6 +21,7 @@
             this.offset = n;
             this.opacity = r;
         };
+        /* a function's prototype is any (lib.d.ts): each one is cast to the instance it makes */
         s.prototype.render = function (t) {
             e("<div/>", { html: this.content, "class": "foggy-pass-" + this.position }).css({
                 position: this.position,

@@ -78,8 +78,8 @@ function popAgarURL(fun) {
                 serverlinks = "https://agar.io/?sip=" + "live-arena-" + $("#server").val() + ".agar.io";
             }
             else if (vanilla != null) { //IF using Vanilla
-                var maketheserver = $("#btn-dc-input").val();
-                maketheserver = maketheserver.split('live', 2).pop();
+                var maketheserver = $("#btn-dc-input").val(); /* #btn-dc-input is a text input */
+                maketheserver = maketheserver.split('live', 2).pop(); /* split() gives at least one part */
                 maketheserver = 'live' + maketheserver;
                 maketheserver = maketheserver.replace(':80', '');
                 serverlinks = "https://agar.io/?sip=" + maketheserver;
@@ -166,7 +166,7 @@ function postToDiscord(discordUrl, isGeneralChannel) {
                 console.log(json.email + ", " + json.password);*/
             }
         };
-        var nick = $.find('#nick');
+        var nick = $.find('#nick'); /* #nick is the nick <input> */
         //  console.log('nick: '+nick[0].value);
         var discordMsg = "\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\r\n" + "Poster: " + nick[0].value + "\r\n\r\n" + serverlinks;
         if (isGeneralChannel) {

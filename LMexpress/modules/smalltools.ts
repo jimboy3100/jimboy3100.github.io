@@ -114,7 +114,7 @@
         var keepHosts = !!(opts && opts.keepHosts);
         var s = String(text == null ? '' : text);
         if (Array.isArray(secrets)) {
-            secrets.filter(function (x) { return typeof x === 'string' && x.trim().length >= 3; })
+            secrets.filter(function (x): x is string { return typeof x === 'string' && x.trim().length >= 3; })
                 .map(function (x) { return x.trim(); })
                 .sort(function (a, b) { return b.length - a.length; })
                 .forEach(function (x) { s = s.split(x).join('[redacted]'); });
@@ -123,7 +123,7 @@
         s = s.replace(/\bBearer\s+[A-Za-z0-9._~+\/=-]+/g, 'Bearer [redacted]');
         s = s.replace(/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, '[token]');
         s = s.replace(/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g, '[email]');
-        s = s.replace(/\b(wss?|https?):\/\/([^\/\s"'<>?#]+)([^\s"'<>?#]*)(?:[?#][^\s"'<>]*)?/gi, function (_all, sch, host, path) {
+        s = s.replace(/\b(wss?|https?):\/\/([^\/\s"'<>?#]+)([^\s"'<>?#]*)(?:[?#][^\s"'<>]*)?/gi, function (_all: string, sch: string, host: string, path: string) {
             var h = host.replace(/:\d+$/, '').replace(/^[^@]*@/, '');
             if (KEEP_HOSTS.test(h)) return sch + '://' + h + path;
             return keepHosts ? sch + '://' + host.replace(/^[^@]*@/, '') + (path && path !== '/' ? '/[path]' : '') : '[url]';
@@ -867,7 +867,7 @@
             var input = D.getElementById(cmd);
             var row = input && input.closest ? input.closest('.row') : null;
             flash(row || input);
-            try { if (W.jQuery) W.jQuery('#hotkeys-cfg').perfectScrollbar('update'); } catch (e) { }
+            try { if (W.jQuery) (W.jQuery as LmJQueryStatic)('#hotkeys-cfg').perfectScrollbar('update'); /* window.jQuery: untyped, tested */ } catch (e) { }
         }, 550);
     }
     /** @param {string} id */

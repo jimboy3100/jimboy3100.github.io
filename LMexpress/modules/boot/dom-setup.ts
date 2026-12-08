@@ -236,9 +236,10 @@
             '<input id="tempCopy" style="display: none;" value=""></div>'
         );
 
-        $('#dropDown')[0].style.setProperty('display', 'none', 'important');
-        $('#dropDown2')[0].style.setProperty('display', 'none', 'important');
-        $('#dropDown3')[0].style.setProperty('display', 'none', 'important');
+        /* the menus appended just above */
+        ($('#dropDown')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
+        ($('#dropDown2')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
+        ($('#dropDown3')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
 
         if (window.legendModFromWebsite) {
             $('#leaderboard-menu').hide();

@@ -1039,7 +1039,7 @@
             flash(row || input);
             try {
                 if (W.jQuery)
-                    W.jQuery('#hotkeys-cfg').perfectScrollbar('update');
+                    W.jQuery('#hotkeys-cfg').perfectScrollbar('update'); /* window.jQuery: untyped, tested */
             }
             catch (e) { }
         }, 550);

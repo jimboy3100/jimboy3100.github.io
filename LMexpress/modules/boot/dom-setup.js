@@ -211,6 +211,7 @@
             '<div id="dropDown" class="hud" style="position: absolute; pointer-events: auto; width: 33%; height: 30px; left: 67px; padding: -30px; border-radius: 0px;">' +
             '<a id="copyLBBtn2" href="javascript:void(0);" class="btn btn-sm btn-copy-leaderboard btn-info" style="background-color: transparent;color: ' + esc(mc) + ' ; width: 100%;text-shadow: rgb(0, 0, 0) 0.3px 0.3px;font-size: small;margin-top: 0px;display: block;border: none; user-drag: none; user-select: none; -moz-user-select: none; -webkit-user-drag: none; -webkit-user-select: none; -ms-user-select: none;" data-toggle="tooltip" data-placement="left" data-original-title="' + _lmxE('pack.copyLeaderboardL') + '">' + _lmxE('pack.board') + '</a></div>' +
             '<input id="tempCopy" style="display: none;" value=""></div>');
+        /* the menus appended just above */
         $('#dropDown')[0].style.setProperty('display', 'none', 'important');
         $('#dropDown2')[0].style.setProperty('display', 'none', 'important');
         $('#dropDown3')[0].style.setProperty('display', 'none', 'important');

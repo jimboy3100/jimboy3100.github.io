@@ -68,7 +68,8 @@ interface LmFoggyFilter {
             this.offset = n;
             this.opacity = r;
         };
-        s.prototype.render = function(this: LmFoggyPass, t: LmFoggyCollection){
+        /* a function's prototype is any (lib.d.ts): each one is cast to the instance it makes */
+        (s.prototype as LmFoggyPass).render = function(this: LmFoggyPass, t: LmFoggyCollection){
             e("<div/>", {html: this.content, "class": "foggy-pass-" + this.position}).css({
                 position: this.position,
                 opacity: this.opacity,
@@ -79,14 +80,14 @@ interface LmFoggyFilter {
         var o = function(this: LmFoggyCircle, e: number){
             this.radius = e;
         };
-        o.prototype.includes = function(this: LmFoggyCircle, e: number, t: number){
+        (o.prototype as LmFoggyCircle).includes = function(this: LmFoggyCircle, e: number, t: number){
             if (Math.pow(e, 2) + Math.pow(t, 2) <= Math.pow(this.radius, 2)) {
                 return true;
             } else {
                 return false;
             }
         };
-        o.prototype.points = function(this: LmFoggyCircle){
+        (o.prototype as LmFoggyCircle).points = function(this: LmFoggyCircle){
             var e: number[][] = [];
             for (var t = -this.radius; t <= this.radius; t++) {
                 for (var n = -this.radius; n <= this.radius; n++) {
@@ -101,7 +102,7 @@ interface LmFoggyFilter {
             this.element = e;
             this.settings = t;
         };
-        u.prototype.calculateOffsets = function(this: LmFoggyOverlay, t: number, n: number){
+        (u.prototype as LmFoggyOverlay).calculateOffsets = function(this: LmFoggyOverlay, t: number, n: number){
             var r = e.grep((new (o as typeof o & { new(radius: number): LmFoggyCircle })(t)).points(), function(e: number[]){
                 return e[0] != 0 || e[1] != 0;
             });
@@ -124,7 +125,7 @@ interface LmFoggyFilter {
             }
             return i;
         };
-        u.prototype.getContent = function(this: LmFoggyOverlay){
+        (u.prototype as LmFoggyOverlay).getContent = function(this: LmFoggyOverlay){
             var t = e(this.element).find(".foggy-pass-relative")[0];
             if (t) {
                 return e(t).html();
@@ -132,7 +133,7 @@ interface LmFoggyFilter {
                 return e(this.element).html();
             }
         };
-        u.prototype.render = function(this: LmFoggyOverlay){
+        (u.prototype as LmFoggyOverlay).render = function(this: LmFoggyOverlay){
             var t = this.getContent();
             e(this.element).empty();
             var n = e("<div/>").css({position: "relative"});
@@ -148,7 +149,7 @@ interface LmFoggyFilter {
             this.element = e;
             this.settings = t;
         };
-        a.prototype.render = function(this: LmFoggyFilter){
+        (a.prototype as LmFoggyFilter).render = function(this: LmFoggyFilter){
             var n = this.settings.blurRadius;
             e(this.element).css({"-webkit-filter": "blur(" + n + "px)", opacity: i.opacity});
         };

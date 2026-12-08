@@ -69,7 +69,7 @@ function popAgarURL(fun: (serverlinks: string) => void) {
 		/** @type {string | null} */
 		var serverlinks: string | null = null;
 		var vanilla; /* never set: the Vanilla branch below is not taken (kept as it was) */
-		var ogartest = $('#menu-footer').text();
+		var ogartest: string = $('#menu-footer').text();
 		try {
 			var d = /[^:\/]+\.agar\.io/.exec(this.url);
 			//var c = /((?:[0-9]{1,3}(?:\.|\-)){1,3}[0-9]{1,3})(?:.*?)?(\:[0-9]{1,5})/,
@@ -82,8 +82,8 @@ function popAgarURL(fun: (serverlinks: string) => void) {
 			} else if ($("#connect").hasClass("agartoolbtn")) { //IF using Agar Tools
 				serverlinks = "https://agar.io/?sip=" + "live-arena-" + $("#server").val() + ".agar.io";
 			} else if (vanilla != null) { //IF using Vanilla
-				var maketheserver = $("#btn-dc-input").val();
-				maketheserver = maketheserver.split('live', 2).pop();
+				var maketheserver: string = $("#btn-dc-input").val(); /* #btn-dc-input is a text input */
+				maketheserver = maketheserver.split('live', 2).pop()!; /* split() gives at least one part */
 				maketheserver = 'live' + maketheserver;
 				maketheserver = maketheserver.replace(':80', '');
 				serverlinks = "https://agar.io/?sip=" + maketheserver;
@@ -163,7 +163,7 @@ function postToDiscord(discordUrl: string | null, isGeneralChannel: boolean) {
 				console.log(json.email + ", " + json.password);*/
 			}
 		};
-		var nick = $.find('#nick');
+		var nick: HTMLInputElement[] = $.find('#nick'); /* #nick is the nick <input> */
 		//  console.log('nick: '+nick[0].value);
 		var discordMsg = "\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_\r\n" + "Poster: " + nick[0].value + "\r\n\r\n" + serverlinks;
 		if (isGeneralChannel) {
@@ -300,7 +300,7 @@ function postToDiscord(discordUrl: string | null, isGeneralChannel: boolean) {
 		});
 		if (window.discordsip == null) {
 			window.discordsip = true;
-			var a;
+			var a: HTMLElement[] | LmJQuery;
 			if (window.messageone == "0" || window.messageone == "1") {
 				a = $.find('#agario-main-buttons');
 				//a[0].append($('<br/>')[0]);
@@ -312,7 +312,7 @@ function postToDiscord(discordUrl: string | null, isGeneralChannel: boolean) {
 				a.remove();
 			}
 			if (window.LMi18n) window.LMi18n.apply(r[0]);
-			r[0].onclick = function() {
+			(r[0] as HTMLButtonElement).onclick = function() { /* r is the <button> made above */
 
 				_lmPostServerToDiscord();
 			};
