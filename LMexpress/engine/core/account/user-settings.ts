@@ -58,8 +58,7 @@
                             window.UserVanillaSkin = (_elVs && _elVs !== 'empty' && _elVs.indexOf('custom') === -1) ? _elVs : null;
                         }
                         if (!skinVal || skinVal === 'skin_empty') {
-                            localStorage.removeItem('equippedSkinId');
-                            localStorage.removeItem('equippedSkinImage');
+                            try { localStorage.removeItem('equippedSkinId'); localStorage.removeItem('equippedSkinImage'); } catch (e) { }
                         } else {
                             /* a full or blocked storage must not stop the shop and preview updates below */
                             try { localStorage.setItem('equippedSkinId', skinVal); } catch (e) { }

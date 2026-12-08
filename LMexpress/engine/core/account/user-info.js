@@ -134,7 +134,7 @@
                 /* Populate userfirstname/userlastname from the server-confirmed
                  * display name when they aren't already set (e.g. Discord login,
                  * or any provider that doesn't go through doFB/doGl). */
-                if (!localStorage.getItem('userfirstname')) {
+                if (!window.lmUtil.lsGet('userfirstname')) { /* null when the storage is blocked (a throw ended this update) */
                     var _dnParts = window.agarioProfileName.split(/\s+/);
                     try {
                         localStorage.setItem('userfirstname', _dnParts[0] || '');
