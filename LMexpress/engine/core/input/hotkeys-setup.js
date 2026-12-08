@@ -400,12 +400,12 @@
                 if (hotkeysCommand.hasOwnProperty(command)) {
                     var currentCommand = hotkeysCommand[command], text = '';
                     text = setup.keysText(command);
-                    /* stored/imported key names go into a value attribute too */
-                    text = String(text).replace(/[&<>"']/g, function (c) { return escapeChar[ /** @type {keyof typeof escapeChar} */(c)]; }); /* c: one of the matched characters */
+                    /* stored/imported key names go into a value attribute too (the one escaper, _lmG1e) */
+                    text = _lmG1e(text);
                     if ('command' === currentCommand.type) {
                         var replaceHk = command.replace('hk-', '');
                         /* chat command texts are user/imported text: escape them for the value attribute (a quote cut the text off) */
-                        var commandText = String(chatCommand[replaceHk] == null ? '' : chatCommand[replaceHk]).replace(/[&<>"']/g, function (c) { return escapeChar[ /** @type {keyof typeof escapeChar} */(c)]; });
+                        var commandText = _lmG1e(chatCommand[replaceHk]);
                         $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
                     }
                     else

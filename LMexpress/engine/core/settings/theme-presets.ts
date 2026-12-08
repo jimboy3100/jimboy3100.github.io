@@ -666,7 +666,7 @@ if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n
         for (var k in p[1]) if (Object.prototype.hasOwnProperty.call(p[1], k)) $('#' + p[0] + ' option[value="' + k + '"]').text(p[1][k].name);
     });
 });
-/* the entities of application.escapeHTML (app-menu-visibility.js) and of the hotkey chat texts (hotkeys-setup.js):
+/* the entities of application.escapeHTML (app-menu-visibility.js):
  * LM.utils.escapeHtml's for & < > " ' (not `), and '/' as &#x2F;. A global table that this file sets before the
  * modules load (the owner has no table to take), so it stays here */
 var escapeChar = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;', '/': '&#x2F;' }; /* owner: modules/utils/html-escape.js */
