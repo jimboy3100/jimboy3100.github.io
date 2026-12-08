@@ -6347,6 +6347,297 @@ pending.push((async () => {
     }
     check('#141 item 12 old clients: the opcode 30 handler shipped before, the compatibility userscript\'s (real) and the relay wrapper (real) read the second packet as the same position again, with no extra teammate and no error; the wrapper keeps the block', oldOk && libOk && wrapOk, JSON.stringify({ oldOk, both, plain, libOk, libInfo, wrapOk, wrapInfo }));
 })();
+/* RELAY-GOLDEN: today's team relay on /ws, byte for byte (developers/tests/fixtures/relay-ws-golden.json).
+ * The real scripts run on a fake window: standby-server.js (the relay wrapper: its socket, cache, keepalive
+ * and retry), protocols/ppv7.js, app-core.js, app-party-state.js, app-chat-upload.js (sendChatMessage,
+ * sendCommand, readChatMessage) and app-ppv7.js (connect, handshake, party data, room 9, positions with the
+ * multibox block, quadrant, waves, readMessage), with the real minimapCell, createServerToken and its server
+ * codec, _lmTeamSkinUrl and checkSkinURL. A fake native WebSocket records every frame each relay socket
+ * sends (and the game socket's, for Expanding Land team chat); a fake clock runs the timers. One session:
+ * connect, a server join while connecting, open (handshake 0/5, party data 10-16, room 9, spawn, the
+ * wrapper's cache replay), ID 0 and player info 20, positions 30 (P1-P3 block, empty block), chat 101 and
+ * command 102, quadrant 41/42, wave and ping 45, the 25 s keepalive, server changes (agar.io party,
+ * Expanding Land), received 16/20/30/45/42/100/12 with the teamboard rows, chat lines and minimap
+ * teammates they leave, an inner socket drop (the wrapper's 5 s retry) and an application reconnect. Not
+ * stubbed out: any wire byte. Stubbed: the page (jQuery boxes, toastr), the renderers (displayTop5,
+ * displayChatMessage record what they get), updatevnr (map rotation) and the skin download (cacheCustomSkin
+ * records). The /ws relay must stay byte-identical with any opt-in relay setting off: a change here is
+ * intended only with a new fixture (node developers/tests/reconnect.js --update-relay-golden), reviewed. */
+(function relayGolden() {
+    const fixture = path.join(root, 'developers', 'tests', 'fixtures', 'relay-ws-golden.json');
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const started = Date.now();
+    const run = () => {
+        /* the fake clock and timers (setInterval keeps its period) */
+        const clock = { t: 1767225600000 };
+        const timers = [];
+        let tid = 0;
+        const setT = (rep) => (fn, ms) => { const id = ++tid; timers.push({ id, fn, at: clock.t + (Number(ms) || 0), ms: Number(ms) || 0, rep }); return id; };
+        const clr = (id) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0)
+            timers.splice(i, 1); };
+        const advance = (ms) => {
+            const end = clock.t + ms;
+            for (;;) {
+                let next = null;
+                for (const x of timers)
+                    if (x.at <= end && (!next || x.at < next.at || (x.at === next.at && x.id < next.id)))
+                        next = x;
+                if (!next)
+                    break;
+                clock.t = next.at;
+                if (next.rep)
+                    next.at += Math.max(1, next.ms);
+                else
+                    clr(next.id);
+                next.fn();
+            }
+            clock.t = end;
+        };
+        /* every frame as hex ('text:' for a text frame: the wrapper's keepalive) */
+        let log = [];
+        const hex = (d) => {
+            if (typeof d === 'number' || typeof d === 'string')
+                return 'text:' + String(d);
+            const u = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d);
+            return Buffer.from(u).toString('hex');
+        };
+        const socks = [];
+        function NativeWs(url, protocol) {
+            this.url = String(url);
+            this.readyState = 0;
+            this.OPEN = 1;
+            this.n = socks.length;
+            socks.push(this);
+            log.push('new #' + this.n + ' ' + this.url + (protocol !== undefined ? ' protocol=' + JSON.stringify(protocol) : ''));
+            /* as a browser: sending while connecting throws, after the close it is dropped */
+            this.send = function (d) {
+                if (this.readyState === 0)
+                    throw new Error('InvalidStateError');
+                if (this.readyState === 1)
+                    log.push('#' + this.n + ' > ' + hex(d));
+            };
+            this.close = function () { if (this.readyState < 2)
+                log.push('#' + this.n + ' close'); this.readyState = 3; };
+        }
+        Object.assign(NativeWs, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+        const box = { '#party-token': '', '#gamemode': ':ffa', '#region': 'EU-London', '#clantag': 'LM', '#server-token': '' };
+        const $ = (sel) => ({
+            length: 1,
+            val(...v) {
+                if (v.length) {
+                    for (const s of String(sel).split(/\s*,\s*/))
+                        box[s] = v[0];
+                    return this;
+                }
+                return box[sel] !== undefined ? box[sel] : '';
+            }
+        });
+        const chat = [], top5s = [], skins = [], events = [];
+        const noop = () => { };
+        const LM = {
+            play: true, playerCells: [{}], playerCellsMulti: [], viewXTrue: 120, viewYTrue: -340, playerMass: 512, isLegendWorld: false, _lmBorderKX: 1, _lmBorderKY: 1,
+            Waves: [], _lmPings: [], mapOffsetFixed: true, cursorX: 200, cursorY: -300, viewScale: 1, canvasWidth: 1000, canvasHeight: 800,
+            integrity: false, serverType: 'agario', chatableServer: true, delstate: -1, cellcolors: {}, mapMinX: -7000, mapMaxX: 7000, mapMinY: -7000, mapMaxY: 7000, _connectSeq: 1,
+            sendWaves(x, y, color, _d, id) { this.Waves.push({ x, y, color, id }); },
+            isSocketOpen: () => true,
+            sendMessage(v) { log.push('game > ' + hex(v)); return true; }
+        };
+        const ogario = { play: false, playerColor: null, mapOffsetX: 7071, mapOffsetY: 7071, playerMass: 512, playerX: 120, playerY: -340 };
+        const units = [];
+        const ctl = { session: 'live', el: false };
+        const g = {
+            WebSocket: NativeWs, localStorage: { fnp2: 'fp-test' }, document: { body: { innerText: '', innerHTML: '' }, hidden: false },
+            console: { log: noop, warn: noop, error: noop, debug: noop, info: noop },
+            setTimeout: setT(false), setInterval: setT(true), clearTimeout: clr, clearInterval: clr, btoa: (s) => Buffer.from(s, 'latin1').toString('base64'),
+            consoleMsgLM: '[LM]', legendmod: LM, ogario, application: {}, drawRender: { camX: 100, camY: -250 }, __clock: clock,
+            ogarcopythelb: { nick: 'Golden', clanTag: 'LM', skinURL: 'https://i.imgur.com/golden1.png', color: '#ff8800' },
+            defaultSettings: { splitRangeColor: '#00e6ff', miniMapTeammatesColor: '#ffffff' }, defaultmapsettings: { disableChat: false },
+            chatCommand: { comm1: 'Need backup at %currentSector%!' }, toastr: { warning: noop, info: noop, error: noop }, lmT: (k) => k, $,
+            master: { setRegionCopies(v, _w, app) { app.region = v; } },
+            lmSetGameMode: Object.assign((v) => { LM.gameMode = v; }, { copy(v, _w, app) { app.gameMode = v; } }),
+            _lmElTeamsActive: () => false, _lmElTeamChat: () => ctl.el, _isExpandingLandClient: () => LM.isLegendWorld,
+            lmMyPosition: () => ({ x: LM.viewXTrue, y: LM.viewYTrue, mass: LM.playerMass }), lmPlayerPoint: () => null,
+            lmSessionType: () => ctl.session, lmMbUnits: (out) => { out.length = 0; for (const u of units)
+                out.push(u); return out; },
+            lmMbAlive: (u) => u.player === true && u.active === true, lmMbSlotOf: (u) => u.slotId, lmMbProfileIdx: () => 1, getActiveSpect: () => null,
+            profiles: [], RecordedArenasSpecifications: {}, changeUrl: noop, _lmHostOnly: (w) => String(w), LMEvents: { _has: () => false, emit: noop }, _lmBlankSkins: {}
+        };
+        g.window = g;
+        g.self = g;
+        const ctx = vm.createContext(g);
+        vm.runInContext('Date.now = function () { return __clock.t; };\nlegendmod.createView = function (n) { return new DataView(new ArrayBuffer(n)); };', ctx);
+        vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
+        vm.runInContext(testHelpers.needBlock(rd('LMexpress/engine/core/ui/gui-context-chat.js'), 'function minimapCell(', 'gui-context-chat.js'), ctx);
+        const rg = rd('LMexpress/engine/core/boot/runtime-globals.js'), ss = rd('LMexpress/engine/core/app/app-server-session.js');
+        const ra = rg.indexOf('const ranges'), rb = rg.indexOf('];', rg.indexOf('const awsRegions')) + 2;
+        const ca = ss.indexOf('/* lm-server-codec:begin */'), cb = ss.indexOf('/* lm-server-codec:end */', ca);
+        if (ra < 0 || ca < 0 || cb < ca)
+            throw new Error('the server codec (runtime-globals.js ranges, app-server-session.js lm-server-codec) is not found');
+        vm.runInContext(rg.slice(ra, rb) + '\n' + ss.slice(ca, cb) + '\nwindow.deriveServerIdentity = deriveServerIdentity;', ctx);
+        for (const f of ['LMexpress/standby-server', 'LMexpress/engine/core/protocols/ppv7', 'LMexpress/engine/core/app/app-core', 'LMexpress/engine/core/app/app-party-state',
+            'LMexpress/engine/core/app/app-chat-upload', 'LMexpress/engine/core/app/app-ppv7'])
+            vm.runInContext(rd(f + '.js'), ctx, { filename: f + '.js' });
+        const ssAst = sourceAst.symbols(ss, 'app-server-session.js');
+        const skAst = sourceAst.symbols(rd('LMexpress/engine/core/app/app-skin-lookup.js'), 'app-skin-lookup.js');
+        vm.runInContext('application.createServerToken = ({' + ssAst.symbol('application/createServerToken') + '}).createServerToken;\n' +
+            'application._lmTeamSkinUrl = ({' + skAst.symbol('application/_lmTeamSkinUrl') + '})._lmTeamSkinUrl;\n' +
+            'application.checkSkinURL = ({' + testHelpers.needBlock(rd('LMexpress/engine/core/app/app-menu-visibility.js'), 'checkSkinURL: function (url) {', 'app-menu-visibility.js') + '}).checkSkinURL;', ctx);
+        const app = g.application;
+        Object.assign(app, {
+            syncQuickPanels: noop, updateTarget: noop, updatevnr: noop, lmLegendChatTooSoon: () => false,
+            cancelTargeting() { events.push('cancelTargeting'); }, setTargetStatus(s) { events.push('targetStatus ' + s); },
+            displayTop5() { top5s.push(JSON.parse(JSON.stringify(this.top5))); },
+            cacheCustomSkin(nick, color, url) { skins.push(nick + ' ' + color + ' ' + url); },
+            displayChatMessage(_time, caseof, plId, msg, _u, srvName, team) { chat.push({ caseof, plId, msg, srvName: srvName || null, team: !!team }); }
+        });
+        /* a received frame is an ArrayBuffer of the page (handleMessage checks instanceof ArrayBuffer) */
+        const ab = vm.runInContext('(function (a) { return new Uint8Array(a).buffer; })', ctx);
+        const recv = (n, bytes) => { const s = socks[n]; if (s && s.onmessage)
+            s.onmessage({ data: ab(bytes) }); };
+        const open = (n) => { const s = socks[n]; s.readyState = 1; if (s.onopen)
+            s.onopen(); };
+        const drop = (n) => { const s = socks[n]; s.readyState = 3; if (s.onclose)
+            s.onclose({ code: 1006 }); };
+        const u16 = (s) => { const o = []; for (let i = 0; i < s.length; i++)
+            o.push(s.charCodeAt(i) & 255, s.charCodeAt(i) >> 8); return o; };
+        const le = (v, n) => { const o = []; for (let i = 0; i < n; i++)
+            o.push((v >>> (8 * i)) & 255); return o; };
+        const steps = [];
+        const step = (name, fn) => { log = []; fn(); steps.push({ name, frames: log }); };
+        /* the relay half of a game connect (_lmConnAfterSocket: getWS's createServerToken, sendServerJoin, sendServerData) */
+        const server = (url) => { app.ws = url; app.createServerToken(); app.sendServerJoin(); app.sendServerData(); };
+        const spawn = () => { ogario.play = true; ogario.playerColor = '#33cc66'; };
+        const state = {};
+        step('connect', () => { app.connect(); });
+        step('server join while connecting (agar.io FFA), then a spawn', () => { server('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/18-133-34-11'); spawn(); });
+        step('open: handshake 0/5, party data, room 9, spawn, the wrapper cache replay', () => { open(0); });
+        step('ID 0, then update request 1 (player info 20)', () => { recv(0, [0].concat(le(4242, 4))); recv(0, [1]); });
+        units.push({ player: true, active: true, slotId: 2, playerCellIDs: [1], playerX: 900, playerY: 1400, playerMass: 300, nick: 'Two', transformReady: () => true }, { player: true, active: true, slotId: 3, playerCellIDs: [1], playerX: -2500, playerY: 400, playerMass: 800, nick: 'Three', transformReady: () => true });
+        step('position 30 with the multibox block (P1 sends P2, P3)', () => { app.sendPlayerPosition(); });
+        step('positions 30 after the units died (an empty block, then plain)', () => { units.length = 0; app.sendPlayerPosition(); app.sendPlayerPosition(); });
+        step('chat 101, a line within 500 ms (not sent), command 102', () => {
+            app.lastMessageSentTime = 0;
+            app.sendChatMessage(101, 'hello team');
+            app.sendChatMessage(101, 'too soon');
+            advance(600);
+            app.currentSector = 'C3';
+            app.sendCommand(1);
+        });
+        step('quadrant request 41, the answer 42 to a received 41', () => { app.requestQuadrant(0x1234); recv(0, [41].concat(le(77, 2))); });
+        step('wave 45 and typed ping 45', () => { advance(600); app.sendTeamWave(); advance(600); app.sendTeamPing(5); });
+        step('keepalive at 25 s', () => { advance(25000); });
+        step('server change: an agar.io party (re-registration, then Play: party data, spawn)', () => {
+            box['#gamemode'] = ':party';
+            box['#party-token'] = 'agar.io/#ABC123';
+            server('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/18-133-34-12?party_id=ABC123');
+            spawn();
+            app.sendPartyData();
+            app.sendPlayerSpawn();
+        });
+        step('server change: an Expanding Land route (re-registration, Play, a position)', () => {
+            box['#gamemode'] = ':ffa';
+            box['#party-token'] = '';
+            LM.isLegendWorld = true;
+            server('wss://ffa.legendmod.ml:8080/el-teams');
+            spawn();
+            app.sendPartyData();
+            app.sendPlayerSpawn();
+            app.sendPlayerPosition();
+        });
+        step('Expanding Land team chat goes to the game socket (202), not the relay', () => { ctl.el = true; advance(600); app.sendChatMessage(101, 'el line'); ctl.el = false; LM.isLegendWorld = false; });
+        step('received 16, 20, 30, 45, 42, 100 (101, 102, targeted), the teamboard, then 12', () => {
+            app.teamPlayers.length = 0;
+            const rec = (id, top, down, parts) => le(id, 2).concat([top], top & 1 ? [down] : [], parts);
+            const s8 = (s) => [s.length].concat(u16(s));
+            recv(0, [16].concat(rec(501, 1 | 2 | 4 | 8, 2 | 4 | 8 | 16 | 32, s8('Mate').concat(s8('https://i.imgur.com/mateSkin.png'), [0x11, 0x22, 0x33], s8('%doge'), [0x44, 0x55, 0x66], le(1000, 2), le(-2000 & 0xFFFF, 2), le(1500, 4), [1], [2])), rec(502, 1 | 2 | 4, 2, s8('Other').concat(le(300, 2), le(400, 2), le(200, 4), [1])), rec(503, 1, 2 | 32, s8('Dead').concat([0, 0, 255])), [0, 0]));
+            recv(0, [20].concat(le(504, 4), u16('Info'), [0, 0], u16('https://i.imgur.com/infoSkin.png'), [0, 0], u16('#abcdef'), [0, 0], u16('#123456'), [0, 0]));
+            recv(0, [30].concat(le(504, 4), le(2000, 4), le(3000, 4), le(900, 4)));
+            recv(0, [45].concat(le(501, 2), le(501, 2), [4], le(5000, 4), le(6000, 4)));
+            recv(0, [45].concat(le(502, 2), le(502, 2), [6], le(-100, 4), le(200, 4)));
+            recv(0, [42].concat(le(501, 2), le(4242, 2), [12]));
+            recv(0, [100, 101].concat(le(501, 4), le(0, 4), u16('Mate: hi all'), [0, 0]));
+            recv(0, [100, 102].concat(le(502, 4), le(0, 4), u16('Other: Need backup at B2!'), [0, 0]));
+            recv(0, [100, 101].concat(le(501, 4), le(4242, 4), u16('Mate: just you'), [0, 0]));
+            recv(0, [100, 101].concat(le(502, 4), le(9999, 4), u16('Other: not for you'), [0, 0]));
+            state.minimapTeammates = app.teamPlayers.map((p) => ({
+                id: p.id, nick: p.nick, skinURL: p.skinURL, skinID: p.skinID, x: p.x, y: p.y, mass: p.mass, alive: p.alive, color: p.color,
+                customColor: p.customColor, lbgpi: p.lbgpi, quadrant: p.quadrant === undefined ? null : p.quadrant, gameSkin: p._lmGameSkin || ''
+            }));
+            state.chatLines = chat.slice();
+            state.skinCache = skins.slice();
+            state.waves = LM.Waves.slice();
+            state.pings = LM._lmPings.map((p) => ({ x: p.x, y: p.y, type: p.type, label: p.label, color: p.color }));
+            app.updateTeamPlayers();
+            state.teamboardRows = top5s.length ? top5s[top5s.length - 1] : null;
+            recv(0, [12].concat(le(503, 2), [0, 0]));
+            state.afterRemove12 = app.teamPlayers.map((p) => p.id);
+            state.events = events.slice();
+        });
+        step('inner socket drop: the wrapper reconnects after 5 s (handshake, party data, cache replay), new ID', () => {
+            drop(0);
+            advance(4999);
+            log.push('-- 5 s');
+            advance(1);
+            open(1);
+            recv(1, [0].concat(le(4343, 4)));
+            app.sendPlayerPosition();
+        });
+        step('application reconnect: a new relay wrapper and socket', () => { app.reconnect(); advance(1000); open(2); recv(2, [0].concat(le(4444, 4))); app.sendPlayerPosition(); });
+        return {
+            about: 'Golden trace of the team relay on /ws (standby-server.js wrapper, protocols/ppv7.js, app-ppv7.js, app-chat-upload.js): developers/tests/reconnect.js RELAY-GOLDEN. Regenerate only for an intended wire change: node developers/tests/reconnect.js --update-relay-golden',
+            steps, state
+        };
+    };
+    let got;
+    try {
+        got = run();
+    }
+    catch (e) {
+        check('RELAY-GOLDEN: the real relay scripts run on the fake window', false, e instanceof Error ? e.stack : String(e));
+        return;
+    }
+    if (process.argv.includes('--update-relay-golden')) {
+        fs.writeFileSync(fixture, JSON.stringify(got, null, 1) + '\n');
+        console.log('RELAY-GOLDEN: wrote ' + path.relative(root, fixture));
+    }
+    let want = null;
+    try {
+        want = JSON.parse(fs.readFileSync(fixture, 'utf8'));
+    }
+    catch (e) {
+        want = null;
+    }
+    if (!want) {
+        check('RELAY-GOLDEN: the fixture relay-ws-golden.json is read', false, fixture);
+        return;
+    }
+    const w = want;
+    const diffs = [];
+    const names = Math.max(w.steps.length, got.steps.length);
+    for (let i = 0; i < names; i++) {
+        const a = w.steps[i], b = got.steps[i];
+        if (!a || !b || a.name !== b.name) {
+            diffs.push('step ' + i + ': expected "' + (a ? a.name : '-') + '", got "' + (b ? b.name : '-') + '"');
+            continue;
+        }
+        const n = Math.max(a.frames.length, b.frames.length);
+        for (let k = 0; k < n; k++) {
+            if (a.frames[k] !== b.frames[k]) {
+                diffs.push(a.name + ' frame ' + k + ': expected ' + String(a.frames[k]) + ', got ' + String(b.frames[k]));
+                break;
+            }
+        }
+    }
+    for (const k of new Set(Object.keys(w.state).concat(Object.keys(got.state)))) {
+        const a = JSON.stringify(w.state[k]), b = JSON.stringify(got.state[k]);
+        if (a !== b)
+            diffs.push('state ' + k + ': expected ' + String(a) + ', got ' + String(b));
+    }
+    check('RELAY-GOLDEN: the /ws relay sends and reads exactly the golden frames (' + got.steps.length + ' steps, ' + got.steps.reduce((s, x) => s + x.frames.length, 0) +
+        ' frames) and leaves the golden teamboard rows, chat lines and minimap teammates', diffs.length === 0, diffs.slice(0, 6).join(' | '));
+    if (Date.now() - started > 1000)
+        console.log('RELAY-GOLDEN: took ' + (Date.now() - started) + ' ms (meant to stay under 1 s)');
+})();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);
