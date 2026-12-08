@@ -268,9 +268,17 @@
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
             /* Liquid physics: only the update that opened _lqTok commits/drops its motion, eats and feeds */
             if (_lqOwns && this._lmLqRt) {
-                if (this._lmLqRt.mtk === _lqTok) { try { this.liquidMotionCommit(0, this._connectSeq || 0, null); } catch (eLqM) { } }
-                if (this._lmLqRt.en) { try { this.liquidEatsCommit(); } catch (eLqE) { } }
-                if (this._lmLqRt.feed && this._lmLqRt.feed.length) { try { this.liquidFeeds(this.playerCells); } catch (eLq) { } }
+                var _hasMok = typeof this._lmLqRt.mok === 'number';
+                if (this._lmLqRt.mtk === _lqTok) { try { this.liquidMotionCommit(0, this._connectSeq || 0, null); } catch (eLqM) { if (_hasMok) this._lmLqRt.mok = 0; } }
+                var _lqAccepted = !_hasMok || (this._lmLqRt.mok || 0) === _lqTok;
+                if (this._lmLqRt.en) {
+                    if (_lqAccepted) { try { this.liquidEatsCommit(); } catch (eLqE) { } }
+                    else if (typeof this.liquidEatsDrop === 'function') { try { this.liquidEatsDrop(); } catch (eLqD) { } }
+                }
+                if (this._lmLqRt.feed && this._lmLqRt.feed.length) {
+                    if (_lqAccepted) { try { this.liquidFeeds(this.playerCells); } catch (eLq) { } }
+                    else this._lmLqRt.feed.length = 0;
+                }
             }
             if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
             if (window._lmHooks && window._lmHooks.has('worldCommitted')) window._lmHooks.emit('worldCommitted', { conn: this, cells: this.playerCells, pop: _lmMtPop }); /* an accepted update: the merge timing follows it (mergetimer.js) */

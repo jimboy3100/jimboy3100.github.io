@@ -207,6 +207,13 @@ function lmFmInspectLiveIndexes(limit) {
             if (isFoodList) {
                 foodSeen.add(ac);
                 deep(ac);
+                if (typeof ac.spectator === 'number' && ac.spectator > 0) {
+                    var fset = _lmSrcObs.get(ac.spectator);
+                    if (!fset || !fset.has(ac))
+                        add('source-set', ac);
+                    if (ac._lmRawId != null && (!fset || !fset._lmIds || fset._lmIds.get(ac._lmRawId) !== ac))
+                        add('raw-index', ac);
+                }
             }
             else if (!seen.has(ac))
                 add('source-set', ac);
@@ -226,8 +233,18 @@ function lmFmInspectLiveIndexes(limit) {
                 return;
             if (sc.removed)
                 add('removed-in-live', sc);
-            else if (!sc.isFood && !seen.has(sc))
+            else if (sc.isFood) {
+                if (!foodSeen.has(sc)) {
+                    deep(sc);
+                    add('source-set', sc);
+                }
+                if (!LM.indexedCells || LM.indexedCells[sc.id] !== sc)
+                    add('global-index', sc);
+            }
+            else if (!seen.has(sc)) {
+                deep(sc);
                 add('source-set', sc);
+            }
             if (srcSet._lmIds && sc._lmRawId != null && srcSet._lmIds.get(sc._lmRawId) !== sc)
                 add('raw-index', sc);
         });
@@ -235,7 +252,8 @@ function lmFmInspectLiveIndexes(limit) {
             srcSet._lmIds.forEach(function (rc, rawId) {
                 if (out.length >= cap || !rc)
                     return;
-                if (!srcSet.has(rc) || rc.removed || rc._lmRawId !== rawId)
+                if (!srcSet.has(rc) || rc.removed || rc._lmRawId !== rawId ||
+                    (rc.isFood && (!foodSeen.has(rc) || !LM.indexedCells || LM.indexedCells[rc.id] !== rc)))
                     add('raw-index', rc);
             });
         }

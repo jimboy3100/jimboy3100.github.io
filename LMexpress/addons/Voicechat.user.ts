@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agario Voice Chat Rooms
 // @namespace    Agar.io Voice, Camera, Text Chat Rooms per server (ip/token), per password/clanTag
-// @version      2.1
+// @version      2.2
 // @description  Agar.io Chat Rooms (Voice, Camera, Text, Share Screen on talky.io) per server and password tag, for Vanilla and mods without a voice button. The same room as the Legend Mod voice button (Legend Mod has it already)
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
@@ -155,8 +155,17 @@ SOFTWARE.
         try { window.alert('Voice Chat: ' + msg); } catch (_e) { }
     }
     var _openGen = 0;
+    var _pendingPopup: Window | null = null;
+    function closeOwnedBlankPopup(w: Window | null): void {
+        if (!w || w.closed) return;
+        try {
+            if (!w.location || w.location.href === 'about:blank' || w.location.href === '') w.close();
+        } catch (_e) { }
+    }
     function openRoom(): void {
         var gen = ++_openGen;
+        /* Close any unnavigated placeholder owned by a superseded click (#133 R7). */
+        if (_pendingPopup) { closeOwnedBlankPopup(_pendingPopup); _pendingPopup = null; }
         var tagEl = document.getElementById('clantag') as HTMLInputElement | null;
         var activeWs = (window.legendmod && (window.legendmod as { ws?: string }).ws) ? String((window.legendmod as { ws?: string }).ws) : liveGameWs();
         var token = serverToken(activeWs), tag = tagEl ? String(tagEl.value || '') : '';
@@ -180,8 +189,10 @@ SOFTWARE.
             return;
         }
         var popup = win;
+        _pendingPopup = popup;
         roomName(token, tag).then(function (room) {
-            if (gen !== _openGen) return;
+            if (_pendingPopup === popup) _pendingPopup = null;
+            if (gen !== _openGen) { closeOwnedBlankPopup(popup); return; }
             if (popup.closed) return; /* user closed placeholder: treat as cancelled, do not reopen */
             try {
                 if (popup.location && popup.location.href && popup.location.href !== 'about:blank') return;
@@ -193,11 +204,9 @@ SOFTWARE.
             try { popup.opener = null; } catch (_e) { }
             popup.location.href = url;
         }, function (e: Error) {
+            if (_pendingPopup === popup) _pendingPopup = null;
             console.warn('[Voice Chat] ' + e.message);
-            if (gen !== _openGen || popup.closed) return;
-            try {
-                if (!popup.location || popup.location.href === 'about:blank' || popup.location.href === '') popup.close();
-            } catch (_e) { }
+            if (!popup.closed) closeOwnedBlankPopup(popup);
         });
     }
 

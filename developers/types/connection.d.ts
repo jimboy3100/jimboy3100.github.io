@@ -402,6 +402,10 @@ type LmSpecClickTarget = EventTarget & { tagName?: string; closest?: Element['cl
 interface LmSpecCellRecord {
     id?: number; nick: string; color?: string; anyColor?: boolean; x: number; y: number; mass: number;
     at: number; wait?: number; seq: number;
+    /* Watch killer hard acquisition start timestamp & provisional ghost indicator (#134 LM-B02) */
+    startedAt?: number | undefined; provisional?: boolean | undefined;
+    /* tracked cell ids and optional trusted account id for identity-preserving follow (#134 LM-B01) */
+    cellIds?: Record<number, number> | undefined; foreignIds?: Record<number, number> | undefined; accId?: number | undefined;
     /* its distance from the view when last seen (null: not known) */
     vd?: number | null;
     /* his last cell in view was eaten (_lmSpecCellEaten): the eater's cell id, when, and the follow
@@ -447,7 +451,7 @@ interface LmLiquidConstants {
  * it was a player's (#134 LM-B05: no victim object is kept) */
 interface LmLiquidEat {
     eater: LmCell | null; es: LmLiquidSlot | null; est: number; kind: number; vs: LmLiquidSlot | null; vst: number;
-    sx: number; sy: number; size: number; player: boolean;
+    sx: number; sy: number; size: number; player: boolean; tok?: number;
 }
 interface LmLiquidPiece {
     cell: LmCell | null; src: number; gen: ConnectionGeneration | 0 | undefined;
@@ -521,8 +525,9 @@ interface LmLiquidRuntime {
     eats: LmLiquidEat[]; en: number;
     /* the open world update's accepted motion (liquidMotionOpen): the slots staged (mq, the first mn;
      * at most maxSlots), its token (mtk, 0: none open), source, socket generation and receive time
-     * (ms, performance.now()), and its coordinate basis at the open (mb[0..4]) and the commit (mb[5..9]) */
-    mq: (LmLiquidSlot | null)[]; mn: number; mtk: number; msrc: number; mgen: number; mat: number; mb: Float64Array;
+     * (ms, performance.now()), its coordinate basis at the open (mb[0..4]) and the commit (mb[5..9]),
+     * and the accepted transaction token (mok, 0: none or refused) */
+    mq: (LmLiquidSlot | null)[]; mn: number; mtk: number; msrc: number; mgen: number; mat: number; mb: Float64Array; mok?: number;
 }
 /* The world and session fields of the connection and the members its world, app and protocol
  * files merge into it (each group: the file that defines it, or that writes it first) */
@@ -857,6 +862,7 @@ interface LmConnection {
     _lmRejectPkt?(): void;
     _lmGarixOwnAdopt(cellObj: LmCell, color: string | null): void;
     _lmGarixOwnRevoke(cellObj: LmCell): void;
+    _lmGarixReconcileOwn(cellObj: LmCell, id: CellId, accountID: number | null, color: string | null, isFood: boolean, isVirus: boolean, isEjected: boolean): void;
     _lmGarixApply(data: DataView, offset: number): boolean;
     garixUpdateCells(data: DataView, offset: number): boolean;
     playerRawServerColor?: string | null | undefined;

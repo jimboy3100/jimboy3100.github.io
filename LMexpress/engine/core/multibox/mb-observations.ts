@@ -194,7 +194,15 @@ function lmFmInspectLiveIndexes(limit?: number): LmFmIndexProblem[] {
             if (!ac) continue;
             if (listSeen.has(ac)) add('duplicate-object', ac);
             listSeen.add(ac);
-            if (isFoodList) { foodSeen.add(ac); deep(ac); }
+            if (isFoodList) {
+                foodSeen.add(ac);
+                deep(ac);
+                if (typeof ac.spectator === 'number' && ac.spectator > 0) {
+                    var fset = _lmSrcObs.get(ac.spectator);
+                    if (!fset || !fset.has(ac)) add('source-set', ac);
+                    if (ac._lmRawId != null && (!fset || !fset._lmIds || fset._lmIds.get(ac._lmRawId) !== ac)) add('raw-index', ac);
+                }
+            }
             else if (!seen.has(ac)) add('source-set', ac);
             if (ac.removed) add('removed-in-live', ac);
             if (ac[idxKey] !== undefined && ac[idxKey] !== j) add('wrong-slot', ac);
@@ -206,13 +214,20 @@ function lmFmInspectLiveIndexes(limit?: number): LmFmIndexProblem[] {
         srcSet.forEach(function (sc) {
             if (out.length >= cap) return;
             if (sc.removed) add('removed-in-live', sc);
-            else if (!sc.isFood && !seen.has(sc)) add('source-set', sc);
+            else if (sc.isFood) {
+                if (!foodSeen.has(sc)) { deep(sc); add('source-set', sc); }
+                if (!LM.indexedCells || LM.indexedCells[sc.id] !== sc) add('global-index', sc);
+            } else if (!seen.has(sc)) {
+                deep(sc);
+                add('source-set', sc);
+            }
             if (srcSet._lmIds && sc._lmRawId != null && srcSet._lmIds.get(sc._lmRawId) !== sc) add('raw-index', sc);
         });
         if (srcSet._lmIds && out.length < cap) {
             srcSet._lmIds.forEach(function (rc, rawId) {
                 if (out.length >= cap || !rc) return;
-                if (!srcSet.has(rc) || rc.removed || rc._lmRawId !== rawId) add('raw-index', rc);
+                if (!srcSet.has(rc) || rc.removed || rc._lmRawId !== rawId ||
+                    (rc.isFood && (!foodSeen.has(rc) || !LM.indexedCells || LM.indexedCells[rc.id] !== rc))) add('raw-index', rc);
             });
         }
     });

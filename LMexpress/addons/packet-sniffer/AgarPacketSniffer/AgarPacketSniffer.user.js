@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name AgarPacketSniffer
 // @namespace agar.io
-// @version v2.1
+// @version v2.2
 // @description Packet sniffer for Agar.io packets (retired)
 // @author StrikerJS
 // @match *agar.io/*

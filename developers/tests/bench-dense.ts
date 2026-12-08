@@ -1432,6 +1432,28 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         const nU = LM.liquidMotionCommit(2, 0, sp);
         check('liquid motion: another socket generation or a basis changed while the update was applied publishes nothing; a unit\'s update publishes its own cells only',
             nGen === 0 && nVnr === 0 && nXf === 0 && sm.ok === okBefore && nU === 1 && su.osrc === 2 && su.ox === u.x + 7 && sm.ox === oxBefore);
+        /* #134 LM-B07: refused transaction (basis changed) drops staged eats even if liquidEatsCommit runs after;
+         * accepted transaction with 0 motion slots still commits staged eats */
+        {
+            const eV = new J.Cell(); eV.id = 99001; eV.x = m.x + 5; eV.y = 0; eV.size = 20; eV.isVirus = false; eV.isFood = false; eV.removed = false;
+            const impBefore = sm.impulseCount;
+            const tkBad = LM.liquidMotionOpen(0, 0, t + 10.2, null);
+            LM.liquidMotionStage(tkBad, sm, m, m.x + 1, 0);
+            LM.liquidEatStage(m, eV, eV.x, eV.y, eV.size, false);
+            L.vnr = 1;
+            const nBad = LM.liquidMotionCommit(0, 0, null);
+            L.vnr = 0;
+            LM.liquidEatsCommit();
+            const refusedDropped = nBad === 0 && sm.impulseCount === impBefore;
+            const tkZero = LM.liquidMotionOpen(0, 0, t + 10.4, null);
+            LM.liquidEatStage(m, eV, eV.x, eV.y, eV.size, false);
+            const nZero = LM.liquidMotionCommit(0, 0, null);
+            LM.liquidEatsCommit();
+            const zeroAccepted = tkZero > 0 && nZero === 0 && sm.impulseCount > impBefore;
+            sm.impulseCount = impBefore;
+            check('liquid eats (#134 LM-B07): refused transaction drops staged eats while valid zero-motion transaction applies them',
+                refusedDropped && zeroAccepted);
+        }
         /* a world reset of the main connection drops its open update; a unit's open one goes on */
         tok = LM.liquidMotionOpen(0, 0, t + 11, null);
         LM.liquidMotionStage(tok, sm, m, m.x + 9, 0);

@@ -963,6 +963,16 @@ function verifyBootBarrier(): void {
     stallToFatal.tickInterval();
     assert.notEqual(stallToFatal.bootEl.style.opacity, '0');
 
+    // R02 (execution error during non-fatal stall escalates immediately to stage=failed)
+    const stallToExecFail = runPlayBoot({ mainMenu: false });
+    const slowThenExecErr = stallToExecFail.add('https://www.legendmod.ml/LMexpress/engine/lateexec.js?v=1');
+    stallToExecFail.dcl();
+    stallToExecFail.tickTimeout();
+    assert.equal(stallToExecFail.pctx._lmBootStatus!.stage, 'stalled');
+    stallToExecFail.executionError(slowThenExecErr.src);
+    assert.equal(stallToExecFail.pctx._lmBootStatus!.stage, 'failed', 'R02: execution error during stall transitions stage to failed immediately');
+    assert.equal(stallToExecFail.pctx._lmBootStatus!.executionFailed, 1);
+
     const fatalStuck = runPlayBoot({ mainMenu: false });
     fatalStuck.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fail.js?v=1', false);
     fatalStuck.dcl();
@@ -3054,6 +3064,51 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
     assert.equal(redirectOk('https://www.legendmod.ml/a.js', 'https://evil.example/a.js', true), false, 'A7: official -> third party refused');
     assert.equal(redirectOk('https://evil.example/a.js', 'https://www.legendmod.ml/a.js', true), false, 'A7: third party -> official refused');
     assert.equal(redirectOk('https://jimboy3100.github.io/a.js', 'http://www.legendmod.ml/a.js', true), false, 'A7: official https -> http refused');
+
+    /* R1 & R2 (#133): pending replacement fetch must not hide running state or skip onDisable;
+     * stale async onEnable rejection must not corrupt newer activation of same options object */
+    asyncEnable = () => Promise.resolve();
+    assert.equal(LMPlugins.setEnabled(3, true, true), true, 'R1 setup: re-enable slot 3 before testing replacement fetch');
+    await Promise.resolve();
+    (ctx.window._lmUsSetFetchState as (n: number, st: string) => void)(3, 'loading');
+    assert.equal(LMPlugins.list()[2].status, 'running', 'R1: replacement fetch loading preserves running status');
+    const repCode = '// ==LMPlugin==\n// @name Rep\n// @id rep-pl\n// ==/LMPlugin==\n';
+    const gateReplaced = (ctx.window._lmUsGate as (n: number, c: string, a?: boolean) => boolean)(3, repCode, false);
+    assert.equal(gateReplaced, true, 'R1: gate runs replacement cleanly');
+    ls.set('Userscripttexture3', repCode);
+    els['Userscripttexture3'].value = repCode;
+    (ctx.window._lmUsRan as Record<number, string>)[3] = repCode;
+    let r2Reject!: (e: Error) => void;
+    const r2Opts = { onEnable: () => new Promise<void>((_res, rej) => { r2Reject = rej; }), onDisable() { } };
+    ctx.document.currentScript = Object.assign(makeDomEl('script'), {
+        text: repCode,
+        getAttribute(k: string) { return k === 'data-lm-slot' ? '3' : k === 'data-lm-gen' ? '72' : null; },
+    });
+    const r2Inst = LMPi.instance();
+    ctx.document.currentScript = null;
+    onSlotResult(3, true, 72);
+    r2Inst.ready(r2Opts);
+    LMPlugins.setEnabled(3, false, true);
+    LMPlugins.setEnabled(3, true, true);
+    LMPlugins.setEnabled(3, false, true);
+    r2Opts.onEnable = () => Promise.resolve();
+    LMPlugins.setEnabled(3, true, true);
+    r2Reject(new Error('stale gen1 enable fail'));
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(LMPlugins.list()[2].status, 'running', 'R2: stale async onEnable failure leaves newer activation running');
+
+    /* R11 (#133): missing document.head reports failed execution cleanly */
+    els['Userscripttexture4'] = Object.assign(makeDomEl('textarea'), { value: 'window.__x = 1;' });
+    const origHead = (ctx.document as unknown as { head?: unknown }).head;
+    const origJQ = ctx.jQuery;
+    ctx.jQuery = ((sel: string) => sel === 'head' ? { length: 0, append() {} } : origJQ(sel)) as typeof origJQ;
+    (ctx.document as unknown as { head?: unknown }).head = null;
+    (ctx.window._lmUsRan as Record<number, string>)[4] = 'stale';
+    (els['userscriptBtn4'] as unknown as { trigger(e: unknown): void })?.trigger?.({});
+    onSlotResult(4, false, 73);
+    assert.notEqual(LMPlugins.list()[3].status, 'running', 'R11: failed script slot is not marked running');
+    (ctx.document as unknown as { head?: unknown }).head = origHead;
+    ctx.jQuery = origJQ;
     void confirms; void toasts;
     console.log('ok #133 batch 1: userscripts + plugins lifecycle & security contracts');
 }
@@ -3616,7 +3671,7 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     assert.match(atMain, /JSON\.parse\(my\.storage_getValue\("config",\s*'\{\}'\)\)[\s\S]*_clampUpdateInterval/, 'G6: LMAgartool safe-parses config and clamps intervals');
     assert.ok(!atMain.includes('at2o-menu-chat-close\').remove();') && (atMain.match(/at2o-menu-chat-close/g) || []).length >= 2, 'G6: deduplicated chat-close button check');
     assert.match(atMain, /my\.ogarReposition\s*=\s*function[\s\S]{0,120}?if\s*\(!cfg\.tgar_user\b[\s\S]{0,60}?return;/, 'L1: ogarReposition gated on tgar_user');
-    assert.match(atMain, /accepted\s*=\s*stat\.ogar\.chatSend\([\s\S]{0,120}?if\s*\(!accepted\)\s*\{\s*return;\s*\}\s*if\s*\(flg\.clear\s*&&\s*handler\)\s*\{\s*handler\.setText\(""\);/, 'L2: chat input cleared only when chatSend succeeds');
+    assert.match(atMain, /accepted\s*=\s*stat\.ogar\.chatSend\([\s\S]{0,120}?if\s*\(!accepted\)\s*\{\s*return\s+false;\s*\}\s*if\s*\(flg\.clear\s*&&\s*handler\)\s*\{\s*handler\.setText\(""\);/, 'L2: chat input cleared only when chatSend succeeds');
     assert.match(atMain, /\$\('#at2o-top5'\)\.html\(''\)/, 'L3: disabled state clears #at2o-top5');
 
     const taLoader = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/LMtoAgartool.user.js'), 'utf8');
@@ -3625,6 +3680,127 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     assert.match(taLoader, /tampTries\s*>=\s*120/, 'G7: LMtoAgartool.user bounds readiness polling');
     assert.match(taMain, /_lmReconnTimer/, 'G8: LMtoAgartool coalesces reconnect timers');
     assert.match(taMain, /_lmGrabGen[\s\S]*_lmMinimapGen/, 'G8: LMtoAgartool scopes socket callbacks by generation');
+
+    /* R8 & R9 (#133): verify canonical userscript version bumps and safe retired ExampleScripts sniffer metadata */
+    const canonVersions: ReadonlyArray<readonly [string, string]> = [
+        ['LMexpress/LMexpress.user.js', '1.9.4'],
+        ['LMexpress/addons/Voicechat.user.js', '2.2'],
+        ['LMexpress/addons/compatibility/libLM.user.js', '0.8'],
+        ['LMexpress/addons/compatibility/LMAgartool.user.js', '0.13'],
+        ['LMexpress/addons/compatibility/LMtoAgartool.user.js', '1.2'],
+        ['LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js', 'v2.2'],
+        ['ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js', 'v2.2']
+    ];
+    for (const [rel, expectedVer] of canonVersions) {
+        const meta = userscriptTags(fs.readFileSync(path.join(root, rel), 'utf8'), rel);
+        assert.deepEqual(meta.get('version'), [expectedVer], 'R8/R9: ' + rel + ' bumped to ' + expectedVer);
+        assert.doesNotMatch(fs.readFileSync(path.join(root, rel), 'utf8'), /AgarPacketSniffer[\s\S]*@(?:require|resource)\s+/, 'R9: no @require/@resource in retired sniffer ' + rel);
+    }
+    const exSnifferSrc = fs.readFileSync(path.join(root, 'ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js'), 'utf8');
+    assert.doesNotMatch(exSnifferSrc, /@(?:require|resource)\s+/, 'R9: archived ExampleScripts/AgarPacketSniffer drops legacy @require/@resource dependencies');
+
+    /* R4 & R5 (#133): libLM enforces 300-skin cap even when all referenced & never marks failed canvas conversion ready */
+    {
+        for (let i = 0; i < 310; i++) {
+            const u = 'https://i.imgur.com/ref' + i + '.png';
+            skinCli.customSkinsMap['ref_' + i] = u;
+            skinCli.loadSkin(skinCli.customSkinsCache, u);
+        }
+        const totalCached = Object.keys(skinCli.customSkinsCache).filter((k) => !k.endsWith('_cached')).length;
+        assert.ok(totalCached <= 300, 'R4: libLM keeps cache bounded at <= 300 even when all entries are referenced (got ' + totalCached + ')');
+        const failUrl = 'https://i.imgur.com/ctxFail.png';
+        const prevCreateEl = (libCtx.document as { createElement(t: string): unknown }).createElement;
+        (libCtx.document as { createElement(t: string): unknown }).createElement = (t: string) => t === 'canvas' ? { width: 512, height: 512, getContext: () => null } : prevCreateEl(t);
+        skinCli.loadSkin(skinCli.customSkinsCache, failUrl);
+        const imgObj = skinCli.customSkinsCache[failUrl] as { complete?: boolean; width?: number; height?: number; onload?: () => void };
+        imgObj.complete = true; imgObj.width = 64; imgObj.height = 64;
+        imgObj.onload?.();
+        const metaFail = (skinCli as unknown as { _skinMeta: Record<string, { state: string }> })._skinMeta[failUrl];
+        assert.equal(metaFail.state, 'failed', 'R5: null 2d context during cacheSkin transitions state to failed, not ready');
+        (libCtx.document as { createElement(t: string): unknown }).createElement = prevCreateEl;
+    }
+
+    /* R7 (#133): Voicechat supersedes unnavigated about:blank placeholder without leaking windows */
+    {
+        const vcCode = fs.readFileSync(path.join(root, 'LMexpress/addons/Voicechat.user.js'), 'utf8');
+        const openedPopups: Array<{ location: { href: string }; opener: unknown; closed: boolean; close(): void }> = [];
+        const vcBtnListeners: Array<() => void> = [];
+        const fakeVoiceBtn = { id: 'VoiceBtn', addEventListener: (_t: string, fn: () => void) => vcBtnListeners.push(fn), onclick: null as (() => void) | null };
+        const fakeSpectate = { className: 'btn btn-warning btn-spectate', parentNode: { insertBefore() {} } };
+        const vcIntervals: Array<() => void> = [];
+        const vcCtx: Record<string, unknown> = {
+            document: {
+                head: { appendChild() {} },
+                createElement: () => fakeVoiceBtn,
+                querySelector: (s: string) => s.includes('spectate') ? fakeSpectate : null,
+                getElementById: (id: string) => id === 'clantag' ? { value: 'ROOM1' } : id === 'VoiceBtn' ? null : null
+            },
+            location: { href: 'https://agar.io/' },
+            legendmod: { ws: 'wss://live-arena-xyz123.agar.io:443' },
+            window: null as unknown,
+            open: () => {
+                const w = { location: { href: 'about:blank' }, opener: vcCtx, closed: false, close() { this.closed = true; } };
+                openedPopups.push(w);
+                return w;
+            },
+            crypto: { subtle: { digest: async () => new Uint8Array(32).buffer } },
+            setInterval: (fn: () => void) => { vcIntervals.push(fn); return vcIntervals.length; },
+            clearInterval() {},
+            TextEncoder, Uint8Array, Promise, Math, String, encodeURIComponent, console: { warn() {}, log() {} }
+        };
+        vcCtx.window = vcCtx;
+        vm.runInNewContext(vcCode, vcCtx);
+        vcIntervals.forEach((fn) => fn());
+        const triggerOpen = vcBtnListeners[0] || fakeVoiceBtn.onclick;
+        if (triggerOpen) {
+            triggerOpen();
+            triggerOpen();
+            await new Promise((r) => setImmediate(r));
+            assert.equal(openedPopups.length, 2, 'R7: two Voicechat clicks open two placeholders cleanly');
+            assert.equal(openedPopups[0].closed, true, 'R7: superseded first about:blank placeholder is closed');
+            assert.ok(openedPopups[1].location.href.startsWith('https://talky.io/'), 'R7: latest click navigates second popup');
+        } else {
+            assert.match(vcCode, /_pendingPopup[\s\S]*closeOwnedBlankPopup/, 'R7: Voicechat closes superseded about:blank placeholders');
+        }
+    }
+
+    /* R05 (#132 WEB-R01): shared.js lmxAddInitCall waits through pageBoot.stage === 'stalled' and emits lmx-init-ok on recovery */
+    {
+        const shSrc = fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8');
+        const shSandbox = vm.createContext({ Math, Date, JSON, String, RegExp, Object, Array }) as { lmxAddInitCall(h: string, v: string): string };
+        vm.runInContext(shSrc, shSandbox);
+        const injectedHtml = shSandbox.lmxAddInitCall('<html><body></body></html>', '1.9.4');
+        const inlineInitScript = /<script>([\s\S]*?)<\/script>/.exec(injectedHtml)![1];
+        const initTimers: Array<() => void> = [];
+        const events: string[] = [];
+        const rootAttrs = new Map<string, string>();
+        const initCtx: Record<string, unknown> = {
+            document: {
+                documentElement: { setAttribute: (k: string, v: string) => rootAttrs.set(k, v) },
+                dispatchEvent: (e: { type: string }) => events.push(e.type)
+            },
+            LM: { boot: { initState: 'waiting' } },
+            _lmBootStatus: { stage: 'stalled', failed: 0, executionFailed: 0 },
+            init: () => undefined,
+            Event: function (t: string) { return { type: t }; },
+            setTimeout: (fn: () => void) => { initTimers.push(fn); return initTimers.length; },
+            clearTimeout() {}, console: { error() {}, log() {} },
+            window: null as unknown
+        };
+        initCtx.window = initCtx;
+        vm.runInNewContext(inlineInitScript, initCtx);
+        assert.equal(rootAttrs.get('data-lmx-init'), undefined, 'R05: stalled boot does not prematurely latch lmx-init-missing');
+        (initCtx._lmBootStatus as { stage: string }).stage = 'ready';
+        ((initCtx.LM as { boot: { initState: string } }).boot).initState = 'ready';
+        initTimers.shift()?.();
+        assert.equal(rootAttrs.get('data-lmx-init'), 'ok', 'R05: recovered boot resolves lmx-init-ok cleanly');
+        assert.ok(events.includes('lmx-init-ok'), 'R05: lmx-init-ok event dispatched');
+    }
+
+    assert.match(atMain, /if\s*\(\s*my\.chatSend\(\)\s*\)\s*return\s+my\.chatCancel/, 'R6: Alt+Enter calls chatCancel only when chatSend returns true');
+    assert.match(atMain, /if\s*\(!cfg\.tgar_user\s*&&\s*stat\.ogar\)/, 'L1: tgar_user opt-out clears remote position');
+    const usLoaderBody = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.user.js'), 'utf8');
+    assert.match(usLoaderBody, /peekSyncRelease[\s\S]*store\.get\(CACHE_KEY/, 'R10: async userscript managers re-read release cache before overwriting');
 
     /* O1-O8, F5-F7, J1-J5, J9-J10: LmAddonForDelta behavioral verification */
     const deltaSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/LmAddonForDelta.user.js'), 'utf8');
@@ -3752,6 +3928,24 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     assert.equal(sessionStore.has('LM_OVERLORD_VAULT_FINAL'), false, 'O1: stale vault removed on non-sip navigation');
     assert.equal(Object.getOwnPropertyDescriptor(deltaCtx, 'url')?.configurable, true, 'O1: window.url descriptor stays configurable');
     assert.deepEqual(JSON.parse(JSON.stringify((deltaCtx.LM_Session as { history: unknown[] }).history)), [], 'J9: malformed history JSON degrades cleanly');
+
+    /* R3 & R12 (#133): Delta ignores fresh vault on clean visit and restricts private-server match to exact hosts */
+    assert.match(deltaSrc, /host\.endsWith\('\.legendmod\.ml'\)/, 'R12: Delta uses parsed hostname comparison');
+    {
+        const freshCleanStore = new Map<string, string>([
+            ['LM_OVERLORD_VAULT_FINAL', JSON.stringify({ url: 'https://agar.io/?sip=stale.agar.io', ts: 9999000, navUrl: 'https://agar.io/?sip=stale.agar.io' })]
+        ]);
+        const cleanDeltaCtx: Record<string, unknown> = Object.assign({}, deltaCtx, {
+            location: { href: 'https://agar.io/', origin: 'https://agar.io', protocol: 'https:', pathname: '/', search: '', hash: '' },
+            performance: { timeOrigin: 1, now: () => 10, getEntriesByType: () => [{ name: 'https://agar.io/' }] },
+            sessionStorage: { getItem: (k: string) => freshCleanStore.get(k) ?? null, setItem: (k: string, v: string) => { freshCleanStore.set(k, String(v)); }, removeItem: (k: string) => { freshCleanStore.delete(k); } },
+            Date: Object.assign(function () { return new Date(10000000); }, { now: () => 10000000 }),
+            window: null as unknown
+        });
+        cleanDeltaCtx.window = cleanDeltaCtx;
+        vm.runInNewContext(deltaSrc, cleanDeltaCtx);
+        assert.equal(cleanDeltaCtx.url, 'https://agar.io/', 'R3: clean navigation ignores fresh prior ?sip= vault');
+    }
 
     const connectFn = deltaCtx.connectPrivateServer as (u: string) => void;
     connectFn('javascript:alert(1)');

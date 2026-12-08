@@ -1070,6 +1070,7 @@
     /* driving: the playback session (the Studio plays the replay connection shown); playing / paused /
      * at the end is only the transport inside it. base, cpRec: the starting states (see CARRY) */
     var P = { driving: false, playing: false, pos: 0, speed: 1, dir: 1, stopAt: 0, baseWall: 0, baseT: 0, timer: 0, ff: null, pending: null, warnCount: 0, inMs: null, outMs: null, base: null, cpRec: null, cpN: 0, chatTo: 0, resumeT: null, origin: null };
+    var playEpoch = 0;
     var SPEEDS = [0.25, 0.5, 1, 2, 4];
     /* fx: colour filter of the replay's cells ('' none, grey, sepia, hue) */
     var FX = ['', 'grey', 'sepia', 'hue'];
@@ -1227,6 +1228,7 @@
      * Close and Back to game differ only in what follows: closing leaves the stopped replay world on
      * screen until a server is joined, Back to game joins the previous server. Safe to call again. */
     function dispose(reason) {
+        playEpoch++;
         stopTimers();
         P.driving = false;
         P.playing = false;
@@ -1437,11 +1439,14 @@
         var lim = P.stopAt ? Math.min(rsNeed(REC).n, P.stopAt) : rsNeed(REC).n;
         var overBudget = false;
         while (P.pos < lim && rsNeed(REC).t[P.pos] <= vt && k < 300) {
-            handle(P.pos);
-            /* If handle paused, sought, or closed the replay, stop advancing this tick (#134 LM-B32). */
-            if (!P.playing || P.ff || !active())
+            var at = P.pos, rec = REC, orig = P.origin, ep = playEpoch;
+            handle(at);
+            /* Commit the applied packet if still in the same session/origin/seek epoch, then pause or yield (#134 LM-B34). */
+            var sameOrigin = !!rec && REC === rec && P.origin === orig && playEpoch === ep && active();
+            if (sameOrigin && P.pos === at)
+                setPos(at + 1);
+            if (!sameOrigin || !P.playing || P.ff)
                 return;
-            setPos(P.pos + 1);
             k++;
             /* Share the 25 ms slice budget with seekTo so heavy backlog bursts yield cleanly. */
             if (performance.now() - now > 25) {
@@ -1574,6 +1579,7 @@
         var wasPlaying = resume == null ? (P.playing || !!(P.ff && P.ff.resume)) : resume;
         if (P.stopAt && target >= P.stopAt)
             P.stopAt = 0;
+        playEpoch++;
         stopTimers();
         P.playing = false;
         /* a seek asked for starts at its packet's time (a step of playing backwards keeps the clock) */
@@ -1666,9 +1672,12 @@
         P.resumeT = null;
         if (dir > 0 && !P.ff) {
             if (P.pos < REC.n) {
-                handle(P.pos);
-                setPos(P.pos + 1);
-                dlSync(false);
+                var spAt = P.pos, spRec = REC, spOrig = P.origin, spEp = playEpoch;
+                handle(spAt);
+                if (REC === spRec && P.origin === spOrig && playEpoch === spEp && active() && P.pos === spAt) {
+                    setPos(spAt + 1);
+                    dlSync(false);
+                }
             }
             ui();
         }
@@ -1765,6 +1774,7 @@
         P.pending = null;
         if (P.driving && REC && REC.key !== key)
             dispose('stopped');
+        playEpoch++;
         stopTimers();
         openRec(key);
         P.driving = true;

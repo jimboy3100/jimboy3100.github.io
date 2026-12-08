@@ -140,13 +140,13 @@ function lmxAddInitCall(html: string, version: string, loaderName?: string): str
         ' if (settled || !root || document.documentElement !== root) { clearTimeout(timer); timer = null; settled = true; return; }' +
         ' var f = window.init, boot = window.LM && window.LM.boot, state = boot && boot.initState;' +
         ' var pageBoot = window._lmBootStatus;' +
-        ' if (pageBoot && (pageBoot.stage === "failed" || pageBoot.stage === "stalled")) {' +
-        ' lmxInit("missing", pageBoot.executionFailed ? "page execution failed" : pageBoot.failed ? "page resource failed" : pageBoot.stage === "stalled" ? "page startup stalled" : "page initialization failed"); return;' +
+        ' if (pageBoot && pageBoot.stage === "failed") {' +
+        ' lmxInit("missing", pageBoot.executionFailed ? "page execution failed" : pageBoot.failed ? "page resource failed" : "page initialization failed"); return;' +
         ' }' +
         ' if (state === "ready" && !(boot && boot.requiredFailed) && !(f && f._lmStubFailed) && !window._lmStaticInitPending && (!pageBoot || pageBoot.stage === "ready")) { lmxInit("ok"); return; }' +
         ' if ((boot && boot.requiredFailed) || state === "failed" || (f && f._lmStubFailed) || n >= 1200) {' +
         ' console.error("[LMexpress] init() did not complete: " + ((boot && boot.requiredFailed) || state === "failed" ? (boot && boot.initError) || "initialization failed" : "modules/boot/init.js did not load"));' +
-        ' lmxInit("missing", (boot && boot.requiredFailed) ? "required module failed" : state === "failed" ? "init state failed" : (f && f._lmStubFailed) ? "init module failed" : "init readiness timeout"); return;' +
+        ' lmxInit("missing", (boot && boot.requiredFailed) ? "required module failed" : state === "failed" ? "init state failed" : (f && f._lmStubFailed) ? "init module failed" : (pageBoot && pageBoot.stage === "stalled") ? "page startup stalled" : "init readiness timeout"); return;' +
         ' }' +
         ' timer = setTimeout(function () { lmxStarted(n + 1); }, 100);' +
         ' };' +

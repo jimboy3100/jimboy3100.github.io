@@ -367,12 +367,32 @@
                 scriptEl.setAttribute('data-lm-gen', String(execGen));
                 scriptEl.text = code;
                 window._lmUsExecSlot = { slot: slot, gen: execGen };
-                var ranOk = false;
+                var ranOk = false, execErr = false;
+                var onExecErr = function () {
+                    if (window._lmUsExecSlot && window._lmUsExecSlot.gen === execGen)
+                        execErr = true;
+                };
+                if (typeof window.addEventListener === 'function')
+                    window.addEventListener('error', onExecErr, true);
                 try {
-                    $('head').append(scriptEl);
-                    ranOk = true;
+                    var headEl = $('head');
+                    if (document.head) {
+                        document.head.appendChild(scriptEl);
+                        ranOk = !execErr && scriptEl.parentNode === document.head;
+                    }
+                    else if (headEl && headEl.length) {
+                        headEl.append(scriptEl);
+                        ranOk = !execErr;
+                    }
+                }
+                catch (_appendErr) {
+                    ranOk = false;
                 }
                 finally {
+                    if (typeof window.removeEventListener === 'function')
+                        window.removeEventListener('error', onExecErr, true);
+                    if (!ranOk && window._lmUsRan)
+                        delete window._lmUsRan[slot];
                     if (window._lmUsExecSlot && window._lmUsExecSlot.gen === execGen)
                         window._lmUsExecSlot = null;
                     if (typeof window._lmUsOnSlotResult === 'function') {

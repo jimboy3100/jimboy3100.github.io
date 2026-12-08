@@ -3097,14 +3097,14 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
     assert.match(checkerJs, /setAttribute\('data-lm-disposed', '1'\)/, 'WEB-057: intentional release marked to suppress false errors');
     assert.match(checkerJs, /classifyMediaUrl/, 'WEB-024: shared URL media classifier for manual load and query preload');
     assert.match(checkerJs, /runMediaStep/, 'WEB-104: synchronous trigger wrapped inside media waiter');
-    assert.match(checkerJs, /await video\.play\(\);[\s\S]*activeRecorder\.start\(250\)/, 'WEB-103: playback confirmed before MediaRecorder start');
+    assert.match(checkerJs, /function runPlayStep[\s\S]*video\.play\(\)[\s\S]*await runPlayStep\(video, signal\);[\s\S]*activeRecorder\.start\(250\)/, 'WEB-103: playback confirmed before MediaRecorder start');
     assert.match(checkerJs, /var outName = fileName\([\s\S]*?encodePng\(canvas\)/, 'WEB-029/058: export names captured before encoding');
     assert.match(checkerJs, /draftSuspended = true/, 'WEB-098: draft restore/clear suspends autosave without erasing preference prematurely');
     assert.match(checkerJs, /addEventListener\('beforeunload'/, 'WEB-022: conditional unsaved navigation warning');
     assert.match(checkerJs, /isValidProjectShape[\s\S]*kind !== 'snapshot' \|\| mode === 'image'/, 'WEB-106: unified snapshot/mode invariant');
     assert.match(checkerJs, /makePortableBlob/, 'WEB-096: portable MIME inferred/normalized on project capture');
     assert.match(checkerJs, /skippedProjects[\s\S]*backupPartialNonPortable/, 'WEB-097: single nonportable record disclosed rather than blocking collection backup');
-    assert.match(checkerJs, /zipCrc32\(b\.subarray\(off \+ 4, crcPos\)\)[\s\S]*seenIdat[\s\S]*seenIend/, 'WEB-053: full PNG CRC/IDAT/IEND chunk validation');
+    assert.match(checkerJs, /zipCrc32\(b\.subarray\(off \+ 4, crcPos\)\)[\s\S]*idatBytes[\s\S]*seenIend[\s\S]*decodePngBlob/, 'WEB-053: full PNG CRC/IDAT/IEND/zlib/pixel chunk validation');
     assert.match(checkerJs, /if \(!url \|\| !srcSnap\)|if \(seq === loadSeq && currentSource ===/, 'WEB-028: clipboard completion validates current source');
     assert.match(checkerJs, /latestIdx = next\.findIndex[\s\S]*styleConflict/, 'WEB-100: re-reads style library after confirm()');
 
@@ -3390,9 +3390,9 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
     LMi18n.add('el', { hello: 'Γεια2' }, 'site');
     assert.equal(LMi18n.lang(), 'en', 'WEB-091: last-choice-wins compares against wanted, not stale current');
 
-    // 2. Theme Bridge (WEB-038, 039, 059, 075)
+    // 2. Theme Bridge (WEB-038, 039, 059, 075, R06)
     const bridgeJs = readRepo('lib/lm-theme-bridge.js');
-    assert.match(bridgeJs, /stripBridgeThemeToken/, 'WEB-059: strips previously injected theme tokens on reset');
+    assert.match(bridgeJs, /undoBridgeAnchor/, 'WEB-059/R06: tracks owned bridge mutations per anchor and restores exact original href on reset');
     assert.match(bridgeJs, /\\\/play\(\?:\\\.html\)\?/, 'WEB-038: Theme Bridge excludes /play and /play.html');
     assert.match(bridgeJs, /apk\|exe\|dmg\|msi/, 'WEB-039: Theme Bridge excludes download binaries');
     const bridgeHash = crypto.createHash('sha256').update(readRepo('lib/lm-theme-bridge.js').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
@@ -3718,6 +3718,318 @@ check('conservative HTML execution source inventory', () => {
     const page = '<p>a</p><script>\nrun();\n</script>';
     const body = scanHtmlExecution(page)[0];
     assert.equal(page.slice(body.start, body.end), '\nrun();\n');
+});
+
+checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053, WEB-110/111/114/116', async () => {
+    const readRepo = (rel: string): string => fs.readFileSync(path.join(redirectRoot, rel), 'utf8');
+
+    // WEB-053: 58-byte PNG with valid CRCs & 1-byte bogus IDAT rejected by Skin Studio restoreCollection
+    {
+        const checkerJs = readRepo('skins/skinchecker-page.js');
+        const colBuf = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c48900000001494441540028387de80000000049454e44ae426082', 'hex');
+        const hdr = new TextEncoder().encode(JSON.stringify({ v: 1, items: [{ id: 'bogus-idat', n: 'BadIdat', t: 1, favorite: false, image: colBuf.length, thumb: colBuf.length, project: 0 }] }));
+        const pref = new Uint8Array(12);
+        pref.set(new TextEncoder().encode('LMCOLL1\n'));
+        new DataView(pref.buffer).setUint32(8, hdr.length, true);
+        const checkerHtml2 = readRepo('skins/skinchecker.html');
+        const elems = new Map<string, MiniHtml>();
+        const fakeCtx2d = {
+            filter: 'none', imageSmoothingEnabled: true, imageSmoothingQuality: 'high',
+            clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, beginPath() {}, arc() {}, clip() {}, closePath() {},
+            drawImage() {}, fillRect() {}, strokeRect() {}, stroke() {}, fill() {}, fillText() {}, strokeText() {}, moveTo() {}, lineTo() {},
+            measureText: () => ({ width: 10 }), getImageData: () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }),
+            createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+            putImageData() {}, createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} })
+        };
+        class CkEl2 extends MiniHtml {
+            files: unknown[] = [];
+            valueAsNumber = 0;
+            checked = false;
+            override dispatch(ev: MiniEvent): void {
+                for (let n: MiniEl | null = this; n; n = n.parent) {
+                    for (const fn of n.listeners[ev.type] || []) fn.call(n, ev);
+                }
+            }
+            getContext(kind: string): unknown { return kind === '2d' ? fakeCtx2d : null; }
+            toBlob(cb: (b: Blob | null) => void, mime = 'image/png'): void { cb(new Blob([new Uint8Array([1, 2, 3])], { type: mime })); }
+            toDataURL(): string { return 'data:image/png;base64,AA=='; }
+            getBoundingClientRect() { return { left: 0, top: 0, width: 320, height: 320 }; }
+            blur() {}
+        }
+        const tagById2 = new Map<string, string>();
+        for (const m of checkerHtml2.matchAll(/<(canvas|select|input|button|output|progress|div|span|details|section|p|h[1-6]|a|img|video)\b[^>]*\bid="([^"]+)"/gi)) {
+            if (!tagById2.has(m[2])) tagById2.set(m[2], m[1].toLowerCase());
+        }
+        for (const [id, tag] of tagById2) {
+            const e = new CkEl2(tag, { id });
+            if (tag === 'select') e.value = id === 'export-size' ? '512' : id === 'export-format' ? 'png' : 'auto';
+            if (tag === 'input' && id === 'webp-quality') e.value = '90';
+            if (tag === 'input' && id === 'webp-target') e.value = '0';
+            elems.set(id, e);
+        }
+        let opens = 0, idbEnabled = false;
+        const fakeDbObj = {
+            objectStoreNames: { contains: () => true },
+            close() {},
+            transaction: () => {
+                const tx: Record<string, unknown> = {};
+                return {
+                    objectStore: () => ({
+                        getAll: () => {
+                            const r: Record<string, unknown> = {};
+                            Promise.resolve().then(() => { r.result = []; (r.onsuccess as (() => void) | undefined)?.(); });
+                            return r;
+                        },
+                        get: () => {
+                            const r: Record<string, unknown> = {};
+                            Promise.resolve().then(() => { r.result = undefined; (r.onsuccess as (() => void) | undefined)?.(); });
+                            return r;
+                        }
+                    }),
+                    set oncomplete(fn: () => void) { tx.oncomplete = fn; Promise.resolve().then(() => fn()); },
+                    get oncomplete() { return tx.oncomplete as () => void; }
+                };
+            }
+        };
+        const ckCtx: Record<string, unknown> = {
+            document: {
+                readyState: 'complete', hidden: false, activeElement: null,
+                body: new MiniHtml('body'),
+                getElementById: (id: string) => elems.get(id) ?? null,
+                createElement: (tag: string) => new CkEl2(tag),
+                querySelectorAll: () => [],
+                addEventListener: () => undefined
+            },
+            location: { href: 'https://www.legendmod.ml/skins/skinchecker.html', search: '', hash: '' },
+            HTMLElement: miniTagClass(''), HTMLCanvasElement: miniTagClass('canvas'),
+            HTMLSelectElement: miniTagClass('select'), HTMLInputElement: miniTagClass('input'),
+            HTMLButtonElement: miniTagClass('button'), HTMLOutputElement: miniTagClass('output'),
+            HTMLProgressElement: miniTagClass('progress'), HTMLImageElement: miniTagClass('img'),
+            HTMLVideoElement: miniTagClass('video'), HTMLAnchorElement: miniTagClass('a'),
+            HTMLDetailsElement: miniTagClass('details'), HTMLMediaElement: { HAVE_CURRENT_DATA: 2 },
+            localStorage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined },
+            crypto: { randomUUID: () => '22222222-2222-4222-8222-222222222222', getRandomValues: (a: Uint8Array) => a, subtle: { digest: async () => new Uint8Array(32).buffer } },
+            lmT: (k: string) => k, setTimeout: () => 1, clearTimeout: () => undefined, setInterval: () => 1, clearInterval: () => undefined,
+            addEventListener: () => undefined, performance: { now: () => 100 },
+            Image: class { onload: unknown = null; onerror: unknown = null; set src(_: string) {} removeAttribute() {} },
+            AbortController, URL, Blob, File, Uint8Array, Uint32Array, DataView, TextEncoder, TextDecoder, atob, btoa, navigator: {},
+            window: {} as Record<string, unknown>
+        };
+        ckCtx.window = ckCtx;
+        vm.runInNewContext(checkerJs, ckCtx);
+        await new Promise(r => setImmediate(r));
+        // WEB-040: initial missing indexedDB resolves null without caching settled null promise; later indexedDB opens cleanly
+        idbEnabled = true;
+        ckCtx.indexedDB = {
+            open() {
+                opens++;
+                const req: Record<string, unknown> = { result: fakeDbObj };
+                Promise.resolve().then(() => (req.onsuccess as (() => void) | undefined)?.());
+                return req;
+            }
+        };
+        const cfInput = elems.get('collection-file') as unknown as { files: unknown[]; dispatch: (e: MiniEvent) => void };
+        cfInput.files = [new Blob([pref, hdr, colBuf, colBuf], { type: 'application/octet-stream' })];
+        cfInput.dispatch(new MiniEvent('change', elems.get('collection-file')!));
+        await new Promise(r => setImmediate(r));
+        await new Promise(r => setImmediate(r));
+        assert(opens > 0, 'WEB-040: initial absent indexedDB did not latch dbOpening permanently');
+        assert.equal(elems.get('status')?.textContent, 'site.skins.skinchecker.backupInvalid', 'WEB-053: 58-byte invalid-IDAT PNG rejected by collection restore');
+        void idbEnabled;
+    }
+
+    // R06: Theme Bridge reset preserves untouched authored a[href*="lm="] links while restoring mutated links
+    {
+        const mkAnchor = (href: string) => {
+            const a = new MiniHtml('a', { href });
+            (a as unknown as { closest: (s: string) => unknown }).closest = (s: string) => s === 'a[href]' ? a : null;
+            Object.defineProperty(a, 'href', {
+                get() { return a.getAttribute('href') || ''; },
+                set(v: string) { a.setAttribute('href', v); },
+                configurable: true
+            });
+            return a;
+        };
+        const authored = mkAnchor('https://www.legendmod.ml/nicks/#lm=eyJ0IjoiMSIsImxhbmciOiJlbiJ9');
+        const plain = mkAnchor('https://www.legendmod.ml/skins/');
+        const docListeners: Record<string, Array<(e: unknown) => void>> = {};
+        const resetBtnHolder = { el: null as MiniHtml | null };
+        const tbCtx: Record<string, unknown> = {
+            document: {
+                documentElement: Object.assign(new MiniHtml('html'), { style: { setProperty() {}, removeProperty() {} } }),
+                head: { appendChild() {} },
+                body: Object.assign(new MiniHtml('body'), { appendChild(n: MiniHtml) { resetBtnHolder.el = n; } }),
+                getElementById: (id: string) => id === 'lm-bridge-reset' ? resetBtnHolder.el : null,
+                createElement: (t: string) => new MiniHtml(t),
+                querySelector: () => null,
+                querySelectorAll: () => [authored, plain],
+                addEventListener: (t: string, fn: (e: unknown) => void) => { (docListeners[t] ||= []).push(fn); }
+            },
+            location: { href: 'https://www.legendmod.ml/#lm=' + encodeURIComponent(Buffer.from('{"mc":"#01d9cc"}').toString('base64url')), hash: '#lm=' + encodeURIComponent(Buffer.from('{"mc":"#01d9cc"}').toString('base64url')), pathname: '/', origin: 'https://www.legendmod.ml' },
+            history: { replaceState() {} },
+            sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+            localStorage: { getItem: () => null },
+            addEventListener() {}, removeEventListener() {},
+            setTimeout: () => 1, clearTimeout() {},
+            URL, WeakMap, JSON, atob, btoa, Uint8Array, TextDecoder, TextEncoder,
+            window: {} as Record<string, unknown>
+        };
+        tbCtx.top = tbCtx; tbCtx.self = tbCtx; tbCtx.window = tbCtx;
+        vm.runInNewContext(readRepo('lib/lm-theme-bridge.js'), tbCtx);
+        // Simulate click on plain link (bridge mutates plain), never touching authored link
+        (docListeners.click || []).forEach(fn => fn({ target: plain }));
+        assert(plain.href.includes('#lm='), 'R06: bridge decorates navigated link');
+        const lmThemeBridge = tbCtx.lmThemeBridge as { reset(): void };
+        lmThemeBridge.reset();
+        assert.equal(authored.href, 'https://www.legendmod.ml/nicks/#lm=eyJ0IjoiMSIsImxhbmciOiJlbiJ9', 'R06: authored link preserved untouched');
+        assert.equal(plain.href, 'https://www.legendmod.ml/skins/', 'R06: bridge-mutated link restored to exact original href');
+    }
+
+    // WEB-114: nick-ui delayed clipboard rejection must not run execCommand fallback over newer copy
+    {
+        let clipboardVal = '';
+        let execCalls = 0;
+        const clickListeners: Array<(e: unknown) => void> = [];
+        const mkNickItem = (txt: string) => {
+            const wrap = new MiniHtml('div');
+            const val = new MiniHtml('span', { class: 'lm-nick-value' });
+            val.textContent = txt;
+            const btn = new MiniHtml('button', { 'data-copy': '1' });
+            Object.defineProperty(btn, 'parentElement', { value: wrap });
+            Object.defineProperty(btn, 'isConnected', { value: true });
+            Object.assign(btn, { focus() {} });
+            wrap.appendChild(val); wrap.appendChild(btn);
+            wrap.querySelector = (s: string) => s === '.lm-nick-value' ? val : null;
+            return { wrap, btn };
+        };
+        const aItem = mkNickItem('NickA'), bItem = mkNickItem('NickB');
+        const resultEl = new MiniHtml('div');
+        resultEl.appendChild(aItem.wrap); resultEl.appendChild(bItem.wrap);
+        resultEl.contains = () => true;
+        resultEl.addEventListener = (t: string, fn: (ev: MiniEvent) => void) => { if (t === 'click') clickListeners.push(fn as unknown as (e: unknown) => void); };
+        const navEl = new MiniHtml('div');
+        (navEl as unknown as { querySelectorAll: () => unknown[] }).querySelectorAll = () => [];
+        const gridEl = new MiniHtml('div');
+        Object.assign(gridEl, { replaceChildren() {}, scrollTop: 0 });
+        const pickerEl = new MiniHtml('div');
+        pickerEl.querySelector = (s: string) => s === '.lm-nick-categories' ? navEl : s === '.lm-nick-symbol-grid' ? gridEl : null;
+        const nickIn = new MiniHtml('input'); nickIn.value = '';
+        const statusEl2 = new MiniHtml('div');
+        const byId: Record<string, unknown> = {
+            'nick_generator': nickIn, 'nick_generator_result': resultEl, 'emojis': pickerEl,
+            'lm-nick-status': statusEl2, 'lm-nick-count': new MiniHtml('span')
+        };
+        let rejectA!: () => void;
+        let callIdx = 0;
+        const nCtx: Record<string, unknown> = {
+            document: {
+                getElementById: (id: string) => byId[id] ?? null,
+                querySelector: () => null,
+                createDocumentFragment: () => new MiniHtml('frag'),
+                createElement: (t: string) => Object.assign(new MiniHtml(t), { select() {}, remove() {} }),
+                createRange: () => ({ selectNodeContents() {} }),
+                execCommand: () => { execCalls++; clipboardVal = 'NickA'; return true; },
+                body: new MiniHtml('body'),
+                addEventListener() {}
+            },
+            navigator: {
+                clipboard: {
+                    writeText: (v: string) => {
+                        callIdx++;
+                        if (callIdx === 1) return new Promise<void>((_res, rej) => { rejectA = rej; });
+                        clipboardVal = v;
+                        return Promise.resolve();
+                    }
+                }
+            },
+            getSelection: () => ({ removeAllRanges() {}, addRange() {} }),
+            nickGenerator: { maxLength: 15, styles: [] },
+            LMNicknameSymbols: [{ label: 'S', symbols: ['★'] }],
+            lmT: (k: string) => k, LMi18n: null, LMPublicTheme: null,
+            Array, Promise, setTimeout: () => 1, clearTimeout() {}, window: {} as Record<string, unknown>
+        };
+        nCtx.window = nCtx;
+        vm.runInNewContext(readRepo('nicks/nick-ui.js'), nCtx);
+        clickListeners.forEach(fn => fn({ target: Object.assign(aItem.btn, { closest: () => aItem.btn }) }));
+        clickListeners.forEach(fn => fn({ target: Object.assign(bItem.btn, { closest: () => bItem.btn }) }));
+        await flush();
+        rejectA();
+        await flush();
+        assert.equal(execCalls, 0, 'WEB-114: stale rejection does not run execCommand fallback');
+        assert.equal(clipboardVal, 'NickB', 'WEB-114: newer clipboard write preserved');
+    }
+
+    // WEB-034: Knowledge Assistant body timeout enforced even when AbortSignal.timeout is absent
+    {
+        const kaTimers: Array<{ fn: () => void; ms: number; cleared: boolean }> = [];
+        const kaCreated: FakeKaEl[] = [];
+        class FakeKaEl {
+            tagName: string;
+            id = '';
+            className = '';
+            type = '';
+            hidden = false;
+            disabled = false;
+            readOnly = false;
+            value = '';
+            placeholder = '';
+            maxLength = 0;
+            autocomplete = '';
+            title = '';
+            href = '';
+            target = '';
+            rel = '';
+            textContent = '';
+            scrollTop = 0;
+            scrollHeight = 0;
+            attrs = new Map<string, string>();
+            children: FakeKaEl[] = [];
+            listeners: Record<string, Array<(e?: unknown) => void>> = {};
+            classList = { toggle() {}, add() {}, remove() {} };
+            constructor(t: string) { this.tagName = t.toUpperCase(); }
+            get firstElementChild(): FakeKaEl | null { return this.children[0] ?? null; }
+            setAttribute(k: string, v: string): void { this.attrs.set(k, String(v)); }
+            getAttribute(k: string): string | null { return this.attrs.get(k) ?? null; }
+            append(...nodes: FakeKaEl[]): void { for (const n of nodes) if (n && typeof n === 'object') this.children.push(n); }
+            replaceChildren(...nodes: FakeKaEl[]): void { this.children = nodes.filter(n => n && typeof n === 'object'); }
+            remove(): void {}
+            focus(): void {}
+            addEventListener(t: string, fn: (e?: unknown) => void): void { (this.listeners[t] ||= []).push(fn); }
+            getBoundingClientRect() { return { top: 0, left: 0, width: 100, height: 20 }; }
+        }
+        const kaBody = new FakeKaEl('body');
+        const kaById: Record<string, FakeKaEl> = {};
+        const kaCtx: Record<string, unknown> = {
+            document: {
+                getElementById: (id: string) => kaById[id] ?? null,
+                querySelectorAll: () => [],
+                createElement: (t: string) => { const e = new FakeKaEl(t); kaCreated.push(e); return e; },
+                createTextNode: (t: string) => ({ textContent: t }),
+                body: kaBody,
+                addEventListener() {}
+            },
+            location: { origin: 'https://www.legendmod.ml', href: 'https://www.legendmod.ml/' },
+            fetch: () => Promise.resolve({ ok: true, status: 200, json: () => new Promise(() => undefined), text: () => new Promise(() => undefined) }),
+            AbortController,
+            AbortSignal: Object.assign(function () {}, { prototype: AbortSignal.prototype }), // explicitly missing AbortSignal.timeout (WEB-034)
+            URL, RegExp, Map, Set, Promise, Error, JSON, Array, Object, String, Number,
+            setTimeout: (fn: () => void, ms: number) => { kaTimers.push({ fn, ms, cleared: false }); return kaTimers.length; },
+            clearTimeout: (id: number) => { if (kaTimers[id - 1]) kaTimers[id - 1].cleared = true; },
+            lmT: (k: string) => k, LMi18n: null, LMPublicTheme: null,
+            window: {} as Record<string, unknown>
+        };
+        kaCtx.window = kaCtx;
+        vm.runInNewContext(readRepo('lib/lm-knowledge-assistant.js'), kaCtx);
+        const kaForm = kaCreated.find(e => e.tagName === 'FORM')!;
+        const kaInput = kaCreated.find(e => e.tagName === 'INPUT')!;
+        kaInput.value = 'how do presets work';
+        (kaForm.listeners.submit || []).forEach(fn => fn({ preventDefault() {} }));
+        await flush();
+        const deadline12s = kaTimers.filter(t => !t.cleared && t.ms === 12000);
+        assert(deadline12s.length > 0, 'WEB-034: 12000ms deadline timer remains armed while response.json() body pends without AbortSignal.timeout');
+        deadline12s.forEach(t => t.fn());
+        await flush();
+    }
 });
 
 void (async (): Promise<void> => {

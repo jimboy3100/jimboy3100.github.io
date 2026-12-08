@@ -2260,8 +2260,13 @@ class Spect {
         /* Liquid physics: this whole update's accepted motion and staged eats, when this connection, its
          * socket generation and its transform (after the calibration above) are the ones it opened with */
         if (lqOwns && legendmod._lmLqRt) {
-            try { legendmod.liquidMotionCommit(this.number, this.connectionGeneration || 0, this); } catch (eLqM) { }
-            if (typeof legendmod.liquidEatsCommit === 'function') { try { legendmod.liquidEatsCommit(); } catch (eLqE) { } }
+            const _hasMok = typeof legendmod._lmLqRt.mok === 'number';
+            try { legendmod.liquidMotionCommit(this.number, this.connectionGeneration || 0, this); } catch (eLqM) { if (_hasMok) legendmod._lmLqRt.mok = 0; }
+            if (!_hasMok || (legendmod._lmLqRt.mok || 0) === lqMt) {
+                if (typeof legendmod.liquidEatsCommit === 'function') { try { legendmod.liquidEatsCommit(); } catch (eLqE) { } }
+            } else if (typeof legendmod.liquidEatsDrop === 'function') {
+                try { legendmod.liquidEatsDrop(); } catch (eLqD) { }
+            }
         }
         /* AUTH-3: a spectator's written state follows it (fresh, calibrated, arrived) */
         this._lmTileSync(this._lmWorldAt);

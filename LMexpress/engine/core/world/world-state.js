@@ -686,12 +686,12 @@
                 wk: 0, wl: 0, wt: 0, wr: 0, wb: 0, wcx: 0, wcy: 0, wa: 0,
                 wpk: 0, wep: -1, wat: NaN, wg: new Float64Array(8),
                 cap: new Float64Array(128), fix: new Uint8Array(128), pieces: [], pn: 0, eats: [], en: 0,
-                mq: [], mn: 0, mtk: 0, msrc: -1, mgen: -1, mat: 0, mb: new Float64Array(10)
+                mq: [], mn: 0, mtk: 0, msrc: -1, mgen: -1, mat: 0, mb: new Float64Array(10), mok: 0
             };
             for (var pi = 0; pi < this._lmLqK.pieceCap; pi++)
                 rt.pieces.push({ cell: null, src: 0, gen: 0, x: 0, y: 0, amp: 0, kick: 0, ph: NaN, until: 0 });
             for (var ei = 0; ei < this._lmLqK.eatCap; ei++)
-                rt.eats.push({ eater: null, es: null, est: 0, kind: 0, vs: null, vst: 0, sx: 0, sy: 0, size: 0, player: false });
+                rt.eats.push({ eater: null, es: null, est: 0, kind: 0, vs: null, vst: 0, sx: 0, sy: 0, size: 0, player: false, tok: 0 });
             this._lmLqRt = rt;
             if (!this._lmJellyVisHook)
                 this.hookJellyIndexHidden();
@@ -1635,18 +1635,23 @@
             e.sy = sy;
             e.size = vSize;
             e.player = wasPlayer;
+            e.tok = rt.mtk || 0;
         },
         liquidEatsCommit: function () {
             var rt = this._lmLqRt;
             if (!rt)
                 return;
-            var n = rt.en, i = 0;
+            var n = rt.en, i = 0, ok = rt.mok || 0;
             rt.en = 0;
+            rt.mok = 0;
             try {
                 for (; i < n && this._lmLqRt === rt; i++) {
-                    var e = rt.eats[i], a = e.eater, es = e.es, vs = e.vs;
+                    var e = rt.eats[i], a = e.eater, es = e.es, vs = e.vs, et = e.tok || 0;
                     e.eater = null;
                     e.es = e.vs = null;
+                    e.tok = 0;
+                    if (et && et !== ok)
+                        continue;
                     if (a && es && es.stamp === e.est)
                         this.liquidEatOf(a, e.kind, vs && vs.cell && vs.stamp === e.vst ? vs : null, e.sx, e.sy, e.size, e.player);
                 }
@@ -1656,6 +1661,7 @@
                     var d = rt.eats[i];
                     d.eater = null;
                     d.es = d.vs = null;
+                    d.tok = 0;
                 }
             }
         },
@@ -1663,10 +1669,12 @@
             var rt = this._lmLqRt;
             if (!rt)
                 return;
+            rt.mok = 0;
             for (var i = 0; i < rt.en; i++) {
                 var e = rt.eats[i];
                 e.eater = null;
                 e.es = e.vs = null;
+                e.tok = 0;
             }
             rt.en = 0;
         },
@@ -1705,6 +1713,7 @@
             if (!rt || rt.mtk || !(at > 0) || !isFinite(at))
                 return 0;
             rt.mtk = ++this._lmLqMsn;
+            rt.mok = 0;
             rt.msrc = src;
             rt.mgen = gen;
             rt.mat = at;
@@ -1736,14 +1745,21 @@
             if (!rt || !rt.mtk || rt.msrc !== src)
                 return 0;
             var tok = rt.mtk, b = rt.mb, n = 0, i;
+            rt.mok = 0;
             try {
-                if (gen !== rt.mgen)
+                if (gen !== rt.mgen) {
+                    this.liquidEatsDrop();
                     return 0;
+                }
                 /* a basis changed while the update was applied (a calibration): its positions are of two */
                 this.liquidBasis(rt, sp, 5);
                 for (i = 0; i < 5; i++)
-                    if (!(b[i] === b[i + 5]))
+                    if (!(b[i] === b[i + 5])) {
+                        this.liquidEatsDrop();
                         return 0;
+                    }
+                /* Mark transaction accepted even when 0 motion slots were staged (#134 LM-B07). */
+                rt.mok = tok;
                 var xf = typeof _lmMbXfEp !== 'undefined' ? (_lmMbXfEp[src] || 0) : 0;
                 var xv = typeof _lmMbXfEpV !== 'undefined' ? _lmMbXfEpV : 0;
                 for (i = 0; i < rt.mn; i++) {

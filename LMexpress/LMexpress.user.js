@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Express Agar.io Extension
 // @namespace    Legend Express Agario Mod
-// @version      1.9.3
+// @version      1.9.4
 // @description  Agario Mod - Legend,Ogario,Kitty,Old Skins,Animated Skins,Language Packs,Manual User Scripts,Chat,60++ Macros/Hotkeys(Tricksplit,Doublesplit,Quick Feeding,Popsplit,Auto Coins,Freeze Cell Macro,Auto respawn)
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
@@ -192,13 +192,13 @@ function lmxAddInitCall(html, version, loaderName) {
         ' if (settled || !root || document.documentElement !== root) { clearTimeout(timer); timer = null; settled = true; return; }' +
         ' var f = window.init, boot = window.LM && window.LM.boot, state = boot && boot.initState;' +
         ' var pageBoot = window._lmBootStatus;' +
-        ' if (pageBoot && (pageBoot.stage === "failed" || pageBoot.stage === "stalled")) {' +
-        ' lmxInit("missing", pageBoot.executionFailed ? "page execution failed" : pageBoot.failed ? "page resource failed" : pageBoot.stage === "stalled" ? "page startup stalled" : "page initialization failed"); return;' +
+        ' if (pageBoot && pageBoot.stage === "failed") {' +
+        ' lmxInit("missing", pageBoot.executionFailed ? "page execution failed" : pageBoot.failed ? "page resource failed" : "page initialization failed"); return;' +
         ' }' +
         ' if (state === "ready" && !(boot && boot.requiredFailed) && !(f && f._lmStubFailed) && !window._lmStaticInitPending && (!pageBoot || pageBoot.stage === "ready")) { lmxInit("ok"); return; }' +
         ' if ((boot && boot.requiredFailed) || state === "failed" || (f && f._lmStubFailed) || n >= 1200) {' +
         ' console.error("[LMexpress] init() did not complete: " + ((boot && boot.requiredFailed) || state === "failed" ? (boot && boot.initError) || "initialization failed" : "modules/boot/init.js did not load"));' +
-        ' lmxInit("missing", (boot && boot.requiredFailed) ? "required module failed" : state === "failed" ? "init state failed" : (f && f._lmStubFailed) ? "init module failed" : "init readiness timeout"); return;' +
+        ' lmxInit("missing", (boot && boot.requiredFailed) ? "required module failed" : state === "failed" ? "init state failed" : (f && f._lmStubFailed) ? "init module failed" : (pageBoot && pageBoot.stage === "stalled") ? "page startup stalled" : "init readiness timeout"); return;' +
         ' }' +
         ' timer = setTimeout(function () { lmxStarted(n + 1); }, 100);' +
         ' };' +
@@ -795,10 +795,10 @@ function setLoadingText(id, text) {
 setLoadingText('lmx-loading-text', lmxText('boot.loading'));
 /* ---- environment: GM_* (Tampermonkey, Violentmonkey), GM.* (Greasemonkey 4, Safari managers) ---- */
 var gmObj = typeof GM !== 'undefined' && GM ? GM : null;
-var gmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.3' } };
+var gmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.4' } };
 var gmXhr = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest
     : gmObj && typeof gmObj.xmlHttpRequest === 'function' ? function (o) { return gmObj.xmlHttpRequest(o); } : null;
-var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.3');
+var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.4');
 var requestTimeoutMs = 30000;
 /* The /neo and /mobile add-on scripts run this long after the Legend page is written */
 var extraScriptDelayMs = 5000;
@@ -1318,18 +1318,33 @@ function loadLegendPage() {
                     showLoadError(legendPage, 'cache-init-failed');
                     return;
                 }
-                /* Do not let a slow older response overwrite a newer cross-tab release (#133 N8). */
-                var extRel = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
-                var curRel = peekSyncRelease();
-                var curUsable = curRel && lmxUsableRelease(curRel, legendPage) ? curRel : null;
-                var newerOther = (extRel && (!fresh || extRel.sum !== fresh.sum) && extRel.time > fetchStartedAt) ||
-                    (curUsable && (!fresh || curUsable.sum !== fresh.sum) && curUsable.time > fetchStartedAt);
-                if (fresh && !newerOther && (!cached || fresh.sum !== cached.sum || Date.now() - cached.time > 3600000)) {
+                /* Do not let a slow older response overwrite a newer cross-tab release (#133 N8 / R10),
+                 * including async-only storage managers lacking synchronous GM_getValue / change listeners. */
+                if (fresh) {
                     var saveCandidate = fresh;
-                    store.set(CACHE_KEY, saveCandidate, function (savedOk) {
-                        if (savedOk)
-                            latestSaved = saveCandidate;
-                    });
+                    var commitRelease = function (curVal) {
+                        if (fetchAborted)
+                            return;
+                        var extRel = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
+                        var curUsable = curVal && lmxUsableRelease(curVal, legendPage) ? curVal : null;
+                        var newerOther = (extRel && extRel.sum !== saveCandidate.sum && extRel.time > fetchStartedAt) ||
+                            (curUsable && curUsable.sum !== saveCandidate.sum && curUsable.time > fetchStartedAt);
+                        if (!newerOther && (!cached || saveCandidate.sum !== cached.sum || Date.now() - cached.time > 3600000)) {
+                            store.set(CACHE_KEY, saveCandidate, function (savedOk) {
+                                if (savedOk)
+                                    latestSaved = saveCandidate;
+                            });
+                        }
+                    };
+                    var syncCur = peekSyncRelease();
+                    if (syncCur !== undefined && typeof GM_getValue === 'function')
+                        commitRelease(syncCur);
+                    else if (typeof GM_getValue !== 'function' && gmObj && typeof gmObj.getValue === 'function') {
+                        store.get(CACHE_KEY, function (asyncCur, asyncProb) { if (!asyncProb)
+                            commitRelease(asyncCur); });
+                    }
+                    else
+                        commitRelease(syncCur);
                 }
                 /* not a Legend page (a portal or error page): the saved release, when there is one */
                 if (!fresh) {

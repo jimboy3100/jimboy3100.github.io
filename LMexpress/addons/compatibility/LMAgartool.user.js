@@ -2,7 +2,7 @@
 // @name         AgarTool⇒Legend Mod
 // @name:ja      AgarTool⇒Legend Mod
 // @name:en      AgarTool⇒Legend Mod
-// @version      0.12
+// @version      0.13
 // @namespace    AgarTool⇒Legend Mod
 // @description  Link Agar Tool to Legend Mod 
 // @description:ja   Legend Mod 上から Agar Tool へ情報連携します

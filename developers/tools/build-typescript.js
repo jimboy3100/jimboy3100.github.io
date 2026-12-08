@@ -497,26 +497,18 @@ function composeVendorArtifacts(products) {
         return { ...product, bytes: final };
     });
 }
-/* The metadata block ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js has served since 848fdd0c5 (userscript
- * managers read it at that address): it stays byte for byte, while the script after it is the canonical output. */
+/* Retire the legacy @require/@resource headers on the archived ExampleScripts sniffer mirror too (#133 R9)
+ * while preserving its public URL/namespace identity. */
 const AGAR_PACKET_SNIFFER_EXAMPLE_HEADER = [
-    '// ==UserScript== ',
-    '// @name AgarPacketSniffer ',
-    '// @namespace agar.io ',
-    '// @version v2 ',
-    '// @description Packet sniffer for Agar.io packets ',
-    '// @author StrikerJS ',
-    '// @require https://ajax.googleapis.com/ajax/libs/jquery/3.2.1/jquery.min.js ',
-    '// @require http://code.jquery.com/jquery-latest.js ',
-    '// @require https://jimboy3100.github.io/LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js',
-    '// @require https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js ',
-    '// @require http://altrekker.de/agarlibs/vue.min.js ',
-    '// @resource https://raw.githubusercontent.com/necolas/css3-github-buttons/master/gh-buttons.css ',
-    '// @resource https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css ',
-    '// @resource https://raw.githubusercontent.com/necolas/css3-github-buttons/master/gh-icons.png ',
-    '// @match *agar.io/* ',
-    '// @grant none ',
-    '// ==/UserScript== '
+    '// ==UserScript==',
+    '// @name AgarPacketSniffer',
+    '// @namespace agar.io',
+    '// @version v2.2',
+    '// @description Packet sniffer for Agar.io packets (retired)',
+    '// @author StrikerJS',
+    '// @match *agar.io/*',
+    '// @grant none',
+    '// ==/UserScript=='
 ].join('\n') + '\n';
 const COMPATIBILITY_MIRRORS = [
     { from: 'LMexpress/addons/LmAddonForDelta.user.js', to: 'ExampleScripts/LmAddonForDelta.user.js' },

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lib Legend Mod
 // @namespace    Legend mod agar.io socket
-// @version      0.7
+// @version      0.8
 // @description  client side handler of communication socket
 // @author       You
 // @match        https://jimboy3100.github.io/play*
@@ -542,10 +542,18 @@ prot.cacheCustomSkin = function (nick, playerColor, skinURL) {
         return;
     }
     this.customSkinsMap[skinID] = skinURL;
+    var order = this._skinOrder;
+    if (order) {
+        var curIdx = order.indexOf(skinURL);
+        if (curIdx >= 0 && curIdx < order.length - 1) {
+            order.splice(curIdx, 1);
+            order.push(skinURL);
+        }
+    }
     var metaMap = this._skinMeta || (this._skinMeta = Object.create(null));
     var meta = Object.prototype.hasOwnProperty.call(metaMap, skinURL) ? metaMap[skinURL] : undefined;
     if (meta) {
-        if (meta.state === 'loading' || meta.state === 'ready')
+        if (meta.state === 'loading' || meta.state === 'converting' || meta.state === 'ready')
             return;
         if (meta.state === 'failed' && (meta.attempts >= 3 || Date.now() < meta.nextRetryAt))
             return;
@@ -557,6 +565,18 @@ prot.getCustomSkin = function (nick, playerColor) {
     return Object.prototype.hasOwnProperty.call(this.customSkinsMap, skinID)
         ? this.getCachedSkin(this.customSkinsCache, this.customSkinsMap[skinID]) : null;
 };
+function _lmMarkSkinFailed(meta) {
+    if (!meta)
+        return;
+    meta.state = 'failed';
+    meta.attempts++;
+    meta.nextRetryAt = Date.now() + 30000;
+}
+function _lmEvictSkinKey(skinsCache, metaMap, old) {
+    delete skinsCache[old];
+    delete skinsCache[old + "_cached"];
+    delete metaMap[old];
+}
 prot.loadSkin = function (skinsCache, skinURL) {
     var ogar = this;
     var connGen = ogar._connGen || 0;
@@ -565,58 +585,68 @@ prot.loadSkin = function (skinsCache, skinURL) {
         ? metaMap[skinURL]
         : { state: 'loading', attempts: 0, nextRetryAt: 0 };
     meta.state = 'loading';
+    var attemptSeq = ++_lmSkinAttemptSeq;
     metaMap[skinURL] = meta;
-    /* at most 300 skin pictures kept: the oldest one no player uses now goes (its picture, its
-     * cut copy and its state), so a long session does not keep every skin it saw (#133 K5) */
+    /* Enforce strict 300-skin ceiling: evict unreferenced oldest first, then oldest referenced LRU if still > 300 (#133 R4). */
     var order = ogar._skinOrder || (ogar._skinOrder = []);
-    if (order.indexOf(skinURL) === -1) {
-        order.push(skinURL);
-        if (order.length > 300) {
-            var inUse = Object.create(null);
-            for (var sid in ogar.customSkinsMap)
-                inUse[ogar.customSkinsMap[sid]] = true;
-            for (var oi = 0; oi < order.length && order.length > 300; oi++) {
-                var old = order[oi];
-                if (old === skinURL || inUse[old])
-                    continue;
-                delete skinsCache[old];
-                delete skinsCache[old + "_cached"];
-                delete metaMap[old];
-                order.splice(oi, 1);
-                oi--;
+    var existingIdx = order.indexOf(skinURL);
+    if (existingIdx !== -1)
+        order.splice(existingIdx, 1);
+    order.push(skinURL);
+    if (order.length > 300) {
+        var inUse = Object.create(null);
+        for (var sid in ogar.customSkinsMap)
+            inUse[ogar.customSkinsMap[sid]] = true;
+        for (var oi = 0; oi < order.length && order.length > 300; oi++) {
+            var old = order[oi];
+            if (old === skinURL || inUse[old])
+                continue;
+            _lmEvictSkinKey(skinsCache, metaMap, old);
+            order.splice(oi, 1);
+            oi--;
+        }
+        for (var o2 = 0; o2 < order.length && order.length > 300;) {
+            var oldest = order[o2];
+            if (oldest === skinURL) {
+                o2++;
+                continue;
             }
+            _lmEvictSkinKey(skinsCache, metaMap, oldest);
+            order.splice(o2, 1);
         }
     }
     var img = new Image();
     skinsCache[skinURL] = img;
     img.crossOrigin = "Anonymous";
+    var isCurrent = function () {
+        return (ogar._connGen || 0) === connGen && skinsCache[skinURL] === img && metaMap[skinURL] === meta && meta._attempt === attemptSeq;
+    };
+    meta._attempt = attemptSeq;
     var timer = setTimeout(function () {
-        if (meta.state === 'loading') {
-            meta.state = 'failed';
-            meta.attempts++;
-            meta.nextRetryAt = Date.now() + 30000;
-        }
+        if (!isCurrent())
+            return;
+        if (meta.state === 'loading')
+            _lmMarkSkinFailed(meta);
     }, 10000);
     img.onerror = function () {
         if (timer) {
             clearTimeout(timer);
             timer = null;
         }
-        if ((ogar._connGen || 0) !== connGen)
+        if (!isCurrent())
             return;
-        meta.state = 'failed';
-        meta.attempts++;
-        meta.nextRetryAt = Date.now() + 30000;
+        _lmMarkSkinFailed(meta);
     };
     img.onload = function () {
         if (timer) {
             clearTimeout(timer);
             timer = null;
         }
-        if ((ogar._connGen || 0) !== connGen)
+        if (!isCurrent())
             return;
         if (img.complete && img.width > 0 && img.height > 0 && img.width <= 0x7d0 && img.height <= 0x7d0) {
-            meta.state = 'ready';
+            /* Hold 'converting' until cacheSkin finishes valid canvas conversion (#133 R5). */
+            meta.state = 'converting';
             if (ogar.cacheQueue.indexOf(skinURL) === -1)
                 ogar.cacheQueue.push(skinURL);
             if (!ogar._skinProcessing) {
@@ -624,33 +654,38 @@ prot.loadSkin = function (skinsCache, skinURL) {
             }
         }
         else {
-            meta.state = 'failed';
-            meta.attempts++;
-            meta.nextRetryAt = Date.now() + 30000;
+            _lmMarkSkinFailed(meta);
         }
     };
     img.src = skinURL;
 };
+var _lmSkinAttemptSeq = 0;
 prot.cacheSkin = function (skinsCache) {
     if (this._skinProcessing)
         return;
     this._skinProcessing = true;
     var targetCache = skinsCache || this.customSkinsCache;
+    var metaMap = this._skinMeta;
     try {
         while (this.cacheQueue.length > 0) {
             var skinURL = this.cacheQueue.shift();
             if (!skinURL)
                 continue;
+            var meta = metaMap && Object.prototype.hasOwnProperty.call(metaMap, skinURL) ? metaMap[skinURL] : undefined;
             var rawImg = targetCache[skinURL];
-            if (!rawImg || !rawImg.width || !rawImg.height)
+            if (!rawImg || !rawImg.width || !rawImg.height) {
+                _lmMarkSkinFailed(meta);
                 continue;
+            }
             var canvas = document.createElement("canvas");
             try {
                 canvas.width = 0x200;
                 canvas.height = 0x200;
                 var skinCxt = canvas.getContext('2d');
-                if (!skinCxt)
+                if (!skinCxt) {
+                    _lmMarkSkinFailed(meta);
                     continue;
+                }
                 skinCxt.beginPath();
                 skinCxt.arc(0x100, 0x100, 0x100, 0x0, 0x2 * Math.PI, !0x1);
                 skinCxt.clip();
@@ -658,14 +693,11 @@ prot.cacheSkin = function (skinsCache) {
                 var cachedImg = new Image();
                 cachedImg.src = canvas.toDataURL();
                 targetCache[skinURL + "_cached"] = cachedImg;
+                if (meta && targetCache[skinURL] === rawImg)
+                    meta.state = 'ready';
             }
             catch (_convErr) {
-                var metaMap = this._skinMeta;
-                if (metaMap && Object.prototype.hasOwnProperty.call(metaMap, skinURL)) {
-                    metaMap[skinURL].state = 'failed';
-                    metaMap[skinURL].attempts++;
-                    metaMap[skinURL].nextRetryAt = Date.now() + 30000;
-                }
+                _lmMarkSkinFailed(meta);
             }
             finally {
                 canvas = null;

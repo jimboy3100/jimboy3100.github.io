@@ -379,24 +379,27 @@
         return true;
     }
 
-    var _mutatedAnchors: HTMLAnchorElement[] = [];
-
-    function stripBridgeThemeToken(a: HTMLAnchorElement): void {
+    interface BridgeAnchorRecord { orig: string; written: string; }
+    var _mutatedWeak = typeof WeakMap === 'function' ? new WeakMap<HTMLAnchorElement, BridgeAnchorRecord>() : null;
+    var _mutatedFallback: Array<{ a: HTMLAnchorElement; rec: BridgeAnchorRecord }> = [];
+    function getAnchorRecord(a: HTMLAnchorElement): BridgeAnchorRecord | undefined {
+        if (_mutatedWeak) return _mutatedWeak.get(a);
+        for (var i = 0; i < _mutatedFallback.length; i++) if (_mutatedFallback[i].a === a) return _mutatedFallback[i].rec;
+        return undefined;
+    }
+    function setAnchorRecord(a: HTMLAnchorElement, rec: BridgeAnchorRecord): void {
+        if (_mutatedWeak) { _mutatedWeak.set(a, rec); return; }
+        for (var i = 0; i < _mutatedFallback.length; i++) {
+            if (_mutatedFallback[i].a === a) { _mutatedFallback[i].rec = rec; return; }
+        }
+        _mutatedFallback.push({ a: a, rec: rec });
+    }
+    function undoBridgeAnchor(a: HTMLAnchorElement): void {
         try {
-            var href = a.getAttribute('href');
-            if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href)) return;
-            var u = new URL(href, window.location.href);
-            if (LEGEND.indexOf(u.origin) < 0 || u.protocol !== 'https:') return;
-            var rawHash = u.hash.replace(/^#/, '');
-            if (!rawHash) return;
-            var s = split(rawHash);
-            if (!s.token) return;
-            /* Preserve pure language-only tokens while stripping Bridge theme tokens (WEB-059). */
-            var parsedTok = decode(s.token);
-            var isLangOnly = !!parsedTok && typeof parsedTok === 'object' && Object.keys(parsedTok).length === 1 && Object.prototype.hasOwnProperty.call(parsedTok, 'lang');
-            if (isLangOnly) return;
-            u.hash = s.rest ? '#' + s.rest : '';
-            a.href = u.href;
+            var rec = getAnchorRecord(a);
+            /* Only undo a mutation still owned by the bridge (never strip authored share/lang tokens, #132 WEB-R01 R06). */
+            if (!rec || a.href !== rec.written) return;
+            a.setAttribute('href', rec.orig);
         } catch (_e) { }
     }
 
@@ -415,12 +418,13 @@
         if (b && b.parentNode) b.parentNode.removeChild(b);
         _applied = false;
         _last = null;
-        for (var i = 0; i < _mutatedAnchors.length; i++) stripBridgeThemeToken(_mutatedAnchors[i]);
-        _mutatedAnchors = [];
         if (document.querySelectorAll) {
             var remaining = document.querySelectorAll('a[href*="lm="]');
-            for (var j = 0; j < remaining.length; j++) stripBridgeThemeToken(remaining[j] as HTMLAnchorElement);
+            for (var j = 0; j < remaining.length; j++) undoBridgeAnchor(remaining[j] as HTMLAnchorElement);
+        } else {
+            for (var fi = 0; fi < _mutatedFallback.length; fi++) undoBridgeAnchor(_mutatedFallback[fi].a);
         }
+        _mutatedFallback = [];
         try { window.sessionStorage.removeItem(STORE); window.sessionStorage.setItem(OFF, '1'); } catch (e) {}
     }
     function isOff(): boolean {
@@ -556,9 +560,13 @@
         if (!a || !_last) return;
         var href = a.getAttribute('href');
         if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href)) return;
+        var prev = getAnchorRecord(a);
+        var origHref = prev && a.href === prev.written ? prev.orig : href;
         var updated = themedUrl(href);
-        if (updated !== href && _mutatedAnchors.indexOf(a) < 0) _mutatedAnchors.push(a);
-        a.href = updated;
+        if (updated !== href) {
+            a.href = updated;
+            setAnchorRecord(a, { orig: origHref, written: a.href });
+        }
     }
     document.addEventListener('click', onLink, true);
     document.addEventListener('auxclick', onLink, true);

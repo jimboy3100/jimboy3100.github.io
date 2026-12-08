@@ -1074,7 +1074,41 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 };
                 e2.RS.drive.play(1);
                 e2.advance(200);
-                check('P14 #134 LM-B32: forward tick honors 25ms slice budget (' + firstSlicePos + '->' + finishedPos + ') and stops on reentrant pause (' + e2.st().pos + ')', firstSlicePos > 0 && firstSlicePos < 10 && finishedPos === 50 && !e2.st().playing && e2.st().pos === 2);
+                /* #134 LM-B34: same-session reentrant pause during packet 2 commits pos=3 and resuming does NOT replay packet 2 */
+                let p2Handles = 0;
+                const e3 = driverEnv();
+                const k3 = e3.add('wss://p14.example/fwd-pause-commit', small);
+                e3.g.RecordedProtocol[k3]._lmSide.t = new Float64Array(small.length);
+                e3.start(k3, 0, false);
+                const h3 = e3.l.handleMessage;
+                e3.l.handleMessage = function (d) {
+                    if (atOf(e3) === 2) {
+                        p2Handles++;
+                        e3.RS.drive.pause();
+                    }
+                    h3.call(this, d);
+                };
+                e3.RS.drive.play(1);
+                const pausedPos = e3.st().pos;
+                e3.RS.drive.play(1);
+                e3.advance(200);
+                const reentrantSeekEnv = driverEnv();
+                const k4 = reentrantSeekEnv.add('wss://p14.example/fwd-seek-reenter', small);
+                reentrantSeekEnv.g.RecordedProtocol[k4]._lmSide.t = new Float64Array(small.length).map((_, i) => i >= 4 ? 1000 : 0);
+                reentrantSeekEnv.start(k4, 0, false);
+                const h4 = reentrantSeekEnv.l.handleMessage;
+                let soughtOnce = false;
+                reentrantSeekEnv.l.handleMessage = function (d) {
+                    h4.call(this, d);
+                    if (!soughtOnce && atOf(reentrantSeekEnv) === 1) {
+                        soughtOnce = true;
+                        reentrantSeekEnv.RS.command('seekTo', 4);
+                    }
+                };
+                reentrantSeekEnv.RS.drive.play(1);
+                const afterReentrantSeek = reentrantSeekEnv.st().pos;
+                check('P14 #134 LM-B32/B34: forward tick honors 25ms slice budget (' + firstSlicePos + '->' + finishedPos + '), commits paused packet (' + pausedPos + ', h=' + p2Handles + '), and does not clobber reentrant seek (' + afterReentrantSeek + ')', firstSlicePos > 0 && firstSlicePos < 10 && finishedPos === 50 && !e2.st().playing && e2.st().pos === 3 &&
+                    pausedPos === 3 && p2Handles === 1 && e3.st().pos === small.length && afterReentrantSeek === 4);
             }
             /* 5. checkpoints: all 16 orientation pairs mirror the camera and ghosts on copies; invalid ones are refused */
             {

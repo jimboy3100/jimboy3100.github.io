@@ -81,7 +81,7 @@
         config_cancel(): void;
         config_apply(): void;
         document_keydown(event: KeyboardEvent): false | undefined;
-        chatSend(flg_?: At2oChatFlag): void;
+        chatSend(flg_?: At2oChatFlag): boolean;
         chatClose(): void;
         chatCancel(event: Event): false;
         chatObserver_start(): void;
@@ -479,6 +479,9 @@
 		//});
 	};
 	my.config_apply = function(){
+		if(!cfg.tgar_user && stat.ogar){
+			try { stat.ogar.sendPlayerPosition(0, 0, 0); } catch (_ePos) { }
+		}
 		$(".enterChatMsg").css(stat.messageBoxCss[cfg.chat_vcenter ? 1: 0]);
 		$("#messageTableComplete, #messageTableTemp")
 			.css(stat.chatTableSlimCss[cfg.chat_slim ? 1 : 0]);
@@ -504,8 +507,11 @@
 		}
 		if(event.keyCode === stat.keyCodeEnter){
 			if(modify === "a" && cfg.chat_alt){
-				my.chatSend();
-				return my.chatCancel(event);
+				/* Only clear unsent draft when chatSend confirmed delivery (#133 R6). */
+				if (my.chatSend()) return my.chatCancel(event);
+				event.preventDefault();
+				event.stopPropagation();
+				return false;
 			}else if(modify === "ac" && cfg.chat_ctrlalt){
 				//my.chatSend({"tgar":true});
 				//return false;
@@ -519,10 +525,10 @@
 		return; // Pass the processing to another handler
 	};
 	document.addEventListener('keydown', my.document_keydown, true);
-	my.chatSend = function(flg_?: At2oChatFlag){
+	my.chatSend = function(flg_?: At2oChatFlag): boolean {
 		var flg: At2oChatFlag = flg_ || {};
 		if(! my.isConnected()){
-			return;
+			return false;
 		}
 		var handler = global.emojiHandler && global.emojiHandler[0] && global.emojiHandler[0].emojioneArea;
 		var msg = handler ? String(handler.getText() || '') : '';
@@ -531,7 +537,7 @@
 			accepted = stat.ogar.chatSend('[Legend Mod/Agar tool]' + msg) !== false;
 		}
 		if(!accepted){
-			return;
+			return false;
 		}
 		if(flg.clear && handler){
 			handler.setText("");
@@ -539,6 +545,7 @@
 		if(! flg.noClose){
 			$("#chatInputHolder").hide();
 		}
+		return true;
 	};
 	my.chatClose = function(){
 		$("#chatInputHolder").hide();

@@ -812,12 +812,21 @@
     function scroll(){if(!panel.hidden)log.scrollTop=log.scrollHeight;}
     function reveal(node: Element){if(!panel.hidden)log.scrollTop=Math.max(0,log.scrollTop+node.getBoundingClientRect().top-log.getBoundingClientRect().top-12);}
     function message(text: string, user=false){const m=el('div',user?'lm-help-message lm-help-user':'lm-help-message',text);if(user){panel.setAttribute('data-conversation','true');hideSuggestions();}log.append(m);while(log.children.length>24)log.firstElementChild!.remove();if(user)scroll();return m;}
-    function clearOptions(){for(const g of activeOptionGroups)g.box.remove();activeOptionGroups=[];}
+    function clearOptions(onlyGroup?: { box: HTMLElement; choices: KaChoice[] }){
+        if(onlyGroup){
+            onlyGroup.box.remove();
+            const idx=activeOptionGroups.indexOf(onlyGroup);
+            if(idx>=0)activeOptionGroups.splice(idx,1);
+            return;
+        }
+        for(const g of activeOptionGroups)g.box.remove();
+        activeOptionGroups=[];
+    }
     function appendOptions(parent: Element,choices: KaChoice[],clearExisting=true){if(clearExisting)clearOptions();const options=el('div','lm-help-diagnostic');const group={box:options,choices};activeOptionGroups.push(group);
-        for(const choice of choices){const b=el('button','',t(choice.label));b.type='button';b.addEventListener('click',()=>{if(!busy&&activeOptionGroups.includes(group))return ask(choice.query,t(choice.label));return;});options.append(b);}
+        for(const choice of choices){const b=el('button','',t(choice.label));b.type='button';b.addEventListener('click',()=>{if(!busy&&activeOptionGroups.includes(group))return ask(choice.query,t(choice.label),group);return;});options.append(b);}
         parent.append(options);
     }
-    function showOptions(answer: KaAnswer){const m=message(t(answer.intro!));appendOptions(m,answer.choices!,true);reveal(m);}
+    function showOptions(answer: KaAnswer, clearExisting=true){const m=message(t(answer.intro!));appendOptions(m,answer.choices!,clearExisting);reveal(m);}
     function link(parent: Element, url: string, title: string) {
         try {
             const u=new URL(url,location.origin);
@@ -826,32 +835,61 @@
             const a=el('a','',title);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';parent.append(a);
         } catch(_) { /* Invalid resource link. */ }
     }
-    function isValidJsonDoc(value: unknown, expectResources = false): boolean {
+    const EXPECTED_JSON_PATHS = [
+        '/knowledge/features.json', '/knowledge/game.json', '/knowledge/mechanics.json',
+        '/knowledge/modes.json', '/knowledge/controls.json', '/knowledge/faq.json',
+        '/knowledge/glossary.json', '/knowledge/techniques.json', '/knowledge/settings.json',
+        '/knowledge/resources.json', '/knowledge/graph.jsonld', '/knowledge/extension.json',
+        '/knowledge/presets.json', '/knowledge/changelog.json', '/knowledge/modules.json',
+        '/knowledge/languages.json', '/knowledge/compatibility.json'
+    ];
+    function isValidJsonDoc(value: unknown, path?: string | boolean): boolean {
         if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
         const obj = value as Record<string, unknown>;
-        if (expectResources) return Array.isArray(obj.resources);
-        return Object.keys(obj).length > 0;
+        if (path === true || path === '/knowledge/api.json') return Array.isArray(obj.resources) && obj.resources.length > 0;
+        switch (path) {
+            case '/knowledge/changelog.json': return Array.isArray(obj.changelog);
+            case '/knowledge/compatibility.json': return Array.isArray(obj.supportedGames) && Array.isArray(obj.platforms);
+            case '/knowledge/controls.json': return Array.isArray(obj.controls);
+            case '/knowledge/extension.json': return typeof obj.version === 'string' && Array.isArray(obj.features);
+            case '/knowledge/faq.json': return Array.isArray(obj.faq);
+            case '/knowledge/features.json': return Array.isArray(obj.features);
+            case '/knowledge/game.json': return typeof obj.version === 'string' && typeof obj.officialWebsite === 'string';
+            case '/knowledge/glossary.json': return Array.isArray(obj.glossary);
+            case '/knowledge/graph.jsonld': return Array.isArray(obj['@graph']);
+            case '/knowledge/languages.json': return Array.isArray(obj.languages);
+            case '/knowledge/mechanics.json': return Array.isArray(obj.mechanics);
+            case '/knowledge/modes.json': return Array.isArray(obj.modes);
+            case '/knowledge/modules.json': return Array.isArray(obj.modules);
+            case '/knowledge/presets.json': return !!obj.presets && typeof obj.presets === 'object' && !Array.isArray(obj.presets);
+            case '/knowledge/resources.json': return Array.isArray(obj.resources);
+            case '/knowledge/settings.json': return Array.isArray(obj.categories);
+            case '/knowledge/techniques.json': return Array.isArray(obj.techniques);
+            default: return Object.keys(obj).length > 0;
+        }
     }
     async function get(path: string, json?: true): Promise<KaRawData>;
     async function get(path: string, json: false): Promise<string>;
     async function get(path: string, json=true): Promise<KaRawData | string> {
+        /* Enforce one overall deadline covering headers AND body reads, with or without AbortController / AbortSignal.timeout (WEB-034). */
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         let timer: ReturnType<typeof setTimeout> | undefined;
-        let signal: AbortSignal | undefined;
-        if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-            signal = AbortSignal.timeout(12000);
-        } else if (ctrl) {
-            signal = ctrl.signal;
-            timer = setTimeout(() => ctrl.abort(), 12000);
-        }
         try {
-            const fetchPromise = fetch(path, { credentials: 'omit', cache: 'default', signal } as RequestInit);
-            const response = ctrl ? await fetchPromise : await Promise.race([
-                fetchPromise,
-                new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 12000); })
-            ]);
-            if (!response.ok) throw Error('HTTP ' + response.status);
-            return json ? response.json() : response.text();
+            const work = (async () => {
+                const reqInit: RequestInit = ctrl
+                    ? { credentials: 'omit', cache: 'default', signal: ctrl.signal }
+                    : { credentials: 'omit', cache: 'default' };
+                const response = await fetch(path, reqInit);
+                if (!response.ok) throw Error('HTTP ' + response.status);
+                return await (json ? response.json() : response.text());
+            })();
+            const timeout = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                    if (ctrl) { try { ctrl.abort(); } catch (_) { } }
+                    reject(new Error('timeout'));
+                }, 12000);
+            });
+            return await Promise.race([work, timeout]);
         } finally {
             if (timer !== undefined) clearTimeout(timer);
         }
@@ -861,7 +899,7 @@
     async function cached(path: string, json=true, validator?: (v: unknown) => boolean): Promise<KaRawData | string> {
         if(resourceCache.has(path))return resourceCache.get(path)!;
         const value=await (json?get(path):get(path,false));
-        const ok = validator ? validator(value) : (json ? isValidJsonDoc(value) : typeof value === 'string' && value.trim().length > 0);
+        const ok = validator ? validator(value) : (json ? isValidJsonDoc(value, path) : typeof value === 'string' && value.trim().length > 0);
         if (!ok) throw Error('Invalid knowledge resource: ' + path);
         resourceCache.set(path,value);
         return value;
@@ -907,13 +945,15 @@
                         paths.push(u.pathname);
                     }catch(_){manifestDefect++;}
                 }
-                const results=await Promise.allSettled([...paths.map(async p=>collect(await cached(p, true, v=>isValidJsonDoc(v)),p)),cached('/llms-full.txt',false).then(collectText)]);
-                const docs=[...localDocs];failures=(manifest&&paths.length?0:1)+manifestDefect;
+                const results=await Promise.allSettled([...paths.map(async p=>collect(await cached(p, true, v=>isValidJsonDoc(v, p)),p)),cached('/llms-full.txt',false).then(collectText)]);
+                const docs=[...localDocs];
+                const expectedMissing = EXPECTED_JSON_PATHS.filter(p => !seen.has(p)).length;
+                failures=(manifest&&paths.length?0:1)+manifestDefect+expectedMissing;
                 results.forEach(r=>{if(r.status==='fulfilled')docs.push(...r.value);else failures++;});
                 if(!docs.length)throw Error('No knowledge available');
                 const built=createIndex(docs);if(!failures&&startRevision===revision)index=built;return built;
             })();
-            void pending.finally(()=>{pending=null;});
+            pending.then(()=>{pending=null;},()=>{pending=null;});
         }
         /* Return usable local index promptly if remote enrichment stalls on slow/offline links (WEB-035). */
         if (localDocs.length) {
@@ -1008,19 +1048,20 @@
         if(answer.actions?.length){const links=el('div','lm-help-inline-links lm-help-action-links');for(const action of answer.actions)link(links,action.url,t(action.label));parent.append(links);}
         if(answer.evidence?.length){const evidence=el('details','lm-help-alternatives');evidence.append(el('summary','',t('Source')));for(const d of answer.evidence){const part=el('div','lm-help-result');renderRecord(part,d,false);evidence.append(part);}parent.append(evidence);}
     }
-    async function ask(question: string,displayQuestion=question) {
+    async function ask(question: string,displayQuestion=question,sourceGroup?: { box: HTMLElement; choices: KaChoice[] }) {
         question=String(question).trim().slice(0,300);if(!question)return;
         if(busy)return;
         let chosen: KaChoice | undefined;
-        for(const g of activeOptionGroups){
+        const searchGroups = sourceGroup ? [sourceGroup] : activeOptionGroups;
+        for(const g of searchGroups){
             chosen=g.choices.find(c=>norm(t(c.label))===norm(question)||norm(c.query)===norm(question));
             if(chosen)break;
         }
         if(chosen){question=chosen.query;displayQuestion=t(chosen.label);}
-        clearOptions();
+        clearOptions(sourceGroup);
         const immediate=conversationIntent(question);
         if(immediate){message(displayQuestion,true);input.value='';guideCollapsed=false;
-            if(immediate.kind==='diagnostic'){previous='';showOptions(immediate);}else reveal(message(t(immediate.intro!)));
+            if(immediate.kind==='diagnostic'){previous='';showOptions(immediate, !sourceGroup);}else reveal(message(t(immediate.intro!)));
             updateSuggestions();return;
         }
         const mySeq=++activeAskSeq;
@@ -1039,7 +1080,7 @@
             const answer=planAnswer(idx,question,previous), results=answer.docs;
             if(results.length&&answer.kind!=='parts'){previous=results[0].title;if(!guideGroup||displayQuestion===question&&!guideGroup.items.some(item=>norm(item.query)===norm(question)))guideGroup=guideGroups.find(g=>new RegExp(g.pattern,'i').test(previous))||guideGroups.find(g=>new RegExp(g.pattern,'i').test(question))||guideGroup;}
             status.textContent=failures?t('Partial'):'';
-            if(answer.kind==='diagnostic'){showOptions(answer);return;}
+            if(answer.kind==='diagnostic'){showOptions(answer, !sourceGroup);return;}
             if(answer.kind==='parts'){
                 previous='';
                 const m=message('');

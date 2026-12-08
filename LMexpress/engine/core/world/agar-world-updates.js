@@ -279,23 +279,40 @@
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
             /* Liquid physics: only the update that opened _lqTok commits/drops its motion, eats and feeds */
             if (_lqOwns && this._lmLqRt) {
+                var _hasMok = typeof this._lmLqRt.mok === 'number';
                 if (this._lmLqRt.mtk === _lqTok) {
                     try {
                         this.liquidMotionCommit(0, this._connectSeq || 0, null);
                     }
-                    catch (eLqM) { }
-                }
-                if (this._lmLqRt.en) {
-                    try {
-                        this.liquidEatsCommit();
+                    catch (eLqM) {
+                        if (_hasMok)
+                            this._lmLqRt.mok = 0;
                     }
-                    catch (eLqE) { }
+                }
+                var _lqAccepted = !_hasMok || (this._lmLqRt.mok || 0) === _lqTok;
+                if (this._lmLqRt.en) {
+                    if (_lqAccepted) {
+                        try {
+                            this.liquidEatsCommit();
+                        }
+                        catch (eLqE) { }
+                    }
+                    else if (typeof this.liquidEatsDrop === 'function') {
+                        try {
+                            this.liquidEatsDrop();
+                        }
+                        catch (eLqD) { }
+                    }
                 }
                 if (this._lmLqRt.feed && this._lmLqRt.feed.length) {
-                    try {
-                        this.liquidFeeds(this.playerCells);
+                    if (_lqAccepted) {
+                        try {
+                            this.liquidFeeds(this.playerCells);
+                        }
+                        catch (eLq) { }
                     }
-                    catch (eLq) { }
+                    else
+                        this._lmLqRt.feed.length = 0;
                 }
             }
             if (window.clientProfiler && window.clientProfiler.netOn)

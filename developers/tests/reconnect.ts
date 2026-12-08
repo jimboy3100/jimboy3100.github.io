@@ -4747,7 +4747,7 @@ pending.push((async () => {
  * another connection keep the follow; the eat of his last cell in view moves the follow to the eater, which
  * it then follows. The world update calls it for each eat (agar-world-updates.js _lmWuEatEvents). */
 (function followPassesToEater(): void {
-    interface FCell { id: number; nick: string; color: string; x: number; y: number; size: number; removed?: boolean; isFood?: boolean; isVirus?: boolean; isEjected?: boolean }
+    interface FCell { id: number; nick: string; color: string; x: number; y: number; size: number; accID?: number; removed?: boolean; isFood?: boolean; isVirus?: boolean; isEjected?: boolean }
     interface FRec { id?: number; nick: string; color?: string; x: number; y: number; mass: number; at: number; seq: number; next?: FRec | null; eater?: number }
     interface FLm {
         play: boolean; isFreeSpectate: boolean; _connectSeq: number; cells: FCell[]; indexedCells: Record<number, FCell>; ghostCells: unknown[];
@@ -4765,11 +4765,11 @@ pending.push((async () => {
     };
     const put = (L: FLm, c: FCell): FCell => { L.cells.push(c); L.indexedCells[c.id] = c; return c; };
     const eat = (L: FLm, eater: FCell, victim: FCell): void => { L._lmSpecCellEaten(eater.id, eater, victim); victim.removed = true; };
-    /* following A (two cells), B eats one of them: A is still followed; then B eats the other: B is */
+    /* following A (two cells sharing account identity), B eats one of them: A is still followed; then B eats the other: B is */
     {
         const L = mk();
-        const a1 = put(L, { id: 1, nick: 'A', color: '#f00', x: 0, y: 0, size: 100 }), a2 = put(L, { id: 2, nick: 'A', color: '#f00', x: 300, y: 0, size: 100 });
-        const b = put(L, { id: 3, nick: 'B', color: '#00f', x: 1000, y: 500, size: 300 });
+        const a1 = put(L, { id: 1, nick: 'A', color: '#f00', x: 0, y: 0, size: 100, accID: 11 }), a2 = put(L, { id: 2, nick: 'A', color: '#f00', x: 300, y: 0, size: 100, accID: 11 });
+        const b = put(L, { id: 3, nick: 'B', color: '#00f', x: 1000, y: 500, size: 300, accID: 22 });
         L._lmSpecCell = L._lmSpecCellOf(a1);
         eat(L, b, a1);
         const p1 = L._lmSpecCellPos();
@@ -4817,16 +4817,27 @@ pending.push((async () => {
         check('137 gap 4 the eater gone from view in the same update: followed by nick and colour from where it ate',
             !!p && p.nick === 'B' && p.color === '#00f' && p.x === 700 && p.y === 100, JSON.stringify(p));
     }
-    /* #134 LM-B01: another player of the same nick and colour far away is not summed with the one
-     * followed (their middle was followed); his cells gone while that player stays in view: his spot
-     * is held, never that player's; the eat of his last cell passes to the eater despite that player */
+    /* #134 LM-B01: another player of the same nick and colour (far away, nearby, or overlapping) is not
+     * summed with the one followed; genuine splits & matching accID ARE followed, his spot held when his
+     * cells are gone, and the eat of his last cell passes to the eater despite nearby clones */
     {
         const L = mk();
-        const a1 = put(L, { id: 1, nick: 'S', color: '#f00', x: 1000, y: 1000, size: 100 }), a2 = put(L, { id: 2, nick: 'S', color: '#f00', x: 1300, y: 1000, size: 100 });
+        const a1 = put(L, { id: 1, nick: 'S', color: '#f00', x: 1000, y: 1000, size: 100 });
+        put(L, { id: 2, nick: 'S', color: '#f00', x: 1500, y: 1000, size: 100 });
         put(L, { id: 3, nick: 'S', color: '#f00', x: 5000, y: 1000, size: 100 });
         L._lmSpecCell = L._lmSpecCellOf(a1);
-        const p1 = L._lmSpecCellPos(), at1 = p1 ? [p1.x, p1.y] : null;
-        a1.removed = true; a2.removed = true;
+        const pNearby = L._lmSpecCellPos(), atNearby = pNearby ? [pNearby.x, pNearby.y, pNearby.mass] : null;
+        /* Distinct overlapping cell of same nick/color must not double mass */
+        const LOverlap = mk();
+        const o1 = put(LOverlap, { id: 10, nick: 'S', color: '#f00', x: 1000, y: 1000, size: 100 });
+        put(LOverlap, { id: 11, nick: 'S', color: '#f00', x: 1000, y: 1000, size: 100 });
+        LOverlap._lmSpecCell = LOverlap._lmSpecCellOf(o1);
+        const pOverlap = LOverlap._lmSpecCellPos(), atOverlap = pOverlap ? [pOverlap.x, pOverlap.y, pOverlap.mass] : null;
+        /* Genuine split: tracked cell shrinks and child appears -> tracked together; then both gone -> spot held */
+        a1.size = 70;
+        const splitChild = put(L, { id: 12, nick: 'S', color: '#f00', x: 1300, y: 1000, size: 70 });
+        const pSplit = L._lmSpecCellPos(), at1 = pSplit ? [pSplit.x, pSplit.y] : null;
+        a1.removed = true; splitChild.removed = true;
         const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y] : null;
         const L2 = mk();
         const b1 = put(L2, { id: 1, nick: 'S', color: '#f00', x: 1000, y: 1000, size: 100 }), e = put(L2, { id: 4, nick: 'E', color: '#00f', x: 1000, y: 1000, size: 300 });
@@ -4834,23 +4845,44 @@ pending.push((async () => {
         L2._lmSpecCell = L2._lmSpecCellOf(b1);
         eat(L2, e, b1);
         const passed = !!L2._lmSpecCell.next && L2._lmSpecCell.next.nick === 'E';
-        check('134 LM-B01 a same nick and colour player far away: not summed into the follow, his spot held when his cells are gone, the eat of his last cell passes to the eater',
-            JSON.stringify(at1) === '[1150,1000]' && JSON.stringify(at2) === '[1150,1000]' && passed, JSON.stringify([at1, at2, passed]));
+        check('134 LM-B01 nearby/overlapping same nick+color distinct players not summed; genuine split followed & spot held & eat passes',
+            JSON.stringify(atNearby) === '[1000,1000,100]' && JSON.stringify(atOverlap) === '[1000,1000,100]' &&
+            JSON.stringify(at1) === '[1150,1000]' && JSON.stringify(at2) === '[1150,1000]' && passed,
+            JSON.stringify([atNearby, atOverlap, at1, at2, passed]));
     }
-    /* #134 LM-B02: Watch killer while the killer's cell is out of view and a bigger player of his nick
-     * is in view: that player is not followed, the killer's id is waited for (the spot held); his cell
-     * coming into view is followed from where it is */
+    /* #134 LM-B02: Watch killer waits up to 4 s for exact killer cell id; a fresh ghost steers provisionally
+     * without refreshing t.at or outliving the hard 4 s acquisition deadline */
     {
-        const L = mk() as FLm & { _lmKiller: { nick: string; mass: number; cellId: number; at: number }; isSpectateEnabled: boolean; _lmWatchKiller(): boolean };
+        const b02Proto = (new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});') as (...a: unknown[]) => object)(
+            () => false,
+            (lm: { ghostCells: Array<{ nick?: string }> }, nick: string) => {
+                const matches = lm.ghostCells.map((g, i) => g.nick === nick ? i : -1).filter((i) => i >= 0);
+                return matches.length === 1 ? matches[0] : matches.length > 1 ? -2 : -1;
+            },
+            { info() { } }, () => '', {}, () => 1);
+        const L = Object.assign(Object.create(b02Proto), {
+            play: false, isFreeSpectate: true, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null,
+            isSpectateEnabled: true, _lmKiller: { nick: 'K', mass: 100, cellId: 21, at: Date.now() },
+            sendSpectate() { }, sendFreeSpectate() { this.isFreeSpectate = true; }
+        }) as FLm & { _lmKiller: { nick: string; mass: number; cellId: number; at: number }; isSpectateEnabled: boolean; ghostCells: { nick: string; x: number; y: number; mass?: number }[]; _lmWatchKiller(): boolean };
         put(L, { id: 20, nick: 'K', color: '#0f0', x: 4000, y: 0, size: 400 });
-        L._lmKiller = { nick: 'K', mass: 100, cellId: 21, at: Date.now() };
-        L.isSpectateEnabled = true;
         const started = L._lmWatchKiller(), waiting = !!L._lmSpecCell && L._lmSpecCell.id === 21;
+        const initAt = L._lmSpecCell ? L._lmSpecCell.at : 0;
         const p1 = L._lmSpecCellPos(), at1 = p1 ? [p1.x, p1.y] : null;
+        /* Fresh ghost within 4s moves provisionally without extending t.at or clearing t.id */
+        L.ghostCells = [{ nick: 'K', x: 7000, y: 500, mass: 120 }];
+        const pGhost = L._lmSpecCellPos() as (FLm['_lmSpecCell'] & { provisional?: boolean }) | null;
+        const provOk = !!pGhost && pGhost.x === 7000 && pGhost.id === 21 && pGhost.at === initAt && pGhost.provisional === true;
+        /* Simulate elapsed > 4s even while ghost still exists -> expires cleanly */
+        if (L._lmSpecCell) (L._lmSpecCell as { startedAt?: number; at: number }).startedAt = Date.now() - 5000;
+        const pExpired = L._lmSpecCellPos();
+        const expiredOk = pExpired === null && L._lmSpecCell === null;
+        /* Restart Watch killer and let exact killer id 21 appear -> confirmed */
+        L._lmWatchKiller();
         put(L, { id: 21, nick: 'K', color: '#0f0', x: 300, y: 200, size: 100 });
         const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y, p2.id || 0] : null;
-        check('134 LM-B02 Watch killer: a bigger cell of the killer\'s nick is not followed while his cell is out of view; his cell is once it is seen',
-            started && waiting && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,0]', JSON.stringify([started, waiting, at1, at2]));
+        check('134 LM-B02 Watch killer: ignores other nick cell, provisional ghost leaves t.at immutable & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')',
+            started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,0]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
     }
     const wu = rd('LMexpress/engine/core/world/agar-world-updates.js');
     check('137 gap 4 the world update reports each eat of another player\'s cell to the follow (_lmWuEatEvents calls _lmSpecCellEaten)',

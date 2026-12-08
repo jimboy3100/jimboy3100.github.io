@@ -60,6 +60,26 @@
             if (this._lmOwnForgetId)
                 this._lmOwnForgetId(cellObj.id);
         },
+        /* Shared ownership reconciliation across existing & new Garix cell records (#134 LM-B12 / LM-B33):
+         * explicitly foreign account (when tab IDs are known) revokes owned cells and retires stale queued IDs,
+         * preventing flip-flop adoption across subsequent records. Unresolved tabs fall back to queued ID. */
+        _lmGarixReconcileOwn(cellObj, id, accountID, color, isFood, isVirus, isEjected) {
+            var knownTabs = !!(this.garixTabID1 || this.garixTabID2);
+            var effAcc = isEjected ? 0 : (accountID || cellObj._garixAccountID || 0);
+            var isOwnAcc = !!(effAcc && (effAcc === this.garixTabID1 || effAcc === this.garixTabID2));
+            var isForeignAcc = !!(effAcc && knownTabs && !isOwnAcc);
+            var isQueued = !!(this._playerCellIDSet ? this._playerCellIDSet.has(id) : (this.playerCellIDs && this.playerCellIDs.indexOf(id) !== -1));
+            if (isForeignAcc) {
+                if (cellObj.isPlayerCell)
+                    this._lmGarixOwnRevoke(cellObj);
+                else if (isQueued && this._lmOwnForgetId)
+                    this._lmOwnForgetId(id);
+                return;
+            }
+            if (!cellObj.isPlayerCell && !cellObj.removed && !isEjected && !isFood && !cellObj.isFood && !isVirus && !cellObj.isVirus && (isOwnAcc || isQueued)) {
+                this._lmGarixOwnAdopt(cellObj, color || cellObj.color || null);
+            }
+        },
         /** @param {DataView} data @param {number} offset @returns {boolean} false: incomplete, nothing applied */
         garixUpdateCells(data, offset) {
             var rem = this._lmWorldWalk(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), offset, null, this._lmWuLay.garix);
@@ -201,7 +221,6 @@
                 }
                 /** @type {LmCell | null} */
                 var cellObj = null;
-                var _gxIsOwnTab = !!(accountID && (accountID === this.garixTabID1 || accountID === this.garixTabID2));
                 if (this.indexedCells.hasOwnProperty(id)) {
                     cellObj = /** @type {LmCell} */ (this.indexedCells[id]);
                     /* ejected mass keeps no account: DualInfo (opcode 161) never adopts it */
@@ -209,14 +228,7 @@
                         cellObj._garixAccountID = isEjected ? undefined : accountID;
                     if (color && !cellObj.isFood && !cellObj.isVirus)
                         cellObj.color = color;
-                    /* an account change: the record names another account than our tabs (known) */
-                    if (cellObj.isPlayerCell && accountID && !_gxIsOwnTab && (this.garixTabID1 || this.garixTabID2)) {
-                        this._lmGarixOwnRevoke(cellObj);
-                    }
-                    else if (!cellObj.isPlayerCell && !cellObj.removed && !isEjected && !cellObj.isFood && !cellObj.isVirus &&
-                        (_gxIsOwnTab || (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) !== -1))) {
-                        this._lmGarixOwnAdopt(cellObj, color || cellObj.color || null);
-                    }
+                    this._lmGarixReconcileOwn(cellObj, id, accountID, color, isFood, isVirus, isEjected);
                 }
                 else {
                     cellObj = new ogarbasicassembly(id, x, y, size, color, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
@@ -237,11 +249,7 @@
                     this.indexedCells[id] = cellObj;
                     cellObj.isFood = isFood ? 1 : 0;
                     cellObj.isVirus = isVirus;
-                    /* Own cell: the owner accountID is one of our tab ids (Delta giveCellToUnit), or already queued by opcode 32. */
-                    if (!isFood && !isVirus && !isEjected &&
-                        (_gxIsOwnTab || (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) !== -1))) {
-                        this._lmGarixOwnAdopt(cellObj, color);
-                    }
+                    this._lmGarixReconcileOwn(cellObj, id, accountID, color, isFood, isVirus, isEjected);
                 }
                 if (cellObj.isPlayerCell)
                     name = this.playerNick;

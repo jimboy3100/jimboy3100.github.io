@@ -141,25 +141,110 @@
             /* a follow is of its connection (_connectSeq): on the next server its nick is someone else's */
             if (this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0)) { this._lmSpecCellStop(); return null; }
             var now = Date.now(), cs = this.cells || [], ws = 0, wx = 0, wy = 0;
-            /* Watch killer: the killer's cell id until it is seen, then its nick + colour like a click,
-             * from where that cell is (#134 LM-B02: until then no cell of his nick counts as his) */
+            /* Watch killer: wait up to t.wait (4 s) from t.startedAt for the killer's exact cell id.
+             * Neither ghost hints nor camera approach may extend the acquisition deadline (#134 LM-B02). */
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
                 if (ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic.size > 0) {
+                    var kAcc = (ic.accID || ic._garixAccountID || 0) | 0;
+                    var kIds: Record<number, number> = {}; kIds[ic.id] = 1;
                     t.nick = ic.nick || ''; t.color = ic.color; t.id = 0; t.anyColor = false; t.wait = 0;
-                    t.x = ic.x; t.y = ic.y; t.mass = ~~(ic.size * ic.size / 100);
+                    t.provisional = false; t.cellIds = kIds; t.accId = kAcc || undefined;
+                    t.x = ic.x; t.y = ic.y; t.mass = ~~(ic.size * ic.size / 100); t.at = now;
+                } else {
+                    var deadlineStart = t.startedAt || t.at;
+                    if (now - deadlineStart > (t.wait || 4000)) {
+                        if (window.toastr) toastr.info(_lmTH('watchKillerGone', ''));
+                        this._lmSpecCellStop(); return null;
+                    }
+                    var _kExp = typeof lmGhostListExpired === 'function' && lmGhostListExpired(this, now);
+                    var kgj = t.nick && !_kExp ? lmGhostOfName(this, t.nick) : -1;
+                    var kg = kgj >= 0 ? this.ghostCells[kgj] : null;
+                    if (kg) {
+                        /* Provisional same-name ghost steer within the acquisition window without claiming confirmed identity or extending t.at. */
+                        t.x = kg.x; t.y = kg.y; t.provisional = true;
+                    }
+                    return t;
                 }
             }
-            /* his cells: his nick and colour near where he was (_lmSpecCellNear, #134 LM-B01) */
-            for (var i = 0; !t.id && i < cs.length; i++) {
+            /* Exact cell/account tracking + conservative split/merge lineage (#134 LM-B01):
+             * deduplicate canonical/raw observations and never sum unrelated same-nick/same-color cells. */
+            var tracked = t.cellIds || (t.cellIds = {});
+            var seenForeign = t.foreignIds || (t.foreignIds = {});
+            var seenObs: Record<number, number> = {};
+            var cands: LmCell[] = [], trackedCount = 0;
+            for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
                 if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0)) continue;
-                if ((c.nick || '') !== t.nick || c.color !== t.color || !this._lmSpecCellNear(t, c)) continue;
-                var w = c.size * c.size;
-                ws += w; wx += c.x * w; wy += c.y * w;
+                var obsKey = (c._lmCanonId || c.id) | 0;
+                if (seenObs[obsKey]) continue;
+                var cAcc = (c.accID || c._garixAccountID || 0) | 0;
+                if (t.accId) {
+                    if (cAcc !== t.accId) continue;
+                    seenObs[obsKey] = 1;
+                    tracked[c.id] = 1;
+                    var wAcc = c.size * c.size;
+                    ws += wAcc; wx += c.x * wAcc; wy += c.y * wAcc;
+                    trackedCount++;
+                    continue;
+                }
+                if (cAcc && t.color && c.color === t.color && (c.nick || '') === t.nick && tracked[c.id]) {
+                    /* Tracked cell now carries a trusted account id */
+                    t.accId = cAcc;
+                }
+                if ((c.nick || '') !== t.nick || c.color !== t.color) continue;
+                if (tracked[c.id]) {
+                    if (t.accId && cAcc && cAcc !== t.accId) { delete tracked[c.id]; continue; }
+                    seenObs[obsKey] = 1;
+                    var wTr = c.size * c.size;
+                    ws += wTr; wx += c.x * wTr; wy += c.y * wTr;
+                    trackedCount++;
+                } else if (!cAcc && !seenForeign[c.id] && this._lmSpecCellNear(t, c)) {
+                    seenObs[obsKey] = 1;
+                    cands.push(c);
+                }
+            }
+            if (!t.accId && cands.length) {
+                var trackedMassNow = ~~(ws / 100);
+                var prevMass = t.mass || 0;
+                if (trackedCount > 0) {
+                    /* Admit untracked near pieces only if tracked piece(s) shrank (split) and total mass stays continuous */
+                    var rx = t.x, ry = t.y;
+                    if (prevMass > 0 && trackedMassNow <= prevMass * 0.78 + 5) {
+                        cands.sort(function (a, b) {
+                            var da = (a.x - rx) * (a.x - rx) + (a.y - ry) * (a.y - ry);
+                            var db = (b.x - rx) * (b.x - rx) + (b.y - ry) * (b.y - ry);
+                            return da - db;
+                        });
+                        for (var ci = 0; ci < cands.length; ci++) {
+                            var cc = cands[ci], cm = cc.size * cc.size;
+                            if ((ws + cm) / 100 <= prevMass * 1.35 + 30) {
+                                tracked[cc.id] = 1;
+                                ws += cm; wx += cc.x * cm; wy += cc.y * cm;
+                                trackedCount++;
+                            } else {
+                                seenForeign[cc.id] = 1;
+                            }
+                        }
+                    } else {
+                        for (var fi = 0; fi < cands.length; fi++) seenForeign[cands[fi].id] = 1;
+                    }
+                } else if (cands.length >= 2) {
+                    /* Tracked cell(s) vanished while splitting into >= 2 brand-new IDs matching previous mass */
+                    var sumCandW = 0;
+                    for (var sj = 0; sj < cands.length; sj++) sumCandW += cands[sj].size * cands[sj].size;
+                    var sumCandMass = ~~(sumCandW / 100);
+                    if (prevMass > 0 && sumCandMass >= prevMass * 0.5 && sumCandMass <= prevMass * 1.35 + 30) {
+                        for (var rj = 0; rj < cands.length; rj++) {
+                            var rc = cands[rj], rm = rc.size * rc.size;
+                            tracked[rc.id] = 1;
+                            ws += rm; wx += rc.x * rm; wy += rc.y * rm;
+                        }
+                    }
+                }
             }
             if (ws > 0) {
-                t.x = wx / ws; t.y = wy / ws; t.mass = ~~(ws / 100); t.at = now; t.vd = null;
+                t.x = wx / ws; t.y = wy / ws; t.mass = ~~(ws / 100); t.at = now; t.vd = null; t.provisional = false;
                 /* still in view: an eat before was not of his last cell */
                 t.next = null;
             } else if (t.next && now - (t.eatAt || 0) < 2000 && (t.next.seq || 0) === (this._connectSeq || 0)) {
@@ -187,7 +272,6 @@
                 if (g) { t.x = g.x; t.y = g.y; if (g.mass) t.mass = g.mass; t.at = now; }
                 else if (gj === -2) t.at = now;
                 else if (now - t.at > (t.wait || 2000)) {
-                    if (t.id && window.toastr) toastr.info(_lmTH('watchKillerGone', ''));
                     this._lmSpecCellStop(); return null;
                 }
             }
@@ -200,7 +284,10 @@
          * a click on him, Watch killer's killer in view and the eater the follow passes to. */
         /** @param {LmCell} c */
         _lmSpecCellOf(c: LmCell): LmSpecCellRecord {
-            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: ~~(c.size * c.size / 100), at: Date.now(), seq: this._connectSeq || 0 };
+            var ids: Record<number, number> = {};
+            if (c && c.id != null) ids[c.id] = 1;
+            var acc = c ? ((c.accID || c._garixAccountID || 0) | 0) : 0;
+            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: ~~(c.size * c.size / 100), at: Date.now(), seq: this._connectSeq || 0, cellIds: ids, accId: acc || undefined };
         },
         /* #134 LM-B01: a cell of the followed nick and colour is his only near where he was (the
          * follow's last centre, within three radii of his whole mass and at least 1000): his split
@@ -227,15 +314,31 @@
         _lmSpecCellEaten(eaterRawID: number, eaterID: LmCell, victimID: LmCell) {
             var t = this._lmSpecCell;
             if (!t || t.id || this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0)) return;
-            if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.nick || '') !== t.nick || victimID.color !== t.color || !this._lmSpecCellNear(t, victimID)) return;
+            var tracked = t.cellIds;
+            var isTrackedVictim = !!(tracked && tracked[victimID.id]);
+            var vAcc = (victimID.accID || victimID._garixAccountID || 0) | 0;
+            if (!isTrackedVictim) {
+                if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.nick || '') !== t.nick || victimID.color !== t.color || !this._lmSpecCellNear(t, victimID)) return;
+                if (t.accId && vAcc !== t.accId) return;
+            }
             if (eaterID.removed || eaterID.isFood || eaterID.isVirus || eaterID.isEjected || !(eaterID.size > 0)) return;
-            if ((eaterID.nick || '') === t.nick && eaterID.color === t.color) return;
+            var eAcc = (eaterID.accID || eaterID._garixAccountID || 0) | 0;
+            var isSamePlayerMerge = t.accId
+                ? (eAcc === t.accId)
+                : (!eAcc && (eaterID.nick || '') === t.nick && eaterID.color === t.color);
+            if (isSamePlayerMerge) {
+                if (tracked) { delete tracked[victimID.id]; tracked[eaterID.id] = 1; }
+                return;
+            }
+            if (tracked) delete tracked[victimID.id];
             /* another cell of his still in view: he lives on (that eat was not of him) */
             var cs = this.cells || [];
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
                 if (!c || c === victimID || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0)) continue;
-                if ((c.nick || '') === t.nick && c.color === t.color && this._lmSpecCellNear(t, c)) { t.next = null; return; }
+                var cAcc = (c.accID || c._garixAccountID || 0) | 0;
+                if (t.accId) { if (cAcc === t.accId) { t.next = null; return; } }
+                else if (tracked && tracked[c.id]) { t.next = null; return; }
             }
             t.eater = eaterRawID;
             t.eatAt = Date.now();
@@ -259,9 +362,10 @@
             if (!this.isFreeSpectate) this.sendFreeSpectate();
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
+            var now = Date.now();
             this._lmSpecCell = best ? this._lmSpecCellOf(best) :
-                /* not in view yet: wait up to 4 s for that id (or the leaderboard entry of the nick) */
-                { id: k.cellId, nick: k.nick || '', anyColor: true, x: vx, y: vy, mass: ~~k.mass, at: Date.now(), wait: 4000, seq: this._connectSeq || 0 };
+                /* not in view yet: wait up to 4 s for that id (or provisional leaderboard ghost meanwhile) */
+                { id: k.cellId, nick: k.nick || '', anyColor: true, x: vx, y: vy, mass: ~~k.mass, at: now, startedAt: now, wait: 4000, provisional: false, seq: this._connectSeq || 0 };
             return true;
         }
     });

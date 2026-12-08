@@ -571,20 +571,22 @@
     function R(n) { return rt[n] || (rt[n] = { opts: null, schema: [], id: '', status: '' }); }
     /** @param {number} n @param {string} name @param {unknown} [arg] @returns {'ok' | 'absent' | 'failed'} */
     function callOpt(n, name, arg) {
-        var o = rt[n] && rt[n].opts;
+        var r = rt[n], o = r && r.opts;
         if (!o || typeof o[name] !== 'function')
             return 'absent';
+        var hg = r.hookGen || (r.hookGen = {});
+        var lGen = r.lifeGen || 0;
+        var hGen = hg[name] = (hg[name] || 0) + 1;
         try {
             var res = o[name](arg);
             if (res && typeof res.then === 'function') {
-                /* an async hook that rejects later is a failure too (#133 I6/J11): the status the
-                 * synchronous 'ok' set is corrected while the same plugin instance is registered */
+                /* an async hook that rejects later is a failure only for the matching activation & hook epoch (#133 R2) */
                 res.then(null, function (err) {
                     try {
                         console.warn('[LM plugins] slot ' + n + ' async ' + name + ' failed:', err);
                     }
                     catch (e2) { }
-                    asyncHookFailed(n, name, o);
+                    asyncHookFailed(n, name, o, lGen, hGen);
                 });
             }
             return 'ok';
@@ -597,10 +599,10 @@
             return 'failed';
         }
     }
-    /** @param {number} n @param {string} name @param {unknown} o the options object the hook belonged to */
-    function asyncHookFailed(n, name, o) {
+    /** @param {number} n @param {string} name @param {unknown} o @param {number} lGen @param {number} hGen */
+    function asyncHookFailed(n, name, o, lGen, hGen) {
         var r = rt[n];
-        if (!r || r.opts !== o)
+        if (!r || r.opts !== o || (r.lifeGen || 0) !== lGen || (r.hookGen && r.hookGen[name] !== hGen))
             return;
         if (name === 'onEnable' && r.status === 'running') {
             r.status = 'error';
@@ -720,10 +722,26 @@
         confirmed[n] = { url: url, sum: sum };
         if (changed)
             setApprovedSum(n, url, sum);
-        /* Stop any currently running copy of this slot before running the replacement. */
-        if (r.opts && r.status === 'running')
-            callOpt(n, 'onDisable');
-        r.status = 'loading';
+        /* Stop any currently running copy of this slot before running the replacement (#133 R1).
+         * Dispose at most once and refuse hot replacement if synchronous onDisable throws. */
+        if (r.opts && r.status === 'running') {
+            r.lifeGen = (r.lifeGen || 0) + 1;
+            var repDis = callOpt(n, 'onDisable');
+            if (repDis === 'failed') {
+                r.status = 'reloadOn';
+                r.fetchStatus = '';
+                r.opts = null;
+                r.schema = [];
+                r.id = '';
+                liveGen[n] = 0;
+                toast('error', tx('readFail'));
+                refresh();
+                return false;
+            }
+        }
+        r.lifeGen = (r.lifeGen || 0) + 1;
+        r.status = '';
+        r.fetchStatus = '';
         r.opts = null;
         r.schema = [];
         r.id = pm.ok ? plNeed(pm.meta).id : '';
@@ -738,13 +756,14 @@
         if (!validSlot(n))
             return;
         var r = R(n);
+        r.fetchStatus = '';
         liveGen[n] = ok && typeof execGen === 'number' ? execGen : 0;
         if (!ok) {
             r.status = 'error';
             refresh();
             return;
         }
-        if (r.status === 'loading') {
+        if (!r.status) {
             r.status = 'running';
             refresh();
         }
@@ -753,15 +772,13 @@
         if (!validSlot(n))
             return;
         var r = R(n);
-        if (state === 'loading')
-            r.status = 'loading';
-        else if (state === 'error') {
-            if (r.status === 'loading')
+        /* Keep pending fetch state separate from active runtime state so replacement fetches never hide r.status === 'running' (#133 R1). */
+        r.fetchStatus = state;
+        if (state === 'error') {
+            if (r.status !== 'running' && !r.opts)
                 r.status = 'error';
             toast('error', tx('readFail'));
         }
-        else if (r.status === 'loading')
-            r.status = '';
         refresh();
     };
     function invalidateSlot(n) {
@@ -772,12 +789,14 @@
         if (!r)
             return;
         var was = r.status === 'running';
+        r.lifeGen = (r.lifeGen || 0) + 1;
         if (r.opts && r.status === 'running')
             callOpt(n, 'onDisable');
         r.opts = null;
         r.schema = [];
         r.id = '';
         r.status = '';
+        r.fetchStatus = '';
         liveGen[n] = 0;
         delete confirmed[n];
         if (was)
@@ -838,11 +857,13 @@
             return { id: null, get: /** @param {string} k */ function (k) { return cleanValues(schema, {})[k]; }, values: function () { return cleanValues(schema, {}); } };
         }
         var r = R(n);
+        r.lifeGen = (r.lifeGen || 0) + 1;
         r.execGen = execGen || r.execGen || 0;
         r.opts = opts;
         r.schema = schema;
         r.id = id;
         r.status = 'running';
+        r.fetchStatus = '';
         refresh();
         var read = function () { return cleanValues(schema, lsGet(SET_KEY + id)); };
         return { id: id, get: /** @param {string} k */ function (k) { return read()[k]; }, values: read };
@@ -900,11 +921,14 @@
                 return;
             var body = typeof code === 'string' ? code : '';
             if (!body.trim()) {
-                r.status = 'error';
+                r.fetchStatus = 'error';
+                if (r.status !== 'running' && !r.opts)
+                    r.status = 'error';
                 toast('error', tx('readFail'));
                 refresh();
                 return;
             }
+            r.fetchStatus = '';
             var ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('Userscripttexture' + n));
             if (ta)
                 ta.value = body;
@@ -916,23 +940,27 @@
             var expectedUrl = s.url;
             var ac = typeof AbortController === 'function' ? new AbortController() : null;
             fetchCtrl[n] = ac;
-            r.status = 'loading';
+            r.fetchStatus = 'loading';
             refresh();
             fetchText(s.url, ac ? ac.signal : null).then(function (code) {
                 if (fetchCtrl[n] === ac)
                     fetchCtrl[n] = null;
                 if (fetchGen[n] !== gen)
                     return;
+                r.fetchStatus = '';
                 var cur = slot(n);
-                if (!cur.enabled || cur.url !== expectedUrl)
+                if (!cur.enabled || cur.url !== expectedUrl) {
+                    refresh();
                     return;
+                }
                 go(code);
             }, function (err) {
                 if (fetchCtrl[n] === ac)
                     fetchCtrl[n] = null;
                 if (fetchGen[n] !== gen)
                     return;
-                if (r.status === 'loading')
+                r.fetchStatus = 'error';
+                if (r.status !== 'running' && !r.opts)
                     r.status = 'error';
                 if (!(err && err.name === 'AbortError'))
                     toast('error', tx('readFail'));
@@ -959,7 +987,7 @@
                 return false;
             }
             /* Idempotent enable: do not double-invoke onEnable or duplicate pending fetches (#133 M3). */
-            if (s.enabled && (r.status === 'running' || r.status === 'loading') && (s.url || ranCode(n) === slotCode(n))) {
+            if (s.enabled && (r.status === 'running' || r.fetchStatus === 'loading') && (s.url || ranCode(n) === slotCode(n))) {
                 return true;
             }
             if (!s.url) {
@@ -989,6 +1017,7 @@
                 lsSet('UserscriptEnabled' + n, '1');
             if (!s.url && ranCode(n) !== null && ranCode(n) === slotCode(n) && (r.opts || r.id)) {
                 /* ran earlier in this page with identical code and plugin hooks: re-enable live */
+                r.lifeGen = (r.lifeGen || 0) + 1;
                 var enRes = callOpt(n, 'onEnable');
                 if (enRes === 'failed') {
                     r.status = 'error';
@@ -1012,11 +1041,13 @@
         }
         else {
             cancelFetch(n);
+            r.fetchStatus = '';
             if (typeof window._lmUserscriptSetEnabled === 'function')
                 window._lmUserscriptSetEnabled(n, false);
             else
                 lsSet('UserscriptEnabled' + n, '0');
             if (r.status === 'running' || (r.opts && r.status !== 'stopped' && ranCode(n) !== null)) {
+                r.lifeGen = (r.lifeGen || 0) + 1;
                 var disRes = callOpt(n, 'onDisable');
                 r.status = disRes === 'failed' ? 'reloadOn' : 'stopped';
                 toast('info', tx('offToast', n));
@@ -1117,21 +1148,25 @@
             if (!c.ok)
                 return { t: c.reason === 'old' ? tx('stOld', c.need) : tx('stNew', c.need), bad: true };
         }
-        var st = r ? r.status : '';
+        var st = r ? r.status : '', fst = r ? r.fetchStatus : '';
         if (st === 'error')
             return { t: tx('readFail'), bad: true };
         if (st === 'stopped')
             return { t: tx('stStopped') };
-        if (st === 'loading')
+        if (st === 'running')
+            return { t: tx('stRunning'), good: true };
+        if (fst === 'error')
+            return { t: tx('readFail'), bad: true };
+        if (fst === 'loading')
             return { t: tx('stNotRun') };
         /* off too: its switch is greyed (it cannot be turned on), this says why */
-        if (s.badUrl && st !== 'running')
+        if (s.badUrl)
             return { t: tx('stBadUrl'), bad: true };
         if (!s.enabled)
             return { t: tx('stOff') };
         if (st === 'reloadOn')
             return { t: tx('stReloadOn') };
-        if (st === 'running' || ranCode(s.n) !== null)
+        if (ranCode(s.n) !== null)
             return { t: tx('stRunning'), good: true };
         return { t: tx('stNotRun') };
     }

@@ -255,7 +255,7 @@
     }
     catch (_) {
         return false;
-    } })() : false, encoding = false, portableBusy = false, editRevision = 0, persistedDraftRevision = -1, draftSuspended = false, lastDraftWriteTime = 0;
+    } })() : false, encoding = false, portableBusy = false, editRevision = 0, persistedDraftFingerprint = '', draftSuspended = false, baseDraftRev = null, draftWriteSeq = 0, activeRestoreToken = 0, draftAutoEpoch = 0;
     var PROJECT_MAGIC = 'LMSKIN1\n', MAX_PROJECT_HEADER = 16384;
     var previewNameScale = requiredElement('preview-name-scale', HTMLInputElement), previewMassScale = requiredElement('preview-mass-scale', HTMLInputElement), previewShort = requiredElement('preview-short', HTMLInputElement), previewTextColor = requiredElement('preview-text-color', HTMLInputElement), previewOutlineColor = requiredElement('preview-outline-color', HTMLInputElement), previewRingColor = requiredElement('preview-ring-color', HTMLInputElement);
     var motionCard = requiredElement('motion-card', HTMLElement), motionStart = requiredElement('motion-start', HTMLInputElement), motionLength = requiredElement('motion-length', HTMLInputElement), motionSize = requiredElement('motion-size', HTMLSelectElement), motionFps = requiredElement('motion-fps', HTMLSelectElement), motionBitrate = requiredElement('motion-bitrate', HTMLSelectElement), motionSave = requiredElement('motion-save', HTMLButtonElement), motionCancel = requiredElement('motion-cancel', HTMLButtonElement), motionProgress = requiredElement('motion-progress', HTMLProgressElement), motionResult = requiredElement('motion-result', HTMLOutputElement);
@@ -1252,7 +1252,14 @@
         redraw(true);
         scheduleDraft();
     }
-    function loadSrc(src, mode = 'image', ownedUrl = null, onCommit, original = null, project = null, design, onFailed) {
+    function draftFingerprint() {
+        var vt = img instanceof HTMLVideoElement && Number.isFinite(img.currentTime) ? Math.round(img.currentTime * 10) : 0;
+        return [loadSeq, editRevision, cleanName(nameIn.value), colorSel.value, exportSize(), vt].join('|');
+    }
+    function isDraftDirty() {
+        return !!img && (!persistedDraftFingerprint || persistedDraftFingerprint !== draftFingerprint());
+    }
+    function loadSrc(src, mode = 'image', ownedUrl = null, onCommit, original = null, project = null, design, onFailed, onCancel) {
         cancelLoad(false);
         var seq = ++loadSeq;
         loading = true;
@@ -1269,12 +1276,29 @@
         var index = 0;
         var candidate = null;
         var candidateCommitted = false;
-        var timer = window.setTimeout(function () { if (seq === loadSeq && !candidateCommitted) {
-            cancelLoad(false);
-            note(studioText('timeout'), true);
-            if (onFailed)
+        var settledLoad = false;
+        function notifyFailed(cancelled) {
+            if (settledLoad)
+                return;
+            settledLoad = true;
+            if (cancelled) {
+                if (onCancel)
+                    onCancel();
+                else if (onFailed)
+                    onFailed();
+            }
+            else if (onFailed)
                 onFailed();
-        } }, LOAD_TIMEOUT);
+        }
+        var timer = window.setTimeout(function () {
+            if (seq === loadSeq && !candidateCommitted) {
+                settledLoad = true;
+                cancelLoad(false);
+                note(studioText('timeout'), true);
+                if (onFailed)
+                    onFailed();
+            }
+        }, LOAD_TIMEOUT);
         function detach(source) {
             if (!source)
                 return;
@@ -1283,12 +1307,17 @@
             if (source instanceof HTMLVideoElement)
                 source.onloadeddata = null;
         }
-        activeCleanup = function () { clearTimeout(timer); detach(candidate); if (!candidateCommitted) {
-            releaseSource(candidate);
-            if (candidate instanceof HTMLImageElement)
-                candidate.removeAttribute('src');
-            revoke(ownedUrl);
-        } };
+        activeCleanup = function () {
+            clearTimeout(timer);
+            detach(candidate);
+            if (!candidateCommitted) {
+                releaseSource(candidate);
+                if (candidate instanceof HTMLImageElement)
+                    candidate.removeAttribute('src');
+                revoke(ownedUrl);
+                notifyFailed(true);
+            }
+        };
         function attempt(cors) {
             if (seq !== loadSeq)
                 return;
@@ -1311,6 +1340,7 @@
                 try {
                     if (!sourceWithinBudget(im)) {
                         candidateCommitted = false;
+                        settledLoad = true;
                         cancelLoad(false);
                         note(studioText('dimensionLimit'), true);
                         if (onFailed)
@@ -1319,6 +1349,7 @@
                     }
                     useImage(im, src, ownedUrl, networkUrl, entry?.kind || 'direct', original, project);
                     candidateCommitted = true;
+                    settledLoad = true;
                     activeCleanup = null;
                     if (onCommit)
                         onCommit();
@@ -1347,8 +1378,7 @@
                     loading = false;
                     syncControls();
                     setStatus('loadFailed', true);
-                    if (onFailed)
-                        onFailed();
+                    notifyFailed(false);
                 }
             }
             if (im instanceof HTMLVideoElement)
@@ -1369,6 +1399,7 @@
                     attempt(false);
                 }
                 else {
+                    settledLoad = true;
                     cancelLoad(false);
                     setStatus('loadFailed', true);
                     if (onFailed)
@@ -1498,6 +1529,38 @@
             }
         });
     }
+    function runPlayStep(video, signal) {
+        return new Promise(function (resolve, reject) {
+            var settled = false;
+            var timer = window.setTimeout(function () { finish(new Error('media timeout')); }, 10000);
+            function finish(error) {
+                if (settled)
+                    return;
+                settled = true;
+                clearTimeout(timer);
+                signal.removeEventListener('abort', aborted);
+                video.removeEventListener('error', failed);
+                if (error)
+                    reject(error);
+                else
+                    resolve();
+            }
+            function failed() { finish(new Error('media error')); }
+            function aborted() { finish(new Error('cancel')); }
+            if (signal.aborted) {
+                aborted();
+                return;
+            }
+            signal.addEventListener('abort', aborted, { once: true });
+            video.addEventListener('error', failed, { once: true });
+            try {
+                Promise.resolve(video.play()).then(function () { finish(); }, function (err) { finish(err instanceof Error ? err : new Error(String(err))); });
+            }
+            catch (err) {
+                finish(err instanceof Error ? err : new Error(String(err)));
+            }
+        });
+    }
     async function recordMotion() {
         if (motionJob || !canExport() || !(img instanceof HTMLVideoElement)) {
             note(studioText('motionInvalid'), true);
@@ -1553,12 +1616,14 @@
             canvas.width = canvas.height = size;
             var ctx = context2d(canvas);
             function paint() { ctx.clearRect(0, 0, size, size); drawArtwork(ctx, size, editState, video, true); ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, size, size); ctx.restore(); }
-            paint();
-            ctx.getImageData(0, 0, 1, 1);
-            /* Confirm decoder playback before starting MediaRecorder to avoid frozen lead-in (WEB-103). */
-            await video.play();
+            /* Arm playback confirmation under explicit abort + timeout watchdog (#132 WEB-R01 R04). */
+            await runPlayStep(video, signal);
             if (signal.aborted || seq !== loadSeq || document.hidden)
                 throw new Error('cancel');
+            if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)
+                await runMediaStep(video, 'canplay', signal);
+            paint();
+            ctx.getImageData(0, 0, 1, 1);
             stream = canvas.captureStream(fps);
             recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
             var activeRecorder = recorder;
@@ -1933,6 +1998,17 @@
             setStatus('exportFailed', true);
         }
     }
+    function scaledLegacyDataUrl(sourceCanvas) {
+        for (var i = 0; i < SAVE_SIZES.length; i++) {
+            var s = SAVE_SIZES[i], c = document.createElement('canvas');
+            c.width = c.height = s;
+            context2d(c).drawImage(sourceCanvas, 0, 0, s, s);
+            var d = c.toDataURL('image/png');
+            if (isPngDataUrl(d))
+                return d;
+        }
+        return '';
+    }
     function smallDataUrl() {
         for (var i = 0; i < SAVE_SIZES.length; i++) {
             var d = renderOut(SAVE_SIZES[i]).toDataURL('image/png');
@@ -1941,16 +2017,18 @@
         }
         return '';
     }
-    function keepLegacy() {
-        if (!img || tainted || loading)
+    function keepLegacy(snapDataUrl, snapNick) {
+        if (!snapDataUrl && (!img || tainted || loading))
             return;
-        var d = '';
-        try {
-            d = smallDataUrl();
-        }
-        catch (e) {
-            setStatus('exportFailedTainted', true);
-            return;
+        var d = snapDataUrl || '';
+        if (!d) {
+            try {
+                d = smallDataUrl();
+            }
+            catch (e) {
+                setStatus('exportFailedTainted', true);
+                return;
+            }
         }
         if (!d) {
             setStatus('storageFull', true);
@@ -1961,7 +2039,7 @@
             note(studioText('collectionFull'), true);
             return;
         }
-        var list = addToList(old, { n: nameIn.value || lmT('site.skins.skinchecker.defaultName'), d: d, t: Date.now() });
+        var list = addToList(old, { n: snapNick ?? (nameIn.value || lmT('site.skins.skinchecker.defaultName')), d: d, t: Date.now() });
         if (storeList(list)) {
             setStatus('kept');
         }
@@ -2366,13 +2444,17 @@
             return Promise.resolve(dbInstance);
         if (dbOpening)
             return dbOpening;
-        dbOpening = new Promise(function (resolve) {
+        var settleDone = false;
+        var opening = new Promise(function (resolve) {
             var settled = false, expired = false;
+            var clearSelf = function () { if (dbOpening === opening)
+                dbOpening = null; };
             var timer = window.setTimeout(function () { if (!settled) {
                 expired = true;
                 settled = true;
+                settleDone = true;
                 dbLastError = true;
-                dbOpening = null;
+                clearSelf();
                 resolve(null);
             } }, 3000);
             function finish(db) {
@@ -2386,6 +2468,7 @@
                     return;
                 }
                 settled = true;
+                settleDone = true;
                 clearTimeout(timer);
                 if (db) {
                     dbInstance = db;
@@ -2394,7 +2477,7 @@
                 else {
                     dbLastError = true;
                 }
-                dbOpening = null;
+                clearSelf();
                 resolve(db);
             }
             try {
@@ -2446,7 +2529,10 @@
                 finish(null);
             }
         });
-        return dbOpening;
+        /* Only cache opening promise if still pending; synchronous failures must not latch null (WEB-040). */
+        if (!settleDone)
+            dbOpening = opening;
+        return opening;
     }
     function dataBlob(value) {
         var encoded = value.slice(value.indexOf(',') + 1);
@@ -2616,10 +2702,11 @@
         }
         return null;
     }
-    async function makeProject(source, editState, nick, color, resolution, original) {
+    async function makeProject(source, editState, nick, color, resolution, original, kindOverride, timeOverride) {
         var mode = source instanceof HTMLVideoElement ? 'video' : 'image';
-        var time = Number.isFinite(source instanceof HTMLVideoElement ? source.currentTime : 0) && source instanceof HTMLVideoElement ? source.currentTime : 0;
-        var kind = activeProjectKind || 'media';
+        var rawTime = timeOverride !== undefined ? timeOverride : (source instanceof HTMLVideoElement ? source.currentTime : 0);
+        var time = Number.isFinite(rawTime) && mode === 'video' ? rawTime : 0;
+        var kind = (kindOverride !== undefined ? kindOverride : activeProjectKind) || 'media';
         var blob = null;
         if (original) {
             var nameHint = original instanceof File ? original.name : undefined;
@@ -2651,6 +2738,13 @@
             draftStatus.removeAttribute('data-i18n-vars');
         draftStatus.value = studioText(key, args);
     }
+    function draftRecordRev(rec) {
+        if (!rec.project)
+            return '';
+        if (typeof rec.rev === 'string' && rec.rev)
+            return rec.rev;
+        return String(typeof rec.t === 'number' ? rec.t : 0) + ':' + String(typeof rec.tabId === 'string' ? rec.tabId : '');
+    }
     async function readDraft() {
         const db = await openCollection();
         if (!db)
@@ -2659,10 +2753,12 @@
             var request = db.transaction('meta', 'readonly').objectStore('meta').get(DRAFT_KEY);
             request.onsuccess = function () {
                 var rec = record(request.result);
+                var proj = normalizeProject(rec.project);
                 resolve({
-                    project: normalizeProject(rec.project),
+                    project: proj,
                     updatedAt: typeof rec.t === 'number' && isFinite(rec.t) ? rec.t : 0,
-                    tabId: typeof rec.tabId === 'string' ? rec.tabId : ''
+                    tabId: typeof rec.tabId === 'string' ? rec.tabId : '',
+                    rev: proj ? draftRecordRev(rec) : ''
                 });
             };
             request.onerror = function () { reject(request.error); };
@@ -2673,23 +2769,31 @@
         if (!db)
             throw new Error('draft storage');
         var now = Date.now();
+        var nextRev = project ? (++draftWriteSeq + '-' + now + '-' + TAB_ID) : '';
         return new Promise(function (resolve, reject) {
             var tx = db.transaction('meta', 'readwrite'), store = tx.objectStore('meta');
             var status = 'ok';
-            tx.oncomplete = function () { if (status === 'ok')
-                lastDraftWriteTime = now; resolve(status); };
+            tx.oncomplete = function () {
+                if (status === 'ok') {
+                    baseDraftRev = nextRev;
+                }
+                resolve(status);
+            };
             tx.onerror = tx.onabort = function () { reject(tx.error || new Error('draft transaction')); };
             var checkReq = store.get(DRAFT_KEY);
             checkReq.onsuccess = function () {
                 var existing = record(checkReq.result);
-                var existingTime = typeof existing.t === 'number' ? existing.t : 0;
+                var existingProj = !!existing.project;
+                var existingRev = existingProj ? draftRecordRev(existing) : '';
                 var existingTab = typeof existing.tabId === 'string' ? existing.tabId : '';
-                if (!force && lastDraftWriteTime > 0 && existingTime > lastDraftWriteTime && existingTab && existingTab !== TAB_ID) {
+                /* Compare transaction revision identity rather than wall-clock order (R08):
+                 * detect unseen existing foreign drafts (baseDraftRev === null) and equal-ms updates. */
+                if (!force && existingProj && ((baseDraftRev === null && (!existingTab || existingTab !== TAB_ID)) || (baseDraftRev !== null && existingRev !== baseDraftRev && existingTab !== TAB_ID))) {
                     status = 'conflict';
                     return;
                 }
                 if (project)
-                    store.put({ project: project, t: now, tabId: TAB_ID }, DRAFT_KEY);
+                    store.put({ project: project, t: now, tabId: TAB_ID, rev: nextRev }, DRAFT_KEY);
                 else
                     store.delete(DRAFT_KEY);
             };
@@ -2702,7 +2806,8 @@
             if (serial !== draftSerial || draftBusy)
                 return;
             draftExists = !!res.project;
-            if (draftAuto.checked && canExport() && persistedDraftRevision !== editRevision) {
+            baseDraftRev = res.project ? res.rev : '';
+            if (draftAuto.checked && isDraftDirty()) {
                 draftMessage('draftUnsaved', [cleanName(nameIn.value) || 'Skin']);
             }
             else {
@@ -2722,7 +2827,7 @@
         draftTimer = 0;
         if (draftSuspended || !draftAuto.checked || !canExport())
             return;
-        if (persistedDraftRevision !== editRevision)
+        if (isDraftDirty())
             draftMessage('draftUnsaved', [cleanName(nameIn.value) || 'Skin']);
         draftTimer = window.setTimeout(function () { draftTimer = 0; if (draftBusy || draftSuspended)
             scheduleDraft();
@@ -2734,29 +2839,32 @@
             return;
         clearTimeout(draftTimer);
         draftTimer = 0;
-        var seq = loadSeq, revision = editRevision, source = img, snapshot = cleanState(state), nick = cleanName(nameIn.value), color = colorSel.value, resolution = exportSize(), original = activeOriginal, frameTime = source instanceof HTMLVideoElement ? source.currentTime : 0;
+        var seq = loadSeq, fpSnap = draftFingerprint(), source = img, snapshot = cleanState(state), nick = cleanName(nameIn.value), color = colorSel.value, resolution = exportSize(), original = activeOriginal, frameTime = source instanceof HTMLVideoElement ? source.currentTime : 0, kindSnap = activeProjectKind;
         var wasRemoteVideo = source instanceof HTMLVideoElement && !original;
         draftBusy = true;
         ++draftSerial;
         syncControls();
         draftMessage('draftWorking');
         try {
-            var project = await makeProject(source, snapshot, nick, color, resolution, original);
-            if (seq !== loadSeq || revision !== editRevision || img !== source || nick !== cleanName(nameIn.value) || color !== colorSel.value || resolution !== exportSize() || (source instanceof HTMLVideoElement && Math.abs(source.currentTime - frameTime) > 0.05)) {
+            var project = await makeProject(source, snapshot, nick, color, resolution, original, kindSnap, frameTime);
+            if (seq !== loadSeq || img !== source || draftFingerprint() !== fpSnap) {
                 if (draftAuto.checked)
                     scheduleDraft();
                 return;
             }
-            var writeOutcome = await writeDraft(project, manual);
+            var writeOutcome = await writeDraft(project, false);
+            if (writeOutcome === 'conflict' && manual && window.confirm(studioText('draftConflict'))) {
+                writeOutcome = await writeDraft(project, true);
+            }
             if (writeOutcome === 'conflict') {
                 draftExists = true;
                 draftMessage('draftConflict');
                 return;
             }
-            var stillCurrent = seq === loadSeq && revision === editRevision && img === source && nick === cleanName(nameIn.value) && color === colorSel.value && resolution === exportSize() && !(source instanceof HTMLVideoElement && Math.abs(source.currentTime - frameTime) > 0.05);
+            var stillCurrent = seq === loadSeq && img === source && draftFingerprint() === fpSnap;
             draftExists = true;
             if (stillCurrent) {
-                persistedDraftRevision = revision;
+                persistedDraftFingerprint = fpSnap;
                 draftMessage(wasRemoteVideo && project.kind === 'snapshot' ? 'draftSnapshotSaved' : 'draftSaved', [nick || 'Skin']);
             }
             else {
@@ -2778,7 +2886,37 @@
             return;
         if (img && !window.confirm(studioText('draftConfirm')))
             return;
+        var myTok = ++activeRestoreToken;
         var prevAuto = draftAuto.checked;
+        var autoEpoch = draftAutoEpoch;
+        var settledRestore = false;
+        function settleRestore(outcome) {
+            if (settledRestore || myTok !== activeRestoreToken)
+                return;
+            settledRestore = true;
+            activeRestoreToken = 0;
+            draftSuspended = false;
+            if (outcome === 'commit') {
+                urlIn.value = '';
+                modeIn.value = 'auto';
+                if (draftAutoEpoch === autoEpoch) {
+                    draftAuto.checked = false;
+                    draftAutoEpoch++;
+                }
+                persistedDraftFingerprint = draftFingerprint();
+                return;
+            }
+            if (draftAutoEpoch === autoEpoch) {
+                draftAuto.checked = prevAuto;
+                draftAutoEpoch++;
+            }
+            if (outcome === 'fail')
+                draftMessage('draftFailure');
+            else
+                draftMessage(draftExists ? 'draftAvailable' : 'draftNone', p?.nick ? [p.nick] : undefined);
+            if (draftAuto.checked && canExport())
+                scheduleDraft();
+        }
         clearTimeout(draftTimer);
         draftTimer = 0;
         draftSuspended = true;
@@ -2786,45 +2924,34 @@
         draftBusy = true;
         ++draftSerial;
         syncControls();
+        var p = null;
         try {
             var res = await readDraft();
-            if (seq !== loadSeq) {
-                draftSuspended = false;
-                if (prevAuto)
-                    scheduleDraft();
+            if (seq !== loadSeq || myTok !== activeRestoreToken) {
+                settleRestore('cancel');
                 return;
             }
-            var p = res.project;
+            p = res.project;
+            baseDraftRev = p ? res.rev : '';
             if (!p) {
                 draftExists = false;
-                draftSuspended = false;
+                settleRestore('cancel');
                 draftMessage('draftNone');
-                if (prevAuto)
-                    scheduleDraft();
                 return;
             }
+            var restoredNick = p.nick || 'Skin';
             var url = URL.createObjectURL(p.source);
             loadSrc(url, p.mode, url, function () {
-                urlIn.value = '';
-                modeIn.value = 'auto';
-                draftAuto.checked = false;
-                draftSuspended = false;
-                persistedDraftRevision = editRevision;
-                draftMessage('draftAvailable', [p?.nick || 'Skin']);
+                settleRestore('commit');
+                draftMessage('draftAvailable', [restoredNick]);
             }, p.source, p, undefined, function () {
-                draftSuspended = false;
-                draftAuto.checked = prevAuto;
-                draftMessage('draftFailure');
-                if (prevAuto)
-                    scheduleDraft();
+                settleRestore('fail');
+            }, function () {
+                settleRestore('cancel');
             });
         }
         catch (_) {
-            draftSuspended = false;
-            draftAuto.checked = prevAuto;
-            draftMessage('draftFailure');
-            if (prevAuto)
-                scheduleDraft();
+            settleRestore('fail');
         }
         finally {
             draftBusy = false;
@@ -2845,7 +2972,8 @@
             await writeDraft(null, true);
             draftExists = false;
             draftAuto.checked = false;
-            persistedDraftRevision = -1;
+            draftAutoEpoch++;
+            persistedDraftFingerprint = '';
             draftMessage('draftCleared');
         }
         catch (_) {
@@ -2987,6 +3115,55 @@
         new DataView(prefix.buffer).setUint32(8, header.length, true);
         return { blob: new Blob([prefix, header, ...payload], { type: 'application/octet-stream' }), skippedProjects: skippedProjects };
     }
+    async function decodePngBlob(blob, expectedWidth, expectedHeight) {
+        if (typeof createImageBitmap === 'function') {
+            var timer = 0;
+            try {
+                var bmp = await Promise.race([
+                    createImageBitmap(blob),
+                    new Promise(function (_, reject) { timer = window.setTimeout(function () { reject(new Error('PNG timeout')); }, 5000); })
+                ]);
+                try {
+                    if (!bmp || bmp.width !== expectedWidth || bmp.height !== expectedHeight)
+                        throw new Error('PNG decode mismatch');
+                }
+                finally {
+                    if (bmp && typeof bmp.close === 'function')
+                        bmp.close();
+                }
+            }
+            finally {
+                clearTimeout(timer);
+            }
+            return;
+        }
+        if (typeof Image !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            var u = URL.createObjectURL(blob);
+            try {
+                await new Promise(function (resolve, reject) {
+                    var im = new Image(), done = false;
+                    var t = window.setTimeout(function () { if (!done) {
+                        done = true;
+                        reject(new Error('PNG timeout'));
+                    } }, 5000);
+                    im.onload = function () { if (done)
+                        return; done = true; clearTimeout(t); if (im.naturalWidth === expectedWidth && im.naturalHeight === expectedHeight)
+                        resolve();
+                    else
+                        reject(new Error('PNG decode mismatch')); };
+                    im.onerror = function () { if (!done) {
+                        done = true;
+                        clearTimeout(t);
+                        reject(new Error('PNG decode error'));
+                    } };
+                    im.src = u;
+                });
+            }
+            finally {
+                URL.revokeObjectURL(u);
+            }
+        }
+    }
     async function validatePng(blob) {
         if (blob.size < 33 || blob.size > DB_BYTES)
             throw new Error('PNG size');
@@ -2996,8 +3173,8 @@
         var w = v.getUint32(16), h = v.getUint32(20);
         if (!w || !h || w > 2048 || h > 2048)
             throw new Error('PNG dimensions');
-        /* Walk full PNG chunk chain verifying CRC-32, at least one IDAT chunk, and IEND at EOF (WEB-053). */
-        var off = 8, seenIhdr = false, seenIdat = false, seenIend = false;
+        /* Walk full PNG chunk chain verifying CRC-32, zlib IDAT envelope, and IEND at EOF (WEB-053). */
+        var off = 8, seenIhdr = false, idatBytes = 0, zlibHead = [0, 0], zlibHeadLen = 0, seenIend = false;
         while (off + 12 <= b.length) {
             var chunkLen = v.getUint32(off);
             var chunkType = v.getUint32(off + 4);
@@ -3017,8 +3194,12 @@
                 throw new Error('PNG trailing');
             }
             else if (chunkType === 0x49444154) {
-                if (chunkLen > 0)
-                    seenIdat = true;
+                if (chunkLen > 0) {
+                    var take = Math.min(chunkLen, 2 - zlibHeadLen);
+                    for (var zi = 0; zi < take; zi++)
+                        zlibHead[zlibHeadLen++] = b[dataStart + zi];
+                    idatBytes += chunkLen;
+                }
             }
             else if (chunkType === 0x49454e44) {
                 if (chunkLen !== 0)
@@ -3027,8 +3208,11 @@
             }
             off = crcPos + 4;
         }
-        if (!seenIhdr || !seenIdat || !seenIend || off !== b.length)
+        if (!seenIhdr || idatBytes < 6 || !seenIend || off !== b.length)
             throw new Error('PNG structure');
+        if (zlibHeadLen < 2 || (zlibHead[0] & 0x0f) !== 8 || (zlibHead[0] >> 4) > 7 || ((zlibHead[0] * 256 + zlibHead[1]) % 31) !== 0)
+            throw new Error('PNG zlib');
+        await decodePngBlob(blob, w, h);
     }
     async function decodeCollection(file) {
         if (file.size < 13 || file.size > DB_BYTES + MAX_COLLECTION_HEADER + DB_COUNT * (MAX_PROJECT_HEADER + 12) + 12)
@@ -3159,13 +3343,18 @@
         var wantEditable = editableIn.checked;
         var editSnap = cleanState(state);
         var origSnap = activeOriginal;
+        var kindSnap = activeProjectKind;
+        var timeSnap = sourceSnap instanceof HTMLVideoElement && Number.isFinite(sourceSnap.currentTime) ? sourceSnap.currentTime : 0;
         var canvas;
         var thumb;
+        var legacySnap = '';
         try {
             canvas = renderOut(size, null, true);
             thumb = document.createElement('canvas');
             thumb.width = thumb.height = 96;
             context2d(thumb).drawImage(canvas, 0, 0, 96, 96);
+            if (!wantEditable)
+                legacySnap = scaledLegacyDataUrl(canvas);
         }
         catch (_) {
             setStatus('exportFailed', true);
@@ -3184,13 +3373,13 @@
                     note(studioText('originalUnavailable'), true);
                     return;
                 }
-                keepLegacy();
+                keepLegacy(legacySnap, nick);
                 return;
             }
             var project = null;
             if (wantEditable) {
                 try {
-                    project = await makeProject(sourceSnap, editSnap, nick, color, size, origSnap);
+                    project = await makeProject(sourceSnap, editSnap, nick, color, size, origSnap, kindSnap, timeSnap);
                 }
                 catch (_) {
                     note(studioText('originalUnavailable'), true);
@@ -3535,7 +3724,7 @@
     requiredElement('game-ready-preset', HTMLButtonElement).addEventListener('click', function () { resolutionIn.value = '512'; formatIn.value = 'png'; syncExportOptions(); scheduleDraft(); });
     copyPngBtn.addEventListener('click', copyPng);
     shareBtn.addEventListener('click', copyDesign);
-    draftAuto.addEventListener('change', scheduleDraft);
+    draftAuto.addEventListener('change', function () { draftAutoEpoch++; scheduleDraft(); });
     draftSave.addEventListener('click', function () { void saveDraft(); });
     draftRestore.addEventListener('click', function () { void restoreDraft(); });
     draftClear.addEventListener('click', function () { void clearDraft(); });
@@ -3580,7 +3769,7 @@
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
             stopSheetMotion();
-            if (draftAuto.checked && canExport() && persistedDraftRevision !== editRevision && !draftBusy && !draftSuspended) {
+            if (draftAuto.checked && canExport() && isDraftDirty() && !draftBusy && !draftSuspended) {
                 void saveDraft(false);
             }
         }
@@ -3590,7 +3779,7 @@
             scheduleMotion();
     });
     window.addEventListener('beforeunload', function (e) {
-        if (draftAuto.checked && canExport() && persistedDraftRevision !== editRevision) {
+        if (draftAuto.checked && canExport() && isDraftDirty()) {
             e.preventDefault();
         }
     });

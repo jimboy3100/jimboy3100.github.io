@@ -1046,6 +1046,27 @@ interface FmCtx {
         rc.push(z); const fadeK = kinds(); rc.length = 0;
         check('#134 LM-B13: lmFmInspectLiveIndexes reports a stale generation, a non-finite geometry, a pooled live cell and a live cell in the removal fades (' + [stale, geom, pooledK, fadeK].join('|') + ')',
             stale === 'stale-generation' && geom === 'bad-geometry' && pooledK === 'pooled-live' && fadeK === 'fading-live' && kinds() === '');
+        /* #134 LM-B13 follow-up: source-only orphan food (tracked in source set/raw map, absent from foodMulti & indexedCells) is detected;
+         * legal source-specific pellets in foodMulti + sourceSet + indexedCells report none */
+        {
+            const legalPellet = { id: 9801, x: 10, y: 20, size: 10, targetX: 10, targetY: 20, targetSize: 10, isFood: true, spectator: t.number, _lmRawId: 9801, _lmGen: t.connectionGeneration, removed: false } as unknown as FmCell & { _lmRawId: number; _lmObsSet?: unknown };
+            const fm = (ctx.legendmod as unknown as { foodMulti: FmCell[] }).foodMulti;
+            fm.push(legalPellet);
+            ctx.legendmod.indexedCells['9801'] = legalPellet;
+            const obsTrack = vm.runInContext('lmObsTrack', ctx) as (c: unknown, s: number) => void;
+            const obsUntrack = vm.runInContext('lmObsUntrack', ctx) as (c: unknown) => void;
+            obsTrack(legalPellet, t.number);
+            const legalOk = ctx.lmFmInspectLiveIndexes().length === 0;
+            const orphanFood = { id: 9802, x: 10, y: 20, size: 10, targetX: 10, targetY: 20, targetSize: 10, isFood: true, spectator: t.number, _lmRawId: 9802, _lmGen: t.connectionGeneration, removed: false } as unknown as FmCell & { _lmRawId: number };
+            obsTrack(orphanFood, t.number);
+            const orphanKinds = ctx.lmFmInspectLiveIndexes().map((p) => p.kind);
+            const orphanOk = orphanKinds.indexOf('source-set') >= 0 && orphanKinds.indexOf('global-index') >= 0;
+            obsUntrack(orphanFood);
+            obsUntrack(legalPellet);
+            delete ctx.legendmod.indexedCells['9801'];
+            fm.pop();
+            check('#134 LM-B13 follow-up: source-only orphan food reported while legal source pellet passes (' + orphanKinds.join('|') + ')', legalOk && orphanOk);
+        }
         /* A5 / #134 LM-B25: a leaked observation of an earlier socket under the same number draws nothing,
          * regardless of whether it came from a passive tile or a playing unit */
         ctx._lmMbFeed[t.number] = true; ctx._lmMbTile[t.number] = true; ctx._lmMbSrcGen[t.number] = t.connectionGeneration;
@@ -1973,6 +1994,26 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         b12d = !L.play && !L.indexedCells[804]!.isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(804) === -1;
     }
     check('#134 LM-B12: Garix ejected mass of our account stays foreign after DualInfo; an account change revokes the own cell (' + [b12c, b12d].join() + ')', b12c && b12d);
+
+    /* #134 LM-B33: explicit foreign account on an existing/new nonowned cell with stale queued id is never adopted and retires stale id */
+    let b33Ok = false;
+    if (L.garixUpdateCells) {
+        reset(L, 'garix');
+        L.garixTabID1 = 555; L._connectSeq = 1; L._lmLife = 1;
+        L.garixUpdateCells(view(gx([], [], [{ id: 806, color: [50, 50, 50], name: 'Foreign', acc: 999 }], [])), 1);
+        L.playerCellIDs = [806]; L._playerCellIDSet = new Set([806]);
+        L.garixUpdateCells(view(gx([], [{ id: 806, acc: 999 }], [], [])), 1);
+        const existingRejected = !L.indexedCells[806]!.isPlayerCell && !L.play && L.playerCells.length === 0 && L.playerCellIDs.indexOf(806) === -1;
+        /* Subsequent record with omitted accountID must not flip-flop */
+        L.garixUpdateCells(view(gx([], [{ id: 806 }], [], [])), 1);
+        const noFlipFlop = !L.indexedCells[806]!.isPlayerCell && !L.play && L.playerCells.length === 0;
+        /* New cell carrying foreign account with queued id also rejected */
+        L.playerCellIDs = [807]; L._playerCellIDSet = new Set([807]);
+        L.garixUpdateCells(view(gx([], [], [{ id: 807, color: [50, 50, 50], name: 'ForeignNew', acc: 999 }], [])), 1);
+        const newRejected = !L.indexedCells[807]!.isPlayerCell && !L.play && L.playerCellIDs.indexOf(807) === -1;
+        b33Ok = existingRejected && noFlipFlop && newRejected;
+    }
+    check('#134 LM-B33: Garix rejects foreign account even with stale conflicting queued ID (' + b33Ok + ')', b33Ok);
 
     /* LM-B08, LM-B09, LM-B11, LM-B16: Garix/Sigmally/Agar absent own ID removal, fault isolation & pending fault death carry-over */
     let gxRes = 'missing', sigRes = 'missing';

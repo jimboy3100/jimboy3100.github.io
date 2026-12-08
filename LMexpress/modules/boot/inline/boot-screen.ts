@@ -158,6 +158,14 @@
         if (counts.failed || counts.executionFailed) ratio += ' (!' + (counts.failed + counts.executionFailed) + ')';
         file.textContent = ratio + (counts.waiting.length ? ' · ' + name(counts.waiting[0]) + ' …' : '');
     };
+    var escalateStallToFailed = function (cur: LmBootStatus): void {
+        fatalStuck = true;
+        cur = snapshot('failed');
+        try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(cur)); } catch (e) { }
+        clearTimersAndListeners();
+        scripts.clear();
+        renderStallUi(cur, false);
+    };
     var onLoad = function (e: Event): void {
         var t = e.target;
         if (gone || !scriptTag(t) || !t.src || (e.type !== 'load' && e.type !== 'error')) return;
@@ -168,7 +176,10 @@
         if (r.required) lastProgress = now();
         var cur = snapshot();
         if (stuck) {
-            if (!fatalStuck && ready(cur)) completeReady();
+            if (!fatalStuck) {
+                if (cur.failed || cur.executionFailed || bootInitFailed()) escalateStallToFailed(cur);
+                else if (ready(cur)) completeReady();
+            }
             return;
         }
         showProgress(cur);
@@ -197,7 +208,12 @@
         if (!r || r.state !== 'pending') return;
         r.state = 'execution-error';
         if (r.required) lastProgress = now();
-        if (!stuck) showProgress(snapshot());
+        var cur = snapshot();
+        if (stuck) {
+            if (!fatalStuck && (cur.failed || cur.executionFailed || bootInitFailed())) escalateStallToFailed(cur);
+            return;
+        }
+        showProgress(cur);
     };
     window.addEventListener('error', onExecutionError);
     document.addEventListener('load', onLoad, true);
@@ -207,7 +223,10 @@
         lastProgress = now();
         var cur = snapshot();
         if (stuck) {
-            if (!fatalStuck && ready(cur)) completeReady();
+            if (!fatalStuck) {
+                if (cur.failed || cur.executionFailed || bootInitFailed()) escalateStallToFailed(cur);
+                else if (ready(cur)) completeReady();
+            }
             return;
         }
         showProgress(cur);
@@ -329,15 +348,7 @@
             recoveryWait = setInterval(function () {
                 if (gone || fatalStuck) return;
                 var cur = snapshot('stalled');
-                if (cur.failed || cur.executionFailed || bootInitFailed()) {
-                    fatalStuck = true;
-                    cur = snapshot('failed');
-                    try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(cur)); } catch (e) { }
-                    clearTimersAndListeners();
-                    scripts.clear();
-                    renderStallUi(cur, false);
-                    return;
-                }
+                if (cur.failed || cur.executionFailed || bootInitFailed()) { escalateStallToFailed(cur); return; }
                 if (ready(cur)) completeReady();
             }, 500);
         }

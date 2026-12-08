@@ -66,14 +66,19 @@
     }
     input.addEventListener('input', count);
     count();
-    async function copy(value) {
+    async function copy(value, stillCurrent) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
             try {
                 await navigator.clipboard.writeText(value);
-                return true;
+                return stillCurrent ? stillCurrent() : true;
             }
-            catch (_) { }
+            catch (_) {
+                if (stillCurrent && !stillCurrent())
+                    return false;
+            }
         }
+        if (stillCurrent && !stillCurrent())
+            return false;
         const field = document.createElement('textarea');
         field.value = value;
         field.style.cssText = 'position:fixed;left:-9999px;top:0';
@@ -97,14 +102,15 @@
         const value = valueNode?.textContent ?? '';
         if (!value)
             return;
-        const ok = await copy(value);
+        const stillCurrent = () => myOp === copyOpGen && button.isConnected && result.contains(button) && !!valueNode && valueNode.textContent === value;
+        const ok = await copy(value, stillCurrent);
         /* Drop stale completion if another copy began or result node was replaced while pending (WEB-114). */
-        if (myOp !== copyOpGen || !button.isConnected || !result.contains(button) || !valueNode || valueNode.textContent !== value)
+        if (!stillCurrent())
             return;
         button.focus({ preventScroll: true });
         if (ok)
             announce('site.nicks.copied', 'Copied');
-        else {
+        else if (valueNode) {
             const range = document.createRange();
             range.selectNodeContents(valueNode);
             const selection = window.getSelection();

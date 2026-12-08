@@ -366,11 +366,24 @@
     // and inject data directly into Delta's HudLeaderboard (window.leaderboard).
     // ==========================================================================
     (function fixDeltaPrivateServerLeaderboard() {
-        const PRIVATE_HOSTS = ['legendmod.ml'];
         function isOurServer(url) {
-            /* api.legendmod.ml is the presence relay (lm-ws), not a game server: its open must not touch app.server */
-            const href = url instanceof URL ? url.href : typeof url === 'string' ? url : '';
-            return !!href && PRIVATE_HOSTS.some(h => href.includes(h)) && !/\/\/api\.legendmod\.ml\b/i.test(href);
+            /* Validate exact parsed URL + approved legendmod.ml host excluding api.legendmod.ml relay (#133 R12). */
+            const raw = url instanceof URL ? url.href : typeof url === 'string' ? url : '';
+            if (!raw)
+                return false;
+            try {
+                const u = new URL(raw);
+                const schemeOk = u.protocol === 'wss:' || u.protocol === 'ws:' || u.protocol === 'https:' || u.protocol === 'http:';
+                if (!schemeOk)
+                    return false;
+                const host = u.hostname.toLowerCase();
+                if (host === 'api.legendmod.ml')
+                    return false;
+                return host === 'legendmod.ml' || host.endsWith('.legendmod.ml');
+            }
+            catch (_e) {
+                return false;
+            }
         }
         // Parse opcode 0x31 leaderboard from raw ArrayBuffer
         function parseLeaderboard(buf) {
@@ -834,9 +847,16 @@
         const VAULT_KEY = 'LM_OVERLORD_VAULT_FINAL';
         const VAULT_TTL_MS = 15000;
         let URL_VAULT = START_URL;
+        let _navEntryUrl = '';
+        try {
+            const navs = typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function' ? performance.getEntriesByType('navigation') : null;
+            if (navs && navs[0] && typeof navs[0].name === 'string')
+                _navEntryUrl = navs[0].name;
+        }
+        catch (_) { }
         if (START_URL.includes('sip=')) {
             try {
-                sessionStorage.setItem(VAULT_KEY, JSON.stringify({ url: START_URL, ts: Date.now() }));
+                sessionStorage.setItem(VAULT_KEY, JSON.stringify({ url: START_URL, ts: Date.now(), navUrl: _navEntryUrl || START_URL }));
             }
             catch (_) { }
         }
@@ -846,10 +866,16 @@
                 sessionStorage.removeItem(VAULT_KEY);
                 if (raw) {
                     const parsed = JSON.parse(raw);
-                    if (parsed && typeof parsed === 'object' &&
+                    /* Only restore stripped sip= when this navigation's own initial URL or same rewritten document originated it (#133 R3). */
+                    const sameNavRewrite = !!(_navEntryUrl && _navEntryUrl.includes('sip=') && parsed.navUrl === _navEntryUrl);
+                    if (sameNavRewrite && parsed && typeof parsed === 'object' &&
                         typeof parsed.url === 'string' && parsed.url.includes('sip=') &&
                         typeof parsed.ts === 'number' && Date.now() - parsed.ts >= 0 && Date.now() - parsed.ts <= VAULT_TTL_MS) {
-                        URL_VAULT = parsed.url;
+                        try {
+                            if (new URL(parsed.url).origin === window.location.origin)
+                                URL_VAULT = parsed.url;
+                        }
+                        catch (_) { }
                     }
                 }
             }
