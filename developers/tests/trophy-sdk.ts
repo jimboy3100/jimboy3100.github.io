@@ -398,28 +398,22 @@ interface Step { step: string; target?: string; mass?: number; by?: string; rank
 interface Host { readonly adapter: TrophyGameEvidenceAdapter; run(step: Step): void }
 const STORY_OFFERS = offers(['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.mass'], 'story');
 const storyDescriptor = (id: string): TrophyAdapterDescriptor => ({ adapterId: id, adapterVersion: '1', contractMajor: 1, supportedMinor: 0, capabilities: STORY_OFFERS, unavailable: [] });
-/* shared plumbing of a synthetic adapter: one subscription, generation and seq numbering */
-function channel(clock: { at: number }) {
-    let sub: { gen: string; sink: TrophyEvidenceSink; seq: number } | null = null;
-    return {
-        open(req: TrophyEvidenceRequest, sink: TrophyEvidenceSink, first: object): TrophySubscription {
-            const s = { gen: req.generation, sink, seq: 0 };
-            sub = s;
-            this.send(first);
-            return { close() { if (sub === s) sub = null; } };
-        },
-        send(body: object): void { const s = sub; if (s) s.sink.publish(Object.assign({}, body, { generation: s.gen, seq: ++s.seq, at: clock.at }) as TrophyEvidenceMessage); }
-    };
+/* Both models report raw observations (spec/observations.md) to the SDK's one evidence builder, each
+ * from its own engine shape; neither builds a canonical message itself. */
+type StoryStatus = { eligible: boolean; reason: TrophyIneligibleReason | '' };
+function storyBuilder(C: TrophySdkGlobal, id: string, session: string, clock: { at: number }, st: StoryStatus): TrophyEvidenceBuilder {
+    return C.evidenceBuilder({ version: 1, descriptor: storyDescriptor(id), session, mono: () => clock.at, status: () => ({ scope: 'acct', mode: 'story', eligible: st.eligible, reason: st.reason }) });
 }
 /* Model A: a callback engine. Numeric wire ids in a cell table; the engine calls eat(eater, victim)
- * per record before it removes the victim, then commit() or fail(). */
-function hostA(clock: { at: number }): Host {
+ * per record before it removes the victim, then commit() or fail(). Its adapter stages the records of
+ * the update and reports them with the committed own cells at commit, nothing at a failure. A death
+ * is a committed update with no own cell left. */
+function hostA(C: TrophySdkGlobal, clock: { at: number }): Host {
     type Cell = { kind: 'own' | 'enemy' | 'food' | 'virus' | 'ejected' | 'unit'; mass: number; name: string };
-    const cells = new Map<number, Cell>(), ch = channel(clock);
-    let nextId = 1, lifeNo = 0, seg = 0, conn = 1, packetNo = 0, playing = false, eligible = false, reason: TrophyIneligibleReason | '' = 'idle', mass = 0, count = 0, born = false;
+    const cells = new Map<number, Cell>(), st: StoryStatus = { eligible: false, reason: 'idle' }, B = storyBuilder(C, 'host-a', 'A', clock, st);
+    let nextId = 1, lifeNo = 0, conn = 1, packetNo = 0, playing = false, mass = 0, count = 0;
     let staged: TrophyConsumption[] = [];
-    const life = () => 'A-life-' + lifeNo, stream = () => 'A-seg-' + seg;
-    const status = () => ({ kind: 'status', session: 'A', scope: 'acct', mode: 'story', eligible, reason });
+    const hdr = (packet: number): TrophyObservationHeader => ({ t: clock.at, connection: conn, epoch: 1, life: lifeNo, packet });
     const own = (): number => { for (const [id, c] of cells) if (c.kind === 'own') return id; return 0; };
     const add = (c: Cell): number => { const id = nextId++; cells.set(id, c); return id; };
     const begin = (): void => { staged = []; };
@@ -432,22 +426,24 @@ function hostA(clock: { at: number }): Host {
         cells.delete(victim);
     };
     const commit = (): void => {
-        packetNo++;
-        if (playing) ch.send({ kind: 'transaction', source: 'world', session: 'A', scope: 'acct', server: 'A-srv', connection: conn, epoch: 1, packet: packetNo, stream: stream(), life: life(),
-            owners: { local: life(), units: [], complete: false }, complete: true, spawnConfirmed: born, time: null, world: { mass, count }, consumption: staged });
-        born = false; staged = [];
+        const p = ++packetNo;
+        if (playing) {
+            for (const r of staged) B.observe({ ...hdr(p), ...r });
+            B.observe({ ...hdr(p), kind: 'world', mass, count, intervalMs: 0 });
+        }
+        staged = [];
     };
-    const setStatus = (el: boolean, why: TrophyIneligibleReason | ''): void => { eligible = el; reason = why; seg++; ch.send(status()); };
+    const setStatus = (el: boolean, why: TrophyIneligibleReason | ''): void => { st.eligible = el; st.reason = why; B.statusChanged(); };
     return {
-        adapter: { descriptor: storyDescriptor('host-a'), subscribe: (req, sink) => ch.open(req, sink, status()) },
+        adapter: B.adapter,
         run(s) {
             clock.at += 40;
             switch (s.step) {
                 case 'spawn': {
-                    lifeNo++; seg++; playing = true; born = true; mass = 100; count = 1;
+                    lifeNo++; playing = true; mass = 100; count = 1;
                     add({ kind: 'own', mass: 100, name: 'me' });
-                    setStatus(true, '');
-                    ch.send({ kind: 'lifecycle', transition: 'life.start', stream: stream(), life: life(), spawnConfirmed: true });
+                    st.eligible = true; st.reason = '';
+                    B.observe({ ...hdr(0), kind: 'life.start', joined: false });
                     return;
                 }
                 case 'eat': {
@@ -459,10 +455,8 @@ function hostA(clock: { at: number }): Host {
                     return;
                 }
                 case 'tick': begin(); commit(); return;
-                case 'board': if (playing) ch.send({ kind: 'transaction', source: 'board', session: 'A', scope: 'acct', server: 'A-srv', connection: conn, epoch: 1, packet: packetNo, stream: stream(), life: life(),
-                    owners: { local: life(), units: [], complete: false }, complete: true, spawnConfirmed: false, time: null, board: { rank: s.rank, listed: s.listed, intervalMs: 0, worst: 0 } });
-                    return;
-                case 'fault': { begin(); const v = add({ kind: 'food', mass: 1, name: '' }); eat(own(), v); staged = []; seg++; ch.send({ kind: 'gap', reason: 'fault' }); return; }
+                case 'board': if (playing) { B.observe({ ...hdr(0), kind: 'board', rank: s.rank || 0, listed: s.listed || 0 }); B.flush(); } return;
+                case 'fault': { begin(); const v = add({ kind: 'food', mass: 1, name: '' }); eat(own(), v); staged = []; B.observe({ ...hdr(0), kind: 'gap', reason: 'fault' }); return; }
                 case 'reuseId': {
                     begin(); const piece = add({ kind: 'own', mass: 10, name: 'me' }); staged.push({ kind: 'own.added', mass: 10 }); count++; mass += 10; commit();
                     begin(); cells.delete(piece); staged.push({ kind: 'own.removed', mass: 10 }); count--; mass -= 10; commit();
@@ -472,69 +466,65 @@ function hostA(clock: { at: number }): Host {
                 case 'lose': { begin(); staged.push({ kind: 'loss', by: (s.by || 'unknown') as 'unknown', mass: s.mass || 0 }); mass -= s.mass || 0; commit(); return; }
                 case 'merge': { begin(); const p = add({ kind: 'own', mass: s.mass || 0, name: 'me' }); eat(own(), p); mass += s.mass || 0; commit(); return; }
                 case 'spectate':
-                    if (s.on) { playing = false; ch.send({ kind: 'lifecycle', transition: 'life.end', stream: stream(), life: life(), cause: 'ineligible' }); setStatus(false, 'spectating'); cells.clear(); }
+                    if (s.on) { playing = false; B.observe({ ...hdr(0), kind: 'life.end', cause: 'ineligible' }); setStatus(false, 'spectating'); cells.clear(); }
                     else this.run({ step: 'spawn' });
                     return;
                 case 'assist': setStatus(!s.on, s.on ? 'assisted' : ''); return;
                 case 'die': {
                     begin(); const killer = add({ kind: 'enemy', mass: 1000, name: 'x' }); eat(killer, own()); staged[0] = { kind: 'loss', by: 'cell', mass: s.mass || 0 };
                     mass = 0; count = 0; commit(); playing = false;
-                    ch.send({ kind: 'lifecycle', transition: 'life.end', stream: stream(), life: life(), cause: 'death' });
+                    B.observe({ ...hdr(0), kind: 'life.end', cause: 'death' });
                     setStatus(false, 'idle');
                     return;
                 }
-                case 'disconnect': conn++; seg++; ch.send({ kind: 'lifecycle', transition: 'reset', reason: 'connection' }); return;
+                case 'disconnect': conn++; return;
                 default: throw new Error('story step ' + s.step);
             }
         }
     };
 }
 /* Model B: an event-sourced engine. String entity ids with an owner field; each tick produces an
- * event log that its adapter translates after the tick (no per-eat callbacks). */
-function hostB(clock: { at: number }): Host {
+ * event log that its adapter translates after the tick (no per-eat callbacks). A tick that leaves the
+ * player no entity reports its consumption without a world observation: the life end that follows
+ * is the death (the builder publishes the losses first). */
+function hostB(C: TrophySdkGlobal, clock: { at: number }): Host {
     interface Entity { type: 'player' | 'pellet' | 'virus' | 'ejecta'; owner: string | null; mass: number }
     type Ev = { t: 'consume'; by: string; target: string; mass: number } | { t: 'lost'; to: 'unseen'; mass: number } | { t: 'grew'; id: string; mass: number } | { t: 'shrank'; id: string; mass: number };
-    const ents: Record<string, Entity> = {}, ch = channel(clock), me = 'account-7', unit = 'account-7/unit-2';
-    let serial = 0, lives = 0, segment = 0, socket = 1, tickNo = 0, alive = false, ok = false, why: TrophyIneligibleReason | '' = 'idle', newborn = false;
-    const lifeId = () => 'B:' + lives, streamId = () => 'B:stream:' + segment;
+    const ents: Record<string, Entity> = {}, me = 'account-7', unit = 'account-7/unit-2', st: StoryStatus = { eligible: false, reason: 'idle' }, B = storyBuilder(C, 'host-b', 'B', clock, st);
+    let serial = 0, lives = 0, socket = 1, tickNo = 0, alive = false;
+    const at = (packet: number): TrophyObservationHeader => ({ t: clock.at, connection: socket, epoch: 1, life: lives, packet });
     const entity = (e: Entity, reuse?: string): string => { const id = reuse || 'e' + (++serial); ents[id] = e; return id; };
     const mine = (): string[] => Object.keys(ents).filter(k => (ents[k] as Entity).owner === me);
-    const status = () => ({ kind: 'status', session: 'B', scope: 'acct', mode: 'story', eligible: ok, reason: why });
     const translate = (log: Ev[], failed: boolean): void => {
-        tickNo++;
-        if (failed) { segment++; ch.send({ kind: 'gap', reason: 'fault' }); return; }
+        const p = ++tickNo;
+        if (failed) { B.observe({ ...at(0), kind: 'gap', reason: 'fault' }); return; }
         if (!alive) return;
-        const consumption: TrophyConsumption[] = [];
         for (const x of log) {
-            if (x.t === 'grew') consumption.push({ kind: 'own.added', mass: x.mass });
-            else if (x.t === 'shrank') consumption.push({ kind: 'own.removed', mass: x.mass });
-            else if (x.t === 'lost') consumption.push({ kind: 'loss', by: 'unknown', mass: x.mass });
+            if (x.t === 'grew') B.observe({ ...at(p), kind: 'own.added', mass: x.mass });
+            else if (x.t === 'shrank') B.observe({ ...at(p), kind: 'own.removed', mass: x.mass });
+            else if (x.t === 'lost') B.observe({ ...at(p), kind: 'loss', by: 'unknown', mass: x.mass });
             else {
                 const eater = ents[x.by], victim = ents[x.target];
                 if (!eater || !victim) continue;
                 const eaterMine = eater.owner === me, victimMine = victim.owner === me;
-                if (eaterMine && victimMine) consumption.push({ kind: 'merge', mass: x.mass });
-                else if (eaterMine) consumption.push({ kind: 'eat', mass: x.mass, target: victim.type === 'pellet' ? 'food' : victim.type === 'virus' ? 'virus' : victim.type === 'ejecta' ? 'ejected' : victim.owner === unit ? 'ownUnit' : 'cell' });
-                else if (victimMine) consumption.push({ kind: 'loss', mass: x.mass, by: eater.owner === unit ? 'ownUnit' : eater.type === 'virus' ? 'virus' : 'cell' });
+                if (eaterMine && victimMine) B.observe({ ...at(p), kind: 'merge', mass: x.mass });
+                else if (eaterMine) B.observe({ ...at(p), kind: 'eat', mass: x.mass, target: victim.type === 'pellet' ? 'food' : victim.type === 'virus' ? 'virus' : victim.type === 'ejecta' ? 'ejected' : victim.owner === unit ? 'ownUnit' : 'cell' });
+                else if (victimMine) B.observe({ ...at(p), kind: 'loss', mass: x.mass, by: eater.owner === unit ? 'ownUnit' : eater.type === 'virus' ? 'virus' : 'cell' });
                 delete ents[x.target];
             }
         }
         const owned = mine();
-        ch.send({ kind: 'transaction', source: 'world', session: 'B', scope: 'acct', server: 'B-srv', connection: socket, epoch: 1, packet: tickNo, stream: streamId(), life: lifeId(),
-            owners: { local: lifeId(), units: [], complete: false }, complete: true, spawnConfirmed: newborn, time: null,
-            world: { mass: owned.reduce((n, k) => n + (ents[k] as Entity).mass, 0), count: owned.length }, consumption });
-        newborn = false;
+        if (owned.length) B.observe({ ...at(p), kind: 'world', mass: owned.reduce((n, k) => n + (ents[k] as Entity).mass, 0), count: owned.length, intervalMs: 0 });
     };
-    const flip = (eligible: boolean, r: TrophyIneligibleReason | ''): void => { ok = eligible; why = r; segment++; ch.send(status()); };
+    const flip = (eligible: boolean, r: TrophyIneligibleReason | ''): void => { st.eligible = eligible; st.reason = r; B.statusChanged(); };
     const tick = (log: Ev[], failed = false): void => translate(log, failed);
     return {
-        adapter: { descriptor: storyDescriptor('host-b'), subscribe: (req, sink) => ch.open(req, sink, status()) },
+        adapter: B.adapter,
         run(s) {
             clock.at += 40;
             const body = (): string => mine()[0] as string;
             switch (s.step) {
-                case 'spawn': lives++; segment++; alive = true; newborn = true; entity({ type: 'player', owner: me, mass: 100 }); flip(true, '');
-                    ch.send({ kind: 'lifecycle', transition: 'life.start', stream: streamId(), life: lifeId(), spawnConfirmed: true }); return;
+                case 'spawn': lives++; alive = true; entity({ type: 'player', owner: me, mass: 100 }); st.eligible = true; st.reason = ''; B.observe({ ...at(0), kind: 'life.start', joined: false }); return;
                 case 'eat': {
                     if (!alive) return;
                     const type = s.target === 'food' ? 'pellet' : s.target === 'virus' ? 'virus' : s.target === 'ejected' ? 'ejecta' : 'player';
@@ -545,9 +535,7 @@ function hostB(clock: { at: number }): Host {
                     return;
                 }
                 case 'tick': tick([]); return;
-                case 'board': if (alive) ch.send({ kind: 'transaction', source: 'board', session: 'B', scope: 'acct', server: 'B-srv', connection: socket, epoch: 1, packet: tickNo, stream: streamId(), life: lifeId(),
-                    owners: { local: lifeId(), units: [], complete: false }, complete: true, spawnConfirmed: false, time: null, board: { rank: s.rank, listed: s.listed, intervalMs: 0, worst: 0 } });
-                    return;
+                case 'board': if (alive) { B.observe({ ...at(0), kind: 'board', rank: s.rank || 0, listed: s.listed || 0 }); B.flush(); } return;
                 case 'fault': tick([{ t: 'consume', by: body(), target: entity({ type: 'pellet', owner: null, mass: 1 }), mass: 1 }], true); return;
                 case 'reuseId': {
                     const piece = entity({ type: 'player', owner: me, mass: 10 });
@@ -563,7 +551,7 @@ function hostB(clock: { at: number }): Host {
                 case 'lose': { const b = body(); (ents[b] as Entity).mass -= s.mass || 0; tick([{ t: 'lost', to: 'unseen', mass: s.mass || 0 }]); return; }
                 case 'merge': { const b = body(), p = entity({ type: 'player', owner: me, mass: s.mass || 0 }); (ents[b] as Entity).mass += s.mass || 0; tick([{ t: 'consume', by: b, target: p, mass: s.mass || 0 }]); return; }
                 case 'spectate':
-                    if (s.on) { alive = false; ch.send({ kind: 'lifecycle', transition: 'life.end', stream: streamId(), life: lifeId(), cause: 'ineligible' }); flip(false, 'spectating'); for (const k of mine()) delete ents[k]; }
+                    if (s.on) { alive = false; B.observe({ ...at(0), kind: 'life.end', cause: 'ineligible' }); flip(false, 'spectating'); for (const k of mine()) delete ents[k]; }
                     else this.run({ step: 'spawn' });
                     return;
                 case 'assist': flip(!s.on, s.on ? 'assisted' : ''); return;
@@ -571,11 +559,11 @@ function hostB(clock: { at: number }): Host {
                     const b = body(), killer = entity({ type: 'player', owner: 'account-9', mass: 1000 });
                     tick([{ t: 'consume', by: killer, target: b, mass: s.mass || 0 }]);
                     alive = false;
-                    ch.send({ kind: 'lifecycle', transition: 'life.end', stream: streamId(), life: lifeId(), cause: 'death' });
+                    B.observe({ ...at(0), kind: 'life.end', cause: 'death' });
                     flip(false, 'idle');
                     return;
                 }
-                case 'disconnect': socket++; segment++; ch.send({ kind: 'lifecycle', transition: 'reset', reason: 'connection' }); return;
+                case 'disconnect': socket++; return;
                 default: throw new Error('story step ' + s.step);
             }
         }
@@ -593,7 +581,7 @@ async function storyTests(): Promise<void> {
         for (const make of [hostA, hostB]) {
             const C = core(), log: string[] = [], messages: TrophyDayMessage[] = [], clock = { at: 1000 };
             const day = probeDay(C, REQ(['consumption.own', 'lifecycle', 'rank.listed', 'world.mass']), log, { messages });
-            const e = env(date => date === day.date ? day : null), host = make(clock);
+            const e = env(date => date === day.date ? day : null), host = make(C, clock);
             const att = await C.create(e.P).attach(host.adapter);
             await att.ready;
             for (const s of story.steps) { host.run(s); await e.flush(); }
@@ -1179,6 +1167,53 @@ async function climbTests(): Promise<void> {
         views.length === 2 && views.every(v => !!v && Object.keys(v).sort().join() === 'epoch,fresh,owner,population,rank'), views);
 }
 
+/* ---------------------------------------------------------------- O: the evidence builder (conformance/observations.json) */
+interface ObsCase { id: string; title: string; options?: Record<string, number | null>; capabilities: string[]; steps: Record<string, unknown>[]; throws?: string; expect?: unknown[] }
+interface ObsFixture { version: number; contract: string; session: string; options: Record<string, number>; status: TrophyObservedStatus; cases: ObsCase[] }
+const OBSERVATIONS = SDK + 'conformance/observations.json';
+const HEADED: readonly string[] = ['life.start', 'life.end', 'gap', 'eat', 'loss', 'merge', 'own.added', 'own.removed', 'world', 'board', 'board.interval'];
+function observationCase(C: TrophySdkGlobal, f: ObsFixture, c: ObsCase): { messages: TrophyEvidenceMessage[]; threw: string } {
+    const clock = { t: 1000 }, st: TrophyObservedStatus = { ...f.status }, messages: TrophyEvidenceMessage[] = [];
+    const options: Record<string, unknown> = { version: 1, descriptor: storyDescriptor('observations'), session: f.session, mono: () => clock.t, status: () => ({ ...st }), ...f.options };
+    for (const [k, v] of Object.entries(c.options || {})) { if (v === null) delete options[k]; else options[k] = v; }
+    const B = C.evidenceBuilder(options as unknown as TrophyEvidenceBuilderOptions);
+    let threw = '';
+    try { B.adapter.subscribe({ contractMajor: 1, contractMinor: 2, capabilities: REQ(c.capabilities), generation: 'g' }, { publish(m) { messages.push(m); } }); } catch (e) { threw = (e as Error).message; }
+    for (const step of c.steps) {
+        clock.t += 40;
+        if (step['@status']) { Object.assign(st, step['@status']); B.statusChanged(); continue; }
+        if (step['@flush']) { B.flush(); continue; }
+        if (typeof step['@clock'] === 'number') { clock.t += step['@clock']; continue; }
+        const o: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(step)) if (k[0] !== '@') o[k] = v;
+        if (HEADED.indexOf(String(o['kind'])) >= 0) for (const [k, v] of Object.entries({ t: clock.t, connection: 1, epoch: 1, life: 1, packet: 0 })) if (!(k in o)) o[k] = v;
+        if (o['kind'] === 'split.sent' && !('t' in o)) o['t'] = clock.t;
+        for (let i = typeof step['@repeat'] === 'number' ? step['@repeat'] : 1; i > 0; i--) B.observe(o as unknown as TrophyObservation);
+    }
+    return { messages, threw };
+}
+function observationTests(): void {
+    const spec = json(OBSERVATIONS) as ObsFixture, C = core();
+    const record = process.argv.indexOf('--record-observations') >= 0;
+    check('O0 the evidence builder refuses invalid options (version, session, cells bound above limits.ownCellsMax, a negative window)',
+        [{ version: 2 }, { session: '' }, { cellsMax: 17 }, { cellsMax: 0 }, { splitMs: -1 }].every(bad => {
+            try { C.evidenceBuilder(Object.assign({ version: 1, descriptor: storyDescriptor('x'), session: 'S', mono: () => 0, status: () => spec.status }, bad) as unknown as TrophyEvidenceBuilderOptions); return false; } catch (e) { return /Invalid evidence builder options/.test(String(e)); }
+        }));
+    for (const c of spec.cases) {
+        const r = observationCase(C, spec, c);
+        if (record && !c.throws) c.expect = JSON.parse(JSON.stringify(r.messages)) as unknown[];
+        const errs = r.messages.flatMap(m => valid(m, 'evidence-message.schema.json'));
+        const ok = c.throws ? r.threw === c.throws && !r.messages.length : !r.threw && JSON.stringify(r.messages) === JSON.stringify(c.expect) && !errs.length && r.messages.every(m => Object.isFrozen(m));
+        check('O ' + c.id + ': ' + c.title, ok, [r.threw, errs.slice(0, 3), r.messages.length, (c.expect || []).length]);
+    }
+    if (record) {
+        const lines = (k: string, v: unknown): string => Array.isArray(v) && (k === 'steps' || k === 'expect') && v.length ? '[\n' + v.map(x => '        ' + JSON.stringify(x)).join(',\n') + '\n      ]' : JSON.stringify(v);
+        const text = JSON.stringify({ ...spec, cases: '@' }, null, 2).replace('"@"', '[\n' + spec.cases.map(c => '    {\n' + Object.entries(c).map(([k, v]) => '      ' + JSON.stringify(k) + ': ' + lines(k, v)).join(',\n') + '\n    }').join(',\n') + '\n  ]');
+        fs.writeFileSync(path.join(root, OBSERVATIONS), text + '\n');
+        console.log('recorded ' + OBSERVATIONS);
+    }
+}
+
 /* ---------------------------------------------------------------- E: the Legend Mod adapter's message streams (golden) */
 /* A seeded random collector session through the Legend Mod adapter: lives (spawned and joined),
  * packets with consumption records and eat detail of every role, births, removals, splits, pops,
@@ -1355,6 +1390,7 @@ async function main(): Promise<void> {
     schemaTests();
     await caseTests();
     await storyTests();
+    observationTests();
     await ledgerTests();
     await drainTests();
     await candidateTests();

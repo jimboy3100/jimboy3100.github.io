@@ -1,0 +1,264 @@
+{
+  "version": 1,
+  "contract": "1.2.0",
+  "description": "Raw observation contract version 1 (../spec/observations.md): each case subscribes one DailyTrophies.evidenceBuilder (session, options and status below; a case's options replace them, null removes one) with generation 'g' and the case's capabilities, reports its steps and expects exactly the canonical messages listed (generation, seq, at and every field). The clock starts at 1000 and advances 40 ms per step; an observation of a kind with a header gets t = the clock and connection 1, epoch 1, life 1, packet 0 for what it omits; split.sent gets t = the clock. Directives: @status (merge into the status, then statusChanged()), @flush (flush()), @clock (advance the clock), @repeat (report the observation n times). throws: subscribe must throw this message.",
+  "session": "S",
+  "options": {
+    "cellsMax": 16,
+    "splitMs": 1000,
+    "popMs": 500,
+    "rankFreshMs": 3000
+  },
+  "status": {
+    "scope": "local",
+    "mode": "m",
+    "eligible": true,
+    "reason": ""
+  },
+  "cases": [
+    {
+      "id": "status-lifecycle",
+      "title": "A subscription without families gets status and lifecycle only: the status at subscribe, a spawn, a change of eligibility (a new stream), the life end; consumption and world observations publish nothing",
+      "capabilities": [],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"eat","packet":1,"target":"food","mass":1},
+        {"kind":"world","packet":1,"mass":101,"count":1,"intervalMs":0},
+        {"@status":{"eligible":false,"reason":"assisted"}},
+        {"kind":"life.end","cause":"ineligible"}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":false,"reason":"assisted","generation":"g","seq":3,"at":1160},
+        {"kind":"lifecycle","transition":"life.end","stream":"S.c1.e1.s3","life":"S.l1","cause":"ineligible","generation":"g","seq":4,"at":1200}
+      ]
+    },
+    {
+      "id": "world-consumption",
+      "title": "The records of an update come with its world observation as one transaction; a record of another life is ignored; a spawn's first transaction is spawnConfirmed",
+      "capabilities": ["consumption.own","lifecycle","world.interval","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"eat","packet":1,"target":"food","mass":1},
+        {"kind":"eat","packet":1,"target":"ownUnit","mass":30},
+        {"kind":"own.added","packet":1,"mass":12},
+        {"kind":"eat","packet":1,"life":2,"target":"food","mass":1},
+        {"kind":"world","packet":1,"mass":143,"count":2,"intervalMs":0},
+        {"kind":"loss","packet":2,"by":"unknown","mass":12},
+        {"kind":"world","packet":2,"mass":131,"count":1,"intervalMs":40}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":false},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":143,"count":2,"intervalMs":0},"consumption":[{"kind":"eat","target":"food","mass":1},{"kind":"eat","target":"ownUnit","mass":30},{"kind":"own.added","mass":12}],"generation":"g","seq":3,"at":1240},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":false},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":131,"count":1,"intervalMs":40},"consumption":[{"kind":"loss","by":"unknown","mass":12}],"generation":"g","seq":4,"at":1320}
+      ]
+    },
+    {
+      "id": "overflow-and-gaps",
+      "title": "An update with more records than limits.consumptionMax is a gap (overflow) instead of a partial transaction; a reported overflow gap drops the next update (no transaction, no second gap); after a stall gap the next update is a transaction again, in a new stream",
+      "capabilities": ["consumption.own","lifecycle","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"eat","packet":1,"target":"food","mass":1,"@repeat":257},
+        {"kind":"world","packet":1,"mass":357,"count":1,"intervalMs":0},
+        {"kind":"gap","reason":"overflow"},
+        {"kind":"world","packet":2,"mass":357,"count":1,"intervalMs":0},
+        {"kind":"world","packet":3,"mass":357,"count":1,"intervalMs":0},
+        {"kind":"gap","reason":"stall"},
+        {"kind":"world","packet":4,"mass":357,"count":1,"intervalMs":0}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"gap","reason":"overflow","generation":"g","seq":3,"at":1120},
+        {"kind":"gap","reason":"overflow","generation":"g","seq":4,"at":1160},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":3,"stream":"S.c1.e1.s5","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":false},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":357,"count":1},"consumption":[],"generation":"g","seq":5,"at":1240},
+        {"kind":"gap","reason":"stall","generation":"g","seq":6,"at":1280},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":4,"stream":"S.c1.e1.s6","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":false},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":357,"count":1},"consumption":[],"generation":"g","seq":7,"at":1320}
+      ]
+    },
+    {
+      "id": "cells-births-split",
+      "title": "Own cells become incarnation tokens owned by the life; units are owners; one split request and new cells no more than the cells before are its split (first in the transaction); the spawn's cells are births",
+      "capabilities": ["lifecycle","ownership","split.confirmed","world.cells","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"cells","packet":1,"cells":[1,2000],"units":["u2"],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":2000,"count":1,"intervalMs":0},
+        {"kind":"split.sent"},
+        {"kind":"cells","packet":2,"cells":[1,1000,2,1000],"units":["u2"],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":2000,"count":2,"intervalMs":40}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":["S.u2"],"complete":true},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":2000,"count":1,"births":1,"cells":[{"id":"S.i1","mass":2000,"owner":"S.l1"}]},"splitInteractions":[],"generation":"g","seq":3,"at":1120},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":["S.u2"],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":2000,"count":2,"births":1,"cells":[{"id":"S.i1","mass":1000,"owner":"S.l1"},{"id":"S.i2","mass":1000,"owner":"S.l1"}]},"splitInteractions":[{"kind":"split","owner":"S.l1","action":"S.a1","children":["S.i2"],"beforeMass":2000,"beforeCount":1}],"generation":"g","seq":4,"at":1240}
+      ]
+    },
+    {
+      "id": "split-ambiguous",
+      "title": "Two pending split requests, or new cells without a request and no pop near, confirm nothing: the transaction is incomplete; new cells within popMs of an own virus eat are the pop's (complete, no split)",
+      "capabilities": ["interference","lifecycle","ownership","split.confirmed","virus.remote","world.cells","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"cells","packet":1,"cells":[1,2000],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":2000,"count":1,"intervalMs":0},
+        {"kind":"split.sent"},
+        {"kind":"split.sent"},
+        {"kind":"cells","packet":2,"cells":[1,500,2,500,3,500,4,500],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":2000,"count":4,"intervalMs":40},
+        {"kind":"cells","packet":3,"cells":[1,500,2,500,3,500,4,250,5,250],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":3,"mass":2000,"count":5,"intervalMs":40},
+        {"kind":"eat.detail","packet":4,"victim":9,"eater":1,"victimRole":"virus","eaterRole":"own","mass":100,"eaterMass":500,"ordinary":true},
+        {"kind":"cells","packet":4,"cells":[1,300,2,500,3,500,4,250,5,250,6,300],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":4,"mass":2100,"count":6,"intervalMs":40}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":2000,"count":1,"births":1,"cells":[{"id":"S.i1","mass":2000,"owner":"S.l1"}]},"splitInteractions":[],"generation":"g","seq":3,"at":1120},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":false,"world":{"mass":2000,"count":4,"births":3,"cells":[{"id":"S.i1","mass":500,"owner":"S.l1"},{"id":"S.i2","mass":500,"owner":"S.l1"},{"id":"S.i3","mass":500,"owner":"S.l1"},{"id":"S.i4","mass":500,"owner":"S.l1"}]},"splitInteractions":[],"generation":"g","seq":4,"at":1280},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":3,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":false,"world":{"mass":2000,"count":5,"births":1,"cells":[{"id":"S.i1","mass":500,"owner":"S.l1"},{"id":"S.i2","mass":500,"owner":"S.l1"},{"id":"S.i3","mass":500,"owner":"S.l1"},{"id":"S.i4","mass":250,"owner":"S.l1"},{"id":"S.i5","mass":250,"owner":"S.l1"}]},"splitInteractions":[],"generation":"g","seq":5,"at":1360},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":4,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":2100,"count":6,"births":1,"cells":[{"id":"S.i1","mass":300,"owner":"S.l1"},{"id":"S.i2","mass":500,"owner":"S.l1"},{"id":"S.i3","mass":500,"owner":"S.l1"},{"id":"S.i4","mass":250,"owner":"S.l1"},{"id":"S.i5","mass":250,"owner":"S.l1"},{"id":"S.i6","mass":300,"owner":"S.l1"}]},"splitInteractions":[],"generation":"g","seq":6,"at":1480}
+      ]
+    },
+    {
+      "id": "combat-roles",
+      "title": "Eats with roles become combat and split interaction records: enemy and capture (remote owner per incarnation), loss, a natural merge, an unknown loss (a new eater token, owner null), a remote virus eat; an eater no kind describes makes the update incomplete; while a remote cell may be a unit's the records with remote cells are incomplete",
+      "capabilities": ["combat.eats","interference","lifecycle","merge.natural","ownership","split.confirmed","virus.remote","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"cells","packet":1,"cells":[1,1000,2,500],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":1500,"count":2,"intervalMs":0},
+        {"kind":"eat.detail","packet":2,"victim":50,"eater":1,"victimRole":"player","eaterRole":"own","mass":120,"eaterMass":1000,"ordinary":false},
+        {"kind":"eat.detail","packet":2,"victim":2,"eater":1,"victimRole":"own","eaterRole":"own","mass":500,"eaterMass":1120,"ordinary":false},
+        {"kind":"eat.detail","packet":2,"victim":9,"eater":7,"victimRole":"virus","eaterRole":"player","mass":100,"eaterMass":2500,"ordinary":true},
+        {"kind":"cells","packet":2,"cells":[1,1620],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":1620,"count":1,"intervalMs":40},
+        {"kind":"eat.detail","packet":3,"victim":1,"eater":7,"victimRole":"own","eaterRole":"player","mass":1620,"eaterMass":2600,"ordinary":false},
+        {"kind":"eat.detail","packet":3,"victim":1,"eater":0,"victimRole":"own","eaterRole":"unknown","mass":10,"eaterMass":-1,"ordinary":false},
+        {"kind":"cells","packet":3,"cells":[3,10],"units":["u2"],"remoteUnproven":true,"unexplained":false},
+        {"kind":"world","packet":3,"mass":10,"count":1,"intervalMs":40},
+        {"kind":"eat.detail","packet":4,"victim":3,"eater":40,"victimRole":"own","eaterRole":"other","mass":10,"eaterMass":-1,"ordinary":false},
+        {"kind":"cells","packet":4,"cells":[4,10],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":4,"mass":10,"count":1,"intervalMs":40}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":1500,"count":2},"combat":[],"splitInteractions":[],"generation":"g","seq":3,"at":1120},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":1620,"count":1},"combat":[{"victim":"S.i50","eater":"S.i1","victimOwner":"S.p50","eaterOwner":"S.l1","kind":"enemy","mass":120},{"victim":"S.i2","eater":"S.i1","victimOwner":"S.l1","eaterOwner":"S.l1","kind":"merge","mass":500}],"splitInteractions":[{"kind":"capture","victimOwner":"S.p50","eaterOwner":"S.l1","victim":"S.i50","eater":"S.i1","mass":120},{"kind":"virus","eaterOwner":"S.p7","eater":"S.i7","virus":"S.i9","beforeMass":2500,"ordinaryNearby":true}],"generation":"g","seq":4,"at":1320},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":3,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":["S.u2"],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":false,"world":{"mass":10,"count":1},"combat":[{"victim":"S.i1","eater":"S.i7","victimOwner":"S.l1","eaterOwner":"S.p7","kind":"loss","mass":1620},{"victim":"S.i1","eater":"S.x1","victimOwner":"S.l1","eaterOwner":null,"kind":"unknown-loss","mass":10}],"splitInteractions":[{"kind":"loss","victimOwner":"S.l1","eaterOwner":"S.p7","victim":"S.i1","eater":"S.i7","mass":1620,"eaterMass":2600},{"kind":"unknown-loss"}],"generation":"g","seq":5,"at":1480},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":4,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":false,"world":{"mass":10,"count":1},"combat":[],"splitInteractions":[],"generation":"g","seq":6,"at":1600}
+      ]
+    },
+    {
+      "id": "death-accounting",
+      "title": "A death publishes the losses of its last update as a transaction (mass 0), then the settled accounting (complete: every transaction of the segment was complete), then the life end; a fault settles incomplete",
+      "capabilities": ["combat.accounting","combat.eats","lifecycle","ownership","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"cells","packet":1,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":400,"count":1,"intervalMs":0},
+        {"kind":"gap","reason":"fault"},
+        {"kind":"cells","packet":2,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":400,"count":1,"intervalMs":0},
+        {"kind":"eat.detail","packet":3,"victim":1,"eater":8,"victimRole":"own","eaterRole":"player","mass":400,"eaterMass":900,"ordinary":false},
+        {"kind":"life.end","cause":"death"}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"combat":[],"generation":"g","seq":3,"at":1120},
+        {"kind":"lifecycle","transition":"combat.settled","stream":"S.c1.e1.s2","life":"S.l1","complete":false,"generation":"g","seq":4,"at":1160},
+        {"kind":"gap","reason":"fault","generation":"g","seq":5,"at":1160},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s3","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"combat":[],"generation":"g","seq":6,"at":1240},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":3,"stream":"S.c1.e1.s3","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":0,"count":0},"combat":[{"victim":"S.i1","eater":"S.i8","victimOwner":"S.l1","eaterOwner":"S.p8","kind":"loss","mass":400}],"generation":"g","seq":7,"at":1320},
+        {"kind":"lifecycle","transition":"combat.settled","stream":"S.c1.e1.s3","life":"S.l1","complete":true,"generation":"g","seq":8,"at":1320},
+        {"kind":"lifecycle","transition":"life.end","stream":"S.c1.e1.s3","life":"S.l1","cause":"death","generation":"g","seq":9,"at":1320}
+      ]
+    },
+    {
+      "id": "missing-cells",
+      "title": "A world observation without the cells observation the subscription needs is a gap (capability), never a transaction without cells",
+      "capabilities": ["lifecycle","ownership","world.cells","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"world","packet":1,"mass":400,"count":1,"intervalMs":0},
+        {"kind":"cells","packet":2,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":400,"count":1,"intervalMs":0}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"gap","reason":"capability","generation":"g","seq":3,"at":1080},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s3","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1,"births":0,"cells":[{"id":"S.i1","mass":400,"owner":"S.l1"}]},"generation":"g","seq":4,"at":1160}
+      ]
+    },
+    {
+      "id": "rank-and-board",
+      "title": "A board observation with its interval is one board transaction (flush without one); world transactions carry the fresh rank view: listed, outside while alive and unlisted, stale after rankFreshMs, new epoch at every change",
+      "capabilities": ["lifecycle","ownership","rank.fresh","rank.listed","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"cells","packet":1,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":400,"count":1,"intervalMs":0},
+        {"kind":"board","rank":0,"listed":10},
+        {"@flush":true},
+        {"kind":"cells","packet":2,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":400,"count":1,"intervalMs":40},
+        {"kind":"board","rank":2,"listed":10},
+        {"kind":"board.interval","intervalMs":500,"worst":3},
+        {"kind":"cells","packet":3,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":3,"mass":400,"count":1,"intervalMs":40},
+        {"@clock":3500},
+        {"kind":"cells","packet":4,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":4,"mass":400,"count":1,"intervalMs":0}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"rank":{"owner":null,"rank":null,"fresh":false,"population":0,"epoch":1,"listed":0,"outside":false},"generation":"g","seq":3,"at":1120},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"board","complete":true,"board":{"rank":0,"listed":10,"intervalMs":0,"worst":0},"generation":"g","seq":4,"at":1160},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"rank":{"owner":null,"rank":null,"fresh":true,"population":11,"epoch":2,"listed":10,"outside":true},"generation":"g","seq":5,"at":1280},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"board","complete":true,"board":{"rank":2,"listed":10,"intervalMs":500,"worst":3},"generation":"g","seq":6,"at":1360},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":3,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"rank":{"owner":"S.l1","rank":2,"fresh":true,"population":10,"epoch":3,"listed":10,"outside":false},"generation":"g","seq":7,"at":1440},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":4,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"rank":{"owner":null,"rank":null,"fresh":false,"population":0,"epoch":4,"listed":0,"outside":false},"generation":"g","seq":8,"at":5060}
+      ]
+    },
+    {
+      "id": "reset",
+      "title": "A new connection generation or world epoch is a reset (the old stream's tokens are void); a life joined running has no births",
+      "capabilities": ["lifecycle","ownership","world.cells","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":true},
+        {"kind":"cells","packet":1,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":400,"count":1,"intervalMs":0},
+        {"kind":"life.end","cause":"disconnect"},
+        {"kind":"life.start","joined":true,"connection":2,"life":2},
+        {"kind":"cells","packet":2,"cells":[5,200,6,200],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":400,"count":2,"intervalMs":0,"connection":2,"life":2}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":false,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1,"births":0,"cells":[{"id":"S.i1","mass":400,"owner":"S.l1"}]},"generation":"g","seq":3,"at":1120},
+        {"kind":"lifecycle","transition":"life.end","stream":"S.c1.e1.s2","life":"S.l1","cause":"disconnect","generation":"g","seq":4,"at":1160},
+        {"kind":"lifecycle","transition":"reset","reason":"connection","generation":"g","seq":5,"at":1200},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c2.e1.s4","life":"S.l2","spawnConfirmed":false,"generation":"g","seq":6,"at":1200},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c2","connection":2,"epoch":1,"packet":2,"stream":"S.c2.e1.s4","life":"S.l2","owners":{"local":"S.l2","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":2,"births":0,"cells":[{"id":"S.i5","mass":200,"owner":"S.l2"},{"id":"S.i6","mass":200,"owner":"S.l2"}]},"generation":"g","seq":7,"at":1280}
+      ]
+    },
+    {
+      "id": "undeclared-timing",
+      "title": "A builder that did not declare rankFreshMs refuses a request for rank.fresh (no timing is assumed); the SDK then shows the attachment as incompatible",
+      "options": {"rankFreshMs":null},
+      "capabilities": ["lifecycle","ownership","rank.fresh","world.mass"],
+      "steps": [],
+      "throws": "Unsupported request"
+    }
+  ]
+}
