@@ -588,8 +588,7 @@
         "LMexpress/engine/core/protocols/agario.js",
         "LMexpress/engine/core/protocols/garix.js",
         "LMexpress/engine/core/protocols/sigmally.js",
-        "LMexpress/engine/core/protocols/senpa.js",
-        "lib/lm-practice-calendar.js"
+        "LMexpress/engine/core/protocols/senpa.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -1053,8 +1052,7 @@
         "LMexpress/engine/core/protocols/agario.ts",
         "LMexpress/engine/core/protocols/garix.ts",
         "LMexpress/engine/core/protocols/sigmally.ts",
-        "LMexpress/engine/core/protocols/senpa.ts",
-        "lib/lm-practice-calendar.ts"
+        "LMexpress/engine/core/protocols/senpa.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",

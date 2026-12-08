@@ -1728,10 +1728,6 @@
     {
       "source": "lib/lm-anniversary.ts",
       "output": "lib/lm-anniversary.js"
-    },
-    {
-      "source": "lib/lm-practice-calendar.ts",
-      "output": "lib/lm-practice-calendar.js"
     }
   ]
 }
