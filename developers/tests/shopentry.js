@@ -2298,6 +2298,29 @@ async function runRest() {
         tApp._lmTeamboardSkinSrc(failedBack);
         const backAsked = !!(app._pendingSkinLoads && app._pendingSkinLoads.has(failedBack));
         check('bh17: a skin URL that failed before a wall clock set back is asked again (its cooldown does not last the jump)', backAsked, { backAsked });
+        /* tbskin: a teammate whose skin comes from the game socket (an agar.io custom drawing, cached under
+         * its skin id by the world update, never under its nick) showed the Legend icon on the teamboard
+         * although its cells had the skin. The row now asks the cells' own resolver (customSkinKey): the
+         * agar.io skin id of its relay record (flag 16, kept as _lmGameSkin) and the skin last seen on
+         * its cells (nickSkinSeen); a row without a nick still has none (as its cells) */
+        {
+            sCtx._RE_CLAN_TAG = /^\[.*?\]\s*/g;
+            sCtx.lmTeamSkinFor = () => null;
+            const bApp = app;
+            bApp.customSkinsMap = Object.create(null);
+            const drawnA = 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_aaa_bbb.png';
+            const drawnB = 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_ccc_ddd.png';
+            bApp.registerSkinId('%custom_aaa_bbb', drawnA, true);
+            bApp.nickSkinSeen = Object.create(null);
+            bApp.nickSkinSeen['Anonym #0'] = drawnB;
+            readPpv7.call(team, rec16(11, 'Botas', null, '%custom_aaa_bbb'));
+            const bi = team.checkPlayerID(11);
+            const kept = bi === null ? '?' : team.teamPlayers[bi]._lmGameSkin;
+            const rowA = bApp._lmTeamboardSkinUrl({ nick: 'Botas', color: '#ff0000', skin: '', gameSkin: kept || '' });
+            const rowB = bApp._lmTeamboardSkinUrl({ nick: 'Anonym #0', color: '#00ff00', skin: '' });
+            const rowNoNick = bApp._lmTeamboardSkinUrl({ nick: '', skin: '', gameSkin: '%custom_aaa_bbb' });
+            check('tbskin: a teamboard row without a Legend Mod skin shows the skin its cells show (its relay agar.io skin id, the skin last seen on its cells); a row without a nick none', kept === '%custom_aaa_bbb' && rowA === drawnA && rowB === drawnB && rowNoNick === '', { kept, rowA, rowB, rowNoNick });
+        }
     }
     /* the library search (deal-utils.js): a version's GameConfiguration.json that stalls after its headers ends at
      * its 20 s deadline and the search finishes; it held one of the 4 search workers and never finished */

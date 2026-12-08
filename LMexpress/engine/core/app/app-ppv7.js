@@ -409,6 +409,12 @@
                     (existingIdx !== null
                         ? this.teamPlayers[existingIdx].skinURL
                         : "");
+                /* that flag-16 agar.io skin id itself (not a URL; the relay text is at most 255 units)
+                 * is kept as the teammate's game skin: the teamboard shows it through the cells' own
+                 * skin resolver (customSkinKey) when the teammate has no Legend Mod skin */
+                var gameSkinId = pSkin && !/^(https?:)?\/\//i.test(pSkin) && pSkin.length <= 255
+                    ? pSkin
+                    : "";
                 var activeColor = customColor ||
                     pColor ||
                     "#000000";
@@ -432,6 +438,10 @@
                     if (activeSkin) {
                         this.teamPlayers[existingIdx].skinURL =
                             activeSkin;
+                    }
+                    /* a record with flag 16 sets the game skin (a URL there clears it) */
+                    if (pSkin !== undefined) {
+                        this.teamPlayers[existingIdx]._lmGameSkin = gameSkinId;
                     }
                     if (posX !== undefined &&
                         posY !== undefined) {
@@ -498,6 +508,8 @@
                         map.alive = isAlive;
                     }
                     map.setColor(pColor || customColor, customColor);
+                    if (gameSkinId)
+                        map._lmGameSkin = gameSkinId;
                     map.updateTime = Date.now();
                     /*
                      * New teammate: initialise orientation immediately.
@@ -2228,6 +2240,7 @@
                         "mass": e.mass,
                         "color": e.color,
                         "skin": e.skinURL,
+                        "gameSkin": e._lmGameSkin || "",
                         "lbgpi": e.lbgpi
                     });
                     /* relay teammates have numeric ids (opcodes 16 and 20) */

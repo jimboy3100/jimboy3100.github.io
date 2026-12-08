@@ -394,14 +394,17 @@ interface LmTeamMateExtra {
     _lmAgarTool?: boolean;
     /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */
     _lmColorSent?: boolean;
+    /* the sender's agar.io skin id of PPv7 flag 16 when it is no URL (app-ppv7.js readPpv7): the
+     * teamboard's game skin (_lmTeamboardSkinUrl) */
+    _lmGameSkin?: string;
 }
 type LmTeamMate = minimapCell & LmTeamMateExtra;
 /* #141 item 12: a teammate's other multibox player (application._lmTeamUnits): a minimapCell keyed
  * "<owner id>:<slot>", _lmTeamOwner the owner's relay id, _lmTeamSlot its slot (1-6) */
 type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: number };
 /* a row of application.top5: the teamboard players (updateTeamPlayers adds the teammate's id,
- * colour, skin URL and map fingerprint) */
-interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; lbgpi?: number }
+ * colour, skin URL, agar.io skin id and map fingerprint) */
+interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number }
 /* lmWaveStats: the team wave counters of Copy debug info (route: the way the last wave went) */
 interface LmWaveStats {
     received: number; shown: number; rendered: number; expired: number; ownEcho: number; duplicate: number;

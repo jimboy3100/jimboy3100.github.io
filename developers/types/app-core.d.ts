@@ -337,6 +337,8 @@ interface LmApplication {
     /* the URL the teamboard shows for a teammate's skin (its picture's own URL or the canonical key once
      * ready); '' for no loadable skin URL, while it loads and after it failed (the Legend icon) */
     _lmTeamboardSkinSrc(skinUrl: unknown): string;
+    /* the skin URL of a teamboard row: its Legend Mod skin, else the one its cells show (customSkinKey) */
+    _lmTeamboardSkinUrl(p: LmTop5Row): string;
     displayChatHistory(on: boolean): void;
     clearChatHistory(on: boolean): void;
     setHideChat(): void;

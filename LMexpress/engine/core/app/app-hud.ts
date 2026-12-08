@@ -526,13 +526,7 @@
                         e = e + this.top5[o].mass;
                         if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
                             var p = this.top5[o];
-                            /* top5 entries carry the teammate's own skin as .skin (updateTeamPlayers);
-                             * the nick lookups picked another player's skin when nicks repeat. */
-                            /* the first value that is a loadable skin URL (_lmTeamSkinUrl): a malformed one
-                             * (a corrupt or cut relay text) no longer hides a good one after it */
-                            var skinUrl = application._lmTeamSkinUrl(p.skinURL) || application._lmTeamSkinUrl(p.skin) ||
-                                application._lmTeamSkinUrl(application.customSkinsMap[p.nick] || application.customSkinsMap[p.nick + "#000000"] || (p.color ? application.customSkinsMap[p.nick + p.color] : null));
-                            if (skinUrl && !p.skinURL) p.skinURL = skinUrl;
+                            var skinUrl = this._lmTeamboardSkinUrl(p);
                             /* no skin, a blank one, one still loading or one that failed: the Legend icon,
                              * as for a player without a skin (_lmTeamboardSkinSrc) */
                             var teamboardImgSrc = (skinUrl ? this._lmTeamboardSkinSrc(skinUrl) : '') || "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
@@ -613,6 +607,30 @@
                     this._lmTop5Write(t, e, s);
                 }
             }
+        },
+        /*
+         * The skin URL of a teamboard row ('' for none). First the teammate's Legend Mod skin: top5
+         * entries carry it as .skin (updateTeamPlayers; the nick lookups picked another player's skin
+         * when nicks repeat), then a skin set for its nick; the first value that is a loadable skin URL
+         * (_lmTeamSkinUrl: a malformed one, a corrupt or cut relay text, no longer hides a good one
+         * after it). Else the skin the game shows on that teammate's cells, from the cells' own resolver
+         * (customSkinKey, name-only as for ghost cells): its agar.io skin id from the relay (flag 16,
+         * .gameSkin), the skin last seen on its cells (nickSkinSeen, filled by the world update from the
+         * skin id each cell carries), its name skin. Before, only the Legend Mod values were asked: a
+         * teammate whose skin came from the game socket (an official, bought or drawn agar.io skin,
+         * cached under its skin id, not its nick) showed the Legend icon although its cells had it.
+         */
+        _lmTeamboardSkinUrl(p) {
+            var map = this.customSkinsMap;
+            var skinUrl = this._lmTeamSkinUrl(p.skinURL) || this._lmTeamSkinUrl(p.skin) ||
+                this._lmTeamSkinUrl(map[p.nick] || map[p.nick + "#000000"] || (p.color ? map[p.nick + p.color] : null));
+            if (skinUrl) {
+                if (!p.skinURL) p.skinURL = skinUrl;
+                return skinUrl;
+            }
+            if (!p.nick) return '';
+            var key = this.customSkinKey(p.nick, p.color || null, p.gameSkin || null, true);
+            return key ? this._lmTeamSkinUrl(key) : '';
         },
         /*
          * The URL the teamboard <img> of a teammate's skin shows (#74 PX-SKIN-VARIANT-DEMAND D): once a
