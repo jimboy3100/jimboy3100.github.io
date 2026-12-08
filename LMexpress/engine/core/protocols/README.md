@@ -111,6 +111,16 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
   changing what an older client or server reads; an existing opcode or record layout is never changed.
 - Relay packets of Legend Mod and Delta keep their own formats. Relay sockets are not game connections and
   have no adapter here, only their byte codec `lmPpv7Codec`, whose wire formats never change (Delta's side: `LMexpress/addons/LmAddonForDelta.user.js`).
+- Multibox players on the team relay (#141 item 12, `../app/app-ppv7.js` `_lmTeamUnitsOut` / `_lmTeamUnitsIn`):
+  the relay gives each connection one player ID, and its opcode 30 carries one position, that of the player
+  you control. Our other living players (P1 while a unit is controlled, P2-P6) follow in a second opcode 30
+  sent right after it, once per position send: its first 17 bytes are the same position again (an older
+  client, the compatibility userscript and the relay wrapper `standby-server.js` read only those, or set the
+  ID at byte 1), then Legend Mod's block: `0x4C`, version 1, a count (at most 5), and per player its slot
+  (u8, 1-6), x and y (i32, world units as `lmTeamWorldOut`), mass (u32) and nick (u8 length, at most 15, then
+  UTF-16 units). One empty block follows the last player. Receivers show them as `"<owner id>:<slot>"`
+  entries (minimap, team list) and drop one missing from its owner's block, after 3 s without a block, or
+  when the owner leaves. `reconnect.js` "#141 item 12" checks the sender, the receiver and the old readers.
 
 ## Entry points
 

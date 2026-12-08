@@ -334,6 +334,9 @@ interface LmTeamMateExtra {
     _lmColorSent?: boolean;
 }
 type LmTeamMate = minimapCell & LmTeamMateExtra;
+/* #141 item 12: a teammate's other multibox player (application._lmTeamUnits): a minimapCell keyed
+ * "<owner id>:<slot>", _lmTeamOwner the owner's relay id, _lmTeamSlot its slot (1-6) */
+type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: number };
 /* a row of application.top5: the teamboard players (updateTeamPlayers adds the teammate's id,
  * colour, skin URL and map fingerprint) */
 interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; lbgpi?: number }
@@ -402,7 +405,20 @@ interface LmApplication {
     /* axis 0: x, 1: y */
     lmTeamScale(axis: number): number;
     lmTeamWorldOut(view: DataView): LmPlayerPoint;
+    /* a point of lmMyPosition's frame in world units, into out ([x, y]) */
+    lmTeamWorldXY(px: number, py: number, out: [number, number]): [number, number];
     lmTeamWorldIn(tm: LmTeamMate, x: number, y: number): boolean;
+    /* #141 item 12: our other living players behind the position (false: nothing sent), a teammate's
+     * from that block, and their 3 s expiry and team list rows */
+    _lmTeamUnitsOut(main: DataView): boolean;
+    _lmTeamUnitsIn(view: DataView, owner: LmTeamMate): void;
+    _lmTeamUnitsTick(now: number): void;
+    _lmTeamXY?: [number, number];
+    _lmTeamUnitXY?: [number, number];
+    _lmTeamUnitList?: LmMbUnit[];
+    /* the last block sent had players (one empty block follows the last) */
+    _lmTeamUnitsSent?: boolean;
+    _lmTeamUnits?: LmTeamUnit[];
     lmWaveSeen(userID: number, playerID: number, type: number, x: number, y: number, now: number): boolean;
     lmWaveSenderIndex(playerID: number, id32: number): number | null;
     readWavePing(view: DataView): void;

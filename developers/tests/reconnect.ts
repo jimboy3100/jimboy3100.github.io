@@ -5797,6 +5797,237 @@ pending.push((async () => {
         JSON.stringify({ noInline, prevented, sentOk, ops20, restored, toldOk, toasts, empty, offline, noId, practice }));
 })();
 
+/* #141 item 12: teammates see our multibox players (app-ppv7.js sendPlayerPosition, _lmTeamUnitsOut,
+ * readMessage, updateTeamPlayerPosition, _lmTeamUnitsIn and _lmTeamUnitsTick, the real code; the real
+ * minimapCell of ui/gui-context-chat.js). Sender: behind the opcode 30 of the player you control, a second
+ * opcode 30 with the same 17 bytes and LM's block of the other living players (P1 while a unit is
+ * controlled), once per position send, at most 5 and 240 bytes, none in Practice or a replay; a dead or
+ * closed one leaves the block, one empty block follows the last, then nothing. Receiver: the block's
+ * players are shown (team list rows, minimap entries keyed by owner and slot) and dropped when missing
+ * from the owner's block, after 3 s without one, when the owner leaves or in our Practice; a cut block,
+ * another version or too many records change nothing. Old clients: the opcode 30 handler as shipped
+ * before (frozen here), the compatibility userscript's (libLM.user.js, the real code) and the relay
+ * wrapper (standby-server.js packetForSocket, the real code) treat the second packet as the same
+ * position again. */
+(() => {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    interface Cell { id: number | string; nick: string; x: number; y: number; mass: number; alive: boolean; updateTime: number | null; color: string | null; customColor: string; lbgpi: number; _lmTeamOwner?: number | string; _lmTeamSlot?: number; setColor(c: unknown, cc: unknown): void; setPosition(x: number, y: number): void }
+    interface Unit { player: boolean; active: boolean; slotId: number; playerCellIDs: number[]; playerX: number; playerY: number; playerMass: number; nick: string; transformReady(): boolean }
+    interface TeamApp {
+        playerID: number; socket: { readyState: number; OPEN: number; send(b: ArrayBuffer): void } | null; teamPlayers: Cell[]; top5: Array<{ id?: number | string; nick: string; x: number; y: number; mass: number }>;
+        targeting: boolean; _lmTeamUnits?: Cell[]; _lmTeamUnitsSent?: boolean;
+        sendPlayerPosition(): void; readMessage(v: DataView): void; _lmTeamUnitsTick(now: number): void; lmTeamWorldXY(x: number, y: number, out: number[]): number[];
+    }
+    let made: { sent: ArrayBuffer[]; app: TeamApp; LM: Record<string, unknown>; units: Unit[]; win: { legendmod: Record<string, unknown>; LMPractice: { on: boolean } | null }; ctl: { focus: number; session: string } } | null = null;
+    /* set below before made (a load error returns before any use) */
+    let MiniCell!: new (id: number | string, nick: string, skinID: string, skinURL: string) => Cell;
+    try {
+        const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        const cellSrc = testHelpers.needBlock(rd('LMexpress/engine/core/ui/gui-context-chat.js'), 'function minimapCell(', 'gui-context-chat.js');
+        MiniCell = (new Function('defaultSettings', 'defaultmapsettings', 'window', cellSrc + '\nreturn minimapCell;') as (d: unknown, m: unknown, w: unknown) => typeof MiniCell)({ miniMapTeammatesColor: '#ffffff' }, {}, {});
+        const body = ['isSocketOpen', 'sendBuffer', 'createView', 'lmTeamScale', 'lmTeamWorldOut', 'lmTeamWorldXY', 'lmTeamWorldIn', 'sendPlayerPosition', '_lmTeamUnitsOut',
+            'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamUnitsIn', '_lmTeamUnitsTick'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
+        const build = (playerID: number) => {
+            const sent: ArrayBuffer[] = [];
+            const LM: Record<string, unknown> = { play: true, playerCells: [{}], playerCellsMulti: [{}], viewXTrue: 100, viewYTrue: -200, playerMass: 500, isLegendWorld: false, _lmBorderKX: 1.01, _lmBorderKY: 0.99 };
+            const win = { legendmod: LM, LMPractice: null as { on: boolean } | null };
+            const ogario = { play: true, mapOffsetX: 7000, mapOffsetY: 7000, playerMass: 500 };
+            const unit = (slot: number, x: number, y: number, mass: number, nick: string): Unit => ({ player: true, active: true, slotId: slot, playerCellIDs: [1], playerX: x, playerY: y, playerMass: mass, nick, transformReady: () => true });
+            const units = [unit(2, 1000, 1500, 300, 'Two'), unit(3, -2500, 400, 800, 'Three')];
+            const ctl = { focus: 1, session: 'live' };
+            const me = () => {
+                const u = ctl.focus > 1 ? units.find((x) => x.slotId === ctl.focus) : null;
+                return u ? { x: u.playerX, y: u.playerY, mass: u.playerMass } : { x: LM.viewXTrue as number, y: LM.viewYTrue as number, mass: LM.playerMass as number };
+            };
+            const app = Object.assign((new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'lmMyPosition', 'lmSessionType', 'lmMbUnits', 'lmMbAlive', 'lmMbSlotOf', 'minimapCell', 'console',
+                'return ({' + body + '});') as (...a: unknown[]) => object)(win, LM, ogario, { nick: 'Owner' }, me, () => ctl.session,
+                (out: Unit[]) => { out.length = 0; for (const u of units) out.push(u); return out; },
+                (u: Unit) => u.player === true && u.active === true, (u: Unit) => u.slotId, MiniCell, { log() { }, warn() { }, debug() { }, error() { } }), {
+                playerID, teamPlayers: [] as Cell[], top5: [], targeting: false, targetID: 0,
+                socket: { readyState: 1, OPEN: 1, send(b: ArrayBuffer) { sent.push(b); } }
+            }) as unknown as TeamApp;
+            return { sent, app, LM, units, win, ctl };
+        };
+        made = build(42);
+    } catch (e) {
+        check('#141 item 12 team units: the real sender and receiver load', false, e instanceof Error ? e.message : String(e));
+    }
+    if (!made) return;
+    const { sent, app, units, win, ctl } = made;
+    const u8 = (b: ArrayBuffer): number[] => Array.from(new Uint8Array(b));
+    /* the block of a second packet: { slot, x, y, mass, nick } per player; null when there is none */
+    const block = (b: ArrayBuffer): Array<{ slot: number; x: number; y: number; mass: number; nick: string }> | null => {
+        const v = new DataView(b);
+        if (v.byteLength < 20 || v.getUint8(17) !== 0x4C || v.getUint8(18) !== 1) return null;
+        const out = [];
+        let off = 20;
+        for (let k = 0; k < v.getUint8(19); k++) {
+            const len = v.getUint8(off + 13);
+            let nick = '';
+            for (let i = 0; i < len; i++) nick += String.fromCharCode(v.getUint16(off + 14 + i * 2, true));
+            out.push({ slot: v.getUint8(off), x: v.getInt32(off + 1, true), y: v.getInt32(off + 5, true), mass: v.getUint32(off + 9, true), nick });
+            off += 14 + len * 2;
+        }
+        return off === v.byteLength ? out : null;
+    };
+    const world = (x: number, y: number): number[] => app.lmTeamWorldXY(x, y, [0, 0]);
+    const tick = (): ArrayBuffer[] => { sent.length = 0; app.sendPlayerPosition(); return sent.slice(); };
+    /* sender */
+    const p1 = tick();
+    const b1 = p1.length === 2 ? block(p1[1]!) : null;
+    const w2 = world(1000, 1500), w3 = world(-2500, 400), w1 = world(100, -200);
+    const sameHead = p1.length === 2 && p1[0]!.byteLength === 17 && JSON.stringify(u8(p1[1]!).slice(0, 17)) === JSON.stringify(u8(p1[0]!));
+    const p1Ok = sameHead && !!b1 && b1.length === 2 && b1[0]!.slot === 2 && b1[0]!.x === w2[0] && b1[0]!.y === w2[1] && b1[0]!.mass === 300 && b1[0]!.nick === 'Two' &&
+        b1[1]!.slot === 3 && b1[1]!.x === w3[0] && b1[1]!.y === w3[1] && b1[1]!.nick === 'Three';
+    ctl.focus = 2;
+    const p2 = tick(), b2 = p2.length === 2 ? block(p2[1]!) : null;
+    const v2 = p2.length ? new DataView(p2[0]!) : null;
+    const focusOk = !!v2 && v2.getInt32(5, true) === w2[0] && !!b2 && b2.map((r) => r.slot).join() === '1,3' && b2[0]!.nick === 'Owner' && b2[0]!.x === w1[0] && b2[0]!.y === w1[1];
+    ctl.focus = 1;
+    units[1]!.active = false;
+    const p3 = tick(), b3 = p3.length === 2 ? block(p3[1]!) : null;
+    const deadOk = !!b3 && b3.map((r) => r.slot).join() === '2';
+    units.length = 0;
+    const p4 = tick(), b4 = p4.length === 2 ? block(p4[1]!) : null;
+    const p5 = tick();
+    const lastOk = !!b4 && b4.length === 0 && p5.length === 1 && p5[0]!.byteLength === 17;
+    /* bounded: P1 and five units with long nicks while a unit is controlled: at most 5 records, nicks cut to 15, 240 bytes */
+    for (let s = 2; s <= 6; s++) units.push({ player: true, active: true, slotId: s, playerCellIDs: [1], playerX: s * 300, playerY: s * 200, playerMass: 100 * s, nick: 'N'.repeat(20) + s, transformReady: () => true });
+    const p6 = tick(), b6 = p6.length === 2 ? block(p6[1]!) : null;
+    ctl.focus = 2;
+    const p6b = tick(), b6b = p6b.length === 2 ? block(p6b[1]!) : null;
+    const boundOk = !!b6 && b6.length === 5 && b6.every((r) => r.nick.length <= 15) && p6[1]!.byteLength <= 240 && !!b6b && b6b.length === 5 && b6b[0]!.slot === 1 && !b6b.some((r) => r.slot === 2);
+    ctl.focus = 1;
+    /* Practice: nothing at all; a replay: no players (one empty block after some, then none) */
+    win.LMPractice = { on: true };
+    const pr = tick();
+    win.LMPractice = null;
+    ctl.session = 'replay';
+    const rp1 = tick(), rp2 = tick();
+    ctl.session = 'live';
+    const quietOk = pr.length === 0 && rp1.length === 2 && (block(rp1[1]!) || [1]).length === 0 && rp2.length === 1;
+    check('#141 item 12 sender: behind the controlled player\'s opcode 30 a second one with the same 17 bytes and LM\'s block of the other living players (P1 while P2 is controlled), at the position cadence; a dead or closed one leaves it, one empty block follows the last, then nothing; at most 5 players, nicks of 15, 240 bytes; nothing in Practice or a replay',
+        p1Ok && focusOk && deadOk && lastOk && boundOk && quietOk, JSON.stringify({ p1Ok, sameHead, b1, focusOk, b2, deadOk, b3, lastOk, b4, p5: p5.length, boundOk, quietOk, rp1: rp1.length, rp2: rp2.length }));
+
+    /* receiver: the packets of a sender with P1 controlled and P2, P3 alive */
+    units.length = 0;
+    units.push({ player: true, active: true, slotId: 2, playerCellIDs: [1], playerX: 1000, playerY: 1500, playerMass: 300, nick: 'Two', transformReady: () => true },
+        { player: true, active: true, slotId: 3, playerCellIDs: [1], playerX: -2500, playerY: 400, playerMass: 800, nick: '', transformReady: () => true });
+    app._lmTeamUnitsSent = false;
+    const pkts = tick();
+    units.pop();
+    const pktsOne = tick();
+    units.length = 0;
+    const pktsNone = tick();
+    /* a second client: the receiver (a fresh app of the same real methods) */
+    const other = (() => {
+        const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        const body = ['createView', 'lmTeamScale', 'lmTeamWorldIn', 'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamUnitsIn', '_lmTeamUnitsTick'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
+        const RLM = { isLegendWorld: false, _lmBorderKX: 1.01, _lmBorderKY: 0.99 };
+        const rctl = { session: 'live' };
+        const r = Object.assign((new Function('window', 'LM', 'lmSessionType', 'minimapCell', 'console', 'return ({' + body + '});') as (...a: unknown[]) => object)(
+            { legendmod: RLM }, RLM, () => rctl.session, MiniCell, { log() { }, warn() { }, debug() { }, error() { } }), { teamPlayers: [] as Cell[], top5: [], targeting: false, targetID: 0 }) as unknown as TeamApp;
+        const owner = new MiniCell(42, 'Owner', 'Owner', '');
+        owner.setColor('#ff8800', '#ff8800');
+        r.teamPlayers.push(owner);
+        return { r, owner, rctl };
+    })();
+    const R = other.r, owner = other.owner;
+    const feed = (list: ArrayBuffer[]): void => { for (const b of list) R.readMessage(new DataView(b)); };
+    const units2 = (): Cell[] => (R._lmTeamUnits || []).slice();
+    feed(pkts);
+    const shown = units2();
+    const s2 = shown.find((c) => c.id === '42:2'), s3 = shown.find((c) => c.id === '42:3');
+    const shownOk = shown.length === 2 && !!s2 && !!s3 && s2.nick === 'Two' && s3.nick === 'Owner' && s2.alive && s2.color === '#ff8800' &&
+        Math.abs(s2.x - w2[0]! / 1.01) < 1e-9 && Math.abs(s2.y - w2[1]! / 0.99) < 1e-9 && s2.mass === 300 && R.teamPlayers.length === 1 && owner.mass === 500;
+    R.top5 = [];
+    R._lmTeamUnitsTick(Date.now());
+    const rowsOk = R.top5.map((r) => r.id).sort().join() === '42:2,42:3' && R.top5.every((r) => r.nick && r.mass > 0);
+    feed(pktsOne);
+    const oneOk = units2().map((c) => c.id).join() === '42:2';
+    feed(pktsNone);
+    const noneOk = units2().length === 0;
+    feed(pkts);
+    R.top5 = [];
+    R._lmTeamUnitsTick(Date.now() + 3000);
+    const expireOk = units2().length === 0 && R.top5.length === 0;
+    feed(pkts);
+    R.teamPlayers.length = 0;
+    R._lmTeamUnitsTick(Date.now());
+    const ownerGoneOk = units2().length === 0;
+    R.teamPlayers.push(owner);
+    other.rctl.session = 'practice';
+    feed(pkts);
+    const practiceIgnored = units2().length === 0;
+    other.rctl.session = 'live';
+    feed(pkts);
+    other.rctl.session = 'replay';
+    R._lmTeamUnitsTick(Date.now());
+    const replayDropped = units2().length === 0;
+    other.rctl.session = 'live';
+    /* malformed: cut, another version, too many records: nothing changes (the position itself still counts) */
+    feed(pktsOne);
+    const before = JSON.stringify(units2().map((c) => [c.id, c.x, c.mass]));
+    const full = pkts[1]!;
+    const cut = full.slice(0, full.byteLength - 1);
+    const v2b = full.slice(0); new DataView(v2b).setUint8(18, 2);
+    const many = full.slice(0); new DataView(many).setUint8(19, 6);
+    let threw = false;
+    try { feed([cut, v2b, many]); } catch (e) { threw = true; }
+    const badOk = !threw && JSON.stringify(units2().map((c) => [c.id, c.x, c.mass])) === before;
+    check('#141 item 12 receiver: the block\'s players are shown in the owner\'s colour (minimap entries "owner:slot", own team list rows), a missing one goes at once, all after 3 s without a block, when the owner leaves, in our Practice or a replay; a cut block, another version or 6 records change nothing',
+        shownOk && rowsOk && oneOk && noneOk && expireOk && ownerGoneOk && practiceIgnored && replayDropped && badOk,
+        JSON.stringify({ shownOk, shown: shown.map((c) => [c.id, c.nick, c.x, c.y, c.mass, c.color]), rowsOk, oneOk, noneOk, expireOk, ownerGoneOk, practiceIgnored, replayDropped, badOk, threw }));
+
+    /* old clients: the second packet is the same position again */
+    interface OldMate { id: number; x: number; y: number; mass: number; alive: boolean; n: number }
+    /* the opcode 30 handler as shipped before #141 item 12 (readMessage case 30 and updateTeamPlayerPosition) */
+    const oldRecv = (mates: OldMate[], v: DataView): void => {
+        if (v.getUint8(0) !== 30) return;
+        if (v.byteLength < 17) return;
+        const id = v.getUint32(1, true), tm = mates.find((m) => m.id === id);
+        if (!tm) return;
+        const x = v.getInt32(5, true), y = v.getInt32(9, true), m = v.getUint32(13, true);
+        if (m > 249999) return;
+        tm.x = x; tm.y = y; tm.mass = m; tm.alive = true; tm.n++;
+    };
+    const plain: OldMate[] = [{ id: 42, x: 0, y: 0, mass: 0, alive: false, n: 0 }];
+    const both: OldMate[] = [{ id: 42, x: 0, y: 0, mass: 0, alive: false, n: 0 }];
+    let oldThrew = false;
+    try {
+        oldRecv(plain, new DataView(pkts[0]!));
+        for (const b of pkts) oldRecv(both, new DataView(b));
+    } catch (e) { oldThrew = true; }
+    const oldOk = !oldThrew && both.length === 1 && both[0]!.x === plain[0]!.x && both[0]!.y === plain[0]!.y && both[0]!.mass === plain[0]!.mass && both[0]!.alive && both[0]!.n === 2;
+    /* the compatibility userscript's handler (libLM.user.js, the real code) */
+    let libOk = false, libInfo: unknown = null;
+    try {
+        const src = rd('LMexpress/addons/compatibility/libLM.user.js');
+        const fn = testHelpers.needBlock(src, 'prot.updateTeamPlayerPosition = function (rcvBuf) {', 'libLM.user.js');
+        const prot: Record<string, unknown> = {};
+        (new Function('prot', fn + ';') as (p: unknown) => void)(prot);
+        const mk = () => ({ teamPlayers: [{ id: 42, x: 0, y: 0, mass: 0, alive: false }], checkPlayerID(this: { teamPlayers: Array<{ id: number }> }, id: number) { const i = this.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; } });
+        const a = mk(), b = mk();
+        const upd = prot.updateTeamPlayerPosition as (this: unknown, v: DataView) => void;
+        upd.call(a, new DataView(pkts[0]!));
+        for (const x of pkts) upd.call(b, new DataView(x));
+        libInfo = { a: a.teamPlayers, b: b.teamPlayers };
+        libOk = JSON.stringify(a.teamPlayers) === JSON.stringify(b.teamPlayers) && b.teamPlayers.length === 1 && b.teamPlayers[0]!.alive === true;
+    } catch (e) { libInfo = e instanceof Error ? e.message : String(e); }
+    /* the relay wrapper: its socket's ID at byte 1, the block kept */
+    let wrapOk = false, wrapInfo: unknown = null;
+    try {
+        const fn = testHelpers.needBlock(rd('LMexpress/standby-server.js'), 'function packetForSocket(', 'standby-server.js');
+        const pfs = (new Function(fn + '\nreturn packetForSocket;') as () => (b: ArrayBuffer, s: { playerID: number }) => ArrayBuffer | null)();
+        const out = pfs(pkts[1]!, { playerID: 77 });
+        const src = u8(pkts[1]!), got = out ? u8(out) : [];
+        wrapOk = !!out && got.length === src.length && new DataView(out).getUint32(1, true) === 77 && JSON.stringify(got.slice(5)) === JSON.stringify(src.slice(5));
+        wrapInfo = { len: got.length, srcLen: src.length };
+    } catch (e) { wrapInfo = e instanceof Error ? e.message : String(e); }
+    check('#141 item 12 old clients: the opcode 30 handler shipped before, the compatibility userscript\'s (real) and the relay wrapper (real) read the second packet as the same position again, with no extra teammate and no error; the wrapper keeps the block',
+        oldOk && libOk && wrapOk, JSON.stringify({ oldOk, both, plain, libOk, libInfo, wrapOk, wrapInfo }));
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

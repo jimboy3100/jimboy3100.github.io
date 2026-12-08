@@ -741,12 +741,20 @@
         lmTeamWorldOut(view) {
             /* sent only while connected: window.legendmod exists (lmMyPosition is null only without it) */
             var me = /** @type {LmPlayerPoint} */ ((lmMyPosition()) as LmPlayerPoint);
-            var wx = (me.x + ogario.mapOffsetX) * this.lmTeamScale(0);
-            var x = Math.round(wx), y = Math.round((me.y + ogario.mapOffsetY) * this.lmTeamScale(1));
-            if ((x + y) & 1) x += wx >= x ? 1 : -1;
-            view.setInt32(5, x, true);
-            view.setInt32(9, y, true);
+            var w = this.lmTeamWorldXY(me.x, me.y, this._lmTeamXY || (this._lmTeamXY = [0, 0]));
+            view.setInt32(5, w[0], true);
+            view.setInt32(9, w[1], true);
             return me;
+        },
+        /* A point of lmMyPosition's frame in world units, as lmTeamWorldOut sends it (integers whose
+         * sum is even), into out: [x, y]. Also for our other players (_lmTeamUnitsOut). */
+        lmTeamWorldXY(px, py, out) {
+            var wx = (px + ogario.mapOffsetX) * this.lmTeamScale(0);
+            var x = Math.round(wx), y = Math.round((py + ogario.mapOffsetY) * this.lmTeamScale(1));
+            if ((x + y) & 1) x += wx >= x ? 1 : -1;
+            out[0] = x;
+            out[1] = y;
+            return out;
         },
         /* Does this teammate send world units? One odd sum marks an older build for good (its
          * positions stay as they always were); 6 even sums in a row from different positions
@@ -1198,7 +1206,65 @@
                     view.setUint32(13, this.playerMass, true);
                 }
                 this.sendBuffer(view);
+                this._lmTeamUnitsOut(view);
             }
+        },
+        /* #141 item 12: teammates saw only the player you control (the opcode 30 just sent). Our other
+         * living players (P1 while a unit is controlled, P2-P6) go to them in a second opcode 30 sent
+         * right behind it: first the same 17 bytes again (an older Legend Mod reads only those and sees
+         * the same position once more; the relay wrapper sets its ID there as in every 30), then Legend
+         * Mod's own block, which only this build reads: 'L' (0x4C), version 1, a count (at most 5) and
+         * for each player its slot (1-6), x and y in world units (lmTeamWorldXY), a u32 mass and its
+         * nick (u8 length, at most 15, then UTF-16 units). At most 240 bytes, at the position cadence
+         * only (updateTeamPlayers, once a second): no input, aim or frame waits for it. A player with
+         * no place, no mass or no life is left out; after the last one an empty block tells teammates
+         * at once (else theirs expire after 3 s). Practice and replays send none. true: sent. */
+        _lmTeamUnitsOut(main) {
+            var LM = window.legendmod, app = this;
+            var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            /** @type {{ slot: number, x: number, y: number, mass: number, nick: string }[]} */
+            var recs: { slot: number, x: number, y: number, mass: number, nick: string }[] = [];
+            if (LM && st !== 'practice' && st !== 'replay' && main.byteLength >= 17) {
+                var mx = main.getInt32(5, true), my = main.getInt32(9, true);
+                var xy = this._lmTeamUnitXY || (this._lmTeamUnitXY = [0, 0]);
+                var add = function (slot: number, x: number, y: number, mass: number, nick: unknown) {
+                    var m = Math.round(+mass || 0);
+                    if (recs.length >= 5 || !Number.isFinite(x) || !Number.isFinite(y) || !(m >= 1)) return;
+                    app.lmTeamWorldXY(x, y, xy);
+                    /* the player the record in front already carries */
+                    if (xy[0] === mx && xy[1] === my) return;
+                    recs.push({ slot: slot, x: xy[0], y: xy[1], mass: Math.min(m, 249999), nick: String(nick || '').slice(0, 15) });
+                };
+                if (LM.play && LM.playerCells && LM.playerCells.length) add(1, LM.viewXTrue, LM.viewYTrue, LM.playerMass, ogarcopythelb.nick);
+                var units = typeof lmMbUnits === 'function' ? lmMbUnits(this._lmTeamUnitList || (this._lmTeamUnitList = [])) : [];
+                for (var i = 0; i < units.length; i++) {
+                    var u = units[i];
+                    if (!u || !lmMbAlive(u) || !u.playerCellIDs || !u.playerCellIDs.length || (typeof u.transformReady === 'function' && !u.transformReady())) continue;
+                    add(lmMbSlotOf(u), u.playerX, u.playerY, u.playerMass, u.nick);
+                }
+            }
+            if (!recs.length && !this._lmTeamUnitsSent) return false;
+            var size = 20, k, c;
+            for (k = 0; k < recs.length; k++) size += 14 + recs[k].nick.length * 2;
+            var view = this.createView(size);
+            new Uint8Array(view.buffer).set(new Uint8Array(main.buffer, main.byteOffset, 17));
+            view.setUint8(17, 0x4C);
+            view.setUint8(18, 1);
+            view.setUint8(19, recs.length);
+            var off = 20;
+            for (k = 0; k < recs.length; k++) {
+                var r = recs[k];
+                view.setUint8(off, r.slot);
+                view.setInt32(off + 1, r.x, true);
+                view.setInt32(off + 5, r.y, true);
+                view.setUint32(off + 9, r.mass, true);
+                view.setUint8(off + 13, r.nick.length);
+                off += 14;
+                for (c = 0; c < r.nick.length; c++, off += 2) view.setUint16(off, r.nick.charCodeAt(c), true);
+            }
+            this._lmTeamUnitsSent = recs.length > 0;
+            this.sendBuffer(view);
+            return true;
         },
         sendChatInvisibleData(dataObj) {
             if (!window.legendmod || typeof window.legendmod.sendMessage !== 'function') return;
@@ -1395,6 +1461,80 @@
                     n.alive = true,
                     n.updateTime = Date.now(),
                     this.targeting && this.targetID && e === this.targetID && this.updateTarget(n.nick, n.skinURL, s, o, n.mass, n.color, n.lbgpi);
+                /* #141 item 12: the teammate's other players, behind the 17 bytes (_lmTeamUnitsOut) */
+                if (message.byteLength > 17) this._lmTeamUnitsIn(message, n);
+            }
+        },
+        /* #141 item 12: a teammate's other living players from the block behind its second opcode 30
+         * (_lmTeamUnitsOut). Kept apart from teamPlayers (they are no relay players: no chat user, no
+         * target or roster room of their own) as minimapCells keyed "<owner id>:<slot>" in the owner's
+         * colour, at most 60. A slot missing from the owner's newest block is dropped at once, one
+         * with no block for 3 s by _lmTeamUnitsTick. Another version, a cut block or our own Practice
+         * or replay changes nothing. */
+        _lmTeamUnitsIn(view, owner) {
+            if (!owner || view.byteLength < 20 || view.getUint8(17) !== 0x4C || view.getUint8(18) !== 1) return;
+            var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (st === 'practice' || st === 'replay') return;
+            var n = view.getUint8(19), off = 20, k, i;
+            if (n > 5) return;
+            /** @type {{ slot: number, x: number, y: number, mass: number, nick: string }[]} */
+            var got: { slot: number, x: number, y: number, mass: number, nick: string }[] = [];
+            for (k = 0; k < n; k++) {
+                if (off + 14 > view.byteLength) return;
+                var len = view.getUint8(off + 13);
+                if (len > 15 || off + 14 + len * 2 > view.byteLength) return;
+                var nick = '';
+                for (i = 0; i < len; i++) nick += String.fromCharCode(view.getUint16(off + 14 + i * 2, true));
+                got.push({ slot: view.getUint8(off), x: view.getInt32(off + 1, true), y: view.getInt32(off + 5, true), mass: view.getUint32(off + 9, true), nick: nick });
+                off += 14 + len * 2;
+            }
+            var list = this._lmTeamUnits || (this._lmTeamUnits = []), now = Date.now(), seen = 0;
+            for (k = 0; k < got.length; k++) {
+                var r = got[k];
+                if (!(r.slot >= 1 && r.slot <= 6) || (seen & (1 << r.slot)) || r.mass < 1 || r.mass > 249999) continue;
+                seen |= 1 << r.slot;
+                var key = owner.id + ':' + r.slot, at = -1;
+                for (i = 0; i < list.length; i++) if (list[i].id === key) { at = i; break; }
+                if (at < 0) {
+                    if (list.length >= 60) {
+                        var old = 0;
+                        for (i = 1; i < list.length; i++) if ((list[i].updateTime || 0) < (list[old].updateTime || 0)) old = i;
+                        list.splice(old, 1);
+                    }
+                    var made = /** @type {LmTeamUnit} */ ((new (minimapCell as unknown as new (envId: string | number, cb: string, i: string, s: string) => minimapCell)(key, '', '', '')) as LmTeamUnit);
+                    made._lmTeamOwner = owner.id;
+                    made._lmTeamSlot = r.slot;
+                    at = list.push(made) - 1;
+                }
+                var u = list[at];
+                u.nick = r.nick || owner.nick;
+                u.setColor(owner.color, owner.customColor);
+                u.setPosition(r.x / this.lmTeamScale(0), r.y / this.lmTeamScale(1));
+                u.mass = r.mass;
+                u.alive = true;
+                u.updateTime = now;
+                u.lbgpi = owner.lbgpi;
+            }
+            /* the owner's players not in this block died or closed */
+            for (i = list.length - 1; i >= 0; i--) {
+                if (list[i]._lmTeamOwner === owner.id && !(seen & (1 << list[i]._lmTeamSlot))) list.splice(i, 1);
+            }
+        },
+        /* #141 item 12, once a second (updateTeamPlayers): teammates' players with no block for 3 s, or
+         * whose owner left the relay list (opcode 12, a flush), are dropped; while we are in Practice or
+         * a replay all are; the others join the team list (top5) as their own rows. */
+        _lmTeamUnitsTick(now) {
+            var list = this._lmTeamUnits;
+            if (!list || !list.length) return;
+            var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            var off = st === 'practice' || st === 'replay';
+            for (var i = list.length - 1; i >= 0; i--) {
+                var u = list[i];
+                if (off || now - (u.updateTime || 0) >= 3000 || this.checkPlayerID(u._lmTeamOwner) === null) {
+                    list.splice(i, 1);
+                    continue;
+                }
+                this.top5.push({ id: u.id, nick: u.nick, x: u.x, y: u.y, mass: u.mass, color: u.color, skin: '', lbgpi: u.lbgpi });
             }
         },
         /*
@@ -2507,6 +2647,7 @@
                     }
                 }
             }
+            this._lmTeamUnitsTick(Date.now());
             this.top5.sort(function (row, conf) {
                 return conf.mass - row.mass;
             });

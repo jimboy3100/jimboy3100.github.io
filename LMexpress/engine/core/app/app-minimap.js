@@ -386,12 +386,16 @@
                         this.miniMapCtx.fillStyle = defaultSettings.miniMapMyCellColor;
                         this.miniMapCtx.fill();
                     }
-                    if (this.teamPlayers.length) {
+                    /* the relay teammates, then their other multibox players (#141 item 12,
+                     * application._lmTeamUnits), drawn the same way */
+                    for (var _lmTl = 0, _lmTeam = this.teamPlayers; _lmTl < 2; _lmTl++, _lmTeam = this._lmTeamUnits || []) {
+                        if (!_lmTeam.length)
+                            continue;
                         c = 0;
                         /* Expanding Land: teammate positions (opcode 30 / PPv7) are getPlayerX(),
                          * which already adds ogario.mapOffsetX; adding it again drew them half a
                          * map to the bottom-right of where they are. */
-                        for (; c < this.teamPlayers.length; c++) {
+                        for (; c < _lmTeam.length; c++) {
                             /* Expanding Land: Legend Mod teammates send getPlayerX() (playerX + mapOffsetX),
                              * which is already in the own dot's frame, so they need no margin (adding
                              * mapOffsetX again put them a whole half-map down-right). A teammate that ever
@@ -399,13 +403,13 @@
                              * keep adding mapOffsetX for that one. Other servers unchanged. */
                             var _tmMargin = LM.mapOffset;
                             if (LM.isLegendWorld) {
-                                var _tm = this.teamPlayers[c];
+                                var _tm = _lmTeam[c];
                                 if (_tm.x < 0 || _tm.y < 0)
                                     _tm._elRawCoords = true;
                                 _tmMargin = _tm._elRawCoords ? ogario.mapOffsetX : 0;
                             }
                             /* a null colour (none received yet) leaves fillStyle as it was */
-                            this.teamPlayers[c].drawPosition(this.miniMapCtx, _tmMargin, n, this.privateMiniMap, this.targetID, /** @type {string} */ (application.teamPlayers[c].color));
+                            _lmTeam[c].drawPosition(this.miniMapCtx, _tmMargin, n, this.privateMiniMap, this.targetID, /** @type {string} */ (_lmTeam[c].color));
                         }
                     }
                     if (LM._lmPings && LM._lmPings.length)
