@@ -1529,6 +1529,9 @@
             /* Multibox tokens belong to the session that is ending too. */
             this.accessTokenGPlus = null;
             this.accessTokenFB = null;
+            /* the Facebook friends of the account that logged out: the next account's opcode 103 sent them
+             * (sendFBIDS) until its own /me/friends answered, and for good when that answer had no list */
+            this.fbUsers = [];
             this.context = "";
             /* Allow the next login on this connection to send its token. */
             if (window.legendmod)

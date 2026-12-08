@@ -423,6 +423,16 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     if (isRecord(mg) && typeof mg.doLoginWithGPlus === 'function') Reflect.apply(mg.doLoginWithGPlus, mg, ['g-tok']);
     check('    ... a Google login on an open connection with its client key: its token is sent at once too',
         gSent.join() === 'g-tok' && g.m().context === 'google', JSON.stringify({ sent: gSent, context: g.m().context }));
+    /* a logout forgets the Facebook friends of its account: opcode 103 of the next account sent them (sendFBIDS) */
+    const f = page({ fb: 'before' });
+    call(f, 'facebookLogin');
+    nth(f.fb.logins, 0, 'FB.login').cb(ok('a-tok'));
+    const mf = f.s.master;
+    if (isRecord(mf)) mf.fbUsers = [{ id: 'friend-of-a' }];
+    f.s._isUserManualLogout = true;
+    call(f, 'logout');
+    check('    ... a logout forgets the account\'s Facebook friends (the next account\'s opcode 103 sent them)',
+        isRecord(mf) && Array.isArray(mf.fbUsers) && mf.fbUsers.length === 0, JSON.stringify(isRecord(mf) ? mf.fbUsers : null));
 }
 
 /* 9. (AUTH-FB-2) The page's boot failed (a required script failed or threw, or the loader stalled) after
