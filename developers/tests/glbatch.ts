@@ -507,6 +507,13 @@ interface GlRenderer {
     _lmFrameGL?: boolean | undefined;
     drawPixiCellScene(cells: GlPageCell[]): boolean;
     _lmSkinGl(): GlContext;
+    /* the mip levels of a skin layer after a write of its base level (#141 item 5) */
+    _lmSkinMips?: (layer: number) => void;
+    /* a skin array sampled from its base level only; the mip levels made (1: none) */
+    _lmRawGlArrayNoMips?: (gl: GlContext, tex: unknown) => void;
+    glSkinMipLevels?: number;
+    /* the mass text from the glyph atlas (#141 item 3); false: its own raster */
+    _lmMassGlyphDraw?: (...args: unknown[]) => boolean;
     _lmPixiSlotOf(c: GlPageCell): GlCanvas2D | null;
     _lmCellPack(cells: GlPageCell[], data: unknown, max: number, noSkin: boolean): unknown;
     _lmJellyPack(cells: GlPageCell[]): unknown;
@@ -1507,6 +1514,8 @@ function pageLib() {
             urls.push(url);
         }
         sg.bindTexture(sg.TEXTURE_2D_ARRAY, null);
+        /* the layers' mip levels, as the renderer's own skin writes make them */
+        for (k = 0; k < 4; k++) if (R._lmSkinMips) R._lmSkinMips(k);
         P.renderer.resetState();
         var skinned = window.__glbSkinned;
         Object.keys(skinned).forEach(function (n) { env.application.customSkinsMap[n] = urls[skinned[n]]; });
@@ -1928,6 +1937,8 @@ function pageLib() {
             sg.bindTexture(sg.TEXTURE_2D_ARRAY, R.glSkinArray);
             sg.texSubImage3D(sg.TEXTURE_2D_ARRAY, 0, 0, 0, 4, 512, 512, 1, sg.RGBA, sg.UNSIGNED_BYTE, tex);
             sg.bindTexture(sg.TEXTURE_2D_ARRAY, null);
+            /* its mip levels, as the renderer's own skin writes make them */
+            if (R._lmSkinMips) R._lmSkinMips(4);
             P.renderer.resetState();
             R.glSkinMap[DL_VT] = 4;
             R.__dl!.sync();
@@ -2601,6 +2612,9 @@ function pageLib() {
                 var dc = dist(cells[e], px, py), sz = cells[e].size * sc;
                 if (cfg.fill ? dc < sz : dc < sz + 10 * sc && (dc > sz - 10 * sc || skins[cells[e].targetNick] !== undefined)) { inSkin = skins[cells[e].targetNick] !== undefined && dc < sz; break; }
             }
+            /* translucent cells (alpha): a skin under the topmost cell shows through it, so its
+             * texels are compared as skin texels (filtered from the skin's mip levels, #141 item 5) */
+            if (!inSkin && cfg.alpha) for (e = 0; e < cells.length && !inSkin; e++) inSkin = skins[cells[e].targetNick] !== undefined && dist(cells[e], px, py) < cells[e].size * sc;
             if (inSkin) { res.skin++; res.skinSum += m; if (m > 24) res.skinOver24++; continue; }
             res.strict++;
             if (m > res.strictMax) res.strictMax = m;
@@ -2812,9 +2826,16 @@ function pageLib() {
                     surls.push(surl);
                 }
                 sg.bindTexture(sg.TEXTURE_2D_ARRAY, null);
+                /* like with like: the reference samples the skins from their base level only, so
+                 * here too (the renderer's own fallback, _lmRawGlArrayNoMips); the mip levels (#141
+                 * item 5) are checked against Canvas2D and the goldens of the default mode */
+                if (R._lmRawGlArrayNoMips) { R._lmRawGlArrayNoMips(sg, R.glSkinArray); R.glSkinMipLevels = 1; }
                 P.renderer.resetState();
                 Object.keys(window.__glbSkinned).forEach(function (nk) { env.application.customSkinsMap[nk] = surls[window.__glbSkinned[nk]]; });
             }
+            /* like with like: the reference draws each mass text as one raster, so here too; the
+             * glyph atlas layout (#141 item 3) is checked by the label checks and the goldens */
+            if (R._lmMassGlyphDraw) R._lmMassGlyphDraw = function (): boolean { return false; };
             makeCells(env, scene);
             var presentOk = true;
             var drawPx = function (): boolean {

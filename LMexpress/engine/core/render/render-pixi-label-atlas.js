@@ -5,14 +5,6 @@
 (function () {
     var LM = window.legendmod = (window.legendmod || {});
     var drawRender = window.drawRender;
-    /* the characters of every mass text the glyph atlas draws (#141 item 3): digits, 12.3k and
-     * 1.2M (massFormat 2 and 3), the relative mass 1.25x and = (hudRelativeMass). Any other
-     * text keeps a raster of its own (_lmMassTexture) */
-    var LM_MASS_GLYPH_OK = new Uint8Array(128);
-    for (var mgi = 0, mgs = '0123456789.kMx='; mgi < mgs.length; mgi++)
-        LM_MASS_GLYPH_OK[mgs.charCodeAt(mgi)] = 1;
-    /* the fill of a glyph's stroke raster: nothing (fillText draws no pixel) */
-    var LM_MASS_CLEAR = 'rgba(0,0,0,0)';
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the label atlas program for banks texture arrays: the PixiJS label meshes
          * (render-pixi-text.js) */
@@ -917,7 +909,7 @@
          * text centred where the raster of the whole text centred it, at the same font, colours,
          * stroke and height. With a stroke, the stroke rasters of all characters are drawn first
          * and the fills over them, as strokeText then fillText draw a whole text. False: not drawn
-         * here (a character outside LM_MASS_GLYPH_OK, a stroked label under a text alpha below 1,
+         * here (a character that is not a mass glyph (_lmMassGlyph), a stroked label under a text alpha below 1,
          * where the fills over the strokes would differ from one raster drawn at that alpha, or a
          * raster that failed); the caller then draws the text's own raster (_lmMassTexture).
          */
@@ -969,13 +961,19 @@
         /* The glyph of character code c in the glyph set gs, its rasters current in this frame
          * (frame): looked up in the text cache once per frame (kept there, in its LRU order, while
          * drawn; made again after a cache trim, an atlas reset or a lost context), made on its
-         * first use (one measure, one or two rasters). null: not a mass glyph, or no raster */
+         * first use (one measure, one or two rasters). null: not a mass glyph, or no raster.
+         * The mass glyphs are the characters of every mass text: digits, 12.3k and 1.2M
+         * (massFormat 2 and 3), the relative mass 1.25x and = (hudRelativeMass); any other text
+         * keeps a raster of its own (_lmMassTexture). The stroke raster of a glyph has a
+         * transparent fill (rgba(0,0,0,0): fillText draws no pixel). (Constants here, not in the
+         * file's scope: the tests rebuild the engine from the _lmMergeDescriptors blocks.) */
         _lmMassGlyph(gs, c, frame) {
             var g = gs.g[c];
             if (g && g.at === frame)
                 return g;
             if (!g) {
-                if (!(c < 128 && LM_MASS_GLYPH_OK[c]))
+                /* 0-9 . k M x = */
+                if (!((c >= 48 && c <= 57) || c === 46 || c === 107 || c === 77 || c === 120 || c === 61))
                     return null;
                 var ctx = this._textCtx;
                 if (!ctx)
@@ -990,12 +988,12 @@
                 g = gs.g[c] = {
                     ch: ch, adv: adv, at: -1, fill: null, line: null,
                     fillKey: this._lmTextKey(ch, gs.font, gs.fill, gs.sep ? null : gs.stroke, gs.sw, gs.rev),
-                    lineKey: gs.sep ? this._lmTextKey(ch, gs.font, LM_MASS_CLEAR, gs.stroke, gs.sw, gs.rev) : ''
+                    lineKey: gs.sep ? this._lmTextKey(ch, gs.font, 'rgba(0,0,0,0)', gs.stroke, gs.sw, gs.rev) : ''
                 };
             }
             var line = null;
             if (gs.sep) {
-                line = this._lmTextCached(g.lineKey, null, g.ch, gs.font, LM_MASS_CLEAR, gs.stroke, gs.sw);
+                line = this._lmTextCached(g.lineKey, null, g.ch, gs.font, 'rgba(0,0,0,0)', gs.stroke, gs.sw);
                 if (!line)
                     return null;
             }
