@@ -733,8 +733,9 @@
                 this._lmWuRecLook(rec, id);
                 var _lmRc = this._lmWuRecCell(rec, id);
                 this._lmWuRecApply(rec, id, _lmRc);
-                /* Liquid physics: a new ejected cell, for the feed reaction at the commit (liquidFeeds) */
-                if (rec.isNew && rec.isEjected && this._lmLqRt)
+                /* Liquid physics: a new ejected cell or virus, for the feed and virus shot reactions at
+                 * the commit (liquidFeeds) */
+                if (rec.isNew && (rec.isEjected || rec.isVirus) && this._lmLqRt)
                     this.liquidFeedSeen(_lmRc);
             }
             /* (no cell kept past the packet) */

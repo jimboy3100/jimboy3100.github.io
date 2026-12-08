@@ -411,6 +411,16 @@ interface LmLiquidConstants {
     /* the map wall (#126 A26 §3): band, range and maximum of the flattening, approach gain, ease in
      * and out per second, slide turn */
     wallBand: number; wallRange: number; wallMax: number; wallApproach: number; wallAttack: number; wallRelease: number; wallShear: number;
+    /* virus and pop events (#126 A26 §4-§6): windows and waits in ms, amplitudes, lives in s, pushes */
+    popWindow: number; popAmp: number; popLife: number; popKick: number; popSplitWindow: number; popSplitAmp: number; popSplitKick: number;
+    pieceWait: number; pieceCap: number; shotAmp: number; shotLife: number; shotRecoil: number; shotKick: number;
+}
+/* a queued piece of a confirmed pop, popsplit or virus shot (liquidPiece, liquidShot): its cell (null:
+ * free), source and socket generation, launch direction, bulge, push, the parent's phase (NaN: none)
+ * and the frame clock time it waits until */
+interface LmLiquidPiece {
+    cell: LmCell | null; src: number; gen: ConnectionGeneration | 0 | undefined;
+    x: number; y: number; amp: number; kick: number; ph: number; until: number;
 }
 /* one impulse of a slot: direction (x, y) in cell radii, strength -1..1, age and life in seconds */
 interface LmLiquidImpulse { x: number; y: number; strength: number; age: number; life: number; }
@@ -435,6 +445,9 @@ interface LmLiquidSlot {
      * wall, [5..9] their previous step's values, [10..14] this frame's targets; wnx, wny the
      * circle's outward normal at the cell */
     wall: Float64Array; wnx: number; wny: number;
+    /* the frame clock time this cell last ate a virus and of its last confirmed pop (NaN: none), the
+     * frame of its last accepted eat as a virus (fed) */
+    virAt: number; popAt: number; fed: number;
 }
 /* The Liquid runtime: every slot made (at most maxSlots), the free ones, this frame's live ones,
  * the admission and sweep scratch lists, the frame counter, the step clock (clock ms, acc s,
@@ -452,6 +465,8 @@ interface LmLiquidRuntime {
      * circle (wcx, wcy) of radius wa; cap and fix: a contour's per-ray reach and held rays */
     wk: number; wl: number; wt: number; wr: number; wb: number; wcx: number; wcy: number; wa: number;
     cap: Float64Array; fix: Uint8Array;
+    /* the queued pieces (pieceCap made at the start) and how many wait (pn) */
+    pieces: LmLiquidPiece[]; pn: number;
 }
 /* The world and session fields of the connection and the members its world, app and protocol
  * files merge into it (each group: the file that defines it, or that writes it first) */
@@ -833,6 +848,12 @@ interface LmConnection {
     liquidEat(eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
     liquidReact(s: LmLiquidSlot, x: number, y: number, amp: number, life: number): void;
     liquidSplit(cell: object, dx: number, dy: number): void;
+    liquidFind(rt: LmLiquidRuntime, cell: object): LmLiquidSlot | null;
+    liquidSurge(s: LmLiquidSlot, x: number, y: number, amp: number, life: number, kick: number): void;
+    liquidPop(cell: object, dx: number, dy: number): void;
+    liquidPiece(cell: object, parent: object | null, lx: number, ly: number, share: number, pop: boolean): void;
+    liquidDeliver(rt: LmLiquidRuntime): void;
+    liquidShot(rt: LmLiquidRuntime, v: LmCell): void;
     liquidFeedSeen(cell: LmCell): void;
     liquidFeeds(own: LmCell[]): void;
     liquidContour(cell: LmCell, n: number, s: LmLiquidSlot | null, alpha: number, q: number): void;

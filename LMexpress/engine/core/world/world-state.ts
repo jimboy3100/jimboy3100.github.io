@@ -742,6 +742,8 @@
          * cell (pi R^2) within the membrane limit. A proven map wall (liquidBounds: the rectangle,
          * or Expanding Land's circle) flattens the side of a main-connection cell facing it, and
          * no ray of its contour reaches past max(base, the wall) (liquidCaps, liquidCapFit).
+         * Confirmed own pops and popsplits (mergetimer.js: liquidPop, liquidPiece) and virus shots
+         * (liquidShot) move their real parents and pieces only, within the same limits.
          */
         _lmLqK: {
             step: 1 / 60,
@@ -804,7 +806,33 @@
             wallApproach: 0.25,
             wallAttack: 16,
             wallRelease: 6,
-            wallShear: 0.8
+            wallShear: 0.8,
+            /* Virus and pop events (#126 A26 §4-§6), on the frame clock (ms; a replay's recording clock):
+             * - a confirmed own pop (mergetimer.js 'pop': an own cell ate a virus and its pieces add up)
+             *   of a parent that itself ate a virus within popWindow: the parent's membrane bulges
+             *   toward its pieces (popAmp, popLife) and its material flows there (popKick / 2), its
+             *   pressure halves; each piece holding a slot (now or within pieceWait) takes the
+             *   parent's phase (one parent only) and a push along its launch, popKick x sqrt(its
+             *   mass share) (the group's energy, never per piece); any other pop: an ordinary split;
+             * - a confirmed own split within popSplitWindow of that pop (a popsplit): a stronger bulge
+             *   (popSplitAmp) and a surge toward the pieces (popSplitKick, shared by them too);
+             * - a virus shot (a virus' accepted radius dropped by about the mass of a new virus at
+             *   its edge in one main update): the parent bulges toward it (shotAmp, shotLife), its
+             *   pressure released and a recoil (shotRecoil), the new virus starts in its phase with
+             *   a push along its launch (shotKick). At most pieceCap queued pieces. */
+            popWindow: 1000,
+            popAmp: 0.35,
+            popLife: 0.5,
+            popKick: 1.6,
+            popSplitWindow: 1500,
+            popSplitAmp: 0.25,
+            popSplitKick: 1,
+            pieceWait: 300,
+            pieceCap: 16,
+            shotAmp: 0.45,
+            shotLife: 0.35,
+            shotRecoil: 0.5,
+            shotKick: 0.8
         },
         _lmLqRt: null,
         /* the runtime of the Liquid frames (made on the first one, dropped by clearLiquid) */
@@ -816,8 +844,9 @@
                 slots: [], free: [], live: [], cand: [], order: [], feed: [],
                 frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm, replay: false,
                 wk: 0, wl: 0, wt: 0, wr: 0, wb: 0, wcx: 0, wcy: 0, wa: 0,
-                cap: new Float64Array(128), fix: new Uint8Array(128)
+                cap: new Float64Array(128), fix: new Uint8Array(128), pieces: [], pn: 0
             };
+            for (var pi = 0; pi < this._lmLqK.pieceCap; pi++) rt.pieces.push({ cell: null, src: 0, gen: 0, x: 0, y: 0, amp: 0, kick: 0, ph: NaN, until: 0 });
             this._lmLqRt = rt;
             if (!this._lmJellyVisHook) this.hookJellyIndexHidden();
             return rt;
@@ -835,7 +864,8 @@
                 impulses: imp, impulseCount: 0, awake: false,
                 x: 0, y: 0, rad: 0, l: 0, r: 0, t: 0, b: 0, cx: 0, cy: 0, cs: 0, co: -1,
                 mx: 0, my: 0, mp: 0,
-                wall: new Float64Array(15), wnx: 0, wny: 0
+                wall: new Float64Array(15), wnx: 0, wny: 0,
+                virAt: NaN, popAt: NaN, fed: 0
             };
             rt.slots.push(s);
             return s;
@@ -859,6 +889,9 @@
             /* the wall contact (#126 A26) starts again from the next frame's geometry, no kick */
             s.wall.fill(0);
             s.wnx = s.wny = 0;
+            /* no virus or pop evidence crosses a new life, source or clock */
+            s.virAt = s.popAt = NaN;
+            s.fed = 0;
             s.cs = s.cx = s.cy = 0;
             s.vx = s.vy = 0;
             s.sampled = false;
@@ -1385,6 +1418,13 @@
             var len = Math.sqrt(x * x + y * y);
             if (!isFinite(len) || amp < 0.0001) return;
             if (len > 1) { x /= len; y /= len; }
+            /* the evidence of a pop (liquidPop: this cell ate a virus, at the frame clock) and of a
+             * fed virus (its growth then adds no second pressure: one event, one injection) */
+            var rt = this._lmLqRt;
+            if (rt) {
+                if (victim.isVirus) s.virAt = rt.clock;
+                if (eater.isVirus) s.fed = rt.frame;
+            }
             this.liquidImpulse(s, x, y, amp, life);
             /* the arriving mass pushes the interior toward it: the material sloshes and settles */
             var kick = this._lmLqK.impulseKick * amp, uMax = this._lmLqK.maxInternalSpeed;
@@ -1415,12 +1455,111 @@
          * (main or multibox unit); only the drawn one holding a slot reacts. */
         /** @param {object} cell @param {number} dx @param {number} dy */
         liquidSplit: function (cell: object, dx: number, dy: number) {
-            var rt = this._lmLqRt;
+            var rt = this._lmLqRt, K = this._lmLqK;
             if (!rt || !cell) return;
-            for (var i = 0; i < rt.live.length; i++) {
-                var s = rt.live[i] as LmLiquidSlot;
-                if (s.cell === cell) { this.liquidReact(s, dx, dy, this._lmLqK.splitAmp, this._lmLqK.splitLife); return; }
+            var s = this.liquidFind(rt, cell);
+            if (!s) return;
+            /* a popsplit (#126 A26 §6): the split of a cell whose own pop was confirmed just before
+             * surges toward its pieces (once: the pop's envelope is used up); a split alone stays
+             * very slight */
+            if (rt.clock - s.popAt <= K.popSplitWindow) {
+                s.popAt = NaN;
+                this.liquidSurge(s, dx, dy, K.popSplitAmp, K.popLife, K.popSplitKick);
+                return;
             }
+            this.liquidReact(s, dx, dy, K.splitAmp, K.splitLife);
+        },
+        /* the slot this frame of a cell (a live slot of it), or null */
+        /** @param {LmLiquidRuntime} rt @param {object} cell @returns {LmLiquidSlot | null} */
+        liquidFind: function (rt: LmLiquidRuntime, cell: object): LmLiquidSlot | null {
+            for (var i = 0; i < rt.live.length; i++) {
+                var s = rt.live[i] as LmLiquidSlot, c = s.cell;
+                if (c && c === cell) return c._lmLq === s && !c.removed ? s : null;
+            }
+            return null;
+        },
+        /* A membrane bulge toward (x, y) (amp, life; no pressure) and an internal push there (kick,
+         * within the internal speed limit); none while a replay is paused or re-handles its packets. */
+        /** @param {LmLiquidSlot} s @param {number} x @param {number} y @param {number} amp @param {number} life @param {number} kick */
+        liquidSurge: function (s: LmLiquidSlot, x: number, y: number, amp: number, life: number, kick: number) {
+            if (window._lmReplayPaused || window._lmReplayQuiet) return;
+            var len = Math.sqrt(x * x + y * y);
+            if (!(len > 0) || !isFinite(len)) return;
+            x /= len; y /= len;
+            if (amp !== 0) this.liquidImpulse(s, x, y, amp, life, 0);
+            var uMax = this._lmLqK.maxInternalSpeed;
+            s.ux += x * kick; s.uy += y * kick;
+            var um = Math.sqrt(s.ux * s.ux + s.uy * s.uy);
+            if (um > uMax) { s.ux *= uMax / um; s.uy *= uMax / um; }
+            s.awake = true;
+        },
+        /* A confirmed own pop (mergetimer.js match, kind 'pop': in a committed update an own cell ate a
+         * virus, and this parent lost mass to new own cells that add up with the virus gained): the
+         * parent bulges toward its pieces (dx, dy), its material flows there and its pressure goes
+         * into them. Only a parent that itself ate a virus within popWindow (liquidEat); any other
+         * is an unclassified fragmentation: an ordinary split's reaction. cell: an own cell of any
+         * player (main or multibox unit); only one holding a slot reacts. */
+        /** @param {object} cell @param {number} dx @param {number} dy */
+        liquidPop: function (cell: object, dx: number, dy: number) {
+            var rt = this._lmLqRt, K = this._lmLqK;
+            if (!rt || !cell) return;
+            var s = this.liquidFind(rt, cell);
+            if (!s) return;
+            if (!(rt.clock - s.virAt <= K.popWindow)) { this.liquidReact(s, dx, dy, K.splitAmp, K.splitLife); return; }
+            if (window._lmReplayPaused || window._lmReplayQuiet) return;
+            s.virAt = NaN;
+            s.popAt = rt.clock;
+            s.pressure *= 0.5;
+            this.liquidSurge(s, dx, dy, K.popAmp, K.popLife, K.popKick * 0.5);
+        },
+        /* A piece of a confirmed own pop or popsplit (mergetimer.js, after liquidPop / liquidSplit of
+         * its group's parents): lx, ly its launch (from the parent's place before the split), share
+         * its part of the pieces' mass, parent the group's one parent (null: several, no phase). A
+         * pop's piece takes popKick x sqrt(share) along its launch and the parent's phase; a
+         * split's piece only when that parent popped just before (a popsplit: popSplitKick); an
+         * ordinary split's pieces nothing. A piece without a slot yet waits up to pieceWait (the
+         * next frames admit it), at most pieceCap; past it or without a slot it stays calm. */
+        /** @param {object} cell @param {object | null} parent @param {number} lx @param {number} ly @param {number} share @param {boolean} pop */
+        liquidPiece: function (cell: object, parent: object | null, lx: number, ly: number, share: number, pop: boolean) {
+            var rt = this._lmLqRt, K = this._lmLqK;
+            if (!rt || !cell || window._lmReplayPaused || window._lmReplayQuiet || !isFinite(rt.clock)) return;
+            var ps = parent ? this.liquidFind(rt, parent) : null;
+            var kick: number;
+            if (pop) kick = K.popKick;
+            else if (ps && rt.clock - ps.popAt <= K.popSplitWindow) kick = K.popSplitKick;
+            else return;
+            var len = Math.sqrt(lx * lx + ly * ly);
+            if (!(len > 0) || !isFinite(len) || !(share > 0)) return;
+            if (rt.pn >= rt.pieces.length) return;
+            var c = cell as LmCell, p = rt.pieces[rt.pn++] as LmLiquidPiece;
+            p.cell = c; p.src = this.liquidSrc(c); p.gen = c._lmGen;
+            p.x = lx / len; p.y = ly / len;
+            share = share < 1 ? share : 1;
+            p.kick = kick * Math.sqrt(share);
+            p.amp = (pop ? K.popAmp : K.popSplitAmp) * share;
+            p.ph = ps ? ps.phase : NaN;
+            p.until = rt.clock + K.pieceWait;
+            this.liquidDeliver(rt);
+        },
+        /* The queued pieces: one whose cell now holds a slot of the same source and socket generation
+         * takes its phase and push (once); one expired, removed or of another life is dropped. */
+        /** @param {LmLiquidRuntime} rt */
+        liquidDeliver: function (rt: LmLiquidRuntime) {
+            var w = 0, K = this._lmLqK;
+            for (var i = 0; i < rt.pn; i++) {
+                var p = rt.pieces[i] as LmLiquidPiece, c = p.cell;
+                if (!c || c.removed || !(rt.clock <= p.until) || c._lmGen !== p.gen || this.liquidSrc(c) !== p.src) { p.cell = null; continue; }
+                var s = c._lmLq;
+                if (s && s.cell === c && s.src === p.src && s.gen === p.gen) {
+                    if (isFinite(p.ph)) { s.phase = s.oldPhase = p.ph; }
+                    this.liquidSurge(s, p.x, p.y, p.amp, K.popLife, p.kick);
+                    p.cell = null;
+                    continue;
+                }
+                if (w !== i) { rt.pieces[i] = rt.pieces[w] as LmLiquidPiece; rt.pieces[w] = p; }
+                w++;
+            }
+            rt.pn = w;
         },
         /* A new ejected cell of a main world update (agar-world-updates.js _lmWuRecords, only while
          * Liquid runs): kept for liquidFeeds at the update's commit (at most feedCap) */
@@ -1453,7 +1592,42 @@
                     break;
                 }
             }
+            /* a virus shot (#126 A26 §4 C): each new virus of the update whose parent virus is found */
+            for (var k = 0; k < f.length; k++) {
+                var v = f[k] as LmCell;
+                if (v && v.isVirus && !v.removed) this.liquidShot(rt, v);
+            }
             f.length = 0;
+        },
+        /* A new virus v of a committed main update: the virus holding a slot of the main connection
+         * whose accepted radius dropped since the last frame (s.size: then; targetSize: now) by about
+         * v's mass (0.6 to 1.6 times) and that has v at its edge shot it. The parent's membrane bulges
+         * toward v, its stored pressure goes out with it and the interior recoils; v takes the
+         * parent's phase and a push along its launch when it is admitted (liquidPiece's queue).
+         * Nothing without such a parent (a virus coming into view), during a replay seek or pause. */
+        /** @param {LmLiquidRuntime} rt @param {LmCell} v */
+        liquidShot: function (rt: LmLiquidRuntime, v: LmCell) {
+            var K = this._lmLqK, vr = v.targetSize;
+            if (!(vr > 0) || window._lmReplayPaused || window._lmReplayQuiet || !isFinite(rt.clock)) return;
+            for (var i = 0; i < rt.live.length; i++) {
+                var s = rt.live[i] as LmLiquidSlot, c = s.cell;
+                if (!c || c === v || c.removed || !c.isVirus || s.src !== 0 || c._lmLq !== s) continue;
+                var R0 = s.size, R = c.targetSize, lost = R0 * R0 - R * R;
+                if (!(R > 0) || !(lost >= 0.6 * vr * vr && lost <= 1.6 * vr * vr)) continue;
+                var dx = v.targetX - c.targetX, dy = v.targetY - c.targetY, d = Math.sqrt(dx * dx + dy * dy);
+                if (!(d > 0) || d > R0 + 2 * vr) continue;
+                s.pressure *= 0.3;
+                this.liquidSurge(s, dx, dy, K.shotAmp, K.shotLife, -K.shotRecoil);
+                /* the parent's accepted radius is now the shot one: no second shot from this drop */
+                s.size = R;
+                if (rt.pn < rt.pieces.length) {
+                    var p = rt.pieces[rt.pn++] as LmLiquidPiece;
+                    p.cell = v; p.src = 0; p.gen = v._lmGen;
+                    p.x = dx / d; p.y = dy / d; p.kick = K.shotKick; p.amp = 0;
+                    p.ph = s.phase; p.until = rt.clock + K.pieceWait;
+                }
+                return;
+            }
         },
         /* The perimeter of one Liquid cell: n points (jellyFit) around its centre at radius
          * R * (1 + d), d the interpolated (alpha) second harmonic, contact flattening, a third
@@ -1684,6 +1858,12 @@
             }
             /* the proven map wall of this frame (#126 A26 §3, A28 §2), one check per frame */
             this.liquidBounds(rt);
+            /* queued pieces (liquidPiece): delivered to the ones admitted now; a new clock domain, a
+             * replay's jump or no clock drops them (no old event at the new time) */
+            if (rt.pn) {
+                if (rebase || blocked) { for (i = 0; i < rt.pn; i++) (rt.pieces[i] as LmLiquidPiece).cell = null; rt.pn = 0; }
+                else if (!paused) this.liquidDeliver(rt);
+            }
             for (i = 0; i < live.length; i++) {
                 s = live[i] as LmLiquidSlot;
                 cell = s.cell as LmCell;
@@ -1703,7 +1883,7 @@
                      * (targetSize: the radius of the world update handled; #126 A24/A25), never from
                      * the drawn size easing toward it frame by frame. Not across a gap or a new
                      * source / transform (a seek, a hand-over), whose size change is no feeding */
-                    if (cont && !rekey && cell.isVirus && s.size > 0 && cell.targetSize > s.size) {
+                    if (cont && !rekey && cell.isVirus && s.size > 0 && cell.targetSize > s.size && s.fed !== frame - 1) {
                         s.pressure = Math.min(K.maxPressure, s.pressure + 6 * (cell.targetSize - s.size) / cell.targetSize);
                         s.awake = true;
                     }

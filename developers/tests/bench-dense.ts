@@ -78,7 +78,7 @@ interface LiquidSlotView {
     ux: number;
     uy: number;
     spin: number;
-    impulses: { strength: number; life: number }[];
+    impulses: { x: number; y: number; strength: number; life: number }[];
 }
 interface QuadNode {
     children?: Array<QuadNode | null>;
@@ -119,6 +119,8 @@ interface JellyLm {
     liquidStep(s: LiquidSlotView, dt: number): void;
     liquidFeedSeen(cell: object): void;
     liquidFeeds(own: object[]): void;
+    liquidPop(cell: object, dx: number, dy: number): void;
+    liquidPiece(cell: object, parent: object | null, lx: number, ly: number, share: number, pop: boolean): void;
 }
 interface JellyDrawRender {
     scale: number;
@@ -717,6 +719,8 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
     LM.clearLiquid(LM.cells);
     wallChecks();
     LM.clearLiquid(LM.cells);
+    popChecks();
+    LM.clearLiquid(LM.cells);
 
     /* #126 A26 §3 / A28 §2: the map wall. A proven border (the map owner applied this socket's
      * current server border) flattens the side of a cell facing it, steadily (no growth, no wake
@@ -854,6 +858,94 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         check('liquid wall: Expanding Land presses along the circle only (no rectangle), its eats held inside it, none without the beacon or for a non-square border',
             circOk && circCaps && noRect && noOval);
         L._lmServerBorder = null; delete L.mapMinX; delete L.mapMinY; delete L.mapMaxX; delete L.mapMaxY; L.isLegendWorld = false; delete L.serverType;
+    }
+
+    /* #126 A26 §4-§6: virus and pop events. A virus shot (a virus' accepted radius dropped by about
+     * a new virus' mass at its edge) bulges the parent toward it with a recoil and starts the new
+     * virus in the parent's phase; a new virus without such a parent nothing. A confirmed pop of a
+     * parent that ate a virus bulges it toward its pieces and its pieces take its phase and a push
+     * along their launch (the group's energy shared, not per piece); without the virus eat it is an
+     * ordinary split. A split right after the pop surges (a popsplit), once; an ordinary split's
+     * pieces nothing; a queued piece never drawn expires. A fed virus' growth adds no second
+     * pressure to its eat's. */
+    function popChecks(): void {
+        type PSlot = LiquidSlotView & { phase: number; popAt: number; virAt: number };
+        type PCell = JellyCell & { isPlayerCell?: boolean; isEjected?: boolean; _lmGen?: number };
+        const K = LM._lmLqK as JellyLm['_lmLqK'] & { popAmp: number; popKick: number; popSplitAmp: number; shotAmp: number; pieceWait: number };
+        const rtv = (): { pn: number; pieces: { kick: number; cell: unknown }[] } => (LM._lmLqRt as unknown as { pn: number; pieces: { kick: number; cell: unknown }[] });
+        setCamera(J);
+        let id = 7e6;
+        const mk = (x: number, y: number, size: number, virus: boolean): PCell => {
+            const c = new J.Cell() as PCell;
+            c.id = id++; c.x = c.targetX = x; c.y = c.targetY = y; c.size = c.targetSize = size; c.isVirus = virus; c.isFood = false;
+            c.removed = false; c.invisible = false; c.points = []; c.pointsVel = []; c.maxPointRad = 0; c.vx = 0; c.vy = 0;
+            return c;
+        };
+        const slot = (c: JellyCell): PSlot | null => (c._lmLq ? c._lmLq as PSlot : null);
+        const vp = mk(-1500, 0, 140, true), still = mk(-1500, 800, 100, true), pl = mk(800, 0, 150, false), fedV = mk(0, -900, 100, true);
+        pl.isPlayerCell = true;
+        LM.cells = [vp, still, pl, fedV];
+        t = 1000;
+        for (let f = 0; f < 120; f++) frame();
+        /* the virus shot */
+        const vs = slot(vp);
+        vp.targetSize = vp.size = 100;
+        const child = mk(-1500 + 150, 0, 100, true), stray = mk(-1500 + 110, 800, 100, true);
+        LM.liquidFeedSeen(child); LM.liquidFeedSeen(stray); LM.liquidFeeds([]);
+        const shotImp = vs && vs.impulseCount === 1 ? vs.impulses[0] : null;
+        const shotPh = vs ? vs.phase : NaN, recoil = vs ? vs.ux : 0;
+        const ss = slot(still);
+        const queued = rtv().pn;
+        LM.cells.push(child, stray);
+        frame();
+        const cs = slot(child);
+        check('liquid virus: a shot bulges the parent toward the new virus with a recoil; the new virus starts in its phase with a push along its launch; a new virus by an unchanged one nothing',
+            !!shotImp && shotImp.x > 0.99 && shotImp.strength === K.shotAmp && recoil < 0 && queued === 1 && !!cs && cs.phase === shotPh && cs.ux > 0 &&
+            !!ss && ss.impulseCount === 0 && rtv().pn === 0);
+        /* a fed virus: its eat's pressure only, its accepted growth adds none */
+        for (let f = 0; f < 120; f++) frame();
+        const fs = slot(fedV), ej = mk(0, -1000, 30, false);
+        ej.isEjected = true;
+        LM.liquidEat(fedV, ej, 0, -1000, 30, false);
+        const p1 = fs ? fs.pressure : -1;
+        fedV.targetSize = (fedV.targetSize || 0) + 6;
+        frame();
+        check('liquid virus: a fed virus takes its eat\'s pressure once, its growth adds no second', !!fs && p1 > 0 && fs.pressure <= p1);
+        /* a pop without the parent's virus eat: an ordinary split's bulge */
+        const ps = slot(pl);
+        LM.liquidPop(pl, -1, 0);
+        const plain = ps && ps.impulseCount === 1 ? ps.impulses[0].strength : -1;
+        for (let f = 0; f < 120; f++) frame();
+        /* the confirmed pop: the parent ate a virus */
+        const virus = mk(800 + 150, 0, 100, true);
+        LM.liquidEat(pl, virus, 950, 0, 100, false);
+        const uBefore = ps ? ps.ux : 0;
+        LM.liquidPop(pl, -1, 0);
+        const popImp = ps ? ps.impulses.slice(0, ps.impulseCount).find((p) => p.x < -0.99) : null;
+        const popPh = ps ? ps.phase : NaN;
+        const a = mk(800 - 300, 0, 100, false), b = mk(800, 300, 60, false), never = mk(800, -300, 60, false);
+        LM.liquidPiece(a, pl, -300, 0, 0.75, true);
+        LM.liquidPiece(b, pl, 0, 300, 0.25, true);
+        LM.liquidPiece(never, pl, 0, -300, 0.1, true);
+        const r0 = rtv(), budget = r0.pieces[0].kick * r0.pieces[0].kick + r0.pieces[1].kick * r0.pieces[1].kick;
+        LM.cells.push(a, b);
+        frame();
+        const sa = slot(a), sb = slot(b);
+        check('liquid pop: a pop without the parent\'s virus eat is an ordinary split; a confirmed one bulges the parent toward its pieces, which take its phase and a push along their launch, the energy shared',
+            plain === K.splitAmp && !!popImp && popImp.strength === K.popAmp && !!ps && ps.ux < uBefore && !!sa && !!sb && sa.phase === popPh && sb.phase === popPh &&
+            sa.ux < 0 && sb.uy > 0 && Math.abs(budget - K.popKick * K.popKick) < 1e-9 && rtv().pn === 1);
+        /* the popsplit: a split right after the pop surges, once; then a split is ordinary again */
+        LM.liquidSplit(pl, 0, 1);
+        const surge = ps ? ps.impulses.slice(0, ps.impulseCount).find((p) => p.y > 0.99) : null;
+        const surgeU = ps ? ps.uy : 0;
+        LM.liquidPiece(a, pl, -1, 0, 1, false);
+        const followed = rtv().pn;
+        for (let f = 0; f < 120; f++) frame();
+        LM.liquidSplit(pl, 0, -1);
+        const again = ps ? ps.impulses.slice(0, ps.impulseCount).find((p) => p.y < -0.99) : null;
+        LM.liquidPiece(a, pl, -1, 0, 1, false);
+        check('liquid pop: a split right after the pop surges (a popsplit) and its pieces follow; once, then splits and their pieces are ordinary; a queued piece never drawn expires',
+            !!surge && surge.strength === K.popSplitAmp && surgeU > 0 && followed >= 1 && !!again && again.strength === K.splitAmp && rtv().pn === 0);
     }
 
     /* #126 A24 slot rules: only a current observation of its source holds a slot (a source that
