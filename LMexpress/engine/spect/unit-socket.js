@@ -480,6 +480,40 @@
             /* lifecycle: closed, its reconnect on the way (or none) */
             this._lmUnitSync('socket close');
         },
+        /* #137 gap 1 (multibox README "Main connection lost, server change"): the main connection moves to
+         * another server of the same game (world-session.js flushSpecsData 'move'). This unit keeps its
+         * object, slot, profile and saved account; its socket is dropped as a lost one (onclose without the
+         * close event: its life ends without a death, its cells go, its reconnect timer is armed with a new
+         * budget, 1 s) and that reconnect opens legendmod.ws, the new server. A unit without a socket
+         * (reconnecting, or given up) reconnects there on the same delay. false: no player of ours (a
+         * spectator, removed or closed for good). */
+        _lmServerMove() {
+            if (!this.player || this.closedByUser || this._lmRemoved)
+                return false;
+            this._reconnectAttempts = 0;
+            this._openedAt = 0;
+            const socket = this.socket;
+            if (socket) {
+                socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
+                try {
+                    socket.close();
+                }
+                catch (e) { }
+                this.onclose(socket, this.connectionGeneration);
+                return true;
+            }
+            if (this.reconnectTimer)
+                clearTimeout(this.reconnectTimer);
+            const generation = this.connectionGeneration;
+            this.reconnectTimer = setTimeout(() => {
+                this.reconnectTimer = null;
+                if (!this.closedByUser && this.connectionGeneration === generation)
+                    this.connect();
+            }, 1000);
+            /* lifecycle: its reconnect on the way (a unit that had given up: FAILED -> RECONNECTING) */
+            this._lmUnitSync('socket close');
+            return true;
+        },
         /** @param {number} generation @returns {boolean} */
         _lmPassiveRetryAllowed(generation) {
             if (this.player || this.closedByUser || this.connectionGeneration !== generation || this.socket)

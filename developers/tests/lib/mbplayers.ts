@@ -239,7 +239,7 @@ function load(o?: SceneOpts): LoadedBundle {
     const addBox = need(block(sp, 'function addBox() {'), 'spect.js addBox');
     const threshFn = need(block(v4, 'function lmApplyMassThresholds('), 'lmApplyMassThresholds');
     const slotsPackFn = need(block(v4, 'function lmMbSlotsPack('), 'lmMbSlotsPack');
-    const flush = need(block(v4, '        flushSpecsData() {'), 'flushSpecsData') + ',\n' + need(block(v4, '        _lmMbStop() {'), '_lmMbStop') +
+    const flush = need(block(v4, '        flushSpecsData(carry) {'), 'flushSpecsData') + ',\n' + need(block(v4, '        _lmMbStop() {'), '_lmMbStop') +
         /* the world reset the death switch empties the main connection's world through (scope 'main-only') */
         ',\n' + need(block(v4, '        _lmWorldReset(scope, why) {'), '_lmWorldReset');
     const r: LoadedBundle = {
@@ -279,7 +279,9 @@ function scene(o?: SceneOpts): MbScene {
         'window.Unit = class Unit { constructor(n, player, op) { this.number = n; this.player = player === true; this.active = null; this.playerCellIDs = [];\n' +
         ' this.slotId = this.player && op && op.slotId >= 2 ? op.slotId : 0; this.slotEpoch = this.slotId ? op.slotEpoch : 0;\n' +
         ' this.connectionGeneration = 1; this.openSecond = false; this.playerScore = 0; this.open = true; this.spawnRequests = 0; this.connects = 0; this.socket = {}; this.connectionOpened = true; }\n' +
-        ' isSocketOpen() { return this.open; } handleSendNick() { this.spawnRequests++; return true; } connect() { this.connects++; } closeConnection() { this.open = false; this.closed = true; this.closedByUser = true; this.socket = null; }\n' + C.methods + '\n};\n' +
+        ' isSocketOpen() { return this.open; } handleSendNick() { this.spawnRequests++; return true; } connect() { this.connects++; } closeConnection() { this.open = false; this.closed = true; this.closedByUser = true; this.socket = null; }\n' +
+        /* #137 gap 1: the server change of LM.flushSpecsData(\'move\') counted (unit-socket.js _lmServerMove drops the socket as a lost one) */
+        ' _lmServerMove() { this.moves = (this.moves || 0) + 1; return this.player === true; }\n' + C.methods + '\n};\n' +
         'window.Spect = class Spect extends Unit { constructor(op) { if (window.spectThrows) { window.spectThrows = false; throw new Error("socket refused"); }\n' +
         ' super(spects.reduce(function (m, s) { return s && s.number > m ? s.number : m; }, 0) + 1, !!(op && op.player === true), op);\n' +
         ' if (window.spectHook) { var h = window.spectHook; window.spectHook = null; h(this); }\n' +

@@ -20,6 +20,7 @@ const vm = require("vm");
 /* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */
 const LCW = require("./lib/lifecycle-cover");
 const MB = require("./lib/mbplayers");
+const hostHelpers = require("./lib/host-helpers");
 LCW.watch();
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { braceBlock: block, advanceClock } = testHelpers;
@@ -2049,6 +2050,19 @@ const p1Lobby = (c) => {
         /* the resets to P1 are selections too (automatic, no spawn): multibox off (LM._lmMbStop,
          * 'stop') with a unit in focus, then a server change (LM.flushSpecsData, 'session') */
         at('select P3 again', () => app.mbSelectPlayer(3));
+        /* #137 gap 1 CARRY: P1's socket lost (LM.flushSpecsData 'keep'): the units stay in their slots and
+         * spects and keep the focus, nothing is selected, the spectators close; a server change of the same
+         * game ('move'): the units stay in their slots, each drops its socket once (Spect#_lmServerMove), P1
+         * takes the focus ('session'), no slot is released */
+        const units0 = s.ctx.spects.filter((u) => !!u && u.player), count0 = R.count(), focus0 = s.focus(), seln0 = R.selectCount || 0;
+        const sameUnits = () => R.count() === count0 && units0.every((u) => s.ctx.spects.indexOf(u) >= 0 && R.get(Number(u.slotId)) === u && !u._lmRemoved);
+        at('P1 socket lost, units kept', () => c.legendmod.flushSpecsData('keep'));
+        const keptOk = sameUnits() && s.focus() === focus0 && (R.selectCount || 0) === seln0 && !s.ctx.spects.some((u) => u && !u.player) && units0.every((u) => !u.moves);
+        at('server change, units move', () => c.legendmod.flushSpecsData('move'));
+        const movedOk = sameUnits() && s.focus() === 0 && R.activeSlot === 1 && R.selectWhy === 'session' && units0.every((u) => u.moves === 1);
+        check('CARRY (#137 gap 1) P1 socket lost: the ' + count0 + ' units keep their slots and the focus (' + focus0 + '), no selection is made, the spectators close' + tag, count0 > 0 && focus0 > 0 && keptOk, 'units ' + R.count() + '/' + count0 + ', focus ' + s.focus() + ', spects ' + s.ctx.spects.map((u) => u && (u.player ? 'P' : 'T') + u.number).join());
+        check('    ... a server change of the same game: every unit stays in its slot and reconnects once (_lmServerMove), P1 takes the focus (session)' + tag, movedOk, 'focus ' + s.focus() + ', why ' + R.selectWhy + ', moves ' + units0.map((u) => u.moves).join());
+        at('select P3 after the server change', () => app.mbSelectPlayer(3));
         /* STATE-12: multibox off and the server change empty the same window.spects (lmSpects) */
         const list0 = s.ctx.spects;
         at('multibox off (P3 in focus)', () => app.mbDisable());
@@ -2597,6 +2611,117 @@ const p1Lobby = (c) => {
     lmo._lmFollowSync(t += 250);
     want('off: all closed, the round stopped', before.length === 3 && before.every((v) => v.closed) && views().length === 0 && ticks.join() === 'remove' && !lmo._lmFollowTick, { n: before.length, ticks });
     check('#137 gap 2 follow views (real _lmFollowSync, lmFollowPlan): 1 or 4 per own player where Full Map is refused, budget, re-target, death linger, disconnect, modes, FFA, off', bad.length === 0, bad.join('; '));
+}
+/* CARRY (#137 gap 1, multibox README "Main connection lost, server change"): the real world-session.js
+ * members in a vm with stubs: the decision LM._lmMbCarryFor, the connection-level flush with the units
+ * kept (_lmFlushConnection 'keep': the main world goes, the units' cells, the map geometry, the camera and
+ * the focus stay, the anchor is recorded) against the plain one, the re-anchoring _lmMbReattach with the
+ * real Spect#_lmXf and coords.js transform, and P1's lost life beside the units (_lmMbMainLost) */
+{
+    const cb = testHelpers.codeBlock;
+    const need = (h, src) => { const b = cb(src, h); if (!b)
+        throw new Error('CARRY: ' + h.trim() + ' not found'); return b; };
+    const members = ['        flushCellsData(preserveMapGeometry) {', '        _lmFlushConnection(carry) {', '        _lmMbCarryFor(next, nextType) {', '        _lmMbMainLost() {',
+        '        _lmMbReattach() {', '        _lmWorldReset(scope, why) {'].map((h) => need(h, v4));
+    const coords = ['function lmRawToWorld(', 'function lmWorldToRaw(', 'function lmMainCentre(', 'function lmMainScale(', 'function lmDisplayFlip(', 'function lmXfFwd(', 'function lmXfInv('].map((h) => need(h, sp));
+    const HOST = hostHelpers.hostHelpers();
+    const ctx = { console: { log() { }, warn() { }, error() { } }, _lmAddrParts: HOST._lmAddrParts };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext([coords.join('\n'), need('    function lmIdxFilter(', v4), need('    function lmIdxClear(', v4),
+        'var calls = window.calls = [], drawRender = window.drawRender = { camX: 5, camY: 6 }, spects = window.spects = [], units = window.units = [];',
+        'var lmMbPlayers = window.lmMbPlayers = { selectPlayer: function (t, w) { calls.push("select:" + t + ":" + w); return true; } };',
+        'function lmSetMbUnit(n) { calls.push("set:" + n); } function lmTimeAlive() { } function lmObsResetAll() { calls.push("obsReset"); } function lmFoodRebuild() { }',
+        'function _isExpandingLandClient() { return false; } function lmMbUnits() { return units.slice(); }',
+        'function lmMbFallbackUnit(p, why) { calls.push("fallback:" + why); return window.fallbackTo; } function lmMbDeathMenuDue() { return !window.anyAlive; }',
+        'var Spect = window.Spect = { _lmNoUnitServer: function () { return window.noUnit || ""; } };',
+        'window._lmIsRoomUrl = function (u) { return String(u).indexOf("/el-room/") >= 0; };',
+        'var LM = window.legendmod = window.ogario = { flushSpecsData: function (c) { calls.push("specs:" + (c || "")); } }, ogario = LM;',
+        'var _lmM = {' + members.join(',\n') + '};',
+        'Object.defineProperties(LM, Object.getOwnPropertyDescriptors(_lmM));',
+        'var _lmXfHost = {' + need('        _lmXf() {', sp) + '};',
+        'window.xfOf = function (u) { return _lmXfHost._lmXf.call(u); };'].join('\n'), ctx, { filename: 'mbswap-carry.js' });
+    const LM = ctx.legendmod, calls = ctx.calls, units = ctx.units, xfOf = ctx.xfOf;
+    const fwd = ctx.lmXfFwd, inv = ctx.lmXfInv;
+    Object.assign(LM, { ws: 'wss://arena-1.agar.io:443', serverType: 'agario', isLegendWorld: false, connectionIntegrity: true, play: false, _connectSeq: 3,
+        mapOffsetFixed: true, mapMinX: -7000, mapMinY: -7100, mapMaxX: 7100, mapMaxY: 7000, mapOffsetX: -50, mapOffsetY: 50, _lmBorderCX: 50, _lmBorderCY: -50, _lmBorderKX: 0.99, _lmBorderKY: 1.01 });
+    const mkUnit = (n, fixed, removed) => {
+        const u = { number: n, player: true, _lmRemoved: !!removed, mapOffsetFixed: fixed, mapOffsetX: -300, mapOffsetY: 200, fixX: -1, fixY: 1, fix3x: 2, fix3y: -1, _lmKX: 1.01, _lmKY: 0.98,
+            cell: { id: 2 + n, spectator: n, x: 0 }, _lmXf() { return xfOf(this); },
+            _lmReproject(o) { const t = this._lmXf(); this.cell.x = fwd(inv(this.cell.x, 0, o), 0, t); } };
+        return u;
+    };
+    /* the decision */
+    const d = [];
+    d.push(LM._lmMbCarryFor()); /* no unit */
+    units.push(mkUnit(7, true, true));
+    d.push(LM._lmMbCarryFor()); /* only a removed one */
+    const u2 = mkUnit(2, true), u3 = mkUnit(3, false), u4 = mkUnit(4, true, true);
+    units.length = 0;
+    units.push(u2, u3, u4);
+    d.push(LM._lmMbCarryFor(), LM._lmMbCarryFor('wss://arena-1.agar.io:443', 'agario'), LM._lmMbCarryFor('wss://arena-2.agar.io:443', 'agario'), LM._lmMbCarryFor('wss://eu.expanding.land:443', 'expandingland'), LM._lmMbCarryFor('wss://x.sigmally.com', 'sigmally'));
+    LM.serverType = 'expandingland';
+    d.push(LM._lmMbCarryFor('wss://eu.expanding.land/el-room/abc', 'expandingland'));
+    LM.serverType = 'imsolo';
+    d.push(LM._lmMbCarryFor('wss://imsolo.pro.replay', 'imsolo'));
+    LM.serverType = 'agario';
+    ctx.noUnit = 'room';
+    d.push(LM._lmMbCarryFor());
+    ctx.noUnit = '';
+    ctx._lmReplayQuiet = 1;
+    d.push(LM._lmMbCarryFor());
+    ctx._lmReplayQuiet = 0;
+    check('CARRY (#137 gap 1) the decision: no unit / only a removed one: end; lost: keep; the same URL: keep; another arena: move; another game, Sigmally, a private room, a replay, a server without units, a replay rebuilt: end', d.join() === ',,keep,keep,move,,,,,,', d.join());
+    /* the flush with the units kept */
+    const main = { id: 1, x: 0 }, uc = u2.cell, colours = { a: 1 };
+    Object.assign(LM, { indexedCells: { 1: main, [uc.id]: uc }, cells: [main, uc], playerCells: [main], playerCellsMulti: [uc], food: [], viruses: [], removedCells: [], cellcolors: colours });
+    uc.x = fwd(1234, 0, xfOf(u2)); /* placed against the old main border */
+    calls.length = 0;
+    LM._lmFlushConnection('keep');
+    const kept = !LM.indexedCells[1] && LM.indexedCells[uc.id] === uc && LM.cells.length === 1 && LM.cells[0] === uc && LM.mapMinX === -7000 && LM.mapOffsetFixed === true &&
+        ctx.drawRender.camX === 5 && calls.join() === 'specs:keep' && LM._lmMbCarry === '' && !!LM._lmWorldResetLast && LM._lmWorldResetLast.scope === 'main-lost' &&
+        LM.cellcolors === colours && !!LM._lmMbAnchor && LM._lmMbAnchor.cx === 50 && LM._lmMbAnchor.cy === -50 && LM._lmMbAnchor.kx === 0.99 && LM._lmMbAnchor.ky === 1.01;
+    check('CARRY flush with the units kept: the main cell goes, the unit\'s stays, the map geometry, mapOffsetFixed, the camera and the colours stay, no session selection, the anchor recorded (main-lost)', kept, calls.join() + ' ' + JSON.stringify({ anchor: LM._lmMbAnchor, last: LM._lmWorldResetLast, minX: LM.mapMinX, n: LM.cells.length }));
+    /* the next connection's border: the kept unit with a fixed frame is reprojected from the anchor */
+    Object.assign(LM, { _lmBorderCX: 80, _lmBorderCY: 10, _lmBorderKX: 1.02, _lmBorderKY: 0.97 });
+    const want = fwd(1234, 0, xfOf(u2)), x3 = u3.cell.x, x4 = u4.cell.x;
+    const n1 = LM._lmMbReattach(), n2 = LM._lmMbReattach();
+    check('CARRY re-anchoring at the new main border: the unit with a fixed frame lands where a packet under the new border puts it (the unfixed and the removed one untouched), once', n1 === 1 && n2 === 0 && Math.abs(u2.cell.x - want) < 1e-6 && u3.cell.x === x3 && u4.cell.x === x4 && LM._lmMbAnchor === null, n1 + '/' + n2 + ' ' + u2.cell.x + ' vs ' + want);
+    /* the plain connection-level flush (the session ends) */
+    calls.length = 0;
+    LM._lmMbAnchor = { cx: 1, cy: 1, kx: 1, ky: 1 };
+    LM.flushCellsData();
+    check('CARRY the plain connection-level flush: P1 selected (session), every world cell and the map geometry go, the camera resets, the anchor goes, flushSpecsData without a carry', calls.join() === 'select:null:session,obsReset,specs:' && LM.mapMinX === 0 && !LM.indexedCells[uc.id] && ctx.drawRender.camX === 0 && LM._lmMbAnchor === null, calls.join() + ' minX ' + LM.mapMinX);
+    /* P1's lost life */
+    calls.length = 0;
+    ctx.multiboxPlayerEnabled = 0;
+    ctx.fallbackTo = 5;
+    ctx.anyAlive = true;
+    const lost1 = LM._lmMbMainLost(), c1 = calls.join();
+    calls.length = 0;
+    ctx.multiboxPlayerEnabled = 3;
+    const lost2 = LM._lmMbMainLost(), c2 = calls.join();
+    ctx.anyAlive = false;
+    const lost3 = LM._lmMbMainLost();
+    check('CARRY P1 lost beside a living unit: the focus on P1 goes to it (disconnect), a unit in focus keeps it, no menu while one lives', lost1 === true && c1 === 'fallback:disconnect,select:5:disconnect' && lost2 === true && c2 === '' && lost3 === false, [lost1, c1, lost2, c2, lost3].join(' | '));
+    const mt = [];
+    const moveSrc = need('        _lmServerMove() {', sp);
+    const mkMove = (o) => Object.assign(new Function('setTimeout', 'clearTimeout', 'return ({' + moveSrc + '});')((fn, ms) => { mt.push({ fn, ms }); return mt.length; }, () => { }), {
+        player: true, closedByUser: false, _lmRemoved: false, socket: null, connectionGeneration: 4, _reconnectAttempts: 6, _openedAt: 9, reconnectTimer: null, log: [],
+        onclose(so, g) { this.log.push('onclose:' + (so === this.socket) + ':' + g); this.socket = null; },
+        connect() { this.log.push('connect'); }, _lmUnitSync(w) { this.log.push('sync:' + w); }
+    }, o);
+    const sock = { onopen: 1, onmessage: 1, onerror: 1, onclose: 1, closed: 0, close() { this.closed++; } };
+    const open = mkMove({ socket: sock }), r1 = open._lmServerMove();
+    const openOk = r1 && sock.closed === 1 && sock.onopen === null && sock.onmessage === null && sock.onerror === null && sock.onclose === null &&
+        open.log.join() === 'onclose:true:4' && open._reconnectAttempts === 0 && open._openedAt === 0 && !mt.length;
+    const gaveUp = mkMove({}), r2 = gaveUp._lmServerMove();
+    const armed = mt.length === 1 && mt[0].ms === 1000 && gaveUp.log.join() === 'sync:socket close';
+    if (mt[0])
+        mt[0].fn();
+    const gaveUpOk = r2 && armed && gaveUp.log.join() === 'sync:socket close,connect' && gaveUp.reconnectTimer === null;
+    const none = [mkMove({ player: false, socket: sock }), mkMove({ _lmRemoved: true }), mkMove({ closedByUser: true })].map((u) => u._lmServerMove());
+    check('CARRY Spect#_lmServerMove: an open unit drops its socket as a lost one (detached, closed, its onclose, a new budget); one that gave up reconnects in 1 s; a spectator, removed or closed unit: nothing', openOk && gaveUpOk && none.every((x) => x === false) && sock.closed === 1, JSON.stringify({ openOk, gaveUpOk, none, open: open.log, gaveUp: gaveUp.log }));
 }
 {
     const e = LCW.end();

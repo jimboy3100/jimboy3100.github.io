@@ -92,8 +92,17 @@ interface Window {
  * 'connection' a connection change, 'connection-keep-spect' a packet flush of this socket (the main
  * client keeps the multibox and spectator sockets' cells), 'replay' a replay start or Replay Studio
  * seek (also raises _lmProtoEpoch), 'main-only' the main connection's world with its socket open (Play
- * under the spawn gate, the main death beside a living unit: the units' cells and the identity keep rule). */
-type LmWorldResetScope = 'connection' | 'connection-keep-spect' | 'replay' | 'main-only';
+ * under the spawn gate, the main death beside a living unit: the units' cells and the identity keep rule),
+ * 'main-lost' the main connection's socket lost or opening again on the same server while the multibox
+ * units keep theirs (#137 gap 1: the main world goes, the units' cells and the colours per nick stay). */
+type LmWorldResetScope = 'connection' | 'connection-keep-spect' | 'replay' | 'main-only' | 'main-lost';
+/* #137 gap 1, the multibox units' part when the main connection's socket ends or is replaced
+ * (world-session.js _lmMbCarryFor): 'keep' they keep their sockets, 'move' they reconnect to the new
+ * server of the same game, '' the session ends (every unit closes) */
+type LmMbCarry = '' | 'keep' | 'move';
+/* the main centre and scale the kept units' transforms used (lmMainCentre / lmMainScale), until the next
+ * connection's border re-anchors them (_lmMbReattach) */
+interface LmMbAnchor { cx: number; cy: number; kx: number; ky: number }
 interface LmConnection {
     _lmWorldReset(scope: LmWorldResetScope, why: string): void;
     /* the last reset's scope and reason */
@@ -137,7 +146,7 @@ interface LmConnection {
     _lmConnResolve(t: string): LmConnTarget;
     _lmConnAccountSwitch(t: string, r: LmConnTarget): boolean;
     _lmConnResetOrientation(): void;
-    _lmConnResetLink(seq: ConnectionGeneration): void;
+    _lmConnResetLink(seq: ConnectionGeneration, carry?: LmMbCarry): void;
     _lmConnResetServer(t: string, r: LmConnTarget, keepWorldSpec: boolean): void;
     /* the one binding of a new game socket of connection seq: it becomes socket (_lmConnAdopt), and
      * _lmConnBind opens it from its URL and its handlers check it is still the socket of that connect(); then the one
@@ -873,7 +882,17 @@ interface LmConnection {
     _colorByRawNick?: Map<unknown, unknown> | undefined;
     _lmMbStop(): number;
     flushCellsData(preserveMapGeometry?: boolean | undefined): void;
-    flushSpecsData(): void;
+    flushSpecsData(carry?: LmMbCarry): void;
+    /* #137 gap 1 (multibox README "Main connection lost, server change"): the units' part of the flush in
+     * progress (only _lmFlushConnection sets it), the decision, the connection-level flush with it, P1's
+     * lost life beside the kept units (true: one of ours lives), the kept units' anchor and its re-anchoring
+     * at the next connection's border (the number of units reprojected) */
+    _lmMbCarry?: LmMbCarry | undefined;
+    _lmMbAnchor?: LmMbAnchor | null | undefined;
+    _lmMbCarryFor(next?: string, nextType?: LmServerType): LmMbCarry;
+    _lmFlushConnection(carry: LmMbCarry): void;
+    _lmMbMainLost(): boolean;
+    _lmMbReattach(): number;
     /* LMexpress/engine/core/world/world-state.ts */
     SSCellsCache: LmThreatCache;
     STECellsCache: LmThreatCache;

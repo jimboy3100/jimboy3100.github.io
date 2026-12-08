@@ -4477,6 +4477,68 @@ pending.push((async () => {
     check('standby relay + bot guard: the relay wrapper\'s constructor still makes a relay wrapper for a reconnect', again.isFake === true && again === win.ogarioWS);
 })();
 
+/* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
+ * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through
+ * _lmFlushConnection, P1's lost life goes to _lmMbMainLost (no menu while a unit lives) and P1's own reconnect is
+ * still armed; '' is the plain flush and the menu. _lmConnResetLink keeps the old border's centre and scale (the
+ * units' anchor) only for 'keep'. */
+(() => {
+    const timers: number[] = [], log: string[] = [], shown: number[] = [];
+    const stub = mkStub();
+    const app = { showMenu: (ms: number) => { shown.push(ms); } };
+    const win = new Proxy({ master: null, LMEvents: { _has: () => false }, consoleMsgLM: '[LM]', application: app, _lmReplayQuiet: 0, _lmHooks: null } as Record<string, unknown>,
+        { get: (t, k) => (typeof k === 'string' && k in t ? t[k] : stub), set: (t, k, v) => { if (typeof k === 'string') t[k] = v; return true; } });
+    const base: Record<string, unknown> = {
+        window: win, Date, performance, Math, String, Number, Boolean, Object, Array, undefined, application: app, ogario: {}, LM: { loginConfirmed: false },
+        setTimeout(_fn: () => void, ms: number) { timers.push(ms); return timers.length; }, clearTimeout() { },
+        console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '[LM]', toastr: { warning() { } }, lmT: (k: string) => k, lmSetLegendWorld() { },
+        _lmHostOnly: () => '', _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
+    };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    win.lmProtocolAdapters = undefined;
+    installAdapters(scope);
+    const parts = [srcAst.members('LM/onError'), srcAst.members('LM/onClose', 'replayfunctions'), srcAst.members('LM/_lmNetDiagEnd'), srcAst.members('LM/_lmClearServerCounts')];
+    interface CarryLm { play: boolean; _reconnTimer: unknown; _reconnAttempts: number; _reconnStartTime: number; onClose(t: { code: number; wasClean: boolean }): void; onError(t: unknown): void }
+    let carry = '', unitLives = true;
+    const lm = Object.assign((new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
+        ws: 'wss://eu.expanding.land:443', serverType: 'expandingland', integrity: false, _connectSeq: 5, play: true,
+        _lmConnTo() { }, _lmConnCloseStart() { }, _lmResetFreezeDetector() { }, _clearKeepalives() { },
+        _lmMbCarryFor() { return carry; }, _lmFlushConnection(c: string) { log.push('carry:' + c); }, flushCellsData() { log.push('flush'); },
+        _lmMbMainLost() { log.push('lost'); return unitLives; }
+    }) as unknown as CarryLm;
+    win.legendmod = lm;
+    const run = (c: string, lives: boolean): string => {
+        carry = c; unitLives = lives; log.length = 0; shown.length = 0; timers.length = 0;
+        Object.assign(lm, { play: true, _reconnTimer: null, _reconnAttempts: 0, _reconnStartTime: 0 });
+        lm.onClose({ code: 1006, wasClean: false });
+        return log.join() + ' menu ' + shown.join() + ' play ' + lm.play + ' retry ' + timers.length;
+    };
+    const keepLives = run('keep', true), keepDead = run('keep', false), plain = run('', true);
+    check('#137 gap 1 onClose: the units kept (carry keep) beside a living unit: their flush, P1\'s lost life to them, no menu, P1\'s reconnect armed',
+        keepLives === 'carry:keep,lost menu  play false retry 1', keepLives);
+    check('#137 gap 1 onClose: kept units with none alive: the menu as before; no units (carry \'\'): the plain flush and the menu, P1 reconnects either way',
+        keepDead === 'carry:keep,lost menu 300 play false retry 1' && plain === 'flush menu 300 play false retry 1', keepDead + ' | ' + plain);
+    carry = 'keep'; log.length = 0; lm.onError({});
+    const errKeep = log.join();
+    carry = ''; log.length = 0; lm.onError({});
+    check('#137 gap 1 onError: the same carry (keep: _lmFlushConnection, else flushCellsData)', errKeep === 'carry:keep' && log.join() === 'flush', errKeep + ' | ' + log.join());
+    /* _lmConnResetLink: the border's centre and scale stay only for 'keep' (mapOffsetFixed goes either way) */
+    interface LinkLm { _lmBorderCX: number | null; _lmBorderKY: number | null; mapOffsetFixed: boolean; _lmConnResetLink(seq: number, carry: string): void }
+    const mkLink = (): LinkLm => Object.assign((new Function('window', 'lmSetLegendWorld', 'LM', 'return ({' + srcAst.members('LM/_lmConnResetLink') + '});') as
+        (w: unknown, s: () => void, l: unknown) => Record<string, unknown>)({ legendmod: null, lmMbPlayers: null }, () => { }, {}), {
+        _lmBorderCX: 50, _lmBorderCY: -50, _lmBorderKX: 0.99, _lmBorderKY: 1.01, mapOffsetFixed: true,
+        closeConnection() { log.push('close'); }, _lmFlushConnection(c: string) { log.push('carry:' + c); }, flushCellsData() { log.push('flush'); }
+    }) as unknown as LinkLm;
+    log.length = 0;
+    const lk = mkLink(); lk._lmConnResetLink(6, 'keep');
+    const keepLink = log.join() + ' ' + lk._lmBorderCX + '/' + lk._lmBorderKY + ' ' + lk.mapOffsetFixed;
+    log.length = 0;
+    const lp = mkLink(); lp._lmConnResetLink(6, '');
+    const plainLink = log.join() + ' ' + lp._lmBorderCX + '/' + lp._lmBorderKY + ' ' + lp.mapOffsetFixed;
+    check('#137 gap 1 _lmConnResetLink: keep flushes with the carry and keeps the border centre and scale (the units\' anchor); otherwise the plain flush clears them',
+        keepLink === 'close,carry:keep 50/1.01 false' && plainLink === 'close,flush null/null false', keepLink + ' | ' + plainLink);
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

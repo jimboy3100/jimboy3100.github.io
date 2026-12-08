@@ -11,7 +11,12 @@
     window._lmMergeDescriptors(LM, {
         onError(_t) {
             console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket error');
-            this.flushCellsData();
+            /* #137 gap 1: the multibox units keep their sockets (world-session.js _lmMbCarryFor) */
+            var carry = this === window.legendmod && typeof this._lmMbCarryFor === 'function' ? this._lmMbCarryFor() : '';
+            if (carry)
+                this._lmFlushConnection(carry);
+            else
+                this.flushCellsData();
         },
         /* Freeze detector (drawRender.render): a new connection or a closed one starts it again,
          * so the last world update and the latches of the previous server do not carry over */
@@ -164,7 +169,13 @@
                 this._lmResetFreezeDetector();
             if (this === window.legendmod && this._lmND)
                 this._lmNetDiagEnd();
-            this.flushCellsData();
+            /* #137 gap 1: the multibox units keep their own sockets, slots and lives, and their anchor
+             * (world-session.js _lmMbCarryFor 'keep'); without units the session ends as before */
+            var _lmCarry = this === window.legendmod && typeof this._lmMbCarryFor === 'function' ? this._lmMbCarryFor() : '';
+            if (_lmCarry)
+                this._lmFlushConnection(_lmCarry);
+            else
+                this.flushCellsData();
             /* the merge timer and the cell timer stop with it (mergetimer.js, anti.js) */
             if (window._lmHooks)
                 window._lmHooks.emit('connectionClosed', { conn: this });
@@ -172,12 +183,14 @@
             this._lmServerBorder = null;
             /* A dropped connection ends the life (the server forgets the player): the menu comes
              * back with Play, as after a death. It stayed hidden over the reconnected world, with
-             * the player no longer in the game, until Esc. The multibox units end with it:
-             * flushCellsData() above closed them all (flushSpecsData), so none lives on here. */
+             * the player no longer in the game, until Esc. Multibox units kept above (#137 gap 1) play
+             * on: the focus on P1 goes to a living one and no menu opens while one lives
+             * (_lmMbMainLost); P1 comes back with the reconnect below. */
             var _lmClosedAlive = !!this.play;
             if (this === window.legendmod && this.play && !window._lmReplayQuiet) {
                 this.play = false;
-                if (window.application && typeof application.showMenu === 'function')
+                var _lmUnitsPlay = _lmCarry === 'keep' && this._lmMbMainLost();
+                if (!_lmUnitsPlay && window.application && typeof application.showMenu === 'function')
                     application.showMenu(300);
             }
             /* C08: clear the closing socket's metadata, keepalives and stability timer BEFORE

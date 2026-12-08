@@ -1090,6 +1090,16 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
              * The old condition blocked reconnect when isSocketOpen() was false,
              * leaving the player stuck with no connection after logout. */
             if (_lmReconnectAsGuest && window.master && typeof window.master.reconnect === 'function') {
+                /* #137 gap 1: a logout ends the multibox session as before; the reconnect to the same server
+                 * alone would keep the units (world-session.js _lmMbCarryFor) */
+                if (typeof legendmod !== 'undefined' && legendmod && legendmod.multiBoxPlayerExists && typeof legendmod.flushSpecsData === 'function') {
+                    try {
+                        legendmod.flushSpecsData();
+                    }
+                    catch (e) {
+                        console.warn('[LW AUTH] Multibox end on logout failed:', e);
+                    }
+                }
                 try {
                     window.master.reconnect(true, 'logout');
                 }

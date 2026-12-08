@@ -71,7 +71,10 @@
             if (window._lmHooks)
                 window._lmHooks.emit('connectStarted', { conn: this, seq: _connectSeq, url: t });
             this._lmConnTo('connecting', 'connect');
-            this._lmConnResetLink(_connectSeq);
+            /* #137 gap 1: what the multibox units do on this connect, asked while the old ws and serverType
+             * are still set (world-session.js _lmMbCarryFor: keep on the same URL, move to another server of
+             * the same game, else the session ends) */
+            this._lmConnResetLink(_connectSeq, typeof this._lmMbCarryFor === 'function' ? this._lmMbCarryFor(t, _earlyType) : '');
             var _fxSeq = this._connectSeq;
             var _fxTarget = t;
             var fxTimer = setTimeout(function () {
@@ -345,12 +348,17 @@
             window.announceSpectNotifOnce = false;
         },
         /* the per-connection state of the new connection seq: the link, its authentication, the play
-         * gate's view (_lmND) and the previous server's border and Expanding Land state */
-        _lmConnResetLink(seq) {
+         * gate's view (_lmND) and the previous server's border and Expanding Land state; carry: the
+         * multibox units' part (#137 gap 1, _lmFlushConnection; 'keep' keeps the old border's centre and
+         * scale, the units' anchor, until the new border re-anchors them: LM.addSpect, _lmMbReattach) */
+        _lmConnResetLink(seq, carry) {
             this._lmLastDisconnect = null;
             window._lmLastDisconnect = null;
             this.closeConnection();
-            this.flushCellsData();
+            if (carry)
+                this._lmFlushConnection(carry);
+            else
+                this.flushCellsData();
             /* no replay plays on a new connection: playReplayLM sets it once the replay connection
              * has the joined recording (replay^<key> of a recording no longer in memory leaves it
              * null, so Replay Studio stops instead of driving the replay before into the emptied world) */
@@ -384,7 +392,8 @@
             this.mapOffsetFixed = false;
             /* a new connection has no border yet: never re-apply the previous server's one */
             this._lmServerBorder = null;
-            this._lmBorderCX = this._lmBorderCY = this._lmBorderKX = this._lmBorderKY = null;
+            if (carry !== 'keep')
+                this._lmBorderCX = this._lmBorderCY = this._lmBorderKX = this._lmBorderKY = null;
             this._lmFullBorder = null;
             lmSetLegendWorld(false, 'connect', this); // reset Expanding Land state on new connection
             lmSetLegendWorld(false, 'connect', LM); // ALSO reset on the LM object (separate from legendmod)

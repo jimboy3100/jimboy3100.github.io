@@ -213,7 +213,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `private-world-updates.js`: `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
 - `world-session.js`: `flushCellsData`, `_lmWorldReset(scope, why)` (scopes `'connection'`,
   `'connection-keep-spect'`, `'replay'`, `'main-only'`: the main connection's world with its socket open,
-  for onPlay's spawn gate and onPlayerDeath beside a living unit); `map-bounds.js`: `setMapOffset`; `../spectator/spect-controller.js`:
+  for onPlay's spawn gate and onPlayerDeath beside a living unit; `'main-lost'`: the main socket lost or a server
+  change with living multibox units, which keep their cells, see the multibox README); `map-bounds.js`: `setMapOffset`; `../spectator/spect-controller.js`:
   `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
 - `leaderboard.js`: `handleLeaderboard`.
 - Diagnostics: `window.lmCounters.report()`; `window._lmProtocolAuditEnabled = true`, then

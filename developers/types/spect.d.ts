@@ -389,6 +389,9 @@ interface Spect {
     _lmDecodeError(e: unknown): void;
     onerror(socket: WebSocket, generation: ConnectionGeneration): void;
     onclose(socket: WebSocket, generation: ConnectionGeneration): void;
+    /* #137 gap 1: the main connection moved to another server of the same game: the unit's socket is
+     * dropped as a lost one and its reconnect opens the new server (false: no player of ours) */
+    _lmServerMove(): boolean;
     _lmPassiveRetryAllowed(generation: number): boolean;
     _lmRetryPassiveConnect(label: string, scheduleSlowOnThrow?: boolean): boolean;
     closeConnection(): void;

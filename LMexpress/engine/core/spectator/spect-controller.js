@@ -277,6 +277,10 @@
             return open - before;
         },
         addSpect() {
+            /* #137 gap 1: the multibox units kept across the main connection's reconnect take its new border
+             * first (world-session.js _lmMbReattach), before the borders below that units kept pending */
+            if (this._lmMbAnchor && this.mapOffsetFixed && typeof this._lmMbReattach === 'function')
+                this._lmMbReattach();
             /* a unit / spectator border that came before the main one (spect.js setMapOffset) */
             var pend = this.mapOffsetFixed && window.spects;
             if (pend)

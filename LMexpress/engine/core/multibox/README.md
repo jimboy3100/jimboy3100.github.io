@@ -109,9 +109,11 @@ centred on it. Design:
   - automatic, never a spawn: `'death'` (a unit's or P1's death, the switch after it), `'lost'`
     (the unit in focus has no life, beforecalculation), `'disconnect'` / `'removed'` (the camera
     fallback of a lost or removed unit), `'later'` (a focus due once the unit's place is known or
-    its first spawn came: `lmMbFocusLater`, `_lmFocusWait`), and the resets to P1: `'stop'`
-    (multibox off, `LM._lmMbStop`), `'session'` (every unit closed with the connection: a server
-    change or a lost main connection, `LM.flushCellsData` / `flushSpecsData`), `'play'` (P1 plays,
+    its first spawn came: `lmMbFocusLater`, `_lmFocusWait`; also P1's lost socket while a unit
+    lives, `LM._lmMbMainLost`), and the resets to P1: `'stop'`
+    (multibox off, `LM._lmMbStop`), `'session'` (the session ended with the connection, every unit
+    closed, or a server change of the same game whose units reconnect there: `LM.flushCellsData` /
+    `flushSpecsData`, see "Main connection lost, server change"), `'play'` (P1 plays,
     `sendNick` in `ws-spawn.js`), `'practice'` (a Practice session starts); `'chosen'` is the focus
     write that ends a user's choice (`application._lmMbFocus`), counted as part of that choice:
     `lmSetMbUnit`.
@@ -205,6 +207,54 @@ centred on it. Design:
   cleared by Replay, the session flush and the packet dispatcher) is a different thing: per-connection
   packet metadata by raw id. A new reader of the key is added to this list
   (consumer audit FM-C02, 2026-12-04).
+
+## Main connection lost, server change
+
+#137 gap 1 (design decision 2026-12-08). P1 (the main connection) is the anchor of the units' session:
+its border and map offset give the world frame every unit draws in (`lmMainCentre` / `lmMainScale`,
+`spect/coords.js`), its world holds the shared food store and the Full Map grid opens from its border.
+The anchor state is kept alive across P1's reconnect; it is not moved to a unit. Each P2-P6 keeps its
+own socket, slot, profile, saved account and recovery (LM-R01): a fault of P1's socket ends nothing of
+theirs. One decision, `LM._lmMbCarryFor(next, nextType)` (`world/world-session.js`), read before the
+main connection's world is flushed, gives the units' part (`LmMbCarry`):
+
+| Case | Where | Units |
+| --- | --- | --- |
+| P1's socket lost (onClose / onError of the main socket, not a replay) | `ws-lifecycle.js` | `'keep'` |
+| P1 reconnects to the same URL (`next === LM.ws`: its retry, master's same-server reconnect, the same server picked) | `connect` (`ws-client.js`) | `'keep'` |
+| another server of the same game (`nextType === LM.serverType`: another agar.io arena or mode, another Expanding Land or private server) | `connect` | `'move'` |
+| another game or account domain, Sigmally / Senpa, a private room, a replay, Practice, no unit there, or the current server one where units do not play (`Spect._lmNoUnitServer`) | `connect`, Practice | `''` |
+
+- `'keep'`: `LM._lmFlushConnection('keep')` flushes only the main connection's world (`_lmWorldReset`
+  scope `'main-lost'`: the units' cells, pellets, viruses and fading cells stay, the main cell identities
+  go), keeps the map geometry and border centre / scale (`_lmBorderCX` .. `_lmBorderKY`; `_lmConnResetLink`
+  keeps them too, only `mapOffsetFixed` goes so that the new border is taken) and the camera, closes the
+  Full Map tiles and the in-game spectator (`flushSpecsData('keep')`; `_lmSpecReconcile` opens them again
+  from the new border) and does not select P1 (`'session'` is not used). The anchor (`LM._lmMbAnchor`, the
+  main centre and scale the units' transforms use) is recorded once. P1's life ends (onClose); while a
+  unit lives the focus on P1 goes to it (`LM._lmMbMainLost`: `lmMbFallbackUnit(LM, 'disconnect')`) and no
+  death menu opens (`lmMbDeathMenuDue`). The new connection's first border re-anchors the units
+  (`LM.addSpect` -> `LM._lmMbReattach`, before the borders units kept pending): every unit with a fixed
+  frame reprojects its cells from the recorded anchor to the new one (`Spect#_lmReproject`, affine: exact).
+  Its orientation state stays: a unit is steered through its own transform both ways (its cells and its
+  cursor), so a mirror between the old and the new main socket only misplaces it against P1's view, and
+  the orientation check that runs on every new pair of top-player lists (`detectOrientation`, VERIFIED ->
+  CONFLICTED -> verified again) corrects it at the first evidence. Making it PROVISIONAL instead hid its
+  own cells and held its cursor while P1, in the lobby, sees nothing to verify it with.
+- `'move'`: P1 gets the focus (`'session'`), the main world and anchor are reset as for any new server,
+  the tiles close, and each unit keeps its object, slot, profile and saved account and loses only its
+  socket as a lost one (`Spect#_lmServerMove`: its `onclose` without the close event, `_reconnectAttempts`
+  0: its life ends without a death, `playerDisconnected` 'reconnect'); its reconnect timer (1 s, also for a
+  unit that had given up) opens `legendmod.ws`, the new server. What it does there is the unit's own
+  reconnect rule (the hello's spawn: Background auto-respawn, the switch keys' `'switch-respawn'`).
+- `''`: the session ends as before: every unit closed and its slot released (`flushSpecsData()`,
+  `'session'`, `playerRemoved` 'closed'). A manual logout that reconnects as a guest ends it first
+  (`agar-auth.js`: `flushSpecsData()` before `master.reconnect(true, 'logout')`); multibox off is `_lmMbStop`.
+
+Bounded: the decision reads the unit list; the re-anchoring walks each unit's cells once; nothing waits
+on P1 (a unit keeps its own reconnect backoff) and P1's reconnect waits on no unit. Tests: `mbswap.js`
+"CARRY" (the decision, the re-anchoring, `flushSpecsData('keep' / 'move')` in the multibox scene with the
+lifecycle checks) and `reconnect.js` "#137" (onClose and `_lmConnResetLink` with the carry).
 
 ## Lifecycle
 
