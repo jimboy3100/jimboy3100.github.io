@@ -146,6 +146,7 @@
     const PAGE_SIZE = 50;
     let skinThumbObserver: IntersectionObserver | null = null;
     let currentPage = 0;
+    let lastPlayerRowsMarkup: string | null = null;
     const monitorGate = LMMonitorCommon.createGate({
         kind:'live', validationUrl:API_URL, expectedUsername:'Jan',
         onAuthorized:startApp,
@@ -849,6 +850,8 @@ function stopLiveSession(resetView: boolean): void {
         closeSkinLightbox();
         closeIpPop();
         players = [];
+        cachedLiveSnapshot = null;
+        lastPlayerRowsMarkup = null;
         worldMapStale = false;
         for (const id of ['pagination', 'last-update', 'lm-live-feat-totals']) {
             required(id).textContent = '';
@@ -1017,9 +1020,10 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
     interface LiveFilters { search: string; region: string; mode: string; country: string; activity: string; server: string; }
     interface LiveModeGroup { mode: string; online: number; playing: number; }
     interface LiveServerGroup extends LiveModeGroup { key: string; id: string; region: string; }
-    interface LiveAnalytics { assigned: number; servers: LiveServerGroup[]; modes: LiveModeGroup[]; regions: string[]; countries: string[]; }
+    interface LiveAnalytics { assigned: number; servers: LiveServerGroup[]; modes: LiveModeGroup[]; regions: string[]; countries: string[]; featureCounts: number[]; }
     const liveFilters: LiveFilters = { search: '', region: '', mode: '', country: '', activity: '', server: '' };
     let liveServerOpen = false;
+    let cachedLiveSnapshot: { source: LiveRow[]; enriched: LiveEnrichedRow[]; analytics: LiveAnalytics } | null = null;
     function liveCountry(row: LiveRow): string {
         return row.hidecountry ? 'un' : ccOf(row.country || row.extra?.ip_info?.country);
     }
@@ -1032,13 +1036,17 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
     function liveRegion(row: LiveEnrichedRow): string {
         return liveHasServer(row) ? row.region || 'Unknown' : '';
     }
-    function liveSearchText(row: LiveEnrichedRow): string {
+    function liveSearchText(row: LiveEnrichedRow, countryNames: Map<string, string>): string {
         const cc = liveCountry(row);
+        if (cc !== 'un' && !countryNames.has(cc)) {
+            countryNames.set(cc, ipPopCountry(cc));
+        }
         return [row.nickname, row.agario_uid, row.aid, row.game_build, row.loader_version, row.server_id, liveRegion(row), liveMode(row), cc !== 'un' ? cc : '',
-            cc !== 'un' ? ipPopCountry(cc) : ''].join(' ').toLowerCase();
+            countryNames.get(cc) || ''].join(' ').toLowerCase();
     }
     function filterLiveRows(rows: LiveEnrichedRow[], filter: LiveFilters): LiveEnrichedRow[] {
         const terms = filter.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const countryNames = new Map<string, string>();
         return rows.filter(row => {
             if (filter.region && liveRegion(row) !== filter.region)
                 return false;
@@ -1064,13 +1072,23 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 return false;
             if (filter.server && row.server !== filter.server)
                 return false;
-            return !terms.length || terms.every(term => liveSearchText(row).includes(term));
+            if (!terms.length) {
+                return true;
+            }
+            const searchText = liveSearchText(row, countryNames);
+            return terms.every(term => searchText.includes(term));
         });
     }
     function buildLiveAnalytics(rows: LiveEnrichedRow[]): LiveAnalytics {
         const servers = new Map<string, LiveServerGroup>(), modes = new Map<string, LiveModeGroup>(), regions = new Set<string>(), countries = new Set<string>();
         let assigned = 0;
+        const featureCounts = [0, 0, 0, 0, 0, 0];
         for (const row of rows) {
+            for (let bit = 0; bit < featureCounts.length; bit++) {
+                if (row.features & (1 << bit)) {
+                    featureCounts[bit]++;
+                }
+            }
             const cc = liveCountry(row);
             if (cc !== 'un')
                 countries.add(cc);
@@ -1098,7 +1116,37 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         }
         return { assigned, servers: [...servers.values()].sort((a, b) => b.online - a.online || a.key.localeCompare(b.key)),
             modes: [...modes.values()].sort((a, b) => b.online - a.online || a.mode.localeCompare(b.mode)),
-            regions: [...regions].sort(), countries: [...countries].sort() };
+            regions: [...regions].sort(), countries: [...countries].sort(), featureCounts };
+    }
+    // The authorized player array is replaced, never mutated, on each accepted stats response.
+    function getLiveSnapshot() {
+        if (cachedLiveSnapshot?.source === players) {
+            return cachedLiveSnapshot;
+        }
+        const servers = new Map<string, LmMonitorServerParts>();
+        const enriched = players.map(p => {
+            let srv = servers.get(p.server);
+            if (!srv) {
+                srv = parseServer(p.server);
+                servers.set(p.server, srv);
+            }
+            const build = [p.game_build, p.loader_version].filter(Boolean).join(' / ');
+            return { ...p, server_id: srv.id, region: srv.region, mode: srv.mode, build, _srv: srv };
+        });
+        cachedLiveSnapshot = { source: players, enriched, analytics: buildLiveAnalytics(enriched) };
+        return cachedLiveSnapshot;
+    }
+    function sortLiveRows(rows: LiveEnrichedRow[], column: SortColumn, ascending: boolean): LiveEnrichedRow[] {
+        const numeric = column === 'agario_level' || column === 'updated';
+        const keyed = rows.map(row => {
+            const value = (column === 'skin' ? row.skinURL || row.skin : row[column] || '').toString().toLowerCase();
+            return { row, value: numeric ? parseInt(value) || 0 : value };
+        });
+        keyed.sort((a, b) => {
+            const comparison = a.value < b.value ? -1 : a.value > b.value ? 1 : 0;
+            return ascending ? comparison : -comparison;
+        });
+        return keyed.map(item => item.row);
     }
     function liveModeLabel(mode: string): string {
         const labels: Record<string, string> = { ffa: 'FFA', experimental: 'Experimental', teams: 'Teams', party: 'Party', battleroyale: 'Battle Royale', unknown: _lmMonT('site.monitor.unknownMode', 'Unknown mode') };
@@ -1119,12 +1167,7 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         liveSelectOptions('lm-live-region', analytics.regions, liveFilters.region, _lmMonT('site.monitor.allRegions', 'All regions'), v => v);
         liveSelectOptions('lm-live-mode', analytics.modes.map(row => row.mode), liveFilters.mode, _lmMonT('site.monitor.allModes', 'All modes'), liveModeLabel);
         liveSelectOptions('lm-live-country', analytics.countries, liveFilters.country, _lmMonT('site.monitor.allCountries', 'All countries'), ipPopCountry);
-        const fmCount = rows.filter(r => (r.features & 1) !== 0).length;
-        const botCount = rows.filter(r => (r.features & 2) !== 0).length;
-        const mbCount = rows.filter(r => (r.features & 4) !== 0).length;
-        const apCount = rows.filter(r => (r.features & 8) !== 0).length;
-        const appCount = rows.filter(r => (r.features & 16) !== 0).length;
-        const deltaCount = rows.filter(r => (r.features & 32) !== 0).length;
+        const [fmCount, botCount, mbCount, apCount, appCount, deltaCount] = analytics.featureCounts;
         const fmLabel = _lmMonT('site.monitor.fullMap', 'Full Map');
         const botLabel = _lmMonT('site.monitor.bots', 'Bots');
         const mbLabel = _lmMonT('site.monitor.multibox', 'Multibox');
@@ -1334,6 +1377,11 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
     }
     // Parse in an inert template, retaining unchanged image and video elements.
     function syncPlayerRows(tbody: HTMLElement, html: string): void {
+        if (lastPlayerRowsMarkup === html) {
+            return;
+        }
+        // A failed reconciliation must not leave the previous markup marked as current.
+        lastPlayerRowsMarkup = null;
         const template = document.createElement('template');
         template.innerHTML = '<table><tbody>' + html + '</tbody></table>';
         // Legacy DOM implementations may not expose template contents.
@@ -1341,6 +1389,7 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
             releaseSkinVideos(tbody);
             tbody.innerHTML = html;
             watchSkinVideos(tbody);
+            lastPlayerRowsMarkup = html;
             return;
         }
         const nextBody = template.content.querySelector('tbody');
@@ -1387,31 +1436,17 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
             releaseSkinVideos(last);
             last.remove();
         }
+        lastPlayerRowsMarkup = html;
     }
 
 // --- Render ---
 function updateUI() {
-    // Enrich players with parsed server data for sorting
-    const enriched = players.map(p => {
-        const srv = parseServer(p.server);
-        const build = [p.game_build, p.loader_version].filter(Boolean).join(' / ');
-        return { ...p, server_id: srv.id, region: srv.region, mode: srv.mode, build, _srv: srv };
-    });
-
-    const analytics = buildLiveAnalytics(enriched);
-    const sorted = filterLiveRows(enriched, liveFilters).sort((a, b) => {
-        const va = (sortCol === 'skin' ? a.skinURL || a.skin : a[sortCol] || '').toString().toLowerCase();
-        const vb = (sortCol === 'skin' ? b.skinURL || b.skin : b[sortCol] || '').toString().toLowerCase();
-        // Keep original numeric parseInt semantics, no locale sorting change.
-        const cmp = (x: string | number,y: string | number): number =>
-            x < y ? -1 : x > y ? 1 : 0;
-        const comparison = sortCol === 'agario_level' || sortCol === 'updated'
-            ? cmp(parseInt(va)||0,parseInt(vb)||0) : cmp(va,vb);
-        return sortState.sortAsc ? comparison : -comparison;
-    });
+    const { enriched, analytics } = getLiveSnapshot();
+    const sorted = sortLiveRows(filterLiveRows(enriched, liveFilters), sortCol, sortState.sortAsc === true);
 
     const tbody = required('players-body');
     if (sorted.length === 0) {
+        lastPlayerRowsMarkup = null;
         releaseSkinVideos(tbody);
         tbody.innerHTML = '<tr><td colspan="13" class="no-players">' +
                 esc(enriched.length ? _lmMonT('site.monitor.noMatchingPlayers', 'No players match the current filters.') : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
