@@ -21,7 +21,11 @@ Nothing in the rules. The rule code of `januaryNN.ts` and `day.ts` is copied ver
   `CooperativeMotionView`, `Ownership`) are copied into each file; the shared record types are the
   public `TrophyCombatEat`, `TrophySplitInteraction`, `TrophyCooperativeEvent` and `TrophyTimeBounds`;
 - `satisfied`, exported only for the candidate's own tests, is left out where the day never calls it
-  (January 2 and 3).
+  (January 2 and 3);
+- in `validate` of January 2 and 3 the event loop asserts the declared event type
+  (`f.events as readonly SplitInteraction[]` / `CooperativeEvent[]`): the `Array.isArray` check
+  before it types a readonly array as `any[]`. A type-only change, commented in the file: the
+  emitted `day.js` is byte for byte the same and every field is still checked at run time.
 
 The requirements become `{ id, minimumRevision: 1 }`; the checkpoint envelope, header validation,
 ordering, gap and boundary handling are the candidate's `defineDay`, unchanged (`defineGroupedDay`).

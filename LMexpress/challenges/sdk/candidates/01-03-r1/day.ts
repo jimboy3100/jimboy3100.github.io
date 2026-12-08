@@ -10,6 +10,9 @@
 (function () {
 'use strict';
 type CooperativeEvent = TrophyCooperativeEvent;
+/* Type boundary: validate() narrows f.events with Array.isArray, which types a readonly array as any[];
+ * its loop asserts the declared element type back (a type-only assertion: the emitted code is the
+ * candidate's, and every field is still checked at run time). */
 type EventTime = TrophyTimeBounds;
 interface Ownership { readonly localLife:string; readonly ownedLives:readonly string[] }
 interface CooperativeMotionView extends Ownership {readonly stream:string;readonly seq:number;readonly eligible:boolean;readonly continuous:boolean;readonly events:readonly CooperativeEvent[];readonly alive:readonly string[];readonly donorLeaves:readonly string[]}
@@ -50,7 +53,7 @@ function list(x:unknown,max:number):x is string[]{
 }
 function validate(f:Frame):void{
  if(!id(f.localLife)||!id(f.stream)||!Number.isSafeInteger(f.seq)||f.seq<1||typeof f.eligible!=='boolean'||typeof f.continuous!=='boolean'||!list(f.alive,16)||!list(f.donorLeaves,16)||!Array.isArray(f.events)||f.events.length>256)throw Error('Invalid frame');
- for(const e of f.events){if(!e||!time(e.lo)||!time(e.hi)||e.hi<e.lo)throw Error('Invalid time');
+ for(const e of f.events as readonly CooperativeEvent[]){if(!e||!time(e.lo)||!time(e.hi)||e.hi<e.lo)throw Error('Invalid time');
   switch(e.kind){
    case 'begin':if(!id(e.attacker)||!id(e.donor)||!id(e.enemyOwner)||!id(e.target)||!id(e.root)||e.attacker===e.donor||e.attacker===e.enemyOwner||e.donor===e.enemyOwner||e.target===e.root||!mass(e.initialMass)||!mass(e.targetMass))throw Error('Invalid begin');break;
    case 'donor-split':if(!id(e.owner)||!id(e.parent)||!list(e.children,2)||e.children.length!==2||e.children.includes(e.parent))throw Error('Invalid split');break;

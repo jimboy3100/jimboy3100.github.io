@@ -74,6 +74,8 @@ const DailyTrophies = (function () {
     }
     const ID = /^[a-z][a-z0-9.-]*$/;
     const posInt = (x) => typeof x === 'number' && Number.isSafeInteger(x) && x >= 1;
+    /* Array.isArray that keeps a declared readonly element type (Array.isArray narrows it to any[]) */
+    const isList = (x) => Array.isArray(x);
     /* capability negotiation for one mode (capabilities.md "Negotiation"): an offer counts only in a
      * listed mode and only when everything it requires is offered too */
     function negotiate(required, descriptor, mode) {
@@ -248,7 +250,7 @@ const DailyTrophies = (function () {
     /* a grouped day package; sorted: the requirements must be sorted (a registered package) */
     function validDay(day, sorted) {
         if (!day || day.apiVersion !== 3 || !isDate(day.date) || !posInt(day.revision) || !posInt(day.checkpointSchema) || typeof day.create !== 'function' ||
-            (day.migrateV2 !== undefined && typeof day.migrateV2 !== 'function') || !Array.isArray(day.requiredCapabilities) || day.requiredCapabilities.length > 64)
+            (day.migrateV2 !== undefined && typeof day.migrateV2 !== 'function') || !isList(day.requiredCapabilities) || day.requiredCapabilities.length > 64)
             throw new Error('Unsupported day definition');
         let previous = '';
         const seen = new Set();

@@ -10,6 +10,9 @@
 (function () {
 'use strict';
 type SplitInteraction = TrophySplitInteraction;
+/* Type boundary: validate() narrows f.events with Array.isArray, which types a readonly array as any[];
+ * its loop asserts the declared element type back (a type-only assertion: the emitted code is the
+ * candidate's, and every field is still checked at run time). */
 interface Ownership { readonly localLife:string; readonly ownedLives:readonly string[] }
 interface SplitInteractionView extends Ownership {
   readonly life:string; readonly segment:string; readonly seq:number; readonly at:number;
@@ -56,7 +59,7 @@ function validate(f:Frame):number{
   if(!id(f.life)||!id(f.segment)||!integer(f.seq,0,Number.MAX_SAFE_INTEGER)||!Number.isFinite(f.at)||f.at<0||!integer(f.ownCount,0,16)||!Number.isFinite(f.ownMass)||f.ownMass<0||f.ownMass>1e9||((f.ownCount===0)!==(f.ownMass===0))||typeof f.eligible!=='boolean'||typeof f.continuity!=='boolean'||typeof f.spawnConfirmed!=='boolean'||!Array.isArray(f.events)||f.events.length>4096)throw Error('Invalid frame');
   let owned=validOwnership(f)&&f.life===f.localLife,hasSplit=false;
   const victims=f.events.length>1?new Set<string>():null;let actions:Set<string>|null=null;
-  for(const e of f.events){switch(e.kind){
+  for(const e of f.events as readonly SplitInteraction[]){switch(e.kind){
     case 'split':hasSplit=true;if(f.events.length>1&&!actions)actions=new Set<string>();if(!id(e.action)||actions?.has(e.action)||!Array.isArray(e.children)||e.children.length===0||e.children.length>16||e.children.some((c:unknown)=>!id(c))||new Set(e.children).size!==e.children.length||!mass(e.beforeMass)||!integer(e.beforeCount,1,16))throw Error('Invalid split');actions?.add(e.action);if(e.owner!==f.localLife)owned=false;break;
     case 'loss':if(!id(e.eater)||!id(e.victim)||e.eater===e.victim||!mass(e.mass)||!mass(e.eaterMass)||victims?.has(e.victim))throw Error('Invalid loss');victims?.add(e.victim);if(owned&&(e.victimOwner!==f.localLife||!independent(f,e.eaterOwner)))owned=false;break;
     case 'virus':if(!id(e.eater)||!id(e.virus)||e.eater===e.virus||!mass(e.beforeMass)||typeof e.ordinaryNearby!=='boolean'||victims?.has(e.virus))throw Error('Invalid virus');victims?.add(e.virus);if(owned&&!independent(f,e.eaterOwner))owned=false;break;
