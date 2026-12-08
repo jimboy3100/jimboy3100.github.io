@@ -412,7 +412,7 @@
       "license": "NOASSERTION",
       "notice": "none (Senpa.io states no licence)",
       "consumers": [
-        "LMexpress/engine/core/world/ws-client.ts"
+        "LMexpress/engine/core/protocols/senpa.ts"
       ]
     },
     {
