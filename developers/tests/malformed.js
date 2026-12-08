@@ -2611,6 +2611,37 @@ function timeIt(LL) {
     const gsC = !!gs.frame('c.gif', gsSrc, null) && gsPosted.length === 3;
     check('gif-skins: past the byte budget a playing animation is not freed for a new one (no decode loop); an idle one is', gsA && gsB && gsNoLoop && gsC);
 }
+/* An animated skin download that stalls after its headers ends at the decoder's deadline as an error tried again
+ * later: it held one of the two decode slots for good (two of them stopped every later animated skin). */
+async function gifFetchDeadline() {
+    const timers = [];
+    const gfCtx = {
+        AbortController: globalThis.AbortController, Uint8Array, ArrayBuffer, Promise,
+        setTimeout: (f) => timers.push(f), clearTimeout: (id) => { timers[id - 1] = null; },
+        fetch: (_u, init) => Promise.resolve({ ok: true, status: 200, arrayBuffer: () => new Promise((_res, rej) => {
+                if (init.signal)
+                    init.signal.addEventListener('abort', () => rej(new Error('aborted')));
+            }) })
+    };
+    gfCtx.window = gfCtx;
+    vm.createContext(gfCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), gfCtx);
+    const got = { res: null };
+    gfCtx.LM.skins.gifSkins.decode({ id: 1, url: 'https://slow.example/a.gif', blob: null, max: 512, frames: 64, mainThread: false }).then((r) => { got.res = r; });
+    const tick = () => new Promise((r) => setImmediate(r));
+    await tick();
+    await tick();
+    const armed = timers.filter(Boolean).length;
+    timers.forEach((f) => { if (f)
+        f(); });
+    for (let i = 0; i < 5; i++)
+        await tick();
+    const res = got.res;
+    const ok = armed === 1 && !!res && !res.ok && res.why === 'error';
+    if (!ok)
+        console.log(JSON.stringify({ armed, res }));
+    check('gif-skins: a download that stalls after its headers ends at the deadline (its decode slot is freed, tried again later)', ok);
+}
 /* ---- #141 item 15: Raga.pw (LMexpress/protocols/Raga.md), synthetic packets, no request answered ----
  * a: its world update is read in the agar.io layout (extended flags, account id) and a %rm_ skin id
  *    becomes its address; another %id stays as it is while the config is not loaded (asked for once,
@@ -2740,7 +2771,8 @@ async function ragaFetchDeadline() {
     check('Private list: the ImSolo load balancer request has the same 8 s deadline (its fallback server then)', imsolo.length > 0 && /_lmFetchWithin\(cfg\.url,/.test(imsolo) && !/\bfetch\(cfg\.url/.test(imsolo));
 }
 lz4WasmSame().catch((e) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
-    .then(() => ragaFetchDeadline()).catch((e) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false)).then(() => {
+    .then(() => ragaFetchDeadline()).catch((e) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
+    .then(() => gifFetchDeadline()).catch((e) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false)).then(() => {
     console.log(fail ? fail + ' FAILED' : 'all passed');
     process.exit(fail ? 1 : 0);
 });

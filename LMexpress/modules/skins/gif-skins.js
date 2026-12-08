@@ -35,7 +35,7 @@
      * @param {LmGifJob} job @returns {Promise<LmGifResult>}
      */
     async function lmGifDecode(job) {
-        var MAX_SIDE = 2048, MAX_SOURCE_FRAMES = 2000, MAX_BYTES = 16 * 1048576;
+        var MAX_SIDE = 2048, MAX_SOURCE_FRAMES = 2000, MAX_BYTES = 16 * 1048576, FETCH_MS = 20000;
         /** @param {string} why @returns {LmGifResult} */
         function fail(why) {
             return { ok: false, why: why, size: 0, frames: [], ms: [] };
@@ -376,10 +376,26 @@
                 buf = await job.blob.arrayBuffer();
             }
             else {
-                var res = await fetch(job.url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' });
-                if (!res.ok)
-                    return fail('HTTP ' + res.status);
-                buf = await res.arrayBuffer();
+                /* a download that stalls (before or after its headers) ends at FETCH_MS as an error that may
+                 * pass (tried again later): it held one of the MAX_JOBS decode slots for good, and two of them
+                 * stopped every later animated skin of the session */
+                const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+                const tm = ctl ? setTimeout(function () { ctl.abort(); }, FETCH_MS) : 0;
+                try {
+                    var res = await fetch(job.url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl ? ctl.signal : null });
+                    if (!res.ok)
+                        return fail('HTTP ' + res.status);
+                    buf = await res.arrayBuffer();
+                }
+                catch (e) {
+                    if (ctl && ctl.signal.aborted)
+                        return fail('error');
+                    throw e;
+                }
+                finally {
+                    if (tm)
+                        clearTimeout(tm);
+                }
             }
             if (buf.byteLength > MAX_BYTES)
                 return fail('large');
