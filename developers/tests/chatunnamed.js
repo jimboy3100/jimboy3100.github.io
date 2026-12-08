@@ -1341,6 +1341,28 @@ function unnamedLeaderboard() {
     check('leaderboard: a name on 3 rows is still a bot group, folded to one "×3" row by "Hide bots"', named.foot === 'Players: 2 Bots: 3' && named.names.indexOf('×3') >= 0 && (named.names.match(/<bdi>bot<\/bdi>/g) || []).length === 1, JSON.stringify(named));
 }
 unnamedLeaderboard();
+{
+    /* Own chat messages (101) and chat warnings/commands (102) play messageSound/commandSound
+     * in both chat box and popup toast modes unless hideChat or chatSounds disables them */
+    const b = boot();
+    const played = [];
+    const ext = b.app;
+    ext.messageSound = 'msg-sfx';
+    ext.commandSound = 'cmd-sfx';
+    ext.playSound = (a) => { played.push(String(a)); };
+    b.ctx.defaultmapsettings.hideChat = false;
+    b.ctx.defaultmapsettings.chatSounds = true;
+    b.ctx.defaultmapsettings.showChatBox = true;
+    ext.displayChatMessage('12:00', 101, b.app.playerID, 'Me: own chat box');
+    ext.displayChatMessage('12:00', 102, b.app.playerID, 'Me: own cmd box');
+    b.ctx.defaultmapsettings.showChatBox = false;
+    ext.displayChatMessage('12:01', 101, b.app.playerID, 'Me: own chat toast');
+    ext.displayChatMessage('12:01', 102, b.app.playerID, 'Me: own cmd toast');
+    b.ctx.defaultmapsettings.hideChat = true;
+    ext.displayChatMessage('12:02', 101, b.app.playerID, 'Me: hidden silent');
+    ext.displayChatMessage('12:02', 102, b.app.playerID, 'Me: hidden cmd silent');
+    check('own chat messages & warnings play messageSound/commandSound in box and toast modes (and mute when hideChat is on)', played.join(',') === 'msg-sfx,cmd-sfx,msg-sfx,cmd-sfx', played.join(','));
+}
 outgoingTranslation().then(translatedTypedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);

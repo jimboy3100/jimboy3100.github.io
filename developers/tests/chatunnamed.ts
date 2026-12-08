@@ -1452,6 +1452,39 @@ function unnamedLeaderboard(): void {
 }
 unnamedLeaderboard();
 
+{
+    /* Own chat messages (101) and chat warnings/commands (102) play messageSound/commandSound
+     * in both chat box and popup toast modes unless hideChat or chatSounds disables them */
+    const b = boot();
+    const played: string[] = [];
+    const ext = b.app as unknown as {
+        messageSound: string;
+        commandSound: string;
+        playSound(a: unknown): void;
+        displayChatMessage(t: string, c: number, id: number, m: string): void;
+    };
+    ext.messageSound = 'msg-sfx';
+    ext.commandSound = 'cmd-sfx';
+    ext.playSound = (a: unknown) => { played.push(String(a)); };
+
+    b.ctx.defaultmapsettings.hideChat = false;
+    b.ctx.defaultmapsettings.chatSounds = true;
+    b.ctx.defaultmapsettings.showChatBox = true;
+    ext.displayChatMessage('12:00', 101, b.app.playerID, 'Me: own chat box');
+    ext.displayChatMessage('12:00', 102, b.app.playerID, 'Me: own cmd box');
+
+    b.ctx.defaultmapsettings.showChatBox = false;
+    ext.displayChatMessage('12:01', 101, b.app.playerID, 'Me: own chat toast');
+    ext.displayChatMessage('12:01', 102, b.app.playerID, 'Me: own cmd toast');
+
+    b.ctx.defaultmapsettings.hideChat = true;
+    ext.displayChatMessage('12:02', 101, b.app.playerID, 'Me: hidden silent');
+    ext.displayChatMessage('12:02', 102, b.app.playerID, 'Me: hidden cmd silent');
+
+    check('own chat messages & warnings play messageSound/commandSound in box and toast modes (and mute when hideChat is on)',
+        played.join(',') === 'msg-sfx,cmd-sfx,msg-sfx,cmd-sfx', played.join(','));
+}
+
 outgoingTranslation().then(translatedTypedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);

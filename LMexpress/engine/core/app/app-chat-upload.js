@@ -630,12 +630,12 @@
                                 (_lmAtBottom ? $('#chat-box').stop(true).animate({
                                     'scrollTop': $('#chat-box').prop('scrollHeight')
                                 }, 200) : 0),
-                                void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && plId != this.playerID && this.playSound(this.messageSound)); /* own messages: no sound */ /* hidden chat box: silent, like the popups */
+                                void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.messageSound)); /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
                         defaultmapsettings.hideChat || ((function (to) { if (_lmRep)
                             _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass)
                             to.addClass('lm-mention'); })(toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span>' + r)),
-                            defaultmapsettings.chatSounds && plId != this.playerID && this.playSound(this.messageSound));
+                            defaultmapsettings.chatSounds && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     }
@@ -687,10 +687,10 @@
                                 (_lmAtBottom ? $('#chat-box').stop(true).animate({
                                     'scrollTop': $('#chat-box').prop('scrollHeight')
                                 }, 200) : 0),
-                                void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && plId != this.playerID && this.playSound(this.commandSound));
+                                void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.commandSound));
                         defaultmapsettings.hideChat || ((function (to) { if (_lmRep)
                             _lmRep.toast = to && to[0] ? to[0] : null; })(toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r)),
-                            defaultmapsettings.chatSounds && plId != this.playerID && this.playSound(this.commandSound));
+                            defaultmapsettings.chatSounds && this.playSound(this.commandSound));
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     }
                     else {
