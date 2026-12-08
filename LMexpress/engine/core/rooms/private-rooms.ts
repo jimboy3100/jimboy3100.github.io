@@ -46,7 +46,8 @@ document.addEventListener('click', function (e) {
     var p = e.target &&  ((e.target) as Element).closest ?  ((e.target) as Element).closest('.agario-profile-picture') : null;
     if (!p || !_lmMhServerAvailable()) return;
     var h = window._lmServerMatchHistory;
-    if (h && Date.now() - (h.at || h.askedAt || 0) < 300000) return;
+    /* the later of the last answer and the last ask (a waiting request keeps the older answer's time) */
+    if (h && Date.now() - Math.max(h.at || 0, h.askedAt || 0) < 300000) return;
     _lmMatchHistoryServerRequest();
 }, true);
 /* Expanding Land private rooms (Private server list option 5003). The room broker creates,

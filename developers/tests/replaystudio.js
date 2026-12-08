@@ -3036,6 +3036,25 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     winEvents.pagehide();
     check('stats: pagehide stores the record still waiting', games().map((g) => g.slot).join() === '2,3,4,5');
 }
+/* The account's server match history (Match history view, Expanding Land; stats/history-badges.js):
+ * the Champion / Hunter badges read its last reply's games, also while a new request waits. */
+{
+    const timers = [];
+    const hb = {
+        console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Number, String, Array, Object, isFinite,
+        setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() { }, addEventListener() { },
+        location: { hostname: 'x' }, document: { getElementById: () => null },
+        legendmod: { isLegendWorld: true, isSocketOpen: () => true }, _lwAuth: { state: 'logged_in' }, application: { sendProto: () => true }
+    };
+    hb.window = hb;
+    vm.createContext(hb);
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'), hb);
+    const metrics = () => hb._lmBadgesMetrics(null).m;
+    hb._lmMatchHistoryServerReply({ games: [{ topPosition: 1, playersEaten: 6 }] });
+    const sent = hb._lmMatchHistoryServerRequest();
+    const m = metrics();
+    check('match history: a new request keeps the last reply\'s games for the Champion / Hunter badges (' + m.top + ' / ' + m.hunt + ')', sent && m.top === 1 && m.hunt === 6);
+}
 Promise.all(pending).catch((e) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
     console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
     process.exit(fail ? 1 : 0);

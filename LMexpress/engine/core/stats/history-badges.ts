@@ -522,7 +522,11 @@ function _lmMatchHistoryServerRequest() {
     if (st && Date.now() - (st.askedAt || 0) < 2000) return false;
     if (!_lmMhServerAvailable() || !window.application || typeof window.application.sendProto !== 'function') return false;
     var asked = Date.now();
-    window._lmServerMatchHistory = { state: 'loading', askedAt: asked, games: st && st.games || [] };
+    /* the last reply's games stay with its time (at): the Champion / Hunter badges count them while
+     * this request waits or gets no answer (without at they read as unknown and were hidden) */
+    var next: LmServerMatchHistory = { state: 'loading', askedAt: asked, games: st && st.games || [] };
+    if (st && st.at) next.at = st.at;
+    window._lmServerMatchHistory = next;
     if (!window.application.sendProto(1080, { lmMatchHistoryRequestField: {} })) {
         window._lmServerMatchHistory.state = 'noreply';
         return false;
