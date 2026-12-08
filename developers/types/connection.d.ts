@@ -846,6 +846,7 @@ interface LmConnection {
     _lmBadPktN?: number | undefined;
     _lmRejectPkt?(): void;
     _lmGarixOwnAdopt(cellObj: LmCell, color: string | null): void;
+    _lmGarixOwnRevoke(cellObj: LmCell): void;
     _lmGarixApply(data: DataView, offset: number): boolean;
     garixUpdateCells(data: DataView, offset: number): boolean;
     playerRawServerColor?: string | null | undefined;

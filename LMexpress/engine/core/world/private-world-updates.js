@@ -47,6 +47,19 @@
                 lmTimeAlive(this, this.playerCells.length); /* the first own cell starts the time alive */
             }
         },
+        /* An own cell whose record now names another account (not one of our tab ids): it is no
+         * longer ours. As removeCell's own-cell step: out of playerCells and the own ids; the last
+         * one ends the life at this update's death check. */
+        _lmGarixOwnRevoke(cellObj) {
+            if (lmIdxRemove(this.playerCells, cellObj, '_playerIdx')) {
+                this.removePlayerCell = true;
+                if (!this.playerCells.length)
+                    lmTimeAlive(this, 0);
+            }
+            cellObj.isPlayerCell = false;
+            if (this._lmOwnForgetId)
+                this._lmOwnForgetId(cellObj.id);
+        },
         /** @param {DataView} data @param {number} offset @returns {boolean} false: incomplete, nothing applied */
         garixUpdateCells(data, offset) {
             var rem = this._lmWorldWalk(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), offset, null, this._lmWuLay.garix);
@@ -191,11 +204,16 @@
                 var _gxIsOwnTab = !!(accountID && (accountID === this.garixTabID1 || accountID === this.garixTabID2));
                 if (this.indexedCells.hasOwnProperty(id)) {
                     cellObj = /** @type {LmCell} */ (this.indexedCells[id]);
-                    if (accountID)
-                        cellObj._garixAccountID = accountID;
+                    /* ejected mass keeps no account: DualInfo (opcode 161) never adopts it */
+                    if (accountID || isEjected)
+                        cellObj._garixAccountID = isEjected ? undefined : accountID;
                     if (color && !cellObj.isFood && !cellObj.isVirus)
                         cellObj.color = color;
-                    if (!cellObj.isPlayerCell && !cellObj.removed && !isEjected && !cellObj.isFood && !cellObj.isVirus &&
+                    /* an account change: the record names another account than our tabs (known) */
+                    if (cellObj.isPlayerCell && accountID && !_gxIsOwnTab && (this.garixTabID1 || this.garixTabID2)) {
+                        this._lmGarixOwnRevoke(cellObj);
+                    }
+                    else if (!cellObj.isPlayerCell && !cellObj.removed && !isEjected && !cellObj.isFood && !cellObj.isVirus &&
                         (_gxIsOwnTab || (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) !== -1))) {
                         this._lmGarixOwnAdopt(cellObj, color || cellObj.color || null);
                     }
@@ -204,7 +222,7 @@
                     cellObj = new ogarbasicassembly(id, x, y, size, color, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                     cellObj.time = this.time;
                     cellObj.spectator = false;
-                    if (accountID)
+                    if (accountID && !isEjected)
                         cellObj._garixAccountID = accountID;
                     if (!isFood) {
                         if (isVirus && defaultmapsettings.virusesRange) {

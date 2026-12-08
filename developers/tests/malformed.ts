@@ -1948,6 +1948,19 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         b12b = b12b && !!L.play && !!L.indexedCells[802]!.isPlayerCell;
     }
     check('#134 LM-B15/B12: truncated Garix DualInfo leaves tab IDs untouched; late DualInfo or accountID adopts existing own cells (' + [b15, b12a, b12b].join() + ')', b15 && b12a && b12b);
+    /* LM-B12 gap: ejected mass carrying our account is never adopted (not by its record, not by a
+     * later DualInfo); a record naming another account revokes an own cell and ends that life */
+    let b12c = false, b12d = false;
+    if (L.garixUpdateCells) {
+        reset(L, 'garix');
+        L.garixTabID1 = 555; L._connectSeq = 1; L._lmLife = 1;
+        L.garixUpdateCells(view(gx([], [], [{ id: 804, color: [90, 90, 90], name: 'Me', acc: 555 }, { id: 805, color: [9, 9, 9], acc: 555, ejected: true }], [])), 1);
+        (L as unknown as { _lmOp161(dv: DataView): void })._lmOp161(view(writer().u8(161).u8(1).u32(555).b));
+        b12c = !!L.play && !!L.indexedCells[804]!.isPlayerCell && !L.indexedCells[805]!.isPlayerCell && L.playerCells.length === 1;
+        L.garixUpdateCells(view(gx([], [{ id: 804, acc: 999 }], [], [])), 1);
+        b12d = !L.play && !L.indexedCells[804]!.isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(804) === -1;
+    }
+    check('#134 LM-B12: Garix ejected mass of our account stays foreign after DualInfo; an account change revokes the own cell (' + [b12c, b12d].join() + ')', b12c && b12d);
 
     /* LM-B08, LM-B09, LM-B11, LM-B16: Garix/Sigmally/Agar absent own ID removal, fault isolation & pending fault death carry-over */
     let gxRes = 'missing', sigRes = 'missing';
