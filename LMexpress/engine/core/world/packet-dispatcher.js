@@ -2384,7 +2384,7 @@
                 _lmStrCut = true; return t.str; };
             var n;
             /* Battle Royale results: u32 own rank, 4 unknown bytes, u16 count, then count
-             * {name , u32 place}. Names are UTF-8 already (encode()); decoding them again
+             * {name\0, u32 place}. Names are UTF-8 already (encode()); decoding them again
              * threw a URIError for non-ASCII names and the toast never came. */
             window.testobjectsOpcode180 = data;
             /* AP-14: own rank, count and every row are read into locals first; a packet cut
