@@ -1590,7 +1590,8 @@
             s.spin = spin > max ? max : spin < -max ? -max : spin;
         },
         /* An eat of a main world update being applied (agar-world-updates.js _lmWuEat, only while
-         * Liquid runs; #126 A24, A28 §7): held (at most eatCap, the rest dropped) and given to
+         * Liquid runs; #126 A24, A28 §7): held (at most eatCap; past it a pellet's eat gives way to
+         * another kind, the rest are dropped) and given to
          * liquidEat only when the update commits (liquidEatsCommit, before the merge timing reads the
          * pop evidence); an update that fails (#119 _lmWuFault) or a world reset shows none of them
          * (liquidEatsDrop: the next update's start, the fault, clearLiquid).
@@ -1601,13 +1602,33 @@
         /** @param {LmCell} eater @param {LmCell} victim @param {number} sx @param {number} sy @param {number} vSize @param {boolean} wasPlayer */
         liquidEatStage: function (eater, victim, sx, sy, vSize, wasPlayer) {
             var rt = this._lmLqRt;
-            if (!rt || rt.en >= rt.eats.length)
+            if (!rt)
                 return;
-            var e = rt.eats[rt.en++], es = eater._lmLq, vs = victim._lmLq;
+            var kind = this.liquidEatKind(victim), n = rt.en, eats = rt.eats, e, j;
+            if (n < eats.length)
+                e = eats[rt.en++];
+            else {
+                /* #134 LM-B04: full (eatCap). A pellet's eat (a small look) gives way to any other
+                 * (a virus pop's evidence, a merge, a body, ejected mass): the latest held pellet eat
+                 * leaves and the eats after it move up one, so the held eats keep their order and this
+                 * one comes last. No pellet eat held, or a pellet eaten: this one is dropped. At most
+                 * eatCap references moved, no allocation. */
+                if (kind === 1)
+                    return;
+                for (j = n - 1; j >= 0 && eats[j].kind !== 1; j--)
+                    ;
+                if (j < 0)
+                    return;
+                e = eats[j];
+                for (; j < n - 1; j++)
+                    eats[j] = eats[j + 1];
+                eats[n - 1] = e;
+            }
+            var es = eater._lmLq, vs = victim._lmLq;
             e.eater = eater;
             e.es = es && es.cell === eater ? es : null;
             e.est = e.es ? e.es.stamp : 0;
-            e.kind = this.liquidEatKind(victim);
+            e.kind = kind;
             e.vs = vs && vs.cell === victim ? vs : null;
             e.vst = e.vs ? e.vs.stamp : 0;
             e.sx = sx;

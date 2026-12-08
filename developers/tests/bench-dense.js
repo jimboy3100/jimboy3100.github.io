@@ -1425,6 +1425,38 @@ function liquidChecks(J, check) {
             b05 = [asPellet, n1 > n0, str() === n1].map((v) => v ? 1 : 0).join('');
         }
         check('#134 LM-B05 liquid eats: a held eat uses the victim\'s kind and slot life taken when staged, not the (pooled, renewed) object at the commit (' + b05 + ')', b05 === '111');
+        /* #134 LM-B04: 63, 64 and 65 pellet eats hold 63, 64, 64; a virus eat after 64 pellet eats
+         * takes the latest pellet's place and comes last (the others keep their order) and its pop
+         * evidence is shown at the commit; with only non-pellet eats held the next one is dropped */
+        let b04 = 'missing';
+        if (oldMain && food && rt) {
+            const R = rt;
+            const sl = oldMain;
+            const vir = new J.Cell();
+            vir.removed = false;
+            vir.isFood = false;
+            vir.isVirus = true;
+            const stage = (v, sx) => { if (mainCell)
+                LM.liquidEatStage(mainCell, v, sx, mainCell.y, 12, false); };
+            const counts = [];
+            for (let i = 0; i < 65; i++) {
+                stage(food, i);
+                if (i === 62 || i === 63 || i === 64)
+                    counts.push(R.en);
+            }
+            stage(vir, 1000);
+            const order = R.eats.slice(0, R.en).map((x) => x.sx);
+            const kept = R.en === 64 && order[63] === 1000 && order.slice(0, 63).every((sx, i) => sx === i);
+            LM.liquidEatsCommit();
+            const popped = R.clock === R.clock && sl.virAt === R.clock;
+            for (let i = 0; i < 65; i++)
+                stage(vir, i);
+            stage(food, 2000);
+            const full = R.en === 64 && R.eats.slice(0, 64).every((x, i) => x.kind === 4 && x.sx === i);
+            LM.liquidEatsDrop();
+            b04 = [counts.join('/') === '63/64/64', kept, popped, full].map((v) => v ? 1 : 0).join('');
+        }
+        check('#134 LM-B04 liquid eats: a full queue gives a pellet\'s place to a virus eat in order, never drops it for pellets (' + b04 + ')', b04 === '1111');
         /* pieces waiting for cells not drawn yet: one of each source */
         const pm = new J.Cell(), ps = new J.Cell();
         pm.removed = ps.removed = false;
