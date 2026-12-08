@@ -3710,6 +3710,25 @@ pending.push((async () => {
     const wokeNow = exec2.join() === 'W';
     [...t2.values()].forEach((fn) => fn());
     check('#136 DEP-01 captcha: a request waiting for reCAPTCHA v3 to load runs at its load (onloadCallbackV3), not at its next 1 s poll, and only once', polls === 1 && wokeNow && exec2.length === 1, JSON.stringify({ polls, exec2 }));
+    /* several requests waited for the load: it runs the most urgent first (the controlled player's, not
+     * the passive tile that asked before it), the others wait in the queue by class */
+    const exec3 = [];
+    const t3 = new Map();
+    let tid3 = 0;
+    const ctx3 = {
+        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, toastr: ctx.toastr, lmT: ctx.lmT,
+        setTimeout(fn) { t3.set(++tid3, fn); return tid3; }, clearTimeout(id) { t3.delete(id); },
+        grecaptcha: { render: () => 1, reset() { }, execute(_id, p) { exec3.push(p.action); return { then() { } }; } }
+    };
+    ctx3.window = ctx3;
+    vm.createContext(ctx3);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx3);
+    const r3 = ctx3.agarCaptcha;
+    r3.requestCaptchaV3('TILE', () => { }, 0, false, { alive: () => true, quiet: true, prio: () => 2 });
+    r3.requestCaptchaV3('UNIT', () => { }, 0, false, { alive: () => true, prio: () => 1 });
+    r3.requestCaptchaV3('P1', () => { }, 0, false, { alive: () => true, prio: () => 0 });
+    ctx3.onloadCallbackV3();
+    check('#136 DEP-01 captcha: of the requests that waited for reCAPTCHA v3 to load, the load runs the most urgent first (controlled before playing before passive), one at a time', exec3.join() === 'P1', JSON.stringify({ exec3 }));
 })();
 /* #136 DEP-05: a unit whose opposite login is Google (the main player on Facebook) asks _lmGoogleLoginReady
  * (spect.js getTheOppositeSocialToken, the real code) before it waits: not ready (loading, blocked, absent):
