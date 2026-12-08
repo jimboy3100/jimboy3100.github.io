@@ -142,7 +142,7 @@
             if (this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0)) { this._lmSpecCellStop(); return null; }
             var now = Date.now(), cs = this.cells || [], ws = 0, wx = 0, wy = 0;
             /* Watch killer: the killer's cell id until it is seen, then its nick + colour like a click,
-             * from where that cell is */
+             * from where that cell is (#134 LM-B02: until then no cell of his nick counts as his) */
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
                 if (ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic.size > 0) {
@@ -151,10 +151,10 @@
                 }
             }
             /* his cells: his nick and colour near where he was (_lmSpecCellNear, #134 LM-B01) */
-            for (var i = 0; i < cs.length; i++) {
+            for (var i = 0; !t.id && i < cs.length; i++) {
                 var c = cs[i];
                 if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0)) continue;
-                if ((c.nick || '') !== t.nick || (t.anyColor ? !t.nick : c.color !== t.color) || !this._lmSpecCellNear(t, c)) continue;
+                if ((c.nick || '') !== t.nick || c.color !== t.color || !this._lmSpecCellNear(t, c)) continue;
                 var w = c.size * c.size;
                 ws += w; wx += c.x * w; wy += c.y * w;
             }
@@ -242,17 +242,15 @@
             t.next = this._lmSpecCellOf(eaterID);
         },
         /* "Watch killer" (Game Over card, lmKiller.cellId): free spectate following the cell that ate
-         * me; when it is gone, the killer's biggest visible cell (or leaderboard entry) by nick. */
+         * me. Not in view: that id is waited for (_lmSpecCellPos; the leaderboard entry of his nick
+         * meanwhile, or the spot held), never the biggest cell of his nick (#134 LM-B02: another
+         * player of that nick was followed). */
         _lmWatchKiller() {
             var k = this._lmKiller;
             if (!k || !k.cellId || k.virus || this.play) return false;
             if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) return false;
-            /** @param {LmCell | null | undefined} c */
-            var live = function (c: LmCell | null | undefined) { return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0); };
-            var cs = this.cells || [], ic = this.indexedCells && this.indexedCells[k.cellId], best = live(ic) ? ic : null;
-            if (!best && k.nick) {
-                for (var i = 0; i < cs.length; i++) if (live(cs[i]) && cs[i].nick === k.nick && (!best || cs[i].size > best.size)) best = cs[i];
-            }
+            var ic = this.indexedCells && this.indexedCells[k.cellId];
+            var best = ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic.size > 0 ? ic : null;
             if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible')) application.onSpectate();
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
             if ((!this.isSpectateEnabled || this._isWorldSpectating) && !this.isFreeSpectate) this.sendSpectate();
@@ -262,7 +260,7 @@
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
             this._lmSpecCell = best ? this._lmSpecCellOf(best) :
-                /* not in view yet: wait up to 4 s for that id (or a cell / leaderboard entry with the nick) */
+                /* not in view yet: wait up to 4 s for that id (or the leaderboard entry of the nick) */
                 { id: k.cellId, nick: k.nick || '', anyColor: true, x: vx, y: vy, mass: ~~k.mass, at: Date.now(), wait: 4000, seq: this._connectSeq || 0 };
             return true;
         }

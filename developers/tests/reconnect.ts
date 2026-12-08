@@ -4520,10 +4520,10 @@ pending.push((async () => {
     }
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
-    const methods = ['_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellNear', '_lmSpecCellEaten'].map((n) => ft.symbol(n)).join(',\n');
+    const methods = ['_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellNear', '_lmSpecCellEaten', '_lmWatchKiller'].map((n) => ft.symbol(n)).join(',\n');
     const mk = (): FLm => {
-        const proto = (new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'return ({' + methods + '});') as (...a: unknown[]) => object)(
-            () => false, () => -1, { info() { } }, () => '', {});
+        const proto = (new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});') as (...a: unknown[]) => object)(
+            () => false, () => -1, { info() { } }, () => '', {}, () => 1);
         const L = Object.assign(Object.create(proto) as FLm, { play: false, isFreeSpectate: true, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null });
         return L;
     };
@@ -4600,6 +4600,21 @@ pending.push((async () => {
         const passed = !!L2._lmSpecCell.next && L2._lmSpecCell.next.nick === 'E';
         check('134 LM-B01 a same nick and colour player far away: not summed into the follow, his spot held when his cells are gone, the eat of his last cell passes to the eater',
             JSON.stringify(at1) === '[1150,1000]' && JSON.stringify(at2) === '[1150,1000]' && passed, JSON.stringify([at1, at2, passed]));
+    }
+    /* #134 LM-B02: Watch killer while the killer's cell is out of view and a bigger player of his nick
+     * is in view: that player is not followed, the killer's id is waited for (the spot held); his cell
+     * coming into view is followed from where it is */
+    {
+        const L = mk() as FLm & { _lmKiller: { nick: string; mass: number; cellId: number; at: number }; isSpectateEnabled: boolean; _lmWatchKiller(): boolean };
+        put(L, { id: 20, nick: 'K', color: '#0f0', x: 4000, y: 0, size: 400 });
+        L._lmKiller = { nick: 'K', mass: 100, cellId: 21, at: Date.now() };
+        L.isSpectateEnabled = true;
+        const started = L._lmWatchKiller(), waiting = !!L._lmSpecCell && L._lmSpecCell.id === 21;
+        const p1 = L._lmSpecCellPos(), at1 = p1 ? [p1.x, p1.y] : null;
+        put(L, { id: 21, nick: 'K', color: '#0f0', x: 300, y: 200, size: 100 });
+        const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y, p2.id || 0] : null;
+        check('134 LM-B02 Watch killer: a bigger cell of the killer\'s nick is not followed while his cell is out of view; his cell is once it is seen',
+            started && waiting && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,0]', JSON.stringify([started, waiting, at1, at2]));
     }
     const wu = rd('LMexpress/engine/core/world/agar-world-updates.js');
     check('137 gap 4 the world update reports each eat of another player\'s cell to the follow (_lmWuEatEvents calls _lmSpecCellEaten)',
