@@ -79,6 +79,8 @@ interface SwapUnit {
     _lmResetGen?: number;
     _lmCtlSeq?: number;
     _lmSpawn?: (kind: string) => boolean;
+    /* MB-WAIT: the real Spect#onclose */
+    onclose?: (socket: unknown, generation: number | undefined) => void;
     terminate(reason?: string): void;
     beforecalculation(): void;
     respawn(): void;
@@ -1953,6 +1955,71 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
         e = scene({ p2Alive: true, focus: 1 });
         e.c.lmSetMbUnit(0);
         check('MB-RESPAWN: lmSetMbUnit marks the unit the control leaves (_lmCtlSeq, the focusSeq)', !!e.p2._lmCtlSeq && e.p2._lmCtlSeq === e.c.lmMbPlayers.focusSeq, String(e.p2._lmCtlSeq));
+    }
+}
+
+/* MB-WAIT (owner report 2026-12-08: a unit spawned by itself, a spawn is for the switch key or its
+ * chip): with the real Spect#onclose, respawn and _lmSpawn, a fake connect() and the new socket's hello
+ * (_lmSpawn 'hello', as a reconnect, a server change's _lmServerMove or the network back reach it). A
+ * unit alive when its socket was lost waits connected on the new socket (DEAD_IDLE, chip "dead"): its
+ * hello spawns nothing with Background auto-respawn off; the switch key (#118 'switch-respawn') spawns
+ * it; Background auto-respawn on spawns it at the hello; a unit that never lived still spawns there. */
+{
+    const names = ['onclose(socket, generation) {', 'respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
+        '_lmRecovered() {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'];
+    const real = names.map((m) => block(sp, '    ' + m));
+    const gap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
+    if (real.some((m) => !m) || !gap) check('MB-WAIT: Spect#onclose, respawn and _lmSpawn found', false, names.filter((_n, i) => !real[i]).join());
+    else {
+        type WaitCtx = SwapCtx & { lmMbStatus(p: unknown, written?: boolean): string; lmMbPlayers: SwapCtx['lmMbPlayers'] & { stateName(p: unknown): string } };
+        const scene = (o: { auto: boolean; lived: boolean }) => {
+            const e = env({ focus: null, mainAlive: true, units: 1, slots: true });
+            const c = e.ctx as WaitCtx, p2 = e.unit(1);
+            /* quiet: onclose logs 'closed' */
+            (c as unknown as { console: unknown }).console = { log() { }, warn() { }, error: console.error };
+            vm.runInContext(gap + '\nvar defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: ' + String(o.auto) + ', mbSwitchAfterDeath: true };\n' +
+                'var Spect = { _lmNoUnitServer() { return false; }, _lmOffline() { return false; } }, WebSocket = { CONNECTING: 0, OPEN: 1 }, __gen = 1, __t = 0;\n' +
+                'var setTimeout = function () { return ++__t; }, clearTimeout = function () { };\n' +
+                'var _lmR = (class { ' + real.join('\n') + ' }).prototype;\n' +
+                'Object.getOwnPropertyNames(_lmR).forEach(function (k) { if (k !== "constructor") Unit.prototype[k] = _lmR[k]; });\n' +
+                'Object.assign(Unit.prototype, { isSocketOpen() { return !!this.socket && this.socket.readyState === 1; }, integrity: false, closedByUser: false, sends: 0, connects: 0,\n' +
+                ' handleSendNick() { this.sends++; return true; }, flushCellsData() { }, _lmDropLooks() { }, resetConnectionState() { }, _lmTileSync() { },\n' +
+                ' connect() { this.connects++; this.socket = { readyState: 0, OPEN: 1 }; this.active = null; this.connectionOpened = false;\n' +
+                '  this.closedByUser = false; this.connectionGeneration = ++__gen; this._lmUnitSync("connect"); } });', c);
+            /* lived: P2 alive (its life 1) on socket generation 1; else added, its first socket still connecting */
+            if (o.lived) Object.assign(p2, { socket: { readyState: 1, OPEN: 1 }, connectionOpened: true, connectionGeneration: 1, active: true, cells: 3, openSecond: true, _lmSpawnedOnce: true,
+                _lmHasSpawned: true, _lmLife: 1, _lmSpawnGen: 1, _lmLastSpawnReq: Date.now() - 60000 });
+            else Object.assign(p2, { socket: { readyState: 0, OPEN: 1 }, connectionOpened: false, connectionGeneration: 1, active: null, cells: 0, _lmLife: 0 });
+            LCW.put(c.lmMbPlayers, p2);
+            /* its socket lost (Spect#onclose), the reconnect timer's connect, then the new socket's hello */
+            const drop = (): void => { if (p2.onclose) p2.onclose(p2.socket, p2.connectionGeneration); };
+            const hello = (): boolean => { if (p2.socket) p2.socket.readyState = 1; p2.connectionOpened = true; p2._lmUnitSync('socket open'); return typeof p2._lmSpawn === 'function' && p2._lmSpawn('hello'); };
+            const spawn = (): void => { p2.active = true; p2.cells = 3; p2.openSecond = false; p2._lmUnitSync('own cell'); p2.beforecalculation(); };
+            return { c, p2, drop, hello, spawn, connect: (): void => { (p2 as unknown as { connect(): void }).connect(); } };
+        };
+        /* P2 alive, its socket lost and back (Background auto-respawn off): it waits, connected */
+        let e = scene({ auto: false, lived: true });
+        e.drop(); e.connect();
+        const sent = e.hello();
+        const waits = !sent && e.p2.sends === 0 && e.p2.active === null && e.p2._lmDeadIdle === true && e.c.lmMbPlayers.stateName(e.p2) === 'DEAD_IDLE' && e.c.lmMbStatus(e.p2, true) === 'dead';
+        check('MB-WAIT: P2 alive when its socket was lost: the new socket\'s hello spawns nothing, it waits connected (DEAD_IDLE, chip "dead"; it spawned by itself)',
+            waits, [sent, e.p2.sends, e.p2._lmDeadIdle, e.c.lmMbPlayers.stateName(e.p2), e.c.lmMbStatus(e.p2, true)].join(' / '));
+        /* the switch key (#118: the other of two players is not alive) spawns it, on this socket */
+        const tab = e.c.application.mbSelectAdjacent(1) as unknown, tabWhy = e.c.lmMbPlayers.selectWhy;
+        e.spawn();
+        check('    ... the switch key spawns it (switch-respawn, one request), it lives again',
+            tab === true && e.p2.sends === 1 && e.p2.active === true && tabWhy === 'switch-respawn', [tab, e.p2.sends, tabWhy].join(' / '));
+        /* Background auto-respawn on (the player's opt-in): the hello spawns it */
+        e = scene({ auto: true, lived: true });
+        e.drop(); e.connect();
+        const autoSent = e.hello();
+        check('    ... with Background auto-respawn on, the new socket\'s hello spawns it', autoSent && e.p2.sends === 1, [autoSent, e.p2.sends].join(' / '));
+        /* a unit added whose first socket dropped before its hello: that Add is answered on the next one */
+        e = scene({ auto: false, lived: false });
+        e.drop(); e.connect();
+        const addSent = e.hello();
+        check('    ... a unit that never lived (its Add not answered yet) still spawns at the next socket\'s hello', addSent && e.p2.sends === 1 && e.p2._lmDeadIdle !== true,
+            [addSent, e.p2.sends, e.p2._lmDeadIdle].join(' / '));
     }
 }
 

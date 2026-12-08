@@ -144,8 +144,10 @@
          * One spawn request (handleSendNick: opcode 0 with the nick) of this unit, by kind:
          *   'hello'  the first spawn on a socket: the server's hello (242, private servers the border),
          *            the end of a login without a token, the guest fallback of a login. On a socket
-         *            after a lost one (reconnect) a unit that was dead with "Background auto-respawn"
-         *            off stays dead (it came back alive on every reconnect); a living one comes back.
+         *            after a lost one (reconnect) a unit that has lived stays dead with "Background
+         *            auto-respawn" off, also one that was alive when its socket was lost (onclose
+         *            marks that life _lmDeadIdle): only the player's respawn spawns it. A unit that
+         *            never lived (its Add Player not answered yet) spawns.
          *   'login'  the server's answer to this socket's login (opcode 102 after the token): the
          *            same rule as 'hello'.
          *   'auto'   the server's game over (102 type 62) or the death's fallback: Background

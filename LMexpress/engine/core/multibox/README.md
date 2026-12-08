@@ -257,6 +257,12 @@ main connection's world is flushed, gives the units' part (`LmMbCarry`):
   0: its life ends without a death, `playerDisconnected` 'reconnect'); its reconnect timer (1 s, also for a
   unit that had given up) opens `legendmod.ws`, the new server. What it does there is the unit's own
   reconnect rule (the hello's spawn: Background auto-respawn, the switch keys' `'switch-respawn'`).
+- A reconnect never spawns a unit by itself (owner report 2026-12-08): a unit alive when its socket is
+  lost (a drop, `_lmServerMove`, the network gone, Quick Respawn excepted: `Spect#rejoin` asks its spawn)
+  waits as after a death (`Spect#onclose` sets `_lmDeadIdle`), so its next socket's hello or login answer
+  leaves it connected and waiting (DEAD_IDLE, the roster chip "dead") until the switch key, its roster
+  chip or Background auto-respawn spawns it. A unit that never lived (its Add Player not answered) still
+  spawns at its hello (`mbswap.js` "MB-WAIT").
 - `''`: the session ends as before: every unit closed and its slot released (`flushSpecsData()`,
   `'session'`, `playerRemoved` 'closed'). A manual logout that reconnects as a guest ends it
   (`agar-auth.js`: `flushSpecsData()` once `master.reconnect(true, 'logout')` returned true; on the website or

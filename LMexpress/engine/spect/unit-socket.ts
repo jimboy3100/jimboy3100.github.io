@@ -356,7 +356,14 @@
              * Each step runs; the first error is reported once they all did. */
             var err = null;
             try {
-                if (this.active) this.terminate('disconnect');
+                if (this.active) {
+                    /* the life lost with its socket waits as after a death (_lmDeadIdle): its reconnect's
+                     * hello or login answer (also at another server, _lmServerMove, or after the network
+                     * came back) spawns it only with Background auto-respawn on or when the player asks
+                     * (Tab, its roster chip: respawn). It came back alive by itself on every reconnect. */
+                    if (this.player === true) this._lmDeadIdle = true;
+                    this.terminate('disconnect');
+                }
                 else if (window.multiboxPlayerEnabled === this.number) {
                     if (typeof lmMbFallbackUnit === 'function') this._lmFocusTo(lmMbFallbackUnit(this, 'disconnect'), 'disconnect');
                     else if (legendmod.play) this._lmFocusTo(0, 'disconnect');

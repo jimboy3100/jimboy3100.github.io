@@ -1683,7 +1683,8 @@ class Spect {
     /** its life ends (removePlayer: reason 'removed') @param {string} [reason] */
     /* The unit's life ended. reason: 'death' (no own cell left; the default), 'disconnect' (its
      * socket closed: no death, so no game-over menu while something else of ours lives; it
-     * reconnects in its slot, and its spawn hides the menu shown when it was the last one) or 'removed'
+     * reconnects in its slot and waits there dead, onclose's _lmDeadIdle, until the player or
+     * Background auto-respawn spawns it, whose spawn hides the menu shown when it was the last one) or 'removed'
      * (closed for good: Remove Player, a captcha; the menu when nothing of ours lives, but a
      * later spawn does not hide it). */
     terminate(reason) {
