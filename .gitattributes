@@ -1659,3 +1659,6 @@ skins/skinchecker-page.js merge=ours
 skins/skinrotator-page.js merge=ours
 skins/skinrotator-year.js merge=ours
 skins/skins.js merge=ours
+LMexpress/challenges/core/sdk.ts text eol=lf
+LMexpress/challenges/core/sdk.js text eol=lf
+LMexpress/challenges/core/sdk.js merge=ours
