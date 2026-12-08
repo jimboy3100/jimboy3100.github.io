@@ -408,6 +408,9 @@ interface LmLiquidConstants {
     membraneLimit: number; membraneTau: number; contactTau: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
     maxSlots: number; pairCap: number; minDiameter: number; swapRatio: number; swapCap: number;
     splitAmp: number; splitLife: number; feedAmp: number; feedLife: number; reactMinDiameter: number; feedCap: number;
+    /* the map wall (#126 A26 §3): band, range and maximum of the flattening, approach gain, ease in
+     * and out per second, slide turn */
+    wallBand: number; wallRange: number; wallMax: number; wallApproach: number; wallAttack: number; wallRelease: number; wallShear: number;
 }
 /* one impulse of a slot: direction (x, y) in cell radii, strength -1..1, age and life in seconds */
 interface LmLiquidImpulse { x: number; y: number; strength: number; age: number; life: number; }
@@ -428,6 +431,10 @@ interface LmLiquidSlot {
     x: number; y: number; rad: number; l: number; r: number; t: number; b: number;
     cx: number; cy: number; cs: number; co: number;
     mx: number; my: number; mp: number;
+    /* the map wall (#126 A26 §3): [0..4] the eased value of the left, right, top, bottom and circle
+     * wall, [5..9] their previous step's values, [10..14] this frame's targets; wnx, wny the
+     * circle's outward normal at the cell */
+    wall: Float64Array; wnx: number; wny: number;
 }
 /* The Liquid runtime: every slot made (at most maxSlots), the free ones, this frame's live ones,
  * the admission and sweep scratch lists, the frame counter, the step clock (clock ms, acc s,
@@ -441,6 +448,10 @@ interface LmLiquidRuntime {
     calm: MediaQueryList | null;
     /* the clock of the last frame was a replay's recording clock (lmReplayClockMs) */
     replay: boolean;
+    /* this frame's proven map wall (liquidBounds): wk 0 none, 1 the rectangle wl, wt, wr, wb, 2 the
+     * circle (wcx, wcy) of radius wa; cap and fix: a contour's per-ray reach and held rays */
+    wk: number; wl: number; wt: number; wr: number; wb: number; wcx: number; wcy: number; wa: number;
+    cap: Float64Array; fix: Uint8Array;
 }
 /* The world and session fields of the connection and the members its world, app and protocol
  * files merge into it (each group: the file that defines it, or that writes it first) */
@@ -814,6 +825,11 @@ interface LmConnection {
     liquidContacts(rt: LmLiquidRuntime): void;
     liquidSink(ord: LmLiquidSlot[], i: number, end: number): void;
     liquidPair(a: LmLiquidSlot, b: LmLiquidSlot): void;
+    liquidBounds(rt: LmLiquidRuntime): void;
+    liquidWall(rt: LmLiquidRuntime, s: LmLiquidSlot, cell: LmCell): void;
+    liquidPress(gap: number, approach: number): number;
+    liquidCaps(rt: LmLiquidRuntime, cell: LmCell, n: number, C: Float64Array, S: Float64Array, base: number): number;
+    liquidCapFit(rt: LmLiquidRuntime, buf: number[], n: number, scale: number, k: number, St: number): number;
     liquidEat(eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
     liquidReact(s: LmLiquidSlot, x: number, y: number, amp: number, life: number): void;
     liquidSplit(cell: object, dx: number, dy: number): void;

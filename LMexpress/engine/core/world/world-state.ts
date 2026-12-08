@@ -739,7 +739,9 @@
          * the motion history; a replay runs on the recording's clock (lmReplayClockMs, neutral
          * without one or during a seek), so a paused replay freezes the material; the system's reduced
          * motion preference draws every contour round. A contour keeps the area of the round
-         * cell (pi R^2) within the membrane limit.
+         * cell (pi R^2) within the membrane limit. A proven map wall (liquidBounds: the rectangle,
+         * or Expanding Land's circle) flattens the side of a main-connection cell facing it, and
+         * no ray of its contour reaches past max(base, the wall) (liquidCaps, liquidCapFit).
          */
         _lmLqK: {
             step: 1 / 60,
@@ -790,7 +792,19 @@
             feedAmp: 0.04,
             feedLife: 0.16,
             reactMinDiameter: 48,
-            feedCap: 16
+            feedCap: 16,
+            /* The map wall (#126 A26 §3, A28 §2): the side of a cell facing a proven wall flattens
+             * from wallBand (the gap to it in radii, gap = distance / R - 1) and fully wallRange
+             * further in, at most wallMax of the radius (one wall; an approach at speed adds up to
+             * half of it, wallApproach per radius a second); it eases in at wallAttack and out at
+             * wallRelease per second; sliding along it turns the material (wallShear). Render only. */
+            wallBand: 0.035,
+            wallRange: 0.12,
+            wallMax: 0.06,
+            wallApproach: 0.25,
+            wallAttack: 16,
+            wallRelease: 6,
+            wallShear: 0.8
         },
         _lmLqRt: null,
         /* the runtime of the Liquid frames (made on the first one, dropped by clearLiquid) */
@@ -800,7 +814,9 @@
             try { mm = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null; } catch (e) { mm = null; }
             var rt: LmLiquidRuntime = {
                 slots: [], free: [], live: [], cand: [], order: [], feed: [],
-                frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm, replay: false
+                frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm, replay: false,
+                wk: 0, wl: 0, wt: 0, wr: 0, wb: 0, wcx: 0, wcy: 0, wa: 0,
+                cap: new Float64Array(128), fix: new Uint8Array(128)
             };
             this._lmLqRt = rt;
             if (!this._lmJellyVisHook) this.hookJellyIndexHidden();
@@ -818,7 +834,8 @@
                 h2c: 0, h2s: 0, oldH2c: 0, oldH2s: 0, contactX: 0, contactY: 0, contactStrength: 0,
                 impulses: imp, impulseCount: 0, awake: false,
                 x: 0, y: 0, rad: 0, l: 0, r: 0, t: 0, b: 0, cx: 0, cy: 0, cs: 0, co: -1,
-                mx: 0, my: 0, mp: 0
+                mx: 0, my: 0, mp: 0,
+                wall: new Float64Array(15), wnx: 0, wny: 0
             };
             rt.slots.push(s);
             return s;
@@ -839,6 +856,9 @@
         /** @param {LmLiquidSlot} s */
         liquidReset: function (s: LmLiquidSlot) {
             this.liquidRest(s);
+            /* the wall contact (#126 A26) starts again from the next frame's geometry, no kick */
+            s.wall.fill(0);
+            s.wnx = s.wny = 0;
             s.cs = s.cx = s.cy = 0;
             s.vx = s.vy = 0;
             s.sampled = false;
@@ -1032,8 +1052,36 @@
         /** @param {LmLiquidSlot} s @param {number} dt */
         liquidStep: function (s: LmLiquidSlot, dt: number) {
             var K = this._lmLqK;
-            if (s.cs > 0) s.awake = true;
+            /* The wall contact (#126 A26 §3): each wall's value eases toward this frame's target
+             * (liquidWall), fast in and slower out, even while the slot sleeps: a cell resting on a
+             * wall keeps its flattened side without waking the oscillator (no repeated kick). Only
+             * a changing value or a slide along a wall wakes it; the slide turns the material. */
+            var W = s.wall, wake = false, shear = 0;
+            if (W[0] + W[1] + W[2] + W[3] + W[4] + W[5] + W[6] + W[7] + W[8] + W[9] + W[10] + W[11] + W[12] + W[13] + W[14] > 0) {
+                var wIn = -Math.expm1(-K.wallAttack * dt), wOut = -Math.expm1(-K.wallRelease * dt);
+                for (var wi = 0; wi < 5; wi++) {
+                    var wv = W[wi] as number, wg = W[wi + 10] as number;
+                    W[wi + 5] = wv;
+                    var nv = wv + (wg - wv) * (wg > wv ? wIn : wOut);
+                    if (wg === 0 && nv < K.sleepEpsilon) nv = 0;
+                    W[wi] = nv;
+                    if (Math.abs(wg - nv) > 1e-4) wake = true;
+                }
+                /* the slide: the walls' normals crossed with the velocity, by how pressed each is */
+                if (s.sampled) {
+                    shear = ((W[1] as number) - (W[0] as number)) * s.vy - ((W[3] as number) - (W[2] as number)) * s.vx +
+                        (W[4] as number) * (s.wnx * s.vy - s.wny * s.vx);
+                    shear *= K.wallShear / K.wallMax;
+                    if (Math.abs(shear) > 0.01) wake = true;
+                    else shear = 0;
+                }
+            }
+            if (s.cs > 0 || wake) s.awake = true;
             if (!s.awake) return;
+            if (shear !== 0) {
+                var sp = s.spin + shear * dt;
+                s.spin = sp > K.maxSpin ? K.maxSpin : sp < -K.maxSpin ? -K.maxSpin : sp;
+            }
             s.oldQx = s.qx; s.oldQy = s.qy; s.oldPhase = s.phase;
             s.oldPressure = s.pressure; s.oldH2c = s.h2c; s.oldH2s = s.h2s;
             var cw = -Math.expm1(-dt / K.contactTau);
@@ -1176,6 +1224,145 @@
             if (sa > a.cs || (sa === a.cs && b.stamp < a.co)) { a.cx = nx; a.cy = ny; a.cs = sa; a.co = b.stamp; }
             if (sb > b.cs || (sb === b.cs && a.stamp < b.co)) { b.cx = -nx; b.cy = -ny; b.cs = sb; b.co = a.stamp; }
         },
+        /*
+         * The physical map wall of this frame (#126 A26 §3, A28 §2), in the coordinates the main
+         * connection's cells are drawn in. Proof (else rt.wk 0: no wall response at all):
+         * - the map owner (map-bounds.js) applied exactly a current server border of this socket:
+         *   mapMinX..mapMaxY equal the agar.io full border (_lmFullBorderNow) or the last valid
+         *   opcode 64 (_lmServerBorderNow), never a view rect, a provisional or an older socket's box;
+         * - cells stay in that raw frame (world-cell-updates.js translateX/Y: Rotate Map mirrors
+         *   about the border's centre, which maps the border and its inscribed circle onto
+         *   themselves; a Rotate Map change re-keys every slot through _lmMbXfEpV);
+         * - Expanding Land (isLegendWorld, after its beacon) is a circle (map-bounds.js: the server's
+         *   map is circular, border diameter = 2 size / sqrt(pi)): centre the border's centre,
+         *   radius half its side, a near-square border only; an Expanding Land socket without that
+         *   proof gets no wall (never the rectangle's corners).
+         * Battle Royale's zone, a map event's target, the camera, a viewport or a spectator tile
+         * are never a wall. Only the main connection's cells (source 0) use it (liquidWall).
+         */
+        /** @param {LmLiquidRuntime} rt */
+        liquidBounds: function (rt: LmLiquidRuntime) {
+            rt.wk = 0;
+            var full = typeof this._lmFullBorderNow === 'function' ? this._lmFullBorderNow() : null;
+            var srv = typeof this._lmServerBorderNow === 'function' ? this._lmServerBorderNow() : null;
+            var b = full && full.minX === this.mapMinX && full.minY === this.mapMinY && full.maxX === this.mapMaxX && full.maxY === this.mapMaxY ? full :
+                srv && srv.minX === this.mapMinX && srv.minY === this.mapMinY && srv.maxX === this.mapMaxX && srv.maxY === this.mapMaxY ? srv : null;
+            if (!b) return;
+            var w = b.maxX - b.minX, h = b.maxY - b.minY;
+            if (!(w >= 1 && h >= 1 && isFinite(w + h + b.minX + b.minY))) return;
+            if (this.isLegendWorld === true || this.serverType === 'expandingland') {
+                if (this.isLegendWorld !== true || Math.abs(w - h) > 0.01 * (w > h ? w : h)) return;
+                rt.wk = 2;
+                rt.wcx = (b.minX + b.maxX) / 2;
+                rt.wcy = (b.minY + b.maxY) / 2;
+                rt.wa = (w + h) / 4;
+                return;
+            }
+            rt.wk = 1;
+            rt.wl = b.minX; rt.wt = b.minY; rt.wr = b.maxX; rt.wb = b.maxY;
+        },
+        /* The wall targets of a slot this frame (s.wall[10..14]: left, right, top, bottom, circle;
+         * s.wnx, s.wny the circle's outward normal at the cell) from the drawn centre and radius.
+         * A centre outside the wall, opposite walls pressed at once (a map hardly wider than the
+         * cell), a cell at the arena's centre or filling it: no target (neutral, no side chosen). */
+        /** @param {LmLiquidRuntime} rt @param {LmLiquidSlot} s @param {LmCell} cell */
+        liquidWall: function (rt: LmLiquidRuntime, s: LmLiquidSlot, cell: LmCell) {
+            var W = s.wall, R = cell.size, x = cell.x, y = cell.y;
+            W[10] = W[11] = W[12] = W[13] = W[14] = 0;
+            if (!rt.wk || s.src !== 0 || !(R > 0) || !isFinite(x) || !isFinite(y)) return;
+            var vx = s.sampled ? s.vx : 0, vy = s.sampled ? s.vy : 0;
+            if (rt.wk === 1) {
+                if (!(x > rt.wl && x < rt.wr && y > rt.wt && y < rt.wb)) return;
+                W[10] = this.liquidPress((x - rt.wl) / R - 1, -vx);
+                W[11] = this.liquidPress((rt.wr - x) / R - 1, vx);
+                W[12] = this.liquidPress((y - rt.wt) / R - 1, -vy);
+                W[13] = this.liquidPress((rt.wb - y) / R - 1, vy);
+                if (((W[10] as number) > 0 && (W[11] as number) > 0) || ((W[12] as number) > 0 && (W[13] as number) > 0)) W[10] = W[11] = W[12] = W[13] = 0;
+                return;
+            }
+            var dx = x - rt.wcx, dy = y - rt.wcy, d = Math.sqrt(dx * dx + dy * dy);
+            if (!(d < rt.wa) || d < 1e-6 * rt.wa || R > 0.9 * rt.wa) return;
+            s.wnx = dx / d; s.wny = dy / d;
+            W[14] = this.liquidPress((rt.wa - d) / R - 1, vx * s.wnx + vy * s.wny);
+        },
+        /* the target of one wall: gap (distance / R - 1) within the band, more while approaching
+         * it (approach: radii per second toward it) */
+        /** @param {number} gap @param {number} approach @returns {number} */
+        liquidPress: function (gap: number, approach: number): number {
+            var K = this._lmLqK, f = (K.wallBand - gap) / K.wallRange;
+            if (!(f > 0)) return 0;
+            if (f > 1) f = 1;
+            var a = approach > 0 ? approach * K.wallApproach : 0;
+            return f * K.wallMax * (1 + (a > 0.5 ? 0.5 : a));
+        },
+        /* The per-ray reach of a contour near the wall (#126 A26 §3 "Wall contour and area"): ray i
+         * may reach at most max(base, its distance to the wall) in radii (rt.cap), so the optional
+         * shape never crosses the wall further than the round base polygon does (base: its
+         * radius; the circle's distance solves |P + t u - C| = A, the stable form for b > 0).
+         * Returns 0 (no ray near the wall), 1 (rt.cap set) or -1 (centre outside: the base only). */
+        /** @param {LmLiquidRuntime} rt @param {LmCell} cell @param {number} n @param {Float64Array} C @param {Float64Array} S @param {number} base @returns {number} */
+        liquidCaps: function (rt: LmLiquidRuntime, cell: LmCell, n: number, C: Float64Array, S: Float64Array, base: number): number {
+            var R = cell.size, x = cell.x, y = cell.y, reach = R * (1 + this._lmLqK.membraneLimit), cap = rt.cap, i: number, m: number;
+            if (!(R > 0) || !isFinite(x) || !isFinite(y)) return -1;
+            if (rt.wk === 1) {
+                var dl = x - rt.wl, dr = rt.wr - x, dt = y - rt.wt, db = rt.wb - y;
+                if (!(dl > 0 && dr > 0 && dt > 0 && db > 0)) return -1;
+                if (dl >= reach && dr >= reach && dt >= reach && db >= reach) return 0;
+                for (i = 0; i < n; i++) {
+                    var c = C[i] as number, sn = S[i] as number, e: number;
+                    m = Infinity;
+                    if (c < 0 ? dl < reach : dr < reach) { e = c < 0 ? dl / -c : dr / c; if (e < m) m = e; }
+                    if (sn < 0 ? dt < reach : db < reach) { e = sn < 0 ? dt / -sn : db / sn; if (e < m) m = e; }
+                    m /= R;
+                    cap[i] = m > base ? m : base;
+                }
+                return 1;
+            }
+            var px = x - rt.wcx, py = y - rt.wcy, d2 = px * px + py * py, q2 = rt.wa * rt.wa - d2;
+            if (!(q2 > 0)) return -1;
+            if (Math.sqrt(d2) + reach <= rt.wa) return 0;
+            for (i = 0; i < n; i++) {
+                var b = px * (C[i] as number) + py * (S[i] as number), root = Math.sqrt(b * b + q2);
+                m = (b > 0 ? q2 / (root + b) : root - b) / R;
+                cap[i] = m > base ? m : base;
+            }
+            return 1;
+        },
+        /* The area scale of a contour under the wall caps: rays past their cap are held at it and
+         * the others scaled (k) so the area stays pi R^2 (the quadratic of the polygon area), at
+         * most 6 rounds; buf[i * 3 + 2] the unscaled radii 1 + d * scale. Returns k (rt.fix marks
+         * the held rays) or NaN when no such scale exists. */
+        /** @param {LmLiquidRuntime} rt @param {number[]} buf @param {number} n @param {number} scale @param {number} k @param {number} St @returns {number} */
+        liquidCapFit: function (rt: LmLiquidRuntime, buf: number[], n: number, scale: number, k: number, St: number): number {
+            var cap = rt.cap, fix = rt.fix, i: number, j: number;
+            for (i = 0; i < n; i++) fix[i] = 0;
+            for (var round = 0; ; round++) {
+                var more = false;
+                for (i = 0; i < n; i++) {
+                    if (!fix[i] && (1 + (buf[i * 3 + 2] as number) * scale) * k > (cap[i] as number)) { fix[i] = 1; more = true; }
+                }
+                if (!more) return k;
+                if (round === 6) return NaN;
+                var a2 = 0, b1 = 0, c0 = 0;
+                for (i = 0; i < n; i++) {
+                    j = i + 1 < n ? i + 1 : 0;
+                    var ui = 1 + (buf[i * 3 + 2] as number) * scale, uj = 1 + (buf[j * 3 + 2] as number) * scale;
+                    if (!fix[i] && !fix[j]) a2 += ui * uj;
+                    else if (!fix[i]) b1 += ui * (cap[j] as number);
+                    else if (!fix[j]) b1 += uj * (cap[i] as number);
+                    else c0 += (cap[i] as number) * (cap[j] as number);
+                }
+                var rest = St - c0;
+                if (a2 > 1e-12) {
+                    var disc = b1 * b1 + 4 * a2 * rest;
+                    if (!(disc >= 0)) return NaN;
+                    k = (Math.sqrt(disc) - b1) / (2 * a2);
+                }
+                else if (b1 > 1e-12) k = rest / b1;
+                else return NaN;
+                if (!(k > 0) || !isFinite(k)) return NaN;
+            }
+        },
         /* An eat of the main connection (agar-world-updates.js _lmWuEat, only while Liquid runs):
          * the eater's membrane bulges toward where the victim was (sx, sy; vSize its size before
          * the eat), by kind and mass ratio. Only an eater holding a slot; nothing is queued. */
@@ -1298,15 +1485,36 @@
                 s.mx = (s.oldQx + (s.qx - s.oldQx) * alpha) * q;
                 s.my = (s.oldQy + (s.qy - s.oldQy) * alpha) * q;
                 s.mp = (s.oldPressure + (s.pressure - s.oldPressure) * alpha) * q;
-                if (hc !== 0 || hs !== 0 || cs > 0 || pr > 0 || ni > 0) {
+                /* the walls (#126 A26 §3): left, right, top, bottom and the circle's normal */
+                var W = s.wall;
+                var wl = ((W[5] as number) + ((W[0] as number) - (W[5] as number)) * alpha) * q;
+                var wr = ((W[6] as number) + ((W[1] as number) - (W[6] as number)) * alpha) * q;
+                var wt = ((W[7] as number) + ((W[2] as number) - (W[7] as number)) * alpha) * q;
+                var wb = ((W[8] as number) + ((W[3] as number) - (W[8] as number)) * alpha) * q;
+                var wc = ((W[9] as number) + ((W[4] as number) - (W[9] as number)) * alpha) * q;
+                var walled = wl > 0 || wr > 0 || wt > 0 || wb > 0 || wc > 0;
+                if (hc !== 0 || hs !== 0 || cs > 0 || pr > 0 || ni > 0 || walled) {
                     shaped = true;
-                    var ccx = s.contactX, ccy = s.contactY;
+                    var ccx = s.contactX, ccy = s.contactY, wnx = s.wnx, wny = s.wny;
                     for (i = 0; i < n; i++) {
                         var c = C[i] as number, sn = S[i] as number;
                         dd = hc * (c * c - sn * sn) + hs * (2 * c * sn);
                         if (cs > 0) {
                             var f = c * ccx + sn * ccy;
                             if (f > 0) { f *= f; dd -= cs * f * f; }
+                        }
+                        if (walled) {
+                            /* each wall flattens the side facing it (cos^4 of the angle to its normal) */
+                            var g4 = c * c;
+                            g4 *= g4;
+                            dd -= c < 0 ? wl * g4 : wr * g4;
+                            g4 = sn * sn;
+                            g4 *= g4;
+                            dd -= sn < 0 ? wt * g4 : wb * g4;
+                            if (wc > 0) {
+                                g4 = c * wnx + sn * wny;
+                                if (g4 > 0) { g4 *= g4; dd -= wc * g4 * g4; }
+                            }
                         }
                         if (pr > 0) {
                             var k3 = (3 * i) % n;
@@ -1324,22 +1532,34 @@
                         /* 0.9 of the limit: room for the area scale, so a strong shape is kept */
                         buf[i * 3 + 2] = dd < -lim * 0.9 ? -lim * 0.9 : dd > lim * 0.9 ? lim * 0.9 : dd;
                     }
+                    /* near a proven wall (main connection only) no ray reaches past max(base, its
+                     * distance to the wall); a centre outside the wall draws the base only */
+                    var rt = this._lmLqRt, capped = 0, St = 2 * Math.PI / sinD;
+                    if (rt && rt.wk && s.src === 0) capped = this.liquidCaps(rt, cell, n, C, S, Math.sqrt(St / n));
                     var scale = 1, ok = false, norm = 1;
-                    for (var attempt = 0; attempt < 4 && !ok; attempt++) {
+                    for (var attempt = 0; capped >= 0 && attempt < 4 && !ok; attempt++) {
                         var sum = 0;
                         for (i = 0; i < n; i++) {
                             var nx = i + 1 < n ? i + 1 : 0;
                             sum += (1 + (buf[i * 3 + 2] as number) * scale) * (1 + (buf[nx * 3 + 2] as number) * scale);
                         }
-                        norm = Math.sqrt(Math.PI / (0.5 * sinD * sum));
+                        norm = Math.sqrt(St / sum);
                         ok = isFinite(norm);
+                        if (ok && capped > 0 && rt) {
+                            norm = this.liquidCapFit(rt, buf, n, scale, norm, St);
+                            ok = isFinite(norm);
+                        }
                         for (i = 0; ok && i < n; i++) {
-                            var fr = (1 + (buf[i * 3 + 2] as number) * scale) * norm;
+                            var fr = capped > 0 && rt && rt.fix[i] ? rt.cap[i] as number : (1 + (buf[i * 3 + 2] as number) * scale) * norm;
                             if (!(fr >= 1 - lim && fr <= 1 + lim)) ok = false;
                         }
                         if (!ok) scale *= 0.5;
                     }
-                    if (ok) for (i = 0; i < n; i++) buf[i * 3 + 2] = (1 + (buf[i * 3 + 2] as number) * scale) * norm;
+                    if (ok) {
+                        for (i = 0; i < n; i++) {
+                            buf[i * 3 + 2] = capped > 0 && rt && rt.fix[i] ? rt.cap[i] as number : (1 + (buf[i * 3 + 2] as number) * scale) * norm;
+                        }
+                    }
                     else shaped = false;
                 }
             }
@@ -1462,6 +1682,8 @@
                 }
                 cand.length = 0;
             }
+            /* the proven map wall of this frame (#126 A26 §3, A28 §2), one check per frame */
+            this.liquidBounds(rt);
             for (i = 0; i < live.length; i++) {
                 s = live[i] as LmLiquidSlot;
                 cell = s.cell as LmCell;
@@ -1485,6 +1707,8 @@
                         s.pressure = Math.min(K.maxPressure, s.pressure + 6 * (cell.targetSize - s.size) / cell.targetSize);
                         s.awake = true;
                     }
+                    /* the wall targets from the drawn centre and radius (O(1) per slot) */
+                    this.liquidWall(rt, s, cell);
                 }
                 s.size = cell.targetSize;
             }

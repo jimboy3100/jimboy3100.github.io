@@ -712,6 +712,191 @@ function liquidChecks(J, check) {
     LM.clearLiquid(LM.cells);
     slotChecks();
     LM.clearLiquid(LM.cells);
+    wallChecks();
+    LM.clearLiquid(LM.cells);
+    /* #126 A26 §3 / A28 §2: the map wall. A proven border (the map owner applied this socket's
+     * current server border) flattens the side of a cell facing it, steadily (no growth, no wake
+     * while resting), both walls in a corner, a sliding cell turns; no ray ever reaches past
+     * max(base, its distance to the wall) while the area stays pi R^2; an unproven or stale border,
+     * a spectator's cell or a cell away from the wall: nothing; Expanding Land: the circle only. */
+    function wallChecks() {
+        const L = LM;
+        const K = LM._lmLqK;
+        const border = (b, el) => {
+            L._connectSeq = 1;
+            L._lmServerBorder = b;
+            L._lmServerBorderNow = function () { const x = L._lmServerBorder; return x && x.epoch === L._connectSeq ? x : null; };
+            L.mapMinX = b.minX;
+            L.mapMinY = b.minY;
+            L.mapMaxX = b.maxX;
+            L.mapMaxY = b.maxY;
+            L.isLegendWorld = el;
+            L.serverType = el ? 'expandingland' : 'private';
+        };
+        setCamera(J);
+        let id = 5e6;
+        const mk = (x, y, size) => {
+            const c = new J.Cell();
+            c.id = id++;
+            c.x = x;
+            c.y = y;
+            c.size = size;
+            c.isVirus = false;
+            c.isFood = false;
+            c.targetSize = size;
+            c.removed = false;
+            c.invisible = false;
+            c.points = [];
+            c.pointsVel = [];
+            c.maxPointRad = 0;
+            c.vx = 0;
+            c.vy = 0;
+            return c;
+        };
+        const W = (c) => (c._lmLq ? c._lmLq.wall : new Float64Array(15));
+        const base = (c) => { const n = c.points.length; return Math.sqrt(2 * Math.PI / (n * Math.sin(2 * Math.PI / n))); };
+        const area = (c) => {
+            let a = 0;
+            const pts = c.points;
+            for (let i = 0; i < pts.length; i++) {
+                const p = pts[i], q = pts[(i + 1) % pts.length];
+                a += (p.x - c.x) * (q.y - c.y) - (q.x - c.x) * (p.y - c.y);
+            }
+            return a / 2 / (Math.PI * c.size * c.size);
+        };
+        const round = (c) => c.points.every((p) => p.rl === c.points[0].rl);
+        /* no point past the wall unless its ray is at most the base radius */
+        const inRect = (c, b) => c.points.every((p) => (p.x <= b.maxX + 1e-9 && p.x >= b.minX - 1e-9 && p.y <= b.maxY + 1e-9 && p.y >= b.minY - 1e-9) || p.rl <= base(c) * c.size + 1e-9);
+        const inCircle = (c, cx, cy, a) => c.points.every((p) => Math.hypot(p.x - cx, p.y - cy) <= a + 1e-9 || p.rl <= base(c) * c.size + 1e-9);
+        const flatRight = (c) => {
+            let at0 = 0, at180 = 0, d0 = -2, d180 = 2;
+            for (const p of c.points) {
+                const cs = (p.x - c.x) / p.rl;
+                if (cs > d0) {
+                    d0 = cs;
+                    at0 = p.rl;
+                }
+                if (cs < d180) {
+                    d180 = cs;
+                    at180 = p.rl;
+                }
+            }
+            return at0 < at180 * 0.985;
+        };
+        const B = { minX: -2000, minY: -1200, maxX: 2000, maxY: 1200, epoch: 1 };
+        /* right wall (gap -0.05), a neighbour pressing it from the left, a bottom-left corner, the
+         * map's middle, a spectator's cell at the right wall */
+        const right = mk(2000 - 95, 0, 100), press = mk(2000 - 95 - 195, 0, 100), corner = mk(-2000 + 95, 1200 - 95, 100);
+        const mid = mk(0, -600, 100), spec = mk(2000 - 95, -800, 100);
+        spec.spectator = 2;
+        LM.cells = [right, press, corner, mid, spec];
+        t = 1000;
+        border(B, false);
+        for (let f = 0; f < 60; f++)
+            frame();
+        const want = Math.min(1, (K.wallBand + 0.05) / K.wallRange) * K.wallMax;
+        const rw = W(right), cw = W(corner);
+        const rtk = L._lmLqRt ? L._lmLqRt.wk : -1;
+        const sideOk = rtk === 1 && Math.abs(rw[1] - want) < 1e-6 && rw[0] === 0 && rw[2] === 0 && rw[3] === 0 && rw[4] === 0;
+        const cornerOk = cw[0] > 0 && cw[3] > 0 && cw[1] === 0 && cw[2] === 0;
+        const noneOk = W(mid).every((v) => v === 0) && W(spec).every((v) => v === 0) && round(mid) && round(spec);
+        const shapeOk = flatRight(right) && Math.abs(area(right) - 1) < 1e-9 && Math.abs(area(corner) - 1) < 1e-9 && inRect(right, B) && inRect(corner, B);
+        const pressOk = !!right._lmLq && right._lmLq.contactStrength > 0 && Math.abs(area(press) - 1) < 1e-9;
+        check('liquid wall: a proven border flattens the side facing it (' + (rw[1] * 100).toFixed(2) + ' %), both walls in a corner, with the area pi R^2 and no ray past the wall; the middle and a spectator\'s cell stay round', sideOk && cornerOk && noneOk && shapeOk && pressOk);
+        /* resting at the wall for 30 s: steady, asleep, no growth or repeated kick */
+        const rs = right._lmLq, cs0 = corner._lmLq;
+        for (let f = 0; f < 600; f++)
+            frame();
+        const cw0 = cs0 ? cs0.wall[0] : -1, cw3 = cs0 ? cs0.wall[3] : -1;
+        for (let f = 0; f < 1800; f++)
+            frame();
+        check('liquid wall: 30 s resting at a wall stay steady (no growth, no impulse; a corner cell asleep with its walls unchanged)', !!rs && rs.cell === right && Math.abs(rs.wall[1] - want) < 1e-9 && rs.impulseCount === 0 && rs.pressure === 0 && flatRight(right) &&
+            !!cs0 && cs0.cell === corner && !cs0.awake && cs0.wall[0] === cw0 && cs0.wall[3] === cw3);
+        /* an eat right at the wall: the bulge toward it is held at the wall, the area kept */
+        const food = mk(0, 0, 80);
+        let capsOk = true, areaOk = true, held = 0;
+        LM.liquidEat(right, food, right.x + right.size, right.y, 80, true);
+        LM.liquidEat(press, food, press.x + press.size, press.y, 80, true);
+        for (let f = 0; f < 30; f++) {
+            frame();
+            if (!inRect(right, B) || !inRect(press, B))
+                capsOk = false;
+            if (Math.abs(area(right) - 1) > 1e-9 || Math.abs(area(press) - 1) > 1e-9)
+                areaOk = false;
+            /* still shaped (held at the wall, not dropped to round) */
+            if (!round(right))
+                held++;
+        }
+        check('liquid wall: an eat at the wall bulges no ray past it (the shape held, not dropped) while the area stays pi R^2', capsOk && areaOk && held === 30);
+        /* sliding along the wall turns the material; within the spin bound */
+        let spin = 0;
+        for (let f = 0; f < 60; f++) {
+            if (f % 3 === 0) {
+                right._lmVX = 0;
+                right._lmVY = 0.3;
+                right._lmVelocityAt = t;
+            }
+            right.y += 5;
+            frame();
+            if (rs)
+                spin = rs.spin;
+        }
+        right._lmVY = 0;
+        right._lmVelocityAt = t;
+        check('liquid wall: sliding along a wall turns the material (spin ' + spin.toFixed(3) + ')', spin !== 0 && Math.abs(spin) <= K.maxSpin);
+        /* an unproven border (the map owner applied another box, or an older socket's): eased out, round */
+        L.mapMinX = -1999;
+        for (let f = 0; f < 90; f++)
+            frame();
+        const goneA = (L._lmLqRt ? L._lmLqRt.wk : -1) === 0 && W(right)[1] === 0 && W(right)[11] === 0;
+        border(B, false);
+        L._connectSeq = 2;
+        for (let f = 0; f < 90; f++)
+            frame();
+        const goneB = (L._lmLqRt ? L._lmLqRt.wk : -1) === 0 && W(right)[1] === 0;
+        border(B, false);
+        frame();
+        const back = W(right)[11] > 0;
+        right.x = 0;
+        right.y = 400;
+        for (let f = 0; f < 90; f++)
+            frame();
+        const released = W(right)[1] === 0 && W(right)[6] === 0;
+        check('liquid wall: an unproven or older border gives none, and a cell leaving the wall eases back to round', goneA && goneB && back && released);
+        /* Expanding Land: the circle (centre and half the side of the near-square border) */
+        LM.clearLiquid(LM.cells);
+        const E = { minX: -2000, minY: -2000, maxX: 2000, maxY: 2000, epoch: 1 };
+        const rim = mk(1905 / Math.SQRT2, 1905 / Math.SQRT2, 100), edge = mk(1905, 0, 100);
+        LM.cells = [rim, edge];
+        border(E, true);
+        for (let f = 0; f < 60; f++)
+            frame();
+        const ew = W(rim);
+        const circOk = (L._lmLqRt ? L._lmLqRt.wk : -1) === 2 && Math.abs(ew[4] - want) < 1e-6 && ew[0] === 0 && ew[1] === 0 && ew[2] === 0 && ew[3] === 0 &&
+            !!rim._lmLq && Math.abs(rim._lmLq.wnx - Math.SQRT1_2) < 1e-9 && Math.abs(area(rim) - 1) < 1e-9 && inCircle(rim, 0, 0, 2000) && W(edge)[4] > 0;
+        LM.liquidEat(rim, food, rim.x + rim.size * Math.SQRT1_2, rim.y + rim.size * Math.SQRT1_2, 80, true);
+        let circCaps = true;
+        for (let f = 0; f < 30; f++) {
+            frame();
+            if (!inCircle(rim, 0, 0, 2000) || Math.abs(area(rim) - 1) > 1e-9)
+                circCaps = false;
+        }
+        /* an Expanding Land socket before its beacon, or a border far from square: no wall at all */
+        L.isLegendWorld = false;
+        frame();
+        const noRect = (L._lmLqRt ? L._lmLqRt.wk : -1) === 0;
+        border({ minX: -2000, minY: -1000, maxX: 2000, maxY: 1000, epoch: 1 }, true);
+        frame();
+        const noOval = (L._lmLqRt ? L._lmLqRt.wk : -1) === 0;
+        check('liquid wall: Expanding Land presses along the circle only (no rectangle), its eats held inside it, none without the beacon or for a non-square border', circOk && circCaps && noRect && noOval);
+        L._lmServerBorder = null;
+        delete L.mapMinX;
+        delete L.mapMinY;
+        delete L.mapMaxX;
+        delete L.mapMaxY;
+        L.isLegendWorld = false;
+        delete L.serverType;
+    }
     /* #126 A24 slot rules: only a current observation of its source holds a slot (a source that
      * does not contribute or an older socket generation: drawn round, no slot); with every slot
      * taken, a new cell clearly larger than the smallest one holding a slot takes it (bounded,
