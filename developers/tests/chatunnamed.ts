@@ -11,6 +11,7 @@
  * And: with Settings > Disable chat on, opcode 99 lines are dropped like relay lines.
  * node developers/tests/chatunnamed.js [ogario.v4.js] */
 'use strict';
+import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
@@ -56,6 +57,8 @@ const lookup = mainAst.symbol('lmWorldChatLookup');
 const fancy = fnFrom(master, 'function fancyCount2(');
 /* the relay (agar.io / Delta chat) packet reader */
 const rcm = mainAst.members('readChatMessage');
+/* the nick mute both chat readers use (relay and AgarTool) */
+const nickMuted = mainAst.members('isChatNickMuted');
 /* knows the echo of a line this socket just sent (Expanding Land own lines) */
 const scm = mainAst.members('sendChatMessage');
 const ownEcho = fnFrom(src, '        _lmElOwnChatEcho(text, socket) {').trim();
@@ -83,6 +86,7 @@ interface ChatApp {
     parseMessage: (t: string) => string;
     addChatUser: (id: number, nick: string) => void;
     isChatUserMuted: (id: number) => boolean;
+    isChatNickMuted?: (id: number | string | null, nick: string) => boolean;
     serverChatUserId: (nick: string) => number;
     displayChatMessage: (time: string, caseof: number, plId: number | null, msg: string, a?: unknown, b?: unknown, replay?: boolean) => void;
     readChatMessage: (v: DataView) => void;
@@ -184,6 +188,7 @@ function boot(lang?: string) {
     vm.runInContext('application.displayChatMessage = function ' + dcm + ';', ctx);
     vm.runInContext('application._lmChatRepeat = function ' + repeat + ';', ctx);
     vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
+    vm.runInContext('application.isChatNickMuted = function ' + nickMuted.replace(/^isChatNickMuted/, '') + ';', ctx);
     vm.runInContext('application.readChatMessage = function ' + rcm.replace(/^readChatMessage/, '') + ';', ctx);
     /* the opcode 99 method run as the packet handler runs it */
     const onChat = (vm.runInContext('({' + op99 + '})', ctx) as { _lmOp99: (this: unknown, dv: DataView) => void })._lmOp99;
@@ -452,6 +457,25 @@ const msgText = (html: string): string | null => {
     check('nick mute: the muted namesake is dropped', b.box.length === 0, b.box.join(' | '));
     b.relay('Me: my own line', b.app.playerID);
     check('nick mute: your own relay line with the same nick is shown', b.box.length === 1 && msgText(b.box[0]) === 'my own line', b.box.join(' | '));
+}
+
+{
+    /* AgarTool chat (LMexpress/modules/agartool.js) uses the same nick mute: a muted AgarTool player who
+     * reconnected (a new AgarTool id, so a chat id the mute list does not have) stays muted */
+    const b = boot();
+    Object.assign(b.ctx, { TextEncoder, ArrayBuffer, Uint8Array, RangeError, setTimeout, clearTimeout, setInterval, clearInterval });
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), b.ctx);
+    const at = (b.ctx as unknown as { LMAgarTool: { _test: { state: { members: Map<string, unknown> }, onMessage: (d: ArrayBuffer) => void } } }).LMAgarTool._test;
+    const line = (nick: string, text: string) => {
+        const bytes = [0x42, 0].concat(Array.from(Buffer.from(nick, 'utf8')), [0], Array.from(Buffer.from(text, 'utf8')), [0]);
+        at.onMessage(new Uint8Array(bytes).buffer);
+    };
+    at.state.members.set('new-id', { id: 'new-id', nick: 'Bob', skin: '', alive: true, x: 0, y: 0, mass: 0, og: null, hasPos: false });
+    b.app._lmMutedNicks = new Set(['Bob']);
+    line('Bob', 'back again');
+    check('AgarTool chat: a nick-muted player with a new id stays muted', b.box.length === 0, b.box.join(' | '));
+    line('Ann', 'hello');
+    check('AgarTool chat: other players are shown', b.box.length === 1 && msgText(b.box[0]) === 'hello', b.box.join(' | '));
 }
 
 {

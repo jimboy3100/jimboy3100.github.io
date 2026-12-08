@@ -359,6 +359,9 @@
             plId = KEY + m.id; });
         if (typeof a.isChatUserMuted === 'function' && a.isChatUserMuted(plId))
             return;
+        /* muted by nick too, as the relay chat: an AgarTool player who reconnects gets a new id */
+        if (typeof a.isChatNickMuted === 'function' && a.isChatNickMuted(plId, name))
+            return;
         var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
         try {
             a.displayChatMessage(time, 101, plId, (name || 'Unnamed') + ': ' + text);

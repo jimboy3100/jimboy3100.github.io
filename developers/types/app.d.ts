@@ -55,6 +55,8 @@ interface LmApplication {
     unmuteChatUser(id: LmChatUserId): void;
     /* null: our own id before the relay gave one (never in the list) */
     isChatUserMuted(id: LmChatUserId | null): boolean;
+    /* a line under a nick muteChatUser muted (_lmMutedNicks), never one of your own id */
+    isChatNickMuted(id: LmChatUserId | null, nick: string): boolean;
     /* the chat text as HTML (escaped; an image / video tag or emoticons) */
     parseMessage(string: string): string;
     /* imgurProxy: the capture listener that gives a chat picture its own URL back when the proxy fails (added once) */
