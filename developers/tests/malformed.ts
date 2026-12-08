@@ -1036,6 +1036,33 @@ interface FmCtx {
             off === 0 && got && y.removed && !of(ctx, t, 400) && t.socket!.closed === 0 && !t._lmTileQuarantined());
         L._lmLqRt = null;
     }
+    /* #126 A10, A25: a unit's or tile's world update opens its accepted motion with its own source,
+     * socket generation and unit, stages the accepted (transformed) position of a record whose cell
+     * holds a slot, and publishes them only at its commit; a fault while it is applied drops them */
+    {
+        const ctx = fmEnv(), t = mk(ctx, { player: true });
+        const L = ctx.legendmod as FmCtx['legendmod'] & { _lmLqRt?: object | null };
+        t.onmessage(msg(wu16({ recs: [{ id: 100, x: 10, rgb: [200, 10, 10], name: 'X' }, { id: 200, x: 30, rgb: [10, 200, 10], name: 'Y' }] })));
+        const x = of(ctx, t, 100)!, y = of(ctx, t, 200)!;
+        const log: string[] = [];
+        const lq = { mtk: 0 };
+        Object.assign(L, {
+            _lmLqRt: lq,
+            liquidMotionOpen(src: number, gen: number, at: number, sp: unknown) { lq.mtk = 5; log.push('open:' + (src === t.number) + ':' + (gen === t.connectionGeneration) + ':' + (at > 0) + ':' + (sp === t)); return 5; },
+            liquidMotionStage(tok: number, _s: unknown, c: FmCell, xx: number) { log.push('stage:' + tok + ':' + (c === x) + ':' + (xx === c.targetX)); },
+            liquidMotionCommit(src: number, gen: number, sp: unknown) { log.push('commit:' + (src === t.number) + ':' + (gen === t.connectionGeneration) + ':' + (sp === t)); lq.mtk = 0; return 1; },
+            liquidMotionDrop(tok: number) { if (tok && lq.mtk === tok) { lq.mtk = 0; log.push('drop:' + tok); } }
+        });
+        (x as FmCell & { _lmLq?: object })._lmLq = {};
+        t.onmessage(msg(wu16({ recs: [{ id: 100, x: 20 }, { id: 200, x: 40 }] })));
+        (y as FmCell & { removeCell: () => void }).removeCell = () => { throw new Error('injected removal fault'); };
+        /* (the fault is counted and dropped by the message guard or thrown: either way not committed) */
+        try { t.onmessage(msg(wu16({ recs: [{ id: 100, x: 25 }], removes: [200] }))); } catch (e) { void e; }
+        const want = ['open:true:true:true:true', 'stage:5:true:true', 'commit:true:true:true', 'open:true:true:true:true', 'stage:5:true:true', 'drop:5'];
+        check('#126 A10: a unit\'s world update stages a slot\'s accepted position with its own source and generation, publishes it at its commit after the calibration, and a faulted one drops it (' + log.join(' ') + ')',
+            log.join() === want.join());
+        L._lmLqRt = null;
+    }
     /* A2: the tile queue on, the close event late: [bad A, good A, good B, good A] */
     {
         const ctx = fmEnv(), a = mk(ctx, {}), b = mk(ctx, { tile: 4 });
@@ -1630,6 +1657,39 @@ interface PoolCtx {
     delete L.g.lmFmFault;
     check('#119: each fault is one delta-apply-fault entry of the fault ring (source 0, the deletions that could not be applied: ' + faults.join() + ')',
         faults.join() === Array(3).fill('delta-apply-fault:0:0,delta-apply-fault:0:2,delta-apply-fault:0:0').join());
+}
+/* #126 A10, A25: with Liquid running (LM._lmLqRt), a main world update opens its accepted motion after
+ * the walk, stages the accepted position of each record whose cell holds a slot (not a pellet's) and
+ * publishes them only at its commit (source 0, this socket's generation); a fault while it is applied
+ * drops them and commits nothing; without Liquid nothing is called */
+{
+    reset(L, 'agario');
+    const log: string[] = [];
+    const lq = { feed: [] as unknown[], en: 0, mtk: 0 };
+    const skins = L.vanillaskins;
+    Object.assign(L, {
+        _lmLqRt: lq, _connectSeq: 3,
+        liquidEatsDrop() { }, liquidFeedSeen() { }, liquidFeeds() { }, liquidEatsCommit() { },
+        liquidMotionOpen(src: number, gen: number, at: number, sp: unknown) { lq.mtk = 9; log.push('open:' + src + ':' + gen + ':' + (at > 0) + ':' + sp); return 9; },
+        liquidMotionStage(tok: number, _s: unknown, c: MalformedCell, x: number, y: number) { log.push('stage:' + tok + ':' + c.id + ':' + x + ':' + y); },
+        liquidMotionCommit(src: number, gen: number, sp: unknown) { log.push('commit:' + src + ':' + gen + ':' + sp); lq.mtk = 0; return 1; },
+        liquidMotionDrop(tok: number) { if (tok && lq.mtk === tok) { lq.mtk = 0; log.push('drop:' + tok); } }
+    });
+    feed(world([], [{ id: 61, x: 5, y: 6, size: 100, color: [1, 2, 3], name: 'A' }], []));
+    (L.indexedCells[61] as MalformedCell & { _lmLq?: object })._lmLq = {};
+    feed(world([], [{ id: 61, x: 7, y: 8, size: 100 }, { id: 62, x: 1, y: 1, size: 10, food: true }], []));
+    const stamp = L._lmLastWorldUpdate = 7;
+    L.vanillaskins = (name: string) => { if (name === 'Boom') throw new Error('injected record fault'); };
+    let threw = '';
+    try { feed(world([], [{ id: 61, x: 9, y: 9, size: 100 }, { id: 63, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Boom' }], [])); } catch (e) { threw = (e as Error).message; }
+    L.vanillaskins = skins;
+    const faulted = threw === 'injected record fault' && L._lmLastWorldUpdate === stamp;
+    L._lmLqRt = null;
+    const n = log.length;
+    feed(world([], [{ id: 61, x: 11, y: 11, size: 100 }], []));
+    const want = ['open:0:3:true:null', 'commit:0:3:null', 'open:0:3:true:null', 'stage:9:61:7:8', 'commit:0:3:null', 'open:0:3:true:null', 'stage:9:61:9:9', 'drop:9'];
+    check('#126 A10: a main world update stages a slot\'s accepted position and publishes it only at its commit; a faulted one drops it; without Liquid nothing (' + log.join(' ') + ')',
+        faulted && log.length === n && log.join() === want.join());
 }
 /* #119 F1: the same on Sigmally (its own layout: i16 position, 3 bytes and a string after the flags;
  * an eater 0 ends its eats): a fault while a walked update is applied still applies its eats and
