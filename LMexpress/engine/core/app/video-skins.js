@@ -7,6 +7,17 @@
 /** @param {LmVideoSkinEnv} env */
 function lmVideoSkinRegistry(env) {
     var PAUSE_IDLE = 3000, FREE_IDLE = 60000, TICK = 500, FADE = -1, PLAY_DEADLINE = 8000, CREATE_FAILS_MAX = 200;
+    /* a volume the tick decides is reached over RAMP ms (it was set in one step: a Multibox switch
+     * cut one video and started the other at full volume). Shorter than TICK, so each ramp ends
+     * before the next decision; the tick also finishes a ramp whose frames did not come. */
+    var RAMP = 300;
+    /** @type {number | null} */
+    var frameId = null;
+    /* the current frame request: a callback of a cancelled one does nothing */
+    var frameSeq = 0;
+    /* the nick each open slot of ours had at the last tick (a closed unit's leftover cells are its) */
+    /** @type {string[]} */
+    var slotNick = [];
     /* url -> { video, nicks: Map(nick -> last draw), ext: Map(nick -> last draw), lastDraw, pending,
      * fails, retryAt } (a Map keyed by URL with the nicks inside: "url|nick" strings could collide).
      * MB-R05 / 7.2: who drew it. nicks: draws by an unknown caller (the old two-argument
@@ -169,6 +180,133 @@ function lmVideoSkinRegistry(env) {
                 v.volume = vol;
             }
             catch (e) { }
+        }
+    }
+    /* the ramp's volume at now (timestamp based: a late frame or tick lands where the ramp is, no
+     * catch-up); true while it runs on */
+    /** @param {LmVideoSkinState} st @param {number} now @returns {boolean} */
+    function stepRamp(st, now) {
+        var r = st.ramp, v = st.video;
+        if (!r)
+            return false;
+        if (!v) {
+            st.ramp = null;
+            return false;
+        }
+        var k = (now - r.at) / RAMP;
+        if (!(k < 1)) {
+            st.ramp = null;
+            setVolume(v, r.to);
+            return false;
+        }
+        setVolume(v, clamp01(r.from + (r.to - r.from) * (k > 0 ? k : 0)));
+        return true;
+    }
+    function onFrame(seq) {
+        if (seq !== frameSeq)
+            return;
+        frameId = null;
+        var now = env.now(), more = false;
+        urls.forEach(function (st) { if (stepRamp(st, now))
+            more = true; });
+        if (more)
+            requestFrame();
+    }
+    function requestFrame() {
+        if (frameId != null || !env.frame)
+            return;
+        var seq = ++frameSeq;
+        try {
+            frameId = env.frame(function () { onFrame(seq); });
+        }
+        catch (e) {
+            frameId = null;
+        }
+    }
+    function cancelFrame() {
+        frameSeq++;
+        if (frameId != null && env.cancelFrame) {
+            try {
+                env.cancelFrame(frameId);
+            }
+            catch (e) { }
+        }
+        frameId = null;
+    }
+    /* the element goes to vol over RAMP ms from where it is now: a new target during a ramp starts
+     * from the ramp's current volume (one ramp per element, never stacked) */
+    /** @param {LmVideoSkinState} st @param {number} vol @param {number} now */
+    function rampTo(st, vol, now) {
+        var v = st.video;
+        if (!v)
+            return;
+        stepRamp(st, now);
+        var hidden = false;
+        try {
+            hidden = !!(env.hidden && env.hidden());
+        }
+        catch (e) { }
+        if (!env.frame || hidden) {
+            st.ramp = null;
+            setVolume(v, vol);
+            return;
+        }
+        if (st.ramp ? st.ramp.to === vol : (+v.volume || 0) === vol)
+            return;
+        st.ramp = { from: +v.volume || 0, to: vol, at: now };
+        requestFrame();
+    }
+    /* someone still shows this URL: an open slot of ours drew it lately, or a player whose draws
+     * count (a closed unit's leftover cells are quiet) */
+    /** @param {LmVideoSkinState} st @param {string} url @param {LmVideoSkinOwn} own @param {number} now @returns {boolean} */
+    function shown(st, url, own, now) {
+        var list = own.slots || [], i, s;
+        for (i = 0; i < list.length; i++) {
+            s = list[i] ? list[i].slot : 0;
+            if (s >= 1 && s <= MAX_SLOT && slotUrl[s] === url && now - (slotAt[s] || 0) <= PAUSE_IDLE)
+                return true;
+        }
+        var yes = false;
+        /** @param {number} drawn */
+        var fresh = function (drawn) { if (now - drawn <= PAUSE_IDLE)
+            yes = true; };
+        st.nicks.forEach(fresh);
+        st.ext.forEach(fresh);
+        return yes;
+    }
+    /* a slot of ours that drew a URL is no longer open (the unit was closed): that unit's share of
+     * the sound goes. Its draws are forgotten, its leftover cells (removal animation) get no say for
+     * PAUSE_IDLE, and its URL is closing (see tick). Once per tick; without the slot list nothing. */
+    /** @param {LmVideoSkinOwn} own @param {number} now */
+    function closedSlots(own, now) {
+        var list = own.slots;
+        if (!list)
+            return;
+        /** @type {boolean[]} */
+        var open = [];
+        for (var i = 0; i < list.length; i++) {
+            var e = list[i];
+            if (!e || !(e.slot >= 1 && e.slot <= MAX_SLOT))
+                continue;
+            open[e.slot] = true;
+            slotNick[e.slot] = e.nick || '';
+        }
+        for (var s = 2; s <= MAX_SLOT; s++) {
+            var url = slotUrl[s];
+            if (open[s] || !url)
+                continue;
+            var nick = slotNick[s] || '', st = urls.get(url);
+            slotUrl[s] = '';
+            slotAt[s] = 0;
+            slotNick[s] = '';
+            if (!st)
+                continue;
+            if (nick) {
+                st.nicks.delete(nick);
+                st.ext.delete(nick);
+                (st.quiet || (st.quiet = new Map())).set(nick, now + PAUSE_IDLE);
+            }
+            st.closing = true;
         }
     }
     /** @param {LmVideoSkinState} st */
@@ -336,13 +474,31 @@ function lmVideoSkinRegistry(env) {
         if (timer != null)
             env.clearTimer(timer);
         timer = null;
+        cancelFrame();
     }
     function tick() {
         var now = env.now();
         /** @type {LmVideoSkinCtx | null} */
         var ctx = null;
+        if (urls.size) {
+            try {
+                ctx = context();
+                closedSlots(ctx.own, now);
+            }
+            catch (e) {
+                ctx = null;
+            }
+        }
         urls.forEach(function (st, url) {
             var idle = now - st.lastDraw;
+            /* a ramp whose frames did not come (a hidden tab) ends here, at its target */
+            stepRamp(st, now);
+            if (st.quiet) {
+                st.quiet.forEach(function (until, nick) { if (now >= until)
+                    st.quiet.delete(nick); });
+                if (!st.quiet.size)
+                    st.quiet = null;
+            }
             /* env.keep: the video skin of one of our players stays (only paused while not drawn) */
             if (idle > FREE_IDLE && !(env.keep && env.keep(url))) {
                 free(url, st);
@@ -410,13 +566,35 @@ function lmVideoSkinRegistry(env) {
             if (cs > 0 && slotUrl[cs] === url && now - slotAt[cs] <= PAUSE_IDLE && curCtx.own.skinURL === url) {
                 targets.push(clamp01(curCtx.mix(curCtx.settings.level)));
             }
-            var cur = st.video ? +st.video.volume || 0 : 0, vol = decideVolume(cur, targets);
-            setVolume(st.video, vol);
+            /* cur: the volume the last decision went to (a ramp still running heads there) */
+            var cur = st.ramp ? st.ramp.to : st.video ? +st.video.volume || 0 : 0, vol = decideVolume(cur, targets);
+            rampTo(st, vol, now);
             if ((staleNicks.length || staleExt.length) && (vol <= 0 || vol > fadeStep(cur))) {
                 for (var i = 0; i < staleNicks.length; i++)
                     st.nicks.delete(staleNicks[i]);
                 for (var j = 0; j < staleExt.length; j++)
                     st.ext.delete(staleExt[j]);
+            }
+            /* a closed unit's video: once its sound has faded out and nothing has drawn it for a
+             * tick (its cells' removal animation is over), paused; freed as an idle one is, unless
+             * one of our players is assigned it (env.keep: then only paused). Shown by another
+             * player or unit: only the closed unit's share went, it plays on. */
+            if (st.closing) {
+                if (shown(st, url, curCtx.own, now))
+                    st.closing = false;
+                else if (idle >= TICK && !st.ramp && !(st.video && st.video.volume > 0)) {
+                    st.closing = false;
+                    if (env.keep && env.keep(url)) {
+                        if (st.video && !st.video.paused) {
+                            try {
+                                st.video.pause();
+                            }
+                            catch (e) { }
+                        }
+                    }
+                    else
+                        free(url, st);
+                }
             }
         });
         if (!urls.size)
@@ -475,7 +653,7 @@ function lmVideoSkinRegistry(env) {
             /** @type {LmVideoSkinState} */
             var nst = {
                 video: null, nicks: new Map(), ext: new Map(), lastDraw: now, pending: false, fails: 0, retryAt: 0,
-                play: 0, playUntil: 0, errors: 0, errorAt: 0, ready: null
+                play: 0, playUntil: 0, errors: 0, errorAt: 0, ready: null, ramp: null, closing: false, quiet: null
             };
             /* a canplay before registration (or of a replaced state) changes nothing: retryAt starts at 0 */
             nst.ready = function () { if (urls.get(url) === nst)
@@ -504,7 +682,7 @@ function lmVideoSkinRegistry(env) {
             slotUrl[slot] = url;
             slotAt[slot] = now;
         }
-        else if (nick)
+        else if (nick && !(st.quiet && (st.quiet.get(nick) || 0) > now))
             (slot === 0 ? st.ext : st.nicks).set(nick, now);
         if (shouldTryPlay(st, now))
             play(st);
@@ -530,7 +708,8 @@ function lmVideoSkinRegistry(env) {
         backoff: backoff,
         fadeStep: fadeStep,
         decideVolume: decideVolume,
-        FADE: FADE
+        FADE: FADE,
+        RAMP: RAMP
     };
 }
 /* MB-R05: whose video skin sound is "own" (once per tick): the player you control
@@ -584,7 +763,7 @@ function lmVideoSkinOwn() {
     var idx = typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx : null;
     var p1Key = ownKey(lm && lm.playerCells, pr && idx && lm ? pr[idx(lm)] : null, ogarcopythelb.skinURL);
     /** @type {LmVideoSkinOwn} */
-    var me = { nick: ogarcopythelb.nick, skinURL: p1Key, unit: null, slot: 1, others: [], otherUrls: [] };
+    var me = { nick: ogarcopythelb.nick, skinURL: p1Key, unit: null, slot: 1, others: [], otherUrls: [], slots: [{ slot: 1, nick: ogarcopythelb.nick || '' }] };
     var u = +window.multiboxPlayerEnabled || 0;
     var sp = u && typeof getActiveSpect === 'function' ? getActiveSpect(u) : null;
     if (sp && (sp.player !== true || sp._lmRemoved || (typeof lmMbUnitValid === 'function' && !lmMbUnitValid(sp))))
@@ -599,6 +778,7 @@ function lmVideoSkinOwn() {
         me.skinURL = ownKey(typeof sp.getOwnPlayerCells === 'function' ? sp.getOwnPlayerCells() : null, prof, '');
         me.unit = sp;
         me.slot = sp.slotId >= 2 ? sp.slotId : 2;
+        me.slots.push({ slot: me.slot, nick: me.nick || '' });
     }
     var list = window.spects;
     if (list) {
@@ -611,6 +791,7 @@ function lmVideoSkinOwn() {
                 continue;
             if (s.nick)
                 me.others.push(s.nick);
+            me.slots.push({ slot: s.slotId >= 2 ? s.slotId : 2, nick: s.nick || '' });
             var k = ownKey(typeof s.getOwnPlayerCells === 'function' ? s.getOwnPlayerCells() : null, pr && idx ? pr[idx(s)] : null, '');
             if (k)
                 me.otherUrls.push(k);
@@ -685,7 +866,11 @@ var _lmVideoSkins = lmVideoSkinRegistry({
             level: defaultmapsettings.videoSkinSoundLevel
         };
     },
-    mixVol: function (v) { return _lmVideoVol(v); }
+    mixVol: function (v) { return _lmVideoVol(v); },
+    /* only while a volume ramp runs (RAMP ms after a decision): one request at a time */
+    frame: function (fn) { return window.requestAnimationFrame(fn); },
+    cancelFrame: function (id) { window.cancelAnimationFrame(id); },
+    hidden: function () { return typeof document !== 'undefined' && !!document.hidden; }
 });
 ['pointerdown', 'keydown', 'touchstart'].forEach(function (type) {
     try {

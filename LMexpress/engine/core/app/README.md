@@ -95,7 +95,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
    Video skins: `lmVideoSkinRegistry` (`video-skins.js`): an element is registered only once made (a failed
    creation backs off 250 ms to 8 s, at most 200 URLs remembered), a play() not settled in 8 s is given up
    and its late settlement ignored, a media error (`element.error`) waits for a reload instead of play(),
-   and a nick not drawing a URL for 3 s only lets its sound fade out.
+   and a nick not drawing a URL for 3 s only lets its sound fade out. A decided volume is reached over a
+   300 ms ramp on animation frames (set at once in a hidden tab), so a Multibox switch cross-fades the two
+   videos; a closed unit's video fades out, then is paused and freed once its cells are no longer drawn,
+   unless another of our players or another player still shows it (`mbswap.js` checks both).
 
 ## Invariants
 

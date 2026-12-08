@@ -8,6 +8,7 @@
  * without the focus and a respawn of the focused unit send nothing, swap / back send one event each,
  * a Full Map tile (player false) is never taken for a surviving unit, a switch made while a unit's
  * first spawn is held (spect.js _lmSpawnHold) is not undone when that spawn goes through.
+ * Also the video skin sound (video-skins.js lmVideoSkinRegistry) on a switch and on a unit's close.
  * node developers/tests/mbswap.js [ogario.v4.js] [spect.js] */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
@@ -3308,6 +3309,206 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     check('#141: a unit\'s coins, DNA, boosts and quests from its own login and later answers; none for a guest, another socket\'s answers change nothing',
         guest === null && otherSocket === s && !!s && s.coins === 150 && line === want.join(' · ') && eco.lmEconomySummary(null, now) === '',
         JSON.stringify({ guest, s, line }));
+}
+
+// video skins (core/app/video-skins.js lmVideoSkinRegistry) on a Multibox switch and a unit's close, with
+// a virtual clock (its 500 ms tick, animation frames) and fake <video> elements: the switch ramps the two
+// volumes over RAMP ms (they were set in one step), a new decision during a ramp starts from where it is,
+// the master mute and a hidden tab are respected, a closed unit's video fades out, then is paused and freed
+// once its cells are no longer drawn (it waited a minute), and a video another of our players still shows
+// keeps its sound
+{
+    const regSrc = testHelpers.needBlock(v4, 'function lmVideoSkinRegistry(', 'ogario.v4.js');
+    interface VsVideo {
+        volume: number; vols: number[]; paused: boolean; ended: boolean; readyState: number; error: null; src: string;
+        pauses: number; pausedAt: number; volAtPause: number; loads: number; play(): Promise<void>; pause(): void; load(): void; removeAttribute(n: string): void;
+        addEventListener(t: string, f: () => void): void; removeEventListener(t: string, f: () => void): void;
+    }
+    interface VsOwn { nick: string; skinURL: string; unit: null; slot: number; others: string[]; otherUrls: string[]; slots: Array<{ slot: number; nick: string }> }
+    interface VsReg { draw(url: string, nick: string, slot?: number): unknown; tick(): void; state(url: string): { closing: boolean } | undefined; size(): number; RAMP: number }
+    const fakeVideo = (url: string, now: () => number): VsVideo => {
+        let vol = 0;
+        const v: VsVideo = {
+            volume: 0, vols: [], paused: true, ended: false, readyState: 4, error: null, src: url, pauses: 0, pausedAt: 0, volAtPause: -1, loads: 0,
+            play() { v.paused = false; return Promise.resolve(); },
+            pause() { if (!v.paused) { v.pauses++; v.pausedAt = now(); v.volAtPause = vol; } v.paused = true; },
+            load() { v.loads++; },
+            removeAttribute(n: string) { if (n === 'src') v.src = ''; },
+            addEventListener() { }, removeEventListener() { }
+        };
+        Object.defineProperty(v, 'volume', { get: () => vol, set: (x: number) => { vol = x; v.vols.push(x); } });
+        return v;
+    };
+    const vsRig = (opt: { master?: () => number; hidden?: () => boolean; top5?: Array<{ nick: string; mass: number }> }) => {
+        const clock: { now: number; timers: Array<{ f: () => void; at: number }>; frames: Array<(now: number) => void> } = { now: 160000, timers: [], frames: [] };
+        const videos = new Map<string, VsVideo>(), made = new Map<string, number>(), freed: Array<{ url: string; at: number }> = [];
+        const live = new Set<number>(), cancelled = new Set<number>();
+        let seq = 0, maxFrames = 0, framesAsked = 0;
+        const rig = {
+            clock, videos, made, freed,
+            own: null as VsOwn | null,
+            draws: [] as Array<[string, string, number]>,
+            maxFrames: () => maxFrames, framesAsked: () => framesAsked,
+            reg: null as unknown as VsReg,
+            /* ms in 16 ms frames: the renderer draws, then the clock runs (tick, ramp frames); each() after a frame */
+            run(ms: number, each?: () => void) {
+                for (let t = 0; t < ms; t += 16) {
+                    for (const d of rig.draws) rig.reg.draw(d[0], d[1], d[2]);
+                    advanceClock(clock, 16);
+                    if (each) each();
+                }
+            }
+        };
+        const env = {
+            now: () => clock.now,
+            createVideo: (url: string) => { const v = fakeVideo(url, () => clock.now); videos.set(url, v); made.set(url, (made.get(url) || 0) + 1); return v; },
+            onFree: (url: string) => { freed.push({ url, at: clock.now }); },
+            keep: () => false,
+            startTimer: (fn: () => void, ms: number) => {
+                const id = ++seq; live.add(id);
+                const arm = (): void => { clock.timers.push({ f: () => { if (live.has(id)) { fn(); arm(); } }, at: clock.now + ms }); };
+                arm();
+                return id;
+            },
+            clearTimer: (id: number) => { live.delete(id); },
+            top5: () => opt.top5 || [],
+            cells: () => [],
+            own: () => rig.own,
+            settings: () => ({ music2: true, proportional: false, level: 0.8 }),
+            mixVol: (v: number) => v * (opt.master ? opt.master() : 1),
+            frame: (fn: () => void) => {
+                const id = ++seq; framesAsked++;
+                clock.frames.push(() => { if (!cancelled.has(id)) fn(); });
+                maxFrames = Math.max(maxFrames, clock.frames.length);
+                return id;
+            },
+            cancelFrame: (id: number) => { cancelled.add(id); },
+            hidden: opt.hidden || (() => false)
+        };
+        const vctx = vm.createContext({});
+        rig.reg = (vm.runInContext('(' + regSrc + ')', vctx) as (e: typeof env) => VsReg)(env);
+        return rig;
+    };
+    /* P1 (nick A) and its unit P2 (nick B, slot 2); controlled: the one whose sound plays */
+    const ownOf = (ctl: number, u1: string, u2: string, p2Open = true): VsOwn => ({
+        nick: ctl === 2 ? 'B' : 'A', skinURL: ctl === 2 ? u2 : u1, unit: null, slot: ctl,
+        others: p2Open ? [ctl === 2 ? 'A' : 'B'] : [], otherUrls: p2Open ? [ctl === 2 ? u1 : u2] : [],
+        slots: p2Open ? [{ slot: 1, nick: 'A' }, { slot: 2, nick: 'B' }] : [{ slot: 1, nick: 'A' }]
+    });
+    const EPS = 1e-9, LEVEL = 0.8;
+    const mono = (s: number[], up: boolean): boolean => s.every((x, i) => i === 0 || (up ? x >= (s[i - 1] as number) - EPS : x <= (s[i - 1] as number) + EPS));
+    const between = (s: number[]): number => s.filter((x) => x > EPS && x < LEVEL - EPS).length;
+    const maxStep = (s: number[], from: number): number => s.reduce((m, x, i) => Math.max(m, Math.abs(x - (i ? s[i - 1] as number : from))), 0);
+    /* one frame's share of a full ramp, and a little: a larger step is a jump */
+    const STEP = LEVEL * 17 / 300 + 1e-6;
+
+    /* the switch P1 -> P2: a cross-fade over RAMP, each frame a small step, ending at the level and 0 */
+    {
+        const r = vsRig({});
+        r.own = ownOf(1, 'u1', 'u2');
+        r.draws = [['u1', 'A', 1], ['u2', 'B', 2]];
+        r.run(1200);
+        const v1 = r.videos.get('u1') as VsVideo, v2 = r.videos.get('u2') as VsVideo;
+        const before = [v1.volume, v2.volume];
+        r.own = ownOf(2, 'u1', 'u2');
+        const s1: number[] = [], s2: number[] = [];
+        r.run(1000, () => { s1.push(v1.volume); s2.push(v2.volume); });
+        const first = s2.findIndex((x) => x > EPS), last = s2.findIndex((x) => x >= LEVEL - EPS);
+        const rampMs = (last - first + 1) * 16;
+        check('video skins: a Multibox switch fades the new player\'s video in and the left one\'s out over RAMP ms (it was one step), monotonic, ending at the level and 0',
+            Math.abs((before[0] as number) - LEVEL) < EPS && before[1] === 0 && mono(s1, false) && mono(s2, true) &&
+            between(s1) >= 10 && between(s2) >= 10 && maxStep(s1, LEVEL) <= STEP && maxStep(s2, 0) <= STEP &&
+            Math.abs((s2[s2.length - 1] as number) - LEVEL) < EPS && s1[s1.length - 1] === 0 &&
+            rampMs >= r.reg.RAMP - 32 && rampMs <= r.reg.RAMP + 32 && r.maxFrames() <= 1,
+            JSON.stringify({ before, rampMs, b1: between(s1), b2: between(s2), step1: maxStep(s1, LEVEL), step2: maxStep(s2, 0), frames: r.maxFrames() }));
+
+        /* back to P1, and to P2 again in the middle of that ramp: from where it is, one ramp, no frame requests piled up */
+        r.own = ownOf(1, 'u1', 'u2');
+        r.reg.tick();
+        const m1: number[] = [], m2: number[] = [];
+        r.run(144, () => { m1.push(v1.volume); m2.push(v2.volume); });
+        const at = [v1.volume, v2.volume];
+        r.own = ownOf(2, 'u1', 'u2');
+        r.reg.tick();
+        const t1: number[] = [], t2: number[] = [];
+        r.run(700, () => { t1.push(v1.volume); t2.push(v2.volume); });
+        check('video skins: a switch back during a ramp turns from the current volume (no jump), ends at the new target, one frame request at a time',
+            (at[0] as number) > 0.2 && (at[0] as number) < 0.6 && (at[1] as number) > 0.2 && (at[1] as number) < 0.6 &&
+            mono(m1, true) && mono(m2, false) && mono(t1, false) && mono(t2, true) &&
+            maxStep(t1, at[0] as number) <= STEP && maxStep(t2, at[1] as number) <= STEP &&
+            t1[t1.length - 1] === 0 && Math.abs((t2[t2.length - 1] as number) - LEVEL) < EPS && r.maxFrames() <= 1,
+            JSON.stringify({ at, step1: maxStep(t1, at[0] as number), step2: maxStep(t2, at[1] as number), frames: r.maxFrames() }));
+    }
+    /* muted (master 0): a switch makes nothing audible, the playing one goes to 0; a hidden tab: no frames, the volume set at the tick */
+    {
+        let muted = false;
+        const r = vsRig({ master: () => (muted ? 0 : 1) });
+        r.own = ownOf(1, 'u1', 'u2');
+        r.draws = [['u1', 'A', 1], ['u2', 'B', 2]];
+        r.run(1200);
+        const v1 = r.videos.get('u1') as VsVideo, v2 = r.videos.get('u2') as VsVideo;
+        muted = true;
+        r.own = ownOf(2, 'u1', 'u2');
+        const s1: number[] = [];
+        let loud = 0;
+        r.run(1000, () => { s1.push(v1.volume); if (v2.volume > 0) loud++; });
+        let hidden = false;
+        const h = vsRig({ hidden: () => hidden });
+        h.own = ownOf(1, 'u1', 'u2');
+        h.draws = [['u1', 'A', 1], ['u2', 'B', 2]];
+        h.run(1200);
+        hidden = true;
+        const asked = h.framesAsked();
+        h.own = ownOf(2, 'u1', 'u2');
+        h.reg.tick();
+        const hv = [(h.videos.get('u1') as VsVideo).volume, (h.videos.get('u2') as VsVideo).volume];
+        check('video skins: with the master volume muted a switch makes nothing audible and the old video ramps to 0; in a hidden tab the volume is set at the tick, no frame asked',
+            loud === 0 && v2.vols.every((x) => x === 0) && mono(s1, false) && s1[s1.length - 1] === 0 &&
+            hv[0] === 0 && Math.abs((hv[1] as number) - LEVEL) < EPS && h.framesAsked() === asked,
+            JSON.stringify({ loud, hv, asked, after: h.framesAsked() }));
+    }
+    /* the controlled unit P2 (a top-5 player) is closed in view: its leftover cells are drawn 200 ms more as nobody's */
+    {
+        const r = vsRig({ top5: [{ nick: 'B', mass: 30000 }] });
+        r.own = ownOf(2, 'u1', 'u2');
+        r.draws = [['u1', 'A', 1], ['u2', 'B', 2]];
+        r.run(1200);
+        const v1 = r.videos.get('u1') as VsVideo, v2 = r.videos.get('u2') as VsVideo;
+        const before = v2.volume;
+        const closedAt = r.clock.now;
+        r.own = ownOf(1, 'u1', 'u2', false);
+        r.draws = [['u1', 'A', 1], ['u2', 'B', 0]];
+        const s2: number[] = [];
+        r.run(200, () => { s2.push(v2.volume); });
+        r.draws = [['u1', 'A', 1]];
+        r.run(1800, () => { s2.push(v2.volume); });
+        const fr = r.freed.find((f) => f.url === 'u2');
+        check('video skins: a closed unit\'s video in view fades out over RAMP, then is paused and freed once its cells are gone (src emptied, element and state released, no frame left); P1\'s fades in',
+            Math.abs(before - LEVEL) < EPS && mono(s2, false) && between(s2) >= 10 && maxStep(s2, before) <= STEP && s2[s2.length - 1] === 0 &&
+            !!fr && fr.at - closedAt <= 1500 && v2.pauses === 1 && v2.volAtPause === 0 && fr.at >= v2.pausedAt &&
+            v2.src === '' && v2.loads >= 1 && r.reg.state('u2') === undefined && r.reg.size() === 1 && r.made.get('u2') === 1 &&
+            Math.abs(v1.volume - LEVEL) < EPS && r.clock.frames.length === 0,
+            JSON.stringify({ before, freed: fr ? fr.at - closedAt : null, paused: v2.pausedAt - closedAt, volAtPause: v2.volAtPause, b: between(s2), step: maxStep(s2, before), size: r.reg.size(), made: r.made.get('u2'), v1: v1.volume }));
+    }
+    /* the same video on P1 and P2: closing the controlled P2 leaves P1 (now controlled) its sound, the element plays on */
+    {
+        const r = vsRig({});
+        r.own = ownOf(2, 'u', 'u');
+        r.draws = [['u', 'A', 1], ['u', 'B', 2]];
+        r.run(1200);
+        const v = r.videos.get('u') as VsVideo;
+        const before = v.volume;
+        r.own = ownOf(1, 'u', 'u', false);
+        r.draws = [['u', 'A', 1], ['u', 'B', 0]];
+        let low = 1;
+        r.run(200, () => { low = Math.min(low, v.volume); });
+        r.draws = [['u', 'A', 1]];
+        r.run(1800, () => { low = Math.min(low, v.volume); });
+        const st = r.reg.state('u');
+        check('video skins: closing a unit whose video another of our players still shows takes only its share: the sound is not cut, not paused, not freed',
+            Math.abs(before - LEVEL) < EPS && Math.abs(low - LEVEL) < EPS && !v.paused && v.pauses === 0 && !r.freed.length && !!st && !st.closing,
+            JSON.stringify({ before, low, paused: v.paused, freed: r.freed.length, closing: st && st.closing }));
+    }
 }
 
 {
