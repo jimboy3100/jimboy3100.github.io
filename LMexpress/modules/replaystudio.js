@@ -1076,7 +1076,7 @@
     var FX = ['', 'grey', 'sepia', 'hue'];
     var OPT = { cur: true, spl: true, compact: true, speed: 1, sort: 'new', fx: '' };
     try {
-        var _o = JSON.parse(localStorage.getItem('lmReplayStudio') || 'null');
+        var _o = window.lmUtil.lsGetJson('lmReplayStudio');
         if (_o && typeof _o === 'object') {
             if (typeof _o.cur === 'boolean')
                 OPT.cur = _o.cur;
@@ -1094,10 +1094,7 @@
     }
     catch (e) { }
     P.speed = OPT.speed;
-    function saveOpt() { try {
-        localStorage.setItem('lmReplayStudio', JSON.stringify(OPT));
-    }
-    catch (e) { } }
+    function saveOpt() { window.lmUtil.lsSetJson('lmReplayStudio', OPT); }
     /* the cell renderers read these flags while a replay is shown: PixiJS applies them as a colour
      * matrix filter on its cell layers (render-pixi-cells.ts _lmPixiReplay); Canvas2D uses
      * ctx.filter (cell-model.ts), and the custom WebGL renderer leaves such a frame to Canvas2D */

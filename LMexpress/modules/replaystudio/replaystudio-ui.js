@@ -309,12 +309,9 @@
         }
     }
     function savedPos() {
-        try {
-            var p = JSON.parse(window.localStorage.getItem(POS_KEY) || 'null');
-            if (p && isNum(p.x) && isNum(p.y))
-                return p;
-        }
-        catch (e) { }
+        var p = window.lmUtil.lsGetJson(POS_KEY);
+        if (p && isNum(p.x) && isNum(p.y))
+            return p;
         return null;
     }
     /** @param {HTMLElement} handle @param {HTMLElement} tabs */

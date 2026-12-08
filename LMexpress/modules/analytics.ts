@@ -735,15 +735,11 @@
      * P1 fix #52: original code only tried twice; a very large list may need several halvings. */
     function lsSetList(k: string, field: string, list: unknown[]) {
         while (true) {
-            try {
-                var o =  (({ v: SCHEMA }) as Record<string, unknown>);
-                o[field] = list;
-                window.localStorage.setItem(k, JSON.stringify(o));
-                return true;
-            } catch (e) {
-                if (list.length <= 1) return false;
-                list = list.slice(Math.floor(list.length / 2));
-            }
+            var o =  (({ v: SCHEMA }) as Record<string, unknown>);
+            o[field] = list;
+            if (U.lsSetJson(k, o)) return true;
+            if (list.length <= 1) return false;
+            list = list.slice(Math.floor(list.length / 2));
         }
     }
     /* A death is reported in the packet handler: its game and track records are made there, from the
@@ -797,7 +793,7 @@
         } catch (e) { }
         return s;
     }
-    function saveGoals(s: AnGoals) { try { window.localStorage.setItem(KEY_GOALS, JSON.stringify(s)); } catch (e) { } }
+    function saveGoals(s: AnGoals) { U.lsSetJson(KEY_GOALS, s); }
     /* a new day replaces the daily objectives and forgets their completion marks; they are made
      * from the games before today, so the first game of the day does not change them */
     function ensureDaily(s: AnGoals, games: AnGame[], now: number, mode?: string) {

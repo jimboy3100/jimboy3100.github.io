@@ -242,10 +242,8 @@
         if (W && W.style.top && W.style.display !== 'none') { var r = W.getBoundingClientRect(); placeAt(r.left, r.top); }
     }
     function savedPos() {
-        try {
-            var p: { x?: unknown, y?: unknown } | null = JSON.parse(window.localStorage.getItem(POS_KEY) || 'null');
-            if (p && isNum(p.x) && isNum(p.y)) return p as { x: number, y: number };
-        } catch (e) { }
+        var p = window.lmUtil.lsGetJson(POS_KEY) as { x?: unknown, y?: unknown } | null;
+        if (p && isNum(p.x) && isNum(p.y)) return p as { x: number, y: number };
         return null;
     }
     /** @param {HTMLElement} handle @param {HTMLElement} tabs */
