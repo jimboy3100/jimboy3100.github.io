@@ -287,6 +287,23 @@ function verifyPhoneLoader() {
         console.log('ok play.html: LMmobile.js through the feature loader, one more try, then the player is told');
     })();
 }
+/* play.html's optional delt.io P2P helper never joins the in-order list (async = false) that the modules
+ * LMexpress.js adds share: they waited for delt.io, and an unreachable delt.io stalled the start. Its two
+ * files keep their order: the second is added when the first has loaded. */
+function verifyP2pHelper() {
+    const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
+    const helper = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, 'play.html', page), 'lm-startup-p2p-helper');
+    const added = [];
+    const doc = { createElement: () => ({}), head: { appendChild: (el) => added.push(el) } };
+    vm.runInNewContext(helper.code, { document: doc });
+    assert.equal(added.length, 1, 'play.html: the P2P helper starts with one file');
+    assert(/\/runtimechunk~P2PWebSocket\.js$/.test(added[0].src || ''), 'play.html: the P2P helper starts with its runtime chunk');
+    added[0].onload();
+    assert.equal(added.length, 2, 'play.html: the second P2P helper file is added when the first has loaded');
+    assert(/\/P2PWebSocket\.js$/.test(added[1].src || ''), 'play.html: P2PWebSocket.js comes second');
+    assert(added.every((s) => s.async === true), 'play.html: the P2P helper scripts are async, never in the page\'s in-order list');
+    console.log('ok play.html: the delt.io P2P helper loads async, in its own order, outside the in-order module list');
+}
 /* Features loaded on first use (feature-loaders.js lazy): none of them is downloaded at boot; the
  * calls made while the file loads run once, in order, after it; a failed download drops them, says
  * so, and the next call loads it again. */
@@ -2320,6 +2337,7 @@ if (require.main === module) {
     verifyLoaderSources();
     verifyUserscriptConnect();
     verifyOrderedRunnerPreload();
+    verifyP2pHelper();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html'])
         verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
