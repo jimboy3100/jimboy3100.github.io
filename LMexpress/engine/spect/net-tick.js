@@ -10,6 +10,9 @@ var lmNetTick = (function () {
         /* the entries of this run: one added during it runs from the next, one removed during it
          * (its socket closed by an earlier entry's send) does not run */
         var n = list.length, i, failed = false, err = null;
+        /* a profiler capture (clientProfiler.netOn) times the run and each entry that runs (tickRun /
+         * tickEntry, #136 LAT-00); none: no clock is read */
+        var CP = window.clientProfiler, P = CP && CP.netOn ? CP.net : null, t0 = P ? performance.now() : 0, te = 0;
         for (i = 0; i < n; i++)
             run[i] = list[i];
         for (i = 0; i < n; i++) {
@@ -23,6 +26,8 @@ var lmNetTick = (function () {
                     continue;
                 e.acc -= e.every;
             }
+            if (P)
+                te = performance.now();
             try {
                 e.fn();
             }
@@ -32,7 +37,11 @@ var lmNetTick = (function () {
                     err = x;
                 }
             }
+            if (P)
+                P.tickEntry(performance.now() - te);
         }
+        if (P)
+            P.tickRun(performance.now() - t0);
         if (failed)
             throw err;
     }

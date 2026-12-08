@@ -2177,6 +2177,51 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     }
 }
 
+/* #136 LAT-02 / LAT-00: the shared 40 ms net tick (spect/net-tick.js, the real script): each run visits the
+ * entries in rank order (main, units by slot, spectators, tiles), one added during a run runs from the next,
+ * one removed during it does not run, a throwing entry does not stop the others (thrown after the run), a
+ * tile's 100 ms runs every 80 / 120 ms (runs 3, 5, 8, 10); with a profiler capture on, the run
+ * and each entry that ran are timed (tickRun / tickEntry), with none no clock is read */
+{
+    const ivs: Array<() => void> = [];
+    const prof = { netOn: false, net: { runs: 0, entries: 0, tickRun() { this.runs++; }, tickEntry() { this.entries++; } } };
+    let clock = 0;
+    const nctx: Record<string, unknown> = {
+        setInterval: (fn: () => void) => { ivs.push(fn); return ivs.length; }, clearInterval: () => { ivs.length = 0; },
+        performance: { now: () => { clock++; return clock; } }, Map, Error
+    };
+    nctx.window = Object.assign(nctx, { clientProfiler: prof });
+    vm.createContext(nctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'net-tick.js'), 'utf8') + '\nwindow.lmNetTick = lmNetTick;', nctx);
+    const NT = nctx.lmNetTick as { RANK_MAIN: number; RANK_SPECT: number; RANK_TILE: number; add(fn: () => void, every: number, rank: number): number; remove(id: number): void };
+    const log: string[] = [];
+    const tick = (): void => { try { ivs[0]!(); } catch (e) { log.push('threw:' + (e as Error).message); } };
+    const idTile = NT.add(() => log.push('tile'), 100, NT.RANK_TILE);
+    const idP3 = NT.add(() => log.push('P3'), 40, 3);
+    let idLate = 0;
+    const idMain = NT.add(() => { log.push('main'); if (!idLate) idLate = NT.add(() => log.push('late'), 40, 2); }, 40, NT.RANK_MAIN);
+    const idSp = NT.add(() => { log.push('spect'); throw new Error('x'); }, 40, NT.RANK_SPECT);
+    const idP2 = NT.add(() => { log.push('P2'); NT.remove(idP3); }, 40, 2);
+    tick();
+    const run1 = log.join();
+    log.length = 0; tick();
+    const run2 = log.join();
+    /* tile phase: 40 ms per run, runs once 100 are collected: runs 1..10 -> tile at runs 3, 5, 8, 10 (80 / 120) */
+    NT.remove(idMain); NT.remove(idSp); NT.remove(idP2); NT.remove(idLate);
+    const tileRuns: number[] = [];
+    for (let r = 3; r <= 12; r++) { log.length = 0; tick(); if (log.includes('tile')) tileRuns.push(r); }
+    prof.netOn = true; clock = 0;
+    log.length = 0; tick(); tick();
+    const timed = prof.net.runs === 2 && prof.net.entries === 1;
+    prof.netOn = false;
+    const c0 = clock; tick();
+    const noClock = clock === c0;
+    NT.remove(idTile);
+    check('#136 net tick: rank order (main, units by slot, spectators, tiles); added during a run runs next, removed does not run; a throw is isolated and rethrown after the run; tile every 80/120 ms; profiler times run and entries only while on',
+        run1 === 'main,P2,spect,threw:x' && run2 === 'main,P2,late,spect,threw:x' && tileRuns.join() === '3,5,8,10' && timed && noClock,
+        JSON.stringify({ run1, run2, tileRuns, runs: prof.net.runs, entries: prof.net.entries, noClock }));
+}
+
 /* SM: no direct lmSetMbUnit call is left outside the selection operation (the source of the engine
  * core, spect.js and Practice): every focus change is lmMbPlayers.selectPlayer(target, why), except
  * lmSetMbUnit's own check (lmMbFocusCheck), selectPlayer itself, and an `else` fallback for a page

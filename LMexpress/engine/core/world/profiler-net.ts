@@ -57,14 +57,16 @@
  * whether it was queued; queued is not delivered or applied by the server); a focus, socket, generation
  * or life change, or a token older than AIM_MAX_AGE_MS (a diagnostic window), is aimDiscarded (not
  * network loss). A Practice socket's send is aimPractice and stamps the input for
- * practiceInputToApply (to the first applied world after it; not a network send). No input is
+ * practiceInputToApply (to the first applied world after it; not a network send). The shared 40 ms
+ * net tick (spect/net-tick.js, #136 LAT-00): tickRun (one run, all its entries), tickEntry (one entry
+ * of it), the main thread's CPU while a capture is on (not a send's network time). No input is
  * throttled, reordered or read back. */
 window._lmProfilerNet = (function () {
     var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
     /** @type {LmNetExtraName[]} */
     var EXTRA: LmNetExtraName[] = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap', 'tileQWait', 'tileQDepth', 'tileQSlice', 'tileQSlices',
         'overlay', 'pixiSubmit', 'afterFrame', 'rafGap', 'rafCallbackLag', 'rafCpu', 'submitGap', 'commitGap', 'applyToSubmit',
-        'inputDispatch', 'inputHandler', 'inputToCommittedAim', 'latestInputToCommittedAim', 'practiceInputToApply'];
+        'inputDispatch', 'inputHandler', 'inputToCommittedAim', 'latestInputToCommittedAim', 'practiceInputToApply', 'tickRun', 'tickEntry'];
     var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
     /* the world frame step's phases (frame-step.js) and the whole step, after the stages */
     var PH: LmNetPhaseName[] = ['move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'step'], Z = Y + ROLES.length * STAGES.length;
@@ -93,7 +95,7 @@ window._lmProfilerNet = (function () {
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n: LmNetExtraName): number { return X + EXTRA.indexOf(n); }
     var IDSP = xi('inputDispatch'), IHND = xi('inputHandler'), I2A = xi('inputToCommittedAim'), PRA = xi('practiceInputToApply');
-    var SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap'), CGAP = xi('commitGap'), A2S = xi('applyToSubmit');
+    var TRUN = xi('tickRun'), SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap'), CGAP = xi('commitGap'), A2S = xi('applyToSubmit');
     /* what each ambiguous row measures (report().labels, one object) */
     var LABELS: Readonly<Record<string, string>> = {
         frameGap: 'submission-end interval (not display refresh)',
@@ -106,7 +108,9 @@ window._lmProfilerNet = (function () {
         commitGap: 'accepted world updates of the main socket',
         applyToSubmit: 'accepted world to first Pixi submission (not input-to-photon)',
         inputToCommittedAim: 'accepted input to the verified send of its aim (not input-to-photon)',
-        practiceInputToApply: 'Practice input to the first applied world after it (not a network send)'
+        practiceInputToApply: 'Practice input to the first applied world after it (not a network send)',
+        tickRun: 'one run of the shared 40 ms net tick, all its entries (main-thread CPU)',
+        tickEntry: 'one periodic send entry of that run (main-thread CPU)'
     };
     /* a histogram set: per metric m NB buckets in h, count, sum and max in a (the role timing's below;
      * the GPU scopes' of profiler.js gpu through api.histPut / histRow) */
@@ -337,6 +341,10 @@ window._lmProfilerNet = (function () {
         tileQWait: function (ms, at) { if (!(at !== undefined && at < since)) put(X + 6, ms); },
         /* a tile queue slice: messages queued at its start, its ms, its overdue messages */
         tileQSlice: function (depth, ms, late) { put(X + 7, depth); put(X + 8, ms); tqSlices++; tqLate += late; },
+        /* the shared 40 ms net tick (net-tick.js, #136 LAT-00): a whole run's ms and one entry's ms (the
+         * delay a later rank waits for, and which entry is expensive); called only while a capture is on */
+        tickRun: function (ms) { put(TRUN, ms); },
+        tickEntry: function (ms) { put(TRUN + 1, ms); },
         report: function () {
             var o: LmNetReport = {
                 on: isOn(), epoch: epoch, sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate,
@@ -346,6 +354,7 @@ window._lmProfilerNet = (function () {
                 overlay: row(SPAN), pixiSubmit: row(SPAN + 1), afterFrame: row(SPAN + 2),
                 rafGap: row(RGAP), rafCallbackLag: row(RLAG), rafCpu: row(RCPU), submitGap: row(SGAP), commitGap: row(CGAP), applyToSubmit: row(A2S),
                 inputDispatch: row(IDSP), inputHandler: row(IHND), inputToCommittedAim: row(I2A), latestInputToCommittedAim: row(I2A + 1), practiceInputToApply: row(PRA),
+                tickRun: row(TRUN), tickEntry: row(TRUN + 1),
                 phases: { move: row(Z), camera: row(Z + 1), cursor: row(Z + 2), sort: row(Z + 3), hide: row(Z + 4), dl: row(Z + 5), compare: row(Z + 6), chat: row(Z + 7) },
                 step: row(Z + 8),
                 problems: { prepSceneCaught: probs[0], prepNoContext: probs[1], invalidInputStamp: probs[2] },

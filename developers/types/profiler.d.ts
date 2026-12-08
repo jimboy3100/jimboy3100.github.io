@@ -174,7 +174,8 @@ interface LmNetRoleReport {
 type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 'renderCpu' | 'frameGap'
     | 'tileQWait' | 'tileQDepth' | 'tileQSlice' | 'tileQSlices'
     | 'overlay' | 'pixiSubmit' | 'afterFrame' | 'rafGap' | 'rafCallbackLag' | 'rafCpu' | 'submitGap' | 'commitGap' | 'applyToSubmit'
-    | 'inputDispatch' | 'inputHandler' | 'inputToCommittedAim' | 'latestInputToCommittedAim' | 'practiceInputToApply';
+    | 'inputDispatch' | 'inputHandler' | 'inputToCommittedAim' | 'latestInputToCommittedAim' | 'practiceInputToApply'
+    | 'tickRun' | 'tickEntry';
 /* the world frame step's phases and the whole step (clientProfiler.recordPhase / recordStep) */
 type LmNetPhaseName = LmFramePhase | 'step';
 /* tileQOverdue: the Full Map tile queue's messages handled past a slice's budget in this capture;
@@ -237,6 +238,9 @@ interface LmClientNet {
      * handling (at: when it was queued); a slice: messages queued at its start, its ms, its overdue messages */
     tileQWait(ms: number, at?: number): void;
     tileQSlice(depth: number, ms: number, late: number): void;
+    /* the shared 40 ms net tick (spect/net-tick.js, #136 LAT-00): a whole run's ms, one entry's ms */
+    tickRun(ms: number): void;
+    tickEntry(ms: number): void;
     report(): LmNetReport;
     reset(): void;
 }
