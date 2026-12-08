@@ -738,7 +738,7 @@ const app2 = vm.runInContext('({\n' + ss + mainAst.span('_lmChoiceSync') + '\n})
 app2.saveSettings = app.saveSettings;
 app2._lmLoadOptSounds = function () { };
 ctx.hotkeys = {};
-ctx.$ = () => ({ length: 0, prop() { }, val() { }, text() { }, css() { }, show() { }, hide() { }, toggle() { }, toggleClass() { }, addClass() { }, removeClass() { }, attr() { }, on() { }, off() { }, find() { return this; }, closest() { return this; }, each() { } });
+ctx.$ = () => ({ length: 0, prop() { }, val() { }, text() { }, css() { }, show() { }, hide() { }, toggle() { }, toggleClass() { }, addClass() { }, removeClass() { }, attr() { }, on() { }, off() { }, find() { return this; }, closest() { return this; }, each() { }, is() { return false; } });
 ctx.toastr = { info() { }, warning() { }, success() { } };
 ctx.legendmod = {};
 ctx.lmT = (k) => k;
