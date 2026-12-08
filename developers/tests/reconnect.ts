@@ -6933,6 +6933,11 @@ pending.push((async () => {
     const openSent = sent('open: handshake', '#0');
     check('relay fix 2: after the first open and after an inner reopen the relay was last told a living player\'s spawn (01), not the join (03)',
         life(openSent) === '01' && life(reopenSent) === '01', JSON.stringify({ open: life(openSent), reopen: life(reopenSent) }));
+    /* the server change itself (before Play's party data, which starts with the clan tag 11) tells the new room 9 */
+    const roomFirst = (frames: string[]): boolean => { const r = frames.findIndex((f) => f.slice(0, 2) === '09'), t = frames.findIndex((f) => f.slice(0, 2) === '0b'); return r >= 0 && t >= 0 && r < t; };
+    const partySent = sent('server change: an agar.io party', '#0');
+    check('relay fix 3: a server change sends the new room 9 with its region 17 and mode 18 (not only at the next Play)',
+        roomFirst(partySent) && roomFirst(elSent), JSON.stringify({ partySent, elSent }));
     const appSent = sent('application reconnect', '#2');
     const has = (frames: string[], op: string): boolean => frames.some((f) => f.slice(0, 2) === op);
     check('relay fix 4: after an application reconnect (a new relay wrapper) the relay is told the server again: token 16, join 3, region 17, mode 18, then the spawn last',

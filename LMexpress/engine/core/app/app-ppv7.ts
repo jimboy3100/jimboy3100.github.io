@@ -1140,12 +1140,15 @@
         sendServerData() {
             if (this.skipServerData) {
                 this.skipServerData = false;
-                return;
+            } else {
+                master.setRegionCopies($('#region').val(), ['app'], this);   /* master-client.js owns the region (STATE-8) */
+                lmSetGameMode.copy($('#gamemode').val(), 'app', this);   /* world-state.js owns the mode (STATE-5) */
+                this.sendServerRegion();
+                this.sendServerGameMode();
             }
-            master.setRegionCopies($('#region').val(), ['app'], this);   /* master-client.js owns the region (STATE-8) */
-            lmSetGameMode.copy($('#gamemode').val(), 'app', this);   /* world-state.js owns the mode (STATE-5) */
-            this.sendServerRegion();
-            this.sendServerGameMode();
+            /* the room (9) of the new server (_lmConnAfterSocket): only sendPartyData sent it, so the
+             * relay kept the previous server's room until the next Play, Spectate or Join */
+            this.sendDeltaRoom();
         },
         sendDeltaRoom() {
             var ws = window.ogarioWS || (this.isSocketOpen() ? this.socket : null);
