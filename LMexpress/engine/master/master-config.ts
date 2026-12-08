@@ -37,7 +37,7 @@ function _lmRefreshMonitorProfile(m: LmMaster, provider: string, token: string, 
     if (provider === 'google' && !id) {
         try {
             var part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-            id = JSON.parse(atob(part + '==='.slice((part.length + 3) % 4))).sub;
+            id = (JSON.parse(atob(part + '==='.slice((part.length + 3) % 4))) as { sub?: string }).sub; /* the token's claims */
         } catch (e) { id = null; }
     }
     if (id && p.id === String(id)) p.token = token;

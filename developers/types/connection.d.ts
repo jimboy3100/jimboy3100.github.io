@@ -759,14 +759,14 @@ interface LmConnection {
     lmEconomyRead(snap: LmUnitEconomy | null, msg: LmProtoMessage | null | undefined, gen: number, now: number): LmUnitEconomy | null;
     lmEconomySummary(snap: LmUnitEconomy | null, now: number): string;
     /* LMexpress/engine/core/world/leaderboard.ts */
-    _lmBuildLbGhostData(_lmLbHidden: Record<number, boolean> | boolean[] | null | undefined, _lmLbExtra: number[] | null | undefined): string;
+    _lmBuildLbGhostData(_lmLbHidden: Record<number, number | boolean> | boolean[] | null | undefined, _lmLbExtra: number[] | null | undefined): string;
     _lmLbExpFn?: (() => void) | undefined;
     _lmLbExpSeq?: number | ConnectionGeneration | undefined;
     _lmLbExpT?: number | null | undefined;
     _lmLbExtra?: number[] | null | undefined;
     _lmLbGhostExpiryArm(): void;
     _lmLbGhostExpiryFire(): void;
-    _lmLbHidden?: Record<number, boolean> | boolean[] | null | undefined;
+    _lmLbHidden?: Record<number, number | boolean> | boolean[] | null | undefined;
     _lmLbHiddenSeq?: number | ConnectionGeneration | undefined;
     _lmLbNoRows?: boolean | undefined;
     _lmLbObs?: LmGhostObs | undefined;

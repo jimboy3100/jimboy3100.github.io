@@ -299,7 +299,7 @@
                 settingsWrite = { key: 'ogarioSettings', raw: null, text: '' };
                 settingsWrite.raw = window.localStorage.getItem('ogarioSettings');
                 // Keep unrelated persisted settings intact until their normal delayed save.
-                var stored = settingsWrite.raw === null ? {} : JSON.parse(settingsWrite.raw);
+                var stored: { [key: string]: unknown } | null = settingsWrite.raw === null ? {} : JSON.parse(settingsWrite.raw);
                 if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Invalid settings record');
                 stored.profileNumber = n;
                 settingsWrite.text = JSON.stringify(stored);

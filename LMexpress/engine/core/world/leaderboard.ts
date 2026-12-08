@@ -55,7 +55,7 @@
             /* LB-R16: _lmBotOwn counts a nick's never-collapsed rows (own, multibox unit, teammate,
              * friend: the name loop's rule), so "xN" shows only the rows the collapsed line stands
              * for; the 3+ threshold still counts every row (same rule as the bot counter) */
-            var _lmBotCnt: Record<string, number> | null = null, _lmBotOwn: Record<string, number> | null = null, _lmBotSeen: Record<string, number> | null = null, _lmLbHidden = null;
+            var _lmBotCnt: Record<string, number> | null = null, _lmBotOwn: Record<string, number> | null = null, _lmBotSeen: Record<string, number> | null = null, _lmLbHidden: Record<number, number> | null = null;
             if (defaultmapsettings.lbHideBots) {
                 _lmBotCnt = Object.create(null) as Record<string, number>; _lmBotOwn = Object.create(null) as Record<string, number>; _lmBotSeen = Object.create(null) as Record<string, number>; _lmLbHidden = Object.create(null);
                 for (var _lmBi = 0; _lmBi < this.leaderboard.length; _lmBi++) {
@@ -87,7 +87,7 @@
                 if (_lmBotCnt && html === '<span>') {
                     var _lmBk2 = '#' + this.leaderboard[temp].nick;
                     if (_lmBotCnt[_lmBk2] > 2) {
-                        if (_lmBotSeen![_lmBk2]) { _lmLbHidden[temp] = 1; continue; }
+                        if (_lmBotSeen![_lmBk2]) { _lmLbHidden![temp] = 1; continue; }
                         _lmBotSeen![_lmBk2] = 1;
                         var _lmBotN = _lmBotCnt[_lmBk2] - (_lmBotOwn![_lmBk2] || 0); /* LB-R16 */
                         if (_lmBotN > 1) _lmBotSuffix = ' <span class="top5-mass-color">\u00d7' + _lmBotN + '</span>';
@@ -261,10 +261,10 @@
          * evidence narrows that ghost to two players and this row is one of them
          * (LM_OBS_NEAR); never the list's ghost of the row's rank by the rank alone. */
         /**
-         * @param {Record<number, boolean> | boolean[] | null | undefined} _lmLbHidden
+         * @param {Record<number, number | boolean> | boolean[] | null | undefined} _lmLbHidden
          * @param {number[] | null | undefined} _lmLbExtra
          */
-        _lmBuildLbGhostData(_lmLbHidden: Record<number, boolean> | boolean[] | null | undefined, _lmLbExtra: number[] | null | undefined) {
+        _lmBuildLbGhostData(_lmLbHidden: Record<number, number | boolean> | boolean[] | null | undefined, _lmLbExtra: number[] | null | undefined) {
             var text = '';
             if (!this.leaderboard) return text;
             /* LB-R02: expired ghost data should not be shown at all.

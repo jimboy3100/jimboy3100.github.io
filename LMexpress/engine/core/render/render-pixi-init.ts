@@ -1329,7 +1329,7 @@
             if (P) P.inkClear = null;
             if (P && P.inkCtx === ctx) P.inkCtx = null;
             if (!ctx || !ctx._lmPxInk || (P && ctx._lmPxInkOwner && ctx._lmPxInkOwner !== P)) return;
-            var orig = ctx._lmPxInkOrig || {}, proto = Object.getPrototypeOf(ctx);
+            var orig = ctx._lmPxInkOrig || {}, proto: { [method: string]: unknown } | null = Object.getPrototypeOf(ctx);
             for (var k in orig) {
                 var cur = ctx[k] as LmPixiInkMethod | undefined;
                 if (!cur || !cur._lmPxInkW) continue;

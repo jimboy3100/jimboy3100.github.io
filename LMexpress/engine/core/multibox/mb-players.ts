@@ -1011,7 +1011,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     if (asd && !asd.get) {
         reg._activeSlot = /** @type {PlayerSlotId} the old field's value */ ((+asd.value || 1) as PlayerSlotId);
         delete /** @type {{ activeSlot?: unknown }} a plain field here (asd has no getter) */ ((reg) as { activeSlot?: unknown }).activeSlot;
-        Object.defineProperty(reg, 'activeSlot', { get: function () { return this._activeSlot; }, enumerable: true, configurable: true });
+        Object.defineProperty(reg, 'activeSlot', { get: function (this: typeof reg) { return this._activeSlot; }, enumerable: true, configurable: true });
     }
 })(lmMbPlayers);
 window._lmCore_mb_players = true;

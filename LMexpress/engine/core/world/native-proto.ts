@@ -119,7 +119,7 @@ window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer): 
         var stream = new Blob([(bytes as BlobPart)]).stream().pipeThrough(new DecompressionStream(formats[i]));
         return _lmReadBoundedStream(stream).then(function (out) {
             return ((compressed as LmProtobufType<LmProtoMessage>)).decode(out);
-        }).catch(function (err) {
+        }).catch(function (err: Error | null | undefined) {
             if (err && err.name === 'RangeError') throw err;
             if (i + 1 < formats.length) return attempt(i + 1);
             throw err;

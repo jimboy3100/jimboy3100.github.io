@@ -1253,7 +1253,7 @@
         setNick() {
             this._lmPlayReconnect("play-after-no-server");
             this.login();
-            var result = $("#nick").val();
+            var result: string = $("#nick").val();
 			if (result && fancyCount2(result) > 15) {
 				while (fancyCount2(result) > 15) {
 					result= result.slice(0,-1)

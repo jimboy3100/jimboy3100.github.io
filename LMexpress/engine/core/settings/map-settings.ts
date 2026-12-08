@@ -965,7 +965,7 @@ function lmHudAdoptOld(s: LmStoredSettings | null | undefined, theme?: boolean, 
     }
     if (e) {
         try {
-            var q = JSON.parse((transaction ? transaction.get(LM_HUD_ADOPT_KEY) : window.localStorage.getItem(LM_HUD_ADOPT_KEY)) || '{}');
+            var q: { [id: string]: unknown } | null = JSON.parse((transaction ? transaction.get(LM_HUD_ADOPT_KEY) : window.localStorage.getItem(LM_HUD_ADOPT_KEY)) || '{}');
             if (!q || typeof q !== 'object' || Array.isArray(q)) q = {};
             q[id] = e;
             if (transaction) transaction.set(LM_HUD_ADOPT_KEY, JSON.stringify(q));

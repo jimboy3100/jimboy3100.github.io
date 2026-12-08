@@ -284,7 +284,7 @@
          * evidence narrows that ghost to two players and this row is one of them
          * (LM_OBS_NEAR); never the list's ghost of the row's rank by the rank alone. */
         /**
-         * @param {Record<number, boolean> | boolean[] | null | undefined} _lmLbHidden
+         * @param {Record<number, number | boolean> | boolean[] | null | undefined} _lmLbHidden
          * @param {number[] | null | undefined} _lmLbExtra
          */
         _lmBuildLbGhostData(_lmLbHidden, _lmLbExtra) {

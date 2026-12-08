@@ -17,7 +17,7 @@
         },
         /* ─── §4.11 Party System ─── */
         setParty() {
-            let value = $('#party-token').val();
+            let value = $('#party-token').val(); /* the token, then its parts split at # */
             var gmVal = $('#gamemode').val();
             /* Teams while the Expanding Land socket said so; the application's copy first, then
              * legendmod's (lmSetGameMode, world-state.js: its gameModeChange sees both) */

@@ -15,8 +15,9 @@
  * callers index collections of elements the page has, and one that reads more names its type).
  * The untyped rest (a compatibility boundary, any as before), until the callers below are changed:
  *   - val(): a string, but some callers use it as more than one: they compare val() with a
- *     number (runtime-globals.js #gamemode), give its variable another value (app-party-state.js
- *     setPartyToken: the split array; master-client.js checkRegion: localStorage's string or null);
+ *     number (runtime-globals.js #gamemode) or give its variable another value (master-client.js
+ *     checkRegion: localStorage's string or null; app-party-state.js setParty: the split array, its
+ *     variable typed string | string[]);
  *   - an element of a collection by get(n), get(), toArray(), $.find: the callers read the
  *     element they know it is without a narrowing (video.play() in skins.js, input.value in
  *     DiscordSIP.user.js, select.selectedIndex in runtime-globals.js; themeworkshop.js, modal-chrome.js,

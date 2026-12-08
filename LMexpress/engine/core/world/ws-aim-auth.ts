@@ -370,7 +370,7 @@
                     var _lmJwtBin = atob(_lmJwtPart);
                     var _lmJwtBytes = new Uint8Array(_lmJwtBin.length);
                     for (var _lmJ = 0; _lmJ < _lmJwtBin.length; _lmJ++) _lmJwtBytes[_lmJ] = _lmJwtBin.charCodeAt(_lmJ);
-                    var _lmClaims = JSON.parse(new TextDecoder().decode(_lmJwtBytes));
+                    var _lmClaims: { sub?: unknown } | null = JSON.parse(new TextDecoder().decode(_lmJwtBytes));
                     _lmGSub = _lmClaims && _lmClaims.sub != null ? String(_lmClaims.sub) : '';
                 } catch (e) {
                     _lmGSub = '';
