@@ -829,5 +829,21 @@ const msgText = (html) => {
     check('chat picture: pictures off keeps only the text around it', out5.indexOf('<img') < 0 && out5.indexOf('hi') === 0 && /there$/.test(out5), out5);
     check('chat picture: pictures off and no text gives nothing', pm.parseMessage('[img]https://i.imgur.com/abcdefg.png[/img]') === '');
 }
+/* pictures off: the line keeps the text around the picture, and its bubble does not show the raw
+ * [img] link (a shown picture has no bubble either); a plain line keeps its bubble */
+{
+    const b = boot();
+    const ms = b.ctx.defaultmapsettings;
+    ms.showChatImages = false;
+    ms.chatEmoticons = false;
+    ms.imgurProxy = false;
+    vm.runInContext('(function () { var m = ({' + mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText') + '});\n' +
+        ' application.parseMessage = m.parseMessage; application._lmChatText = m._lmChatText; application.parseEmoticons = function (t) { return t; }; })();', b.ctx);
+    b.send('Bob', 'hi [img]https://i.imgur.com/abcdefg.png[/img] there');
+    b.send('Ann', 'hello & bye');
+    const map = b.bubbles();
+    check('chat picture off: the text stays in the chat, no bubble with the [img] link; a plain line keeps its bubble', b.box.length === 2 && (b.box[0] || '').indexOf('[img]') === -1 && (b.box[0] || '').indexOf('hi') !== -1 &&
+        !map.has('Bob') && map.has('Ann') && map.get('Ann').message === 'hello & bye', JSON.stringify({ box: b.box, hist: b.app.chatHistory }));
+}
 console.log(failed ? failed + ' FAILED' : 'all ok');
 process.exit(failed ? 1 : 0);

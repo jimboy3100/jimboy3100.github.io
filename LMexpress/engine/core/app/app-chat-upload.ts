@@ -536,8 +536,10 @@
                             'nickHtml': a,
                             'messageHtml': n,
                             'time': Date.now(),
-                            /* no bubble: the sender's cells are not known */
-                            'noBubble': _lmUnn,
+                            /* no bubble: the sender's cells are not known, or a chat picture was taken
+                             * out with pictures off (its raw text kept the [img] link; a shown picture
+                             * has no bubble either) */
+                            'noBubble': _lmUnn || (n.indexOf('<') === -1 && typeof this._lmChatText === 'function' && n !== this._lmChatText(rawText)),
                             'rp': _lmRpS,
                             'rpi': _lmRpI
                         });
