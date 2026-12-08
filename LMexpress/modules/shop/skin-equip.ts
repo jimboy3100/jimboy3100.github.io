@@ -68,8 +68,9 @@
         }
         if (!_sdAccountReadyFor('equip the skin')) return;
 
-        localStorage.setItem('equippedSkinId', productId);
-        if (imageName) localStorage.setItem('equippedSkinImage', imageName);
+        /* a full or blocked storage must not stop the equip request (changeSkin) below */
+        window.lmUtil.lsSet('equippedSkinId', productId);
+        if (imageName) window.lmUtil.lsSet('equippedSkinImage', imageName);
 
         window.serverEquippedSkinId = productId;
 
@@ -142,11 +143,11 @@
         }
 
         if (serverSkinId !== localStorage.getItem('equippedSkinId')) {
-            localStorage.setItem('equippedSkinId', serverSkinId);
+            window.lmUtil.lsSet('equippedSkinId', serverSkinId);
 
             var skinData = (LM.shop && typeof LM.shop.findSkinInConfig === 'function') ? LM.shop.findSkinInConfig(serverSkinId) : null;
             if (skinData && skinData.image) {
-                localStorage.setItem('equippedSkinImage', skinData.image);
+                window.lmUtil.lsSet('equippedSkinImage', skinData.image);
             }
 
             console.log('[SKIN] Synced server equipped skin to localStorage:', serverSkinId);

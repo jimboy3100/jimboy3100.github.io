@@ -2357,6 +2357,32 @@ async function runRest() {
         const safe = (h) => h.indexOf('<img src="http') !== -1 && !/onerror="alert|<img src=x/.test(h) && h.indexOf('&lt;img src=x onerror=alert(2)&gt;') !== -1;
         check('leagues: a server avatar URL with a quote in its host (the player\'s own row too) and a name with markup stay text in the Leagues and Last week rows (no onerror attribute)', !!lg.renderLeaguesContent && safe(cur) && cur.indexOf('&quot;onerror=&quot;alert(1)&quot;') !== -1 && safe(last), { cur: cur.slice(cur.indexOf('lm-leagues-list-container')).replace(/\s+/g, ' ').slice(0, 900), last: last.slice(0, 300) });
     }
+    /* bh21: a full (QuotaExceededError) or blocked storage: equipping a skin in the shop threw at the saved id
+     * before changeSkin (no equip request reached the server), and the banner sync threw out of equipSkin.
+     * The real utils/_namespace.js (window.lmUtil) and modules/shop/skin-equip.js. */
+    {
+        const quota = () => { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; };
+        const changed = [];
+        const jq = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        const sctx = {
+            console: { log() { }, warn() { }, error() { } }, Object, Array, String, JSON, Reflect, TypeError, Date,
+            $: jq, localStorage: { getItem: () => null, setItem: quota, removeItem() { } },
+            application: { user: {} }, lmAccountReady: () => true,
+            changeSkin: (id) => { changed.push(id); }
+        };
+        sctx.window = sctx;
+        vm.createContext(sctx);
+        vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
+        vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
+        let thrown = '';
+        try {
+            sctx.equipSkin('skin_bh21', 'bh21.png');
+        }
+        catch (e) {
+            thrown = e.name;
+        }
+        check('bh21: a full storage: equipping a skin still sends the equip request (changeSkin) and does not throw', !thrown && changed.join() === 'skin_bh21' && sctx.serverEquippedSkinId === 'skin_bh21', { thrown, changed });
+    }
     envConfigParseChecks();
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);

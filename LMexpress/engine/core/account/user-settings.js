@@ -58,7 +58,11 @@
                             localStorage.removeItem('equippedSkinImage');
                         }
                         else {
-                            localStorage.setItem('equippedSkinId', skinVal);
+                            /* a full or blocked storage must not stop the shop and preview updates below */
+                            try {
+                                localStorage.setItem('equippedSkinId', skinVal);
+                            }
+                            catch (e) { }
                         }
                         if (window._lmHooks)
                             window._lmHooks.emit('equippedSkinChanged', undefined); /* modules/shop follows (DEP-D3a) */
