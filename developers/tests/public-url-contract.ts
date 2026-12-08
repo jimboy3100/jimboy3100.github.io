@@ -2839,6 +2839,39 @@ check('Legend Mod for Delta rebuilds its search window after a Preact re-render'
         'the search request to lm-server is unchanged');
 });
 
+check('LMtoAgartool shows AgarTool minimap chat escaped once', () => {
+    // Runs the published bridge on a stub page (jQuery calls chain, timers run in order) and feeds its
+    // minimap_command what the AgarTool minimap server relays from other players.
+    const src = readRepo('LMexpress/addons/compatibility/LMtoAgartool.js');
+    const timers: Array<() => void> = [];
+    const toasts: string[] = [];
+    const chain: unknown = new Proxy(function (): void { }, {
+        get: (_t, k) => (k === 'length' ? 0 : k === 'is' || k === 'hasClass' ? () => false : k === 'val' ? () => '' : () => chain),
+        apply: () => chain
+    });
+    const $ = Object.assign(function (): unknown { return chain; }, {
+        extend: (t: object, ...s: object[]) => Object.assign(t, ...s), Event: () => ({})
+    });
+    const canvas = { width: 200, height: 200, getContext: () => new Proxy({}, { get: () => () => { }, set: () => true }) };
+    const toastr = { success: (h: string) => toasts.push(h), warning: (h: string) => toasts.push(h), error: (h: string) => toasts.push(h) };
+    const win: Record<string, unknown> = { localStorage: {}, toastr };
+    win['window'] = win;
+    const ctx = vm.createContext({
+        window: win, toastr, $, jQuery: $, console: { log() { }, group() { }, groupEnd() { }, warn() { } },
+        document: { getElementById: (id: string) => (id === 'top5-hud' ? {} : id === 'ao2t-minimap' ? canvas : null), head: { appendChild() { } }, createElement: () => ({}) },
+        setTimeout: (f: () => void) => timers.push(f), clearTimeout() { }, setInterval: () => 0, clearInterval() { },
+        isLegendExpress: () => 'True'
+    });
+    vm.runInContext(src, ctx);
+    for (let i = 0; i < 20 && timers.length; i++) timers.shift()!();
+    const my = (win['ao2t'] as { my: { minimap_command(c: unknown): void; ogarMinimapUpdate(): void } } | undefined)?.my;
+    assert(my, 'the bridge exposes window.ao2t');
+    toasts.length = 0;
+    my.minimap_command({ name: 'chat', socketID: 's1', playerName: 'Tom & Jerry', message: 'a < b' });
+    assert.equal(toasts.length, 1, 'a chat line is shown as a toast while the chat box is hidden');
+    assert(toasts[0]!.includes('Tom &amp; Jerry: a &lt; b'), 'the nick and message are escaped once: ' + toasts[0]);
+});
+
 check('#132 batch 1: changelog, galleries, party/history HTML & locale integrity', () => {
     const changelogJs = readRepo('lib/lm-news-changelog.js');
     assert.match(changelogJs, /AbortController/, 'WEB-016: bounded fetch abort deadline');

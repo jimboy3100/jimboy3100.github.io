@@ -526,7 +526,8 @@ if (Express != _0xbccd[0] && !(window as unknown as { __lm2atLoaded?: boolean })
                                 _0x897ex1d[_0xbccd[259]] = _0xbccd[260];
                             }
                             ;
-                            _0x897ex7[_0xbccd[3]](_0xbccd[29] + _0x897ex44(String(_0x897ex1d[_0xbccd[259]])) + _0xbccd[272] + _0x897ex44(String(_0x897ex1d[_0xbccd[2]])));
+                            /* plain text: log() escapes it for its toast (escaped here as well, "&" showed as "&amp;") */
+                            _0x897ex7[_0xbccd[3]](_0xbccd[29] + String(_0x897ex1d[_0xbccd[259]]) + _0xbccd[272] + String(_0x897ex1d[_0xbccd[2]]));
                             _0x897ex7[_0xbccd[273]](_0x897ex1d[_0xbccd[259]], _0x897ex1d[_0xbccd[2]]);
                             break;
                         case _0xbccd[255]:
@@ -534,10 +535,10 @@ if (Express != _0xbccd[0] && !(window as unknown as { __lm2atLoaded?: boolean })
                                 _0x897ex1d[_0xbccd[259]] = _0xbccd[260];
                             }
                             ;
-                            _0x897ex7[_0xbccd[3]](_0xbccd[27] + _0x897ex44(String(_0x897ex1d[_0xbccd[259]])) + _0xbccd[272] + _0x897ex44(String(_0x897ex1d[_0xbccd[2]])));
+                            _0x897ex7[_0xbccd[3]](_0xbccd[27] + String(_0x897ex1d[_0xbccd[259]]) + _0xbccd[272] + String(_0x897ex1d[_0xbccd[2]]));
                             _0x897ex7[_0xbccd[273]](_0x897ex1d[_0xbccd[259]], _0x897ex1d[_0xbccd[2]]);
                             break;
-                        default: _0x897ex7[_0xbccd[3]](_0xbccd[274] + _0x897ex44(String(_0x897ex1d[_0xbccd[19]])));
+                        default: _0x897ex7[_0xbccd[3]](_0xbccd[274] + String(_0x897ex1d[_0xbccd[19]]));
                     }
                 };
                 _0x897ex7[_0xbccd[169]] = function (_0x897ex1e: LmToAtOutCommand) {
