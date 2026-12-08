@@ -462,6 +462,8 @@
     "../LMexpress/challenges/core/live-game.ts",
     "../LMexpress/challenges/core/banner.ts",
     "../LMexpress/challenges/core/banner-overlay.ts",
-    "../LMexpress/challenges/sdk/spec/trophy-sdk.d.ts"
+    "../LMexpress/challenges/sdk/spec/trophy-sdk.d.ts",
+    "../LMexpress/challenges/sdk/src/core/trophy-core.ts",
+    "../LMexpress/challenges/sdk/src/platform/browser/trophy-browser.ts"
   ]
 }

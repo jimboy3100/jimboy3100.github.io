@@ -615,6 +615,64 @@ interface TrophyLimits {
     readonly saveEveryMs: number;
 }
 
+/* ---------------------------------------------------------------- browser services (sdk/src/platform/browser) */
+
+/** What the generic HUD model renders: a day's status and its slots' objective rows. */
+interface TrophyHudInput {
+    readonly date: string;
+    /** 'tracking', 'saveFailed', 'conflict', 'failed', ... (only the first three change the text) */
+    readonly status: string;
+    readonly slots: readonly Readonly<{
+        slot: number;
+        completed: boolean;
+        /** '' or why the slot is not evaluated */
+        disabled: string;
+        progress: readonly Readonly<{ label: string; current: number; target: number; done: boolean }>[];
+    }>[];
+}
+/** The host's localized texts for the HUD model. */
+interface TrophyHudLabels {
+    readonly title: string;
+    readonly saveFailed: string;
+    readonly otherWriter: string;
+    readonly storage: string;
+    readonly slotOff: string;
+}
+/** Once-per-reason notices of one page: tell returns true (and shows) only the first time. */
+interface TrophyNotices {
+    tell(reason: string): boolean;
+    told(reason: string): boolean;
+}
+interface TrophyPlatformOptions {
+    resolveDay(date: string): Promise<TrophyGroupedDay | null>;
+    onAward(award: TrophyAward): void;
+    onChange(): void;
+    /** defaults: a new sessionId(), the 'lmLiveTrophies' database */
+    readonly session?: string;
+    readonly database?: string;
+}
+/** window.DailyTrophiesBrowser (sdk/src/platform/browser/trophy-browser.js): standard web APIs only. */
+interface TrophyBrowserServices {
+    /** random, never reused after a reload */
+    sessionId(): string;
+    /** performance.now and Date.now */
+    mono(): number;
+    wall(): number;
+    /** setTimeout; returns its cancel */
+    schedule(fn: () => void, ms: number): () => void;
+    /** the scope's exclusive tracking lease through Web Locks (lock 'lm-live-trophies|<scope>',
+     * released by the browser when the tab closes or crashes); null: another tab holds it; without
+     * Web Locks a no-op lease (the ledger's seq check still stops a second writer) */
+    lease(scope: string): Promise<(() => void) | null>;
+    /** the IndexedDB ledger (database 'lmLiveTrophies': stores days and awards) */
+    indexedDbStore(name?: string): Promise<TrophyLedgerStore>;
+    notices(show: (reason: string) => void): TrophyNotices;
+    /** the HUD text lines of a view (the host only places them) */
+    hudLines(view: TrophyHudInput, labels: TrophyHudLabels): string[];
+    /** a TrophyPlatform from these services and the host's day resolver and callbacks */
+    platform(options: TrophyPlatformOptions): TrophyPlatform;
+}
+
 /** window.DailyTrophies (sdk/src/core/trophy-core.js). */
 interface TrophySdkGlobal {
     readonly contract: Readonly<{ major: 1; minor: 0; version: string }>;

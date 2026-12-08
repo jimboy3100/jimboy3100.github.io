@@ -1752,6 +1752,14 @@
     {
       "source": "LMexpress/challenges/core/live-game.ts",
       "output": "LMexpress/challenges/core/live-game.js"
+    },
+    {
+      "source": "LMexpress/challenges/sdk/src/core/trophy-core.ts",
+      "output": "LMexpress/challenges/sdk/src/core/trophy-core.js"
+    },
+    {
+      "source": "LMexpress/challenges/sdk/src/platform/browser/trophy-browser.ts",
+      "output": "LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js"
     }
   ]
 }

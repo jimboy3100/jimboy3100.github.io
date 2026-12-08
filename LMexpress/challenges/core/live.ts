@@ -3,56 +3,27 @@
  *
  * Owns: the external package contract (live-api.d.ts: register, evaluator), the deterministic
  * evaluator runtime (LmLiveTracker: ordered evidence delivery, bounded queue and work, failure
- * isolation per slot, continuity breaks, checkpoints, award candidates) and the local trophy ledger
- * (LmLiveStore: the IndexedDB store or a test store; awards are unique per scope, year, date and
- * slot, and every total is derived from them). It knows no date-specific rule: each published day's
- * package (days/MM-DD/rN/live.js) brings its own five evaluators.
+ * isolation per slot, continuity breaks, checkpoints, award candidates) over the shared local trophy
+ * ledger (TrophyLedgerStore: the IndexedDB store of DailyTrophiesBrowser or a test store; awards
+ * are unique per scope, year, date and slot, and every total is derived from them). It knows no
+ * date-specific rule: each published day's package (days/MM-DD/rN/live.js) brings its own five
+ * evaluators, and no source either: which capabilities a source offers is the game adapter's
+ * descriptor, negotiated with DailyTrophies.negotiate.
+ *
+ * Needs, loaded before it: the Daily Trophy SDK core (sdk/src/core/trophy-core.js: the UTC calendar,
+ * ledger keys and totals). The caller gives the store (DailyTrophiesBrowser.indexedDbStore in a
+ * browser). Records it writes keep the grouped (API 3) checkpoint of the same date.
  *
  * Never on the gameplay path: the game adapter (live-game.js) only pushes frozen evidence; delivery
  * runs later in bounded slices (schedule), storage is asynchronous and nothing waits for it. A
  * throwing, slow or invalid evaluator disables its own slot for the session and nothing else.
  * Not a sandbox for hostile code and not anti-cheat: local storage can be edited (LIVE.md). */
-interface LmLiveStoredSlot {
-    readonly slot: number;
-    readonly revision: number;
-    readonly schema: number;
-    readonly checkpoint: LmLiveJsonV2;
-    readonly stages: readonly string[];
-}
-/* one scope, year and date: its five slots' durable progress; seq: the write counter of the record */
-interface LmLiveDayRecord {
-    readonly id: string;
-    readonly scope: string;
-    readonly year: number;
-    readonly date: string;
-    readonly seq: number;
-    readonly slots: readonly LmLiveStoredSlot[];
-    readonly updatedAt: number;
-}
-/* one award: unique by id (scope|year|MM-DD|slot); the revision is metadata, not part of the id */
-interface LmLiveAward {
-    readonly id: string;
-    readonly scope: string;
-    readonly year: number;
-    readonly date: string;
-    readonly slot: number;
-    readonly trophies: number;
-    readonly revision: number;
-    readonly at: number;
-}
-interface LmLiveWrite {
-    readonly key: string;
-    readonly expectSeq: number;
-    readonly record: LmLiveDayRecord;
-    readonly awards: readonly LmLiveAward[];
-}
-/* The ledger. write is one atomic transaction: 'conflict' (nothing written) when the stored record's
- * seq is not expectSeq; an award already stored is kept as it is (never counted twice). */
-interface LmLiveStore {
-    read(key: string): Promise<{ readonly record: LmLiveDayRecord | null; readonly awarded: readonly number[] }>;
-    write(w: LmLiveWrite): Promise<'ok' | 'conflict'>;
-    awards(scope: string): Promise<readonly LmLiveAward[]>;
-}
+/* the ledger types are the SDK's public ones (sdk/spec/trophy-sdk.d.ts, sdk/spec/persistence.md) */
+type LmLiveStoredSlot = TrophyStoredSlot;
+type LmLiveDayRecord = TrophyDayRecord;
+type LmLiveAward = TrophyAward;
+type LmLiveWrite = TrophyLedgerWrite;
+type LmLiveStore = TrophyLedgerStore;
 type LmLiveEvidenceInputV2 = LmLiveEvidenceV2 extends infer E ? E extends LmLiveEvidenceV2 ? Omit<E, 'seq' | 'session'> : never : never;
 type LmLiveStatus = 'loading' | 'tracking' | 'saveFailed' | 'conflict' | 'failed' | 'stopped';
 interface LmLiveSlotView {
@@ -108,7 +79,8 @@ interface LmLiveErased {
     start(checkpoint: LmLiveCheckpointV2 | null): LmLiveInstance;
 }
 interface LmLiveRuntimeApi extends LmLiveAuthoringApiV2 {
-    readonly capabilities: Readonly<Record<string, readonly LmLiveCapabilityV2[]>>;
+    /* the API 2 capability ids a day may require (what a source offers is its adapter's descriptor) */
+    readonly knownCapabilities: readonly LmLiveCapabilityV2[];
     readonly limits: Readonly<{ checkpointChars: number; progressLines: number; queueMax: number; budgetMs: number; callMs: number; saveEveryMs: number }>;
     isDate(date: string): boolean;
     utcDay(wall: number): Readonly<{ year: number; date: string; start: number; end: number; annual: boolean }>;
@@ -116,25 +88,16 @@ interface LmLiveRuntimeApi extends LmLiveAuthoringApiV2 {
     load(date: string, revision: number, loadScript: () => Promise<unknown>): Promise<LmLiveDayV2>;
     tracker(options: LmLiveTrackerOptions): LmLiveTracker;
     totals(awards: readonly LmLiveAward[]): Readonly<{ trophies: number; slots: number; days: number }>;
-    indexedDbStore(name?: string): Promise<LmLiveStore>;
 }
 const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
     'use strict';
     const limits = Object.freeze({ checkpointChars: 4096, progressLines: 8, queueMax: 1024, budgetMs: 4, callMs: 50, saveEveryMs: 5000 });
     const allCaps: readonly LmLiveCapabilityV2[] = Object.freeze(['evidence.cells', 'evidence.eat', 'evidence.life', 'evidence.loss', 'evidence.merge', 'evidence.rank', 'evidence.world', 'source.agario.ffa']);
-    /* what each source supports; a mode missing here supports nothing (Experimental waits for its captured protocol tests) */
-    const capabilities: Readonly<Record<string, readonly LmLiveCapabilityV2[]>> = Object.freeze({ 'agario.ffa': allCaps });
-    const dates = new Set(Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2001, 0, i + 1)).toISOString().slice(5, 10)));
+    const C = DailyTrophies;
     const handles = new WeakMap<LmLiveSlotHandleV2, LmLiveErased>();
     const days = new Map<string, LmLiveDayV2>();
     let pending = '';
-    function isDate(date: string): boolean { return typeof date === 'string' && dates.has(date); }
-    function utcDay(wall: number) {
-        const d = new Date(wall), year = d.getUTCFullYear(), start = Date.UTC(year, d.getUTCMonth(), d.getUTCDate());
-        const date = d.toISOString().slice(5, 10);
-        return Object.freeze({ year, date, start, end: start + 86400000, annual: dates.has(date) });
-    }
-    function key(scope: string, year: number, date: string): string { return scope + '|' + year + '|' + date; }
+    const isDate = C.isDate, utcDay = C.utcDay, key = C.key;
     function evaluator<S>(e: LmLiveEvaluatorV2<S>): LmLiveSlotHandleV2 {
         if (!e || typeof e.initial !== 'function' || typeof e.restore !== 'function' || typeof e.reduce !== 'function' ||
             typeof e.progress !== 'function' || typeof e.checkpoint !== 'function') throw new Error('Invalid live evaluator');
@@ -236,6 +199,8 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
         let cancelDrain: (() => void) | null = null, cancelSave: (() => void) | null = null, dirty = false;
         let saving: Promise<void> | null = null, saveAgain = false, failures = 0, stopping: Promise<void> | null = null;
         const awards: LmLiveAward[] = [];
+        /* the grouped (API 3) checkpoint of the same record: kept as it is in every write */
+        let group: TrophyStoredGroup | undefined;
         function changed(): void { try { o.onChange(); } catch (e) { } }
         function disable(s: Slot, why: string): void {
             if (s.disabled) return;
@@ -314,7 +279,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
         }
         function snapshot(): LmLiveDayRecord {
             return Object.freeze({
-                id, scope: o.scope, year: o.year, date: day.date, seq: recSeq + 1, updatedAt: o.wall(),
+                id, scope: o.scope, year: o.year, date: day.date, seq: recSeq + 1, updatedAt: o.wall(), ...(group ? { group } : {}),
                 slots: Object.freeze(slots.map(function (s): LmLiveStoredSlot {
                     if (s.inst && !s.disabled) {
                         try {
@@ -367,6 +332,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
                 const got = await o.store.read(id);
                 const record = validRecord(got.record, id);
                 recSeq = record ? record.seq : 0;
+                group = record && record.group ? record.group : undefined;
                 for (const s of slots) {
                     const stored = record ? record.slots[s.slot - 1] || null : null;
                     s.stored = stored;
@@ -414,81 +380,5 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
         }
         return Object.freeze({ ready, push, view, stop, save: function () { return save(); } });
     }
-    function totals(list: readonly LmLiveAward[]) {
-        const seen = new Set<string>(), daysSeen = new Set<string>();
-        let trophies = 0;
-        for (const a of list) {
-            if (!a || seen.has(a.id) || !(a.slot >= 1 && a.slot <= 5)) continue;
-            seen.add(a.id);
-            daysSeen.add(a.scope + '|' + a.year + '|' + a.date);
-            trophies += a.slot;
-        }
-        return Object.freeze({ trophies, slots: seen.size, days: daysSeen.size });
-    }
-    /* The browser ledger: database lmLiveTrophies, stores days (keyPath id) and awards (keyPath id,
-     * index scope). Separate from every official wallet; nothing is sent anywhere. */
-    function indexedDbStore(name?: string): Promise<LmLiveStore> {
-        return new Promise<LmLiveStore>(function (resolve, reject) {
-            if (typeof indexedDB === 'undefined') { reject(new Error('IndexedDB unavailable')); return; }
-            let settled = false;
-            const timer = setTimeout(function () { if (!settled) { settled = true; reject(new Error('IndexedDB open timed out')); } }, 10000);
-            const req = indexedDB.open(name || 'lmLiveTrophies', 1);
-            req.onupgradeneeded = function () {
-                const db = req.result;
-                if (!db.objectStoreNames.contains('days')) db.createObjectStore('days', { keyPath: 'id' });
-                if (!db.objectStoreNames.contains('awards')) db.createObjectStore('awards', { keyPath: 'id' }).createIndex('scope', 'scope');
-            };
-            req.onblocked = function () { if (!settled) { settled = true; clearTimeout(timer); reject(new Error('IndexedDB blocked')); } };
-            req.onerror = function () { if (!settled) { settled = true; clearTimeout(timer); reject(req.error || new Error('IndexedDB failed')); } };
-            req.onsuccess = function () {
-                const db = req.result;
-                if (settled) { db.close(); return; }
-                settled = true;
-                clearTimeout(timer);
-                db.onversionchange = function () { db.close(); };
-                function done<T>(tx: IDBTransaction, value: () => T): Promise<T> {
-                    return new Promise<T>(function (ok, fail) {
-                        tx.oncomplete = function () { ok(value()); };
-                        tx.onabort = tx.onerror = function () { fail(tx.error || new Error('IndexedDB transaction failed')); };
-                    });
-                }
-                resolve(Object.freeze({
-                    read(key: string) {
-                        const tx = db.transaction(['days', 'awards'], 'readonly');
-                        let record: LmLiveDayRecord | null = null;
-                        const awarded: number[] = [];
-                        const r = tx.objectStore('days').get(key);
-                        r.onsuccess = function () { record = (r.result as LmLiveDayRecord | undefined) || null; };
-                        const a = tx.objectStore('awards').getAll(IDBKeyRange.bound(key + '|', key + '|￿'));
-                        a.onsuccess = function () { (a.result as LmLiveAward[]).forEach(x => { if (x && x.slot >= 1 && x.slot <= 5) awarded.push(x.slot); }); };
-                        return done(tx, () => ({ record, awarded }));
-                    },
-                    write(w: LmLiveWrite) {
-                        const tx = db.transaction(['days', 'awards'], 'readwrite');
-                        let result: 'ok' | 'conflict' = 'ok';
-                        const daysStore = tx.objectStore('days'), awardStore = tx.objectStore('awards');
-                        const r = daysStore.get(w.key);
-                        r.onsuccess = function () {
-                            const cur = r.result as LmLiveDayRecord | undefined;
-                            if ((cur ? cur.seq : 0) !== w.expectSeq) { result = 'conflict'; return; }
-                            daysStore.put(w.record);
-                            w.awards.forEach(function (award) {
-                                const g = awardStore.get(award.id);
-                                g.onsuccess = function () { if (g.result === undefined) awardStore.put(award); };
-                            });
-                        };
-                        return done(tx, () => result);
-                    },
-                    awards(scope: string) {
-                        const tx = db.transaction(['awards'], 'readonly');
-                        let list: readonly LmLiveAward[] = [];
-                        const r = tx.objectStore('awards').index('scope').getAll(scope);
-                        r.onsuccess = function () { list = r.result as LmLiveAward[]; };
-                        return done(tx, () => list);
-                    }
-                }));
-            };
-        });
-    }
-    return Object.freeze({ apiVersion: 2 as const, capabilities, limits, isDate, utcDay, key, evaluator, register, load, tracker, totals, indexedDbStore });
+    return Object.freeze({ apiVersion: 2 as const, knownCapabilities: allCaps, limits, isDate, utcDay, key, evaluator, register, load, tracker, totals: C.totals });
 })();

@@ -6,8 +6,12 @@
  * Activation (once per UTC day and page): LMChallengeSDK reads manifest.json and today's
  * description.json (metadata transport, 64 KiB, cancelled after 15 s). Unpublished day, a version 1
  * day, an unsupported capability, a failed load or a missing registration: nothing else runs today
- * (fail closed; gameplay never waits). A published live day loads live.js and the day's package,
- * opens the IndexedDB ledger, takes the tab's tracking lease and starts a tracker.
+ * (fail closed; gameplay never waits). A published live day loads the Daily Trophy SDK core and
+ * browser services (sdk/src/: calendar, negotiation, ledger, lease, clock, notices and HUD models),
+ * live.js and the day's package, negotiates the day's capabilities with this collector's offers
+ * (V2_OFFERS), opens the IndexedDB ledger, takes the tab's tracking lease and starts a tracker.
+ * This file keeps only what is Legend Mod's: the collector, eligibility, the account scope, and
+ * where the HUD and the notices appear.
  *
  * Collector (window._lmLive, set only while a day is tracked): passive evidence of the main
  * connection (P1) of an official Agar.io FFA server. The world update stages its eats in a
@@ -24,11 +28,20 @@
     const BASE = 'https://www.legendmod.ml/';
     /* the gap threshold: 6 update intervals of this connection, at least 250 ms, at most 1 s */
     const GAP_MIN = 250, GAP_MAX = 1000, RANK_GAP = 3000, STAGE_MAX = 256;
-    const session = (function () {
-        const b = new Uint8Array(8);
-        try { crypto.getRandomValues(b); } catch (e) { for (let i = 0; i < 8; i++) b[i] = Math.floor(Math.random() * 256); }
-        return Array.from(b, x => (x < 16 ? '0' : '') + x.toString(16)).join('') + '-' + Date.now().toString(36);
-    })();
+    /* the Daily Trophy SDK's core and browser services (sdk/src/): loaded only once today's day is
+     * published, before the runtime (LIVE.md "Activation and cost") */
+    const SDK_CORE = 'LMexpress/challenges/sdk/src/core/trophy-core.js', SDK_BROWSER = 'LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js';
+    /* what Legend Mod's collector offers for API 2 days (the source table the runtime no longer holds):
+     * the main player (P1) of an official Agar.io FFA server; Experimental waits for its captured
+     * protocol tests */
+    const V2_OFFERS: TrophyAdapterDescriptor = Object.freeze({
+        adapterId: 'legend-mod', adapterVersion: 'api2', contractMajor: 1, supportedMinor: 0, unavailable: [],
+        capabilities: ['evidence.cells', 'evidence.eat', 'evidence.life', 'evidence.loss', 'evidence.merge', 'evidence.rank', 'evidence.world', 'source.agario.ffa']
+            .map(id => Object.freeze({ id, revision: 1, modes: ['agario.ffa'] }))
+    });
+    /* this page's observation session (random, never reused after a reload): made at the first activation */
+    let session = '';
+    let notices: TrophyNotices | null = null;
     interface Life {
         readonly id: number;
         readonly conn: number;
@@ -59,7 +72,6 @@
     const staged: LmLiveEvidenceInputV2[] = [];
     const explained = new Set<number>();
     let prevOwn = new Map<number, number>(), nextOwn = new Map<number, number>();
-    const told = new Set<string>();
     let hud: HTMLElement | null = null, hudDirty = false, hudTimer = 0;
 
     function ineligible(conn: LmConnection): string {
@@ -289,54 +301,48 @@
     }
 
     /* ---- activation ---- */
-    function utc(wall: number): { year: number; date: string; end: number } {
-        const d = new Date(wall), start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-        return { year: d.getUTCFullYear(), date: d.toISOString().slice(5, 10), end: start + 86400000 };
-    }
+    /* the UTC date of the once-per-day check, before anything is loaded (the SDK core's utcDay is
+     * the calendar once it is loaded) */
+    function utcDate(wall: number): string { return new Date(wall).toISOString().slice(5, 10); }
     function load(id: string, path: string): Promise<void> {
         const L = W._lmLoader;
         if (!L || !L.load) return Promise.reject(new Error('Loader missing'));
         return L.load(id, BASE + path + '?v=' + String(W.OgVer || ''));
     }
-    /* one tracking owner per scope across tabs (Web Locks; released by the browser when the tab
-     * closes or crashes). Without Web Locks, the ledger's seq check stops the second writer. */
-    function lease(scope: string): Promise<(() => void) | null> {
-        const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-        if (!locks || typeof locks.request !== 'function') return Promise.resolve(function () { });
-        return new Promise(function (resolve) {
-            locks.request('lm-live-trophies|' + scope, { ifAvailable: true }, function (lock) {
-                if (!lock) { resolve(null); return undefined; }
-                return new Promise<void>(function (release) { resolve(function () { release(); }); });
-            }).catch(function () { resolve(null); });
-        });
+    /* the SDK core and browser services (each loaded once by the loader) */
+    async function loadSdk(): Promise<void> {
+        await load('trophyCore', SDK_CORE);
+        await load('trophyBrowser', SDK_BROWSER);
+        if (typeof DailyTrophies === 'undefined' || typeof DailyTrophiesBrowser === 'undefined') throw new Error('Trophy SDK missing');
     }
-    async function activate(conn: LmConnection, g: number, today: { year: number; date: string; end: number }, scope: string): Promise<void> {
+    async function activate(conn: LmConnection, g: number, now: number, scope: string): Promise<void> {
         const controller = new AbortController();
         const timer = setTimeout(function () { controller.abort(); }, 15000);
+        const date = utcDate(now);
         try {
             await load('challengeSdk', 'LMexpress/challenges/core/sdk.js');
             if (typeof LMChallengeSDK === 'undefined') throw new Error('SDK missing');
-            const meta = await LMChallengeSDK.readDay(LMChallengeSDK.metadataTransport(BASE), today.date, controller.signal);
+            const meta = await LMChallengeSDK.readDay(LMChallengeSDK.metadataTransport(BASE), date, controller.signal);
             if (g !== gen) return;
-            if (!meta || meta.apiVersion !== 2) { closedDay = today.date; reason = 'unpublished'; return; }
+            if (!meta || meta.apiVersion !== 2) { closedDay = date; reason = 'unpublished'; return; }
+            await loadSdk();
+            const today = DailyTrophies.utcDay(now), B = DailyTrophiesBrowser;
+            session = session || B.sessionId();
             await load('liveTrophies', 'LMexpress/challenges/core/live.js');
             if (typeof LMLiveTrophies === 'undefined') throw new Error('Runtime missing');
-            const supported = LMLiveTrophies.capabilities['agario.ffa'] || [];
-            if (meta.capabilities.some(c => supported.indexOf(c as LmLiveCapabilityV2) < 0)) { closedDay = today.date; reason = 'unsupported'; tell('unsupported'); return; }
+            if (!DailyTrophies.negotiate(meta.capabilities.map(id => ({ id, minimumRevision: 1 })), V2_OFFERS, 'agario.ffa').ok) { closedDay = date; reason = 'unsupported'; tell('unsupported'); return; }
             const dir = 'LMexpress/challenges/days/' + meta.date + '/r' + meta.revision + '/';
             const day = await LMLiveTrophies.load(meta.date, meta.revision, () => load('liveDay:' + meta.date + '/r' + meta.revision, dir + 'live.js'));
             if (day.requiredCapabilities.join() !== meta.capabilities.slice().sort().join()) throw new Error('Capabilities differ from the description');
             if (g !== gen) return;
-            const release = await lease(scope);
+            const release = await B.lease(scope);
             if (!release) { reason = 'otherTab'; tell('otherTab'); return; }
             let store: LmLiveStore;
-            try { store = await LMLiveTrophies.indexedDbStore(); } catch (e) { release(); reason = 'storage'; tell('storage'); return; }
+            try { store = await B.indexedDbStore(); } catch (e) { release(); reason = 'storage'; tell('storage'); return; }
             if (g !== gen || scopeOf() !== scope) { release(); return; }
             const tracker = LMLiveTrophies.tracker({
                 day, scope, year: today.year, session, store,
-                schedule(fn, ms) { const id = setTimeout(fn, ms); return function () { clearTimeout(id); }; },
-                mono() { return performance.now(); },
-                wall() { return Date.now(); },
+                schedule: B.schedule, mono: B.mono, wall: B.wall,
                 onAward: awarded,
                 onChange() { hudDirty = true; }
             });
@@ -372,16 +378,17 @@
     }
     function spawn(conn: LmConnection): void {
         if (conn !== W.legendmod) return;
-        const now = Date.now(), today = utc(now), scope = scopeOf();
+        const now = Date.now(), date = utcDate(now), scope = scopeOf();
         if (act) {
+            const today = DailyTrophies.utcDay(now);
             if (act.date === today.date && act.year === today.year && act.scope === scope) { startLife(conn, false); return; }
             void deactivate(act.scope !== scope ? 'account' : 'rollover');
         }
         /* at most one activation at a time, one per UTC day once settled, a failed one again after 5 min */
-        if (checking || closedDay === today.date || now < retryAt) return;
+        if (checking || closedDay === date || now < retryAt) return;
         closedDay = '';
         checking = true;
-        void activate(conn, ++gen, today, scope);
+        void activate(conn, ++gen, now, scope);
     }
 
     /* ---- display ---- */
@@ -395,10 +402,14 @@
     /* once per page and reason, and only while a day is published (the player learns why today's
      * trophies are not counted here) */
     function tell(why: string): void {
-        if (told.has(why) || (!act && why !== 'unsupported' && why !== 'otherTab' && why !== 'storage')) return;
-        told.add(why);
-        reason = why;
-        try { if (typeof toastr !== 'undefined') toastr.info(esc(text('modules.live.not.' + why))); } catch (e) { }
+        if (!act && why !== 'unsupported' && why !== 'otherTab' && why !== 'storage') return;
+        if (!notices && typeof DailyTrophiesBrowser !== 'undefined') {
+            notices = DailyTrophiesBrowser.notices(function (r) {
+                reason = r;
+                if (typeof toastr !== 'undefined') toastr.info(esc(text('modules.live.not.' + r)));
+            });
+        }
+        if (notices) notices.tell(why);
     }
     function awarded(a: LmLiveAward): void {
         hudDirty = true;
@@ -424,36 +435,29 @@
         hudDirty = false;
         const el = box();
         if (!el) return;
-        const v = act.tracker.view(), lines: string[] = [text('modules.live.title') + ' ' + v.date];
-        if (v.status === 'saveFailed') lines.push(text('modules.live.saveFailed'));
-        else if (v.status === 'conflict') lines.push(text('modules.live.not.otherTab'));
-        else if (v.status === 'failed') lines.push(text('modules.live.not.storage'));
-        for (const s of v.slots) {
-            const head = s.slot + '★ ';
-            if (s.completed) { lines.push(head + '✓'); continue; }
-            if (s.disabled) { lines.push(head + text('modules.live.slotOff')); continue; }
-            for (const p of s.progress) lines.push(head + p.label + ': ' + Math.floor(p.current) + ' / ' + p.target + (p.done ? ' ✓' : ''));
-        }
+        const lines = DailyTrophiesBrowser.hudLines(act.tracker.view(), {
+            title: text('modules.live.title'), saveFailed: text('modules.live.saveFailed'), otherWriter: text('modules.live.not.otherTab'),
+            storage: text('modules.live.not.storage'), slotOff: text('modules.live.slotOff')
+        });
         el.textContent = lines.join('\n');
         el.style.whiteSpace = 'pre-line';
         el.style.display = life ? 'block' : 'none';
     }
     /* The Profile's line (history-badges.js _lmLiveTrophiesProfile, each time the profile stats open):
      * the trophies of this browser's ledger for the current scope, today (of the 15 a day can give),
-     * this UTC year and all time, each derived from the unique awards (LMLiveTrophies.totals). Read
-     * only and on request: it loads the runtime and opens the ledger then, never at boot or on a
-     * gameplay path, and writes nothing. Without the runtime or IndexedDB it says 'not available'; a
-     * later open tries again. Only the latest request writes the line. */
+     * this UTC year and all time, each derived from the unique awards (DailyTrophies.totals). Read
+     * only and on request: it loads the SDK core and browser services and opens the ledger then,
+     * never at boot or on a gameplay path, and writes nothing. Without them or IndexedDB it says 'not
+     * available'; a later open tries again. Only the latest request writes the line. */
     const DAY_MAX = 15;
     let profileStore: Promise<LmLiveStore> | null = null, profileGen = 0;
     async function profile(el: HTMLElement): Promise<void> {
-        const g = ++profileGen, scope = scopeOf(), today = utc(Date.now());
+        const g = ++profileGen, scope = scopeOf(), now = Date.now();
         let line: string;
         try {
-            await load('liveTrophies', 'LMexpress/challenges/core/live.js');
-            if (typeof LMLiveTrophies === 'undefined') throw new Error('Runtime missing');
-            const L = LMLiveTrophies;
-            if (!profileStore) profileStore = L.indexedDbStore();
+            await loadSdk();
+            const L = DailyTrophies, today = L.utcDay(now);
+            if (!profileStore) profileStore = DailyTrophiesBrowser.indexedDbStore();
             const list = await (await profileStore).awards(scope);
             const year = list.filter(a => a && a.year === today.year);
             line = text('modules.live.profileTotals', {

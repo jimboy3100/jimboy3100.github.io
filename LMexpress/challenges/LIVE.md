@@ -15,8 +15,10 @@ This supersedes the Practice-only assumption of [README.md](README.md) for live 
 | Path | Owner | What |
 | --- | --- | --- |
 | `core/live-api.d.ts` | this API | the exact declarations a package is checked against (no engine types) |
-| `core/live.ts` | runtime | `LMLiveTrophies`: registration, evaluator runtime, ledger (IndexedDB) |
-| `core/live-game.ts` | game adapter | activation, the evidence collector (`window._lmLive`), HUD, notices |
+| `core/live.ts` | runtime | `LMLiveTrophies`: registration, evaluator runtime over the shared ledger |
+| `core/live-game.ts` | game adapter | Legend Mod only: the evidence collector (`window._lmLive`), eligibility, scope, its capability offers, where the HUD and notices appear |
+| `sdk/src/core/trophy-core.ts` | Daily Trophy SDK | engine-neutral calendar, ledger keys, totals, capability negotiation ([sdk/](sdk/README.md)) |
+| `sdk/src/platform/browser/trophy-browser.ts` | Daily Trophy SDK | browser services: IndexedDB ledger, Web Locks lease, clock, scheduler, notices and HUD models |
 | `core/sdk.ts` | metadata | `readCalendar`, `readDay` (version 1 and 2 descriptions), `metadataTransport` |
 | `days/MM-DD/rN/live.ts` + `live.js` | each day | one package: five evaluators |
 | `days/MM-DD/rN/description.json` | each day | `apiVersion: 2`, the five trials (title, instructions, trophies = slot) |
@@ -167,7 +169,10 @@ trophy wallet.
 an Agar.io server. It reads `manifest.json` and today's `description.json` once per UTC day
 (metadata transport: 64 KiB, cancelled after 15 s); an unpublished day stops there. A published
 version 2 day loads `core/live.js` and the day's `live.js` through `_lmLoader.load`, opens the
-ledger, takes the lease and installs `window._lmLive`. While no day is tracked, the world update and
+ledger, takes the lease and installs `window._lmLive`. Before the runtime it loads the Daily Trophy
+SDK core and browser services (`sdk/src/`), which hold the calendar, the capability negotiation
+(the day's `capabilities` against the collector's offers for `agario.ffa`), the ledger, the lease,
+the clock and the notice and HUD models. While no day is tracked, the world update and
 the leaderboard pay one property check each. While one is, the work per update is proportional to
 the own cells and the eat records (at most 256 staged per update), evaluation runs later in 4 ms
 slices from a queue of at most 1024 records (an overflow becomes one `gap`), the HUD repaints at

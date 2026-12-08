@@ -3,19 +3,11 @@ const LMLiveTrophies = (function () {
     'use strict';
     const limits = Object.freeze({ checkpointChars: 4096, progressLines: 8, queueMax: 1024, budgetMs: 4, callMs: 50, saveEveryMs: 5000 });
     const allCaps = Object.freeze(['evidence.cells', 'evidence.eat', 'evidence.life', 'evidence.loss', 'evidence.merge', 'evidence.rank', 'evidence.world', 'source.agario.ffa']);
-    /* what each source supports; a mode missing here supports nothing (Experimental waits for its captured protocol tests) */
-    const capabilities = Object.freeze({ 'agario.ffa': allCaps });
-    const dates = new Set(Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2001, 0, i + 1)).toISOString().slice(5, 10)));
+    const C = DailyTrophies;
     const handles = new WeakMap();
     const days = new Map();
     let pending = '';
-    function isDate(date) { return typeof date === 'string' && dates.has(date); }
-    function utcDay(wall) {
-        const d = new Date(wall), year = d.getUTCFullYear(), start = Date.UTC(year, d.getUTCMonth(), d.getUTCDate());
-        const date = d.toISOString().slice(5, 10);
-        return Object.freeze({ year, date, start, end: start + 86400000, annual: dates.has(date) });
-    }
-    function key(scope, year, date) { return scope + '|' + year + '|' + date; }
+    const isDate = C.isDate, utcDay = C.utcDay, key = C.key;
     function evaluator(e) {
         if (!e || typeof e.initial !== 'function' || typeof e.restore !== 'function' || typeof e.reduce !== 'function' ||
             typeof e.progress !== 'function' || typeof e.checkpoint !== 'function')
@@ -125,6 +117,8 @@ const LMLiveTrophies = (function () {
         let cancelDrain = null, cancelSave = null, dirty = false;
         let saving = null, saveAgain = false, failures = 0, stopping = null;
         const awards = [];
+        /* the grouped (API 3) checkpoint of the same record: kept as it is in every write */
+        let group;
         function changed() { try {
             o.onChange();
         }
@@ -250,7 +244,7 @@ const LMLiveTrophies = (function () {
         }
         function snapshot() {
             return Object.freeze({
-                id, scope: o.scope, year: o.year, date: day.date, seq: recSeq + 1, updatedAt: o.wall(),
+                id, scope: o.scope, year: o.year, date: day.date, seq: recSeq + 1, updatedAt: o.wall(), ...(group ? { group } : {}),
                 slots: Object.freeze(slots.map(function (s) {
                     if (s.inst && !s.disabled) {
                         try {
@@ -338,6 +332,7 @@ const LMLiveTrophies = (function () {
                 const got = await o.store.read(id);
                 const record = validRecord(got.record, id);
                 recSeq = record ? record.seq : 0;
+                group = record && record.group ? record.group : undefined;
                 for (const s of slots) {
                     const stored = record ? record.slots[s.slot - 1] || null : null;
                     s.stored = stored;
@@ -416,106 +411,5 @@ const LMLiveTrophies = (function () {
         }
         return Object.freeze({ ready, push, view, stop, save: function () { return save(); } });
     }
-    function totals(list) {
-        const seen = new Set(), daysSeen = new Set();
-        let trophies = 0;
-        for (const a of list) {
-            if (!a || seen.has(a.id) || !(a.slot >= 1 && a.slot <= 5))
-                continue;
-            seen.add(a.id);
-            daysSeen.add(a.scope + '|' + a.year + '|' + a.date);
-            trophies += a.slot;
-        }
-        return Object.freeze({ trophies, slots: seen.size, days: daysSeen.size });
-    }
-    /* The browser ledger: database lmLiveTrophies, stores days (keyPath id) and awards (keyPath id,
-     * index scope). Separate from every official wallet; nothing is sent anywhere. */
-    function indexedDbStore(name) {
-        return new Promise(function (resolve, reject) {
-            if (typeof indexedDB === 'undefined') {
-                reject(new Error('IndexedDB unavailable'));
-                return;
-            }
-            let settled = false;
-            const timer = setTimeout(function () { if (!settled) {
-                settled = true;
-                reject(new Error('IndexedDB open timed out'));
-            } }, 10000);
-            const req = indexedDB.open(name || 'lmLiveTrophies', 1);
-            req.onupgradeneeded = function () {
-                const db = req.result;
-                if (!db.objectStoreNames.contains('days'))
-                    db.createObjectStore('days', { keyPath: 'id' });
-                if (!db.objectStoreNames.contains('awards'))
-                    db.createObjectStore('awards', { keyPath: 'id' }).createIndex('scope', 'scope');
-            };
-            req.onblocked = function () { if (!settled) {
-                settled = true;
-                clearTimeout(timer);
-                reject(new Error('IndexedDB blocked'));
-            } };
-            req.onerror = function () { if (!settled) {
-                settled = true;
-                clearTimeout(timer);
-                reject(req.error || new Error('IndexedDB failed'));
-            } };
-            req.onsuccess = function () {
-                const db = req.result;
-                if (settled) {
-                    db.close();
-                    return;
-                }
-                settled = true;
-                clearTimeout(timer);
-                db.onversionchange = function () { db.close(); };
-                function done(tx, value) {
-                    return new Promise(function (ok, fail) {
-                        tx.oncomplete = function () { ok(value()); };
-                        tx.onabort = tx.onerror = function () { fail(tx.error || new Error('IndexedDB transaction failed')); };
-                    });
-                }
-                resolve(Object.freeze({
-                    read(key) {
-                        const tx = db.transaction(['days', 'awards'], 'readonly');
-                        let record = null;
-                        const awarded = [];
-                        const r = tx.objectStore('days').get(key);
-                        r.onsuccess = function () { record = r.result || null; };
-                        const a = tx.objectStore('awards').getAll(IDBKeyRange.bound(key + '|', key + '|￿'));
-                        a.onsuccess = function () { a.result.forEach(x => { if (x && x.slot >= 1 && x.slot <= 5)
-                            awarded.push(x.slot); }); };
-                        return done(tx, () => ({ record, awarded }));
-                    },
-                    write(w) {
-                        const tx = db.transaction(['days', 'awards'], 'readwrite');
-                        let result = 'ok';
-                        const daysStore = tx.objectStore('days'), awardStore = tx.objectStore('awards');
-                        const r = daysStore.get(w.key);
-                        r.onsuccess = function () {
-                            const cur = r.result;
-                            if ((cur ? cur.seq : 0) !== w.expectSeq) {
-                                result = 'conflict';
-                                return;
-                            }
-                            daysStore.put(w.record);
-                            w.awards.forEach(function (award) {
-                                const g = awardStore.get(award.id);
-                                g.onsuccess = function () { if (g.result === undefined)
-                                    awardStore.put(award); };
-                            });
-                        };
-                        return done(tx, () => result);
-                    },
-                    awards(scope) {
-                        const tx = db.transaction(['awards'], 'readonly');
-                        let list = [];
-                        const r = tx.objectStore('awards').index('scope').getAll(scope);
-                        r.onsuccess = function () { list = r.result; };
-                        return done(tx, () => list);
-                    }
-                }));
-            };
-        });
-    }
-    return Object.freeze({ apiVersion: 2, capabilities, limits, isDate, utcDay, key, evaluator, register, load, tracker, totals, indexedDbStore });
+    return Object.freeze({ apiVersion: 2, knownCapabilities: allCaps, limits, isDate, utcDay, key, evaluator, register, load, tracker, totals: C.totals });
 })();

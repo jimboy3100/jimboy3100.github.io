@@ -33,7 +33,7 @@ interface TrackerOptions {
 }
 interface Runtime {
     readonly apiVersion: number;
-    readonly capabilities: Readonly<Record<string, readonly string[]>>;
+    readonly knownCapabilities: readonly string[];
     isDate(d: string): boolean;
     utcDay(w: number): { year: number; date: string; start: number; end: number; annual: boolean };
     key(scope: string, year: number, date: string): string;
@@ -112,8 +112,10 @@ function trackerFor(L: Runtime, day: LmLiveDayV2, store: Store, sched: Sched, aw
         onAward(a: Award) { awards.push(a); }, onChange() { }
     }, extra || {}));
 }
+const SDK_CORE = 'LMexpress/challenges/sdk/src/core/trophy-core.js';
 function fixtureContext(sink?: object[]): Ctx {
     const ctx = newContext(sink ? { lmLiveFixtureSink: sink } : {});
+    run(ctx, SDK_CORE);
     run(ctx, 'LMexpress/challenges/core/live.js');
     return ctx;
 }
@@ -150,7 +152,9 @@ async function runtimeTests(): Promise<void> {
     check('R6 02-29 has no package', /Invalid live date/.test(threw), threw);
     const day = await loadFixture(ctx);
     check('R7 the fixture day registers once and is frozen', day.apiVersion === 2 && day.date === '06-15' && Object.isFrozen(day) && (await L.load('06-15', 1, async () => { throw new Error('not again'); })) === day);
-    check('R8 the supported sources: official Agar.io FFA only', Object.keys(L.capabilities).join() === 'agario.ffa' && (L.capabilities['agario.ffa'] || []).indexOf('evidence.rank') >= 0);
+    const lg = fs.readFileSync(path.join(root, 'LMexpress/challenges/core/live-game.ts'), 'utf8');
+    check('R8 the runtime holds no source table; the game adapter offers the API 2 ids for official Agar.io FFA only', !('capabilities' in L) && L.knownCapabilities.indexOf('evidence.rank') >= 0 &&
+        /capabilities: \['evidence\.cells', 'evidence\.eat', 'evidence\.life', 'evidence\.loss', 'evidence\.merge', 'evidence\.rank', 'evidence\.world', 'source\.agario\.ffa'\]\s*\.map\(id => Object\.freeze\(\{ id, revision: 1, modes: \['agario\.ffa'\] \}\)\)/.test(lg));
 
     /* progress, awards after the write, durable counters across reloads */
     const store = memoryStore(), sched = scheduler(), awards: Award[] = [];
@@ -443,7 +447,7 @@ async function collectorTests(): Promise<void> {
     p.conn.play = true; p.conn._lmLife = 1;
     p.game().spawn(p.conn);
     await until(() => !!p.hooks());
-    check('C3 a published day loads its runtime and package once and installs the collector', p.loads.join() === 'challengeSdk,liveTrophies,liveDay:06-15/r1' && p.game().reason() === '', p.loads);
+    check('C3 a published day loads the SDK core and browser services, its runtime and package once and installs the collector', p.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,liveTrophies,liveDay:06-15/r1' && p.game().reason() === '', p.loads);
     const sink = p.sink, at = () => sink.length;
     await until(() => sink.length >= 1);
     check('C4 the life running at activation starts as joined', sink[0] && sink[0]['kind'] === 'life.start' && sink[0]['joined'] === true, sink[0]);
@@ -601,7 +605,7 @@ async function profileTests(): Promise<void> {
     const el = line();
     await p.game().profile(el);
     check('P1 the Profile line: today (of 15), this year and all time of the current scope only', el.textContent === totalsText(4, 9, 11), el.textContent);
-    check('P2 reading it loads the runtime only: no manifest read, no collector, no write', p.loads.join() === 'liveTrophies' && !p.fetches.length && !p.hooks() && (p.idb.data.get('days') || new Map()).size === 0, [p.loads, p.fetches]);
+    check('P2 reading it loads the SDK core and browser services only: no manifest read, no collector, no write', p.loads.join() === 'trophyCore,trophyBrowser' && !p.fetches.length && !p.hooks() && (p.idb.data.get('days') || new Map()).size === 0, [p.loads, p.fetches]);
     const older = line(), newer = line();
     await Promise.all([p.game().profile(older), p.game().profile(newer)]);
     check('P3 only the latest request writes the line', older.textContent === '' && newer.textContent === totalsText(4, 9, 11), [older.textContent, newer.textContent]);
@@ -686,6 +690,7 @@ async function harness(args: string[]): Promise<void> {
     const arg = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] || '' : ''; };
     const pkg = path.resolve(arg('--package')), date = arg('--date'), revision = Number(arg('--revision') || 1), evidence = path.resolve(arg('--evidence'));
     const ctx = newContext();
+    run(ctx, SDK_CORE);
     run(ctx, 'LMexpress/challenges/core/live.js');
     const L = runtimeOf(ctx), day = await L.load(date, revision, async () => { run(ctx, pkg); });
     const store = memoryStore(), sched = scheduler(), awards: Award[] = [];
