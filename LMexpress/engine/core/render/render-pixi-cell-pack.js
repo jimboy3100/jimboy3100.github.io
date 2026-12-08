@@ -172,6 +172,11 @@
                 uniform sampler2DArray u_skinArray2;
                 out vec4 fragColor;
                 void main() {
+                    /* the skin's texture coordinate gradients, taken in uniform control flow
+                     * (before the branches and the discard): the skin layers have mip levels
+                     * and are sampled with these (textureGrad, #141 item 5) */
+                    vec2 uvGx = dFdx(v_uv);
+                    vec2 uvGy = dFdy(v_uv);
                     float bodyA =
                         clamp(
                             v_color.a,
@@ -202,19 +207,23 @@
                         /* layers from 128 on: the second texture array (_lmSkinBankAdd) */
                         vec4 skin =
                             v_skinLayer >= 128.0 ?
-                            texture(
+                            textureGrad(
                                 u_skinArray2,
                                 vec3(
                                     uv,
                                     v_skinLayer - 128.0
-                                )
+                                ),
+                                uvGx,
+                                uvGy
                             ) :
-                            texture(
+                            textureGrad(
                                 u_skinArray,
                                 vec3(
                                     uv,
                                     v_skinLayer
-                                )
+                                ),
+                                uvGx,
+                                uvGy
                             );
                         float skinA =
                             clamp(

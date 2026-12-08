@@ -97,6 +97,7 @@
                 this._lmSkinLayerStore(layer, node, typeof sourceNode === 'string' ? [sourceNode] : []);
 
                 this._lmRawGlLayerPut(gl, dst, layer % (this.glSkinMaxLayers || 128), size, srcCanvas);
+                this._lmSkinMips(layer);
                 /* a context lost or a skin array replaced meanwhile: nothing is published */
                 if (!this._lmSkinPutSame(gl, gen, base, dst, layer)) return -1;
                 /* published only after the upload and the unbind */
@@ -270,6 +271,7 @@
                         /* cv is set: the scratch above with bmp, _lmSkinSized without */
                         if (job.sync || !this._lmSkinGpuPut(/** @type {LmSkinNode} */ ((cv) as LmSkinNode), layer, !!bmp)) {
                             this._lmRawGlLayerPut(gl, dst, layer % (this.glSkinMaxLayers || 128), size, /** @type {LmSkinNode} */ ((cv) as LmSkinNode));
+                            this._lmSkinMips(layer);
                         }
                     } catch (upErr) {
                         /* as the synchronous path: a tainted canvas stays tainted, start a fresh one */
@@ -312,15 +314,19 @@
          * (developers/tests/glbatch.js). Units 2 and 3 hold the scratch and the table; nothing else
          * uses them. Without this program the caller uploads from the canvas as before.
          */
-        /* the first skin texture array (512 x 512, 128 layers, ~128 MB) and its empty layer
+        /* the first skin texture array (512 x 512, 128 layers, with the mip levels of each layer
+         * down to 1 x 1: ~171 MB, 4/3 of the base level's 128 MB; #141 item 5) and its empty layer
          * bookkeeping: made for the PixiJS renderer (_lmPixiSkinsMake), also after _lmGlSkinRelease */
         _lmGlSkinArrayMake(gl) {
+            /* 512, 256, .., 1: a skin far smaller on screen than its layer is sampled from the
+             * level of its size (trilinear), not from 4 of its 512 x 512 texels (shimmer) */
+            var mips = 10;
             /* a texture array source made by PixiJS (_lmPixiTexArray, render-pixi-text.js) */
-            var px = this._lmPixiTexArray(512, 512, 128);
+            var px = this._lmPixiTexArray(512, 512, 128, mips);
             var tex = px.tex;
             try {
                 if (!tex) throw new Error('skin texture allocation failed');
-                this._lmRawGlArrayInit(gl, tex, false);
+                this._lmRawGlArrayInit(gl, tex, false, true);
             } catch (e) {
                 try { px.src.destroy(); } catch (cleanup) { }
                 throw e;
@@ -328,6 +334,7 @@
             this.glSkinArray = tex;
             this._lmSkinSrc = [px.src, null];
             this.glSkinTexSize = 512;
+            this.glSkinMipLevels = mips;
             this.glSkinMaxLayers = 128;
             this.glSkinMap = {};
             this.glSkinNodeMap = new WeakMap();
@@ -393,7 +400,31 @@
             }
             /* the draw into the layer, the GL state put back (render-pixi-gl.js); checked at the top:
              * the layer has its array */
-            return this._lmRawGlSkinDraw(gl, g, src, arr, layer % (this.glSkinMaxLayers || 128), size);
+            if (!this._lmRawGlSkinDraw(gl, g, src, arr, layer % (this.glSkinMaxLayers || 128), size)) return false;
+            this._lmSkinMips(layer);
+            return true;
+        },
+        /* The mip levels of skin layer layer, made again after every write of its base level
+         * (a static skin, each GIF frame's own layer, each video frame: _lmSkinGpuPut and the
+         * uploads from the canvas), so no level shows an older picture (#141 item 5). On the GPU
+         * from the base level (_lmRawGlLayerMips): nine blits of 256 x 256 down to 1 x 1 pixels,
+         * no CPU copy. An array whose levels cannot be made is sampled from its base level from
+         * then on, as before mip levels. */
+        _lmSkinMips(layer) {
+            var levels = this.glSkinMipLevels || 1, arr = this._lmSkinArrayOf(layer);
+            if (levels < 2 || !arr || arr._lmMipOk === false) return;
+            var gl = this._lmSkinGl();
+            if (!gl) return;
+            var ok = false;
+            try {
+                ok = this._lmRawGlLayerMips(gl, arr, layer % (this.glSkinMaxLayers || 128), this.glSkinTexSize || 512, levels);
+            } catch (e) {
+                ok = false;
+            }
+            /* a lost context says nothing about the array (a restored one makes new arrays) */
+            if (ok || this._lmRawGlLost(gl)) return;
+            arr._lmMipOk = false;
+            try { this._lmRawGlArrayNoMips(gl, arr); } catch (e) { }
         },
 
         /* Skin layer bookkeeping around lmSkinLayersNew / lmSkinLayerPick / lmSkinLayerTake.
@@ -425,18 +456,19 @@
             }
             return layer;
         },
-        /* the second skin texture array (as the first: 128 layers of 512 px, 128 MB), made the
-         * first time more than 128 skins are drawn in two frames; until then nothing is held */
+        /* the second skin texture array (as the first: 128 layers of 512 px with their mip
+         * levels, ~171 MB), made the first time more than 128 skins are drawn in two frames;
+         * until then nothing is held */
         _lmSkinBankAdd() {
-            var gl = this._lmSkinGl(), n = this.glSkinMaxLayers || 128, size = this.glSkinTexSize || 512;
+            var gl = this._lmSkinGl(), n = this.glSkinMaxLayers || 128, size = this.glSkinTexSize || 512, mips = this.glSkinMipLevels || 1;
             if (!gl || !this._lmSkinBankCan()) return false;
             var px: ReturnType<DrawRender['_lmPixiTexArray']> | null = null;
             try {
                 /* a texture array source made by PixiJS, as the first one */
-                px = this._lmPixiTexArray(size, size, n);
+                px = this._lmPixiTexArray(size, size, n, mips);
                 var tex = px.tex;
                 if (!tex) throw new Error('second skin texture allocation failed');
-                this._lmRawGlArrayInit(gl, tex, false);
+                this._lmRawGlArrayInit(gl, tex, false, mips > 1);
                 (this._lmSkinSrc as (LmPixiSource | null)[])[1] = px.src;
                 this.glSkinArray2 = tex;
                 return true;

@@ -192,12 +192,13 @@
         /* ---- texture arrays (skin layers, label atlas banks): made by PixiJS (_lmPixiTexArray),
          * their sampling set here ---- */
         /* linear, clamped sampling of the texture array tex (left bound; unit1: on texture unit 1,
-         * which the label atlas copies use) */
-        _lmRawGlArrayInit(gl, tex, unit1) {
+         * which the label atlas copies use); mips: tex has its mip levels (the skin arrays, #141
+         * item 5), sampled trilinear (LINEAR_MIPMAP_LINEAR) */
+        _lmRawGlArrayInit(gl, tex, unit1, mips) {
             if (unit1)
                 gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -210,6 +211,96 @@
         _lmRawGlLayerPut(gl, dst, z, size, src) {
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, dst);
             gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, z, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, src);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+        },
+        /*
+         * The mip levels 1 .. levels - 1 of layer z of the skin array arr (#141 item 5), each from
+         * the level above it by one linear blit of half the size (the 2 x 2 average generateMipmap
+         * makes, for this layer only: generateMipmap would redo every layer of the array). Called
+         * after each write of level 0 (a skin, a GIF frame's layer, a video frame), so the levels
+         * never show an older picture. Blits use no program, blending or depth; only the scissor
+         * test applies, and it is off meanwhile. Both framebuffer bindings and the scissor test
+         * come back, also when a call throws. Whether the levels of arr can be blitted is asked
+         * once per array (the question waits for the GPU): false when they cannot, and the caller
+         * turns the array's mip levels off (_lmRawGlArrayNoMips), as for a layer the skin put
+         * cannot draw into.
+         */
+        _lmRawGlLayerMips(gl, arr, z, size, levels) {
+            if (!(levels > 1))
+                return true;
+            if (arr._lmMipOk === false)
+                return false;
+            var gen = this._lmGlGen || 0, fbs = this._lmMipFb;
+            if (!fbs || fbs.gl !== gl || fbs.gen !== gen) {
+                /* the pair of an older generation of this context (a lost one is gone already) */
+                if (fbs && fbs.gl === gl && !this._lmRawGlLost(gl)) {
+                    try {
+                        gl.deleteFramebuffer(fbs.r);
+                        gl.deleteFramebuffer(fbs.d);
+                    }
+                    catch (e) { }
+                }
+                this._lmMipFb = null;
+                var r = gl.createFramebuffer(), d = gl.createFramebuffer();
+                if (!r || !d) {
+                    try {
+                        if (r)
+                            gl.deleteFramebuffer(r);
+                        if (d)
+                            gl.deleteFramebuffer(d);
+                    }
+                    catch (e) { }
+                    return false;
+                }
+                fbs = this._lmMipFb = { gl: gl, gen: gen, r: r, d: d };
+            }
+            /* the draw binding as the skin put asks it (kept on the JS side by the browser); no read
+             * framebuffer after, as in _lmRawGlAdopt (nothing else in the renderer binds one) */
+            var dfb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+            var sc = gl.isEnabled(gl.SCISSOR_TEST), ok = false;
+            try {
+                if (sc)
+                    gl.disable(gl.SCISSOR_TEST);
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbs.r);
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fbs.d);
+                for (var l = 1, s = size; l < levels; l++) {
+                    var n = Math.max(1, s >> 1);
+                    gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr, l - 1, z);
+                    gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr, l, z);
+                    if (arr._lmMipOk === undefined) {
+                        arr._lmMipOk = gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE &&
+                            gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+                        if (!arr._lmMipOk) {
+                            console.warn('[LegendMod WebGL] skin mip levels cannot be made; skins are sampled without them');
+                            return false;
+                        }
+                    }
+                    gl.blitFramebuffer(0, 0, s, s, 0, 0, n, n, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+                    s = n;
+                }
+                ok = true;
+            }
+            finally {
+                try {
+                    gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
+                    gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
+                }
+                catch (e) { }
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dfb);
+                if (sc)
+                    gl.enable(gl.SCISSOR_TEST);
+                /* set here past the state cache: what it knows of this context is forgotten */
+                this._lmGlStReset(gl);
+            }
+            return ok;
+        },
+        /* the skin array tex sampled from its base level only (linear, as before mip levels):
+         * its mip levels cannot be made (_lmRawGlLayerMips) */
+        _lmRawGlArrayNoMips(gl, tex) {
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, 0);
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
         },
         /* the skin upload program (_lmSkinPut) of gl: published only when every handle was made;

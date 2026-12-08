@@ -1266,8 +1266,9 @@ type LmSkinNode = LmMarkSource & {
 };
 /* a scratch canvas with its 2D context kept on it */
 type LmSkinCanvas = HTMLCanvasElement & { _lmCtx?: CanvasRenderingContext2D | null };
-/* a skin texture array; _lmPutOk: its layers can be drawn into (_lmSkinGpuPut) */
-type LmSkinArray = WebGLTexture & { _lmPutOk?: boolean };
+/* a skin texture array; _lmPutOk: its layers can be drawn into (_lmSkinGpuPut); _lmMipOk: its
+ * mip levels can be made (_lmRawGlLayerMips; false: sampled from the base level only) */
+type LmSkinArray = WebGLTexture & { _lmPutOk?: boolean; _lmMipOk?: boolean };
 /* one queued skin upload (_lmQueueSkinUpload) */
 interface LmVideoLayerState {
     gen: number; arr: LmSkinArray | null; url: string; layer: number;
@@ -1700,10 +1701,17 @@ interface DrawRender {
     /* depth function LEQUAL (true) or the GL default LESS */
     _lmRawGlDepth(gl: WebGL2RenderingContext, lequal: boolean): void;
     _lmRawGlInstPointers(gl: WebGL2RenderingContext, prog: LmPixiWorldProgram, inst: readonly LmPixiInstanceAttr[], stride: number, off: number): void;
-    _lmRawGlArrayInit(gl: WebGL2RenderingContext, tex: WebGLTexture, unit1: boolean): void;
+    /* mips: tex has mip levels, sampled LINEAR_MIPMAP_LINEAR */
+    _lmRawGlArrayInit(gl: WebGL2RenderingContext, tex: WebGLTexture, unit1: boolean, mips?: boolean): void;
     _lmRawGlArrayUnbind(gl: WebGL2RenderingContext): void;
     /* src (size x size) into layer z of the texture array dst, from src itself */
     _lmRawGlLayerPut(gl: WebGL2RenderingContext, dst: LmSkinArray, z: number, size: number, src: LmSkinNode): void;
+    /* the mip levels 1 .. levels - 1 of layer z of arr from its base level (size x size); false: not made */
+    _lmRawGlLayerMips(gl: WebGL2RenderingContext, arr: LmSkinArray, z: number, size: number, levels: number): boolean;
+    /* tex sampled from its base level only (linear) */
+    _lmRawGlArrayNoMips(gl: WebGL2RenderingContext, tex: WebGLTexture): void;
+    /* the read / draw framebuffer pair of the skin mip blits, of context gl in generation gen */
+    _lmMipFb: { gl: WebGL2RenderingContext; gen: number; r: WebGLFramebuffer; d: WebGLFramebuffer } | null;
     /* the GPU skin put: src into layer z of arr through the put program g; false: not drawn */
     _lmRawGlSkinDraw(gl: WebGL2RenderingContext, g: NonNullable<DrawRender['_lmSkinPut']>, src: LmSkinNode, arr: LmSkinArray, z: number, size: number): boolean;
     _lmRawGlFence(gl: WebGL2RenderingContext): WebGLSync | null;
@@ -1989,7 +1997,8 @@ interface DrawRender {
     _lmPixiOrdBefore(): void;
     _lmPixiOrdPass(cells: ArrayLike<LmCell | null | undefined>): void;
     _lmPixiTextReady(): boolean;
-    _lmPixiTexArray(w: number, h: number, n: number): { src: LmPixiSource, tex: WebGLTexture | null };
+    /* mips: the mip levels of each layer (none or 1: the base level only) */
+    _lmPixiTexArray(w: number, h: number, n: number, mips?: number): { src: LmPixiSource, tex: WebGLTexture | null };
     /* the context of the skin texture arrays: gl, or the PixiJS renderer's */
     _lmSkinGl(peek?: boolean): WebGL2RenderingContext | null;
     /* the PixiJS sources of glSkinArray / glSkinArray2 (PixiJS) */
@@ -2211,6 +2220,8 @@ interface DrawRender {
     initWebGLSkinPut(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram): void;
     /* src into the layer on the GPU (copy: src is a CPU canvas), false: not done */
     _lmSkinGpuPut(src: LmSkinNode, layer: number, copy: boolean): boolean;
+    /* the mip levels of a skin layer made again from its base level (after every write of it) */
+    _lmSkinMips(layer: number): void;
     _lmSkinLayers(): LmSkinLayers;
     /* the layer the next upload may write, -1: none (peek: only whether there is one, no second array made) */
     _lmSkinLayerFree(peek?: boolean): number;
@@ -2279,6 +2290,8 @@ interface DrawRender {
     glSkinMaxLayers: number;
     glSkinNodeMap: WeakMap<object, number>;
     glSkinTexSize: number;
+    /* the mip levels of each skin layer (10: 512 down to 1; 1 or unset: base level only) */
+    glSkinMipLevels: number;
     glTextCache: Map<string, LmTextEntry>;
     glTextCacheMaxSize: number;
     /* ---- render-pixi-cell-pack.js: the cell packers of the PixiJS meshes (fixed circles and jelly bodies) ---- */

@@ -172,10 +172,13 @@
             return !!(P && P.text && !P.lost && P.state === 'ready');
         },
         /* a w x h texture array of n layers made by PixiJS, and its GL texture for the label
-         * atlas's GPU copies (_lmTextAtlasBank) */
-        _lmPixiTexArray(w, h, n) {
+         * atlas's GPU copies (_lmTextAtlasBank); mips: the mip levels PixiJS allocates for every
+         * layer (the skin arrays, #141 item 5; none or 1: the base level only). Their pixels are
+         * the owner's to write: PixiJS does not generate them (autoGenerateMipmaps off) */
+        _lmPixiTexArray(w, h, n, mips) {
             var P = this._lmPixi as LmPixiTextState | null | undefined, X = window.PIXI as LmPixiApi;
-            var src = new X.TextureSource({ width: w, height: h, arrayLayerCount: n, format: 'rgba8unorm', viewDimension: '2d-array', dimensions: '2d', autoGarbageCollect: false });
+            var src = new X.TextureSource({ width: w, height: h, arrayLayerCount: n, format: 'rgba8unorm', viewDimension: '2d-array', dimensions: '2d', autoGarbageCollect: false,
+                mipLevelCount: mips && mips > 1 ? mips : 1, autoGenerateMipmaps: false });
             try {
                 var glt = P!.renderer.texture.getGlSource(src);
                 if (!glt || !glt.texture) throw new Error('Pixi texture array allocation failed');

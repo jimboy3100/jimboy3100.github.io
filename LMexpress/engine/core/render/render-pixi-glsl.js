@@ -892,6 +892,37 @@
 
                 void main() {
                     /*
+                     * The skin's texture coordinate gradients (uv = local / radius
+                     * * 0.5 + 0.5), taken here in uniform control flow, before any
+                     * discard: the skin layers have mip levels (#141 item 5) and
+                     * are sampled with these (textureGrad), so a skin far smaller
+                     * on screen than its layer is filtered from the level of its
+                     * size instead of shimmering.
+                     */
+                    vec2 skinGx =
+                        dFdx(
+                            v_localWorld
+                        ) *
+                        (
+                            0.5 /
+                            max(
+                                v_radius,
+                                0.0001
+                            )
+                        );
+                    vec2 skinGy =
+                        dFdy(
+                            v_localWorld
+                        ) *
+                        (
+                            0.5 /
+                            max(
+                                v_radius,
+                                0.0001
+                            )
+                        );
+
+                    /*
                      * ========================================================
                      * VIRUS
                      * ========================================================
@@ -1108,19 +1139,23 @@
                                 );
                             vec4 vTex =
                                 vLayer >= 128.0 ?
-                                texture(
+                                textureGrad(
                                     u_skinArray2,
                                     vec3(
                                         vUV,
                                         vLayer - 128.0
-                                    )
+                                    ),
+                                    skinGx,
+                                    skinGy
                                 ) :
-                                texture(
+                                textureGrad(
                                     u_skinArray,
                                     vec3(
                                         vUV,
                                         vLayer
-                                    )
+                                    ),
+                                    skinGx,
+                                    skinGy
                                 );
                             float vTexA =
                                 clamp(
@@ -1275,19 +1310,23 @@
 
                             vec4 cSkin =
                                 v_skinLayer >= 128.0 ?
-                                texture(
+                                textureGrad(
                                     u_skinArray2,
                                     vec3(
                                         cUV,
                                         v_skinLayer - 128.0
-                                    )
+                                    ),
+                                    skinGx,
+                                    skinGy
                                 ) :
-                                texture(
+                                textureGrad(
                                     u_skinArray,
                                     vec3(
                                         cUV,
                                         v_skinLayer
-                                    )
+                                    ),
+                                    skinGx,
+                                    skinGy
                                 );
 
                             float cSkinA =
@@ -1416,19 +1455,23 @@
                         /* layers from 128 on: the second texture array (_lmSkinBankAdd) */
                         vec4 skinSample =
                             v_skinLayer >= 128.0 ?
-                            texture(
+                            textureGrad(
                                 u_skinArray2,
                                 vec3(
                                     skinUV,
                                     v_skinLayer - 128.0
-                                )
+                                ),
+                                skinGx,
+                                skinGy
                             ) :
-                            texture(
+                            textureGrad(
                                 u_skinArray,
                                 vec3(
                                     skinUV,
                                     v_skinLayer
-                                )
+                                ),
+                                skinGx,
+                                skinGy
                             );
 
                         float skinAlpha =

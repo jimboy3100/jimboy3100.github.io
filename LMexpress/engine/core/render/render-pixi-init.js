@@ -918,17 +918,25 @@
                 this.canvas.style.filter = '';
         },
         /* #115 P07: an estimate of the texture memory the PixiJS renderer of the mod holds, in bytes:
-         * width x height x 4 (RGBA8, base level, every layer of a texture array) of the live textures
-         * that their owners keep in their own maps and arrays. Made only for the profiler report
-         * (clientProfiler.printReport), never in a frame. Not measured GPU memory: no mipmaps, driver
-         * padding, PixiJS internals or the backing Canvas2D canvases; null while PixiJS is not running. */
+         * width x height x 4 (RGBA8, every layer of a texture array, with the mip levels a source
+         * has: the skin arrays, #141 item 5) of the live textures that their owners keep in their
+         * own maps and arrays. Made only for the profiler report (clientProfiler.printReport),
+         * never in a frame. Not measured GPU memory: no driver padding, PixiJS internals or the
+         * backing Canvas2D canvases; null while PixiJS is not running. */
         _lmPixiTexMemEstimate() {
             var P = this._lmPixi;
             if (!P || !P.renderer)
                 return null;
             var C = P, W = P;
             var src = function (s) {
-                return s && !s.destroyed ? (s.pixelWidth || 0) * (s.pixelHeight || 0) * Math.max(1, s.arrayLayerCount || 1) * 4 : 0;
+                if (!s || s.destroyed)
+                    return 0;
+                var w = s.pixelWidth || 0, h = s.pixelHeight || 0, px = 0;
+                if (!(w > 0 && h > 0))
+                    return 0;
+                for (var l = 0, n = Math.max(1, s.mipLevelCount || 1); l < n; l++)
+                    px += Math.max(1, w >> l) * Math.max(1, h >> l);
+                return px * Math.max(1, s.arrayLayerCount || 1) * 4;
             };
             var rt = function (t) {
                 return t && typeof t === 'object' && 'source' in t ? src(t.source) : 0;
