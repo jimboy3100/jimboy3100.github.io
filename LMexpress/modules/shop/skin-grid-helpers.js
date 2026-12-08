@@ -250,7 +250,7 @@
     /* ------------------------------------------------------------------ */
     function findSDescription() {
         var selectedText = $("#ss-select-purchases option:selected").text();
-        var findSDiconlocationString2 = selectedText.split('=').pop();
+        var findSDiconlocationString2 = selectedText.split('=').pop(); /* split gives one part at least */
         findSDiconlocationString2 = selectedText.replace(findSDiconlocationString2, '').replace(' =', '');
         var sdGc = Object(GameConfiguration && GameConfiguration.gameConfig);
         var sdBundles = sdGc["Visual - Bundles"] || [];
@@ -261,7 +261,7 @@
                     $("#dealtype").text(desc.replace(/_/g, ' ').replace(' name', ''));
                 }
                 else {
-                    var fallback = $('#ss-select-purchases').val().replace('com.miniclip.agar.io.', '');
+                    var fallback = $('#ss-select-purchases').val().replace('com.miniclip.agar.io.', ''); /* a select's value: text */
                     $("#dealtype").text(fallback.charAt(0).toUpperCase() + fallback.slice(1));
                 }
                 return;

@@ -124,8 +124,8 @@
         var gc = window.GameConfiguration && window.GameConfiguration.gameConfig;
         if (!gc || !productId) return [];
         if (!window._skinDealPacksCache || window._skinDealPacksCacheConfig !== gc) {
-            var cache = Object.create(null);
-            var visual = Object.create(null);
+            var cache: Record<string, LmGcIapRow[]> = Object.create(null);
+            var visual: Record<string, LmGcVisualBundleRow> = Object.create(null);
             var gcs: LmGcSections = Object(gc);
             var bundles = gcs['Visual - Bundles'] || [];
             for (var v = 0; v < bundles.length; v++) {
@@ -151,7 +151,8 @@
         var deals = window._skinDealPacksCache[productId] || [];
         /* the cache (window._skinDealPacksCache) holds the IAP rows */
         return deals.map(/** @param {LmGcIapRow} deal */ function (deal: LmGcIapRow) {
-            var bundleInfo = window._skinDealPacksVisual[deal.bundleId] || {};
+            /* description: the bundle's text name in the configs ("na": none) */
+            var bundleInfo: { description?: string } = window._skinDealPacksVisual[deal.bundleId] || {};
             var desc = (bundleInfo.description && bundleInfo.description !== 'na')
                 ? bundleInfo.description.replace(/_/g, ' ').replace(' name', '')
                 : String(deal.bundleId || deal.id || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');

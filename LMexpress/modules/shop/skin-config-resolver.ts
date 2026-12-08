@@ -109,8 +109,8 @@
         var softPurchases = Array.isArray(gameConfig['Wallet - Soft Purchases'])
             ? gameConfig['Wallet - Soft Purchases'] : [];
 
-        var shopEntriesBySkin = Object.create(null);
-        var softPurchasesById = Object.create(null);
+        var shopEntriesBySkin: LmSkinPurchaseIndex['shopEntriesBySkin'] = Object.create(null);
+        var softPurchasesById: LmSkinPurchaseIndex['softPurchasesById'] = Object.create(null);
 
         /** @param {unknown} productId @param {LmGcShopSkinRow} shopEntry */
         function addShopEntry(productId: unknown, shopEntry: LmGcShopSkinRow) {

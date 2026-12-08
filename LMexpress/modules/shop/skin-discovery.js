@@ -167,6 +167,7 @@
         var deals = window._skinDealPacksCache[productId] || [];
         /* the cache (window._skinDealPacksCache) holds the IAP rows */
         return deals.map(/** @param {LmGcIapRow} deal */ function (deal) {
+            /* description: the bundle's text name in the configs ("na": none) */
             var bundleInfo = window._skinDealPacksVisual[deal.bundleId] || {};
             var desc = (bundleInfo.description && bundleInfo.description !== 'na')
                 ? bundleInfo.description.replace(/_/g, ' ').replace(' name', '')

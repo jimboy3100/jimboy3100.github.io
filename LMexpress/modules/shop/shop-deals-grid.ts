@@ -165,7 +165,7 @@
             for (var c = 0; c < contents.length; c++) {
                 /** @type {string} */
                 var pid: string = String(contents[c].productId || '');
-                var qty = contents[c].quantity || 1;
+                var qty: number | string = contents[c].quantity || 1; /* a config number (or its text) */
                 // Skip skin products already shown with resolved names above
                 var cleanPid = pid.replace(/^(shop_skin_|skin_)/, '');
                 if (resolvedSkinPids[pid] || resolvedSkinPids[cleanPid]) continue;
@@ -226,7 +226,7 @@
             var spId = String(sp.purchaseId || sp.id || '');
             if (!spId || !/^[\w.+\-]+$/.test(spId)) continue;
             sp = { purchaseId: spId, currencyType: sp.currencyType || sp.currencyProductId, currencyAmount: sp.currencyAmount };
-            var spDesc = sp.purchaseId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
+            var spDesc = spId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
             var currType = String(sp.currencyType || '').toLowerCase().replace(/[^\w ]/g, '');
             var currIcon = currType.indexOf('dna') !== -1 ? '🧬' : '💰';
             /* a number only: it goes into the HTML and the inline onclick (a custom config URL can set it) */
@@ -234,10 +234,10 @@
             if (!isFinite(currAmount) || currAmount < 0) currAmount = 0;
 
             // Skip skin and potion purchases (shown in skins tab)
-            if (sp.purchaseId.indexOf('skin_') !== -1 || sp.purchaseId.indexOf('potion') !== -1) continue;
+            if (spId.indexOf('skin_') !== -1 || spId.indexOf('potion') !== -1) continue;
 
             // Boost soft purchases get a special icon and label
-            var isBoostPurchase = sp.purchaseId.indexOf('boost') !== -1;
+            var isBoostPurchase = spId.indexOf('boost') !== -1;
             var dealIcon = isBoostPurchase ? '🚀' : '🛒';
             var dealBorder = isBoostPurchase ? t.mc : t.b3;
 
