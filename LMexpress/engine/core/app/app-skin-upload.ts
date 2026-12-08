@@ -626,7 +626,7 @@
                  * in Wallet - Soft Purchases via the
                  * indexed config, not the raw array.
                  */
-                var spInfo =
+                var spInfo: LmGcSoftPurchaseRow | null =
                     (
                         typeof window
                             .getAgarSoftPurchaseInfo ===
