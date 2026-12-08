@@ -5866,7 +5866,8 @@ pending.push((async () => {
             s.onmessage({ data: bytes(h) }); };
         return { made, logs, toasts, got, relay, C, win, fire, open, recv };
     }
-    /* off: the trace of the rollback tag's standby-server.js (recorded from it), byte for byte */
+    /* off: the trace of the rollback tag's standby-server.js (recorded from it), byte for byte, but for the relay
+     * fixes of 2026-12-09 in the wrapper's open-time replay */
     {
         const p = page(false), s0 = p.made[0];
         p.relay.send(u16(0, 401));
@@ -5892,7 +5893,8 @@ pending.push((async () => {
         const party = ['0b4c004d00', '0c680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e006700',
             '0d2300660066003000300030003000', '0f', '10360061006100760038006a007200', '0a4c006500670065006e006400',
             '0907360061006100760038006a007200024c004d0009450055002d004c006f006e0064006f006e00043a0066006600610000', '01'];
-        const replay = ['0a4c006500670065006e006400', '0b4c004d00', '0c680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e006700', '0f', '10360061006100760038006a007200'];
+        /* the cache replay; since 2026-12-09 the life state (01, the spawn this onopen sent) holds the join's place */
+        const replay = ['01', '0a4c006500670065006e006400', '0b4c004d00', '0c680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e006700', '0f', '10360061006100760038006a007200'];
         const want0 = ['009101', '009101', '051400'].concat(party, replay, [
             '144d0000004c006500670065006e0064000000680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e00670000002300660066003000300030003000000023006600660038003800300030000000',
             '1e4d0000006400000038ffffffdc050000', '64654d000000000000004c006500670065006e0064003a002000680065006c006c006f0020007400650061006d00',
@@ -6002,13 +6004,39 @@ pending.push((async () => {
         const again = new (p.relay.constructor)('wss://wss.ogario.eu:3443');
         void again;
         check('relayDeltaV7 fallback on ' + name + ': the /delta7 socket closes, /ws opens at once and gets LM\'s handshake; one console line and one toast; the session stays on /ws', s0.readyState === 3 && !!s1 && s1.url + ' ' + String(s1.protocols) === 'wss://chat.delt.io/ws?020 fp-test' && hex(s1.sent[0]) === '009101' && p.win._lmRelayV7Off === reason &&
-            p.logs.indexOf('[Relay] /delta7 fallback to /ws: ' + text) >= 0 && p.toasts.length === 1 && p.toasts[0].indexOf('game1.relay.v7Reason.' + reason) > 0 &&
+            p.logs.filter((l) => l.indexOf('[Relay] /delta7 fallback to /ws: ' + text + ' (') === 0).length === 1 && p.toasts.length === 1 && p.toasts[0].indexOf('game1.relay.v7Reason.' + reason) > 0 &&
             p.made.slice(2).every((m) => m.url.indexOf('/ws?') > 0), JSON.stringify({ url: s1 && s1.url, off: p.win._lmRelayV7Off, logs: p.logs, toasts: p.toasts, urls: p.made.map((m) => m.url) }));
     };
     fallback('captcha (15)', (p, s0) => { p.open(s0); p.recv(s0, '003412'); p.recv(s0, '0f0100'); }, 'captcha', 'captcha requested (opcode 15)');
     fallback('server disconnect (254)', (p, s0) => { p.open(s0); p.recv(s0, '003412'); p.recv(s0, 'fe'); }, 'disconnect', 'server disconnect (opcode 254)');
     fallback('no handshake in 8 s', (p, s0) => { p.open(s0); p.fire(8000); }, 'timeout', 'no handshake and registration within 8 s');
     fallback('close before the registration', (p, s0) => { p.open(s0); p.recv(s0, '003412'); s0.readyState = 3; s0.onclose(); }, 'closed', 'closed before registration');
+    /* the fallback's console line says why: the close (code, reason, wasClean), the stage reached, how long the
+     * socket was open and the first server opcode; the toast stays as it was */
+    {
+        const line = (p) => p.logs.find((l) => l.indexOf('[Relay] /delta7 fallback to /ws: ') === 0) || '';
+        const fire = (s, ev) => { s.readyState = 3; s.onclose(ev); };
+        const a = page(true), a0 = a.made[0];
+        a.open(a0);
+        a.recv(a0, '003412');
+        fire(a0, { code: 1006, reason: '', wasClean: false });
+        const b = page(true), b0 = b.made[0];
+        b.open(b0);
+        fire(b0, { code: 4003, reason: 'blocked', wasClean: true });
+        const c = page(true), c0 = c.made[0];
+        fire(c0, { code: 1006, reason: '', wasClean: false });
+        const d = page(true), d0 = d.made[0];
+        d.open(d0);
+        d.recv(d0, 'f6efbeadde');
+        d.recv(d0, '003412');
+        d.recv(d0, '0f0100');
+        const la = line(a), lb = line(b), lc = line(c), ld = line(d);
+        check('relayDeltaV7 fallback diagnostics: the console line carries the close code, reason and wasClean, the stage (before any server message / after op 0 with the connection id), the open time in ms and the first server opcode; the toast text is unchanged', /^\[Relay\] \/delta7 fallback to \/ws: closed before registration \(code 1006, no reason, wasClean false; after op 0 \(connection id 4660\); open \d+ ms; first server opcode 0\)$/.test(la) &&
+            /\(code 4003, reason "blocked", wasClean true; before any server message; open \d+ ms; no server opcode\)$/.test(lb) &&
+            /\(code 1006, no reason, wasClean false; before any server message; never opened; no server opcode\)$/.test(lc) &&
+            /^\[Relay\] \/delta7 fallback to \/ws: captcha requested \(opcode 15\) \(after op 0 \(connection id 4660\); open \d+ ms; first server opcode 246\)$/.test(ld) &&
+            a.toasts.length === 1 && a.toasts[0] === 'game1.relay.v7Fallback {"reason":"game1.relay.v7Reason.closed"}', JSON.stringify({ la, lb, lc, ld, toasts: a.toasts }));
+    }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
  * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through
@@ -6576,11 +6604,12 @@ pending.push((async () => {
  * multibox block, quadrant, waves, readMessage), with the real minimapCell, createServerToken and its server
  * codec, _lmTeamSkinUrl and checkSkinURL. A fake native WebSocket records every frame each relay socket
  * sends (and the game socket's, for Expanding Land team chat); a fake clock runs the timers. One session:
- * connect, a server join while connecting, open (handshake 0/5, party data 10-16, room 9, spawn, the
- * wrapper's cache replay), ID 0 and player info 20, positions 30 (P1-P3 block, empty block), chat 101 and
+ * connect, a server join while connecting, open (handshake 0/5, server 16/3/17/18, party data, room 9,
+ * spawn; the application's onopen owns it, no cache replay), ID 0 and player info 20, positions 30 (P1-P3 block, empty block), chat 101 and
  * command 102, quadrant 41/42, wave and ping 45, the 25 s keepalive, server changes (agar.io party,
  * Expanding Land), received 16/20/30/45/42/100/12 with the teamboard rows, chat lines and minimap
- * teammates they leave, an inner socket drop (the wrapper's 5 s retry) and an application reconnect. Not
+ * teammates they leave, an inner socket drop (the wrapper's 5 s retry; a wave before and after the new ID)
+ * and an application reconnect. Not
  * stubbed out: any wire byte. Stubbed: the page (jQuery boxes, toastr), the renderers (displayTop5,
  * displayChatMessage record what they get), updatevnr (map rotation) and the skin download (cacheCustomSkin
  * records). The /ws relay must stay byte-identical with any opt-in relay setting off: a change here is
@@ -6732,7 +6761,7 @@ pending.push((async () => {
         const state = {};
         step('connect', () => { app.connect(); });
         step('server join while connecting (agar.io FFA), then a spawn', () => { server('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/18-133-34-11'); spawn(); });
-        step('open: handshake 0/5, party data, room 9, spawn, the wrapper cache replay', () => { open(0); });
+        step('open: handshake 0/5, server 16/3/17/18, party data, room 9, spawn', () => { open(0); });
         step('ID 0, then update request 1 (player info 20)', () => { recv(0, [0].concat(le(4242, 4))); recv(0, [1]); });
         units.push({ player: true, active: true, slotId: 2, playerCellIDs: [1], playerX: 900, playerY: 1400, playerMass: 300, nick: 'Two', transformReady: () => true }, { player: true, active: true, slotId: 3, playerCellIDs: [1], playerX: -2500, playerY: 400, playerMass: 800, nick: 'Three', transformReady: () => true });
         step('position 30 with the multibox block (P1 sends P2, P3)', () => { app.sendPlayerPosition(); });
@@ -6795,14 +6824,19 @@ pending.push((async () => {
             state.afterRemove12 = app.teamPlayers.map((p) => p.id);
             state.events = events.slice();
         });
-        step('inner socket drop: the wrapper reconnects after 5 s (handshake, party data, cache replay), new ID', () => {
+        step('inner socket drop: the wrapper reconnects after 5 s (handshake, server, party data), a wave before the new ID (not sent), new ID, a wave', () => {
             drop(0);
             advance(4999);
             log.push('-- 5 s');
             advance(1);
             open(1);
+            log.push('-- wave before the ID');
+            app.sendTeamWave();
             recv(1, [0].concat(le(4343, 4)));
             app.sendPlayerPosition();
+            advance(600);
+            log.push('-- wave after the ID');
+            app.sendTeamWave();
         });
         step('application reconnect: a new relay wrapper and socket', () => { app.reconnect(); advance(1000); open(2); recv(2, [0].concat(le(4444, 4))); app.sendPlayerPosition(); });
         return {
@@ -6857,6 +6891,42 @@ pending.push((async () => {
     }
     check('RELAY-GOLDEN: the /ws relay sends and reads exactly the golden frames (' + got.steps.length + ' steps, ' + got.steps.reduce((s, x) => s + x.frames.length, 0) +
         ' frames) and leaves the golden teamboard rows, chat lines and minimap teammates', diffs.length === 0, diffs.slice(0, 6).join(' | '));
+    /* the relay fixes of 2026-12-09, each on the trace just recorded (each failed on the code before it) */
+    const framesOf = (name) => { const s = got.steps.find((x) => x.name.indexOf(name) === 0); return s ? s.frames : []; };
+    /* the hex frames one socket sent in a step ('#1' ...) */
+    const sent = (name, sock) => framesOf(name).filter((f) => f.indexOf(sock + ' > ') === 0).map((f) => f.slice(sock.length + 3));
+    const elSent = sent('server change: an Expanding Land route', '#0'), reopenSent = sent('inner socket drop', '#1');
+    check('relay fix 1: the party token emptied by the server change is sent (15 with no token) and no old token (ABC123) goes out again on the inner reopen', elSent.indexOf('0f') >= 0 && !reopenSent.some((f) => f.indexOf('0f') === 0 && f !== '0f'), JSON.stringify({ elSent, reopenSent }));
+    /* the last life state (spawn 01, death 02, join 03) a socket was told in a step */
+    const life = (frames) => { const l = frames.filter((f) => f === '01' || f === '02' || f === '03'); return l.length ? l[l.length - 1] : ''; };
+    const openSent = sent('open: handshake', '#0');
+    check('relay fix 2: after the first open and after an inner reopen the relay was last told a living player\'s spawn (01), not the join (03)', life(openSent) === '01' && life(reopenSent) === '01', JSON.stringify({ open: life(openSent), reopen: life(reopenSent) }));
+    /* the server change itself (before Play's party data, which starts with the clan tag 11) tells the new room 9 */
+    const roomFirst = (frames) => { const r = frames.findIndex((f) => f.slice(0, 2) === '09'), t = frames.findIndex((f) => f.slice(0, 2) === '0b'); return r >= 0 && t >= 0 && r < t; };
+    const partySent = sent('server change: an agar.io party', '#0');
+    check('relay fix 3: a server change sends the new room 9 with its region 17 and mode 18 (not only at the next Play)', roomFirst(partySent) && roomFirst(elSent), JSON.stringify({ partySent, elSent }));
+    /* the waves of the inner reopen: the one before the new ID (opcode 0) is not sent with the old 4242, the one after carries 4343 twice */
+    const dropFrames = framesOf('inner socket drop'), beforeAt = dropFrames.indexOf('-- wave before the ID'), afterAt = dropFrames.indexOf('-- wave after the ID');
+    const wavesBefore = dropFrames.slice(beforeAt, afterAt).filter((f) => f.indexOf('#1 > 2d') === 0), wavesAfter = dropFrames.slice(afterAt).filter((f) => f.indexOf('#1 > 2d') === 0);
+    check('relay fix 6: after an inner reopen a wave 45 sent before the new ID is not sent with the previous connection\'s ID; after the ID it carries the new one (4343) twice', beforeAt >= 0 && afterAt > beforeAt && wavesBefore.length === 0 && wavesAfter.length === 1 && wavesAfter[0].slice(5, 15) === '2d' + 'f710' + 'f710', JSON.stringify({ wavesBefore, wavesAfter }));
+    /* the quadrant answer 42 the same way (the real packetForSocket): our ID at 1 is the socket's, the requester at 3 kept */
+    let q42 = '';
+    try {
+        const pfs = new Function(testHelpers.needBlock(rd('LMexpress/standby-server.js'), 'function packetForSocket(', 'standby-server.js') + '\nreturn packetForSocket;')();
+        const ans = Uint8Array.from([42, 0x92, 0x10, 0x4d, 0x00, 12]).buffer;
+        const none = pfs(ans, { playerID: 0 }), mine = pfs(ans, { playerID: 4343 });
+        q42 = (none ? Buffer.from(new Uint8Array(none)).toString('hex') : 'null') + ' ' + (mine ? Buffer.from(new Uint8Array(mine)).toString('hex') : 'null');
+    }
+    catch (e) {
+        q42 = e instanceof Error ? e.message : String(e);
+    }
+    check('relay fix 6: the quadrant answer 42 carries the socket\'s ID (none before its opcode 0), the requester kept', q42 === 'null 2af7104d000c', q42);
+    const appSent = sent('application reconnect', '#2');
+    const has = (frames, op) => frames.some((f) => f.slice(0, 2) === op);
+    check('relay fix 4: after an application reconnect (a new relay wrapper) the relay is told the server again: token 16, join 3, region 17, mode 18, then the spawn last', has(appSent, '10') && appSent.indexOf('03') >= 0 && has(appSent, '11') && has(appSent, '12') && life(appSent) === '01', JSON.stringify(appSent));
+    /* the open-time state goes out once per open: the application's onopen owns it, the wrapper replays no cache after it */
+    const twice = (frames) => frames.filter((f, k) => ['03', '0a', '0b', '0c', '0d', '0f', '10', '11', '12'].indexOf(f.slice(0, 2)) >= 0 && frames.findIndex((g) => g.slice(0, 2) === f.slice(0, 2)) !== k);
+    check('relay fix 5: on the first open, an inner reopen and an application reconnect each of 3, 10-13, 15-18 is sent at most once (no cache replay after the application\'s onopen)', twice(openSent).length === 0 && twice(reopenSent).length === 0 && twice(appSent).length === 0, JSON.stringify({ open: twice(openSent), reopen: twice(reopenSent), app: twice(appSent) }));
     if (Date.now() - started > 1000)
         console.log('RELAY-GOLDEN: took ' + (Date.now() - started) + ' ms (meant to stay under 1 s)');
 })();

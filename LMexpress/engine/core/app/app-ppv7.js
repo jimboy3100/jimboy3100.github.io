@@ -60,6 +60,8 @@
                 this._lmRelayAdapter = { url: _lmTarget, ctor: typeof relayOwn === 'function' && relayOwn !== Object ? relayOwn : Relay };
             }
             this.socket.ogarioWS = true;
+            /* the relay wrapper: our onopen sends all of the open-time state, it replays no cache */
+            this.socket._lmOpenOwner = true;
             this.socket.binaryType = 'arraybuffer';
             var app = this;
             var _lmSock = this.socket;
@@ -79,11 +81,20 @@
                 buf.setUint8(0, 5);
                 buf.setUint16(1, 20, true);
                 app.sendBuffer(buf);
-                /* The relay wrapper (standby-server) reopens its inner socket by itself and
-                 * replays only its cached opcodes; the lastSent* dedupe then kept 10-16 from
-                 * being sent after this handshake, and opcode 13 (custom colour) is never
-                 * cached, so it was lost after every inner reconnect. Resend all party data. */
-                app._lmResetSentPartyData();
+                /* The relay wrapper (standby-server) reopens its inner socket by itself and runs
+                 * this onopen again; the lastSent* dedupe then kept 10-16 from being sent after this
+                 * handshake. This onopen sends the whole state of the new socket (_lmOpenOwner: the
+                 * wrapper replays no cache after it, which sent most of it twice, older values too):
+                 * the server we are on as _lmConnAfterSocket tells it (token 16, join 3, region 17,
+                 * mode 18; a new wrapper, an application reconnect, has none of them cached), then
+                 * all party data and the room 9, then a living player's spawn (the last life state). */
+                app._lmResetSentPartyData(true);
+                if (app.serverToken) {
+                    app.sendServerToken();
+                    app.sendPlayerJoin();
+                    app.sendServerRegion();
+                    app.sendServerGameMode();
+                }
                 app.sendPartyData();
                 app._lmRelayRetries = 0;
                 /* after a reconnect the relay must learn we are alive again */
@@ -949,12 +960,17 @@
             this.sendPlayerState(3);
         },
         sendPlayerData(offset, name, str) {
-            if (this[name] !== null && this[name] === str) {
+            /* the same value is not sent again, unless the relay may still hold an older one
+             * (_lmRelayStale, _lmResetSentPartyData): then even an empty one goes out, once */
+            var stale = this._lmRelayStale;
+            if (this[name] !== null && this[name] === str && !(stale && stale[name])) {
                 return;
             }
             if (this.isSocketOpen()) {
                 this.sendBuffer(this.strToBuff(offset, str));
                 this[name] = str;
+                if (stale)
+                    stale[name] = false;
             }
         },
         sendPlayerNick() {
@@ -1039,12 +1055,16 @@
         sendServerData() {
             if (this.skipServerData) {
                 this.skipServerData = false;
-                return;
             }
-            master.setRegionCopies($('#region').val(), ['app'], this); /* master-client.js owns the region (STATE-8) */
-            lmSetGameMode.copy($('#gamemode').val(), 'app', this); /* world-state.js owns the mode (STATE-5) */
-            this.sendServerRegion();
-            this.sendServerGameMode();
+            else {
+                master.setRegionCopies($('#region').val(), ['app'], this); /* master-client.js owns the region (STATE-8) */
+                lmSetGameMode.copy($('#gamemode').val(), 'app', this); /* world-state.js owns the mode (STATE-5) */
+                this.sendServerRegion();
+                this.sendServerGameMode();
+            }
+            /* the room (9) of the new server (_lmConnAfterSocket): only sendPartyData sent it, so the
+             * relay kept the previous server's room until the next Play, Spectate or Join */
+            this.sendDeltaRoom();
         },
         sendDeltaRoom() {
             var ws = window.ogarioWS || (this.isSocketOpen() ? this.socket : null);
