@@ -1464,7 +1464,7 @@ window._lmRecentErrors = window._lmRecentErrors || [];
         keep((e.message || (e.target && (e.target).src ? 'failed to load ' + (e.target).src : 'error') /* a resource error's target: the script or image that failed */) + where);
     }, true);
     window.addEventListener('unhandledrejection', function (e) {
-        var r = e && e.reason;
+        var r = e && e.reason; /* an Error or any other value (its message: undefined) */
         keep('unhandled promise: ' + (r && (r.message || r)));
     });
 })();
