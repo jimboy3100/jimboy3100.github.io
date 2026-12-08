@@ -1098,31 +1098,31 @@ declare var module: { exports: unknown } | undefined;
     }
     function Writer(this: SimWriter) { this.b = new Uint8Array(4096); this.n = 0; }
     /** @param {number} k */
-    Writer.prototype.room = function (this: SimWriter, k: number) {
+    (Writer.prototype as SimWriter).room = function (this: SimWriter, k: number) {
         if (this.n + k <= this.b.length) return;
         var nb = new Uint8Array(Math.max(this.b.length * 2, this.n + k + 1024));
         nb.set(this.b.subarray(0, this.n));
         this.b = nb;
     };
     /** @param {number} v */
-    Writer.prototype.u8 = function (this: SimWriter, v: number) { this.room(1); this.b[this.n++] = v & 255; };
+    (Writer.prototype as SimWriter).u8 = function (this: SimWriter, v: number) { this.room(1); this.b[this.n++] = v & 255; };
     /** @param {number} v */
-    Writer.prototype.u16 = function (this: SimWriter, v: number) { this.room(2); this.b[this.n++] = v & 255; this.b[this.n++] = (v >>> 8) & 255; };
+    (Writer.prototype as SimWriter).u16 = function (this: SimWriter, v: number) { this.room(2); this.b[this.n++] = v & 255; this.b[this.n++] = (v >>> 8) & 255; };
     /** @param {number} v */
-    Writer.prototype.u32 = function (this: SimWriter, v: number) { this.room(4); for (var i = 0; i < 4; i++) this.b[this.n++] = (v >>> (8 * i)) & 255; };
+    (Writer.prototype as SimWriter).u32 = function (this: SimWriter, v: number) { this.room(4); for (var i = 0; i < 4; i++) this.b[this.n++] = (v >>> (8 * i)) & 255; };
     /** @param {number} v */
-    Writer.prototype.i32 = function (this: SimWriter, v: number) { this.u32(v | 0); };
+    (Writer.prototype as SimWriter).i32 = function (this: SimWriter, v: number) { this.u32(v | 0); };
     /** @param {number} v */
-    Writer.prototype.f64 = function (this: SimWriter, v: number) { this.room(8); var dv = new DataView(this.b.buffer, this.n, 8); dv.setFloat64(0, v, true); this.n += 8; };
+    (Writer.prototype as SimWriter).f64 = function (this: SimWriter, v: number) { this.room(8); var dv = new DataView(this.b.buffer, this.n, 8); dv.setFloat64(0, v, true); this.n += 8; };
     /* names are UTF-8, zero-terminated (the client decodes them with decodeURIComponent(escape())) */
     /** @param {string | null | undefined} s */
-    Writer.prototype.str = function (this: SimWriter, s: string | null | undefined) {
+    (Writer.prototype as SimWriter).str = function (this: SimWriter, s: string | null | undefined) {
         s = unescape(encodeURIComponent(String(s || '')));
         this.room(s.length + 1);
         for (var i = 0; i < s.length; i++) this.b[this.n++] = s.charCodeAt(i) & 255;
         this.b[this.n++] = 0;
     };
-    Writer.prototype.done = function (this: SimWriter) { return this.b.slice(0, this.n).buffer; };
+    (Writer.prototype as SimWriter).done = function (this: SimWriter) { return this.b.slice(0, this.n).buffer; };
 
     function encodeClear() { return new Uint8Array([18]).buffer; }
     /** @param {LmSimWorld} w */

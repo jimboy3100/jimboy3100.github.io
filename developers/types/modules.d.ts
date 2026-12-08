@@ -873,6 +873,8 @@ type RsErr = Error & { lmBig?: boolean, lmStale?: boolean };
 /* a Dying Light point (cleanDl); RsDlLook: the look at a time (dlAt; t and ps added for a clip) */
 type RsDl = { t: number, on: number, i?: string, cy?: number, ck?: number, ps?: number };
 type RsDlLook = { t?: number, on: number, i?: string | undefined, cy?: number | undefined, ck?: number, ps?: number };
+/* a Dying Light point as a file, an entry or the page gives it (untrusted: each field is checked by cleanDl) */
+type RsDlIn = { t?: unknown, on?: unknown, i?: unknown, cy?: unknown, ck?: unknown, ps?: unknown };
 /* a recording's ._lm while it records (window._lmRecM in ogario.v4.js) */
 type RsLive = { t: number[], s: number[], e: RsFlat, c: number[], dl?: RsDl[] | null, p?: string };
 /* the Studio data in memory (readSidecar, or a live recording's: live set) */

@@ -243,8 +243,8 @@
     }
     function savedPos() {
         try {
-            var p = JSON.parse(window.localStorage.getItem(POS_KEY) || 'null');
-            if (p && isNum(p.x) && isNum(p.y)) return p;
+            var p: { x?: unknown, y?: unknown } | null = JSON.parse(window.localStorage.getItem(POS_KEY) || 'null');
+            if (p && isNum(p.x) && isNum(p.y)) return p as { x: number, y: number };
         } catch (e) { }
         return null;
     }

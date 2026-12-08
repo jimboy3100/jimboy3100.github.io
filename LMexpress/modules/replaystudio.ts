@@ -169,11 +169,11 @@
         var out: RsDl[] = [];
         if (!Array.isArray(a)) return out;
         for (var i = 0, lastT = 0; i < a.length && out.length < DL_MAX; i++) {
-            var o = a[i];
+            var o: RsDlIn | null = a[i];
             if (!o || typeof o !== 'object' || Array.isArray(o) || !isNum(o.t) || o.t < lastT || o.t > 1e9) continue;
             lastT = o.t;
             if (!o.on) { out.push({ t: o.t, on: 0 }); continue; }
-            var e: RsDl = { t: o.t, on: 1, i: DL_INTENSITIES.indexOf(o.i) !== -1 ? o.i : 'immersive', cy: o.cy === 0 || o.cy === false ? 0 : 1 };
+            var e: RsDl = { t: o.t, on: 1, i: DL_INTENSITIES.indexOf(o.i as string) !== -1 ? o.i as string : 'immersive', cy: o.cy === 0 || o.cy === false ? 0 : 1 };
             if (isNum(o.ck) && o.ck >= 0 && o.ck <= 1e10) {
                 e.ck = Math.round(o.ck);
                 if (o.ps) e.ps = 1;
@@ -250,7 +250,7 @@
     function findSidecar(spec: unknown) {
         if (!Array.isArray(spec)) return null;
         for (var i = spec.length - 1; i >= 0; i--) {
-            var o = spec[i];
+            var o: { lmrs?: unknown } | null = spec[i];
             if (o && typeof o === 'object' && !Array.isArray(o) && o.lmrs === 1) return o;
         }
         return null;
@@ -560,8 +560,8 @@
         /* all packets are checked before their bytes are allocated */
         for (i = 0; i < n; i++) {
             if (typeof a[i] !== 'string') throw new Error('packet ' + i + ' is not a string');
-            if (a[i].length > LIMITS.packetBytes) throw limitErr('packet ' + i);
-            total += a[i].length;
+            if ((a[i] as string).length > LIMITS.packetBytes) throw limitErr('packet ' + i);
+            total += (a[i] as string).length;
         }
         if (total > LIMITS.bytes) throw limitErr('bytes');
         for (i = 0; i < n; i++) packets[i] = strView(a[i]);
@@ -652,7 +652,7 @@
                     busy = false; ctl = null;
                     o.done(text, job, cur);
                     return true;
-                }).catch(function (e) {
+                }).catch(function (e: RsErr | null | undefined) {
                     if (!cur() || (e && (e.name === 'AbortError' || e.lmStale))) return false;
                     busy = false; ctl = null;
                     o.fail(e, job);
@@ -857,14 +857,14 @@
     var FX = ['', 'grey', 'sepia', 'hue'];
     var OPT: RsOpt = { cur: true, spl: true, compact: true, speed: 1, sort: 'new', fx: '' };
     try {
-        var _o = JSON.parse(localStorage.getItem('lmReplayStudio') || 'null');
+        var _o: { [K in keyof RsOpt]?: unknown } | null = JSON.parse(localStorage.getItem('lmReplayStudio') || 'null');
         if (_o && typeof _o === 'object') {
             if (typeof _o.cur === 'boolean') OPT.cur = _o.cur;
             if (typeof _o.spl === 'boolean') OPT.spl = _o.spl;
             if (typeof _o.compact === 'boolean') OPT.compact = _o.compact;
-            if (SPEEDS.indexOf(_o.speed) !== -1) OPT.speed = _o.speed;
+            if (SPEEDS.indexOf(_o.speed as number) !== -1) OPT.speed = _o.speed as number;
             if (typeof _o.sort === 'string' && /^(new|old|name|duration|mass|size)$/.test(_o.sort)) OPT.sort = _o.sort;
-            if (FX.indexOf(_o.fx) !== -1) OPT.fx = _o.fx;
+            if (FX.indexOf(_o.fx as string) !== -1) OPT.fx = _o.fx as string;
         }
     } catch (e) { }
     P.speed = OPT.speed;
@@ -1399,7 +1399,7 @@
         var app = window.application;
         if (!app || !app.customSkinsMap || typeof spec[4] !== 'string') return;
         try {
-            var o = JSON.parse(spec[4]);
+            var o: Record<string, unknown> = JSON.parse(spec[4]);
             if (!o || typeof o !== 'object') return;
             skinBackup = skinBackup || {};
             Object.keys(o).forEach(function (k) {
@@ -1558,7 +1558,7 @@
      * transaction()) is forgotten and run once more on a new one */
     function withDb<T>(run: (d: IDBDatabase) => T | PromiseLike<T>): Promise<T> {
         var p = db();
-        return p.then(run).catch(function (e) {
+        return p.then(run).catch(function (e: Error | null | undefined) {
             if (!e || e.name !== 'InvalidStateError') throw e;
             if (dbP === p) {
                 dbP = null;
