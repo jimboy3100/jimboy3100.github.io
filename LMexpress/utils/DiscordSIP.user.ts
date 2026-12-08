@@ -33,10 +33,12 @@ var discordcodetosend;
 /**
  * @param {string} key
  * @param {string} fallback
+ * @param {Array<string | number>} [vars] values for {0} {1} (lmT's placeholders, also filled in the fallback)
  */
-function _lmDiscordT(key: string, fallback: string) {
-	var value = typeof window.lmT === 'function' ? window.lmT(key) : key;
-	return value === key ? fallback : value;
+function _lmDiscordT(key: string, fallback: string, vars?: Array<string | number>) {
+	var value = typeof window.lmT === 'function' ? window.lmT(key, vars) : key;
+	if (value !== key) return value;
+	return vars ? fallback.replace(/\{(\d+)\}/g, function(m: string, i: string) { var v = vars[+i]; return v == null ? m : String(v); }) : fallback;
 }
 
 function displayDiscordNotification(kind?: 'info' | 'warning' | 'error', msg?: string) {
@@ -258,13 +260,13 @@ function _lmBuildDiscordPayload(serverlinks: string): Record<string, unknown> {
 
 	var fields: Array<{ name: string; value: string; inline?: boolean }> = [];
 	if (discordtagtosend) {
-		fields.push({ name: "Tag / Password", value: discordtagtosend.slice(0, 1024), inline: true });
+		fields.push({ name: "Tag / Password", value: discordtagtosend.slice(0, 1024), inline: true }); // i18n-ok: Discord embed posted to a shared channel, English as before
 	}
 	if (discregmod) {
-		fields.push({ name: "Region / Mode", value: discregmod.slice(0, 1024), inline: true });
+		fields.push({ name: "Region / Mode", value: discregmod.slice(0, 1024), inline: true }); // i18n-ok: Discord embed field
 	}
 	if (discordtop) {
-		fields.push({ name: "Leaderboard", value: discordtop.slice(0, 1024) });
+		fields.push({ name: "Leaderboard", value: discordtop.slice(0, 1024) }); // i18n-ok: Discord embed field
 	}
 	var author: Record<string, string> = {
 		name: nickName.slice(0, 256),
@@ -274,11 +276,11 @@ function _lmBuildDiscordPayload(serverlinks: string): Record<string, unknown> {
 
 	var embed: Record<string, unknown> = {
 		author: author,
-		title: discordtagtosend ? serverlinks.slice(0, 256) : "Join my agario server",
+		title: discordtagtosend ? serverlinks.slice(0, 256) : "Join my agario server", // i18n-ok: Discord embed title
 		url: serverlinks,
 		color: 15258703,
 		image: { url: "https://upload.wikimedia.org/wikipedia/commons/5/5a/A_picture_from_China_every_day_108.jpg" },
-		footer: { text: "* Discord webhook by Legend mod for agario" }
+		footer: { text: "* Discord webhook by Legend mod for agario" } // i18n-ok: Discord embed footer
 	};
 	if (fields.length) embed.fields = fields;
 	if (discordskintosend) embed.thumbnail = { url: discordskintosend };
@@ -299,7 +301,7 @@ function _lmPostServerToDiscord() {
 	if (normServer) targets.push(normServer);
 	if (normGeneral && targets.indexOf(normGeneral) === -1) targets.push(normGeneral);
 	if (!targets.length) {
-		displayDiscordNotification('warning', '<b>[SERVER]</b>: Configure a valid https://discord.com webhook first.');
+		displayDiscordNotification('warning', _lmDiscordT('discord.needWebhook', '<b>[SERVER]</b>: Configure a valid https://discord.com webhook first.'));
 		return;
 	}
 	popAgarURL(function(serverlinks, errReason) {
@@ -319,8 +321,8 @@ function _lmPostServerToDiscord() {
 				remaining--;
 				if (remaining === 0) {
 					if (okCount > 0 && failCount === 0) displayDiscordNotification('info');
-					else if (okCount > 0) displayDiscordNotification('warning', '<b>[SERVER]</b>: Sent to ' + okCount + '/' + targets.length + ' Discord webhooks.');
-					else displayDiscordNotification('error', '<b>[SERVER]</b>: Failed to deliver Discord webhook.');
+					else if (okCount > 0) displayDiscordNotification('warning', _lmDiscordT('discord.sentPartial', '<b>[SERVER]</b>: Sent to {0}/{1} Discord webhooks.', [okCount, targets.length]));
+					else displayDiscordNotification('error', _lmDiscordT('discord.sendFailed', '<b>[SERVER]</b>: Failed to deliver Discord webhook.'));
 				}
 			});
 		});
