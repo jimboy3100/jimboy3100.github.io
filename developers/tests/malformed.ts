@@ -1469,6 +1469,32 @@ interface FmCtx {
         check('125 NET-10: a backward wall-clock jump of 60 s does not keep a silent tile fresh: renewed ' + (closedAt ? closedAt + ' ms' : 'not within 20 s') + ' after its last packet (stalled within 3 s, renewed 10 s later)' + (tickErr ? ' | ' + tickErr : ''),
             !tickErr && freshBefore && closedAt > 10000 && closedAt <= 14000);
     }
+    /* bh16: the same 60 s backward wall-clock jump and a tile's placement checks. Its food check
+     * (_lmCalibrate, throttled on this.time, a Date.now() stamp) skipped every round until the clock
+     * caught up with the last check (over a minute), and a CONFLICTED orientation's 10 s reset
+     * (_lmOriVote) waited as long. Now the check runs at once after a clock gone back (as
+     * lmFoodReference rebuilds) and the conflict is timed on performance.now. */
+    {
+        const ctx = fmEnv();
+        let wall = 1.7e12, mono = 5e6;
+        class FakeDate extends Date { static override now(): number { return wall; } }
+        Object.assign(ctx, { Date: FakeDate, performance: { now: () => mono } });
+        ctx.lmSpecMode = 'full';
+        type CalTile = FmTile & { _lmAnchors: unknown[]; _lmCalibAt: number; _lmCalibrate(now: number): void; _lmOriSet(s: string): void; _lmOriVote(c: number, why: string): void };
+        const t = mk(ctx, { tile: 3 }) as CalTile;
+        Object.assign(t, { mapOffsetFixed: true, _lmSameFrame: false, _lmOri: 'PROVISIONAL', _lmAnchors: Array.from({ length: 8 }, () => ({ alive: false })) });
+        const w0 = wall;
+        t._lmCalibrate(wall);
+        wall -= 60000; t._lmCalibrate(wall);
+        wall += 1100; t._lmCalibrate(wall);
+        const calibOk = t._lmCalibAt === w0 - 58900;
+        t._lmOriSet('CONFLICTED');
+        wall -= 60000;
+        wall += 11000; mono += 11000;
+        t._lmOriVote(0, 'test');
+        check('bh16: a backward wall-clock jump of 60 s neither stalls a tile\'s food check (last check at ' + (t._lmCalibAt - w0) + ' ms, want -58900) nor its CONFLICTED orientation\'s 10 s reset (state ' + t._lmOri + ' 11 s later)',
+            calibOk && t._lmOri === 'PROVISIONAL');
+    }
 }
 
 /* ---- 9. #116 D2 / D3: the look provenance diagnostics and the share gate ----

@@ -71,7 +71,8 @@
             /* MB-R14: record when CONFLICTED was entered so the vote function
              * can reset calibration after a timeout. */
             if (state === 'CONFLICTED') {
-                if (!this._lmOriConflictAt) this._lmOriConflictAt = Date.now();
+                /* a monotonic stamp: a wall clock gone back kept the 10 s reset from ever coming */
+                if (!this._lmOriConflictAt) this._lmOriConflictAt = performance.now() || 1;
             } else {
                 this._lmOriConflictAt = 0;
             }
@@ -95,7 +96,7 @@
              * reapplied cleanly. The timeout does NOT manufacture evidence; it just
              * clears the stricter 3-vote requirement for a different candidate. */
             if (this._lmOri === 'CONFLICTED' && this._lmOriConflictAt &&
-                Date.now() - this._lmOriConflictAt > 10000) {
+                performance.now() - this._lmOriConflictAt > 10000) {
                 console.warn('[SPECT] Unit ' + this.number + ': CONFLICTED for >10 s, resetting to PROVISIONAL (' + why + ')');
                 this._lmOriSet('PROVISIONAL');
                 this._lmOriStreakC = -1;
@@ -434,7 +435,12 @@
             if (every === 15000 && !this.player) {
                 var off = (this.number % 16) * Spect._lmCalibSlot;
                 if (Math.floor((now - off) / every) === Math.floor(((this._lmCalibAt || 0) - off) / every)) return;
-            } else if (now - (this._lmCalibAt || 0) < every) return;
+            } else {
+                /* now is a wall-clock stamp (this.time): a clock gone back runs the check at once
+                 * (as lmFoodReference rebuilds) instead of stalling it until the clock caught up */
+                var since = now - (this._lmCalibAt || 0);
+                if (since >= 0 && since < every) return;
+            }
             this._lmCalibAt = now;
             /* a check that runs (lmCounters calibChecks, GP-09's measure) */
             if (window.lmCounters) window.lmCounters.inc('calibChecks');
