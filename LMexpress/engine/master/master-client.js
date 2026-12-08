@@ -43,8 +43,9 @@
         protocolVersion: headers.protocolVersion,
         master_url_http: "https://" + headers.master_url,
         getClientVersion() {
-            if (null !== self.localStorage.getItem("ogarioClientVersionString")) {
-                var storedVersionString = self.localStorage.getItem("ogarioClientVersionString");
+            /* lmUtil.lsGet: null when the storage is blocked (a throw here stopped the boot) */
+            var storedVersionString = self.lmUtil.lsGet("ogarioClientVersionString");
+            if (null !== storedVersionString) {
                 var parsedStoredVersion = this.parseClientVersion(storedVersionString);
                 /* a version saved by an older build must not override a newer default */
                 if (parsedStoredVersion != null && parsedStoredVersion < this.clientVersion) {
@@ -56,24 +57,35 @@
                 }
                 else {
                     console.warn("[Master] Invalid saved client version was removed:", storedVersionString);
-                    self.localStorage.removeItem("ogarioClientVersionString");
+                    try {
+                        self.localStorage.removeItem("ogarioClientVersionString");
+                    }
+                    catch (e) { }
                 }
             }
             /* saved values go into a request header and the handshake: only a version
              * (15.0.3) or an integer (23); anything else is removed */
-            var savedXProto = self.localStorage.getItem("ogarioXProtoVersion");
+            var savedXProto = self.lmUtil.lsGet("ogarioXProtoVersion");
             if (null !== savedXProto) {
                 if (/^\d{1,5}(\.\d{1,5}){0,3}$/.test(savedXProto))
                     this.xsupportprotoversion = savedXProto;
-                else
-                    self.localStorage.removeItem("ogarioXProtoVersion");
+                else {
+                    try {
+                        self.localStorage.removeItem("ogarioXProtoVersion");
+                    }
+                    catch (e) { }
+                }
             }
-            var savedProtocol = self.localStorage.getItem("ogarioProtocolVersion");
+            var savedProtocol = self.lmUtil.lsGet("ogarioProtocolVersion");
             if (null !== savedProtocol) {
                 if (/^\d{1,9}$/.test(savedProtocol))
                     this.protocolVersion = Number(savedProtocol);
-                else
-                    self.localStorage.removeItem("ogarioProtocolVersion");
+                else {
+                    try {
+                        self.localStorage.removeItem("ogarioProtocolVersion");
+                    }
+                    catch (e) { }
+                }
             }
             var window = this;
             if (!(document.URL && (document.URL.includes('jimboy3100.github.io') || document.URL.includes('expanding.land') || document.URL.includes('legendmod.ml')))) {
@@ -179,10 +191,13 @@
                 patch);
         },
         getRegionCode() {
-            var nextNodeLoc = window.localStorage.getItem('location');
+            var nextNodeLoc = window.lmUtil.lsGet('location');
             /* "Private" (saved by older versions) is not a bouncer region. */
             if (nextNodeLoc === "Private") {
-                window.localStorage.removeItem('location');
+                try {
+                    window.localStorage.removeItem('location');
+                }
+                catch (e) { }
                 nextNodeLoc = null;
             }
             if (nextNodeLoc) {
@@ -319,7 +334,7 @@
                 }
             }
             else {
-                if (options = self.localStorage.getItem("location")) {
+                if (options = self.lmUtil.lsGet("location")) {
                     $("#region").val(options);
                 }
             }

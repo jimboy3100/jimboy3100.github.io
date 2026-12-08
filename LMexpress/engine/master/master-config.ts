@@ -77,10 +77,11 @@ window.LM_CONFIG_URL = function() {
     return window.LM_CDN_BASE() + "GameConfiguration.json";
 };
 window.EnvConfig = {};
-window.EnvConfig.fb_app_id =self.localStorage.getItem("EnvConfig.fb_app_id");
-window.EnvConfig.google_client_id = self.localStorage.getItem("EnvConfig.google_client_id");
-window.EnvConfig.master_url = self.localStorage.getItem("EnvConfig.master_url");
-window.EnvConfig.configVersion = self.localStorage.getItem("EnvConfig.configVersion");
+/* lmUtil.lsGet (modules/utils/_namespace.js, loaded before this file): null when the storage is blocked */
+window.EnvConfig.fb_app_id = window.lmUtil.lsGet("EnvConfig.fb_app_id");
+window.EnvConfig.google_client_id = window.lmUtil.lsGet("EnvConfig.google_client_id");
+window.EnvConfig.master_url = window.lmUtil.lsGet("EnvConfig.master_url");
+window.EnvConfig.configVersion = window.lmUtil.lsGet("EnvConfig.configVersion");
 /* Global script compatibility alias; preserves emitted `var window = this;` under strict lib.dom typing. */
 var window = (this as unknown as Window & typeof globalThis);
 /* window.loggedIn: agar-identity.js owns it (lmIdentitySet, STATE-9a), false until a login */
@@ -223,25 +224,25 @@ if (
                 return;
             }
             if (window.EnvConfig.fb_app_id != null) {
-                localStorage.setItem(
+                window.lmUtil.lsSet(
                     "EnvConfig.fb_app_id",
                     window.EnvConfig.fb_app_id
                 );
             }
             if (window.EnvConfig.google_client_id != null) {
-                localStorage.setItem(
+                window.lmUtil.lsSet(
                     "EnvConfig.google_client_id",
                     window.EnvConfig.google_client_id
                 );
             }
             if (window.EnvConfig.master_url != null) {
-                localStorage.setItem(
+                window.lmUtil.lsSet(
                     "EnvConfig.master_url",
                     window.EnvConfig.master_url
                 );
             }
             if (window.EnvConfig.configVersion != null) {
-                localStorage.setItem(
+                window.lmUtil.lsSet(
                     "EnvConfig.configVersion",
                     window.EnvConfig.configVersion
                 );
@@ -285,7 +286,7 @@ if (window.EnvConfig.master_url != null) {
             }
             window.getLatestID =
                 latestIdText;
-            localStorage.setItem(
+            window.lmUtil.lsSet(
                 "getLatestID",
                 window.getLatestID
             );
