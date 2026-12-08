@@ -51,8 +51,9 @@ declarations), the schemas against `capabilities.json`, the fixtures and generat
 ledger (atomic award plus checkpoint, rollback and retry, conflict, duplicates, corrupt records,
 API 2 records and awards kept, API 2 migration without duplicate awards, a checkpoint the day cannot
 restore), machine faults and restarts from the last checkpoint, midnight, scope changes, the tab
-lease, detach idempotence, the January 1-3 candidates (registration, their negotiation against the
-Legend Mod descriptor, a run through the SDK with complete synthetic evidence) and the Legend Mod
+lease, detach idempotence, the January 1-3 grouped days (January 1 and 2 published, January 3 a
+candidate: registration, their negotiation against the Legend Mod descriptor, a run through the SDK
+with complete synthetic evidence, the published manifest and descriptions) and the Legend Mod
 adapter's offers and translation, including its detail records (every published message validated
 against the evidence schema).
 

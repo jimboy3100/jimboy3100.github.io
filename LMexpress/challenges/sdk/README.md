@@ -65,8 +65,11 @@ runs, in seconds, without a browser: the engine-neutrality compile of core and d
 only), the schemas against the registry and the fixtures, every conformance case through the
 reference fake adapter, two intentionally different synthetic host models that must produce
 identical evidence, outcomes, checkpoints and awards, the ledger (rollback, retry, duplicates, API 2
-migration, corruption), the January 1-3 candidates and the Legend Mod adapter's offers.
-`node developers/tests/live-trophies.js` keeps testing API 2.
+migration, corruption), the published January 1 and 2 days and the January 3 candidate (K1-K4,
+January 1's `climbs` D12-D16, January 2's doubles D17) and the Legend Mod adapter's offers.
+`node developers/tests/live-trophies.js` keeps testing API 2 and runs API 3 days in the game
+adapter: the collector idles while another tab tracks and takes over at the next spawn (G9-G12),
+and each published day loads only on its UTC date (J, fake clock).
 
 ## What is not done here
 

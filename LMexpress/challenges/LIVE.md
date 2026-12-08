@@ -27,8 +27,8 @@ This supersedes the Practice-only assumption of [README.md](README.md) for live 
 | `days/MM-DD/rN/live.ts` + `live.js` | each day | one package: five evaluators |
 | `days/MM-DD/rN/description.json` | each day | `apiVersion: 2`, the five trials (title, instructions, trophies = slot) |
 | `days/MM-DD/rN/banner/` | each day | unchanged banner contract ([days/README.md](days/README.md)) |
-| `developers/tests/live-trophies.ts` | tests | runtime, ledger and collector checks; the package harness |
-| `developers/tests/trophy-sdk.ts` | tests | SDK conformance (API 3): cases, two host models, ledger, candidates, adapter ([sdk/conformance](sdk/conformance/README.md)) |
+| `developers/tests/live-trophies.ts` | tests | runtime, ledger and collector checks; API 3 tab takeover (G9-G12) and the published days on a fake clock (J); the package harness |
+| `developers/tests/trophy-sdk.ts` | tests | SDK conformance (API 3): cases, two host models, ledger, the January 1-3 days, adapter ([sdk/conformance](sdk/conformance/README.md)) |
 
 ## A day package
 
