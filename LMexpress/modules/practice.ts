@@ -50,7 +50,7 @@
     /** @typedef {HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement }} PrHud */
     /** @typedef {HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement }} PrWin */
     /** @typedef {string | (() => string)} PrLabel */
-    /** @typedef {{ on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void }} PrApi */
+    /** @typedef {{ on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, liquidClockMs(lm: unknown): number | null, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void }} PrApi */
 
     /* practice-sim.js (window.LMPracticeSim, LmPracticeSimApi; this view is the part used here): feature-loaders.js
      * loads this file only once it is there; absent, the line after returns */
@@ -70,7 +70,7 @@
     type PrHud = HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement };
     type PrWin = HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement };
     type PrLabel = string | (() => string);
-    type PrApi = { on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void };
+    type PrApi = { on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, liquidClockMs(lm: unknown): number | null, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void };
     var S = /** @type {PrSim} its API (absent: the next line returns) */ ((window.LMPracticeSim) as PrSim);
     if (!S) return;
 
@@ -873,6 +873,15 @@
 
     P.open = open; P.close = close; P.toggle = toggle; P.isOpen = isOpen;
     P.start = start; P.stop = stop; P.restart = restart; P.state = state;
+    /* Liquid physics' clock (#126 A25, world-state.js prepareLiquidCells): the simulation time of the
+     * run whose stand-in socket is lm's (its ticks, w.tick x TICK_MS: the time of the frame last fed;
+     * it stands still while the run is paused or over), else null (no run, another or a closed socket) */
+    P.liquidClockMs = function (lm: unknown): number | null {
+        var run = ses, l = LM();
+        if (!run || !l || lm !== l || l.socket !== run.sock || run.sock.readyState !== 1) return null;
+        var ms = run.w.tick * S.TICK_MS;
+        return isFinite(ms) && ms >= 0 ? ms : null;
+    };
     P.config = function () { return S.sanitizeConfig(cfg); };
     /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next
      * Start writes the old settings back over it; a running session keeps its own until restart() */

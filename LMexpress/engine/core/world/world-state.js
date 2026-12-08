@@ -549,7 +549,8 @@
          * get a round contour. A source, socket generation or display transform change
          * settles the slot; a gap over 0.35 s or a speed beyond the clamp restarts only
          * the motion history; a replay runs on the recording's clock (lmReplayClockMs, neutral
-         * without one or during a seek), so a paused replay freezes the material; the system's reduced
+         * without one or during a seek) and Practice on its simulation's ticks (LMPractice.liquidClockMs),
+         * so a paused replay or run freezes the material; the system's reduced
          * motion preference draws every contour round. A contour keeps the area of the round
          * cell (pi R^2) within the membrane limit. A proven map wall (liquidBounds: the rectangle,
          * or Expanding Land's circle) flattens the side of a main-connection cell facing it, and
@@ -668,7 +669,7 @@
             }
             var rt = {
                 slots: [], free: [], live: [], cand: [], order: [], feed: [],
-                frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm, replay: false,
+                frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm, dom: 0,
                 wk: 0, wl: 0, wt: 0, wr: 0, wb: 0, wcx: 0, wcy: 0, wa: 0,
                 cap: new Float64Array(128), fix: new Uint8Array(128), pieces: [], pn: 0
             };
@@ -816,10 +817,11 @@
                 return;
             this.liquidSample(s, cell, at, wx, wy);
         },
-        /* In a replay (#126 A25) the material's velocity comes from the accepted target position
-         * (targetX, targetY: the last world update handled) on the recording's clock (at,
-         * lmReplayClockMs), not from lmObsVelocity, whose times are when the packets were handled
-         * (another playback speed would scale it). The first position, a step back of the clock or a
+        /* In a replay and in Practice (#126 A25) the material's velocity comes from the accepted
+         * target position (targetX, targetY: the last world update handled) on the recording's or
+         * the simulation's clock (at: lmReplayClockMs, LMPractice.liquidClockMs), not from
+         * lmObsVelocity, whose times are when the packets were handled (another playback speed would
+         * scale it; Practice feeds up to four ticks at one wake). The first position, a step back of the clock or a
          * gap starts the history again without a kick; one clock time gives one sample. */
         /** @param {LmLiquidSlot} s @param {LmCell} cell @param {number} at */
         liquidTrack: function (s, cell, at) {
@@ -1897,7 +1899,8 @@
         },
         /*
          * The Liquid frame (render-frame.js _lmFrameJelly while cellPhysicsMode is 'liquid'):
-         * the clock (fixed steps; a replay's on its recording clock, none while it is paused), the drawn cells into out
+         * the clock (fixed steps; a replay's on its recording clock, none while it is paused; Practice's
+         * on its simulation ticks), the drawn cells into out
          * (the cells Jelly prepares: not removed, food, hidden or a small bot hidden by
          * hideSmallBots, in the padded view), slots released, kept and admitted, the samples,
          * the contacts and the steps, then every contour. now: the frame time (ms).
@@ -1922,16 +1925,33 @@
                 else
                     blocked = true;
             }
-            /* the clock changed domain (a replay began or ended): no time between the two */
-            var turn = replay !== rt.replay;
-            rt.replay = replay;
+            /* Practice (#126 A25) runs on its simulation's clock (LMPractice.liquidClockMs: the ticks
+             * of the run whose stand-in socket is this connection's, the time of the frame last fed),
+             * as a replay on its recording's: a paused or finished run stands still, and the material
+             * with it. Without that clock (no run of this socket) it is neutral. */
+            var sock = this.socket;
+            var practice = !replay && !!sock && sock._lmPractice === true;
+            if (practice) {
+                var pr = window.LMPractice;
+                var prMs = pr && typeof pr.liquidClockMs === 'function' ? pr.liquidClockMs(this) : null;
+                if (typeof prMs === 'number' && isFinite(prMs))
+                    now = prMs;
+                else
+                    blocked = true;
+            }
+            /* the clock's domain: 0 the frame time (live), 1 a replay's recording, 2 Practice's ticks */
+            var dom = replay ? 1 : practice ? 2 : 0;
+            /* the clock changed domain (a replay or a Practice run began or ended): no time between the two */
+            var turn = dom !== rt.dom;
+            rt.dom = dom;
             var dtMs = now - rt.clock, steps = 0;
             rt.clock = blocked ? NaN : now;
             /* a frame right after the last one (no stall, hidden tab or replay seek between) */
             var cont = !turn && !blocked && dtMs >= 0 && dtMs <= K.maxFrameMs;
-            /* a replay's clock that jumped (a seek, a step back, a gap) or a new clock domain: each
-             * slot starts at rest with no motion history (no old event shown at the new time) */
-            var rebase = !cont && (replay || turn);
+            /* a replay's or Practice's clock that jumped (a seek, a step back, a restarted run, a gap)
+             * or a new clock domain: each slot starts at rest with no motion history (no old event
+             * shown at the new time) */
+            var rebase = !cont && (dom !== 0 || turn);
             if (!cont) {
                 rt.acc = 0;
             }
@@ -2040,7 +2060,7 @@
                     s.velAt = 0;
                 }
                 if (!paused) {
-                    if (replay)
+                    if (dom !== 0)
                         this.liquidTrack(s, cell, now);
                     else
                         this.liquidObserve(s, cell);

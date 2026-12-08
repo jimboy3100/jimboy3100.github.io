@@ -719,6 +719,8 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
     LM.clearLiquid(LM.cells);
     replayChecks();
     LM.clearLiquid(LM.cells);
+    practiceChecks();
+    LM.clearLiquid(LM.cells);
     slotChecks();
     LM.clearLiquid(LM.cells);
     wallChecks();
@@ -1186,6 +1188,59 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         const quiet = !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && round();
         check('liquid: a replay without a recorded time or during a seek is neutral (round, no slot)', unknown && quiet);
         win._tReplay = undefined;
+    }
+
+    /* #126 A25: Practice runs on its simulation's ticks (LMPractice.liquidClockMs of the run whose
+     * stand-in socket is LM's), as a replay on its recording's: it deforms from the accepted
+     * positions on that clock (not the handling-time velocity), a paused run (the ticks stand still)
+     * freezes it, a restarted run (the clock back at 0) starts every slot at rest, and no clock
+     * (no run of this socket) is neutral. */
+    function practiceChecks(): void {
+        const pr: { ms: number | null } = { ms: 0 };
+        const L = LM as JellyLm & { socket?: { _lmPractice: boolean } | null };
+        L.socket = { _lmPractice: true };
+        win.LMPractice = { liquidClockMs: (lm: unknown): number | null => (lm === LM ? pr.ms : null) };
+        const cells = makeScene(J, 400, 100, 778);
+        t = 1000;
+        for (let f = 0; f < 90; f++) {
+            if (f % 3 === 0) {
+                pr.ms = (pr.ms as number) + 40;
+                for (let i = 0; i < cells.length; i++) {
+                    const c = cells[i];
+                    if (c.isFood) continue;
+                    if (f % 12 === 0 && (i & 1)) { c.vx = -c.vx; c.vy = -c.vy; }
+                    c.targetX = c.x; c.targetY = c.y;
+                    c._lmVX = 1; c._lmVY = -1; c._lmVelocityAt = t;
+                }
+            }
+            stepWorld(J, cells);
+            frame();
+        }
+        let deformed = 0;
+        for (const c of out) {
+            let lo = Infinity, hi = 0;
+            for (const p of c.points) { const rl = (p as JellyPoint & { rl: number }).rl; if (rl < lo) lo = rl; if (rl > hi) hi = rl; }
+            if (hi / lo > 1.002) deformed++;
+        }
+        const before = snapshot();
+        for (let f = 0; f < 10; f++) frame();
+        const after = snapshot();
+        const rt = LM._lmLqRt;
+        const awakeBefore = rt ? rt.live.filter((x) => x.awake).length : 0;
+        pr.ms = 0;
+        frame();
+        const live = rt ? rt.live : [];
+        const rest = awakeBefore > 10 && live.length > 0 && live.every((x) => !x.awake && x.impulseCount === 0 && x.ux === 0 && x.uy === 0 && x.spin === 0);
+        pr.ms = null;
+        frame();
+        const neutral = !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && out.length > 100 && out.every((c) => {
+            const pts = c.points as Array<JellyPoint & { rl: number }>;
+            return pts.every((p) => p.rl === pts[0].rl);
+        });
+        check('liquid: Practice deforms on its simulation ticks (' + deformed + ' bodies), a paused run freezes, a restart starts at rest, no run is neutral',
+            deformed > 10 && before.length === after.length && before.every((v, i) => v === after[i]) && rest && neutral);
+        L.socket = null;
+        win.LMPractice = undefined;
     }
 }
 

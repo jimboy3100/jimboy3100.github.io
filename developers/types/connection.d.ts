@@ -464,8 +464,9 @@ interface LmLiquidRuntime {
     feed: LmCell[];
     /* the system's prefers-reduced-motion query (matches: round contours only) */
     calm: MediaQueryList | null;
-    /* the clock of the last frame was a replay's recording clock (lmReplayClockMs) */
-    replay: boolean;
+    /* the clock domain of the last frame: 0 the frame time, 1 a replay's recording clock
+     * (lmReplayClockMs), 2 Practice's simulation ticks (LMPractice.liquidClockMs) */
+    dom: number;
     /* this frame's proven map wall (liquidBounds): wk 0 none, 1 the rectangle wl, wt, wr, wb, 2 the
      * circle (wcx, wcy) of radius wa; cap and fix: a contour's per-ray reach and held rays */
     wk: number; wl: number; wt: number; wr: number; wb: number; wcx: number; wcy: number; wa: number;

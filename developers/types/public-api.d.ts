@@ -161,6 +161,8 @@ interface LmPractice {
     stop(rejoin: boolean): void;
     restart(): void;
     state(): Record<string, unknown>;
+    /* the run's simulation clock (ms) for lm, its stand-in socket's connection, else null (#126 A25) */
+    liquidClockMs(lm: unknown): number | null;
     config(): object;
     reloadCfg(): void;
     run(action?: string, arg?: unknown): void;

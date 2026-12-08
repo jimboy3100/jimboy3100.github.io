@@ -1056,6 +1056,16 @@
     P.stop = stop;
     P.restart = restart;
     P.state = state;
+    /* Liquid physics' clock (#126 A25, world-state.js prepareLiquidCells): the simulation time of the
+     * run whose stand-in socket is lm's (its ticks, w.tick x TICK_MS: the time of the frame last fed;
+     * it stands still while the run is paused or over), else null (no run, another or a closed socket) */
+    P.liquidClockMs = function (lm) {
+        var run = ses, l = LM();
+        if (!run || !l || lm !== l || l.socket !== run.sock || run.sock.readyState !== 1)
+            return null;
+        var ms = run.w.tick * S.TICK_MS;
+        return isFinite(ms) && ms >= 0 ? ms : null;
+    };
     P.config = function () { return S.sanitizeConfig(cfg); };
     /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next
      * Start writes the old settings back over it; a running session keeps its own until restart() */
