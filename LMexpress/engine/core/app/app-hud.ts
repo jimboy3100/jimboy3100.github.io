@@ -34,11 +34,11 @@
                 this.leaderboardDataHUD._lmHtml = data;
             }
         },
-        /* ' | m:ss' time alive of a player for the stats line (lmTimeAlive; n: its own-cell count) */
+        /* the 'm:ss' time alive of a player for the stats line (lmTimeAlive; n: its own-cell count) */
         _lmAliveText(p, n) {
             /* n undefined: lmTimeAlive only reads it */
             var s = Math.floor(lmTimeAlive(p, /** @type {number} */ ((n) as number)) / 1000);
-            return ' | \u23F1 ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+            return '\u23F1 ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
         },
         displayStats() {
             if (defaultmapsettings.showStats) {
@@ -68,75 +68,69 @@
                 if (controlledUnit) {
                     if (defaultmapsettings.showStatsMass && controlledUnit.playerMass) {
                         //t += textLanguage.mass + ': ' + i.playerMass + ' | '
-                        t += Languageletter49 + ': ' + controlledUnit.playerMass + ' | '
+                        t = _lmStatsAdd(t, Languageletter49 + ': ' + controlledUnit.playerMass)
                     }
                     if (defaultmapsettings.showStatsScore && controlledUnit.playerScore) {
-                        t += Languageletter366 + ': ' + controlledUnit.playerScore
+                        t = _lmStatsAdd(t, Languageletter366 + ': ' + controlledUnit.playerScore)
                     }
                     /* the controlled unit's own time alive */
                     if (defaultmapsettings.showStatsAlive && controlledUnit._lmAliveAt && !controlledUnit._lmAliveEnd) {
-                        t += this._lmAliveText(controlledUnit);
+                        t = _lmStatsAdd(t, this._lmAliveText(controlledUnit));
                     }
                     if (defaultmapsettings.showStatsN16 && controlledUnit.playerSplitCells) {
-                        t += ' | ' + controlledUnit.playerSplitCells + '/16'
+                        t = _lmStatsAdd(t, controlledUnit.playerSplitCells + '/16')
                     }
                     if (defaultmapsettings.showStatsESTE && controlledUnit.BSTE) {
-                        t += ' | ◎◎➛◉: ' + controlledUnit.BSTE //Sonia6
+                        t = _lmStatsAdd(t, '◎◎➛◉: ' + controlledUnit.BSTE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsEMTE && controlledUnit.BMTE) {
-                        t += ' | ◎➛◉: ' + controlledUnit.BMTE //Sonia6
+                        t = _lmStatsAdd(t, '◎➛◉: ' + controlledUnit.BMTE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsMTE && controlledUnit.MTE) {
-                        t += ' | ◉➛◎: ' + controlledUnit.MTE //Sonia6
+                        t = _lmStatsAdd(t, '◉➛◎: ' + controlledUnit.MTE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsSTE && controlledUnit.STE) {
-                        t += ' | ◉◉➛◎: ' + controlledUnit.STE //Sonia6
+                        t = _lmStatsAdd(t, '◉◉➛◎: ' + controlledUnit.STE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsTTE && controlledUnit.TTE) {
-                        t += ' | ◉➚◉: ' + controlledUnit.TTE //Sonia6
+                        t = _lmStatsAdd(t, '◉➚◉: ' + controlledUnit.TTE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsPTE && controlledUnit.PTE) {
-                        t += ' | ➚◎➘: ' + controlledUnit.PTE //Sonia6
-                    }
-                    if (defaultmapsettings.showStatsFPS || defaultmapsettings.showStatsPING) {
-                        if (t && !t.endsWith(' | ')) t += ' | ';
+                        t = _lmStatsAdd(t, '➚◎➘: ' + controlledUnit.PTE) //Sonia6
                     }
                 } else if (ogario.play) {
                     if (defaultmapsettings.showStatsMass && ogario.playerMass) {
                         //t += textLanguage.mass + ': ' + i.playerMass + ' | '
-                        t += Languageletter49 + ': ' + ogario.playerMass + ' | '
+                        t = _lmStatsAdd(t, Languageletter49 + ': ' + ogario.playerMass)
                     }
 
                     if (defaultmapsettings.showStatsScore && ogario.playerScore) {
-                        t += Languageletter366 + ': ' + ogario.playerScore
+                        t = _lmStatsAdd(t, Languageletter366 + ': ' + ogario.playerScore)
                     }
                     /* from the first own cell; nothing before it (spawning, spectating, menu) */
                     if (defaultmapsettings.showStatsAlive && ogario.playerCells && ogario.playerCells.length) {
-                        t += this._lmAliveText(ogario);
+                        t = _lmStatsAdd(t, this._lmAliveText(ogario));
                     }
                     if (defaultmapsettings.showStatsN16 && ogario.playerSplitCells) {
-                        t += ' | ' + ogario.playerSplitCells + '/16'
+                        t = _lmStatsAdd(t, ogario.playerSplitCells + '/16')
                     }
                     if (defaultmapsettings.showStatsESTE && ogario.BSTE) {
-                        t += ' | ◎◎➛◉: ' + ogario.BSTE //Sonia6
+                        t = _lmStatsAdd(t, '◎◎➛◉: ' + ogario.BSTE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsEMTE && ogario.BMTE) {
-                        t += ' | ◎➛◉: ' + ogario.BMTE //Sonia6
+                        t = _lmStatsAdd(t, '◎➛◉: ' + ogario.BMTE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsMTE && ogario.MTE) {
-                        t += ' | ◉➛◎: ' + ogario.MTE //Sonia6
+                        t = _lmStatsAdd(t, '◉➛◎: ' + ogario.MTE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsSTE && ogario.STE) {
-                        t += ' | ◉◉➛◎: ' + ogario.STE //Sonia6
+                        t = _lmStatsAdd(t, '◉◉➛◎: ' + ogario.STE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsTTE && ogario.TTE) {
-                        t += ' | ◉➚◉: ' + ogario.TTE //Sonia6
+                        t = _lmStatsAdd(t, '◉➚◉: ' + ogario.TTE) //Sonia6
                     }
                     if (defaultmapsettings.showStatsPTE && ogario.PTE) {
-                        t += ' | ➚◎➘: ' + ogario.PTE //Sonia6
-                    }
-                    if (defaultmapsettings.showStatsFPS || defaultmapsettings.showStatsPING) {
-                        if (t && !t.endsWith(' | ')) t += ' | ';
+                        t = _lmStatsAdd(t, '➚◎➘: ' + ogario.PTE) //Sonia6
                     }
                 }
                 if (defaultmapsettings.showStatsWorldSize && LM.isLegendWorld && LM.mapTier >= 0) {
@@ -147,13 +141,12 @@
                         else if (LM.mapEvent.phase === 3) tierLabel += ' --';
                         else if (LM.mapEvent.phase === 4) tierLabel += ' ---';
                     }
-                    if (t) t += tierLabel + ' | ';
-                    else t += tierLabel + ' | ';
+                    t = _lmStatsAdd(t, tierLabel);
                 }
                 var _sHz = ogario.serverHz || LM.serverHz || 0;
                 if (defaultmapsettings.showStatsServerHz && _sHz > 0) {
                     var hzColor = _sHz >= 25 ? '#4f4' : _sHz >= 20 ? '#ff0' : '#f44';
-                    t += '⚡ Hz: <span style="color:' + hzColor + '">' + _sHz + '</span> | '; /* i18n-ok: Hz, a unit */
+                    t = _lmStatsAdd(t, '⚡ Hz: <span style="color:' + hzColor + '">' + _sHz + '</span>'); /* i18n-ok: Hz, a unit */
                 }
                 /* the decay of the player you control is its own (a unit's opcode 203, spect.ts
                  * _lmElDecay): a unit's missing, stale (over 5 s) or dead-life stats show none, never
@@ -187,8 +180,7 @@
                         atStr += ' | <span style="color:#ff4c4c">\u26a0 ' + _lmG1e(lmT('game1.hud.zone')) + ' ' + di.dangerPhaseSecs + 's</span>';
                     }
 
-                    if (t) t += atStr + ' | ';
-                    else t += atStr + ' | ';
+                    t = _lmStatsAdd(t, atStr);
                 }
                 if (defaultmapsettings.showDevConsole && defaultmapsettings.showStatsFPS) {
                     var color = '';
@@ -197,17 +189,14 @@
                     if (renderAvg > 70) color = 'color:red'
                     else if (renderAvg > 50) color = 'color:yellow'
                     else if (renderAvg <= 50) color = 'color:green'
-                    t += '💻: <span style=' + color + '>' + drawRender.averageRenderTime + '%</span>'
-                    if (defaultmapsettings.showStatsFPS) {
-                        t += ' | '
-                    }
+                    t = _lmStatsAdd(t, '💻: <span style=' + color + '>' + drawRender.averageRenderTime + '%</span>');
                 }
                 if (defaultmapsettings.showStatsFPS) {
                     /* FPS: 60 by default; with showStatsFrameTime the frame time in its place: the average
                      * over the frames counted in the last second (countFps), e.g. 16.7 ms; -- until the
                      * first second is counted */
-                    if (defaultmapsettings.showStatsFrameTime) t += drawRender.fps > 0 ? (1000 / drawRender.fps).toFixed(1) + ' ms' : '-- ms';
-                    else t += 'FPS: ' + drawRender.fps;
+                    if (defaultmapsettings.showStatsFrameTime) t = _lmStatsAdd(t, drawRender.fps > 0 ? (1000 / drawRender.fps).toFixed(1) + ' ms' : '-- ms');
+                    else t = _lmStatsAdd(t, 'FPS: ' + drawRender.fps);
                 }
                 if (defaultmapsettings.showStatsPING) {
                     var activeSpect = typeof spects !== 'undefined' ? controlledUnit : null;
@@ -219,23 +208,20 @@
                      * is three missed in a row and the value is an old one. (The ±jitter of the last
                      * round trips still feeds the server browser's ping column; it is not shown here.) */
                     if (currentPing && !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(LM) : !!(LM.ws && String(LM.ws).indexOf('replay') !== -1))) {
-                        if (t && !t.endsWith(' | ')) t += ' | ';
-                        t += 'PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
+                        t = _lmStatsAdd(t, 'PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : ''));
                     }
                 }
                 if ((defaultmapsettings.showStatsFPS || defaultmapsettings.showStatsPING) && (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists)) {
                     /* [MB slot/players]: the slot of the player you control (P1 the main one) and how
                      * many players are open, in that player's colour */
                     var _lmMbSl = window.multiboxPlayerEnabled ? lmMultiboxControlledPlayer() : 1;
-                    if (t && !t.endsWith(' | ')) t += ' | ';
-                    t += '<span style="color:' + (lmMbSlotColor(_lmMbSl) || '#fff') + ';font-weight:bold">[MB ' + _lmMbSl + '/' + (lmMbUnits(_lmMbList).length + 1) + ']</span>';
+                    t = _lmStatsAdd(t, '<span style="color:' + (lmMbSlotColor(_lmMbSl) || '#fff') + ';font-weight:bold">[MB ' + _lmMbSl + '/' + (lmMbUnits(_lmMbList).length + 1) + ']</span>');
                 }
                 if (defaultmapsettings.showStatsPPS && LM.pps > 0) {
-                    if (t && !t.endsWith(' | ')) t += ' | ';
                     var color = '';
                     if (LM.pps < 23 || LM.pps > 29) color = 'color:#ff4c4c';
                     if (LM.pps < 20 || LM.pps > 32) color = 'color:red';
-                    t += 'PPS: <span style="' + color + '">' + LM.pps + '</span>'; /* i18n-ok: PPS (packets per second), a technical abbreviation */
+                    t = _lmStatsAdd(t, 'PPS: <span style="' + color + '">' + LM.pps + '</span>'); /* i18n-ok: PPS (packets per second), a technical abbreviation */
                 }
                 /* Runs every 250 ms: skip the HTML re-parse when the text has not changed. */
                 if (this._statsHUDLastHTML !== t || this._statsHUDLastEl !== this.statsHUD) {
@@ -670,6 +656,11 @@
                 Math.round(row.share * 100) + '%</span>';
         }
         return html;
+    }
+    /* one item more on the stats line: the items are kept apart by one ' | ' (no separator before
+     * the first item or after the last; the items shown depend on the settings and the state) */
+    function _lmStatsAdd(t: string, item: string): string {
+        return t ? t + ' | ' + item : item;
     }
     if (window._lmHooks) window._lmHooks.on('elTeamsBoard', function (rows) { application.displayLeaderboard(_lmElTeamsBoardHtml(rows)); });
     function _lmFormatTimeTemplate(tpl: string, d: Date): string {
