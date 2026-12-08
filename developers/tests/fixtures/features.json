@@ -8,7 +8,7 @@
    "probes": ["boot-screen"]
   },
   "types": {
-   "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tsconfig.node.json", "developers/tools/typecheck.js", "developers/tools/build-typescript.js", "developers/tools/build-node-typescript.js", "developers/tools/build-node-typescript.ts", "developers/tools/typecheck.ts", "developers/tools/doctor.js", "developers/tools/doctor.ts", "developers/tsconfig.tests.json", "developers/typescript.sources.json", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json"],
+   "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tsconfig.node.json", "developers/tools/typecheck.js", "developers/tools/build-typescript.js", "developers/tools/build-node-typescript.js", "developers/tools/build-node-typescript.ts", "developers/tools/typecheck.ts", "developers/tools/doctor.js", "developers/tools/doctor.ts", "developers/tsconfig.tests.json", "developers/tsconfig.loader-userscript.json", "developers/tsconfig.loader-extension.json", "developers/typescript.sources.json", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json"],
    "tsconfig": "developers/tsconfig.check.json",
    "tests": ["tools/typecheck", "generated", "doctor.test"]
   },

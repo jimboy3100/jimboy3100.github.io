@@ -7,7 +7,9 @@
  *     .d.ts per domain). Native .ts files are built locally to sibling classic .js scripts via
  *     developers/tools/build-typescript.js; GitHub Pages serves those .js files as committed.
  *   developers/tsconfig.probes.json  the browser probe sources (developers/tests/probes/).
- *   Both projects are mandatory (a missing one fails), and before each is compiled its effective
+ *   developers/tsconfig.loader-userscript.json, tsconfig.loader-extension.json  the loader sources of
+ *     developers/loader/ (generator inputs of LMexpress.user.js and extension/content.js, own globals: env.d.ts).
+ *   All four projects are mandatory (a missing one fails), and before each is compiled its effective
  *   options (tsc --showConfig) are audited: strict flags not weakened one by one, browser target,
  *   libraries and no ambient types, explicit roots equal to the resolved ones, required declarations.
  *
@@ -397,8 +399,21 @@ function compilerRoots(value: unknown, config: string, root: string): Set<string
     if (![...result].some(name => !DECLARATION_ROOT.test(name))) throw new Error(config + ': no implementation roots');
     return result;
 }
+/* The two loader projects (tsconfig.loader-userscript.json, tsconfig.loader-extension.json): the programs that
+ * developers/loader/build.js type checks before it writes LMexpress/LMexpress.user.js and
+ * LMexpress/extension/content.js (env.d.ts, shared.ts and the loader's own source; ES2020 and DOM, no page
+ * globals: a userscript or content script does not run in the game page's global scope). Same audit as the
+ * browser projects with their own libraries and required declaration, and LM's declarations checked (no skipLibCheck). */
+const LOADER_CONFIGS = ['tsconfig.loader-userscript.json', 'tsconfig.loader-extension.json'].map((n) => path.join(DEV, n));
+interface BrowserConfigProfile { libs: string[]; required: string[]; libCheck: boolean }
+function configProfile(config: string): BrowserConfigProfile {
+    const base = path.basename(config);
+    if (LOADER_CONFIGS.some((p) => path.basename(p) === base)) return { libs: ['dom', 'es2020'], required: ['loader/env.d.ts'], libCheck: true };
+    return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts', ...(base === 'tsconfig.probes.json' ? ['tests/probes/probes.d.ts'] : [])], libCheck: false };
+}
 /* raw: the config file as written; shown: its tsc --showConfig. Returns the implementation root count. */
 function validateBrowserConfig(raw: unknown, shown: unknown, config: string, root: string): number {
+    const profile = configProfile(config);
     const direct = configObject(raw, config);
     const effective = configObject(shown, config + ' --showConfig');
     const opts = configObject(effective.compilerOptions, config + ' compilerOptions');
@@ -408,11 +423,12 @@ function validateBrowserConfig(raw: unknown, shown: unknown, config: string, roo
         if (opts[flag] !== undefined && opts[flag] !== true) throw new Error(config + ': weakened strict option ' + flag);
     }
     for (const flag of FORBIDDEN_TRUE) if (opts[flag] === true) throw new Error(config + ': forbidden ' + flag);
+    if (profile.libCheck && opts.skipLibCheck !== false) throw new Error(config + ': expected skipLibCheck=false');
     if (typeof opts.target !== 'string' || opts.target.toLowerCase() !== 'es2020') {
         throw new Error(config + ': unexpected compiler target');
     }
     const libs = configStrings(opts.lib, config + ' lib').map(s => s.toLowerCase()).sort();
-    if (JSON.stringify(libs) !== JSON.stringify(['dom', 'dom.iterable', 'es2022'])) {
+    if (JSON.stringify(libs) !== JSON.stringify(profile.libs)) {
         throw new Error(config + ': unexpected browser libraries');
     }
     if (configStrings(opts.types, config + ' types').length) throw new Error(config + ': ambient package types must be empty');
@@ -424,8 +440,7 @@ function validateBrowserConfig(raw: unknown, shown: unknown, config: string, roo
     if (explicit.size !== resolved.size || [...explicit].some(p => !resolved.has(p))) {
         throw new Error(config + ': effective roots differ from explicit inventory');
     }
-    const required = ['types/lm-globals.d.ts', ...(path.basename(config) === 'tsconfig.probes.json' ? ['tests/probes/probes.d.ts'] : [])];
-    for (const name of required) {
+    for (const name of profile.required) {
         if (!explicit.has(rootKey(path.resolve(path.dirname(config), name)))) {
             throw new Error(config + ': missing required declaration: ' + name);
         }
@@ -444,13 +459,14 @@ function auditBrowserConfig(tsc: CompilerCommand, config: string, root: string):
     const shown: unknown = JSON.parse(result.stdout);
     return validateBrowserConfig(raw, shown, config, root);
 }
-/* both browser projects are required: a missing probes project fails instead of being skipped */
-function mandatoryBrowserProjects(app: string, probes: string): string[] {
-    for (const file of [app, probes]) {
+/* both browser projects are required: a missing probes project fails instead of being skipped
+ * (extra: further required projects, the two loader projects on the command line) */
+function mandatoryBrowserProjects(app: string, probes: string, extra: readonly string[] = []): string[] {
+    for (const file of [app, probes, ...extra]) {
         const stat = fs.statSync(file, { throwIfNoEntry: false });
         if (!stat || !stat.isFile()) throw new Error('Required compiler configuration is not a file: ' + file);
     }
-    return [app, probes];
+    return [app, probes, ...extra];
 }
 
 /* one project: { ok, out, ms, files, errors, failed } (failed: why the checker did not run to its end).
@@ -459,7 +475,7 @@ function check(tsc: TscSpec, config: string): CheckResult {
     const t0 = Date.now();
     let files: number;
     try {
-        const isBrowser = [CONFIG, PROBES_CONFIG].some(p => rootKey(path.resolve(p)) === rootKey(path.resolve(config)));
+        const isBrowser = [CONFIG, PROBES_CONFIG, ...LOADER_CONFIGS].some(p => rootKey(path.resolve(p)) === rootKey(path.resolve(config)));
         files = isBrowser ? auditBrowserConfig(tsc, config, ROOT) : countFiles(config);
     } catch (e: unknown) {
         return { ok: false, out: '', ms: Date.now() - t0, files: 0, errors: 0, failed: e instanceof Error ? e.message : String(e) };
@@ -890,7 +906,7 @@ if (!wt.isMainThread && wt.parentPort && (wt.workerData as { lmAnyFlow?: unknown
     const v = version(tsc);
     let configs: string[];
     try {
-        configs = mandatoryBrowserProjects(CONFIG, PROBES_CONFIG);
+        configs = mandatoryBrowserProjects(CONFIG, PROBES_CONFIG, LOADER_CONFIGS);
     } catch (e: unknown) {
         console.log('typecheck FAILED: ' + (e instanceof Error ? e.message : String(e)));
         process.exit(1);

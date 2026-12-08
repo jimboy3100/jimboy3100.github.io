@@ -4,12 +4,6 @@
   "LMexpress/LMexpress.html": {
    "handler": 4
   },
-  "nicks/index.html": {
-   "handler": 2
-  },
-  "nicks/nicknamechars.html": {
-   "handler": 2
-  },
   "play.html": {
    "handler": 6
   }

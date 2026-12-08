@@ -270,7 +270,7 @@ check('nickname generator regions retain shared native source ownership and mode
         assert(block.startsWith(open) && block.endsWith('</script>'), file);
         assert.equal(norm(block.slice(open.length, -'</script>'.length)), norm(nickJs), file);
     }
-    const runMode = (mode: 'modern' | 'legacy', value: string): string[] => {
+    const runMode = (mode: 'modern' | 'legacy', value: string, buttons: unknown[] = [], onWin?: (w: Record<string, unknown>) => void): string[] => {
         class FakeInput {
             value = ''; storedValue?: string; selectionStart: number | null = 0; selectionEnd: number | null = 0;
             handlers: Record<string, (ev?: unknown) => void> = {};
@@ -300,12 +300,13 @@ check('nickname generator regions retain shared native source ownership and mode
                 currentScript: { getAttribute: (k: string) => k === 'data-lm-nick-mode' ? mode : null },
                 getElementById: (id: string) => id === 'nick_generator' ? input : id === 'nick_generator_result' ? result : null,
                 createElement: (tag: string) => new FakeEl(tag),
-                querySelectorAll: () => [],
+                querySelectorAll: (s: string) => s === 'button' ? buttons : [],
                 querySelector: () => null,
                 referrer: ''
             }
         };
         vm.runInNewContext(nickJs, sandbox, { timeout: 1000 });
+        if (onWin) onWin(win);
         (win.generateNick as (v: string) => boolean)(value);
         return result.children.map(p => p.children.length ? p.children[0].textContent : p.textContent);
     };
@@ -316,6 +317,28 @@ check('nickname generator regions retain shared native source ownership and mode
     const legCyr = runMode('legacy', 'Абв');
     assert(modCyr.some(r => r.includes('Абв')));
     assert(legCyr.filter(Boolean).length === 5 && legCyr.some(r => r === ''));
+    /* the generator buttons (data-lm-nick-generate, the inline onclick handlers before): the region binds one click
+     * listener to each, which calls the window function of the moment of the click, as the handler did */
+    for (const mode of ['modern', 'legacy'] as const) {
+        const clicks: Record<string, Array<() => void>> = {};
+        const button = (kind: string | null): unknown => ({
+            getAttribute: (k: string) => k === 'data-lm-nick-generate' ? kind : null,
+            addEventListener: (t: string, fn: () => void) => { const key = t + ':' + kind; (clicks[key] = clicks[key] || []).push(fn); }
+        });
+        const calls: string[] = [];
+        runMode(mode, '', [button('combo'), button('urban'), button(null)], (w) => {
+            w.generateWordComboName = () => { calls.push('combo'); return Promise.resolve(); };
+            w.generateNameWithUrbanWord = () => { calls.push('urban'); return Promise.resolve(); };
+        });
+        assert.deepEqual(Object.keys(clicks).sort(), ['click:combo', 'click:urban'], mode + ': one click listener per generator button');
+        clicks['click:combo'][0](); clicks['click:urban'][0]();
+        assert.deepEqual(calls, ['combo', 'urban'], mode + ': a click calls the window function');
+    }
+    for (const file of ['nicks/index.html', 'nicks/nicknamechars.html']) {
+        const html = fs.readFileSync(path.join(redirectRoot, file), 'utf8');
+        assert.deepEqual([...html.matchAll(/<button[^>]*\sdata-lm-nick-generate="(\w+)"/g)].map(m => m[1]), ['combo', 'urban'], file + ': generator buttons');
+        assert(!/onclick="generate/.test(html), file + ': no inline generator handler');
+    }
 });
 
 check('skin checker generated region retains source ownership and controls', () => {
@@ -2247,7 +2270,10 @@ check('nickname generator keeps the pinned catalogue, page script order, one gen
         const html = readRepo(file);
         /* ?v= cache keys vary; the legacy page pins the Axios release the unversioned URL served (SEC-03) */
         const version = (list: string[]): string[] => list.map(s => s.replace(/(lib\/lm-theme-bridge\.js)\?v=[0-9a-f]+/, '$1').replace(/\?v=[0-9a-f]+/, '?v=').replace(/\/npm\/axios@[0-9.]+\//, '/npm/axios/'));
-        assert.deepEqual(version(scriptOrder(html)), version(nickPinned.order[mode]), file + ' script order');
+        /* the two generator onclick handlers of the pinned pages are click listeners of the generator region now */
+        const moved = ['handler onclick="generateWordComboName()"', 'handler onclick="generateNameWithUrbanWord()"'];
+        assert.deepEqual(nickPinned.order[mode].filter(s => moved.indexOf(s) >= 0), moved, file + ': the pinned page had both handlers');
+        assert.deepEqual(version(scriptOrder(html)), version(nickPinned.order[mode].filter(s => moved.indexOf(s) < 0)), file + ' script order');
         const a = html.indexOf('<!-- lm-nick-generator:start -->'), b = html.indexOf('<!-- lm-nick-generator:end -->');
         const outside = html.slice(0, a) + html.slice(b);
         assert(a > 0 && b > a && !/Zyunko|getRandomInt|firstNames/.test(outside), file + ': generator body only in its region');

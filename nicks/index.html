@@ -96,8 +96,8 @@ if (window.top !== window.self)
             <output id="lm-nick-count" for="nick_generator">0 / 15</output>
         </div>
         <div class="lm-nick-actions">
-            <button type="button" class="btn primary" data-i18n="site.nicks.comboName" onclick="generateWordComboName()">Combo Name</button>
-            <button type="button" class="btn" data-i18n="site.nicks.urbanName" onclick="generateNameWithUrbanWord()">Urban Name</button>
+            <button type="button" class="btn primary" data-i18n="site.nicks.comboName" data-lm-nick-generate="combo">Combo Name</button>
+            <button type="button" class="btn" data-i18n="site.nicks.urbanName" data-lm-nick-generate="urban">Urban Name</button>
         </div>
         <div id="emojis">
             <div class="lm-nick-categories"></div>
@@ -1966,11 +1966,16 @@ if (window.top !== window.self)
         status.textContent = translated && translated !== key
             ? translated : 'Failed to generate name'; /* i18n-ok: English when the language files did not load */
     }
+    /* the two generator buttons of both pages carry data-lm-nick-generate="combo" or "urban" (they had onclick
+     * attributes calling the two window functions; the click listeners are bound at the end) */
+    function isGeneratorButton(b) {
+        return (b.getAttribute('data-lm-nick-generate') || '') !== '';
+    }
     async function legacyRunRandom(combo) {
         const mySeq = ++legacyReqSeq;
         const deadlineAt = Date.now() + LEGACY_TIMEOUT_MS;
         const allBtns = Array.from(document.querySelectorAll('button'));
-        const buttons = allBtns.filter(b => (b.getAttribute('onclick') || '').indexOf('generate') >= 0);
+        const buttons = allBtns.filter(isGeneratorButton);
         buttons.forEach(b => { b.disabled = true; });
         const statusEl = document.getElementById('gamerName');
         if (statusEl)
@@ -2042,6 +2047,14 @@ if (window.top !== window.self)
         if (link)
             link.innerHTML = 'Реинсталировать скрипт';
     }
+    /* each click calls the window function at that moment, as the inline onclick attribute it replaces did */
+    Array.from(document.querySelectorAll('button')).forEach(b => {
+        const kind = b.getAttribute('data-lm-nick-generate');
+        if (kind === 'combo')
+            b.addEventListener('click', () => { void window.generateWordComboName(); });
+        else if (kind === 'urban')
+            b.addEventListener('click', () => { void window.generateNameWithUrbanWord(); });
+    });
     input.addEventListener('input', GenerateNickFunction, false);
     input.addEventListener('keydown', () => {
         state.selStart = input.selectionStart;
@@ -2057,7 +2070,7 @@ if (window.top !== window.self)
             if (!programmaticLegacyInput) {
                 legacyReqSeq++;
                 Array.from(document.querySelectorAll('button'))
-                    .filter(b => (b.getAttribute('onclick') || '').indexOf('generate') >= 0)
+                    .filter(isGeneratorButton)
                     .forEach(b => { b.disabled = false; });
             }
         });

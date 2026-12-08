@@ -1854,11 +1854,16 @@
         status.textContent = translated && translated !== key
             ? translated : 'Failed to generate name'; /* i18n-ok: English when the language files did not load */
     }
+    /* the two generator buttons of both pages carry data-lm-nick-generate="combo" or "urban" (they had onclick
+     * attributes calling the two window functions; the click listeners are bound at the end) */
+    function isGeneratorButton(b) {
+        return (b.getAttribute('data-lm-nick-generate') || '') !== '';
+    }
     async function legacyRunRandom(combo) {
         const mySeq = ++legacyReqSeq;
         const deadlineAt = Date.now() + LEGACY_TIMEOUT_MS;
         const allBtns = Array.from(document.querySelectorAll('button'));
-        const buttons = allBtns.filter(b => (b.getAttribute('onclick') || '').indexOf('generate') >= 0);
+        const buttons = allBtns.filter(isGeneratorButton);
         buttons.forEach(b => { b.disabled = true; });
         const statusEl = document.getElementById('gamerName');
         if (statusEl)
@@ -1930,6 +1935,14 @@
         if (link)
             link.innerHTML = 'Реинсталировать скрипт';
     }
+    /* each click calls the window function at that moment, as the inline onclick attribute it replaces did */
+    Array.from(document.querySelectorAll('button')).forEach(b => {
+        const kind = b.getAttribute('data-lm-nick-generate');
+        if (kind === 'combo')
+            b.addEventListener('click', () => { void window.generateWordComboName(); });
+        else if (kind === 'urban')
+            b.addEventListener('click', () => { void window.generateNameWithUrbanWord(); });
+    });
     input.addEventListener('input', GenerateNickFunction, false);
     input.addEventListener('keydown', () => {
         state.selStart = input.selectionStart;
@@ -1945,7 +1958,7 @@
             if (!programmaticLegacyInput) {
                 legacyReqSeq++;
                 Array.from(document.querySelectorAll('button'))
-                    .filter(b => (b.getAttribute('onclick') || '').indexOf('generate') >= 0)
+                    .filter(isGeneratorButton)
                     .forEach(b => { b.disabled = false; });
             }
         });
