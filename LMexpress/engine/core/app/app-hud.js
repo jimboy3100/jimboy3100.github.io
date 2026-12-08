@@ -83,7 +83,8 @@
                         t = _lmStatsAdd(t, this._lmAliveText(controlledUnit));
                     }
                     if (defaultmapsettings.showStatsN16 && controlledUnit.playerSplitCells) {
-                        t = _lmStatsAdd(t, controlledUnit.playerSplitCells + '/16');
+                        /* the piece limit of the unit's own connection (app-cell-style.js lmMaxPlayerCells) */
+                        t = _lmStatsAdd(t, controlledUnit.playerSplitCells + '/' + this.lmMaxPlayerCells(controlledUnit));
                     }
                     if (defaultmapsettings.showStatsESTE && controlledUnit.BSTE) {
                         t = _lmStatsAdd(t, '◎◎➛◉: ' + controlledUnit.BSTE); //Sonia6
@@ -117,7 +118,7 @@
                         t = _lmStatsAdd(t, this._lmAliveText(ogario));
                     }
                     if (defaultmapsettings.showStatsN16 && ogario.playerSplitCells) {
-                        t = _lmStatsAdd(t, ogario.playerSplitCells + '/16');
+                        t = _lmStatsAdd(t, ogario.playerSplitCells + '/' + this.lmMaxPlayerCells(ogario));
                     }
                     if (defaultmapsettings.showStatsESTE && ogario.BSTE) {
                         t = _lmStatsAdd(t, '◎◎➛◉: ' + ogario.BSTE); //Sonia6

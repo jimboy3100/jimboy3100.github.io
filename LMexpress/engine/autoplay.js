@@ -165,13 +165,12 @@ function _apMass(c) { var r = _apR(c); return r * r / 100; }
 /** @param {LmCell} c @returns {string} */
 function _apNick(c) { return typeof c.targetNick === 'string' ? c.targetNick : String(c.nick || ''); }
 /* #129 AP-17: the most cells a player can have (a virus cannot pop a player that has them all): the
- * agar.io client configuration's maxPlayerCells on agar.io (getAgarGameplayCapabilities, a local
- * prediction, config-values.js), else 16 as before */
-function _apMaxCells() {
-    var LM = window.legendmod;
-    var cap = LM.serverType === 'agario' && typeof window.getAgarGameplayCapabilities === 'function' ? window.getAgarGameplayCapabilities(undefined) : null;
-    var m = cap ? cap.maxPlayerCells : null;
-    return typeof m === 'number' && Number.isSafeInteger(m) && m > 0 ? m : 16;
+ * one owner, application.lmMaxPlayerCells (app-cell-style.js: agar.io's configured value, else what
+ * this player's connection has shown, at least 16) */
+/** @param {Spect | null} u the unit deciding; null: the main player @returns {number} */
+function _apMaxCells(u) {
+    var app = window.application;
+    return app && typeof app.lmMaxPlayerCells === 'function' ? app.lmMaxPlayerCells(u || window.legendmod) : 16;
 }
 /* #129 AP-19: autoplay's own state belongs to one life on one connection: its cooldowns (split,
  * eject, the 1 s HUD notes), the teammates it fed and its HUD note start over at a new life, a
@@ -323,7 +322,7 @@ function _apDecide(u, st, mine, gen, life, food, cells) {
     }
     _apMe.x = ownX / ownN;
     _apMe.y = ownY / ownN;
-    var maxCells = _apMaxCells();
+    var maxCells = _apMaxCells(u);
     /* #137: a unit's friends (your other players' cells) once per decision (_apFriend) */
     if (u)
         _apFriends();

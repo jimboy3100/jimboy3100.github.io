@@ -51,32 +51,61 @@
                 /* #137: harmless (the theme's virusHarmlessColor, pink by default, as Delta) when that
                  * player already has the most cells: the virus cannot pop it, touching it only eats it */
                 const _lmVn = _lmVu ? (_lmVu._lmOwn ? _lmVu._lmOwn.length : 0) : ogario.playerCells.length;
-                if (_lmVn > 0 && _lmVn >= this.lmMaxPlayerCells()) {
+                if (_lmVn > 0 && _lmVn >= this.lmMaxPlayerCells(_lmVp)) {
                     return defaultSettings.virusHarmlessColor || '#ff69b4';
                 }
                 return '#C80000';
             }
             return defaultSettings.virusStrokeColor;
         },
-        /* The most cells a player can have (a virus cannot pop a player that has them all): the agar.io
-         * client configuration's maxPlayerCells on agar.io (getAgarGameplayCapabilities, a local
-         * prediction, config-values.js), else 16. Read per virus per frame, so the value is kept for
-         * one second (and while the server type and game mode stay the same): no capability snapshot
-         * is built per frame. The same rule as autoplay's _apMaxCells (autoplay.js, #129 AP-17). */
-        lmMaxPlayerCells() {
+        /* The most cells a player can have, the one value of the piece limit: the harmless virus above
+         * (a virus cannot pop a player that has them all), the stats line's "n/limit" (app-hud.js), the
+         * x16 / non16 sounds (mb-camera-hud.js lmPieceSound) and autoplay's virus check (autoplay.js).
+         * On agar.io: the client configuration's maxPlayerCells (getAgarGameplayCapabilities, a local
+         * prediction, config-values.js), else 16; read per virus per frame, so it is kept for one second
+         * (and while the server type and game mode stay the same): no capability snapshot per frame.
+         * Elsewhere no server announces its limit (no private-server, Expanding Land or other protocol
+         * carries one; private servers run 16, 32, 64...): it is learnt per connection, the most own
+         * cells that player's connection has shown (lmPieceCount), at least 16. A new connection (a
+         * reconnect, another server) learns it again.
+         * p: the player (the main client or a multibox unit); none: the main client. */
+        /** @param {LmConnection | LmMbUnit} [p] @returns {number} */
+        lmMaxPlayerCells(p?: LmConnection | LmMbUnit) {
             const LM = window.legendmod;
-            const now = Date.now();
-            const memo = this._lmMaxCellsMemo || (this._lmMaxCellsMemo = { at: -Infinity, type: '', mode: '', n: 16 });
             const type = LM ? String(LM.serverType || '') : '';
-            const mode = LM ? String(LM.gameMode || '') : '';
-            if (now - memo.at < 1000 && memo.type === type && memo.mode === mode) return memo.n;
-            memo.at = now;
-            memo.type = type;
-            memo.mode = mode;
-            const cap = type === 'agario' && typeof window.getAgarGameplayCapabilities === 'function' ? window.getAgarGameplayCapabilities(undefined) : null;
-            const m = cap ? cap.maxPlayerCells : null;
-            memo.n = typeof m === 'number' && Number.isSafeInteger(m) && m > 0 ? m : 16;
-            return memo.n;
+            if (type === 'agario') {
+                const now = Date.now();
+                const memo = this._lmMaxCellsMemo || (this._lmMaxCellsMemo = { at: -Infinity, type: '', mode: '', n: 16 });
+                const mode = String(LM.gameMode || '');
+                if (now - memo.at < 1000 && memo.type === type && memo.mode === mode) return memo.n;
+                memo.at = now;
+                memo.type = type;
+                memo.mode = mode;
+                const cap = typeof window.getAgarGameplayCapabilities === 'function' ? window.getAgarGameplayCapabilities(undefined) : null;
+                const m = cap ? cap.maxPlayerCells : null;
+                memo.n = typeof m === 'number' && Number.isSafeInteger(m) && m > 0 ? m : 16;
+                return memo.n;
+            }
+            const who = p || LM;
+            const seen = who && who._lmPieceGen === this._lmPieceGenOf(who) ? (who._lmPieceMax || 0) : 0;
+            return seen > 16 ? seen : 16;
+        },
+        /* the learning of lmMaxPlayerCells: n own cells of player p now (called with every own-cell count
+         * of the main client and of each multibox unit, lmPieceSound); kept per connection generation */
+        /** @param {LmConnection | LmMbUnit} p @param {number} n */
+        lmPieceCount(p: LmConnection | LmMbUnit, n: number) {
+            const gen = this._lmPieceGenOf(p);
+            if (p._lmPieceGen !== gen) {
+                p._lmPieceGen = gen;
+                p._lmPieceMax = 0;
+            }
+            if (n > (p._lmPieceMax || 0)) p._lmPieceMax = n;
+        },
+        /* a player's connection generation: the main client's _connectSeq, a Spect unit's
+         * connectionGeneration (a Spect has no _connectSeq; as lmNativeServerNow) */
+        /** @param {LmConnection | LmMbUnit} p @returns {number} */
+        _lmPieceGenOf(p: LmConnection | LmMbUnit): number {
+            return p._connectSeq === undefined && typeof p.connectionGeneration === 'number' ? p.connectionGeneration : (p._connectSeq || 0);
         },
         setAutoHideCellInfo(t) {
             return t <= 40 || ogario.viewScale < 0.5 && t < 550 && t < 25 / ogario.viewScale;

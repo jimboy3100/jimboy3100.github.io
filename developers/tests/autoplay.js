@@ -19,6 +19,11 @@ const mbGhosts = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/multibox
 const mbPlayers = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/multibox/mb-players.js'), 'mb-players.js');
 const ownership = [mbGhosts.symbol('_lmMbOwnLive'), mbGhosts.symbol('lmMbOwnUnitCell'), mbPlayers.symbol('lmMbUnitValid'),
     'function lmUnitCellId(raw, n) { return raw * 100 + n; }'].join('\n');
+/* the one piece-limit owner (app-cell-style.js application.lmMaxPlayerCells / lmPieceCount), the whole real file, and the
+ * piece sounds that teach it (mb-camera-hud.js lmPieceSound) */
+const cellStyle = _lmReadSource('LMexpress/engine/core/app/app-cell-style.js');
+const pieceSound = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmPieceSound');
+const mergeDescriptors = 'window._lmMergeDescriptors = function (o, d) { Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)); return o; };';
 let failed = 0;
 const check = (name, ok, info) => {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + String(info) + ']'));
@@ -85,7 +90,13 @@ function world(ownCells, others, food, o) {
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(src, ctx, { filename: 'autoplay.js' });
+    vm.runInContext(mergeDescriptors + '\n' + cellStyle, ctx, { filename: 'app-cell-style.js' });
     ctx.legendmod = LM;
+    if (opt.piecesSeen !== undefined) {
+        const app = ctx.application;
+        if (typeof app.lmPieceCount === 'function')
+            app.lmPieceCount(LM, opt.piecesSeen);
+    }
     ctx.teammatenicks = opt.mates || [];
     if (opt.units) {
         ctx.spects = opt.units;
@@ -228,6 +239,35 @@ function perms(a) {
     check('AP-17 16 cells where the server allows 32 (agar.io configuration): the virus is avoided', w.calc() === 'aim -7000,0', w.log.join('; '));
     w = world(sixteen(), [cell(150, 0, 100, '', { isVirus: true })], [cell(-60, 0, 1, '', { isFood: true })], { serverType: 'agario' });
     check('AP-17 16 cells, no configured limit: 16 as before, no virus to avoid', w.calc() === 'aim -60,0', w.log.join('; '));
+    /* a private server announces no limit: the most own cells this connection has shown (32) is the limit, at least 16;
+     * another connection learns it again */
+    w = world(sixteen(), [cell(150, 0, 100, '', { isVirus: true })], [cell(-60, 0, 1, '', { isFood: true })], { piecesSeen: 32 });
+    check('AP-17 16 cells on a private server where this connection has shown 32: the virus is avoided', w.calc() === 'aim -7000,0', w.log.join('; '));
+    w.LM._connectSeq++;
+    w.clock.t += 40;
+    check('AP-17 the same after a reconnect (a new connection learns again): 16, no virus to avoid', w.calc() === 'aim -60,0', w.log.join('; '));
+    w = world(sixteen(), [cell(150, 0, 100, '', { isVirus: true })], [cell(-60, 0, 1, '', { isFood: true })], { serverType: 'agario', piecesSeen: 32 });
+    check('AP-17 agar.io keeps its configured limit (16 without one), whatever was seen', w.calc() === 'aim -60,0', w.log.join('; '));
+    /* the x16 / non16 sounds use the same limit: a private server (64 pieces) seen at 32 on this connection */
+    {
+        const sounds = [];
+        const sLm = { serverType: 'ffa', gameMode: ':ffa', _connectSeq: 1, playerX: 0 };
+        const sCtx = { Object, Number, isFinite, Date, legendmod: sLm, defaultmapsettings: { x16Sound: true, non16Sound: true },
+            application: { playSound: (s) => { sounds.push(s); }, _lmOptSound: (k) => k } };
+        sCtx.window = sCtx;
+        vm.createContext(sCtx);
+        vm.runInContext(mergeDescriptors + '\n' + cellStyle + '\n' + pieceSound, sCtx);
+        const step = vm.runInContext('(function (n, alive) { lmPieceSound(legendmod, n, alive); })', sCtx);
+        [4, 16, 20, 32, 20].forEach((n) => step(n, true));
+        step(0, false);
+        [4, 16, 32].forEach((n) => step(n, true));
+        const life2 = sounds.join();
+        sLm._connectSeq = 2;
+        step(0, false);
+        sounds.length = 0;
+        [4, 16].forEach((n) => step(n, true));
+        check('piece sounds: x16 at the limit this connection has shown (16 at first, then 32), non16 below it, no sound at each new highest count; a new connection starts at 16', life2 === 'x16,non16,x16' && sounds.join() === 'x16', life2 + ' | ' + sounds.join());
+    }
 }
 // ── AP-18 / AP-19: the HUD note and the console; autoplay's state per life, connection and switch-on
 {

@@ -679,6 +679,9 @@ interface LmConnection {
     _elWorldEntrance?: { active: boolean; startTime: number; } | null | undefined;
     _lmPings?: LmMapPing[] | undefined;
     _lmPrevCells: number;
+    /* app-cell-style.ts lmPieceCount: the most own cells shown on the connection generation _lmPieceGen */
+    _lmPieceMax?: number;
+    _lmPieceGen?: number;
     _lmWeightX?: number | undefined;
     _lmWeightY?: number | undefined;
     pieChart?: number[] | undefined;

@@ -94,6 +94,9 @@ interface Spect {
      * count at the last lmPieceSound */
     _lmCamLast?: LmMbCameraHold | undefined;
     _lmPrevCells?: number;
+    /* app-cell-style.ts lmPieceCount: the most own cells shown on the connection generation _lmPieceGen */
+    _lmPieceMax?: number;
+    _lmPieceGen?: number;
     /* ---- what mb-players.js reads and writes (focus, lifecycle state, invariants) ---- */
     /* closed for good (lmMbRemoveUnit); closedByUser: its socket closed on purpose */
     _lmRemoved?: boolean;

@@ -827,23 +827,29 @@ function lmMbLeaderboardRows(lb: ArrayLike<LmLbRow | null | undefined> | null | 
     _lmMbLb.lb = _lmMbLb.out = null;
     return out;
 }
-/** Optional 16-pieces sounds (like Delta, Settings > Sounds x16Sound / non16Sound), for each
+/** Optional piece-limit sounds (like Delta, Settings > Sounds x16Sound / non16Sound), for each
  * player by its own cells (the main client's LM.playerCells, a multibox unit's own cells): played
- * once when that count crosses 16. n: its own-cell count now; alive: it plays. No cell (none yet,
- * a death) sets the count to 0, so a new life is no merge below 16.
+ * once when that count reaches the piece limit of its connection (application.lmMaxPlayerCells: 16,
+ * agar.io's configured value, or what a private server has shown) or merges back below it. n: its
+ * own-cell count now; alive: it plays. No cell (none yet, a death) sets the count to 0, so a new life
+ * is no merge below the limit. Every count also teaches lmMaxPlayerCells (lmPieceCount), after the
+ * sound: a new highest count is not "the limit reached" again at each new piece.
  * @param {LmConnection | LmMbUnit} p
  * @param {number} n
  * @param {boolean} alive
  * @returns {void} */
 function lmPieceSound(p: LmConnection | LmMbUnit, n: number, alive: boolean): void {
     var d = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
-    if (alive && n > 0 && d && (d.x16Sound || d.non16Sound) && window.application) {
+    var app = window.application;
+    if (alive && n > 0 && d && (d.x16Sound || d.non16Sound) && app) {
         var prev = Number(p._lmPrevCells) | 0;
+        var cap = typeof app.lmMaxPlayerCells === 'function' ? app.lmMaxPlayerCells(p) : 16;
         var pos = p as { playerX?: number; viewX?: number };
         var wx = typeof pos.playerX === 'number' && isFinite(pos.playerX) ? pos.playerX : pos.viewX;
-        if (d.x16Sound && prev < 16 && n >= 16) application.playSound(application._lmOptSound('x16'), wx);
-        else if (d.non16Sound && prev >= 16 && n < 16) application.playSound(application._lmOptSound('non16'), wx);
+        if (d.x16Sound && prev < cap && n >= cap) app.playSound(app._lmOptSound('x16'), wx);
+        else if (d.non16Sound && prev >= cap && n < cap) app.playSound(app._lmOptSound('non16'), wx);
     }
+    if (app && typeof app.lmPieceCount === 'function') app.lmPieceCount(p, n);
     p._lmPrevCells = n;
 }
 window.lmPieceSound = lmPieceSound;

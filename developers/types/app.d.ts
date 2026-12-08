@@ -646,8 +646,12 @@ interface LmApplication {
     dTok(ctx: CanvasRenderingContext2D, size: number): void;
     setVirusColor(size: number): string;
     setVirusStrokeColor(size: number): string;
-    /* the most cells a player can have (app-cell-style.js; kept one second in _lmMaxCellsMemo) */
-    lmMaxPlayerCells(): number;
+    /* the most cells a player can have, the one piece limit (app-cell-style.js: agar.io's configured value,
+     * kept one second in _lmMaxCellsMemo; elsewhere the most own cells p's connection has shown, at least 16) */
+    lmMaxPlayerCells(p?: LmConnection | LmMbUnit): number;
+    /* teaches lmMaxPlayerCells: n own cells of p now (lmPieceSound) */
+    lmPieceCount(p: LmConnection | LmMbUnit, n: number): void;
+    _lmPieceGenOf(p: LmConnection | LmMbUnit): number;
     _lmMaxCellsMemo?: { at: number; type: string; mode: string; n: number };
     setAutoHideCellInfo(t: number): boolean;
     setParty(): void;
