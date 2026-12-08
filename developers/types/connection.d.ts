@@ -278,7 +278,8 @@ interface LmConnection {
     _lmFaultDeathGen?: number;
     _lmFaultDeathLife?: number;
     _lmRenderAt?: number;
-    _lmOwnForgetId?(id: CellId): void;
+    _lmOwnForgetId?(id: CellId): boolean;
+    _lmConsumeFaultDeath(): boolean;
     _lmAuthSentSeq?: number;
     /* sendAccessToken: +1 per login token sent (proto-account.js tells a type-11 reply's login from a newer one) */
     _lmAuthSendSerial?: number;
@@ -587,6 +588,7 @@ interface LmConnection {
     _lmGhostRowsBad?: boolean | undefined;
     _lmGhostRowsNext?: ArrayLike<LmLbRow | null | undefined> | null | undefined;
     _lmGhostRowsSeq?: number | ConnectionGeneration | undefined;
+    _lmGhostRowsEpoch?: number | undefined;
     _lmGhostTrk?: LmGhostTrackState | undefined;
     _lmLbConn?: number | ConnectionGeneration | undefined;
     /* LMexpress/engine/core/multibox/mb-twins.ts */
@@ -672,7 +674,7 @@ interface LmConnection {
     /* LMexpress/engine/core/world/agar-world-updates.ts */
     _lmKiller?: LmKillerRecord | null | undefined;
     _lmLookSeq?: 0 | ConnectionGeneration | undefined;
-    _lmUpdateCellsRun(view: LmWuBuffer, offset: number): void;
+    _lmUpdateCellsRun(view: LmWuBuffer, offset: number, lqMt?: number): void;
     _lmVirSndAt?: number | undefined;
     _lmWorldWalk(view: Uint8Array, offset: number, onRec?: ((r: LmWuRecord) => void) | null | undefined, lay?: LmWuLayout | undefined): number;
     _lmWuLegacy(): boolean;
@@ -804,6 +806,8 @@ interface LmConnection {
     _handleSigmallyLeaderboard(data: DataView): void;
     _lmWuBadAt?: number | undefined;
     _lmWuIncomplete(server: string): void;
+    _lmGarixOwnAdopt(cellObj: LmCell, color: string | null): void;
+    _lmGarixApply(data: DataView, offset: number): boolean;
     garixUpdateCells(data: DataView, offset: number): boolean;
     playerRawServerColor?: string | null | undefined;
     /* LMexpress/engine/core/world/profiler.ts */

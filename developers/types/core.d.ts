@@ -23,6 +23,7 @@ interface LmCell extends ogarbasicassembly {
     _lmEaten: boolean | undefined;
     _lmOwnProxy: LmCell | null | undefined;
     _lmMbTwin: LmCell | null | undefined;
+    _garixAccountID?: number | undefined;
     _lmFoodEnt: LmFoodEntry | null;
     _lmObsSet: LmObsSet | null;
     _lmMbLookE: LmMbLook | null | undefined;

@@ -1670,16 +1670,25 @@ class Spect {
          * while a queued message is handled) on the performance.now() clock of every source; a
          * refused, quarantined or faulted update publishes none (liquidMotionDrop) */
         let lqMt = 0;
-        if (legendmod._lmLqRt) { try { lqMt = legendmod.liquidMotionOpen(this.number, gen || 0, this._lmMsgRx || performance.now(), this); } catch (eLqM) { lqMt = 0; } }
+        if (legendmod._lmLqRt) {
+            try { lqMt = legendmod.liquidMotionOpen(this.number, gen || 0, this._lmMsgRx || performance.now(), this); } catch (eLqM) { lqMt = 0; }
+            if (lqMt && typeof legendmod.liquidEatsDrop === 'function') legendmod.liquidEatsDrop();
+        }
         try {
-            return this._lmApplyWorldDelta(view, offset);
+            return this._lmApplyWorldDelta(view, offset, lqMt);
         } catch (e) {
-            if (lqMt) legendmod.liquidMotionDrop(lqMt);
+            if (lqMt && legendmod._lmLqRt) {
+                if (typeof legendmod.liquidEatsDrop === 'function') legendmod.liquidEatsDrop();
+                legendmod.liquidMotionDrop(lqMt);
+            }
             if (typeof lmFmFault === 'function') lmFmFault('delta-apply-fault', this.number, gen, 0);
             if (this.socket === sock && this.connectionGeneration === gen && !this._lmQuarantineTileDelta('world apply exception')) this._lmWuFaultDrops(view, offset);
             throw e;
         } finally {
-            if (lqMt && legendmod._lmLqRt) legendmod.liquidMotionDrop(lqMt);
+            if (lqMt && legendmod._lmLqRt) {
+                if (typeof legendmod.liquidEatsDrop === 'function') legendmod.liquidEatsDrop();
+                legendmod.liquidMotionDrop(lqMt);
+            }
         }
     }
 
@@ -1709,9 +1718,9 @@ class Spect {
         for (n = view.readUInt16LE(rem), i = 0; i < n; i++) drop(view.readUInt32LE(rem + 2 + 4 * i), false);
     }
 
-    /** @param {LmWuBuffer} view @param {number} offset @returns {boolean} */
+    /** @param {LmWuBuffer} view @param {number} offset @param {number} [_lqMt] @returns {boolean} */
     /* updateCells' check and apply (its contract above) */
-    _lmApplyWorldDelta(view: LmWuBuffer, offset: number): boolean {
+    _lmApplyWorldDelta(view: LmWuBuffer, offset: number, _lqMt?: number): boolean {
         let cell;
         let length;
         let id;
@@ -1761,8 +1770,9 @@ class Spect {
         const hasLookName = typeof lmMbLookName === 'function', hasRawName = typeof lmMbRawName === 'function';
         const hasNickOwns = typeof lmMbNickOwns === 'function', hasLookPut = typeof lmMbLookPut === 'function';
         const ownAny = !this._lmOwnIds || this._lmOwnIds.size > 0;
-        /* Liquid physics: the open update's accepted motion (updateCells: liquidMotionOpen; 0 none) */
-        const lqMt = legendmod._lmLqRt ? legendmod._lmLqRt.mtk : 0;
+        /* Liquid physics: only the update that opened _lqMt stages motion and eats */
+        const lqMt = _lqMt !== undefined ? _lqMt : (legendmod._lmLqRt ? legendmod._lmLqRt.mtk : 0);
+        const lqOwns = !!(lqMt && legendmod._lmLqRt && legendmod._lmLqRt.mtk === lqMt);
         /* the teammates' colours by nick for this packet (undefined: not made yet, null: none) */
         let mateCols: Map<string, string> | null | undefined;
         for (length = 0; length < eatEventsLength; length++) {
@@ -1782,8 +1792,13 @@ class Spect {
             /* Liquid physics (#126, owner decision): the drawn copy of the eater (Full Map, P2-P6)
              * bulges as on the main connection, through the same owner (liquidEat: only a cell
              * holding a slot, none during a replay seek); a look only, never thrown into the packet */
+            /* Liquid physics (#126): stage eats during an active transaction so faulted or quarantined
+             * updates fire nothing; minimal test mocks without liquidEatStage keep direct liquidEat. */
             if (eaterCell && victimCell && legendmod._lmLqRt) {
-                try { legendmod.liquidEat(eaterCell, victimCell, victimCell.x, victimCell.y, victimCell.size, ownVictim); } catch (eLq) { }
+                try {
+                    if (lqOwns && typeof legendmod.liquidEatStage === 'function') legendmod.liquidEatStage(eaterCell, victimCell, victimCell.x, victimCell.y, victimCell.size, ownVictim);
+                    else if (!lqMt && typeof legendmod.liquidEatStage !== 'function' && typeof legendmod.liquidEat === 'function') legendmod.liquidEat(eaterCell, victimCell, victimCell.x, victimCell.y, victimCell.size, ownVictim);
+                } catch (eLq) { }
             }
 
             offset += 8;
@@ -2211,9 +2226,12 @@ class Spect {
         this._lmWorldApplyAt = performance.now();
         this._lmWorldAt = this._lmMsgRx || this._lmWorldApplyAt;
         this._lmBadRun = 0;
-        /* Liquid physics: this whole update's accepted motion, when this connection, its socket
-         * generation and its transform (after the calibration above) are the ones it opened with */
-        if (lqMt && legendmod._lmLqRt) { try { legendmod.liquidMotionCommit(this.number, this.connectionGeneration || 0, this); } catch (eLqM) { } }
+        /* Liquid physics: this whole update's accepted motion and staged eats, when this connection, its
+         * socket generation and its transform (after the calibration above) are the ones it opened with */
+        if (lqOwns && legendmod._lmLqRt) {
+            try { legendmod.liquidMotionCommit(this.number, this.connectionGeneration || 0, this); } catch (eLqM) { }
+            if (typeof legendmod.liquidEatsCommit === 'function') { try { legendmod.liquidEatsCommit(); } catch (eLqE) { } }
+        }
         /* AUTH-3: a spectator's written state follows it (fresh, calibrated, arrived) */
         this._lmTileSync(this._lmWorldAt);
         /* the merge timing state of this unit's own cells: only an update applied whole (a

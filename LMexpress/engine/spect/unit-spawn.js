@@ -33,14 +33,22 @@
          * only for them); _lmPendId names this request: the popup takes it when it opens (lmMbLoginReq) */
         _lmPendLogin(provider) {
             var prev = window.MultiPending;
+            /* Resolve any earlier pending unit while it still owns window.MultiPending so its
+             * timer is cancelled and it falls back cleanly to guest instead of staying stranded. */
+            if (prev && prev !== this && typeof prev._lmLoginEnd === 'function')
+                prev._lmLoginEnd(true);
+            if (this._multiPendingTimer) {
+                clearTimeout(this._multiPendingTimer);
+                this._multiPendingTimer = null;
+            }
             window.MultiPending = this;
             this._lmPendId = (this._lmPendId || 0) + 1;
             this._lmPendProv = provider || null;
             this._lmPendGen = this.connectionGeneration;
             this._lmPendEpoch = this.slotEpoch;
             this._armMultiPendingTimeout();
-            /* lifecycle: this unit waits for its login; another one that waited does not any more */
-            if (prev && prev !== this && typeof prev._lmUnitSync === 'function')
+            /* lifecycle: this unit waits for its login; any non-Spect prev already notified */
+            if (prev && prev !== this && typeof prev._lmLoginEnd !== 'function' && typeof prev._lmUnitSync === 'function')
                 prev._lmUnitSync('login end');
             this._lmUnitSync('hello');
         },

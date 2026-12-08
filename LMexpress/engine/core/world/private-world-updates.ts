@@ -14,12 +14,54 @@
          * All or nothing, as updateCells: the packet is walked whole first (_lmWorldWalk,
          * _lmWuLay.garix) and only then applied, so a packet cut short or malformed in any
          * section changes nothing; it is counted by _lmWuIncomplete and false is returned. */
+        _lmGarixOwnAdopt(cellObj: LmCell, color: string | null) {
+            if (!cellObj || cellObj.removed || cellObj.isFood || cellObj.isVirus) return;
+            var id = cellObj.id;
+            if (this._playerCellIDSet ? !this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) === -1) {
+                this.playerCellIDs.push(id);
+                if (this._playerCellIDSet) this._playerCellIDSet.add(id);
+            }
+            if (!this.play) {
+                this._lmLife = (this._lmLife || 0) + 1; /* a new life (lifeGeneration) */
+                this.play = true;
+                this._lmSpawnEndsSpectate();
+                application.hideMenu();
+                this.playerColor = null;
+                application.onPlayerSpawn();
+                window.userBots.isAlive = true;
+                if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+            }
+            if (lmIdxOf(this.playerCells, cellObj, '_playerIdx') === -1) {
+                cellObj.isPlayerCell = true;
+                if (color) {
+                    cellObj.rawServerColor = color;
+                    this.playerColor = color;
+                    cellObj.color = color;
+                }
+                if (this.playerNick && !cellObj.targetNick) cellObj.targetNick = this.playerNick;
+                indexedPush(this.playerCells, cellObj, '_playerIdx');
+                lmTimeAlive(this, this.playerCells.length); /* the first own cell starts the time alive */
+            }
+        },
         /** @param {DataView} data @param {number} offset @returns {boolean} false: incomplete, nothing applied */
         garixUpdateCells(data: DataView, offset: number): boolean {
-            if (this._lmWorldWalk(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), offset, null, this._lmWuLay.garix) < 0) {
+            var rem = this._lmWorldWalk(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), offset, null, this._lmWuLay.garix);
+            if (rem < 0) {
                 this._lmWuIncomplete('Garix');
                 return false;
             }
+            /* _lmWuFault applies eats when the fault came before the records, and always applies the
+             * remove list from rem (same contract as updateCells and _handleSigmallyCellUpdate). */
+            this._lmWuStep = 0;
+            try {
+                return this._lmGarixApply(data, offset);
+            } catch (e) {
+                this._lmWuFault(new window.LmByteReader(data.buffer, data.byteOffset, data.byteLength), offset, rem, this._lmWuLay.garix);
+                throw e;
+            }
+        },
+        /** @param {DataView} data @param {number} offset @returns {boolean} true */
+        _lmGarixApply(data: DataView, offset: number): boolean {
             this.megaFFAscore();
             // UTF-8z string reader (null-terminated; the walk found the 0)
             var encode = function () {
@@ -27,7 +69,7 @@
                 return text;
             };
             this.time = Date.now();
-            this.removePlayerCell = false;
+            this.removePlayerCell = this._lmConsumeFaultDeath ? this._lmConsumeFaultDeath() : false;
 
             // 1. Eat list: [u16 count][u32 eater, u32 eaten] x count
             var eatCount = data.getUint16(offset, true); offset += 2;
@@ -72,8 +114,11 @@
                     eaten.startSize = eaten.size;
 
                     eaten.removeCell(true);
+                } else if (this._lmOwnForgetId) {
+                    this._lmOwnForgetId(/** @type {CellId} */ ((eatenID) as CellId));
                 }
             }
+            this._lmWuStep = 1; /* the eats are applied (_lmWuFault) */
 
             // 2. Node records, Delta GarixProtocol case 16 layout: two sections
             // (updated, then added), each ended by id 0. Per node:
@@ -130,48 +175,37 @@
 
                 /** @type {LmCell | null} */
                 var cellObj: LmCell | null = null;
+                var _gxIsOwnTab = !!(accountID && (accountID === this.garixTabID1 || accountID === this.garixTabID2));
                 if (this.indexedCells.hasOwnProperty(id)) {
                     cellObj = /** @type {LmCell} */ ((this.indexedCells[id]) as LmCell);
+                    if (accountID) cellObj._garixAccountID = accountID;
                     if (color && !cellObj.isFood && !cellObj.isVirus) cellObj.color = color;
-                } else {
-                    /* Own cell: the owner accountID is one of our tab ids (Delta giveCellToUnit). */
-                    if (accountID && !isEjected && (accountID === this.garixTabID1 || accountID === this.garixTabID2) &&
-                        (this._playerCellIDSet ? !this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) === -1)) {
-                        this.playerCellIDs.push(id);
-                        if (this._playerCellIDSet) this._playerCellIDSet.add(id);
-                        if (!this.play) {
-                            this._lmLife = (this._lmLife || 0) + 1; /* a new life (lifeGeneration) */
-                            this.play = true;
-                            this._lmSpawnEndsSpectate();
-                            application.hideMenu();
-                            this.playerColor = null;
-                            application.onPlayerSpawn();
-                            window.userBots.isAlive = true;
-                            if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
-                        }
+                    if (!cellObj.isPlayerCell && !cellObj.removed && !isEjected && !cellObj.isFood && !cellObj.isVirus &&
+                        (_gxIsOwnTab || (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) !== -1))) {
+                        this._lmGarixOwnAdopt(cellObj, color || cellObj.color || null);
                     }
+                } else {
                     cellObj = new (ogarbasicassembly as LmCellConstructor)(id, x, y, size, color, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                     cellObj.time = this.time;
                     cellObj.spectator = false;
+                    if (accountID) cellObj._garixAccountID = accountID;
                     if (!isFood) {
                         if (isVirus && defaultmapsettings.virusesRange) {
                             indexedPush(this.viruses, cellObj, '_virusIdx');
                         }
                         indexedPush(this.cells, cellObj, '_cellsIdx');
                         this._cellsDirty = true;
-                        if (!isEjected && (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) != -1) && lmIdxOf(this.playerCells, cellObj, '_playerIdx') === -1) {
-                            cellObj.isPlayerCell = true;
-                            this.playerColor = color;
-                            cellObj.color = color;
-                            indexedPush(this.playerCells, cellObj, '_playerIdx');
-                            lmTimeAlive(this, this.playerCells.length); /* the first own cell starts the time alive */
-                        }
                     } else {
                         indexedPush(this.food, cellObj, '_foodIdx');
                     }
                     this.indexedCells[id] = cellObj;
                     cellObj.isFood = isFood ? 1 : 0;
                     cellObj.isVirus = isVirus;
+                    /* Own cell: the owner accountID is one of our tab ids (Delta giveCellToUnit), or already queued by opcode 32. */
+                    if (!isFood && !isVirus && !isEjected &&
+                        (_gxIsOwnTab || (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) !== -1))) {
+                        this._lmGarixOwnAdopt(cellObj, color);
+                    }
                 }
                 if (cellObj.isPlayerCell) name = this.playerNick;
                 if (name || namePresent) cellObj.targetNick = name;
@@ -194,6 +228,7 @@
                 /** @type {LmCell | undefined} */
                 var rcell: LmCell | undefined = this.indexedCells[removeID];
                 if (rcell) rcell.removeCell();
+                else if (this._lmOwnForgetId) this._lmOwnForgetId(/** @type {CellId} */ ((removeID) as CellId));
             }
             /* bytes after the remove list (padding, extensions) are left as they are.
              * A world update for the freeze detector (drawRender.render): only a whole one */
@@ -284,7 +319,7 @@
             };
 
             this.time = Date.now();
-            this.removePlayerCell = false;
+            this.removePlayerCell = this._lmConsumeFaultDeath ? this._lmConsumeFaultDeath() : false;
 
             // Build player cell ID set for O(1) lookup
             if (!this._playerCellIDSet) {
@@ -325,6 +360,8 @@
                     victim.startSize = victim.size;
                     victim.time = victim.updateTime = this.time;
                     victim.removeCell(true);
+                } else if (this._lmOwnForgetId) {
+                    this._lmOwnForgetId(/** @type {CellId} */ ((victimID) as CellId));
                 }
             }
             this._lmWuStep = 1; /* the eats are applied (_lmWuFault) */
@@ -472,6 +509,7 @@
                 /** @type {LmCell | undefined} */
                 var rcell: LmCell | undefined = this.indexedCells[removeID];
                 if (rcell) rcell.removeCell();
+                else if (this._lmOwnForgetId) this._lmOwnForgetId(/** @type {CellId} */ ((removeID) as CellId));
             }
             /* a world update for the freeze detector (drawRender.render): only a whole one */
             this._lmLastWorldUpdate = Date.now();

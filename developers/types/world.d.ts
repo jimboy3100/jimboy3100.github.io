@@ -73,11 +73,11 @@ interface LmConnection {
     _lmWuCur?: LmWuCellRec;
     _lmWuOwnIds(): void;
     _lmWuTeamColours(): void;
-    _lmWuEats(view: LmWuBuffer, offset: number, eatEventsLength: number, idMem: Map<number, LmCellIdentity> | null, elFx: boolean): boolean;
-    _lmWuEat(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, elFx: boolean): void;
+    _lmWuEats(view: LmWuBuffer, offset: number, eatEventsLength: number, idMem: Map<number, LmCellIdentity> | null, elFx: boolean, _lqOwns?: boolean): boolean;
+    _lmWuEat(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, elFx: boolean, _stageEats?: boolean): void;
     _lmWuEatEvents(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean | undefined, victimStartSize: number): void;
     _lmWuEatFx(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean | undefined, startX: number, startY: number, startSize: number): void;
-    _lmWuRecords(view: LmWuBuffer, offset: number, idMem: Map<number, LmCellIdentity> | null): number;
+    _lmWuRecords(view: LmWuBuffer, offset: number, idMem: Map<number, LmCellIdentity> | null, _lqTok?: number): number;
     _lmWuRecIdentity(rec: LmWuCellRec, id: CellId, idMem: Map<number, LmCellIdentity> | null): void;
     _lmWuRecLook(rec: LmWuCellRec, id: CellId): void;
     _lmWuRecCell(rec: LmWuCellRec, id: CellId): LmCell;

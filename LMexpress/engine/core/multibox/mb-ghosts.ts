@@ -201,7 +201,8 @@ function lmGhostListExpired(lm: LmConnection, now: number): boolean {
 function lmGhostRowLevel(lm: LmConnection, i: number, n?: number): 0 | 1 | 2 | 3 {
     var a = lm._lmGhostRows, gc = lm.ghostCells;
     if (n === undefined) n = gc ? (gc.length as number) : 0;
-    if (!a || lm._lmGhostRowsBad || (lm._lmGhostRowsSeq || 0) !== (lm._connectSeq || 0) || n > a.length || !a[i]) return 0;
+    if (!a || lm._lmGhostRowsBad || (lm._lmGhostRowsSeq || 0) !== (lm._connectSeq || 0) ||
+        (lm._lmGhostRowsEpoch || 0) !== (lm._lmProtoEpoch || 0) || n > a.length || !a[i]) return 0;
     var b = lm._lmGhostRowsNext;
     if (!b) return 1;
     var r = b[i];
@@ -250,7 +251,10 @@ function lmGhostIsRow(lm: LmConnection, i: number, row: LmLbRow | null | undefin
     if (!gh || !row) return false;
     /* Senpa: case 21 gives our own row the id 'isPlayer' (others their client id): it is the record
      * of our own client (_senpaMyClientID, -1 while not known: no record has it) */
-    if (gh.rawX === undefined) return gh.cid != null && (gh.cid === row.id || row.id === 'isPlayer' && gh.cid === lm._senpaMyClientID);
+    if (gh.rawX === undefined) {
+        if (lm._lmLbConn != null && (lm._lmLbConn || 0) !== (lm._connectSeq || 0)) return false;
+        return gh.cid != null && (gh.cid === row.id || row.id === 'isPlayer' && gh.cid === lm._senpaMyClientID);
+    }
     var r = lmGhostRowOf(lm, i);
     return !!r && r.nick === row.nick && r.id === row.id;
 }
@@ -740,6 +744,7 @@ function lmGhostRowsList(lm: LmConnection): void {
     lm._lmGhostRowsNext = null;
     lm._lmGhostRowsBad = false;
     lm._lmGhostRowsSeq = seq;
+    lm._lmGhostRowsEpoch = lm._lmProtoEpoch || 0;
 }
 /* A ghost is hidden by live cells only when they can be its player.
  * Own and unit cells: one player per connection; their mass summed per connection inside the

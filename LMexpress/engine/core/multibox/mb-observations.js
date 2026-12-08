@@ -162,22 +162,53 @@ function lmFmInspectLiveIndexes(limit) {
         [LM.playerCells, '_playerIdx', false],
         [LM.playerCellsMulti, '_playerMultiIdx', false]
     ];
+    var foodSeen = new Set();
     for (var li = 0; li < auxLists.length && out.length < cap; li++) {
         var list = auxLists[li][0], idxKey = auxLists[li][1], isFoodList = auxLists[li][2];
         if (!list)
             continue;
+        var listSeen = new Set();
         for (var j = 0; j < list.length && out.length < cap; j++) {
             var ac = list[j];
             if (!ac)
                 continue;
+            if (listSeen.has(ac))
+                add('duplicate-object', ac);
+            listSeen.add(ac);
+            if (isFoodList)
+                foodSeen.add(ac);
+            else if (!seen.has(ac))
+                add('source-set', ac);
             if (ac.removed)
                 add('removed-in-live', ac);
             if (ac[idxKey] !== undefined && ac[idxKey] !== j)
                 add('wrong-slot', ac);
-            if (isFoodList && LM.indexedCells && LM.indexedCells[ac.id] !== ac)
+            if (LM.indexedCells && LM.indexedCells[ac.id] !== ac)
                 add('global-index', ac);
         }
     }
+    _lmSrcObs.forEach(function (srcSet) {
+        if (out.length >= cap)
+            return;
+        srcSet.forEach(function (sc) {
+            if (out.length >= cap)
+                return;
+            if (sc.removed)
+                add('removed-in-live', sc);
+            else if (!sc.isFood && !seen.has(sc))
+                add('source-set', sc);
+            if (srcSet._lmIds && sc._lmRawId != null && srcSet._lmIds.get(sc._lmRawId) !== sc)
+                add('raw-index', sc);
+        });
+        if (srcSet._lmIds && out.length < cap) {
+            srcSet._lmIds.forEach(function (rc, rawId) {
+                if (out.length >= cap || !rc)
+                    return;
+                if (!srcSet.has(rc) || rc.removed || rc._lmRawId !== rawId)
+                    add('raw-index', rc);
+            });
+        }
+    });
     if (LM.indexedCells && out.length < cap) {
         var idxKeys = Object.keys(LM.indexedCells);
         for (var ki = 0; ki < idxKeys.length && out.length < cap; ki++) {
@@ -187,6 +218,8 @@ function lmFmInspectLiveIndexes(limit) {
             if (ic.removed)
                 add('removed-in-live', ic);
             else if (!ic.isFood && !seen.has(ic))
+                add('global-index', ic);
+            else if (ic.isFood && !foodSeen.has(ic))
                 add('global-index', ic);
         }
     }

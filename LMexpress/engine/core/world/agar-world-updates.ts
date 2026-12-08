@@ -60,19 +60,30 @@
              * the receive time on the performance.now() clock of every source) */
             var lqMt = 0;
             if (this._lmLqRt) {
-                this._lmLqRt.feed.length = 0; this.liquidEatsDrop();
                 try { lqMt = this.liquidMotionOpen(0, this._connectSeq || 0, performance.now(), null); } catch (eLqM) { lqMt = 0; }
+                if (lqMt) {
+                    if (this._lmLqRt.feed) this._lmLqRt.feed.length = 0;
+                    if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
+                }
             }
             try {
-                this._lmUpdateCellsRun(view, offset);
+                this._lmUpdateCellsRun(view, offset, lqMt);
             } catch (e) {
-                /* a failed update shows none of its eats (#126 A24, A28 §7) nor its motion (A10) */
-                if (this._lmLqRt) { this.liquidEatsDrop(); this.liquidMotionDrop(lqMt); }
+                /* a failed update shows none of its eats (#126 A24, A28 §7), feeds, nor its motion (A10) */
+                if (lqMt && this._lmLqRt) {
+                    if (this._lmLqRt.feed) this._lmLqRt.feed.length = 0;
+                    if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
+                    this.liquidMotionDrop(lqMt);
+                }
                 this._lmWuFault(view, offset, rem);
                 throw e;
             } finally {
                 /* an update that did not reach its commit publishes nothing */
-                if (lqMt && this._lmLqRt) this.liquidMotionDrop(lqMt);
+                if (lqMt && this._lmLqRt) {
+                    if (this._lmLqRt.feed) this._lmLqRt.feed.length = 0;
+                    if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
+                    this.liquidMotionDrop(lqMt);
+                }
             }
         },
         /* #119: a step of a whole world update's apply threw (a record's look, skin or list callback,
@@ -119,12 +130,33 @@
         },
         /* one deletion of _lmWuFault: the cell listed under id (also one whose removeCell threw before
          * it left the lookup) is removed; 1 when that throws */
-        _lmOwnForgetId(id: CellId) {
-            if (this._playerCellIDSet) this._playerCellIDSet.delete(id);
+        _lmOwnForgetId(id: CellId): boolean {
+            var had = !!(this._playerCellIDSet && this._playerCellIDSet.delete(id));
             if (this.playerCellIDs) {
                 var idx = this.playerCellIDs.indexOf(id);
-                if (idx !== -1) quickSwapDelete(this.playerCellIDs, idx);
+                if (idx !== -1) {
+                    quickSwapDelete(this.playerCellIDs, idx);
+                    had = true;
+                }
             }
+            /* If the last pending own id is forgotten before its record ever arrived while no
+             * live own cell remains, mark own-cell removal so _lmOwnDeathCheck / _lmWuFault
+             * finalizes death instead of leaving play = true with 0 cells and 0 pending ids. */
+            if (had && this.play && (!this.playerCells || !this.playerCells.length) && (!this.playerCellIDs || !this.playerCellIDs.length)) {
+                this.removePlayerCell = true;
+            }
+            return had;
+        },
+        _lmConsumeFaultDeath(): boolean {
+            var _carryDeath = !!(
+                this._lmPendingFaultDeath &&
+                this._lmFaultDeathGen === (this._connectSeq || 0) &&
+                this._lmFaultDeathLife === +(this._lmLife || 0) &&
+                (!this.playerCells || !this.playerCells.length) &&
+                this.play
+            );
+            this._lmPendingFaultDeath = false;
+            return _carryDeath;
         },
         /** @param {CellId} id @param {boolean} eaten @param {Map<number, LmCellIdentity> | null} mem @param {boolean} pool @returns {number} */
         _lmWuFaultDrop(id: CellId, eaten: boolean, mem: Map<number, LmCellIdentity> | null, pool: boolean): number {
@@ -147,9 +179,11 @@
          * cell records of the layout (_lmWuRecords), the remove list (_lmWuRemovals), then the commit
          * and its events (merge timing, own death check, auto play). Each phase reads its section at
          * the offset the one before it ended at; nothing is made per cell. */
-        /** @param {LmWuBuffer} view @param {number} offset */
-        _lmUpdateCellsRun(view: LmWuBuffer, offset: number) {
+        /** @param {LmWuBuffer} view @param {number} offset @param {number} [lqMt] */
+        _lmUpdateCellsRun(view: LmWuBuffer, offset: number, lqMt?: number) {
             /* (updateCells walked the whole packet first: every read below is inside it) */
+            var _lqTok = lqMt !== undefined ? lqMt : (this._lmLqRt ? this._lmLqRt.mtk : 0);
+            var _lqOwns = !!(_lqTok && this._lmLqRt && this._lmLqRt.mtk === _lqTok);
             var eatEventsLength = view.readUInt16LE(offset);
 
             //window.updateCellsClock=true;
@@ -157,15 +191,7 @@
 
             this.time = Date.now();
 
-            var _carryDeath = !!(
-                this._lmPendingFaultDeath &&
-                this._lmFaultDeathGen === (this._connectSeq || 0) &&
-                this._lmFaultDeathLife === +(this._lmLife || 0) &&
-                (!this.playerCells || !this.playerCells.length) &&
-                this.play
-            );
-            this._lmPendingFaultDeath = false;
-            this.removePlayerCell = _carryDeath;
+            this.removePlayerCell = this._lmConsumeFaultDeath();
 
 
             /*
@@ -224,22 +250,22 @@
              * multibox death switch (onPlayerDeath) has wiped the cells of an open socket. */
             var _lmIdMem = _isExpandingLandEatFx ? (this._lmCellIdentity || (this._lmCellIdentity = new Map())) : (this._lmCellIdentity || null);
             /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
-            var _lmMtPop = this._lmWuEats(view, offset, eatEventsLength, _lmIdMem, _isExpandingLandEatFx);
+            var _lmMtPop = this._lmWuEats(view, offset, eatEventsLength, _lmIdMem, _isExpandingLandEatFx, _lqOwns);
             offset += eatEventsLength * 8; /* eater, victim: 4 bytes each */
             this._lmWuStep = 1; /* the eats are applied (_lmWuFault) */
 
             /* the cell records, up to id 0, then the remove list */
-            offset = this._lmWuRecords(view, offset, _lmIdMem);
+            offset = this._lmWuRecords(view, offset, _lmIdMem, _lqTok);
             this._lmWuRemovals(view, offset, _lmIdMem);
 
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
-            /* Liquid physics: the accepted motion, the eats and an own feed of this committed update
-             * (a look only, never thrown; the eats before the merge timing reads their pop evidence at
-             * worldCommitted) */
-            if (this._lmLqRt && this._lmLqRt.mtk) { try { this.liquidMotionCommit(0, this._connectSeq || 0, null); } catch (eLqM) { } }
-            if (this._lmLqRt && this._lmLqRt.en) { try { this.liquidEatsCommit(); } catch (eLqE) { } }
-            if (this._lmLqRt && this._lmLqRt.feed.length) { try { this.liquidFeeds(this.playerCells); } catch (eLq) { } }
+            /* Liquid physics: only the update that opened _lqTok commits/drops its motion, eats and feeds */
+            if (_lqOwns && this._lmLqRt) {
+                if (this._lmLqRt.mtk === _lqTok) { try { this.liquidMotionCommit(0, this._connectSeq || 0, null); } catch (eLqM) { } }
+                if (this._lmLqRt.en) { try { this.liquidEatsCommit(); } catch (eLqE) { } }
+                if (this._lmLqRt.feed && this._lmLqRt.feed.length) { try { this.liquidFeeds(this.playerCells); } catch (eLq) { } }
+            }
             if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
             if (window._lmHooks && window._lmHooks.has('worldCommitted')) window._lmHooks.emit('worldCommitted', { conn: this, cells: this.playerCells, pop: _lmMtPop }); /* an accepted update: the merge timing follows it (mergetimer.js) */
 
@@ -316,8 +342,9 @@
         /* The eat records of a world update (eatEventsLength pairs eater, victim from offset): each
          * victim we have is moved towards its eater and removed (_lmWuEat). Returns true when an own
          * cell of this packet ate a virus (MergeTimerController: a pop, not a split). */
-        _lmWuEats(view: LmWuBuffer, offset: number, eatEventsLength: number, _lmIdMem: Map<number, LmCellIdentity> | null, _isExpandingLandEatFx: boolean): boolean {
+        _lmWuEats(view: LmWuBuffer, offset: number, eatEventsLength: number, _lmIdMem: Map<number, LmCellIdentity> | null, _isExpandingLandEatFx: boolean, _lqOwns?: boolean): boolean {
             var _lmMtPop = false;
+            var _stageEats = _lqOwns !== undefined ? _lqOwns : !!this._lmLqRt;
             for (
                 var length = 0;
                 length < eatEventsLength;
@@ -349,14 +376,14 @@
                 }
 
                 if (victimID.isVirus && eaterID && this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)) _lmMtPop = true;
-                this._lmWuEat(eaterRawID, eaterID, victimRawID, victimID, _isExpandingLandEatFx);
+                this._lmWuEat(eaterRawID, eaterID, victimRawID, victimID, _isExpandingLandEatFx, _stageEats);
             }
             return _lmMtPop;
         },
         /* One eat record whose victim we have: the eat animation from the victim's current state,
          * the eat's events (_lmWuEatEvents), Expanding Land's death effects (_lmWuEatFx), then the
          * victim's removal */
-        _lmWuEat(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _isExpandingLandEatFx: boolean) {
+        _lmWuEat(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _isExpandingLandEatFx: boolean, _stageEats?: boolean) {
             /*
              * Capture the CURRENT interpolated/rendered victim state
              * BEFORE changing any target values.
@@ -435,7 +462,7 @@
             /* Liquid physics: the eater's membrane takes the eat (only while it runs) when the update
              * commits (liquidEatStage); a look only, so it never throws into the packet (#119 would
              * take the packet as failed) */
-            if (this._lmLqRt && eaterID) { try { this.liquidEatStage(eaterID, victimID, _victimStartX, _victimStartY, _victimStartSize, !!_victimWasPlayer); } catch (eLq) { } }
+            if ((_stageEats !== false) && this._lmLqRt && eaterID) { try { this.liquidEatStage(eaterID, victimID, _victimStartX, _victimStartY, _victimStartSize, !!_victimWasPlayer); } catch (eLq) { } }
             /*
              * ========================================================
              * EXPANDING LAND CINEMATIC EAT EFFECTS
@@ -689,7 +716,7 @@
          * each record: nothing is made per cell), then given its identity and kind
          * (_lmWuRecIdentity), its player's look (_lmWuRecLook) and its cell (_lmWuRecCell,
          * _lmWuRecApply). */
-        _lmWuRecords(view: LmWuBuffer, offset: number, _lmIdMem: Map<number, LmCellIdentity> | null): number {
+        _lmWuRecords(view: LmWuBuffer, offset: number, _lmIdMem: Map<number, LmCellIdentity> | null, _lqTok?: number): number {
             var encode = function () {
                 for (var text = ''; ;) {
                     var string = view.readUInt8(offset++);
@@ -710,7 +737,7 @@
             });
             var _lmLegacy = this._lmWuLegacy();
             /* Liquid physics: the open update's accepted motion (updateCells: liquidMotionOpen; 0 none) */
-            var _lmLqMt = this._lmLqRt ? this._lmLqRt.mtk : 0;
+            var _lmLqMt = _lqTok !== undefined ? _lqTok : (this._lmLqRt ? this._lmLqRt.mtk : 0);
             for (;;) {
                 //extendedFlags = false;
                 var id = /** @type {CellId} the main connection: the id as sent */ ((view.readUInt32LE(offset)) as CellId);
@@ -796,7 +823,7 @@
                 this._lmWuRecApply(rec, id, _lmRc);
                 /* Liquid physics: a new ejected cell or virus, for the feed and virus shot reactions at
                  * the commit (liquidFeeds) */
-                if (rec.isNew && (rec.isEjected || rec.isVirus) && this._lmLqRt) this.liquidFeedSeen(_lmRc);
+                if (_lmLqMt && rec.isNew && (rec.isEjected || rec.isVirus) && this._lmLqRt) this.liquidFeedSeen(_lmRc);
                 /* and the accepted position of a cell holding a slot, published only when the update
                  * commits (liquidMotionStage; a look only, never thrown into the packet) */
                 if (_lmLqMt && _lmRc._lmLq && !rec.isFood) { try { this.liquidMotionStage(_lmLqMt, _lmRc._lmLq, _lmRc, rec.x, rec.y); } catch (eLqM) { } }
@@ -997,9 +1024,7 @@
                     }
                     if (isEjected) {
                         isOwnPlayerCell = false;
-                        if (this._playerCellIDSet) this._playerCellIDSet.delete(id);
-                        var _pIndex = this.playerCellIDs.indexOf(id);
-                        if (_pIndex !== -1) quickSwapDelete(this.playerCellIDs, _pIndex);
+                        if (this._lmOwnForgetId) this._lmOwnForgetId(id);
                     }
 
                     /*

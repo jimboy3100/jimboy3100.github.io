@@ -2351,9 +2351,11 @@
         /** @param {LmCell[]} cells @param {number} [src] */
         clearLiquid: function (cells, src) {
             var rt = this._lmLqRt, k, s, c, one = src !== undefined;
-            /* the open update's accepted positions (liquidMotionStage) of the source that went, or of all */
-            if (rt && rt.mtk && (!one || rt.msrc === src))
+            /* the open update's accepted positions and staged eats of the source that went, or of all */
+            if (rt && rt.mtk && (!one || rt.msrc === src)) {
+                this.liquidEatsDrop();
                 this.liquidMotionDrop(rt.mtk);
+            }
             if (rt && one) {
                 for (k = 0; k < rt.slots.length; k++) {
                     s = rt.slots[k];

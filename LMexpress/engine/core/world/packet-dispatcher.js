@@ -1032,11 +1032,26 @@
                     console.warn('[Protocol] Ignoring truncated Garix opcode 161 packet:', data.byteLength);
                     return;
                 }
-                /* Delta GarixProtocol case 161: [count u8] then count x u32 tab id. */
+                /* Delta GarixProtocol case 161: [count u8] then count x u32 tab id.
+                 * Validate the complete payload before mutating tab state. */
                 var gTabCount = data.getUint8(s++);
-                this.garixTabID1 = gTabCount >= 1 && s + 4 <= data.byteLength ? data.getUint32(s, true) : 0;
-                this.garixTabID2 = gTabCount >= 2 && s + 8 <= data.byteLength ? data.getUint32(s + 4, true) : 0;
+                if (data.byteLength < 2 + gTabCount * 4) {
+                    console.warn('[Protocol] Ignoring truncated Garix opcode 161 packet:', data.byteLength, 'tabs=' + gTabCount);
+                    return;
+                }
+                this.garixTabID1 = gTabCount >= 1 ? data.getUint32(s, true) : 0;
+                this.garixTabID2 = gTabCount >= 2 ? data.getUint32(s + 4, true) : 0;
                 console.log('%c[Garix]%c DualInfo: tabs=' + gTabCount + ' tabID1=' + this.garixTabID1 + ' tabID2=' + this.garixTabID2, 'color:#f8a', 'color:inherit');
+                // Reconcile any existing Garix cells whose accountID arrived before DualInfo
+                if (this.cells && typeof this._lmGarixOwnAdopt === 'function') {
+                    for (var gci = 0; gci < this.cells.length; gci++) {
+                        var gc = this.cells[gci];
+                        if (gc && !gc.removed && !gc.isPlayerCell && !gc.isFood && !gc.isVirus && gc._garixAccountID &&
+                            (gc._garixAccountID === this.garixTabID1 || gc._garixAccountID === this.garixTabID2)) {
+                            this._lmGarixOwnAdopt(gc, gc.color || null);
+                        }
+                    }
+                }
                 // Garix ping keepalive is started in onOpen (server disconnects after 8s without opcode 200)
                 if (!this.garixPingInterval)
                     this._startGarixPing();

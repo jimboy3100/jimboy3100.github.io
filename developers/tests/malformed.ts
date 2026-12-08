@@ -53,6 +53,7 @@ interface ParserParts {
     helpers: string | null;
     sp?: string | null;
     wi?: string | null;
+    gx?: string | null;
     sg?: string | null;
     sgu?: string | null;
     el?: string | null;
@@ -82,6 +83,8 @@ function parts(src: string): ParserParts {
     p.sp = block('        _lmSpawnEndsSpectate() {');
     /* a cut-short opcode 16 is counted and named in the console (versions before it: silent) */
     p.wi = block('        _lmWuIncomplete(server) {');
+    /* Garix own-adoption, _lmWuFault wrapper and apply (#134 LM-B08/09/11/12) */
+    try { p.gx = code.members('_lmGarixOwnAdopt', '_lmWuIncomplete'); } catch (e) { p.gx = null; }
     /* the Sigmally board (decoded opcode 49), world-cell-updates.js */
     p.sg = block('        _handleSigmallyLeaderboard(data) {');
     /* the Sigmally cell update and its apply (#119 F1; versions before it: none) */
@@ -113,6 +116,7 @@ interface MalformedCell {
     isPlayerCell: boolean;
     imsoloOwnerID?: number;
     isFriend?: boolean;
+    removeCell?: () => void;
 }
 
 interface DecayInfo {
@@ -159,6 +163,8 @@ interface MalformedClient extends Record<string, unknown> {
     imsoloGhostCells: Array<{ x: number; y: number }>;
     imsoloPlayersByID: Map<number, { name: string }>;
     garixTabID1?: number;
+    garixTabID2?: number;
+    garixUpdateCells?: (dv: DataView, offset: number) => boolean;
     handleMessage: (dv: DataView) => void;
     _handleSigmallyLeaderboard: (dv: DataView) => void;
     _handleSigmallyCellUpdate?: (dv: DataView) => boolean;
@@ -204,7 +210,7 @@ function client(src: string): MalformedClient {
     gObj.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t: Record<string, unknown>, k: string) => k in t ? t[k] : noop });
     if (p.rd) vm.runInContext(p.rd, gObj);
     if (p.or) vm.runInContext(p.or + ';', gObj);
-    vm.runInContext('with (__env) { __h = ({' + [p.dm!, p.hm!, p.sub!, p.uc!, p.fl!].concat(p.sp ? [p.sp] : [], p.wi ? [p.wi] : [], p.sg ? [p.sg] : [], p.sgu ? [p.sgu] : [], p.el ? [p.el] : []).join(',\n') + '}); }', gObj);
+    vm.runInContext('with (__env) { __h = ({' + [p.dm!, p.hm!, p.sub!, p.uc!, p.fl!].concat(p.sp ? [p.sp] : [], p.wi ? [p.wi] : [], p.gx ? [p.gx] : [], p.sg ? [p.sg] : [], p.sgu ? [p.sgu] : [], p.el ? [p.el] : []).join(',\n') + '}); }', gObj);
     const L = gObj.__h!;
     L.pps = 0;
     Object.assign(L, {
@@ -439,9 +445,10 @@ const JIM = jimPackets();
  * (www.jimboy3100.github.io, one server colour each) keep their own server colours instead of the
  * first one's (cef000da50f4a2d2: 27 cells of other players drawn #06e5dc). Here the look registry
  * (mb-food-dedup.js) is the harness's noop, so no nick colour is given at all.
- * Updated to b70c2cdcb1bf1d5e after _lmOwnForgetId removed leaked un-indexed own ID 7934 from playerCellIDs at pkt 524. */
+ * Updated to b70c2cdcb1bf1d5e after _lmOwnForgetId removed leaked un-indexed own ID 7934 from playerCellIDs at pkt 524.
+ * Updated to 6ac6a2171527d6cb after #134 LM-B16: _lmOwnForgetId marks removePlayerCell when forgetting the last un-indexed own ID while play=true and playerCells=[], finalizing death at pkts 524 and 830. */
 const GOLDEN: Record<string, string> = {
-    jim: 'b70c2cdcb1bf1d5e', agario: '4bc3eda8a9df831f', expandingland: 'aac74d720d4b719e', private: '90ca56fe22df407e', board: 'e3c0a026c75535fc'
+    jim: '6ac6a2171527d6cb', agario: '4bc3eda8a9df831f', expandingland: 'aac74d720d4b719e', private: '90ca56fe22df407e', board: 'e3c0a026c75535fc'
 };
 const goldens: Record<string, string> = {};
 {
@@ -1884,6 +1891,107 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         cRes = [kept, fin(P.playerMass) && P.playerMass === Math.floor(65535 * 65535 / 100), fin(P.playerSize), fin(target) && target < 1, fin(cam.scale) && Math.abs(cam.scale - target) < 1e-6, fin(P.viewScale)].map((v) => v ? 1 : 0).join('');
     }
     check('#119 F3 c: a cell of size 65535 (u16 max) is kept as sent; as an own cell its mass, size, zoom target and scale stay finite and positive (' + cRes + ')', cRes === '111111');
+}
+
+/* ---- 14. #134 Batch 1 (LM-B08, LM-B09, LM-B11, LM-B12, LM-B15, LM-B16) ---- */
+{
+    const gx = (eats: number[][], updated: { id: number; x?: number; y?: number; size?: number; color?: number[]; name?: string; acc?: number; ejected?: boolean }[], added: { id: number; x?: number; y?: number; size?: number; color?: number[]; name?: string; acc?: number; ejected?: boolean }[], removes: number[]): number[] => {
+        const w = writer();
+        w.u8(16).u16(eats.length);
+        eats.forEach((e) => w.u32(e[0]!).u32(e[1]!));
+        const writeRec = (r: { id: number; x?: number; y?: number; size?: number; color?: number[]; name?: string; acc?: number; ejected?: boolean }) => {
+            const flags = (r.color ? 2 : 0) | (r.name != null ? 8 : 0) | (r.ejected ? 32 : 0) | (r.acc != null ? 128 : 0);
+            w.u32(r.id).u32((r.x || 0) >>> 0).u32((r.y || 0) >>> 0).u16(r.size || 60).u8(flags);
+            if (flags & 128) w.u8(4);
+            if (r.acc != null) w.u32(r.acc);
+            if (r.color) w.u8(r.color[0]!).u8(r.color[1]!).u8(r.color[2]!);
+            if (r.name != null) w.str(r.name);
+        };
+        updated.forEach(writeRec); w.u32(0);
+        added.forEach(writeRec); w.u32(0);
+        w.u16(removes.length); removes.forEach(w.u32);
+        return w.b;
+    };
+    const sig = (eats: number[][], recs: { id: number; size?: number; name?: string }[], removes: number[]): number[] => {
+        const w = writer();
+        w.u8(16).u16(eats.length);
+        eats.forEach((e) => { w.u32(e[0]!); if (e[0]) w.u32(e[1]!); });
+        recs.forEach((r) => { w.u32(r.id).u16(r.id * 3).u16(r.id * 5).u16(r.size || 60).u8(2 | (r.name != null ? 8 : 0)).u8(0).u8(0).u8(0).str('').u8(r.id).u8(2).u8(3); if (r.name != null) w.str(r.name); });
+        w.u32(0).u16(removes.length); removes.forEach(w.u32);
+        return w.b;
+    };
+
+    /* LM-B15 & LM-B12: truncated Garix DualInfo preserves tab IDs; valid DualInfo or update reconciles existing cells */
+    const dSrc = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
+    const code161 = sourceAst.symbols(dSrc, 'ogario.v4.js');
+    reset(L, 'garix');
+    Object.assign(L, vm.runInContext('(function (LM) { return ({' + code161.symbol('_lmOp161') + ', _startGarixPing() {} }); })', L.g as vm.Context)(L) as Record<string, unknown>);
+    L.garixTabID1 = 111; L.garixTabID2 = 222;
+    (L as unknown as { _lmOp161(dv: DataView): void })._lmOp161(view([161, 2, 1, 0, 0, 0])); // truncated: expects 10 bytes
+    const b15 = L.garixTabID1 === 111 && L.garixTabID2 === 222;
+    (L as unknown as { _lmOp161(dv: DataView): void })._lmOp161(view(writer().u8(161).u8(2).u32(333).u32(444).b));
+    let b12a = false, b12b = false;
+    if (L.garixUpdateCells) {
+        // Cell added as non-own first (DualInfo hasn't matched its accountID 555 yet)
+        L.garixUpdateCells(view(gx([], [], [{ id: 801, color: [90, 90, 90], name: 'Me', acc: 555 }], [])), 1);
+        b12a = !L.play && !L.indexedCells[801]!.isPlayerCell;
+        // Now DualInfo gives tabID1 = 555 -> reconciles existing cell 801 immediately
+        (L as unknown as { _lmOp161(dv: DataView): void })._lmOp161(view(writer().u8(161).u8(1).u32(555).b));
+        b12b = !!L.play && !!L.indexedCells[801]!.isPlayerCell && L.playerCells.length === 1;
+        // Also an existing cell receiving own accountID via updated record gets adopted
+        L.play = false; L.playerCells.length = 0; L.playerCellIDs.length = 0;
+        L.garixUpdateCells(view(gx([], [], [{ id: 802, color: [90, 90, 90], name: 'Other' }], [])), 1);
+        L.garixUpdateCells(view(gx([], [{ id: 802, acc: 555 }], [], [])), 1);
+        b12b = b12b && !!L.play && !!L.indexedCells[802]!.isPlayerCell;
+    }
+    check('#134 LM-B15/B12: truncated Garix DualInfo leaves tab IDs untouched; late DualInfo or accountID adopts existing own cells (' + [b15, b12a, b12b].join() + ')', b15 && b12a && b12b);
+
+    /* LM-B08, LM-B09, LM-B11, LM-B16: Garix/Sigmally/Agar absent own ID removal, fault isolation & pending fault death carry-over */
+    let gxRes = 'missing', sigRes = 'missing';
+    if (L.garixUpdateCells) {
+        reset(L, 'garix');
+        L.garixTabID1 = 77; L._connectSeq = 1; L._lmLife = 1;
+        const skins = L.vanillaskins;
+        L.garixUpdateCells(view(gx([], [], [{ id: 811, color: [10, 20, 30], name: 'Mine', acc: 77 }, { id: 812, color: [40, 50, 60], name: 'Other' }], [])), 1);
+        const c811 = L.indexedCells[811]!;
+        c811.removeCell = function () { L.indexedCells[811]!.removed = true; L.playerCells.length = 0; delete L.indexedCells[811]; L.removePlayerCell = true; };
+        L.vanillaskins = (name: string) => { if (name === 'Boom') throw new Error('gx fault'); };
+        const stamp = L._lmLastWorldUpdate = 42;
+        let caught = false;
+        try { L.garixUpdateCells(view(gx([], [], [{ id: 813, color: [1, 1, 1], name: 'Boom' }], [811, 812])), 1); } catch (e) { caught = (e as Error).message === 'gx fault'; }
+        L.vanillaskins = skins;
+        const faultOk = caught && !L.indexedCells[812] && !L.indexedCells[811] && L._lmLastWorldUpdate === stamp && !!L._lmPendingFaultDeath;
+        L.garixUpdateCells(view(gx([], [], [], [])), 1);
+        const carryOk = !L.play && !L._lmPendingFaultDeath;
+        // Absent pending own ID in Garix eat/remove finalizes death
+        L.play = true; L.playerCells.length = 0; L.playerCellIDs = [9001, 9002];
+        L.garixUpdateCells(view(gx([[1, 9001]], [], [], [9002])), 1);
+        const absentOwnOk = L.playerCellIDs.length === 0 && !L.play;
+        gxRes = [faultOk, carryOk, absentOwnOk].map((v) => v ? 1 : 0).join('');
+    }
+    if (L._handleSigmallyCellUpdate) {
+        reset(L, 'sigmally');
+        L._connectSeq = 2; L._lmLife = 2; L.play = true;
+        L._lmPendingFaultDeath = true; L._lmFaultDeathGen = 2; L._lmFaultDeathLife = 2;
+        L._handleSigmallyCellUpdate(view(sig([], [], [])));
+        const carrySig = !L.play && !L._lmPendingFaultDeath;
+        L.play = true; L.playerCells.length = 0; L.playerCellIDs = [9101, 9102];
+        L._handleSigmallyCellUpdate(view(sig([[1, 9101]], [], [9102])));
+        const absentSig = L.playerCellIDs.length === 0 && !L.play;
+        sigRes = [carrySig, absentSig].map((v) => v ? 1 : 0).join('');
+    }
+    // Agar pending un-indexed own ID death + fault carry-over
+    reset(L, 'agario');
+    L._connectSeq = 3; L._lmLife = 3; L.play = true;
+    L.playerCells.length = 0; L.playerCellIDs = [9201, 9202]; L._playerCellIDSet = new Set([9201, 9202]);
+    let ownDeathCalled = 0;
+    const origCheck = L._lmOwnDeathCheck;
+    L._lmOwnDeathCheck = function () { if (this.removePlayerCell && !this.playerCells.length) { ownDeathCalled++; this.play = false; } };
+    feed(world([[1, 9201]], [], [9202]));
+    L._lmOwnDeathCheck = origCheck;
+    const agarAbsentOk = L.playerCellIDs.length === 0 && !L.play && ownDeathCalled === 1;
+    check('#134 LM-B08/B09/B11/B16: Garix fault isolation, Sigmally/Garix fault-death carry & absent own ID cleanup (' + gxRes + '/' + sigRes + '/' + agarAbsentOk + ')',
+        gxRes === '111' && sigRes === '11' && agarAbsentOk);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');

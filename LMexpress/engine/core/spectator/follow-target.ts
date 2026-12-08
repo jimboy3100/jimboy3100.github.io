@@ -13,6 +13,7 @@
              * checked again now: a list may have come since the line was written), never the list's
              * ghost of that rank when it is not known to be his (another player was targeted) */
             var _lmRow = legendmod.leaderboard && legendmod.leaderboard[o];
+            if (typeof lmGhostListExpired === 'function' && lmGhostListExpired(legendmod, Date.now())) return;
             var _lmGi = _lmRow ? lmGhostAtRow(legendmod, o) : -1;
             var _lmG = _lmGi >= 0 ? legendmod.ghostCells[_lmGi] : null;
             if (!_lmG) return;
@@ -45,6 +46,7 @@
         _lmSpecLbGhost() {
             var i = this._lmSpecLb, gc = this.ghostCells;
             if (i == null || this.play || !this.isFreeSpectate || !gc) return null;
+            if (typeof lmGhostListExpired === 'function' && lmGhostListExpired(this, Date.now())) return null;
             var row = this._lmSpecLbRow;
             if (!row) return gc[i] || null;
             var at = (this._lmSpecLbSeq || 0) === (this._connectSeq || 0) ? lmGhostOfRow(this, row, i) : -1;
@@ -64,7 +66,7 @@
             if (this.play) return false;
             if (this.isFreeSpectate) return true;
             if (!this.isSpectateEnabled && !this._isWorldSpectating) return false;
-            if (lmMultiboxControlledPlayer() !== 1) return false;
+            if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) return false;
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
             if (this._isWorldSpectating) this.sendSpectate();
             /* the main connection's sendFreeSpectate toggles (no argument): only from off (a
@@ -157,7 +159,8 @@
                  * lmGhostName: the list's own row, not the current board's row of its rank); two
                  * ghosts of that nick: either may be his, so the last spot is held (never the first
                  * of the list); none: the last spot is held for 2 s */
-                var gj = t.nick ? lmGhostOfName(this, t.nick) : -1;
+                var _lmExp = typeof lmGhostListExpired === 'function' && lmGhostListExpired(this, now);
+                var gj = t.nick && !_lmExp ? lmGhostOfName(this, t.nick) : -1;
                 var g = gj >= 0 ? this.ghostCells[gj] : null;
                 /* a free camera still on its way there holds the spot too: free spectate starts
                  * elsewhere (Expanding Land: at the biggest player, then 35 units a tick), and a
@@ -182,6 +185,7 @@
         _lmWatchKiller() {
             var k = this._lmKiller;
             if (!k || !k.cellId || k.virus || this.play) return false;
+            if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) return false;
             /** @param {LmCell | null | undefined} c */
             var live = function (c: LmCell | null | undefined) { return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0); };
             var cs = this.cells || [], ic = this.indexedCells && this.indexedCells[k.cellId], best = live(ic) ? ic : null;

@@ -330,10 +330,12 @@
             fallbackShown = false;
             fallbackMulti = false;
             fallbackMultiReq = null;
+            var cancelledRefresh = pendingRefresh;
             pendingRefresh = null;
             clearTimeout(/** @type {number} */ ((refreshTimer) as number)); /* clearTimeout(null) does nothing */
             refreshTimer = null;
             if (fallbackBox) fallbackBox.style.display = "none";
+            if (cancelledRefresh) { try { cancelledRefresh(null); } catch (e) { } }
         };
 
         /** @param {number} reqGen @param {boolean} wasMulti @param {LmMbLoginReq | null} reqObj */
@@ -440,6 +442,11 @@
         /* refreshSocialToken() uses this: a silent prompt for a returning user */
         /** @param {(token: string | null) => void} cb */
         window._lmGisRefresh = function (cb: (token: string | null) => void) {
+            if (pendingRefresh && pendingRefresh !== cb) {
+                var staleRefresh = pendingRefresh;
+                pendingRefresh = null;
+                try { staleRefresh(null); } catch (e) { }
+            }
             if (!gisReady || !self.google || !self.google.accounts) return cb(null);
             pendingRefresh = cb;
             /* One Tap left open without an answer: give up after 15 s */
@@ -624,12 +631,12 @@
                     gapiMultiReq = null;
                     /* the multibox popup cancelled: its unit plays as guest now, not after 60 s */
                     if (mreq && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(mreq);
-                    if (gapiPrevLogin && options.context === "google") {
+                    if (!mreq && gapiPrevLogin && options.context === "google") {
                         options.loginIntent = gapiPrevLogin.loginIntent;
                         options.context = gapiPrevLogin.context;
                         self.updateStorage();
                     }
-                    gapiPrevLogin = null;
+                    if (!mreq) gapiPrevLogin = null;
                     if (window.toastr) {
                         toastr.error(code === "popup_closed_by_user"
                             ? _lmMT("misc.login.googleCancelled", "Google sign-in was cancelled.")
@@ -719,8 +726,26 @@
             socialId: ""
         }
     };
+    function _lmLsGet(key: string): string | null {
+        try { return self.localStorage ? self.localStorage.getItem(key) : null; }
+        catch (e) { return null; }
+    }
+    function _lmLsSet(key: string, val: string): void {
+        try { if (self.localStorage) self.localStorage.setItem(key, val); }
+        catch (e) { }
+    }
+    function _lmLsRemove(key: string): void {
+        try { if (self.localStorage) self.localStorage.removeItem(key); }
+        catch (e) { }
+    }
+    function _lmSaveUserProfile(first: string, last: string, uid: string, gender?: string): void {
+        if (first) _lmLsSet("userfirstname", first);
+        if (last) _lmLsSet("userlastname", last);
+        if (uid) _lmLsSet("userid", uid);
+        if (gender != null) _lmLsSet("usergender", gender);
+    }
     self.getStorage = function() {
-        var raw = self.localStorage.getItem("storeObjectInfo");
+        var raw = _lmLsGet("storeObjectInfo");
         if (null !== raw) {
             /* a damaged or "null" value used to throw here and break every login */
             try {
@@ -730,7 +755,7 @@
                     options = stored;
                 }
             } catch (e) {
-                self.localStorage.removeItem("storeObjectInfo");
+                _lmLsRemove("storeObjectInfo");
             }
         }
     };
@@ -774,7 +799,7 @@
         if (self.google && self.google.accounts && self.google.accounts.id) {
             try { self.google.accounts.id.disableAutoSelect(); } catch (e) { }
         }
-        self.localStorage.removeItem("storeObjectInfo");
+        _lmLsRemove("storeObjectInfo");
         /* the in-memory copy would be written back by the next updateStorage() */
         options.loginIntent = "0";
         options.context = null;
@@ -847,7 +872,7 @@
             if (options.userInfo && options.userInfo.picture) {
                 $(".agario-profile-picture").attr("src", options.userInfo.picture);
             }
-            var savedName = self.localStorage.getItem("userfirstname");
+            var savedName = _lmLsGet("userfirstname");
             if (savedName) {
                 _lmSetProfileName(savedName);
             }
@@ -917,13 +942,13 @@ function doFB() {
 			setLevelProgressBar();
 		}		
 		userfirstname = firstName;
-        if (userfirstname != null) localStorage.setItem("userfirstname", userfirstname);
         userlastname = lastName;
-        if (userlastname != null) localStorage.setItem("userlastname", userlastname);
         userid = facebookID;
-        if (userid != null) localStorage.setItem("userid", userid);
         usergender = gender;
-        if (usergender != null) localStorage.setItem("usergender", usergender);
+        if (userfirstname != null) _lmLsSet("userfirstname", userfirstname);
+        if (userlastname != null) _lmLsSet("userlastname", userlastname);
+        if (userid != null) _lmLsSet("userid", userid);
+        if (usergender != null) _lmLsSet("usergender", usergender);
         return userid;
 
     });
@@ -954,9 +979,7 @@ function _lmApplyGoogleProfile(p: LmGoogleIdProfile | null | undefined) {
     userfirstname = GgProfileName;
     userid = GgUID;
     userlastname = GgProfileSurName;
-    if (userfirstname) localStorage.setItem("userfirstname", userfirstname);
-    if (userlastname) localStorage.setItem("userlastname", userlastname);
-    if (userid) localStorage.setItem("userid", userid);
+    _lmSaveUserProfile(userfirstname, userlastname, userid);
 }
 
 function doGl() {
@@ -978,9 +1001,9 @@ function doGl() {
     userfirstname = GgProfileName;
     userid = GgUID;
     userlastname = GgProfileSurName;
-    if (userfirstname != null) localStorage.setItem("userfirstname", userfirstname);
-    if (userlastname != null) localStorage.setItem("userlastname", userlastname);
-    if (userid != null) localStorage.setItem("userid", userid);
+    if (userfirstname != null) _lmLsSet("userfirstname", userfirstname);
+    if (userlastname != null) _lmLsSet("userlastname", userlastname);
+    if (userid != null) _lmLsSet("userid", userid);
     return userid;
 
 }
