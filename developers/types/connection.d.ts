@@ -873,7 +873,7 @@ interface LmConnection {
     liquidFeeds(own: LmCell[]): void;
     liquidContour(cell: LmCell, n: number, s: LmLiquidSlot | null, alpha: number, q: number): void;
     prepareLiquidCells(cells: LmCell[], out: LmCell[], now: number, pad: number): LmCell[];
-    clearLiquid(cells: LmCell[]): void;
+    clearLiquid(cells: LmCell[], src?: number): void;
     _worldSpecPanX: number;
     _worldSpecPanY: number;
     _worldSpectatePending: boolean;

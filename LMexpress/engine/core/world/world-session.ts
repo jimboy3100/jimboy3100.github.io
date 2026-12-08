@@ -251,8 +251,13 @@
              * cells; a tab that is hidden or disconnected may not draw another frame */
             if (typeof this.clearJellyIndex === 'function') this.clearJellyIndex();
             if (typeof drawRender !== 'undefined' && drawRender && drawRender._jellyCellsScratch) drawRender._jellyCellsScratch.length = 0;
-            /* Liquid physics (#126): its slots hold this world's cells; the next frame starts calm */
-            if (this._lmLqRt && typeof this.clearLiquid === 'function') this.clearLiquid([]);
+            /* Liquid physics (#126): its slots hold this world's cells; the next frame starts calm.
+             * Beside kept multibox and spectator cells only the main connection's go (A28 §7): the
+             * units' material goes on */
+            if (this._lmLqRt && typeof this.clearLiquid === 'function') {
+                if (keepSp) this.clearLiquid([], 0);
+                else this.clearLiquid([]);
+            }
             if (keepSp) this.playerCells = lmIdxClear(this.playerCells, '_playerIdx');
             else {
                 this.playerCells = [];

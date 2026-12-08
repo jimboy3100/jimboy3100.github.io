@@ -723,6 +723,8 @@ function liquidChecks(J, check) {
     LM.clearLiquid(LM.cells);
     modeChecks();
     LM.clearLiquid(LM.cells);
+    resyncChecks();
+    LM.clearLiquid(LM.cells);
     /* #126 A26 §3 / A28 §2: the map wall. A proven border (the map owner applied this socket's
      * current server border) flattens the side of a cell facing it, steadily (no growth, no wake
      * while resting), both walls in a corner, a sliding cell turns; no ray ever reaches past
@@ -1343,6 +1345,57 @@ function liquidChecks(J, check) {
         const quiet = !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && round();
         check('liquid: a replay without a recorded time or during a seek is neutral (round, no slot)', unknown && quiet);
         win._tReplay = undefined;
+    }
+    /* #126 A28 §7: a world reset of the main connection beside living units (a ClearAll, Expanding
+     * Land's resync, the main player's death: clearLiquid(cells, 0)) releases only its slots, its
+     * queued pieces and the wall's speed history; the units' slots go on unchanged with the clock,
+     * and the main cells re-added under the same ids start at rest (no eat or piece of before). */
+    function resyncChecks() {
+        const L = LM;
+        const cells = makeScene(J, 400, 100, 779);
+        let k = 0;
+        for (const c of cells)
+            if (!c.isFood && (k++ & 1))
+                c.spectator = 2;
+        t = 1000;
+        for (let f = 0; f < 60; f++) {
+            if (f % 3 === 0)
+                for (const c of cells) {
+                    if (!c.isFood) {
+                        c._lmVX = c.vx * 0.06;
+                        c._lmVY = c.vy * 0.06;
+                        c._lmVelocityAt = t;
+                    }
+                }
+            stepWorld(J, cells);
+            frame();
+        }
+        const rt = L._lmLqRt;
+        const live = rt ? rt.live.slice() : [];
+        const mainCell = live.map((x) => x.cell).find((c) => !!c && !c.spectator && !c.isVirus);
+        const food = cells.find((c) => c.isFood);
+        if (mainCell && food)
+            LM.liquidEat(mainCell, food, mainCell.x + mainCell.size, mainCell.y, 12, false);
+        const oldMain = mainCell ? mainCell._lmLq : null;
+        const hadImpulse = oldMain ? oldMain.impulseCount : 0;
+        /* pieces waiting for cells not drawn yet: one of each source */
+        const pm = new J.Cell(), ps = new J.Cell();
+        pm.removed = ps.removed = false;
+        ps.spectator = 2;
+        LM.liquidPiece(pm, null, 1, 0, 0.5, true);
+        LM.liquidPiece(ps, null, 1, 0, 0.5, true);
+        const pnBefore = rt ? rt.pn : 0;
+        const spec = live.filter((x) => !!x.cell && x.cell.spectator === 2);
+        const specState = spec.map((x) => { const r = x; return [r.cell, r.phase, r.ux, r.uy, r.pressure].join('|'); });
+        LM.clearLiquid([], 0);
+        const after = L._lmLqRt;
+        const kept = after === rt && !!after && after.live.length === spec.length && after.live.every((x, i) => x === spec[i]) &&
+            spec.every((x, i) => { const r = x; return !!r.cell && r.cell._lmLq === r && [r.cell, r.phase, r.ux, r.uy, r.pressure].join('|') === specState[i]; });
+        const dropped = !!after && pnBefore === 2 && after.pn === 1 && after.pieces[0].cell === ps && after.wpk === 0 &&
+            cells.every((c) => c.isFood || !!c.spectator || !c._lmLq);
+        frame();
+        const fresh = !!mainCell && !!mainCell._lmLq && mainCell._lmLq.impulseCount === 0 && hadImpulse === 1;
+        check('liquid resync: a main world reset beside units releases only its slots, pieces and wall history; the units\' material goes on; its cells start again at rest', spec.length > 10 && kept && dropped && fresh);
     }
     /* #126 A25: Practice runs on its simulation's ticks (LMPractice.liquidClockMs of the run whose
      * stand-in socket is LM's), as a replay on its recording's: it deforms from the accepted

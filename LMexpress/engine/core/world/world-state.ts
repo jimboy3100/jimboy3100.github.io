@@ -2055,13 +2055,37 @@
         },
         /* Liquid starts or ends (or the world is flushed): every slot released, the runtime
          * dropped, and each cell's perimeter (Jelly's or Liquid's) back to the pool, so the
-         * next physics starts from its own round shape. */
-        /** @param {LmCell[]} cells */
-        clearLiquid: function (cells: LmCell[]) {
-            var rt = this._lmLqRt;
-            if (rt) {
-                for (var k = 0; k < rt.slots.length; k++) {
-                    var s = rt.slots[k] as LmLiquidSlot, c = s.cell;
+         * next physics starts from its own round shape.
+         * src (#126 A28 §7): only that source's world went (world-session.js _lmWorldReset of the
+         * main connection beside living multibox units and spectators: a ClearAll, Expanding Land's
+         * resync, the main player's death): its slots are released (its cells, re-added under the
+         * same ids, are new cells admitted at rest), its queued pieces dropped and, for the main
+         * connection, the update's new ejected cells and the wall's speed history; the other
+         * sources' slots, the clock and the runtime stay. Of cells, only that source's perimeters. */
+        /** @param {LmCell[]} cells @param {number} [src] */
+        clearLiquid: function (cells: LmCell[], src?: number) {
+            var rt = this._lmLqRt, k: number, s: LmLiquidSlot, c: LmCell | null, one = src !== undefined;
+            if (rt && one) {
+                for (k = 0; k < rt.slots.length; k++) {
+                    s = rt.slots[k] as LmLiquidSlot; c = s.cell;
+                    if (c && (s.src === src || this.liquidSrc(c) === src)) this.liquidRelease(rt, s);
+                }
+                var live = rt.live, w = 0;
+                for (k = 0; k < live.length; k++) { s = live[k] as LmLiquidSlot; if (s.cell) live[w++] = s; }
+                live.length = w;
+                w = 0;
+                for (k = 0; k < rt.pn; k++) {
+                    var p = rt.pieces[k] as LmLiquidPiece;
+                    if (!p.cell || p.src === src) { p.cell = null; continue; }
+                    if (w !== k) { rt.pieces[k] = rt.pieces[w] as LmLiquidPiece; rt.pieces[w] = p; }
+                    w++;
+                }
+                rt.pn = w;
+                if (src === 0) { rt.feed.length = 0; rt.wpk = 0; }
+            }
+            else if (rt) {
+                for (k = 0; k < rt.slots.length; k++) {
+                    s = rt.slots[k] as LmLiquidSlot; c = s.cell;
                     if (c && c._lmLq === s) c._lmLq = null;
                     s.cell = null;
                 }
@@ -2070,6 +2094,7 @@
             for (var i = 0; i < cells.length; i++) {
                 var cell = cells[i];
                 if (!cell || !cell.points || !cell.points.length || typeof cell.jellyClear !== "function") continue;
+                if (one && this.liquidSrc(cell) !== src) continue;
                 cell.jellyClear();
                 if (cell.pointsVel) cell.pointsVel.length = 0;
                 cell._lmJellyHeld = false;
