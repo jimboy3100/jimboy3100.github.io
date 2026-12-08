@@ -414,7 +414,11 @@
             var specialKey = '';
             var normalKey = '';
             if (key.ctrlKey || key.keyCode === 17) {
-                specialKey = 'CTRL';
+                /* Ctrl and Alt both held with another key is CTRL+ALT+X (it was read as CTRL+X; AltGr
+                 * sends Ctrl+Alt on many layouts, so AltGr+X is CTRL+ALT+X too). The Ctrl and Alt keys
+                 * themselves keep their names (CTRL while the other is held, as before): a bare
+                 * modifier binding and the Hotkeys window's wait for the key after them are unchanged. */
+                specialKey = key.altKey && key.keyCode !== 17 && key.keyCode !== 18 ? 'CTRL+ALT' : 'CTRL';
             } else if (key.altKey || key.keyCode === 18) {
                 specialKey = 'ALT';
             }

@@ -405,6 +405,15 @@
                 delete _lmHeldByCode[code];
         }
     }
+    /* Browser shortcuts that take the focus or the screen away from the game: a bare Alt (menu bar),
+     * F1 help, F3 / Ctrl+F / Ctrl+G find bar, F6 / Ctrl+L address bar, F7 caret browsing, F10 menu,
+     * Ctrl+Z/D/H/S/B/O/U/M/./slash (undo, bookmark, history, save, bookmarks bar, open, source...).
+     * While playing (menu hidden, focus on no text field) the keydown handler cancels them, bound or not.
+     * F5, F11, F12 stay the browser's; Ctrl+W/T/N cannot be cancelled; ESC keeps its own meaning. */
+    /** @type {Record<string, boolean>} */
+    var _lmBrowserKeys = {};
+    ['ALT', 'F1', 'F3', 'F6', 'F7', 'F10'].concat('Z D F G H S B L . O U M /'.split(' ').map(function (k) { return 'CTRL+' + k; }))
+        .forEach(function (k) { _lmBrowserKeys[k] = true; });
     document.onkeydown = function (event) {
         var pressedKey = hotkeysSetup.getPressedKey(event);
         if (pressedKey === 'TAB' || event.keyCode === 9) {
@@ -418,6 +427,10 @@
          * document and on {}) */
         var _hkTarget = /** @type {HTMLInputElement} */ (event.target || {});
         var _isTypingTarget = _hkTarget.tagName === 'INPUT' || _hkTarget.tagName === 'TEXTAREA' || _hkTarget.tagName === 'SELECT' || _hkTarget.isContentEditable === true;
+        /* cancelled on every keydown of the key (its auto-repeat too); the handler goes on, so a
+         * bound key still runs its command. The menu check runs only for these keys. */
+        if (!_isTypingTarget && Object.prototype.hasOwnProperty.call(_lmBrowserKeys, pressedKey) && !$('#overlays').is(':visible'))
+            event.preventDefault();
         /* ESC always reaches the handler (opening the menu), as before. */
         var _isEscOutsideInput = pressedKey === 'ESC' && _hkTarget.tagName !== 'INPUT';
         /* ESC in the chat input did nothing: cancel the message and close the box */

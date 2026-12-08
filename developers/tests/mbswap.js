@@ -2379,6 +2379,56 @@ const p1Lobby = (c) => {
             bad.push(name + ' [' + h.log.join() + ' held ' + h.held() + ']');
     }
     check('#120 held keys and mouse buttons (real input-handlers.js): ' + cases.length + ' release paths each end the held command once, nothing left held', bad.length === 0, bad.join('; '));
+    /* #137 gaps 6 and 7, with the real getPressedKey: Ctrl and Alt held with a key make CTRL+ALT+X (the
+     * modifiers alone keep their names, CTRL+X stays CTRL+X); while playing the browser shortcuts (bare
+     * Alt, F1/F3/F6/F7/F10, Ctrl+Z/D/F/G/H/S/B/L/./O/U/M/slash) are cancelled, bound or not, and a bound one
+     * still runs its command; F5, F12, Ctrl+W and plain letters stay the browser's; in a text field or
+     * with the menu up nothing more is cancelled. */
+    const gpk = block(v4, '        getPressedKey(key) {');
+    if (!gpk)
+        check('#137 hotkeysSetup.getPressedKey found', false);
+    else {
+        const h = ih();
+        const real = vm.runInContext('({' + gpk + '})', h.c);
+        const hs = h.c.hotkeysSetup;
+        hs.getPressedKey = (e) => real.getPressedKey(e);
+        const C = { ctrlKey: true }, A = { altKey: true }, CA = { ctrlKey: true, altKey: true };
+        const names = [[88, CA], [88, C], [88, A], [18, CA], [17, CA], [18, A], [88, {}]]
+            .map(([k, o]) => real.getPressedKey(Object.assign({ keyCode: k }, o))).join();
+        check('#137 gap 7: CTRL+ALT+X, CTRL+X, ALT+X; Alt with Ctrl held and Ctrl with Alt held stay CTRL; ALT; X', names === 'CTRL+ALT+X,CTRL+X,ALT+X,CTRL,CTRL,ALT,X', names);
+        h.c.hotkeys['CTRL+ALT+X'] = 'hk-other';
+        h.c.hotkeys['CTRL+X'] = 'hk-multiboxswap';
+        h.down(17, C);
+        h.down(18, CA);
+        h.down(88, CA);
+        h.up(88, CA);
+        h.up(18, C);
+        h.up(17);
+        h.down(17, C);
+        h.down(88, C);
+        h.up(88, C);
+        h.up(17);
+        check('#137 gap 7: Ctrl+Alt+X runs the CTRL+ALT+X command, not CTRL+X\'s; Ctrl+X still runs CTRL+X', h.log.join() === 'other:down,other:up,tab:down' && !h.held(), h.log.join() + ' held ' + h.held());
+        h.c.hotkeys.F3 = 'hk-other';
+        let menu = false;
+        h.c.$ = () => ({ is: () => menu, hide() { }, length: 0 });
+        const cancelled = (k, o) => {
+            let n = 0;
+            h.c.document.onkeydown(Object.assign({ keyCode: k, target: { tagName: 'CANVAS', className: '' }, preventDefault() { n++; } }, o));
+            h.c.document.onkeyup(Object.assign({ keyCode: k, target: { tagName: 'CANVAS', className: '' }, preventDefault() { } }, o));
+            return n > 0;
+        };
+        const keys = [['F1', 112, {}], ['F3', 114, {}], ['F6', 117, {}], ['F7', 118, {}], ['F10', 121, {}], ['Alt', 18, A],
+            ['Ctrl+F', 70, C], ['Ctrl+D', 68, C], ['Ctrl+S', 83, C], ['Ctrl+.', 190, C], ['Ctrl+/', 191, C], ['F7 repeat', 118, { repeat: true }]];
+        const free = [['F5', 116, {}], ['F12', 123, {}], ['Ctrl+W', 87, C], ['F', 70, {}], ['Ctrl+Alt+F', 70, CA]];
+        h.log.length = 0;
+        const playBad = keys.filter(([, k, o]) => !cancelled(k, o)).map(([n]) => n).concat(free.filter(([, k, o]) => cancelled(k, o)).map(([n]) => n + ' (not listed)'));
+        check('#137 gap 6: playing, ' + keys.length + ' browser shortcuts cancelled, F5/F12/Ctrl+W/F/Ctrl+Alt+F not; bound F3 still runs', !playBad.length && h.log.join() === 'other:down,other:up', playBad.join() + ' log ' + h.log.join());
+        const inField = keys.filter(([, k, o]) => cancelled(k, Object.assign({ target: { tagName: 'INPUT', className: 'chat' } }, o))).map(([n]) => n);
+        menu = true;
+        const inMenu = keys.filter(([n, k, o]) => n !== 'F3' && cancelled(k, o)).map(([n]) => n);
+        check('#137 gap 6: in a text field and with the menu up the shortcuts stay the browser\'s', !inField.length && !inMenu.length, 'field ' + inField.join() + ' menu ' + inMenu.join());
+    }
 }
 /* Full Map and the in-game spectator are for every player (owner 2026-12-07): with no licence
  * (proLicenceUID null) and no nick or clan tag read at all, the real _lmSpecSetMode and addSpect of
