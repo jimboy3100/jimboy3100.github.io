@@ -573,10 +573,10 @@
                     var _lmRep = 101 === caseof || 102 === caseof ? this._lmChatRepeat(caseof, plId, rawNick, rawText, _lmChatSource === 'replay') : null;
                     if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), _lmRep && _lmRep.count > 1)
                         return;
+                    /* the chat links (_lmChatText) are not markup for the bubbles: a line or a command with
+                     * a link keeps its bubble, in its raw text */
+                    var _lmNoLinks = /** @param {string} h */ function (h) { return h.indexOf('lm-chat-link') === -1 ? h : h.replace(/<a class="lm-chat-link[^>]*>|<\/a>/g, ''); };
                     if (a = this.escapeHTML(a), 101 === caseof) {
-                        /* the chat links (_lmChatText) are not markup for the bubbles: a line with a link
-                         * keeps its bubble, in its raw text */
-                        var _lmNoLinks = /** @param {string} h */ function (h) { return h.indexOf('lm-chat-link') === -1 ? h : h.replace(/<a class="lm-chat-link[^>]*>|<\/a>/g, ''); };
                         var _lmNPlain = _lmNoLinks(n);
                         /* pushed first: the chat-box path returns early, so bubbles never appeared */
                         this.chatHistory.push({
@@ -642,7 +642,9 @@
                     else if (102 === caseof) {
                         this.commandHistory.push({
                             'nick': rawNick,
-                            'message': n.indexOf('<') !== -1 ? n : rawText,
+                            /* a link only: the raw text (the command bubbles draw this text as it is, so
+                             * the link markup was shown over the sender's cell) */
+                            'message': _lmNoLinks(n).indexOf('<') !== -1 ? n : rawText,
                             'nickHtml': a,
                             'messageHtml': n,
                             'time': Date.now(),
