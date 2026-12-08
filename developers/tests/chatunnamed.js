@@ -578,6 +578,27 @@ const msgText = (html) => {
         check('#61: sendCommand enforces 500ms rate limit, EL 2s cooldown only on sent, dual delivery, and tag exclusion', g1 === true && g2 === false && g3 === false && afterG1Len === 1 && noCooldownAfterFail &&
             dual1 === true && dualBlocked === false && relaySent.length === 2 && gameSent.length === 2 && tagged === true, JSON.stringify({ g1, g2, g3, afterG1Len, noCooldownAfterFail, dual1, dualBlocked, relay: relaySent.length, game: gameSent.length, tagged }));
     }
+    // #141 item 13: a received team command that is a default command text of any language is shown in
+    // the receiver's language (its sector kept); a customised command and plain chat stay as they came
+    {
+        const mLocal = mainAst.members('lmLocalCommand');
+        const run = (lang, line, caseof) => {
+            const b = boot(lang);
+            b.ctx.chatCommand = { comm1: 'x', comm3: 'y', comm7: 'z' };
+            vm.runInContext('application.lmLocalCommand = function ' + mLocal.replace(/^lmLocalCommand/, '') + ';', b.ctx);
+            b.app.displayChatMessage('12:00', caseof, 7, line);
+            return b.box[b.box.length - 1] || '';
+        };
+        const plFromEn = run('pl', 'Bob: Feed me!', 102);
+        const enFromPl = run('en', 'Ola: Pomocy na C2!', 102);
+        const plSector = run('pl', 'Bob: Need backup at E5!', 102);
+        const custom = run('pl', 'Bob: hold the left side', 102);
+        const chat = run('pl', 'Bob: Feed me!', 101);
+        const same = run('en', 'Bob: Eat the virus!', 102);
+        check('#141: team commands in the receiver\'s language (sector kept), customised commands and chat unchanged', plFromEn.indexOf('>Feeduj!<') !== -1 && enFromPl.indexOf('>Need backup at C2!<') !== -1 &&
+            plSector.indexOf('>Pomocy na E5!<') !== -1 && custom.indexOf('>hold the left side<') !== -1 &&
+            chat.indexOf('>Feed me!<') !== -1 && same.indexOf('>Eat the virus!<') !== -1, JSON.stringify({ plFromEn, enFromPl, plSector, custom, chat, same }));
+    }
     // #62 & #66: serverChatUserId bounded at 1000 while keeping muted IDs, and unmuteChatUser preserves shared nickname mute
     {
         const b = boot();
