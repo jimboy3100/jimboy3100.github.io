@@ -1717,6 +1717,19 @@ async function verifyBootHardening() {
         assert.equal(awHide.observers[0].disconnected, true);
         assert.equal(awHide.timers[0].cleared, true);
         assert.deepEqual(awHide.cancels, ['addr', 'launch'], 'AW2: pagehide cancels wait and server startup work');
+        /* #133 N9: a pagehide into the back/forward cache (persisted) keeps the wait: the restored page
+         * finishes its start (it stayed on Loading for good: no observer, no timer, initState 'waiting') */
+        const awBf = makeInitEnv({ msgBox: false });
+        awBf.ctx.init('1.9');
+        (awBf.winListeners.pagehide || []).slice().forEach((fn) => fn({ persisted: true }));
+        assert.equal((awBf.winListeners.pagehide || []).length, 1, 'N9: a persisted pagehide keeps the pagehide listener');
+        assert.equal(awBf.observers[0].disconnected, false, 'N9: a persisted pagehide keeps the DOM wait');
+        assert.equal(awBf.timers[0].cleared, false, 'N9: a persisted pagehide keeps the wait timer');
+        assert.deepEqual(awBf.cancels, [], 'N9: a persisted pagehide cancels no server startup work');
+        awBf.setMsgBox(true);
+        awBf.observers[0].cb();
+        assert.equal(awBf.ctx.LM.boot.initState, 'ready', 'N9: the restored page starts');
+        assert.equal((awBf.winListeners.pagehide || []).length, 0, 'N9: ready removes the pagehide listener');
         /* AW3: optional immediate startup exceptions isolated; functional failures remain fatal */
         const awOpt = makeInitEnv({
             msgBox: true, website: true,
