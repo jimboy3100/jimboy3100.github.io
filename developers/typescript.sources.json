@@ -1724,6 +1724,10 @@
     {
       "source": "developers/tests/probes/zzz-practice.ts",
       "output": "developers/tests/probes/zzz-practice.js"
+    },
+    {
+      "source": "lib/lm-anniversary.ts",
+      "output": "lib/lm-anniversary.js"
     }
   ]
 }

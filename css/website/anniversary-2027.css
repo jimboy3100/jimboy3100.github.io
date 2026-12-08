@@ -1,0 +1,67 @@
+/* Legend Mod tenth anniversary: isolated editorial page and homepage announcement. */
+.lm-anniversary-page {margin:0;min-width:0;background:#10101b;color:#f5f2eb;font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark}
+.lm-anniversary-page *, .lm-anniversary-page *::before,.lm-anniversary-page *::after,.lm-anniversary-banner * {box-sizing:border-box}
+.lm-anniversary-page a {color:#f5d894;text-underline-offset:.2em}
+.lm-anniversary-page a:focus-visible,.lm-anniversary-banner a:focus-visible {outline:3px solid #fff;outline-offset:5px}
+.lm-ann-skip {position:absolute;top:8px;left:8px;z-index:5;transform:translateY(-150%);padding:10px 16px;background:#10101b}
+.lm-ann-skip:focus {transform:none}
+.lm-ann-header {max-width:1180px;margin:auto;padding:20px clamp(16px,4vw,48px);display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.lm-ann-brand img {display:block;width:min(205px,55vw);height:auto}
+.lm-ann-header nav {display:flex;gap:clamp(12px,3vw,30px);flex-wrap:wrap}
+.lm-ann-header nav a {text-decoration:none;font-size:.88rem;font-weight:650;color:#ede9e0}
+.lm-ann-header nav a:hover {color:#f5d894}
+.lm-ann-hero {min-height:clamp(510px,78vh,800px);position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;text-align:center;padding:clamp(55px,10vw,110px) 20px 85px;border-block:1px solid #393244;background:radial-gradient(ellipse at 50% 25%,#3c294a 0,transparent 58%),radial-gradient(ellipse at 80% 100%,#1d3347,transparent 65%),#12121f}
+.lm-ann-hero-content {position:relative;z-index:1;max-width:760px;margin:auto}
+.lm-ann-kicker {font-size:.77rem;letter-spacing:.18em;font-weight:750;color:#e8c879;margin:0 0 14px;line-height:1.55}
+.lm-ann-number {font-size:clamp(120px,24vw,260px);font-weight:900;letter-spacing:-.095em;line-height:.77;color:#f8da96;font-variant-numeric:lining-nums;display:flex;flex-direction:column;align-items:center;margin:35px auto 28px;text-shadow:0 10px 44px #0008}
+.lm-ann-number span {font-size:clamp(17px,3.8vw,33px);letter-spacing:.55em;padding-left:.55em;margin-top:24px;color:#fff4d8}
+@supports ((background-clip:text) or (-webkit-background-clip:text)) {.lm-ann-number {background:linear-gradient(180deg,#fff5cf 4%,#eac16e 47%,#bd8e42 98%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-shadow:none}.lm-ann-number span {-webkit-text-fill-color:#fff4d8}}
+.lm-anniversary-page h1,.lm-anniversary-page h2,.lm-anniversary-page h3 {line-height:1.14;letter-spacing:-.025em}
+.lm-anniversary-page h1 {font-size:clamp(29px,5.1vw,56px);margin:24px 0 14px}
+.lm-anniversary-page h2 {font-size:clamp(28px,4vw,44px);margin:8px 0 18px}
+.lm-anniversary-page h3 {font-size:1.2rem;margin:0 0 8px}
+.lm-ann-lead {font-size:clamp(16px,2.1vw,20px);color:#dad4e3;max-width:640px;margin:0 auto 28px}
+.lm-ann-actions {display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:27px 0 0}
+.lm-ann-actions-left {justify-content:flex-start}
+.lm-ann-button {display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:11px 22px;border:1px solid #a68b60;border-radius:8px;color:#f5e4bd!important;background:#201e2b;text-decoration:none;font-weight:700;line-height:1.35}
+.lm-ann-button:hover {background:#302b3e}
+.lm-ann-button.lm-ann-primary {background:#edca84;color:#18131b!important;border-color:#edca84}
+.lm-ann-button.lm-ann-primary:hover {background:#fff0c8}
+.lm-ann-orbits {position:absolute;inset:0;z-index:-1;pointer-events:none;display:grid;place-items:center;opacity:.65}
+.lm-ann-orbits i {grid-area:1/1;width:clamp(310px,67vw,750px);aspect-ratio:1;border:1px solid #e8c87945;border-radius:50%;position:relative;animation:lm-ann-orbit 36s linear infinite}
+.lm-ann-orbits i:nth-child(2) {width:clamp(380px,83vw,920px);animation-duration:52s;animation-direction:reverse;border-color:#a68ad64d}
+.lm-ann-orbits i:nth-child(3) {width:clamp(450px,96vw,1080px);animation-duration:74s;border-color:#70a9c245}
+.lm-ann-orbits i::before,.lm-ann-orbits i::after {content:"";position:absolute;width:14px;height:14px;border:1px solid #fff4d8;border-radius:50%;background:#dfb767;left:50%;top:-7px;box-shadow:0 0 18px #edca8466}
+.lm-ann-orbits i::after {left:15%;top:85%;background:#9e86d2;width:9px;height:9px}
+@keyframes lm-ann-orbit {to {transform:rotate(360deg)}}
+.lm-ann-hero-foot {position:absolute;inset:auto 0 20px;display:flex;align-items:center;justify-content:center;gap:14px;font-size:.8rem;letter-spacing:.18em;color:#e7d4aa}
+.lm-ann-hero-foot span {width:clamp(90px,18vw,220px);height:1px;background:linear-gradient(90deg,transparent,#e8c879,transparent)}
+.lm-ann-section {max-width:1060px;margin:auto;padding:clamp(42px,8vw,90px) clamp(18px,5vw,56px);border-bottom:1px solid #373343}
+.lm-ann-section>p:not(.lm-ann-kicker) {max-width:760px;color:#d4cedc;margin:12px 0}
+.lm-ann-timeline {list-style:none;padding:0;margin:32px 0 0;border-left:1px solid #765d3c}
+.lm-ann-timeline li {position:relative;display:grid;grid-template-columns:125px minmax(0,1fr);gap:24px;padding:8px 0 30px 26px}
+.lm-ann-timeline li::before {content:"";position:absolute;left:-5px;top:16px;width:9px;height:9px;border-radius:50%;background:#e8c879}
+.lm-ann-timeline time {color:#edca84;font:700 1rem/1.5 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.lm-ann-timeline p {margin:0 0 7px;color:#d4cedc}
+.lm-ann-timeline a {overflow-wrap:anywhere}
+.lm-ann-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:30px 0 0}
+.lm-ann-grid article {padding:24px;border:1px solid #484054;border-radius:12px;background:linear-gradient(145deg,#232132,#171723)}
+.lm-ann-grid article>span {font-size:.8rem;letter-spacing:.13em;color:#edca84;font-weight:800;display:block;margin-bottom:12px}
+.lm-ann-grid p {color:#d4cedc;margin:0}
+.lm-ann-section .lm-ann-small {font-size:.88rem}
+.lm-ann-community {text-align:center;background:radial-gradient(ellipse at 50% 85%,#33253b,transparent 80%)}
+.lm-ann-community>p:not(.lm-ann-kicker) {margin:12px auto!important}
+.lm-ann-footer {display:flex;flex-wrap:wrap;justify-content:center;gap:12px 30px;padding:25px 20px 40px;color:#c5becf;font-size:.88rem}
+@media(max-width:600px) {.lm-ann-header {justify-content:center}.lm-ann-header nav {justify-content:center}.lm-ann-timeline li {grid-template-columns:1fr;gap:5px;padding-left:20px}.lm-ann-grid {grid-template-columns:1fr}.lm-ann-hero {min-height:520px}.lm-ann-orbits {opacity:.4}.lm-ann-actions .lm-ann-button {width:100%;max-width:330px}}
+@media(prefers-reduced-motion:reduce) {.lm-ann-orbits i {animation:none}}
+/* The only selectors below are shared with the main website. */
+.lm-anniversary-banner {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;max-width:1160px;margin:16px auto;padding:18px 22px;border:1px solid #9a7a43;border-radius:12px;background:radial-gradient(ellipse at 0% 50%,#493347,transparent 65%),#181624;color:#f9f1dd;text-align:left;font-family:inherit}
+.lm-anniversary-banner .lm-ann-banner-copy {flex:1;min-width:min(240px,100%)}
+.lm-anniversary-banner .lm-ann-banner-kicker {display:block;color:#edca84;font-size:.75rem;font-weight:800;letter-spacing:.15em}
+.lm-anniversary-banner strong {display:block;color:#fff4d8;font-size:clamp(20px,4vw,30px);line-height:1.25;margin:3px 0}
+.lm-anniversary-banner p {margin:3px 0;color:#e0d9eb;font-size:15px}
+.lm-anniversary-banner a {display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border-radius:8px;background:#edca84;color:#18131b!important;font-weight:750;text-decoration:none!important;line-height:1.25}
+.lm-anniversary-banner a:hover {background:#fff0c8}
+@media(max-width:600px) {.lm-anniversary-banner {margin:12px 10px;text-align:center;justify-content:center}.lm-anniversary-banner a {width:100%}}
+
+.lm-anniversary-page .lm-ann-countdown {display:inline-block;color:#fff4d8;background:#2c2637;border:1px solid #a68b60;border-radius:8px;padding:8px 18px;font-size:clamp(15px,2.1vw,19px);font-weight:750;margin:0;font-variant-numeric:tabular-nums}

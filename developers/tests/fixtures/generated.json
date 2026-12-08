@@ -535,6 +535,7 @@
         "lib/lm-public-media.js",
         "lib/lm-public-monitor.js",
         "lib/lm-public-redirects.js",
+        "lib/lm-anniversary.js",
         "lib/lm-public-site.js",
         "lib/lm-public-utilities.js",
         "lib/lm-server-status.js",

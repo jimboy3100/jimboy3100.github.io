@@ -453,6 +453,7 @@
     "bench/pixi-mesh-page.ts",
     "physics-lab/capture.ts",
     "tests/lib/bench-scene-types.d.ts",
-    "tests/lib/bench-scene.ts"
+    "tests/lib/bench-scene.ts",
+    "../lib/lm-anniversary.ts"
   ]
 }
