@@ -25,15 +25,18 @@
                 /* when the page handled the last message (the play gate, lmPlayBlockReason) */
                 var _lmNd = this._lmND;
                 if (_lmNd) _lmNd.msgAt = performance.now();
-                /* the first server data ends the connection watchdog (_lmConnWatch) */
-                if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
-                if (this._lmConnState === 'handshaking') this._lmConnRx();
-
-                //console.log(message.data)
+                var _lmRawMsg = message instanceof DataView ? message : (message && message.data);
+                var _lmMsgBytes = _lmRawMsg ? (typeof _lmRawMsg.byteLength === 'number' ? _lmRawMsg.byteLength : (typeof (_lmRawMsg as unknown as { length?: number }).length === 'number' ? (_lmRawMsg as unknown as { length: number }).length : 0)) : 0;
+                var _lmPreBad = this._lmBadPktN || 0, _lmPreIgn = this._lmIgnPktN || 0, _lmPreWu = this._lmWuBadN;
 
                 /* the family's reading of the message: Sigmally and Senpa (their own parsers), Garix and the agar.io
                  * family (the stream: cipher, handleMessage); their adapters (#80 A6, ../protocols/) */
                 window.lmProtocolAdapterFor(this).onMessage(this, /** @type {LmSocketMessage} */ ((message) as LmSocketMessage));
+                /* End the handshake watchdog only on a non-empty, non-rejected/non-ignored protocol packet. */
+                if (_lmMsgBytes >= 1 && (this._lmBadPktN || 0) === _lmPreBad && (this._lmIgnPktN || 0) === _lmPreIgn && this._lmWuBadN === _lmPreWu) {
+                    if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
+                    if (this._lmConnState === 'handshaking') this._lmConnRx();
+                }
             } finally {
                 if (_lmPhysicsTrace) {
                     try { _lmPhysicsTrace.afterReceive(this); }

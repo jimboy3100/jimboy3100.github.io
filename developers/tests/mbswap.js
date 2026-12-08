@@ -22,6 +22,7 @@ const vm = require("vm");
 const LCW = require("./lib/lifecycle-cover");
 const MB = require("./lib/mbplayers");
 const hostHelpers = require("./lib/host-helpers");
+const sourceAst = require("./lib/source-ast");
 LCW.watch();
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { braceBlock: block, advanceClock } = testHelpers;
@@ -3584,6 +3585,149 @@ const p1Lobby = (c) => {
         r.run(1800, () => { low = Math.min(low, v.volume); });
         const st = r.reg.state('u');
         check('video skins: closing a unit whose video another of our players still shows takes only its share: the sound is not cut, not paused, not freed', Math.abs(before - LEVEL) < EPS && Math.abs(low - LEVEL) < EPS && !v.paused && v.pauses === 0 && !r.freed.length && !!st && !st.closing, JSON.stringify({ before, low, paused: v.paused, freed: r.freed.length, closing: st && st.closing }));
+    }
+}
+{
+    /* #146 LM-B21, LM-B22, LM-B23, LM-B24: Rotate Map follow-target & food dedup coherence + deterministic Full Map observation & killer handoff */
+    const appPpv7 = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
+    const wcuJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'world', 'world-cell-updates.js'), 'utf8').replace(/\r\n/g, '\n');
+    const followJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'spectator', 'follow-target.js'), 'utf8').replace(/\r\n/g, '\n');
+    const mbObsJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'multibox', 'mb-observations.js'), 'utf8').replace(/\r\n/g, '\n');
+    const mbFoodStoreJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'multibox', 'mb-food-store.js'), 'utf8').replace(/\r\n/g, '\n');
+    const mbFoodFrameJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'multibox', 'mb-food-frame.js'), 'utf8').replace(/\r\n/g, '\n');
+    const unitXfJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'spect', 'unit-transform.js'), 'utf8').replace(/\r\n/g, '\n');
+    const rCtxObj = {
+        console: { log() { }, warn() { }, error() { } },
+        Math, Date, Number, Object, Array, Map, Set, String, Boolean, isFinite,
+        $: () => ({ is: () => false }),
+        defaultmapsettings: {},
+        lmMultiboxControlledPlayer: () => 1,
+        lmMbSteersLiving: () => false,
+        lmGhostListExpired: () => true,
+        lmGhostOfName: () => -1,
+        lmSrcMainFresh: () => true,
+        lmSrcContributes: () => true,
+        _lmMbGenCurrent: (c) => !(c._lmGen !== undefined && c._lmGen !== 1),
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        ogario: null, legendmod: null, LM: null, spects: [],
+        application: {
+            vector: [[0, 0], [1, 0], [1, 1], [0, 1]],
+            _resetRotationVectorTable() { rLM.vector = [[0, 0], [1, 0], [1, 1], [0, 1]]; },
+            _getRotationMatrix: (n) => [[false, false], [true, false], [true, true], [false, true]][n] || [false, false]
+        }
+    };
+    const rLM = {
+        ws: 'wss://eu.arena', _connectSeq: 1, vnr: 0, _lmCoordRev: 0,
+        vector: [[0, 0], [1, 0], [1, 1], [0, 1]],
+        mapMinX: -7071, mapMaxX: 7071, mapMinY: -7071, mapMaxY: 7071,
+        cells: [], food: [], removedCells: [], ghostCells: [],
+        indexedCells: {}, play: false, isFreeSpectate: true, isSpectateEnabled: true
+    };
+    rCtxObj.legendmod = rCtxObj.LM = rCtxObj.ogario = rLM;
+    rCtxObj.window = rCtxObj;
+    const rCtx = vm.createContext(rCtxObj);
+    const wcuAst = sourceAst.symbols(wcuJs, 'world-cell-updates.js');
+    const ppAst = sourceAst.symbols(appPpv7, 'app-ppv7.js');
+    vm.runInContext('window._lmMergeDescriptors(legendmod, {' +
+        ['translateX', 'translateY'].map((n) => wcuAst.symbol(n)).join(',\n') +
+        '});' +
+        'window._lmMergeDescriptors(application, {' +
+        ['_applyAbsoluteVnr', '_retranslateAllOnFlip'].map((n) => ppAst.symbol(n)).join(',\n') +
+        '});', rCtx);
+    vm.runInContext(followJs, rCtx);
+    vm.runInContext(mbObsJs + '\n' + mbFoodStoreJs + '\n' + mbFoodFrameJs, rCtx);
+    const uxfAst = sourceAst.symbols(unitXfJs, 'unit-transform.js');
+    vm.runInContext('function lmTestReprojectUnit(u, oldT) { return ({' + uxfAst.symbol('_lmReproject') + '})._lmReproject.call(u, oldT); }', rCtx);
+    const flm = rLM;
+    const fApp = rCtxObj.application;
+    const mkCell = (o) => Object.assign({ targetX: o.x, targetY: o.y, targetSize: o.size, nick: 'Target', color: '#f00', removed: false, isFood: false, isVirus: false, isEjected: false }, o);
+    /* LM-B21: Rotate Map flips cellHist/canonHist & pending handoff atomically; returning cell keeps identity */
+    {
+        const c10 = mkCell({ id: 10, _lmCanonId: 77, x: 4000, y: 0, size: 100 });
+        flm.cells = [c10];
+        flm.indexedCells = { 10: c10 };
+        flm._lmSpecCellPick(4000, 0);
+        const pos1 = flm._lmSpecCellPos();
+        flm.cells = [];
+        fApp._applyAbsoluteVnr(1);
+        const c10Flipped = mkCell({ id: 10, _lmCanonId: 77, x: -4000, y: 0, size: 100 });
+        flm.cells = [c10Flipped];
+        flm.indexedCells = { 10: c10Flipped };
+        const pos2 = flm._lmSpecCellPos();
+        const flippedX = pos2 ? pos2.x : NaN;
+        const flippedHistX = flm._lmSpecCell && flm._lmSpecCell.cellHist && flm._lmSpecCell.cellHist[10] ? flm._lmSpecCell.cellHist[10].x : NaN;
+        const flippedMass = pos2 ? pos2.mass : -1;
+        fApp._applyAbsoluteVnr(0);
+        check('rotate/follow LM-B21: Rotate Map flips cellHist/canonHist cleanly so returning tracked cell keeps match', !!pos1 && flm._lmCoordRev >= 1 && !!pos2 && Math.abs(flippedX + 4000) < 1 && Math.abs(flippedHistX + 4000) < 1 && flippedMass === 100, JSON.stringify({ flippedX, flippedHistX, flippedMass, rev: flm._lmCoordRev }));
+    }
+    /* LM-B23: stale hidden duplicate vs fresh visible observation sharing _lmCanonId in both array orders */
+    {
+        flm._lmSpecCellStop();
+        const fresh = mkCell({ id: 102, _lmCanonId: 88, x: 1000, y: 0, size: 80, invisible: false, updateTime: 500 });
+        const stale = mkCell({ id: 101, _lmCanonId: 88, x: 3000, y: 0, size: 100, invisible: true, _lmMbPosDup: true, updateTime: 100 });
+        const runOrder = (arr) => {
+            flm._lmSpecCellStop();
+            flm.cells = arr;
+            flm.indexedCells = { 101: stale, 102: fresh };
+            flm._lmSpecCellPick(1000, 0);
+            const res = flm._lmSpecCellPos();
+            return res ? res.x + '/' + res.mass : 'null';
+        };
+        flm.cells = [stale];
+        flm.indexedCells = { 101: stale };
+        const pickHidden = flm._lmSpecCellPick(3000, 0);
+        const a1 = runOrder([stale, fresh]), a2 = runOrder([fresh, stale]);
+        check('follow LM-B23: stale invisible Full Map duplicate ignored on click and yields identical centroid/mass regardless of array order', pickHidden === null && a1 === '1000/64' && a2 === '1000/64', JSON.stringify({ pickHidden, a1, a2 }));
+    }
+    /* LM-B24: hidden Full Map duplicate does not suppress killer-follow handoff */
+    {
+        flm._lmSpecCellStop();
+        const victim = mkCell({ id: 201, _lmCanonId: 99, x: 200, y: 0, size: 90, invisible: false });
+        const dup = mkCell({ id: 202, _lmCanonId: 99, x: 200, y: 0, size: 90, invisible: true, _lmMbPosDup: true });
+        const eater = mkCell({ id: 500, _lmCanonId: 555, nick: 'Eater', color: '#0f0', x: 500, y: 0, size: 140 });
+        flm.cells = [victim, dup, eater];
+        flm.indexedCells = { 201: victim, 202: dup, 500: eater };
+        flm._lmSpecCellPick(200, 0);
+        flm._lmSpecCellPos();
+        /* Duplicate removed alone while physical victim lives keeps follow on victim */
+        flm._lmSpecCellEaten(500, eater, dup);
+        const stayedOnVictim = flm._lmSpecCell && !flm._lmSpecCell.next;
+        /* Physical victim eaten while hidden duplicate still in cells must arm handoff */
+        victim.removed = true;
+        flm._lmSpecCellEaten(500, eater, victim);
+        const armed = !!(flm._lmSpecCell && flm._lmSpecCell.next && flm._lmSpecCell.next.nick === 'Eater');
+        flm.cells = [eater];
+        flm.indexedCells = { 500: eater };
+        const handed = flm._lmSpecCellPos();
+        check('follow LM-B24: hidden duplicate removal keeps follow on live victim; physical death with lingering duplicate transfers follow to eater', !!stayedOnVictim && armed && !!handed && flm._lmSpecCell.x === 500 && flm._lmSpecCell !== null, JSON.stringify({ stayedOnVictim: !!stayedOnVictim, armed, handed, nextNick: flm._lmSpecCell && flm._lmSpecCell.nick }));
+    }
+    /* LM-B22: Rotate Map + inter-frame incoming food packet & eat never corrupts flipped pellet identity */
+    {
+        const fn = rCtx;
+        fn.lmObsResetAll();
+        const pelA = mkCell({ id: 1, x: 4000, y: 0, size: 10, isFood: true });
+        const pelS = mkCell({ id: 2, x: 0, y: 2000, size: 10, isFood: true, spectator: 1, _lmGen: 1 });
+        rCtxObj.spects.push({ number: 1, connectionGeneration: 1, getX: (x) => flm.vnr === 1 ? -x : x, getY: (y) => y, _lmFeedOk: () => true });
+        flm.cells = [pelA, pelS];
+        flm.food = [pelA];
+        flm.indexedCells = { 1: pelA, 2: pelS };
+        fn.lmObsTrack(pelA, 0);
+        fn.lmObsTrack(pelS, 1);
+        fn.lmFoodAdd(pelA);
+        fn.lmFoodAdd(pelS);
+        /* Horizontal Rotate Map before any lmFoodDrawList/lmFoodFrame */
+        fApp._applyAbsoluteVnr(1);
+        /* Inter-frame incoming pellet B at +4000 (the old coordinate A just left), then eat B */
+        const pelB = mkCell({ id: 3, x: 4000, y: 0, size: 10, isFood: true });
+        flm.cells.push(pelB);
+        flm.food.push(pelB);
+        flm.indexedCells[3] = pelB;
+        fn.lmObsTrack(pelB, 0);
+        fn.lmFoodAdd(pelB);
+        fn.lmFoodRemove(pelB, true);
+        const list = fn.lmFoodDrawList() || [];
+        check('food/rotate LM-B22: inter-frame pellet arriving and eaten at old position after flip leaves flipped pellet A alive and listed', !pelA._lmFoodEaten && !!pelA._lmFoodEnt && list.includes(pelA) && Math.abs(pelA.x + 4000) < 1, JSON.stringify({ eatenA: !!pelA._lmFoodEaten, entA: !!pelA._lmFoodEnt, inList: list.includes(pelA), ax: pelA.x }));
+        fApp._applyAbsoluteVnr(0);
     }
 }
 {

@@ -1562,6 +1562,8 @@
                     newVnr;
                 return false;
             }
+            window.legendmod.vnr =
+                newVnr;
             /*
              * Convert every LOCAL world-coordinate store from the old
              * orientation into the new one.
@@ -1570,8 +1572,6 @@
              * exactly when oldFlip XOR newFlip is true.
              */
             this._retranslateAllOnFlip(oldMat[0], oldMat[1], newMat);
-            window.legendmod.vnr =
-                newVnr;
             return true;
         },
         /*
@@ -1669,6 +1669,7 @@
                 !yFlipped) {
                 return;
             }
+            legendmod._lmCoordRev = ((legendmod._lmCoordRev || 0) + 1) | 0;
             /*
              * 0. A connection whose border is not known yet (connecting,
              * reconnecting, waiting for the main border) holds its cells as
@@ -1976,16 +1977,45 @@
             }
             /* the free spectate follows' held spots (drawn coordinates, sent each frame while the
              * player is not seen: the leaderboard follow's last place of his ghost, _lmSpecLbPt; the
-             * clicked player's last centre, _lmSpecCell): left, the camera went to the mirrored place */
-            var fps = [legendmod._lmSpecLbPt, legendmod._lmSpecCell];
-            for (var fi = 0; fi < fps.length; fi++) {
-                var fp = fps[fi];
-                if (!fp)
-                    continue;
-                if (xFlipped && Number.isFinite(fp.x))
-                    fp.x = legendmod.translateX(fp.x);
-                if (yFlipped && Number.isFinite(fp.y))
-                    fp.y = legendmod.translateY(fp.y);
+             * clicked player's last centre and history chain, _lmSpecCell): left, the camera went to the
+             * mirrored place and returning cells mismatched old cellHist / canonHist (#146 LM-B21) */
+            var lbPt = legendmod._lmSpecLbPt;
+            if (lbPt) {
+                if (xFlipped && Number.isFinite(lbPt.x))
+                    lbPt.x = legendmod.translateX(lbPt.x);
+                if (yFlipped && Number.isFinite(lbPt.y))
+                    lbPt.y = legendmod.translateY(lbPt.y);
+            }
+            var specCur = legendmod._lmSpecCell;
+            while (specCur) {
+                if (xFlipped && Number.isFinite(specCur.x))
+                    specCur.x = legendmod.translateX(specCur.x);
+                if (yFlipped && Number.isFinite(specCur.y))
+                    specCur.y = legendmod.translateY(specCur.y);
+                specCur.coordRev = legendmod._lmCoordRev;
+                if (specCur.cellHist) {
+                    for (var chKey in specCur.cellHist) {
+                        var chEnt = specCur.cellHist[chKey];
+                        if (!chEnt)
+                            continue;
+                        if (xFlipped && Number.isFinite(chEnt.x))
+                            chEnt.x = legendmod.translateX(chEnt.x);
+                        if (yFlipped && Number.isFinite(chEnt.y))
+                            chEnt.y = legendmod.translateY(chEnt.y);
+                    }
+                }
+                if (specCur.canonHist) {
+                    for (var cnhKey in specCur.canonHist) {
+                        var cnhEnt = specCur.canonHist[cnhKey];
+                        if (!cnhEnt)
+                            continue;
+                        if (xFlipped && Number.isFinite(cnhEnt.x))
+                            cnhEnt.x = legendmod.translateX(cnhEnt.x);
+                        if (yFlipped && Number.isFinite(cnhEnt.y))
+                            cnhEnt.y = legendmod.translateY(cnhEnt.y);
+                    }
+                }
+                specCur = specCur.next;
             }
             /* the hold point (targetX/Y, drawn coordinates, set once from the player's centre by
              * Pause or a dead target: resetTargetPosition), which sendPosition sends every 40 ms

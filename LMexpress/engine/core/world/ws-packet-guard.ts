@@ -15,12 +15,12 @@
         handleMessage(data) {
             var _lmRx = this.lastPacketReceived = Date.now();
             if (!data || typeof data.getUint8 !== 'function' || !(data.byteLength >= 1)) return;
-            var _lmWuBad = this._lmWuBadN, _lmPktBad = this._lmBadPktN || 0;
+            var _lmWuBad = this._lmWuBadN, _lmPktBad = this._lmBadPktN || 0, _lmPktIgn = this._lmIgnPktN || 0;
             try {
                 this._lmHandlePacket(data);
-                /* a world update read only in part (_lmWuIncomplete) or a handler rejection (_lmRejectPkt)
-                 * counts received but never advances lastValidPacket (#134 LM-B27) */
-                if (this._lmWuBadN === _lmWuBad && (this._lmBadPktN || 0) === _lmPktBad) this.lastValidPacket = _lmRx;
+                /* a world update read only in part (_lmWuIncomplete), a handler rejection (_lmRejectPkt) or an ignored unknown/unsupported packet
+                 * counts received but never advances lastValidPacket (#134 LM-B27, #146 LM-B20) */
+                if (this._lmWuBadN === _lmWuBad && (this._lmBadPktN || 0) === _lmPktBad && (this._lmIgnPktN || 0) === _lmPktIgn) this.lastValidPacket = _lmRx;
             } catch (e) {
                 this._lmBadPacket('Protocol', data.getUint8(0), data.byteLength, e);
             }
@@ -29,10 +29,14 @@
             this._lmBadPktN = (this._lmBadPktN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
         },
+        _lmIgnorePkt() {
+            this._lmIgnPktN = (this._lmIgnPktN || 0) + 1;
+        },
         /* The one guard of every protocol's parsers: a packet cut short throws a RangeError, which is
          * counted and logged (once per 5 s); any other error is rethrown. */
         _lmBadPacket(tag, opcode, bytes, e) {
             if (!(e instanceof RangeError)) throw e;
+            this._lmBadPktN = (this._lmBadPktN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
             var _lmNow = Date.now();
             if (!(/** @type {number} */ ((this._lmBadPacketAt) as number) > _lmNow - 5000)) { /* undefined: false, the first one logs */

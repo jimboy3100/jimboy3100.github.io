@@ -286,6 +286,7 @@
                 this.playerX = mapX(this.playerX);
                 this.playerY = mapY(this.playerY);
             }
+            if (typeof lmFoodSyncSource === 'function') lmFoodSyncSource(this.number);
         },
 
         /** @param {(cell: LmCell) => void} fn */

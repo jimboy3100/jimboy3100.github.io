@@ -45,12 +45,23 @@
             var w = cell && cell.depth > 0 ? cell.depth : size;
             var h = w;
             var bytes = bitmap ? w * h * 4 : 0;
-            if (bitmap && ((this._lmSkinBmpN || 0) >= this._lmSkinBmpMax ||
-                (this._lmSkinQBytes || 0) > 0 && this._lmSkinQBytes + bytes > this._lmSkinQueueBytesMax)) return true;
+            var curGen = this._lmGlGen || 0;
+            var genMap = this._lmSkinGenBmp || (this._lmSkinGenBmp = {});
+            var genSlot = genMap[curGen] || (genMap[curGen] = { n: 0, bytes: 0 });
+            if (bitmap) {
+                /* Per-generation queue limit prevents hung createImageBitmap jobs in an old context
+                 * from starving new generations, while global hard caps keep native memory bounded. */
+                if (genSlot.n >= this._lmSkinBmpMax ||
+                    (genSlot.bytes > 0 && genSlot.bytes + bytes > this._lmSkinQueueBytesMax) ||
+                    (this._lmSkinBmpN || 0) >= this._lmSkinBmpMax * 4 ||
+                    ((this._lmSkinQBytes || 0) > 0 && this._lmSkinQBytes + bytes > this._lmSkinQueueBytesMax * 2)) {
+                    return true;
+                }
+            }
             var pend = this._lmSkinPend || (this._lmSkinPend = { nodes: new WeakMap(), keys: {} });
             /* seen: the last frame a draw asked for it (_lmSkinStale); gen: the context it was asked in (_lmGlGen) */
             /** @type {LmSkinJob} */
-            var job: LmSkinJob = { node: node, keys: key ? [key] : [], clip: !!cell && !!node._lmCircle, seen: this._glSkinFrame || 0, bytes: bytes, sync: sync, bmp: null, own: !!own, gen: this._lmGlGen };
+            var job: LmSkinJob = { node: node, keys: key ? [key] : [], clip: !!cell && !!node._lmCircle, seen: this._glSkinFrame || 0, bytes: bytes, sync: sync, bmp: null, own: !!own, gen: curGen };
             pend.nodes.set(node, job);
             if (key) pend.keys[key] = job;
             var self = this;
@@ -72,7 +83,17 @@
             };
             this._lmSkinBmpN = (this._lmSkinBmpN || 0) + 1;
             this._lmSkinQBytes = (this._lmSkinQBytes || 0) + bytes;
+            genSlot.n++;
+            genSlot.bytes += bytes;
             job.decoding = true;
+            var releaseGenBmp = function () {
+                var gEntry = self._lmSkinGenBmp && self._lmSkinGenBmp[job.gen];
+                if (!gEntry) return;
+                if (gEntry.n > 0) gEntry.n--;
+                if (bytes && gEntry.bytes >= bytes) gEntry.bytes -= bytes;
+                else gEntry.bytes = 0;
+                if (gEntry.n <= 0 && gEntry.bytes <= 0 && self._lmSkinGenBmp) delete self._lmSkinGenBmp[job.gen];
+            };
             function current() {
                 return job.gen === self._lmGlGen && pend.nodes.get(node) === job &&
                     self._lmSkinPend === pend && !self._lmSkinStale(job) && !!self._lmSkinGl(true);
@@ -83,6 +104,7 @@
             }) : make(src);
             p.then(function (bmp) {
                 self._lmSkinBmpN--;
+                releaseGenBmp();
                 job.decoding = false;
                 /* no context, the context was lost (or lost and restored) while it decoded, or no
                  * draw asked for it lately: closed now, not kept in the queue (the next draw asks again) */
@@ -96,6 +118,7 @@
                 self._lmScheduleSkinUploads();
             }, function () {
                 self._lmSkinBmpN--;
+                releaseGenBmp();
                 job.decoding = false;
                 /* An obsolete failure must not disable bitmap decoding for
                  * a replacement job on the current context. */

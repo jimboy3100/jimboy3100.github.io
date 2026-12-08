@@ -109,7 +109,8 @@
             var cs = this.cells || [], best = /** @type {LmCell | null} */ (null);
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
-                if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0))
+                if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0) ||
+                    c.invisible || c._lmMbPosDup || (typeof _lmMbGenCurrent === 'function' && !_lmMbGenCurrent(c, this)))
                     continue;
                 var dx = x - c.x, dy = y - c.y;
                 if (dx * dx + dy * dy <= c.size * c.size && (!best || c.size > best.size))
@@ -171,11 +172,38 @@
                 return null;
             }
             var now = Date.now(), cs = this.cells || [], ws = 0, wx = 0, wy = 0;
+            var curCoordRev = this._lmCoordRev || 0;
+            if (t.coordRev === undefined) {
+                t.coordRev = curCoordRev;
+            }
+            else if (t.coordRev !== curCoordRev) {
+                /* Rotate Map changed outside target reprojection: clear pre-flip history (#146 LM-B21) */
+                t.cellHist = {};
+                t.canonHist = {};
+                t.next = null;
+                t.coordRev = curCoordRev;
+            }
+            var obsEligible = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
+                c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this));
+            var betterObs = (a, b) => {
+                var at = Math.max(Number(a.updateTime) || 0, Number(a.time) || 0);
+                var bt = Math.max(Number(b.updateTime) || 0, Number(b.time) || 0);
+                if (at !== bt)
+                    return at > bt;
+                var aSrc = typeof a._lmSrc === 'number' ? a._lmSrc : (typeof a.spectator === 'number' ? a.spectator : 0);
+                var bSrc = typeof b._lmSrc === 'number' ? b._lmSrc : (typeof b.spectator === 'number' ? b.spectator : 0);
+                var aMain = aSrc > 0 ? 0 : 1, bMain = bSrc > 0 ? 0 : 1;
+                if (aMain !== bMain)
+                    return aMain > bMain;
+                if ((a.size || 0) !== (b.size || 0))
+                    return (a.size || 0) > (b.size || 0);
+                return (a.id || 0) > (b.id || 0);
+            };
             /* Watch killer: wait up to t.wait (4 s) from t.startedAt for the killer's exact cell id.
              * Neither ghost hints nor camera approach may extend the acquisition deadline (#134 LM-B02). */
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
-                if (ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic.size > 0) {
+                if (obsEligible(ic)) {
                     var kAcc = (ic.accID || ic._garixAccountID || 0) | 0;
                     var kIds = {};
                     kIds[ic.id] = 1;
@@ -208,6 +236,7 @@
                     t.cellHist = kCellHist;
                     t.canonHist = kCanonHist;
                     t.accId = kAcc || undefined;
+                    t.coordRev = curCoordRev;
                     t.x = ic.x;
                     t.y = ic.y;
                     t.mass = ~~(ic.size * ic.size / 100);
@@ -266,12 +295,27 @@
                 return true;
             };
             var cands = [], twinCands = [], trackedCount = 0, tws = 0, tsz = 0;
-            /* Pass 1A: authoritative (t.accId) and previously confirmed (tracked[c.id]) cells claim obsKey first. */
-            for (var i = 0; i < cs.length; i++) {
-                var c = cs[i];
-                if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0))
+            /* Pre-select a deterministic eligible representative per obsKey independent of cs order (#146 LM-B23). */
+            var bestObs = {};
+            var bestKeys = [];
+            for (var bi = 0; bi < cs.length; bi++) {
+                var bc = cs[bi];
+                if (!obsEligible(bc))
                     continue;
-                var obsKey = c._lmCanonId ? ('c:' + c._lmCanonId) : ('i:' + c.id);
+                var bObsKey = bc._lmCanonId ? ('c:' + bc._lmCanonId) : ('i:' + bc.id);
+                var existing = bestObs[bObsKey];
+                if (!existing) {
+                    bestObs[bObsKey] = bc;
+                    bestKeys.push(bObsKey);
+                }
+                else if (betterObs(bc, existing)) {
+                    bestObs[bObsKey] = bc;
+                }
+            }
+            /* Pass 1A: authoritative (t.accId) and previously confirmed (tracked[c.id]) cells claim obsKey first. */
+            for (var i = 0; i < bestKeys.length; i++) {
+                var obsKey = bestKeys[i];
+                var c = bestObs[obsKey];
                 if (seenObs[obsKey])
                     continue;
                 var cAcc = (c.accID || c._garixAccountID || 0) | 0;
@@ -509,7 +553,7 @@
                 /* his last cell in view was eaten (_lmSpecCellEaten): the eater is followed now, as
                  * if clicked; by its cell when it is still here, else by its nick and colour */
                 var nt = t.next, ec = this.indexedCells && this.indexedCells[t.eater || 0];
-                if (ec && !ec.removed && !ec.isFood && !ec.isVirus && !ec.isEjected && ec.size > 0)
+                if (obsEligible(ec))
                     nt = this._lmSpecCellOf(ec);
                 nt.at = now;
                 this._lmSpecCell = nt;
@@ -574,7 +618,7 @@
                 cnh[c._lmCanonId] = { t: now0, misses: 0, x: c.x, y: c.y, size: c.size, mass: tm0 };
             }
             var acc = c ? ((c.accID || c._garixAccountID || 0) | 0) : 0;
-            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: m0, tm: tm0, at: now0, seq: this._connectSeq || 0, cellIds: ids, canonIds: cn, cellMass: cm, obsMass: om, cellHist: ch, canonHist: cnh, accId: acc || undefined };
+            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: m0, tm: tm0, at: now0, seq: this._connectSeq || 0, coordRev: this._lmCoordRev || 0, cellIds: ids, canonIds: cn, cellMass: cm, obsMass: om, cellHist: ch, canonHist: cnh, accId: acc || undefined };
         },
         /* #134 LM-B01: a cell of the followed nick and colour is his only near where he was (the
          * follow's last centre, within three radii of his whole mass and at least 1000): his split
@@ -655,6 +699,19 @@
                 }
                 return;
             }
+            var cs = this.cells || [];
+            var isVisLive = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
+                c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this));
+            /* Duplicate observation removal while a visible physical observation still lives is not cell death (#146 LM-B24) */
+            if (victimID.invisible || victimID._lmMbPosDup) {
+                for (var di = 0; di < cs.length; di++) {
+                    var dc = cs[di];
+                    if (!dc || dc === victimID || !isVisLive(dc))
+                        continue;
+                    if (dc.id === victimID.id || (victimID._lmCanonId && dc._lmCanonId === victimID._lmCanonId))
+                        return;
+                }
+            }
             if (tracked)
                 delete tracked[victimID.id];
             if (t.cellMass)
@@ -663,16 +720,17 @@
                 delete t.cellHist[victimID.id];
             if (t.obsMass && !victimID._lmCanonId)
                 delete t.obsMass['i:' + victimID.id];
-            /* another cell of his still in view: he lives on (that eat was not of him) */
-            var cs = this.cells || [];
+            /* another distinct physical piece of his still eligible in view: he lives on (that eat was not of him) */
             var victimCanonAlive = false;
             var stillAlive = false;
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
-                if (!c || c === victimID || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0))
+                if (!c || c === victimID || !isVisLive(c))
                     continue;
-                if (victimID._lmCanonId && c._lmCanonId === victimID._lmCanonId)
+                if (victimID._lmCanonId && c._lmCanonId === victimID._lmCanonId) {
                     victimCanonAlive = true;
+                    continue;
+                }
                 var cAcc = (c.accID || c._garixAccountID || 0) | 0;
                 if (t.accId) {
                     if (cAcc === t.accId || (cAcc === 0 && (c.nick || '') === t.nick && c.color === t.color &&
@@ -690,10 +748,8 @@
                 if (t.obsMass)
                     delete t.obsMass['c:' + victimID._lmCanonId];
             }
-            if (stillAlive) {
-                t.next = null;
+            if (stillAlive)
                 return;
-            }
             t.eater = eaterRawID;
             t.eatAt = Date.now();
             t.next = this._lmSpecCellOf(eaterID);

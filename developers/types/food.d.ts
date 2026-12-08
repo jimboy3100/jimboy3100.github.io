@@ -157,6 +157,7 @@ interface LmFoodState {
     feed: Map<ConnectionId, boolean>;
     stale: Map<ConnectionId, boolean>;
     replaceAll: boolean;
+    coordRev?: number;
     eat: LmCell[];
 }
 /* LM.food's pellet box (calMinMax; ok while it is right; rev counts its changes) */

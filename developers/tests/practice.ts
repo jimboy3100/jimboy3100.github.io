@@ -1296,6 +1296,31 @@ S.SPLIT_MODES.forEach(mode => {
         check('practice: Replay -> Practice leaves the replay once (Studio dispose, replayStop left, pause flag, playing replay, pending join), restart repeats nothing, Back never joins the replay URL',
             res.join(' || ') === want.join(' || '), res.join(' || '));
     }
+
+    /* #146 LM-B08: synchronous close/teardown triggered inside flushCellsData / selectPlayer during Practice initialization */
+    {
+        let midInitErr = '', timerCount = 0;
+        const A = mkArena();
+        const lm = A.lm as unknown as { flushCellsData(): void; closeConnection?(): void };
+        const origFlush = lm.flushCellsData;
+        const origSetInterval = A.page.setInterval;
+        A.page.setInterval = ((...args: unknown[]) => {
+            timerCount++;
+            return (origSetInterval as (...a: unknown[]) => number).apply(A.page, args);
+        }) as typeof A.page.setInterval;
+        let firstFlush = true;
+        lm.flushCellsData = function () {
+            origFlush.call(lm);
+            if (firstFlush) {
+                firstFlush = false;
+                A.P.stop(false);
+            }
+        };
+        let started = false;
+        try { started = A.P.start({}, { confirm: true }); } catch (e) { midInitErr = String(e); }
+        check('practice LM-B08: synchronous stop inside flushCellsData during initialization does not throw and leaves no orphaned timer/session',
+            !midInitErr && !started && timerCount === 0 && A.P.state().on === false, JSON.stringify({ midInitErr, started, timerCount, state: A.P.state() }));
+    }
 }
 
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */

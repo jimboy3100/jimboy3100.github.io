@@ -1456,6 +1456,66 @@ unnamedLeaderboard();
     ext.displayChatMessage('12:02', 102, b.app.playerID, 'Me: hidden cmd silent');
     check('own chat messages & warnings play messageSound/commandSound in box and toast modes (and mute when hideChat is on)', played.join(',') === 'msg-sfx,cmd-sfx,msg-sfx,cmd-sfx', played.join(','));
 }
+/* #146 LM-B11 & LM-B15: URL scanner preserves balanced parens, query/fragment '!', and bracketed IPv6;
+ * join links carry tabindex="0" and respond to Enter/Space keydown activation via delegated listener */
+{
+    const docHandlers = {};
+    const jToasts = [];
+    const jVals = { '#nick': 'Me', '#clantag': '', '#party-token': '', '#server-token': '' };
+    const jq = (sel) => ({
+        val: (v) => (v !== undefined ? (jVals[sel] = v, jq(sel)) : jVals[sel] || ''),
+        click: () => jq(sel), focus: () => jq(sel), trigger: () => jq(sel)
+    });
+    const jObj = {
+        console: { log() { }, warn() { }, error() { } },
+        document: {
+            addEventListener(type, fn) { docHandlers[type] = fn; },
+            removeEventListener() { },
+            querySelectorAll() { return []; }
+        },
+        URL, RegExp, Math, Number, String, Array, Object, Error, decodeURIComponent,
+        $: jq, legendmod: { _connectSeq: 1 }, application: {}, LM: {},
+        Premadeletter24: 'Yes', Premadeletter25: 'No', window: null, self: null
+    };
+    jObj.toastr = {
+        warning(html) { jToasts.push({ html }); const t = { 0: undefined, css: () => t, find: () => ({ attr() { }, click() { } }) }; return t; },
+        clear() { }
+    };
+    jObj.window = jObj;
+    jObj.self = jObj;
+    const jCtx = vm.createContext(jObj);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), jCtx);
+    const jApi = jObj.LM.chat;
+    const parensH = jApi.linkify('see https://example.com/a_(b) and (https://example.com/x_(y))!');
+    const queryBangH = jApi.linkify('check https://example.com/?q=abc! now');
+    const ipv6H = jApi.linkify('open https://[2001:db8::1]/p or wss://[::1]:8080/ws or https://agar.io/?sip=wss://[::1]:8080 ok');
+    const parensOk = parensH.indexOf('href="https://example.com/a_(b)"') > 0 && parensH.indexOf('href="https://example.com/x_(y)"') > 0;
+    const queryBangOk = queryBangH.indexOf('href="https://example.com/?q=abc!"') > 0;
+    const ipv6Ok = ipv6H.indexOf('href="https://[2001:db8::1]/p"') > 0 &&
+        ipv6H.indexOf('data-lm-join="1"') > 0 && ipv6H.indexOf('>wss://[::1]:8080/ws</a>') > 0 &&
+        jApi.linkTarget('https://[2001:db8::1]')?.href === 'https://[2001:db8::1]';
+    check('chat links LM-B11: URL scanner preserves balanced parens, query "!", and bracketed IPv6', parensOk && queryBangOk && ipv6Ok, JSON.stringify({ parensH, queryBangH, ipv6H }));
+    const joinHtml = jApi.linkify('join #ABC123');
+    const hasTabindex = joinHtml.indexOf('tabindex="0"') > 0 && joinHtml.indexOf('role="button"') > 0;
+    let prevented = 0;
+    const mkTarget = () => ({
+        textContent: '#ABC123',
+        closest(sel) {
+            if (sel === 'a[data-lm-join]')
+                return this;
+            if (sel === '#chat-box, #toast-container')
+                return {};
+            return null;
+        }
+    });
+    const kd = docHandlers.keydown;
+    if (kd) {
+        kd({ key: 'Enter', target: mkTarget(), preventDefault() { prevented++; } });
+        kd({ key: ' ', target: mkTarget(), preventDefault() { prevented++; } });
+        kd({ key: 'Enter', repeat: true, target: mkTarget(), preventDefault() { prevented++; } });
+    }
+    check('chat links LM-B15: join anchor has tabindex="0" and keyboard Enter/Space opens prompt once per key press', hasTabindex && typeof kd === 'function' && prevented === 2 && jToasts.length === 2, JSON.stringify({ joinHtml, prevented, toasts: jToasts.length }));
+}
 outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);

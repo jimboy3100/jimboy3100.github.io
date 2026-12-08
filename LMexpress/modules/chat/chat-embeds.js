@@ -49,7 +49,7 @@
      * untrusted: only the first LINK_SCAN characters are searched, at most LINK_MAX links per line, a link
      * is at most LINK_LEN long, and every other scheme (javascript:, data:...) stays escaped text. */
     var LINK_SCAN = 600, LINK_MAX = 4, LINK_LEN = 300;
-    var LINK_RE = /(?:https?|wss?):\/\/[^\s<>"'`\\\[\]]+|(?:www\.)?agar\.io\/[#?][^\s<>"'`\\\[\]]+|#[A-Za-z0-9]{6}(?![A-Za-z0-9])/gi;
+    var LINK_RE = /(?:https?|wss?):\/\/(?:\[[0-9a-fA-F:.%]+\][^\s<>"'`\\\[\]]*|[^\s<>"'`\\\[\]]+)|(?:www\.)?agar\.io\/[#?][^\s<>"'`\\\[\]]+|#[A-Za-z0-9]{6}(?![A-Za-z0-9])/gi;
     /** an agar.io party code (normalizeAgarPartyToken, config-party.js, when loaded; it marks a mobile
      *  code in _lmLastPartyTokenMobile, which this check leaves as it was) @param {string} code */
     function partyTarget(code) {
@@ -105,7 +105,7 @@
         }
         /* a ?sip= link: the server token as the [srv] invite (MsgServCommandsreturner) takes it */
         var sip = _lmSipToken(u.searchParams.get('sip'));
-        if (sip && /^[\w.:\/?&=%~+-]{3,200}$/.test(sip) && !/imsolo\.pro\.replay/i.test(sip)) {
+        if (sip && /^[\w.\[\]:\/?&=%~+-]{3,200}$/.test(sip) && !/imsolo\.pro\.replay/i.test(sip)) {
             return { kind: 'server', token: sip, pass: String(u.searchParams.get('pass') || '').slice(0, 40) };
         }
         return { kind: 'url', href: full };
@@ -121,11 +121,25 @@
         while (links < LINK_MAX && (m = LINK_RE.exec(scan)) !== null) {
             var at = m.index, word = m[0];
             var before = at > 0 ? scan.charAt(at - 1) : '';
-            /* trailing punctuation of the sentence is not part of the link; a ")" that closes a "(" of
-             * the link itself stays (https://en.wikipedia.org/wiki/A_(b) lost its last character) */
-            while (word.length > 1 && /[.,;:!?)]$/.test(word)) {
-                if (word.charAt(word.length - 1) === ')' && word.split('(').length >= word.split(')').length)
+            /* trailing punctuation of the sentence is not part of the link; balanced ")" and query/fragment "!"
+             * stay part of the link (e.g. https://example.com/a_(b) and https://example.com/?q=abc!) */
+            while (word.length > 1) {
+                var lastCh = word.charAt(word.length - 1);
+                if (lastCh === ')') {
+                    if (word.split('(').length >= word.split(')').length)
+                        break;
+                }
+                else if (lastCh === '!') {
+                    if (/[?#][^?#]/.test(word.slice(0, -1)))
+                        break;
+                }
+                else if (lastCh === '?') {
+                    if (word.slice(0, -1).indexOf('?') !== -1)
+                        break;
+                }
+                else if (!/[.,;:]/.test(lastCh)) {
                     break;
+                }
                 word = word.slice(0, -1);
             }
             LINK_RE.lastIndex = at + Math.max(1, word.length);
@@ -137,7 +151,7 @@
                 continue;
             out += (at > last ? text(s.slice(last, at)) : '') + (t.kind === 'url'
                 ? '<a class="lm-chat-link" href="' + esc(t.href) + '" target="_blank" rel="noopener noreferrer">' + esc(word) + '</a>'
-                : '<a class="lm-chat-link lm-chat-join" data-lm-join="1" role="button" title="' + _lmxE('lmx.ex.chatJoinTip') + '" style="cursor:pointer;text-decoration:underline;">' + esc(word) + '</a>');
+                : '<a class="lm-chat-link lm-chat-join" data-lm-join="1" role="button" tabindex="0" title="' + _lmxE('lmx.ex.chatJoinTip') + '" style="cursor:pointer;text-decoration:underline;">' + esc(word) + '</a>');
             last = at + word.length;
             links++;
         }
@@ -490,8 +504,23 @@
         e.preventDefault();
         _lmJoinFromChat(link.textContent);
     }
-    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function')
+    /** @param {KeyboardEvent} e */
+    function onChatJoinKeyDown(e) {
+        if (!e || e.repeat || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar'))
+            return;
+        var el = e.target;
+        if (!el || !el.closest)
+            return;
+        var link = el.closest('a[data-lm-join]');
+        if (!link || !link.closest('#chat-box, #toast-container'))
+            return;
+        e.preventDefault();
+        _lmJoinFromChat(link.textContent);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
         document.addEventListener('click', onChatJoinClick);
+        document.addEventListener('keydown', onChatJoinKeyDown);
+    }
     function MsgServCommandsreturner() {
         window.MSGCOMMANDS2 = String(window.MSGCOMMANDS || '');
         window.MSGCOMMANDS3 = window.MSGCOMMANDS2;

@@ -85,8 +85,7 @@
              * nobody aimed. Refused until its place is known; the bot commands do not aim. */
             if ( /** @type {LmActiveUnitLite} */(u).transport === 'spect' && typeof t.transformReady === 'function' && !t.transformReady() && m !== 'sendBotEject' && m !== 'sendBotSplit')
                 return false;
-            t[m]();
-            return true;
+            return t[m]() !== false;
         },
         Botseject(bound) {
             return this.act('sendBotEject', bound);

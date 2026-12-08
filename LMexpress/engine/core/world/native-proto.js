@@ -53,30 +53,54 @@ window._lmTakePendingLeagueRequest = function (type, queueType) {
     }
     return list.length ? list.shift().type : 0;
 };
-/** Bounded decompressed payload limit (16 MiB) and concurrent inflate cap for opcode 102. */
+/** Bounded decompressed payload limit (16 MiB), concurrent inflate cap, and global waiter cap for opcode 102. */
 var LM_MAX_INFLATE_BYTES = 16 * 1024 * 1024;
 var LM_MAX_CONCURRENT_INFLATE = 4;
+var LM_MAX_INFLATE_WAITERS = 64;
 var _lmActiveInflates = 0;
 var _lmInflateWaiters = [];
-function _lmWithInflateSlot(fn) {
-    var acquire = _lmActiveInflates < LM_MAX_CONCURRENT_INFLATE
-        ? (_lmActiveInflates++, Promise.resolve())
-        : new Promise(function (resolve) { _lmInflateWaiters.push(resolve); });
-    return acquire.then(fn).then(function (val) {
-        var next = _lmInflateWaiters.shift();
-        if (next)
-            next();
-        else if (_lmActiveInflates > 0)
+function _lmWithInflateSlot(fn, stillValid) {
+    if (stillValid && !stillValid())
+        return Promise.reject(new Error('Obsolete inflate cancelled'));
+    var acquire;
+    if (_lmActiveInflates < LM_MAX_CONCURRENT_INFLATE) {
+        _lmActiveInflates++;
+        acquire = Promise.resolve();
+    }
+    else {
+        /* Evict stale waiters first so obsolete epochs never consume scarce global queue capacity. */
+        for (var wi = _lmInflateWaiters.length - 1; wi >= 0; wi--) {
+            var w = _lmInflateWaiters[wi];
+            if (w.valid && !w.valid()) {
+                _lmInflateWaiters.splice(wi, 1);
+                w.cancel(new Error('Obsolete inflate evicted'));
+            }
+        }
+        if (_lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
+            return Promise.reject(new Error('Global inflate queue full'));
+        }
+        acquire = new Promise(function (resolve, reject) {
+            _lmInflateWaiters.push({ run: resolve, cancel: reject, valid: stillValid });
+        });
+    }
+    var release = function () {
+        while (_lmInflateWaiters.length > 0) {
+            var next = _lmInflateWaiters.shift();
+            if (next.valid && !next.valid()) {
+                next.cancel(new Error('Obsolete inflate skipped'));
+                continue;
+            }
+            next.run();
+            return;
+        }
+        if (_lmActiveInflates > 0)
             _lmActiveInflates--;
-        return val;
-    }, function (err) {
-        var next = _lmInflateWaiters.shift();
-        if (next)
-            next();
-        else if (_lmActiveInflates > 0)
-            _lmActiveInflates--;
-        throw err;
-    });
+    };
+    return acquire.then(function () {
+        if (stillValid && !stillValid())
+            throw new Error('Obsolete inflate skipped');
+        return fn();
+    }).then(function (val) { release(); return val; }, function (err) { release(); throw err; });
 }
 function _lmReadBoundedStream(stream) {
     var reader = stream.getReader();
@@ -106,8 +130,10 @@ function _lmReadBoundedStream(stream) {
     }
     return pump();
 }
-/** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
-window.decodeCompressedMobileData = function (bytes) {
+/** @param {Uint8Array | ArrayBuffer} bytes @param {() => boolean} [stillValid] @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
+window.decodeCompressedMobileData = function (bytes, stillValid) {
+    if (stillValid && !stillValid())
+        return Promise.reject(new Error('Obsolete inflate skipped'));
     if (typeof DecompressionStream !== 'function') {
         return Promise.reject(new Error('DecompressionStream not supported'));
     }
@@ -123,12 +149,14 @@ window.decodeCompressedMobileData = function (bytes) {
         }).catch(function (err) {
             if (err && err.name === 'RangeError')
                 throw err;
+            if (stillValid && !stillValid())
+                throw err;
             if (i + 1 < formats.length)
                 return attempt(i + 1);
             throw err;
         });
     };
-    return _lmWithInflateSlot(function () { return attempt(0); });
+    return _lmWithInflateSlot(function () { return attempt(0); }, stillValid);
 };
 /** @param {number} value @returns {number[]} */
 function encodeProtoVarint(value) {

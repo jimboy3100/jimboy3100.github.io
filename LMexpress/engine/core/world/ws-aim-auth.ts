@@ -434,6 +434,15 @@
             this.sendAccessToken(token, 4);
         },
         sendRecaptcha(token) {
+            var v2 = this._lmV2CaptchaReq;
+            if (v2) {
+                this._lmV2CaptchaReq = null;
+                if ((this._connectSeq || 0) !== v2.seq || this.socket !== v2.sock) {
+                    window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                    this._lmCaptchaDone = null;
+                    return;
+                }
+            }
             var view = this.createView(2 + token.length);
             view.setUint8(0, 86);
             for (var length = 0; length < token.length; length++) view.setUint8(1 + length, token.charCodeAt(length));

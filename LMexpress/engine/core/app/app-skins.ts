@@ -123,6 +123,23 @@
                 return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 && w <= 2048 && h <= 2048 ? [w, h] : null;
             };
 
+            /** @param {LmSkinImage} picObj @param {boolean} prio */
+            var submitSkinJob = function (picObj: LmSkinImage, prio: boolean): boolean {
+                var pend = app._pendingSkinLoads = app._pendingSkinLoads || new Set();
+                pend.add(url);
+                try {
+                    app._lmSkinJobAdd(img, url, picObj, animated, prio);
+                    return true;
+                } catch (jobError) {
+                    var halfJob = app._lmSkinJobMap ? app._lmSkinJobMap.get(url) : undefined;
+                    if (halfJob && halfJob.obj === picObj) {
+                        try { app._lmSkinJobDropOne(halfJob); } catch (dropError) { app._lmSkinJobMap.delete(url); }
+                    }
+                    if (!(app._lmSkinJobMap && app._lmSkinJobMap.has(url))) pend.delete(url);
+                    return false;
+                }
+            };
+
             /* 1. Zero-Latency LRU Memory Cache (Capped at 2,000 entries) */
             var memCache = window._skinMemoryCache = window._skinMemoryCache || new Map();
             if (memCache.has(url)) {
@@ -137,8 +154,7 @@
                         if (memSize[0] >= memSize[1] * 1.5) animated = true;
                         /* published together with its canvases from the frame budget, as a
                          * finished download (_lmSkinJobAdd); pending until then */
-                        app._pendingSkinLoads.add(url);
-                        app._lmSkinJobAdd(img, url, memImg, animated, isPriority);
+                        submitSkinJob(memImg, !!isPriority);
                         return;
                     }
                     /* not a finished picture: never published; this entry (not a newer one) is
@@ -250,18 +266,7 @@
                     animated = true;
                 }
 
-                try {
-                    app._lmSkinJobAdd(img, url, imageObj, animated, isPriority || (req.prioritySeen !== undefined && Date.now() - req.prioritySeen <= 1000));
-                } catch (jobError) {
-                    /* the CPU queue did not take it: no half-made job keeps the URL pending; the
-                     * image stays in the memory cache, so the next draw asks again without a
-                     * download (no negative cache for a valid picture) */
-                    var halfJob = app._lmSkinJobMap ? app._lmSkinJobMap.get(url) : undefined;
-                    if (halfJob && halfJob.obj === imageObj) {
-                        try { app._lmSkinJobDropOne(halfJob); } catch (dropError) { app._lmSkinJobMap.delete(url); }
-                    }
-                    if (app._pendingSkinLoads && !(app._lmSkinJobMap && app._lmSkinJobMap.has(url))) app._pendingSkinLoads.delete(url);
-                }
+                submitSkinJob(imageObj, isPriority || (req.prioritySeen !== undefined && Date.now() - req.prioritySeen <= 1000));
 
                 return true;
             };

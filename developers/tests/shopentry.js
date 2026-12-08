@@ -25,6 +25,7 @@ const path = require("path");
 const vm = require("vm");
 const testHelpers = require("./lib/test-helpers");
 const differential = require("./lib/differential");
+const sourceAst = require("./lib/source-ast");
 const root = path.resolve(__dirname, '../..');
 const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
 let fail = 0;
@@ -2452,6 +2453,104 @@ async function runRest() {
         check('bh21: a full storage: equipping a skin still sends the equip request (changeSkin) and does not throw', !thrown && changed.join() === 'skin_bh21' && sctx.serverEquippedSkinId === 'skin_bh21', { thrown, changed });
     }
     envConfigParseChecks();
+    /* #146 LM-B14: memory-cache skin job submission failure cleans up _pendingSkinLoads so URL can retry */
+    {
+        const memCtx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Map, Set, Object, Array, Math, String, Number,
+            document: { createElement: () => ({ width: 512, height: 512, getContext: () => ({}) }) },
+            defaultSettings: { customSkins: true, graphics: 'medium' },
+            defaultmapsettings: { customSkins: true },
+            legendmod: { ws: 'wss://eu.arena' },
+            _lmBlankSkins: {},
+            _lmSkinRes: () => ({ resolve: (u) => ({ key: u, cands: [u] }) }),
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            _skinMemoryCache: new Map(),
+            application: {}
+        };
+        memCtx.window = memCtx;
+        vm.createContext(memCtx);
+        for (const f of ['app-helpers', 'app-skins', 'app-skin-jobs'])
+            vm.runInContext(rd('LMexpress/engine/core/app/' + f + '.js'), memCtx, { filename: f + '.js' });
+        const app = memCtx.application;
+        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _lmTrimSkinCache() { } });
+        const url = 'https://skins.example/memfail.png';
+        memCtx._skinMemoryCache.set(url, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
+        app._lmSkinJobAdd = () => { throw new Error('boom'); };
+        let err = '';
+        try {
+            app.loadSkin(app.customSkinsCache, url);
+        }
+        catch (e) {
+            err = String(e);
+        }
+        check('skin loader LM-B14: memory-cache job submission failure cleans up _pendingSkinLoads instead of throwing or wedging URL', !err && !app._pendingSkinLoads.has(url), { err, pending: app._pendingSkinLoads.has(url) });
+    }
+    /* #146 LM-B16 & LM-B17: Pixi skin decode per-GL-generation isolation and negative node retry */
+    {
+        class FakeHtmlImg {
+            constructor() {
+                this.complete = true;
+                this.naturalWidth = 256;
+                this.naturalHeight = 256;
+                this.width = 256;
+                this.height = 256;
+            }
+        }
+        const uploadedCalls = [];
+        const pxCtx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Map, Set, WeakMap, Object, Array, Math, String, Number,
+            HTMLImageElement: FakeHtmlImg,
+            HTMLCanvasElement: class {
+            },
+            createImageBitmap: () => new Promise(() => { }), /* intentionally hung */
+            requestAnimationFrame: () => 1,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: {
+                _lmGlGen: 1,
+                glSkinTexSize: 256,
+                glSkinMap: {},
+                glSkinNodeMap: new WeakMap(),
+                glSkinMapNode: new Map(),
+                _lmScheduleSkinUploads() { },
+                uploadSkinTexture(k, node) {
+                    uploadedCalls.push({ key: k, node });
+                    this.glSkinMap[k] = -1;
+                    this.glSkinNodeMap.set(node, -1);
+                    return -1;
+                }
+            },
+            legendmod: {}
+        };
+        pxCtx.window = pxCtx;
+        vm.createContext(pxCtx);
+        vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), pxCtx);
+        const packJs = rd('LMexpress/engine/core/render/render-pixi-cell-pack.js');
+        const packAst = sourceAst.symbols(packJs, 'render-pixi-cell-pack.js');
+        vm.runInContext('window._lmMergeDescriptors(drawRender, {' + packAst.members('_lmSkinLayerOf') + '});', pxCtx);
+        const dr = pxCtx.drawRender;
+        for (let i = 0; i < 8; i++)
+            dr._lmQueueSkinUpload(new FakeHtmlImg(), 'g1_' + i, false);
+        const gen1AtCap = dr._lmSkinBmpN === 8;
+        dr._lmGlGen = 2;
+        const gen2Img = new FakeHtmlImg();
+        const gen2Queued = dr._lmQueueSkinUpload(gen2Img, 'g2_0', false);
+        const gen2Active = !!dr._lmSkinPend && dr._lmSkinPend.nodes.has(gen2Img);
+        /* LM-B17: failed node 1 records -1; repeat calls with failed node 1 skip re-upload; healthy node 2 clears -1 and retries */
+        const n1 = new FakeHtmlImg(), n2 = new FakeHtmlImg();
+        const key17 = 'https://skins.example/b17.png';
+        dr.glSkinNodeMap.set(n1, -1);
+        const r1 = dr._lmSkinLayerOf(key17, n1, false);
+        const r1Again = dr._lmSkinLayerOf(key17, n1, false);
+        const callsAfterN1 = uploadedCalls.length;
+        dr.uploadSkinTexture = (k, node) => {
+            uploadedCalls.push({ key: k, node });
+            dr.glSkinMap[k] = 7;
+            dr.glSkinNodeMap.set(node, 7);
+            return 7;
+        };
+        const r2 = dr._lmSkinLayerOf(key17, n2, false);
+        check('skin upload LM-B16 & LM-B17: hung old-GL decodes do not starve new GL generation; replacement healthy node clears negative glSkinMap entry', gen1AtCap && gen2Queued && gen2Active && r1 === -1 && r1Again === -1 && callsAfterN1 === 1 && r2 === 7 && uploadedCalls.length === 2, { gen1AtCap, gen2Queued, gen2Active, r1, r1Again, callsAfterN1, r2, uploaded: uploadedCalls.length });
+    }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

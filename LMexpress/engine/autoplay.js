@@ -19,7 +19,10 @@ window.targetFood = null;
 var _apU = null;
 /** @returns {LmApState} */
 function _apNewState() {
-    return { gen: -1, life: -1, epoch: -1, worldAt: 0, splitUntil: 0, virusUntil: 0, biggerUntil: 0, smallerUntil: 0, feedUntil: 0,
+    var LM = typeof window !== 'undefined' ? window.legendmod : undefined;
+    return { gen: -1, life: -1, epoch: -1, worldAt: 0,
+        coordRev: (LM && LM._lmCoordRev) || 0, coordVnr: (LM && Number.isFinite(LM.vnr) ? (LM.vnr | 0) : 0),
+        splitUntil: 0, virusUntil: 0, biggerUntil: 0, smallerUntil: 0, feedUntil: 0,
         stX: 0, stY: 0, stMass: 0, stAt: 0, escUntil: 0, escX: 0, escY: 0 };
 }
 var _apMainSt = _apNewState();
@@ -182,6 +185,7 @@ function _apMaxCells(u) {
 function _apReset(st) {
     st.splitUntil = st.virusUntil = st.biggerUntil = st.smallerUntil = st.feedUntil = 0;
     st.stAt = st.escUntil = 0;
+    st.escX = st.escY = 0;
     /* #129 AP-15: no aim of the last life or connection can go out again */
     _apClear(_apAim);
     _apClear(_apEsc);
@@ -269,11 +273,20 @@ function _apDecide(u, st, mine, gen, life, food, cells) {
     _apU = u;
     _apSt = st;
     _apMine = mine;
+    var rev = LM._lmCoordRev || 0;
+    var vnr = Number.isFinite(LM.vnr) ? (LM.vnr | 0) : 0;
     if (gen !== st.gen || life !== st.life || st.epoch !== _apEpoch) {
         st.gen = gen;
         st.life = life;
         st.epoch = _apEpoch;
+        st.coordRev = rev;
+        st.coordVnr = vnr;
         _apReset(st);
+    }
+    else if (st.coordRev !== rev || st.coordVnr !== vnr) {
+        st.coordRev = rev;
+        st.coordVnr = vnr;
+        _apStuckRest();
     }
     let target;
     let bestDist = 10000;
@@ -518,6 +531,14 @@ function _apDecide(u, st, mine, gen, life, food, cells) {
 var _AP_STUCK_MS = 3000, _AP_STUCK_HOLD_MS = 1500;
 function _apStuck(aim, now, r, mass, may) {
     var st = _apSt;
+    var LM = window.legendmod;
+    var rev = (LM && LM._lmCoordRev) || 0;
+    var vnr = (LM && Number.isFinite(LM.vnr) ? (LM.vnr | 0) : 0);
+    if (st.coordRev !== rev || st.coordVnr !== vnr) {
+        st.coordRev = rev;
+        st.coordVnr = vnr;
+        _apStuckRest();
+    }
     if (now < st.escUntil) {
         if (!may)
             return false;
@@ -554,7 +575,7 @@ function _apStuck(aim, now, r, mass, may) {
  * @param {number} r @returns {number} */
 function _apStuckStep(r) { return Math.max(40, Math.min(r * 0.75, 2200 * Math.pow(Math.max(r, 1), -0.44))); }
 /* the watch starts again (a shot, a danger, a teammate fed) and a held heading ends */
-function _apStuckRest() { _apSt.stAt = 0; _apSt.escUntil = 0; }
+function _apStuckRest() { _apSt.stAt = 0; _apSt.escUntil = 0; _apSt.escX = 0; _apSt.escY = 0; }
 /* the new heading of a stuck player: of the _AP_DIRS headings around it, not within 45 degrees of
  * the way it could not go (ax, ay: its aim from its centre), the one with the most room: the
  * smallest of its run to the wall and its clearance from every danger and every virus that can pop

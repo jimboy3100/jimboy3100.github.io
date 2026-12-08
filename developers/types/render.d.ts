@@ -2295,6 +2295,7 @@ interface DrawRender {
     _lmGridGlClear: boolean;
     _lmSkinBankNo: boolean;
     _lmSkinBmpN: number;
+    _lmSkinGenBmp?: Record<number, { n: number; bytes: number }> | undefined;
     _lmSkinCpuScratch: LmSkinCanvas | null;
     _lmSkinGpuScratch: LmSkinCanvas | null;
     /* queued skin jobs by node and by key */

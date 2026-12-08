@@ -303,6 +303,9 @@
                             for (i = 0; i < keys.length; i++)
                                 this.glSkinMap[keys[i]] = -1;
                         }
+                        if (!this.glSkinNodeMap)
+                            this.glSkinNodeMap = new WeakMap();
+                        this.glSkinNodeMap.set(node, -1);
                         return;
                     }
                     /* a context lost or a skin array replaced meanwhile: nothing is published */
@@ -313,7 +316,7 @@
                 }
                 if (this.glSkinMap) {
                     for (i = 0; i < keys.length; i++) {
-                        if (this.glSkinMap[keys[i]] === undefined) {
+                        if (this.glSkinMap[keys[i]] === undefined || this.glSkinMap[keys[i]] === -1) {
                             this.glSkinMap[keys[i]] = known;
                             this._lmSkinLayerKey(known, keys[i]);
                         }

@@ -463,15 +463,15 @@ interface Spect {
     sendSpectate(): boolean;
     sendFreeSpectate(want?: boolean): boolean;
     startStaticPositionController(): void;
-    sendBotEject(): void;
-    sendBotSplit(): void;
-    sendEject(): void;
-    sendSplit(): void;
+    sendBotEject(): boolean;
+    sendBotSplit(): boolean;
+    sendEject(): boolean;
+    sendSplit(): boolean;
     _usesMultiSplitOpcodes(): boolean;
-    sendDoubleSplit(): void;
-    sendTripleSplit(): void;
-    sendQuadSplit(): void;
-    sendPlayerFreeze(): void;
+    sendDoubleSplit(): boolean;
+    sendTripleSplit(): boolean;
+    sendQuadSplit(): boolean;
+    sendPlayerFreeze(): boolean;
     sendNick(nick: string, profileSkin?: string): boolean;
     sendPosition(x: number, y: number, hold?: boolean): boolean;
 }

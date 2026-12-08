@@ -734,6 +734,59 @@ function _lmFoodOff(keepFeed) {
     }
     F.on = false;
 }
+function _lmFoodCurRev() {
+    var LM = window.legendmod;
+    return (LM && LM._lmCoordRev) || 0;
+}
+var _lmFoodChkSig = [0, 0, 0, 0];
+function _lmFoodSyncOneSrc(src) {
+    var F = _lmFood;
+    if (!F.on || !(src > 0))
+        return;
+    var sp = _lmFoodSpect(src);
+    var cur = _lmFoodSigOf(sp, _lmFoodChkSig), old = F.sig.get(src);
+    if (old && Object.is(old[0], cur[0]) && Object.is(old[1], cur[1]) && Object.is(old[2], cur[2]) && Object.is(old[3], cur[3]))
+        return;
+    if (!old)
+        F.sig.set(src, old = []);
+    old[0] = cur[0];
+    old[1] = cur[1];
+    old[2] = cur[2];
+    old[3] = cur[3];
+    var set = _lmSrcObs.get(src);
+    if (!set || !set.size)
+        return;
+    var moved = /** @type {LmCell[]} */ ([]);
+    set.forEach(function (c) { if (c._lmFoodEnt) {
+        moved.push(c);
+        _lmFoodDetach(c);
+    } });
+    for (var i = 0; i < moved.length; i++)
+        _lmFoodAttach(moved[i]);
+}
+/** Re-index one source's food cells immediately when its transform changed outside lmFoodFrame (_lmReproject).
+ * @param {ConnectionId} src
+ * @returns {void} */
+function lmFoodSyncSource(src) {
+    if (_lmFood.on && src > 0)
+        _lmFoodSyncOneSrc(src);
+}
+function _lmFoodSyncBeforeOp(src, allSources) {
+    var F = _lmFood;
+    if (!F.on)
+        return;
+    var rev = _lmFoodCurRev();
+    if ((F.coordRev || 0) !== rev) {
+        _lmFoodReplaceAllNow();
+        return;
+    }
+    if (allSources) {
+        F.sig.forEach(function (_old, s) { _lmFoodSyncOneSrc(s); });
+    }
+    else if (src && src > 0) {
+        _lmFoodSyncOneSrc(src);
+    }
+}
 /* A pellet arrived (main socket: from indexedPush into LM.food; spect.js: its packets). */
 /** @param {LmCell | null | undefined} cell
  * @returns {void} */
@@ -743,10 +796,13 @@ function lmFoodAdd(cell) {
     if (!cell || cell.removed || cell._lmFoodEnt || cell._lmFoodEaten)
         return;
     var src = _lmFoodSrcOf(cell);
+    if (F.on)
+        _lmFoodSyncBeforeOp(src, false);
     if (!F.on) {
         if (!(src > 0))
             return; /* alone: LM.food is drawn as it is */
         F.on = true;
+        F.coordRev = _lmFoodCurRev();
         var LM = window.legendmod, food = LM && LM.food;
         for (var i = 0; food && i < food.length; i++)
             if (food[i] && !food[i].removed && !food[i]._lmFoodEnt && !food[i]._lmFoodEaten)
@@ -770,6 +826,12 @@ function lmFoodRemove(cell, eaten) {
     var ent = cell && cell._lmFoodEnt;
     if (!ent)
         return;
+    if (eaten) {
+        _lmFoodSyncBeforeOp(_lmFoodSrcOf(cell), true);
+        ent = cell._lmFoodEnt;
+        if (!ent)
+            return;
+    }
     if (eaten && ent.obs.length > 1) {
         var held = _lmFood.eat, i, c;
         for (i = 0; i < ent.obs.length; i++) {
@@ -796,6 +858,8 @@ function lmFoodRemove(cell, eaten) {
 /** @param {LmCell} cell
  * @returns {void} */
 function lmFoodTouch(cell) {
+    if (_lmFood.on)
+        _lmFoodSyncBeforeOp(_lmFoodSrcOf(cell), false);
     var ent = cell && cell._lmFoodEnt;
     if (!ent)
         return;
@@ -806,23 +870,23 @@ function lmFoodTouch(cell) {
     _lmFoodAttach(cell);
 }
 /* Every pellet moved at once, outside its packets (Rotate Map / orientation flip,
- * _retranslateAllOnFlip): each is placed again where it is now, once, at the next frame
- * (lmFoodFrame). Done here, every spectator's pellets were placed a second time in that frame:
- * the flip's new orientation is set after this call, so their stored transforms were still the
- * old one. The places of the main
- * socket's pellets were kept from before (only a spectator's own transform change places its
- * pellets again, lmFoodFrame), so after a flip a spectator copy matched the place a main pellet
- * had left: that pellet was drawn twice and the one now there not at all. */
+ * _retranslateAllOnFlip): rebuild immediately so incoming inter-frame food/eat packets
+ * never match pre-flip spatial grid entries (LM-B22). */
 /** @returns {void} */
 function lmFoodReplaceAll() {
     if (_lmFood.on)
-        _lmFood.replaceAll = true;
+        _lmFoodReplaceAllNow();
+    else {
+        _lmFood.replaceAll = false;
+        _lmFood.coordRev = _lmFoodCurRev();
+    }
 }
-/** lmFoodReplaceAll at the frame (lmFoodFrame)
+/** lmFoodReplaceAll immediately or at the frame (lmFoodFrame)
  * @returns {void} */
 function _lmFoodReplaceAllNow() {
     var F = _lmFood;
     F.replaceAll = false;
+    F.coordRev = _lmFoodCurRev();
     if (!F.on)
         return;
     var cells = [];

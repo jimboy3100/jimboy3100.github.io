@@ -49,6 +49,9 @@
                 var inflateSock = this.socket;
                 var inflateEpoch = curEpoch;
                 var inflateLife = +this._lmLife || 0;
+                var inflateQuiet = (typeof window !== 'undefined' && window._lmReplayQuiet) || 0;
+                var inflateRpAt = typeof window !== 'undefined' && typeof window._lmRpAt === 'number' ? window._lmRpAt : -1;
+                var inflateRpSess = typeof window !== 'undefined' && typeof window._lmRpSess === 'number' ? window._lmRpSess : 0;
                 var accountStillCurrent = this._lmAccountResponseContext();
                 var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
                 if ((selfLM._lmProtoTailLen || 0) >= 256) {
@@ -91,7 +94,9 @@
                 var rawDec;
                 if (compData) {
                     try {
-                        rawDec = window.decodeCompressedMobileData(compData);
+                        rawDec = window.decodeCompressedMobileData(compData, function () {
+                            return !!(selfLM._lmProtoStillCurrent && selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch));
+                        });
                     }
                     catch (syncInflateErr) {
                         rawDec = Promise.reject(syncInflateErr);
@@ -122,17 +127,31 @@
                      * requires matching account context whether originally compressed or deferred. */
                     var isGameplayType = req.type === 20 || req.type === 31 || req.type === 33 ||
                         req.type === 62 || req.type === 66 || req.type === 68 || req.type === 196;
-                    if (!isGameplayType && !accountStillCurrent(req.type === 11)) {
+                    var accountOk = accountStillCurrent(req.type === 11);
+                    if (!isGameplayType && !accountOk) {
                         window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                         return;
                     }
+                    var prevQuiet = window._lmReplayQuiet ?? 0, prevAt = window._lmRpAt, prevSess = window._lmRpSess;
                     try {
+                        if (inflateQuiet) {
+                            window._lmReplayQuiet = inflateQuiet;
+                            window._lmRpAt = inflateRpAt;
+                            window._lmRpSess = inflateRpSess;
+                        }
                         if (LM.isLegendWorld && !isCompressed)
                             console.log('[LW 102 TRACE] onMobileData decoded, type=' + req.type);
-                        selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit, _lmFromLife: inflateLife });
+                        selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit, _lmFromLife: inflateLife, _lmAccountOk: accountOk });
                     }
                     catch (unpErr) {
                         console.error('[LM] Error handling protobuf 102 message:', unpErr);
+                    }
+                    finally {
+                        if (inflateQuiet) {
+                            window._lmReplayQuiet = prevQuiet;
+                            window._lmRpAt = prevAt;
+                            window._lmRpSess = prevSess;
+                        }
                     }
                 });
                 selfLM._lmProtoTail = nextTail;
@@ -174,7 +193,7 @@
                     this._lmProtoConfigChange(r.uncompressedData.configurationChangeField);
                     break;
                 case 62:
-                    this._lmProtoGameOver(r.uncompressedData.gameOverField, typeof r._lmFromLife === 'number' && (+(this._lmLife || 0) !== r._lmFromLife));
+                    this._lmProtoGameOver(r.uncompressedData.gameOverField, typeof r._lmFromLife === 'number' && (+(this._lmLife || 0) !== r._lmFromLife), r._lmAccountOk);
                     break;
                 case 71:
                     this._lmProtoSoftPurchase(r.uncompressedData.softPurchaseResponseField);

@@ -6860,6 +6860,430 @@ pending.push((async () => {
     if (Date.now() - started > 1000)
         console.log('RELAY-GOLDEN: took ' + (Date.now() - started) + ' ms (meant to stay under 1 s)');
 })();
+/* #146 regression tests for LM-B05..B07, B09, B12, B13, B18..B20, B26..B28 */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    /* LM-B05: core.act, ws-actions, and spect unit-send refuse failed wire sends with false and emit 0 split events */
+    {
+        let splits = 0, recs = 0, lmSplits = 0;
+        let wireOk = false;
+        const sent = [];
+        const b5Ctx = {
+            console: { log() { }, warn() { }, error() { } },
+            Date, Math, ArrayBuffer, DataView, Uint8Array, Object, Array,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            LMEvents: { _has: () => true, emit: (n) => { if (n === 'split')
+                    splits++; } },
+            _lmRecEv: (ty) => { if (ty === 'p')
+                recs++; },
+            _lmSplitSent: () => { lmSplits++; },
+            lmSetFreeSpectate: (v) => { lm5.isFreeSpectate = !!v; },
+            lmSendCipherSequence: (_lm, v) => { sent.push(v.getUint8(0)); return wireOk; },
+            lmSendViewBytes: () => wireOk,
+            Settings: {}, drawRender: {}, hotkeysSetup() { }, master: null, application: {}, lmRecSplitHold() { },
+            LMGameTargets: null, spects: []
+        };
+        const lm5 = {
+            serverType: 'imsolo', isFreeSpectate: false, play: true, _connectSeq: 1,
+            socket: { readyState: 1 }, isSocketOpen: () => true, sendPosition: () => true,
+            createView: (n) => new DataView(new ArrayBuffer(n)),
+            sendMessage: (v) => { sent.push(v.getUint8(0)); return wireOk; }
+        };
+        b5Ctx.legendmod = b5Ctx.LM = b5Ctx.ogario = lm5;
+        b5Ctx.core = {};
+        b5Ctx.lmActiveUnit = () => ({ target: lm5, sock: lm5.socket, gen: 1, life: 1, lifeGen: 1, focus: 1, alive: true, transport: 'main' });
+        b5Ctx.window = b5Ctx;
+        vm.createContext(b5Ctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js'), b5Ctx);
+        vm.runInContext(rd('LMexpress/engine/core/boot/core-init.js'), b5Ctx);
+        const coreApi = b5Ctx.core;
+        const actObj = lm5;
+        const failSplit = coreApi.split(), failDbl = coreApi.doubleSplit(), failEj = actObj.sendEject();
+        const failFree = actObj.sendFreeSpectate();
+        const zeroBefore = splits === 0 && recs === 0 && lmSplits === 0 && !actObj.isFreeSpectate;
+        wireOk = true;
+        const okSplit = coreApi.split(), okDbl = coreApi.doubleSplit(), okFree = actObj.sendFreeSpectate();
+        check('actions LM-B05 & LM-B06 (main): failed wire send returns false with 0 split events/state mutations; ok send returns true', failSplit === false && failDbl === false && failEj === false && failFree === false && zeroBefore &&
+            okSplit === true && okDbl === true && okFree === true && actObj.isFreeSpectate === true && splits === 2 && recs === 2 && lmSplits === 2, JSON.stringify({ failSplit, failDbl, failEj, failFree, zeroBefore, okSplit, okDbl, okFree, splits, recs, lmSplits }));
+    }
+    {
+        let uEmits = 0, uWire = false;
+        const uCtx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array,
+            legendmod: { serverType: 'imsolo' }
+        };
+        uCtx.window = uCtx;
+        vm.createContext(uCtx);
+        const usSrc = rd('LMexpress/engine/spect/unit-send.js');
+        const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze']
+            .map((m) => sourceAst.symbols(usSrc, 'unit-send.js').members(m)).join(',\n');
+        const unit = vm.runInContext('({' + protoMethods + '})', uCtx);
+        unit._lmAimSend = () => { };
+        unit._lmEmitSplit = () => { uEmits++; };
+        unit.sendAction = () => uWire;
+        const uf1 = unit.sendSplit(), uf2 = unit.sendDoubleSplit(), uf3 = unit.sendEject();
+        const zeroBefore = uEmits === 0;
+        uWire = true;
+        const uo1 = unit.sendSplit(), uo2 = unit.sendDoubleSplit();
+        check('actions LM-B05 (unit-send): failed sendAction returns false without _lmEmitSplit; ok returns true', uf1 === false && uf2 === false && uf3 === false && zeroBefore && uo1 === true && uo2 === true && uEmits === 2, JSON.stringify({ uf1, uf2, uf3, zeroBefore, uo1, uo2, uEmits }));
+    }
+    /* LM-B06: changeSpectatorMode refuses state flip when sendFreeSpectate fails */
+    {
+        let spWire = false;
+        const spObj = { player: false, staticX: null, isSpectateEnabled: true, isFreeSpectate: false, sendFreeSpectate() { if (!spWire)
+                return false; this.isFreeSpectate = !this.isFreeSpectate; return true; } };
+        const aCtx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array, document: { getElementById: () => null },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            spects: [spObj], application: { spectatorFollow: true }, ogario: { spectatorFollow: true }
+        };
+        aCtx.window = aCtx;
+        vm.createContext(aCtx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-spectator-controls.js'), aCtx);
+        const app = aCtx.application;
+        app.changeSpectatorMode();
+        const keptBefore = app.spectatorFollow === true && aCtx.ogario.spectatorFollow === true;
+        spWire = true;
+        app.changeSpectatorMode();
+        const updatedAfter = app.spectatorFollow === true; /* spObj toggled to isFreeSpectate=true */
+        app.changeSpectatorMode();
+        const toggledOff = app.spectatorFollow === false;
+        check('spectator LM-B06: changeSpectatorMode leaves spectatorFollow intact if sendFreeSpectate returns false', keptBefore && updatedAfter && toggledOff, JSON.stringify({ keptBefore, updatedAfter, toggledOff }));
+    }
+    /* LM-B07: multibox login provider lock + Google conflict guard */
+    {
+        const mbLogJs = rd('LMexpress/engine/spect/mb-login.js');
+        const moJs = rd('LMexpress/engine/master/master-oauth.js');
+        const spawns = [], logins = [], toasts = [];
+        const jwtPayload = Buffer.from(JSON.stringify({ sub: 'g-sub-1', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+        const gToken = 'eyJhbGciOiJub25lIn0.' + jwtPayload + '.sig';
+        const u = {
+            number: 2, _lmAccClick: 1, _lmPendProv: 'google', MultiTokenReady: (t, ty) => logins.push(ty + ':' + t),
+            _lmSpawn: (w) => spawns.push(w), _lmPendBound: () => true, facebook2: '', google2: ''
+        };
+        const store = {};
+        const mCtx = {
+            console: { log() { }, warn() { }, error() { } }, Object, Array, Date, Math, JSON, String, Number, Boolean,
+            Uint8Array, atob, btoa, clearTimeout() { }, setTimeout() { return 1; },
+            localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem() { } },
+            lmT: (k, a) => k + (a ? ':' + a.join() : ''),
+            _lmG1e: (s) => String(s),
+            toastr: { warning: (s) => toasts.push(s), info: (s) => toasts.push(s) },
+            document: { getElementById: () => null, head: { appendChild() { } }, createElement: () => ({}) },
+            spects: [u], legendmod: { userID: '' }, LM: { userID: '' },
+            MultiPending: u, MultiTokenReady: 0, master: { context: 'facebook', accessTokenGPlus: gToken, userID: 'p1-fb' }
+        };
+        mCtx.window = mCtx;
+        vm.createContext(mCtx);
+        vm.runInContext(mbLogJs, mCtx);
+        const wrongReq = mCtx.lmMbLoginReq('facebook');
+        const gReq = mCtx.lmMbLoginReq('google');
+        mCtx.lmMbAccSave('google', gToken);
+        mCtx.master.context = 'google';
+        mCtx.lmMbAccClickDone(u);
+        const blockedByGoogle = spawns.join() === 'hello' && logins.length === 0 && toasts.some((s) => s.indexOf('game2.mbAcc.taken:P1') >= 0);
+        spawns.length = 0;
+        mCtx.master.context = 'facebook';
+        mCtx.lmMbAccClickDone(u);
+        const allowedWithFb = spawns.length === 0 && logins.length === 1;
+        const gapiGuardOk = /if\s*\(\s*gapiMultiReq\s*\)/.test(moJs) && !/MultiPending\s*\|\|\s*gapiMultiReq/.test(moJs);
+        check('login LM-B07: lmMbLoginReq enforces pending provider, lmMbAccClickDone blocks Google conflict, master-oauth checks gapiMultiReq', wrongReq === null && !!gReq && blockedByGoogle && allowedWithFb && gapiGuardOk, JSON.stringify({ wrongReq, gReq: !!gReq, blockedByGoogle, allowedWithFb, gapiGuardOk, spawns, logins, toasts }));
+    }
+    /* LM-B09: spect-controller ordinary ingame spectator requires open AND live main connection */
+    {
+        const scJs = rd('LMexpress/engine/core/spectator/spect-controller.js');
+        let added = 0, connState = 'handshaking', sockOpen = false;
+        const scCtx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array,
+            spects: [], lmFmGrid: () => [], lmMbCanRunFullMap: () => ({ ok: true }),
+            lmFollowPlans: () => [], lmSetSpecMode(m) { scCtx.lmSpecMode = m; }, lmSpecMode: 'off',
+            lmSpects: { retain(fn) { const arr = scCtx.spects; for (let i = arr.length - 1; i >= 0; i--)
+                    if (!fn(arr[i]))
+                        arr.splice(i, 1); } },
+            _lmSpecKeepOwn: () => true, _lmSpecKeepUnits: () => true, _lmSpecClose() { },
+            addSpectator() { added++; scCtx.spects.push({ player: false, tile: null }); return true; },
+            lmReplayActive: () => false, lmReplayPlaybackPaused: () => false,
+            defaultmapsettings: {}, application: {}, toastr: { info() { }, warning() { } },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            legendmod: {
+                ws: 'wss://eu.arena:443', serverType: 'agario', play: false,
+                isSocketOpen: () => sockOpen,
+                _lmConnIs: (s) => s === connState,
+                addSpect() { return this._lmSpecReconcile(); },
+                disableFullSpectator() { }
+            }
+        };
+        scCtx.window = scCtx;
+        vm.createContext(scCtx);
+        vm.runInContext(scJs, scCtx);
+        const lmSc = scCtx.legendmod;
+        lmSc._lmSpecSetMode('ingame');
+        lmSc._lmSpecReconcile();
+        const blockedClosed = added === 0;
+        sockOpen = true;
+        lmSc._lmSpecReconcile();
+        const blockedHandshaking = added === 0;
+        connState = 'live';
+        lmSc._lmSpecReconcile();
+        const openedWhenLive = added === 1;
+        check('spectator LM-B09: ordinary ingame spectator stays closed while disconnected or handshaking and opens once socket is live', blockedClosed && blockedHandshaking && openedWhenLive, JSON.stringify({ blockedClosed, blockedHandshaking, openedWhenLive, added }));
+    }
+    /* LM-B12 & LM-B20: empty / rejected / ignored inbound messages never cancel handshake watchdog or advance lastValidPacket */
+    {
+        const recJs = rd('LMexpress/engine/core/world/ws-receive.js');
+        const guardJs = rd('LMexpress/engine/core/world/ws-packet-guard.js');
+        const pdJs = rd('LMexpress/engine/core/world/packet-dispatcher.js');
+        const ctrs = {};
+        let cleared = 0, rxCalls = 0, handleCalls = 0;
+        const r12Ctx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, ArrayBuffer, DataView, Uint8Array, Object, Array, TextDecoder,
+            performance: { now: () => 1000 },
+            clearTimeout() { cleared++; },
+            lmCounters: { inc: (k) => { ctrs[k] = (ctrs[k] || 0) + 1; } },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmProtocolAdapterFor: () => ({ onMessage(_lm, ev) { r12Lm.handleMessage(new DataView(ev.data)); } }),
+            legendmod: null, LM: null, ogario: null, application: {}, drawRender: {}, core: {}, master: {}, LMEvents: { _has: () => false }, defaultmapsettings: {}, _lmRecLive: false
+        };
+        const r12Lm = {
+            serverType: 'agario', socket: { readyState: 1 }, _lmConnWatchTimer: 99, _lmConnState: 'handshaking',
+            _lmBadPktN: 0, _lmIgnPktN: 0, _lmWuBadN: 0, _lmND: { msgAt: 0 },
+            _lmConnRx() { rxCalls++; r12Lm._lmConnState = 'open'; },
+            onMobileData() { }
+        };
+        r12Ctx.legendmod = r12Ctx.LM = r12Ctx.ogario = r12Lm;
+        r12Ctx.window = r12Ctx;
+        vm.createContext(r12Ctx);
+        vm.runInContext(pdJs + '\n' + recJs + '\n' + guardJs, r12Ctx);
+        r12Lm._lmOp18 = () => { handleCalls++; };
+        r12Lm.handleMessage = r12Lm._lmHandlePacket;
+        const onMsg = r12Lm.onMessage.bind(r12Lm);
+        onMsg({ data: new ArrayBuffer(0) });
+        const afterEmpty = cleared === 0 && rxCalls === 0 && r12Lm._lmConnWatchTimer === 99;
+        onMsg({ data: new Uint8Array([239]).buffer }); /* unknown opcode -> ignored */
+        onMsg({ data: new Uint8Array([250]).buffer }); /* unsupported opcode -> ignored */
+        onMsg({ data: new Uint8Array([102]).buffer }); /* truncated 102 -> rejected */
+        onMsg({ data: new Uint8Array([160, 1]).buffer }); /* malformed 160 -> rejected */
+        const afterBad = cleared === 0 && rxCalls === 0 && r12Lm._lmConnWatchTimer === 99 &&
+            r12Lm._lmIgnPktN >= 2 && r12Lm._lmBadPktN >= 2 && r12Lm.lastValidPacket === undefined;
+        onMsg({ data: new Uint8Array([18]).buffer });
+        const afterValid = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === null && r12Lm._lmConnState === 'open' && handleCalls === 1;
+        check('handshake LM-B12 & LM-B20: empty, unknown/unsupported (ignored), and truncated/malformed (rejected) frames keep watchdog armed; valid frame ends it', afterEmpty && afterBad && afterValid, JSON.stringify({ afterEmpty, afterBad, afterValid, cleared, rxCalls, ign: r12Lm._lmIgnPktN, bad: r12Lm._lmBadPktN }));
+    }
+    /* LM-B13: agario / legacy / raga adapters keep connectionOpened=false when mandatory sends fail */
+    {
+        const agJs = rd('LMexpress/engine/core/protocols/agario.js');
+        let sendOk = false;
+        const aCtx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, ArrayBuffer, DataView, Uint8Array, Object,
+            setInterval: () => 1, ReqPing() { }, gameBots: { protocolVersion: 0, clientVersion: 0 }, master: { protocolVersion: 22 },
+            customProtol: 5, customClient: 1, legendmod: { ws: 'wss://eu.arena' }
+        };
+        aCtx.window = aCtx;
+        vm.createContext(aCtx);
+        vm.runInContext(agJs, aCtx);
+        const adps = aCtx.lmProtocolAdapters;
+        const mkConn = () => ({
+            protocolVersion: 22, clientVersion: 31200, connectionOpened: false, _connectSeq: 1, _lmND: { seq: 1 }, pingInterval: 0,
+            createView: (n) => new DataView(new ArrayBuffer(n)),
+            sendMessage: () => sendOk
+        });
+        const ca = mkConn(), cl = mkConn(), cr = mkConn();
+        adps.agario.onOpen(ca);
+        adps.legacy.onOpen(cl);
+        adps.raga.onOpen(cr);
+        const stayedClosed = !ca.connectionOpened && !cl.connectionOpened && !cr.connectionOpened;
+        sendOk = true;
+        const ca2 = mkConn(), cl2 = mkConn(), cr2 = mkConn();
+        adps.agario.onOpen(ca2);
+        adps.legacy.onOpen(cl2);
+        adps.raga.onOpen(cr2);
+        const openedOk = ca2.connectionOpened && cl2.connectionOpened && cr2.connectionOpened;
+        check('handshake LM-B13: agario, legacy, and raga adapters do not mark connectionOpened when mandatory sends fail', stayedClosed && openedOk, JSON.stringify({ stayedClosed, openedOk }));
+    }
+    /* LM-B18 & LM-B19: stale opcode 85/86 captcha binding + replayQuiet suppresses spawn/reset live side effects */
+    {
+        const pdJs = rd('LMexpress/engine/core/world/packet-dispatcher.js');
+        const aaJs = rd('LMexpress/engine/core/world/ws-aim-auth.js');
+        const ctrs = {};
+        const sideFx = [];
+        const sentOps = [];
+        const pdCtx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, ArrayBuffer, DataView, Uint8Array, Object, Array, TextDecoder,
+            _lmReplayQuiet: 0, $: () => ({ val: () => '' }),
+            consoleMsgLM: '', smartbotslimited: false, agarCaptcha: { requestCaptcha() { } },
+            lmOpcodeReaders: { ownCell32: (d, s) => (d.byteLength >= s + 4 ? d.getUint32(s, true) : null) },
+            lmCounters: { inc: (k) => { ctrs[k] = (ctrs[k] || 0) + 1; } },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            handleReCaptcha() { sideFx.push('captcha'); },
+            userBots: { startedBots: true, isAlive: true },
+            connectionBots: { send(x) { sideFx.push('bots:' + JSON.stringify(x)); } },
+            lmElHideStartOverlay() { },
+            application: { hideMenu() { sideFx.push('hideMenu'); }, onPlayerSpawn() { sideFx.push('onSpawn'); }, showMenu() { sideFx.push('showMenu'); }, play: false },
+            ogario: { play: false, playerNick: '' },
+            LMEvents: { _has: () => true, emit(n) { sideFx.push('ev:' + n); } },
+            legendmod: null, LM: null, drawRender: {}, core: {}, defaultmapsettings: {}
+        };
+        const pdLm = {
+            _connectSeq: 1, socket: { readyState: 1 }, serverType: 'agario', play: false, isFreeSpectate: false, playerCellIDs: [],
+            indexedCells: {}, playerNick: '', checkNick: '', clientKey: 7, isSocketOpen: () => true,
+            _lmSpawnEndsSpectate() { }, _lmResetSpawnWait() { }, flushCellsData() { }, onPlayerDeath() { },
+            createView: (n) => new DataView(new ArrayBuffer(n)),
+            sendMessage: (v) => { sentOps.push(v.getUint8(0)); return true; }
+        };
+        pdCtx.legendmod = pdCtx.LM = pdLm;
+        pdCtx.window = pdCtx;
+        vm.createContext(pdCtx);
+        vm.runInContext(pdJs + '\n' + aaJs, pdCtx);
+        const lma = pdLm;
+        lma._lmOp85(new DataView(new Uint8Array([85, 107, 101, 121, 0]).buffer));
+        pdLm._connectSeq = 2; /* Reconnect invalidated opcode 85 session */
+        lma.sendRecaptcha('staleTok');
+        const rejectedStale = sentOps.length === 0 && (ctrs.obsoleteAsyncProto || 0) === 1;
+        lma._lmOp85(new DataView(new Uint8Array([85, 107, 101, 121, 0]).buffer));
+        lma.sendRecaptcha('freshTok');
+        const acceptedFresh = sentOps.length === 1 && sentOps[0] === 86;
+        /* LM-B19: replayQuiet suppresses spawn / op21 live UI & bot side effects */
+        sideFx.length = 0;
+        pdCtx._lmReplayQuiet = 1;
+        lma._lmOp32(new DataView(new Uint8Array([32, 5, 0, 0, 0]).buffer));
+        pdLm.serverType = 'imsolo';
+        lma._lmOp21();
+        const quietClean = sideFx.length === 0 && pdCtx.userBots.isAlive === true;
+        pdCtx._lmReplayQuiet = 0;
+        check('captcha/replay LM-B18 & LM-B19: stale v2 captcha token rejected after reconnect; _lmReplayQuiet suppresses op32/op21 live side effects', rejectedStale && acceptedFresh && quietClean, JSON.stringify({ rejectedStale, acceptedFresh, quietClean, sideFx, sentOps, ctrs }));
+    }
+    /* LM-B26, LM-B27, LM-B28: async 102 replay context restore + global inflate waiter cap/eviction + delayed type 62 account isolation */
+    pending.push((async () => {
+        const npJs = rd('LMexpress/engine/core/world/native-proto.js');
+        const paJs = rd('LMexpress/engine/core/world/proto-account.js');
+        const prJs = rd('LMexpress/engine/core/world/proto-arena.js');
+        const npCtx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, Error, Promise, Uint8Array, Array, Object,
+            Number, String, Boolean, isFinite,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            _lmReplayQuiet: 0, _lmRpAt: -1, _lmRpSess: 0,
+            _lmAccountEpoch: 1,
+            _isExpandingLandClient: () => false,
+            decodeMobileData: () => ({ compressedData: new Uint8Array([1, 2, 3]) }),
+            master: { accessToken: 'tok', userID: 'u1' },
+            lmIdentitySet() { npCtx._idCalls = (npCtx._idCalls || 0) + 1; },
+            updateOfficialXpPanel() { npCtx._xpCalls = (npCtx._xpCalls || 0) + 1; },
+            evaluateAgarChallenges() { npCtx._chCalls = (npCtx._chCalls || 0) + 1; },
+            application: { userStats: null },
+            lmAccountEpoch: () => npCtx._lmAccountEpoch,
+            lmProtocolAudit: null, lmCounters: { inc(k) { npCtx[k] = (npCtx[k] || 0) + 1; } }
+        };
+        const unpTrace = [];
+        const npLm = {
+            _connectSeq: 1, _lmProtoEpoch: 1, _lmLife: 1, socket: { readyState: 1 }, isLegendWorld: false,
+            user: { stats: null, level: 1, xp: 0 },
+            displayStats(s) { npCtx.application.userStats = s; },
+            agarExp: () => 100,
+            updateProducts() { npCtx._prCalls = (npCtx._prCalls || 0) + 1; },
+            newPotion() { npCtx._potCalls = (npCtx._potCalls || 0) + 1; },
+            _lmProtoStillCurrent: (seq, sock, ep) => seq === npLm._connectSeq && sock === npLm.socket && ep === npLm._lmProtoEpoch,
+            _lmAccountResponseContext() {
+                const startEp = npCtx._lmAccountEpoch;
+                return () => startEp === npCtx._lmAccountEpoch;
+            }
+        };
+        npCtx.legendmod = npCtx.LM = npCtx.ogario = npLm;
+        npCtx.window = npCtx;
+        vm.createContext(npCtx);
+        vm.runInContext(npJs + '\n' + paJs + '\n' + prJs, npCtx);
+        const origDecode = npCtx.decodeMobileData;
+        /* Override decodeCompressedMobileData temporarily via global window.inflate gate */
+        const npApi = npCtx;
+        /* LM-B28: test global waiter cap & stale epoch eviction using real decodeCompressedMobileData */
+        const gates = [];
+        npCtx.Blob = class {
+            stream() {
+                return {
+                    pipeThrough() {
+                        return {
+                            getReader() {
+                                let step = 0;
+                                return {
+                                    read() {
+                                        if (step++ === 0)
+                                            return new Promise((res) => gates.push(() => res({ done: false, value: new Uint8Array([8, 20]) })));
+                                        return Promise.resolve({ done: true, value: undefined });
+                                    },
+                                    cancel() { return Promise.resolve(); }
+                                };
+                            }
+                        };
+                    }
+                };
+            }
+        };
+        npCtx.DecompressionStream = class {
+        };
+        let epoch1Valid = true;
+        const stalePs = [];
+        for (let i = 0; i < 68; i++)
+            stalePs.push(npApi.decodeCompressedMobileData(new Uint8Array([1]), () => epoch1Valid).catch((e) => e));
+        let rejected65th = false;
+        await npApi.decodeCompressedMobileData(new Uint8Array([1]), () => true).catch(() => { rejected65th = true; });
+        epoch1Valid = false;
+        let freshWaiterOk = false;
+        const freshP = npApi.decodeCompressedMobileData(new Uint8Array([1]), () => true).then(() => { freshWaiterOk = true; });
+        while (gates.length)
+            gates.shift()();
+        await tick();
+        await tick();
+        while (gates.length)
+            gates.shift()();
+        await Promise.all(stalePs);
+        await freshP;
+        check('proto LM-B28: global waiter backlog caps at 64, evicts stale epochs so fresh epochs acquire immediately', rejected65th && freshWaiterOk, JSON.stringify({ rejected65th, freshWaiterOk }));
+        /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
+        npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });
+        void origDecode;
+        const origUnp = npLm.unpackageMessage;
+        npLm.unpackageMessage = function (_r) {
+            unpTrace.push({ q: npCtx._lmReplayQuiet, at: npCtx._lmRpAt, sess: npCtx._lmRpSess });
+            throw new Error('simulated unpackage throw');
+        };
+        npCtx._lmReplayQuiet = 2;
+        npCtx._lmRpAt = 42;
+        npCtx._lmRpSess = 7;
+        npLm.onMobileData(new Uint8Array([1]));
+        npCtx._lmReplayQuiet = 0;
+        npCtx._lmRpAt = -1;
+        npCtx._lmRpSess = 0;
+        if (gates.length)
+            gates.pop()();
+        await tick();
+        await tick();
+        npLm.unpackageMessage = origUnp;
+        check('proto LM-B26: async compressed 102 restores captured _lmReplayQuiet/_lmRpAt/_lmRpSess for unpackageMessage and unwinds safely', unpTrace.length === 1 && unpTrace[0].q === 2 && unpTrace[0].at === 42 && unpTrace[0].sess === 7 &&
+            npCtx._lmReplayQuiet === 0 && npCtx._lmRpAt === -1 && npCtx._lmRpSess === 0, JSON.stringify({ unpTrace, after: [npCtx._lmReplayQuiet, npCtx._lmRpAt, npCtx._lmRpSess] }));
+        /* LM-B27: delayed type 62 game-over after account epoch switch preserves gameplay killer but blocks account mutations */
+        npLm._lmKiller = null;
+        const goMsg = {
+            type: 62,
+            gameOverField: {
+                lmKiller: { nick: 'K', cellId: 777, mass: 500 },
+                userStats: { gamesPlayed: 9 },
+                xpLevelUpdates: [{ finalLevel: 12, finalXpForLevel: 100 }],
+                productUpdates: [{ id: 'p' }],
+                potionInfo: { newUserPotion: {} }
+            }
+        };
+        npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res(goMsg)); });
+        npLm.onMobileData(new Uint8Array([1]));
+        npCtx._lmAccountEpoch = 2; /* account changed before inflate resolved */
+        if (gates.length)
+            gates.pop()();
+        await tick();
+        await tick();
+        const killerSet = !!(npLm._lmKiller && npLm._lmKiller.cellId === 777);
+        const accountClean = npCtx.application.userStats === null &&
+            npLm.user.level === 1 && !npCtx._xpCalls && !npCtx._idCalls && !npCtx._chCalls && !npCtx._prCalls && !npCtx._potCalls;
+        check('proto LM-B27: delayed game over with mismatched account preserves gameplay killer but blocks account stats/XP/challenges/products', killerSet && accountClean, JSON.stringify({ killerSet, accountClean, killer: npLm._lmKiller, level: npLm.user.level }));
+    })());
+})();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

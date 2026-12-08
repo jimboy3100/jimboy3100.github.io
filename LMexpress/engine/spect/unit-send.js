@@ -345,21 +345,23 @@
             this.staticPositionController = lmNetTick.add(() => this._lmTileTick(), 100, lmNetTick.RANK_TILE); /* the shared run (net-tick.js): by its own phase, after the cursors */
         },
         sendBotEject() {
-            this.sendAction(23);
+            return this.sendAction(23);
         },
         sendBotSplit() {
-            this.sendAction(22);
+            return this.sendAction(22);
         },
         sendEject() {
             /* aim like the split (it sent the raw cursor: no line lock / dance, no held position) */
             this._lmAimSend();
-            this.sendAction(21);
+            return this.sendAction(21);
         },
         sendSplit() {
             /* aim like the cursor loop (line lock / dance); a crazy split keeps the held position */
             this._lmAimSend();
+            if (!this.sendAction(17))
+                return false;
             this._lmEmitSplit(1);
-            this.sendAction(17);
+            return true;
         },
         /** @returns {boolean} */
         /*
@@ -376,42 +378,35 @@
         sendDoubleSplit() {
             if (this._usesMultiSplitOpcodes()) {
                 this._lmAimSend();
+                if (!this.sendAction(28))
+                    return false;
                 this._lmEmitSplit(2);
-                this.sendAction(28);
+                return true;
             }
-            else {
-                this.sendSplit();
-                this.sendSplit();
-            }
+            return this.sendSplit() && this.sendSplit();
         },
         sendTripleSplit() {
             if (this._usesMultiSplitOpcodes()) {
                 this._lmAimSend();
+                if (!this.sendAction(26))
+                    return false;
                 this._lmEmitSplit(3);
-                this.sendAction(26);
+                return true;
             }
-            else {
-                this.sendSplit();
-                this.sendSplit();
-                this.sendSplit();
-            }
+            return this.sendSplit() && this.sendSplit() && this.sendSplit();
         },
         sendQuadSplit() {
             if (this._usesMultiSplitOpcodes()) {
                 this._lmAimSend();
+                if (!this.sendAction(27))
+                    return false;
                 this._lmEmitSplit(4);
-                this.sendAction(27);
+                return true;
             }
-            else {
-                this.sendSplit();
-                this.sendSplit();
-                this.sendSplit();
-                this.sendSplit();
-            }
+            return this.sendSplit() && this.sendSplit() && this.sendSplit() && this.sendSplit();
         },
         sendPlayerFreeze() {
-            if (this._usesMultiSplitOpcodes())
-                this.sendAction(32);
+            return this._usesMultiSplitOpcodes() ? this.sendAction(32) : false;
         },
         /** @param {string} nick @param {string} [profileSkin] @returns {boolean} */
         /* true when the spawn request was queued on the socket (sendMessage); a living unit sends none */

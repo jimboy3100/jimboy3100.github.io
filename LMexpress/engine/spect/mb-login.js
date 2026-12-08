@@ -16,8 +16,11 @@
  * that one ('save', no unit), its answer only saved to the account list. */
 function lmMbLoginReq(provider) {
     var sp = window.MultiPending;
-    if (sp)
+    if (sp) {
+        if (sp._lmPendProv && provider && sp._lmPendProv !== provider)
+            return null;
         return { unit: sp, id: sp._lmPendId, provider: provider, purpose: 'multi' };
+    }
     return _lmMbAccOpen && _lmMbAccReq && _lmMbAccReq.provider === provider ? _lmMbAccReq : null;
 }
 window.lmMbLoginReq = lmMbLoginReq;
@@ -583,6 +586,14 @@ function lmMbAccClick(unit, id, provider) {
     /* its wait ended (60 s, a cancel, a removal, another login) or is another request's: nothing */
     if (window.MultiPending !== unit || unit._lmPendId !== id || unit._lmLoginClick !== id || !unit._lmPendBound())
         return false;
+    if (provider && unit._lmPendProv && unit._lmPendProv !== provider)
+        return false;
+    /* Revalidate main provider before saved-account reauth click so switching P1 to Google cannot be hijacked. */
+    if (provider === 'google' && unit._lmAccClick === id && typeof master !== 'undefined' && master && master.context === 'google') {
+        unit._lmAccClick = 0;
+        unit._lmLoginEnd(false);
+        return false;
+    }
     if (provider === 'facebook') {
         if (!(window.FB && typeof window.FB.login === 'function' && typeof window.facebookRelogin === 'function')) {
             lmMbAccToast('warning', lmT('game2.mbAcc.unavailable', ['Facebook']));
@@ -613,6 +624,11 @@ function lmMbAccClickDone(unit) {
     if (unit._multiPendingTimer) {
         clearTimeout(unit._multiPendingTimer);
         unit._multiPendingTimer = null;
+    }
+    if (typeof master !== 'undefined' && master && master.context === 'google') {
+        lmMbAccToast('warning', lmT('game2.mbAcc.taken', ['P1']));
+        unit._lmSpawn('hello');
+        return;
     }
     var a = lmMbAccByToken(master.accessTokenGPlus), user = lmMbAccUser(a, unit);
     if (a && !user && lmMbAccValid(a, Date.now())) {

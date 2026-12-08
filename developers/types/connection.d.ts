@@ -217,15 +217,15 @@ interface LmConnection {
     _lmSplitSent(): void;
     sendSpectate(): void;
     _lmSpawnEndsSpectate(): void;
-    sendFreeSpectate(): void;
-    sendBotEject(): void;
-    sendBotSplit(): void;
-    sendEject(): void;
-    sendSplit(): void;
-    sendDoubleSplit(): void;
-    sendTripleSplit(): void;
-    sendQuadSplit(): void;
-    sendPlayerFreeze(): void;
+    sendFreeSpectate(): boolean;
+    sendBotEject(): boolean;
+    sendBotSplit(): boolean;
+    sendEject(): boolean;
+    sendSplit(): boolean;
+    sendDoubleSplit(): boolean;
+    sendTripleSplit(): boolean;
+    sendQuadSplit(): boolean;
+    sendPlayerFreeze(): boolean;
     /* opcode 5: the Facebook friends (data: the friends list; nothing without it) */
     sendFBIDS(data: ArrayLike<{ id: unknown }> | null | undefined): void;
     /* protocol readiness for main-connection spawn, and last dispatch outcome */
@@ -233,6 +233,7 @@ interface LmConnection {
     _lmLastSpawnDispatch?: LmSpawnDispatch | null;
     /* the captcha the server asked for holds a pending Quick Respawn: its answer (sendRecaptcha) hands it back */
     _lmCaptchaDone?: ((ok: boolean) => void) | null;
+    _lmV2CaptchaReq?: { seq: number; sock: WebSocket | null } | null;
     _lmPlayBackground?: boolean;
     /* the spawn of the main player (each protocol's own); sendNick2: the <skin>nick / Imsolo form */
     sendNick(nick: string): boolean;
@@ -409,6 +410,8 @@ interface LmSpecCellRecord {
     startedAt?: number | undefined; provisional?: boolean | undefined;
     /* tracked cell ids and optional trusted account id for identity-preserving follow (#134 LM-B01/B37/B38) */
     cellIds?: Record<number, number> | undefined; canonIds?: Record<number, number> | undefined; cellMass?: Record<number, number> | undefined; obsMass?: Record<string, number> | undefined; foreignIds?: Record<number, number> | undefined; cellHist?: Record<number, LmSpecCellHistEntry> | undefined; canonHist?: Record<number, LmSpecCellHistEntry> | undefined; accId?: number | undefined;
+    /* coordinate orientation revision when captured / transformed (#146 LM-B21) */
+    coordRev?: number | undefined;
     /* the tracked cells' mass by the server's sizes (targetSize) when last in view: the split test compares
      * it, since the drawn sizes (mass) shrink over the animation after the split packet */
     tm?: number | undefined;
@@ -690,6 +693,8 @@ interface LmConnection {
     playingReplayServer?: string | null | undefined;
     /* LMexpress/engine/core/settings/settings-theme.ts */
     miniMapWidth?: number | undefined;
+    /* LMexpress/engine/core/app/app-ppv7.ts */
+    _lmCoordRev?: number | undefined;
     /* LMexpress/engine/core/spectator/follow-target.ts */
     _lmSpecCell?: LmSpecCellRecord | null | undefined;
     _lmSpecCellPick(x: number, y: number): LmSpecCellRecord | null | undefined;
@@ -876,6 +881,8 @@ interface LmConnection {
     _lmWuIncomplete(server: string): void;
     _lmBadPktN?: number | undefined;
     _lmRejectPkt?(): void;
+    _lmIgnPktN?: number | undefined;
+    _lmIgnorePkt?(): void;
     _lmGarixOwnAdopt(cellObj: LmCell, color: string | null): void;
     _lmGarixOwnRevoke(cellObj: LmCell): void;
     _lmGarixReconcileOwn(cellObj: LmCell, id: CellId, accountID: number | null, color: string | null, isFood: boolean, isVirus: boolean, isEjected: boolean): void;

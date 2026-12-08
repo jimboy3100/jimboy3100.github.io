@@ -50,29 +50,53 @@ window._lmTakePendingLeagueRequest = function (type?: number, queueType?: number
     return list.length ? ((list.shift() as { type: number, at: number, current: () => boolean })).type : 0;
 };
 
-/** Bounded decompressed payload limit (16 MiB) and concurrent inflate cap for opcode 102. */
+/** Bounded decompressed payload limit (16 MiB), concurrent inflate cap, and global waiter cap for opcode 102. */
 var LM_MAX_INFLATE_BYTES = 16 * 1024 * 1024;
 var LM_MAX_CONCURRENT_INFLATE = 4;
+var LM_MAX_INFLATE_WAITERS = 64;
 var _lmActiveInflates = 0;
-var _lmInflateWaiters: Array<() => void> = [];
+var _lmInflateWaiters: Array<{ run: () => void; cancel: (e: Error) => void; valid?: (() => boolean) | undefined }> = [];
 
-function _lmWithInflateSlot<T>(fn: () => Promise<T>): Promise<T> {
-    var acquire = _lmActiveInflates < LM_MAX_CONCURRENT_INFLATE
-        ? (_lmActiveInflates++, Promise.resolve())
-        : new Promise<void>(function (resolve) { _lmInflateWaiters.push(resolve); });
-    return acquire.then(fn).then(
-        function (val) {
-            var next = _lmInflateWaiters.shift();
-            if (next) next();
-            else if (_lmActiveInflates > 0) _lmActiveInflates--;
-            return val;
-        },
-        function (err) {
-            var next = _lmInflateWaiters.shift();
-            if (next) next();
-            else if (_lmActiveInflates > 0) _lmActiveInflates--;
-            throw err;
+function _lmWithInflateSlot<T>(fn: () => Promise<T>, stillValid?: () => boolean): Promise<T> {
+    if (stillValid && !stillValid()) return Promise.reject(new Error('Obsolete inflate cancelled'));
+    var acquire: Promise<void>;
+    if (_lmActiveInflates < LM_MAX_CONCURRENT_INFLATE) {
+        _lmActiveInflates++;
+        acquire = Promise.resolve();
+    } else {
+        /* Evict stale waiters first so obsolete epochs never consume scarce global queue capacity. */
+        for (var wi = _lmInflateWaiters.length - 1; wi >= 0; wi--) {
+            var w = _lmInflateWaiters[wi];
+            if (w.valid && !w.valid()) {
+                _lmInflateWaiters.splice(wi, 1);
+                w.cancel(new Error('Obsolete inflate evicted'));
+            }
         }
+        if (_lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
+            return Promise.reject(new Error('Global inflate queue full'));
+        }
+        acquire = new Promise<void>(function (resolve, reject) {
+            _lmInflateWaiters.push({ run: resolve, cancel: reject, valid: stillValid });
+        });
+    }
+    var release = function () {
+        while (_lmInflateWaiters.length > 0) {
+            var next = _lmInflateWaiters.shift()!;
+            if (next.valid && !next.valid()) {
+                next.cancel(new Error('Obsolete inflate skipped'));
+                continue;
+            }
+            next.run();
+            return;
+        }
+        if (_lmActiveInflates > 0) _lmActiveInflates--;
+    };
+    return acquire.then(function () {
+        if (stillValid && !stillValid()) throw new Error('Obsolete inflate skipped');
+        return fn();
+    }).then(
+        function (val) { release(); return val; },
+        function (err) { release(); throw err; }
     );
 }
 
@@ -105,8 +129,9 @@ function _lmReadBoundedStream(stream: ReadableStream<Uint8Array>): Promise<Uint8
     return pump();
 }
 
-/** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
-window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer): Promise<LmProtoMessage> {
+/** @param {Uint8Array | ArrayBuffer} bytes @param {() => boolean} [stillValid] @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
+window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer, stillValid?: () => boolean): Promise<LmProtoMessage> {
+    if (stillValid && !stillValid()) return Promise.reject(new Error('Obsolete inflate skipped'));
     if (typeof DecompressionStream !== 'function') {
         return Promise.reject(new Error('DecompressionStream not supported'));
     }
@@ -121,11 +146,12 @@ window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer): 
             return ((compressed as LmProtobufType<LmProtoMessage>)).decode(out);
         }).catch(function (err: Error | null | undefined) {
             if (err && err.name === 'RangeError') throw err;
+            if (stillValid && !stillValid()) throw err;
             if (i + 1 < formats.length) return attempt(i + 1);
             throw err;
         });
     };
-    return _lmWithInflateSlot(function () { return attempt(0); });
+    return _lmWithInflateSlot(function () { return attempt(0); }, stillValid);
 };
 
 /** @param {number} value @returns {number[]} */

@@ -96,6 +96,11 @@
             var layer = this.glSkinMap[key];
             if (!node || node._failed || !( /** @type {number} */(node.naturalWidth) > 0 || node.width > 0))
                 return layer;
+            if (layer === -1 && (!this.glSkinNodeMap || this.glSkinNodeMap.get(node) !== -1)) {
+                /* A replacement healthy node or fresh context must not stay pinned to a prior negative entry. */
+                delete this.glSkinMap[key];
+                return this.uploadSkinTexture(key, node, own);
+            }
             if (layer === undefined)
                 return this.uploadSkinTexture(key, node, own);
             if (!(layer >= 0) || !node._lmVariant || !this.glSkinNodeMap || this.glSkinNodeMap.get(node) === layer)

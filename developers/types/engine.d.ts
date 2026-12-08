@@ -72,6 +72,7 @@ interface LmApTarget { x?: number; y?: number; }
  * the mass then; 0: none) and the new heading it holds until escUntil */
 interface LmApState {
     gen: number | undefined; life: number | undefined; epoch: number; worldAt: number;
+    coordRev: number; coordVnr: number;
     splitUntil: number; virusUntil: number; biggerUntil: number; smallerUntil: number; feedUntil: number;
     stX: number; stY: number; stMass: number; stAt: number; escUntil: number; escX: number; escY: number;
 }

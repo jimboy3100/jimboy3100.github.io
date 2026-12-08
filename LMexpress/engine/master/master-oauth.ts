@@ -664,7 +664,7 @@
                      * unit, request and provider are taken now (spect.js lmMbLoginReq): the
                      * answer (transform) or the cancel goes only to them. */
                     gapiMultiReq = (typeof window.lmMbLoginWanted === "function" ? window.lmMbLoginWanted("google") : window.MultiPending) && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
-                    if (window.MultiPending || gapiMultiReq) {
+                    if (gapiMultiReq) {
                         gapiMultiGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                         return;
                     }

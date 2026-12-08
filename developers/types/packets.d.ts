@@ -244,6 +244,7 @@ type LmProtoEnvelope = {
     uncompressedSize?: number;
     _lmAuditEpoch?: number | undefined;
     _lmFromLife?: number;
+    _lmAccountOk?: boolean;
 };
 
 /* the _lmOp<N> methods the opcode tables of _lmHandlePacket name (packet-dispatcher.js) */
@@ -392,7 +393,7 @@ interface LmConnection {
     _lmProtoSafeArea(saMsg: LmProtoFields | null | undefined): void;
     _lmProtoArenaPhase(brp: LmProtoFields | null | undefined): void;
     _lmProtoLogin(u: LmProtoLoginResponse | null | undefined): void;
-    _lmProtoGameOver(u: LmProtoFields | null | undefined, fromPrevLife?: boolean): void;
+    _lmProtoGameOver(u: LmProtoFields | null | undefined, fromPrevLife?: boolean, accountOk?: boolean): void;
     _lmProtoTail?: Promise<void> | null;
     _lmProtoTailKey?: string;
     _lmProtoTailLen?: number;

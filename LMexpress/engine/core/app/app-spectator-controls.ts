@@ -48,10 +48,10 @@
              * flag used to flip anyway and the next press, with a spectator open, did nothing */
             if (!sp0 || sp0.staticX != null || typeof sp0.sendFreeSpectate !== 'function' || (sp0.isSpectateEnabled !== true && sp0.isFreeSpectate !== true)) return;
             /* from the spectator's own mode (a spectator opened later starts following);
-             * turning it off must leave free spectate too (the unit kept following the cursor) */
-            this.spectatorFollow = sp0.isFreeSpectate !== true;
+             * commit UI/follow flags only when the transport send succeeds. */
+            if (sp0.sendFreeSpectate() === false) return;
+            this.spectatorFollow = sp0.isFreeSpectate === true;
             ogario.spectatorFollow = this.spectatorFollow;
-            sp0.sendFreeSpectate();
         },
         /* the one writer of application.pause / ogario.pause (event-driven EV-6). No argument toggles
          * (the R key, the phone's Pause button) and, as before, ends autoplay first; a boolean sets it

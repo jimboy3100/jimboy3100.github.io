@@ -191,6 +191,11 @@
                 }, 40*window.playrecord);
             }
 */
+            if (!data || data.byteLength < 1) {
+                if (this._lmIgnorePkt)
+                    this._lmIgnorePkt();
+                return;
+            }
             var opcode = data.getUint8(0);
             if (window._lmProtocolAuditEnabled && window.lmProtocolAudit)
                 window.lmProtocolAudit.add(this, 'raw', opcode, data.byteLength);
@@ -426,13 +431,19 @@
                 this._lmLife = (this._lmLife || 0) + 1;
                 this.play = true;
                 this._lmSpawnEndsSpectate();
-                application.hideMenu();
-                if (window._lmHooks)
-                    window._lmHooks.emit('spawnAcked', { conn: this });
-                application.onPlayerSpawn();
-                window.userBots.isAlive = true;
-                if (window.userBots.startedBots)
-                    window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+                if (!window._lmReplayQuiet) {
+                    application.hideMenu();
+                    if (window._lmHooks)
+                        window._lmHooks.emit('spawnAcked', { conn: this });
+                    application.onPlayerSpawn();
+                    window.userBots.isAlive = true;
+                    if (window.userBots.startedBots)
+                        window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+                }
+                else {
+                    if (window._lmHooks)
+                        window._lmHooks.emit('spawnAcked', { conn: this });
+                }
             }
         },
         _lmOp50(data) {
@@ -829,17 +840,34 @@
                 /* a Quick Respawn waiting for this connection's spawn is the captcha's now
                  * (auth-pending): the token (sendRecaptcha) or a captcha that cannot load
                  * answers it */
+                var _lmV2Self = this, _lmV2Seq = this._connectSeq || 0, _lmV2Sock = this.socket;
+                this._lmV2CaptchaReq = { seq: _lmV2Seq, sock: _lmV2Sock };
                 var _lmQ85 = { conn: this, done: null };
                 if (this === window.legendmod && window._lmHooks)
                     window._lmHooks.emit('captchaPending', _lmQ85);
                 var _lmAuth85 = _lmQ85.done;
+                if (_lmAuth85) {
+                    var _lmAuth85Req = _lmAuth85;
+                    var _lmAuth85Done = function (ok) {
+                        if (_lmV2Self._lmCaptchaDone === _lmAuth85Done)
+                            _lmV2Self._lmCaptchaDone = null;
+                        if ((_lmV2Self._connectSeq || 0) !== _lmV2Seq || _lmV2Self.socket !== _lmV2Sock)
+                            return;
+                        _lmAuth85Req(ok);
+                    };
+                    _lmAuth85 = _lmAuth85Done;
+                }
                 this._lmCaptchaDone = _lmAuth85;
                 if (window.captchawidget && grecaptcha) {
                     grecaptcha.reset(window.captchawidget);
                     //window.captchawidget=null;
                 }
-                window.agarCaptcha.requestCaptcha(_lmAuth85 ? function () { if (_lmAuth85)
-                    _lmAuth85(false); } : undefined);
+                window.agarCaptcha.requestCaptcha(_lmAuth85 ? function () {
+                    if ((_lmV2Self._connectSeq || 0) === _lmV2Seq && _lmV2Self.socket === _lmV2Sock && _lmV2Self._lmV2CaptchaReq && _lmV2Self._lmV2CaptchaReq.seq === _lmV2Seq)
+                        _lmV2Self._lmV2CaptchaReq = null;
+                    if (_lmAuth85)
+                        _lmAuth85(false);
+                } : undefined);
                 //window.master.recaptchaRequested();
             }
             //}
@@ -914,13 +942,15 @@
                 this.playerCellIDs = [];
                 if (this._playerCellIDSet)
                     this._playerCellIDSet.clear();
-                window.userBots.isAlive = false;
-                if (window.userBots.startedBots)
-                    window.connectionBots.send(new Uint8Array([5, 0]).buffer);
-                /* not while a player of ours still lives (the living multibox unit you
-                 * control, or one playing on in the background): lmMbDeathMenuDue */
-                if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())
-                    application.showMenu();
+                if (!window._lmReplayQuiet) {
+                    window.userBots.isAlive = false;
+                    if (window.userBots.startedBots)
+                        window.connectionBots.send(new Uint8Array([5, 0]).buffer);
+                    /* not while a player of ours still lives (the living multibox unit you
+                     * control, or one playing on in the background): lmMbDeathMenuDue */
+                    if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())
+                        application.showMenu();
+                }
                 console.log('%c[MultiProto]%c Death notification received', 'color:#f3a', 'color:inherit');
             }
         },
@@ -1216,6 +1246,8 @@
             }
             else {
                 console.warn('[Protocol] Ignoring unsupported opcode 250 packet for server type:', this.serverType, 'length:', data.byteLength);
+                if (this._lmIgnorePkt)
+                    this._lmIgnorePkt();
             }
         },
         // 0xFB — Admin Command Response (Expanding Land) / PartyFriend Update (Imsolo/Agar2)
@@ -1458,12 +1490,17 @@
         },
         _lmOp102(data) {
             if (data.byteLength < 2) {
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             /* Raga.pw's 102 is its own channel (account, minions, its settings), not agar.io's protobuf
              * envelope: nothing of it is read (LMexpress/protocols/Raga.md) */
-            if (this.serverType === 'raga')
+            if (this.serverType === 'raga') {
+                if (this._lmIgnorePkt)
+                    this._lmIgnorePkt();
                 return;
+            }
             //console.log('[LW 102 DBG] case 102 ENTERED, byteLength:', data.byteLength, 'buffer.byteLength:', data.buffer.byteLength);
             var msg = new Uint8Array(data.buffer, data.byteOffset + 1, data.byteLength - 1);
             try {
@@ -2258,8 +2295,10 @@
                 friendOk = true;
             }
             if (friendCut || !friendOk) {
-                if (friendCut)
-                    window.lmCounters && window.lmCounters.inc('invalidPackets');
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
+                else if (friendCut && window.lmCounters)
+                    window.lmCounters.inc('invalidPackets');
                 return;
             }
             /* Mirror like other cells. */
@@ -2631,6 +2670,9 @@
                     /* The provider string comes from the server: escape it, toastr renders HTML. */
                     this._lmUiNotice('warning', lmT('game2.garixCaptcha', [application.escapeHTML(gcProvider)]));
                 }
+                else if (this._lmIgnorePkt) {
+                    this._lmIgnorePkt();
+                }
                 return;
             }
             /* ── Expanding Land opcodes handled in default: so they never
@@ -2798,6 +2840,8 @@
                 }
             }
             else {
+                if (this._lmIgnorePkt)
+                    this._lmIgnorePkt();
             }
         }
     });

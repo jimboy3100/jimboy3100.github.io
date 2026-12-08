@@ -419,6 +419,9 @@
             var au = o.audio;
             proj.audio.enabled = !!au.enabled;
             proj.audio.fileName = sanitizeText(au.fileName, 120);
+            var aSig = sanitizeText(au.assetSig, 120);
+            if (aSig)
+                proj.audio.assetSig = aSig;
             proj.audio.trimMs = Math.round(clamp(Number(au.trimMs ?? 0), 0, 3600000));
             proj.audio.fadeInMs = Math.round(clamp(Number(au.fadeInMs ?? 600), 0, 10000));
             proj.audio.fadeOutMs = Math.round(clamp(Number(au.fadeOutMs ?? 1200), 0, 10000));
@@ -493,6 +496,7 @@
     var previewCv = null;
     var previewRaf = 0;
     var localAudioBuf = null;
+    var localAudioMeta = null;
     var privacyCssEl = null;
     var savedStateBackup = null;
     var statusText = '';
@@ -535,6 +539,7 @@
             undoStack = [];
             redoStack = [];
             localAudioBuf = null;
+            localAudioMeta = null;
             audioImportGen++;
             jsonImportGen++;
             if (hadRec) {
@@ -553,6 +558,7 @@
         undoStack = [];
         redoStack = [];
         localAudioBuf = null;
+        localAudioMeta = null;
         audioImportGen++;
         jsonImportGen++;
         if (switchedRec) {
@@ -561,6 +567,13 @@
                 cancelExport(TC('cineCancelled', 'Cancelled'), true);
         }
         return curProj;
+    }
+    function activeMusicBuffer(proj) {
+        if (!proj || !localAudioBuf || !localAudioMeta || !proj.audio.enabled || !proj.audio.fileName)
+            return null;
+        if (proj.audio.assetSig)
+            return proj.audio.assetSig === localAudioMeta.sig ? localAudioBuf : null;
+        return proj.audio.fileName === localAudioMeta.fileName ? localAudioBuf : null;
     }
     function pushUndo() {
         if (!curProj)
@@ -1079,13 +1092,14 @@
             toast('warning', T('recNoSup'));
             return;
         }
+        var matchedAudioBuf = activeMusicBuffer(proj);
         var expAudioCtx = null;
         var expAudioSrc = null;
         var expGainNode = null;
-        if (proj.audio.enabled && !proj.audio.mute && proj.audio.fileName && !localAudioBuf) {
+        if (proj.audio.enabled && !proj.audio.mute && proj.audio.fileName && !matchedAudioBuf) {
             toast('warning', TC('cineMusicMissingInfo', 'Music file missing: reimport required'));
         }
-        if (proj.audio.enabled && !proj.audio.mute && localAudioBuf) {
+        if (proj.audio.enabled && !proj.audio.mute && matchedAudioBuf) {
             try {
                 var Ctx = window.AudioContext || window.webkitAudioContext;
                 if (Ctx) {
@@ -1093,7 +1107,7 @@
                     var dest = expAudioCtx.createMediaStreamDestination();
                     expGainNode = expAudioCtx.createGain();
                     expAudioSrc = expAudioCtx.createBufferSource();
-                    expAudioSrc.buffer = localAudioBuf;
+                    expAudioSrc.buffer = matchedAudioBuf;
                     expAudioSrc.connect(expGainNode);
                     expGainNode.connect(dest);
                     var aTracks = dest.stream.getAudioTracks();
@@ -1548,7 +1562,7 @@
             var p = ensureProject();
             if (!p)
                 return;
-            var pickedName = f.name;
+            var pickedName = f.name, pickedSize = f.size;
             var reqGen = ++audioImportGen, reqRec = p.recId, reqSess = sessionGen;
             f.arrayBuffer().then(function (buf) {
                 if (!canEnterCinematic().ok || audioImportGen !== reqGen || sessionGen !== reqSess || !curProj || curProj.recId !== reqRec)
@@ -1570,9 +1584,14 @@
                         toast('warning', 'Audio decoded memory or duration exceeds limit');
                         return;
                     }
+                    pushUndo();
                     localAudioBuf = decoded;
+                    var cleanAudioName = sanitizeText(pickedName, 80);
+                    var cleanSig = cleanAudioName + ':' + pickedSize + ':' + Math.round(decoded.duration * 1000);
+                    localAudioMeta = { fileName: cleanAudioName, sig: cleanSig };
                     curProj.audio.enabled = true;
-                    curProj.audio.fileName = sanitizeText(pickedName, 80);
+                    curProj.audio.fileName = cleanAudioName;
+                    curProj.audio.assetSig = cleanSig;
                     saveProject();
                     paint();
                 }, function () {
@@ -1937,7 +1956,7 @@
         ui.cbHideChat.checked = proj.output.hideChat;
         ui.cbHideNames.checked = proj.output.hideNames;
         ui.cbSafeArea.checked = proj.output.safeArea;
-        var missingMusic = !!(proj.audio.enabled && proj.audio.fileName && !localAudioBuf);
+        var missingMusic = !!(proj.audio.enabled && proj.audio.fileName && !activeMusicBuffer(proj));
         ui.btnMusic.textContent = missingMusic
             ? '\u26a0 ' + proj.audio.fileName.slice(0, 12) + ' (?)'
             : (proj.audio.fileName ? '\u266b ' + proj.audio.fileName.slice(0, 16) : TC('cineAddMusic', '+ Music'));
@@ -1950,7 +1969,8 @@
         ui.exBtn.disabled = !guard.ok && !activeExport;
         var outMs = computeOutputDurationMs(proj.speedTrack, proj.inMs, proj.outMs);
         var overNote = outMs > MAX_EXPORT_MS ? ' (>60s)' : '';
-        var noteText = statusText || (missingMusic ? TC('cineMusicMissingInfo', 'Music file missing: reimport required') : '');
+        var missingNote = missingMusic ? TC('cineMusicMissingInfo', 'Music file missing: reimport required') : '';
+        var noteText = statusText && missingNote ? statusText + ' \u00b7 ' + missingNote : (statusText || missingNote);
         ui.infoEl.textContent = 'Cam ' + proj.cameraTrack.length + ' \u00b7 Speed ' + proj.speedTrack.length + ' \u00b7 Titles ' + proj.overlays.length +
             ' \u00b7 Out ' + core.fmtTime(outMs) + overNote + (noteText ? ' \u00b7 ' + noteText : '');
         var pCv = ensurePreviewCanvas(ui.editArea);
@@ -1968,6 +1988,7 @@
         audioImportGen++;
         jsonImportGen++;
         localAudioBuf = null;
+        localAudioMeta = null;
         stopPreview(false);
         cancelExport(undefined, true);
         if (reason === 'left')

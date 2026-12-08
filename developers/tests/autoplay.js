@@ -552,6 +552,29 @@ function perms(a) {
     u._lmWorldAt++;
     const r3 = tick(w, u3), r2 = tick(w, u);
     check('#137 P3 and P2 decide each on their own view', r3 === 'true: u3 aim 8000,1000' && r2 === 'true: u2 aim 4200,1030', r3 + ' | ' + r2);
+    /* #146 LM-B25: Rotate Map orientation flip invalidates cached stuck/escape heading for both main and unit */
+    const wf = world([own(3000, 0, 200)], [], [cell(3600, 0, 1, '', { isFood: true })]);
+    wf.LM.vector = [[false, false], [true, false], [true, true], [false, true]];
+    for (let i = 0; i <= 76; i++) {
+        wf.calc();
+        wf.clock.t += 40;
+    } /* build active escUntil hold in +X direction */
+    const preFlipAim = wf.calc();
+    wf.LM._lmCoordRev = 1;
+    wf.LM.vnr = 1;
+    const postFlipAim = wf.calc();
+    const uFlip = unitOf(wf, 4, [own(3000, 0, 200)], [cell(3600, 0, 1, '', { isFood: true })]);
+    for (let i = 0; i <= 76; i++) {
+        uFlip._lmWorldAt++;
+        tick(wf, uFlip);
+        wf.clock.t += 40;
+    }
+    const uPre = tick(wf, uFlip);
+    wf.LM._lmCoordRev = 2;
+    wf.LM.vnr = 2;
+    uFlip._lmWorldAt++;
+    const uPost = tick(wf, uFlip);
+    check('#146 LM-B25: Rotate Map coordinate revision invalidates cached stuck escape hold for main player and multibox unit', preFlipAim !== postFlipAim && uPre !== uPost && postFlipAim === 'aim -3600,0' && uPost === 'true: u4 aim 4600,1000', JSON.stringify({ preFlipAim, postFlipAim, uPre, uPost }));
 }
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');
 process.exitCode = failed ? 1 : 0;

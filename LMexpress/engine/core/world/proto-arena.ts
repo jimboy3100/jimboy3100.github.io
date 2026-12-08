@@ -121,7 +121,7 @@
             }
         },
         /* #80 C4: game over, unchanged order of its state, timers and events (unpackageMessage case 62) */
-        _lmProtoGameOver(u, fromPrevLife) {
+        _lmProtoGameOver(u, fromPrevLife, accountOk) {
             /*
              * GAME OVER authoritative source for stats, level,
              * challenges and Expanding Land death notification.
@@ -174,62 +174,66 @@
             }
 
 
-            /* Only a game over that carries userStats replaces them (official setUserStats);
-             * an empty one used to reset the stats panel to zeros. */
-            if (u.userStats) {
-                if (this.user) this.user.stats = u.userStats;
-                this.displayStats(
-                    u.userStats
-                );
-            }
-
-            var challengeFinalLevel = null;
-
-            /* Extract finalLevel from gameSessionStats if available */
-            if (u.gameSessionStats && u.gameSessionStats.finalLevel !== undefined && u.gameSessionStats.finalLevel !== null) {
-                var sessionFinalLevel = Number(u.gameSessionStats.finalLevel);
-                if (Number.isFinite(sessionFinalLevel)) challengeFinalLevel = sessionFinalLevel;
-            }
-
-            if (u.xpLevelUpdates && u.xpLevelUpdates.length) {
-                /* The official client applies every update and keeps the last one. */
-                var iXp = u.xpLevelUpdates[u.xpLevelUpdates.length - 1];
-                var gLevel = Number(iXp.finalLevel) || 1;
-                var gXp = Number(iXp.finalXpForLevel) || 0;
-                challengeFinalLevel = gLevel;
-
-                var gcEntry = window.getAgarXpEntry ? window.getAgarXpEntry(gLevel) : null;
-                var gNextXp = (gcEntry && gcEntry.xpToNextLevel > 0)
-                    ? gcEntry.xpToNextLevel : this.agarExp(gLevel);
-                var exp = gLevel >= 150 ? 100 : ~~(gXp * 100 / gNextXp);
-
-                if (this.user) {
-                    this.user.level = gLevel;
-                    this.user.xp = gXp;
-                    this.user.nextLevelXp = gNextXp;
-                }
-                /* updateOfficialXpPanel reads these; without them the XP text kept the pre-game values. */
-                window.lmIdentitySet({ agarioLEVEL: gLevel, agarioXP: gXp, agarioNextXP: gNextXp }, 'game-over');
-                window.updateOfficialXpPanel(gLevel, exp);
-            }
-
-            /* ═══ CHALLENGES ═══ */
-            /* Cache for lazy modal evaluation */
-            if (!fromPrevLife) window._lmLastGameOverField = u;
-            try {
-                if (typeof window.evaluateAgarChallenges === 'function') {
-                    window.evaluateAgarChallenges(
-                        u.gameSessionStats || {},
-                        { gameEnded: true, finalLevel: challengeFinalLevel }
+            /* Only apply persistent account mutations (stats, XP, level, challenges, products, potions)
+             * when the account context at receipt still matches the active account (LM-B27). */
+            if (accountOk !== false) {
+                /* Only a game over that carries userStats replaces them (official setUserStats);
+                 * an empty one used to reset the stats panel to zeros. */
+                if (u.userStats) {
+                    if (this.user) this.user.stats = u.userStats;
+                    this.displayStats(
+                        u.userStats
                     );
                 }
-            } catch (challengeEvaluationError) {
-                console.error('[LM CHALLENGES] Game-over evaluation failed:', challengeEvaluationError);
-            }
 
-            this.updateProducts(u.productUpdates);
-            if (u.potionInfo && u.potionInfo.newUserPotion) {
-                this.newPotion(u.potionInfo.newUserPotion);
+                var challengeFinalLevel = null;
+
+                /* Extract finalLevel from gameSessionStats if available */
+                if (u.gameSessionStats && u.gameSessionStats.finalLevel !== undefined && u.gameSessionStats.finalLevel !== null) {
+                    var sessionFinalLevel = Number(u.gameSessionStats.finalLevel);
+                    if (Number.isFinite(sessionFinalLevel)) challengeFinalLevel = sessionFinalLevel;
+                }
+
+                if (u.xpLevelUpdates && u.xpLevelUpdates.length) {
+                    /* The official client applies every update and keeps the last one. */
+                    var iXp = u.xpLevelUpdates[u.xpLevelUpdates.length - 1];
+                    var gLevel = Number(iXp.finalLevel) || 1;
+                    var gXp = Number(iXp.finalXpForLevel) || 0;
+                    challengeFinalLevel = gLevel;
+
+                    var gcEntry = window.getAgarXpEntry ? window.getAgarXpEntry(gLevel) : null;
+                    var gNextXp = (gcEntry && gcEntry.xpToNextLevel > 0)
+                        ? gcEntry.xpToNextLevel : this.agarExp(gLevel);
+                    var exp = gLevel >= 150 ? 100 : ~~(gXp * 100 / gNextXp);
+
+                    if (this.user) {
+                        this.user.level = gLevel;
+                        this.user.xp = gXp;
+                        this.user.nextLevelXp = gNextXp;
+                    }
+                    /* updateOfficialXpPanel reads these; without them the XP text kept the pre-game values. */
+                    window.lmIdentitySet({ agarioLEVEL: gLevel, agarioXP: gXp, agarioNextXP: gNextXp }, 'game-over');
+                    window.updateOfficialXpPanel(gLevel, exp);
+                }
+
+                /* ═══ CHALLENGES ═══ */
+                /* Cache for lazy modal evaluation */
+                if (!fromPrevLife) window._lmLastGameOverField = u;
+                try {
+                    if (typeof window.evaluateAgarChallenges === 'function') {
+                        window.evaluateAgarChallenges(
+                            u.gameSessionStats || {},
+                            { gameEnded: true, finalLevel: challengeFinalLevel }
+                        );
+                    }
+                } catch (challengeEvaluationError) {
+                    console.error('[LM CHALLENGES] Game-over evaluation failed:', challengeEvaluationError);
+                }
+
+                this.updateProducts(u.productUpdates);
+                if (u.potionInfo && u.potionInfo.newUserPotion) {
+                    this.newPotion(u.potionInfo.newUserPotion);
+                }
             }
 
             /*

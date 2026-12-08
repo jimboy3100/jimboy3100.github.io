@@ -82,8 +82,7 @@
              * is not verified holds on its own centre (_lmAimSend), so the action would go where
              * nobody aimed. Refused until its place is known; the bot commands do not aim. */
             if (/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).transport === 'spect' && typeof t.transformReady === 'function' && !t.transformReady() && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
-            t[m]();
-            return true;
+            return (t[m]() as unknown) !== false;
         },
         Botseject(bound) {
             return this.act('sendBotEject', bound);

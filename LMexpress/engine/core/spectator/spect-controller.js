@@ -180,6 +180,11 @@
                 return 0;
             }
             if (mode === 'ingame') {
+                /* Share live main-connection eligibility across modes: never open ordinary spectator while main socket is disconnected. */
+                if (!this.isSocketOpen() || !this._lmConnIs('live')) {
+                    lmSpects.retain(_lmSpecKeepOwn, 'reconcile ingame disconnected');
+                    return 0;
+                }
                 /* MB-R27: close any Full Map tiles that shouldn't be here in in-game mode,
                  * and enforce exactly one ordinary spectator (close extras). MB-R40: a close that
                  * throws still compacts the list (lmSpects.retain) */

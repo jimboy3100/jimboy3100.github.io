@@ -66,7 +66,7 @@
     type PrPrev = { ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string };
     type PrSocket = { readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void };
     type PrSplitMeter = { prevCount: number, lastMs: number, intervalMs: number | null, windowTs: number[] };
-    type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, splitMeter?: PrSplitMeter, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, assisted?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null, assisted?: boolean } };
+    type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, initializing?: boolean, sock: (PrSocket & WebSocket) | null, w: PrWorld | null, view: object | null, key: string, best: { s: number, g: number[] } | null, timer: number, splitMeter?: PrSplitMeter, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, assisted?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null, assisted?: boolean } };
     type PrHud = HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement };
     type PrWin = HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement };
     type PrLabel = string | (() => string);
@@ -184,35 +184,37 @@
     }
     /** @param {unknown} data what legendmod sends */
     function onClientPacket(data: unknown) {
-        if (!ses) return;
+        if (!ses || !ses.w) return;
+        var w = ses.w;
         var cmd = S.decodeClient(data);
         if (!cmd) return;
         if (cmd.t === 'spawn') {
             /* Play / respawn while a run is over starts it again (not while its results are open) */
-            if ((ses.w.over || !S.human(ses.w).cells.length) && !isOpen()) restart();
+            if ((w.over || !S.human(w).cells.length) && !isOpen()) restart();
             return;
         }
         if (cmd.t === 'spectate') return;
         /* the window is open: moves, splits and feeds are dropped (they would all fire on resume);
          * a finished run takes none either (only spawn above starts it again) */
-        if (ses.paused || ses.w.over) return;
-        S.input(ses.w, cmd);
+        if (ses.paused || w.over) return;
+        S.input(w, cmd);
     }
     /* one wake of run's timer: nothing once another session (a restart) or none replaced it, also
      * between the packets of its frame (a listener inside handleMessage may restart or stop it) */
     /** @param {PrSession} run */
     function loop(run: PrSession) {
-        if (ses !== run) return;
+        if (ses !== run || !run.w || !run.view) return;
+        var w = run.w, view = run.view;
         var now = performance.now(), dt = now - run.last;
         run.acc += dt > 0 && isFinite(dt) ? dt : 0;
         run.last = now;
-        if (run.paused || run.w.over) {
+        if (run.paused || w.over) {
             run.acc = 0;
             if (run.splitMeter) { run.splitMeter.lastMs = 0; run.splitMeter.windowTs.length = 0; }
             /* an empty update twice a second keeps the client's world "alive" */
             if (now - run.idleAt > 500) {
                 run.idleAt = now;
-                var ip = S.encodeFrame(run.w, run.view);
+                var ip = S.encodeFrame(w, view);
                 for (var j = 0; j < ip.length && ses === run; j++) feed(ip[j], run);
             }
             return;
@@ -223,18 +225,18 @@
         var n = 0;
         var baseStepNow = now - run.acc;
         while (run.acc >= S.TICK_MS && n < 4) {
-            S.step(run.w);
+            S.step(w);
             run.acc -= S.TICK_MS;
             n++;
-            updateSplitMeter(run, S.human(run.w).splits, baseStepNow + n * S.TICK_MS);
+            updateSplitMeter(run, S.human(w).splits, baseStepNow + n * S.TICK_MS);
         }
         if (run.acc > 200) run.acc = 0;
         if (n) {
             run.idleAt = now;
-            var pk = S.encodeFrame(run.w, run.view);
+            var pk = S.encodeFrame(w, view);
             for (var i = 0; i < pk.length; i++) { feed(pk[i], run); if (ses !== run) return; }
         }
-        if (ses === run && run.w.over && !run.done) finished(run);
+        if (ses === run && w.over && !run.done) finished(run);
     }
     /** @param {PrSession} run @param {number} splits @param {number} now */
     function updateSplitMeter(run: PrSession, splits: number, now: number) {
@@ -322,27 +324,31 @@
             if (tok) tok.value = '';
         }
         /* keepOpen with the window open: the run waits, paused, until it closes (as open() pauses it) */
-        ses = /** @type {PrSession} */ (({ cfg: c, prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: !!opts.keepOpen && isOpen() }) as PrSession);
+        var run: PrSession = ses = { cfg: (c as PrConfig), prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: !!opts.keepOpen && isOpen(), initializing: true, sock: null, w: null, view: null, key: '', best: null, timer: 0 };
         setRecording(true);
         try { l.flushCellsData(); } catch (e) { }
+        if (ses !== run) return !!ses;
         /* back to P1 through the one selection operation (an automatic why: no spawn; it calls
          * lmSetMbUnit, the one writer of the controlled unit, which sends multiboxSwap) */
         if (window.lmMbPlayers && typeof window.lmMbPlayers.selectPlayer === 'function') window.lmMbPlayers.selectPlayer(null, 'practice');
         else if (typeof window.lmSetMbUnit === 'function') window.lmSetMbUnit(0);
+        if (ses !== run) return !!ses;
         if (window.lmMbPlayers) window.lmMbPlayers.setMainHeld(false, 'practice');
         l.play = false;
         l._spawnTransitGate = false;
-                l.socket = ses.sock = /** @type {PrSocket & WebSocket} */ ((makeSocket()) as PrSocket & WebSocket);
+        l.socket = run.sock = /** @type {PrSocket & WebSocket} */ ((makeSocket()) as PrSocket & WebSocket);
         l.ws = PRACTICE_WS;
         l.serverType = 'private';
         l.integrity = false;
         l.connectionIntegrity = false;
         l.connectionOpened = true;
         if (typeof l._lmConnTo === 'function') l._lmConnTo('practice', 'practice start');
+        if (ses !== run) return !!ses;
         /* entered from a Replay (playing, paused with Replay Studio closed, stopped or mid-seek): it is left
          * as a live join leaves it (world/ws-replay.js replayfunctions), once per session, now that the
          * stand-in URL is set (the Studio sees no replay and sends replayStop 'left' itself) */
         if (first && typeof lmReplayLeave === 'function') lmReplayLeave(l);
+        if (ses !== run) return !!ses;
         l.protocolKey = 0;
         l.clientKey = null;
         window.lmSetLegendWorld(false, 'practice start');
@@ -351,14 +357,14 @@
          * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
         if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') window.lmSetGameMode(':ffa', 'practice start');
         if (!l.playerNick) l.playerNick = (c as PrConfig).name;
-        ses.w = /** @type {PrWorld} createWorld ran the exercise's setup, which gave ex its fields */ ((S.createWorld(c)) as PrWorld);
-        ses.view = S.createView();
-        ses.key = S.bestKey(c);
-        var b = loadStore().best[ses.key];
-        ses.best = b ? { s: b.s, g: b.g } : null;
+        run.w = /** @type {PrWorld} createWorld ran the exercise's setup, which gave ex its fields */ ((S.createWorld(c)) as PrWorld);
+        run.view = S.createView();
+        run.key = S.bestKey(c);
+        var b = loadStore().best[run.key];
+        run.best = b ? { s: b.s, g: b.g } : null;
         P.on = true;
+        run.initializing = false;
         /* the timer and every frame belong to this run (loop, feed and finished check it) */
-        var run = ses;
         run.timer = setInterval(function () { loop(run); }, 15);
         loop(run);
         /* a listener replaced or stopped the run during its first frame: that start / stop did the rest */
@@ -382,14 +388,14 @@
     function teardown(byClose: boolean, again?: boolean) {
         if (!ses) return;
         var l = LM(), s = ses;
-        clearInterval(s.timer);
-        s.sock.readyState = 3;
+        if (s.timer) { clearInterval(s.timer); s.timer = 0; }
+        if (s.sock) s.sock.readyState = 3;
         setRecording(false);
         ses = null;
         P.on = false;
         if (l) {
-            if (l.socket === s.sock) { l.socket = null; l.ws = null; l.connectionOpened = false; if (!byClose && typeof l._lmConnTo === 'function') l._lmConnTo('idle', 'practice end'); }
-            if (!byClose) {
+            if (s.sock && l.socket === s.sock) { l.socket = null; l.ws = null; l.connectionOpened = false; if (!byClose && typeof l._lmConnTo === 'function') l._lmConnTo('idle', 'practice end'); }
+            if (!byClose && !s.initializing) {
                 try { l.flushCellsData(); } catch (e) { }
             }
             l.play = false;
@@ -433,6 +439,7 @@
     /* loop() calls it with its run, the session, whose world is over (w.result set) */
     /** @param {PrSession} run */
     function finished(run: PrSession) {
+        if (!run.w) return;
         var w = run.w, r = /** @type {PrResult} */ ((w.result) as PrResult);
         run.done = true;
         /* #129 (owner decision): a run played with autoplay is no personal best: its history entry
@@ -445,7 +452,7 @@
         open();
     }
     function state() {
-        if (!ses) return { on: false };
+        if (!ses || !ses.w) return { on: false };
         var w = ses.w, h = S.human(w);
         return {
             on: true, exercise: ses.cfg.exercise, tick: w.tick, over: w.over, paused: ses.paused, done: ses.done,
@@ -468,7 +475,7 @@
         ov = null;
     }
     function drawOverlay() {
-        if (!ses) { overlayClear(); return; }
+        if (!ses || !ses.w) { overlayClear(); return; }
         var game = document.getElementById('canvas'), dr = window.drawRender;
         if (!game || !dr) return;
         var ui = /** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi);
@@ -644,7 +651,7 @@
     function hudTick() {
         /* text and graph only: nothing to see in a hidden tab (the stats line's 115 W8 U3 check);
          * the run itself is loop(), and the next tick after the tab is shown repaints */
-        if (!ses || !H || document.hidden) return;
+        if (!ses || !ses.w || !H || document.hidden) return;
         var w = ses.w;
         H.l1.textContent = T('ex_' + ses.cfg.exercise) + ' \u00b7 ' + (ses.done ? T('finished') + (w.result ? ' ' + w.result.score : '') : ses.paused ? T('paused') : T('running'));
         H.l2.textContent = hudLine(w) + formatSplitCadence(ses.splitMeter, performance.now());
@@ -826,7 +833,7 @@
         Wn.warn.style.display = !ses && leaveArmed && Date.now() - leaveArmed < 6000 ? '' : 'none';
         Wn.status.textContent = ses ? (ses.done ? T('finished') : T('paused')) + ' \u00b7 ' + T('ex_' + ses.cfg.exercise) : '';
         var key = S.bestKey(c), st = loadStore(), b = st.best[key];
-        resLines(Wn.res, ses && ses.done ? ses.w.result : (ses && ses.lastRun ? ses.lastRun.r : null));
+        resLines(Wn.res, ses && ses.done && ses.w ? ses.w.result : (ses && ses.lastRun ? ses.lastRun.r : null));
         while (Wn.best.firstChild) Wn.best.removeChild(Wn.best.firstChild);
         if (b) {
             var d = el('div'); d.appendChild(el('span', '', fmtDate(b.t))); d.appendChild(el('b', '', b.s + (b.ok ? ' \u2713' : ''))); Wn.best.appendChild(d);
@@ -878,7 +885,7 @@
      * it stands still while the run is paused or over), else null (no run, another or a closed socket) */
     P.liquidClockMs = function (lm: unknown): number | null {
         var run = ses, l = LM();
-        if (!run || !l || lm !== l || l.socket !== run.sock || run.sock.readyState !== 1) return null;
+        if (!run || !run.w || !run.sock || !l || lm !== l || l.socket !== run.sock || run.sock.readyState !== 1) return null;
         var ms = run.w.tick * S.TICK_MS;
         return isFinite(ms) && ms >= 0 ? ms : null;
     };

@@ -18,7 +18,7 @@
 
     /* The agar.io hello of `agario` and `raga`: 254 + the protocol version, 255 + clientVersion; the
      * connection is opened after it (sendMessage ciphers the packets after the 241 key). */
-    function agarHello(conn: LmConnection, clientVersion: number) {
+    function agarHello(conn: LmConnection, clientVersion: number): boolean {
         var view = conn.createView(5);
         view.setUint8(0, 254);
         /* master.protocolVersion is the one source (setProtocolVersion changes only it;
@@ -27,19 +27,21 @@
         if (window.master && window.master.protocolVersion != null) conn.protocolVersion = window.master.protocolVersion;
         view.setUint32(1, conn.protocolVersion, true);
         window.gameBots.protocolVersion = conn.protocolVersion;
-        var _ok254 = conn.sendMessage(view);
+        var _ok254 = conn.sendMessage(view) === true;
         if (conn._lmND && (!conn._lmND.seq || conn._lmND.seq === (conn._connectSeq || 0))) {
-            conn._lmND.sent254 = _ok254 === true;
+            conn._lmND.sent254 = _ok254;
         }
         view = conn.createView(5);
         view.setUint8(0, 255);
         view.setUint32(1, clientVersion, true);
         window.gameBots.clientVersion = conn.clientVersion;
         var _okTail = conn.sendMessage(view) === true;
-        conn.connectionOpened = true;
+        var _opened = _ok254 && _okTail;
+        if (_opened) conn.connectionOpened = true;
         if (conn._lmND && (!conn._lmND.seq || conn._lmND.seq === (conn._connectSeq || 0))) {
             conn._lmND.sent255 = _okTail;
         }
+        return _opened;
     }
 
     /* Raga.pw's hello host name: "live-arena-", up to 6 random letters or digits, then the fixed tail
@@ -80,8 +82,9 @@
             view.setUint8(1, 1);
             for (var i = 0; i < host.length; i++) view.setUint8(2 + i, host.charCodeAt(i) & 255);
             view.setUint8(2 + host.length, 0);
-            conn.sendMessage(view);
-            agarHello(conn, conn.clientVersion);
+            var _okRagaHello = conn.sendMessage(view) === true;
+            var _okAgar = agarHello(conn, conn.clientVersion);
+            if (!_okRagaHello || !_okAgar) conn.connectionOpened = false;
         },
         /* the stream message step (registry.js): agar.io's cipher with its 241 key */
         onMessage: window.lmProtocolStreamMessage,
@@ -96,23 +99,24 @@
             view.setUint8(0, 254);
             view.setUint32(1, window.customProtol, true);
             window.gameBots.protocolVersion = window.customProtol;
-            var _ok254 = conn.sendMessage(view);
+            var _ok254 = conn.sendMessage(view) === true;
             if (conn._lmND && (!conn._lmND.seq || conn._lmND.seq === (conn._connectSeq || 0))) {
-                conn._lmND.sent254 = _ok254 === true;
+                conn._lmND.sent254 = _ok254;
             }
             view = conn.createView(5);
             view.setUint8(0, 255);
+            var _isCellz = /** @type {string} */ ((window.legendmod.ws) as string).includes("cellz.io");
             var _sent255Before80 = false;
             view.setUint32(1, window.customClient, true);
             window.gameBots.clientVersion = window.customClient;
-            if (/** @type {string} */ ((window.legendmod.ws) as string).includes("cellz.io")) { /* set by connect() */
+            if (_isCellz) { /* set by connect() */
                 _sent255Before80 = conn.sendMessage(view) === true;
                 view.setUint8(0, 80);
             }
             var _okTail = conn.sendMessage(view) === true;
-            conn.connectionOpened = true;
+            if (_ok254 && (!_isCellz || _sent255Before80) && _okTail) conn.connectionOpened = true;
             if (conn._lmND && (!conn._lmND.seq || conn._lmND.seq === (conn._connectSeq || 0))) {
-                conn._lmND.sent255 = _sent255Before80 || (!/** @type {string} */ ((window.legendmod.ws) as string).includes("cellz.io") && _okTail);
+                conn._lmND.sent255 = _sent255Before80 || (!_isCellz && _okTail);
             }
         },
         /* the stream message step (registry.js) */

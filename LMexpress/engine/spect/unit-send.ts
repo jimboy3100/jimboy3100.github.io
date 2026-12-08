@@ -327,25 +327,26 @@
             this.staticPositionController = lmNetTick.add(() => this._lmTileTick(), 100, lmNetTick.RANK_TILE); /* the shared run (net-tick.js): by its own phase, after the cursors */
         },
 
-        sendBotEject() { //specific private servers
-            this.sendAction(23);
+        sendBotEject(): boolean { //specific private servers
+            return this.sendAction(23);
         },
 
-        sendBotSplit() { //specific private servers
-            this.sendAction(22);
+        sendBotSplit(): boolean { //specific private servers
+            return this.sendAction(22);
         },
 
-        sendEject() {
+        sendEject(): boolean {
             /* aim like the split (it sent the raw cursor: no line lock / dance, no held position) */
             this._lmAimSend();
-            this.sendAction(21);
+            return this.sendAction(21);
         },
 
-        sendSplit() {
+        sendSplit(): boolean {
             /* aim like the cursor loop (line lock / dance); a crazy split keeps the held position */
             this._lmAimSend();
+            if (!this.sendAction(17)) return false;
             this._lmEmitSplit(1);
-            this.sendAction(17);
+            return true;
         },
 
         /** @returns {boolean} */
@@ -361,38 +362,38 @@
 
         /* the atomic opcodes aim as sendSplit does (they sent the raw cursor) and send one 'split'
          * event for all pieces, as the main player's; the fallback's single splits send their own */
-        sendDoubleSplit() {
+        sendDoubleSplit(): boolean {
             if (this._usesMultiSplitOpcodes()) {
                 this._lmAimSend();
+                if (!this.sendAction(28)) return false;
                 this._lmEmitSplit(2);
-                this.sendAction(28);
-            } else {
-                this.sendSplit(); this.sendSplit();
+                return true;
             }
+            return this.sendSplit() && this.sendSplit();
         },
 
-        sendTripleSplit() {
+        sendTripleSplit(): boolean {
             if (this._usesMultiSplitOpcodes()) {
                 this._lmAimSend();
+                if (!this.sendAction(26)) return false;
                 this._lmEmitSplit(3);
-                this.sendAction(26);
-            } else {
-                this.sendSplit(); this.sendSplit(); this.sendSplit();
+                return true;
             }
+            return this.sendSplit() && this.sendSplit() && this.sendSplit();
         },
 
-        sendQuadSplit() {
+        sendQuadSplit(): boolean {
             if (this._usesMultiSplitOpcodes()) {
                 this._lmAimSend();
+                if (!this.sendAction(27)) return false;
                 this._lmEmitSplit(4);
-                this.sendAction(27);
-            } else {
-                this.sendSplit(); this.sendSplit(); this.sendSplit(); this.sendSplit();
+                return true;
             }
+            return this.sendSplit() && this.sendSplit() && this.sendSplit() && this.sendSplit();
         },
 
-        sendPlayerFreeze() {
-            if (this._usesMultiSplitOpcodes()) this.sendAction(32);
+        sendPlayerFreeze(): boolean {
+            return this._usesMultiSplitOpcodes() ? this.sendAction(32) : false;
         },
 
         /** @param {string} nick @param {string} [profileSkin] @returns {boolean} */

@@ -55,35 +55,34 @@
             if (!this.isSocketOpen()) {
                 return false;
             }
-            /* Replay Studio: split moments (17 split; 28/26/27 double/triple/quad on private servers)
-             * and feeding (21, at most 4/s: mass lost by feeding is not a "big mass loss" bookmark) */
-            if (window._lmRecLive && this === window.legendmod) {
-                if (action === 17 || (action >= 26 && action <= 28)) window._lmRecEv('p', action === 17 ? 1 : action === 28 ? 2 : action === 26 ? 3 : 4);
-                else if (action === 21 && !(Date.now() - (this._lmRecFeedAt || 0) < 250)) { this._lmRecFeedAt = Date.now(); window._lmRecEv('f', 0); }
-            }
+            var sent = false;
             // Sigmally: encode opcode through shuffle table
             if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
                 var sv = new DataView(new ArrayBuffer(1));
                 sv.setUint8(0, this.sigOpcodeMap[action]);
                 /* #125 NET-03: a send that throws went nowhere: false, no splitSent */
                 if (!lmSendViewBytes(this.socket, sv)) return false;
-                if (action === 17 || (action >= 26 && action <= 28)) this._lmSplitSent();
-                return true;
-            }
-            // Garix: split (17) and eject (21) require tabID
-            if (this.serverType === 'garix' && (action === 17 || action === 21)) {
+                sent = true;
+            } else if (this.serverType === 'garix' && (action === 17 || action === 21)) {
+                // Garix: split (17) and eject (21) require tabID
                 var gv = this.createView(3);
                 gv.setUint8(0, action);
                 gv.setUint16(1, this.garixTabID1 || 0, true);
-                var gok = this.sendBuffer(gv);
-                if (gok && action === 17) this._lmSplitSent();
-                return !!gok;
+                sent = !!this.sendBuffer(gv);
+                if (!sent) return false;
+            } else {
+                const view = this.createView(1);
+                view.setUint8(0, action);
+                sent = this.sendMessage(view) === true;
+                if (!sent) return false;
             }
-            const view = this.createView(1);
-            view.setUint8(0, action);
-            var sent = this.sendMessage(view);
-            if (sent && (action === 17 || (action >= 26 && action <= 28))) this._lmSplitSent();
-            return sent;
+            /* Replay Studio & split hooks fire only after the packet actually went out on the wire. */
+            if (window._lmRecLive && this === window.legendmod) {
+                if (action === 17 || (action >= 26 && action <= 28)) window._lmRecEv('p', action === 17 ? 1 : action === 28 ? 2 : action === 26 ? 3 : 4);
+                else if (action === 21 && !(Date.now() - (this._lmRecFeedAt || 0) < 250)) { this._lmRecFeedAt = Date.now(); window._lmRecEv('f', 0); }
+            }
+            if (action === 17 || (action >= 26 && action <= 28)) this._lmSplitSent();
+            return true;
         },
         /* a split request went out (sendAction; Senpa's split opcode 22 in sendSplit and the macros): the
          * splitSent hook, which mergetimer.js follows (same position as its direct call before) */
@@ -135,27 +134,36 @@
             if (this === window.legendmod && window.lmSpecMode === 'ingame') this._lmSpecSetMode('off');
         },
         sendFreeSpectate() {
+            var _lmFromWorld = !!(this._isWorldSpectating && this.isLegendWorld);
+            var nextFree = _lmFromWorld ? false : !this.isFreeSpectate;
+            // Senpa has no free-spectate opcode: switch the cursor packet's mode byte instead.
+            if (this.serverType === 'senpa') {
+                this._lmSpecLb = null;
+                this._lmSpecCell = null;
+                this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
+                lmSetFreeSpectate(this, nextFree);
+                if (_lmFromWorld) this.isSpectateEnabled = true;
+                this._isWorldSpectating = false;
+                this._worldSpecPanX = 0;
+                this._worldSpecPanY = 0;
+                this._senpaSpectate = true;
+                this.isSpectateEnabled = true;
+                this._senpaSpecMode = this.isFreeSpectate ? 1 : 2;
+                return true;
+            }
+            if (!this.sendAction(18)) return false;
             this._lmSpecLb = null;
             this._lmSpecCell = null;
             this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry, like sendSpectate */
             /* Expanding Land: Q in World Spectate goes to the follow camera (client.c
              * on_spectate_toggle: full map -> grouped); elsewhere it toggles free roam */
-            var _lmFromWorld = !!(this._isWorldSpectating && this.isLegendWorld);
-            lmSetFreeSpectate(this, _lmFromWorld ? false : !this.isFreeSpectate);
+            lmSetFreeSpectate(this, nextFree);
             if (_lmFromWorld) this.isSpectateEnabled = true;
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
-            // Senpa has no free-spectate opcode: switch the cursor packet's mode byte instead.
-            if (this.serverType === 'senpa') {
-                this._senpaSpectate = true;
-                this.isSpectateEnabled = true;
-                this._senpaSpecMode = this.isFreeSpectate ? 1 : 2;
-                return;
-            }
             // Sigmally: free spectate requires two opcodes: qe[18] + qe[19] with delay
             if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
-                this.sendAction(18);
                 /* the 19 belongs to this socket: a server change or reconnect in the 100 ms sends nothing
                  * (the new socket has its own opcode map and handshake) */
                 var self = this, _lmFsSock = this.socket, _lmFsSeq = this._connectSeq;
@@ -163,17 +171,16 @@
                     if (self.socket !== _lmFsSock || self._connectSeq !== _lmFsSeq) return;
                     self.sendAction(19);
                 }, 100);
-                return;
             }
-            this.sendAction(18);
+            return true;
         },
         sendBotEject() {
             //this.sendPosition();
-            this.sendAction(23);
+            return this.sendAction(23);
         },
         sendBotSplit() {
             //this.sendPosition();
-            this.sendAction(22);
+            return this.sendAction(22);
         },
         sendEject() {
             this.sendPosition();
@@ -184,16 +191,18 @@
                 ejDV.setUint8(0, 23);
                 ejDV.setUint8(1, 0); // unitId
                 ejDV.setUint8(2, 0); // isMacro = false
-                if (this._senpaCanSend()) lmSendViewBytes(this.socket, ejDV);
-                return;
+                if (!this._senpaCanSend() || !lmSendViewBytes(this.socket, ejDV)) return false;
+                if (window._lmRecLive && this === window.legendmod && !(Date.now() - (this._lmRecFeedAt || 0) < 250)) {
+                    this._lmRecFeedAt = Date.now(); window._lmRecEv('f', 0);
+                }
+                return true;
             }
-            this.sendAction(21);
+            return this.sendAction(21);
         },
         sendSplit() {
             this.sendPosition();
-            /* "split" for scripts and the Analytics coach: one event per split sent; before = own
-             * cell count when it was sent */
-            if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 1, before: this.playerCells ? this.playerCells.length : 0 });
+            var before = this.playerCells ? this.playerCells.length : 0;
+            var ok = false;
             if (this.serverType === 'senpa') {
                 // Senpa split: opcode 22 + unitId(u8) + count(u8)=1
                 var spBuf = new ArrayBuffer(3);
@@ -201,70 +210,87 @@
                 spDV.setUint8(0, 22);
                 spDV.setUint8(1, 0); // unitId
                 spDV.setUint8(2, 1); // split count = 1
-                if (this._senpaCanSend() && lmSendViewBytes(this.socket, spDV)) this._lmSplitSent();
-                return;
+                ok = !!(this._senpaCanSend() && lmSendViewBytes(this.socket, spDV));
+                if (ok) {
+                    if (window._lmRecLive && this === window.legendmod) window._lmRecEv('p', 1);
+                    this._lmSplitSent();
+                }
+            } else {
+                ok = this.sendAction(17);
             }
-            this.sendAction(17);
+            /* "split" for scripts and the Analytics coach: emit only after the split went out. */
+            if (ok && this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 1, before: before });
+            return ok;
         },
         // Multi-protocol split macros for Imsolo/Agar2/Garix (opcodes 0x1A, 0x1B, 0x1C)
         sendDoubleSplit() {
-            /* the fallback below sends single splits, which emit their own "split" events */
-            if (this.play && window.LMEvents._has('split') && /^(senpa|imsolo|agar2|garix|private)$/.test(/** @type {string} */ ((this.serverType) as string))) window.LMEvents.emit('split', { time: Date.now(), count: 2, before: this.playerCells ? this.playerCells.length : 0 });
+            var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
                 this.sendPosition();
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22); spDV.setUint8(1, 0); spDV.setUint8(2, 2);
-                if (this._senpaCanSend() && lmSendViewBytes(this.socket, spDV)) this._lmSplitSent();
-                return;
+                if (!this._senpaCanSend() || !lmSendViewBytes(this.socket, spDV)) return false;
+                if (window._lmRecLive && this === window.legendmod) window._lmRecEv('p', 2);
+                this._lmSplitSent();
+                if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 2, before: before });
+                return true;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
                 this.sendPosition();
-                this.sendAction(28); // 0x1C
-            } else {
-                this.sendSplit(); this.sendSplit(); // fallback: 2x regular split
+                if (!this.sendAction(28)) return false; // 0x1C
+                if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 2, before: before });
+                return true;
             }
+            return this.sendSplit() && this.sendSplit(); // fallback: stop cleanly if a split fails
         },
         sendTripleSplit() {
-            /* the fallback below sends single splits, which emit their own "split" events */
-            if (this.play && window.LMEvents._has('split') && /^(senpa|imsolo|agar2|garix|private)$/.test(/** @type {string} */ ((this.serverType) as string))) window.LMEvents.emit('split', { time: Date.now(), count: 3, before: this.playerCells ? this.playerCells.length : 0 });
+            var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
                 this.sendPosition();
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22); spDV.setUint8(1, 0); spDV.setUint8(2, 3);
-                if (this._senpaCanSend() && lmSendViewBytes(this.socket, spDV)) this._lmSplitSent();
-                return;
+                if (!this._senpaCanSend() || !lmSendViewBytes(this.socket, spDV)) return false;
+                if (window._lmRecLive && this === window.legendmod) window._lmRecEv('p', 3);
+                this._lmSplitSent();
+                if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 3, before: before });
+                return true;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
                 this.sendPosition();
-                this.sendAction(26); // 0x1A
-            } else {
-                this.sendSplit(); this.sendSplit(); this.sendSplit(); // fallback: 3x regular split
+                if (!this.sendAction(26)) return false; // 0x1A
+                if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 3, before: before });
+                return true;
             }
+            return this.sendSplit() && this.sendSplit() && this.sendSplit(); // fallback
         },
         sendQuadSplit() {
-            /* the fallback below sends single splits, which emit their own "split" events */
-            if (this.play && window.LMEvents._has('split') && /^(senpa|imsolo|agar2|garix|private)$/.test(/** @type {string} */ ((this.serverType) as string))) window.LMEvents.emit('split', { time: Date.now(), count: 4, before: this.playerCells ? this.playerCells.length : 0 });
+            var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
                 this.sendPosition();
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22); spDV.setUint8(1, 0); spDV.setUint8(2, 4);
-                if (this._senpaCanSend() && lmSendViewBytes(this.socket, spDV)) this._lmSplitSent();
-                return;
+                if (!this._senpaCanSend() || !lmSendViewBytes(this.socket, spDV)) return false;
+                if (window._lmRecLive && this === window.legendmod) window._lmRecEv('p', 4);
+                this._lmSplitSent();
+                if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 4, before: before });
+                return true;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
                 this.sendPosition();
-                this.sendAction(27); // 0x1B
-            } else {
-                this.sendSplit(); this.sendSplit(); this.sendSplit(); this.sendSplit(); // fallback
+                if (!this.sendAction(27)) return false; // 0x1B
+                if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 4, before: before });
+                return true;
             }
+            return this.sendSplit() && this.sendSplit() && this.sendSplit() && this.sendSplit(); // fallback
         },
         sendPlayerFreeze() {
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
-                this.sendAction(32); // 0x20 — player freeze toggle
+                return this.sendAction(32); // 0x20 — player freeze toggle
             }
+            return false;
         },
         sendFBIDS(data) { //Yahnych
             if (data) {
