@@ -209,6 +209,27 @@ function lmSendViewBytes(socket, data) {
     }
     return true;
 }
+/* #125 NET-01: outgoing backpressure for the periodic aim only (the cursor timer's LM.sendPosition,
+ * a unit's cursor loop, sendCursor). WebSocket.bufferedAmount: the bytes the browser accepted and has
+ * not handed to the network yet (not TCP occupancy or remote congestion: 0 can come with a high RTT).
+ * At or over 16 KiB (the largest candidate of 1 / 4 / 16 KiB until measured) a periodic aim is not
+ * built, encrypted or sent: nothing is committed (last aim, time, key, keep-moving offset, profiler
+ * success) and the next tick computes it from the input of then (no queue, no catch-up). Unknown (no
+ * finite number: a native adapter, the Practice socket) sends as before. Splits, feeds and their aims,
+ * spawn, handshake, keepalives and every other send never ask. Each deferred aim counts
+ * (lmCounters aimDeferred). */
+/**
+ * @param {{ readonly bufferedAmount?: unknown } | null | undefined} socket
+ * @returns {boolean} true: hold this periodic aim back
+ */
+function lmAimBackpressure(socket) {
+    var q = socket ? socket.bufferedAmount : undefined;
+    if (typeof q !== 'number' || !Number.isFinite(q) || q < 16384)
+        return false;
+    if (window.lmCounters)
+        window.lmCounters.inc('aimDeferred');
+    return true;
+}
 /* #80 A2: shared encrypt -> sendBuffer -> protocol audit -> shiftKey sequence for LM and Spect */
 /**
  * @param {LmAuditSource & { clientKey: number | null, shiftMessage(view: DataView, key: number, write?: boolean): DataView, shiftKey(key: number): number, sendBuffer(data: ArrayBufferView | null | undefined): boolean }} sender
@@ -1503,20 +1524,71 @@ function lmColorInt(c) {
 /** @param {string | null | undefined} family @returns {string} */
 function lmLabelFamily(family) {
     var f = family || 'Ubuntu';
-    return f.includes('sans-serif') ? f : f + ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
+    var out = f.includes('sans-serif') ? f : f + ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
+    lmFontFamiliesUse(out);
+    return out;
 }
-/* The font revision (#74 PX-70): one more each time the document's fonts finish loading
+/* The font families canvas text with a cache keyed by the font revision is drawn with (below):
+ * window._lmFontFams, names without quotes in lower case. Added where those fonts are made:
+ * lmLabelFamily (nick, mass, merge and chat labels, the measured widths), the native FX text key
+ * (lmFontUse) and the minimap sectors. A font list or font seen once is not split again. */
+var _lmFontSeen;
+/** @param {string} name @returns {string} */
+function lmFontFamilyName(name) {
+    return String(name).trim().replace(/^["']|["']$/g, '').trim().toLowerCase();
+}
+/** @param {string | null | undefined} families a CSS font-family list */
+function lmFontFamiliesUse(families) {
+    var seen = _lmFontSeen || (_lmFontSeen = new Set());
+    if (!families || seen.has(families))
+        return;
+    if (seen.size > 256)
+        seen.clear();
+    seen.add(families);
+    var set = window._lmFontFams || (window._lmFontFams = new Set());
+    var parts = families.split(',');
+    for (var i = 0; i < parts.length; i++) {
+        var n = lmFontFamilyName(parts[i]);
+        if (n)
+            set.add(n);
+    }
+}
+/** @param {string | null | undefined} font a CSS font shorthand (its families after the size) */
+function lmFontUse(font) {
+    var seen = _lmFontSeen || (_lmFontSeen = new Set());
+    if (!font || seen.has(font))
+        return;
+    var m = /\d(?:px|pt|em|rem|%)(?:\s*\/\s*\S+)?\s+(.+)$/.exec(font);
+    lmFontFamiliesUse(m ? m[1] : font);
+    if (seen.size > 256)
+        seen.clear();
+    seen.add(font);
+}
+/* The font revision (#74 PX-70): one more each time fonts that canvas text uses finish loading
  * (FontFaceSet loadingdone, fired also when some of them failed: loadingerror follows it and is
  * not counted). A label raster cached under an older revision may show a fallback font: the text
  * cache keys (getOrCreateTextTexture, the native FX text), the mass style, the measured label
- * widths (_lmEmCheck) and the PixiJS text offsets (_lmPixiTextOff) carry it, so the next frame
- * makes them again; old entries leave by the caches' own trimming. One listener for the page
- * (_lmFontWatch: a second load of this script adds none); no FontFaceSet: stays 0. */
+ * widths (_lmEmCheck), the PixiJS text offsets (_lmPixiTextOff) and the minimap sectors carry it,
+ * so the next frame makes them again; old entries leave by the caches' own trimming. Only a load
+ * with a face of a family that text uses (window._lmFontFams) counts: a font of the page only (its
+ * panels, icons, another subset) made every label again. A load event without its faces, or
+ * before any such family is known, counts as before. One listener for the page (_lmFontWatch: a
+ * second load of this script adds none); no FontFaceSet: stays 0. */
 (function () {
     var fs = typeof document !== 'undefined' && document ? document.fonts : null;
     if (!fs || typeof fs.addEventListener !== 'function' || window._lmFontWatch === fs)
         return;
-    fs.addEventListener('loadingdone', function () {
+    fs.addEventListener('loadingdone', function (e) {
+        var faces = e ? e.fontfaces : null, used = window._lmFontFams;
+        if (faces && faces.length && used && used.size) {
+            var hit = false;
+            for (var i = 0; i < faces.length && !hit; i++) {
+                var face = faces[i];
+                hit = !face || typeof face.family !== 'string' || used.has(lmFontFamilyName(face.family));
+            }
+            if (!hit)
+                return;
+        }
         window._lmFontRev = (window._lmFontRev || 0) + 1;
     });
     window._lmFontWatch = fs;
