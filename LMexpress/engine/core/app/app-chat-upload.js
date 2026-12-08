@@ -47,6 +47,7 @@
             }
             var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
             if (this.isChatUserMuted(playerID) ||
+                this.isChatNickMuted(playerID, nick) ||
                 (targetID !== 0 &&
                     targetID !== this.playerID &&
                     playerID !== this.playerID)) {
@@ -92,8 +93,7 @@
                     //var pattern = /.*(s).*e.*n.*p.*a.*/i;
                     //var pattern2 = /.*(m).*i.*s.*t.*i.*/i;
                     //var pattern = /.*(s|5).*e.*n.*p.*a.*/i;
-                    /* your own line (your relay id) is never nick-muted: a muted player may share your nick */
-                    var _lmNickMuted = plId !== this.playerID && !!(this._lmMutedNicks && _lmSep > 0 && this._lmMutedNicks.has(msg.slice(0, _lmSep)));
+                    var _lmNickMuted = _lmSep > 0 && this.isChatNickMuted(plId, msg.slice(0, _lmSep));
                     if (!_lmNickMuted && !pattern.test(_lmTxt) && !pattern2.test(_lmTxt) && !msg.includes(pattern3)) {
                         if (legendmod.integrity || !LM.chatableServer) {
                             this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
@@ -329,6 +329,12 @@
                 return true;
             }
             return false;
+        },
+        /* a line under a nick muted by muteChatUser: relay, Delta and AgarTool players get a new id
+         * when they reconnect, so the id alone let them through again. Your own line (your relay
+         * id) is never nick-muted: a muted player may share your nick. */
+        isChatNickMuted(id, nick) {
+            return id !== this.playerID && !!nick && !!(this._lmMutedNicks && this._lmMutedNicks.has(nick));
         },
         parseMessage(string) {
             var isImage = /\[img\](https?:\/\/i\.(?:imgur|hizliresim)\.com\/\w{6,8}\.(?:jpg|jpeg|png|gif)\??\d*)\[\/img\]/i;
