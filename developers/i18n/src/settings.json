@@ -11887,5 +11887,23 @@
     "id": "Reset ke Klasik",
     "ja": "クラシックに戻す",
     "it": "Ripristina Classico"
+  },
+  "settings.playerSwapSound": {
+    "en": "Active player swap sound (Multibox)",
+    "el": "Ήχος εναλλαγής παίκτη (Multibox)",
+    "es": "Sonido al cambiar de jugador (Multibox)",
+    "bg": "Звук при смяна на играч (Multibox)",
+    "fr": "Son de changement de joueur (Multibox)",
+    "ar": "صوت تبديل اللاعب النشط (Multibox)",
+    "zh": "切換玩家音效（Multibox）",
+    "ru": "Звук переключения игрока (Multibox)",
+    "de": "Spielerwechsel-Sound (Multibox)",
+    "tr": "Aktif oyuncu değişim sesi (Multibox)",
+    "pl": "Dźwięk przełączenia gracza (Multibox)",
+    "nl": "Spelerwisseling-geluid (Multibox)",
+    "pt": "Som de troca de jogador (Multibox)",
+    "id": "Suara ganti pemain (Multibox)",
+    "ja": "プレイヤー切替サウンド（Multibox）",
+    "it": "Suono cambio giocatore (Multibox)"
   }
 }

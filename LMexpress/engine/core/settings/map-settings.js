@@ -304,6 +304,7 @@ var defaultmapsettings = {
     eatKillSound: false, /* confirmed eat/kill and visible virus cues */
     massMilestoneSound: false, /* chimes when crossing major mass milestones */
     teammatePingSound: false, /* directional cue for incoming teammate tactical commands */
+    playerSwapSound: false, /* cue when Multibox switches the controlled player */
     //
     leftClick: 'hk-macroFeed',
     rightClick: 'hk-split',
@@ -595,6 +596,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     eatKillSound: { owner: 'sounds', consumers: ['agar-world-updates'] },
     massMilestoneSound: { owner: 'sounds', consumers: ['player-metrics'] },
     teammatePingSound: { owner: 'sounds', consumers: ['app-chat-upload'] },
+    playerSwapSound: { owner: 'sounds', consumers: ['app-audio'] },
     leftClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseSplit'], consumers: ['hotkeys-setup'] },
     rightClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseFeed'], consumers: ['hotkeys-setup'] },
     middleClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseWheelClick'], consumers: ['hotkeys-setup'] },

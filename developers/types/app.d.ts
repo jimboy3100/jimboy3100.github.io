@@ -156,6 +156,7 @@ interface LmApplication {
     _lmVoiceAcquire(st: LmAudioRtState, family: string, priority: number, durationMs: number, stopFn: () => void): { id: number; release: () => void } | null;
     _lmPackSpecs: Record<string, Record<string, LmAudioPackSpec>>;
     _lmPlayPackOverrideForElement(audio: HTMLAudioElement, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
+    _lmBindSwapAudio?(): void;
     _lmAudioGraphMap?: WeakMap<HTMLAudioElement, { ctx: AudioContext; src: MediaElementAudioSourceNode; gain: GainNode; stereo: StereoPannerNode | null; hrtf: PannerNode | null; mode: string }> | null;
     _lmAudioSrcTokens?: WeakMap<HTMLAudioElement, number> | null;
     _lmEnsureAudioCtx?(allowCreate?: boolean): AudioContext | null;

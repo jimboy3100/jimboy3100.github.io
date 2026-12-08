@@ -14,6 +14,7 @@
             try { this.setCommandSound(); } catch (e) { console.warn('[LM AUDIO] Command sound preparation failed:', e); }
             try { this.setvirusSound(); } catch (e) { console.warn('[LM AUDIO] Virus sound preparation failed:', e); }
             try { this._lmLoadOptSounds(); } catch (e) { console.warn('[LM AUDIO] Optional sound preparation failed:', e); }
+            try { if (this._lmBindSwapAudio) this._lmBindSwapAudio(); } catch (e) { }
         },
         /* optional sounds (16 pieces, merge ready): loaded only when their option is on */
         _lmOptSoundUrls: {
@@ -507,7 +508,10 @@
                 pool.push(clone);
                 return clone;
             }
-            return pool[0];
+            var poolMeta = pool as HTMLAudioElement[] & { _lmNext?: number };
+            var idx = (poolMeta._lmNext || 0) % pool.length;
+            poolMeta._lmNext = idx + 1;
+            return pool[idx];
         },
         _lmVoiceAcquire(st, family, priority, durationMs, stopFn) {
             var now = Date.now();
@@ -570,6 +574,7 @@
                 x16: { wave: 'triangle', f0: 440, f1: 660, dur: 0.16, gain: 0.11 },
                 non16: { wave: 'sine', f0: 560, f1: 370, dur: 0.12, gain: 0.09 },
                 mergeReady: { wave: 'sine', f0: 587, f1: 880, dur: 0.15, gain: 0.1 },
+                swap: { wave: 'sine', f0: 420, f1: 600, dur: 0.055, gain: 0.065 },
                 test: { wave: 'triangle', f0: 440, f1: 660, dur: 0.14, gain: 0.11 }
             },
             competitive: {
@@ -584,6 +589,7 @@
                 x16: { wave: 'triangle', f0: 700, f1: 1050, dur: 0.1, gain: 0.095 },
                 non16: { wave: 'sine', f0: 680, f1: 450, dur: 0.08, gain: 0.08 },
                 mergeReady: { wave: 'sine', f0: 880, f1: 1320, dur: 0.09, gain: 0.09 },
+                swap: { wave: 'sine', f0: 560, f1: 820, dur: 0.04, gain: 0.06 },
                 test: { wave: 'triangle', f0: 660, f1: 990, dur: 0.09, gain: 0.09 }
             },
             minimal: {
@@ -598,6 +604,7 @@
                 x16: { wave: 'sine', f0: 480, f1: 680, dur: 0.12, gain: 0.065 },
                 non16: { wave: 'sine', f0: 500, f1: 350, dur: 0.1, gain: 0.055 },
                 mergeReady: { wave: 'sine', f0: 540, f1: 760, dur: 0.11, gain: 0.06 },
+                swap: { wave: 'sine', f0: 400, f1: 520, dur: 0.045, gain: 0.045 },
                 test: { wave: 'sine', f0: 440, f1: 587, dur: 0.11, gain: 0.065 }
             },
             retro: {
@@ -612,6 +619,7 @@
                 x16: { wave: 'square', f0: 587, f1: 880, dur: 0.14, gain: 0.07 },
                 non16: { wave: 'square', f0: 587, f1: 330, dur: 0.11, gain: 0.065 },
                 mergeReady: { wave: 'square', f0: 660, f1: 990, dur: 0.13, gain: 0.07 },
+                swap: { wave: 'square', f0: 440, f1: 660, dur: 0.05, gain: 0.05 },
                 test: { wave: 'square', f0: 523, f1: 784, dur: 0.13, gain: 0.07 }
             },
             dyinglight: {
@@ -626,6 +634,7 @@
                 x16: { wave: 'sawtooth', f0: 196, f1: 293, dur: 0.18, gain: 0.1, filterHz: 900 },
                 non16: { wave: 'sine', f0: 330, f1: 220, dur: 0.14, gain: 0.085 },
                 mergeReady: { wave: 'triangle', f0: 392, f1: 523, dur: 0.15, gain: 0.095, filterHz: 1200 },
+                swap: { wave: 'triangle', f0: 260, f1: 360, dur: 0.06, gain: 0.07, filterHz: 1000 },
                 test: { wave: 'triangle', f0: 261, f1: 392, dur: 0.16, gain: 0.1, filterHz: 1100 }
             }
         },
@@ -754,6 +763,20 @@
                 if (rel) rel();
                 return false;
             }
+        },
+        _lmBindSwapAudio() {
+            var win = typeof window !== 'undefined' ? (window as unknown as { _lmSwapAudioBound?: boolean; LMEvents?: { on(ev: string, fn: (d: { unit?: number; previous?: number }) => void): void } }) : null;
+            if (!win || win._lmSwapAudioBound || !win.LMEvents || typeof win.LMEvents.on !== 'function') return;
+            win._lmSwapAudioBound = true;
+            var self = this;
+            win.LMEvents.on('multiboxSwap', function (d) {
+                if (!defaultmapsettings.playerSwapSound || window._lmReplayQuiet || !d || d.unit === d.previous) return;
+                if (self._lmEnsureAudioCtx) self._lmEnsureAudioCtx(false);
+                var pos = typeof window.lmMyPosition === 'function' ? window.lmMyPosition() : null;
+                var wx = pos && isFinite(pos.x) ? pos.x : undefined;
+                var wy = pos && isFinite(pos.y) ? pos.y : undefined;
+                if (self._lmPlayAudioCue) void self._lmPlayAudioCue('swap', wx, wy, { channel: 'notifications', family: 'swap', priority: 60, cooldownMs: 120, dedupKey: 'swap' });
+            });
         },
         _lmPreviewAudio(cue) {
             if (this._lmEnsureAudioCtx) this._lmEnsureAudioCtx(true);

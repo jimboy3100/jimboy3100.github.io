@@ -362,7 +362,39 @@ function createAudioEnv(opts) {
     check('sound packs: switching to retro preserves custom virusSoundurl element playback while preview synthesizes retro square cue', e.defaults.virusSoundurl === 'https://my.custom.example/pop.mp3' &&
         customEl.playCalls === 1 && previewOk === true && oscTypes.indexOf('square') >= 0);
 }
-/* 8. Check compiled main engine / producer contracts */
+/* 8. Check active player swap audio hook + pooled round-robin + bounded dense workload */
+{
+    const e = createAudioEnv({ profile: 'spatial' });
+    let swapCb = null;
+    e.ctx.LMEvents = { on(ev, fn) { if (ev === 'multiboxSwap')
+            swapCb = fn; } };
+    e.ctx.lmMyPosition = () => ({ x: 400, y: 100 });
+    e.app._lmBindSwapAudio();
+    const oscBefore = e.nodes.filter((n) => n.kind === 'osc').length;
+    if (swapCb)
+        swapCb({ unit: 1, previous: 0 });
+    const oscOff = e.nodes.filter((n) => n.kind === 'osc').length;
+    e.defaults.playerSwapSound = true;
+    if (swapCb)
+        swapCb({ unit: 2, previous: 1 });
+    const oscOn = e.nodes.filter((n) => n.kind === 'osc').length;
+    /* Pooled element round-robin stays bounded at 3 cloned elements for 10 rapid hits */
+    const poolBase = new e.MockAudio();
+    poolBase.src = 'data:audio/wav;base64,POOL==';
+    e.app.virusSoundurl = poolBase;
+    const seen = new Set();
+    for (let i = 0; i < 10; i++)
+        seen.add(e.app._lmAcquirePooledAudio(poolBase));
+    poolBase.play();
+    for (let i = 0; i < 10; i++)
+        seen.add(e.app._lmAcquirePooledAudio(poolBase));
+    /* Dense 500-cue stress test: active voice cap never exceeds max 8 */
+    for (let i = 0; i < 500; i++)
+        e.app._lmPlayAudioCue('virusFeed', i * 10, 0, { family: 'vf' + (i % 5), priority: 45 });
+    const st = e.app._lmAudioStats();
+    check('swap cue, bounded element pool & dense stress: playerSwapSound fires only when enabled, pool <= 3 elements, active voices <= 8 over 500 dense events', oscOff === oscBefore && oscOn === oscBefore + 1 && seen.size <= 3 && st.active <= 8);
+}
+/* 9. Check compiled main engine / producer contracts */
 {
     const wuJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'agar-world-updates.js'), 'utf8');
     const pmJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'player-metrics.js'), 'utf8');

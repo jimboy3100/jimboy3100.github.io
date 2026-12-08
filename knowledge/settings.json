@@ -1554,6 +1554,11 @@
       "owner": "sounds",
       "default": false
     },
+    "playerSwapSound": {
+      "label": "Active player swap sound (Multibox)",
+      "owner": "sounds",
+      "default": false
+    },
     "a11yTextScale": {
       "label": "Menu text size (1 = normal)",
       "owner": "accessibility (modules/accessibility)",
