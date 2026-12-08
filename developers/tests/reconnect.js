@@ -4679,6 +4679,98 @@ pending.push((async () => {
     check('    ... P1 on Google: no wait, notice or popup for the unit (the old flow); with GIS (our sites): the silent refresh instead of a click', helloC === 'false/false' && c.ctx.MultiPending === null && c.toasts.length === 0 && c.log.length === 0 &&
         helloD === 'true/true' && d.log[0] === 'gis' && !d.toasts.some((t) => !!t.onclick), JSON.stringify({ helloC, c: c.log, helloD, d: d.log, dt: d.toasts.map((t) => t.msg) }));
 })();
+/* mbacc: the saved multibox accounts in Settings > MultiBox (owner request 2026-12-09: "saved when someone
+ * uses them, delete from there"). The real spect/mb-login.js and master-oauth.js. Every multibox login path of
+ * master-oauth.js (Facebook, Google GIS, Google gapi) saves its account before the unit takes the token; a
+ * second login of the same account updates its one entry; the list shows who plays with it or used it last
+ * and an expired one, never a token; its remove button drops it, no unit picks it again and the old flow's
+ * cached token of that account goes too (fails on the old code: the cached token stayed and a later unit's
+ * hello sent it, logging out the unit that still played with it; no "last used by"). */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const oauth = rd('LMexpress/engine/master/master-oauth.js');
+    const done = oauth.split('window.lmMbLoginDone(');
+    const paths = done.slice(0, -1).map((before) => {
+        const tail = before.slice(-700), save = tail.lastIndexOf('window.lmMbAccSave("');
+        return save < 0 ? 'none' : tail.slice(save + 20, tail.indexOf('"', save + 20));
+    });
+    check('mbacc every multibox login path of master-oauth.js (Facebook, Google GIS, Google gapi) saves its account before the unit takes the token', paths.length === 3 && paths.filter((p) => p === 'google').length === 2 && paths.filter((p) => p === 'facebook').length === 1, JSON.stringify(paths));
+    const mbSrc = rd('LMexpress/engine/spect/mb-login.js');
+    const nowS = Math.floor(Date.now() / 1000);
+    const store = { lmMbAccounts: JSON.stringify([
+            { id: 'g:old', provider: 'google', name: 'Old', email: '', token: 'jwt.old.a', exp: (nowS - 60) * 1000, used: 1, by: 'P3' }
+        ]) };
+    const boot = () => {
+        const doc = fakedom.makeDoc();
+        const box = doc.createElement('div');
+        box.id = 'lm-mb-accounts';
+        doc.body.appendChild(box);
+        const byClass = (el, cls) => {
+            for (const c of el.children)
+                if ('tagName' in c) {
+                    if (c.className === cls)
+                        return c;
+                    const r = byClass(c, cls);
+                    if (r)
+                        return r;
+                }
+            return null;
+        };
+        box.querySelector = ((sel) => byClass(box, sel.replace(/^\./, '')));
+        const master = { context: 'facebook', accessToken: 'fb-p1', _lmFbUserId: '7', accessTokenGPlus: null, accessTokenFB: null };
+        const ctx = {
+            master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite,
+            setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener() { },
+            localStorage: { getItem: (k) => store[k] || null, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } },
+            document: doc, lmT: (k, a) => k + (a ? ':' + a.join('|') : ''), _lmG1e: (s) => String(s),
+            _lmDecodeJwtPayload: (t) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.split('.')[1], exp: nowS + 3600, name: t.split('.')[1].toUpperCase() } : null)
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(mbSrc, ctx);
+        const fn = (n) => ctx[n];
+        /* every text, title and attribute value of the list */
+        const texts = (el = box) => [el.textContent, el.title, ...Object.values(el.attrs)].concat(...el.children.map((c) => ('tagName' in c ? texts(c) : [c.textContent])));
+        const rows = () => { const l = byClass(box, 'lm-mb-acc-list'); return l ? l.children.map((r) => ('tagName' in r ? texts(r) : [])) : []; };
+        return { ctx, master, box, fn, texts, rows };
+    };
+    const unit = (n) => {
+        const log = [];
+        return { log, u: { integrity: true, connectionGeneration: 1, slotId: n, number: n, closedByUser: false, accessTokenSent: false,
+                sendGplusToken(t) { log.push('g:' + t); }, sendFbToken(t) { log.push('fb:' + t); }, getTheOppositeSocialToken() { log.push('old flow'); } } };
+    };
+    const s = boot();
+    const save = s.fn('lmMbAccSave');
+    const list = () => JSON.parse(store.lmMbAccounts || '[]');
+    /* P2 (P1 on Facebook) logs in with Google's popup (master-oauth.js: the token kept in master, saved, then the unit's MultiTokenReady) */
+    const p2 = unit(2);
+    s.master.accessTokenGPlus = 'jwt.u2.a';
+    save('google', 'jwt.u2.a');
+    s.fn('MultiTokenReady')(p2.u);
+    /* the same account again with a new token; a Facebook account twice (its user id) */
+    save('google', 'jwt.u2.b');
+    s.master.accessTokenGPlus = 'jwt.u2.b';
+    save('facebook', 'fbtok.1', '99', 3600);
+    save('facebook', 'fbtok.2', '99', 7200);
+    const l1 = list(), g2 = l1.filter((a) => a.id === 'g:u2'), f99 = l1.filter((a) => a.id === 'f:99');
+    check('mbacc a unit\'s login saves its account (who used it); a second login of the same account updates its one entry (Google sub, Facebook user id)', p2.log.join() === 'g:jwt.u2.a' && l1.length === 3 && g2.length === 1 && g2[0].token === 'jwt.u2.b' && g2[0].by === 'P2' &&
+        f99.length === 1 && f99[0].token === 'fbtok.2', JSON.stringify({ log: p2.log, l1: l1.map((a) => [a.id, a.by]) }));
+    const r1 = s.rows(), all = s.texts().join(' ');
+    const rowOf = (rs, name) => rs.find((r) => r.indexOf(name) >= 0) || [];
+    const oldRow = rowOf(r1, 'Old'), u2Row = rowOf(r1, 'U2');
+    check('mbacc the Settings list shows every saved account: the expired one (kept, "expired", last used by P3), the one P2 plays with; no token in the DOM', r1.length === 3 && oldRow.indexOf('game2.mbAcc.expired · game2.mbAcc.lastBy:P3') >= 0 && u2Row.indexOf('game2.mbAcc.inUse:P2') >= 0 &&
+        !/jwt\.|fbtok/.test(all) && list().find((a) => a.id === 'g:old').token === '', JSON.stringify(r1));
+    /* remove: the free Facebook one (P4 would pick it) and the Google one P2 still plays with */
+    const p4 = unit(4);
+    const pick = s.fn('lmMbAccPick');
+    const before = pick(p4.u);
+    const rm = s.fn('lmMbAccRemove');
+    rm('f:99');
+    rm('g:u2');
+    const after = pick(p4.u), l2 = list();
+    check('mbacc the remove button drops the account: gone from the list and the store, no unit picks it again, the old flow\'s cached token of it goes too; P2 plays on', !!before && before.id === 'f:99' && after === null && l2.length === 1 && l2[0].id === 'g:old' && s.rows().length === 1 &&
+        s.master.accessTokenGPlus === null && p2.log.join() === 'g:jwt.u2.a', JSON.stringify({ before, after, l2: l2.map((a) => a.id), cached: s.master.accessTokenGPlus, p2: p2.log }));
+})();
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
  * the real code) holds only within the main session (legendmod._connectSeq) and slot occupancy
  * (slotEpoch) it was taken in, a closed or removed unit takes none, the unit's closeConnection
