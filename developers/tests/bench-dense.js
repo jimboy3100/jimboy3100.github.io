@@ -898,6 +898,51 @@ function liquidChecks(J, check) {
         frame();
         const noOval = (L._lmLqRt ? L._lmLqRt.wk : -1) === 0;
         check('liquid wall: Expanding Land presses along the circle only (no rectangle), its eats held inside it, none without the beacon or for a non-square border', circOk && circCaps && noRect && noOval);
+        /* #126 A28 §2: the wall's own motion. A cell held at the same gap to Expanding Land's circle
+         * (the server keeps it inside) is pressed more while the border shrinks (accepted changes
+         * every 50 ms), not more while it grows, as at rest again once the border stops, and a
+         * border of another connection (a new epoch) gives no speed from the jump. */
+        LM.clearLiquid(LM.cells);
+        const mov = mk(1900, 0, 100);
+        LM.cells = [mov];
+        border(E, true);
+        const setA = (a, ep) => {
+            const b = { minX: -a, minY: -a, maxX: a, maxY: a, epoch: ep };
+            L._connectSeq = ep;
+            L._lmServerBorder = b;
+            L.mapMinX = b.minX;
+            L.mapMinY = b.minY;
+            L.mapMaxX = b.maxX;
+            L.mapMaxY = b.maxY;
+            mov.x = a - 100;
+        };
+        const target = () => W(mov)[14];
+        for (let f = 0; f < 30; f++)
+            frame();
+        const still = target();
+        let A = 2000;
+        const moveFor = (frames, da) => {
+            for (let f = 0; f < frames; f++) {
+                if (f % 3 === 0) {
+                    A += da;
+                    setA(A, 1);
+                }
+                frame();
+            }
+            return target();
+        };
+        const shrink = moveFor(60, -2.5);
+        const grow = moveFor(60, 2.5);
+        for (let f = 0; f < 60; f++)
+            frame();
+        const stopped = target();
+        moveFor(30, -2.5);
+        A -= 40;
+        setA(A, 2);
+        frame();
+        const jump = target();
+        check('liquid wall: a closing border presses a cell at the same gap more (' + (still * 100).toFixed(2) + ' -> ' + (shrink * 100).toFixed(2) +
+            ' %), a receding one or a stopped one not, a new connection\'s border gives no speed', still > 0 && shrink > still * 1.05 && shrink <= still * 1.5 + 1e-12 && Math.abs(grow - still) < 1e-12 && Math.abs(stopped - still) < 1e-12 && Math.abs(jump - still) < 1e-12);
         L._lmServerBorder = null;
         delete L.mapMinX;
         delete L.mapMinY;

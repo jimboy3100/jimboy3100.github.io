@@ -741,7 +741,8 @@
          * so a paused replay or run freezes the material; the system's reduced
          * motion preference draws every contour round. A contour keeps the area of the round
          * cell (pi R^2) within the membrane limit. A proven map wall (liquidBounds: the rectangle,
-         * or Expanding Land's circle) flattens the side of a main-connection cell facing it, and
+         * or Expanding Land's circle) flattens the side of a main-connection cell facing it (more while
+         * the cell or the wall itself closes in: liquidWallMotion), and
          * no ray of its contour reaches past max(base, the wall) (liquidCaps, liquidCapFit).
          * Confirmed own pops and popsplits (mergetimer.js: liquidPop, liquidPiece) and virus shots
          * (liquidShot) move their real parents and pieces only, within the same limits.
@@ -817,6 +818,12 @@
             wallAttack: 16,
             wallRelease: 6,
             wallShear: 0.8,
+            /* The wall's own motion (#126 A28 §2: Expanding Land's border shrinking or growing, a moved
+             * rectangle): two accepted border changes at most wallMotionGap seconds apart give its speed
+             * (world units a second, on the frame clock), held until that long without a change (then
+             * none: the border itself is never extrapolated). A wall coming at a cell adds to its
+             * approach as the cell's own speed does; a receding one adds nothing. */
+            wallMotionGap: 0.6,
             /* Virus and pop events (#126 A26 §4-§6), on the frame clock (ms; a replay's recording clock):
              * - a confirmed own pop (mergetimer.js 'pop': an own cell ate a virus and its pieces add up)
              *   of a parent that itself ate a virus within popWindow: the parent's membrane bulges
@@ -854,6 +861,7 @@
                 slots: [], free: [], live: [], cand: [], order: [], feed: [],
                 frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm, dom: 0,
                 wk: 0, wl: 0, wt: 0, wr: 0, wb: 0, wcx: 0, wcy: 0, wa: 0,
+                wpk: 0, wep: -1, wat: NaN, wg: new Float64Array(8),
                 cap: new Float64Array(128), fix: new Uint8Array(128), pieces: [], pn: 0
             };
             for (var pi = 0; pi < this._lmLqK.pieceCap; pi++) rt.pieces.push({ cell: null, src: 0, gen: 0, x: 0, y: 0, amp: 0, kick: 0, ph: NaN, until: 0 });
@@ -1322,9 +1330,12 @@
          * Battle Royale's zone, a map event's target, the camera, a viewport or a spectator tile
          * are never a wall. Only the main connection's cells (source 0) use it (liquidWall).
          */
-        /** @param {LmLiquidRuntime} rt */
-        liquidBounds: function (rt: LmLiquidRuntime) {
+        /** @param {LmLiquidRuntime} rt @param {boolean} cont */
+        liquidBounds: function (rt: LmLiquidRuntime, cont: boolean) {
+            /* the kind of wall the speed history is of (none: no history past this frame) */
+            var kind = rt.wpk;
             rt.wk = 0;
+            rt.wpk = 0;
             var full = typeof this._lmFullBorderNow === 'function' ? this._lmFullBorderNow() : null;
             var srv = typeof this._lmServerBorderNow === 'function' ? this._lmServerBorderNow() : null;
             var b = full && full.minX === this.mapMinX && full.minY === this.mapMinY && full.maxX === this.mapMaxX && full.maxY === this.mapMaxY ? full :
@@ -1338,10 +1349,40 @@
                 rt.wcx = (b.minX + b.maxX) / 2;
                 rt.wcy = (b.minY + b.maxY) / 2;
                 rt.wa = (w + h) / 4;
+                this.liquidWallMotion(rt, b.epoch, cont, rt.wcx, rt.wcy, rt.wa, 0, kind);
                 return;
             }
             rt.wk = 1;
             rt.wl = b.minX; rt.wt = b.minY; rt.wr = b.maxX; rt.wb = b.maxY;
+            this.liquidWallMotion(rt, b.epoch, cont, rt.wl, rt.wt, rt.wr, rt.wb, kind);
+        },
+        /* The wall's speed (#126 A28 §2) from this frame's geometry g0..g3 (the rectangle's left, top,
+         * right, bottom, or the circle's centre x, y and radius): rt.wg[0..3] the geometry of the last
+         * accepted change, at rt.wat (frame clock ms), rt.wg[4..7] its speed. A new history (no speed)
+         * at another kind of wall or border epoch (another connection), a frame not right after the
+         * last (a stall, a replay's seek, a new clock domain) or after a world reset (clearLiquid);
+         * an unchanged border (a duplicate) is no change. */
+        /** @param {LmLiquidRuntime} rt @param {number} epoch @param {boolean} cont @param {number} g0 @param {number} g1 @param {number} g2 @param {number} g3 @param {number} kind */
+        liquidWallMotion: function (rt: LmLiquidRuntime, epoch: number, cont: boolean, g0: number, g1: number, g2: number, g3: number, kind: number) {
+            var G = rt.wg, at = rt.clock, gap = this._lmLqK.wallMotionGap;
+            if (!cont || kind !== rt.wk || rt.wep !== epoch || !isFinite(at) || !isFinite(rt.wat)) {
+                G[0] = g0; G[1] = g1; G[2] = g2; G[3] = g3;
+                G[4] = G[5] = G[6] = G[7] = 0;
+                rt.wpk = rt.wk; rt.wep = epoch; rt.wat = at;
+                return;
+            }
+            rt.wpk = rt.wk;
+            var since = (at - rt.wat) / 1000;
+            if (g0 !== G[0] || g1 !== G[1] || g2 !== G[2] || g3 !== G[3]) {
+                var ok = since > 0 && since <= gap;
+                G[4] = ok ? (g0 - (G[0] as number)) / since : 0;
+                G[5] = ok ? (g1 - (G[1] as number)) / since : 0;
+                G[6] = ok ? (g2 - (G[2] as number)) / since : 0;
+                G[7] = ok ? (g3 - (G[3] as number)) / since : 0;
+                G[0] = g0; G[1] = g1; G[2] = g2; G[3] = g3;
+                rt.wat = at;
+            }
+            else if (!(since <= gap)) G[4] = G[5] = G[6] = G[7] = 0;
         },
         /* The wall targets of a slot this frame (s.wall[10..14]: left, right, top, bottom, circle;
          * s.wnx, s.wny the circle's outward normal at the cell) from the drawn centre and radius.
@@ -1352,20 +1393,24 @@
             var W = s.wall, R = cell.size, x = cell.x, y = cell.y;
             W[10] = W[11] = W[12] = W[13] = W[14] = 0;
             if (!rt.wk || s.src !== 0 || !(R > 0) || !isFinite(x) || !isFinite(y)) return;
-            var vx = s.sampled ? s.vx : 0, vy = s.sampled ? s.vy : 0;
+            var vx = s.sampled ? s.vx : 0, vy = s.sampled ? s.vy : 0, G = rt.wg;
+            /* the approach (radii a second): the cell's own speed toward a wall and the wall's toward
+             * the cell (#126 A28 §2: rt.wg[4..7], liquidWallMotion), so a wall closing in on a resting
+             * cell presses it more, never a receding one */
             if (rt.wk === 1) {
                 if (!(x > rt.wl && x < rt.wr && y > rt.wt && y < rt.wb)) return;
-                W[10] = this.liquidPress((x - rt.wl) / R - 1, -vx);
-                W[11] = this.liquidPress((rt.wr - x) / R - 1, vx);
-                W[12] = this.liquidPress((y - rt.wt) / R - 1, -vy);
-                W[13] = this.liquidPress((rt.wb - y) / R - 1, vy);
+                W[10] = this.liquidPress((x - rt.wl) / R - 1, -vx + (G[4] as number) / R);
+                W[11] = this.liquidPress((rt.wr - x) / R - 1, vx - (G[6] as number) / R);
+                W[12] = this.liquidPress((y - rt.wt) / R - 1, -vy + (G[5] as number) / R);
+                W[13] = this.liquidPress((rt.wb - y) / R - 1, vy - (G[7] as number) / R);
                 if (((W[10] as number) > 0 && (W[11] as number) > 0) || ((W[12] as number) > 0 && (W[13] as number) > 0)) W[10] = W[11] = W[12] = W[13] = 0;
                 return;
             }
             var dx = x - rt.wcx, dy = y - rt.wcy, d = Math.sqrt(dx * dx + dy * dy);
             if (!(d < rt.wa) || d < 1e-6 * rt.wa || R > 0.9 * rt.wa) return;
             s.wnx = dx / d; s.wny = dy / d;
-            W[14] = this.liquidPress((rt.wa - d) / R - 1, vx * s.wnx + vy * s.wny);
+            /* the circle's point facing the cell moves out at its radius' speed plus its centre's along n */
+            W[14] = this.liquidPress((rt.wa - d) / R - 1, vx * s.wnx + vy * s.wny - ((G[6] as number) + (G[4] as number) * s.wnx + (G[5] as number) * s.wny) / R);
         },
         /* the target of one wall: gap (distance / R - 1) within the band, more while approaching
          * it (approach: radii per second toward it) */
@@ -1943,7 +1988,7 @@
                 cand.length = 0;
             }
             /* the proven map wall of this frame (#126 A26 §3, A28 §2), one check per frame */
-            this.liquidBounds(rt);
+            this.liquidBounds(rt, cont);
             /* queued pieces (liquidPiece): delivered to the ones admitted now; a new clock domain, a
              * replay's jump or no clock drops them (no old event at the new time) */
             if (rt.pn) {

@@ -411,6 +411,8 @@ interface LmLiquidConstants {
     /* the map wall (#126 A26 §3): band, range and maximum of the flattening, approach gain, ease in
      * and out per second, slide turn */
     wallBand: number; wallRange: number; wallMax: number; wallApproach: number; wallAttack: number; wallRelease: number; wallShear: number;
+    /* the wall's own motion (#126 A28 §2): the longest time (s) between two border changes that gives its speed */
+    wallMotionGap: number;
     /* virus and pop events (#126 A26 §4-§6): windows and waits in ms, amplitudes, lives in s, pushes */
     popWindow: number; popAmp: number; popLife: number; popKick: number; popSplitWindow: number; popSplitAmp: number; popSplitKick: number;
     pieceWait: number; pieceCap: number; shotAmp: number; shotLife: number; shotRecoil: number; shotKick: number;
@@ -471,6 +473,11 @@ interface LmLiquidRuntime {
      * circle (wcx, wcy) of radius wa; cap and fix: a contour's per-ray reach and held rays */
     wk: number; wl: number; wt: number; wr: number; wb: number; wcx: number; wcy: number; wa: number;
     cap: Float64Array; fix: Uint8Array;
+    /* the wall's speed (#126 A28 §2, liquidWallMotion): wpk the kind of wall of the history (0 none),
+     * wep its border epoch, wat the frame clock (ms) of its last accepted change, wg[0..3] that
+     * change's geometry (left, top, right, bottom; or centre x, y and radius) and wg[4..7] their
+     * speeds (world units a second) */
+    wpk: number; wep: number; wat: number; wg: Float64Array;
     /* the queued pieces (pieceCap made at the start) and how many wait (pn) */
     pieces: LmLiquidPiece[]; pn: number;
 }
@@ -847,7 +854,8 @@ interface LmConnection {
     liquidContacts(rt: LmLiquidRuntime): void;
     liquidSink(ord: LmLiquidSlot[], i: number, end: number): void;
     liquidPair(a: LmLiquidSlot, b: LmLiquidSlot): void;
-    liquidBounds(rt: LmLiquidRuntime): void;
+    liquidBounds(rt: LmLiquidRuntime, cont: boolean): void;
+    liquidWallMotion(rt: LmLiquidRuntime, epoch: number, cont: boolean, g0: number, g1: number, g2: number, g3: number, kind: number): void;
     liquidWall(rt: LmLiquidRuntime, s: LmLiquidSlot, cell: LmCell): void;
     liquidPress(gap: number, approach: number): number;
     liquidCaps(rt: LmLiquidRuntime, cell: LmCell, n: number, C: Float64Array, S: Float64Array, base: number): number;
