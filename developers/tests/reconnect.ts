@@ -5172,6 +5172,34 @@ pending.push((async () => {
         !threw && parts.length === 1 && parts[0].color === '#00ff00' && drawn.join() === '#00ff00', JSON.stringify({ threw, left: parts.map((p) => p.color), drawn }));
 })();
 
+/* the waves (render/render-2d-map.js drawWaves, the real code, Canvas2D): one started after now (the wall
+ * clock set back since) is dropped like an expired one (a team wave counted expired) instead of staying a
+ * 1-unit ring until the clock catches up; a running one is drawn and kept */
+(function wavesClockBack(): void {
+    const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-2d-map.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-2d-map.js');
+    const clock = 700000;
+    const stats = { rendered: 0, expired: 0 };
+    const waves: Record<string, unknown>[] = [
+        { x: 1, y: 1, time: clock + 30000, color: '#ff0000', wavelength: 1000, _lmTeam: 1 },
+        { x: 2, y: 2, time: clock - 100, color: '#00ff00', wavelength: 1000 }
+    ];
+    const arcs: number[] = [];
+    const ctx = {
+        globalAlpha: 1, strokeStyle: '' as unknown, lineWidth: 1,
+        createRadialGradient() { return { addColorStop() { } }; }, beginPath() { }, closePath() { }, stroke() { },
+        arc(x: number) { arcs.push(x); }
+    };
+    const R = (new Function('LM', 'window', 'Date', 'defaultSettings', 'return ({' + ast.symbol('drawWaves') + '});') as
+        (...a: unknown[]) => Record<string, unknown> & { drawWaves(): void })(
+        { Waves: waves }, { application: { _lmWaveStats: stats } }, { now: () => clock }, { darkTheme: false });
+    Object.assign(R, { ctx, pi2: Math.PI * 2, _elMapScratch: {}, deformWorldPoint(x: number, y: number) { return { x, y }; } });
+    let threw = '';
+    try { R.drawWaves(); } catch (e) { threw = String(e); }
+    check('drawWaves: a wave started after now (clock set back) is dropped (a team wave counted expired); the running one is drawn and kept',
+        !threw && waves.length === 1 && waves[0].color === '#00ff00' && arcs.join() === '2,2' && stats.expired === 1 && stats.rendered === 0,
+        JSON.stringify({ threw, left: waves.map((w) => w.color), arcs, stats }));
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

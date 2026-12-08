@@ -493,7 +493,9 @@
                     var wave = waves[_wi];
                     if (!wave || !wave.time) continue; /* skip invalid — don't keep */
                     var r = Math.max(1, (_dnow - wave.time) / 2);
-                    if (r > (wave.wavelength || 1000)) { /* expired — don't keep */
+                    /* expired — don't keep; one started after now (the wall clock set back since)
+                     * too, as the pings: it stayed a 1-unit ring until the clock caught up */
+                    if (r > (wave.wavelength || 1000) || !(_dnow >= wave.time)) {
                         if (wave._lmTeam && window.application && window.application._lmWaveStats) window.application._lmWaveStats.expired++;
                         continue;
                     }
