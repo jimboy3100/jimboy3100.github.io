@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Free Agar.io Bots (Vanilla Version) - THESE BOTS ARE REAL
 // @namespace    Free and Real agario bots
-// @version      1.0.6
+// @version      1.0.7
 // @description  Free and Real open source agario bots (tags: ogario, legend mod, vanilla, free bots, unlimited, hacks, infinity, agar.io, cheat, miniclip, agar)
 // @author       Nel, Jimboy3100
 // @grant        none
@@ -77,7 +77,7 @@
         encodeURIComponent(s: string): string;
     }
     interface VanillaWsProto extends WebSocket {
-        storedSend?: (data: string | ArrayBufferLike | Blob | ArrayBufferView) => void;
+        storedSend?: ((data: string | ArrayBufferLike | Blob | ArrayBufferView) => void) | undefined;
     }
 
     const win = window as unknown as VanillaBotWindow;
@@ -738,27 +738,44 @@ function loadUI(): void {
 </div>`);
 }
 
-(WebSocket.prototype as VanillaWsProto).storedSend = WebSocket.prototype.send;
-WebSocket.prototype.send = function(this: VanillaWsProto, buffer: string | ArrayBufferLike | Blob | ArrayBufferView): void {
-    this.storedSend!(buffer);
-    if (typeof buffer === 'string' || buffer instanceof Blob) return;
-    const raw = ArrayBuffer.isView(buffer) ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength) : new Uint8Array(buffer);
-    const dataView = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-    if (!win.game.protocolVersion && dataView.getUint8(0) === 254) win.game.protocolVersion = dataView.getUint32(1, true);
-    else if (!win.game.clientVersion && dataView.getUint8(0) === 255) win.game.clientVersion = dataView.getUint32(1, true);
-};
+const vanillaSendSym = Symbol.for('lmVanillaBotsSendWrapped');
+if (!(WebSocket.prototype.send as unknown as Record<symbol, unknown>)[vanillaSendSym]) {
+    const origSend = WebSocket.prototype.send;
+    const wrappedSend = function(this: VanillaWsProto, buffer: string | ArrayBufferLike | Blob | ArrayBufferView): unknown {
+        const sendRet = origSend.apply(this, arguments as unknown as [string | ArrayBufferLike | Blob | ArrayBufferView]);
+        try {
+            if (typeof buffer !== 'string' && !(typeof Blob !== 'undefined' && buffer instanceof Blob)) {
+                let raw: Uint8Array | null = null;
+                if (ArrayBuffer.isView(buffer)) raw = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+                else if (buffer instanceof ArrayBuffer) raw = new Uint8Array(buffer);
+                if (raw && raw.byteLength >= 5 && this && typeof this.url === 'string' && /agar\.io|miniclip/i.test(this.url)) {
+                    const dataView = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+                    const op = dataView.getUint8(0);
+                    if (!win.game.protocolVersion && op === 254) win.game.protocolVersion = dataView.getUint32(1, true);
+                    else if (!win.game.clientVersion && op === 255) win.game.clientVersion = dataView.getUint32(1, true);
+                }
+            }
+        } catch (_e) { }
+        return sendRet;
+    };
+    (wrappedSend as unknown as Record<symbol, unknown>)[vanillaSendSym] = true;
+    (WebSocket.prototype as VanillaWsProto).storedSend = origSend as VanillaWsProto['storedSend'];
+    WebSocket.prototype.send = wrappedSend as unknown as typeof WebSocket.prototype.send;
+}
 
-new MutationObserver(mutations => {
-    mutations.forEach(({
-        addedNodes
-    }) => {
-        addedNodes.forEach(node => {
+const coreObserver = new MutationObserver(mutations => {
+    for (const { addedNodes } of mutations) {
+        for (const node of addedNodes) {
             if (node.nodeType === 1 && (node as Element).tagName === 'SCRIPT' && (node as HTMLScriptElement).src && (node as HTMLScriptElement).src.includes('agario.core.js')) {
                 const scriptNode = node as HTMLScriptElement;
+                coreObserver.disconnect();
                 scriptNode.type = 'javascript/blocked';
-                scriptNode.parentElement!.removeChild(scriptNode);
+                if (scriptNode.parentElement) scriptNode.parentElement.removeChild(scriptNode);
                 fetch(scriptNode.src)
-                    .then(res => res.text())
+                    .then(res => {
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        return res.text();
+                    })
                     .then(core => {
                         new Function(modifyCore(core))();
                         setKeysEvents();
@@ -768,11 +785,16 @@ new MutationObserver(mutations => {
                             setGUIEvents();
                             loadUI();
                         }, 3500);
+                    })
+                    .catch(err => {
+                        console.warn('[VanillaBots] core script load failed:', err);
                     });
+                return;
             }
-        });
-    });
-}).observe(document.documentElement, {
+        }
+    }
+});
+coreObserver.observe(document.documentElement, {
     childList: true,
     subtree: true
 });

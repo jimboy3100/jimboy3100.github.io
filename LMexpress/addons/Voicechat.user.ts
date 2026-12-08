@@ -93,39 +93,94 @@ SOFTWARE.
         });
     }
 
-    if (typeof module === 'object' && module.exports) { module.exports = { serverToken: serverToken, roomName: roomName, REGIONS: REGIONS, RANGES: RANGES }; return; }
+    function isGameSocketUrl(raw?: unknown): boolean {
+        try {
+            var u = new URL(String(raw || ''));
+            if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return false;
+            var host = u.hostname.toLowerCase();
+            if (host === 'web-arenas-live-v25-0.agario.miniclippt.com') return /^\/[^/]+\/\d+-\d+-\d+-\d+/.test(u.pathname);
+            if (/\.agario\.miniclippt\.com$/.test(host)) return true;
+            return /^livec?-arena-[^.]+\.(?:tech\.)?agar\.io$/.test(host);
+        } catch (_e) {
+            return false;
+        }
+    }
+
+    if (typeof module === 'object' && module.exports) { module.exports = { serverToken: serverToken, roomName: roomName, isGameSocketUrl: isGameSocketUrl, REGIONS: REGIONS, RANGES: RANGES }; return; }
     if (location.host !== 'agar.io') return;
 
-    /* the game server: the address of the last agar.io socket that sent something */
     var lastWs = '';
-    var send = WebSocket.prototype.send;
-    WebSocket.prototype.send = function (this: WebSocket, data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
-        var u = this.url;
-        if (u !== lastWs && /miniclippt\.com|agar\.io/.test(u)) lastWs = u;
-        return send.call(this, data);
-    };
+    var voiceWrapSym = Symbol.for('lmVoiceChatWsSendWrapped');
+    if (!(WebSocket.prototype.send as unknown as Record<symbol, unknown>)[voiceWrapSym]) {
+        var origSend = WebSocket.prototype.send;
+        var wrappedSend = function (this: WebSocket, _data: string | ArrayBufferLike | Blob | ArrayBufferView): unknown {
+            var res = origSend.apply(this, arguments as unknown as [string | ArrayBufferLike | Blob | ArrayBufferView]);
+            try {
+                var u = this && this.url;
+                if (u && u !== lastWs && isGameSocketUrl(u)) lastWs = u;
+            } catch (_e) { }
+            return res;
+        };
+        (wrappedSend as unknown as Record<symbol, unknown>)[voiceWrapSym] = true;
+        WebSocket.prototype.send = wrappedSend as unknown as typeof WebSocket.prototype.send;
+    }
 
     function legendModPage(): boolean { return !!(window.legendmod || document.getElementById('server-token')); }
 
+    var _openGen = 0;
     function openRoom(): void {
+        var gen = ++_openGen;
         var tagEl = document.getElementById('clantag') as HTMLInputElement | null;
-        var token = serverToken(lastWs), tag = tagEl ? String(tagEl.value || '') : '';
-        if (tag === '' && /^[A-Za-z0-9._-]+$/.test(token)) { window.open('https://talky.io/' + token, '_blank'); return; }
+        var activeWs = (window.legendmod && (window.legendmod as { ws?: string }).ws) ? String((window.legendmod as { ws?: string }).ws) : lastWs;
+        var token = serverToken(activeWs), tag = tagEl ? String(tagEl.value || '') : '';
+        if (!token) {
+            console.warn('[Voice Chat] No active game server token found yet.');
+            return;
+        }
+        if (tag === '' && /^[A-Za-z0-9._-]+$/.test(token)) {
+            var direct = window.open('https://talky.io/' + encodeURIComponent(token), '_blank', 'noopener,noreferrer');
+            if (!direct) console.warn('[Voice Chat] Popup was blocked by the browser.');
+            return;
+        }
         /* opened now, in the click: a window opened after the hash would be a blocked popup */
-        var win = window.open('', '_blank');
+        var win = window.open('about:blank', '_blank');
+        if (!win) {
+            console.warn('[Voice Chat] Popup was blocked — allow popups for agar.io and click again.');
+            return;
+        }
+        var popup = win;
         roomName(token, tag).then(function (room) {
-            var url = 'https://talky.io/' + room;
-            if (win && !win.closed) { try { win.opener = null; } catch (e) { } win.location.href = url; }
-            else window.open(url, '_blank');
-        }, function (e: Error) { console.warn('[Voice Chat] ' + e.message); if (win) win.close(); });
+            if (gen !== _openGen) return;
+            if (popup.closed) return; /* user closed placeholder: treat as cancelled, do not reopen */
+            try {
+                if (popup.location && popup.location.href && popup.location.href !== 'about:blank') return;
+            } catch (_e) {
+                /* cross-origin navigation means user already navigated away */
+                return;
+            }
+            var url = 'https://talky.io/' + encodeURIComponent(room);
+            try { popup.opener = null; } catch (_e) { }
+            popup.location.href = url;
+        }, function (e: Error) {
+            console.warn('[Voice Chat] ' + e.message);
+            if (gen !== _openGen || popup.closed) return;
+            try {
+                if (!popup.location || popup.location.href === 'about:blank' || popup.location.href === '') popup.close();
+            } catch (_e) { }
+        });
     }
 
-    /* agar.io's menu is drawn (and redrawn) by its own code: the button goes back after a redraw */
-    var timer = setInterval(function () {
-        if (legendModPage()) { clearInterval(timer); return; }
+    /* agar.io's menu is drawn (and redrawn) by its own code: bounded polling stops on Legend Mod or timeout */
+    var pollCount = 0;
+    var timer: ReturnType<typeof setInterval> | null = setInterval(function () {
+        pollCount++;
+        if (legendModPage() || pollCount > 40) {
+            if (timer) { clearInterval(timer); timer = null; }
+            return;
+        }
         if (document.getElementById('VoiceBtn')) return;
         var spectate = document.querySelector('.btn.btn-warning.btn-spectate') || document.querySelector('.btn-spectate');
-        if (!spectate || !document.head) return;
+        if (!spectate || !spectate.parentNode || !document.head) return;
         if (!document.getElementById('lm-voice-fa')) {
             var css = document.createElement('link');
             css.id = 'lm-voice-fa'; css.rel = 'stylesheet';
@@ -142,8 +197,11 @@ SOFTWARE.
             openRoom();
             btn.blur();
         });
-        spectate.parentNode!.insertBefore(btn, spectate.nextSibling);
+        spectate.parentNode.insertBefore(btn, spectate.nextSibling);
     }, 1500);
+    window.addEventListener('pagehide', function (ev: PageTransitionEvent) {
+        if (!ev.persisted && timer) { clearInterval(timer); timer = null; }
+    });
 })();
 //End of Script
 declare var module: { exports: unknown } | undefined;

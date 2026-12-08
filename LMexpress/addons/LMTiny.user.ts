@@ -2,7 +2,7 @@
 // @name        LM Tiny OpenScourse
 // @namespace   LM Tiny OpenScourse Script
 // @description Autospawn + Autoclick Coin + Profiles + Macros + Name Copier + Server Reloader + Arrow Movement Keys + Spectate Mode + More!
-// @version     1
+// @version     1.1
 // @author      Jimboy3100
 // @icon        https://jimboy3100.github.io/LMexpress/assets/icons/CropedImage128.gif
 // @include     http://agar.io/*
@@ -55,14 +55,59 @@
 	if(window.top != window.self || (window.iAgar && window.iAgar.enabled)) { if(window.iAgar && Array.isArray(iAgar?.versions)) iAgar!.versions.push('script-local'); return; }
 	if(!window.iAgar) window.iAgar = { enabled: true, versions: ['script-local'] };
 
+	var _tinyVisWrapped = false;
+	var _tinyOrigShow: ((...args: unknown[]) => unknown) | null = null;
+	var _tinyOrigHide: ((...args: unknown[]) => unknown) | null = null;
+	var _tinyBeforeUnload = function(ev: BeforeUnloadEvent): string | undefined {
+		if (!overlaysOpened) {
+			ev.preventDefault();
+			ev.returnValue = 'Quit game?';
+			return 'Quit game?';
+		}
+		return undefined;
+	};
+	function _tinyLsGet(key: string): string | null {
+		try { return localStorage.getItem(key); } catch (_e) { return null; }
+	}
+	function _tinyLsSet(key: string, val: string): boolean {
+		try { localStorage.setItem(key, val); return true; } catch (_e) { return false; }
+	}
+	function _tinyLsRemove(key: string): boolean {
+		try { localStorage.removeItem(key); return true; } catch (_e) { return false; }
+	}
+	function _tinyParseProfile(raw: string | null): Record<string, string | boolean | undefined> | null {
+		if (!raw) return null;
+		try {
+			var parsed = JSON.parse(raw) as unknown;
+			if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+			return parsed as Record<string, string | boolean | undefined>;
+		} catch (_e) {
+			return null;
+		}
+	}
+	function _tinyReleaseHeldKeys(): void {
+		keysHold = {};
+		if (ejectorLoop) {
+			clearInterval(ejectorLoop);
+			ejectorLoop = null;
+		}
+	}
+	function _tinyGetCanvas(): HTMLElement | null {
+		return document.getElementById('canvas');
+	}
+	function _tinyGetOpenFlChild(): HTMLElement | null {
+		var openfl = document.getElementById('openfl-content');
+		return openfl && openfl.children && openfl.children.length ? openfl.children[0] as HTMLElement : null;
+	}
+
 	var lastEdit = 1465120103810;
 	var profileOptions: Record<string, string | boolean | undefined> = {};
 	var topPlayers: string[] = [], allPlayers: string[] = [], keysHold: Record<number, boolean> = {};
 	var partyCode = location.href.indexOf('#') != -1 ? location.href : '';
 	var loopCount = 0, overlaysOpened = true, gameLoaded = false, coinFirstClick = false;
 	var ejectorLoop: ReturnType<typeof setInterval> | null = null;
-	var canvas = document.getElementById('canvas') as HTMLElement;
-	var canvas2 = document.getElementById('openfl-content')!.children[0] as HTMLElement;
+	var _tinyLogicTimer: ReturnType<typeof setInterval> | null = null;
+	var _tinyIsHydrating = false;
 
 	$(document).ready(function() {
 		$('#blocker').on('hide', function() {
@@ -76,6 +121,23 @@
 		editOverlays();
 		hookOverlays();
 		hookKeys();
+		window.addEventListener('blur', _tinyReleaseHeldKeys);
+		document.addEventListener('visibilitychange', function() {
+			if (document.hidden) _tinyReleaseHeldKeys();
+		});
+		window.addEventListener('pagehide', function(ev: PageTransitionEvent) {
+			_tinyReleaseHeldKeys();
+			if (!ev.persisted) {
+				if (_tinyLogicTimer) { clearInterval(_tinyLogicTimer); _tinyLogicTimer = null; }
+				window.removeEventListener('beforeunload', _tinyBeforeUnload);
+				if (_tinyVisWrapped) {
+					var fnMap = $.fn as Record<string, unknown>;
+					if (_tinyOrigShow) fnMap.show = _tinyOrigShow;
+					if (_tinyOrigHide) fnMap.hide = _tinyOrigHide;
+					_tinyVisWrapped = false;
+				}
+			}
+		});
 		$('#yt-subscribe').remove();
 
 		var url = window.location.href;
@@ -94,7 +156,6 @@
 	});
 
 	function editOverlays(): void {
-		[ 'settings', 'scale_setting', 'quality_setting', 'location' ].forEach(function(e) { localStorage.removeItem(e); });
 		$('#leftPanel, #mainPanel, #rightPanel').css({ 'cursor': 'unset' });
 		$('#mainPanel').parent().after('<div style="position: absolute; display: inline-block; margin: 2px 0px 0px 2px;"><div id="as0" style="display: none; margin-bottom: 4px;"></div><div id="as1" style="display: none;"></div><div id="as2"></div><div id="as3" style="position: absolute; left: -546px; top: -94px;"></div></div>');
 		$('button[data-itr="page_play"]').css({ 'width': '230px' }).attr('onclick', 'if(!window.holdOffSpawn) MC.setNick(document.getElementById(\'nick\').value); return false;');
@@ -199,11 +260,23 @@
 		$('#profiles button').on('mouseout', function() { $('#toolTip').css({ 'display': 'none' }); });
 		$('.modInfo-toggler').on('click', function(e: TinyClickEv) { $('#modInfo').fadeToggle(); e.preventDefault(); });
 		$('.modInfoChangelog-toggler').on('click', function(this: HTMLElement, e: TinyClickEv) { $(this).next().slideToggle(); e.preventDefault(); });
-		$.each(['show', 'hide'], function (_i: number, ev: string) {
+		if (!_tinyVisWrapped) {
+			_tinyVisWrapped = true;
 			var fnMap = $.fn as Record<string, (...args: unknown[]) => unknown>;
-			var el = fnMap[ev];
-			fnMap[ev] = function (this: Record<string, (...args: unknown[]) => unknown>): unknown { this.trigger(ev); return el.apply(this, arguments as unknown as unknown[]); };
-		});
+			_tinyOrigShow = fnMap['show'];
+			_tinyOrigHide = fnMap['hide'];
+			var wrapVis = function(ev: string, orig: (...args: unknown[]) => unknown): (...args: unknown[]) => unknown {
+				return function(this: Record<string, (...args: unknown[]) => unknown> & { _tinyVisDepth?: number }): unknown {
+					if (!this._tinyVisDepth) {
+						this._tinyVisDepth = 1;
+						try { this.trigger(ev); } finally { this._tinyVisDepth = 0; }
+					}
+					return orig.apply(this, arguments as unknown as unknown[]);
+				};
+			};
+			if (typeof _tinyOrigShow === 'function') fnMap['show'] = wrapVis('show', _tinyOrigShow);
+			if (typeof _tinyOrigHide === 'function') fnMap['hide'] = wrapVis('hide', _tinyOrigHide);
+		}
 		$('#openfl-content').on('hide', function() {
 			setTimeout(function() {
 				$('#openfl-content').css({ 'opacity': '1' });
@@ -216,50 +289,61 @@
 		$('#rightPanel').css({ 'left': '300px' });
 		$('#helloContainer').css({ 'top': '70px' });
 
-		var aDisplay = '';
-		var observer2 = new MutationObserver(function(changes) {
-			changes.forEach(function(change) {
-				var disp = (change.target as HTMLElement).style.display;
-				if(disp != aDisplay) {
-					adData.afkLoop = 0;
-					if(disp != 'none') {
-						window.onbeforeunload = null;
-						if(window.iAgar && iAgar?.debug) console.log('DEBUG: overlays opened');
-						loadTrDiv();
+		var overlaysEl = document.getElementById('overlays');
+		if (overlaysEl) {
+			var aDisplay = '';
+			var observer2 = new MutationObserver(function(changes) {
+				changes.forEach(function(change) {
+					var disp = (change.target as HTMLElement).style.display;
+					if(disp != aDisplay) {
+						adData.afkLoop = 0;
+						if(disp != 'none') {
+							overlaysOpened = true;
+							_tinyReleaseHeldKeys();
+							window.removeEventListener('beforeunload', _tinyBeforeUnload);
+							if(window.iAgar && iAgar?.debug) console.log('DEBUG: overlays opened');
+							loadTrDiv();
+						}
+						else {
+							overlaysOpened = false;
+							window.addEventListener('beforeunload', _tinyBeforeUnload);
+							if(window.iAgar && iAgar?.debug) console.log('DEBUG: overlays closed');
+							if(window.googletag) googletag!.pubads().clear();
+							var as1 = document.getElementById('as1');
+							if(as1) as1.innerHTML = '';
+						}
 					}
-					else {
-						window.onbeforeunload = function() { return 'Quit game?'; };
-						if(window.iAgar && iAgar?.debug) console.log('DEBUG: overlays closed');
-						if(window.googletag) googletag!.pubads().clear();
-						var as1 = document.getElementById('as1');
-						if(as1) as1.innerHTML = '';
-					}
-				}
-				aDisplay = disp;
+					aDisplay = disp;
+				});
 			});
-		});
-		observer2.observe(document.getElementById('overlays')!, { attributes: true, attributeFilter: ['style'] });
+			observer2.observe(overlaysEl, { attributes: true, attributeFilter: ['style'] });
+		}
 
-		var observer = new MutationObserver(function(changes) {
-			changes.forEach(function(change) {
-				var target = change.target as HTMLElement;
-				var topInt = parseInt(target.style.top, 10);
-				if(!topInt) target.style.top = '70px';
+		var helloEl = document.getElementById('helloContainer');
+		if (helloEl) {
+			var observer = new MutationObserver(function(changes) {
+				changes.forEach(function(change) {
+					var target = change.target as HTMLElement;
+					var topInt = parseInt(target.style.top, 10);
+					if(!topInt) target.style.top = '70px';
+				});
 			});
-		});
-		observer.observe(document.getElementById('helloContainer')!, { attributes: true, attributeFilter: ['style'] });
+			observer.observe(helloEl, { attributes: true, attributeFilter: ['style'] });
+		}
 	}
 
 	function respawnPlayer(): void { if (typeof MC !== 'undefined' && MC && typeof MC.setNick === 'function') MC.setNick($('#nick').val()); }
 	function onGameLoad(): void {
-		if(localStorage.getItem('loginType') && $('#helloContainer').attr('data-logged-in') == '0') {
-			if(localStorage.getItem('loginType') == 'facebook') { $('span[data-itr="page_menu_login_facebook"]').parent().click(); $('span[data-itr="page_menu_login_facebook"]').parent().click(); }
+		if(_tinyLsGet('loginType') && $('#helloContainer').attr('data-logged-in') == '0') {
+			if(_tinyLsGet('loginType') == 'facebook') { $('span[data-itr="page_menu_login_facebook"]').parent().click(); $('span[data-itr="page_menu_login_facebook"]').parent().click(); }
 			else { $('span[data-itr="page_menu_login_google"]').parent().click(); $('span[data-itr="page_menu_login_google"]').parent().click(); }
 		}
 		handleOptions();
-		setInterval(logicLoop, 1000);
-		if(localStorage.getItem('activeProfile') === null) localStorage.setItem('activeProfile', '0');
-		$('#profiles button').eq(Number(localStorage.getItem('activeProfile'))).click();
+		if (!_tinyLogicTimer) _tinyLogicTimer = setInterval(logicLoop, 1000);
+		if(_tinyLsGet('activeProfile') === null) _tinyLsSet('activeProfile', '0');
+		var idx = parseInt(_tinyLsGet('activeProfile') || '0', 10);
+		if (!Number.isFinite(idx) || idx < 0 || idx > 10) idx = 0;
+		$('#profiles button').eq(idx).click();
 		$('#helloContainer').css({ 'top': '70px' });
 		updateProfileTitle();
 	}
@@ -273,13 +357,17 @@
 
 	function updateProfileTitle(p?: string | number | null): void {
 		var n: number, m: number;
-		if(p === undefined) { n = 0; m = 10; }
-		else { n = Number(p); m = Number(p); }
+		if(p === undefined || p === null) { n = 0; m = 10; }
+		else {
+			var parsed = parseInt(String(p), 10);
+			if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10) return;
+			n = parsed; m = parsed;
+		}
 		for(var i = n; i <= m; i++) {
-			var temp = JSON.parse(localStorage.getItem('rprofile' + i) || 'null') as { region?: string; gamemode?: string; nick?: string } | null;
+			var temp = _tinyParseProfile(_tinyLsGet('rprofile' + i));
 			if(temp === null) $('#profiles button').eq(i).attr('data-title', 'Empty profile');
 			else {
-				var x = '', y = '', z = temp.nick || '';
+				var x = '', y = '', z = typeof temp.nick === 'string' ? temp.nick.replace(/[<>&"']/g, '') : '';
 				$('#region option').each(function(this: HTMLElement) { if($(this).val() == temp!.region) x = $(this).text().split(' (')[0]; });
 				$('#gamemode option').each(function(this: HTMLElement, e: number) { if($(this).val() == temp!.gamemode) y = '<span style="font-weight: bold; color: ' + (e === 0 ? '#3F3' : e == 1 ? '#3AF' : e == 2 ? '#F33' : '#A3F') + ';">' + $(this).text() + '</span>'; });
 				$('#profiles button').eq(i).attr('data-title', x + ' - ' + y + '<br>' + z);
@@ -290,9 +378,12 @@
 	function logicLoop(): void {
 		loopCount++; adData.afkLoop++;
 		$('button[data-itr="page_spectate"]').removeAttr('disabled');
-		if(adData.afkLoop % 10 == 9 && document.getElementById('overlays')!.style.display != 'none') { if(window.googletag) googletag!.pubads().clear(); loadTrDiv(); }
-		if(profileOptions.optnCoin && loopCount % (parseInt(String($('#optnCoin_Interval').val()), 10) * 60) === 0) showPanel(5);
-		if(profileOptions.optnMove && loopCount % parseInt(String($('#optnMove_Interval').val()), 10) === 0) simulateMove(Math.random() * innerWidth, Math.random() * innerHeight, canvas);
+		var ovEl = document.getElementById('overlays');
+		if(adData.afkLoop % 10 == 9 && ovEl && ovEl.style.display != 'none') { if(window.googletag) googletag!.pubads().clear(); loadTrDiv(); }
+		var coinInt = parseInt(String($('#optnCoin_Interval').val()), 10);
+		if(profileOptions.optnCoin && Number.isFinite(coinInt) && coinInt > 0 && loopCount % (coinInt * 60) === 0) showPanel(5);
+		var moveInt = parseInt(String($('#optnMove_Interval').val()), 10);
+		if(profileOptions.optnMove && Number.isFinite(moveInt) && moveInt > 0 && loopCount % moveInt === 0) simulateMove(Math.random() * innerWidth, Math.random() * innerHeight, _tinyGetCanvas());
 		if(!coinFirstClick) {
 			if(profileOptions.optnCoin && $('#coins-blocker').css('display') == 'none') {
 				coinFirstClick = true;
@@ -316,8 +407,13 @@
 		$(document).on('keydown', function(e: TinyKeyEv) {
 			var key = e.which || e.keyCode;
 			var spKeys = e.ctrlKey || e.altKey || e.shiftKey;
-			if($('#overlays').is(':hidden') && !spKeys) {
-				if(key == 27) overlaysOpened = true; // key ESC
+			var ae = document.activeElement as HTMLElement | null;
+			var inEditable = !!(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable));
+			if($('#overlays').is(':hidden') && !spKeys && !inEditable) {
+				if(key == 27) {
+					overlaysOpened = true; // key ESC
+					_tinyReleaseHeldKeys();
+				}
 				if(!keysHold[key]) {
 					if(key == 69) { // key E
 						if(!ejectorLoop) {
@@ -340,8 +436,8 @@
 						}, 60, 4);
 					}
 					else if(key == 83) { // key S
-						var mEv = new MouseEvent('mousemove', { 'clientX': window.innerWidth / 2, 'clientY': window.innerHeight / 2 });
-						canvas.dispatchEvent(mEv);
+						var cEl = _tinyGetCanvas();
+						if (cEl) cEl.dispatchEvent(new MouseEvent('mousemove', { 'clientX': window.innerWidth / 2, 'clientY': window.innerHeight / 2 }));
 					}
 					else if(key == 86) showPanel(2); // key V
 					else if(key == 66) showPanel(1); // key B
@@ -352,8 +448,7 @@
 				keysHold[key] = true;
 				if(key >= 37 && key <= 40 || key >= 73 && key <= 76) handleMovementKeys();
 			}
-			var ae = document.activeElement as HTMLInputElement | null;
-			if(ae && ae.tagName.toUpperCase() != 'INPUT' && ae.type != 'text') {
+			if(!inEditable) {
 				if(key == 192) { // key ~
 					$('#playerListBox a').eq(0).click();
 					keysHold[key] = true;
@@ -372,19 +467,21 @@
 
 	function handleMovementKeys(): void {
 		var left = keysHold[37] || keysHold[74], up = keysHold[38] || keysHold[73], right = keysHold[39] || keysHold[76], down = keysHold[40] || keysHold[75];
+		var cEl = _tinyGetCanvas();
+		if (!cEl) return;
 		var point = [ window.innerWidth / 2, window.innerHeight / 2 ];
 		if(left) point[0] -= 1000;
 		if(up) point[1] -= 1000;
 		if(right) point[0] += 1000;
 		if(down) point[1] += 1000;
-		canvas.dispatchEvent(new MouseEvent('mousemove', { 'clientX': point[0], 'clientY': point[1] }));
+		cEl.dispatchEvent(new MouseEvent('mousemove', { 'clientX': point[0], 'clientY': point[1] }));
 	}
 
 	function populatePlayerList(curTab: number): void {
 		var playerList = '';
 		if(curTab == 1) for(var i = 0; i < topPlayers.length; i++) playerList += (i + 1) + '. ' + topPlayers[i] + (i == topPlayers.length - 1 ? '' : '\n');
 		else if(curTab == 2) for(var i = 0; i < allPlayers.length; i++) playerList += (i + 1) + '. ' + allPlayers[i] + (i == allPlayers.length - 1 ? '' : '\n');
-		$('#playerListBox textarea').html(playerList);
+		$('#playerListBox textarea').val(playerList);
 	}
 
 	function handleOptions(): void {
@@ -396,8 +493,6 @@
 			var optnID = $(this).attr('id') || '';
 			var optnEnabled = $(this).is(':checked');
 			profileOptions[optnID] = optnEnabled;
-			localStorage.setItem('rprofile' + localStorage.getItem('activeProfile'), JSON.stringify(profileOptions));
-			updateProfileTitle(localStorage.getItem('activeProfile'));
 			if(optnID == 'optnCoin') {
 				if(optnEnabled) $('#optnCoin_Interval').removeAttr('disabled');
 				else $('#optnCoin_Interval').attr('disabled', 'disabled');
@@ -406,51 +501,92 @@
 				if(optnEnabled) $('#optnMove_Interval').removeAttr('disabled');
 				else $('#optnMove_Interval').attr('disabled', 'disabled');
 			}
+			if (!_tinyIsHydrating) {
+				var curIdx = _tinyLsGet('activeProfile') || '0';
+				_tinyLsSet('rprofile' + curIdx, JSON.stringify(profileOptions));
+				updateProfileTitle(curIdx);
+			}
 		});
 		textfields.on('change', function(this: HTMLElement) {
 			var optnID = $(this).attr('id') || '';
 			var optnValue = String($(this).val() || '');
-			if(parseInt(optnValue, 10) < parseInt($(this).attr('min') || '', 10)) $(this).val($(this).attr('min') || '').change();
+			var minAttr = $(this).attr('min');
+			var maxAttr = $(this).attr('max');
+			if (optnID === 'optnCoin_Interval' || optnID === 'optnMove_Interval') {
+				var minN = parseInt(minAttr || '1', 10);
+				var maxN = maxAttr ? parseInt(maxAttr, 10) : 10000;
+				if (!Number.isFinite(minN)) minN = 1;
+				if (!Number.isFinite(maxN)) maxN = 10000;
+				var trimmed = optnValue.trim();
+				var numVal = /^[+-]?\d+$/.test(trimmed) ? parseInt(trimmed, 10) : NaN;
+				if (!Number.isFinite(numVal)) numVal = minN;
+				var clamped = Math.max(minN, Math.min(maxN, numVal));
+				if (String(clamped) !== optnValue) {
+					optnValue = String(clamped);
+					$(this).val(optnValue);
+				}
+			}
 			profileOptions[optnID] = optnValue;
-			localStorage.setItem('rprofile' + localStorage.getItem('activeProfile'), JSON.stringify(profileOptions));
-			updateProfileTitle(localStorage.getItem('activeProfile'));
+			if (!_tinyIsHydrating) {
+				var curIdx = _tinyLsGet('activeProfile') || '0';
+				_tinyLsSet('rprofile' + curIdx, JSON.stringify(profileOptions));
+				updateProfileTitle(curIdx);
+			}
 			if(optnID == 'optnCoin_Interval') loopCount = 0;
 		});
 
 		profiles.on('click', function(this: HTMLElement) {
-			var curProfile = parseInt($(this).text(), 10) ? parseInt($(this).text(), 10) : 0;
-			var profileExist = false;
+			var parsedSlot = parseInt($(this).text(), 10);
+			var curProfile = (Number.isFinite(parsedSlot) && parsedSlot >= 0 && parsedSlot <= 10) ? parsedSlot : 0;
+			var storedProfile = _tinyParseProfile(_tinyLsGet('rprofile' + curProfile));
+			var profileExist = !!(storedProfile && Object.keys(storedProfile).length > 0);
+			var nextProfile: Record<string, string | boolean | undefined> = profileExist ? storedProfile! : {};
+
 			profiles.css({ 'background-color': '#222', 'color': '#EEE' });
 			$(this).css({ 'background-color': '#D22' });
-			localStorage.setItem('activeProfile', String(curProfile));
-			var storedProfile = localStorage.getItem('rprofile' + curProfile);
-			if(storedProfile) { profileOptions = JSON.parse(storedProfile) as Record<string, string | boolean | undefined>; profileExist = true; }
-			if(!Object.keys(profileOptions).length) profileExist = false;
+			profileOptions = nextProfile;
 
-			checkboxes.each(function(this: HTMLElement) {
-				var optnID = $(this).attr('id') || '';
-				var optnEnabled = $(this).is(':checked');
-				if(profileExist) {
-					if(optnEnabled && !profileOptions[optnID]) $(this).click().change();
-					else if(profileOptions[optnID] === true && !optnEnabled) $(this).click().change();
-				}
-			});
-			textfields.each(function(this: HTMLElement) {
-				var optnID = $(this).attr('id') || '';
-				var optnValue = $(this).val();
-				if(!profileExist) {
-					if(optnID == 'nick') {
-						var legacyProfile = localStorage.getItem('profile' + curProfile);
-						if(legacyProfile !== null) {
-							$(this).val((JSON.parse(legacyProfile) as { nick: string }).nick);
-							localStorage.removeItem('profile' + curProfile);
-						}
-						else $(this).val('jimboy3100.github.io');
+			_tinyIsHydrating = true;
+			var migratedLegacy = false;
+			try {
+				checkboxes.each(function(this: HTMLElement) {
+					var optnID = $(this).attr('id') || '';
+					var want = profileExist ? Boolean(nextProfile[optnID] === true) : false;
+					nextProfile[optnID] = want;
+					var cur = $(this).is(':checked');
+					if (cur !== want) {
+						$(this).prop('checked', want).trigger('change');
 					}
-					profileOptions[optnID] = String($(this).val() || '');
-				}
-				if(profileExist && profileOptions[optnID] != optnValue) $(this).val(String(profileOptions[optnID] ?? '')).change();
-			});
+				});
+				textfields.each(function(this: HTMLElement) {
+					var optnID = $(this).attr('id') || '';
+					var optnValue = String($(this).val() || '');
+					if (!profileExist) {
+						if (optnID == 'nick') {
+							var legacyObj = _tinyParseProfile(_tinyLsGet('profile' + curProfile));
+							if (legacyObj && typeof legacyObj.nick === 'string') {
+								$(this).val(legacyObj.nick);
+								migratedLegacy = true;
+							} else {
+								$(this).val('jimboy3100.github.io');
+							}
+						} else if (optnID == 'optnCoin_Interval' || optnID == 'optnMove_Interval') {
+							var defMin = $(this).attr('min') || '1';
+							$(this).val(defMin);
+						} else {
+							var firstOpt = $(this).find('option').first().val();
+							if (firstOpt !== undefined) $(this).val(String(firstOpt));
+						}
+						nextProfile[optnID] = String($(this).val() || '');
+					} else if (nextProfile[optnID] !== undefined && String(nextProfile[optnID]) !== optnValue) {
+						$(this).val(String(nextProfile[optnID])).trigger('change');
+					} else {
+						nextProfile[optnID] = optnValue;
+					}
+				});
+			} finally {
+				_tinyIsHydrating = false;
+			}
 
 			if($('#gamemode').val() == ':party') {
 				if(partyCode) {
@@ -464,8 +600,11 @@
 			}
 			else if(window.location.href.indexOf('#') != -1) $('#cancel-party-btn').click();
 
-			localStorage.setItem('rprofile' + localStorage.getItem('activeProfile'), JSON.stringify(profileOptions));
-			updateProfileTitle(localStorage.getItem('activeProfile'));
+			if (_tinyLsSet('rprofile' + curProfile, JSON.stringify(profileOptions))) {
+				_tinyLsSet('activeProfile', String(curProfile));
+				if (migratedLegacy) _tinyLsRemove('profile' + curProfile);
+			}
+			updateProfileTitle(curProfile);
 		});
 	}
 
@@ -535,7 +674,10 @@
 			window.holdOffSpawn = false;
 			setTimeout(function() { if(profileOptions.optnSpawn && !overlaysOpened) respawnPlayer(); if(window.iAgar && iAgar?.debug) console.log('DEBUG: all done - ' + (Date.now() - adData.time2) + 'ms ----------------'); }, 777);
 		}
-		else if(document.getElementById('overlays')!.style.display != 'none') setTimeout(checkSwift, 100);
+		else {
+			var ov = document.getElementById('overlays');
+			if (ov && ov.style.display != 'none') setTimeout(checkSwift, 100);
+		}
 	}
 
 	function disableAutoSpawn(): void {
@@ -554,7 +696,7 @@
 		var delays = [ 500, 1700, 1750, 1800, 2000 ];
 		for(var i = 0; i < xPoses.length; i++) {
 			(function(j: number) {
-				setTimeout(function() { simulateClick(window.innerWidth / 2 + xPoses[j], window.innerHeight / 2 + yPoses[j], canvas2); }, delays[j]);
+				setTimeout(function() { simulateClick(window.innerWidth / 2 + xPoses[j], window.innerHeight / 2 + yPoses[j], _tinyGetOpenFlChild()); }, delays[j]);
 			})(i);
 		}
 	}
@@ -601,28 +743,48 @@
 		return Math.floor(seconds) + ' seconds';
 	}
 
+	var _tinyAllPlayersSet: Record<string, boolean> = Object.create(null);
+	function _tinyAddPlayer(name: string): void {
+		if (!name || name.length > 64 || _tinyAllPlayersSet[name]) return;
+		if (allPlayers.length >= 200) {
+			var removed = allPlayers.shift();
+			if (removed) delete _tinyAllPlayersSet[removed];
+		}
+		_tinyAllPlayersSet[name] = true;
+		allPlayers.push(name);
+	}
 	function canvasModding(): void {
+		var fillSym = Symbol.for('lmTinyCanvasWrapped');
+		var proto = CanvasRenderingContext2D.prototype as unknown as Record<string, unknown> & Record<symbol, unknown>;
+		if (proto[fillSym]) return;
+		proto[fillSym] = true;
 		var proxiedFillText = CanvasRenderingContext2D.prototype.fillText;
+		var proxiedStrokeText = CanvasRenderingContext2D.prototype.strokeText;
 		CanvasRenderingContext2D.prototype.fillText = function(this: CanvasRenderingContext2D): void {
 			var args = arguments as unknown as [string, number, number, number?];
-			if(args[0] == 'Leaderboard') {
-				args[0] = 'jimboy3100.github.io';
-				topPlayers = [];
-			}
-			else if(parseInt(args[0], 10) >= 1 && parseInt(args[0], 10) <= 10) { // 1. xxx to 10. xxx
-				var rank = parseInt(args[0], 10);
-				if(rank <= 9 && args[0][1] == '.' || rank == 10 && args[0][2] == '.') {
-					var tempName = args[0].substr(rank == 10 ? 4 : 3);
-					topPlayers[rank - 1] = tempName;
-					if(allPlayers.indexOf(tempName) == -1) allPlayers.push(tempName);
+			var gameCanvas = _tinyGetCanvas();
+			if (this.canvas === gameCanvas) {
+				if(args[0] == 'Leaderboard') {
+					args[0] = 'jimboy3100.github.io';
+					topPlayers = [];
+				}
+				else if(typeof args[0] === 'string' && parseInt(args[0], 10) >= 1 && parseInt(args[0], 10) <= 10) {
+					var rank = parseInt(args[0], 10);
+					if(rank <= 9 && args[0][1] == '.' || rank == 10 && args[0][2] == '.') {
+						var tempName = args[0].substr(rank == 10 ? 4 : 3);
+						topPlayers[rank - 1] = tempName;
+						_tinyAddPlayer(tempName);
+					}
 				}
 			}
 			return proxiedFillText.apply(this, args);
 		};
-		var proxiedStrokeText = CanvasRenderingContext2D.prototype.strokeText;
 		CanvasRenderingContext2D.prototype.strokeText = function(this: CanvasRenderingContext2D): void {
 			var args = arguments as unknown as [string, number, number, number?];
-			if(isNaN(args[0] as unknown as number) && allPlayers.indexOf(args[0]) == -1) allPlayers.push(args[0]);
+			var gameCanvas = _tinyGetCanvas();
+			if (this.canvas === gameCanvas && typeof args[0] === 'string' && args[0].trim() && isNaN(args[0] as unknown as number)) {
+				_tinyAddPlayer(args[0]);
+			}
 			return proxiedStrokeText.apply(this, args);
 		};
 	}

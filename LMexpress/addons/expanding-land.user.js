@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Expanding Land - IO Games Mod | Free Bots, Macros, Auto-Respawn
 // @namespace    https://expanding.land/
-// @version      2.2
+// @version      2.3
 // @description  The ultimate IO games toolkit. Auto-fill nicknames, rapid eject, quad split, freeze cell, auto-respawn, FPS counter — works on Agar.io, MooMoo.io, Diep.io, Surviv.io, and more. Includes FREE 50 bots for Expanding Land (1024 real players limit per area). Custom skin uploader & auto coin collector for Agar.io. Best agario mod alternative.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -93,25 +93,48 @@
     //  Discord: https://discord.com/invite/JUfpR9k
     // ═══════════════════════════════════════════════════════
     const host = window.location.hostname;
+    function safeLsGet(key) {
+        try {
+            return localStorage.getItem(key) || '';
+        }
+        catch (_e) {
+            return '';
+        }
+    }
+    function safeLsSet(key, value) {
+        try {
+            localStorage.setItem(key, value);
+            return true;
+        }
+        catch (_e) {
+            return false;
+        }
+    }
     // ── Saved Nickname (works across all IO games) ──
     let savedName = '';
+    let nameRevision = 0;
     (async function loadName() {
+        const startRev = nameRevision;
+        let loaded = '';
         try {
             if (typeof GM_getValue !== 'undefined') {
-                savedName = String(GM_getValue('io_nickname', '') || '');
+                loaded = String(GM_getValue('io_nickname', '') || '');
             }
             else if (typeof GM !== 'undefined' && GM.getValue) {
-                savedName = String((await GM.getValue('io_nickname', '')) || '');
+                loaded = String((await GM.getValue('io_nickname', '')) || '');
             }
             else {
-                savedName = localStorage.getItem('io_nickname') || '';
+                loaded = safeLsGet('io_nickname');
             }
         }
         catch (e) {
-            savedName = localStorage.getItem('io_nickname') || '';
+            loaded = safeLsGet('io_nickname');
         }
+        if (nameRevision === startRev)
+            savedName = loaded;
     })();
     async function saveName(name) {
+        nameRevision++;
         savedName = name;
         try {
             if (typeof GM_setValue !== 'undefined')
@@ -119,10 +142,10 @@
             else if (typeof GM !== 'undefined' && GM.setValue)
                 await GM.setValue('io_nickname', name);
             else
-                localStorage.setItem('io_nickname', name);
+                safeLsSet('io_nickname', name);
         }
         catch (e) {
-            localStorage.setItem('io_nickname', name);
+            safeLsSet('io_nickname', name);
         }
     }
     // ── Auto-fill nickname for each game ──
@@ -251,7 +274,10 @@
     // ── FPS Counter ──
     let showFPS = true;
     let frames = 0, fps = 0, lastFpsTime = performance.now();
+    let fpsRafId = null;
     function createFPSOverlay() {
+        if (document.getElementById('io-fps') || !document.body)
+            return;
         const el = document.createElement('div');
         el.id = 'io-fps';
         el.style.cssText = `
@@ -262,20 +288,50 @@
         `;
         document.body.appendChild(el);
     }
+    function stopFPSLoop() {
+        if (fpsRafId !== null) {
+            cancelAnimationFrame(fpsRafId);
+            fpsRafId = null;
+        }
+        frames = 0;
+    }
+    function startFPSLoop() {
+        if (!showFPS || document.hidden || fpsRafId !== null)
+            return;
+        const el = document.getElementById('io-fps');
+        if (!el || !el.isConnected)
+            return;
+        lastFpsTime = performance.now();
+        frames = 0;
+        fpsRafId = requestAnimationFrame(tickFPS);
+    }
+    function syncFPSDisplay() {
+        const el = document.getElementById('io-fps');
+        if (el)
+            el.style.display = showFPS ? 'block' : 'none';
+        if (showFPS && !document.hidden)
+            startFPSLoop();
+        else
+            stopFPSLoop();
+    }
     function tickFPS() {
+        fpsRafId = null;
+        const el = document.getElementById('io-fps');
+        if (!showFPS || document.hidden || !el || !el.isConnected) {
+            frames = 0;
+            return;
+        }
         frames++;
         const now = performance.now();
-        if (now - lastFpsTime >= 1000) {
-            fps = frames;
+        const elapsed = now - lastFpsTime;
+        if (elapsed >= 1000) {
+            fps = Math.max(0, Math.round((frames * 1000) / elapsed));
             frames = 0;
             lastFpsTime = now;
-            const el = document.getElementById('io-fps');
-            if (el) {
-                el.textContent = fps + ' FPS';
-                el.style.display = showFPS ? 'block' : 'none';
-            }
+            el.textContent = fps + ' FPS';
+            el.style.display = 'block';
         }
-        requestAnimationFrame(tickFPS);
+        fpsRafId = requestAnimationFrame(tickFPS);
     }
     // ── Control Panel ──
     let panelVisible = true;
@@ -411,11 +467,28 @@
     }
     // ── Keyboard Handler ──
     let keysHeld = {};
+    function releaseToolkitInputs() {
+        keysHeld = {};
+        stopRapidEject();
+    }
+    window.addEventListener('blur', releaseToolkitInputs);
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+            releaseToolkitInputs();
+            stopFPSLoop();
+        }
+        else {
+            lastFpsTime = performance.now();
+            frames = 0;
+            if (showFPS)
+                startFPSLoop();
+        }
+    });
     document.addEventListener('keydown', function (e) {
         const key = e.key.toLowerCase();
         const code = e.keyCode || e.which;
         const target = e.target;
-        const inInput = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+        const inInput = !!(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable));
         // Ctrl + ` = fill nickname
         if (e.ctrlKey && e.code === 'Backquote' && !e.shiftKey) {
             e.preventDefault();
@@ -432,8 +505,8 @@
             }
             return;
         }
-        if (inInput)
-            return; // Don't hijack typing
+        if (inInput || e.ctrlKey || e.metaKey || e.altKey)
+            return; // Don't hijack typing or browser shortcuts
         if (!keysHeld[code]) {
             switch (key) {
                 case 'e': // Rapid eject
@@ -450,6 +523,7 @@
                     break;
                 case 'f': // FPS
                     showFPS = !showFPS;
+                    syncFPSDisplay();
                     updatePanel();
                     break;
                 case 'h': // Hide/show panel (also reopens if closed)
@@ -468,8 +542,13 @@
         if (e.key.toLowerCase() === 'e')
             stopRapidEject();
     });
-    // ── Quit protection ──
-    window.onbeforeunload = function () { return 'Leave game?'; };
+    // ── Quit protection (owned listener, never overwrites window.onbeforeunload) ──
+    const elBeforeUnload = function (ev) {
+        ev.preventDefault();
+        ev.returnValue = 'Leave game?';
+        return 'Leave game?';
+    };
+    window.addEventListener('beforeunload', elBeforeUnload);
     // ── Agar.io Free Coin Collector ──
     function startCoinCollector() {
         const collectCoins = () => {
@@ -523,93 +602,174 @@
             m = /[^:\/]+\.agar\.io/.exec(wsUrl);
             return m ? m[0] : '';
         }
-        // Intercept WebSocket to capture the server link (the clan tag is added when posting)
-        let capturedServerLink = '';
-        const origSend = WebSocket.prototype.send;
-        WebSocket.prototype.send = function (data) {
+        function isGameSocketUrl(raw) {
             try {
-                const token = sipToken(this.url);
-                if (token)
-                    capturedServerLink = 'https://agar.io/?sip=' + encodeURIComponent(token);
+                const u = new URL(String(raw || ''));
+                if (u.protocol !== 'ws:' && u.protocol !== 'wss:')
+                    return false;
+                return /(^|\.)(agar\.io|agario\.miniclippt\.com)$/i.test(u.hostname);
             }
-            catch (e) { }
-            return origSend.apply(this, [data]);
-        };
-        function showDiscordNotification() {
+            catch (_e) {
+                return false;
+            }
+        }
+        function normalizeWebhook(raw) {
+            const s = String(raw || '').trim();
+            const m = /^https:\/\/(discord\.com|discordapp\.com|ptb\.discord\.com|canary\.discord\.com)(\/api\/webhooks\/\d+\/[A-Za-z0-9_.-]+)\/?$/i.exec(s);
+            return m ? ('https://' + m[1].toLowerCase() + m[2]) : null;
+        }
+        function safeHttpUrl(val) {
+            try {
+                const u = new URL(String(val || '').trim());
+                return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : null;
+            }
+            catch (_e) {
+                return null;
+            }
+        }
+        // Intercept WebSocket to capture the server link idempotently while preserving native semantics
+        let capturedServerLink = '';
+        const wsWrapSym = Symbol.for('lmElToolkitWsSendWrapped');
+        if (!WebSocket.prototype.send[wsWrapSym]) {
+            const origSend = WebSocket.prototype.send;
+            const wrappedSend = function (_data) {
+                const res = origSend.apply(this, arguments);
+                try {
+                    if (this && isGameSocketUrl(this.url)) {
+                        const token = sipToken(this.url);
+                        if (token)
+                            capturedServerLink = 'https://agar.io/?sip=' + encodeURIComponent(token);
+                    }
+                }
+                catch (_e) { }
+                return res;
+            };
+            wrappedSend[wsWrapSym] = true;
+            WebSocket.prototype.send = wrappedSend;
+        }
+        function showDiscordNotification(kind, msg) {
+            const prev = document.getElementById('io-discord-notif');
+            if (prev)
+                prev.remove();
             const div = document.createElement('div');
             div.id = 'io-discord-notif';
+            const bg = kind === 'err' ? 'rgba(180,0,0,0.9)' : kind === 'warn' ? 'rgba(180,110,0,0.9)' : 'rgba(88,101,242,0.9)';
             Object.assign(div.style, {
                 position: 'fixed', bottom: '100px', right: '20px', zIndex: '999999',
-                background: 'rgba(88,101,242,0.9)', color: '#fff', padding: '10px 18px',
+                background: bg, color: '#fff', padding: '10px 18px',
                 borderRadius: '8px', fontWeight: 'bold', fontSize: '13px',
                 fontFamily: 'Segoe UI, Arial, sans-serif',
                 boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
             });
-            div.textContent = '✅ Server IP sent to Discord!';
+            div.textContent = msg;
             document.body.appendChild(div);
             setTimeout(() => div.remove(), 3000);
         }
-        /* true when the post was sent: without a webhook or a captured server it sends nothing */
-        function postToDiscord(webhookUrl) {
-            if (!webhookUrl || !capturedServerLink)
-                return false;
-            const nickEl = document.getElementById('nick');
-            const nick = nickEl ? nickEl.value : 'Unknown';
-            const skinEl = document.getElementById('skin');
-            const skin = skinEl ? skinEl.value : '';
-            const tagEl = document.getElementById('clantag');
-            const tag = tagEl ? tagEl.value : '';
-            // Legend Mod clan tag: the password of the link
-            const link = tag ? capturedServerLink + '&?pass=' + encodeURIComponent(tag) : capturedServerLink;
-            const regionEl = document.getElementById('region');
-            const modeEl = document.getElementById('gamemode');
-            const regmod = (regionEl ? regionEl.value : '') + (modeEl ? modeEl.value : '');
-            const profilePic = document.querySelector('.agario-profile-picture');
-            const avatar = profilePic ? profilePic.getAttribute('src') : '';
-            const fields = [];
-            if (tag)
-                fields.push({ name: 'Tag / Password', value: tag, inline: true });
-            if (regmod)
-                fields.push({ name: 'Region / Mode', value: regmod, inline: true });
-            const payload = {
-                embeds: [{
-                        author: { name: nick, url: link, icon_url: avatar },
-                        title: tag ? link : 'Join my agario server',
-                        url: link,
-                        color: 15258703,
-                        fields: fields,
-                        thumbnail: skin ? { url: skin } : undefined,
-                        footer: { text: '• Discord webhook by IO Toolkit / Expanding Land' }
-                    }]
+        function deliverWebhook(webhookUrl, bodyStr, cb) {
+            let settled = false;
+            const done = (ok) => {
+                if (settled)
+                    return;
+                settled = true;
+                cb(ok);
             };
+            if (typeof GM_xmlhttpRequest === 'function') {
+                try {
+                    GM_xmlhttpRequest({
+                        method: 'POST',
+                        url: webhookUrl,
+                        headers: { 'Content-Type': 'application/json' },
+                        data: bodyStr,
+                        timeout: 10000,
+                        onload: res => done(res.status === 200 || res.status === 204),
+                        onerror: () => done(false),
+                        ontimeout: () => done(false)
+                    });
+                    return;
+                }
+                catch (_e) { }
+            }
             try {
                 const xhr = new XMLHttpRequest();
                 xhr.open('POST', webhookUrl, true);
                 xhr.setRequestHeader('Content-type', 'application/json');
-                xhr.send(JSON.stringify(payload));
-                return true;
+                xhr.timeout = 10000;
+                xhr.onload = () => done(xhr.status === 200 || xhr.status === 204);
+                xhr.onerror = () => done(false);
+                xhr.ontimeout = () => done(false);
+                xhr.send(bodyStr);
             }
-            catch (e) {
-                console.error('[IO Toolkit] Discord post failed:', e);
-                return false;
+            catch (_e) {
+                done(false);
             }
+        }
+        function buildPayload() {
+            const lmWs = window.legendmod?.ws;
+            let activeLink = capturedServerLink;
+            if (!activeLink && lmWs) {
+                const tok = sipToken(lmWs);
+                if (tok)
+                    activeLink = 'https://agar.io/?sip=' + encodeURIComponent(tok);
+            }
+            if (!activeLink)
+                return null;
+            const sharePass = safeLsGet('lmDiscordSharePass') !== '0';
+            const nickEl = document.getElementById('nick');
+            const nick = (nickEl ? nickEl.value : '').trim() || 'Player';
+            const skinEl = document.getElementById('skin');
+            const skin = safeHttpUrl(skinEl ? skinEl.value : '');
+            const tagEl = document.getElementById('clantag');
+            const tag = sharePass && tagEl ? tagEl.value.trim() : '';
+            const link = tag ? activeLink + '&?pass=' + encodeURIComponent(tag) : activeLink;
+            const regionEl = document.getElementById('region');
+            const modeEl = document.getElementById('gamemode');
+            const regVal = regionEl ? String(regionEl.value || '').trim() : '';
+            const modeVal = modeEl ? String(modeEl.value || '').trim() : '';
+            const regmod = (regVal && modeVal) ? (regVal + ' / ' + modeVal) : (regVal || modeVal);
+            const profilePic = document.querySelector('.agario-profile-picture');
+            const avatar = safeHttpUrl(profilePic ? profilePic.getAttribute('src') : '');
+            const fields = [];
+            if (tag)
+                fields.push({ name: 'Tag / Password', value: tag.slice(0, 1024), inline: true });
+            if (regmod)
+                fields.push({ name: 'Region / Mode', value: regmod.slice(0, 1024), inline: true });
+            const author = { name: nick.slice(0, 256), url: link };
+            if (avatar)
+                author.icon_url = avatar;
+            const embed = {
+                author,
+                title: tag ? link.slice(0, 256) : 'Join my agario server',
+                url: link,
+                color: 15258703,
+                footer: { text: '• Discord webhook by IO Toolkit / Expanding Land' }
+            };
+            if (fields.length)
+                embed.fields = fields;
+            if (skin)
+                embed.thumbnail = { url: skin };
+            return JSON.stringify({
+                allowed_mentions: { parse: [] },
+                embeds: [embed]
+            });
         }
         // Inject button after game UI loads
         setTimeout(function () {
-            // Check if Legend Mod webhooks are stored
             const msgOne = window.messageone;
             if (msgOne === '0' || msgOne === '1') {
-                generalChannel = localStorage.getItem('discwebhook1') || generalChannel;
-                serverChannel = localStorage.getItem('discwebhook2') || serverChannel;
+                generalChannel = safeLsGet('discwebhook1') || generalChannel;
+                serverChannel = safeLsGet('discwebhook2') || serverChannel;
             }
-            // Create a wrapper card styled like agar.io's UI cards
+            if (document.getElementById('io-discord-btn-wrap'))
+                return;
             const wrapper = document.createElement('div');
+            wrapper.id = 'io-discord-btn-wrap';
             Object.assign(wrapper.style, {
                 backgroundColor: '#fff', borderRadius: '10px',
                 margin: '5px 0', padding: '12px 16px', width: '325px',
                 boxSizing: 'border-box', textAlign: 'center'
             });
             const btn = document.createElement('button');
+            btn.type = 'button';
             btn.textContent = '💬 Post Server IP to Discord';
             btn.className = 'btn btn-primary';
             Object.assign(btn.style, {
@@ -622,24 +782,49 @@
             btn.addEventListener('mouseover', () => btn.style.backgroundColor = '#4752C4');
             btn.addEventListener('mouseout', () => btn.style.backgroundColor = '#5865F2');
             btn.addEventListener('click', function () {
-                if (!generalChannel && !serverChannel) {
-                    const wh = prompt('Enter your Discord webhook URL:');
-                    if (wh) {
-                        generalChannel = wh;
-                        localStorage.setItem('discwebhook1', wh);
+                let nServer = normalizeWebhook(serverChannel);
+                let nGeneral = normalizeWebhook(generalChannel);
+                if (!nServer && !nGeneral) {
+                    const wh = prompt('Enter your HTTPS Discord webhook URL:');
+                    const normWh = normalizeWebhook(wh);
+                    if (normWh) {
+                        generalChannel = normWh;
+                        safeLsSet('discwebhook1', normWh);
+                        nGeneral = normWh;
                     }
-                    else
+                    else {
+                        if (wh)
+                            showDiscordNotification('warn', 'Invalid Discord webhook URL (must be https://discord.com/api/webhooks/...).');
                         return;
+                    }
                 }
-                let sent = false;
-                if (serverChannel)
-                    sent = postToDiscord(serverChannel) || sent;
-                if (generalChannel)
-                    sent = postToDiscord(generalChannel) || sent;
-                if (sent)
-                    showDiscordNotification();
-                else if (!capturedServerLink)
-                    console.warn('[IO Toolkit] no agar.io server yet: join a game, then post');
+                const targets = [];
+                if (nServer)
+                    targets.push(nServer);
+                if (nGeneral && targets.indexOf(nGeneral) === -1)
+                    targets.push(nGeneral);
+                const payload = buildPayload();
+                if (!payload) {
+                    showDiscordNotification('err', 'Join an Agar.io server before posting.');
+                    return;
+                }
+                let remaining = targets.length;
+                let okCount = 0;
+                targets.forEach(t => {
+                    deliverWebhook(t, payload, ok => {
+                        if (ok)
+                            okCount++;
+                        remaining--;
+                        if (remaining === 0) {
+                            if (okCount === targets.length)
+                                showDiscordNotification('ok', '✅ Server IP sent to Discord!');
+                            else if (okCount > 0)
+                                showDiscordNotification('warn', '⚠️ Sent to ' + okCount + '/' + targets.length + ' webhooks.');
+                            else
+                                showDiscordNotification('err', '❌ Failed to deliver Discord webhook.');
+                        }
+                    });
+                });
             });
             wrapper.appendChild(btn);
             // Insert below the play card in the grid column
@@ -647,28 +832,51 @@
             if (playCard && playCard.parentNode) {
                 playCard.parentNode.insertBefore(wrapper, playCard.nextSibling);
             }
-            else {
+            else if (document.body) {
                 document.body.appendChild(wrapper);
             }
             console.log('[IO Toolkit] ✓ Discord SIP poster ready');
         }, 4000);
     }
-    // ── Init ──
-    window.addEventListener('DOMContentLoaded', function () {
+    // ── Init (works whether injected before or after DOMContentLoaded) ──
+    let elInitialized = false;
+    function bootToolkit() {
+        if (elInitialized || !document.body)
+            return;
+        elInitialized = true;
         createFPSOverlay();
-        // Delay panel creation slightly so game containers exist
         setTimeout(createPanel, 800);
-        requestAnimationFrame(tickFPS);
-        // Auto-fill nickname after a short delay (wait for game UI to load)
+        startFPSLoop();
         setTimeout(fillNickname, 2000);
-        // Agar.io specific features
         if (host.includes('agar.io')) {
             startSkinObserver();
             startCoinCollector();
             startDiscordSIP();
         }
-        console.log('[IO Toolkit v2.0] Loaded — by Expanding Land');
+        console.log('[IO Toolkit v2.3] Loaded — by Expanding Land');
         console.log('[IO Toolkit] Press H to toggle panel, Ctrl+` to fill name');
+    }
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', bootToolkit, { once: true });
+    }
+    else {
+        bootToolkit();
+    }
+    window.addEventListener('pagehide', function (ev) {
+        releaseToolkitInputs();
+        if (!ev.persisted) {
+            stopFPSLoop();
+            if (freezeLoop) {
+                clearInterval(freezeLoop);
+                freezeLoop = null;
+            }
+            if (respawnLoop) {
+                clearInterval(respawnLoop);
+                respawnLoop = null;
+            }
+            window.removeEventListener('beforeunload', elBeforeUnload);
+            removeSkinUploader();
+        }
     });
     // ═══════════════════════════════════════════════════════
     //  CUSTOM SKIN IMAGE UPLOADER (agar.io only)
@@ -685,37 +893,57 @@
             yellow: '#ffcc00', background: 'rgb(255,255,255)', text: '#000'
         }
     };
+    let skinSessionGen = 0;
+    let skinSelectGen = 0;
+    let skinOwnerCanvas = null;
+    let skinPendingInitTimer = null;
+    let skinPendingRemoveTimer = null;
+    function cancelSkinTimers() {
+        if (skinPendingInitTimer) {
+            clearTimeout(skinPendingInitTimer);
+            skinPendingInitTimer = null;
+        }
+        if (skinPendingRemoveTimer) {
+            clearTimeout(skinPendingRemoveTimer);
+            skinPendingRemoveTimer = null;
+        }
+    }
+    function scheduleSkinInit() {
+        if (skinPendingRemoveTimer) {
+            clearTimeout(skinPendingRemoveTimer);
+            skinPendingRemoveTimer = null;
+        }
+        if (skinPendingInitTimer)
+            return;
+        skinPendingInitTimer = setTimeout(() => {
+            skinPendingInitTimer = null;
+            initSkinUploader();
+        }, 100);
+    }
     function startSkinObserver() {
-        const obs = new MutationObserver(mutations => {
-            for (const m of mutations) {
-                for (const rawNode of m.addedNodes) {
-                    if (rawNode instanceof HTMLElement &&
-                        (rawNode.id === 'skin-editor-canvas' ||
-                            !!rawNode.querySelector('#skin-editor-canvas'))) {
-                        setTimeout(initSkinUploader, 500);
-                        return;
-                    }
+        if (document.getElementById('skin-editor-canvas')) {
+            initSkinUploader();
+        }
+        const obs = new MutationObserver(() => {
+            const liveCanvas = document.getElementById('skin-editor-canvas');
+            if (liveCanvas && liveCanvas.isConnected) {
+                if (liveCanvas !== skinOwnerCanvas || !document.getElementById('lm-skin-uploader')) {
+                    if (skinOwnerCanvas && liveCanvas !== skinOwnerCanvas)
+                        removeSkinUploader();
+                    scheduleSkinInit();
                 }
-                for (const rawNode of m.removedNodes) {
-                    if (rawNode instanceof HTMLElement) {
-                        if (!!rawNode.querySelector('#skin-editor-canvas') ||
-                            rawNode.id === 'skin-editor-canvas' ||
-                            rawNode.classList.contains('skin-editor') ||
-                            rawNode.classList.contains('skin-editor-dialog')) {
+                else if (skinPendingRemoveTimer) {
+                    clearTimeout(skinPendingRemoveTimer);
+                    skinPendingRemoveTimer = null;
+                }
+            }
+            else if (document.getElementById('lm-skin-uploader') || skinPendingInitTimer) {
+                if (!skinPendingRemoveTimer) {
+                    skinPendingRemoveTimer = setTimeout(() => {
+                        skinPendingRemoveTimer = null;
+                        if (!document.getElementById('skin-editor-canvas'))
                             removeSkinUploader();
-                            return;
-                        }
-                        const indicators = ['.sk-app', '.editor-app', '.skin-editor', '[data-v-skin-editor]', '#skin-editor'];
-                        for (const sel of indicators) {
-                            if (rawNode.matches(sel)) {
-                                setTimeout(() => {
-                                    if (!document.getElementById('skin-editor-canvas'))
-                                        removeSkinUploader();
-                                }, 100);
-                                return;
-                            }
-                        }
-                    }
+                    }, 100);
                 }
             }
         });
@@ -724,20 +952,28 @@
         }
     }
     function initSkinUploader() {
-        if (document.getElementById('lm-skin-uploader'))
+        const canvas = document.getElementById('skin-editor-canvas');
+        if (!canvas || !canvas.isConnected)
             return;
+        if (skinOwnerCanvas === canvas && document.getElementById('lm-skin-uploader'))
+            return;
+        if (document.getElementById('lm-skin-uploader'))
+            removeSkinUploader();
+        skinSessionGen++;
+        skinOwnerCanvas = canvas;
         const container = buildSkinUI();
         document.body.appendChild(container);
-        const canvas = document.getElementById('skin-editor-canvas');
-        if (canvas) {
-            const rect = canvas.getBoundingClientRect();
-            container.style.top = rect.top + 'px';
-            container.style.right = '20px';
-            container.style.left = 'auto';
-        }
+        const rect = canvas.getBoundingClientRect();
+        container.style.top = rect.top + 'px';
+        container.style.right = '20px';
+        container.style.left = 'auto';
         console.log('[IO Toolkit] ✓ Skin image uploader injected');
     }
     function removeSkinUploader() {
+        skinSessionGen++;
+        skinSelectGen++;
+        skinOwnerCanvas = null;
+        cancelSkinTimers();
         const el = document.getElementById('lm-skin-uploader');
         if (el)
             el.remove();
@@ -865,8 +1101,10 @@
         urlBtn.addEventListener('click', () => loadSkinUrl(urlInput.value));
         fileBtn.addEventListener('click', () => fileInput.click());
         fileInput.addEventListener('change', () => {
-            if (fileInput.files && fileInput.files[0])
-                handleSkinFile(fileInput.files[0]);
+            const file = fileInput.files && fileInput.files[0];
+            fileInput.value = '';
+            if (file)
+                handleSkinFile(file);
         });
         dropZone.addEventListener('dragover', e => {
             e.preventDefault();
@@ -894,58 +1132,125 @@
         return container;
     }
     function loadSkinUrl(url) {
-        if (!url || !/^https?:\/\/.+\..+/i.test(url)) {
+        const trimmed = String(url || '').trim();
+        if (!trimmed || !/^https?:\/\/.+\..+/i.test(trimmed)) {
             alert('Please enter a valid URL');
             return;
         }
+        const selGen = ++skinSelectGen;
+        const sessGen = skinSessionGen;
+        const targetCanvas = skinOwnerCanvas || document.getElementById('skin-editor-canvas');
         const img = new Image();
         img.crossOrigin = 'Anonymous';
-        img.onload = () => { showSkinPreview(img.src); drawSkinToCanvas(img); };
-        img.onerror = () => alert('Error loading image. URL may be invalid or CORS-blocked.');
-        img.src = url;
+        img.onload = () => {
+            if (selGen !== skinSelectGen || sessGen !== skinSessionGen)
+                return;
+            if (!drawSkinToCanvas(img, targetCanvas, sessGen))
+                return;
+            showSkinPreview(img.src);
+        };
+        img.onerror = () => {
+            if (selGen !== skinSelectGen || sessGen !== skinSessionGen)
+                return;
+            alert('Error loading image. URL may be invalid or CORS-blocked.');
+        };
+        img.src = trimmed;
     }
     function handleSkinFile(file) {
         if (!file || !file.type.startsWith('image/')) {
             alert('Please select a valid image file');
             return;
         }
+        if (file.size > 15 * 1024 * 1024) {
+            alert('Image file is too large (max 15 MiB).');
+            return;
+        }
+        const selGen = ++skinSelectGen;
+        const sessGen = skinSessionGen;
+        const targetCanvas = skinOwnerCanvas || document.getElementById('skin-editor-canvas');
         const reader = new FileReader();
+        reader.onerror = () => {
+            if (selGen !== skinSelectGen || sessGen !== skinSessionGen)
+                return;
+            alert('Failed to read image file.');
+        };
         reader.onload = e => {
+            if (selGen !== skinSelectGen || sessGen !== skinSessionGen)
+                return;
             const result = e.target ? e.target.result : null;
             if (typeof result !== 'string')
                 return;
             const img = new Image();
-            img.onload = () => { showSkinPreview(result); drawSkinToCanvas(img); };
+            img.onerror = () => {
+                if (selGen !== skinSelectGen || sessGen !== skinSessionGen)
+                    return;
+                alert('Image decode failed.');
+            };
+            img.onload = () => {
+                if (selGen !== skinSelectGen || sessGen !== skinSessionGen)
+                    return;
+                if (!drawSkinToCanvas(img, targetCanvas, sessGen))
+                    return;
+                showSkinPreview(result);
+            };
             img.src = result;
         };
         reader.readAsDataURL(file);
     }
     function showSkinPreview(src) {
         const preview = document.getElementById('lm-skin-preview');
-        if (!preview)
+        if (!preview || !preview.isConnected)
             return;
         preview.src = src;
         if (preview.parentElement)
             preview.parentElement.style.display = 'block';
     }
-    function drawSkinToCanvas(img) {
-        const canvas = document.getElementById('skin-editor-canvas');
-        if (!canvas) {
-            console.error('[IO Toolkit] Skin editor canvas not found');
-            return;
+    function drawSkinToCanvas(img, targetCanvas, sessGen) {
+        if (typeof sessGen === 'number' && sessGen !== skinSessionGen)
+            return false;
+        const canvas = (targetCanvas || document.getElementById('skin-editor-canvas'));
+        if (!canvas || !canvas.isConnected || (skinOwnerCanvas && canvas !== skinOwnerCanvas)) {
+            return false;
+        }
+        const iw = img.naturalWidth || img.width;
+        const ih = img.naturalHeight || img.height;
+        if (!(Number.isFinite(iw) && iw > 0 && iw <= 4096 && Number.isFinite(ih) && ih > 0 && ih <= 4096)) {
+            alert('Invalid image dimensions.');
+            return false;
+        }
+        const cw = canvas.width, ch = canvas.height;
+        if (!(Number.isFinite(cw) && cw > 0 && Number.isFinite(ch) && ch > 0))
+            return false;
+        const stage = document.createElement('canvas');
+        stage.width = cw;
+        stage.height = ch;
+        const stageCtx = stage.getContext('2d');
+        if (!stageCtx)
+            return false;
+        const scale = Math.min(cw / iw, ch / ih);
+        const w = iw * scale, h = ih * scale;
+        const x = (cw - w) / 2, y = (ch - h) / 2;
+        try {
+            stageCtx.drawImage(img, x, y, w, h);
+        }
+        catch (_e) {
+            alert('Failed to draw image to skin editor.');
+            return false;
         }
         const ctx = canvas.getContext('2d');
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
-        const w = img.width * scale, h = img.height * scale;
-        const x = (canvas.width - w) / 2, y = (canvas.height - h) / 2;
-        ctx.drawImage(img, x, y, w, h);
+        if (!ctx) {
+            console.error('[IO Toolkit] Skin editor 2D context unavailable');
+            return false;
+        }
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.drawImage(stage, 0, 0);
         canvas.dispatchEvent(new Event('change', { bubbles: true }));
         try {
             if (window.drawApp && typeof window.drawApp.render === 'function')
                 window.drawApp.render(true);
         }
         catch (e) { }
+        return true;
     }
     function makeSkinDraggable(el, handle) {
         let x2 = 0, y2 = 0;

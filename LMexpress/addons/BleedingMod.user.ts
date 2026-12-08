@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bleeding Script
 // @namespace    Legend Script Easter Egg 1
-// @version      1.1
+// @version      1.2
 // @description  Add some cancer to Agar and make your eyes bleed
 // @author       Jimboy3100
 // @license      PSL
@@ -29,47 +29,116 @@ function inject(type: string, code: string | void): void {
    if (el) (document.head || document.documentElement).appendChild(el);
 }
 
-type CanvasMethodKey = 'fillText' | 'fill' | 'fillRect' | 'stroke' | 'strokeText' | 'strokeRect';
-type CanvasProtoRecord = Record<CanvasMethodKey, (...args: unknown[]) => unknown>;
+/* Canvas prototype hooks restored on disable/unload */
 
-inject('javascript', (function init(_w: Window): void {
+inject('javascript', '(' + (function init(_w: Window): void {
+   var CACHE_KEY = '__lmBleedingModState';
+   var winAny = _w as unknown as Record<string, unknown>;
+   var prevState = winAny[CACHE_KEY] as { disable?: () => void } | undefined;
+   if (prevState && typeof prevState.disable === 'function') {
+      prevState.disable();
+      return;
+   }
+   var COLORS = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff'];
+   var cachedWidth = -1;
+   var cachedGrad: CanvasGradient | null = null;
+   var s: HTMLAudioElement | null = null;
    var tcm = {
+      active: false,
+      audioEnabled: true,
       prototypes: {
-         canvas: CanvasRenderingContext2D.prototype as unknown as CanvasProtoRecord,
-         old: {} as { canvas?: Partial<CanvasProtoRecord> }
+         canvas: CanvasRenderingContext2D.prototype as unknown as Record<string, (...args: unknown[]) => unknown>,
+         old: {} as Record<string, ((...args: unknown[]) => unknown) | undefined>,
+         wrapped: {} as Record<string, ((...args: unknown[]) => unknown) | undefined>
       },
-      f: {
-         prototype_override: function(type: 'canvas', name: CanvasMethodKey, runat: 'before' | 'after', callback: (ctx: CanvasRenderingContext2D, args: Record<number, unknown>) => void): void {
-            var oldGroup = tcm.prototypes.old[type] || (tcm.prototypes.old[type] = {});
-            if (!(name in oldGroup)) oldGroup[name] = tcm.prototypes[type][name];
-            tcm.prototypes[type][name] = function(this: CanvasRenderingContext2D): unknown {
-               var args = arguments as unknown as Record<number, unknown>;
-               if (runat == 'before') callback(this, args);
-               var ret = oldGroup[name]!.apply(this, arguments as unknown as unknown[]);
-               if (runat == 'after') callback(this, args);
-               return ret;
-            };
-         },
-         gradient: function(a: CanvasRenderingContext2D): CanvasGradient {
-            var c = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff'];
-            var g = a.createLinearGradient(0, 0, a.canvas.width, 0);
-            g.addColorStop(0, c[Math.floor(Math.random() * c.length)]);
-            g.addColorStop(1, c[Math.floor(Math.random() * c.length)]);
-            return g;
-         },
-         override: function(): void {
-            tcm.f.prototype_override('canvas', 'fillText',   'before', function(a, b) { a.fillStyle  = tcm.f.gradient(a); b[0] = (typeof b[0] === 'string' && b[0].toLowerCase() == 'leaderboard' ? 'CancerStorm' : b[0]); });
-            tcm.f.prototype_override('canvas', 'fill',       'before', function(a) { a.fillStyle   = tcm.f.gradient(a); });
-            tcm.f.prototype_override('canvas', 'fillRect',   'before', function(a) { a.fillStyle   = tcm.f.gradient(a); });
-            tcm.f.prototype_override('canvas', 'stroke',     'before', function(a) { a.strokeStyle = tcm.f.gradient(a); });
-            tcm.f.prototype_override('canvas', 'strokeText', 'before', function(a) { a.strokeStyle = tcm.f.gradient(a); });
-            tcm.f.prototype_override('canvas', 'strokeRect', 'before', function(a) { a.strokeStyle = tcm.f.gradient(a); });
+      gradient: function(a: CanvasRenderingContext2D): CanvasGradient {
+         var w = (a && a.canvas && Number.isFinite(a.canvas.width) && a.canvas.width > 0) ? a.canvas.width : 512;
+         if (!cachedGrad || cachedWidth !== w) {
+            var g = a.createLinearGradient(0, 0, w, 0);
+            g.addColorStop(0, COLORS[Math.floor(Math.random() * COLORS.length)]);
+            g.addColorStop(1, COLORS[Math.floor(Math.random() * COLORS.length)]);
+            cachedWidth = w;
+            cachedGrad = g;
          }
+         return cachedGrad;
+      },
+      prototype_override: function(name: string, useStroke: boolean, transformArgs?: (args: Record<number, unknown>) => void): void {
+         var proto = tcm.prototypes.canvas;
+         var orig = proto[name];
+         if (typeof orig !== 'function') return;
+         tcm.prototypes.old[name] = orig;
+         var wrapper = function(this: CanvasRenderingContext2D): unknown {
+            if (!tcm.active) return orig.apply(this, arguments as unknown as unknown[]);
+            var prevStyle = useStroke ? this.strokeStyle : this.fillStyle;
+            var restored = false;
+            try {
+               var grad = tcm.gradient(this);
+               if (useStroke) this.strokeStyle = grad;
+               else this.fillStyle = grad;
+               if (transformArgs) transformArgs(arguments as unknown as Record<number, unknown>);
+               return orig.apply(this, arguments as unknown as unknown[]);
+            } finally {
+               try {
+                  if (useStroke) this.strokeStyle = prevStyle;
+                  else this.fillStyle = prevStyle;
+                  restored = true;
+               } catch (_e) { }
+               if (!restored) { /* ignore context loss */ }
+            }
+         };
+         tcm.prototypes.wrapped[name] = wrapper;
+         proto[name] = wrapper;
+      },
+      enable: function(): void {
+         if (tcm.active) return;
+         tcm.active = true;
+         cachedWidth = -1;
+         cachedGrad = null;
+         tcm.prototype_override('fillText', false, function(args) {
+            if (typeof args[0] === 'string' && args[0].toLowerCase() === 'leaderboard') args[0] = 'CancerStorm';
+         });
+         tcm.prototype_override('fill', false);
+         tcm.prototype_override('fillRect', false);
+         tcm.prototype_override('stroke', true);
+         tcm.prototype_override('strokeText', true);
+         tcm.prototype_override('strokeRect', true);
+         try {
+            if (tcm.audioEnabled && typeof Audio === 'function') {
+               s = new Audio('https://archive.org/download/cancerstorm_20160728/cancer.ogg');
+               s.volume = 0.5;
+               s.currentTime = 0;
+               s.loop = true;
+               var playRes = s.play();
+               if (playRes && typeof playRes.catch === 'function') playRes.catch(function() { });
+            }
+         } catch (_e) { }
+      },
+      disable: function(): void {
+         tcm.active = false;
+         cachedGrad = null;
+         cachedWidth = -1;
+         var proto = tcm.prototypes.canvas;
+         var keys = Object.keys(tcm.prototypes.wrapped);
+         for (var i = 0; i < keys.length; i++) {
+            var k = keys[i];
+            if (proto[k] === tcm.prototypes.wrapped[k] && tcm.prototypes.old[k]) {
+               proto[k] = tcm.prototypes.old[k]!;
+            }
+         }
+         tcm.prototypes.wrapped = {};
+         tcm.prototypes.old = {};
+         if (s) {
+            try { s.pause(); s.src = ''; } catch (_e) { }
+            s = null;
+         }
+         try { delete winAny[CACHE_KEY]; } catch (_e) { winAny[CACHE_KEY] = undefined; }
       }
    };
-   var s = new Audio('https://archive.org/download/cancerstorm_20160728/cancer.ogg');
-   (s.volume = 1, s.currentTime = 0, s.loop = true, s.play());
-   tcm.f.override();
-})(window));
+   winAny[CACHE_KEY] = tcm;
+   _w.addEventListener('pagehide', function(ev: PageTransitionEvent) {
+      if (!ev.persisted) tcm.disable();
+   });
+   tcm.enable();
+}).toString() + ')(window);');
 
 })();

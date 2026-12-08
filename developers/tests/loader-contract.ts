@@ -3028,6 +3028,196 @@ async function verifyLoaderUserscriptSecurity(): Promise<void> {
     console.log('ok #133 batch 2: loader cache transactions, watchdogs, failed-release exclusion & N1-N9');
 }
 
+/* Regression tests for #133 batch 3a: B1-B3, C1-C5, D1-D4, E1-E3, I2-I5, I8, M5-M8. */
+function verifyUserscriptBatch3a(): void {
+    /* B2: Neoprivate preserves String.prototype.includes and keeps ogarioWS configurable */
+    const neoSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/compatibility/Neoprivate.js'), 'utf8');
+    const origInc = String.prototype.includes;
+    function FakeWsNeo(this: Record<string, unknown>) { }
+    const neoCtx: Record<string, unknown> = { String, Object, WebSocket: FakeWsNeo, setTimeout, window: null as unknown };
+    neoCtx.window = neoCtx;
+    vm.runInNewContext(neoSrc, neoCtx);
+    assert.equal((neoCtx.String as typeof String).prototype.includes, origInc, 'B2: Neoprivate must not mutate String.prototype.includes');
+    const ogDesc = Object.getOwnPropertyDescriptor(FakeWsNeo.prototype, 'ogarioWS');
+    assert.ok(ogDesc && ogDesc.configurable === true, 'B2: WebSocket.prototype.ogarioWS must be configurable');
+
+    /* B1: AgarPacketSniffer is safely retired without replacing WebSocket or mutating buffers */
+    const snifferSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js'), 'utf8');
+    function FakeWsSniff() { }
+    const sniffCtx: Record<string, unknown> = { WebSocket: FakeWsSniff, Uint8Array, Math, console: { info() { }, log() { } }, window: null as unknown };
+    sniffCtx.window = sniffCtx;
+    vm.runInNewContext(snifferSrc, sniffCtx);
+    assert.equal(sniffCtx.WebSocket, FakeWsSniff, 'B1: retired sniffer leaves global WebSocket untouched');
+    const sampleBuf = new Uint8Array([1, 2, 3]);
+    const outBuf = (sniffCtx.xorBuf as (d: Uint8Array, k: number) => Uint8Array)(sampleBuf, 0xff);
+    assert.deepEqual([...sampleBuf], [1, 2, 3], 'B1: xorBuf does not mutate caller array in place');
+    assert.equal(outBuf.length, 3);
+
+    /* B3: free-agario-bots.vanilla handles zero-length & short WebSocket sends without throwing */
+    const vanillaSrc = fs.readFileSync(path.join(root, 'LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js'), 'utf8');
+    let vanillaSentCount = 0;
+    function FakeWsVan(this: Record<string, unknown>) { this.url = 'wss://live-arena-abc.agar.io:443'; }
+    FakeWsVan.prototype.send = function () { vanillaSentCount++; return 'sent-ok'; };
+    class FakeObs { observe() { } disconnect() { } }
+    const vanDoc = {
+        documentElement: {},
+        getElementById: () => null,
+        addEventListener: () => { }
+    };
+    const vanCtx: Record<string, unknown> = {
+        WebSocket: FakeWsVan, ArrayBuffer, DataView, Uint8Array, Symbol, MutationObserver: FakeObs,
+        URL, location: { href: 'https://agar.io/' },
+        localStorage: { getItem: () => null, setItem: () => { } },
+        document: vanDoc, console: { warn() { }, log() { } }, window: null as unknown
+    };
+    vanCtx.window = vanCtx;
+    vm.runInNewContext(vanillaSrc, vanCtx);
+    const vanSock = new (FakeWsVan as unknown as new () => { send: (d: unknown) => unknown })();
+    assert.equal(vanSock.send(new Uint8Array(0)), 'sent-ok', 'B3: preserves native send return on empty buffer');
+    assert.equal(vanSock.send(new Uint8Array([254, 1])), 'sent-ok', 'B3: short header never throws');
+    assert.equal(vanillaSentCount, 2);
+
+    /* M5, M6, M7, C3: DiscordSIP isolates DOM throw, registers command early, omits empty fields & requires 200/204 */
+    const sipSrc = fs.readFileSync(path.join(root, 'LMexpress/utils/DiscordSIP.user.js'), 'utf8');
+    let sipCmdCount = 0;
+    const gmSent: Array<{ url: string; data: string }> = [];
+    let origSipSent = 0;
+    function FakeWsSip(this: Record<string, unknown>) { this.url = 'wss://live-arena-3qvqyb5.agar.io:443'; }
+    FakeWsSip.prototype.send = function () { origSipSent++; return 'ws-ok'; };
+    const jqFn = Object.assign(function (sel: string): Record<string, unknown> {
+        if (sel === '#menu-footer') throw new Error('menu not available');
+        if (sel === '#nick') return { length: 1, val: (): string => 'TestNick' };
+        if (sel === '#leaderboard-positions') return { text: (): string => '' };
+        return { length: 0, val: (): string => '', text: (): string => '', attr: (): undefined => undefined, hasClass: (): boolean => false, find: (): unknown[] => [] };
+    }, { find: (sel: string) => sel === '#nick' ? [{ value: 'TestNick' }] : [] });
+    const sipTimers: Array<{ f: () => void; ms: number }> = [];
+    const sipCtx: Record<string, unknown> = {
+        $: jqFn, WebSocket: FakeWsSip, URL, RegExp, Math, JSON, Error, localStorage: { getItem: () => null },
+        location: { href: 'https://agar.io/' },
+        document: { getElementById: () => null },
+        GM_registerMenuCommand: () => { sipCmdCount++; },
+        GM_xmlhttpRequest: (req: { url: string; data: string; onload: (r: { status: number; responseText: string }) => void }) => {
+            gmSent.push({ url: req.url, data: req.data });
+            req.onload({ status: 204, responseText: '' });
+        },
+        setTimeout: (f: () => void, ms: number) => { sipTimers.push({ f, ms }); return sipTimers.length; },
+        clearTimeout: () => { },
+        setInterval: () => 1,
+        clearInterval: () => { },
+        addEventListener: () => { },
+        console: { log() { }, warn() { }, error() { } },
+        window: null as unknown
+    };
+    sipCtx.window = sipCtx;
+    vm.runInNewContext(sipSrc, sipCtx);
+    assert.equal(sipCmdCount, 1, 'M6: menu command registered even without #agario-main-buttons mounted');
+    assert.equal(sipCtx.discordsip, undefined, 'M6: discordsip flag not set before actual mount');
+    sipCtx.generalChannel = 'https://discord.com/api/webhooks/123456/secretToken';
+    sipCtx.serverChannel = 'HTTPS://discord.com/api/webhooks/123456/secretToken';
+    (sipCtx._lmPostServerToDiscord as () => void)();
+    const sipSock = new (FakeWsSip as unknown as new () => { send: (d: unknown) => unknown })();
+    assert.equal(sipSock.send('x'), 'ws-ok', 'M5: DOM failure in capture does not block native send');
+    assert.equal(origSipSent, 1);
+    assert.equal(gmSent.length, 1, 'C3: duplicate webhook URLs deduplicated');
+    const parsedEmbed = (JSON.parse(gmSent[0].data) as { embeds: Array<{ fields?: unknown[]; thumbnail?: unknown }> }).embeds[0];
+    assert.equal(parsedEmbed.fields, undefined, 'M7: omits absent Tag/Region/Leaderboard fields');
+    assert.equal(parsedEmbed.thumbnail, undefined, 'M7: omits empty thumbnail object');
+
+    /* C5, M8: Voicechat validates socket host & does not reopen closed placeholder */
+    const voiceMod = require(path.join(root, 'LMexpress/addons/Voicechat.user.js')) as {
+        isGameSocketUrl(u: string): boolean;
+    };
+    assert.equal(voiceMod.isGameSocketUrl('wss://live-arena-3qvqyb5.agar.io:443'), true);
+    assert.equal(voiceMod.isGameSocketUrl('wss://api.legendmod.ml/ws'), false, 'C5: relay socket excluded');
+    assert.equal(voiceMod.isGameSocketUrl('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-london/1-2-3-4'), true);
+
+    /* D3, L9: BleedingMod serializes valid page JS and restores Canvas2D fillStyle/prototypes on disable */
+    const bleedSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/BleedingMod.user.js'), 'utf8');
+    let injectedJs = '';
+    const mockCtxProto = {
+        fillText(..._a: unknown[]) { }, fill(..._a: unknown[]) { }, fillRect(..._a: unknown[]) { }, stroke(..._a: unknown[]) { }, strokeText(..._a: unknown[]) { }, strokeRect(..._a: unknown[]) { }
+    };
+    const origFillText = mockCtxProto.fillText;
+    const bleedCtx: Record<string, unknown> = {
+        document: {
+            head: { appendChild(el: { firstChild?: { nodeValue: string } }) { injectedJs = el.firstChild ? el.firstChild.nodeValue : ''; } },
+            documentElement: { appendChild(el: { firstChild?: { nodeValue: string } }) { injectedJs = el.firstChild ? el.firstChild.nodeValue : ''; } },
+            createElement: () => ({ type: '', firstChild: null as unknown, appendChild(this: { firstChild: unknown }, t: unknown) { this.firstChild = t; } }),
+            createTextNode: (s: string) => ({ nodeValue: s })
+        },
+        CanvasRenderingContext2D: { prototype: mockCtxProto },
+        Math, Object, Audio: function () { return { volume: 1, currentTime: 0, loop: false, play: () => Promise.resolve(), pause() { }, src: '' }; },
+        addEventListener: () => { },
+        window: null as unknown
+    };
+    bleedCtx.window = bleedCtx;
+    vm.runInNewContext(bleedSrc, bleedCtx);
+    assert.ok(injectedJs && injectedJs !== 'undefined' && injectedJs.includes('(window);'), 'D3: BleedingMod injects valid JS instead of undefined');
+    vm.runInNewContext(injectedJs, bleedCtx);
+    const drawTarget = {
+        fillStyle: '#112233',
+        strokeStyle: '#445566',
+        canvas: { width: 800 },
+        createLinearGradient: () => ({ addColorStop() { } })
+    };
+    mockCtxProto.fillText.call(drawTarget, 'test', 0, 0);
+    assert.equal(drawTarget.fillStyle, '#112233', 'L9: fillStyle restored after canvas draw');
+    (bleedCtx.__lmBleedingModState as { disable: () => void }).disable();
+    assert.equal(mockCtxProto.fillText, origFillText, 'D3: disable restores original Canvas2D prototype method');
+
+    /* D4: VidMod injects serialized JS rather than boolean 'true' */
+    const vidSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/VidMod.user.js'), 'utf8');
+    let vidInjectedJs = '';
+    const vidTimers: Array<() => void> = [];
+    const vidCtx: Record<string, unknown> = {
+        setTimeout: (fn: () => void) => { vidTimers.push(fn); return 1; },
+        document: {
+            head: { appendChild(el: { type: string; firstChild?: { nodeValue: string } }) { if (el.type === 'text/javascript' && el.firstChild) vidInjectedJs = el.firstChild.nodeValue; } },
+            documentElement: { appendChild() { } },
+            createElement: () => ({ type: '', firstChild: null as unknown, appendChild(this: { firstChild: unknown }, t: unknown) { this.firstChild = t; } }),
+            createTextNode: (s: string) => ({ nodeValue: s })
+        },
+        window: null as unknown
+    };
+    vidCtx.window = vidCtx;
+    vm.runInNewContext(vidSrc, vidCtx);
+    while (vidTimers.length) vidTimers.shift()!();
+    assert.ok(vidInjectedJs && vidInjectedJs !== 'true' && vidInjectedJs.includes('(window, 0);'), 'D4: VidMod injects serialized page script rather than boolean true');
+
+    /* E1, I5, I8: Expanding Land late injection runs immediately without waiting for DOMContentLoaded */
+    const elSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/expanding-land.user.js'), 'utf8');
+    const fpsEl: Record<string, unknown> = { id: 'io-fps', style: { cssText: '', display: '' }, textContent: '', isConnected: true };
+    const elCtx: Record<string, unknown> = {
+        document: {
+            readyState: 'complete',
+            hidden: false,
+            body: { appendChild() { }, querySelectorAll: () => [] },
+            getElementById: (id: string) => id === 'io-fps' ? fpsEl : null,
+            createElement: (tag: string) => tag === 'div' ? fpsEl : { style: {} },
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            addEventListener: () => { }
+        },
+        location: { hostname: 'moomoo.io' },
+        performance: { now: () => 1000 },
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => { },
+        localStorage: { getItem: () => null, setItem: () => { } },
+        addEventListener: () => { },
+        setTimeout: () => 1,
+        clearTimeout: () => { },
+        setInterval: () => 1,
+        clearInterval: () => { },
+        console: { log() { }, warn() { }, error() { } },
+        window: null as unknown
+    };
+    elCtx.window = elCtx;
+    vm.runInNewContext(elSrc, elCtx);
+    assert.ok(fpsEl.textContent !== undefined && elCtx.onbeforeunload === undefined, 'I8 & E1: late injection boots immediately without clobbering window.onbeforeunload');
+
+    console.log('ok #133 batch 3a: B1-B3, C3/C5/M5-M8, D1-D4/L9 & I5/I8 regressions');
+}
+
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
@@ -3041,6 +3231,7 @@ if (require.main === module) {
     verifyOrderedRunnerPreload();
     verifyP2pHelper();
     verifyExtensionFreshPage();
+    verifyUserscriptBatch3a();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
 }

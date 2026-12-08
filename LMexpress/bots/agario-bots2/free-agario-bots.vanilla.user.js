@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Free Agar.io Bots (Vanilla Version) - THESE BOTS ARE REAL
 // @namespace    Free and Real agario bots
-// @version      1.0.6
+// @version      1.0.7
 // @description  Free and Real open source agario bots (tags: ogario, legend mod, vanilla, free bots, unlimited, hacks, infinity, agar.io, cheat, miniclip, agar)
 // @author       Nel, Jimboy3100
 // @grant        none
@@ -665,27 +665,50 @@
 <b><div><b>ServerSlots</b>: <span id="slots" class="label label-info pull-right">Waiting</span></div>
 </div>`);
     }
-    WebSocket.prototype.storedSend = WebSocket.prototype.send;
-    WebSocket.prototype.send = function (buffer) {
-        this.storedSend(buffer);
-        if (typeof buffer === 'string' || buffer instanceof Blob)
-            return;
-        const raw = ArrayBuffer.isView(buffer) ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength) : new Uint8Array(buffer);
-        const dataView = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-        if (!win.game.protocolVersion && dataView.getUint8(0) === 254)
-            win.game.protocolVersion = dataView.getUint32(1, true);
-        else if (!win.game.clientVersion && dataView.getUint8(0) === 255)
-            win.game.clientVersion = dataView.getUint32(1, true);
-    };
-    new MutationObserver(mutations => {
-        mutations.forEach(({ addedNodes }) => {
-            addedNodes.forEach(node => {
+    const vanillaSendSym = Symbol.for('lmVanillaBotsSendWrapped');
+    if (!WebSocket.prototype.send[vanillaSendSym]) {
+        const origSend = WebSocket.prototype.send;
+        const wrappedSend = function (buffer) {
+            const sendRet = origSend.apply(this, arguments);
+            try {
+                if (typeof buffer !== 'string' && !(typeof Blob !== 'undefined' && buffer instanceof Blob)) {
+                    let raw = null;
+                    if (ArrayBuffer.isView(buffer))
+                        raw = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+                    else if (buffer instanceof ArrayBuffer)
+                        raw = new Uint8Array(buffer);
+                    if (raw && raw.byteLength >= 5 && this && typeof this.url === 'string' && /agar\.io|miniclip/i.test(this.url)) {
+                        const dataView = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+                        const op = dataView.getUint8(0);
+                        if (!win.game.protocolVersion && op === 254)
+                            win.game.protocolVersion = dataView.getUint32(1, true);
+                        else if (!win.game.clientVersion && op === 255)
+                            win.game.clientVersion = dataView.getUint32(1, true);
+                    }
+                }
+            }
+            catch (_e) { }
+            return sendRet;
+        };
+        wrappedSend[vanillaSendSym] = true;
+        WebSocket.prototype.storedSend = origSend;
+        WebSocket.prototype.send = wrappedSend;
+    }
+    const coreObserver = new MutationObserver(mutations => {
+        for (const { addedNodes } of mutations) {
+            for (const node of addedNodes) {
                 if (node.nodeType === 1 && node.tagName === 'SCRIPT' && node.src && node.src.includes('agario.core.js')) {
                     const scriptNode = node;
+                    coreObserver.disconnect();
                     scriptNode.type = 'javascript/blocked';
-                    scriptNode.parentElement.removeChild(scriptNode);
+                    if (scriptNode.parentElement)
+                        scriptNode.parentElement.removeChild(scriptNode);
                     fetch(scriptNode.src)
-                        .then(res => res.text())
+                        .then(res => {
+                        if (!res.ok)
+                            throw new Error('HTTP ' + res.status);
+                        return res.text();
+                    })
                         .then(core => {
                         new Function(modifyCore(core))();
                         setKeysEvents();
@@ -695,11 +718,16 @@
                             setGUIEvents();
                             loadUI();
                         }, 3500);
+                    })
+                        .catch(err => {
+                        console.warn('[VanillaBots] core script load failed:', err);
                     });
+                    return;
                 }
-            });
-        });
-    }).observe(document.documentElement, {
+            }
+        }
+    });
+    coreObserver.observe(document.documentElement, {
         childList: true,
         subtree: true
     });

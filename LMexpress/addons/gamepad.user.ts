@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         gamepad by ɴᴇᴏ
-// @version      2.0
+// @version      2.1
 // @description  touch mobile extension
 // @author       ɴᴇᴏ
 // @match		*://*.agar.io/*
@@ -22,12 +22,10 @@
  * - run once, whichever loader comes first. */
 if (document.querySelector('script[src*="/LMmobile/LMmobile.js"]')) return;
 if (document.documentElement.hasAttribute('data-lm-neo-gamepad')) return;
-document.documentElement.setAttribute('data-lm-neo-gamepad', '1');
+var initDone = false;
 setTimeout(function() {
-legendmod.autoZoom=true;	
-if ($("#legendhelper")){
-	//closecustomskinsIframe2020()
-}
+	if (document.querySelector('script[src*="/LMmobile/LMmobile.js"]')) return;
+	if (typeof legendmod !== 'undefined' && legendmod) legendmod.autoZoom = true;
 }, 5000);
 
 /* isMobile is the page global from ogario.v4.js (a local "var isMobile" would shadow it as undefined). */
@@ -193,12 +191,16 @@ addStyleString(`@import "https://jimboy3100.github.io/css/styles.css" all;
 
 
 
-var canvas = document.getElementById('canvas');
-    var ci = setInterval(function(){
-    if(canvas) return clearInterval(ci)
-        //document.getElementById('overlays').style.zIndex='100'
-        canvas = document.getElementById('canvas');
-    },500)
+var canvas: HTMLElement | null = document.getElementById('canvas');
+var ciTries = 0;
+var ci: ReturnType<typeof setInterval> | null = setInterval(function(){
+    ciTries++;
+    if ((canvas && canvas.isConnected) || ciTries >= 40) {
+        if (ci) { clearInterval(ci); ci = null; }
+        return;
+    }
+    canvas = document.getElementById('canvas');
+}, 500);
 var cur = document.createElement('div')
 cur.id="cur"
 /* cdn.ogario.ovh no longer exists (and http is blocked on an https page): the same cursor from this site */
@@ -249,69 +251,110 @@ var options = {
     color: '#5000B4'
 };
 
-var cs = getComputedStyle(zone)
-var cw: number, ch: number
+var cw = 100, ch = 100, zLeft = 0, zTop = 0;
 function resizes(): void {
-  cw = Number(cs.width.match(/[-0-9.]+/)![0])
-  ch = Number(cs.height.match(/[-0-9.]+/)![0])
+  var cs = getComputedStyle(zone);
+  var wMatch = cs.width ? cs.width.match(/[-0-9.]+/) : null;
+  var hMatch = cs.height ? cs.height.match(/[-0-9.]+/) : null;
+  var rect = zone.getBoundingClientRect();
+  var nw = rect.width > 0 ? rect.width : (wMatch ? Number(wMatch[0]) : 100);
+  var nh = rect.height > 0 ? rect.height : (hMatch ? Number(hMatch[0]) : 100);
+  cw = (Number.isFinite(nw) && nw > 0) ? nw : 100;
+  ch = (Number.isFinite(nh) && nh > 0) ? nh : 100;
+  zLeft = Number.isFinite(rect.left) ? rect.left : 0;
+  zTop = Number.isFinite(rect.top) ? rect.top : 0;
 }
-resizes()
-window.addEventListener('resize',resizes)
+resizes();
+window.addEventListener('resize', resizes);
+window.addEventListener('orientationchange', resizes);
 var manager = nipplejs!.create(options);
 
 var start={x:0,y:0}
 manager.on('start', function (_evt, data) {
+    resizes();
     start.x=data.position.x
     start.y=data.position.y
-    //console.log(evt,data)
 });
 
 manager.on('move', function (_evt, data) {
-    //console.log(evt,data)
-    //var x=(ch/2)+(data.position.y-start.y)*(ch/70)*data.force
-    //var y=(cw/2)+(data.position.x-start.x)*(ch/70)*data.force
-    var x=(ch/2)+(data.position.y-start.y)*(ch/100)*(data.force<1?0.5:data.force/2)
-    var y=(cw/2)+(data.position.x-start.x)*(ch/100)*(data.force<1?0.5:data.force/2)
-    //console.log(data.force)
-    cur.style.top= x+'px'
-    cur.style.left=y+'px'
-    mouseto(canvas!,y,x)
-
+    var relY = (ch / 2) + (data.position.y - start.y) * (ch / 100) * (data.force < 1 ? 0.5 : data.force / 2);
+    var relX = (cw / 2) + (data.position.x - start.x) * (ch / 100) * (data.force < 1 ? 0.5 : data.force / 2);
+    var clampedX = Math.max(0, Math.min(cw, relX));
+    var clampedY = Math.max(0, Math.min(ch, relY));
+    cur.style.top = clampedY + 'px';
+    cur.style.left = clampedX + 'px';
+    if (!canvas || !canvas.isConnected) canvas = document.getElementById('canvas');
+    if (canvas) {
+        var cRect = canvas.getBoundingClientRect();
+        var clientX = (cRect.width > 0)
+            ? (cRect.left + (clampedX / cw) * cRect.width)
+            : (zLeft + clampedX);
+        var clientY = (cRect.height > 0)
+            ? (cRect.top + (clampedY / ch) * cRect.height)
+            : (zTop + clampedY);
+        mouseto(canvas, clientX, clientY);
+    }
 });
 
 function mouseto(context: HTMLElement, X: number, Y: number): void {
+  if (!Number.isFinite(X) || !Number.isFinite(Y)) return;
   context.dispatchEvent(
 		new MouseEvent( 'mousemove', {
-    	clientX:X,
-    	clientY:Y
+    	clientX: X,
+    	clientY: Y
   }))
 }
 
 
 
-window.keyDown = function(this: string | number | null): void {
-//console.log(document.onkeydown,this,'keydown')
+var activeKeys: Record<number, boolean> = Object.create(null);
+function dispatchKey(type: 'keydown' | 'keyup', code: number): void {
+  if (!Number.isFinite(code) || code <= 0) return;
+  if (type === 'keydown') activeKeys[code] = true;
+  else delete activeKeys[code];
   document.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      bubbles: true, cancelable: true, keyCode: ~~(this as unknown as number)
+    new KeyboardEvent(type, {
+      bubbles: true, cancelable: true, keyCode: ~~code
     })
-  )
+  );
+}
+function releaseAllGamepadKeys(): void {
+  var codes = Object.keys(activeKeys);
+  for (var i = 0; i < codes.length; i++) {
+    dispatchKey('keyup', Number(codes[i]));
+  }
+}
+
+window.keyDown = function(this: string | number | null): void {
+  dispatchKey('keydown', ~~(this as unknown as number));
 }
 window.keyUp = function(this: string | number | null): void {
-//console.log(document.onkeyup,this,'keyup')
-  document.dispatchEvent(
-    new KeyboardEvent("keyup", {
-      bubbles: true, cancelable: true, keyCode: ~~(this as unknown as number)
-    })
-  )
+  dispatchKey('keyup', ~~(this as unknown as number));
 }
 
-
-var Buttons = document.querySelectorAll('[key]')
-for(var i=0;Buttons.length>i;i++){
-    Buttons[i].addEventListener("touchstart", window.keyDown.bind(Buttons[i].getAttribute('key')), false)
-    Buttons[i].addEventListener("touchend", window.keyUp.bind(Buttons[i].getAttribute('key')), false)
+var ownedButtons = buttons.querySelectorAll('[key]');
+for(var i=0;ownedButtons.length>i;i++){
+    var kAttr = ownedButtons[i].getAttribute('key');
+    if (!kAttr) continue;
+    var downFn = window.keyDown.bind(kAttr);
+    var upFn = window.keyUp.bind(kAttr);
+    ownedButtons[i].addEventListener("touchstart", downFn, false);
+    ownedButtons[i].addEventListener("touchend", upFn, false);
+    ownedButtons[i].addEventListener("touchcancel", upFn, false);
 }
+window.addEventListener('blur', releaseAllGamepadKeys);
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden) releaseAllGamepadKeys();
+});
+window.addEventListener('pagehide', function(ev: PageTransitionEvent) {
+  releaseAllGamepadKeys();
+  if (!ev.persisted) {
+    if (ci) { clearInterval(ci); ci = null; }
+    window.removeEventListener('resize', resizes);
+    window.removeEventListener('orientationchange', resizes);
+    window.removeEventListener('blur', releaseAllGamepadKeys);
+  }
+});
 
 
 /*
@@ -358,23 +401,37 @@ function toggleFullScreen() {
 //document.getElementById('toggleFullScreen').onclick=toggleFullScreen
 //document.getElementById('toggleFullScreen').ontouchstart=function(){toggleFullScreen(fullornot);}
 
+document.documentElement.setAttribute('data-lm-neo-gamepad', '1');
+initDone = true;
 }
 
-//window.master=true
 //* LOADER *///
-var timeStep = 2000; //  = n * 1000 ms
-var t123 = setInterval(function() {
-    timeStep == 2000 && ((document.head.appendChild(document.createElement('script')) as HTMLScriptElement).src = 'https://cdn.jsdelivr.net/npm/nipplejs@0.10.2/dist/nipplejs.min.js')
+var timeStep = 300; // 15s bounded poll at 50ms
+var t123: ReturnType<typeof setInterval> | null = setInterval(function() {
+    if (document.querySelector('script[src*="/LMmobile/LMmobile.js"]') || initDone) {
+        if (t123) { clearInterval(t123); t123 = null; }
+        return;
+    }
+    timeStep == 300 && !document.querySelector('script[src*="nipplejs"]') && ((document.head.appendChild(document.createElement('script')) as HTMLScriptElement).src = 'https://cdn.jsdelivr.net/npm/nipplejs@0.10.2/dist/nipplejs.min.js')
     if(!!window.master && document.getElementById('animation-slider') && !!window.nipplejs) {
-        clearInterval(t123)
-        init()
+        if (t123) { clearInterval(t123); t123 = null; }
+        try {
+            init();
+        } catch (err) {
+            console.warn('[Gamepad] Init failed, cleaning up partial DOM:', err);
+            ['cur', 'zone'].forEach(function(id) { var n = document.getElementById(id); if (n) n.remove(); });
+            document.documentElement.removeAttribute('data-lm-neo-gamepad');
+        }
     } else {
         if(!--timeStep) {
-            clearInterval(t123);
+            if (t123) { clearInterval(t123); t123 = null; }
             /* say what is missing (these tests were inverted: each alert named the part that had loaded) */
             if (!window.master || !document.getElementById('animation-slider')) alert('Legend mod not responding')
             if (!window.nipplejs) alert('nipplejs not responding')
         }
     }
-}, 50)
+}, 50);
+window.addEventListener('pagehide', function(ev: PageTransitionEvent) {
+    if (!ev.persisted && t123) { clearInterval(t123); t123 = null; }
+});
 })();

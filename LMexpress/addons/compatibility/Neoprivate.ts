@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         ๏gคгเ๏ รςคภtгเςк by ɴᴇᴏ (private)
-// @version      4.2
+// @version      4.3
 // @description  OGARio.ovh special add-on with gif's, serverlist, etc.
 // @author       ɴᴇᴏ
 // @match        *://*.agar.io/*
@@ -11,19 +11,24 @@
 // @run-at		 document-start
 // ==/UserScript==
     /* GM_info only exists when a userscript manager runs this; the browser extension loads it as a plain <script> */
-    window.scver = (typeof GM_info !== "undefined" && GM_info && GM_info.script) ? GM_info.script.version : "4.2" /* its @version */
-    /* Removed: the script downloaded and ran code from deltav4.glitch.me (a dead third-party host) and
-     * replaced window.RegExp with a wrapper that dropped the flags argument for the whole page. */
+    window.scver = (typeof GM_info !== "undefined" && GM_info && GM_info.script) ? GM_info.script.version : "4.3"; /* its @version */
+    /* Removed: the script downloaded and ran code from deltav4.glitch.me (a dead third-party host),
+     * replaced window.RegExp dropping flags, and overrode String.prototype.includes globally. */
 
-    !function(global: Window & typeof globalThis): undefined {
-        function isNative(fn: unknown): boolean {return (/\{\s*\[native code\]\s*\}/).test('' + fn)}
-        var orig = global.String.prototype.includes
-        if(!isNative(orig)) return;
-        global.String.prototype.includes = function(this: string, s: string): boolean {
-          if(s == 'jpg' || s == 'gif') return orig.call(this,'jpg') || orig.call(this,'gif');
-          return orig.apply(this,arguments as unknown as [string, number?])
-        }
-    }(window);
-
-    /* once: the property cannot be defined twice (a copy that @requires this file runs it twice) */
-    if (!Object.getOwnPropertyDescriptor(WebSocket.prototype,"ogarioWS")) Object.defineProperty(WebSocket.prototype,"ogarioWS",{set:function(this: LmNeoWebSocket, a: unknown){window.ogarioWS=this;window.hs&&setTimeout(window.hs);this._x=a},get:function(this: LmNeoWebSocket, _a?: unknown){return this._x}});
+    /* once & configurable: avoid leaving a permanent non-configurable accessor on WebSocket.prototype */
+    (function(): void {
+        var existing = Object.getOwnPropertyDescriptor(WebSocket.prototype, "ogarioWS");
+        if (existing && !existing.configurable) return;
+        Object.defineProperty(WebSocket.prototype, "ogarioWS", {
+            configurable: true,
+            enumerable: false,
+            set: function(this: LmNeoWebSocket, a: unknown) {
+                window.ogarioWS = this;
+                window.hs && setTimeout(window.hs);
+                this._x = a;
+            },
+            get: function(this: LmNeoWebSocket, _a?: unknown) {
+                return this._x;
+            }
+        });
+    })();

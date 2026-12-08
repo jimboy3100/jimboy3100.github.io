@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agar Video Skin Script
 // @namespace    Agar Video Skin Script
-// @version      1.1
+// @version      1.2
 // @description  Use your videos as your skin in agar.io, mod made by Jimboy3100
 // @author       Jimboy3100
 // @license      PSL
@@ -30,114 +30,254 @@ setTimeout(function () {
             (document.head || document.documentElement).appendChild(el);
     }
     inject('stylesheet', '@-webkit-keyframes bounce-in-left{60%,75%,90%,from,to{-webkit-animation-timing-function:cubic-bezier(.215,.61,.355,1);animation-timing-function:cubic-bezier(.215,.61,.355,1)}0%{opacity:0;-webkit-transform:translate3d(-3000px,0,0);transform:translate3d(-3000px,0,0)}60%{opacity:1;-webkit-transform:translate3d(25px,0,0);transform:translate3d(25px,0,0)}75%{-webkit-transform:translate3d(-10px,0,0);transform:translate3d(-10px,0,0)}90%{-webkit-transform:translate3d(5px,0,0);transform:translate3d(5px,0,0)}to{-webkit-transform:none;transform:none}}@-moz-keyframes bounce-in-left{60%,75%,90%,from,to{-moz-animation-timing-function:cubic-bezier(.215,.61,.355,1);animation-timing-function:cubic-bezier(.215,.61,.355,1)}0%{opacity:0;-moz-transform:translate3d(-3000px,0,0);transform:translate3d(-3000px,0,0)}60%{opacity:1;-moz-transform:translate3d(25px,0,0);transform:translate3d(25px,0,0)}75%{-moz-transform:translate3d(-10px,0,0);transform:translate3d(-10px,0,0)}90%{-moz-transform:translate3d(5px,0,0);transform:translate3d(5px,0,0)}to{-moz-transform:none;transform:none}}@keyframes bounce-in-left{60%,75%,90%,from,to{-moz-animation-timing-function:cubic-bezier(.215,.61,.355,1);animation-timing-function:cubic-bezier(.215,.61,.355,1)}0%{opacity:0;-moz-transform:translate3d(-3000px,0,0);transform:translate3d(-3000px,0,0)}60%{opacity:1;-moz-transform:translate3d(25px,0,0);transform:translate3d(25px,0,0)}75%{-moz-transform:translate3d(-10px,0,0);transform:translate3d(-10px,0,0)}90%{-moz-transform:translate3d(5px,0,0);transform:translate3d(5px,0,0)}to{-moz-transform:none;transform:none}}@-webkit-keyframes bounce-in-right{60%,75%,90%,from,to{-webkit-animation-timing-function:cubic-bezier(.215,.61,.355,1);animation-timing-function:cubic-bezier(.215,.61,.355,1)}from{opacity:0;-webkit-transform:translate3d(3000px,0,0);transform:translate3d(3000px,0,0)}60%{opacity:1;-webkit-transform:translate3d(-25px,0,0);transform:translate3d(-25px,0,0)}75%{-webkit-transform:translate3d(10px,0,0);transform:translate3d(10px,0,0)}90%{-webkit-transform:translate3d(-5px,0,0);transform:translate3d(-5px,0,0)}to{-webkit-transform:none;transform:none}}@-moz-keyframes bounce-in-right{60%,75%,90%,from,to{-moz-animation-timing-function:cubic-bezier(.215,.61,.355,1);animation-timing-function:cubic-bezier(.215,.61,.355,1)}from{opacity:0;-moz-transform:translate3d(3000px,0,0);transform:translate3d(3000px,0,0)}60%{opacity:1;-moz-transform:translate3d(-25px,0,0);transform:translate3d(-25px,0,0)}75%{-moz-transform:translate3d(10px,0,0);transform:translate3d(10px,0,0)}90%{-moz-transform:translate3d(-5px,0,0);transform:translate3d(-5px,0,0)}to{-moz-transform:none;transform:none}}@keyframes bounce-in-right{60%,75%,90%,from,to{-webkit-animation-timing-function:cubic-bezier(.215,.61,.355,1);animation-timing-function:cubic-bezier(.215,.61,.355,1)}from{opacity:0;-webkit-transform:translate3d(3000px,0,0);transform:translate3d(3000px,0,0)}60%{opacity:1;-webkit-transform:translate3d(-25px,0,0);transform:translate3d(-25px,0,0)}75%{-webkit-transform:translate3d(10px,0,0);transform:translate3d(10px,0,0)}90%{-webkit-transform:translate3d(-5px,0,0);transform:translate3d(-5px,0,0)}to{-webkit-transform:none;transform:none}}#tcm-videoskin :focus{outline:0}#tcm-videoskin{position:relative;display:block;width:100%;margin:0 0 15px;overflow:hidden;background:#EEE;border:1px solid #DDD;border-radius:4px;-webkit-border-radius:4px;-moz-border-radius:4px}#tcm-videoskin>#tcm-videoskin-options>button,#tcm-videoskin>button{position:relative;display:block;padding:8px;float:left;cursor:pointer;color:#FFF;font-size:13px;text-transform:capitalize;border:none;border-radius:2px;-webkit-border-radius:2px;-moz-border-radius:2px;transition:background .2s ease-in-out;-webkit-transition:background .2s ease-in-out;-moz-transition:background .2s ease-in-out}#tcm-videoskin>button#tcm-video-load{width:96%;margin:2%;background:#43A047;border-bottom:3px solid #388E3C}#tcm-videoskin>button#tcm-video-load:hover{background:#66BB6A}#tcm-videoskin>#tcm-video-input{display:none}#tcm-videoskin>#tcm-videoskin-options{position:relative;display:none;width:100%;overflow:hidden}#tcm-videoskin>#tcm-videoskin-options>button#tcm-video-unload{width:57%;margin:0 1% 2% 2%;background:#E53935;border-bottom:3px solid #D32F2F;animation:1s both bounce-in-left;-webkit-animation:1s both bounce-in-left;-moz-animation:1s both bounce-in-left}#tcm-videoskin>#tcm-videoskin-options>button#tcm-video-mute{width:37%;margin:0 2% 2% 1%;background:#E53935;border-bottom:3px solid #D32F2F;animation:1s both bounce-in-right;-webkit-animation:1s both bounce-in-right;-moz-animation:1s both bounce-in-right}#tcm-videoskin>#tcm-videoskin-options>button#tcm-video-mute:hover,#tcm-videoskin>#tcm-videoskin-options>button#tcm-video-unload:hover{background:#EF5350}#tcm-videoskin>#tcm-videoskin-credits{position:relative;display:block;width:100%;margin:0 0 2%;overflow:hidden;font-size:13px;color:#666;text-align:center;cursor:default}#tcm-videoskin>#tcm-videoskin-credits>a{color:#43A047;cursor:pointer;text-decoration:none}#tcm-videoskin>#tcm-videoskin-credits>a:hover{text-decoration:underline}');
-    inject('javascript', !function e(t) {
+    inject('javascript', '(' + (function e(t, attempt) {
         var ads = document.getElementById("mainui-ads");
         var coreApi = t.core;
+        if (document.getElementById("tcm-videoskin"))
+            return;
         if ("undefined" != typeof t.MC && "undefined" != typeof coreApi && ads) {
-            var nickEl = document.getElementById("nick");
-            var a = nickEl.value;
-            console.log("a=" + a);
+            var loadGen = 0;
+            var urlApi = t.URL || t.webkitURL;
             var o = {
                 l: {
-                    nickname: a,
+                    nickname: "",
                     placeholder: "https://i.imgur.com/rIko2gr.jpg",
                     color: "0xFFFFFF",
-                    canvas: !1,
-                    context: !1,
-                    video: !1,
-                    muted: !1,
+                    canvas: false,
+                    context: false,
+                    video: false,
+                    objectUrl: "",
+                    savedNick: null,
+                    savedDisabled: null,
+                    lastFrameTime: -1,
+                    active: false,
+                    muted: false,
                     prototypes: {
                         canvas: CanvasRenderingContext2D.prototype,
                         mc: Object.getPrototypeOf(t.MC),
-                        old: {}
+                        old: {},
+                        wrapped: {}
                     }
                 },
                 f: {
-                    prototype_override: function (typeKey, name, runat, callback) {
-                        var oldGroup = o.l.prototypes.old[typeKey] || (o.l.prototypes.old[typeKey] = {});
-                        if (!(name in oldGroup))
-                            oldGroup[name] = o.l.prototypes[typeKey][name];
-                        o.l.prototypes[typeKey][name] = function () {
-                            var args = arguments;
-                            if ("before" == runat)
-                                callback(this, args);
-                            var res = oldGroup[name].apply(this, arguments);
-                            if ("after" == runat)
-                                callback(this, args);
-                            return res;
-                        };
+                    restore_overrides: function () {
+                        var groups = ['canvas', 'mc'];
+                        for (var gi = 0; gi < groups.length; gi++) {
+                            var g = groups[gi];
+                            var wMap = o.l.prototypes.wrapped[g];
+                            var oMap = o.l.prototypes.old[g];
+                            var pMap = o.l.prototypes[g];
+                            if (wMap && oMap && pMap) {
+                                var keys = Object.keys(wMap);
+                                for (var ki = 0; ki < keys.length; ki++) {
+                                    var k = keys[ki];
+                                    if (pMap[k] === wMap[k] && oMap[k])
+                                        pMap[k] = oMap[k];
+                                }
+                            }
+                        }
+                        o.l.prototypes.wrapped = {};
+                        o.l.prototypes.old = {};
                     },
                     load_video: function (_e) {
-                        var n = t.URL || t.webkitURL, i = this.files[0];
-                        if (o.l.video) {
-                            o.l.video.src = n.createObjectURL(i);
+                        var file = this.files && this.files[0];
+                        if (!file)
+                            return;
+                        if (file.type && !/^video\//i.test(file.type)) {
+                            this.value = "";
+                            return;
                         }
-                        else {
-                            var cv = document.createElement("canvas");
-                            cv.width = cv.height = 512;
-                            o.l.canvas = cv;
-                            o.l.context = cv.getContext("2d");
-                            var vid = document.createElement("video");
-                            vid.src = n.createObjectURL(i);
-                            vid.muted = o.l.muted;
-                            vid.loop = !0;
-                            o.l.video = vid;
-                            o.u.toggle_options(!0);
-                            o.u.populate_nickname();
-                            t.core.registerSkin(o.l.nickname, "%tcmvideo", o.l.placeholder, 3, o.l.color);
-                            o.f.prototype_override("canvas", "drawImage", "before", function (_self, args) {
-                                var first = args[0];
-                                var curVid = o.l.video, curCv = o.l.canvas, curCtx = o.l.context;
-                                if (first && typeof first === "object" && "src" in first && first.src == o.l.placeholder && curVid && curCv && curCtx) {
-                                    curCtx.drawImage(curVid, 0, 0, curVid.videoWidth, curVid.videoHeight, -((curCv.width * (curVid.videoWidth / curVid.videoHeight) - curCv.width) / 2), 0, curCv.width * (curVid.videoWidth / curVid.videoHeight), curCv.height);
-                                    args[0] = curCv;
+                        var gen = ++loadGen;
+                        var candidateUrl = urlApi.createObjectURL(file);
+                        var candidateVid = document.createElement("video");
+                        candidateVid.muted = o.l.muted;
+                        candidateVid.loop = true;
+                        candidateVid.playsInline = true;
+                        candidateVid.preload = "auto";
+                        var inputEl = this;
+                        function abortCandidate() {
+                            candidateVid.onloadeddata = null;
+                            candidateVid.onerror = null;
+                            try {
+                                candidateVid.pause();
+                                candidateVid.src = "";
+                            }
+                            catch (_err) { }
+                            try {
+                                urlApi.revokeObjectURL(candidateUrl);
+                            }
+                            catch (_err) { }
+                        }
+                        candidateVid.onerror = function () {
+                            abortCandidate();
+                            if (gen === loadGen)
+                                inputEl.value = "";
+                        };
+                        candidateVid.onloadeddata = function () {
+                            candidateVid.onloadeddata = null;
+                            candidateVid.onerror = null;
+                            if (gen !== loadGen || !(candidateVid.videoWidth > 0 && candidateVid.videoHeight > 0)) {
+                                abortCandidate();
+                                return;
+                            }
+                            var stagingCv = o.l.canvas || document.createElement("canvas");
+                            stagingCv.width = stagingCv.height = 512;
+                            var stagingCtx = o.l.context || stagingCv.getContext("2d");
+                            if (!stagingCtx) {
+                                abortCandidate();
+                                return;
+                            }
+                            if (!o.l.active) {
+                                try {
+                                    t.core.registerSkin(document.getElementById("nick")?.value || "", "%tcmvideo", o.l.placeholder, 3, o.l.color);
                                 }
-                            });
-                            o.f.prototype_override("mc", "onPlayerSpawn", "before", function () {
-                                if (o.l.video)
-                                    o.l.video.play();
-                            });
-                            o.f.prototype_override("mc", "onPlayerDeath", "before", function () {
-                                if (o.l.video)
+                                catch (_regErr) {
+                                    abortCandidate();
+                                    return;
+                                }
+                                var installHook = function (typeKey, name, onBefore) {
+                                    var wMap = o.l.prototypes.wrapped[typeKey] || (o.l.prototypes.wrapped[typeKey] = {});
+                                    var oMap = o.l.prototypes.old[typeKey] || (o.l.prototypes.old[typeKey] = {});
+                                    var pMap = o.l.prototypes[typeKey];
+                                    if (!wMap[name]) {
+                                        oMap[name] = pMap[name];
+                                        var origFn = oMap[name];
+                                        var wrappedFn = function () {
+                                            onBefore(this, arguments);
+                                            return origFn.apply(this, arguments);
+                                        };
+                                        wMap[name] = wrappedFn;
+                                        pMap[name] = wrappedFn;
+                                    }
+                                };
+                                installHook("canvas", "drawImage", function (_self, args) {
+                                    var first = args[0];
+                                    var curVid = o.l.video, curCv = o.l.canvas, curCtx = o.l.context;
+                                    if (first && typeof first === "object" && "src" in first && first.src == o.l.placeholder && curVid && curCv && curCtx && curVid.videoWidth > 0 && curVid.videoHeight > 0) {
+                                        if (o.l.lastFrameTime !== curVid.currentTime) {
+                                            o.l.lastFrameTime = curVid.currentTime;
+                                            var vw = curVid.videoWidth, vh = curVid.videoHeight;
+                                            var scale = Math.max(curCv.width / vw, curCv.height / vh);
+                                            var dw = vw * scale, dh = vh * scale;
+                                            var dx = (curCv.width - dw) / 2, dy = (curCv.height - dh) / 2;
+                                            curCtx.clearRect(0, 0, curCv.width, curCv.height);
+                                            curCtx.drawImage(curVid, 0, 0, vw, vh, dx, dy, dw, dh);
+                                        }
+                                        args[0] = curCv;
+                                    }
+                                });
+                                installHook("mc", "onPlayerSpawn", function () {
+                                    if (o.l.video) {
+                                        var pr = o.l.video.play();
+                                        if (pr && typeof pr.catch === "function")
+                                            pr.catch(function () { });
+                                    }
+                                });
+                                installHook("mc", "onPlayerDeath", function () {
+                                    if (o.l.video)
+                                        o.l.video.pause();
+                                });
+                            }
+                            if (o.l.video && o.l.video !== candidateVid) {
+                                try {
                                     o.l.video.pause();
-                            });
-                        }
+                                    o.l.video.src = "";
+                                }
+                                catch (_err) { }
+                            }
+                            if (o.l.objectUrl && o.l.objectUrl !== candidateUrl) {
+                                try {
+                                    urlApi.revokeObjectURL(o.l.objectUrl);
+                                }
+                                catch (_err) { }
+                            }
+                            o.l.canvas = stagingCv;
+                            o.l.context = stagingCtx;
+                            o.l.video = candidateVid;
+                            o.l.objectUrl = candidateUrl;
+                            o.l.lastFrameTime = -1;
+                            o.l.active = true;
+                            o.u.populate_nickname();
+                            o.u.toggle_options(true);
+                            var p = candidateVid.play();
+                            if (p && typeof p.catch === "function")
+                                p.catch(function () { });
+                        };
+                        candidateVid.src = candidateUrl;
                     },
                     unload_video: function () {
-                        if (o.l.video)
-                            o.l.video.src = "";
-                        o.l.video = !1;
-                        o.u.toggle_options(!1);
+                        loadGen++;
+                        if (o.l.video) {
+                            try {
+                                o.l.video.pause();
+                                o.l.video.src = "";
+                                o.l.video.load();
+                            }
+                            catch (_err) { }
+                        }
+                        if (o.l.objectUrl) {
+                            try {
+                                urlApi.revokeObjectURL(o.l.objectUrl);
+                            }
+                            catch (_err) { }
+                        }
+                        o.l.video = false;
+                        o.l.canvas = false;
+                        o.l.context = false;
+                        o.l.objectUrl = "";
+                        o.l.lastFrameTime = -1;
+                        o.l.active = false;
+                        o.f.restore_overrides();
+                        o.u.toggle_options(false);
                         o.u.unpopulate_nickname();
-                        o.f.prototype_override("canvas", "drawImage", "before", function () { });
-                        o.f.prototype_override("mc", "onPlayerSpawn", "before", function () { });
-                        o.f.prototype_override("mc", "onPlayerDeath", "before", function () { });
+                        var fin = document.getElementById("tcm-video-input");
+                        if (fin)
+                            fin.value = "";
                     }
                 },
                 u: {
                     populate_nickname: function () {
                         var el = document.getElementById("nick");
-                        el.value = o.l.nickname;
-                        el.disabled = !0;
+                        if (!el)
+                            return;
+                        if (o.l.savedNick === null) {
+                            o.l.savedNick = el.value;
+                            o.l.savedDisabled = el.disabled;
+                        }
+                        o.l.nickname = el.value;
+                        el.disabled = true;
                     },
                     unpopulate_nickname: function () {
                         var el = document.getElementById("nick");
-                        el.value = "";
-                        el.disabled = !1;
+                        if (!el)
+                            return;
+                        if (o.l.savedNick !== null) {
+                            el.value = o.l.savedNick;
+                            el.disabled = Boolean(o.l.savedDisabled);
+                            o.l.savedNick = null;
+                            o.l.savedDisabled = null;
+                        }
+                        else {
+                            el.disabled = false;
+                        }
                     },
                     toggle_options: function (show) {
-                        document.getElementById("tcm-videoskin-options").style.display = show ? "block" : "none";
-                        document.getElementById("tcm-videoskin-credits").style.display = show ? "none" : "block";
+                        var opts = document.getElementById("tcm-videoskin-options");
+                        var cred = document.getElementById("tcm-videoskin-credits");
+                        if (opts)
+                            opts.style.display = show ? "block" : "none";
+                        if (cred)
+                            cred.style.display = show ? "none" : "block";
                     },
                     html: function () {
                         var s = '<div id="tcm-videoskin">';
-                        s += '<button id="tcm-video-load">select video skin</button>';
+                        s += '<button id="tcm-video-load" type="button">select video skin</button>';
                         s += '<input type="file" accept="video/*" id="tcm-video-input" />';
                         s += '<div id="tcm-videoskin-options">';
-                        s += '<button id="tcm-video-unload">unselect video skin</button>';
-                        s += '<button id="tcm-video-mute">mute audio</button>';
+                        s += '<button id="tcm-video-unload" type="button">unselect video skin</button>';
+                        s += '<button id="tcm-video-mute" type="button">mute audio</button>';
                         s += "</div>";
-                        s += '<span id="tcm-videoskin-credits">Script made by <a href="https://www.legendmod.ml/" target="_blank">Jimboy3100</a>.</span>';
+                        s += '<span id="tcm-videoskin-credits">Script made by <a href="https://www.legendmod.ml/" target="_blank" rel="noopener noreferrer">Jimboy3100</a>.</span>';
                         s += "</div>";
                         return s;
                     }
@@ -146,20 +286,24 @@ setTimeout(function () {
             ads.insertAdjacentHTML("beforebegin", o.u.html());
             document.getElementById("tcm-video-load").addEventListener("click", function () {
                 document.getElementById("tcm-video-input").click();
-            }, !1);
-            document.getElementById("tcm-video-input").addEventListener("change", o.f.load_video, !1);
-            document.getElementById("tcm-video-unload").addEventListener("click", o.f.unload_video, !1);
+            }, false);
+            document.getElementById("tcm-video-input").addEventListener("change", o.f.load_video, false);
+            document.getElementById("tcm-video-unload").addEventListener("click", o.f.unload_video, false);
             document.getElementById("tcm-video-mute").addEventListener("click", function () {
-                o.l.muted = o.l.muted ? !1 : !0;
+                o.l.muted = !o.l.muted;
                 if (o.l.video)
                     o.l.video.muted = o.l.muted;
-                this.innerHTML = o.l.muted ? "unmute audio" : "mute audio";
-            }, !1);
+                this.textContent = o.l.muted ? "unmute audio" : "mute audio";
+            }, false);
+            t.addEventListener("pagehide", function (ev) {
+                if (!ev.persisted && o.l.active)
+                    o.f.unload_video();
+            });
         }
-        else {
+        else if ((attempt || 0) < 150) {
             t.setTimeout(function () {
-                e(t);
+                e(t, (attempt || 0) + 1);
             }, 100);
         }
-    }(window));
+    }).toString() + ')(window, 0);');
 }, 3600);
