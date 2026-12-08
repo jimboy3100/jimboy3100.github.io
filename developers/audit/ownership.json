@@ -467,6 +467,44 @@
         "publicCompatibility": { "status": "n/a", "why": "run from the checkout" }
       }
     },
+    "generated-page": {
+      "class": "generated-output",
+      "gates": {
+        "sourceLanguage": { "status": "n/a", "why": "an HTML page written by its generator (record why); the gates apply to the generator and its inputs" },
+        "strictTypes": { "status": "n/a", "why": "written by its generator" },
+        "moduleBoundaries": { "status": "n/a", "why": "written by its generator" },
+        "lintFormat": { "status": "n/a", "why": "written by its generator" },
+        "documentation": { "status": "n/a", "why": "written by its generator from its documented inputs" },
+        "publicApi": { "status": "n/a", "why": "a page publishes no script API" },
+        "dynamicLoading": { "status": "n/a", "why": "a page, opened by its address" },
+        "lifecycle": { "status": "n/a", "why": "written by its generator" },
+        "runtimeValidation": { "status": "n/a", "why": "written by its generator" },
+        "duplicationReachability": { "status": "n/a", "why": "a permanent page its generator lists (sitemap, changelog)" },
+        "performance": { "status": "n/a", "why": "not on a per-frame or per-packet path" },
+        "verification": { "status": "n/a", "why": "its own check is reproducibility" },
+        "reproducibility": { "status": "outstanding", "phase": 0, "why": "the record must name its generator evidence" },
+        "publicCompatibility": { "status": "outstanding", "phase": 9, "why": "a permanent public page (developers/REPOSITORY.md); no contract check beyond the reference scan" }
+      }
+    },
+    "compatibility-copy": {
+      "class": "external-compatibility",
+      "gates": {
+        "sourceLanguage": { "status": "n/a", "why": "a copy kept at an old address for copies people installed (record why); its maintained original carries the source gates" },
+        "strictTypes": { "status": "n/a", "why": "a compatibility copy; its original is type checked" },
+        "moduleBoundaries": { "status": "n/a", "why": "a compatibility copy" },
+        "lintFormat": { "status": "n/a", "why": "a compatibility copy, never edited by hand" },
+        "documentation": { "status": "n/a", "why": "developers/REPOSITORY.md and public-urls.json describe the kept addresses" },
+        "publicApi": { "status": "n/a", "why": "a compatibility copy; its original carries the gate" },
+        "dynamicLoading": { "status": "n/a", "why": "no page links it; installed copies load it by address" },
+        "lifecycle": { "status": "n/a", "why": "a compatibility copy" },
+        "runtimeValidation": { "status": "n/a", "why": "a compatibility copy" },
+        "duplicationReachability": { "status": "n/a", "why": "a deliberate copy at an old address (public-urls.json compatibility entries, manifest.json records)" },
+        "performance": { "status": "n/a", "why": "a compatibility copy" },
+        "verification": { "status": "derived", "evidence": ["feature-tests"], "phase": 9, "why": "no features.json feature with quick node tests lists it" },
+        "reproducibility": { "status": "outstanding", "phase": 0, "why": "the record must name its generator or pin evidence" },
+        "publicCompatibility": { "status": "outstanding", "phase": 9, "why": "installed copies load it by its old address; checked to exist, its behaviour by no contract check" }
+      }
+    },
     "historical-record": {
       "class": "historical",
       "gates": {
@@ -490,7 +528,7 @@
   "scope": ["LMexpress/engine/**", "LMexpress/modules/**", "LMexpress/vendor/**", "LMexpress/utils/**", "LMmobile/**",
     "LMexpress/*.ts", "LMexpress/*.js", "LMexpress/LMexpress.html", "LMexpress/*.zip",
     "LMexpress/addons/**", "LMexpress/extension/**", "LMexpress/bots/**", "LMexpress/protocols/**", "lib/**", "languages/**", "*",
-    "server/**", "LMexpress/css/**", "LMexpress/themes/**", "LMexpress/pages/**", "LMexpress/shop/**", "LMexpress/mobileApp/**", "themes/**", "developers/**"],
+    "server/**", "LMexpress/css/**", "LMexpress/themes/**", "LMexpress/pages/**", "LMexpress/shop/**", "LMexpress/mobileApp/**", "themes/**", "developers/**", "releases/**", "news/**", "ExampleScripts/**"],
   "records": [
     { "path": "LMexpress/engine/senpa_module.js", "profiles": { "js": "vendored-script" },
       "owner": { "layer": "Domain core", "cite": "core/protocols/", "doc": "developers/audit/vendor.json" },
@@ -1017,6 +1055,26 @@
     { "glob": "developers/*", "profiles": { "md": "markdown-doc", "json": "json-data" },
       "owner": { "cite": "developers/", "doc": "developers/REPOSITORY.md" },
       "why": "the developer documents (REPOSITORY, LIFECYCLE, RELEASE, EXTENSION-RELEASE, LMEvents, ENGINEERING-MODERNISATION, the architecture report, README) and the build registries: the six tsconfig projects, typescript.sources.json and package.json (pinned TypeScript)",
-      "gates": { "publicCompatibility": { "status": "n/a", "why": "developer files read from the checkout" } } }
+      "gates": { "publicCompatibility": { "status": "n/a", "why": "developer files read from the checkout" } } },
+
+    { "glob": "releases/**", "profiles": { "html": "generated-page" },
+      "owner": { "cite": "releases/", "doc": "developers/REPOSITORY.md" },
+      "why": "one release note per released build, written by developers/tools/changelog-releases.js (generated.json changelog-releases outputs)",
+      "gates": { "reproducibility": { "status": "pass", "evidence": ["generated:changelog-releases"] } } },
+    { "glob": "news/**", "profiles": { "html": "generated-page" },
+      "owner": { "cite": "news/", "doc": "developers/REPOSITORY.md" },
+      "why": "the editorial articles, written by developers/tools/changelog-releases.js from developers/news/articles.json (generated.json changelog-releases outputs)",
+      "gates": { "reproducibility": { "status": "pass", "evidence": ["generated:changelog-releases"] } } },
+    { "glob": "ExampleScripts/**/socket*.js", "profiles": { "js": "vendored-script" },
+      "owner": { "cite": "ExampleScripts/", "doc": "developers/REPOSITORY.md" },
+      "why": "the byte-identical socket.io-client copies at their old addresses (vendor.json entries; repo-integrity.js pins them)" },
+    { "path": "ExampleScripts/agario-bots2/config.json", "profiles": { "json": "compatibility-copy" },
+      "owner": { "cite": "ExampleScripts/", "doc": "developers/REPOSITORY.md" },
+      "why": "the old bytes of the bot server config, which installed bot servers fetch as their update check (REPOSITORY.md)",
+      "gates": { "reproducibility": { "status": "n/a", "why": "the old bytes, kept as they were served" } } },
+    { "glob": "ExampleScripts/**", "profiles": { "js": "compatibility-copy" },
+      "owner": { "cite": "ExampleScripts/", "doc": "developers/REPOSITORY.md" },
+      "why": "the userscripts at their old addresses, generated mirrors of the LMexpress/addons/ TypeScript outputs (generated.json compatibility-mirrors; COMPATIBILITY_MIRRORS of build-typescript.ts)",
+      "gates": { "reproducibility": { "status": "pass", "evidence": ["generated:compatibility-mirrors"] } } }
   ]
 }
