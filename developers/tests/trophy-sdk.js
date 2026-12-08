@@ -8,7 +8,8 @@
  * checkpoint, API 2 records and awards, migration, corruption, retry, conflict, restore failure),
  * machine faults and restarts, midnight, scope changes, detach, no or a broken adapter, the raw
  * observation cases of conformance/observations.json, the January 1-3 candidates and the Legend Mod
- * adapter's offers and translation, with its golden streams (E1). Synthetic evidence only: it proves the SDK and the
+ * adapter's offers and translation, with its golden streams (E1), and the January 2 popsplit detection
+ * coverage (J, sdk/adapters/legend-mod/COVERAGE-01-02.md). Synthetic evidence only: it proves the SDK and the
  * days are portable, not that any mod's evidence is true (sdk/spec/adapter.md "Certification"). */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -1736,6 +1737,360 @@ async function equivalenceTests(existing) {
     check('E1 the Legend Mod adapter publishes exactly the recorded streams, and the SDK delivers, stores and awards exactly the recorded results (' + Object.values(runs).reduce((n, r) => n + r.messages, 0) +
         ' lines: the A and D tests, ' + records + ' seeded random steps, January 1 and 2 through the SDK)', differ.length === 0 && Object.keys(golden).length === Object.keys(runs).length, differ.map(k => [k, runs[k], golden[k]]));
 }
+const J2_TICK = 40, J2_JITTER = 150;
+function j2Rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+const j2Int = (R, lo, hi) => lo + Math.floor(R() * (hi - lo + 1));
+/* the receipt time of every tick's update */
+function j2Receipts(R, down, spike) {
+    const r = [];
+    let last = 0;
+    for (let k = 0; k < 120; k++) {
+        last = Math.max(last, k * J2_TICK + down + j2Int(R, 0, J2_JITTER) + (spike && spike.tick === k ? spike.ms : 0));
+        r.push(last);
+    }
+    return r;
+}
+/* the send time of a request that acts at server tick k */
+const j2Request = (R, k, up) => k * J2_TICK - up - j2Int(R, 0, J2_TICK - 1);
+/* the server's ticks of one popsplit: own cells b+1.. (one cell of 2000, of 4000 for a double), the
+ * enemy E = b+100 (1500 before the sacrifice), a fragment b+101, E seen again as a new object b+110,
+ * the virus b+900. k1 (and k2): the split ticks (k2 === k1: both in one tick); bait: E eats the last
+ * child; pop: E eats the virus; cap: an own cell eats E's piece (600) */
+function j2Ticks(o) {
+    const b = o.b, v = o.v || 'direct', E = b + 100, dbl = o.k2 !== undefined;
+    const own = new Map([[b + 1, dbl ? 4000 : 2000]]);
+    if (v === 'unknown-loss')
+        own.set(b + 3, 30);
+    const steps = new Map(), cellsAt = new Map();
+    const snap = () => [...own].flat();
+    const at = (k, eats) => { steps.set(k, (steps.get(k) || []).concat(eats)); cellsAt.set(k, snap()); };
+    let child = b + 2, childMass = 1000, capturer = b + 1;
+    if (v === 'own-pop' && o.kv !== undefined) {
+        /* an own cell pops on a virus before the split: its piece b+5 is the capturer */
+        own.set(b + 1, 1050);
+        own.set(b + 5, 1050);
+        at(o.kv, [eatX(b + 950, b + 1, 'virus', 'own', 100, 2000)]);
+        own.set(b + 1, 525);
+        own.set(b + 2, 525);
+        childMass = 525;
+        capturer = b + 5;
+        at(o.k1, []);
+    }
+    else if (v !== 'remote-only') {
+        if (dbl && o.k2 !== o.k1) {
+            own.set(b + 1, 2000);
+            own.set(b + 2, 2000);
+            at(o.k1, []);
+        }
+        if (dbl) {
+            own.set(b + 1, 1000);
+            own.set(b + 2, 1000);
+            own.set(b + 3, 1000);
+            own.set(b + 4, 1000);
+            child = b + 4;
+            at(o.k2, []);
+        }
+        else {
+            own.set(b + 1, 1000);
+            own.set(b + 2, 1000);
+            at(o.k1, []);
+        }
+    }
+    if (v === 'self-merge') {
+        own.set(b + 1, own.get(b + 1) + childMass);
+        own.delete(child);
+        at(o.bait, [eatX(child, b + 1, 'own', 'own', childMass, own.get(b + 1) - childMass)]);
+    }
+    else if (v !== 'remote-only' && v !== 'remote-after-split') {
+        own.delete(child);
+        at(o.bait, [eatX(child, E, 'own', 'player', childMass, 1500)]);
+    }
+    const popper = v === 'reenter-before-pop' || v === 'other-target' ? b + 110 : E;
+    if (v === 'unknown-loss') {
+        own.delete(b + 3);
+        at(o.pop, [eatX(b + 3, 0, 'own', 'unknown', 30)]);
+    }
+    if (v !== 'unseen-pop')
+        at(o.pop, [eatX(b + 900, popper, 'virus', 'player', 100, 1500 + childMass, true)]);
+    const capture = (victim, mass, k) => {
+        const m = own.get(capturer);
+        own.set(capturer, m + mass);
+        at(k, [eatX(victim, capturer, 'player', 'own', mass, m)]);
+    };
+    if (v === 'fragment-first') {
+        capture(b + 101, 300, o.cap);
+        capture(E, 600, o.cap + 3);
+    }
+    else
+        capture(v === 'fragment' ? b + 101 : v === 'reenter' || v === 'reenter-before-pop' || v === 'other-target' ? b + 110 : E, 600, o.cap);
+    const last = Math.max(...cellsAt.keys()) + 3, ticks = [];
+    let cells = [b + 1, dbl ? 4000 : 2000].concat(v === 'unknown-loss' ? [b + 3, 30] : []);
+    for (let k = 0; k <= last; k++) {
+        const c = cellsAt.get(k);
+        if (c)
+            cells = c;
+        ticks.push({ cells, eats: steps.get(k) || [] });
+    }
+    return ticks;
+}
+async function j2Session() {
+    const C = core(), A = lmAdapter(), day = await loadCandidate(C, 1);
+    const s = { machine: null };
+    const spy = Object.freeze({ ...day, create(cp) { const m = day.create(cp); s.machine = m; return m; } });
+    const e = env(date => date === day.date ? spy : null);
+    e.wall = Date.UTC(2026, 0, 2, 12);
+    const clock = { t: 0 }, st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+    const h = A.createLegendModAdapter({ session: 'J', mono: () => clock.t, status: () => ({ ...st }) });
+    const att = await C.create(e.P).attach(h.adapter);
+    await att.ready;
+    await e.flush();
+    return Object.assign(s, { h, st, clock, e, att, life: 0, packet: 0, T: 10000 });
+}
+const j2Counts = (s) => {
+    const d = s.machine ? s.machine.checkpoint().data : { pops: 0, doubles: 0 };
+    return { pops: d['pops'], doubles: d['doubles'] };
+};
+/* one plan as one life; the popsplits and double popsplits the day credited for it */
+async function j2Run(s, p) {
+    const before = j2Counts(s), T = s.T, life = ++s.life, h = s.h;
+    const rec = (t, o) => { s.clock.t = T + t; h.record(Object.assign({ t: T + t, conn: 1, life, epoch: 1, packet: 0 }, o)); };
+    if (p.idle) {
+        s.st.eligible = false;
+        s.st.reason = 'idle';
+    }
+    rec(-200, { kind: 'life.start', joined: false });
+    /* receipts before requests at the same time */
+    const events = p.ticks.map((_, k) => [p.r[k], 0, k]).concat(p.requests.map((t, i) => [t, 1, i]));
+    events.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+    let lastT = 0, cadence = J2_TICK, end = 0, stalls = 0;
+    for (const [t, kind, k] of events) {
+        end = Math.max(end, t);
+        if (kind === 1) {
+            s.clock.t = T + t;
+            h.detail({ kind: 'x.split', t: T + t });
+            continue;
+        }
+        const tick = p.ticks[k], packet = ++s.packet;
+        for (const x of tick.eats)
+            h.detail(Object.assign({ kind: 'x.eat', packet }, x));
+        h.detail({ kind: 'x.world', packet, cells: tick.cells.slice(), units: (p.units || []).slice(), multibox: !!p.multibox, unexplained: false });
+        let dt = 0;
+        if (lastT) {
+            const delta = t - lastT;
+            if (delta >= 0 && delta <= Math.min(1000, Math.max(250, 6 * cadence))) {
+                dt = delta;
+                cadence += (delta - cadence) * 0.1;
+            }
+            else {
+                stalls++;
+                rec(t, { kind: 'gap', reason: 'stall' });
+            }
+        }
+        lastT = t;
+        let mass = 0;
+        for (let i = 1; i < tick.cells.length; i += 2)
+            mass += tick.cells[i];
+        rec(t, { kind: 'world', packet, mass, cells: tick.cells.length / 2, dt, fed: false });
+    }
+    rec(end + 5, { kind: 'life.end', cause: 'reset', mass: 0 });
+    if (p.idle) {
+        s.st.eligible = true;
+        s.st.reason = '';
+        h.statusChanged();
+    }
+    s.T += end + 5000;
+    await s.e.flush();
+    const after = j2Counts(s);
+    return { pops: after.pops - before.pops, doubles: after.doubles - before.doubles, stalls };
+}
+/* a network and one popsplit shape; extra: plan fields */
+function j2Net(R, spike) {
+    const up = j2Int(R, 20, 100), down = j2Int(R, 20, 100);
+    return { up, r: j2Receipts(R, down, spike) };
+}
+async function popsplitCoverageTests() {
+    const started = Date.now(), s = await j2Session();
+    let variants = 0;
+    const b = () => (variants + 1) * 1000;
+    /* T: true positives. A single popsplit with every phase well inside its window; a clean double:
+     * the second request goes out 1..200 ms after the first split's cells arrived */
+    let R = j2Rng(201), single = 0, singleN = 0, dbl = 0, dblN = 0;
+    for (let i = 0; i < 60; i++, variants++) {
+        const n = j2Net(R), k1 = 5, bait = k1 + j2Int(R, 5, 25), pop = bait + j2Int(R, 3, 20), cap = pop + j2Int(R, 3, 30);
+        const got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop, cap }), requests: [j2Request(R, k1, n.up)], r: n.r });
+        singleN++;
+        if (got.pops === 1 && got.doubles === 0)
+            single++;
+    }
+    for (let i = 0; i < 60; i++, variants++) {
+        const n = j2Net(R), k1 = 5, s1 = j2Request(R, k1, n.up), s2 = n.r[k1] + j2Int(R, 1, 200), k2 = Math.ceil((s2 + n.up) / J2_TICK);
+        const bait = k2 + j2Int(R, 2, 5), pop = bait + j2Int(R, 3, 15), cap = pop + j2Int(R, 3, 20);
+        const got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, k2, bait, pop, cap }), requests: [s1, s2], r: n.r });
+        dblN++;
+        if (got.pops === 1 && got.doubles === 1)
+            dbl++;
+    }
+    check('J1 January 2 true positives: every single popsplit (' + single + '/' + singleN + ') and every clean double popsplit, second request after the first split\'s cells (' + dbl + '/' + dblN + '), is credited', single === 60 && dbl === 60, [single, dbl]);
+    /* O: overlapping split intents. A double with the second request g ms after the first (0..880,
+     * step 40: the double split hotkey's default 40, the popsplit hotkey's 200); a single popsplit with
+     * a second request the server ignores (a stray intent) g ms later. Overlapping: the second request
+     * went out before the first split's cells arrived */
+    R = j2Rng(202);
+    const ov = { n: 0, overlap: 0, pops: 0, doubles: 0, wrong: 0 }, st = { n: 0, overlap: 0, pops: 0, wrong: 0 };
+    const at40 = { n: 0, pops: 0 }, at200 = { n: 0, pops: 0 };
+    for (let g = 0; g <= 880; g += 40)
+        for (let i = 0; i < 8; i++) {
+            let n = j2Net(R), k1 = 5, s1 = j2Request(R, k1, n.up), s2 = s1 + g, k2 = Math.max(k1, Math.ceil((s2 + n.up) / J2_TICK));
+            let bait = k2 + j2Int(R, 2, 5), pop = bait + j2Int(R, 3, 15), cap = pop + j2Int(R, 3, 20);
+            let overlap = s2 < n.r[k1];
+            let got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, k2, bait, pop, cap }), requests: [s1, s2], r: n.r });
+            variants++;
+            ov.n++;
+            if (overlap)
+                ov.overlap++;
+            ov.pops += got.pops;
+            ov.doubles += got.doubles;
+            if (got.pops !== (overlap ? 0 : 1) || got.doubles !== got.pops)
+                ov.wrong++;
+            if (g === 40) {
+                at40.n++;
+                at40.pops += got.pops;
+            }
+            if (g === 200) {
+                at200.n++;
+                at200.pops += got.pops;
+            }
+            n = j2Net(R);
+            s1 = j2Request(R, k1, n.up);
+            s2 = s1 + g;
+            bait = k1 + j2Int(R, 5, 25);
+            pop = bait + j2Int(R, 3, 15);
+            cap = pop + j2Int(R, 3, 20);
+            overlap = s2 < n.r[k1];
+            got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop, cap }), requests: [s1, s2], r: n.r });
+            variants++;
+            st.n++;
+            if (overlap)
+                st.overlap++;
+            st.pops += got.pops;
+            if (got.pops !== (overlap ? 0 : 1))
+                st.wrong++;
+        }
+    /* the numbers of COVERAGE-01-02.md: a change that moves them must update it */
+    check('J2 overlapping split intents: a double is credited exactly when its second request went out after the first split\'s cells arrived (' + ov.doubles + '/' + ov.n + ' doubles; ' + ov.overlap +
+        ' overlapping: neither a double nor a single popsplit; gap 40 ms ' + at40.pops + '/' + at40.n + ', 200 ms ' + at200.pops + '/' + at200.n + '); a stray request before the cells drops the single popsplit (' + st.pops + '/' + st.n + ', ' + st.overlap + ' overlapping)', ov.wrong === 0 && st.wrong === 0 && JSON.stringify([ov, st, at40, at200]) === JSON.stringify([{ n: 184, overlap: 51, pops: 133, doubles: 133, wrong: 0 }, { n: 184, overlap: 45, pops: 139, wrong: 0 }, { n: 8, pops: 0 }, { n: 8, pops: 3 }]), [ov, st, at40, at200]);
+    /* I: the same target incarnation. 12 seeded networks per variant */
+    R = j2Rng(203);
+    const inc = {};
+    for (const v of ['direct', 'fragment-first', 'fragment', 'reenter', 'reenter-before-pop', 'unseen-pop']) {
+        inc[v] = 0;
+        for (let i = 0; i < 12; i++, variants++) {
+            const n = j2Net(R), k1 = 5, bait = k1 + j2Int(R, 5, 25), pop = bait + j2Int(R, 3, 15), cap = pop + j2Int(R, 3, 20);
+            inc[v] += (await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop, cap, v }), requests: [j2Request(R, k1, n.up)], r: n.r })).pops;
+        }
+    }
+    check('J3 the same target incarnation: credited when the enemy cell that ate the child is the one captured (direct ' + inc['direct'] + '/12, a fragment captured first ' + inc['fragment-first'] + '/12); never when only another incarnation is captured (fragment ' + inc['fragment'] + '/12, seen again as a new object ' + inc['reenter'] + '/12, before its pop ' + inc['reenter-before-pop'] + '/12) or its virus eat was not seen (' + inc['unseen-pop'] + '/12)', JSON.stringify(inc) === JSON.stringify({ direct: 12, 'fragment-first': 12, fragment: 0, reenter: 0, 'reenter-before-pop': 0, 'unseen-pop': 0 }), inc);
+    /* W: receipt timing. Split latency (request to the cells' receipt) around splitMs; each day window
+     * with the server's interval around its edge; one late update (a spike) during an attempt */
+    R = j2Rng(204);
+    const lat = { n: 0, within: 0, pops: 0, wrong: 0 };
+    for (let X = 800; X <= 1200; X += 50)
+        for (let i = 0; i < 6; i++, variants++) {
+            const up = 50, down = X - 145, r = j2Receipts(R, down), k1 = 5, s1 = j2Request(R, k1, up);
+            const bait = k1 + j2Int(R, 5, 15), pop = bait + j2Int(R, 3, 10), cap = pop + j2Int(R, 3, 10);
+            const within = r[k1] - s1 <= 1000;
+            const got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop, cap }), requests: [s1], r });
+            lat.n++;
+            if (within)
+                lat.within++;
+            lat.pops += got.pops;
+            if (got.pops !== (within ? 1 : 0))
+                lat.wrong++;
+        }
+    const edge = async (name, limit, from, to) => {
+        const o = { n: 0, inside: 0, insideLost: 0, outsideCredited: 0, pops: 0, wrong: 0 };
+        for (let dk = from; dk <= to; dk++)
+            for (let i = 0; i < 6; i++, variants++) {
+                const n = j2Net(R), k1 = 5;
+                const bait = k1 + (name === 'bait' ? dk : j2Int(R, 5, 15)), pop = bait + (name === 'pop' ? dk : j2Int(R, 3, 10)), cap = pop + (name === 'cap' ? dk : j2Int(R, 3, 10));
+                const a = name === 'bait' ? k1 : name === 'pop' ? bait : pop, z = name === 'bait' ? bait : name === 'pop' ? pop : cap;
+                const got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop, cap }), requests: [j2Request(R, k1, n.up)], r: n.r });
+                const inside = dk * J2_TICK <= limit, received = n.r[z] - n.r[a] <= limit;
+                o.n++;
+                o.pops += got.pops;
+                if (inside) {
+                    o.inside++;
+                    if (!got.pops)
+                        o.insideLost++;
+                }
+                else if (got.pops)
+                    o.outsideCredited++;
+                if (got.pops !== (received ? 1 : 0))
+                    o.wrong++;
+            }
+        return o;
+    };
+    const wb = await edge('bait', 1500, 33, 42), wp = await edge('pop', 1200, 26, 35), wc = await edge('cap', 2000, 46, 55);
+    const spike = { n: 0, stalls: 0, pops: 0, wrong: 0 };
+    for (let ms = 0; ms <= 400; ms += 50)
+        for (let i = 0; i < 6; i++, variants++) {
+            const k1 = 5, bait = k1 + j2Int(R, 5, 15), pop = bait + 6, cap = pop + j2Int(R, 3, 10);
+            const n = j2Net(R, { tick: bait + 2, ms });
+            const got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop, cap }), requests: [j2Request(R, k1, n.up)], r: n.r });
+            spike.n++;
+            if (got.stalls)
+                spike.stalls++;
+            spike.pops += got.pops;
+            if (got.pops !== (got.stalls ? 0 : 1))
+                spike.wrong++;
+        }
+    const edgeText = (o) => o.pops + '/' + o.n + ': ' + o.insideLost + ' of ' + o.inside + ' inside lost, ' + o.outsideCredited + ' outside credited';
+    check('J4 receipt timing: a split is confirmed exactly when its cells arrived within 1000 ms of its request (' + lat.pops + '/' + lat.n + '); each day window is measured on receipt times, so jitter moves a sequence near its edge either way (bait ' +
+        edgeText(wb) + '; virus ' + edgeText(wp) + '; capture ' + edgeText(wc) + '); a late update over the collector\'s stall limit ends the attempt (' + spike.pops + '/' + spike.n + ', ' + spike.stalls + ' stalls)', lat.wrong + wb.wrong + wp.wrong + wc.wrong + spike.wrong === 0 && JSON.stringify([lat, wb, wp, wc, spike]) === JSON.stringify([{ n: 54, within: 25, pops: 25, wrong: 0 },
+        { n: 60, inside: 30, insideLost: 3, outsideCredited: 4, pops: 31, wrong: 0 }, { n: 60, inside: 30, insideLost: 3, outsideCredited: 2, pops: 29, wrong: 0 },
+        { n: 60, inside: 30, insideLost: 7, outsideCredited: 2, pops: 25, wrong: 0 }, { n: 54, stalls: 29, pops: 25, wrong: 0 }]), [lat, wb, wp, wc, spike]);
+    /* X: other classes. An own virus pop within popMs before the split's cells; Multibox in use (a
+     * unit alive, a unit closed less than 60 s ago); an own cell lost to an eater out of view */
+    R = j2Rng(205);
+    const pop = { n: 0, near: 0, pops: 0, wrong: 0 };
+    for (let d = 1; d <= 20; d++)
+        for (let i = 0; i < 3; i++, variants++) {
+            const n = j2Net(R), k1 = 25, kv = k1 - d, bait = k1 + j2Int(R, 5, 15), pp = bait + j2Int(R, 3, 10), cap = pp + j2Int(R, 3, 10);
+            const near = n.r[k1] - n.r[kv] <= 500;
+            const got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, kv, bait, pop: pp, cap, v: 'own-pop' }), requests: [j2Request(R, k1, n.up)], r: n.r });
+            pop.n++;
+            if (near)
+                pop.near++;
+            pop.pops += got.pops;
+            if (got.pops !== (near ? 0 : 1))
+                pop.wrong++;
+        }
+    const other = { unit: 0, linger: 0, unknown: 0 };
+    for (const v of ['unit', 'linger', 'unknown'])
+        for (let i = 0; i < 12; i++, variants++) {
+            const n = j2Net(R), k1 = 5, bait = k1 + j2Int(R, 5, 25), pp = bait + j2Int(R, 3, 15), cap = pp + j2Int(R, 3, 20);
+            other[v] += (await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop: pp, cap, v: v === 'unknown' ? 'unknown-loss' : 'direct' }), requests: [j2Request(R, k1, n.up)], r: n.r,
+                multibox: v !== 'unknown', units: v === 'unit' ? ['u2.g1.l1'] : [] })).pops;
+        }
+    check('J5 other false negatives: an own virus pop within 500 ms before the split\'s cells (' + pop.pops + '/' + pop.n + ', ' + pop.near + ' within), Multibox in use (a unit ' + other['unit'] + '/12, closed under 60 s ' + other['linger'] + '/12), an own cell lost out of view during the attempt (' + other['unknown'] + '/12)', JSON.stringify(pop) === JSON.stringify({ n: 60, near: 36, pops: 24, wrong: 0 }) && JSON.stringify(other) === JSON.stringify({ unit: 0, linger: 0, unknown: 0 }), [pop, other]);
+    /* N: what must stay negative, each with the true positive's timing */
+    R = j2Rng(206);
+    const neg = {};
+    for (const v of ['remote-only', 'remote-after-split', 'other-target', 'unit-feed', 'unit-closed', 'self-merge', 'spectator']) {
+        neg[v] = 0;
+        for (let i = 0; i < 12; i++, variants++) {
+            const n = j2Net(R), k1 = 5, bait = k1 + j2Int(R, 5, 25), pp = bait + j2Int(R, 3, 15), cap = pp + j2Int(R, 3, 20);
+            const shape = v === 'unit-feed' || v === 'unit-closed' || v === 'spectator' ? 'direct' : v;
+            const got = await j2Run(s, { ticks: j2Ticks({ b: b(), k1, bait, pop: pp, cap, v: shape }), requests: [j2Request(R, k1, n.up)], r: n.r,
+                multibox: v === 'unit-feed' || v === 'unit-closed', units: v === 'unit-feed' ? ['u2.g1.l1'] : [], idle: v === 'spectator' });
+            neg[v] += got.pops + got.doubles;
+        }
+    }
+    const d = s.att.diagnostics();
+    await detachAll(s.att, s.e);
+    check('J6 never credited: a remote-player-only popsplit matched in time with a local request, a remote popsplit after an own split, another enemy cell popping and captured, an own Multibox unit eating the child (alive or closed under 60 s), an own cell eating the child, the whole sequence while not playing (spectating): 0 of 12 each', Object.values(neg).every(x => x === 0) && Object.keys(neg).length === 7, neg);
+    check('J7 the ' + variants + ' coverage lives run through the SDK without a fault or a rejected message (' + (Date.now() - started) + ' ms)', d.counters.faults === 0 && d.counters.malformed === 0 && d.counters.stale === 0 && d.counters.duplicate === 0, d.counters);
+}
 async function main() {
     const started = Date.now();
     neutralTests();
@@ -1755,6 +2110,7 @@ async function main() {
     const existing = trace;
     trace = null;
     await equivalenceTests(existing);
+    await popsplitCoverageTests();
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;
 }

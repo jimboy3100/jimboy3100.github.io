@@ -116,7 +116,9 @@ Limits of what negotiates:
   packet is incomplete and no double popsplit is credited; nothing is inferred. A second request
   sent after the first split's cells arrived is a second confirmed split (`trophy-sdk.js` D17). Slot 2 (15
   double popsplits) is not relaxed for Legend Mod. An automatic split of an oversized cell with no
-  request makes the packet incomplete.
+  request makes the packet incomplete. The genuine popsplits this leaves uncredited (overlapping
+  split intents, the target's incarnation lost after its pop, receipt timing and more) are listed and
+  measured in [COVERAGE-01-02.md](COVERAGE-01-02.md) (`trophy-sdk.js` J1-J7).
 - Remote owner tokens are per incarnation of the remote cell: they prove the eater is none of the
   local lives, not that two cells belong to different players.
 
