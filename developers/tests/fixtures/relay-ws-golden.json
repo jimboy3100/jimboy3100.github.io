@@ -12,7 +12,7 @@
    "frames": []
   },
   {
-   "name": "open: handshake 0/5, party data, room 9, spawn, the wrapper cache replay",
+   "name": "open: handshake 0/5, server 16/3/17/18, party data, room 9, spawn",
    "frames": [
     "#0 > 009101",
     "#0 > 051400",
@@ -124,7 +124,7 @@
    ]
   },
   {
-   "name": "inner socket drop: the wrapper reconnects after 5 s (handshake, party data, cache replay), new ID",
+   "name": "inner socket drop: the wrapper reconnects after 5 s (handshake, server, party data), a wave before the new ID (not sent), new ID, a wave",
    "frames": [
     "-- 5 s",
     "new #1 wss://chat.delt.io/ws?000 protocol=\"fp-test\"",
@@ -140,7 +140,10 @@
     "#1 > 0a47006f006c00640065006e00",
     "#1 > 091e6600660061002e006c006500670065006e0064006d006f0064002e006d006c003a0038003000380030002f0065006c002d007400650061006d007300024c004d0009450055002d004c006f006e0064006f006e00043a0066006600610000",
     "#1 > 01",
-    "#1 > 1ef7100000171c00004b1a000000020000"
+    "-- wave before the ID",
+    "#1 > 1ef7100000171c00004b1a000000020000",
+    "-- wave after the ID",
+    "#1 > 2df710f71004671c0000731a0000"
    ]
   },
   {

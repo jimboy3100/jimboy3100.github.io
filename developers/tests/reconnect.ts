@@ -6679,11 +6679,12 @@ pending.push((async () => {
  * multibox block, quadrant, waves, readMessage), with the real minimapCell, createServerToken and its server
  * codec, _lmTeamSkinUrl and checkSkinURL. A fake native WebSocket records every frame each relay socket
  * sends (and the game socket's, for Expanding Land team chat); a fake clock runs the timers. One session:
- * connect, a server join while connecting, open (handshake 0/5, party data 10-16, room 9, spawn, the
- * wrapper's cache replay), ID 0 and player info 20, positions 30 (P1-P3 block, empty block), chat 101 and
+ * connect, a server join while connecting, open (handshake 0/5, server 16/3/17/18, party data, room 9,
+ * spawn; the application's onopen owns it, no cache replay), ID 0 and player info 20, positions 30 (P1-P3 block, empty block), chat 101 and
  * command 102, quadrant 41/42, wave and ping 45, the 25 s keepalive, server changes (agar.io party,
  * Expanding Land), received 16/20/30/45/42/100/12 with the teamboard rows, chat lines and minimap
- * teammates they leave, an inner socket drop (the wrapper's 5 s retry) and an application reconnect. Not
+ * teammates they leave, an inner socket drop (the wrapper's 5 s retry; a wave before and after the new ID)
+ * and an application reconnect. Not
  * stubbed out: any wire byte. Stubbed: the page (jQuery boxes, toastr), the renderers (displayTop5,
  * displayChatMessage record what they get), updatevnr (map rotation) and the skin download (cacheCustomSkin
  * records). The /ws relay must stay byte-identical with any opt-in relay setting off: a change here is
@@ -6830,7 +6831,7 @@ pending.push((async () => {
 
         step('connect', () => { app.connect(); });
         step('server join while connecting (agar.io FFA), then a spawn', () => { server('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/18-133-34-11'); spawn(); });
-        step('open: handshake 0/5, party data, room 9, spawn, the wrapper cache replay', () => { open(0); });
+        step('open: handshake 0/5, server 16/3/17/18, party data, room 9, spawn', () => { open(0); });
         step('ID 0, then update request 1 (player info 20)', () => { recv(0, [0].concat(le(4242, 4))); recv(0, [1]); });
         units.push({ player: true, active: true, slotId: 2, playerCellIDs: [1], playerX: 900, playerY: 1400, playerMass: 300, nick: 'Two', transformReady: () => true },
             { player: true, active: true, slotId: 3, playerCellIDs: [1], playerX: -2500, playerY: 400, playerMass: 800, nick: 'Three', transformReady: () => true });
@@ -6883,8 +6884,11 @@ pending.push((async () => {
             state.afterRemove12 = app.teamPlayers.map((p) => p.id);
             state.events = events.slice();
         });
-        step('inner socket drop: the wrapper reconnects after 5 s (handshake, party data, cache replay), new ID', () => {
-            drop(0); advance(4999); log.push('-- 5 s'); advance(1); open(1); recv(1, [0].concat(le(4343, 4))); app.sendPlayerPosition();
+        step('inner socket drop: the wrapper reconnects after 5 s (handshake, server, party data), a wave before the new ID (not sent), new ID, a wave', () => {
+            drop(0); advance(4999); log.push('-- 5 s'); advance(1); open(1);
+            log.push('-- wave before the ID'); app.sendTeamWave();
+            recv(1, [0].concat(le(4343, 4))); app.sendPlayerPosition();
+            advance(600); log.push('-- wave after the ID'); app.sendTeamWave();
         });
         step('application reconnect: a new relay wrapper and socket', () => { app.reconnect(); advance(1000); open(2); recv(2, [0].concat(le(4444, 4))); app.sendPlayerPosition(); });
         return {
@@ -6938,6 +6942,21 @@ pending.push((async () => {
     const partySent = sent('server change: an agar.io party', '#0');
     check('relay fix 3: a server change sends the new room 9 with its region 17 and mode 18 (not only at the next Play)',
         roomFirst(partySent) && roomFirst(elSent), JSON.stringify({ partySent, elSent }));
+    /* the waves of the inner reopen: the one before the new ID (opcode 0) is not sent with the old 4242, the one after carries 4343 twice */
+    const dropFrames = framesOf('inner socket drop'), beforeAt = dropFrames.indexOf('-- wave before the ID'), afterAt = dropFrames.indexOf('-- wave after the ID');
+    const wavesBefore = dropFrames.slice(beforeAt, afterAt).filter((f) => f.indexOf('#1 > 2d') === 0), wavesAfter = dropFrames.slice(afterAt).filter((f) => f.indexOf('#1 > 2d') === 0);
+    check('relay fix 6: after an inner reopen a wave 45 sent before the new ID is not sent with the previous connection\'s ID; after the ID it carries the new one (4343) twice',
+        beforeAt >= 0 && afterAt > beforeAt && wavesBefore.length === 0 && wavesAfter.length === 1 && wavesAfter[0]!.slice(5, 15) === '2d' + 'f710' + 'f710', JSON.stringify({ wavesBefore, wavesAfter }));
+    /* the quadrant answer 42 the same way (the real packetForSocket): our ID at 1 is the socket's, the requester at 3 kept */
+    let q42 = '';
+    try {
+        const pfs = (new Function(testHelpers.needBlock(rd('LMexpress/standby-server.js'), 'function packetForSocket(', 'standby-server.js') + '\nreturn packetForSocket;') as
+            () => (b: ArrayBuffer, s: { playerID: number }) => ArrayBuffer | null)();
+        const ans = Uint8Array.from([42, 0x92, 0x10, 0x4d, 0x00, 12]).buffer;
+        const none = pfs(ans, { playerID: 0 }), mine = pfs(ans, { playerID: 4343 });
+        q42 = (none ? Buffer.from(new Uint8Array(none)).toString('hex') : 'null') + ' ' + (mine ? Buffer.from(new Uint8Array(mine)).toString('hex') : 'null');
+    } catch (e) { q42 = e instanceof Error ? e.message : String(e); }
+    check('relay fix 6: the quadrant answer 42 carries the socket\'s ID (none before its opcode 0), the requester kept', q42 === 'null 2af7104d000c', q42);
     const appSent = sent('application reconnect', '#2');
     const has = (frames: string[], op: string): boolean => frames.some((f) => f.slice(0, 2) === op);
     check('relay fix 4: after an application reconnect (a new relay wrapper) the relay is told the server again: token 16, join 3, region 17, mode 18, then the spawn last',

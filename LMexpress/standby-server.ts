@@ -167,6 +167,15 @@ if (!(window as LmStandbyWindow).recovery) {
             if (Object.prototype.toString.call(buffer) !== '[object ArrayBuffer]' || !buffer.byteLength) return null;
             var view = new DataView(buffer);
             var op = view.getUint8(0);
+            /* our u16 player id in the quadrant answer 42 (at 1) and a wave 45 (at 1 and 3): this socket's.
+             * Before its ID (opcode 0) after a reopen they carried the previous connection's: not sent then */
+            if (op === 42 || op === 45) {
+                if (!socket || !socket.playerID || view.byteLength < (op === 45 ? 5 : 3)) return null;
+                var c16 = buffer.slice(0), v16 = new DataView(c16);
+                v16.setUint16(1, socket.playerID & 0xFFFF, true);
+                if (op === 45) v16.setUint16(3, socket.playerID & 0xFFFF, true);
+                return c16;
+            }
             var idOffset = op === 100 ? 2 : (op === 20 || op === 30 ? 1 : -1);
             if (idOffset < 0) return buffer;
             if (view.byteLength < idOffset + 4) return null;
