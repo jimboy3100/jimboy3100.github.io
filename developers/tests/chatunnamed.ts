@@ -1226,6 +1226,39 @@ const msgText = (html: string): string | null => {
     (lObj.legendmod as { _connectSeq: number })._connectSeq = 2;
     toasts[2].accept[0].fn();
     check('chat join: Accept after the connection changed does nothing', clicked.length === 0);
+    /* LM-B10: a ?sip= value is normalised only when it is a legacy agar.io server name
+     * (live-arena-<id>.agar.io -> <id>); a full ws:// / wss:// address, and a host that merely holds
+     * ".agar.io" or "live-arena-", reach #server-token unchanged (the old replace() on the whole value
+     * gave wss://abc:443 and my.example.net); the pass is decoded once (%26, +) */
+    const sipKinds = ['https://agar.io/?sip=wss://live-arena-abc.agar.io:443', 'https://agar.io/?sip=live-arena-abc123.agar.io',
+        'https://agar.io/?sip=my.agar.io.example.net', 'https://agar.io/?sip=ws%3A%2F%2Flive-arena-x.tech.agar.io%3A80&pass=a%26b+c',
+        'https://agar.io/?sip=wss://srv.example.net/live-arena-1.agar.io']
+        .map((s) => { const t = chatApi.linkTarget(s); return t ? t.kind + ':' + (t.token || t.href) + (t.pass ? '/' + t.pass : '') : 'text'; });
+    check('chat links LM-B10: ?sip= keeps a full ws/wss address and any other host unchanged, only live-arena-<id>.agar.io becomes <id>, the pass decoded',
+        sipKinds.join(' ') === 'server:wss://live-arena-abc.agar.io:443 server:abc123 server:my.agar.io.example.net server:ws://live-arena-x.tech.agar.io:80/a&b c server:wss://srv.example.net/live-arena-1.agar.io',
+        sipKinds.join(' '));
+    /* the [srv] invite (MsgServCommandsreturner) takes the same token */
+    const gpn = (name: string, url: string): string | null => {
+        const r = new RegExp('[?&]' + name + '(=([^&#]*)|&|#|$)').exec(url);
+        return !r ? null : !r[2] ? '' : decodeURIComponent(r[2].replace(/\+/g, ' '));
+    };
+    lObj.getParameterByName = gpn; lObj.MSGNICK = 'Bob';
+    const srvTokens: string[] = [];
+    for (const cmd of ['[srv]agar.io/?sip=wss://live-arena-abc.agar.io:443&pass=tg[/srv]', '[srv]agar.io/?sip=live-arena-abc123.agar.io[/srv]']) {
+        lObj.MSGCOMMANDS = cmd;
+        (lObj.LM as { chat: { parseServerCommand(): unknown } }).chat.parseServerCommand();
+        const last = toasts[toasts.length - 1];
+        clicked.length = 0;
+        if (last && last.accept[0]) last.accept[0].fn();
+        srvTokens.push(clicked.join() === '#server-join' ? vals['#server-token'] : 'not joined');
+    }
+    check('[srv] invite LM-B10: a full wss address joins unchanged, a legacy live-arena name as its id',
+        srvTokens.join(' ') === 'wss://live-arena-abc.agar.io:443 abc123', srvTokens.join(' '));
+    /* the end of a link: a sentence's . , ) ends it, a ")" that closes the link's own "(" stays */
+    const h4 = lk('see https://en.wikipedia.org/wiki/A_(b)). or (https://x.io/a), https://agar.io/#ABC123.');
+    check('chat links LM-B10: trailing . , ) are not part of a link, a balanced ")" of the link is',
+        (h4.match(/href="[^"]*"/g) || []).join() === 'href="https://en.wikipedia.org/wiki/A_(b)",href="https://x.io/a"' && h4.indexOf('>agar.io/#ABC123</a>') === -1 &&
+        h4.indexOf('>https://agar.io/#ABC123</a>{.}') > 0 && h4.indexOf('</a>{). or (}') > 0, h4);
 }
 /* a chat line with a link keeps its bubble, in its raw text (the link markup is not shown on the cell) */
 {

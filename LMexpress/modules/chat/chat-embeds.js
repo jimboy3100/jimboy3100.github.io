@@ -61,6 +61,17 @@
         }
         return /^[A-Z0-9]{4,12}$/.test(tok) ? { kind: 'party', token: tok } : null;
     }
+    /** A ?sip= value as the server token box (#server-token, gameServerJoin) takes it: a full address
+     *  (ws://, wss://, any scheme) unchanged; only a legacy agar.io server name, live-arena-<id>.agar.io,
+     *  becomes its <id>. The [srv] invite and the chat's join links share it: replace() on the whole
+     *  value turned wss://live-arena-<id>.agar.io:443 into wss://<id>:443 and cut ".agar.io" out of
+     *  any host that held it (LM-B10). @param {unknown} raw */
+    function _lmSipToken(raw) {
+        var s = String(raw == null ? '' : raw).trim();
+        if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s))
+            return s;
+        return s.replace(/^live-arena-/, '').replace(/\.agar\.io(?=(?::\d+)?$)/, '');
+    }
     /** What a link text of a chat line is: null (stays text), a plain link, a party or a server.
      *  @param {unknown} text */
     function _lmChatLinkTarget(text) {
@@ -93,7 +104,7 @@
                 return party;
         }
         /* a ?sip= link: the server token as the [srv] invite (MsgServCommandsreturner) takes it */
-        var sip = String(u.searchParams.get('sip') || '').trim().replace('live-arena-', '').replace('.agar.io', '');
+        var sip = _lmSipToken(u.searchParams.get('sip'));
         if (sip && /^[\w.:\/?&=%~+-]{3,200}$/.test(sip) && !/imsolo\.pro\.replay/i.test(sip)) {
             return { kind: 'server', token: sip, pass: String(u.searchParams.get('pass') || '').slice(0, 40) };
         }
@@ -110,9 +121,13 @@
         while (links < LINK_MAX && (m = LINK_RE.exec(scan)) !== null) {
             var at = m.index, word = m[0];
             var before = at > 0 ? scan.charAt(at - 1) : '';
-            /* trailing punctuation of the sentence is not part of the link */
-            while (word.length > 1 && /[.,;:!?)]$/.test(word))
+            /* trailing punctuation of the sentence is not part of the link; a ")" that closes a "(" of
+             * the link itself stays (https://en.wikipedia.org/wiki/A_(b) lost its last character) */
+            while (word.length > 1 && /[.,;:!?)]$/.test(word)) {
+                if (word.charAt(word.length - 1) === ')' && word.split('(').length >= word.split(')').length)
+                    break;
                 word = word.slice(0, -1);
+            }
             LINK_RE.lastIndex = at + Math.max(1, word.length);
             /* a link cut by the scan limit, or one glued to the word before it, stays text */
             if ((at + word.length >= LINK_SCAN && s.length > LINK_SCAN) || (before && /[\w.\/#@:-]/.test(before)))
@@ -506,7 +521,7 @@
             console.warn('[LM] Rejected server command without sip:', window.MSGCOMMANDS2);
             return window.MSGCOMMANDS3;
         }
-        var displayServer = String(serverSip).replace('live-arena-', '').replace('.agar.io', '');
+        var displayServer = _lmSipToken(serverSip);
         var displayMode = serverMode || xT('lmx.ex.unknown');
         var displayPass = serverPass || xT('lmx.ex.noPasswordLoaded');
         var detailsHtml = '<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
