@@ -11,12 +11,13 @@
  * getStyles, copyCSS). The getters return what they return for the elements the mod reads (html,
  * css, attr of an attribute its markup sets: a string); the setters take any value (jQuery converts
  * it to text), as the library does. */
-/* The untyped rest (a compatibility boundary, any as before), until the callers below are changed:
- *   - val() and text(): a string, but some callers use it as more than one: they compare val() with a
+/* text() is the elements' text (a string); [n] is an element of the collection (an HTMLElement: the
+ * callers index collections of elements the page has, and one that reads more names its type).
+ * The untyped rest (a compatibility boundary, any as before), until the callers below are changed:
+ *   - val(): a string, but some callers use it as more than one: they compare val() with a
  *     number (runtime-globals.js #gamemode), give its variable another value (app-party-state.js
- *     setPartyToken: the split array; master-client.js checkRegion: localStorage's string or null)
- *     or take text().split().pop() as a string (shop-modal.js);
- *   - an element of a collection ([n], get(n), get(), toArray(), $.find): the callers read the
+ *     setPartyToken: the split array; master-client.js checkRegion: localStorage's string or null);
+ *   - an element of a collection by get(n), get(), toArray(), $.find: the callers read the
  *     element they know it is without a narrowing (video.play() in skins.js, input.value in
  *     DiscordSIP.user.js, select.selectedIndex in runtime-globals.js; themeworkshop.js, modal-chrome.js,
  *     LanguagePackHandler.js and boot/event-bindings.js name the element type they read);
@@ -51,7 +52,7 @@ type LmJqPluginArg = string | boolean | LmJqPluginOptions;
 /* a jQuery collection */
 interface LmJQuery {
     readonly length: number;
-    [index: number]: LmJqUntypedValue;
+    [index: number]: HTMLElement;
     jquery: string;
     /* traversal */
     find(selector: string | Node | LmJQuery): LmJQuery;
@@ -80,7 +81,7 @@ interface LmJQuery {
     /* content */
     val(): LmJqUntypedValue;
     val(value: unknown): this;
-    text(): LmJqUntypedValue;
+    text(): string;
     text(value: unknown): this;
     html(): string;
     html(value: unknown): this;
