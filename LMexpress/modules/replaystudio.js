@@ -2207,7 +2207,7 @@
     }
     function defaultName(key, spec) {
         var d = new Date(Number(spec[0]) > 0 ? Number(spec[0]) : Date.now());
-        var p = function (v) { return (v < 10 ? '0' : '') + v; };
+        var p = window.lmUtil.pad2;
         var nick = typeof spec[3] === 'string' && spec[3] ? ' ' + spec[3] : '';
         return (d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ' ' + serverLabel(key) + nick).slice(0, 80);
     }

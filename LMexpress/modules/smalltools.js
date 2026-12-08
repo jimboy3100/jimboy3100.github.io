@@ -805,7 +805,7 @@
         }
     }
     function stamp() {
-        var d = new Date(), p = /** @param {number} n */ function (n) { return (n < 10 ? '0' : '') + n; };
+        var d = new Date(), p = W.lmUtil.pad2;
         return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
     }
     var capturing = false;
