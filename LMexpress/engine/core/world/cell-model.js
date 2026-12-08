@@ -1838,9 +1838,10 @@ window.ogarbasicassembly = ogarbasicassembly;
     /* spect.js keeps the same indexed lists (cells, viruses, foodMulti, playerCellsMulti) */
     window.lmCellIdx = { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter };
     /* an integer only (master.getClientVersion removes anything else): it goes into the handshake */
-    if (/^\d{1,9}$/.test(localStorage.getItem("ogarioProtocolVersion") || '')) {
-        //console.log('ProtocolVersion changed to,' + localStorage.getItem("ogarioProtocolVersion"))
-        master.protocolVersion = Number(localStorage.getItem("ogarioProtocolVersion"));
+    /* lmUtil.lsGet: null when the storage is blocked (a throw left _lmCore_cell_model unset) */
+    var _lmSavedProtocol = window.lmUtil.lsGet("ogarioProtocolVersion");
+    if (/^\d{1,9}$/.test(_lmSavedProtocol || '')) {
+        master.protocolVersion = Number(_lmSavedProtocol);
     }
 })();
 window._lmCore_cell_model = true;

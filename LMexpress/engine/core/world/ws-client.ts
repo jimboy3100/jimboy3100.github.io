@@ -575,7 +575,7 @@
             application.setAnimatedRainbowColor();
             if (masterNow && window.master && window.master.onConnect) window.master.onConnect();
             this.play = false;
-            this.totalPlayerMass = parseInt(/** @type {string} */ ((localStorage.getItem("totalPlayerMass")) as string), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
+            this.totalPlayerMass = parseInt(/** @type {string} */ ((window.lmUtil.lsGet("totalPlayerMass")) as string), 10) || 0; /* none stored or the storage blocked: parseInt(null) is NaN, so 0 */
             this.replayfunctions();
         },
         /*
