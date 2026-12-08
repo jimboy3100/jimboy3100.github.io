@@ -26,9 +26,10 @@ interface LmFoggySettings { opacity: number; blurRadius: number; quality: number
 /* ---- engine/captcha.js ---- */
 /* requestCaptchaV3's callback: the reCAPTCHA v3 token */
 type LmCaptchaCallback = (token: string) => void;
-/* requestCaptchaV3's owner (spect.js opcode 87): alive() false once the socket that asked is gone;
- * quiet: a failure neither toasts nor reopens the menu */
-interface LmCaptchaOwner { alive(): boolean; quiet?: boolean; failed?(): void; }
+/* requestCaptchaV3's owner (spect.js and the main connection's opcode 87): alive() false once the socket
+ * that asked is gone; quiet: a failure neither toasts nor reopens the menu; prio(): its class in the one
+ * v3 queue, 0 the player you control, 1 another playing connection, 2 passive (#136 DEP-01) */
+interface LmCaptchaOwner { alive(): boolean; quiet?: boolean; failed?(): void; prio?(): number; }
 /* Google reCAPTCHA (www.google.com/recaptcha/api.js): v2/v3 global API (same surface as LmRecaptchaV3) */
 declare var grecaptcha: LmRecaptchaV3;
 /* window.grecaptchaV3: the reCAPTCHA v3 client (the page sets it): the calls requestCaptchaV3 makes */

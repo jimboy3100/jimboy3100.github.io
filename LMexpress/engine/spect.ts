@@ -967,11 +967,14 @@ class Spect {
                     b.setUint8(a.length + 1, 0);
                     this.sendMessage(b)
                 }, 0, false, {
-                    /* A1: the request waits in the one v3 queue (captcha.js) behind the main
-                     * client's: skipped there once this socket is gone, and a spectator's failed
+                    /* A1: the request waits in the one v3 queue (captcha.js) by its class:
+                     * skipped there once this socket is gone, and a spectator's failed
                      * check neither toasts nor opens the main menu (the main player's Play) */
                     alive: () => this.socket === _lm87Sock && this.connectionGeneration === _lm87Gen,
-                    quiet: !this.player
+                    quiet: !this.player,
+                    /* #136 DEP-01: the unit you control first, then another playing unit, the passive
+                     * Full Map tiles and spectators last (their check no longer holds a player's) */
+                    prio: () => !this.player ? 2 : (+(window.multiboxPlayerEnabled || 0) === this.number ? 0 : 1)
                 });
                 break;
             case 102:

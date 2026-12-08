@@ -47,8 +47,89 @@ function CaptchaRouter(arg) {
      * Also handle a missing/failed reCAPTCHA instead of hanging silently.
      */
     var _captchaV3Busy = false;
-    /** @type {[string, LmCaptchaCallback, LmCaptchaOwner | undefined, boolean | undefined][]} the waiting requests: action, callback, owner, retried (a retry keeps that state while it waits) */
+    /* the waiting requests, oldest first: action, callback, owner, retried (a retry keeps that state
+     * while it waits) and passed (how often a more urgent request went before it) */
     var _captchaV3Queue = [];
+    /* #136 DEP-01 (LM-R01): the one widget still runs one request at a time, but the next one is the
+     * most urgent waiting request (owner.prio(): 0 the player you control, 1 another playing
+     * connection, 2 a passive Full Map tile or spectator; no prio: 1), oldest first within a class, so
+     * queued passive tiles no longer hold the controlled player's spawn check. Bounded fairness: a
+     * request passed over CAPTCHA_V3_MAX_PASSED times goes next. CAPTCHA_V3_MAX_QUEUE bounds the
+     * queue: past it the newest most passive request is dropped (its failed() told, never toasted). */
+    var CAPTCHA_V3_MAX_PASSED = 4, CAPTCHA_V3_MAX_QUEUE = 32;
+    function _captchaCount(name) {
+        if (window.lmCounters)
+            window.lmCounters.inc(name);
+    }
+    /** @param {LmCaptchaOwner | undefined} owner @returns {number} */
+    function _captchaPrio(owner) {
+        if (!owner || typeof owner.prio !== 'function')
+            return 1;
+        try {
+            var p = owner.prio();
+            return p === 0 || p === 1 ? p : 2;
+        }
+        catch (err) {
+            return 2;
+        }
+    }
+    /* the requests of sockets that are gone are skipped, never executed */
+    function _captchaPurge() {
+        for (var i = 0; i < _captchaV3Queue.length; i++) {
+            var o = _captchaV3Queue[i].owner;
+            if (o && !o.alive()) {
+                _captchaV3Queue.splice(i--, 1);
+                _captchaCount('captchaStaleSkip');
+            }
+        }
+    }
+    /* the next request to run (removed from the queue), null: none waits */
+    function _captchaTake() {
+        _captchaPurge();
+        var best = -1, bestP = 3;
+        for (var i = 0; i < _captchaV3Queue.length; i++) {
+            var w = _captchaV3Queue[i];
+            if (w.passed >= CAPTCHA_V3_MAX_PASSED) {
+                best = i;
+                break;
+            }
+            var p = _captchaPrio(w.owner);
+            if (p < bestP) {
+                best = i;
+                bestP = p;
+            }
+        }
+        if (best < 0)
+            return null;
+        for (var j = 0; j < best; j++)
+            _captchaV3Queue[j].passed++;
+        if (best > 0)
+            _captchaCount('captchaAhead');
+        return _captchaV3Queue.splice(best, 1)[0];
+    }
+    /** @param {string} t @param {LmCaptchaCallback} e @param {LmCaptchaOwner | undefined} owner @param {boolean} retried */
+    function _captchaWait(t, e, owner, retried) {
+        _captchaPurge();
+        _captchaV3Queue.push({ t: t, e: e, owner: owner, retried: retried, passed: 0 });
+        if (_captchaV3Queue.length <= CAPTCHA_V3_MAX_QUEUE)
+            return;
+        var drop = 0, dropP = -1;
+        for (var i = 0; i < _captchaV3Queue.length; i++) {
+            var p = _captchaPrio(_captchaV3Queue[i].owner);
+            if (p >= dropP) {
+                drop = i;
+                dropP = p;
+            }
+        }
+        var gone = _captchaV3Queue.splice(drop, 1)[0];
+        _captchaCount('captchaShed');
+        if (gone.owner && gone.owner.failed) {
+            try {
+                gone.owner.failed();
+            }
+            catch (err) { }
+        }
+    }
     /* _retried: a failed or timed-out check is tried once more, then the player is told
      * (the spawn request just never came back, so the player could not spawn and saw nothing) */
     /* Play hid the menu before the captcha: "press Play again" needs the menu back (not over the
@@ -60,9 +141,10 @@ function CaptchaRouter(arg) {
         }
         catch (err) { }
     }
-    /* owner (optional, a Spect's request, spect.js opcode 87): alive() false once the socket that
-     * asked is gone: the request is dropped before it runs (a dropped Full Map tile held the queue
-     * for the next one); quiet: a spectator's failure neither toasts nor reopens the main menu */
+    /* owner (a Spect's request, spect.js opcode 87, or the main connection's, packet-dispatcher.js
+     * _lmOp87): alive() false once the socket that asked is gone: the request is dropped before it
+     * runs (a dropped Full Map tile held the queue for the next one); quiet: a spectator's failure
+     * neither toasts nor reopens the main menu; prio(): its class in the queue (above) */
     /**
      * @param {string} t the reCAPTCHA action ("play")
      * @param {LmCaptchaCallback} e gets the token
@@ -71,8 +153,10 @@ function CaptchaRouter(arg) {
      * @param {LmCaptchaOwner} [owner]
      */
     function requestCaptchaV3(t, e, _tries, _retried, owner) {
-        if (owner && !owner.alive())
+        if (owner && !owner.alive()) {
+            _captchaCount('captchaStaleSkip');
             return;
+        }
         var quiet = !!(owner && owner.quiet);
         if (!window.grecaptchaV3 || typeof window.grecaptchaV3.execute !== "function") {
             /* Not loaded yet: retry for ~15 s instead of dropping the request. */
@@ -91,7 +175,7 @@ function CaptchaRouter(arg) {
             return;
         }
         if (_captchaV3Busy) {
-            _captchaV3Queue.push([t, e, owner, _retried]);
+            _captchaWait(t, e, owner, !!_retried);
             return;
         }
         _captchaV3Busy = true;
@@ -102,12 +186,9 @@ function CaptchaRouter(arg) {
             settled = true;
             clearTimeout(hangTimer);
             _captchaV3Busy = false;
-            /* the queued requests of sockets that are gone are skipped, not executed */
-            var queued = _captchaV3Queue.shift();
-            while (queued && queued[2] && !queued[2].alive())
-                queued = _captchaV3Queue.shift();
+            var queued = _captchaTake();
             if (queued)
-                requestCaptchaV3(queued[0], queued[1], 0, !!queued[3], queued[2]);
+                requestCaptchaV3(queued.t, queued.e, 0, queued.retried, queued.owner);
         }
         function fail() {
             next();
@@ -126,6 +207,7 @@ function CaptchaRouter(arg) {
         /* execute() can stay pending forever (blocked iframe): do not wedge the queue. */
         var hangTimer = setTimeout(function () {
             console.warn("[Captcha] reCAPTCHA v3 execute timed out");
+            _captchaCount('captchaTimeout');
             fail();
         }, 15000);
         try {

@@ -493,12 +493,17 @@
          * tileQShed (their queued messages, not handled); aimDeferred (a periodic aim held back for one tick
          * because its socket's browser send buffer held 16 KiB or more, lmAimBackpressure, #125 NET-01); stateCellRefused (a value or step refused
          * by an lmStateCell of lib-guard.js that names no counter of its own); pixiResets (PixiJS
-         * renderer state resets after raw GL calls on its context, drawRender._lmPixiRawReset). */
+         * renderer state resets after raw GL calls on its context, drawRender._lmPixiRawReset);
+         * the one reCAPTCHA v3 queue (engine/captcha.js, #136 DEP-01): captchaStaleSkip (a request of
+         * a socket that is gone, skipped), captchaAhead (a more urgent request run before an older
+         * one), captchaShed (a request dropped past the queue bound), captchaTimeout (an execute()
+         * with no answer in 15 s). */
         counters: (function () {
             /** @type {LmCounterName[]} */
             var NAMES: LmCounterName[] = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
                 'mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'mbLookConverged', 'mbLookApart', 'mbLookKept', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
-                'aimDeferred', 'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets', 'protoQueueOverflow'];
+                'aimDeferred', 'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets', 'protoQueueOverflow',
+                'captchaStaleSkip', 'captchaAhead', 'captchaShed', 'captchaTimeout'];
             var v = /** @type {LmCounterValues} */ ((Object.create(null)) as LmCounterValues), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
             function snapshot() {

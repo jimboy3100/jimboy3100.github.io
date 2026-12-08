@@ -3759,6 +3759,84 @@ pending.push((async () => {
         lifeKept && relayReset && connectingKept && openOk && gameReset, JSON.stringify({ lifeKept, relayReset, connectingKept, openOk, gameReset, log }));
 })();
 
+/* #136 DEP-01: the one reCAPTCHA v3 widget (engine/captcha.js, the real script) runs one request at a time;
+ * the next is the most urgent waiting one (owner.prio(): 0 controlled, 1 playing, 2 passive), FIFO within a
+ * class, a request passed over 4 times goes next, a gone socket's request is skipped, a late answer after the
+ * 15 s timeout reaches nobody, and the queue is bounded (the most passive newest one dropped) */
+(() => {
+    interface Then { ok: (t: string) => void; bad: (e: unknown) => void }
+    const runs: Array<{ action: string; then: Then }> = [];
+    const timers = new Map<number, { fn: () => void; ms: number }>();
+    let tid = 0;
+    const counts: Record<string, number> = {};
+    const ctx: Record<string, unknown> = {
+        console: { log() { }, warn() { }, error() { } }, Object, Math, JSON, Error,
+        document: { getElementById: () => ({ style: {} }) },
+        setTimeout(fn: () => void, ms: number) { timers.set(++tid, { fn, ms }); return tid; },
+        clearTimeout(id: number) { timers.delete(id); },
+        toastr: { error() { } }, lmT: (k: string) => k,
+        lmCounters: { inc(n: string) { counts[n] = (counts[n] || 0) + 1; } },
+        grecaptchaV3: {
+            render: () => 1, reset() { },
+            execute(_id: number, p: { action: string }) { const r = { action: p.action, then: null as unknown as Then }; runs.push(r); return { then(ok: (t: string) => void, bad: (e: unknown) => void) { r.then = { ok, bad }; } }; }
+        }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx);
+    const router = ctx.agarCaptcha as { requestCaptchaV3(t: string, e: (tok: string) => void, n?: number, r?: boolean, o?: { alive(): boolean; quiet?: boolean; prio?(): number; failed?(): void }): void };
+    const got: string[] = [];
+    const ask = (name: string, prio: number, live?: { on: boolean }, failed?: () => void): void => {
+        const o: { alive(): boolean; quiet: boolean; prio(): number; failed?(): void } = { alive: () => !live || live.on, quiet: prio === 2, prio: () => prio };
+        if (failed) o.failed = failed;
+        router.requestCaptchaV3(name, (tok: string) => { got.push(name + ':' + tok); }, 0, false, o);
+    };
+    const answer = (): void => { const r = runs[runs.length - 1]!; r.then.ok('tok-' + r.action); };
+    /* passive A runs, passive B and C wait, then P1 (controlled) asks: P1 goes right after A */
+    ask('A', 2); ask('B', 2); ask('C', 2); ask('P1', 0);
+    const order: string[] = [runs[0]!.action];
+    answer(); order.push(runs[runs.length - 1]!.action);
+    answer(); order.push(runs[runs.length - 1]!.action);
+    answer(); order.push(runs[runs.length - 1]!.action);
+    answer();
+    const orderOk = order.join() === 'A,P1,B,C' && got.join() === 'A:tok-A,P1:tok-P1,B:tok-B,C:tok-C' && runs.length === 4 && counts.captchaAhead === 1;
+    /* a playing unit (1) before passive, after the controlled one; a gone socket's waiting request is skipped */
+    const gone = { on: true };
+    ask('X', 2); ask('Y', 2); ask('U2', 1, gone); ask('U3', 1); ask('P1b', 0);
+    gone.on = false;
+    const seen: string[] = [runs[runs.length - 1]!.action];
+    for (let i = 0; i < 4; i++) { answer(); seen.push(runs[runs.length - 1]!.action); }
+    answer();
+    const classOk = seen.join() === 'X,P1b,U3,Y,Y' && runs.length === 8 && counts.captchaStaleSkip === 1 && !got.some((g) => g.startsWith('U2'));
+    /* fairness: passive D is passed over by a stream of controlled requests at most 4 times */
+    const runs0 = runs.length;
+    ask('F0', 0); ask('D', 2);
+    for (let i = 1; i <= 6; i++) { ask('F' + i, 0); answer(); }
+    const fairSeq = runs.slice(runs0).map((r) => r.action).join();
+    while (runs[runs.length - 1]!.then && got.length < 100 && !got.includes(runs[runs.length - 1]!.action + ':tok-' + runs[runs.length - 1]!.action)) answer();
+    const fairOk = fairSeq.split(',').indexOf('D') > 0 && fairSeq.split(',').indexOf('D') <= 5;
+    /* timeout: the 15 s timer fails the running request and the next one runs; its late answer reaches nobody */
+    const runs1 = runs.length;
+    ask('T', 0); ask('N', 2);
+    const tRun = runs[runs.length - 1]!;
+    const hang = [...timers.entries()].find(([, t]) => t.ms === 15000);
+    if (hang) { timers.delete(hang[0]); hang[1].fn(); }
+    tRun.then.ok('late');
+    const timeoutOk = !!hang && runs[runs1 + 1] && runs[runs1 + 1]!.action === 'N' && !got.includes('T:late') && counts.captchaTimeout === 1;
+    answer();
+    /* the bound: 40 passive requests waiting keep at most 32, the dropped ones are told (failed) */
+    let failedN = 0;
+    ask('B0', 0);
+    for (let i = 0; i < 40; i++) ask('S' + i, 2, undefined, () => { failedN++; });
+    ask('Q', 0);
+    const boundOk = failedN === 9 && counts.captchaShed === 9;
+    answer();
+    const nextAfterBound = runs[runs.length - 1]!.action;
+    check('#136 DEP-01 captcha queue: controlled before playing before passive (FIFO within), passive passed over at most 4 times, gone sockets skipped, a timed-out request\'s late answer ignored, the queue bounded',
+        orderOk && classOk && fairOk && timeoutOk && boundOk && nextAfterBound === 'Q',
+        JSON.stringify({ order, orderOk, seen, classOk, fairSeq, fairOk, timeoutOk, failedN, nextAfterBound, counts }));
+})();
+
 /* #136 DEP-05: a unit whose opposite login is Google (the main player on Facebook) asks _lmGoogleLoginReady
  * (spect.js getTheOppositeSocialToken, the real code) before it waits: not ready (loading, blocked, absent):
  * guest at once, no login wait, no click; ready: the wait (_lmPendLogin) and one click, as before */
