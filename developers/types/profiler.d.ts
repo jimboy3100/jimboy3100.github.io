@@ -178,7 +178,8 @@ type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 
     | 'tileQWait' | 'tileQDepth' | 'tileQSlice' | 'tileQSlices'
     | 'overlay' | 'pixiSubmit' | 'afterFrame' | 'rafGap' | 'rafCallbackLag' | 'rafCpu' | 'submitGap' | 'commitGap' | 'applyToSubmit'
     | 'inputDispatch' | 'inputHandler' | 'inputToCommittedAim' | 'latestInputToCommittedAim' | 'practiceInputToApply'
-    | 'tickRun' | 'tickEntry';
+    | 'tickRun' | 'tickEntry'
+    | 'captchaWait' | 'captchaFgWait' | 'captchaExec';
 /* the world frame step's phases and the whole step (clientProfiler.recordPhase / recordStep) */
 type LmNetPhaseName = LmFramePhase | 'step';
 /* tileQOverdue: the Full Map tile queue's messages handled past a slice's budget in this capture;
@@ -244,6 +245,10 @@ interface LmClientNet {
     /* the shared 40 ms net tick (spect/net-tick.js, #136 LAT-00): a whole run's ms, one entry's ms */
     tickRun(ms: number): void;
     tickEntry(ms: number): void;
+    /* the one reCAPTCHA v3 widget (engine/captcha.js, #136 DEP-01): a check asked at t0 starts its
+     * execute() now (cls: its queue class, 0 the player you control); an execute() started at t0 ended */
+    captchaWait(cls: number, t0: number): void;
+    captchaExec(t0: number): void;
     report(): LmNetReport;
     reset(): void;
 }

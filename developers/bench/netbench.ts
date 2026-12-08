@@ -806,6 +806,7 @@ interface PNet {
     rafIn(ts: number, cap: number): number; rafSubmit(ts: number, tB: number): void; rafOut(t0: number, skipped: boolean): void; rafBreak(): void; setExpectedRafHz(hz: unknown): boolean;
     receive(c: PNetSrc, quarantined?: boolean): number; commit(c: PNetSrc): void;
     input(e: { timeStamp: number }, t0?: number): void; aim(c: PNetSrc, outcome: number): void; tick(c: PNetSrc, ctl: boolean): number;
+    captchaWait(cls: number, t0: number): void; captchaExec(t0: number): void;
 }
 function profilerNetFailures(root: string): string[] | null {
     const file = path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler-net.js');
@@ -936,6 +937,13 @@ function profilerNetFailures(root: string): string[] | null {
     net.reset();
     want('outBuffered: 4 samples (0, 2, 20, 16 KiB), max 20, 2 runs at or over 16 KiB; NaN, none, Infinity and Practice not sampled; a reset clears it',
         !!ob && ob.n === 4 && ob.max === 20 && obOver === 2 && !R().roles.unit, [ob, obOver]);
+    /* #136 DEP-01: the captcha rows: every class's wait, the controlled player's apart, the execute; one that
+     * started before the capture is not counted */
+    const cT = clock.t;
+    clock.t += 30; net.captchaWait(2, cT); net.captchaWait(0, cT + 20); net.captchaWait(1, cT - 1); net.captchaExec(cT + 25); net.captchaExec(cT - 1);
+    const cw = row('captchaWait'), cf = row('captchaFgWait'), cx = row('captchaExec');
+    want('captcha rows: captchaWait n 2 max 30, captchaFgWait n 1 max 10, captchaExec n 1 max 5; earlier starts not counted',
+        !!cw && cw.n === 2 && cw.max === 30 && !!cf && cf.n === 1 && cf.max === 10 && !!cx && cx.n === 1 && cx.max === 5, [cw, cf, cx]);
     want('labels: one object, rafGap and pixiSubmit named', R().labels === R().labels && /not display refresh/.test(String((R().labels as Record<string, string>).rafGap)) && /not GPU completion/.test(String((R().labels as Record<string, string>).pixiSubmit)));
     return f;
 }
@@ -1514,7 +1522,7 @@ function selfCheck(o: NetBenchOptions, list: readonly string[]): void {
     for (const e of ledgerBad) console.log('     ' + e);
     const pnetBad = profilerNetFailures(o.root || ROOT);
     if (pnetBad === null) console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
-    else ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split, the committed-aim token and the outgoing backlog (outBuffered)', !pnetBad.length);
+    else ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split, the committed-aim token, the outgoing backlog (outBuffered) and the captcha rows', !pnetBad.length);
     for (const e of pnetBad || []) console.log('     ' + e);
     const pgpuBad = profilerGpuFailures(o.root || ROOT);
     if (pgpuBad === null) console.log('UNCHECKED (no clientProfiler.gpu) the GPU scopes owner on a fake clock');

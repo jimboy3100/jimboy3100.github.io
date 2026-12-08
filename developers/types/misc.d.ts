@@ -50,7 +50,8 @@ interface LmCaptchaRouter {
     validateExpire(): void;
     /* onFail: called when v2 does not load (only a function is: master-client.js passes true); onToken: request-bound token delivery */
     requestCaptcha(onFail?: (() => void) | boolean, onToken?: (token: string) => void): boolean;
-    requestCaptchaV3(t: string, e: LmCaptchaCallback, _tries?: number, _retried?: boolean, owner?: LmCaptchaOwner): void;
+    /* _at: internal (its load wait and queue keep the time it was asked, for the role timing) */
+    requestCaptchaV3(t: string, e: LmCaptchaCallback, _tries?: number, _retried?: boolean, owner?: LmCaptchaOwner, _at?: number): void;
     onloadCallback(): void;
     onloadCallbackV3(): void;
 }

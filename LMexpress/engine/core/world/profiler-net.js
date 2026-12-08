@@ -69,7 +69,8 @@ window._lmProfilerNet = (function () {
     /** @type {LmNetExtraName[]} */
     var EXTRA = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap', 'tileQWait', 'tileQDepth', 'tileQSlice', 'tileQSlices',
         'overlay', 'pixiSubmit', 'afterFrame', 'rafGap', 'rafCallbackLag', 'rafCpu', 'submitGap', 'commitGap', 'applyToSubmit',
-        'inputDispatch', 'inputHandler', 'inputToCommittedAim', 'latestInputToCommittedAim', 'practiceInputToApply', 'tickRun', 'tickEntry'];
+        'inputDispatch', 'inputHandler', 'inputToCommittedAim', 'latestInputToCommittedAim', 'practiceInputToApply', 'tickRun', 'tickEntry',
+        'captchaWait', 'captchaFgWait', 'captchaExec'];
     var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
     /* the world frame step's phases (frame-step.js) and the whole step, after the stages */
     var PH = ['move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'step'], Z = Y + ROLES.length * STAGES.length;
@@ -102,7 +103,7 @@ window._lmProfilerNet = (function () {
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n) { return X + EXTRA.indexOf(n); }
     var IDSP = xi('inputDispatch'), IHND = xi('inputHandler'), I2A = xi('inputToCommittedAim'), PRA = xi('practiceInputToApply');
-    var TRUN = xi('tickRun'), SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap'), CGAP = xi('commitGap'), A2S = xi('applyToSubmit');
+    var CWAIT = xi('captchaWait'), TRUN = xi('tickRun'), SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap'), CGAP = xi('commitGap'), A2S = xi('applyToSubmit');
     /* what each ambiguous row measures (report().labels, one object) */
     var LABELS = {
         frameGap: 'submission-end interval (not display refresh)',
@@ -118,7 +119,9 @@ window._lmProfilerNet = (function () {
         practiceInputToApply: 'Practice input to the first applied world after it (not a network send)',
         tickRun: 'one run of the shared 40 ms net tick, all its entries (main-thread CPU)',
         tickEntry: 'one periodic send entry of that run (main-thread CPU)',
-        outBuffered: 'KiB the browser still held for the socket at its periodic aim run (not TCP occupancy, RTT or delivery)'
+        outBuffered: 'KiB the browser still held for the socket at its periodic aim run (not TCP occupancy, RTT or delivery)',
+        captchaWait: 'a reCAPTCHA v3 check, asked to its execute() (load wait and queue); captchaFgWait: the controlled player\'s only',
+        captchaExec: 'a reCAPTCHA v3 execute() to its token, error or 15 s timeout (not the server\'s answer)'
     };
     /* a histogram set: per metric m NB buckets in h, count, sum and max in a (the role timing's below;
      * the GPU scopes' of profiler.js gpu through api.histPut / histRow) */
@@ -461,6 +464,19 @@ window._lmProfilerNet = (function () {
          * delay a later rank waits for, and which entry is expensive); called only while a capture is on */
         tickRun: function (ms) { put(TRUN, ms); },
         tickEntry: function (ms) { put(TRUN + 1, ms); },
+        /* the one reCAPTCHA v3 widget (engine/captcha.js, #136 DEP-01): a check's wait from its request to
+         * its execute() now (t0: the request; cls: its queue class, 0 the player you control), and an
+         * execute() that started at t0 ended now; one that started before this capture is not counted */
+        captchaWait: function (cls, t0) {
+            if (!(t0 >= since))
+                return;
+            var ms = performance.now() - t0;
+            put(CWAIT, ms);
+            if (cls === 0)
+                put(CWAIT + 1, ms);
+        },
+        captchaExec: function (t0) { if (t0 >= since)
+            put(CWAIT + 2, performance.now() - t0); },
         report: function () {
             var o = {
                 on: isOn(), epoch: epoch, sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate,
@@ -471,6 +487,7 @@ window._lmProfilerNet = (function () {
                 rafGap: row(RGAP), rafCallbackLag: row(RLAG), rafCpu: row(RCPU), submitGap: row(SGAP), commitGap: row(CGAP), applyToSubmit: row(A2S),
                 inputDispatch: row(IDSP), inputHandler: row(IHND), inputToCommittedAim: row(I2A), latestInputToCommittedAim: row(I2A + 1), practiceInputToApply: row(PRA),
                 tickRun: row(TRUN), tickEntry: row(TRUN + 1),
+                captchaWait: row(CWAIT), captchaFgWait: row(CWAIT + 1), captchaExec: row(CWAIT + 2),
                 phases: { move: row(Z), camera: row(Z + 1), cursor: row(Z + 2), sort: row(Z + 3), hide: row(Z + 4), dl: row(Z + 5), compare: row(Z + 6), chat: row(Z + 7) },
                 step: row(Z + 8),
                 problems: { prepSceneCaught: probs[0], prepNoContext: probs[1], invalidInputStamp: probs[2] },

@@ -78,6 +78,12 @@ function CaptchaRouter(arg) {
         if (window.lmCounters)
             window.lmCounters.inc(name);
     }
+    /* #136 DEP-01: the role timing (clientProfiler.net: captchaWait, captchaFgWait, captchaExec) while a
+     * capture is on, else null (no clock is read) */
+    function _captchaNet() {
+        var P = window.clientProfiler;
+        return P && P.netOn ? P.net : null;
+    }
     /** @param {LmCaptchaOwner | undefined} owner @returns {number} */
     function _captchaPrio(owner) {
         if (!owner || typeof owner.prio !== 'function')
@@ -124,10 +130,10 @@ function CaptchaRouter(arg) {
             _captchaCount('captchaAhead');
         return _captchaV3Queue.splice(best, 1)[0];
     }
-    /** @param {string} t @param {LmCaptchaCallback} e @param {LmCaptchaOwner | undefined} owner @param {boolean} retried */
-    function _captchaWait(t, e, owner, retried) {
+    /** @param {string} t @param {LmCaptchaCallback} e @param {LmCaptchaOwner | undefined} owner @param {boolean} retried @param {number} at its request's time (-1: none) */
+    function _captchaWait(t, e, owner, retried, at) {
         _captchaPurge();
-        _captchaV3Queue.push({ t: t, e: e, owner: owner, retried: retried, passed: 0 });
+        _captchaV3Queue.push({ t: t, e: e, owner: owner, retried: retried, passed: 0, at: at });
         if (_captchaV3Queue.length <= CAPTCHA_V3_MAX_QUEUE)
             return;
         var drop = 0, dropP = -1;
@@ -168,13 +174,15 @@ function CaptchaRouter(arg) {
      * @param {number} [_tries] the waits for reCAPTCHA to load so far
      * @param {boolean} [_retried]
      * @param {LmCaptchaOwner} [owner]
+     * @param {number} [_at] the time it was asked (its load wait and queue keep it; -1: not timed)
      */
-    function requestCaptchaV3(t, e, _tries, _retried, owner) {
+    function requestCaptchaV3(t, e, _tries, _retried, owner, _at) {
         if (owner && !owner.alive()) {
             _captchaCount('captchaStaleSkip');
             return;
         }
         var quiet = !!(owner && owner.quiet);
+        var at = _at !== undefined ? _at : _captchaNet() ? performance.now() : -1;
         if (!window.grecaptchaV3 || typeof window.grecaptchaV3.execute !== "function") {
             /* Not loaded yet: retry for ~15 s instead of dropping the request. */
             _tries = (_tries || 0) + 1;
@@ -199,17 +207,23 @@ function CaptchaRouter(arg) {
                 var k = _captchaLoadWait.indexOf(go);
                 if (k >= 0)
                     _captchaLoadWait.splice(k, 1);
-                requestCaptchaV3(t, e, tries, _retried, owner);
+                requestCaptchaV3(t, e, tries, _retried, owner, at);
             };
             var pollTimer = setTimeout(go, 1000);
             _captchaLoadWait.push(go);
             return;
         }
         if (_captchaV3Busy) {
-            _captchaWait(t, e, owner, !!_retried);
+            _captchaWait(t, e, owner, !!_retried, at);
             return;
         }
         _captchaV3Busy = true;
+        var net = _captchaNet(), x0 = -1;
+        if (net) {
+            if (at >= 0)
+                net.captchaWait(_captchaPrio(owner), at);
+            x0 = performance.now();
+        }
         var settled = false;
         function next() {
             if (settled)
@@ -217,12 +231,22 @@ function CaptchaRouter(arg) {
             settled = true;
             clearTimeout(hangTimer);
             _captchaV3Busy = false;
+            var xn = x0 >= 0 ? _captchaNet() : null;
+            if (xn)
+                xn.captchaExec(x0);
             var queued = _captchaTake();
             if (queued)
-                requestCaptchaV3(queued.t, queued.e, 0, queued.retried, queued.owner);
+                requestCaptchaV3(queued.t, queued.e, 0, queued.retried, queued.owner, queued.at);
         }
         function fail() {
             next();
+            /* #136 DEP-01: the socket that asked is gone (a reconnect or server change while this check
+             * ran, up to its 15 s timeout): no retry, no failed(), toast or menu for a request nobody
+             * waits for (the new connection asks for its own check) */
+            if (owner && !owner.alive()) {
+                _captchaCount('captchaStaleSkip');
+                return;
+            }
             if (!_retried) {
                 setTimeout(function () { requestCaptchaV3(t, e, 0, true, owner); }, 500);
                 return;
@@ -298,7 +322,7 @@ function CaptchaRouter(arg) {
             return;
         var first = _captchaTake();
         if (first)
-            requestCaptchaV3(first.t, first.e, 0, first.retried, first.owner);
+            requestCaptchaV3(first.t, first.e, 0, first.retried, first.owner, first.at);
         //var t = document.createElement("script");
         //t.setAttribute("src", "https://www.google.com/recaptcha/api.js?onload=onloadCallback&render=explicit"),
         //document.head.appendChild(t)

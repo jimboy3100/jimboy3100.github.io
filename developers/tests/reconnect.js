@@ -4466,6 +4466,88 @@ pending.push((async () => {
     r3.requestCaptchaV3('P1', () => { }, 0, false, { alive: () => true, prio: () => 0 });
     ctx3.onloadCallbackV3();
     check('#136 DEP-01 captcha: of the requests that waited for reCAPTCHA v3 to load, the load runs the most urgent first (controlled before playing before passive), one at a time', exec3.join() === 'P1', JSON.stringify({ exec3 }));
+    /* a check whose socket is gone when it fails (a reconnect or server change while it ran): no retry, no
+     * failed(), toast or menu for it; a live check's failure still retries once and then tells its owner */
+    const runs4 = [];
+    const t4 = new Map();
+    let tid4 = 0;
+    const toasts = [], c4 = {};
+    const ctx4 = {
+        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, lmT: ctx.lmT,
+        toastr: { error(m) { toasts.push(m); } },
+        lmCounters: { inc(n) { c4[n] = (c4[n] || 0) + 1; } },
+        setTimeout(fn, ms) { t4.set(++tid4, { fn, ms }); return tid4; }, clearTimeout(id) { t4.delete(id); },
+        grecaptchaV3: {
+            render: () => 1, reset() { },
+            execute(_id, p) { const r = { action: p.action, then: null }; runs4.push(r); return { then(ok, bad) { r.then = { ok, bad }; } }; }
+        }
+    };
+    ctx4.window = ctx4;
+    vm.createContext(ctx4);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx4);
+    const r4 = ctx4.agarCaptcha;
+    const told = [];
+    const own = (name, live) => ({ alive: () => live.on, prio: () => 1, failed: () => { told.push(name); } });
+    /* the retry of a playing unit's check fails after its socket was replaced */
+    const goneA = { on: true };
+    r4.requestCaptchaV3('A', () => { }, 0, true, own('A', goneA));
+    goneA.on = false;
+    runs4[0].then.bad('x');
+    const staleErr = told.length === 0 && toasts.length === 0 && c4.captchaStaleSkip === 1;
+    /* a first try times out (15 s) after its socket was replaced: no 500 ms retry is armed */
+    const goneB = { on: true };
+    r4.requestCaptchaV3('B', () => { }, 0, false, own('B', goneB));
+    goneB.on = false;
+    const hangB = [...t4.entries()].find(([, t]) => t.ms === 15000);
+    if (hangB) {
+        t4.delete(hangB[0]);
+        hangB[1].fn();
+    }
+    const staleHang = !!hangB && runs4.length === 2 && ![...t4.values()].some((t) => t.ms === 500) && told.length === 0 && toasts.length === 0 && c4.captchaStaleSkip === 2;
+    /* a live retry that fails still tells its owner once and toasts */
+    r4.requestCaptchaV3('L', () => { }, 0, true, own('L', { on: true }));
+    runs4[2].then.bad('x');
+    const liveTold = told.join() === 'L' && toasts.length === 1;
+    check('#136 DEP-01 captcha: a check whose socket is gone when it fails (error or 15 s timeout) is neither retried nor reported (no failed(), toast or menu); a live one still is', staleErr && staleHang && liveTold, JSON.stringify({ staleErr, staleHang, liveTold, told, toasts, c4, timers: [...t4.values()].map((t) => t.ms) }));
+    /* the role timing while a capture is on: each check's wait from its request to its execute() (with its
+     * class; the queue keeps the request's time) and each execute() to its end; off, no clock is read (the
+     * contexts above have no performance at all) */
+    const runs5 = [];
+    const clk = { t: 0 }, calls = [];
+    const prof5 = {
+        netOn: true,
+        net: {
+            captchaWait(cls, t0) { calls.push('wait ' + cls + ' ' + (clk.t - t0)); },
+            captchaExec(t0) { calls.push('exec ' + (clk.t - t0)); }
+        }
+    };
+    const ctx5 = {
+        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, lmT: ctx.lmT, toastr: ctx.toastr,
+        performance: { now: () => clk.t }, clientProfiler: prof5,
+        setTimeout() { return 1; }, clearTimeout() { },
+        grecaptchaV3: {
+            render: () => 1, reset() { },
+            execute(_id, p) { const r = { action: p.action, then: null }; runs5.push(r); return { then(ok, bad) { r.then = { ok, bad }; } }; }
+        }
+    };
+    ctx5.window = ctx5;
+    vm.createContext(ctx5);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx5);
+    const r5 = ctx5.agarCaptcha;
+    const live5 = { alive: () => true };
+    r5.requestCaptchaV3('A', () => { }, 0, false, { ...live5, quiet: true, prio: () => 2 });
+    clk.t = 10;
+    r5.requestCaptchaV3('P1', () => { }, 0, false, { ...live5, prio: () => 0 });
+    clk.t = 20;
+    r5.requestCaptchaV3('B', () => { }, 0, false, { ...live5, quiet: true, prio: () => 2 });
+    clk.t = 100;
+    runs5[0].then.ok('a');
+    clk.t = 130;
+    runs5[1].then.bad('x');
+    prof5.netOn = false;
+    clk.t = 150;
+    runs5[2].then.ok('b');
+    check('#136 DEP-01 captcha: with the role timing on, each check\'s wait from its request to its execute() (by class) and each execute() to its end are timed; off, none', calls.join() === 'wait 2 0,exec 100,wait 0 90,exec 30,wait 2 110' && runs5.map((r) => r.action).join() === 'A,P1,B', JSON.stringify({ calls, runs: runs5.map((r) => r.action) }));
 })();
 /* a captcha request (opcodes 85 and 87, packet-dispatcher.js _lmOp85 / _lmOp87, the real methods) played
  * back in a replay asks for no captcha: the v2 window opened over the replay (its token went to no server)

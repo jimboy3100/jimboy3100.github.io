@@ -248,7 +248,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   gap between updates, and the socket's outgoing backlog at each periodic aim run (`outBuffered`, KiB of
   `bufferedAmount`, its max the high-water mark; `outBufferedOver`, the runs at or over the 16 KiB aim
   backpressure threshold); the controlled player's cursor timer delay, input-to-send and input delay; a
-  50 ms event-loop probe; render CPU and frame interval. Synthetic baseline:
+  50 ms event-loop probe; render CPU and frame interval; the one reCAPTCHA v3 widget's checks
+  (`captchaWait` request to execute, `captchaFgWait` the controlled player's, `captchaExec`). Synthetic baseline:
   `node developers/bench/netbench.js`.
 - GPU scopes (115 P22; off by default, never with the HUD or the developer mode):
   `clientProfiler.gpu.start({ frames: 600, ms: 10000 })`, then `printClientProfile()` or

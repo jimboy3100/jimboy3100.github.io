@@ -55,7 +55,7 @@ function CaptchaRouter(arg?: unknown) {
     var _captchaV3Busy = false;
     /* the waiting requests, oldest first: action, callback, owner, retried (a retry keeps that state
      * while it waits) and passed (how often a more urgent request went before it) */
-    var _captchaV3Queue: { t: string; e: LmCaptchaCallback; owner: LmCaptchaOwner | undefined; retried: boolean; passed: number }[] = [];
+    var _captchaV3Queue: { t: string; e: LmCaptchaCallback; owner: LmCaptchaOwner | undefined; retried: boolean; passed: number; at: number }[] = [];
     /* #136 DEP-01 (LM-R01): the one widget still runs one request at a time, but the next one is the
      * most urgent waiting request (owner.prio(): 0 the player you control, 1 another playing
      * connection, 2 a passive Full Map tile or spectator; no prio: 1), oldest first within a class, so
@@ -67,6 +67,12 @@ function CaptchaRouter(arg?: unknown) {
     var _captchaLoadWait: Array<() => void> = [];
     function _captchaCount(name: LmCounterName) {
         if (window.lmCounters) window.lmCounters.inc(name);
+    }
+    /* #136 DEP-01: the role timing (clientProfiler.net: captchaWait, captchaFgWait, captchaExec) while a
+     * capture is on, else null (no clock is read) */
+    function _captchaNet(): LmClientNet | null {
+        var P = window.clientProfiler;
+        return P && P.netOn ? P.net : null;
     }
     /** @param {LmCaptchaOwner | undefined} owner @returns {number} */
     function _captchaPrio(owner: LmCaptchaOwner | undefined): number {
@@ -98,10 +104,10 @@ function CaptchaRouter(arg?: unknown) {
         if (best > 0) _captchaCount('captchaAhead');
         return _captchaV3Queue.splice(best, 1)[0]!;
     }
-    /** @param {string} t @param {LmCaptchaCallback} e @param {LmCaptchaOwner | undefined} owner @param {boolean} retried */
-    function _captchaWait(t: string, e: LmCaptchaCallback, owner: LmCaptchaOwner | undefined, retried: boolean) {
+    /** @param {string} t @param {LmCaptchaCallback} e @param {LmCaptchaOwner | undefined} owner @param {boolean} retried @param {number} at its request's time (-1: none) */
+    function _captchaWait(t: string, e: LmCaptchaCallback, owner: LmCaptchaOwner | undefined, retried: boolean, at: number) {
         _captchaPurge();
-        _captchaV3Queue.push({ t: t, e: e, owner: owner, retried: retried, passed: 0 });
+        _captchaV3Queue.push({ t: t, e: e, owner: owner, retried: retried, passed: 0, at: at });
         if (_captchaV3Queue.length <= CAPTCHA_V3_MAX_QUEUE) return;
         var drop = 0, dropP = -1;
         for (var i = 0; i < _captchaV3Queue.length; i++) {
@@ -132,10 +138,12 @@ function CaptchaRouter(arg?: unknown) {
      * @param {number} [_tries] the waits for reCAPTCHA to load so far
      * @param {boolean} [_retried]
      * @param {LmCaptchaOwner} [owner]
+     * @param {number} [_at] the time it was asked (its load wait and queue keep it; -1: not timed)
      */
-    function requestCaptchaV3(t: string, e: LmCaptchaCallback, _tries?: number, _retried?: boolean, owner?: LmCaptchaOwner) {
+    function requestCaptchaV3(t: string, e: LmCaptchaCallback, _tries?: number, _retried?: boolean, owner?: LmCaptchaOwner, _at?: number) {
         if (owner && !owner.alive()) { _captchaCount('captchaStaleSkip'); return; }
         var quiet = !!(owner && owner.quiet);
+        var at = _at !== undefined ? _at : _captchaNet() ? performance.now() : -1;
         if (!window.grecaptchaV3 || typeof window.grecaptchaV3.execute !== "function") {
             /* Not loaded yet: retry for ~15 s instead of dropping the request. */
             _tries = (_tries || 0) + 1;
@@ -155,17 +163,22 @@ function CaptchaRouter(arg?: unknown) {
                 clearTimeout(pollTimer);
                 var k = _captchaLoadWait.indexOf(go);
                 if (k >= 0) _captchaLoadWait.splice(k, 1);
-                requestCaptchaV3(t, e, tries, _retried, owner);
+                requestCaptchaV3(t, e, tries, _retried, owner, at);
             };
             var pollTimer = setTimeout(go, 1000);
             _captchaLoadWait.push(go);
             return;
         }
         if (_captchaV3Busy) {
-            _captchaWait(t, e, owner, !!_retried);
+            _captchaWait(t, e, owner, !!_retried, at);
             return;
         }
         _captchaV3Busy = true;
+        var net = _captchaNet(), x0 = -1;
+        if (net) {
+            if (at >= 0) net.captchaWait(_captchaPrio(owner), at);
+            x0 = performance.now();
+        }
 
         var settled = false;
         function next() {
@@ -173,8 +186,10 @@ function CaptchaRouter(arg?: unknown) {
             settled = true;
             clearTimeout(hangTimer);
             _captchaV3Busy = false;
+            var xn = x0 >= 0 ? _captchaNet() : null;
+            if (xn) xn.captchaExec(x0);
             var queued = _captchaTake();
-            if (queued) requestCaptchaV3(queued.t, queued.e, 0, queued.retried, queued.owner);
+            if (queued) requestCaptchaV3(queued.t, queued.e, 0, queued.retried, queued.owner, queued.at);
         }
         function fail() {
             next();
@@ -248,7 +263,7 @@ function CaptchaRouter(arg?: unknown) {
         _captchaV3Busy = wasBusy;
         if (wasBusy) return;
         var first = _captchaTake();
-        if (first) requestCaptchaV3(first.t, first.e, 0, first.retried, first.owner);
+        if (first) requestCaptchaV3(first.t, first.e, 0, first.retried, first.owner, first.at);
         //var t = document.createElement("script");
         //t.setAttribute("src", "https://www.google.com/recaptcha/api.js?onload=onloadCallback&render=explicit"),
         //document.head.appendChild(t)

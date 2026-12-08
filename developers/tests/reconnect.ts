@@ -4648,6 +4648,41 @@ pending.push((async () => {
     const liveTold = told.join() === 'L' && toasts.length === 1;
     check('#136 DEP-01 captcha: a check whose socket is gone when it fails (error or 15 s timeout) is neither retried nor reported (no failed(), toast or menu); a live one still is',
         staleErr && staleHang && liveTold, JSON.stringify({ staleErr, staleHang, liveTold, told, toasts, c4, timers: [...t4.values()].map((t) => t.ms) }));
+    /* the role timing while a capture is on: each check's wait from its request to its execute() (with its
+     * class; the queue keeps the request's time) and each execute() to its end; off, no clock is read (the
+     * contexts above have no performance at all) */
+    const runs5: Array<{ action: string; then: Then }> = [];
+    const clk = { t: 0 }, calls: string[] = [];
+    const prof5 = {
+        netOn: true,
+        net: {
+            captchaWait(cls: number, t0: number) { calls.push('wait ' + cls + ' ' + (clk.t - t0)); },
+            captchaExec(t0: number) { calls.push('exec ' + (clk.t - t0)); }
+        }
+    };
+    const ctx5: Record<string, unknown> = {
+        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, lmT: ctx.lmT, toastr: ctx.toastr,
+        performance: { now: () => clk.t }, clientProfiler: prof5,
+        setTimeout() { return 1; }, clearTimeout() { },
+        grecaptchaV3: {
+            render: () => 1, reset() { },
+            execute(_id: number, p: { action: string }) { const r = { action: p.action, then: null as unknown as Then }; runs5.push(r); return { then(ok: (t: string) => void, bad: (e: unknown) => void) { r.then = { ok, bad }; } }; }
+        }
+    };
+    ctx5.window = ctx5;
+    vm.createContext(ctx5);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx5);
+    const r5 = ctx5.agarCaptcha as typeof router;
+    const live5 = { alive: () => true };
+    r5.requestCaptchaV3('A', () => { }, 0, false, { ...live5, quiet: true, prio: () => 2 });
+    clk.t = 10; r5.requestCaptchaV3('P1', () => { }, 0, false, { ...live5, prio: () => 0 });
+    clk.t = 20; r5.requestCaptchaV3('B', () => { }, 0, false, { ...live5, quiet: true, prio: () => 2 });
+    clk.t = 100; runs5[0]!.then.ok('a');
+    clk.t = 130; runs5[1]!.then.bad('x');
+    prof5.netOn = false;
+    clk.t = 150; runs5[2]!.then.ok('b');
+    check('#136 DEP-01 captcha: with the role timing on, each check\'s wait from its request to its execute() (by class) and each execute() to its end are timed; off, none',
+        calls.join() === 'wait 2 0,exec 100,wait 0 90,exec 30,wait 2 110' && runs5.map((r) => r.action).join() === 'A,P1,B', JSON.stringify({ calls, runs: runs5.map((r) => r.action) }));
 })();
 
 /* a captcha request (opcodes 85 and 87, packet-dispatcher.js _lmOp85 / _lmOp87, the real methods) played
