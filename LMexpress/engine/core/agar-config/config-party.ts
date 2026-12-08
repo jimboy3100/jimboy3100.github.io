@@ -66,7 +66,7 @@ window.getAgarPartySettings =
             window
                 .getAgarConfigIndex();
 
-        var output =
+        var output: Record<string, unknown> =
             Object.create(null);
 
         if (

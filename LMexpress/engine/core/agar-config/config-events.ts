@@ -76,7 +76,7 @@ window.getAgarTimedEventInfo =
                 : null;
 
 
-        var purchase =
+        var purchase: LmGcSoftPurchaseRow | null =
             purchaseId
                 ? window
                     .getAgarSoftPurchaseInfo(

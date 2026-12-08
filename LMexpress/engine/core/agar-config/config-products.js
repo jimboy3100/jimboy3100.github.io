@@ -414,6 +414,7 @@ window.getAgarBoostInfo =
  */
 window.getAgarBoostCatalog =
     function () {
+        /* server JSON: anything but an array is rejected below */
         var gameplay = window
             .getAgarConfigSection('Gameplay - Boosts');
         if (!Array.isArray(gameplay)) {

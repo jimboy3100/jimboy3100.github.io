@@ -225,7 +225,7 @@ window.evaluateAgarChallenges =
                     ? Number(context.finalLevel) : null
             },
             types: /** @type {object[]} */ (([]) as object[]),
-            byType: Object.create(null),
+            byType: Object.create(null) as Record<string, object>,
             metThresholds: /** @type {object[]} */ (([]) as object[]),
             knownThresholdCount: 0,
             metThresholdCount: 0
@@ -236,7 +236,7 @@ window.evaluateAgarChallenges =
             if (!type) continue;
 
             var definitions = typeof window.getAgarAchievements === 'function'
-                ? window.getAgarAchievements(type).slice() : [];
+                ? (window.getAgarAchievements(type) as LmAgarConfigRows).slice() : [];
             if (definitions.length === 0) continue;
 
             var metric = window.getAgarChallengeMetric(type, gameSessionStats, context);

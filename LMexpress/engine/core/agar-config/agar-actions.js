@@ -654,6 +654,7 @@ window._lmFinishSkinUploadUi =
                     : lmT('game1.skinUp.button')));
         }
         if (message) {
+            /* window.jQuery was tested above */
             window.jQuery('#legendStatusModal')
                 .text(message)
                 .css('color', success
@@ -1631,6 +1632,8 @@ if (typeof window.calcTarget !== 'function')
  */
 /** @param {string} name @returns {unknown} */
 window.getAgarConfigSection = function (name) {
+    /* the GameConfiguration envelopes: only a truthy gameConfig is indexed, by section name (a section
+     * is server JSON); sources[i] is not narrowed, so the TypeScript source repeats its tests with ! */
     var sources = [
         window.GameConfiguration,
         window.LMAgarGameConfiguration,
@@ -1656,6 +1659,7 @@ window.getAgarConfigSection = function (name) {
  */
 /** @param {number | string} level @returns {Record<string, unknown> | null} */
 window.getAgarXpEntry = function (level) {
+    /* server JSON: anything but an array is rejected below */
     var xpList = window.getAgarConfigSection('Gameplay - XP to Level');
     if (!Array.isArray(xpList) || !xpList.length) {
         return null;

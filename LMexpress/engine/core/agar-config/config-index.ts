@@ -511,7 +511,7 @@ window.getAgarConfigIndex =
          * before any config loaded is empty: rebuild (and re-derive the config
          * globals) when the object changes, and never cache an empty index.
          */
-        var gc =
+        var gc: LmGameConfiguration | null =
             window.GameConfiguration ||
             window.LMAgarGameConfiguration ||
             window.LMGameConfiguration ||

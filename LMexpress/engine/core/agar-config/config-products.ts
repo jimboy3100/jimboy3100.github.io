@@ -234,7 +234,7 @@ window.getAgarCustomSkinPurchaseId =
             null;
 
         if (setting) {
-            var val =
+            var val: LmAgarConfigValue =
                 setting.value;
 
             if (
@@ -737,11 +737,12 @@ window.getAgarBoostInfo =
  */
 window.getAgarBoostCatalog =
     function () {
+        /* server JSON: anything but an array is rejected below */
         var gameplay =
             window
                 .getAgarConfigSection(
                     'Gameplay - Boosts'
-                );
+                ) as LmAgarConfigRows | null;
 
         if (
             !Array.isArray(
@@ -1588,7 +1589,7 @@ window.formatAgarReward =
     function (
         bonusId: unknown
     ) {
-        var reward =
+        var reward: { products: LmAgarConfigRows } | null =
             window
                 .getAgarRewardInfo(
                     bonusId

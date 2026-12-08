@@ -366,6 +366,7 @@ window.getAgarSubscriptionRule =
                 'object' &&
             !Array.isArray(rawValue));
         var configDefault = rawValue;
+        /* isExperiment: rawValue is an experiment descriptor (a plain object) */
         if (isExperiment) {
             if (rawValue.default !==
                 undefined) {

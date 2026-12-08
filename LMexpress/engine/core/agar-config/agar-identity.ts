@@ -325,8 +325,8 @@ lmIdentitySet.store = (function (): LmIdentityCells | null {
         function (event) {
             /* the official client dispatches it as a CustomEvent */
             var detail =
-                event &&  ((event) as CustomEvent).detail
-                    ?  ((event) as CustomEvent).detail
+                event &&  ((event) as CustomEvent<LmUpdateUserInfoDetail | null>).detail
+                    ?  ((event) as CustomEvent<LmUpdateUserInfoDetail | null>).detail
                     : null;
             if (!detail) {
                 return;
@@ -667,7 +667,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
             try {
                 var tx = this.db.transaction(storeName, "readwrite");
                 var store = tx.objectStore(storeName);
-                var req = store.get(url);
+                var req: IDBRequest<LmSkinStorageRecord<unknown> | undefined> = store.get(url);
                 req.onsuccess = function () {
                     var record = req.result;
                     /* refresh the LRU time at most once a day: every cache hit rewrote the whole
@@ -743,7 +743,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
             try {
                 var tx = this.db.transaction("skins", "readonly");
                 var store = tx.objectStore("skins");
-                var req = store.get(url);
+                var req: IDBRequest<LmSkinStorageRecord<unknown> | undefined> = store.get(url);
                 var self = this;
                 req.onsuccess = function () {
                     if (req.result && req.result.data) {
@@ -784,7 +784,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
             try {
                 var tx = this.db.transaction("audio", "readonly");
                 var store = tx.objectStore("audio");
-                var req = store.get(url);
+                var req: IDBRequest<LmSkinStorageRecord<string> | undefined> = store.get(url);
                 var self = this;
                 req.onsuccess = function () {
                     if (req.result && req.result.data) {

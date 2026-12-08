@@ -658,6 +658,11 @@ declare var Core: LmAgarCore | undefined;
 /* agar-auth.js: a Discord login result (the Expanding Land callback relays it; acceptDiscordUser checks
  * id, token and the nonce before it is used) */
 interface LmDiscordUser { id: string; token: string; username: string; globalName?: string | null; avatar?: string | null; nonce?: unknown; }
+/* agar-auth.js: the message the Discord relay page (BroadcastChannel) or the callback popup (postMessage)
+ * sends; type 'legendmod_discord_login' carries the user in data (acceptDiscordUser checks it) */
+interface LmDiscordLoginMessage { type?: unknown; data?: LmDiscordUser | null; }
+/* agar-identity.js: the detail of agar.io's update_user_info event (its account id and profile name) */
+interface LmUpdateUserInfoDetail { id?: unknown; name?: unknown; }
 
 /* engine/core/settings/theme-presets.js is checked: its API (displayText, _lmCssVal/Num/Url,
  * lmThemeEffective, _lmThemeOv, LM_THEME_DEFAULTS/SCHEMA, lmThemeValue, graphicMenus,
@@ -952,6 +957,13 @@ interface Window {
  * index; a row is the server's JSON as it came (LmGcField: that boundary, shop.d.ts). rows: an array;
  * byKey / groups / byAction / values: null-prototype maps (config-index.js INDEX_FIELDS, in its order) */
 type LmAgarConfigRow = Record<string, LmGcField>;
+/* config-values.js getAgarMinimapVisuals: a minimap colour setting as parseAgarRgbaColor read it (css:
+ * null when the setting is missing or no colour; raw: the setting) */
+interface LmAgarMinimapColor { valid: boolean; css: string | null; raw: unknown; }
+/* a GameConfiguration setting's value (server JSON): the value itself, or an experiment descriptor
+ * (its variants by name; LM reads the default: 'default', 'configDefault' or 'Control', and its name) */
+interface LmAgarExperimentValue { default?: unknown; configDefault?: unknown; Control?: unknown; A?: unknown; name?: unknown; [field: string]: unknown; }
+type LmAgarConfigValue = string | number | boolean | null | undefined | LmAgarExperimentValue;
 type LmAgarConfigRows = LmAgarConfigRow[];
 type LmAgarConfigByKey = Record<string, LmAgarConfigRow>;
 type LmAgarConfigGroups = Record<string, LmAgarConfigRow[]>;
@@ -1026,6 +1038,9 @@ interface LmLogout {
 type LmSkinStorageWait =
     | { type: 'skin'; url: string; cb: (data: unknown) => void }
     | { type: 'audio'; url: string; cb: (data: string | null) => void };
+/* a record of LMSkinStorage's object stores as put / putAudio stored it (data: the skin, or the audio's
+ * data: URL; timestamp: the last use, for the LRU eviction) */
+interface LmSkinStorageRecord<T> { data?: T; timestamp?: number; }
 interface LmSkinStorage {
     db: IDBDatabase | null; ready: boolean; queue: LmSkinStorageWait[];
     evictingSkins: boolean; evictingAudio: boolean;
@@ -1410,12 +1425,12 @@ interface Window {
     getAgarHelpSetting: (key: string, fallback: unknown) => LmGcField;
     getAgarMinimapSetting: (key: string, fallback: unknown) => LmGcField;
     getAgarMinimapVisuals: () => {
-        minimapFillColor: LmGcField;
-        minimapOutlineColor: LmGcField;
-        dangerAreaFillColor: LmGcField;
-        dangerAreaOutlineColor: LmGcField;
-        safeAreaOutlineColor: LmGcField;
-        playerDotColor: LmGcField;
+        minimapFillColor: LmAgarMinimapColor;
+        minimapOutlineColor: LmAgarMinimapColor;
+        dangerAreaFillColor: LmAgarMinimapColor;
+        dangerAreaOutlineColor: LmAgarMinimapColor;
+        safeAreaOutlineColor: LmAgarMinimapColor;
+        playerDotColor: LmAgarMinimapColor;
         playerDotRadius: number;
     } | null;
     getAgarPopupPriority: (popupId: unknown, stateId: unknown) => LmGcField;

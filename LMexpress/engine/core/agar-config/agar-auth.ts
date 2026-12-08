@@ -1418,7 +1418,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                     // Listener is already installed for this page lifecycle.
                 } else {
                     var bc = new BroadcastChannel('legendmod_discord');
-                    bc.onmessage = function (event) {
+                    bc.onmessage = function (event: MessageEvent<LmDiscordLoginMessage | null | undefined>) {
                         if (!event.data || event.data.type !== 'legendmod_discord_login') return;
                         var discordUser = event.data.data;
                         acceptDiscordUser(discordUser, 'BroadcastChannel');
@@ -1458,7 +1458,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
              * Chrome's storage partitioning blocks localStorage sharing between
              * popup and parent when the popup navigates through a cross-origin
              * redirect (discord.com). postMessage bypasses this entirely. */
-            if (!window._lwDiscordMessageListenerInstalled) window.addEventListener('message', function (event) {
+            if (!window._lwDiscordMessageListenerInstalled) window.addEventListener('message', function (event: MessageEvent<LmDiscordLoginMessage | null | undefined>) {
                 /* Accept messages from our domains (relay page or callback) */
                 var trusted = ['https://expanding.land', 'https://jimboy3100.github.io', 'https://legendmod.ml', 'https://www.legendmod.ml'];
                 if (trusted.indexOf(event.origin) === -1) return;

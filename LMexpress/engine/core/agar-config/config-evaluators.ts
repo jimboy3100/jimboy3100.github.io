@@ -687,7 +687,7 @@ window.getAgarSubscriptionRule =
             return null;
         }
 
-        var rawValue =
+        var rawValue: unknown =
             row[
                 subscriptionType
             ];
@@ -705,22 +705,23 @@ window.getAgarSubscriptionRule =
         var configDefault =
             rawValue;
 
+        /* isExperiment: rawValue is an experiment descriptor (a plain object) */
         if (
             isExperiment
         ) {
             if (
-                rawValue.default !==
+                (rawValue as LmAgarExperimentValue).default !==
                     undefined
             ) {
                 configDefault =
-                    rawValue.default;
+                    (rawValue as LmAgarExperimentValue).default;
 
             } else if (
-                rawValue.Control !==
+                (rawValue as LmAgarExperimentValue).Control !==
                     undefined
             ) {
                 configDefault =
-                    rawValue.Control;
+                    (rawValue as LmAgarExperimentValue).Control;
 
             } else {
                 configDefault =
@@ -746,9 +747,9 @@ window.getAgarSubscriptionRule =
 
             experimentName:
                 isExperiment &&
-                rawValue.name
+                (rawValue as LmAgarExperimentValue).name
                     ? String(
-                        rawValue.name
+                        (rawValue as LmAgarExperimentValue).name
                     )
                     : '',
 
@@ -917,7 +918,7 @@ window.getAgarVipInfo =
     function (/** @type {unknown} */ type: unknown) {
         var subscriptionType = String(type || 'vip_weekly').trim() || 'vip_weekly';
 
-        var subscription =
+        var subscription: LmAgarConfigRow | null =
             typeof window.getAgarSubscription === 'function'
                 ? window.getAgarSubscription(subscriptionType)
                 : null;
@@ -951,7 +952,7 @@ window.getAgarVipInfo =
             'popupShowSaveCustomSkinAndroid'
         ];
 
-        var rules = Object.create(null);
+        var rules: Record<string, unknown> = Object.create(null);
         for (var ri = 0; ri < ruleIds.length; ri++) {
             rules[ruleIds[ri]] =
                 typeof window.getAgarSubscriptionRule === 'function'
@@ -1061,7 +1062,7 @@ window.buyAgarSubscription =
             return false;
         }
 
-        var status = info.status || { known: false, active: false };
+        var status: Pick<LmAgarVipStatus, 'known' | 'active'> = info.status || { known: false, active: false };
 
         if (status.known && status.active) {
             if (window.toastr) toastr.info(_lmG1tag('game1.tag.vip', 'game1.vip.active'));

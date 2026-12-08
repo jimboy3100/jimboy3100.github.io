@@ -209,17 +209,19 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
         window.FreskinsMap =
             [];
 
+        /* window.FreeSkins: the rows just copied (read as such below; the global stays loosely typed
+         * for its other readers) */
         for (
             var freeSkinProjectionIndex = 0;
             freeSkinProjectionIndex <
-                window
-                    .FreeSkins
+                (window
+                    .FreeSkins as LmAgarConfigRows)
                     .length;
             freeSkinProjectionIndex++
         ) {
             var freeSkinProjectionRow =
-                window
-                    .FreeSkins[
+                (window
+                    .FreeSkins as LmAgarConfigRows)[
                         freeSkinProjectionIndex
                     ];
 

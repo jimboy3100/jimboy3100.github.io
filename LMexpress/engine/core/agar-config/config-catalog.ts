@@ -140,7 +140,7 @@ window.getAgarProductInfo =
         }
 
 
-        var wallet =
+        var wallet: LmAgarConfigRow | null =
             window
                 .getAgarWalletProductInfo(
                     id
@@ -158,7 +158,7 @@ window.getAgarProductInfo =
                 : '';
 
 
-        var visual =
+        var visual: LmAgarConfigRow | null =
             null;
 
 
@@ -272,7 +272,7 @@ window.getAgarProductCatalog =
         }
 
 
-        var seen =
+        var seen: Record<string, boolean> =
             Object.create(
                 null
             );
@@ -802,7 +802,7 @@ window.evaluateAgarBundleConditions =
             return null;
         }
 
-        var conditionRows =
+        var conditionRows: LmAgarConfigRows =
             window
                 .getAgarBundleConditions(
                     id

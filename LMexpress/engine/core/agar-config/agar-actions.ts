@@ -653,7 +653,7 @@ window.getSkinUploadButtonLabel =
 
         if ( !purchaseId ) { return lmT('game1.skinUp.button'); }
 
-        var spInfo =
+        var spInfo: LmGcSoftPurchaseRow | null =
             (
                 typeof window
                     .getAgarSoftPurchaseInfo ===
@@ -702,7 +702,7 @@ window._lmSetSkinUploadBusy =
             return;
         }
 
-        var button =
+        var button: LmJQuery =
             window.jQuery(
                 '#legendSaveBtnModal'
             );
@@ -752,7 +752,7 @@ window._lmFinishSkinUploadUi =
             return;
         }
 
-        var button =
+        var button: LmJQuery =
             window.jQuery(
                 '#legendSaveBtnModal'
             );
@@ -776,7 +776,8 @@ window._lmFinishSkinUploadUi =
         }
 
         if (message) {
-            window.jQuery(
+            /* window.jQuery was tested above */
+            (window.jQuery as LmJQueryStatic)(
                 '#legendStatusModal'
             )
                 .text(message)
@@ -1873,18 +1874,20 @@ if (typeof window.calcTarget !== 'function') window.calcTarget = function calcTa
  */
 /** @param {string} name @returns {unknown} */
 window.getAgarConfigSection = function (name: string): unknown {
+    /* the GameConfiguration envelopes: only a truthy gameConfig is indexed, by section name (a section
+     * is server JSON); sources[i] is not narrowed, so the TypeScript source repeats its tests with ! */
     var sources = [
         window.GameConfiguration,
         window.LMAgarGameConfiguration,
         window.LMGameConfiguration
-    ];
+    ] as ({ gameConfig?: { readonly [section: string]: unknown } | null } | null | undefined)[];
     for (var i = 0; i < sources.length; i++) {
         if (
             sources[i] &&
-            sources[i].gameConfig &&
-            sources[i].gameConfig[name] != null
+            sources[i]!.gameConfig &&
+            sources[i]!.gameConfig![name] != null
         ) {
-            return sources[i].gameConfig[name];
+            return sources[i]!.gameConfig![name];
         }
     }
     return null;
@@ -1901,9 +1904,10 @@ window.getAgarConfigSection = function (name: string): unknown {
  */
 /** @param {number | string} level @returns {Record<string, unknown> | null} */
 window.getAgarXpEntry = function (level: number | string): Record<string, unknown> | null {
+    /* server JSON: anything but an array is rejected below */
     var xpList = window.getAgarConfigSection(
         'Gameplay - XP to Level'
-    );
+    ) as LmAgarConfigRows | null;
     if (!Array.isArray(xpList) || !xpList.length) {
         return null;
     }
