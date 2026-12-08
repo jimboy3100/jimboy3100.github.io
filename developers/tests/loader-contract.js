@@ -3616,6 +3616,56 @@ function verifyModAnniversary() {
     assert.equal(lc.run('window.celebrationDay'), 'LcDay', '12 November: the Legend Clan celebration');
     assert.ok(scripts.length === 1 && /LcHistory\/LcHistoryBanner\.js\?v=4242$/.test(scripts[0]), '12 November: the LC script URL is unchanged');
     assert.equal(loads.length + lc.timers.length, 0, '12 November: no anniversary load or timer');
+    /* the LC banner hides the menu panels through their owner (team-panels.js lmMenuPanelsHide) and its Close
+     * gives back only the ones that were shown (lmMenuPanelsRestore); it showed all four */
+    {
+        const lcLog = [];
+        const lcQ = (sel) => {
+            const q = { hide() { lcLog.push('hide ' + sel); return q; }, show() { lcLog.push('show ' + sel); return q; }, after() { lcLog.push('add'); return q; }, remove() { lcLog.push('remove ' + sel); return q; } };
+            return q;
+        };
+        const lcCtx = { $: lcQ, lmT: (k) => k, lmMenuPanelsHide() { lcLog.push('owner hide'); }, lmMenuPanelsRestore() { lcLog.push('owner restore'); } };
+        lcCtx.window = lcCtx;
+        vm.createContext(lcCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/utils/LcHistory/LcHistoryBanner.js'), 'utf8'), lcCtx);
+        vm.runInContext('closeLcHistoryBanner()', lcCtx);
+        assert.equal(lcLog.join(), 'owner hide,add,owner restore,remove #lcHistoryBanner', 'the LC banner: the menu panels through lmMenuPanelsHide / lmMenuPanelsRestore, none shown by itself');
+    }
+    /* utils/key-event.js $.fn.replace (the language pack's label texts): only the replacement is markup, the
+     * rest of the text node (an account name beside "Name") stays text; it went into innerHTML as it was */
+    {
+        const htmls = [];
+        const node = (type, name, data) => ({
+            nodeType: type, nodeName: name, data, childNodes: [],
+            insertBefore() { }, removeChild(n) { this.childNodes = this.childNodes.filter((c) => c !== n); }
+        });
+        const keCtx = {
+            document: {
+                createElement: () => ({ firstChild: null, set innerHTML(v) { htmls.push(v); } }),
+                createDocumentFragment: () => ({ appendChild() { } })
+            }
+        };
+        const jq = Object.assign((x) => ({ get: () => x }), { fn: {} });
+        keCtx.jQuery = jq;
+        keCtx.window = keCtx;
+        vm.createContext(keCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/utils/key-event.js'), 'utf8'), keCtx);
+        const run = (texts, finder, repl) => {
+            htmls.length = 0;
+            const box = node(1, 'DIV');
+            for (const t of texts) {
+                const n = node(3, '#text', t);
+                n.parentNode = box;
+                box.childNodes.push(n);
+            }
+            jq.fn.replace.call({ each(f) { f.call(box); } }, finder, repl);
+            return htmls.slice().reverse().join(' | ');
+        };
+        const named = run(['Name: <img src=x onerror=alert(1)> & co'], 'Name', '<b>Όνομα</b>');
+        const two = run(['Team A', 'x < y', 'Team B'], 'Team', 'Ομάδα');
+        assert.equal(named, '<b>Όνομα</b>: &lt;img src=x onerror=alert(1)&gt; &amp; co', 'key-event replace: the text around the replacement stays text');
+        assert.equal(two, 'Ομάδα A | Ομάδα B', 'key-event replace: each matching text node, and only those');
+    }
     /* the banner itself, in a fake document */
     const bannerSrc = fs.readFileSync(path.join(root, 'LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js'), 'utf8');
     const miscRows = JSON.parse(fs.readFileSync(path.join(root, 'developers/i18n/src/misc.json'), 'utf8'));

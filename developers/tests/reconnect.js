@@ -2569,6 +2569,94 @@ pending.push((async () => {
     app.updateServerInfo();
     check('the server box shows a private room without its ticket', boxes['#server-ws'] === 'wss://api.legendmod.ml/el-room/ABCDEF', boxes['#server-ws']);
 })();
+const roomPage = () => {
+    const asks = [];
+    const env = fakedom.makeEnv({}, {
+        navigator: {},
+        _lmMhT: (_k, en) => en, _lmTH: (_k, en) => en, lmT: (k) => k,
+        fetch: (url) => new Promise((resolve) => {
+            asks.push({ path: String(url).replace(/^.*\/el-rooms\//, ''), answer: (status, data) => resolve({ status, text: () => Promise.resolve(data === undefined ? '' : JSON.stringify(data)) }) });
+        })
+    });
+    env.doc.createElementNS = (_ns, t) => fakedom.makeEl(env.doc, t);
+    env.run(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'rooms', 'private-rooms.js'), 'utf8'));
+    const ev = { stopPropagation() { }, preventDefault() { } };
+    return {
+        env, ctx: env.ctx, asks,
+        click(id) {
+            const el = env.doc.getElementById(id);
+            if (!el)
+                throw new Error('no #' + id);
+            (el._ls.click || []).slice().forEach((f) => f(ev));
+        },
+        state() { const s = env.ctx._lmRoomState; return { code: s.code, url: s.url, lost: s.lost }; }
+    };
+};
+/* Close room answered after its window was closed: the 204 (room closed) or 404 (already gone) still
+ * leaves the room and drops its owner key; the end of the room connection then offers no Rejoin
+ * (it kept the closed room as current and popped the room window up with Rejoin) */
+pending.push((async () => {
+    const URL1 = 'wss://api.legendmod.ml/el-room/ABCDEF?t=tk';
+    const run = async (status, socketEnd) => {
+        const p = roomPage(), s = p.ctx._lmRoomState, store = p.ctx.localStorage;
+        Object.assign(s, { code: 'ABCDEF', url: URL1, mode: 'ffa', name: '' });
+        store.setItem('lmLastRoom', 'ABCDEF');
+        store.setItem('lmRoomOwnerKeys', JSON.stringify({ ABCDEF: { k: 'abcdefghijklmnop1234', t: Date.now() } }));
+        p.ctx._lmRoomOpen();
+        p.click('lm-room-closeroom');
+        p.click('lm-room-closeyes');
+        p.click('lm-room-close');
+        const closeOnClose = p.ctx._lmRoomOnClose;
+        if (socketEnd === 'during')
+            closeOnClose(URL1);
+        const ask = p.asks.find((a) => a.path === 'close');
+        if (!ask)
+            return 'no close request';
+        ask.answer(status);
+        for (let i = 0; i < 5; i++)
+            await tick();
+        if (socketEnd === 'after')
+            closeOnClose(URL1);
+        const st = p.state();
+        return [st.code || '-', st.lost, store.getItem('lmRoomOwnerKeys') || 'nokey', store.getItem('lmLastRoom') || 'nolast',
+            p.env.doc.getElementById('lm-room-modal') ? 'window' : 'nowindow'].join(' ');
+    };
+    const c204a = await run(204, 'after'), c204d = await run(204, 'during'), c404 = await run(404, 'after');
+    check('private room: Close room answered 204/404 after its window was closed: the room is left, its owner key and last code dropped, and its connection end opens no Rejoin window', c204a === '- false nokey nolast nowindow' && c204d === '- false nokey nolast nowindow' && c404 === '- false nokey nolast nowindow', [c204a, c204d, c404].join(' | '));
+    /* a refused or failed close with the connection lost meanwhile: the usual Rejoin, also with the window closed */
+    const c500 = await run(500, 'during');
+    check('private room: a failed Close room after its window was closed keeps the room; its connection that ended meanwhile is reported (lost, Rejoin window)', /^ABCDEF true \{"ABCDEF".* ABCDEF window$/.test(c500), c500);
+})());
+/* the room link's QR code (_lmQrSvg): both copies of its format information (error correction M and
+ * the mask) hold the same valid word where ISO 18004 puts them; the copy beside the top-left finder
+ * was transposed (row and column swapped), so a reader of that copy found no valid format */
+(() => {
+    const p = roomPage();
+    /* the 8 format words of level M (ISO 18004 table C.1, masks 0-7), bit 14 first */
+    const M = ['101010000010010', '101000100100101', '101111001111100', '101101101001011', '100010111111001', '100000011001110', '100111110010111', '100101010100000'].map((b) => parseInt(b, 2));
+    const read = (text) => {
+        const svg = p.ctx._lmQrSvg(text);
+        const size = +svg.attrs.viewBox.split(' ')[2];
+        const g = [];
+        for (let r = 0; r < size; r++)
+            g.push(new Array(size).fill(0));
+        String(svg.children[0].attrs.d).replace(/M(\d+),(\d+)/g, (_m, c, r) => { g[+r][+c] = 1; return ''; });
+        let a = 0, b = 0;
+        /* grid[row][col]; bit i of the word */
+        for (let i = 0; i < 6; i++)
+            a |= g[i][8] << i;
+        a |= g[7][8] << 6 | g[8][8] << 7 | g[8][7] << 8;
+        for (let i = 9; i < 15; i++)
+            a |= g[8][14 - i] << i;
+        for (let i = 0; i < 8; i++)
+            b |= g[8][size - 1 - i] << i;
+        for (let i = 8; i < 15; i++)
+            b |= g[size - 15 + i][8] << i;
+        return size + ':' + (a === b && M.indexOf(a) !== -1 ? 'M' + M.indexOf(a) : a.toString(2) + '/' + b.toString(2)) + (g[size - 8][8] ? '' : ' nodark');
+    };
+    const qs = ['https://www.legendmod.ml/play.html?room=ABC234', 'https://www.legendmod.ml/play.html?room=ZZZZZZ&x=' + 'y'.repeat(30)].map(read);
+    check('private room QR: both format information copies hold the same level M word at their ISO 18004 places (versions 4 and 5 here)', qs.every((q) => /^\d+:M[0-7]$/.test(q)) && qs[0].split(':')[0] === '33' && qs[1].split(':')[0] === '37', qs.join(' | '));
+})();
 /* BOT-09: one protocol version. master.setProtocolVersion (the version read from agario.core.js)
  * changes master's only; the real onOpen sends master's in the 254 handshake, the player's copy
  * follows it and the in-page bots (window.gameBots) get the same version, with no reload */
