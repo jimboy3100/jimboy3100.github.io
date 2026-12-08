@@ -416,7 +416,8 @@
             }
             var now = Date.now();
             var elapsed = now - this.findingServer;
-            if (elapsed < 500) {
+            /* a wall clock set back since the last request (a negative time) asks now: it waited 500 ms plus the whole jump */
+            if (elapsed >= 0 && elapsed < 500) {
                 var options = this;
                 var delay = Math.max(1, 500 - elapsed);
                 clearTimeout(this.findServerTimer);
@@ -1456,7 +1457,10 @@
                 if (typeof onDone === "function")
                     onDone(ok);
             };
-            if (!force && (!this.accessToken || (this.context === "facebook" && this._lmFbExpiresAt) || Date.now() - (this._tokenTime || 0) < 40 * 60 * 1000))
+            /* the token's age; a wall clock set back since it came (a negative age) refreshes: the skip lasted the
+             * whole jump, past the token's hour, and the next reconnect sent an expired token */
+            var tokenAge = Date.now() - (this._tokenTime || 0);
+            if (!force && (!this.accessToken || (this.context === "facebook" && this._lmFbExpiresAt) || (tokenAge >= 0 && tokenAge < 40 * 60 * 1000)))
                 return;
             /* the main player still plays with the dropped token's account until this refresh answers:
              * the saved multibox accounts give that account to no unit meanwhile (spect/mb-login.js).

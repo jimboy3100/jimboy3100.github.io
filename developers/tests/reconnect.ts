@@ -1723,6 +1723,32 @@ pending.push((async () => {
             JSON.stringify({ toasts: h.toasts, xhrs: h.xhrs.length, connects: h.coreConnects }));
     }
 
+    /* bh17: a wall clock set back a minute. findServer's 500 ms spacing took the negative time since the
+     * last request as too soon and put the next one off by 500 ms plus the whole jump (Join and every
+     * reconnect waited a minute); the 5-minute token refresh took the token's negative age as fresh and
+     * skipped refreshes for the jump plus 40 min, past the Google token's hour. Both now run at once. */
+    {
+        const h = createMasterHarness();
+        const fm = h.m as unknown as HarnessMaster & { _tokenTime: number; findServer(region?: string | null, mode?: string | null, generation?: number | null): void };
+        fm.findServer('EU-London', ':ffa', fm.connectionGeneration);
+        h.xhrs[0].okCb({ endpoints: { https: 'arena-1.agar.io:443' } });
+        h.setNow(h.now() - 60000);
+        fm.findServer('EU-London', ':ffa', fm.connectionGeneration);
+        const askedAtOnce = h.xhrs.length === 2;
+        fm.context = 'facebook';
+        fm.accessToken = 'fb-tok';
+        fm._tokenTime = h.now();
+        const calls0 = h.fbGetLoginCalls.length;
+        h.advance(60000);
+        fm.refreshSocialToken(false, () => { });
+        const freshSkipped = h.fbGetLoginCalls.length === calls0;
+        h.setNow(h.now() - 120000);
+        fm.refreshSocialToken(false, () => { });
+        const backRefreshed = h.fbGetLoginCalls.length === calls0 + 1;
+        check('bh17: a wall clock set back does not put findServer off by the jump nor skip the token refresh (a fresh token still skipped)',
+            askedAtOnce && freshSkipped && backRefreshed, JSON.stringify({ xhrs: h.xhrs.length, freshSkipped, backRefreshed }));
+    }
+
     /* 12. Reason 11 + 3x findServer failure deduplicates error toast and cleans watchdog */
     {
         const h = createMasterHarness();
