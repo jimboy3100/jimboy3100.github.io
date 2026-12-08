@@ -230,7 +230,24 @@ interface LmKeyUtilityStatic extends LmKeyEventStatic {
       }
 
       var frag = (function(){
-        var html = ((node) as Text).data.replace(regex, replacement); /* a text node (checked above) */
+        /* only the replacement is markup: the rest of the text node stays text (it went into
+         * innerHTML as it was, so a name or message holding "<img onerror=...>" beside the
+         * searched words became markup) */
+        var data = ((node) as Text).data; /* a text node (checked above) */
+        var one = new RegExp(regex.source, regex.flags.replace('g', ''));
+        /* the one HTML escaper, LM.utils.escapeHtml (modules/utils/html-escape.js); before it arrived the same escaping here */
+        var owner = window.LM && window.LM.utils && window.LM.utils.escapeHtml;
+        var esc = function (s: string): string { return owner ? owner(s) : s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); };
+        var html = '', last = 0;
+        regex.lastIndex = 0;
+        data.replace(regex, function (m: string, ...a: unknown[]) {
+          /* the arguments end with the offset and the whole text, then the named groups when there are some */
+          var off = Number(typeof a[a.length - 1] === 'object' ? a[a.length - 3] : a[a.length - 2]);
+          html += esc(data.slice(last, off)) + m.replace(one, replacement);
+          last = off + m.length;
+          return m;
+        });
+        html += esc(data.slice(last));
         var wrap = document.createElement('span');
         var frag = document.createDocumentFragment();
 

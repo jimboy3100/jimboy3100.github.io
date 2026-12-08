@@ -3948,6 +3948,38 @@ function verifyModAnniversary(): void {
         vm.runInContext('closeLcHistoryBanner()', lcCtx);
         assert.equal(lcLog.join(), 'owner hide,add,owner restore,remove #lcHistoryBanner', 'the LC banner: the menu panels through lmMenuPanelsHide / lmMenuPanelsRestore, none shown by itself');
     }
+    /* utils/key-event.js $.fn.replace (the language pack's label texts): only the replacement is markup, the
+     * rest of the text node (an account name beside "Name") stays text; it went into innerHTML as it was */
+    {
+        const htmls: string[] = [];
+        interface KeNode { nodeType: number; nodeName: string; data: string | undefined; childNodes: KeNode[]; parentNode?: KeNode; insertBefore(n: unknown, r: KeNode): void; removeChild(n: KeNode): void }
+        const node = (type: number, name: string, data?: string): KeNode => ({
+            nodeType: type, nodeName: name, data, childNodes: [],
+            insertBefore() { }, removeChild(n: KeNode) { this.childNodes = this.childNodes.filter((c) => c !== n); }
+        });
+        const keCtx: Record<string, unknown> = {
+            document: {
+                createElement: () => ({ firstChild: null, set innerHTML(v: string) { htmls.push(v); } }),
+                createDocumentFragment: () => ({ appendChild() { } })
+            }
+        };
+        const jq = Object.assign((x: unknown) => ({ get: () => x }), { fn: {} as Record<string, unknown> });
+        keCtx.jQuery = jq;
+        keCtx.window = keCtx;
+        vm.createContext(keCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/utils/key-event.js'), 'utf8'), keCtx);
+        const run = (texts: string[], finder: string, repl: string): string => {
+            htmls.length = 0;
+            const box = node(1, 'DIV');
+            for (const t of texts) { const n = node(3, '#text', t); n.parentNode = box; box.childNodes.push(n); }
+            (jq.fn.replace as (this: unknown, f: string, r: string) => void).call({ each(f: (this: unknown) => void) { f.call(box); } }, finder, repl);
+            return htmls.slice().reverse().join(' | ');
+        };
+        const named = run(['Name: <img src=x onerror=alert(1)> & co'], 'Name', '<b>Όνομα</b>');
+        const two = run(['Team A', 'x < y', 'Team B'], 'Team', 'Ομάδα');
+        assert.equal(named, '<b>Όνομα</b>: &lt;img src=x onerror=alert(1)&gt; &amp; co', 'key-event replace: the text around the replacement stays text');
+        assert.equal(two, 'Ομάδα A | Ομάδα B', 'key-event replace: each matching text node, and only those');
+    }
 
     /* the banner itself, in a fake document */
     const bannerSrc = fs.readFileSync(path.join(root, 'LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js'), 'utf8');
