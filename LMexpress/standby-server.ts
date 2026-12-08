@@ -77,9 +77,17 @@ function webgl(): Uint8Array {
 
 var weirdoitem: string | undefined = undefined;
 (function () {
-    if (localStorage['fnp2']) {
-        weirdoitem = localStorage['fnp2'] || localStorage['fnp'];
-        delete localStorage['fnp'];
+    /* blocked storage (a third-party frame, a strict privacy mode) throws on access: as nothing stored
+     * (this file loads before modules/utils/_namespace.js, so no lmUtil.lsGet yet) */
+    var stored: string | undefined;
+    try {
+        if (localStorage['fnp2']) {
+            stored = localStorage['fnp2'] || localStorage['fnp'];
+            delete localStorage['fnp'];
+        }
+    } catch (e) { }
+    if (stored) {
+        weirdoitem = stored;
     } else {
         Object.assign(FingerprintJS.sources, {
             hash1: function () {
@@ -95,7 +103,8 @@ var weirdoitem: string | undefined = undefined;
             })
             .then(function (r) {
                 if (r.visitorId) {
-                    localStorage['fnp2'] = weirdoitem = r.visitorId;
+                    weirdoitem = r.visitorId;
+                    try { localStorage['fnp2'] = r.visitorId; } catch (e) { }
                 }
             });
     }
