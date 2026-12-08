@@ -2476,7 +2476,8 @@ const p1Lobby = (c) => {
     const ticks = [];
     const lmo = {
         serverType: 'agario', integrity: true, gameMode: ':teams', mapOffsetFixed: true, ws: 'wss://live.example',
-        play: true, playerCells: [{}], playerX: 0, playerY: 0, _connectSeq: 1, _lmLbSeq: 1, _lmFollowTick: 7,
+        /* playerX / playerY: the camera (on P2 here: the player you control), never P1's centre (viewXTrue / viewYTrue) */
+        play: true, playerCells: [{}], playerX: 1500, playerY: -1000, viewXTrue: 0, viewYTrue: 0, _connectSeq: 1, _lmLbSeq: 1, _lmFollowTick: 7,
         isSocketOpen: () => true, _lmConnIs: () => true, _lmSpecLocal: () => false
     };
     const settings = { spectFollowViews: 4 };
@@ -2541,18 +2542,18 @@ const p1Lobby = (c) => {
         views('u3:1')[0].staticX === -3000 && views('u3:1')[0].staticY === 2000, views().map((v) => [v._lmFollow.key, v.staticX, v.staticY]));
     /* follows its player past LM_FOLLOW_STEP only; clamped inside the map at its edge */
     const one = views('p1')[0];
-    lmo.playerX = 20;
+    lmo.viewXTrue = 20;
     lmo._lmFollowSync(t += 250);
     const still = one.staticX === 0;
-    lmo.playerX = 1500;
+    lmo.viewXTrue = 1500;
     lmo._lmFollowSync(t += 250);
     want('re-targeted: a small move keeps the place, a larger one moves the view', still && one.staticX === 1500 && !one.closed, one.staticX);
-    lmo.playerX = 7000;
-    lmo.playerY = -7000;
+    lmo.viewXTrue = 7000;
+    lmo.viewYTrue = -7000;
     lmo._lmFollowSync(t += 250);
     want('clamped: the view stays inside the map at its corner', Math.abs(one.staticX - (half - viewW / 2)) < 1e-6 && Math.abs(one.staticY + (half - viewH / 2)) < 1e-6, [one.staticX, one.staticY]);
-    lmo.playerX = 0;
-    lmo.playerY = 0;
+    lmo.viewXTrue = 0;
+    lmo.viewYTrue = 0;
     /* death: the views stay 5 s where the player was, then close; a lost socket closes them at once */
     p2.active = false;
     const p2v = views('u2:5')[0];
