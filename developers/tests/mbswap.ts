@@ -2202,17 +2202,18 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
 {
     const ivs: Array<() => void> = [];
     const prof = { netOn: false, net: { runs: 0, entries: 0, tickRun() { this.runs++; }, tickEntry() { this.entries++; } } };
-    let clock = 0;
+    /* clock: the time (each firing of the timer is one 40 ms slot later); reads: performance.now() calls */
+    let clock = 0, reads = 0;
     const nctx: Record<string, unknown> = {
         setInterval: (fn: () => void) => { ivs.push(fn); return ivs.length; }, clearInterval: () => { ivs.length = 0; },
-        performance: { now: () => { clock++; return clock; } }, Map, Error
+        performance: { now: () => { reads++; return clock; } }, Map, Error
     };
     nctx.window = Object.assign(nctx, { clientProfiler: prof });
     vm.createContext(nctx);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'net-tick.js'), 'utf8') + '\nwindow.lmNetTick = lmNetTick;', nctx);
     const NT = nctx.lmNetTick as { RANK_MAIN: number; RANK_SPECT: number; RANK_TILE: number; add(fn: () => void, every: number, rank: number): number; remove(id: number): void };
     const log: string[] = [];
-    const tick = (): void => { try { ivs[0]!(); } catch (e) { log.push('threw:' + (e as Error).message); } };
+    const tick = (): void => { clock += 40; try { ivs[0]!(); } catch (e) { log.push('threw:' + (e as Error).message); } };
     const idTile = NT.add(() => log.push('tile'), 100, NT.RANK_TILE);
     const idP3 = NT.add(() => log.push('P3'), 40, 3);
     let idLate = 0;
@@ -2227,16 +2228,62 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     NT.remove(idMain); NT.remove(idSp); NT.remove(idP2); NT.remove(idLate);
     const tileRuns: number[] = [];
     for (let r = 3; r <= 12; r++) { log.length = 0; tick(); if (log.includes('tile')) tileRuns.push(r); }
-    prof.netOn = true; clock = 0;
+    prof.netOn = true;
     log.length = 0; tick(); tick();
     const timed = prof.net.runs === 2 && prof.net.entries === 1;
     prof.netOn = false;
-    const c0 = clock; tick();
-    const noClock = clock === c0;
+    /* off: the firing's slot only (LAT-01), no timing */
+    const c0 = reads; tick();
+    const noClock = reads === c0 + 1 && prof.net.runs === 2;
     NT.remove(idTile);
     check('#136 net tick: rank order (main, units by slot, spectators, tiles); added during a run runs next, removed does not run; a throw is isolated and rethrown after the run; tile every 80/120 ms; profiler times run and entries only while on',
         run1 === 'main,P2,spect,threw:x' && run2 === 'main,P2,late,spect,threw:x' && tileRuns.join() === '3,5,8,10' && timed && noClock,
         JSON.stringify({ run1, run2, tileRuns, runs: prof.net.runs, entries: prof.net.entries, noClock }));
+}
+
+/* #136 LAT-01: the net tick's 40 ms slots from the timer's start, one run per slot: a frame (due) runs a
+ * slot 2 ms or more after it began when no run had it, the timer's late firing for that slot does nothing,
+ * each timer firing of a new slot runs (one up to 1 ms early counts for its slot), a stall is one run
+ * (not made up), a throwing entry leaves due working, no run without entries */
+{
+    const ivs: Array<() => void> = [];
+    let now = 1000;
+    const dctx: Record<string, unknown> = {
+        setInterval: (fn: () => void) => { ivs.push(fn); return ivs.length; }, clearInterval: () => { ivs.length = 0; },
+        performance: { now: () => now }, Map, Error
+    };
+    dctx.window = Object.assign(dctx, { clientProfiler: { netOn: false } });
+    vm.createContext(dctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'net-tick.js'), 'utf8') + '\nwindow.lmNetTick = lmNetTick;', dctx);
+    const NT = dctx.lmNetTick as { RANK_MAIN: number; add(fn: () => void, every: number, rank: number): number; remove(id: number): void; due(): boolean };
+    const runs: number[] = [];
+    const timer = (): void => { ivs[0]!(); };
+    const flags: boolean[] = [];
+    let boom = false;
+    const id = NT.add(() => { runs.push(now); if (boom) { boom = false; throw new Error('x'); } }, 40, NT.RANK_MAIN);
+    flags.push(NT.due());                       /* 1000: slot 0, the start: no run */
+    now = 1040; timer();                        /* slot 1, on time */
+    now = 1060; flags.push(NT.due());           /* slot 1 ran */
+    now = 1081; flags.push(NT.due());           /* slot 2 began 1 ms ago: the timer's still */
+    now = 1082; flags.push(NT.due());           /* 2 ms: the frame runs slot 2 */
+    now = 1090; timer();                        /* the timer's late firing for slot 2: nothing */
+    now = 1120; timer();                        /* slot 3 */
+    now = 1160; timer();                        /* slot 4 */
+    now = 1175; flags.push(NT.due());           /* slot 4 ran */
+    now = 1290; flags.push(NT.due()); flags.push(NT.due()); /* slots 5 and 6 missed: slot 7 once */
+    now = 1290.5; timer();                      /* the timer's firing in slot 7: nothing */
+    now = 1320; timer();                        /* slot 8 */
+    now = 1359.5; timer();                      /* slot 9, 0.5 ms early */
+    now = 1362; flags.push(NT.due());           /* slot 9 ran */
+    boom = true; now = 1402;
+    let threw = false;
+    try { NT.due(); } catch (_e) { threw = true; }
+    now = 1442; flags.push(NT.due());           /* after a throw: due works */
+    NT.remove(id);
+    now = 1500; flags.push(NT.due());           /* no entries: nothing */
+    check('#136 LAT-01 net tick due(): one run per 40 ms slot; a frame runs a slot 2 ms after it began when no run had it, the timer firing for that slot then does nothing, a missed slot is not made up, a throw leaves it working, no entries no run',
+        runs.join() === '1040,1082,1120,1160,1290,1320,1359.5,1402,1442' && flags.join() === 'false,false,false,true,false,true,false,false,true,false' && threw,
+        JSON.stringify({ runs, flags, threw }));
 }
 
 /* SM: no direct lmSetMbUnit call is left outside the selection operation (the source of the engine

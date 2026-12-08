@@ -527,6 +527,17 @@
             drawRender._lmRafTs = +arguments[0] || 0;
             /* the role timing's RAF rows and outer scopes (core/world/profiler-net.js; off: this one check) */
             var _lmN = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmT0 = _lmN ? _lmN.rafIn(drawRender._lmRafTs, +defaultmapsettings.fpsLimit) : -1;
+            /* #136 LAT-01: the shared 40 ms net tick's slot when a busy main thread held its timer
+             * back (spect/net-tick.js due; on time: one clock read). An entry's error goes the
+             * timer's way (thrown in a task of its own), not through this frame. */
+            if (typeof lmNetTick !== 'undefined') {
+                try {
+                    lmNetTick.due();
+                }
+                catch (_lmTe) {
+                    setTimeout(function () { throw _lmTe; }, 0);
+                }
+            }
             /* Replay Studio rebuilds a seek or a step backwards in slices: the last frame stays on
              * screen until the world of the target is complete (0 except while a rebuild runs; an
              * end time, so it can never hold the picture for good) */

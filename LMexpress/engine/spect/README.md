@@ -71,13 +71,17 @@ thresholds and the tile and spawn timers.
   and the provider); a popup of an earlier request, another unit or the other provider changes nothing.
 - `lmNetTick` runs only while an entry is held, visits the main connection, the units in slot order,
   the other spectators and the tiles in that order, and keeps a 100 ms entry on its own phase; one entry
-  that throws does not stop the others. Every connection sends only on its own socket.
+  that throws does not stop the others. Every connection sends only on its own socket. A busy main
+  thread can hold its timer back (#136 LAT-01): runs are counted in 40 ms slots from the timer's start,
+  one per slot; the start of each animation frame (`lmNetTick.due()`) runs a slot that began 2 ms ago or
+  more when no run had it, and the timer's firing for that slot then does nothing. No run is added
+  beyond one per slot and a missed slot is never made up.
 
 ## Entry points
 
 `window.addBox()`, `window.addSpectator()`, `addFullSpectator(index)`, `lmFullMapTilePlan()`,
 `window.lmFullMapHealth()`, `window.lmFullMapRetry()`, `lmNetTick.add(fn, every, rank)` /
-`remove(id)` / `size()`, `lmRawToWorld` / `lmWorldToRaw`, `lmFullMapPlan`, `MultiTokenReady`.
+`remove(id)` / `size()` / `due()`, `lmRawToWorld` / `lmWorldToRaw`, `lmFullMapPlan`, `MultiTokenReady`.
 The player-facing operations (Add Player, select a player, Full Map on and off) are in the
 [multibox README](../core/multibox/README.md#entry-points) and `core/spectator/spect-controller.js`
 ([engine core index](../core/README.md#spectator)).
