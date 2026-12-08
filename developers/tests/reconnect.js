@@ -2326,6 +2326,16 @@ pending.push((async () => {
         g2.s.gapiAsyncInit();
         (g2.s.document.docListeners.click || []).forEach((fn) => fn({ target: { closest: (sel) => (sel === '#gplusLogin' ? {} : null) } }));
         check('    ... the Google button before its setup says "still loading", "blocked" once gapi\'s script failed, nothing more once set up', loading === 1 && blockedClick === 1 && !g2.toasts.length, [loading, blockedClick, JSON.stringify(g2.toasts)].join(' / '));
+        /* #136 DEP-05: _lmGoogleLoginReady (a multibox unit asks it before it waits for a Google popup) is
+         * true only when a click starts a sign-in: gapi set up, not failed; GIS set up and its library loaded */
+        const ready = (h) => typeof h.s._lmGoogleLoginReady === 'function' && h.s._lmGoogleLoginReady();
+        const g0 = createMasterHarness({ gisHost: 'agar.io' });
+        const gapiBefore = ready(g0);
+        const gl = createMasterHarness({});
+        gl.s.gapiAsyncInit();
+        const gisLoading = ready(gl);
+        gl.s._lastScript.onload();
+        check('    #136 DEP-05 _lmGoogleLoginReady: false before gapi\'s setup, after its script failed, while GIS loads and after GIS failed; true once gapi is set up or GIS loaded', !gapiBefore && !ready(g) && ready(g2) && !gisLoading && ready(gl) && !ready(gis), JSON.stringify({ gapiBefore, failed: ready(g), set: ready(g2), gisLoading, gisLoaded: ready(gl), gisFailed: ready(gis) }));
     }
     /* 21. #114 AE master client contract (developers/types/config.d.ts LmMaster, no index signature):
      * a fresh window.master has every required field of the declaration with its declared kind and
@@ -2706,6 +2716,24 @@ pending.push((async () => {
     check('timer ownership: rearmed login on the same socket ignores obsolete callback', L._lmLoginTimer === currentLogin && owned.masterLogins.length === 0);
     owned.run(250);
     check('timer ownership: replacement UI and login callbacks each run once', owned.calls.length === 4 && owned.masterLogins.length === 1);
+    /* #136 LAT-06: a socket open starts the LZ4 WASM decoder's async init once (not again while it loads or
+     * once it is ready); the handshake went out before it and nothing waits for it */
+    {
+        const lzEnv = fxEnv(false), LZ = lzEnv.LM;
+        const lw = lzEnv.win;
+        let inits = 0;
+        lw._lz4wasm = undefined;
+        lw._lz4wasmLoading = undefined;
+        LZ._lmLz4WasmInit = () => { inits++; lw._lz4wasmLoading = true; };
+        LZ.connect('wss://one.example:8080');
+        LZ.onOpen();
+        const once = inits;
+        LZ.onOpen();
+        lw._lz4wasmLoading = false;
+        lw._lz4wasm = {};
+        LZ.onOpen();
+        check('#136 LAT-06 onOpen starts the LZ4 WASM init once; not again while it loads or once ready', once === 1 && inits === 1, once + '/' + inits);
+    }
     // Closing a still-opening socket must cancel its UI and watchdog, not just stability.
     L.connect(EL);
     const closingFx = entry('_lmConnFxTimer'), closingWatch = entry('_lmConnWatchTimer');
@@ -3433,6 +3461,23 @@ pending.push((async () => {
     la.sendRecaptcha('ab');
     la.sendRecaptcha('cd');
     const tokenOk = answers.join() === 'true' && la._lmCaptchaDone === null && lm._sent.length === 3 && new Uint8Array(lm._sent[1].buffer)[0] === 86;
+    /* #136 DEP-02: a multibox unit's login popup (window.MultiPending) does not hold P1's own 1800 ms
+     * retry (still dead, same socket and sequence): one retry; a newer sequence still cancels it */
+    const mp = ctx;
+    mp.MultiPending = { number: 2, _lmPendId: 1 };
+    timers.length = 0;
+    lm._sent.length = 0;
+    lm.sendNick('Nick5');
+    timers[0].fn();
+    const unitLoginOk = lm._sent.length === 2;
+    timers.length = 0;
+    lm._sent.length = 0;
+    lm.sendNick('Nick6');
+    lm._lmSpawnRetrySeq++;
+    timers[0].fn();
+    const unitLoginSeqOk = lm._sent.length === 1;
+    delete mp.MultiPending;
+    check('#136 DEP-02 ws-client: a unit\'s pending login does not suppress P1\'s eligible 1800 ms retry (sent once); a newer spawn request still cancels it', unitLoginOk && unitLoginSeqOk, JSON.stringify({ unitLoginOk, unitLoginSeqOk }));
     /* background P1 play while living multibox P2 is focused does not steal focus */
     ctx.spects.push({ number: 1, player: true, active: true });
     ctx.multiboxPlayerEnabled = 1;
@@ -3507,6 +3552,187 @@ pending.push((async () => {
         lp.serverType = 'official';
         check('#106 s5 8. ws-client: Garix, Sigmally, Senpa and Imsolo spawns wait for their own readiness (nothing sent, no fallback timer), then send once', bad.length === 0, bad.join(' '));
     }
+})();
+/* #136 DEP-03 (LM-R01): the team relay connect (app-ppv7.js connect, the real code, with app-party-state.js's
+ * flushes) resets the relay's own data only: Play with the relay down, a same-relay socket still connecting
+ * and the first connect keep a living P1's life (ogario.play), colour and the server's skins map; the relay's
+ * onopen then tells the relay that spawn once. flushData (a real server change, a replay reset) still ends play. */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const party = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js');
+    const made = [];
+    const FakeWsCtor = function (url) { this.url = url; this.readyState = 0; this.OPEN = 1; made.push(this); };
+    FakeWsCtor.CONNECTING = 0;
+    FakeWsCtor.OPEN = 1;
+    const ogario = { play: true, playerColor: '#ff0000' };
+    const log = [];
+    const body = ['connect'].map((n) => ppv7.symbol('application/' + n))
+        .concat(['flushData', '_lmRelayFlush', '_lmResetSentPartyData', 'flushPartyData', 'flushSkinsMap', 'flushChatData'].map((n) => party.symbol('application/' + n))).join(',\n');
+    const app = Object.assign(new Function('window', 'ogario', 'WebSocket', 'RecordedArenasSpecifications', 'consoleMsgLM', 'return ({' + body + '});')({}, ogario, FakeWsCtor, {}, '[LM]'), {
+        publicIP: 'wss://relay.example/ws', socket: null, _lmRelayTarget: undefined,
+        customSkinsMap: { Nick: 'https://skin.example/a.png' }, chatUsers: { 7: 'mate' }, teamPlayers: [{ id: 7 }], parties: [1],
+        closeConnection() { log.push('close'); }, setParty() { }, cancelTargeting() { log.push('untarget'); },
+        createView: (n) => new DataView(new ArrayBuffer(n)), sendBuffer() { }, handleMessage() { },
+        sendPartyData() { log.push('party'); }, sendPlayerSpawn() { log.push('spawn'); }
+    });
+    /* Play while the relay is down (closed, no retry pending): a new relay socket */
+    app.connect();
+    const lifeKept = ogario.play === true && ogario.playerColor === '#ff0000' && app.customSkinsMap.Nick === 'https://skin.example/a.png';
+    const relayReset = app.teamPlayers.length === 0 && app.parties.length === 0 && Object.keys(app.chatUsers).length === 0 && log.includes('untarget') && made.length === 1;
+    /* Play again while that socket still connects: kept, still no game reset */
+    app.connect();
+    const connectingKept = made.length === 1 && ogario.play === true && ogario.playerColor === '#ff0000';
+    /* the relay opens: the party data, and the living player's spawn once */
+    log.length = 0;
+    made[0].readyState = 1;
+    made[0].onopen();
+    const openOk = log.filter((x) => x === 'spawn').length === 1 && log.includes('party');
+    /* a real game reset (server change, createServerToken) still ends play and empties the skins map */
+    app.flushData();
+    const gameReset = ogario.play === false && ogario.playerColor === null && !app.customSkinsMap.Nick;
+    check('#136 DEP-03 relay connect: Play/Spectate with the relay down or still connecting keeps P1\'s life, colour and skins (relay roster, chat users and target reset); its onopen sends the spawn once; flushData still ends play', lifeKept && relayReset && connectingKept && openOk && gameReset, JSON.stringify({ lifeKept, relayReset, connectingKept, openOk, gameReset, log }));
+})();
+/* #136 DEP-01: the one reCAPTCHA v3 widget (engine/captcha.js, the real script) runs one request at a time;
+ * the next is the most urgent waiting one (owner.prio(): 0 controlled, 1 playing, 2 passive), FIFO within a
+ * class, a request passed over 4 times goes next, a gone socket's request is skipped, a late answer after the
+ * 15 s timeout reaches nobody, and the queue is bounded (the most passive newest one dropped) */
+(() => {
+    const runs = [];
+    const timers = new Map();
+    let tid = 0;
+    const counts = {};
+    const ctx = {
+        console: { log() { }, warn() { }, error() { } }, Object, Math, JSON, Error,
+        document: { getElementById: () => ({ style: {} }) },
+        setTimeout(fn, ms) { timers.set(++tid, { fn, ms }); return tid; },
+        clearTimeout(id) { timers.delete(id); },
+        toastr: { error() { } }, lmT: (k) => k,
+        lmCounters: { inc(n) { counts[n] = (counts[n] || 0) + 1; } },
+        grecaptchaV3: {
+            render: () => 1, reset() { },
+            execute(_id, p) { const r = { action: p.action, then: null }; runs.push(r); return { then(ok, bad) { r.then = { ok, bad }; } }; }
+        }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx);
+    const router = ctx.agarCaptcha;
+    const got = [];
+    const ask = (name, prio, live, failed) => {
+        const o = { alive: () => !live || live.on, quiet: prio === 2, prio: () => prio };
+        if (failed)
+            o.failed = failed;
+        router.requestCaptchaV3(name, (tok) => { got.push(name + ':' + tok); }, 0, false, o);
+    };
+    const answer = () => { const r = runs[runs.length - 1]; r.then.ok('tok-' + r.action); };
+    /* passive A runs, passive B and C wait, then P1 (controlled) asks: P1 goes right after A */
+    ask('A', 2);
+    ask('B', 2);
+    ask('C', 2);
+    ask('P1', 0);
+    const order = [runs[0].action];
+    answer();
+    order.push(runs[runs.length - 1].action);
+    answer();
+    order.push(runs[runs.length - 1].action);
+    answer();
+    order.push(runs[runs.length - 1].action);
+    answer();
+    const orderOk = order.join() === 'A,P1,B,C' && got.join() === 'A:tok-A,P1:tok-P1,B:tok-B,C:tok-C' && runs.length === 4 && counts.captchaAhead === 1;
+    /* a playing unit (1) before passive, after the controlled one; a gone socket's waiting request is skipped */
+    const gone = { on: true };
+    ask('X', 2);
+    ask('Y', 2);
+    ask('U2', 1, gone);
+    ask('U3', 1);
+    ask('P1b', 0);
+    gone.on = false;
+    const seen = [runs[runs.length - 1].action];
+    for (let i = 0; i < 4; i++) {
+        answer();
+        seen.push(runs[runs.length - 1].action);
+    }
+    answer();
+    const classOk = seen.join() === 'X,P1b,U3,Y,Y' && runs.length === 8 && counts.captchaStaleSkip === 1 && !got.some((g) => g.startsWith('U2'));
+    /* fairness: passive D is passed over by a stream of controlled requests at most 4 times */
+    const runs0 = runs.length;
+    ask('F0', 0);
+    ask('D', 2);
+    for (let i = 1; i <= 6; i++) {
+        ask('F' + i, 0);
+        answer();
+    }
+    const fairSeq = runs.slice(runs0).map((r) => r.action).join();
+    while (runs[runs.length - 1].then && got.length < 100 && !got.includes(runs[runs.length - 1].action + ':tok-' + runs[runs.length - 1].action))
+        answer();
+    const fairOk = fairSeq.split(',').indexOf('D') > 0 && fairSeq.split(',').indexOf('D') <= 5;
+    /* timeout: the 15 s timer fails the running request and the next one runs; its late answer reaches nobody */
+    const runs1 = runs.length;
+    ask('T', 0);
+    ask('N', 2);
+    const tRun = runs[runs.length - 1];
+    const hang = [...timers.entries()].find(([, t]) => t.ms === 15000);
+    if (hang) {
+        timers.delete(hang[0]);
+        hang[1].fn();
+    }
+    tRun.then.ok('late');
+    const timeoutOk = !!hang && runs[runs1 + 1] && runs[runs1 + 1].action === 'N' && !got.includes('T:late') && counts.captchaTimeout === 1;
+    answer();
+    /* the bound: 40 passive requests waiting keep at most 32, the dropped ones are told (failed) */
+    let failedN = 0;
+    ask('B0', 0);
+    for (let i = 0; i < 40; i++)
+        ask('S' + i, 2, undefined, () => { failedN++; });
+    ask('Q', 0);
+    const boundOk = failedN === 9 && counts.captchaShed === 9;
+    answer();
+    const nextAfterBound = runs[runs.length - 1].action;
+    check('#136 DEP-01 captcha queue: controlled before playing before passive (FIFO within), passive passed over at most 4 times, gone sockets skipped, a timed-out request\'s late answer ignored, the queue bounded', orderOk && classOk && fairOk && timeoutOk && boundOk && nextAfterBound === 'Q', JSON.stringify({ order, orderOk, seen, classOk, fairSeq, fairOk, timeoutOk, failedN, nextAfterBound, counts }));
+    /* reCAPTCHA v3 not loaded yet: the request waits on a 1 s poll; the load (onloadCallbackV3) runs it at
+     * once, and its poll then runs nothing more (each request once) */
+    const exec2 = [];
+    const t2 = new Map();
+    let tid2 = 0;
+    const ctx2 = {
+        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, toastr: ctx.toastr, lmT: ctx.lmT,
+        setTimeout(fn) { t2.set(++tid2, fn); return tid2; }, clearTimeout(id) { t2.delete(id); },
+        grecaptcha: { render: () => 1, reset() { }, execute(_id, p) { exec2.push(p.action); return { then() { } }; } }
+    };
+    ctx2.window = ctx2;
+    vm.createContext(ctx2);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx2);
+    const r2 = ctx2.agarCaptcha;
+    r2.requestCaptchaV3('W', () => { }, 0, false, { alive: () => true, prio: () => 0 });
+    const polls = t2.size;
+    ctx2.onloadCallbackV3();
+    const wokeNow = exec2.join() === 'W';
+    [...t2.values()].forEach((fn) => fn());
+    check('#136 DEP-01 captcha: a request waiting for reCAPTCHA v3 to load runs at its load (onloadCallbackV3), not at its next 1 s poll, and only once', polls === 1 && wokeNow && exec2.length === 1, JSON.stringify({ polls, exec2 }));
+})();
+/* #136 DEP-05: a unit whose opposite login is Google (the main player on Facebook) asks _lmGoogleLoginReady
+ * (spect.js getTheOppositeSocialToken, the real code) before it waits: not ready (loading, blocked, absent):
+ * guest at once, no login wait, no click; ready: the wait (_lmPendLogin) and one click, as before */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const sp = sourceAst.symbols(rd('LMexpress/engine/spect.js'), 'spect.js');
+    const run = (ready) => {
+        const log = [];
+        const win = { MultiPending: null };
+        if (ready !== null)
+            win._lmGoogleLoginReady = () => ready;
+        const doc = { getElementById: (id) => (id === 'gplusLogin' ? { click() { log.push('click'); } } : null) };
+        const master = { context: 'facebook', accessTokenGPlus: null, accessTokenFB: null };
+        const unit = Object.assign(new Function('window', 'document', 'master', 'lmMbAccLogin', 'lmMbTokenUsable', 'MultiTokenReady', 'console', 'return ({' + sp.symbol('Spect/getTheOppositeSocialToken') + '});')(win, doc, master, () => false, () => true, () => { log.push('token'); }, { log() { }, warn() { } }), {
+            _lmServerType: 'official', integrity: true, accessTokenSent: false, _lmSpawnGen: 0, connectionGeneration: 3,
+            _lmSpawn(why) { log.push('spawn:' + why); }, _lmPendLogin(p) { log.push('pend:' + p); win.MultiPending = this; }
+        });
+        unit.getTheOppositeSocialToken();
+        return log.join() + (win.MultiPending ? ' pending' : '');
+    };
+    const loading = run(false), absent = run(null), ok = run(true);
+    check('#136 DEP-05 a unit\'s Google login: not ready or no ready check: guest at once with no login wait or click; ready: the login wait and one click', loading === 'spawn:hello' && absent === 'spawn:hello' && ok === 'pend:google,click pending', [loading, absent, ok].join(' | '));
 })();
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
  * the real code) holds only within the main session (legendmod._connectSeq) and slot occupancy
