@@ -968,6 +968,27 @@ const msgText = (html) => {
     appObj.enterChatMessage();
     check('chat 99 sent: text cleared, 2 s window started, echo kept', box.value === '' && !!appObj._lmLegendChatLast && (appObj._lmElSentChat || []).length === 1, JSON.stringify({ box: box.value, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
 }
+/* a video slot (chat-media.js setytNurl) keeps the video id of a YouTube link: only watch?v= was read, so a share
+ * link (youtu.be/<id>) or a shorts link was sent as [yt]<link>[/yt], which parseMessage shows as text, not a video */
+{
+    const store = {};
+    const input = { value: '' };
+    const mObj = { console, String, Number, Object, RegExp, URL, decodeURIComponent };
+    mObj.window = mObj;
+    mObj.self = mObj;
+    mObj.lmWinGet = (k) => store[k];
+    mObj.lmWinSet = (k, v) => { store[k] = v; };
+    mObj.lmUtil = { lsSet: () => { } };
+    mObj.jQuery = mObj.$ = (sel) => ({ val: () => (sel === '#yt1url' ? input.value : ''), length: 0 });
+    const mctx = vm.createContext(mObj);
+    vm.runInContext(mainAst.symbol('getParameterByName') + '\nwindow.getParameterByName = getParameterByName;', mctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), mctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-media.js'), 'utf8'), mctx);
+    const setYt = (v) => { input.value = v; store['setyt1url'](); return store['yt1url']; };
+    const got = [setYt('https://youtu.be/dQw4w9WgXcQ?si=abc'), setYt('https://www.youtube.com/watch?v=btPJPFnesV4&t=3'),
+        setYt('https://youtube.com/shorts/UD-MkihnOXg'), setYt('vpoqWs6BuIY')];
+    check('video slot: the id of a youtu.be, watch?v= or shorts link, or the id typed, is what goes into [yt]', got.join() === 'dQw4w9WgXcQ,btPJPFnesV4,UD-MkihnOXg,vpoqWs6BuIY', JSON.stringify(got));
+}
 /* chat pictures (parseMessage of app-chat-upload.js): the skin hosts (Imgur, Hizliresim, ImgBB,
  * Postimages) also as webp, the text around the picture kept and escaped; pictures off keeps only
  * the text; another host stays escaped text; imgurProxy sends an Imgur picture through the proxy */

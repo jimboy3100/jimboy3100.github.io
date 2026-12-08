@@ -124,7 +124,11 @@
         var $: LmJQueryStatic | undefined = window.jQuery || window.$;
         var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
         var raw = ($ ? String($('#yt' + n + 'url').val() || '').trim() : '') || defaults['yt' + n + 'url'] || '';
-        var parsed = (typeof window.getParameterByName === 'function') ? window.getParameterByName('v', raw) : null;
+        /* the video id of any YouTube link (chat-embeds.js youtubeId: watch?v=, youtu.be/, shorts/, embed/,
+         * live/): only watch?v= was read, so a share link (youtu.be/<id>) was sent as [yt]<link>[/yt],
+         * which no chat shows as a video (parseMessage takes an 11-character id) */
+        var ytId = LM.chat && typeof LM.chat.youtubeId === 'function' ? LM.chat.youtubeId : null;
+        var parsed = ytId ? ytId(raw) : (typeof window.getParameterByName === 'function') ? window.getParameterByName('v', raw) : null;
         var val = parsed || raw || defaults['yt' + n + 'url'] || '';
         window.lmWinSet('yt' + n + 'url', val);
         window.lmUtil.lsSet('yt' + n + 'urlimg', val);
