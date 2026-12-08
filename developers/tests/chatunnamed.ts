@@ -1275,6 +1275,14 @@ const msgText = (html: string): string | null => {
     check('chat link line: a join link in the chat box, the bubble keeps the raw text; pictures off still has no bubble',
         (b.box[0] || '').indexOf('data-lm-join="1"') > 0 && map.has('Bob') && map.get('Bob')!.message === 'join https://agar.io/#ABC123 now' && !map.has('Ann'),
         JSON.stringify({ box: b.box, hist: b.app.chatHistory }));
+    /* a team command (102) with a link: its bubble is the raw text too. The command history kept the
+     * line's HTML whenever it held a "<", so the bubble over the sender's cell showed the link markup
+     * (<a class="lm-chat-link ...">) as text */
+    b.app.displayChatMessage('12:00', 102, 9, 'Cid: party at agar.io/#XYZ789 go');
+    const cmdLine = b.bubbles().get('Cid');
+    check('chat link command: the bubble of a command with a link is its raw text, not the link markup',
+        !!cmdLine && cmdLine.message === 'party at agar.io/#XYZ789 go' && (b.box[b.box.length - 1] || '').indexOf('data-lm-join="1"') > 0,
+        JSON.stringify({ cmdLine, box: b.box[b.box.length - 1] }));
 }
 
 /* "/fr text" (app-chat-upload.js sendChatMessage) sends the line once translateOutgoing settles
