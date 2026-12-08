@@ -7,6 +7,9 @@
     var headers = window.LMagarioheaders;
     /* the page's jQuery (any) as the field setRegionCopies / setServerToken write */
     function _lmField(sel: string): { val(value: string): unknown } { return $(sel); }
+    /* the longest a forced login refresh (reason 11, 14, 15) is waited for, as One Tap's silent
+     * refresh (master-oauth.js _lmGisRefresh) */
+    var FORCED_REFRESH_MS = 15000;
     self.master = {
         ws: null,
         serverIP: null,
@@ -1000,7 +1003,7 @@
                 if (ok && m.accessToken && m.accessToken !== refused) m._lmRealmRecover();
                 else m._lmRealmGuest();
             };
-            var waitTimer = m._lmRealmTimer = setTimeout(function () { finish(false); }, 15000);
+            var waitTimer = m._lmRealmTimer = setTimeout(function () { finish(false); }, FORCED_REFRESH_MS);
             this.refreshSocialToken(true, finish, refused);
         },
         /* The quiet logout after the server refused the login (reason 11 twice, reason 12): agar-auth's
@@ -1403,16 +1406,26 @@
         refreshSocialToken(force?: boolean, onDone?: (ok: boolean) => void, dropped?: string | null) {
             var doneCalled = false;
             var m = this;
+            var droppedTimer: ReturnType<typeof setTimeout> | null = null;
+            var releaseDropped = function () {
+                if (droppedTimer !== null) { clearTimeout(droppedTimer); droppedTimer = null; }
+                if (dropped && m._lmTokenDropped === dropped) m._lmTokenDropped = null;
+            };
             var done = function (ok: boolean) {
                 if (doneCalled) return;
                 doneCalled = true;
-                if (dropped && m._lmTokenDropped === dropped) m._lmTokenDropped = null;
+                releaseDropped();
                 if (typeof onDone === "function") onDone(ok);
             };
             if (!force && (!this.accessToken || (this.context === "facebook" && this._lmFbExpiresAt) || Date.now() - (this._tokenTime || 0) < 40 * 60 * 1000)) return;
             /* the main player still plays with the dropped token's account until this refresh answers:
-             * the saved multibox accounts give that account to no unit meanwhile (spect/mb-login.js) */
-            if (dropped) this._lmTokenDropped = dropped;
+             * the saved multibox accounts give that account to no unit meanwhile (spect/mb-login.js).
+             * At most FORCED_REFRESH_MS: a gapi reloadAuthResponse or FB.getLoginStatus that never
+             * answers kept it until the logout (onDone is still called only by the answer) */
+            if (dropped) {
+                this._lmTokenDropped = dropped;
+                droppedTimer = setTimeout(releaseDropped, FORCED_REFRESH_MS);
+            }
             var refreshAuthGen = this.authGeneration || 0;
             /* the Google account logged in now (its ID token's sub and e-mail): One Tap is asked for that
              * account (login hint), and a token of another account (a multibox one) is not taken */
