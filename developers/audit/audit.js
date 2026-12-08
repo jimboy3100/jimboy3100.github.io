@@ -579,6 +579,11 @@ function main(argv) {
 }
 const OWNERSHIP_STATUS = ['pass', 'derived', 'outstanding', 'n/a'];
 function ownershipEvidenceHolds(kind, p, exist, ev) {
+    /* a|b: either evidence (the Node projects share one profile: tsconfig:node|tsconfig:tests) */
+    if (kind.indexOf('|') >= 0) {
+        const r = kind.split('|').map((k) => ownershipEvidenceHolds(k, p, exist, ev));
+        return r.some((x) => x === true) ? true : r.every((x) => x === null) ? null : false;
+    }
     const sibling = /\.ts$/.test(p) ? p.slice(0, -3) + '.js' : /\.js$/.test(p) ? p.slice(0, -3) + '.ts' : p;
     if (kind === 'ts-source') {
         const o = ev.tsSources.get(p);
@@ -732,8 +737,22 @@ function loadOwnership(repo, files) {
             continue;
         const c = readJson(dev(f));
         const co = c.compilerOptions || {};
-        tsconfigs.set(m[1], { strict: co.strict === true && co.allowJs !== true,
-            files: new Set((c.files || []).map((x) => path.posix.normalize('developers/' + x))) });
+        /* a .d.ts the project names by a /// <reference path> (lm-globals.d.ts names one per domain) is in its program too */
+        const listed = new Set((c.files || []).map((x) => path.posix.normalize('developers/' + x)));
+        for (const f of listed) {
+            if (!/\.d\.ts$/.test(f))
+                continue;
+            let text = '';
+            try {
+                text = fs.readFileSync(path.join(repo, f), 'utf8');
+            }
+            catch (e) {
+                continue;
+            }
+            for (const r of text.matchAll(/^\/\/\/\s*<reference\s+path="([^"]+)"/gm))
+                listed.add(path.posix.join(path.posix.dirname(f), r[1]));
+        }
+        tsconfigs.set(m[1], { strict: co.strict === true && co.allowJs !== true, files: listed });
     }
     const gen = readJson(dev('tests/fixtures/generated.json')).generators;
     const feats = readJson(dev('tests/fixtures/features.json')).features;
@@ -742,7 +761,8 @@ function loadOwnership(repo, files) {
         tsSources: new Map(ts.map((s) => [s.source, s.output])),
         tsOutputs: new Map(ts.map((s) => [s.output, s.source])),
         tsconfigs,
-        generated: new Map(gen.map((g) => [g.id, globMatcher(g.outputs || [])])),
+        /* outputs, and the files whose generated regions it edits: its --check compares both */
+        generated: new Map(gen.map((g) => [g.id, globMatcher([...(g.outputs || []), ...(g.edits || [])])])),
         vendor: new Set(vendor.map((f) => f.path)),
         vendorNotices: new Set(vendor.map((f) => f.notice || '').filter((n) => /^[\w.-]+(\/[\w.-]+)+$/.test(n))),
         features: Object.values(feats).filter((f) => (f.tests || []).length).map((f) => globMatcher(f.paths || [])),
