@@ -270,13 +270,4 @@ interface Window {
     /* ---- the addons' own (LMexpress/addons/, ExampleScripts/ read them) ---- */
     __WS_send?: WebSocket['send'];                 /* utils/DiscordSIP.user.js: the page's own WebSocket send */
     scver?: string | undefined;                    /* addons/compatibility/Neoprivate.js: its version */
-    /* addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js (archived): it sets them all at its start,
-     * before its socket uses them; only the sniffer and the examples that run with it read them */
-    key254: Uint8Array | null;
-    key255: Uint8Array | null;
-    encryptionKey: number;
-    decryptionKey: number;
-    decryptPacket: (data: Uint8Array) => Uint8Array;
-    xorBuf: (data: Uint8Array, key: number) => Uint8Array;
-    rotateKey: (key: number) => number;
 }

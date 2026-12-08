@@ -2818,10 +2818,8 @@ function verifyUserscriptBatch3a() {
     sniffCtx.window = sniffCtx;
     vm.runInNewContext(snifferSrc, sniffCtx);
     assert.equal(sniffCtx.WebSocket, FakeWsSniff, 'B1: retired sniffer leaves global WebSocket untouched');
-    const sampleBuf = new Uint8Array([1, 2, 3]);
-    const outBuf = sniffCtx.xorBuf(sampleBuf, 0xff);
-    assert.deepEqual([...sampleBuf], [1, 2, 3], 'B1: xorBuf does not mutate caller array in place');
-    assert.equal(outBuf.length, 3);
+    assert.deepEqual(Object.keys(sniffCtx).sort(), ['Math', 'Uint8Array', 'WebSocket', 'console', 'window'], 'B1: the retired sniffer sets no page globals');
+    assert.doesNotMatch(snifferSrc, /@require|@resource/, 'B1: the retired sniffer pulls nothing into the page');
     /* B3: free-agario-bots.vanilla handles zero-length & short WebSocket sends without throwing */
     const vanillaSrc = fs.readFileSync(path.join(root, 'LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js'), 'utf8');
     let vanillaSentCount = 0;

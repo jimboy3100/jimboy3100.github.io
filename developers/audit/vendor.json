@@ -452,8 +452,9 @@
       "license": "MIT",
       "notice": "none in the file (upstream LICENSE of npm:socket.io-client)",
       "consumers": [
-        "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.ts"
-      ]
+        "developers/tools/build-typescript.ts"
+      ],
+      "externalConsumers": "The fixed metadata block of ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js (AGAR_PACKET_SNIFFER_EXAMPLE_HEADER) and installed copies of the canonical sniffer before #133 B1 @require this address; the retired canonical script no longer does."
     },
     {
       "path": "ExampleScripts/AgarPacketSniffer/socket.io_agar.js",
