@@ -680,9 +680,22 @@ function _lmMbTwinTest(cell: LmCell, other: LmCell | null | undefined, anyOrder:
  * @param {LmCell} drawn
  * @returns {void} */
 function lmMbShareLook(hidden: LmCell, drawn: LmCell): void {
-    if (hidden.removed || drawn.removed || hidden.isVirus || drawn.isVirus || !hidden.color || !drawn.color) return;
+    if (hidden.removed || drawn.removed || hidden.isVirus || drawn.isVirus || (!hidden.color && !drawn.color)) return;
     /* ejected mass keeps its server colour */
     if (hidden.isEjected || drawn.isEjected) return;
+    /* a copy with no colour (no colour reached its connection for that id: its add record was cut
+     * or refused, #119; it was drawn grey, a player "anonym #0" with no colour) takes the colour of
+     * the copy proven to be the same cell, for the copies only: no look is stored without a server
+     * colour, and a server colour that comes later replaces it (_lmMbLook, the parsers). It was
+     * passed over here, so a colourless main copy stayed grey while a tile's copy had the colour. */
+    if (!hidden.color || !drawn.color) {
+        var co = hidden.color ? hidden : drawn, cn = co === hidden ? drawn : hidden;
+        if (!_lmMbSameCell(hidden, drawn) || !_lmMbShareClear(hidden, drawn)) return;
+        if (!co._lmMbLookT) co._lmMbLookT = _lmMbBuildT || 1;
+        cn.color = cn._lmMbLook = co.color;
+        cn._lmMbLookT = co._lmMbLookT;
+        return;
+    }
     var drawnOwn = typeof drawn.spectator === 'number' && drawn.spectator > 0 ? !!drawn.isPlayerCellMulti : !!drawn.isPlayerCell;
     /* Party: skins are found by nick and the main connection's colour (customSkinsMap[nick +
      * colour]), so the main copy keeps its colour there */
