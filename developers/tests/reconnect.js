@@ -4092,6 +4092,21 @@ pending.push((async () => {
     const keptOnPacket = units.every((x) => !!x._lmCamLast);
     flushHost.flushCellsData.call(mkStub());
     check('115 P13 B007 the main connection-level flush drops every unit\'s held box (a throwing unit flush does not skip the next); a packet flush keeps them', keptOnPacket && units.every((x) => x._lmCamLast === undefined), keptOnPacket + '/' + units.map((x) => !!x._lmCamLast).join(','));
+    /* Expanding Land: onClose / onError flush the connection while isLegendWorld is still on (it is reset
+     * after the flush). That flush resets the map to the placeholder, so the border is no longer fixed
+     * (it stayed fixed on legendmod and ogario until the next connect or border); a packet flush (ClearAll
+     * resync, respawn: preserveMapGeometry) keeps the Expanding Land border fixed */
+    const recObj = (o) => new Proxy(o, {
+        get: (t, k) => typeof k === 'string' && k in t ? t[k] : mkStub(), set: (t, k, v) => { if (typeof k === 'string')
+            t[k] = v; return true; }
+    });
+    const elLm = recObj({ isLegendWorld: true, mapOffsetFixed: true }), elOg = { mapOffsetFixed: true };
+    const elHost = new Function('LM', 'drawRender', 'ogario', 'lmMbPlayers', 'lmSetMbUnit', 'lmTimeAlive', 'spects', 'window', '_lmFoodBox', 'console', 'return ({' + wss.symbol('flushCellsData') + '});')(elLm, mkStub(), elOg, { selectPlayer: noop }, noop, noop, [], { legendmod: null }, undefined, { error: noop });
+    const elConn = recObj({ mapOffsetFixed: true, _lmMbCarry: '' });
+    elHost.flushCellsData.call(elConn, true);
+    const elPacketKept = elConn.mapOffsetFixed === true && elLm.mapOffsetFixed === true && elOg.mapOffsetFixed === true;
+    elHost.flushCellsData.call(elConn);
+    check('Expanding Land: the connection-level flush (socket close / error) ends the fixed border on the connection, legendmod and ogario; a packet flush keeps it', elPacketKept && elConn.mapOffsetFixed === false && elLm.mapOffsetFixed === false && elOg.mapOffsetFixed === false, elPacketKept + '/' + elConn.mapOffsetFixed + '/' + elLm.mapOffsetFixed + '/' + elOg.mapOffsetFixed);
 })();
 /* 115 P13 B008: the spectator Director (modules/director.js, the real code in a vm with a stub page and a fake
  * clock): a hold is its target's only, a target change within one millisecond starts its glide, the transient
