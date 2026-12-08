@@ -78,7 +78,7 @@
                  * replays only its cached opcodes; the lastSent* dedupe then kept 10-16 from
                  * being sent after this handshake, and opcode 13 (custom colour) is never
                  * cached, so it was lost after every inner reconnect. Resend all party data. */
-                app._lmResetSentPartyData();
+                app._lmResetSentPartyData(true);
                 app.sendPartyData();
                 app._lmRelayRetries = 0;
                 /* after a reconnect the relay must learn we are alive again */
@@ -1043,12 +1043,16 @@
             this.sendPlayerState(3);
         },
         sendPlayerData(offset, name, str) {
-            if (this[name] !== null && this[name] === str) {
+            /* the same value is not sent again, unless the relay may still hold an older one
+             * (_lmRelayStale, _lmResetSentPartyData): then even an empty one goes out, once */
+            var stale = this._lmRelayStale;
+            if (this[name] !== null && this[name] === str && !(stale && stale[name])) {
                 return;
             }
             if (this.isSocketOpen()) {
                 this.sendBuffer(this.strToBuff(offset, str));
                 this[name] = str;
+                if (stale) stale[name] = false;
             }
         },
         sendPlayerNick() {

@@ -740,7 +740,8 @@ interface LmApplication {
     flushData(keepSkins?: boolean): void;
     /* the team relay's own data (#136 DEP-03): party, chat users, targeting; never ogario.play */
     _lmRelayFlush(): void;
-    _lmResetSentPartyData(): void;
+    /* fresh: a new relay socket (holds nothing yet); else the relay may hold older values (_lmRelayStale) */
+    _lmResetSentPartyData(fresh?: boolean): void;
     flushPartyData(): void;
     flushCells(): void;
     sendResyncRequest(): void;
@@ -930,6 +931,9 @@ interface LmApplication {
     lastSentCustomColor: string;
     lastSentPartyToken: string;
     lastSentServerToken: string;
+    /* the lastSent* fields the relay may still hold another value of (a flush on a living relay
+     * connection): sendPlayerData sends them once even when equal (an empty value too); null: none */
+    _lmRelayStale?: Partial<Record<LmLastSentKey, boolean>> | null;
     parties: string[];
     /* chat user id -> name */
     chatUsers: Record<string, string>;

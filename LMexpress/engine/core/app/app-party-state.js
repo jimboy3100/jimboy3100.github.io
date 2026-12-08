@@ -83,14 +83,24 @@
             this.cancelTargeting();
         },
         /* Forget what was sent on the previous relay connection, so the next
-         * sendPartyData() sends nick, tag, skin, colour and tokens again. */
-        _lmResetSentPartyData() {
+         * sendPartyData() sends nick, tag, skin, colour and tokens again.
+         * fresh: a new relay socket (the relay onopen), which holds none of them yet, so an empty one
+         * need not be sent. Otherwise (a flush while the relay connection stays: a server change) the
+         * relay still holds what it was sent before: each is sent once even when it is empty now (an
+         * emptied party token, nick, skin or colour was never sent, the relay kept the old one and the
+         * relay wrapper's cache sent it again on every reopen). */
+        /** @param {boolean} [fresh] */
+        _lmResetSentPartyData(fresh) {
             this.lastSentNick = '';
             this.lastSentClanTag = null;
             this.lastSentSkinURL = '';
             this.lastSentCustomColor = '';
             this.lastSentPartyToken = '';
             this.lastSentServerToken = '';
+            this._lmRelayStale = fresh ? null : {
+                lastSentNick: true, lastSentClanTag: true, lastSentSkinURL: true,
+                lastSentCustomColor: true, lastSentPartyToken: true, lastSentServerToken: true
+            };
         },
         flushPartyData() {
             this.teamPlayers = [];

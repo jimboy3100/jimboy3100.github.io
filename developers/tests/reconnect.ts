@@ -6897,6 +6897,13 @@ pending.push((async () => {
     }
     check('RELAY-GOLDEN: the /ws relay sends and reads exactly the golden frames (' + got.steps.length + ' steps, ' + got.steps.reduce((s, x) => s + x.frames.length, 0) +
         ' frames) and leaves the golden teamboard rows, chat lines and minimap teammates', diffs.length === 0, diffs.slice(0, 6).join(' | '));
+    /* the relay fixes of 2026-12-09, each on the trace just recorded (each failed on the code before it) */
+    const framesOf = (name: string): string[] => { const s = got.steps.find((x) => x.name.indexOf(name) === 0); return s ? s.frames : []; };
+    /* the hex frames one socket sent in a step ('#1' ...) */
+    const sent = (name: string, sock: string): string[] => framesOf(name).filter((f) => f.indexOf(sock + ' > ') === 0).map((f) => f.slice(sock.length + 3));
+    const elSent = sent('server change: an Expanding Land route', '#0'), reopenSent = sent('inner socket drop', '#1');
+    check('relay fix 1: the party token emptied by the server change is sent (15 with no token) and no old token (ABC123) goes out again on the inner reopen',
+        elSent.indexOf('0f') >= 0 && !reopenSent.some((f) => f.indexOf('0f') === 0 && f !== '0f'), JSON.stringify({ elSent, reopenSent }));
     if (Date.now() - started > 1000) console.log('RELAY-GOLDEN: took ' + (Date.now() - started) + ' ms (meant to stay under 1 s)');
 })();
 
