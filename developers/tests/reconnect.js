@@ -1042,6 +1042,13 @@ pending.push((async () => {
             getId: () => 'gapi-1',
             reloadAuthResponse: () => new Promise((res, rej) => gapiReloads.push({ res, rej }))
         };
+        let gapiAuthObj = null;
+        const gapiAuth = () => (gapiAuthObj = gapiAuthObj || {
+            isSignedIn: { get: () => gapiSignedIn },
+            currentUser: { get: () => gapiUser, listen: (fn) => gapiListeners.push(fn) },
+            attachClickHandler(_el, _o, _ok, errCb) { gapiClicks.push(errCb); },
+            signIn() { }, signOut() { gapiSignedIn = false; }
+        });
         const selfObj = {
             _lmMaster_config: true,
             LMagarioheaders: { endpoint_version: 'v4', master_url: 'master.example', fb_app_id: 'fb1', gplus_client_id: 'gp1', client_version: 31200, client_version_string: '3.12.0', proto_version: '1', protocolVersion: 23 },
@@ -1104,15 +1111,10 @@ pending.push((async () => {
             gapi: {
                 load(name, cb) { if (name === 'auth2')
                     cb(); },
+                /* one GoogleAuth per page: init() and getAuthInstance() (master-client.js refreshSocialToken) give it */
                 auth2: {
-                    init() {
-                        return {
-                            isSignedIn: { get: () => gapiSignedIn },
-                            currentUser: { get: () => gapiUser, listen: (fn) => gapiListeners.push(fn) },
-                            attachClickHandler(_el, _o, _ok, errCb) { gapiClicks.push(errCb); },
-                            signIn() { }, signOut() { gapiSignedIn = false; }
-                        };
-                    }
+                    init() { return gapiAuth(); },
+                    getAuthInstance() { return gapiAuth(); }
                 }
             }
         };
@@ -1958,6 +1960,32 @@ pending.push((async () => {
         const storedAfter = JSON.parse(h.s.localStorage.getItem('storeObjectInfo') || '{}');
         check('GAPI stale attachClickHandler cancel after logout ignores toast and does not restore facebook context', h.toasts.filter((t) => t.kind === 'error').length === 0 && storedAfter.context !== 'facebook');
     }
+    /* 16b. gapi.auth2 (agar.io) keeps one signed-in Google user: after a multibox sign-in (Settings > MultiBox
+     * "Add Google account") it is that account. P1's Google token refresh (master-client.js refreshSocialToken,
+     * its gapi branch) took that account's token, and P1 played as it from its next login on. A token of
+     * another account is refused now (as the GIS branch's sameGoogle); P1's own still renews. Fails on the old code. */
+    pending.push((async () => {
+        const jwt = (p) => 'h.' + Buffer.from(JSON.stringify(p)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '.s';
+        const p1 = jwt({ sub: 'p1', email: 'p1@example.com' }), unitTok = jwt({ sub: 'unit', email: 'unit@example.com' }), p1New = jwt({ sub: 'p1', email: 'p1@example.com', n: 2 });
+        const run = async (answer) => {
+            const h = createMasterHarness({ gisHost: 'agar.io' });
+            h.s.gapiAsyncInit();
+            h.setGapiSignedIn(true);
+            h.m.context = 'google';
+            h.m.accessToken = p1;
+            let ok = null;
+            h.m.refreshSocialToken(true, (r) => { ok = r; });
+            const reload = h.gapiReloads[0];
+            if (reload)
+                reload.res({ id_token: answer });
+            for (let i = 0; i < 5; i++)
+                await Promise.resolve();
+            const t = h.m.accessToken;
+            return { ok, tok: t === p1 ? 'p1' : t === unitTok ? 'unit' : t === p1New ? 'p1New' : String(t), reloads: h.gapiReloads.length };
+        };
+        const other = await run(unitTok), own = await run(p1New);
+        check('16b. gapi (agar.io): P1\'s Google refresh refuses the token of another signed-in account (a multibox one) and keeps P1\'s; its own account still renews', other.reloads === 1 && other.ok === false && other.tok === 'p1' && own.ok === true && own.tok === 'p1New', JSON.stringify({ other, own }));
+    })());
     /* 17. Discord _lwBeginLogin, ws-client closeConnection timer cleanup, and EL -> direct agar.io switch */
     {
         const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -4340,6 +4368,96 @@ pending.push((async () => {
     const loggedIn = pick([stored[0]], { context: 'google', accessToken: tok('main') });
     const loggedOut = pick([stored[0]], { context: '', accessToken: null, _lmTokenDropped: null });
     check('Saved multibox accounts: during a forced refresh of the main Google login the main account goes to no unit (a free one does); logged out it is free', refreshing === 'g:free' && onlyMain === 'none' && loggedIn === 'none' && loggedOut === 'g:main', JSON.stringify({ refreshing, onlyMain, loggedIn, loggedOut }));
+})();
+/* mbgis: a saved Google account past its 1 h token on agar.io's own page (gapi.auth2, no _lmGisRefresh: the
+ * silent refresh is GIS's, our sites only). The real spect/mb-login.js and spect/unit-spawn.js (the login
+ * wait). It was skipped (lmMbAccCanRefresh) and the unit went to the old flow, whose Google click without a
+ * user gesture the browser blocks: a guest. Now the hello waits for its login (_lmPendLogin, 60 s) with a
+ * notice whose click opens Google's popup for this unit; its answer logs the unit in with that account (P1,
+ * on Facebook, untouched), no click in 60 s: a guest, offered again only after 10 min. Never while P1 plays
+ * with Google (gapi keeps one user); on our sites the silent refresh runs as before. Fails on the old code. */
+(() => {
+    const rd = (f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', f), 'utf8');
+    const mbSrc = rd('mb-login.js'), spawnSrc = rd('unit-spawn.js');
+    const nowS = Math.floor(Date.now() / 1000);
+    const scene = (o) => {
+        const log = [];
+        const toasts = [];
+        const timers = new Map();
+        let tid = 0;
+        const master = o.p1 === 'google'
+            ? { context: 'google', accessToken: 'jwt.p1', accessTokenGPlus: null, accessTokenFB: null }
+            : { context: 'facebook', accessToken: 'fb-p1', _lmFbUserId: '7', accessTokenGPlus: null, accessTokenFB: null };
+        const store = { lmMbAccounts: JSON.stringify([
+                { id: 'g:unit', provider: 'google', name: 'Unit', email: 'unit@example.com', token: 'jwt.unit', exp: (nowS - 60) * 1000, used: 5 }
+            ]) };
+        const ctx = {
+            master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite,
+            setInterval() { return 0; }, addEventListener() { },
+            setTimeout(fn, ms) { timers.set(++tid, { fn, ms }); return tid; }, clearTimeout(id) { timers.delete(id); },
+            localStorage: { getItem: (k) => store[k] || null, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } },
+            document: { getElementById: (id) => (id === 'gplusLogin' ? { click() { log.push('click'); } } : null), addEventListener() { } },
+            toastr: { warning(msg, _t, opts) { toasts.push(opts && opts.onclick ? { msg, onclick: opts.onclick } : { msg }); }, info(msg) { toasts.push({ msg }); } },
+            lmT: (k, a) => k + (a ? ':' + a.join('|') : ''), _lmG1e: (s) => String(s),
+            _lmGoogleLoginReady: () => true, MultiPending: null,
+            _lmDecodeJwtPayload: (t) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.slice(4), exp: nowS + 3600, email: t.slice(4) + '@example.com' } : null),
+            Spect: function Spect() { },
+            _lmMergeDescriptors: (obj, d) => Object.defineProperties(obj, Object.getOwnPropertyDescriptors(d))
+        };
+        if (o.gis)
+            ctx._lmGisRefresh = (cb) => { log.push('gis'); cb(null); };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(spawnSrc + '\n' + mbSrc, ctx);
+        const unit = Object.assign(Object.create(ctx.Spect.prototype), {
+            integrity: true, connectionGeneration: 1, slotEpoch: 1, slotId: 2, number: 2, closedByUser: false, accessTokenSent: false, _lmSpawnGen: 0,
+            _lmSpawn(k) { log.push('spawn:' + k); return true; }, _lmUnitSync() { },
+            sendGplusToken(t) { log.push('gtoken:' + t); }, sendFbToken(t) { log.push('fbtoken:' + t); },
+            getTheOppositeSocialToken() { log.push('old flow'); }
+        });
+        const fn = (n) => ctx[n];
+        /* the hello (spect.js case 242: lmMbAccReady, then getTheOppositeSocialToken -> lmMbAccLogin) */
+        const hello = () => { const r = fn('lmMbAccReady')(unit); return r + '/' + fn('lmMbAccLogin')(unit); };
+        /* the 60 s login wait's timer */
+        const expire = () => { for (const [id, t] of [...timers])
+            if (t.ms === 60000) {
+                timers.delete(id);
+                t.fn();
+            } };
+        return { ctx, unit, log, toasts, timers, master, hello, expire, fn };
+    };
+    /* P1 on Facebook: the wait and the notice; its click opens the popup; the popup's answer logs P2 in */
+    const a = scene({ p1: 'facebook' });
+    const helloA = a.hello();
+    const offer = a.toasts.filter((t) => !!t.onclick);
+    const waiting = a.ctx.MultiPending === a.unit && a.log.length === 0 && offer.length === 1 && offer[0].msg.indexOf('game2.mbAcc.reloginClick:P2|Unit') >= 0 &&
+        [...a.timers.values()].some((t) => t.ms === 60000);
+    const waitsAuto = !!a.unit._lmLoginWaits.call(a.unit);
+    if (offer[0] && offer[0].onclick)
+        offer[0].onclick();
+    /* master-oauth.js (gapi transform, the multibox branch): the request of that click, the token saved, then lmMbLoginDone */
+    const req = a.fn('lmMbLoginReq')('google');
+    a.master.accessTokenGPlus = 'jwt.unit';
+    a.fn('lmMbAccSave')('google', 'jwt.unit');
+    const done = a.fn('lmMbLoginDone')(req);
+    check('mbgis agar.io (no silent Google refresh), P1 on Facebook: an expired saved Google account waits for the login (60 s) with a notice, nothing sent or clicked before the player\'s click', helloA === 'true/true' && waiting && waitsAuto, JSON.stringify({ helloA, log: a.log, toasts: a.toasts.map((t) => t.msg), timers: [...a.timers.values()].map((t) => t.ms) }));
+    check('    ... the notice\'s click opens Google\'s popup for P2, its answer logs P2 in with that account; P1\'s login untouched, no guest spawn, the wait\'s timer gone', done && a.log.join() === 'click,gtoken:jwt.unit' && a.ctx.MultiPending === null && a.master.context === 'facebook' && a.master.accessToken === 'fb-p1' &&
+        ![...a.timers.values()].some((t) => t.ms === 60000), JSON.stringify({ done, log: a.log, mp: a.ctx.MultiPending === null, master: a.master }));
+    /* no click: a guest after 60 s; the next hello within 10 min is not held again */
+    const b = scene({ p1: 'facebook' });
+    b.hello();
+    b.expire();
+    const guest = b.log.join() === 'spawn:hello' && b.ctx.MultiPending === null;
+    b.unit.connectionGeneration = 2;
+    const again = b.hello();
+    check('    ... no click: P2 plays as a guest when the 60 s wait ends; its next hello within 10 min is not held again (the old flow)', guest && again === 'false/false' && b.toasts.filter((t) => !!t.onclick).length === 1, JSON.stringify({ log: b.log, again }));
+    /* P1 on Google: gapi.auth2's one user is P1's, so no unit popup; our sites: the silent refresh, no click */
+    const c = scene({ p1: 'google' });
+    const helloC = c.hello();
+    const d = scene({ p1: 'facebook', gis: true });
+    const helloD = d.hello();
+    check('    ... P1 on Google: no wait, notice or popup for the unit (the old flow); with GIS (our sites): the silent refresh instead of a click', helloC === 'false/false' && c.ctx.MultiPending === null && c.toasts.length === 0 && c.log.length === 0 &&
+        helloD === 'true/true' && d.log[0] === 'gis' && !d.toasts.some((t) => !!t.onclick), JSON.stringify({ helloC, c: c.log, helloD, d: d.log, dt: d.toasts.map((t) => t.msg) }));
 })();
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
  * the real code) holds only within the main session (legendmod._connectSeq) and slot occupancy

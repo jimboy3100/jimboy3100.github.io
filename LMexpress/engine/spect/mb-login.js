@@ -49,6 +49,11 @@ function lmMbLoginDone(req) {
     window.MultiPending = null;
     /* lifecycle: the login wait ends with the token sent (its login answer spawns it) */
     req.unit._lmUnitSync('login end');
+    /* the click that signs a saved Google account in again (lmMbAccAskClick) */
+    if (req.unit._lmAccClick === req.id) {
+        lmMbAccClickDone(req.unit);
+        return true;
+    }
     MultiTokenReady(req.unit, true);
     return true;
 }
@@ -122,7 +127,8 @@ function MultiTokenReady(spector, fromLogin) {
  * hello (spect.js getTheOppositeSocialToken), the account it had before (a reconnect) or a free one
  * (not P1's, not another live unit's): with a valid token at once, else after a silent refresh
  * (Google: One Tap with the saved e-mail as login hint; Facebook: the SDK's status, when that account
- * is the browser's Facebook session). With none, the old flow runs (one unit at a time logs in with
+ * is the browser's Facebook session; on agar.io's own page, which has no silent Google refresh, a click
+ * on a notice: lmMbAccAskClick). With none, the old flow runs (one unit at a time logs in with
  * the other provider's popup) and the popup's answer is saved here too.
  * Units in play get their token refreshed silently near its expiry (visibilitychange, online,
  * pageshow, every 5 min), so a reconnect does not need the popup again. */
@@ -422,7 +428,7 @@ function lmMbAccReady(unit) {
     /* a token goes only to agar.io's servers (sendAccessToken: integrity) */
     if (!unit.integrity || unit._lmAccSkip === gen)
         return false;
-    return unit._lmAccGen === gen || !!lmMbAccPick(unit);
+    return unit._lmAccGen === gen || lmMbAccClickWaits(unit) || !!lmMbAccPick(unit) || !!lmMbAccClickPick(unit);
 }
 /** @param {Spect} unit @returns {boolean} */
 /* spect.js getTheOppositeSocialToken: unit logs in with its saved account (true: sent, or its silent
@@ -435,7 +441,7 @@ function lmMbAccLogin(unit) {
         return true;
     var a = lmMbAccPick(unit);
     if (!a)
-        return false;
+        return lmMbAccAskClick(unit);
     var acc = a;
     /* taken by this unit now: no other unit picks it while its refresh runs */
     acc.unit = unit;
@@ -482,6 +488,101 @@ function lmMbAccSend(unit, a) {
     else
         unit.sendFbToken(a.token);
     lmMbAccStore();
+}
+/* ---- A saved Google account that only a click signs in again ------------------------------------
+ * On agar.io itself (the userscript or extension over agar.io's page) Google sign-in is gapi.auth2 with
+ * agar.io's client (master-oauth.js setup); the silent refresh with the saved e-mail (_lmGisRefresh) is
+ * Google Identity Services', set up on our sites only. There a saved Google account past its 1 h token
+ * could not be refreshed (lmMbAccCanRefresh) and was skipped: the unit's old flow then clicked the
+ * Google button without a user gesture (the browser blocks that popup) and the unit played as a guest.
+ * Now the unit waits for its login as under a popup (_lmPendLogin: at most 60 s, then a guest) and a
+ * notice offers the sign-in: its click opens Google's popup inside that click. Not while P1 plays with
+ * Google: gapi.auth2 keeps one signed-in user, and the unit's sign-in would replace P1's (its token
+ * refresh, its next load). An account is offered once per LM_MB_ACC_RETRY (failAt). */
+/** @param {Spect} unit @returns {LmMbAccount | null} the saved Google account unit may sign in again with a click */
+function lmMbAccClickPick(unit) {
+    if (typeof window._lmGisRefresh === 'function' || typeof master === 'undefined' || !master || master.context === 'google')
+        return null;
+    /* another unit waits for its login popup: one popup at a time (lmMbTokenSlot decides then) */
+    if (window.MultiPending && window.MultiPending !== unit)
+        return null;
+    var list = lmMbAccList(), now = Date.now(), best = null;
+    for (var i = 0; i < list.length; i++) {
+        var a = list[i], failAge = now - (a.failAt || 0);
+        if (a.provider !== 'google' || a.busy || lmMbAccValid(a, now) || lmMbAccUser(a, unit))
+            continue;
+        if (a.failAt && failAge >= 0 && failAge < LM_MB_ACC_RETRY)
+            continue;
+        if (a.unit === unit)
+            return a;
+        if (!best || a.used > best.used)
+            best = a;
+    }
+    return best;
+}
+/** @param {Spect} unit @returns {boolean} unit's socket waits for the click of lmMbAccAskClick (a reconnect takes the wait over) */
+function lmMbAccClickWaits(unit) {
+    return window.MultiPending === unit && !!unit._lmAccClick && unit._lmAccClick === unit._lmPendId;
+}
+/** @param {Spect} unit @returns {boolean} true: unit waits for the click, or went on without it (as after a failed refresh) */
+function lmMbAccAskClick(unit) {
+    var a = lmMbAccClickPick(unit);
+    if (!a)
+        return false;
+    var gen = unit.connectionGeneration;
+    a.failAt = Date.now();
+    var gBtn = typeof document !== 'undefined' ? document.getElementById('gplusLogin') : null;
+    if (!gBtn || typeof window._lmGoogleLoginReady !== 'function' || !window._lmGoogleLoginReady()) {
+        /* Google's library not ready here: the old flow (one unit logs in with the other provider, guests) */
+        unit._lmAccSkip = gen;
+        if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(unit))
+            unit._lmSpawn('hello');
+        else
+            unit.getTheOppositeSocialToken();
+        return true;
+    }
+    unit._lmPendLogin('google');
+    var id = unit._lmPendId || 0;
+    unit._lmAccClick = id;
+    var text = lmT('game2.mbAcc.reloginClick', ['P' + (unit.slotId || unit.number), a.name || a.email || lmT('game2.mbAcc.unnamed', ['Google'])]);
+    if (typeof toastr !== 'undefined' && toastr) {
+        toastr.warning('<b>[' + _lmG1e(lmT('game2.tag.multibox')) + ']:</b> ' + _lmG1e(text), '', { timeOut: 60000, extendedTimeOut: 5000, onclick: function () { lmMbAccClick(unit, id); } });
+    }
+    return true;
+}
+/** @param {Spect} unit @param {number} id @returns {boolean} the notice's click: Google's popup opens for unit (true) */
+function lmMbAccClick(unit, id) {
+    /* its wait ended (60 s, a cancel, a removal, another login) or is another request's: nothing */
+    if (window.MultiPending !== unit || unit._lmPendId !== id || unit._lmAccClick !== id || !unit._lmPendBound())
+        return false;
+    var gBtn = document.getElementById('gplusLogin');
+    if (!gBtn || typeof window._lmGoogleLoginReady !== 'function' || !window._lmGoogleLoginReady()) {
+        lmMbAccToast('warning', lmT('game2.mbAcc.unavailable', ['Google']));
+        unit._lmLoginEnd(true);
+        return false;
+    }
+    /* inside the player's click: the browser lets gapi.auth2 open its popup (master-oauth.js takes it
+     * for this unit's request, lmMbLoginReq) */
+    gBtn.click();
+    return true;
+}
+/** @param {Spect} unit */
+/* the popup of that click answered (lmMbLoginDone; master-oauth.js saved its token first): unit logs in
+ * with that account when no other player plays with it (never P1's), else it plays as a guest */
+function lmMbAccClickDone(unit) {
+    unit._lmAccClick = 0;
+    if (unit._multiPendingTimer) {
+        clearTimeout(unit._multiPendingTimer);
+        unit._multiPendingTimer = null;
+    }
+    var a = lmMbAccByToken(master.accessTokenGPlus), user = lmMbAccUser(a, unit);
+    if (a && !user && lmMbAccValid(a, Date.now())) {
+        lmMbAccSend(unit, a);
+        return;
+    }
+    if (user)
+        lmMbAccToast('warning', lmT('game2.mbAcc.taken', [user]));
+    unit._lmSpawn('hello');
 }
 /** @param {LmMbAccount} a @param {(ok: boolean) => void} cb */
 /* a silent refresh of a's token (one at a time); cb(true): a has a fresh token of the same account */
