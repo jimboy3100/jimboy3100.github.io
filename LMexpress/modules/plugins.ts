@@ -151,7 +151,19 @@ declare var module: { exports: unknown } | undefined;
         return OFFICIAL_HOSTS.indexOf(hostOf(u)) !== -1;
     }
 
-    var BOT_URL_RE = /(?:free-?agario-?bots|freeagarbots|agarbots|ogarbots|ogar-?bots|senpa-?bots|deltabots|agario-?bots|\/bots-?ws|\/botserver)/i;
+    /* a fetch that was redirected is used only when it ended on the same host, not downgraded to
+     * http: the confirmation and the official check name the address asked for, so an official
+     * address must not hand the code over to a third party (#133 A7) */
+    /** @param {string} requested @param {string | null | undefined} finalUrl @param {boolean | undefined} redirected */
+    function redirectOk(requested: string, finalUrl: string | null | undefined, redirected: boolean | undefined) {
+        if (!redirected || !finalUrl) return true;
+        var to = safeUrl(finalUrl), from = safeUrl(requested);
+        if (!to || !from) return false;
+        if (hostOf(to) !== hostOf(from)) return false;
+        return !(from.indexOf('https:') === 0 && to.indexOf('https:') !== 0);
+    }
+
+    var BOT_URL_RE =/(?:free-?agario-?bots|freeagarbots|agarbots|ogarbots|ogar-?bots|senpa-?bots|deltabots|agario-?bots|\/bots-?ws|\/botserver)/i;
     var BOT_META_RE = /(?:free\s*agar\.?io\s*bots|agarbots|ogar\s*bots|agario\s*bots|bots?\s*extension)/i;
     var ANTI_BOT_RE = /\b(?:anti|block(?:ing|s|er)?|disable|stop|remove|no)[-_\s]+(?:free\s*)?(?:agar\.?io\s*bots|agarbots|ogar\s*bots|agario\s*bots|bots?\s*extension)/i;
 
@@ -390,7 +402,7 @@ declare var module: { exports: unknown } | undefined;
     }
 
     var pure = {
-        cleanText: cleanText, escapeHtml: escapeHtml, slug: slug, lmVersion: lmVersion, safeUrl: safeUrl,
+        cleanText: cleanText, escapeHtml: escapeHtml, slug: slug, lmVersion: lmVersion, safeUrl: safeUrl, redirectOk: redirectOk,
         isOfficialUrl: isOfficialUrl, isExternalBotAddon: isExternalBotAddon, parsePermissions: parsePermissions, cleanMeta: cleanMeta, parseMeta: parseMeta,
         compat: compat, validateSchema: validateSchema, cleanValues: cleanValues,
         slotEntry: slotEntry, sha256: sha256, PERMS: PERMS, MAX_CODE: MAX_CODE
@@ -493,8 +505,11 @@ declare var module: { exports: unknown } | undefined;
         try {
             var res = (o[name] as (arg: unknown) => unknown)(arg);
             if (res && typeof (res as Promise<unknown>).then === 'function') {
+                /* an async hook that rejects later is a failure too (#133 I6/J11): the status the
+                 * synchronous 'ok' set is corrected while the same plugin instance is registered */
                 (res as Promise<unknown>).then(null, function (err) {
                     try { console.warn('[LM plugins] slot ' + n + ' async ' + name + ' failed:', err); } catch (e2) { }
+                    asyncHookFailed(n, name, o);
                 });
             }
             return 'ok';
@@ -502,6 +517,22 @@ declare var module: { exports: unknown } | undefined;
             try { console.warn('[LM plugins] slot ' + n + ' ' + name + ' failed:', e); } catch (e2) { }
             return 'failed';
         }
+    }
+    /** @param {number} n @param {string} name @param {unknown} o the options object the hook belonged to */
+    function asyncHookFailed(n: number, name: string, o: unknown) {
+        var r = rt[n];
+        if (!r || r.opts !== o) return;
+        if (name === 'onEnable' && r.status === 'running') {
+            r.status = 'error';
+            if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, false);
+            else lsSet('UserscriptEnabled' + n, '0');
+            toast('error', tx('readFail'));
+        } else if (name === 'onDisable' && r.status === 'stopped') {
+            r.status = 'reloadOn';
+        } else if (name === 'onSettingsChange') {
+            toast('warning', tx('readFail'));
+        } else return;
+        refresh();
     }
 
     /** @param {PlMeta | null} meta @param {string} url */
@@ -596,9 +627,13 @@ declare var module: { exports: unknown } | undefined;
         return true;
     }
     window._lmUsGate = gate;
-    window._lmUsOnSlotResult = function (n: number, ok: boolean) {
+    /* slot -> the execution generation of the script that runs there now (0: none); an async
+     * LMPlugins.instance() handle registers only while its generation is the current one (#133 A6) */
+    var liveGen: Record<number, number> = {};
+    window._lmUsOnSlotResult = function (n: number, ok: boolean, execGen?: number) {
         if (!validSlot(n)) return;
         var r = R(n);
+        liveGen[n] = ok && typeof execGen === 'number' ? execGen : 0;
         if (!ok) {
             r.status = 'error';
             refresh();
@@ -630,6 +665,7 @@ declare var module: { exports: unknown } | undefined;
         r.schema = [];
         r.id = '';
         r.status = '';
+        liveGen[n] = 0;
         delete confirmed[n];
         if (was) toast('info', tx('offToast', n));
         refresh();
@@ -638,9 +674,8 @@ declare var module: { exports: unknown } | undefined;
 
     /* ---------- the plugin side: LMPlugins.ready() ---------- */
 
-    /** @param {unknown} opts the plugin's options (any: plugin data, checked where used) */
-    function ready(opts: unknown) {
-        opts = opts && typeof opts === 'object' ? opts : {};
+    /* the slot and execution generation of the script that runs now (synchronously), else 0 */
+    function currentExec(): { n: number, gen: number, text: string } {
         var cs = /** @type {HTMLScriptElement | null} */ ((document.currentScript) as HTMLScriptElement | null), text = cs && typeof cs.text === 'string' ? cs.text : '';
         var n = 0, execGen = 0;
         var attrSlot = cs && typeof cs.getAttribute === 'function' ? +(cs.getAttribute('data-lm-slot') || 0) : 0;
@@ -654,6 +689,31 @@ declare var module: { exports: unknown } | undefined;
         } else {
             for (var i = 1; i <= SLOTS && !n; i++) if (text && ranCode(i) === text) n = i;
         }
+        return { n: n, gen: execGen, text: text };
+    }
+    /** @param {unknown} opts the plugin's options (any: plugin data, checked where used) */
+    function ready(opts: unknown) {
+        var ex = currentExec();
+        return readyAt(opts, ex.n, ex.gen, ex.text);
+    }
+    /* LMPlugins.instance(): called while the script runs (synchronously), it keeps the slot and
+     * execution generation, so its ready() can come later (after an await or a timer) and still
+     * registers on its own slot; a handle of a script the slot replaced, erased or stopped since
+     * gets only the defaults, as outside a slot (#133 A6). ready() alone keeps working as before. */
+    function instance() {
+        var ex = currentExec(), n = ex.n, gen = ex.gen, text = ex.text;
+        return {
+            slot: validSlot(n) ? n : null,
+            ready: function (opts: unknown) {
+                var live = validSlot(n) && gen > 0 && slotEnabled(n) && (!rt[n] || rt[n].status !== 'stopped') &&
+                    (liveGen[n] === gen || (window._lmUsExecSlot != null && window._lmUsExecSlot.slot === n && window._lmUsExecSlot.gen === gen));
+                return live ? readyAt(opts, n, gen, text) : readyAt(opts, 0, 0, '');
+            }
+        };
+    }
+    /** @param {unknown} opts @param {number} n @param {number} execGen @param {string} text */
+    function readyAt(opts: unknown, n: number, execGen: number, text: string) {
+        opts = opts && typeof opts === 'object' ? opts : {};
         var schema = validateSchema((opts as Record<string, unknown>).settings);
         var pm = parseMeta(text || (validSlot(n) ? ranCode(n) || '' : ''));
         var id = pm.ok ? plNeed(pm.meta).id : '';
@@ -691,6 +751,7 @@ declare var module: { exports: unknown } | undefined;
             try {
                 fetch(url, { cache: 'no-store', credentials: 'omit', signal: signal || null }).then(function (r) {
                     if (!r.ok) throw new Error('HTTP ' + r.status);
+                    if (!redirectOk(url, r.url, r.redirected)) throw new Error('redirected');
                     return r.text();
                 }).then(ok, bad);
             } catch (e) { bad(e); }
@@ -1244,6 +1305,7 @@ declare var module: { exports: unknown } | undefined;
 
     window.LMPlugins = {
         ready: ready,
+        instance: instance,
         open: open,
         close: close,
         isOpen: isOpen,

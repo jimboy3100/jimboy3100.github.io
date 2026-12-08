@@ -265,6 +265,9 @@
                     }, 15000);
                     fetch(canonical, { cache: 'no-store', credentials: 'omit', signal: ac ? ac.signal : null }).then(function (r) {
                         if (!r.ok) throw new Error('HTTP ' + r.status);
+                        /* a redirect to another host or down to http is refused (#133 A7) */
+                        var pu = window.LMPlugins && window.LMPlugins._pure;
+                        if (!pu || typeof pu.redirectOk !== 'function' || !pu.redirectOk(canonical, r.url, r.redirected)) throw new Error('redirected');
                         return r.text();
                     }).then(function (code) {
                         if (done) return;

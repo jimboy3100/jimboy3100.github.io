@@ -56,8 +56,15 @@ interface LmPluginSlotInfo {
     registered: boolean;
     compatible: boolean;
 }
+/* LMPlugins.instance(): taken while the script runs; its ready() may come later and registers on
+ * that slot only while the same run of the script is the slot's current one */
+interface LmPluginInstance {
+    readonly slot: number | null;
+    ready(options?: LmPluginReadyOptions): LmPluginHandle;
+}
 interface LmPlugins {
     ready(options?: LmPluginReadyOptions): LmPluginHandle;
+    instance(): LmPluginInstance;
     /* the User Scripts window at a view (the list of slots without one) */
     open(view?: 'plugins' | 'editor' | 'experiments'): void;
     close(): void;
@@ -68,7 +75,10 @@ interface LmPlugins {
     /* redraws the window (lab.js after an experiment was added or switched) */
     _refresh(): void;
     /* the address check userscripts.js shares */
-    readonly _pure: { safeUrl(url: string | null | undefined): string };
+    readonly _pure: {
+        safeUrl(url: string | null | undefined): string;
+        redirectOk(requested: string, finalUrl: string | null | undefined, redirected: boolean | undefined): boolean;
+    };
 }
 
 /* ---- LMLab (modules/lab.js): the experiments shown in the User Scripts window ---- */

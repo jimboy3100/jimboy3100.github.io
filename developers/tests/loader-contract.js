@@ -2617,6 +2617,46 @@ async function verifyUserscriptPluginLifecycle() {
     await Promise.resolve();
     assert.equal(els['Userscripttexture1'].value, 'old stale body', 'M1/A1: empty B and stale A never overwrite editor');
     assert.equal(ctx.window._lmUsRan[1], undefined, 'M1/A1: empty B and stale A never execute');
+    /* A6: LMPlugins.instance() keeps the slot and run for a later (async) ready(); a stale run gets defaults */
+    const asyncCode = '// ==LMPlugin==\n// @name Later\n// @id later-pl\n// ==/LMPlugin==\n';
+    ls.set('Userscripttexture3', asyncCode);
+    els['Userscripttexture3'] = Object.assign(makeDomEl('textarea'), { value: asyncCode });
+    ls.set('UserscriptEnabled3', '1');
+    ctx.window._lmUsRan[3] = asyncCode;
+    const LMPi = ctx.window.LMPlugins;
+    const takeInstance = (gen) => {
+        ctx.document.currentScript = Object.assign(makeDomEl('script'), {
+            text: asyncCode,
+            getAttribute(k) { return k === 'data-lm-slot' ? '3' : k === 'data-lm-gen' ? String(gen) : null; },
+        });
+        const inst = LMPi.instance();
+        ctx.document.currentScript = null;
+        return inst;
+    };
+    const onSlotResult = ctx.window._lmUsOnSlotResult;
+    const instOld = takeInstance(70);
+    onSlotResult(3, true, 70);
+    assert.equal(instOld.slot, 3, 'A6: instance() keeps the running slot');
+    const instNew = takeInstance(71);
+    onSlotResult(3, true, 71);
+    assert.equal(instOld.ready({}).id, null, 'A6: a replaced run of the slot does not register');
+    let asyncEnable = () => Promise.resolve();
+    assert.equal(instNew.ready({ onEnable: () => asyncEnable(), onDisable() { } }).id, 'later-pl', 'A6: a later ready() registers on its own slot');
+    assert.equal(LMPlugins.list()[2].status, 'running', 'A6: async ready marks the slot running');
+    /* I6/J11: an async onEnable that rejects is not left as running */
+    LMPlugins.setEnabled(3, false, true);
+    asyncEnable = () => Promise.reject(new Error('async enable boom'));
+    LMPlugins.setEnabled(3, true, true);
+    for (let i = 0; i < 4; i++)
+        await Promise.resolve();
+    assert.equal(LMPlugins.list()[2].status, 'error', 'I6/J11: a rejected async onEnable marks the slot error');
+    assert.equal(ls.get('UserscriptEnabled3'), '0', 'I6/J11: a rejected async onEnable turns the switch off');
+    /* A7: a redirect is used only on the same host and not down to http */
+    const redirectOk = LMPlugins._pure.redirectOk;
+    assert.equal(redirectOk('https://jimboy3100.github.io/a.js', 'https://evil.example/a.js', true), false, 'A7: cross-host redirect refused');
+    assert.equal(redirectOk('https://jimboy3100.github.io/a.js', 'http://jimboy3100.github.io/a.js', true), false, 'A7: https -> http refused');
+    assert.equal(redirectOk('https://jimboy3100.github.io/a.js', 'https://jimboy3100.github.io/b.js', true), true, 'A7: same-host redirect kept');
+    assert.equal(redirectOk('https://jimboy3100.github.io/a.js', '', false), true, 'A7: no redirect');
     void confirms;
     void toasts;
     console.log('ok #133 batch 1: userscripts + plugins lifecycle & security contracts');
