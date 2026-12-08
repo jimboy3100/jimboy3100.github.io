@@ -766,18 +766,6 @@
       "type": "normal",
       "release": false
     },
-    "hk-serverPrev": {
-      "label": "Previous server",
-      "key": "",
-      "type": "normal",
-      "release": false
-    },
-    "hk-serverNext": {
-      "label": "Next server",
-      "key": "",
-      "type": "normal",
-      "release": false
-    },
     "hk-bots-ai": {
       "label": "Bots AI on/off",
       "key": "",

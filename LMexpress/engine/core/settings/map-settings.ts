@@ -1027,7 +1027,7 @@ function lmEndPerfMode(s: LmStoredSettings | null | undefined): boolean {
  * player profiles now; the Command Centre, deleted; next / previous profile and Undo profile, deleted
  * with the settings profiles; the instant replay; Switch server [public/private], whose private relay never had an address; Show/hide quest, whose box nothing filled; the old Multibox toggle back;
  * Open the Lab; the keys that only opened a window or a panel or switched a rarely changed setting
- * (their window, panel or switch stays); Reconnect to the previous server; the Settings profiles
+ * (their window, panel or switch stays); Reconnect to the previous server and the later Previous / Next server; the Settings profiles
  * window, deleted with the settings profiles; Show / hide performance diagnostics and the net graph
  * before it, deleted with the diagnostics window; Open the notification centre, whose bell
  * stays; the director, ping, enlarge minimap, screenshot, precision zoom, practice and
@@ -1037,7 +1037,7 @@ function lmEndPerfMode(s: LmStoredSettings | null | undefined): boolean {
 /** @param {Record<string, unknown> | null | undefined} map the stored hotkeys (key -> command) @returns {boolean} */
 function lmRenameOldHotkeys(map: Record<string, unknown> | null | undefined): boolean {
     if (!map || typeof map !== 'object' || Array.isArray(map)) return false;
-    var gone = /^hk-(?:lmLab|analytics|performanceMode|perfDiag|netGraph|mergeRings|el(?:Leagues|Shop|Challenges|Potions|ClaimAll)|replay(?:Pause|Faster|Slower|Fwd|Back|Studio)|gamepadWindow|lmProfilesWindow|copyServerLink|chatSounds|lmPlugins|hudEditor|prevServer|notifCentre|bigMinimap|ping(?:Help|Danger|GoHere|Virus)|director|dir(?:Auto|Broadcast|WatchNext|WatchPrev|WatchAdd|MarkSave|Mark[1-5])|screenshot(?:Capture|Tool)|precisionZoom|practice|comm(?:3[1-9]|4[0-9]|50)|show(?:IngameSpectator|Targeting)|privateMiniMap|(?:set|cancel)Targeting|changeTarget|quitGame|hideTeammatesNames|transparentSkins)$/;
+    var gone = /^hk-(?:lmLab|analytics|performanceMode|perfDiag|netGraph|mergeRings|el(?:Leagues|Shop|Challenges|Potions|ClaimAll)|replay(?:Pause|Faster|Slower|Fwd|Back|Studio)|gamepadWindow|lmProfilesWindow|copyServerLink|chatSounds|lmPlugins|hudEditor|prevServer|server(?:Prev|Next)|notifCentre|bigMinimap|ping(?:Help|Danger|GoHere|Virus)|director|dir(?:Auto|Broadcast|WatchNext|WatchPrev|WatchAdd|MarkSave|Mark[1-5])|screenshot(?:Capture|Tool)|precisionZoom|practice|comm(?:3[1-9]|4[0-9]|50)|show(?:IngameSpectator|Targeting)|privateMiniMap|(?:set|cancel)Targeting|changeTarget|quitGame|hideTeammatesNames|transparentSkins)$/;
     /** @param {string} k */
     var own = function (k: string) { return Object.prototype.hasOwnProperty.call(map, k); };
     /** @param {string} cmd */

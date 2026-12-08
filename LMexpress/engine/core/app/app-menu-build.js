@@ -44,10 +44,6 @@
                 '<button id="server-connect" class="btn btn-primary ogicon-redo2" style="display: none;"></button><input id="server-token" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.serverTokenPh') + '><button id="server-join" class="btn btn-success" data-itr="page_join_party">' + _lmG1e(lmT('agario.page_join_party')) + '</button></div>');
             $(".btn.btn-warning.btn-server-info.ogicon-cogs").after('<button id="server-reconnect" class="btn btn-success" style="display: inline-block; float: left; width: 11%; text-transform: capitalize;"><i class="fa fa-refresh"></i></button>');
             $("#server-join").after('<div id="ogario-party" class="clearfix"><input id="party-token" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.partyTokenPh') + '></div>');
-            /* the servers of this session right under the server boxes: Previous / Next (the Hotkeys
-             * window has the same two commands; rooms/private-rooms.js _lmServerHistStep) */
-            $("#server-join").after('<div id="lm-server-hist" class="clearfix"><button id="lm-server-prev" class="btn btn-info" type="button" style="width:49%;float:left;margin-top:6px" data-i18n="game1.server.prev">' + _lmG1e(lmT('game1.server.prev')) + '</button>' +
-                '<button id="lm-server-next" class="btn btn-info" type="button" style="width:49%;float:right;margin-top:6px" data-i18n="game1.server.next">' + _lmG1e(lmT('game1.server.next')) + '</button></div>');
             $(".clearfix").show();
             /* LW: show server-reconnect and leaderboard on legendmod.ml too */
             //if (window.legendModFromWebsite && !window.expandingLand) {

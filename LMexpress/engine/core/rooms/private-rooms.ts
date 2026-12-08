@@ -61,68 +61,24 @@ var _lmRoomState: LmRoomState = { code: '', pass: '', url: '', mode: '', name: '
 window._lmRoomState = _lmRoomState;
 function _lmIsRoomUrl(u: unknown): boolean { return typeof u === 'string' && u.indexOf('/el-room/') !== -1; }
 window._lmIsRoomUrl = _lmIsRoomUrl;
-/* The game servers that opened in this session, oldest first (at most 50; never a replay or a private
- * room ticket, which is single use), kept in memory only, and the place of the one that opened last
- * (_lmServerPos). Replay Studio's "Back to game" and the practice arena go back to that one; the
- * Previous / Next server hotkeys and buttons step through the list. Only the main connection's open
- * (ws-client.js) records a server: multibox units and Full Map sources keep their own. The 10-server
- * list an older version stored (lmServerHistory) is dropped. */
-var _lmServerHist: { ws: string, gm: string }[] = [];
-var _lmServerPos = -1;
-/* a step's server while it connects: its open moves the place there instead of adding it again (a
- * step that never opens is replaced by the next open or step) */
-var _lmServerNav: { ws: string, at: number } | null = null;
+/* The last game server that opened in this session (never a replay or a private room ticket, which
+ * is single use), kept in memory only: Replay Studio's "Back to game" and the practice arena go back
+ * to it. The 10-server list an older version stored (lmServerHistory) is dropped. */
+var _lmLastServer: { ws: string, gm: string } | null = null;
 try { localStorage.removeItem('lmServerHistory'); } catch (e) { }
 window._lmLastServerSet =  function (ws: string | null | undefined) {
     ws = String(ws || '');
     if (!/^wss?:\/\//.test(ws) || ws.length > 600 || (typeof lmIsReplayConn === 'function' ? lmIsReplayConn({ ws: ws }) : ws.indexOf('replay') !== -1) || _lmIsRoomUrl(ws)) return;
     var gm = '';
     try { gm = String($('#gamemode').val() || ''); } catch (e) { }
-    var nav = _lmServerNav;
-    _lmServerNav = null;
-    if (nav && nav.ws === ws && _lmServerHist[nav.at] && _lmServerHist[nav.at].ws === ws) {
-        _lmServerPos = nav.at;
-        _lmServerHist[nav.at].gm = gm;
-        return;
-    }
-    /* the server of the place opened again (a reconnect, the Reconnect button): the place stays; a
-     * server stepped back to was added again at the end, so Next found nothing and Previous went forward */
-    var here = _lmServerHist[_lmServerPos];
-    if (here && here.ws === ws) { here.gm = gm; return; }
-    var last = _lmServerHist[_lmServerHist.length - 1];
-    if (last && last.ws === ws) last.gm = gm;
-    else {
-        _lmServerHist.push({ ws: ws, gm: gm });
-        if (_lmServerHist.length > 50) _lmServerHist.shift();
-    }
-    _lmServerPos = _lmServerHist.length - 1;
+    _lmLastServer = { ws: ws, gm: gm };
 };
 /* joins through the Join button path (gameServerJoin), so Expanding Land and private servers keep working */
-function _lmServerHistJoin(h: { ws: string, gm: string }) {
-    try { if (h.gm && $('#gamemode option').filter( function (this: HTMLOptionElement) { return this.value === h.gm; }).length) $('#gamemode').val(h.gm); } catch (e) { }
-    if (window.application && application.gameServerJoin) application.gameServerJoin(h.ws);
-}
-/* "Back to game": the server that opened last, unless the game is on it */
 window._lmJoinPrevServer = function () {
-    var cur = window.legendmod && window.legendmod.ws, last = _lmServerHist[_lmServerPos], h = last && last.ws !== cur ? last : null;
+    var cur = window.legendmod && window.legendmod.ws, h = _lmLastServer && _lmLastServer.ws !== cur ? _lmLastServer : null;
     if (!h) { if (window.toastr) toastr.info(_lmTH('noPrevServer', 'No previous server')); return false; }
-    _lmServerNav = { ws: h.ws, at: _lmServerPos };
-    _lmServerHistJoin(h);
-    return true;
-};
-/* Previous (-1) / Next (1) server: one step through the list from the server that opened last; off
- * it (a replay, a private room, a server that did not open) Previous goes back to that one first */
-window._lmServerHistStep = function (dir: number) {
-    var cur = window.legendmod && window.legendmod.ws, last = _lmServerHist[_lmServerPos];
-    var on = !!last && last.ws === cur;
-    var at = dir < 0 ? (on ? _lmServerPos - 1 : _lmServerPos) : _lmServerPos + 1;
-    var h = at >= 0 ? _lmServerHist[at] : undefined;
-    if (!h) {
-        if (window.toastr) toastr.info(dir < 0 ? _lmTH('noPrevServer', 'No previous server') : _lmTH('game1.server.noNext', 'No next server'));
-        return false;
-    }
-    _lmServerNav = { ws: h.ws, at: at };
-    _lmServerHistJoin(h);
+    try { if (h.gm && $('#gamemode option').filter( function (this: HTMLOptionElement) { return this.value ===  ((h) as { ws: string, gm: string }).gm; }) /* h: checked above */.length) $('#gamemode').val(h.gm); } catch (e) { }
+    if (window.application && application.gameServerJoin) application.gameServerJoin(h.ws);
     return true;
 };
 /* on a private room connection (rooms run --ephemeral: no shop, claims or saves) */
