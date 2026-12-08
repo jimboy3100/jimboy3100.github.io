@@ -3387,6 +3387,21 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     };
     const connectBtn = { textContent: 'Connect', innerText: 'Connect', className: 'btn', clicked: 0, click() { this.clicked++; }, style: {}, appendChild() { }, querySelectorAll: () => [] };
     const createdTimers: Array<{ fn: () => void; ms: number }> = [];
+    /* setInterval callbacks by id: the boot polls stay idle; settleWithIntervals runs only the intervals a call
+     * under test creates (waitForDeltaApi), so its promise settles instead of leaving the run pending */
+    const intervalFns = new Map<number, () => void>();
+    let intervalSeq = 0;
+    async function settleWithIntervals<T>(start: () => Promise<T>, label: string): Promise<T> {
+        const firstId = intervalSeq + 1;
+        let settled = false;
+        const p = start().finally(() => { settled = true; });
+        for (let round = 0; round < 50 && !settled; round++) {
+            for (const [id, fn] of Array.from(intervalFns)) if (id >= firstId) fn();
+            await new Promise<void>((r) => setImmediate(r));
+        }
+        assert.ok(settled, label + ': promise settled within 50 interval rounds');
+        return p;
+    }
     const discordPosts: Array<{ url: string; body: string }> = [];
     const toastrCalls: Array<{ kind: string; msg: string }> = [];
     const sessionStore = new Map<string, string>([
@@ -3474,8 +3489,8 @@ async function verifyUserscriptBatch3b(): Promise<void> {
         },
         setTimeout: (fn: () => void, ms: number) => { createdTimers.push({ fn, ms }); return createdTimers.length; },
         clearTimeout: () => { },
-        setInterval: () => 1,
-        clearInterval: () => { },
+        setInterval: (fn: () => void) => { const id = ++intervalSeq; intervalFns.set(id, fn); return id; },
+        clearInterval: (id: number) => { intervalFns.delete(id); },
         addEventListener: () => { },
         console: { log() { }, warn() { }, error() { } },
         window: null as unknown
@@ -3502,18 +3517,18 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     assert.equal(discordPosts[0].url, 'https://discord.com/api/webhooks/123456/validToken');
 
     const snezDown = deltaCtx.SNEZDeltaDownload as () => Promise<boolean>;
-    assert.equal(await snezDown(), false, 'F6: HTTP 500 download returns false');
+    assert.equal(await settleWithIntervals(snezDown, 'F6'), false, 'F6: HTTP 500 download returns false');
     nextSnezResp = {
         status: 200,
         responseText: escape(JSON.stringify({ version: 2, deltaHotkeys: {}, settings: {}, ogarioThemeSettings: {} }))
     };
-    assert.equal(await snezDown(), false, 'F5: unsupported bundle version returns false');
+    assert.equal(await settleWithIntervals(snezDown, 'F5'), false, 'F5: unsupported bundle version returns false');
     importLog = [];
     nextSnezResp = {
         status: 200,
         responseText: escape(JSON.stringify({ version: 1, deltaHotkeys: { k: 2 }, ogarioPlayerProfiles: [{ p: 2 }], settings: { s: 2 }, ogarioThemeSettings: { bad: true } }))
     };
-    assert.equal(await snezDown(), false, 'F5: theme.import throw aborts download and returns false');
+    assert.equal(await settleWithIntervals(snezDown, 'F5 rollback'), false, 'F5: theme.import throw aborts download and returns false');
     assert.ok(importLog.includes('key:{"prev":1}') && importLog.includes('set:{"s":1}'), 'F5: keyMaster and settings rolled back on failed import');
 
     /* O5: Imgur URL parsing */
@@ -3764,7 +3779,12 @@ if (require.main === module) {
     verifyExtensionFreshPage();
     verifyUserscriptBatch3a();
     verifyModAnniversary();
-    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).catch((e) => { console.error(e); process.exitCode = 1; });
+    let asyncChecksSettled = false;
+    /* a check whose promise never settles drains the event loop and would exit 0 without its asserts */
+    process.on('exit', () => {
+        if (!asyncChecksSettled) { console.error('FAIL loader-contract: the async checks never settled'); process.exitCode = 1; }
+    });
+    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => { asyncChecksSettled = true; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
 }
 export = verify;
