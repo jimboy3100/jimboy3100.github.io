@@ -539,15 +539,36 @@
                 console.warn("[Master] Google sign-in set-up failed:", e);
             }
         }
+        /* the refresh waiting (pendingRefresh) is a saved multibox account's (forUnit) */
+        var pendingUnit = false;
+        /* A saved multibox account's One Tap left without an answer (replaced, 15 s) is closed: picked
+         * later, its credential came with no refresh waiting and could log the main player into that
+         * account (onCredential's returning-user path). Not while the player's own click waits. */
+        function gisCancelUnit() {
+            var gid = self.google && self.google.accounts ? self.google.accounts.id : null;
+            if (!userAsked && gid && typeof gid.cancel === "function") {
+                try {
+                    gid.cancel();
+                }
+                catch (e) { }
+            }
+        }
         /* refreshSocialToken() uses this: a silent prompt for a returning user */
         /** @param {(token: string | null) => void} cb */
         /* hint: the e-mail of the account to refresh (a saved multibox account's, the main player's):
-         * One Tap is set up again with it as login_hint, so it signs that account in and not another */
-        window._lmGisRefresh = function (cb, hint) {
+         * One Tap is set up again with it as login_hint, so it signs that account in and not another.
+         * forUnit: a saved multibox account's refresh (spect/mb-login.js) */
+        window._lmGisRefresh = function (cb, hint, forUnit) {
+            /* a multibox account's refresh never replaces a waiting one: the main player's forced
+             * refresh (an expired login, a realm refusal) would end without a token and log it out */
+            if (forUnit && pendingRefresh && pendingRefresh !== cb)
+                return cb(null);
             /* one refresh at a time: the one it replaces gets no token */
             if (pendingRefresh && pendingRefresh !== cb) {
                 var staleRefresh = pendingRefresh;
                 pendingRefresh = null;
+                if (pendingUnit)
+                    gisCancelUnit();
                 try {
                     staleRefresh(null);
                 }
@@ -560,11 +581,14 @@
                 return cb(null);
             gisUse(hint || "", true);
             pendingRefresh = cb;
+            pendingUnit = !!forUnit;
             /* One Tap left open without an answer: give up after 15 s */
             clearTimeout(/** @type {number} */ (refreshTimer)); /* clearTimeout(null) does nothing */
             refreshTimer = setTimeout(function () {
                 if (pendingRefresh === cb) {
                     pendingRefresh = null;
+                    if (forUnit)
+                        gisCancelUnit();
                     cb(null);
                 }
             }, 15000);

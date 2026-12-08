@@ -864,6 +864,8 @@ interface LmGis {
             prompt(notify?: (n: LmGisPromptNote | null | undefined) => void): void;
             renderButton(parent: HTMLElement, options: Record<string, string>): void;
             disableAutoSelect(): void;
+            /* closes a One Tap prompt left open (a saved multibox account's refresh without an answer) */
+            cancel?(): void;
         };
     };
 }
@@ -920,7 +922,8 @@ interface Window {
     gapiAsyncInit: () => void;
     _lmGisReset?: () => void;
     /* hint: the e-mail of the account to refresh (login_hint), '' none */
-    _lmGisRefresh?: (cb: (token: string | null) => void, hint?: string) => void;
+    /* forUnit: a saved multibox account's refresh (never replaces a waiting one; One Tap closed without an answer) */
+    _lmGisRefresh?: (cb: (token: string | null) => void, hint?: string, forUnit?: boolean) => void;
     /* master-oauth.js: a JWT's payload (null when it cannot be read); spect/mb-login.js reads Google ID tokens with it */
     _lmDecodeJwtPayload?: (token: unknown) => unknown;
     _lmLogoutToastAt?: number;

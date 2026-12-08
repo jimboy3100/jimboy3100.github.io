@@ -523,7 +523,7 @@ function lmMbAccRefreshRun(a) {
         if (lmMbAccById(a.id) !== a)
             end(null);
         else if (a.provider === 'google' && a.email && typeof window._lmGisRefresh === 'function')
-            window._lmGisRefresh(function (t) { end(t); }, a.email);
+            window._lmGisRefresh(function (t) { end(t); }, a.email, true);
         else if (a.provider === 'facebook' && window.FB && typeof window.FB.getLoginStatus === 'function') {
             window.FB.getLoginStatus(function (res) {
                 var ar = res && res.status === 'connected' ? res.authResponse : null;
