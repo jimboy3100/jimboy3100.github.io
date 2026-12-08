@@ -13,6 +13,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const root = path.resolve(__dirname, '..', '..');
 const SDK = 'LMexpress/challenges/sdk/';
 const CORE = SDK + 'src/core/trophy-core', BROWSER = SDK + 'src/platform/browser/trophy-browser', ADAPTER = SDK + 'adapters/legend-mod/legend-mod-adapter';
@@ -34,7 +35,34 @@ const json = (rel) => JSON.parse(read(rel));
 function core() { return new Function(read(CORE + '.js') + '\nreturn DailyTrophies;')(); }
 const LM_OFFERS = ['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'rank.listed',
     'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'];
-function lmAdapter() { return new Function(read(ADAPTER + '.js') + '\nreturn LMTrophyAdapter;')(); }
+/* the adapter with the core it builds on (one realm); while trace is set every message an adapter
+ * publishes is appended to it in canonical form (E: the equivalence golden) */
+let trace = null, traced = 0;
+function lmAdapter() {
+    const A = new Function(read(CORE + '.js') + '\n' + read(ADAPTER + '.js') + '\nreturn LMTrophyAdapter;')();
+    return Object.freeze({
+        ...A,
+        createLegendModAdapter(o) {
+            const h = A.createLegendModAdapter(o), tag = 'h' + (++traced) + ' ';
+            const adapter = Object.freeze({
+                descriptor: h.adapter.descriptor,
+                subscribe: (req, sink) => h.adapter.subscribe(req, { publish(m) { if (trace)
+                        trace.push(tag + canon(m)); sink.publish(m); } })
+            });
+            return Object.freeze({ ...h, adapter });
+        }
+    });
+}
+/* deep, ordered and frozen-aware: '!' marks a frozen object or array */
+function canon(v) {
+    if (v === null || typeof v !== 'object')
+        return typeof v === 'string' ? JSON.stringify(v) : String(v);
+    const f = Object.isFrozen(v) ? '!' : '';
+    if (Array.isArray(v))
+        return f + '[' + v.map(canon).join(',') + ']';
+    const o = v;
+    return f + '{' + Object.keys(o).map(k => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}';
+}
 async function loadCandidate(C, i) {
     const d = ['01-01', '01-02', '01-03'][i], src = read(CANDIDATES[i] + '.js');
     return C.loadDay(d, 1, async () => { new Function('DailyTrophies', src)(C); });
@@ -1317,6 +1345,219 @@ async function climbTests() {
     const views = messages.filter((m) => m.kind === 'frame').map(m => m.rank);
     check('D16 a day requiring rank.fresh revision 1 sees exactly the revision 1 view (no listed, no outside) from the same adapter', views.length === 2 && views.every(v => !!v && Object.keys(v).sort().join() === 'epoch,fresh,owner,population,rank'), views);
 }
+async function fuzzRun(seed, steps, sdk) {
+    const out = [];
+    let s = seed >>> 0;
+    const R = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    const int = (n) => Math.floor(R() * n);
+    const pick = (a) => a[int(a.length)];
+    const A = lmAdapter(), clock = { t: 1000 };
+    const st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+    const h = A.createLegendModAdapter({ session: 'F' + seed, mono: () => clock.t, status: () => ({ ...st }) });
+    let gen = 0, sub = null;
+    function subscribe() {
+        if (sdk)
+            return;
+        const g = 'f' + (++gen), r = R();
+        const ids = r < 0.15 ? [] : r < 0.45 ? LM_OFFERS.slice() : LM_OFFERS.filter(() => R() < 0.5);
+        try {
+            const next = h.adapter.subscribe({ contractMajor: R() < 0.03 ? 2 : 1, contractMinor: 1, capabilities: REQ(ids), generation: g }, { publish(m) { out.push(g + ' ' + canon(m)); if (R() < 0.02)
+                    throw new Error('sink'); } });
+            const old = sub;
+            sub = next;
+            if (old && R() < 0.85)
+                old.close();
+        }
+        catch (e) {
+            out.push(g + ' threw ' + e.message);
+        }
+    }
+    let conn = 1, epoch = 1, life = 0, lives = 0, packet = 0, inc = 0;
+    let cells = [];
+    const rec = (o) => { h.record(Object.assign({ t: clock.t, conn, life, epoch, packet: 0 }, o)); };
+    const ownInc = () => cells.length && R() < 0.8 ? cells[2 * int(cells.length / 2)] : ++inc;
+    function eats(p) {
+        const n = R() < 0.01 ? 260 : int(4);
+        for (let k = 0; k < n; k++) {
+            const victimRole = pick(['own', 'player', 'virus']), eaterRole = pick(['own', 'own', 'player', 'unknown', 'other']);
+            h.detail({ kind: 'x.eat', packet: p, victim: victimRole === 'own' ? ownInc() : ++inc, eater: eaterRole === 'own' ? ownInc() : eaterRole === 'unknown' ? 0 : ++inc,
+                victimRole, eaterRole, mass: int(800), eaterMass: pick([-1, 0, int(2000), int(2000)]), ordinary: R() < 0.5 });
+        }
+    }
+    function consumption(p) {
+        const n = R() < 0.02 ? 250 + int(20) : int(5);
+        for (let k = 0; k < n; k++) {
+            const kind = pick(['eat', 'eat', 'loss', 'merge', 'own.added', 'own.removed']);
+            rec(kind === 'eat' ? { kind, packet: p, target: pick(['food', 'virus', 'ejected', 'cell', 'ownUnit']), id: k, mass: int(300), eater: 1 } :
+                kind === 'loss' ? { kind, packet: p, by: pick(['cell', 'virus', 'ownUnit', 'unknown']), id: k, mass: int(300) } :
+                    kind === 'merge' ? { kind, packet: p, id: k, mass: int(300), eater: 1 } : { kind, packet: p, id: k, mass: int(300) });
+        }
+    }
+    if (sdk) {
+        const outer = h.adapter;
+        await sdk.attach({ descriptor: outer.descriptor, subscribe: (req, sink) => outer.subscribe(req, { publish(m) { out.push(req.generation + ' ' + canon(m)); sink.publish(m); } }) });
+    }
+    for (let i = 0; i < steps; i++) {
+        if (i === 40)
+            subscribe();
+        if (sdk) {
+            /* the SDK's slices run between updates; storage failures, UTC midnight and load bursts */
+            const q = R();
+            if (q < 0.1)
+                await sdk.e.flush(R() < 0.2);
+            else if (q < 0.104)
+                sdk.e.store.mode = sdk.e.store.mode === 'ok' ? 'throw' : 'ok';
+            else if (q < 0.1045 && i > steps / 2)
+                sdk.e.wall += 86400000;
+            else if (q < 0.106 && life)
+                for (let k = 0; k < 1100; k++) {
+                    clock.t += 40;
+                    packet++;
+                    cells = [cells.length ? cells[0] : ++inc, 100];
+                    if (h.wants())
+                        h.detail({ kind: 'x.world', packet, cells: cells.slice(), units: [], multibox: false, unexplained: false });
+                    rec({ kind: 'world', packet, mass: 100, cells: 1, dt: 40, fed: false });
+                }
+            sdk.e.mono = clock.t;
+        }
+        clock.t = Math.max(0, clock.t + (R() < 0.03 ? 700 + int(3500) : R() < 0.02 ? -int(60) : int(80)));
+        const r = R();
+        if (r < 0.04) {
+            life = ++lives;
+            rec({ kind: 'life.start', joined: R() < 0.3 });
+            cells = [++inc, 10 + int(500)];
+            if (R() < 0.3)
+                cells.push(++inc, 10 + int(500));
+        }
+        else if (r < 0.07) {
+            const cause = pick(['death', 'death', 'disconnect', 'reset', 'ineligible', 'rollover', 'stop']);
+            if (cause === 'death' && R() < 0.6) {
+                const p = packet + 1;
+                if (R() < 0.7)
+                    consumption(p);
+                if (R() < 0.8)
+                    eats(p);
+            }
+            rec({ kind: 'life.end', cause, mass: cause === 'death' ? 0 : int(500) });
+            life = 0;
+            cells = [];
+        }
+        else if (r < 0.10)
+            rec({ kind: 'gap', reason: pick(['stall', 'fault', 'overflow', 'invalid', 'clock']) });
+        else if (r < 0.12) {
+            if (R() < 0.5)
+                conn++;
+            else
+                epoch++;
+        }
+        else if (r < 0.16) {
+            rec({ kind: 'rank', rank: int(11), listed: 1 + int(10), life: R() < 0.1 ? life + 1 : life });
+            const q = R();
+            if (q < 0.4)
+                rec({ kind: 'rank.time', ms: int(3000), worst: int(11), life: R() < 0.1 ? life + 1 : life });
+            else if (q < 0.7)
+                h.flush();
+        }
+        else if (r < 0.18)
+            h.flush();
+        else if (r < 0.21) {
+            for (let k = 1 + int(3); k > 0; k--)
+                if (h.wants() || R() < 0.2)
+                    h.detail({ kind: 'x.split', t: clock.t });
+        }
+        else if (r < 0.23) {
+            const q = R();
+            if (q < 0.5) {
+                st.eligible = !st.eligible;
+                st.reason = st.eligible ? '' : pick(['idle', 'assisted', 'practice']);
+            }
+            else if (q < 0.75)
+                st.scope = pick(['local', 'other', '']);
+            else
+                st.mode = pick(['agario.ffa', '']);
+            if (R() < 0.8)
+                h.statusChanged();
+        }
+        else if (r < 0.25)
+            subscribe();
+        else if (r < 0.26) {
+            if (sub) {
+                sub.close();
+                if (R() < 0.5)
+                    sub.close();
+            }
+        }
+        else {
+            const p = ++packet;
+            consumption(p);
+            const detail = h.wants() || R() < 0.1;
+            if (detail)
+                eats(p);
+            if (cells.length && R() < 0.2)
+                cells.splice(2 * int(cells.length / 2), 2);
+            if (R() < 0.25)
+                for (let k = 1 + int(3); k > 0 && cells.length < 32; k--)
+                    cells.push(++inc, 10 + int(400));
+            for (let k = 1; k < cells.length; k += 2)
+                cells[k] = Math.max(1, cells[k] + int(21) - 10);
+            const sent = R() < 0.01 ? cells.concat(Array.from({ length: 34 }, (_, k) => k + 1)) : R() < 0.005 ? cells.concat([1]) : cells;
+            if (detail && R() > 0.05)
+                h.detail({ kind: 'x.world', packet: R() < 0.02 ? p - 1 : p, cells: sent.slice(), units: pick([[], [], ['u2.g1.l1'], ['u2.g1.l1', 'u3.g2.l4']]), multibox: R() < 0.2, unexplained: R() < 0.1 });
+            if (R() < 0.03)
+                subscribe();
+            let mass = 0;
+            for (let k = 1; k < cells.length; k += 2)
+                mass += cells[k];
+            rec({ kind: 'world', packet: p, mass, cells: cells.length / 2, dt: int(100), fed: false, life: R() < 0.03 ? life + 1 : life });
+        }
+    }
+    return out;
+}
+const GOLDEN = 'developers/tests/fixtures/trophy-adapter-golden.json';
+const goldenOf = (list) => ({ messages: list.length, sha256: crypto.createHash('sha256').update(list.join('\n')).digest('hex') });
+/* the streams of the adapter before its game-general logic moved into the core's evidence builder
+ * (recorded once with --record-golden from that adapter): every message of the A and D tests above
+ * and of three seeded random sessions must stay identical, seq, at, generation and frozen-ness
+ * included */
+async function equivalenceTests(existing) {
+    const runs = { existing: goldenOf(existing) };
+    let records = 0;
+    for (const seed of [1, 2, 3]) {
+        runs['fuzz-' + seed] = goldenOf(await fuzzRun(seed, 3000));
+        records += 3000;
+    }
+    /* the same sessions through the SDK on January 1 and 2: the adapter stream, every day message
+     * with its mask, the stored records (checkpoints, stages), the awards and the diagnostics */
+    for (const i of [0, 1]) {
+        const C = core(), day = await loadCandidate(C, i), log = [];
+        const spy = Object.freeze({
+            ...day,
+            create(cp) {
+                const m = day.create(cp);
+                return { acceptMask(msg) { const r = m.acceptMask(msg); log.push(canon(msg) + '=' + r); return r; }, checkpoint: () => m.checkpoint(), progress: s => m.progress(s), resetContinuity: () => m.resetContinuity() };
+            }
+        });
+        const e = env(date => date === day.date ? spy : null);
+        e.wall = Date.UTC(2026, 0, i + 1, 12);
+        let att = null;
+        const out = await fuzzRun(10 + i, 3000, { e, async attach(adapter) { att = await C.create(e.P).attach(adapter); await att.ready; await e.flush(); } });
+        records += 3000;
+        e.store.mode = 'ok';
+        await e.flush(true);
+        if (att)
+            await detachAll(att, e);
+        const d = att ? att.diagnostics() : null;
+        runs['sdk-' + day.date] = goldenOf(out.concat(log, [...e.store.days.values()].map(canon), [...e.store.awardMap.values()].map(canon), e.announced.map(canon), [canon(d)]));
+    }
+    if (process.argv.indexOf('--record-golden') >= 0) {
+        fs.writeFileSync(path.join(root, GOLDEN), JSON.stringify({ about: 'node developers/tests/trophy-sdk.js --record-golden: the Legend Mod adapter message streams of check E1', runs }, null, 2) + '\n');
+        console.log('recorded ' + GOLDEN);
+    }
+    const golden = json(GOLDEN).runs;
+    const differ = Object.keys(runs).filter(k => JSON.stringify(runs[k]) !== JSON.stringify(golden[k]));
+    check('E1 the Legend Mod adapter publishes exactly the recorded streams, and the SDK delivers, stores and awards exactly the recorded results (' + Object.values(runs).reduce((n, r) => n + r.messages, 0) +
+        ' lines: the A and D tests, ' + records + ' seeded random steps, January 1 and 2 through the SDK)', differ.length === 0 && Object.keys(golden).length === Object.keys(runs).length, differ.map(k => [k, runs[k], golden[k]]));
+}
 async function main() {
     const started = Date.now();
     neutralTests();
@@ -1326,8 +1567,13 @@ async function main() {
     await ledgerTests();
     await drainTests();
     await candidateTests();
+    trace = [];
+    traced = 0;
     await adapterTests();
     await detailTests();
+    const existing = trace;
+    trace = null;
+    await equivalenceTests(existing);
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;
 }
