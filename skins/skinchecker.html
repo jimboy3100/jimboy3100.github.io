@@ -185,7 +185,7 @@
 <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
 <script src="/lib/lm-public-utilities.js?v=b22522ba6483" defer></script>
         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:6126b751b68a"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-skins-skinchecker" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-skins-skinchecker:2e4730206680"></script>
 </head>
     <body class="lm-public-utility lm-checker">
         <div class="topbar lm-utility-nav">
@@ -195,7 +195,7 @@
             <span class="lang" data-lm-lang-picker></span><button type="button" class="lm-utility-theme" aria-label="Toggle theme" data-i18n-aria-label="site.toggleTheme"></button>
         </div>
 
-        <nav class="studio-jump" aria-label="Skin Studio"><a href="#skin-drop-zone" data-i18n="site.skins.skinchecker.jumpEditor">Editor</a><a href="#studio-preview" data-i18n="site.skins.skinchecker.jumpPreview">Game preview</a><a href="#studio-artwork" data-i18n="site.skins.skinchecker.jumpArtwork">Artwork</a><a href="#studio-export" data-i18n="site.skins.skinchecker.jumpExport">Export</a><a href="#studio-collection" data-i18n="site.skins.skinchecker.jumpCollection">Collection</a></nav>
+        <nav class="studio-jump" aria-label="Skin Studio" data-i18n-aria-label="site.skins.skinchecker.jumpNav"><a href="#skin-drop-zone" data-i18n="site.skins.skinchecker.jumpEditor">Editor</a><a href="#studio-preview" data-i18n="site.skins.skinchecker.jumpPreview">Game preview</a><a href="#studio-artwork" data-i18n="site.skins.skinchecker.jumpArtwork">Artwork</a><a href="#studio-export" data-i18n="site.skins.skinchecker.jumpExport">Export</a><a href="#studio-collection" data-i18n="site.skins.skinchecker.jumpCollection">Collection</a></nav>
         <p class="studio-hint studio-panel-hint" data-i18n="site.skins.skinchecker.advancedHelp">Open extra tools only when needed. Your edits are preserved when panels are collapsed.</p>
         <main class="app">
             <div class="col-left" id="skin-drop-zone">
@@ -2062,7 +2062,7 @@
             }
             var count = entries.length;
             if (skipped.length)
-                entries.push({ name: 'batch-report.txt', bytes: new TextEncoder().encode('Skipped unreadable or oversized images:\n' + skipped.join('\n') + '\n') });
+                entries.push({ name: 'batch-report.txt', bytes: new TextEncoder().encode(studioText('batchReportHeader') + '\n' + skipped.join('\n') + '\n') });
             var zip = makeStoredZip(entries);
             if (zip.size > BATCH_OUTPUT_LIMIT)
                 throw new Error('budget');

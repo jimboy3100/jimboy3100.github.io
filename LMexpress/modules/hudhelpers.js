@@ -894,7 +894,7 @@
         b.type = 'button';
         b.id = 'lm-pip-btn';
         b.textContent = '\ud83d\udcfa';
-        b.title = typeof window.lmT === 'function' ? window.lmT('modules.hudhelpers.pipToggle') : 'Picture-in-Picture';
+        b.title = typeof window.lmT === 'function' ? window.lmT('modules.hudhelpers.pipToggle') : 'modules.hudhelpers.pipToggle';
         b.setAttribute('aria-label', b.title);
         var stopOnly = function (e) { e.stopPropagation(); };
         b.addEventListener('mousedown', stopOnly);
@@ -952,6 +952,7 @@
                 '#leaderboard-hud.lm-top1-aura{box-shadow:0 0 18px rgba(255,215,0,.5),inset 0 0 8px rgba(255,215,0,.18);border:1px solid rgba(255,215,0,.75);}' +
                     '#leaderboard-hud.lm-pb-aura,#stats-hud.lm-pb-aura{box-shadow:0 0 22px rgba(1,217,204,.75);border:1px solid rgba(1,217,204,.9);transition:box-shadow .25s ease;}' +
                     '#lm-pip-btn{position:absolute;top:4px;right:4px;z-index:3;pointer-events:auto;width:22px;height:22px;padding:0;border-radius:4px;' +
+                    // i18n-ok: CSS
                     'border:1px solid rgba(255,255,255,.18);background:rgba(14,17,23,.65);color:#fff;font-size:11px;line-height:1;cursor:pointer;opacity:.5;transition:opacity .15s;}' +
                     '#lm-pip-btn:hover,#lm-pip-btn.lm-pip-on{opacity:1;}' +
                     '#lm-pip-btn.lm-pip-on{border-color:#01d9cc;box-shadow:0 0 8px rgba(1,217,204,.6);}';

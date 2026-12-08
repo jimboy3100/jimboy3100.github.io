@@ -1685,7 +1685,7 @@
             }
             var count = entries.length;
             if (skipped.length)
-                entries.push({ name: 'batch-report.txt', bytes: new TextEncoder().encode('Skipped unreadable or oversized images:\n' + skipped.join('\n') + '\n') });
+                entries.push({ name: 'batch-report.txt', bytes: new TextEncoder().encode(studioText('batchReportHeader') + '\n' + skipped.join('\n') + '\n') });
             var zip = makeStoredZip(entries);
             if (zip.size > BATCH_OUTPUT_LIMIT)
                 throw new Error('budget');

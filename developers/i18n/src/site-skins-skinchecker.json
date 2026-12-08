@@ -1979,6 +1979,9 @@
   "site.skins.skinchecker.jumpCollection": {
     "en": "Collection"
   },
+  "site.skins.skinchecker.jumpNav": {
+    "en": "Skin Studio"
+  },
   "site.skins.skinchecker.autoMedia": {
     "en": "Auto detect"
   },
@@ -2314,6 +2317,9 @@
   },
   "site.skins.skinchecker.batchReport": {
     "en": "Skipped files are listed in batch-report.txt."
+  },
+  "site.skins.skinchecker.batchReportHeader": {
+    "en": "Skipped unreadable or oversized images:"
   },
   "site.skins.skinchecker.fitSubject": {
     "en": "Fit visible subject"

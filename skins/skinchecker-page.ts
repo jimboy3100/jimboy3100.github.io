@@ -1132,7 +1132,7 @@
             if (signal.aborted) throw new Error('cancel');
             if (!entries.length) { batchStatus.value = studioText('batchNone'); return; }
             var count = entries.length;
-            if (skipped.length) entries.push({ name: 'batch-report.txt', bytes: new TextEncoder().encode('Skipped unreadable or oversized images:\n' + skipped.join('\n') + '\n') });
+            if (skipped.length) entries.push({ name: 'batch-report.txt', bytes: new TextEncoder().encode(studioText('batchReportHeader') + '\n' + skipped.join('\n') + '\n') });
             var zip = makeStoredZip(entries);
             if (zip.size > BATCH_OUTPUT_LIMIT) throw new Error('budget');
             saveBlob(zip, 'legend-skins-' + new Date().toISOString().slice(0, 10) + '.zip');
