@@ -104,6 +104,9 @@
             ogario.elPlayerCount = null;
             ogario.elBotCount = null;
             ogario.serverHz = 0;
+            /* opcode 203 writes both copies and the stats HUD falls back to this one: left set, the
+             * Expanding Land tick rate stayed on the HUD on every server joined after it */
+            this.serverHz = 0;
         },
         /* Clear socket-scoped keepalive timers (never reconnect retry timers): every protocol family's
          * (its adapter's onClose, ../protocols/), whatever the server type is now (connect() may already

@@ -3052,7 +3052,7 @@ pending.push((async () => {
     let lm!: WorldLM & {
         pingInterval: number; garixPingInterval: number; sigPingInterval: number;
         _senpaPingInterval: number; imsoloHeartbeatInterval: number; _deltioHeartbeatInterval: number;
-        elPlayerCount: number; elBotCount: number;
+        elPlayerCount: number; elBotCount: number; serverHz: number;
     };
     const stub = mkStub();
     const winRaw: {
@@ -3125,6 +3125,7 @@ pending.push((async () => {
         isLegendWorld: true,
         elPlayerCount: 11,
         elBotCount: 22,
+        serverHz: 25,
         socket: new WS('wss://old.legendmod.ml:8080'),
         pingInterval: 101,
         garixPingInterval: 102,
@@ -3159,6 +3160,8 @@ pending.push((async () => {
     check('#78 C08: onClose clears closing keepalives/stability timer before disconnect emit and never clobbers synchronous replacement connect()',
         oldCleared && newPreserved,
         JSON.stringify({ clearedIntervals, clearedTimeouts, ping: lm.pingInterval, stab: lm._reconnStabilityTimer, lw: lm.isLegendWorld, reconn: lm._lmReconnWs, ev: disconnectEvents }));
+    /* the stats HUD reads ogario.serverHz || LM.serverHz: the closed Expanding Land server's tick rate must not stay on the connection */
+    check('onClose clears the server Hz copy of the connection too (no Expanding Land Hz on the HUD of the next server)', lm.serverHz === 0, String(lm.serverHz));
 })();
 
 /* #81 CE-11: handshake phase tracking, bounded close log, and stability timer identity/readiness gate */
