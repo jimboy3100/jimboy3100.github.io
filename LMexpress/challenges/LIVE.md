@@ -1,0 +1,188 @@
+# Live daily trophies: external package API v2
+
+Status: infrastructure only (#140). No day is published, `manifest.json` lists no day, and no
+daily evaluator exists in this repository. Each day's package (rules, thresholds, tests, texts,
+banner) is authored separately and published only after owner approval.
+
+Live trophies are a passive observer of real Agar.io games. Nothing here changes gameplay, input,
+physics, networking, drawing, matchmaking, the official wallet or any existing reward
+(`modules/economy/challenges.ts`, quests, potions, leagues and Expanding Land stay independent).
+This supersedes the Practice-only assumption of [README.md](README.md) for live trophies; version 1
+(Practice scenarios, `LMChallengeSDK.play`) is unchanged, and neither version runs the other's code.
+
+## Files
+
+| Path | Owner | What |
+| --- | --- | --- |
+| `core/live-api.d.ts` | this API | the exact declarations a package is checked against (no engine types) |
+| `core/live.ts` | runtime | `LMLiveTrophies`: registration, evaluator runtime, ledger (IndexedDB) |
+| `core/live-game.ts` | game adapter | activation, the evidence collector (`window._lmLive`), HUD, notices |
+| `core/sdk.ts` | metadata | `readCalendar`, `readDay` (version 1 and 2 descriptions), `metadataTransport` |
+| `days/MM-DD/rN/live.ts` + `live.js` | each day | one package: five evaluators |
+| `days/MM-DD/rN/description.json` | each day | `apiVersion: 2`, the five trials (title, instructions, trophies = slot) |
+| `days/MM-DD/rN/banner/` | each day | unchanged banner contract ([days/README.md](days/README.md)) |
+| `developers/tests/live-trophies.ts` | tests | runtime, ledger and collector checks; the package harness |
+
+## A day package
+
+`days/MM-DD/rN/live.ts`, compiled like every classic script (register it in
+`developers/typescript.sources.json`, `developers/tests/fixtures/generated.json` output and input,
+`developers/tsconfig.check.json`, `.gitattributes`; `node developers/tools/build-typescript.js --write`).
+It is type checked against `core/live-api.d.ts` only. Module evaluation does exactly one thing:
+`LMLiveTrophies.register(...)`. No timers, listeners, DOM, network, storage, globals, randomness or
+wall clock, at evaluation or later. The shape (an example for documentation, not a package):
+
+```ts
+declare const LMLiveTrophies: LmLiveAuthoringApiV2;
+(function () {
+    'use strict';
+    interface Count { readonly n: number }
+    const slot1 = LMLiveTrophies.evaluator<Count>({
+        initial: () => ({ n: 0 }),
+        restore: cp => ({ n: typeof (cp.data as { n?: unknown }).n === 'number' ? (cp.data as { n: number }).n : 0 }),
+        reduce: (s, ev) => ev.kind === 'eat' && ev.target === 'food' ? { state: { n: s.n + 1 }, completed: s.n + 1 >= 100 } : { state: s, completed: false },
+        progress: s => [{ id: 'food', label: 'Food eaten', current: s.n, target: 100, done: s.n >= 100 }],
+        checkpoint: s => ({ n: s.n })
+    });
+    /* ... four more, each written for its own objective ... */
+    LMLiveTrophies.register({
+        apiVersion: 2, date: 'MM-DD', revision: 1, checkpointSchema: 1,
+        requiredCapabilities: ['evidence.eat', 'source.agario.ffa'],
+        create: slot => [slot1, slot2, slot3, slot4, slot5][slot - 1]!
+    });
+})();
+```
+
+`register` is accepted only while the runtime loads that date and revision; `requiredCapabilities`
+is sorted, unique and equal to `description.json` `capabilities`. Slot n awards exactly n trophies
+(15 per day); a package can change neither the reward, the date, the account nor storage.
+
+## Evaluator semantics
+
+- `initial()`: no progress. `restore(checkpoint)`: `{ revision, schema, data }` as stored; migrate an
+  older revision or schema here, or return `initial()` on purpose. A throw disables the slot for this
+  session and leaves the stored checkpoint untouched.
+- `reduce(state, evidence)`: synchronous and deterministic; returns `{ state, completed }`. Never mutate
+  `state` or `evidence` (evidence is frozen). `completed: true` is an award candidate: the runtime
+  awards it (engine-owned), stores it once and stops calling that slot.
+- `checkpoint(state)`: the durable part only, JSON, at most 4096 characters. At every continuity
+  break (`life.end`, `gap`) the runtime replaces the state with `restore(checkpoint(state))`, so a
+  running streak or this life's counters never survive a death, disconnect, server change, gap,
+  reload or assistance. Already validated cumulative counters and completed stages do.
+- `progress(state)`: at most 8 lines `{ id, label, current, target, done }` (`id`
+  `/^[a-z0-9][a-z0-9_-]{0,31}$/`, `label` 1-80 characters of plain text, `0 <= current`,
+  `0 < target <= 1e9`). The generic HUD shows them as given; a `done` id is stored as a completed
+  stage. No percentages are invented.
+- Failures are isolated per slot: a throw, an invalid step, progress or checkpoint, one call over
+  50 ms or more than 250 ms per 1000 calls disables that slot for the session (shown as not
+  available); the other slots and the game go on.
+
+## Evidence
+
+Delivered in `seq` order (1, 2, ... per tracking session, `session` a random id that a reload never
+reuses). Every record has `t` (monotonic ms, `performance.now`), `conn` (connection generation),
+`life` (life id, 0 outside a life), `epoch` (world epoch) and `packet` (committed update ordinal,
+0 when not from one). Mass is always `floor(r * r / 100)` of the radius the server last sent
+(`targetSize`), never the interpolated drawing size; a value that is not a radius becomes a
+`gap: invalid` instead.
+
+| kind | fields | meaning |
+| --- | --- | --- |
+| `life.start` | `joined` | a confirmed spawn of the main player; `joined`: tracking began during the life |
+| `world` | `mass`, `cells`, `dt`, `fed` | one committed update while alive and eligible; `dt`: eligible ms since the previous one of this life (0 at the start and after a gap); `fed`: an own multibox unit was eaten in this life |
+| `eat` | `target`, `id`, `mass`, `eater` | an own cell consumed `food`, a `virus`, `ejected` mass, another player's `cell` or an `ownUnit` cell |
+| `loss` | `by`, `id`, `mass` | an own cell was consumed by a `cell`, a `virus`, an `ownUnit` or an `unknown` eater; not a death by itself |
+| `merge` | `id`, `mass`, `eater` | an own cell consumed another own cell |
+| `own.added` / `own.removed` | `id`, `mass` | own cells that appeared or left without an eat record; cause unknown (not a split, pop or merge) |
+| `rank` | `rank`, `listed` | the own row of a committed leaderboard packet: `1..listed`, or 0 = confirmed outside the listed top |
+| `rank.time` | `ms`, `worst` | time between two listed rank observations of one life with no gap and a fresh world at both ends; compare `worst` with the threshold (top 1 time is also top 3 and top 10 time) |
+| `gap` | `reason` | `stall`, `fault`, `overflow`, `invalid`, `clock`: continuity broken |
+| `life.end` | `cause`, `mass` | `death`, `disconnect`, `reset`, `ineligible`, `rollover`, `stop`; once per life, after its other evidence |
+
+Order inside one update: its eats, losses and merges in packet order, then `own.removed` /
+`own.added`, then `world`; when the update ended the life, its losses come first and then
+`life.end: death` (no `world`). A failed or malformed update publishes nothing of it, only
+`gap: fault`. A consumed cell is never a killed player, an own cell count increase is never a
+split, and unknown is never "outside the top". No rank, mass or time is inferred from the DOM,
+nicknames, ghosts, animation or Practice.
+
+## Capabilities
+
+| Capability | Agar.io FFA (P1) | Experimental, Teams, other servers, Practice, replay |
+| --- | --- | --- |
+| `source.agario.ffa`, `evidence.life`, `evidence.world`, `evidence.eat`, `evidence.loss`, `evidence.merge`, `evidence.cells`, `evidence.rank` | supported | not supported (not tracked) |
+
+Not offered (a day needing them cannot be written yet): successful splits, ejections or virus pops
+(the client sees only the intent, `splitSent`), kills of whole players, positions and movement,
+secondary multibox units. Experimental needs captured protocol tests first. A day whose
+`capabilities` include an unknown ID is never activated and the player is told it needs a newer version.
+
+## Eligibility, ownership and identity
+
+- Only the main connection (P1) of an official Agar.io FFA server. Full Map tiles, spectators and
+  multibox units are other connections and never evidence; during TAB, P1 stays the source. A P1 cell
+  eating an own unit's cell is `eat: ownUnit` and marks the life `fed`; a unit eating P1 is `loss: ownUnit`.
+- Not counted: Practice, replays, private and other servers, Teams/other modes, spectate, autoplay
+  and bots. Assistance ends the life as `ineligible` at once; progress already earned stays.
+  Settings are never changed to enforce eligibility.
+- Scope: `agario:<uid>` for a logged-in Agar.io account, else `local` (this browser profile). An
+  account change or logout ends tracking; the next spawn starts the new scope. Scopes never merge.
+- Tabs: one tracking tab per scope (Web Locks lease, released by the browser when the tab closes or
+  crashes); the other tab is told and does not track. Without Web Locks, the ledger's write counter
+  stops the second writer (`conflict`) and nothing is double counted.
+
+## Clocks and dates
+
+The day is the UTC date (`MM-DD`, 365 dates; 02-29 has no package). Activation happens at a spawn;
+the day ends at the first committed update at or after UTC midnight (`life.end: rollover`,
+tracking stops, the next spawn activates the new day). A wall clock that goes back by more than 2 s
+ends tracking (`gap: clock`). Durations use `performance.now` only: an update interval counts when
+it is at most 6 times the connection's measured update interval (250 ms to 1 s); a longer one is a
+`gap: stall` and counts 0. Nothing is extrapolated, nothing is credited across midnight, nothing
+is awarded from replays. The client clock and storage can be edited: these are local Legend Mod
+trophies, not server-authoritative or cheat-proof, and a client cannot prove opponents are humans.
+
+## Ledger
+
+IndexedDB database `lmLiveTrophies`: `days` (one record per scope, year and date: five slots'
+checkpoints, revision, schema and completed stages, a write counter) and `awards` (id
+`scope|year|MM-DD|slot`; the revision is metadata). One transaction writes the record and inserts
+new awards; an award already stored is kept, so retries and duplicate candidates never add. Totals
+come from the unique awards (`LMLiveTrophies.totals`): at most 15 per day, 1825 slots and 5475
+trophies per year and scope. Progress is saved at life ends and gaps, otherwise at most every 5 s;
+a crash loses at most that, never an award that was shown (an award is shown only after its write).
+A failed write shows "not saved yet" and retries (2 s, 4 s, ... up to 60 s); a corrupt record stops
+tracking without touching it. Nothing is sent over the network.
+
+## Activation and cost
+
+`engine/core/loader/feature-loaders.ts` loads `core/live-game.js` at the main player's first spawn on
+an Agar.io server. It reads `manifest.json` and today's `description.json` once per UTC day
+(metadata transport: 64 KiB, cancelled after 15 s); an unpublished day stops there. A published
+version 2 day loads `core/live.js` and the day's `live.js` through `_lmLoader.load`, opens the
+ledger, takes the lease and installs `window._lmLive`. While no day is tracked, the world update and
+the leaderboard pay one property check each. While one is, the work per update is proportional to
+the own cells and the eat records (at most 256 staged per update), evaluation runs later in 4 ms
+slices from a queue of at most 1024 records (an overflow becomes one `gap`), the HUD repaints at
+most every 500 ms, and storage is asynchronous. Collector errors never reach the parser.
+
+## Testing a package
+
+`node developers/tests/live-trophies.js` runs the runtime, ledger and collector checks with a fake
+test-only package (`developers/tests/fixtures/live-day-fixture.ts`, never published). An external
+package is run against synthetic evidence (a JSON array of records without `seq` and `session`):
+
+```sh
+node developers/tests/live-trophies.js --package <path>/live.js --date MM-DD --revision 1 --evidence <path>/evidence.json
+```
+
+It prints the five slots' progress, the awards and the stored record. A package's own tests should
+cover the known solutions, near misses, every continuity break it relies on, restore from each
+schema it ever wrote, and that nothing is awarded twice.
+
+## Publication
+
+Add `{ "date": "MM-DD", "revision": N }` to `manifest.json` only after owner approval, with
+`description.json` (`apiVersion: 2`), `live.js`, the banner and the package tests. Publish a new
+revision (`rN+1`) rather than changing a released one; completed slots and their awards are kept
+across revisions and years.

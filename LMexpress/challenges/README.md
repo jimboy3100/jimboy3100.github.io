@@ -1,10 +1,13 @@
 # Daily expansions: SDK foundation
 
-Status: infrastructure only. No expansion is published, no game menu or website link loads this SDK, and no trophies are stored or awarded. Existing Practice remains unchanged.
+Status: infrastructure only. No expansion is published. Existing Practice remains unchanged.
+
+Live trophies (#140): daily trophies are earned in real Agar.io games, not in Practice. Their contract is version 2, a passive observer of live games with its own runtime, ledger and game adapter; see [LIVE.md](LIVE.md). It supersedes the Practice-only assumption below for live trophies. Version 1 (Practice scenarios, `play`) stays as it is: the live runtime never runs a version 1 package and `play` refuses a version 2 day. While the manifest is empty, the game only reads it once per UTC day at the first spawn on an Agar.io server and stores or awards nothing.
 
 ## Directory and ownership
 
-- core/sdk.ts: versioned classic-script contract and on-demand package/session coordinator. Compile through the repository's existing classic TypeScript builder.
+- core/sdk.ts: versioned classic-script contract and on-demand package/session coordinator. Compile through the repository's existing classic TypeScript builder. `readDay` reads version 1 and version 2 descriptions (metadata only); `metadataTransport` is the one bounded metadata reader of the banner pages and the live activation.
+- core/live-api.d.ts, core/live.ts, core/live-game.ts: the live trophy API (version 2), runtime and ledger, and game adapter ([LIVE.md](LIVE.md)).
 - manifest.json: published dates and immutable revision numbers. It intentionally starts empty.
 - days/MM-DD/rN/: one independently programmed expansion, its banner, public description, and tests. The same date recurs every year. All 365 annual dates have an initial r1 directory with separate banner/ and templates/ subdirectories, retained in Git with empty .gitkeep files. Both subdirectories also contain their own assets/ directory. These are reserved locations, not published expansions.
 - days/README.md: package authoring and publication contract.

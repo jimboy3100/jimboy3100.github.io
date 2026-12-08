@@ -34,7 +34,9 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
   (modules/dyinglight), `specialDeals` (skinsAndDeals.js, shop/shop-loader.js), `legendHelper` then
   `legendHelperMirror` (Mod Info, engine/core/ui/team-panels.js), `bleedMod` / `rotatingMod`
   (ui/effects.js), `discordSip` (chat/chat-emphasis.js), `bannedUid` (admin/admin.js), `legacyGamepad`
-  (boot/post-boot.js). `BeforeLegendmodShop` adds shop/shop.js again on every click on purpose (it
+  (boot/post-boot.js), `liveGame` (the live daily trophies of #140, at the main player's first spawn on an
+  Agar.io server; it loads `challengeSdk`, and only for a published day `liveTrophies` and `liveDay:MM-DD/rN`:
+  `LMexpress/challenges/LIVE.md`). `BeforeLegendmodShop` adds shop/shop.js again on every click on purpose (it
   builds the shop when it runs).
 - Features started at boot: extended UI, HUD helpers, gamepad, notifications, director, AgarTool,
   death recap, analytics, HUD editor (it applies the saved HUD layout at start; its editor window,

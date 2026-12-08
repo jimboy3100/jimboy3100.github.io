@@ -209,7 +209,11 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   packet in phases (`_lmUpdateCellsRun`): `_lmWuOwnIds` and `_lmWuTeamColours`, the eat records (`_lmWuEats`),
   the cell records (`_lmWuRecords`: each read whole into one reused record object, `_lmWuCur`, then
   `_lmWuRecIdentity`, `_lmWuRecLook`, `_lmWuRecCell`, `_lmWuRecApply`), the remove list (`_lmWuRemovals`),
-  then the commit (`_lmLastWorldUpdate`, merge timing, own death check);
+  then the commit (`_lmLastWorldUpdate`, merge timing, own death check); while a live daily trophy day is
+  tracked (#140, `LMexpress/challenges/LIVE.md`), the main connection's update also opens an evidence
+  transaction (`window._lmLive.begin`), stages each eat before `_lmWuEat` changes the victim (`eat`) and
+  publishes it after the own death check (`commit`) or drops it on a fault (`fault`); the 53/54 board
+  reports its own row (`board`); one property check each while no day is tracked;
   `private-world-updates.js`: `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
 - `world-session.js`: `flushCellsData`, `_lmWorldReset(scope, why)` (scopes `'connection'`,
   `'connection-keep-spect'`, `'replay'`, `'main-only'`: the main connection's world with its socket open,
