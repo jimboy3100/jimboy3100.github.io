@@ -308,5 +308,26 @@
   },
   "site.skinrotator.previewAlt": {
     "en": "Skin rotation preview"
+  },
+  "site.skinrotator.loadingCatalogue": {
+    "en": "Loading skins..."
+  },
+  "site.skinrotator.loadError": {
+    "en": "Could not load the skin list for this version."
+  },
+  "site.skinrotator.emptyCatalogue": {
+    "en": "No skins are available for this version."
+  },
+  "site.skinrotator.unresolvedSelections": {
+    "en": "{0} previously saved selection(s) could not be resolved for this version and were left out."
+  },
+  "site.skinrotator.copyFailed": {
+    "en": "Could not copy the generated script. Select the box and press Ctrl+C."
+  },
+  "site.skinrotator.copied": {
+    "en": "Copied"
+  },
+  "site.skinrotator.retry": {
+    "en": "Retry"
   }
 }

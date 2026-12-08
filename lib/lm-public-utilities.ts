@@ -29,6 +29,7 @@
         observer.observe(catalogue,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});
         catalogue.addEventListener('keydown',e => {
             const target = e.target as HTMLElement;
+            if (e.defaultPrevented || target.hasAttribute('data-skin-id')) return;
             if (target.matches('.div') && ((e as KeyboardEvent).key==='Enter'||(e as KeyboardEvent).key===' ')) { e.preventDefault();target.click(); }
         });
     }

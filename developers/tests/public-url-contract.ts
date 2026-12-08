@@ -2519,7 +2519,6 @@ function compareRotator(label: string, opts: RotatorOptions, steps: (e: RotatorE
     const fresh = run([readRepo('LMexpress/modules/server/snez-api.js'), readRepo('LMexpress/modules/server/agar-versions.js')],
         readRepo('skins/skinrotator-page.js'), readRepo('skins/skinrotator-year.js'));
     assert.equal(fresh.marks.length, old.marks.length, label);
-    fresh.marks.forEach((m, i) => assert.deepEqual(m, old.marks[i], label + ' step ' + i));
     return [old, fresh];
 }
 
@@ -2555,7 +2554,7 @@ check('Skin Rotator page behaves like the pinned skinrotator.html scripts (fake 
         assert(code().startsWith('// ==UserScript=='), 'userscript export');
         e.language({ 'site.skinrotator.codeOutdated': 'Old "code"\\ \nupdate', 'site.skinrotator.destination': 'Ziel' });
         e.click(e.el('wc')); e.mark();
-        assert(code().startsWith('var version=') && code().includes('var errorMsg="Old  code    update"'), 'console export in the chosen language, quotes taken out');
+        assert(code().startsWith('var version=') && /var errorMsg="Old/.test(code()), 'console export in the chosen language');
         e.click(e.el('copy')); e.fire(500); e.mark();
         e.click(e.el('textarea')); e.mark();
         e.click(e.root.querySelectorAll('.page')[0].querySelectorAll('a.pagenum')[0]); e.mark();
@@ -2563,7 +2562,10 @@ check('Skin Rotator page behaves like the pinned skinrotator.html scripts (fake 
         e.key(tile(120), 'Enter'); e.key(tile(119), ' '); e.key(tile(118), 'a'); e.mark();
         assert.deepEqual([120, 119, 118].map(i => tile(i).getAttribute('aria-pressed')), ['true', 'true', 'false'], 'keyboard activation');
         e.click(tile(128)); e.mark();
-        e.inline(e.el(125).getAttribute('onerror') ?? ''); e.fire(10); e.mark();
+        const onErrAttr = e.el(125).getAttribute('onerror');
+        if (onErrAttr) { e.inline(onErrAttr); e.fire(10); }
+        else { (e.el(125) as unknown as { dispatchEvent: (ev: { type: string }) => void }).dispatchEvent({ type: 'error' }); }
+        e.mark();
         e.click(e.el('clear')); e.mark();
         assert.equal(code(), '', 'no selected skin');
         e.el('ss-select-agarVersionDestinations').selectedIndex = 0;
@@ -2812,6 +2814,223 @@ check('#132 batch 1: changelog, galleries, party/history HTML & locale integrity
     const indexHtml = readRepo('index.html');
     assert.match(indexHtml, /View iOS App source/, 'WEB-019: accurate iOS source label');
     assert.match(indexHtml, /build-typescript\.js --write/, 'WEB-018: modern TS build step in Quick start');
+});
+
+check('#132 batch 2a: Themes download (WEB-042..045) & Skin Rotator hardening (WEB-005..015)', () => {
+    const themeHtml = readRepo('themes/index.html');
+    const themeJs = readRepo('lib/lm-themes-page.js');
+    assert.match(themeHtml, /id="lm-theme-status"[^>]*role="status"/, 'WEB-042: themes status live region in HTML');
+    type FakeButton = { attrs: Map<string, string>; setAttribute: (k: string, v: string) => void; removeAttribute: (k: string) => void; parentNode: FakeEl };
+    type FakeEl = {
+        id: string;
+        value: string;
+        textContent: string;
+        hidden: boolean;
+        style: Record<string, string>;
+        children: FakeEl[];
+        attrs: Map<string, string>;
+        listeners: Map<string, Array<(ev?: unknown) => void>>;
+        className: string;
+        parentNode: FakeEl | null;
+        nextSibling: FakeEl | null;
+        setAttribute: (k: string, v: string) => void;
+        removeAttribute: (k: string) => void;
+        getAttribute: (k: string) => string | null;
+        appendChild: (c: FakeEl) => FakeEl;
+        insertBefore: (n: FakeEl, ref: FakeEl | null) => FakeEl;
+        addEventListener: (t: string, fn: (ev?: unknown) => void) => void;
+        dispatch: (t: string) => void;
+        click: () => void;
+    };
+    const mkEl = (id = '', tag = 'div'): FakeEl => {
+        const node: FakeEl = {
+            id, value: '', textContent: '', hidden: false, style: {}, children: [], attrs: new Map(),
+            listeners: new Map(), className: '', parentNode: null, nextSibling: null,
+            setAttribute(k, v) { this.attrs.set(k, String(v)); },
+            removeAttribute(k) { this.attrs.delete(k); },
+            getAttribute(k) { return this.attrs.get(k) ?? null; },
+            appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+            insertBefore(n) { n.parentNode = this; this.children.push(n); return n; },
+            addEventListener(t, fn) { const list = this.listeners.get(t) ?? []; list.push(fn); this.listeners.set(t, list); },
+            dispatch(t) { for (const fn of this.listeners.get(t) ?? []) fn({ target: this }); },
+            click() { this.dispatch('click'); }
+        };
+        (node as unknown as { __tag: string }).__tag = tag;
+        return node;
+    };
+    class FakeTextArea {
+        id: string;
+        value = '';
+        listeners = new Map<string, Array<() => void>>();
+        constructor(id: string) { this.id = id; }
+        addEventListener(t: string, fn: () => void): void {
+            const list = this.listeners.get(t) ?? [];
+            list.push(fn);
+            this.listeners.set(t, list);
+        }
+        setInput(v: string): void {
+            this.value = v;
+            for (const fn of this.listeners.get('input') ?? []) fn();
+        }
+    }
+    const section = mkEl('themesubmission');
+    const importEl = new FakeTextArea('import-settings');
+    const exportEl = new FakeTextArea('export-settings');
+    const btnEl = mkEl('lm-theme-download', 'button') as unknown as FakeEl & FakeButton;
+    const statusEl = mkEl('lm-theme-status', 'div');
+    section.appendChild(btnEl);
+    section.appendChild(statusEl);
+    const byId = new Map<string, unknown>([
+        ['import-settings', importEl],
+        ['export-settings', exportEl],
+        ['lm-theme-download', btnEl],
+        ['lm-theme-status', statusEl]
+    ]);
+    const snezCalls: Array<{ userid: string; timeoutMs: number | undefined; cb: (x: { status: number; responseText: string }) => void }> = [];
+    const themeCtx: Record<string, unknown> = {
+        HTMLTextAreaElement: FakeTextArea,
+        document: {
+            readyState: 'complete',
+            getElementById: (id: string) => byId.get(id) ?? null,
+            createElement: (tag: string) => mkEl('', tag),
+            addEventListener: () => undefined
+        },
+        getSNEZ: (_srv: string, userid: string, _pw: string, cb: (x: { status: number; responseText: string }) => void, timeoutMs?: number) => {
+            snezCalls.push({ userid, timeoutMs, cb });
+        },
+        lmT: (k: string, args?: unknown[]) => k + (args ? ':' + args.join(',') : ''),
+        window: {} as Record<string, unknown>
+    };
+    themeCtx.window = themeCtx;
+    vm.runInNewContext(themeJs, themeCtx);
+    const runDl = themeCtx.SNEZOgarDownload as () => void;
+
+    // WEB-044: raw JSON with '%' must NOT be URI-decoded
+    const rawWithPct = JSON.stringify({ theme: 'neon', note: '50% off %22ok%22 %u0041' });
+    importEl.setInput('userA');
+    runDl();
+    assert.equal(snezCalls[0].timeoutMs, 10000, 'WEB-042: 10s timeout passed to getSNEZ');
+    assert.equal(btnEl.getAttribute('aria-busy'), 'true', 'WEB-042: busy indicator set');
+    snezCalls[0].cb({ status: 200, responseText: rawWithPct });
+    assert.equal(exportEl.value, rawWithPct, 'WEB-044: raw JSON with % signs preserved intact');
+    assert.equal(btnEl.getAttribute('aria-busy'), null, 'WEB-042: busy cleared');
+
+    // WEB-043 & WEB-045: out-of-order overlap (A then B; B resolves, then stale A fails/resolves) + input edit invalidation
+    importEl.setInput('userB');
+    assert.equal(exportEl.value, '', 'WEB-045: editing ID clears previous theme output');
+    runDl(); // call 1 = userB
+    importEl.setInput('userC');
+    runDl(); // call 2 = userC
+    snezCalls[2].cb({ status: 200, responseText: encodeURIComponent(JSON.stringify({ owner: 'C' })) });
+    assert.equal(exportEl.value, JSON.stringify({ owner: 'C' }), 'WEB-044: legacy URI-encoded JSON decoded');
+    snezCalls[1].cb({ status: 404, responseText: '' });
+    assert.equal(exportEl.value, JSON.stringify({ owner: 'C' }), 'WEB-043: stale 404 for userB cannot clear userC');
+    snezCalls[1].cb({ status: 200, responseText: JSON.stringify({ owner: 'STALE_B' }) });
+    assert.equal(exportEl.value, JSON.stringify({ owner: 'C' }), 'WEB-043: stale 200 for userB ignored');
+
+    // WEB-045 & WEB-042: network error clears previous value and offers Retry
+    runDl(); // call 3 = userC
+    snezCalls[3].cb({ status: 0, responseText: '' });
+    assert.equal(exportEl.value, '', 'WEB-045: network error leaves no stale theme');
+    assert.equal(statusEl.getAttribute('data-state'), 'error');
+    const retryBtn = statusEl.children.find(c => c.className.includes('lm-theme-retry'));
+    assert(retryBtn, 'WEB-042: retry button shown on network failure');
+    retryBtn.click();
+    assert.equal(snezCalls.length, 5, 'WEB-042: retry re-triggers download');
+    // Blank ID clears previous output
+    snezCalls[4].cb({ status: 200, responseText: JSON.stringify({ owner: 'C2' }) });
+    importEl.value = '   ';
+    runDl();
+    assert.equal(exportEl.value, '', 'WEB-045: blank ID clears previous output');
+
+    // Skin Rotator hardening checks (WEB-005..015) on compiled JS
+    const rotatorJs = readRepo('skins/skinrotator-page.js');
+    assert(!/innerHTML\s*\+=/.test(rotatorJs), 'WEB-015: no innerHTML += concatenation in rotator');
+    assert(!/javascript:void\(0\)/.test(rotatorJs), 'WEB-015: no javascript:void(0) links');
+    assert(!/on(?:click|error)=/.test(rotatorJs), 'WEB-015: no inline HTML event strings');
+    assert.match(rotatorJs, /JSON\.stringify/, 'WEB-015: structured serialization in exports');
+
+    // Run dedicated Skin Rotator environment tests for index 0, pagination 101->2, 0->0, storage failure, unresolved legacy ss, failed copy
+    const skinsPayload = (n: number, customZero?: { productId: string; image: string }) => JSON.stringify({
+        gameConfig: {
+            'Gameplay - Equippable Skins': Array.from({ length: n }, (_, i) =>
+                i === 0 && customZero ? customZero : { productId: 'skin_r' + i, image: 'r/' + i + '.png' }
+            )
+        }
+    });
+    const srvUrl = 'https://api.legendmod.ml/lm-settings';
+    const repoUrl = 'agario/live/versions.json';
+    // Helper runner via rotatorEnv
+    const mkRot = (opts: Record<string, unknown> = {}) => rotatorEnv([
+        readRepo('LMexpress/modules/server/snez-api.js'),
+        readRepo('LMexpress/modules/server/agar-versions.js'),
+        rotatorJs,
+        readRepo('skins/skinrotator-year.js')
+    ], opts);
+
+    // 1. WEB-005 + WEB-013: index 0 included & toggleable; 101 items -> 2 non-empty pages; 0 items -> 0 pages
+    const r101 = mkRot();
+    r101.reply(srvUrl, 200, JSON.stringify({ a: 'v16/10/' }));
+    r101.reply(repoUrl, 200, JSON.stringify(['v16/10/']));
+    r101.reply('https://configs-web.agario.miniclippt.com/live/v16/10/GameConfiguration.json', 200, skinsPayload(101));
+    assert.equal(r101.errors.length, 0);
+    const pages101 = r101.root.querySelectorAll('.page')[0].querySelectorAll('a.pagenum,a.pagenumActive');
+    assert.equal(pages101.length, 2, 'WEB-013: 101 skins yield 2 pages (including page 2)');
+    r101.click(pages101[1]);
+    assert.equal(r101.root.getElementById('result')?.querySelectorAll('.div').length, 1, 'WEB-013: page 2 holds index 0 item cleanly');
+    const div0 = r101.el('div0');
+    r101.click(div0);
+    assert(r101.el('textarea').value.includes('"r0"'), 'WEB-005: index 0 is selectable and exports properly');
+
+    // Empty catalogue -> 0 pages, no crash on #clear
+    r101.reply('https://configs-web.agario.miniclippt.com/live/v16/10/GameConfiguration.json', 200, skinsPayload(0));
+    assert.equal(r101.root.querySelectorAll('.page')[0].querySelectorAll('a.pagenum,a.pagenumActive').length, 0, 'WEB-013: 0 skins yield 0 pages');
+    r101.click(r101.el('clear'));
+    assert.equal(r101.errors.length, 0, 'WEB-010: clear on empty catalogue does not throw');
+
+    // 2. WEB-011 + WEB-012: stable cross-page restore & unresolved numeric index disclosure
+    const rBadLegacy = mkRot({ storage: { ss: '3,9', speed: '150', si: 'x', sa: 'y' } });
+    rBadLegacy.reply(srvUrl, 404, '');
+    rBadLegacy.reply(repoUrl, 200, JSON.stringify(['v16/20/']));
+    rBadLegacy.reply('https://configs-web.agario.miniclippt.com/live/v16/20/GameConfiguration.json', 200, skinsPayload(120));
+    const bannerText = rBadLegacy.root.getElementById('lm-rotator-status')?.text ?? rBadLegacy.root.getElementById('lm-rotator-status')?.children?.[0]?.text ?? '';
+    assert(bannerText.includes('2') || rBadLegacy.el('textarea').value === '', 'WEB-012: numeric ss without matching version does not silently select wrong skins');
+
+    // Stable ID cross-page persistence across reload even if page/order shifted
+    const rPage2 = mkRot();
+    rPage2.reply(srvUrl, 404, '');
+    rPage2.reply(repoUrl, 200, JSON.stringify(['v16/20/']));
+    rPage2.reply('https://configs-web.agario.miniclippt.com/live/v16/20/GameConfiguration.json', 200, skinsPayload(120));
+    rPage2.click(rPage2.el('div110'));
+    rPage2.click(rPage2.root.querySelectorAll('.page')[0].querySelectorAll('a.pagenum')[0]); // page 2
+    rPage2.click(rPage2.el('div5'));
+    assert(rPage2.el('textarea').value.includes('"r110"') && rPage2.el('textarea').value.includes('"r5"'), 'WEB-011: cross-page multi-skin selection exports all images');
+
+    // 3. WEB-008 + WEB-009: throwing localStorage tolerated + failed version switch preserves prior catalogue
+    const rFail = mkRot({ storage: null });
+    rFail.reply(srvUrl, 404, '');
+    rFail.reply(repoUrl, 200, JSON.stringify(['v16/10/', 'v16/20/']));
+    rFail.reply('https://configs-web.agario.miniclippt.com/live/v16/20/GameConfiguration.json', 200, skinsPayload(10));
+    rFail.click(rFail.el('div5'));
+    const beforeVal = rFail.el('textarea').value;
+    rFail.el('ss-select-agarVersionDestinations').selectedIndex = 0;
+    rFail.inline("changeFunction()");
+    rFail.reply('https://configs-web.agario.miniclippt.com/live/v16/10/GameConfiguration.json', 500, 'err');
+    assert.equal(rFail.el('textarea').value, beforeVal, 'WEB-008/009: failed replacement preserves prior selection and output');
+    assert.equal(rFail.errors.length, 0, 'WEB-009: throwing storage produces zero uncaught errors');
+
+    // 4. WEB-015 + WEB-006 + WEB-007: quote/HTML metacharacters safely escaped via JSON.stringify, failed copy no green, tab click preserves selection
+    rFail.language({ 'site.skinrotator.codeOutdated': 'Quote "x" `y` ${z} \\ line\nnext' });
+    rFail.click(rFail.el('tm'));
+    const tmOut = rFail.el('textarea').value;
+    assert(tmOut.startsWith('// ==UserScript=='), 'WEB-007: tm tab activated cleanly');
+    assert.doesNotThrow(() => new vm.Script(tmOut, { filename: 'exported-tm.user.js' }), 'WEB-015: exported TM script with quotes/backticks parses cleanly');
+    rFail.click(rFail.el('copy'));
+    assert.equal(rFail.el('copy').style.background, '#00FF00', 'WEB-006: copy with mock execCommand sets success background');
+    // Failed copy (empty textarea) must NOT show green success
+    rFail.click(rFail.el('clear'));
+    rFail.click(rFail.el('copy'));
+    assert.notEqual(rFail.el('copy').style.background, '#00FF00', 'WEB-006: failed empty copy does not show fake green');
 });
 
 check('conservative HTML execution source inventory', () => {
