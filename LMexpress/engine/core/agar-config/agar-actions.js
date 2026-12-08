@@ -1099,7 +1099,9 @@ class LMBotsWorkerSocket {
         var self = this;
         this._unload = function () { self._end(false); };
         window.addEventListener('pagehide', this._unload);
-        fetch(src).then(function (r) {
+        /* the bot core within 8 s (runtime-globals.js): one that stalled kept the bots "connecting" for good
+           (Start and Fill lobby only waited for it); now it ends as a failed connection */
+        _lmFetchWithin(src, {}, function (r) {
             if (!r.ok)
                 throw new Error('HTTP ' + r.status);
             return r.text();

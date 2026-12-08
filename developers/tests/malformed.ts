@@ -2498,6 +2498,40 @@ async function themeGalleryDeadline(): Promise<void> {
     if (!ok) console.log(JSON.stringify({ armed, state: g.galleryState }));
     check('theme workshop: a gallery catalogue that stalls after its headers ends at the deadline as a failure (Retry shown)', ok);
 }
+/* Browser bots (agar-actions.js LMBotsWorkerSocket): a bot core download that stalls after its headers ends at the
+ * 8 s deadline (runtime-globals.js _lmFetchWithin) as a failed connection; the bots stayed "connecting" for good. */
+async function botsCoreDeadline(): Promise<void> {
+    const rg = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8');
+    const aa = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-actions.js'), 'utf8');
+    const f0 = rg.indexOf('function _lmFetchWithin('), f1 = rg.indexOf('function lmRagaConfig(', f0);
+    const c0 = aa.indexOf('class LMBotsWorkerSocket {'), c1 = aa.indexOf('window.LMBotsWorkerSocket = LMBotsWorkerSocket', c0);
+    if (f0 < 0 || f1 < f0 || c0 < 0 || c1 < c0) { check('bots: LMBotsWorkerSocket and _lmFetchWithin are found (deadline)', false); return; }
+    type Sig = { addEventListener(type: string, f: () => void): void };
+    const timers: ((() => void) | null)[] = [];
+    const g = vm.createContext({
+        AbortController: globalThis.AbortController, Promise, console: { warn: () => undefined },
+        setTimeout: (f: () => void) => timers.push(f), clearTimeout: (id: number) => { timers[id - 1] = null; },
+        window: { addEventListener: () => undefined, removeEventListener: () => undefined },
+        fetch: (_u: string, init?: { signal?: Sig }) => Promise.resolve({ ok: true, text: () => new Promise((_res, rej) => {
+            if (init && init.signal) init.signal.addEventListener('abort', () => rej(new Error('aborted')));
+        }) })
+    }) as vm.Context & Record<string, unknown>;
+    vm.runInContext(rg.slice(f0, f1) + '\n' + aa.slice(c0, c1) + '\nthis.LMBotsWorkerSocket = LMBotsWorkerSocket;', g);
+    const ws = new (g.LMBotsWorkerSocket as new (src: string) => { readyState: number; onclose: ((e: unknown) => void) | null })('https://example.invalid/botcore.js');
+    let closed = 0;
+    ws.onclose = () => { closed++; };
+    const tick = (): Promise<void> => new Promise<void>((r) => setImmediate(r));
+    const fire = async (): Promise<void> => {
+        for (let i = 0; i < 3; i++) await tick();
+        timers.forEach((f, i) => { if (f) { timers[i] = null; f(); } });
+        for (let i = 0; i < 3; i++) await tick();
+    };
+    await fire();
+    await fire();
+    const ok = ws.readyState === 3 && closed === 1;
+    if (!ok) console.log(JSON.stringify({ state: ws.readyState, closed }));
+    check('bots: a bot core download that stalls after its headers ends at the 8 s deadline as a failed connection (not connecting for good)', ok);
+}
 
 /* ---- #141 item 15: Raga.pw (LMexpress/protocols/Raga.md), synthetic packets, no request answered ----
  * a: its world update is read in the agar.io layout (extended flags, account id) and a %rm_ skin id
@@ -2615,7 +2649,8 @@ async function ragaFetchDeadline(): Promise<void> {
 lz4WasmSame().catch((e: unknown) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
     .then(() => ragaFetchDeadline()).catch((e: unknown) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
     .then(() => gifFetchDeadline()).catch((e: unknown) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
-    .then(() => themeGalleryDeadline()).catch((e: unknown) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false)).then(() => {
+    .then(() => themeGalleryDeadline()).catch((e: unknown) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false))
+    .then(() => botsCoreDeadline()).catch((e: unknown) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false)).then(() => {
     console.log(fail ? fail + ' FAILED' : 'all passed');
     process.exit(fail ? 1 : 0);
 });
