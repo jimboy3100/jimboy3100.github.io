@@ -299,7 +299,7 @@ if (Express != _0xbccd[0] && !(window as unknown as { __lm2atLoaded?: boolean })
                     }
                     ;
                     var _0x897ex8 = _0xbccd[167] + $(_0xbccd[125])[_0xbccd[8]]();
-                    var _0x897ex16 = $(_0xbccd[125])[_0xbccd[8]]();
+                    var _0x897ex16: Readonly<Record<string, unknown>> = $(_0xbccd[125])[_0xbccd[8]](); /* #message val(): jQuery's dynamic member call returns any (obfuscated compatibility boundary); only its length is read */
                     if (_0x897ex16[_0xbccd[127]]) {
                         _0x897ex7[_0xbccd[169]]({
                             name: _0xbccd[168], nick: $(_0xbccd[135])[_0xbccd[8]](), message: _0xbccd[26] + _0x897ex8
