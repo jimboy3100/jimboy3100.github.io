@@ -24,7 +24,7 @@ interface HtmlExecutionMod {
 }
 const R = require('../audit/references') as ReferencesMod;
 const cfg = { own: new Set(['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io']), mirror: new Set(['jimboy3000.github.io']), ownRepo: 'jimboy3100/jimboy3100.github.io' };
-const targetPath = 'LMexpress/mobileApp/ExpandingLand-v2.apk';
+const targetPath = 'LMexpress/mobileApp/LegendMod-Android.apk';
 const root = '/jimboy3100/jimboy3100.github.io/';
 const inv = { exist: new Set([targetPath, 'LMexpress/assets/icons/a.png', 'LMexpress/assets/icons/index.html']), dirs: new Set(['LMexpress', 'LMexpress/mobileApp', 'LMexpress/assets', 'LMexpress/assets/icons']), lower: new Map<string, string>() };
 let n = 0;

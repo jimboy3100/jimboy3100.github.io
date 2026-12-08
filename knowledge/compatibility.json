@@ -78,8 +78,8 @@
       "name": "Android",
       "type": "mobile",
       "support": "app",
-      "note": "Expanding Land APK available for direct download",
-      "downloadUrl": "https://github.com/jimboy3100/jimboy3100.github.io/raw/refs/heads/master/LMexpress/mobileApp/ExpandingLand-v2.apk"
+      "note": "Legend Mod Android app supports Agar.io and Expanding Land",
+      "downloadUrl": "https://github.com/jimboy3100/jimboy3100.github.io/raw/refs/heads/master/LMexpress/mobileApp/LegendMod-Android.apk"
     }
   ],
   "featureMatrix": {
