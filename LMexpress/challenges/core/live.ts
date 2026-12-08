@@ -174,7 +174,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
     function validRecord(raw: LmLiveDayRecord | null, id: string): LmLiveDayRecord | null {
         if (raw === null) return null;
         if (!raw || raw.id !== id || !Number.isInteger(raw.seq) || raw.seq < 1 || !Array.isArray(raw.slots) || raw.slots.length !== 5) throw new Error('Corrupt live record');
-        raw.slots.forEach(function (s, i) {
+        raw.slots.forEach(function (s: LmLiveStoredSlot, i: number) {
             if (!s || s.slot !== i + 1 || !Number.isInteger(s.revision) || s.revision < 1 || !Number.isInteger(s.schema) || s.schema < 1 ||
                 !Array.isArray(s.stages) || s.stages.length > 64 || JSON.stringify(s.checkpoint === undefined ? null : s.checkpoint).length > limits.checkpointChars) throw new Error('Corrupt live record');
         });
